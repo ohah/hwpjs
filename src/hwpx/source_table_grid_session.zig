@@ -3,6 +3,7 @@ const std = @import("std");
 const editor = @import("editor_session.zig");
 const file = @import("source_table_grid_file.zig");
 const fields = @import("table_xml_fields.zig");
+const styles = @import("source_table_cell_styles.zig");
 pub const Command = file.Command;
 pub const Request = struct { section: usize, node: usize, expected_rows: u32, expected_columns: u32, action: Command };
 
@@ -75,7 +76,6 @@ fn body(session: *editor.Session, request: Target) !bool {
     try old.validateSourceBasis();
     if (old.original_basis == null) return error.SourceBindingMismatch;
     if (old.created_tables.entries.items.len != 0) return error.UnsupportedSourceTablePendingIntent;
-    for (session.cell_backgrounds.items) |entry| if (entry.section == request.section) return error.UnsupportedSourceTablePendingIntent;
     const limit = @min(4096, session.options.max_sites);
     switch (request.operation) {
         .edit => |command| _ = try @import("../model/table_grid_edit_plan.zig").create(request.expected_rows, request.expected_columns, command, limit),
@@ -85,9 +85,19 @@ fn body(session: *editor.Session, request: Target) !bool {
     const selection = try select(&old.tree, request.node);
     const a = session.allocator;
     const identity = if (request.operation != .edit) try uniqueTableIdentity(a, &old.tree, request.node) else null;
-    const saved = try session.save();
-    defer a.free(saved);
-    var current = try editor.open(a, saved, session.options);
+    var pending = try styles.Pending.init(a, session.cell_backgrounds.items, request.section);
+    defer pending.deinit(a);
+    const outline = switch (request.operation) {
+        .merge => |rectangle| try styles.outline(a, session, pending, request.section, request.node, .{ .top = rectangle.top, .left = rectangle.left, .bottom = rectangle.bottom, .right = rectangle.right }),
+        else => null,
+    };
+    // The edited section keeps the original header, so its unsaved styles stay
+    // out of these bytes and travel as temporary numbers.
+    var plain = session.*;
+    plain.cell_backgrounds = .fromOwnedSlice(pending.others);
+    const unstyled = try plain.save();
+    defer a.free(unstyled);
+    var current = try editor.open(a, unstyled, session.options);
     defer current.deinit();
     if (current.sections.len != session.sections.len) return error.SourceBindingMismatch;
     const current_tree = &current.sections[request.section].tree;
@@ -96,6 +106,9 @@ fn body(session: *editor.Session, request: Target) !bool {
     if (identity) |expected| {
         if (try uniqueTableIdentity(a, current_tree, node) != expected) return error.SourceBindingMismatch;
     }
+    const marked = if (pending.own.len == 0) null else try pending.mark(a, &old.tree, unstyled, &current.sections[request.section], request.section, session.options);
+    defer if (marked) |bytes| a.free(bytes);
+    const saved = marked orelse unstyled;
     const options: file.Options = .{
         .max_input_bytes = session.options.max_output_bytes,
         .max_output_bytes = session.options.max_output_bytes,
@@ -113,9 +126,13 @@ fn body(session: *editor.Session, request: Target) !bool {
     var candidate = try editor.open(a, changed, session.options);
     defer candidate.deinit();
     if (candidate.sections.len != session.sections.len) return error.SourceBindingMismatch;
+    const edited = &candidate.sections[request.section].tree;
+    const merged_cell = if (outline != null) try styles.find(a, edited, try resolve(edited, selection), request.operation.merge.top, request.operation.merge.left) orelse return error.SourceBindingMismatch else null;
+    var restored = if (pending.own.len == 0 and outline == null) null else try styles.restore(a, edited, pending, request.section, merged_cell, outline, session.options.max_xml_bytes);
+    defer if (restored) |*value| value.deinit(a);
     // Reparse owns all XML bytes, names, locations and text independently of
     // either temporary Session, using the LIVE global ordinal and item owner.
-    const rebased = try @import("section_source_basis.zig").prepare(a, candidate.sections[request.section].tree.source, request.section, old.tree.item_index, old.first_paragraph, session.options);
+    const rebased = try @import("section_source_basis.zig").prepare(a, if (restored) |value| value.xml else edited.source, request.section, old.tree.item_index, old.first_paragraph, session.options);
     var staged: editor.Section = .{
         .original_basis = old.original_basis,
         .owned_rebased_basis = rebased.basis,
@@ -131,5 +148,6 @@ fn body(session: *editor.Session, request: Target) !bool {
     defer if (!installed) staged.deinitCurrent(a);
     try session.installSectionSourceBasis(request.section, &staged);
     installed = true;
+    if (restored) |*value| std.mem.swap(@TypeOf(value.values), &session.cell_backgrounds, &value.values);
     return true;
 }

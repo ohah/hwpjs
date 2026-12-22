@@ -195,7 +195,7 @@ test "source grid session empty plain cache signed security and stale shape" {
     defer a.free(cached_xml);
     const cached = try replacePart(input, "Contents/chapter-B.xml", cached_xml);
     defer a.free(cached);
-    try expectRefusal(cached, error.UnsupportedSourceTableStructure);
+    try expectRefusal(cached, error.UnsupportedSourceLineCache);
     const signed = try replacePart(input, "unlisted.xml", "<d:Signature xmlns:d='http://www.w3.org/2000/09/xmldsig#'/>");
     defer a.free(signed);
     try expectRefusal(signed, error.SignedDocument);
@@ -205,7 +205,7 @@ test "source grid session empty plain cache signed security and stale shape" {
     defer a.free(protected);
     try expectRefusal(protected, error.ProtectedSourceTable);
 }
-test "source grid session managed direct serial guard and pending fill refusal" {
+test "source grid session managed direct serial guard and foreign cell style refusal" {
     const input = try synthetic();
     defer a.free(input);
     var s = try editor.open(a, input, .{});
@@ -213,7 +213,8 @@ test "source grid session managed direct serial guard and pending fill refusal" 
     s.history_delta_managed = true;
     const req: adapter.Request = .{ .section = 0, .node = try node(&s), .expected_rows = 2, .expected_columns = 2, .action = .{ .insert_column = 1 } };
     try s.cell_backgrounds.append(a, .{ .section = 0, .table_node = req.node, .cell_node = 0, .list_node = 0, .source_id = 0 });
-    try std.testing.expectError(error.UnsupportedSourceTablePendingIntent, adapter.apply(&s, req));
+    // A style whose cell is not in the section must not follow the edit.
+    try std.testing.expectError(error.SourceBindingMismatch, adapter.apply(&s, req));
     try std.testing.expectEqual(@as(u64, 0), s.mutation_serial);
     s.cell_backgrounds.clearRetainingCapacity();
     s.mutation_serial = std.math.maxInt(u64);

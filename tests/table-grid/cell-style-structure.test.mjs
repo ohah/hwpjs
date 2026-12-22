@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createCellWidthFixture } from '../helpers/source-table-cell-width-fixture.mjs';
+import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
+import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
+
+assert(process.env.HWPJS_TEST_WASM, 'Explicit HWPJS_TEST_WASM required');
+const module = await WebAssembly.compile(readFileSync(process.env.HWPJS_TEST_WASM));
+const [LEFT, RIGHT, TOP, BOTTOM] = [1, 2, 4, 8];
+const formats = {
+  hwp5: {
+    source: () =>
+      readFileSync(
+        new URL(
+          '../../apps/docs/docs/public/editor/fixtures/hwp5-table-insert-default-border.hwp',
+          import.meta.url,
+        ),
+      ),
+    open: (bytes) => createExperimentalHwp5Editor(module, bytes),
+    save: (editor) => editor.save({ allowStaleLayout: true }).bytes,
+    colors(editor) {
+      const styles = new Map(editor.borderFillSources().map((style) => [style.id, style.borders]));
+      return editor.cellLayoutSources(0).map((cell) =>
+        styles
+          .get(cell.border_fill_id)
+          .slice(0, 4)
+          .map((edge) => edge.color),
+      );
+    },
+  },
+  hwpx: {
+    source: () => createCellWidthFixture(module),
+    async open(bytes) {
+      const editor = await createHwpxEditor(module);
+      editor.open(bytes);
+      return editor;
+    },
+    save: (editor) => editor.save(),
+    colors(editor) {
+      const { cells, styles } = editor.tableBorderSources(0);
+      return cells.map((cell) => styles[cell.style_index].edges.map((edge) => edge.color));
+    },
+  },
+};
+const color = (row, column, edge) => ((row + 1) << 16) | ((column + 1) << 8) | edge;
+
+for (const [format, api] of Object.entries(formats)) {
+  async function colored(t) {
+    const editor = await api.open(await api.source());
+    t.after(() => editor.close());
+    editor.enableHistoryV2();
+    const cells = editor.tableBindings(0);
+    const { rows, columns, tableNode } = cells[0];
+    for (const edge of [LEFT, RIGHT, TOP, BOTTOM])
+      editor.setCellBorders(
+        cells.map((cell) => ({
+          section: 0,
+          tableNode: cell.tableNode,
+          listNode: cell.listNode,
+          edges: edge,
+          style: 'SOLID',
+          width: 12,
+          color: color(cell.row, cell.column, edge),
+        })),
+      );
+    return { editor, rows, columns, tableNode };
+  }
+  async function saved(editor) {
+    const reopened = await api.open(api.save(editor));
+    try {
+      return { cells: api.colors(reopened), table: reopened.tableBindings(0) };
+    } finally {
+      reopened.close();
+    }
+  }
+  test(`${format}: 테두리를 바꾼 셀을 저장하지 않고 합치면 바깥 선이 남는다`, async (t) => {
+    const { editor, rows, columns, tableNode } = await colored(t);
+    const before = await saved(editor);
+    const revision = editor.historyRevision();
+    const result = editor.mergeSourceTableCells({
+      binding: editor.sourceTableCellMergeBinding(),
+      section: 0,
+      tableNode,
+      expectedRows: rows,
+      expectedColumns: columns,
+      top: 0,
+      left: 0,
+      bottom: 2,
+      right: 2,
+    });
+    assert.equal(result.application, 'applied', result.error);
+    const at = (row, column) => before.cells[row * columns + column];
+    const after = await saved(editor);
+    assert.deepEqual(after.cells, [
+      [at(0, 0)[0], at(0, 1)[1], at(0, 0)[2], at(1, 0)[3]],
+      ...before.cells.filter((_, i) => i >= 2 * columns || i % columns >= 2),
+    ]);
+    assert.equal(editor.undo(), true);
+    assert.equal(editor.historyRevision(), revision);
+    assert.deepEqual(await saved(editor), before);
+    assert.equal(editor.redo(), true);
+    assert.deepEqual(await saved(editor), after);
+  });
+
+  test(`${format}: 테두리를 바꾼 표에 저장하지 않고 행과 열을 넣고 지운다`, async (t) => {
+    const { editor, rows, columns, tableNode } = await colored(t);
+    const before = await saved(editor);
+    const grid = Array.from({ length: rows }, (_, row) =>
+      before.cells.slice(row * columns, (row + 1) * columns),
+    );
+    for (const [action, index, expected] of [
+      ['insert-row', 1, grid.toSpliced(1, 0, grid[0])],
+      ['insert-column', columns, grid.map((row) => [...row, row.at(-1)])],
+      ['delete-row', 0, grid.slice(1)],
+      ['delete-column', 1, grid.map((row) => row.toSpliced(1, 1))],
+    ]) {
+      editor.editSourceTableGrid({
+        section: 0,
+        tableNode,
+        expectedRows: rows,
+        expectedColumns: columns,
+        action,
+        index,
+        ...(format === 'hwp5' ? { layout: 'observed8' } : {}),
+      });
+      assert.deepEqual((await saved(editor)).cells, expected.flat(), action);
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(await saved(editor), before);
+    }
+  });
+}
