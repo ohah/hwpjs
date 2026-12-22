@@ -24,6 +24,17 @@ const Draft = struct {
     }
 };
 
+/// Fields, formulas and memos need their own writer. It takes one edit at a time,
+/// as typing does; later matches keep the units of the earlier ones.
+fn typeEach(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, draft: *Draft, group: Group, paragraph: usize, char_count: usize) !void {
+    var next = group.edits.len;
+    while (next != 0) {
+        next -= 1;
+        const edit = group.edits[next];
+        try @import("paragraph_splice.zig").apply(a, source, version, &draft.section, .{ .section = group.section, .paragraph = paragraph, .start_unit = edit.start, .end_unit = edit.end, .utf8 = edit.text }, char_count);
+    }
+}
+
 pub fn apply(a: std.mem.Allocator, source: []const []u8, version: @import("../version.zig").Version, document: *model.Document, pending: []Values, groups: []const Group, resources: records.Resources, table_limits: records.Limits) !bool {
     if (source.len != document.sections.len or pending.len != source.len) return error.SourceBindingMismatch;
     if (groups.len > limits.groups) return error.LimitExceeded;
@@ -86,7 +97,10 @@ pub fn apply(a: std.mem.Allocator, source: []const []u8, version: @import("../ve
                 after_total = std.math.add(usize, after_total, totals.output_units) catch return error.LimitExceeded;
                 if (before_total > limits.text_units or after_total > limits.text_units) return error.LimitExceeded;
                 if (draft.context == null) draft.context = try Context.create(a, source[group.section], version, resources.paragraphs.char_shapes);
-                _ = try @import("plain_text.zig").applyIndependentScoped(a, draft.context.?, source[group.section], version, paragraph, group.edits, resources.paragraphs.char_shapes, .{});
+                _ = @import("plain_text.zig").applyIndependentScoped(a, draft.context.?, source[group.section], version, paragraph, group.edits, resources.paragraphs.char_shapes, .{}) catch |err| switch (err) {
+                    error.OutOfMemory, error.LimitExceeded, error.ExpectedTextMismatch => return err,
+                    else => try typeEach(a, source[group.section], version, draft, group, index, resources.paragraphs.char_shapes),
+                };
                 var mapping = try @import("../../model/protected_points_batch.zig").prepare(a, units, group.edits);
                 errdefer mapping.deinit(a);
                 try mappings.put(a, .{ .section = group.section, .source = group.source }, mapping);

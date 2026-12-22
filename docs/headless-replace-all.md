@@ -22,7 +22,9 @@ Native가 발급한 binding·각 owner ref·beforeUnits와 원문 기대값을 �
 
 ## 제한과 비용
 
-정규식·문단을 가로지르는 검색은 포함하지 않는다. 삽입 개행은 변형하지 않고, 현재 Native capability에서 미지원이므로 요청 전체를 거부한다. 필드·수식·추적 변경·생성 셀 등은 실제 어댑터/owner 정책에 따른 제한이 남아 있으며 지원하지 않는 일치를 조용히 제외하지 않는다. 표시 snapshot이 window/limited/clipped이면 요청을 거부한다.
+정규식·문단을 가로지르는 검색은 포함하지 않는다. 삽입 개행은 변형하지 않고, 현재 Native capability에서 미지원이므로 요청 전체를 거부한다. 추적 변경·생성 셀 등은 실제 어댑터/owner 정책에 따른 제한이 남아 있으며 지원하지 않는 일치를 조용히 제외하지 않는다. 표시 snapshot이 window/limited/clipped이면 요청을 거부한다.
+
+일괄 처리기가 받지 않는 문단(링크·누름틀·각주·단 정보·제목 표시·수식이 든 문단)은 각 자리를 직접 입력할 때와 같은 경로와 같은 보호로 바꾼다. HWPX는 `src/hwpx/document_text_direct.zig`, HWP5는 `src/hwp5/edit/document_text_session.zig`의 `typeEach`가 맡는다. 필드 표시 글 안의 일치는 그 필드의 표시 글 편집으로 바꾸므로 링크 주소와 누름틀 이름은 남는다. 필드 경계를 가로지르는 일치가 하나라도 있으면 `ProtectedFieldRange`로 요청 전체를 거부하고 문서를 그대로 둔다. HWPX는 적용한 뒤 모든 문단의 글자를 기대값과 다시 대조한다. 이 경로도 이력은 한 번만 기록한다. 아직 원본에 없는 생성 표가 있는 HWPX 문서에서는 이 경로를 쓰지 않는다.
 
 계획 예산은 기존 `REPLACE_ALL_PLAN_LIMITS`, wire 예산은 Native capability가 소유한다. 새 JS 경로는 텍스트·일치·문단·구역에 대해 선형 순회를 사용하고 Map/Set으로 소유자를 색인한다. Native policy·구조 검사·기존 save/History 비용까지 전체 O(n)이라고 주장하지 않는다. HWP5 다구역의 요청 내부 정책 재사용을 검증했다. 16/32/64개 구역에서 query 정책 호출은 16/32/64회, apply 전체는 32/64/128회였다. 이는 정책 검사 계측이며 전체 편집기 비용의 선형성 증거가 아니다.
 

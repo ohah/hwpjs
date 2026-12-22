@@ -44,7 +44,7 @@ const update: @import("named_field_parameters.zig").Update = .{
     .direction = "새 안내",
     .memo = "",
 };
-const Edit = enum { field, link, cell_field, cell_link, rename, parameters, retarget, row, table_delete, replace_all };
+const Edit = enum { field, link, cell_field, cell_link, rename, parameters, retarget, row, table_delete, replace_all, replace_link, replace_mixed };
 const Pending = enum { text, split, page_break, cell_size, cell_background, new_table };
 
 /// The paragraph that carries the test text, by its current document number.
@@ -117,7 +117,9 @@ fn run(o: *Open, edit: Edit, written: *const editor.Session) !void {
             try o.apply(.{ .kind = .original_table_delete, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .original_table_delete = &binding });
         },
         .replace_all => try t.expect(try replaceAll(o, "예제", "보기")),
+        .replace_link => try t.expect(try replaceAll(o, "도구", "새 도구 😀")),
         // Inside the named field, after it, and in paragraphs without fields.
+        .replace_mixed => try t.expect(try replaceAll(o, "의", "")),
         else => try o.apply(try request(edit, o.session, written)),
     }
 }
@@ -159,7 +161,7 @@ fn request(edit: Edit, live: *const editor.Session, written: *const editor.Sessi
             command.hyperlink_target = try linkTarget(written);
             command.inserted = next_url;
         },
-        .row, .table_delete, .replace_all => unreachable,
+        .row, .table_delete, .replace_all, .replace_link, .replace_mixed => unreachable,
     }
     return command;
 }
@@ -326,6 +328,104 @@ test "HX a named field in a cell can be renamed, described and filled" {
         try t.expect(row.get("location").? == .object);
         for (0..3) |_| try t.expect(try live.history.undo(live.session));
         try live.expectSaved(before);
+    }
+}
+
+/// All current texts in document order.
+fn texts(session: *const editor.Session) ![]u8 {
+    var output: std.ArrayList(u8) = .empty;
+    errdefer output.deinit(a);
+    const section = &session.sections[0];
+    for (section.first_paragraph..section.last_paragraph + 1) |number| {
+        const text = try place.read(session, 0, number);
+        defer a.free(text);
+        try output.appendSlice(a, text);
+        try output.append(a, '\n');
+    }
+    return output.toOwnedSlice(a);
+}
+
+test "HX replacing everywhere reaches links and named fields and keeps their markers" {
+    const input = try prepared();
+    defer a.free(input);
+    for ([_][2][]const u8{ .{ "도구", "연장" }, .{ "메뉴", "차림표" }, .{ "편집", "" }, .{ "의", "에" }, .{ " ", "" } }) |pair| {
+        errdefer std.debug.print("{s} to {s}\n", .{ pair[0], pair[1] });
+        var live = try Open.init(input);
+        defer live.deinit();
+        const old = try texts(live.session);
+        defer a.free(old);
+        const wanted = try std.mem.replaceOwned(u8, a, old, pair[0], pair[1]);
+        defer a.free(wanted);
+        try t.expect(try replaceAll(&live, pair[0], pair[1]));
+        const found = try texts(live.session);
+        defer a.free(found);
+        try t.expectEqualStrings(wanted, found);
+        try t.expectEqualStrings(url, (try linkTarget(live.session)).expected_url);
+        _ = try marker(live.session, "CLICK_HERE");
+        const labels = try live.session.fieldLabels(0, try holding(live.session, if (std.mem.eql(u8, pair[0], "메뉴")) "차림표" else "메뉴"));
+        defer a.free(labels);
+        try t.expectEqual(2, labels.len);
+        try t.expect(try live.history.undo(live.session));
+        try live.expectSaved(input);
+    }
+}
+
+test "HX replacing everywhere reaches notes and column paragraphs" {
+    // The note number and a picture count as one unit before the match.
+    for ([_][3][]const u8{ .{ "footnote-endnote", "각주입니다", "주석" }, .{ "hwpx-multiline-note", "첫 문단", "" }, .{ "multicolumns-in-common-controls", "단", "열 😀" } }) |case| {
+        errdefer std.debug.print("{s}: {s}\n", .{ case[0], case[1] });
+        const path = try std.mem.concat(a, u8, &.{ "apps/docs/docs/public/editor/fixtures/", case[0], ".hwpx" });
+        defer a.free(path);
+        const input = try std.Io.Dir.cwd().readFileAlloc(t.io, path, a, .limited(8_000_000));
+        defer a.free(input);
+        var live = try Open.init(input);
+        defer live.deinit();
+        const before = try live.session.save();
+        defer a.free(before);
+        const old = try snapshotText(live.session);
+        defer a.free(old);
+        const wanted = try std.mem.replaceOwned(u8, a, old, case[1], case[2]);
+        defer a.free(wanted);
+        try t.expect(!std.mem.eql(u8, old, wanted));
+        try t.expect(try replaceAll(&live, case[1], case[2]));
+        const after = try live.session.save();
+        defer a.free(after);
+        var reopened = try Open.init(after);
+        defer reopened.deinit();
+        const kept = try snapshotText(reopened.session);
+        defer a.free(kept);
+        try t.expectEqualStrings(wanted, kept);
+        try t.expect(try live.history.undo(live.session));
+        try live.expectSaved(before);
+        try t.expect(try live.history.redo(live.session));
+        try live.expectSaved(after);
+    }
+}
+
+fn snapshotText(session: *const editor.Session) ![]u8 {
+    var state: State = .{};
+    try state.open();
+    var snapshot = try @import("document_text_snapshot.zig").read(a, session, state, null);
+    defer snapshot.deinit();
+    var output: std.ArrayList(u8) = .empty;
+    errdefer output.deinit(a);
+    for (snapshot.rows.items) |row| {
+        try output.appendSlice(a, row.text);
+        try output.append(a, '\n');
+    }
+    return output.toOwnedSlice(a);
+}
+
+test "HX replacing everywhere refuses a match across a field marker as a whole" {
+    const input = try prepared();
+    defer a.free(input);
+    for ([_][]const u8{ "구 메", "구 " }) |query| {
+        var live = try Open.init(input);
+        defer live.deinit();
+        const revision = live.history.revision();
+        try t.expectError(error.ProtectedFieldRange, replaceAll(&live, query, "x"));
+        try t.expectEqual(revision, live.history.revision());
+        try live.expectSaved(input);
     }
 }
 

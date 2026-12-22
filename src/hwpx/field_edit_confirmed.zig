@@ -1,7 +1,8 @@
 //! Field edits rewrite source elements. When a section still holds pending values
 //! (moved paragraphs, cell styles, sizes), the edit applies to the document with
 //! those values written, as inserting a source table does. Hyperlink selectors and
-//! witnesses then name elements of that written document.
+//! witnesses then name elements of that written document. Replacing a text everywhere
+//! takes the same way when a match lies in a paragraph the batch writer refuses.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const history = @import("editor_history.zig");
@@ -28,6 +29,7 @@ pub fn needed(session: *const editor.Session, command: history.Command) bool {
     return switch (command.kind) {
         .named_field_create, .named_field_rename, .hyperlink_insert, .hyperlink_retarget => pending(session, command.section),
         .named_field_parameters => parametersPending(session, command.section),
+        .document_text => if (command.document_text_intent) |intent| intent.written else false,
         else => false,
     };
 }
@@ -50,6 +52,7 @@ fn reopen(session: *const editor.Session, bytes: []const u8) !editor.Session {
 /// `before` holds the current document with every pending value written.
 /// Null means that the edit changes nothing.
 pub fn prepare(session: *const editor.Session, before: []const u8, command: history.Command, limit: usize) !?editor.Session {
+    if (command.kind == .document_text) try command.document_text_intent.?.assertCurrent(session);
     var written = try reopen(session, before);
     defer written.deinit();
     var request = command;
@@ -59,7 +62,11 @@ pub fn prepare(session: *const editor.Session, before: []const u8, command: hist
         else => {},
     }
     written.history_transaction_active = true;
-    if (!try history.History.applyCommandsUnchecked(&written, &.{request}, limit)) return null;
+    const changed = if (command.kind == .document_text)
+        try @import("document_text_direct.zig").apply(&written, command.document_text_intent.?)
+    else
+        try history.History.applyCommandsUnchecked(&written, &.{request}, limit);
+    if (!changed) return null;
     written.history_transaction_active = false;
     const bytes = try written.save();
     defer session.allocator.free(bytes);

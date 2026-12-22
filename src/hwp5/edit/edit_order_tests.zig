@@ -11,7 +11,7 @@ const page = @import("page_settings_types.zig");
 
 const url = "https://example.com/start";
 const next_url = "https://example.com/next?q=1&r=2";
-const Edit = enum { link, cell_link, retarget, page_settings, table_delete };
+const Edit = enum { link, cell_link, retarget, page_settings, table_delete, replace_link, replace_text };
 const Pending = enum { text, page_break, page_break_before, cell_text, cell_background };
 
 const Open = struct {
@@ -66,6 +66,30 @@ fn link(session: *const Session, comptime text: []const u8, address: []const u8)
     } };
 }
 
+fn replaceAll(o: *Open, query: []const u8, replacement: []const u8) !bool {
+    var state: @import("../../model/formatting_binding.zig").State = .{};
+    try state.open();
+    const name = try state.session(a);
+    defer a.free(name);
+    const service: @import("document_replace_all.zig").Service = .{ .session = o.session, .history = &o.history, .lifetime = &state };
+    return service.apply(a, .{ .binding = .{ .session = name, .revision = o.history.revision() }, .query = query, .replacement = replacement });
+}
+
+/// All current texts in document order.
+fn texts(session: *Session) ![]u8 {
+    var state: @import("../../model/formatting_binding.zig").State = .{};
+    try state.open();
+    var snapshot = try session.documentTextSnapshot(a, state, null);
+    defer snapshot.deinit();
+    var output: std.ArrayList(u8) = .empty;
+    errdefer output.deinit(a);
+    for (snapshot.rows.items) |row| {
+        try output.appendSlice(a, row.text);
+        try output.append(a, '\n');
+    }
+    return output.toOwnedSlice(a);
+}
+
 fn run(o: *Open, edit: Edit) !void {
     switch (edit) {
         .link => try o.apply(try link(o.session, "편집", next_url)),
@@ -96,6 +120,8 @@ fn run(o: *Open, edit: Edit) !void {
             defer a.free(bindings);
             try o.apply(.{ .delete_table = try o.session.observeTableDeletion(a, 0, bindings[0].table_node) });
         },
+        .replace_link => try t.expect(try replaceAll(o, "도구", "새 도구 😀")),
+        .replace_text => try t.expect(try replaceAll(o, "의", "")),
     }
 }
 
@@ -179,6 +205,41 @@ test "H5 edits after other edits equal the edits of the reopened document" {
         try t.expect(try live.history.redo(live.session));
         try live.expectSaved(after);
     };
+}
+
+test "H5 replacing everywhere reaches paragraphs with fields and formulas" {
+    // A formula in the section, and fields that close in another paragraph.
+    for ([_][3][]const u8{ .{ "chart", "차트", "그림표 😀" }, .{ "chart", "조건", "" }, .{ "issue144-fields-crossing-lineseg-boundary", "gmail", "메일" } }) |case| {
+        errdefer std.debug.print("{s}: {s}\n", .{ case[0], case[1] });
+        const path = try std.mem.concat(a, u8, &.{ "apps/docs/docs/public/editor/fixtures/", case[0], ".hwp" });
+        defer a.free(path);
+        const input = try std.Io.Dir.cwd().readFileAlloc(t.io, path, a, .limited(8_000_000));
+        defer a.free(input);
+        var live = try Open.init(input);
+        defer live.deinit();
+        const before = try live.save();
+        defer a.free(before);
+        const old = try texts(live.session);
+        defer a.free(old);
+        const wanted = try std.mem.replaceOwned(u8, a, old, case[1], case[2]);
+        defer a.free(wanted);
+        try t.expect(!std.mem.eql(u8, old, wanted));
+        try t.expect(try replaceAll(&live, case[1], case[2]));
+        const found = try texts(live.session);
+        defer a.free(found);
+        try t.expectEqualStrings(wanted, found);
+        const after = try live.save();
+        defer a.free(after);
+        var reopened = try Open.init(after);
+        defer reopened.deinit();
+        const kept = try texts(reopened.session);
+        defer a.free(kept);
+        try t.expectEqualStrings(wanted, kept);
+        try t.expect(try live.history.undo(live.session));
+        try live.expectSaved(before);
+        try t.expect(try live.history.redo(live.session));
+        try live.expectSaved(after);
+    }
 }
 
 const Object = enum { image, equation, table };
