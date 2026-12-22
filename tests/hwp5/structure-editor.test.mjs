@@ -188,9 +188,10 @@ test('merge refuses cross-cell ownership and missing optional ABI without model 
   }
   const older = Buffer.from(wasm),
     name = 'hwp5_edit_merge';
-  const at = older.indexOf(Buffer.from(name));
+  // Longer export names start the same way, so look for the length too.
+  const at = older.indexOf(Buffer.from([name.length, ...Buffer.from(name)]));
   assert(at >= 0);
-  older[at] = 'x'.charCodeAt(0);
+  older[at + 1] = 'x'.charCodeAt(0);
   const module = await WebAssembly.compile(older);
   assert.equal(
     WebAssembly.Module.exports(module).some((e) => e.name === name),
