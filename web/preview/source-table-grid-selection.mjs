@@ -113,6 +113,8 @@ function sourceCell(content, paragraph, point) {
     listNode: cell.listNode,
     row: cell.row,
     column: cell.column,
+    rowSpan: cell.rowSpan,
+    columnSpan: cell.columnSpan,
     rows: table.rows,
     columns: table.columns,
   };
@@ -142,13 +144,15 @@ export function captureSourceTableGridSelection({ content, paragraph, point, cur
       return false;
     };
     if (!live()) return null;
-    const { section, tableNode, listNode, row, column, rows, columns } = saved;
+    const { section, tableNode, listNode, row, column, rowSpan, columnSpan, rows, columns } = saved;
     return Object.freeze({
       section,
       tableNode,
       listNode,
       row,
       column,
+      rowSpan,
+      columnSpan,
       rows,
       columns,
       current: live,

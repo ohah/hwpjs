@@ -34,6 +34,26 @@ for (const format of ['hwp5', 'hwpx']) {
     }
   });
 }
+test('a new row or column goes after the last row or column of a merged cell', async () => {
+  for (const [command, index] of Object.entries({
+    'generated-table-insert-row': 3,
+    'generated-table-insert-row-before': 1,
+    'generated-table-insert-column': 4,
+    'generated-table-insert-column-before': 1,
+    'generated-table-delete-row': 1,
+    'generated-table-delete-column': 1,
+  })) {
+    const h = fixture('hwpx', 4, 5);
+    Object.assign(h.address, { row: 1, column: 1, rowSpan: 2, columnSpan: 3 });
+    await h.port.apply(h.port.capture(), command);
+    assert.equal(h.calls[0].payload.index, index, command);
+  }
+  for (const bad of [{ rowSpan: 0 }, { rowSpan: 4 }, { columnSpan: 5 }, { columnSpan: -1 }]) {
+    const h = fixture('hwpx', 4, 5);
+    Object.assign(h.address, { row: 1, column: 1, ...bad });
+    assert.equal(h.port.capture().reason, 'SelectSourceTableCell');
+  }
+});
 test('final axes disable only their deletion; invalid addresses and unknown capabilities fail closed', async () => {
   for (const [rows, columns] of [
     [1, 1],

@@ -20,6 +20,9 @@ export interface SourceTableGridSelection {
   readonly listNode: number;
   readonly row: number;
   readonly column: number;
+  /** Absent from surfaces that predate merged-cell support; treated as 1. */
+  readonly rowSpan?: number;
+  readonly columnSpan?: number;
   readonly rows: number;
   readonly columns: number;
   current(): boolean;
@@ -41,6 +44,8 @@ type Cell = Readonly<{
   listNode: number;
   row: number;
   column: number;
+  rowSpan: number;
+  columnSpan: number;
   rows: number;
   columns: number;
 }>;
@@ -108,6 +113,7 @@ export function createSourceTableGridPort(
       selected = getHost()?.captureSourceTableGridSelection?.();
       if (!selected || selected.state !== state || selected.current() !== true)
         throw Error('SelectSourceTableCell');
+      const { rowSpan = 1, columnSpan = 1 } = selected;
       if (
         !['hwp5', 'hwpx'].includes(content?.format) ||
         content.limited !== false ||
@@ -121,11 +127,17 @@ export function createSourceTableGridPort(
           selected.column,
           selected.rows,
           selected.columns,
+          rowSpan,
+          columnSpan,
         ].every(uint) ||
+        !rowSpan ||
+        !columnSpan ||
         !selected.rows ||
         !selected.columns ||
         selected.row >= selected.rows ||
-        selected.column >= selected.columns
+        selected.column >= selected.columns ||
+        rowSpan > selected.rows - selected.row ||
+        columnSpan > selected.columns - selected.column
       )
         throw Error('SelectSourceTableCell');
       cell = Object.freeze({
@@ -134,6 +146,8 @@ export function createSourceTableGridPort(
         listNode: selected.listNode,
         row: selected.row,
         column: selected.column,
+        rowSpan,
+        columnSpan,
         rows: selected.rows,
         columns: selected.columns,
       });

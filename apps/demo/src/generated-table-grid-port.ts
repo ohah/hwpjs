@@ -29,10 +29,14 @@ const gridIntents = {
 
 export function tableGridIntent(
   command: GeneratedTableGridCommand,
-  cell: { row: number; column: number },
+  cell: { row: number; column: number; rowSpan?: number; columnSpan?: number },
 ) {
-  const [action, offset] = gridIntents[command];
-  return { action, index: (action.endsWith('row') ? cell.row : cell.column) + offset };
+  const [action, after] = gridIntents[command];
+  const [start, span = 1] = action.endsWith('row')
+    ? [cell.row, cell.rowSpan]
+    : [cell.column, cell.columnSpan];
+  // A merged cell ends at its last row or column, so the new one goes after that.
+  return { action, index: start + after * span };
 }
 
 /** Surface owns generated-cell selection, including composition and A→B→A fences. */
