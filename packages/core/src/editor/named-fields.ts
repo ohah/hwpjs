@@ -1,6 +1,8 @@
 import type { EditorRuntime, RuntimeRequestContext } from '../contracts.ts';
 import type { SelectionTarget } from '../commands/commands.ts';
 import { validateSelection } from '../commands/selection.ts';
+// @ts-ignore Shared canonical display ownership.
+import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selection.mjs';
 import type { EditorState, StateToken } from '../state/editor-state.ts';
 import { isWellFormedText } from '../state/text-scalar.ts';
 
@@ -194,7 +196,12 @@ export function checkedNamedFieldInventory(
     if (row.location !== null) {
       if (!row.location || !validText(row.location.owner))
         throw Error('InvalidNamedFieldInventory');
-      const { owner, section, paragraph, startUnit, endUnit, projectionView } = row.location;
+      const { section, paragraph, startUnit, endUnit, projectionView } = row.location;
+      // A source view names the paragraph by number; the display knows whether that
+      // paragraph belongs to the body or to a cell.
+      const owner =
+        (projectionView === undefined ? undefined : displayedOwner(state, section, paragraph)) ??
+        row.location.owner;
       target = {
         ...token,
         coordinateSpace: 'display',
@@ -261,6 +268,14 @@ export function checkedNamedFieldInventory(
     coverage: source.coverage,
     rows: Object.freeze(rows),
   });
+}
+
+function displayedOwner(state: EditorState, section: number, paragraph: number) {
+  const { paragraphs } = state.content as {
+    paragraphs?: { section: number; paragraph: number }[];
+  };
+  const row = paragraphs?.find((item) => item.section === section && item.paragraph === paragraph);
+  return paragraphSelectionOwner(row);
 }
 
 /** Both built-in transports carry the same read-only backend message. */

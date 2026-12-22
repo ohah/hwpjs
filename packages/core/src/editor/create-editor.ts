@@ -150,6 +150,7 @@ import {
   type HyperlinkOption,
   type HyperlinkTarget,
 } from '../commands/hyperlink-options.ts';
+import { selectsBodyOrCell } from '../commands/text-owner.ts';
 import { SET_PICTURE_CROP_COMMAND, capturePictureCropPayload } from '../commands/picture-crop.ts';
 import type {
   PictureCropSelector,
@@ -2927,7 +2928,7 @@ export function createEditor(options: CreateEditorOptions) {
           if (state.stateVersion !== payload.selectionVersion)
             throw Error('StaleNamedFieldSelection');
           const row = validateSelection(payload.target, state);
-          if (payload.target.owner !== `section:${section}:body` || row.createdCell)
+          if (!selectsBodyOrCell(payload.target) || row.createdCell)
             throw Error('UnsupportedNamedFieldCreateOwner');
           if (row.text.slice(startUnit, endUnit) !== payload.expectedText)
             throw Error('NamedFieldValueMismatch');
@@ -4715,7 +4716,8 @@ export function createEditor(options: CreateEditorOptions) {
     if (editReason) throw Error('UnsupportedHyperlinkInsertionSelection');
     const selected = selectionMessage(basis.selection, snapshot);
     const reference = selected.reference as { kind?: string } | undefined;
-    if (reference?.kind !== 'original') throw Error('UnsupportedHyperlinkInsertionSelection');
+    if (!reference || reference.kind === 'cell')
+      throw Error('UnsupportedHyperlinkInsertionSelection');
     return { ...selected, reference, revision: basis.revision, label: text };
   }
 
@@ -4762,7 +4764,7 @@ export function createEditor(options: CreateEditorOptions) {
     const { section, paragraph, startUnit, endUnit } = basis.selection;
     const row = validateSelection(basis.selection, snapshot);
     const reference = row.currentReference as { kind?: string } | undefined;
-    if (reference?.kind !== 'original') throw Error('UnsupportedHyperlinkTarget');
+    if (!reference || reference.kind === 'cell') throw Error('UnsupportedHyperlinkTarget');
     return { section, paragraph, startUnit, endUnit, reference, revision: basis.revision };
   }
 

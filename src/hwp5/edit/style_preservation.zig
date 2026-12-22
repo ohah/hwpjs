@@ -584,7 +584,6 @@ pub const Session = opaque {
             for (rows.items) |row| allocator.free(row.identity);
             rows.deinit(allocator);
         }
-        const empty: [40]u8 = @splat(0);
         for (prepared.tables, 0..) |values, section| for (values.entries) |entry| {
             const table = &entry.value.table;
             for (table.cells, 0..) |_, i| {
@@ -592,7 +591,7 @@ pub const Session = opaque {
                 const column: u32 = @intCast(i % table.plan.columns);
                 const id = try table.cellBorderFill(row, column);
                 const resolved = memo.get(id) orelse resolved: {
-                    const payload = if (id == 0) &empty else (try resources.resource(std.math.cast(u16, id) orelse return error.InvalidBorderFillReference)).payload;
+                    const payload = (try resources.resource(std.math.cast(u16, id) orelse return error.InvalidBorderFillReference)).payload;
                     const source = try @import("../docinfo/border_fill.zig").BorderFill.parseWithAdditionalPolicy(payload, .observed_absent);
                     const supported = source.attributes & ~@as(u16, @import("../../model/table_diagonal_values.zig").hwp5_direction_mask) == 0;
                     break :resolved try memo.resolve(id, try @import("border_fill_payload_patch.zig").observe(payload), payload, supported, if (id == 0) .owned_absent_profile else .save_materialized_resource);
@@ -1378,14 +1377,22 @@ pub const Session = opaque {
     }
     pub fn webHyperlinkAtSelection(self: *const Session, a: std.mem.Allocator, ref: @import("created_table_paragraphs.zig").Reference, start: u32, end: u32) !?@import("hyperlink_discovery.zig").Match {
         if (self.historyTransactionActive()) return error.MutationInProgress;
-        if (ref != .source or ref.source.host != .original_node) return error.UnsupportedWebHyperlinkReference;
+        if (ref != .source) return error.UnsupportedWebHyperlinkReference;
         try self.materializeLiveText();
         const state = self.stateConst();
         const index = ref.source.section;
         if (index >= state.document.sections.len) return error.InvalidSection;
         const section = state.document.sections[index];
         const paragraph_index = try @import("created_table_anchor.zig").resolve(a, &section, .{ .host = ref.source.host, .unit = 0 });
-        return @import("hyperlink_discovery.zig").read(a, state.decoded[index], state.source.header.version(), section, paragraph_index, start, end);
+        const read = @import("hyperlink_discovery.zig").read;
+        if (try self.movedField(a, index)) if (try self.settledDraft(a, index)) |draft| {
+            defer draft.destroy(a);
+            var found = try read(a, draft.state.decoded[index], state.source.header.version(), draft.sections[index], paragraph_index, start, end) orelse return null;
+            errdefer a.free(found.address);
+            found.control_node = @intCast(try @import("settled_section.zig").follow(draft.state.decoded[index], state.decoded[index], found.control_node));
+            return found;
+        };
+        return read(a, state.decoded[index], state.source.header.version(), section, paragraph_index, start, end);
     }
 
     pub fn webHyperlinkAddress(self: *const Session, a: std.mem.Allocator, selector: @import("hyperlink_retarget.zig").Selector) ![]u8 {
@@ -1393,7 +1400,13 @@ pub const Session = opaque {
         try self.materializeLiveText();
         const state = self.stateConst();
         if (selector.section >= state.document.sections.len) return error.InvalidSection;
-        return @import("hyperlink_retarget.zig").read(a, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector.control_node);
+        const read = @import("hyperlink_retarget.zig").read;
+        if (try self.movedField(a, selector.section)) if (try self.settledDraft(a, selector.section)) |draft| {
+            defer draft.destroy(a);
+            const node = try @import("settled_section.zig").follow(state.decoded[selector.section], draft.state.decoded[selector.section], selector.control_node);
+            return read(a, draft.state.decoded[selector.section], state.source.header.version(), draft.sections[selector.section], @intCast(node));
+        };
+        return read(a, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector.control_node);
     }
     /// Caller transfers bytes/optional intent ownership only after this succeeds.
     /// The source topology, record offsets and all unrelated live model intents stay fixed.
@@ -1533,6 +1546,14 @@ pub const Session = opaque {
         a.free(saved.bytes);
         placed.* = found;
     }
+    /// The place of a new object next to the fields that start or end there.
+    fn outsideFields(self: *const Session, section: usize, anchor: @import("created_table_anchor.zig").Anchor) !@import("created_table_anchor.zig").Anchor {
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const part = &state.document.sections[section];
+        const index = try @import("created_table_anchor.zig").resolve(state.allocator, part, anchor);
+        return .{ .host = anchor.host, .unit = try @import("outside_field.zig").unit(state.allocator, part.paragraphs[index], anchor.unit) };
+    }
     /// The same document without the unsaved tables of one section. Source record
     /// proofs run on this copy. The caller frees only the outer table list.
     fn withoutCreatedTables(self: *const Session, a: std.mem.Allocator, index: usize) !State {
@@ -1643,11 +1664,36 @@ pub const Session = opaque {
                     return if (err == error.OutOfMemory) err else null;
                 return if (section.paragraphs[index].parent_node != null) target.section else null;
             },
+            // A field record only fits next to records that hold their own values.
+            .insert_web_hyperlink => |request| {
+                if (request.section >= state.document.sections.len) return null;
+                if (state.cell_backgrounds.hasSection(request.section)) return request.section;
+                const section = &state.document.sections[request.section];
+                const index = @import("created_table_anchor.zig").resolve(state.allocator, section, request.start) catch |err|
+                    return if (err == error.OutOfMemory) err else null;
+                return if (section.paragraphs[index].parent_node != null) request.section else null;
+            },
+            .retarget_web_hyperlink => |request| {
+                const index = request.selector.section;
+                if (index >= state.document.sections.len) return null;
+                return if (try self.movedField(state.allocator, index)) index else null;
+            },
             // The grid writer reads a complete save. Only a pending style needs
             // its border resource and record first.
             .edit_source_table_grid => |edit| return if (!state.source.header.has(.distribution) and state.cell_backgrounds.hasSection(edit.section)) edit.section else null,
             else => return null,
         }
+    }
+    /// Splitting a paragraph can leave its fields without a source paragraph.
+    /// Their records then follow only the text that the next save writes.
+    fn movedField(self: *const Session, a: std.mem.Allocator, index: usize) !bool {
+        const state = self.stateConst();
+        const bound = @import("field_bindings.zig").collectReadable(a, state.decoded[index], state.source.header.version(), state.document.sections[index]) catch |err| switch (err) {
+            error.SourceBindingMismatch => return true,
+            else => return err,
+        };
+        a.free(bound);
+        return false;
     }
     /// Publish the settled basis only together with the command that needs it.
     fn applyOnSettled(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) anyerror!bool {
@@ -1655,7 +1701,7 @@ pub const Session = opaque {
         const state = self.getState();
         const a = state.allocator;
         var other = try self.settledSection(a, index) orelse switch (command) {
-            .insert_image, .insert_equation, .insert_chart => return false,
+            .insert_image, .insert_equation, .insert_chart, .insert_web_hyperlink, .retarget_web_hyperlink => return false,
             else => return error.SourceBindingMismatch,
         };
         defer other.deinit(a);
@@ -1667,6 +1713,12 @@ pub const Session = opaque {
                 const host = try anchors.resolve(a, &state.document.sections[index], request.target.anchor);
                 request.target.anchor = try anchors.capture(a, &other.section, host, request.target.anchor.unit);
             },
+            .insert_web_hyperlink => |*request| {
+                const anchors = @import("created_table_anchor.zig");
+                const host = try anchors.resolve(a, &state.document.sections[index], request.start);
+                request.start = try anchors.capture(a, &other.section, host, request.start.unit);
+            },
+            .retarget_web_hyperlink => |*request| request.selector.control_node = @intCast(try @import("settled_section.zig").follow(state.decoded[index], other.section.rebased_source.?.bytes, request.selector.control_node)),
             .edit_source_table_grid => |*edit| edit.table_node = try @import("settled_section.zig").follow(state.decoded[index], other.section.rebased_source.?.bytes, edit.table_node),
             else => unreachable,
         }
@@ -3344,7 +3396,8 @@ pub const Session = opaque {
                     try generated.materialize(arena.allocator(), state.decoded, &state.document, inputs.tables, state.source.header.version(), input, inputs.resources, created_table_limits)
                 else
                     .{ .request = input, .decoded = state.decoded, .document = state.document, .pending = state.created_tables };
-                const request = basis.request;
+                var request = basis.request;
+                if (!is_created) request.target.anchor = try self.outsideFields(request.target.section, request.target.anchor);
                 try @import("image_create_request.zig").validate(request);
                 var previous = state.chart_resources;
                 if (inputs.docinfo) |bytes| previous.docinfo = bytes;
@@ -3412,7 +3465,8 @@ pub const Session = opaque {
                 defer arena.deinit();
                 const inputs = try self.tableObjectInputs(arena.allocator(), if (is_created) input.target.point.section else null);
                 const basis = if (is_created) try cell.materialize(arena.allocator(), state.decoded, &state.document, inputs.tables, state.source.header.version(), input.target.point, input.target.unit, inputs.resources, created_table_limits) else {};
-                const request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
+                var request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
+                if (!is_created) request.target.anchor = try self.outsideFields(request.target.section, request.target.anchor);
                 try chart.validate(request);
                 var previous = state.chart_resources;
                 if (inputs.docinfo) |bytes| previous.docinfo = bytes;
@@ -3508,7 +3562,8 @@ pub const Session = opaque {
                     error.UnsupportedChartProtectedHost => return error.UnsupportedEquationProtectedHost,
                     else => return err,
                 } else {};
-                const request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
+                var request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
+                if (!is_created) request.target.anchor = try self.outsideFields(request.target.section, request.target.anchor);
                 var prepared = try @import("equation_create_session.zig").prepare(state.allocator, if (is_created) basis.decoded else state.decoded, if (is_created) &basis.document else &state.document, if (is_created) basis.pending else state.created_tables, state.cell_backgrounds, state.source.header.version(), request, inputs.resources, created_table_limits);
                 defer prepared.deinit(state.allocator);
                 if (!is_created) try self.requireCellPeers(state.allocator, request.target.section, request.target.anchor);
@@ -3583,8 +3638,7 @@ pub const Session = opaque {
                     defer if (info.owned) state.allocator.free(info.bytes);
                     var resources = try @import("cell_background_write.zig").resourceIndex(state.allocator, info.bytes, state.source.header.version(), max_stream);
                     defer resources.deinit(state.allocator);
-                    const empty: [40]u8 = @splat(0);
-                    const original = if (replacement.resources.border_fill == 0) @as([]const u8, &empty) else (try resources.resource(std.math.cast(u16, replacement.resources.border_fill) orelse return error.InvalidBorderFillReference)).payload;
+                    const original = (try resources.resource(std.math.cast(u16, replacement.resources.border_fill) orelse return error.InvalidBorderFillReference)).payload;
                     const observed = try @import("border_fill_payload_patch.zig").observe(original);
                     const property = &replacement.cell_properties[cell_index];
                     if (request.appearance.diagonal != null) {
@@ -3762,7 +3816,6 @@ pub const Session = opaque {
                 if (request.section >= state.document.sections.len) return error.InvalidSection;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedHyperlinkSaveFeatures;
                 if (state.created_tables[request.section].entries.len != 0) return error.UnsupportedCreatedTableHostEdit;
-                for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == request.section) return error.UnsupportedHyperlinkFieldHost;
                 const section = &state.document.sections[request.section];
                 var candidate = try @import("hyperlink_insert.zig").prepare(state.allocator, state.decoded, section.*, state.source.header.version(), request, self.characterShapeCount(), state.style_count, max_stream);
                 defer candidate.deinit(state.allocator);
@@ -3781,7 +3834,14 @@ pub const Session = opaque {
                 const version = state.source.header.version();
                 const bytes = (try @import("hyperlink_retarget.zig").write(a, state.decoded[index], version, section.*, request, max_stream)) orelse return;
                 errdefer a.free(bytes);
-                const offsets = try @import("equation_create_session.zig").styleOffsets(a, bytes, version, section.*, state.style_count);
+                // Paragraphs added or removed since have no record of their own here.
+                var records = @import("../record.zig").Iterator.init(state.decoded[index], .{});
+                for (0..request.selector.control_node) |_| _ = try records.next();
+                const changed = (try records.next()).?.offset;
+                const offsets = try a.dupe(usize, state.style_offsets[index]);
+                for (offsets) |*offset| if (offset.* > changed) {
+                    offset.* = offset.* + bytes.len - state.decoded[index].len;
+                };
                 var previous = section.rebased_source;
                 section.rebased_source = .{ .bytes = bytes, .style_offsets = offsets, .original_record_count = if (previous) |basis| basis.original_record_count else section.source_record_count };
                 state.refreshSourceViews();
@@ -3967,16 +4027,30 @@ pub const Session = opaque {
                 if (!try @import("page_settings_types.zig").validate(state.allocator, self, request.*)) return;
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedPageSettingsSaveFeatures;
-                // One source pass, then O(1) checks per target. Count was bounded to512 above.
-                var pending_cell_style: [512]bool = @splat(false);
-                for (state.cell_backgrounds.entries) |entry| {
-                    if (entry.edit.section >= state.document.sections.len) return error.SourceBindingMismatch;
-                    pending_cell_style[entry.edit.section] = true;
-                }
                 for (request.targets) |target| {
                     if (@import("page_settings_types.zig").equal(target.expected, request.values)) continue;
                     if (state.created_tables[target.section].entries.len != 0) return error.UnsupportedPageSettingsPendingObjects;
-                    if (pending_cell_style[target.section]) return error.UnsupportedPageSettingsPendingCellStyle;
+                }
+                // The saved bytes refer to the borders of pending cell styles, so
+                // their DocInfo has to stay with the rebased section.
+                const Settling = struct { index: usize, value: Settled };
+                var settling: std.ArrayList(Settling) = .empty;
+                defer {
+                    for (settling.items) |*item| item.value.deinit(state.allocator);
+                    settling.deinit(state.allocator);
+                }
+                errdefer {
+                    var left = settling.items.len;
+                    while (left != 0) {
+                        left -= 1;
+                        settling.items[left].value.exchange(state, settling.items[left].index);
+                    }
+                }
+                for (request.targets) |target| {
+                    if (@import("page_settings_types.zig").equal(target.expected, request.values) or !state.cell_backgrounds.hasSection(target.section)) continue;
+                    try settling.ensureUnusedCapacity(state.allocator, 1);
+                    settling.appendAssumeCapacity(.{ .index = target.section, .value = try self.settledSection(state.allocator, target.section) orelse return error.SourceBindingMismatch });
+                    settling.items[settling.items.len - 1].value.exchange(state, target.section);
                 }
                 const saved = try self.save(state.allocator, .{ .allow_stale_layout = true });
                 defer state.allocator.free(saved.bytes);

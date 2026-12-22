@@ -112,7 +112,7 @@ pub fn current(session: *const editor.Session, selector: Selector, binding: Bind
     const p = view.paragraphs[paragraph - section.first_paragraph];
     try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
     const cell = try @import("table_display_owner.zig").resolve(a, &section.tree, p.template_element);
-    return .{ .owner = if (cell) |c| .{ .kind = .sourceCell, .binding = binding, .table_node = c.table_node, .list_node = c.list_node } else .{ .kind = .body, .binding = binding }, .text = try session.anchorText(selector.section, paragraph) };
+    return .{ .owner = if (cell) |c| .{ .kind = .sourceCell, .binding = binding, .table_node = c.table_node, .list_node = c.list_node } else .{ .kind = .body, .binding = binding }, .text = try @import("object_place_text.zig").read(session, selector.section, paragraph) };
 }
 
 /// Re-resolve the claimed owner against live Native state. Strings/coordinates

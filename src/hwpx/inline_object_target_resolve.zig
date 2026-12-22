@@ -85,7 +85,7 @@ pub fn resolve(live: *const editor.Session, saved: *const editor.Session, proof:
     }
     const index = selected orelse return error.SourceBindingMismatch;
     const paragraph = try std.math.add(usize, after.first_paragraph, index);
-    const text = try saved.anchorText(target.section, paragraph);
+    const text = try @import("object_place_text.zig").read(saved, target.section, paragraph);
     errdefer a.free(text);
     const projected: Projection = if (target.owner != null and target.owner.?.kind == .createdCell) blk: {
         if (!std.mem.eql(u8, text, target.expected_text)) return error.InlineObjectTextMismatch;

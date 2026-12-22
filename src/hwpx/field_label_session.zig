@@ -70,10 +70,8 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
         if (owned.generated_id != null or owned.pieces != null) return error.UnsupportedFieldLabel;
         const locations = try @import("paragraph_structure_locations.zig").build(a, &selected.tree, owned);
         defer a.free(locations);
-        if (inherited_owner != null) {
-            break :block try @import("anchor_text_positions.zig").buildForFieldText(a, &selected.tree, &owned.sites, locations, 1);
-        }
-        break :block try @import("paragraph_text_positions.zig").build(a, &selected.tree, &owned.sites, locations, 1);
+        // The same units as before the other edit: a picture keeps its place.
+        break :block try @import("anchor_text_positions.zig").buildForFieldText(a, &selected.tree, &owned.sites, locations, 1);
     } else try @import("source_field_paragraph_positions.zig").build(self, section_index, paragraph);
     errdefer a.free(segments);
     const dirty_elements = try @import("field_nested_ownership.zig").dirtyOwners(a, field, ranges, report, 4096);

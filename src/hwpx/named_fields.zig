@@ -241,13 +241,22 @@ fn collectSection(
     }
 }
 
+/// Notes, headers and text boxes only show their fields.
+fn inBodyOrCell(tree: *const @import("xml_part_tree.zig").Tree, paragraph: usize) bool {
+    const xml = @import("document_xml.zig");
+    const parent = tree.elements[paragraph].parent orelse return false;
+    if (tree.elements[parent].is(xml.section_uri, "sec")) return true;
+    if (!tree.elements[parent].is(xml.paragraph_uri, "subList")) return false;
+    const cell = tree.elements[parent].parent orelse return false;
+    return tree.elements[cell].is(xml.paragraph_uri, "tc");
+}
+
 fn indexParagraphs(
     a: std.mem.Allocator,
     part: *const Section,
     paragraphs: *std.AutoHashMapUnmanaged(usize, usize),
     markers: *std.AutoHashMapUnmanaged(usize, usize),
 ) !void {
-    const uri = @import("document_xml.zig").section_uri;
     if (part.structure_values) |*values| {
         for (values.paragraphs, 0..) |row, index| {
             const paragraph = part.first_paragraph + index;
@@ -258,8 +267,7 @@ fn indexParagraphs(
             };
             if (row.generated_id != null or row.pieces != null) continue;
             if (row.template_element >= part.tree.elements.len) return error.SourceBindingMismatch;
-            const parent = part.tree.elements[row.template_element].parent orelse continue;
-            if (!part.tree.elements[parent].is(uri, "sec")) continue;
+            if (!inBodyOrCell(&part.tree, row.template_element)) continue;
             const result = try paragraphs.getOrPut(a, row.template_element);
             if (result.found_existing) return error.SourceBindingMismatch;
             result.value_ptr.* = paragraph;
@@ -270,8 +278,7 @@ fn indexParagraphs(
     const first = part.source_first_paragraph orelse part.first_paragraph;
     for (part.locations, part.sites.items) |location, site| {
         const owner = try owners.ancestor(&part.tree, site.element_index);
-        const parent = part.tree.elements[owner].parent orelse continue;
-        if (!part.tree.elements[parent].is(uri, "sec")) continue;
+        if (!inBodyOrCell(&part.tree, owner)) continue;
         if (location.paragraph_ordinal < first) return error.SourceBindingMismatch;
         const paragraph = part.first_paragraph + (location.paragraph_ordinal - first);
         if (paragraph > part.last_paragraph) return error.SourceBindingMismatch;

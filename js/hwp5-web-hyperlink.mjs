@@ -100,7 +100,7 @@ export function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referen
       ]);
       if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit) invalid();
       const wire = referenceWire(reference);
-      if (wire.kind !== 'original') invalid();
+      if (wire.kind === 'cell') invalid();
       const data = encoder.encode(
         JSON.stringify({ schemaVersion: 1, reference: wire, startUnit, endUnit }),
       );
@@ -135,7 +135,7 @@ export function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referen
       )
         invalid();
       const wire = referenceWire(reference);
-      if (wire.kind !== 'original') invalid();
+      if (wire.kind === 'cell') invalid();
       return write('insert', { reference: wire, startUnit, endUnit, label, address });
     },
   };

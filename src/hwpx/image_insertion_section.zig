@@ -25,7 +25,6 @@ pub fn locate(a: std.mem.Allocator, tree: *const Tree, request: insertion.Reques
 }
 
 pub fn write(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, request: insertion.Request, picture: []const u8, limit: usize) ![]u8 {
-    try @import("field_free_section.zig").validate(a, tree, limit);
     if (paragraph >= tree.elements.len or !tree.elements[paragraph].is(xml.paragraph_uri, "p")) return error.InvalidParagraphIndex;
     const root = tree.elements[paragraph].parent orelse return error.UnsupportedPictureInsertionHost;
     if (!tree.elements[root].is(xml.section_uri, "sec")) return error.UnsupportedPictureInsertionHost;
@@ -80,6 +79,10 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, request:
     }
     const site = sites.items[selected_site orelse return error.UnsupportedEmptyPictureInsertionText];
     const element = tree.elements[site.element_index];
+    // The paragraph itself has no markers here, yet a field may pass through it.
+    var spans = try @import("field_spans.zig").collect(a, tree, limit);
+    defer spans.deinit(a);
+    try spans.insertion(element.start_tag.start, element.end);
     const raw_open = tree.source[element.start_tag.start..element.start_tag.end];
     var input = try @import("../xml/input.zig").Input.init(raw_open, .utf8, .{ .max_bytes = raw_open.len, .max_characters = raw_open.len });
     var tag = try @import("../xml/tags.zig").parse(a, &input, .{ .max_bytes = raw_open.len });

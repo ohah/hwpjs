@@ -36,6 +36,11 @@ pub fn admitCacheParagraph(t: *const Tree, paragraph: usize) !void {
     }
     return error.UnsupportedSourceLineCache;
 }
+/// The paragraph belongs to body text or, through any depth of tables, to a cell.
+pub fn holdsText(t: *const Tree, paragraph: usize) bool {
+    admitCacheParagraph(t, paragraph) catch return false;
+    return true;
+}
 fn kind(t: *const Tree, node: usize) !Kind {
     if (node >= t.elements.len) return error.SourceBindingMismatch;
     if (t.elements[node].parent == null) return .root;
@@ -64,7 +69,26 @@ fn rank(t: *const Tree, node: usize, owner: ?usize, k: Kind) !usize {
     }
     return count;
 }
+/// Both nodes have the same place in their section. Pending paragraph edits move
+/// and split the paragraphs around a table. The table is then known by its number
+/// among all tables, and rows, cells and lists by their place in it.
 pub fn verify(before: *const Tree, before_node: usize, after: *const Tree, after_node: usize) !void {
+    return walk(before, before_node, after, after_node, .paragraphs) catch |err| switch (err) {
+        error.SourceBindingMismatch => walk(before, before_node, after, after_node, .tables),
+        else => err,
+    };
+}
+const Numbering = enum { paragraphs, tables };
+const Place = struct { ordinal: usize, count: usize };
+fn tablePlace(t: *const Tree, node: usize) Place {
+    var place: Place = .{ .ordinal = 0, .count = 0 };
+    for (t.elements, 0..) |_, i| if (fields.childIs(t, i, "tbl")) {
+        if (i < node) place.ordinal += 1;
+        place.count += 1;
+    };
+    return place;
+}
+fn walk(before: *const Tree, before_node: usize, after: *const Tree, after_node: usize, numbering: Numbering) !void {
     var b: ?usize = before_node;
     var c: ?usize = after_node;
     var depth: usize = 0;
@@ -76,7 +100,11 @@ pub fn verify(before: *const Tree, before_node: usize, after: *const Tree, after
         if (bk != ck or !std.mem.eql(u8, before.elements[b.?].name.uri, after.elements[c.?].name.uri)) return error.SourceBindingMismatch;
         const bp = try parent(before, b.?);
         const cp = try parent(after, c.?);
-        if (try rank(before, b.?, bp, bk) != try rank(after, c.?, cp, ck)) return error.SourceBindingMismatch;
+        if (numbering == .tables and bk == .table) {
+            if (!std.meta.eql(tablePlace(before, b.?), tablePlace(after, c.?))) return error.SourceBindingMismatch;
+        } else if (numbering == .tables and bk == .paragraph and b.? != before_node) {
+            // Paragraphs above a table may have moved.
+        } else if (try rank(before, b.?, bp, bk) != try rank(after, c.?, cp, ck)) return error.SourceBindingMismatch;
         b = bp;
         c = cp;
     }

@@ -93,13 +93,6 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, witness: Wi
     defer a.free(selected);
     var sha256: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(tree.source, &sha256, .{});
-    // One field analysis for the request. Existing whole-anchored policy still
-    // validates every CURRENT member paragraph, including inherited structures.
-    var proxy = session.*;
-    proxy.allocator = a;
-    var analysis = try @import("source_field_analysis.zig").leaseForExterior(&proxy);
-    defer analysis.deinit(a);
-    proxy.source_fields = analysis.source;
     const entries = try a.alloc(Entry, selected.len);
     var initialized: usize = 0;
     errdefer {
@@ -111,10 +104,6 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, witness: Wi
     }
     for (selected, entries) |index, *entry| {
         const cell = cells.items[index];
-        for (cell.paragraphs.items) |paragraph| {
-            const positions = try @import("field_source_outside_positions.zig").prepareAction(&proxy, witness.section, paragraph, 0, 0, .whole_anchored);
-            if (positions) |owned| a.free(owned);
-        }
         const raw = if (try tree.attributeValue(a, cell.owner.list_node, "", "vertAlign")) |v| try v.toUtf8(a, 4096) else null;
         errdefer if (raw) |owned| a.free(owned);
         var protected = false;

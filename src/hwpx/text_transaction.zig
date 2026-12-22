@@ -33,7 +33,9 @@ pub const Service = struct {
     pub fn currentRevision(self: Service) !u32 {
         if (!self.lifetime.opened) return error.EditorNotOpen;
         const owned = self.history.owned orelse return error.HistoryProtocolRequired;
-        if (!owned.ownsSession(self.session) or self.history.source_pointer != self.session.source.ptr or owned.source != self.session.source.ptr) return error.SourceBindingMismatch;
+        // A replaced document gives the session new source bytes; only the owned
+        // history follows them.
+        if (!owned.ownsSession(self.session) or owned.source != self.session.source.ptr) return error.SourceBindingMismatch;
         if (owned.poisoned) return error.HistoryMutationUncertain;
         if (!owned.managed or !self.session.history_delta_managed) return error.HistoryProtocolRequired;
         if (self.session.history_transaction_active) return error.MutationInProgress;

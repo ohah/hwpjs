@@ -21,18 +21,9 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, section:
     defer tree.deinit(a);
     if (selector.list_node >= tree.nodes.len or tree.nodes[selector.list_node].record.value != .list_header) return error.InvalidCellDisplayOwner;
     const current = try payload.observe(tree.nodes[selector.list_node].record.framing.payload, .observed8);
-    const spans = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, section);
-    defer a.free(spans);
-    var protected = read_only or current.attributes & (1 << 17) != 0;
-    for (bindings) |binding| {
-        if (binding.table_node != selector.table_node or binding.list_node != selector.list_node) continue;
-        for (spans) |span| if (span.begin.paragraph <= binding.paragraph and span.end.paragraph >= binding.paragraph) {
-            protected = true;
-        };
-    }
     var sha256: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &sha256, .{});
-    return .{ .selector = selector, .attributes = current.attributes, .value = current.value, .source_sha256 = sha256, .ticket = ticket, .read_only = protected };
+    return .{ .selector = selector, .attributes = current.attributes, .value = current.value, .source_sha256 = sha256, .ticket = ticket, .read_only = read_only or current.attributes & (1 << 17) != 0 };
 }
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, section_index: u32, request: Request, ticket: epoch.Ticket, read_only: bool, limit: usize) !?[]u8 {
     if (raw.len > limit) return error.LimitExceeded;

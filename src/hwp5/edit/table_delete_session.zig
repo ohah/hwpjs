@@ -22,7 +22,6 @@ pub const Observation = struct {
 };
 
 pub fn observe(a: std.mem.Allocator, source: []const u8, version: Version, section: u32, table_node: u32, binding: Ticket) !Observation {
-    if (!@import("created_cell_insets_profile.zig").supportsVersion(version)) return error.UnsupportedTableDeletionContext;
     var tree = try @import("source_tree.zig").parse(a, source, version, .{});
     defer tree.deinit(a);
     if (table_node >= tree.nodes.len or tree.nodes[table_node].record.value != .table) return error.InvalidTableDeletionTarget;
@@ -34,27 +33,11 @@ pub fn observe(a: std.mem.Allocator, source: []const u8, version: Version, secti
         return error.UnsupportedTableDeletionContext;
     const common = try body.object_common.parseControl(tree.nodes[control_node].record.value.control_header);
     if (common.sizeProtected()) return error.ProtectedTableDeletionTarget;
-    if (common.instance_id == 0 or common.hasCaption()) return error.UnsupportedTableDeletionContext;
-
-    const table = tree.nodes[table_node].record.value.table;
-    const count = @as(usize, table.row_count) * table.column_count;
-    if (count == 0 or count > @import("../../model/cell_edit_budget.zig").max_cells or
-        table.extra.len != 0 or (table.zones != null and table.zones.?.count() != 0))
-        return error.UnsupportedTableDeletionContext;
-    var cells: usize = 0;
     while (lists.next()) |item| {
-        const record = tree.nodes[item.node].record;
-        if (item.kind != .cell or record.framing.payload.len != 34) return error.UnsupportedTableDeletionContext;
-        const list = record.value.list_header;
-        const view = try list.view(.observed8);
+        if (item.kind != .cell) continue;
+        const view = try tree.nodes[item.node].record.value.list_header.view(.observed8);
         if (body.CellAttributes.fromList(view).isProtected()) return error.ProtectedTableDeletionTarget;
-        const cell = try body.Cell.parse(view.extra);
-        if (view.unknown != 0 or list.signedCount() != 1 or cell.row_span != 1 or cell.column_span != 1 or
-            cell.row != cells / table.column_count or cell.column != cells % table.column_count)
-            return error.UnsupportedTableDeletionContext;
-        cells += 1;
     }
-    if (cells != count) return error.SourceBindingMismatch;
 
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);

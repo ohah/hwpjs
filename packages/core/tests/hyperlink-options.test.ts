@@ -58,6 +58,30 @@ test('captures insertion selection text and independent history and selection re
   assert.equal(captured.selectionVersion, 4);
 });
 
+test('accepts a stored table cell and refuses other nested owners', () => {
+  const at = (owner: string) => {
+    const base = state();
+    return state({
+      content: {
+        format: 'hwpx',
+        paragraphs: [
+          { section: 0, paragraph: 1, text: 'abc', editable: true, selectionOwner: owner },
+        ],
+      },
+      selection: { ...(base.selection as object), owner } as StateData['selection'],
+    });
+  };
+  assert.equal(
+    captureHyperlinkOption(at('section:0:table:13:list:20'), { operation: 'insert' }).expectedText,
+    'ab',
+  );
+  for (const owner of ['section:0:header:3', 'section:0:table:13:list:20:drawing:4'])
+    assert.throws(
+      () => captureHyperlinkOption(at(owner), { operation: 'insert' }),
+      /HyperlinkRequiresSelection/,
+    );
+});
+
 test('copies the exact physical hyperlink identity and rejects a different paragraph', () => {
   const option = { ...link, target: { ...link.target } };
   const captured = captureHyperlinkOption(state(), option);

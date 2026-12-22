@@ -79,13 +79,12 @@ fn selectedFieldScope(a: std.mem.Allocator) !void {
     invalid = tree;
     invalid.part_kind = .header;
     try std.testing.expectError(error.InvalidPartKind, @import("field_markers.zig").inspectSection(a, &invalid, .{}));
-    @import("field_free_section.zig").validate(a, &tree, 64000) catch |err| {
-        if (err == error.OutOfMemory) return err;
-        try std.testing.expectEqual(error.ProtectedFieldRange, err);
-        try std.testing.expectEqualStrings(input, tree.source);
-        return;
-    };
-    return error.ExpectedProtectedFieldRange;
+    var spans = try @import("field_spans.zig").collect(a, &tree, 64000);
+    defer spans.deinit(a);
+    const inside = std.mem.indexOf(u8, input, "<p:fieldEnd").?;
+    try std.testing.expectError(error.ProtectedFieldRange, spans.insertion(inside, inside));
+    try spans.insertion(input.len, input.len);
+    try std.testing.expectEqualStrings(input, tree.source);
 }
 
 test "HWPX inline placement selected field scope preserves actual ordinal and strict collection contract" {
@@ -114,7 +113,9 @@ test "HWPX inline placement selected field scope preserves actual ordinal and st
     for ([_]usize{ 0, 1, 7 }) |ordinal| {
         var tree = try trees.parse(std.testing.allocator, prefix ++ body ++ suffix, .section, ordinal, ordinal, .{});
         defer tree.deinit(std.testing.allocator);
-        try @import("field_free_section.zig").validate(std.testing.allocator, &tree, 64000);
+        var spans = try @import("field_spans.zig").collect(std.testing.allocator, &tree, 64000);
+        defer spans.deinit(std.testing.allocator);
+        try std.testing.expectEqual(@as(usize, 0), spans.items.len);
     }
 }
 

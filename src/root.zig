@@ -40,6 +40,8 @@ test {
     _ = @import("hwp5_strike_color_probe.zig");
     _ = @import("character_strike_color_session_probe.zig");
     _ = @import("hwp5/edit/source_tree_tests.zig");
+    _ = @import("hwp5/edit/edit_order_tests.zig");
+    _ = @import("hwp5/edit/outside_field.zig");
     _ = @import("hwp5/edit/source_grid_line_cache_leaf_tests.zig");
     _ = @import("compat/stack_fallback_tests.zig");
     _ = @import("testing/repeated_bytes.zig");
@@ -382,6 +384,8 @@ test {
     _ = @import("hwpx/created_table_anchor.zig");
     _ = @import("hwpx/created_table_session_tests.zig");
     _ = @import("hwpx/source_table_insert_tests.zig");
+    _ = @import("hwpx/edit_order_tests.zig");
+    _ = @import("hwpx/field_spans_tests.zig");
     _ = @import("wasm/source_table_insert_reply.zig");
     _ = @import("hwpx/created_table_save_edges_tests.zig");
     _ = @import("hwpx/created_table_snapshot_tests.zig");

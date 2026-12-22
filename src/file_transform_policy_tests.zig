@@ -20,10 +20,13 @@ test "파일 변환 보호 H5 미완결 fieldEnd도 구역 거부" {
     try std.testing.expectError(error.ProtectedFieldRange, @import("hwp5/edit/field_free_section.zig").validate(tree));
 }
 
-test "파일 변환 보호 HX 미완결 fieldEnd도 구역 거부" {
+test "파일 변환 보호 HX 미완결 fieldEnd는 구역 전체를 보호" {
     var tree = try @import("hwpx/section_tree.zig").parse(a, prefix ++ "<p:p><p:run><p:ctrl><p:fieldEnd beginIDRef='7'/></p:ctrl><p:t>본문</p:t></p:run></p:p></s:sec>", 0, 0, .{});
     defer tree.deinit(a);
-    try std.testing.expectError(error.ProtectedFieldRange, @import("hwpx/field_free_section.zig").validate(a, &tree, 10000));
+    var spans = try @import("hwpx/field_spans.zig").collect(a, &tree, 10000);
+    defer spans.deinit(a);
+    try std.testing.expectError(error.ProtectedFieldRange, spans.insertion(1, 1));
+    try std.testing.expectError(error.ProtectedFieldRange, spans.insertion(tree.source.len - 1, tree.source.len - 1));
 }
 
 test "파일 변환 보호 HX 필드 없는 구역과 전체 할당 실패 정리" {
@@ -31,7 +34,9 @@ test "파일 변환 보호 HX 필드 없는 구역과 전체 할당 실패 정�
     defer tree.deinit(a);
     try std.testing.checkAllAllocationFailures(a, struct {
         fn run(allocator: std.mem.Allocator, source: *const @import("hwpx/xml_part_tree.zig").Tree) !void {
-            try @import("hwpx/field_free_section.zig").validate(allocator, source, 10000);
+            var spans = try @import("hwpx/field_spans.zig").collect(allocator, source, 10000);
+            defer spans.deinit(allocator);
+            try spans.insertion(0, source.source.len);
         }
     }.run, .{&tree});
 }

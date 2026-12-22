@@ -165,7 +165,7 @@ test "HWP5 web hyperlink caret insertion preserves Unicode label and history" {
     try emit("insert-caret.hwp", saved.bytes);
 }
 
-test "HWP5 web hyperlink insertion refuses older Noori paragraph profile without mutation" {
+test "HWP5 web hyperlink insertion follows the record layout of an older document" {
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/noori.hwp", a, .limited(8 * 1024 * 1024));
     defer a.free(bytes);
     var source = try Source.open(a, bytes);
@@ -176,16 +176,28 @@ test "HWP5 web hyperlink insertion refuses older Noori paragraph profile without
     session.enableHistoryDelta();
     var history = try History.initV2(a, session, .{});
     defer history.deinit();
-    try std.testing.expectError(error.UnsupportedHyperlinkInsertionProfile, history.apply(session, .{ .insert_web_hyperlink = .{
+    const flow = try session.paragraphFlow(a, 0);
+    defer a.free(flow);
+    const at = for (flow) |row| {
+        const text = try session.copyText(a, 0, row.paragraph);
+        defer a.free(text);
+        if (row.top_level and text.len > 4 and std.mem.readInt(u16, text[0..2], .little) >= 32) break row.paragraph;
+    } else return error.MissingText;
+    const reference = try session.currentSourceParagraphReference(0, at);
+    try std.testing.expect(try history.apply(session, .{ .insert_web_hyperlink = .{
         .section = 0,
         .ticket = try session.historyTicket(),
-        .start = .{ .host = .{ .original_node = 0 }, .unit = 0 },
+        .start = .{ .host = reference.source.host, .unit = 0 },
         .end_unit = 0,
         .label = "링크",
         .address = after_url,
     } }));
-    try std.testing.expectEqual(@as(u32, 0), history.revision());
     const saved = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
-    try std.testing.expectEqualSlices(u8, bytes, saved.bytes);
+    try checkHistory(&history, session, bytes, saved.bytes);
+    const reopened = try Session.open(a, saved.bytes);
+    defer reopened.close();
+    const found = (try reopened.webHyperlinkAtSelection(a, try reopened.currentSourceParagraphReference(0, at), 1, 2)) orelse return error.MissingLink;
+    defer a.free(found.address);
+    try std.testing.expectEqualStrings(after_url, found.address);
 }

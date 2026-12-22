@@ -1,0 +1,91 @@
+//! Field edits rewrite source elements. When a section still holds pending values
+//! (moved paragraphs, cell styles, sizes), the edit applies to the document with
+//! those values written, as inserting a source table does. Hyperlink selectors and
+//! witnesses then name elements of that written document.
+const std = @import("std");
+const editor = @import("editor_session.zig");
+const history = @import("editor_history.zig");
+const uri = @import("document_xml.zig").paragraph_uri;
+
+/// A table that is not part of the source yet has no place in the written document.
+fn writable(session: *const editor.Session, section: usize) bool {
+    if (section >= session.sections.len) return false;
+    for (session.sections) |*part| if (part.created_tables.entries.items.len != 0) return false;
+    return true;
+}
+
+pub fn pending(session: *const editor.Session, section: usize) bool {
+    return writable(session, section) and
+        !@import("named_field_rename.zig").supportsFlatSection(session, section, &session.sections[section]);
+}
+
+pub fn parametersPending(session: *const editor.Session, section: usize) bool {
+    return writable(session, section) and
+        !@import("named_field_parameter_rebase.zig").supports(session, section, &session.sections[section]);
+}
+
+pub fn needed(session: *const editor.Session, command: history.Command) bool {
+    return switch (command.kind) {
+        .named_field_create, .named_field_rename, .hyperlink_insert, .hyperlink_retarget => pending(session, command.section),
+        .named_field_parameters => parametersPending(session, command.section),
+        else => false,
+    };
+}
+
+/// The same document with every pending value written into its source.
+pub fn open(session: *const editor.Session) !editor.Session {
+    const bytes = try session.save();
+    defer session.allocator.free(bytes);
+    return reopen(session, bytes);
+}
+
+fn reopen(session: *const editor.Session, bytes: []const u8) !editor.Session {
+    var written = try editor.open(session.allocator, bytes, session.options);
+    errdefer written.deinit();
+    if (written.sections.len != session.sections.len) return error.SourceBindingMismatch;
+    written.history_delta_managed = true;
+    return written;
+}
+
+/// `before` holds the current document with every pending value written.
+/// Null means that the edit changes nothing.
+pub fn prepare(session: *const editor.Session, before: []const u8, command: history.Command, limit: usize) !?editor.Session {
+    var written = try reopen(session, before);
+    defer written.deinit();
+    var request = command;
+    switch (command.kind) {
+        // Named fields are listed from the live source tree.
+        .named_field_rename, .named_field_parameters => request.begin_element = try writtenField(session, &written, command.section, command.begin_element),
+        else => {},
+    }
+    written.history_transaction_active = true;
+    if (!try history.History.applyCommandsUnchecked(&written, &.{request}, limit)) return null;
+    written.history_transaction_active = false;
+    const bytes = try written.save();
+    defer session.allocator.free(bytes);
+    return try reopen(session, bytes);
+}
+
+fn writtenField(session: *const editor.Session, written: *const editor.Session, section: usize, element: usize) !usize {
+    const a = session.allocator;
+    const source = &session.sections[section].tree;
+    if (element >= source.elements.len or !source.elements[element].is(uri, "fieldBegin")) return error.InvalidFieldElement;
+    const identity = try fieldId(a, source, element) orelse return error.SourceBindingMismatch;
+    defer a.free(identity);
+    const tree = &written.sections[section].tree;
+    var found: ?usize = null;
+    for (tree.elements, 0..) |node, index| {
+        if (!node.is(uri, "fieldBegin")) continue;
+        const id = try fieldId(a, tree, index) orelse continue;
+        defer a.free(id);
+        if (!std.mem.eql(u8, id, identity)) continue;
+        if (found != null) return error.SourceBindingMismatch;
+        found = index;
+    }
+    return found orelse error.SourceBindingMismatch;
+}
+
+fn fieldId(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, element: usize) !?[]u8 {
+    const raw = (try tree.attributeValue(a, element, "", "id")) orelse return null;
+    return try raw.toUtf8(a, 4096);
+}

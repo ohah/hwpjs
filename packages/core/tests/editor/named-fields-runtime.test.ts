@@ -1132,15 +1132,15 @@ test('named field create refuses ambiguous site and preserves redo after rejecti
   }
 });
 
-test('named field create rejects a nested source owner and exhausted begin ID without writes', async () => {
+test('named field create rejects a note paragraph and an exhausted begin ID without writes', async () => {
   const sdk = await createHwpxEditor(wasmModule);
   try {
     const nested = zipWith(
       paragraph(
         21,
-        '<hp:tbl id="2"><hp:tr><hp:tc><hp:subList>' +
+        '<hp:ctrl><hp:footNote><hp:subList>' +
           paragraph(22, text('nested')) +
-          '</hp:subList></hp:tc></hp:tr></hp:tbl>',
+          '</hp:subList></hp:footNote></hp:ctrl>',
       ),
     );
     sdk.open(nested);

@@ -1,7 +1,6 @@
 //! Insert a bounded inline web field using the existing physical host writer.
-//! The observed public hyperlink.hwp profile is 5.1.0.1. The 5.0.3.0
-//! noori.hwp profile stays closed until matching markers, field properties
-//! and paragraph boundaries have been independently verified.
+//! Observed 5.1 files end the field header with four more bytes. The published
+//! format table ends at the field instance id, and older files get that layout.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const Version = @import("../version.zig").Version;
@@ -20,11 +19,9 @@ pub const Request = struct {
 };
 
 pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, current: model.Section, version: Version, req: Request, char_count: usize, styles: usize, limit: usize) !model.Section {
-    if (version.raw != 0x05010001) return error.UnsupportedHyperlinkInsertionProfile;
     if (req.label.len == 0 or req.label.len > 4096) return error.InvalidHyperlinkLabel;
     const raw = decoded[req.section];
     const index = try anchor.resolve(a, &current, req.start);
-    if (current.paragraphs[index].parent_node != null) return error.UnsupportedInlineHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, req.section, current);
     defer protection.deinit(a);
     if (protection.protected_paragraphs[index]) return error.UnsupportedHyperlinkFieldHost;
@@ -77,12 +74,13 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, current: model.Secti
         .other = 0,
         .command = "",
         .instance_id = instance,
-        .extra = &.{ 0, 0, 0, 0 },
+        .extra = if (version.raw < 0x05010000) &.{} else &.{ 0, 0, 0, 0 },
     }, command);
     defer a.free(payload);
+    const host = emitted_tree.nodes[try normalized.paragraphs[index].originalNode()];
     var fragment: std.ArrayList(u8) = .empty;
     defer fragment.deinit(a);
-    try @import("../record_writer.zig").append(a, &fragment, 71, 1, payload, limit);
+    try @import("../record_writer.zig").append(a, &fragment, 71, host.record.framing.level + 1, payload, limit);
     const marker = @import("../body/object_anchor_write.zig").extended(3, web.id);
     const end = std.math.add(u32, start, @intCast(label.len / 2)) catch return error.InvalidTextPosition;
     var changed = try inline_section.write(a, emitted, version, normalized, index, start, .{

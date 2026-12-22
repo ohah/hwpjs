@@ -58,7 +58,7 @@ pub const Insert = struct {
     pub fn command(self: Insert, ticket: retarget.Ticket, epoch: u64, _: u32) !edit.Command {
         if (self.schemaVersion != version) return error.UnsupportedWebHyperlinkWire;
         const ref = try reference.resolve(self.reference, epoch);
-        if (ref != .source or ref.source.host != .original_node) return error.UnsupportedWebHyperlinkReference;
+        if (ref != .source) return error.UnsupportedWebHyperlinkReference;
         if (self.label.len == 0 or self.label.len > 4096 or self.startUnit > self.endUnit) return error.InvalidHyperlinkLabel;
         try validateAddress(self.address);
         return .{ .insert_web_hyperlink = .{

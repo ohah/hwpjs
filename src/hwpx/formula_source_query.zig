@@ -71,6 +71,18 @@ pub fn hasFormula(a: std.mem.Allocator, tree: *const Tree) !bool {
     return false;
 }
 
+/// Formula fields that begin in the runs of this paragraph, not in its tables.
+pub fn paragraphHasFormula(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !bool {
+    const uri = @import("document_xml.zig").paragraph_uri;
+    for (tree.elements, 0..) |element, index| {
+        if (!element.is(uri, "fieldBegin")) continue;
+        var owner = element.parent;
+        while (owner) |node| : (owner = tree.elements[node].parent) if (tree.elements[node].is(uri, "p")) break;
+        if (owner == paragraph and try isFormula(a, tree, index)) return true;
+    }
+    return false;
+}
+
 fn allocationCase(a: std.mem.Allocator) !void {
     var tree = try @import("section_tree.zig").parse(a, "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:fieldBegin type='FORMULA'><p:parameters><p:stringParam name='Formula'>=SUM(A1:A2)</p:stringParam></p:parameters></p:fieldBegin></s:sec>", 7, 0, .{});
     defer tree.deinit(a);

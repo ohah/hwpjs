@@ -352,7 +352,7 @@ MCP의 `outputPath`는 **새 단일 파일**입니다. CLI `extract-images --out
 
 표 삭제·그림 삽입에 필요한 신규 선택 ABI는 0.1.1의 기본 WASM에 포함됩니다. 별도 `--wasm` 지정은 필요하지 않습니다. 이전 0.1.0의 WASM을 강제로 연결하면 `ABIUnavailable`로 거부될 수 있습니다.
 
-삽입의 `expectedText`는 정규화한 표시 본문이 아니라 같은 원본의 Native 문단 원문입니다. JSON의 `\u0000`은 인프로세스 문자열로 전달할 수 있어 OS argv의 NUL 제한과 구분됩니다. `expectedText` 상한은 1Mi UTF-16 코드 유닛이며 실제 제어 문맥의 삽입 가능성은 서비스가 판정합니다. 폭·높이는 1~2147483647 HWPUNIT이고 `unit`은 Native UTF-16 좌표입니다. 그림 삽입은 필드 없는 구역의 plain 최상위 본문 문단에 새 인라인 PNG/JPEG 하나로 제한됩니다. 구역 내 필드는 문단 중간도 `ProtectedFieldRange`로 거부하며 기존 개체 문단·표 셀·글상자는 지원하지 않습니다. 표 삭제·그림 삽입은 stale-layout 동의가 필요하며 재조판·미리보기는 오래된 상태로 보고합니다. HTML은 의미 구조 출력이며 서식·페이지 배치 동등성이 아닙니다.
+삽입의 `expectedText`는 정규화한 표시 본문이 아니라 같은 원본의 Native 문단 원문입니다. JSON의 `\u0000`은 인프로세스 문자열로 전달할 수 있어 OS argv의 NUL 제한과 구분됩니다. `expectedText` 상한은 1Mi UTF-16 코드 유닛이며 실제 제어 문맥의 삽입 가능성은 서비스가 판정합니다. 폭·높이는 1~2147483647 HWPUNIT이고 `unit`은 Native UTF-16 좌표입니다. 그림 삽입은 plain 최상위 본문 문단에 새 인라인 PNG/JPEG 하나로 제한됩니다. 링크나 누름틀 같은 필드의 안쪽은 `ProtectedFieldRange`로 거부하며 기존 개체 문단·표 셀·글상자는 지원하지 않습니다. 표 삭제·그림 삽입은 stale-layout 동의가 필요하며 재조판·미리보기는 오래된 상태로 보고합니다. HTML은 의미 구조 출력이며 서식·페이지 배치 동등성이 아닙니다.
 
 모든 도구는 같은 CLI 파일 호스트를 사용합니다. 현재 웹 UI·열린 편집 세션 undo와는 연결되지 않았습니다. 결과·현재 지원 제한·원자적 게시와 게시 후 오류의 해석은 [문서 파일 변환 계약](https://github.com/ohah/hwpjs/blob/main/docs/document-file-transforms.md)과 [CLI 사용법](./cli.md#새-파일의-표-삭제그림-삽입의미-html)을 따릅니다.
 

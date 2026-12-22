@@ -27,12 +27,6 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, section: us
         selected = binding.owner;
     };
     const owner = selected orelse return error.InvalidCellDisplayOwner;
-    // A cell property affects every paragraph in that cell, not merely the cursor range.
-    for (bindings) |binding| {
-        if (binding.owner.table_node != owner.table_node or binding.owner.list_node != owner.list_node) continue;
-        const positions = try @import("field_source_outside_positions.zig").prepareAction(session, section, binding.paragraph, 0, 0, .whole_anchored);
-        if (positions) |owned| session.allocator.free(owned);
-    }
     const tree = &session.sections[section].tree;
     const template = try paragraph(tree, owner.list_node);
     var result = try source.observe(a, tree, template, ticket, false);

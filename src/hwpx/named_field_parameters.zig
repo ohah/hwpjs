@@ -43,7 +43,8 @@ pub fn query(session: *const editor.Session, section: usize, paragraph: usize, e
     try part.validateSourceBasis();
     var parsed = try parse(session.allocator, &part.tree, element);
     defer parsed.deinit();
-    var can_edit = session.history_delta_managed and @import("named_field_parameter_rebase.zig").supports(session, section, part);
+    var can_edit = session.history_delta_managed and (@import("named_field_parameter_rebase.zig").supports(session, section, part) or
+        @import("field_edit_confirmed.zig").parametersPending(session, section));
     if (can_edit) {
         _ = @import("named_fields.zig").authorizeRename(session, section, paragraph, element, name, name) catch |err| switch (err) {
             error.NamedFieldProtected, error.NamedFieldRenameUnavailable, error.StaleNamedFieldTarget => blk: {

@@ -98,12 +98,7 @@ fn prepareSection(a: std.mem.Allocator, session: *const editor.Session, section:
     const target = try findUnique(a, saved, id);
     try @import("source_table_grid_owner_path.zig").verify(source, source_node, saved, target);
     try validateOwner(a, saved, target);
-    const limit = session.options.max_xml_bytes;
-    if (std.mem.eql(u8, source.sourceOf(source_node), saved.sourceOf(target)))
-        return deletion.prepare(a, saved, target, limit);
-    // Materialized cell edits require the detached proof to also match the
-    // unique host paragraph identity. Both paths already prove the same table ID.
-    return deletion.prepareCurrent(a, source, saved.source, source_node, limit);
+    return deletion.prepare(a, saved, target, session.options.max_xml_bytes);
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, revision: u32, section: usize, table_node: usize) !Binding {

@@ -1,6 +1,7 @@
 import { checkedHyperlinkUrl as validateHyperlinkUrl } from '../../../../js/hwpx-hyperlink-url.mjs';
 import type { EditorState } from '../state/editor-state.ts';
 import { getSelectionClipboard } from '../state/clipboard-state.ts';
+import { selectsBodyOrCell } from './text-owner.ts';
 
 export type HyperlinkOperation = 'insert' | 'retarget';
 export interface HwpxHyperlinkTarget {
@@ -54,8 +55,7 @@ export function captureHyperlinkSelection(state: EditorState) {
     throw Error('HyperlinkRequiresEditableDocument');
 
   const { target, text, editReason } = getSelectionClipboard(state);
-  if (!target || !text || target.owner !== `section:${target.section}:body`)
-    throw Error('HyperlinkRequiresSelection');
+  if (!target || !text || !selectsBodyOrCell(target)) throw Error('HyperlinkRequiresSelection');
   return {
     content,
     text,

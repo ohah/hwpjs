@@ -139,7 +139,6 @@ pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, tar
     if (tree.elements.len == 0 or tree.elements[0].name.local.encoding != .utf8) return error.UnsupportedEditEncoding;
     if (paragraph >= tree.elements.len or !tree.elements[paragraph].is(names.paragraph_uri, "p")) return error.InvalidParagraphIndex;
     try @import("inline_object_owner.zig").validate(a, tree, paragraph);
-    try @import("field_free_section.zig").validate(a, tree, limit);
     // Validate only the target's physical cache before choosing its deletion
     // span. The shared whole-section cache writer is deliberately not used.
     try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
@@ -205,6 +204,10 @@ pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, tar
     if (!std.mem.eql(u8, actual.items, target.expected_text)) return error.InlineObjectTextMismatch;
     const site = sites.items[chosen orelse return error.UnsupportedInlineObjectOwner];
     const element = tree.elements[site.element_index];
+    // The paragraph itself has no markers here, yet a field may pass through it.
+    var spans = try @import("field_spans.zig").collect(a, tree, limit);
+    defer spans.deinit(a);
+    try spans.insertion(element.start_tag.start, element.end);
     const original_text = tree.sourceOf(site.element_index);
     if (std.mem.indexOf(u8, original_text, "<!--") != null or std.mem.indexOf(u8, original_text, "<?") != null)
         return error.UnsupportedInlineObjectTextSegments;

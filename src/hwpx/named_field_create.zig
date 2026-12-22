@@ -82,11 +82,9 @@ pub fn inspectSelection(session: *const editor.Session, section: usize, paragrap
     const tree = &old.tree;
     const ordinal = try old.sourceParagraph(paragraph);
     const owner = try @import("paragraph_site_owner.zig").resolve(tree, &old.sites, old.locations, ordinal);
-    const root = tree.elements[owner].parent orelse return error.UnsupportedNamedFieldCreateOwner;
-    if (tree.elements[root].parent != null or !tree.elements[root].is(@import("document_xml.zig").section_uri, "sec"))
-        return error.UnsupportedNamedFieldCreateOwner;
-    // Formula display values can use a different axis from current source sites.
-    if (try @import("formula_section_save.zig").hasFormula(a, tree)) return error.UnsupportedNamedFieldCreateSection;
+    if (!@import("source_table_grid_owner_path.zig").holdsText(tree, owner)) return error.UnsupportedNamedFieldCreateOwner;
+    // A formula paragraph shows its result, so its positions can differ from the source.
+    if (try @import("formula_source_query.zig").paragraphHasFormula(a, tree, owner)) return error.UnsupportedNamedFieldCreateSection;
     const segments = if (try @import("field_source_outside_positions.zig").prepare(session, section, paragraph, start, end)) |exterior|
         exterior
     else

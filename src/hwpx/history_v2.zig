@@ -5,6 +5,7 @@ const cp = @import("editor_checkpoint.zig");
 const commands_mod = @import("editor_history.zig");
 const legacy = commands_mod;
 const resource_receipt = @import("display_resource_generation.zig");
+const field_edit = @import("field_edit_confirmed.zig");
 // 기존 CP 대조 결과만 관측한다. 추가 capture/matches 순회를 만들지 않는다.
 fn observedMatches(v: *const cp.Checkpoint, session: *editor.Session, limit: usize) !bool {
     const same = cp.matches(v, session, limit) catch |err| {
@@ -571,6 +572,7 @@ pub const History = struct {
             return self.insertDocument(command);
         };
         if (!self.managed) return self.snapshotApply(commands);
+        if (commands.len == 1 and commands[0].break_before == null and field_edit.needed(s, commands[0])) return self.insertDocument(commands[0]);
         if (commands.len == 1 and commands[0].kind == .plain and commands[0].break_before == null) {
             if (try self.deltaApply(commands[0])) |result| return result;
         }
@@ -579,7 +581,8 @@ pub const History = struct {
     fn insertDocument(self: *Self, command: commands_mod.Command) !bool {
         const s = self.owner;
         const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create;
-        if (!inline_creation and command.kind != .source_table_insert and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_color and command.kind != .drawing_outline_width and command.kind != .drawing_outline_style and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.section != 0) return error.UnsupportedInsertSections;
+        const confirmed_field = field_edit.needed(s, command);
+        if (!inline_creation and !confirmed_field and command.kind != .source_table_insert and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_color and command.kind != .drawing_outline_width and command.kind != .drawing_outline_style and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
         // receipts. Geometry keeps its separately validated source-frame path.
         // Every other document transaction retains the pending-owner refusal.
@@ -679,6 +682,8 @@ pub const History = struct {
             const result = try @import("source_table_insert.zig").prepare(s.allocator, before, request, s.options, &placed);
             if (command.source_table_placed) |output| output.* = placed;
             break :blk result;
+        } else if (confirmed_field) blk: {
+            break :blk (try field_edit.prepare(s, before, command, policy_limit.max_checkpoint_bytes)) orelse return false;
         } else if (command.kind == .note_delete) blk: {
             break :blk try @import("note_delete.zig").prepare(s.allocator, before, command.note_delete.?.*, s.options);
         } else if (command.kind == .note_create) blk: {

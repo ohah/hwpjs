@@ -4,6 +4,7 @@ const editor = @import("../hwpx/editor_session.zig");
 const history = @import("../hwpx/editor_history.zig");
 const edit = @import("../hwpx/hyperlink_edit.zig");
 const create = @import("../hwpx/named_field_create.zig");
+const confirmed = @import("../hwpx/field_edit_confirmed.zig");
 
 pub const version: u32 = 1;
 pub const max_request_bytes: usize = 64 * 1024;
@@ -30,7 +31,18 @@ pub const Selector = struct {
 pub const Selection = struct { section: u32, paragraph: u32, start: u32, end: u32 };
 pub const Located = struct { target: Target, url: []const u8 };
 
+/// Results are owned by `scratch`. Elements are those of the document an edit
+/// would start from, see field_edit_confirmed.zig.
 pub fn locate(scratch: std.mem.Allocator, session: *const editor.Session, selection: Selection) !?Located {
+    if (confirmed.pending(session, selection.section)) {
+        var written = try confirmed.open(session);
+        defer written.deinit();
+        return locateSource(scratch, &written, selection);
+    }
+    return locateSource(scratch, session, selection);
+}
+
+fn locateSource(scratch: std.mem.Allocator, session: *const editor.Session, selection: Selection) !?Located {
     const result = try @import("../hwpx/hyperlink_selection.zig").find(
         scratch,
         session,
@@ -61,7 +73,17 @@ pub const Witness = struct {
 };
 pub const Request = struct { witness: Witness, url: []const u8 };
 
+/// Results are owned by `scratch` and `binding`.
 pub fn observe(scratch: std.mem.Allocator, session: *const editor.Session, selector: Selector, revision: u32, binding: Binding) !Witness {
+    if (confirmed.pending(session, selector.section)) {
+        var written = try confirmed.open(session);
+        defer written.deinit();
+        return observeSource(scratch, &written, selector, revision, binding);
+    }
+    return observeSource(scratch, session, selector, revision, binding);
+}
+
+fn observeSource(scratch: std.mem.Allocator, session: *const editor.Session, selector: Selector, revision: u32, binding: Binding) !Witness {
     var witness: Witness = .{
         .selector = selector,
         .ownerElement = undefined,
@@ -81,7 +103,7 @@ pub fn observe(scratch: std.mem.Allocator, session: *const editor.Session, selec
             _ = try @import("../hwpx/named_fields.zig").nextLinkId(session);
             witness.ownerElement = std.math.cast(u32, found.owner) orelse return error.LimitExceeded;
             witness.textElement = std.math.cast(u32, found.element) orelse return error.LimitExceeded;
-            witness.expectedText = found.label;
+            witness.expectedText = try scratch.dupe(u8, found.label);
         },
         .retarget => {
             if (selector.range != null) return error.InvalidHyperlinkSelector;

@@ -652,7 +652,7 @@ export function mountNamedFieldsPanel(
           ProtectedFieldRange: '기존 필드와 겹치는 위치에는 누름틀을 만들 수 없습니다.',
           UnsupportedNamedFieldCreateSite: '하나의 텍스트 요소 안에서 범위를 선택하세요.',
           UnsupportedNamedFieldCreateSection:
-            '현재 구역의 편집 상태에서는 누름틀을 만들 수 없습니다.',
+            '계산식이 든 문단이나 저장하지 않은 새 표가 있는 구역에는 누름틀을 만들 수 없습니다.',
           InvalidNamedFieldName: '누름틀 이름을 입력하세요.',
         };
         return errors[outcome.error] ?? outcome.error ?? outcome.status;

@@ -65,7 +65,10 @@ import {
   observeCreatedCellTextTarget,
 } from './created-cell-typing-admission.mjs';
 import { prepareReplaceAllTransaction } from './replace-all-transaction.mjs';
-import { validateHwp5CurrentBodyReference } from './hwp5-current-body-reference.mjs';
+import {
+  validateHwp5CurrentBodyReference,
+  validateHwp5CurrentReference,
+} from './hwp5-current-body-reference.mjs';
 import { validateCellStylesMessage } from '../../js/cell-style-command.mjs';
 import { formattingCapabilities, queryAtomicFormatting } from './atomic-formatting-command.mjs';
 import { createDisplayResourceCache } from './display-resource-cache.mjs';
@@ -1786,8 +1789,7 @@ export function createReaderRuntime({
                   !historyPoisoned &&
                   historyEnabled &&
                   historyStats?.protocolVersion === 2 &&
-                  editor?.supportsWebHyperlink?.() === true &&
-                  editor.fileVersion() === 0x05010001,
+                  editor?.supportsWebHyperlink?.() === true,
               }),
               strictMeasuredSaveAvailable: strictLayout.available(),
               createdCellTypingScope:
@@ -2259,9 +2261,7 @@ export function createReaderRuntime({
           !historyEnabled ||
           historyPoisoned ||
           !editor?.supportsWebHyperlink?.() ||
-          (inserting
-            ? editor.fileVersion() !== 0x05010001
-            : !editor.supportsWebHyperlinkDiscovery())
+          (!inserting && !editor.supportsWebHyperlinkDiscovery())
         )
           throw Error('HyperlinkAbiUnavailable');
         const stats = editor.historyStats();
@@ -2271,13 +2271,13 @@ export function createReaderRuntime({
           message.revision !== editor.historyRevision()
         )
           throw Error('StaleHyperlinkTarget');
-        if (message.reference?.kind !== 'original')
-          throw Error('UnsupportedHyperlinkInsertionSelection');
-        validateHwp5CurrentBodyReference(
+        if (!message.reference) throw Error('UnsupportedHyperlinkInsertionSelection');
+        validateHwp5CurrentReference(
           editor,
           message,
           'InvalidHyperlinkReference',
           'UnsupportedHyperlinkOwner',
+          (flow) => (flow.host === 'body' && flow.top_level === true) || flow.host === 'table_cell',
         );
         const { reference, startUnit, endUnit, label, address } = message;
         if (inserting) {

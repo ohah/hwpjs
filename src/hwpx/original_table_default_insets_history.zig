@@ -154,14 +154,6 @@ fn inspectLive(a: std.mem.Allocator, session: *const editor.Session, section: us
         if (binding.owner.table_node != table_node or !members.inherited.contains(binding.owner.list_node)) continue;
         try observed.put(binding.owner.list_node, {});
         try checkFrame(table.margins, next, binding.owner.cell);
-        const positions = @import("field_source_outside_positions.zig").prepareAction(session, section, binding.paragraph, 0, 0, .whole_anchored) catch |err| switch (err) {
-            error.ProtectedFieldRange => {
-                members.protected = true;
-                continue;
-            },
-            else => return err,
-        };
-        if (positions) |owned| session.allocator.free(owned);
     }
     if (observed.count() != members.inherited.count()) return error.UnsupportedOriginalTableInsets;
     var digest: [32]u8 = undefined;

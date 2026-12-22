@@ -122,7 +122,7 @@ test('H5 web link ABI retarget validates grammar, epochs and history on actual H
 });
 
 test('H5 web link ABI insert checks current reference and exact selected text', (t) => {
-  const { wasm, json, input, error, open, query, save, reference } = editor(t);
+  const { wasm, json, input, error, open, query, save, reference, output } = editor(t);
   open(original);
   const request = {
     schemaVersion: 1,
@@ -162,13 +162,24 @@ test('H5 web link ABI insert checks current reference and exact selected text', 
   assert.equal(query(11).address, 'http://naver.com');
   const older = fixture('noori');
   open(older);
-  assert.equal(
-    json({ ...request, reference: reference(), endUnit: 42 }, wasm.hwp5_edit_insert_web_hyperlink),
-    0,
-  );
-  assert.match(error(), /UnsupportedHyperlinkInsertionProfile/);
+  const target = { ...request, reference: reference(), startUnit: 0, endUnit: 0, label: '새 링크' };
+  assert.equal(json({ ...target, label: '' }, wasm.hwp5_edit_insert_web_hyperlink), 0);
   assert.equal(wasm.hwp5_edit_history_revision(), 0);
   assert.deepEqual(save(), older);
+  assert.equal(json(target, wasm.hwp5_edit_insert_web_hyperlink), 1, error());
+  const linked = save();
+  assert.equal(wasm.hwp5_edit_undo(), 1);
+  assert.deepEqual(save(), older);
+  assert.equal(wasm.hwp5_edit_redo(), 1);
+  assert.deepEqual(save(), linked);
+  open(linked);
+  const places = { schemaVersion: 1, reference: reference() };
+  const found = Array.from({ length: 12 }, (_, unit) => {
+    const at = { ...places, startUnit: unit, endUnit: unit };
+    if (json(at, wasm.hwp5_edit_web_hyperlink_at_selection) !== 1) return null;
+    return JSON.parse(output());
+  }).find(Boolean);
+  assert.equal(found?.address, address);
 });
 
 test('H5 link discovery maps real Canvas display UTF-16 ranges to a physical web field', (t) => {

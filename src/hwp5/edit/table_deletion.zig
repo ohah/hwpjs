@@ -5,6 +5,7 @@ const model = @import("../../model/document.zig");
 const Tree = @import("../body/tree.zig").Tree;
 const Version = @import("../version.zig").Version;
 const rules = @import("../body/control_rules.zig");
+const spans = @import("local_field_spans.zig");
 const max_targets = @import("../../model/cell_edit_budget.zig").max_cells;
 
 pub const Options = struct {
@@ -21,10 +22,12 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
-    // 기존 선택 구역 정책을 완화하지 않는다. 미해석 외부 위치 필드도 거부한다.
-    try @import("source_policy.zig").validate(scratch, source, version);
+    // 해석하지 못한 컨트롤이나 위치 필드가 있는 구역은 거부한다.
+    try @import("source_policy.zig").validateUnselectedStructureSection(scratch, source, version);
     const tree = try Tree.parseTextPreview(scratch, source, version, .{ .max_records = options.max_records });
-    try @import("field_free_section.zig").validate(tree);
+    const document = try @import("../model_projection.zig").fromDecodedSections(scratch, version, &.{source});
+    const section = &document.sections[0];
+    const fields = try @import("local_field_spans.zig").inspectReadableBound(scratch, source, version, section.*);
     var groups = try @import("paragraph_owner.zig").inspectGroups(scratch, tree, version);
     defer groups.deinit(scratch);
     try @import("control_source.zig").validate(scratch, tree);
@@ -61,23 +64,25 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
         if (link.start_unit * 2 + 16 > text.len) return error.SourceBindingMismatch;
         const offset = @intFromPtr(text.ptr) - @intFromPtr(source.ptr) + link.start_unit * 2;
         if ((try remove_offsets.getOrPut(scratch, offset)).found_existing) return error.SourceBindingMismatch;
+        const paragraph = for (section.paragraphs, 0..) |*value, index| {
+            if (try value.originalNode() == link.paragraph_node) break index;
+        } else return error.SourceBindingMismatch;
+        if (inField(fields, .{ .paragraph = paragraph, .unit = @intCast(link.start_unit) })) return error.ProtectedFieldRange;
         selected[link.control_node] = true;
         hosts[link.paragraph_node] = true;
         matched += 1;
     }
     if (matched != table_nodes.len) return error.SourceBindingMismatch;
-    for (links.items) |link| {
-        if (hosts[link.paragraph_node] and link.code != 2 and link.code != 11) return error.UnsupportedTableDeletionContext;
-    }
     var end: usize = 0;
     for (tree.nodes, 0..) |node, i| {
         if (node.parent) |parent| protected[i] = protected[parent];
         if (node.record.value == .control_header) {
             const id = node.record.value.control_header.id;
             const code = rules.expectedCode(id);
-            // 삭제 범위와 호스트의 소유 계층에 있는 필드·주석·미확인 연결은 거부한다.
-            if (code == null or code.? == 3 or code.? == 15 or code.? == 16 or code.? == 17 or code.? == 22 or id == rules.form_id)
-                protected[i] = true;
+            // 주석·머리말 안의 표는 소유자를 추론하지 않는다.
+            if (code == null or code.? == 15 or code.? == 16 or code.? == 17 or id == rules.form_id) protected[i] = true;
+            // 표 안의 필드·주석은 표와 함께 지운다. 메모와 양식 개체는 표 밖의 기록과 이어져 있다.
+            if (i < end and (code == null or id == rules.form_id or id == rules.id("%%me"))) return error.UnsupportedTableDeletionContext;
         }
         if (node.record.framing.tag == @backingInt(body.Tag.memo_list)) protected[i] = true;
         if (selected[i]) {
@@ -86,7 +91,7 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
             end = node.subtree_end;
         }
         deleted[i] = i < end;
-        if ((deleted[i] or hosts[i]) and protected[i]) return error.UnsupportedTableDeletionContext;
+        if (hosts[i] and !deleted[i] and protected[i]) return error.UnsupportedTableDeletionContext;
         if (hosts[i]) {
             // 중첩 표의 셀 문단은 허용하되 도형·주석 등 다른 소유자를 추론하지 않는다.
             if (node.parent) |parent| {
@@ -95,8 +100,6 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
             }
         }
     }
-    const document = try @import("../model_projection.zig").fromDecodedSections(scratch, version, &.{source});
-    const section = &document.sections[0];
     for (section.paragraphs) |*paragraph| {
         const node = try paragraph.originalNode();
         if (hosts[node]) try patchHost(scratch, source, tree, node, paragraph, &remove_offsets, options.char_shape_count);
@@ -138,12 +141,22 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
     return a.dupe(u8, out.items);
 }
 
+/// 필드의 시작과 끝 표식 사이. 짝이 없는 시작은 뒤를, 짝이 없는 끝은 구역 전체를 보호한다.
+fn inField(fields: spans.Report, at: spans.Position) bool {
+    for (fields.spans) |span| if (!before(at, span.begin) and !before(span.end, at)) return true;
+    for (fields.unresolved) |marker| if (marker.kind == .orphan_end or !before(at, marker.position)) return true;
+    return false;
+}
+fn before(a: spans.Position, b: spans.Position) bool {
+    return a.paragraph < b.paragraph or (a.paragraph == b.paragraph and a.unit < b.unit);
+}
+
 fn patchHost(a: std.mem.Allocator, source: []const u8, tree: Tree, node: usize, paragraph: *model.Paragraph, offsets: *const std.AutoHashMapUnmanaged(usize, void), char_count: usize) !void {
     var parts = try @import("../body/paragraph_children.zig").collect(tree, node);
     const text_node = parts.text_node orelse return error.SourceBindingMismatch;
-    const before = tree.nodes[text_node].record.value.text.raw;
-    try @import("control_boundaries.zig").validateRetainedText(before);
-    if (before.len < 2 or std.mem.readInt(u16, before[before.len - 2 ..][0..2], .little) != 13) return error.UnsupportedParagraphTerminator;
+    const original = tree.nodes[text_node].record.value.text.raw;
+    try @import("control_boundaries.zig").validateRetainedText(original);
+    if (original.len < 2 or std.mem.readInt(u16, original[original.len - 2 ..][0..2], .little) != 13) return error.UnsupportedParagraphTerminator;
     var child = node + 1;
     while (child < tree.nodes[node].subtree_end) {
         const entry = tree.nodes[child];
@@ -157,19 +170,18 @@ fn patchHost(a: std.mem.Allocator, source: []const u8, tree: Tree, node: usize, 
         child = entry.subtree_end;
     }
     try parts.metadata.validate(tree.nodes[node].record.value.header, char_count);
-    try @import("character_runs.zig").validate(paragraph.character_runs, before, char_count);
-    const units = before.len / 2;
+    try @import("character_runs.zig").validate(paragraph.character_runs, original, char_count);
+    const units = original.len / 2;
     const removed = try a.alloc(bool, units);
     @memset(removed, false);
     var after: std.ArrayList(u8) = .empty;
-    var tokens = try body.text.Iterator.init(before);
+    var tokens = try body.text.Iterator.init(original);
     while (try tokens.next()) |token| {
         const offset = @intFromPtr(token.raw.ptr) - @intFromPtr(source.ptr);
         if (offsets.contains(offset)) {
             if (token.value != .control or token.value.control.code != 11 or token.raw.len != 16) return error.SourceBindingMismatch;
             @memset(removed[token.start_unit..][0..8], true);
         } else {
-            if (token.value == .control and (token.value.control.code == 3 or token.value.control.code == 4)) return error.UnsupportedTableDeletionContext;
             try after.appendSlice(a, token.raw);
         }
     }
@@ -193,8 +205,8 @@ fn patchHost(a: std.mem.Allocator, source: []const u8, tree: Tree, node: usize, 
     var ranges: std.ArrayList(model.TextRange) = .empty;
     if (parts.metadata.ranges) |values| for (0..values.count()) |i| {
         const range = values.get(i).?;
-        try @import("plain_text_content.zig").boundary(before, range.start);
-        try @import("plain_text_content.zig").boundary(before, range.end);
+        try @import("plain_text_content.zig").boundary(original, range.start);
+        try @import("plain_text_content.zig").boundary(original, range.end);
         if (prefix[range.start] != prefix[range.end] or touches(removed, range.start) or touches(removed, range.end)) return error.UnsupportedRangeSemantics;
         try ranges.append(a, .{ .start_unit = range.start - prefix[range.start], .end_unit = range.end - prefix[range.end], .tag = range.tag });
     };

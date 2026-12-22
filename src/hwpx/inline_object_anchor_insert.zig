@@ -28,6 +28,45 @@ fn textTag(a: std.mem.Allocator, tree: *const Tree, node: usize) !struct { openi
     return .{ .opening = opening, .closing = try std.fmt.allocPrint(a, "</{s}>", .{tag.name.raw}) };
 }
 
+fn segmentStart(sites: *const sites_mod.Sites, tree: *const Tree, segment: positions.Segment) usize {
+    return if (segment.kind == .text) sites.items[segment.index].start else tree.elements[segment.index].start_tag.start;
+}
+
+const Edge = struct { node: usize, at: usize };
+/// No text stands beside the field at this position. The object then goes into
+/// the run right before the begin marker or right after the end marker.
+fn fieldEdge(tree: *const Tree, paragraph: usize, fields: @import("field_spans.zig").Spans, sites: *const sites_mod.Sites, segments: []const positions.Segment, inside: usize, unit: u32) !Edge {
+    var span = fields.inside(inside, inside + 1) orelse return error.SourceBindingMismatch;
+    // Every step leaves one field, so nested fields end the loop.
+    for (fields.items) |_| {
+        var first: usize = std.math.maxInt(usize);
+        var last: usize = 0;
+        for (segments) |segment| {
+            const at = segmentStart(sites, tree, segment);
+            if (at < span.start or at >= span.end) continue;
+            first = @min(first, segment.start_unit);
+            last = @max(last, segment.end_unit);
+        }
+        const trailing = unit == last;
+        if (!trailing and unit != first) return error.ProtectedFieldRange;
+        const marker = (if (trailing) span.finish else span.begin) orelse return error.ProtectedFieldRange;
+        const node = try runChild(tree, paragraph, marker);
+        const at = if (trailing) tree.elements[node].end else tree.elements[node].start_tag.start;
+        span = fields.inside(at, at) orelse return .{ .node = node, .at = at };
+    }
+    return error.ProtectedFieldRange;
+}
+
+fn runChild(tree: *const Tree, paragraph: usize, marker: usize) !usize {
+    var node = marker;
+    while (tree.elements[node].parent) |parent| : (node = parent) {
+        if (!tree.elements[parent].is(uri, "run")) continue;
+        // The field continues from or into another paragraph.
+        return if (tree.elements[parent].parent == paragraph) node else error.ProtectedFieldRange;
+    }
+    return error.ProtectedFieldRange;
+}
+
 pub const Guard = struct {
     context: *anyopaque,
     check: *const fn (*anyopaque, usize, usize, usize) anyerror!void,
@@ -54,20 +93,37 @@ pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, u
         if (ordinal != null and ordinal.? != location.paragraph_ordinal) return error.SourceBindingMismatch;
         ordinal = location.paragraph_ordinal;
     }
-    const segments = try @import("anchor_paragraph_edit.zig").segments(a, tree, &sites, locations, ordinal orelse return error.MissingTextSite);
+    // Field markers keep their place and take no text unit.
+    const number = ordinal orelse return error.MissingTextSite;
+    try @import("plain_paragraph_policy.zig").validateForFieldText(tree, &sites, locations, number);
+    const segments = try @import("anchor_text_positions.zig").buildForFieldText(a, tree, &sites, locations, number);
     defer a.free(segments);
     try positions.validateBoundary(&sites, segments, unit);
     var actual: std.ArrayList(u8) = .empty;
     defer actual.deinit(a);
+    var fields = try @import("field_spans.zig").collect(a, tree, limit);
+    defer fields.deinit(a);
     var selected: ?positions.Segment = null;
     var boundary: ?positions.Segment = null;
+    var enclosed: ?positions.Segment = null;
     for (segments) |segment| {
         if (segment.kind == .anchor and @import("run_anchor.zig").kind(tree, segment.index) == .unknown_object) return error.UnsupportedInlineObjectOwner;
         const text = positions.segmentText(&sites, segment);
         if (text.len > options.max_text_bytes -| actual.items.len) return error.LimitExceeded;
         try actual.appendSlice(a, text);
-        if (selected == null and segment.kind == .text and unit >= segment.start_unit and unit <= segment.end_unit) selected = segment;
-        if (boundary == null and segment.kind != .text and (unit == segment.start_unit or unit == segment.end_unit)) boundary = segment;
+        if (segment.kind == .text) {
+            if (unit < segment.start_unit or unit > segment.end_unit) continue;
+            const site = sites.items[segment.index];
+            // A field shares its edge with the text beside it. That text takes the object.
+            if (fields.inside(site.start, site.end) != null) {
+                if (enclosed == null) enclosed = segment;
+            } else if (selected == null) selected = segment;
+        } else if (unit == segment.start_unit or unit == segment.end_unit) {
+            const at = if (unit == segment.start_unit) tree.elements[segment.index].start_tag.start else tree.elements[segment.index].end;
+            if (fields.inside(at, at) != null) {
+                if (enclosed == null) enclosed = segment;
+            } else if (boundary == null) boundary = segment;
+        }
     }
     if (!std.mem.eql(u8, actual.items, witness)) return error.InlineObjectTextMismatch;
     var start: usize = undefined;
@@ -130,6 +186,13 @@ pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, u
             }
             replacement = try std.fmt.allocPrint(a, "{s}{s}{s}", .{ tag.closing, fragment, tag.opening });
         }
+    } else if (enclosed) |segment| {
+        const at = segmentStart(&sites, tree, segment);
+        const edge = try fieldEdge(tree, paragraph, fields, &sites, segments, at, unit);
+        actual_node = edge.node;
+        start = edge.at;
+        end = start;
+        replacement = try a.dupe(u8, fragment);
     } else return error.UnsupportedInlineObjectOwner;
     defer a.free(replacement);
     if (guard) |g| try g.check(g.context, actual_node, start, end);

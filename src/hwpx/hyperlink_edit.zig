@@ -105,9 +105,7 @@ pub fn inspectTarget(scratch: std.mem.Allocator, session: *const editor.Session,
     const tree = &old.tree;
     const ordinal = try old.sourceParagraph(paragraph);
     const owner = try @import("paragraph_site_owner.zig").resolve(tree, &old.sites, old.locations, ordinal);
-    const root = tree.elements[owner].parent orelse return error.InvalidHyperlinkTarget;
-    if (tree.elements[root].parent != null or !tree.elements[root].is(@import("document_xml.zig").section_uri, "sec"))
-        return error.InvalidHyperlinkTarget;
+    if (!@import("source_table_grid_owner_path.zig").holdsText(tree, owner)) return error.InvalidHyperlinkTarget;
     var lease = try @import("source_field_analysis.zig").leaseForExterior(session);
     defer lease.deinit(a);
     const report = &lease.source.report;

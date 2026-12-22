@@ -46,7 +46,7 @@ test "표삭제 부모 표는 자식 표와 캡션을 소유하지만 형제 표
 }
 test "표삭제 미지원 소유권과 참조는 쓰기 전에 거부한다" {
     const cases = [_][]const u8{
-        prefix ++ "<p:p id='1'><p:run><p:tbl><p:footNote/></p:tbl></p:run></p:p></s:sec>",
+        prefix ++ "<p:p id='1'><p:run><p:tbl><p:memo/></p:tbl></p:run></p:p></s:sec>",
         prefix ++ "<p:p id='1'><p:run><p:tbl><p:fieldBegin/></p:tbl></p:run></p:p></s:sec>",
         prefix ++ "<p:p id='1'><p:run><p:tbl><p:subList linkListIDRef='2'/></p:tbl></p:run></p:p></s:sec>",
     };
@@ -61,21 +61,17 @@ test "표삭제 미지원 소유권과 참조는 쓰기 전에 거부한다" {
     try std.testing.expectError(error.InvalidTableDeletionHost, deletion.prepare(a, &wrong, 1, 10000));
     try std.testing.expectError(error.InvalidTableDeletionTarget, deletion.prepare(a, &wrong, 0, 10000));
 }
-test "표삭제 현재 편집 출력과 ID를 결속하고 다른 호스트와 중복 ID를 거부한다" {
-    const before = prefix ++ "<p:p id='1'><p:run><p:t>A</p:t>" ++ table ++ "</p:run></p:p></s:sec>";
-    const current = prefix ++ "<p:p id='1'><p:run><p:t>CHANGED</p:t>" ++ table ++ "<p:tbl id='80'/></p:run></p:p></s:sec>";
+test "표삭제 표 안의 각주·미주·책갈피는 표와 함께 지우고 표 밖의 것은 남긴다" {
+    const outside = "<p:ctrl><p:footNote number='1' instId='7'><p:subList><p:p id='9'><p:run><p:t>밖</p:t></p:run></p:p></p:subList></p:footNote></p:ctrl><p:ctrl><p:bookmark name='밖'/></p:ctrl>";
+    const inside = "<p:ctrl><p:footNote number='2' instId='8'><p:subList><p:p id='5'><p:run><p:t>안</p:t></p:run></p:p></p:subList></p:footNote></p:ctrl><p:ctrl><p:endNote number='1' instId='6'><p:subList/></p:endNote></p:ctrl><p:ctrl><p:bookmark name='안'/></p:ctrl>";
+    const cell = "<p:tbl id='10'><p:tr><p:tc><p:subList><p:p id='4'><p:run>" ++ inside ++ "</p:run></p:p></p:subList></p:tc></p:tr></p:tbl>";
+    const before = prefix ++ "<p:p id='1'><p:run>" ++ outside ++ cell ++ "</p:run></p:p></s:sec>";
     var tree = try parser.parse(a, before, 0, 0, .{});
     defer tree.deinit(a);
-    const node = find(&tree, "tbl", 0);
-    var result = try deletion.prepareCurrent(a, &tree, current, node, 10000);
+    var result = try deletion.prepare(a, &tree, find(&tree, "tbl", 0), 10000);
     defer result.deinit(a);
-    try std.testing.expectEqualStrings(prefix ++ "<p:p id='1'><p:run><p:t>CHANGED</p:t><p:tbl id='80'/></p:run></p:p></s:sec>", result.bytes);
-    const duplicate = prefix ++ "<p:p id='1'><p:run>" ++ table ++ table ++ "</p:run></p:p></s:sec>";
-    try std.testing.expectError(error.AmbiguousTableDeletionIdentity, deletion.prepareCurrent(a, &tree, duplicate, node, 10000));
-    const moved = prefix ++ "<p:p id='5'><p:run>" ++ table ++ "</p:run></p:p></s:sec>";
-    try std.testing.expectError(error.SourceBindingMismatch, deletion.prepareCurrent(a, &tree, moved, node, 10000));
-    const missing = prefix ++ "<p:p id='1'><p:run/></p:p></s:sec>";
-    try std.testing.expectError(error.MissingTableDeletionTarget, deletion.prepareCurrent(a, &tree, missing, node, 10000));
+    try std.testing.expectEqual(@as(usize, 2), result.removed_paragraphs.len);
+    try std.testing.expectEqualStrings(prefix ++ "<p:p id='1'><p:run>" ++ outside ++ "</p:run></p:p></s:sec>", result.bytes);
 }
 fn allocationCase(allocator: std.mem.Allocator, tree: *const parser.Tree, node: usize) !void {
     var result = try deletion.prepare(allocator, tree, node, 10000);
@@ -133,14 +129,10 @@ test "표삭제 마지막 표 뒤에도 호스트 문단과 외부 주석 및 �
     try std.testing.expectEqualStrings(prefix ++ "<p:p id='1'><p:run></p:run></p:p><p:p id='8'><p:run><p:footNote/><p:pic binaryItemIDRef='same'/></p:run></p:p></s:sec>", result.bytes);
 }
 
-test "표삭제 선택 분기와 원본 호스트 ID 모호성 및 생성 ID 중복은 거부한다" {
+test "표삭제 선택 분기와 생성 ID 중복은 거부한다" {
     var branch = try parser.parse(a, prefix ++ "<p:switch><p:case><p:p id='1'><p:run>" ++ table ++ "</p:run></p:p></p:case></p:switch></s:sec>", 0, 0, .{});
     defer branch.deinit(a);
     try std.testing.expectError(error.UnsupportedTableDeletionBranch, deletion.prepare(a, &branch, find(&branch, "tbl", 0), 10000));
-    const duplicate = prefix ++ "<p:p id='1'><p:run>" ++ table ++ "</p:run></p:p><p:p id='1'/></s:sec>";
-    var tree = try parser.parse(a, duplicate, 0, 0, .{});
-    defer tree.deinit(a);
-    try std.testing.expectError(error.AmbiguousTableDeletionIdentity, deletion.prepareCurrent(a, &tree, duplicate, find(&tree, "tbl", 0), 10000));
     var values = try pending(a);
     defer values.deinit(a);
     values.entries.items[1].table.identity = 10;

@@ -416,7 +416,7 @@ bun run cli export-html ./input.hwpx --output ./document.html \
 
 `--expect-text`에는 argv 제약 때문에 NUL을 전달할 수 없습니다. 원문을 잘라 맞추지 말고 NUL 없는 일반 본문을 선택합니다. CR은 실제 문자열로 전달할 수 있습니다. `secPr` NUL이 있는 첫 문단 등은 다른 지원 대상을 선택하거나 MCP 인프로세스·공통 서비스를 검토하며, 실제 삽입 허용과 1Mi 원문 제한은 [공통 계약](https://github.com/ohah/hwpjs/blob/main/docs/document-file-transforms.md)을 따릅니다.
 
-표 전체 삭제는 셀 글자 비우기와 다릅니다. 그림 삽입은 필드 없는 구역의 plain 최상위 본문 문단에 새 인라인 PNG/JPEG 하나를 넣는 범위입니다. 구역 내 필드가 있으면 문단 중간도 `ProtectedFieldRange`로 거부하며, 이미 개체가 있는 문단·표 셀·글상자 삽입은 지원하지 않습니다. HWP5 접두 구조 예외와 링크 검증은 공통 계약을 따릅니다. 새 조판·미리보기 완료를 뜻하지 않습니다. HTML은 관측한 의미 구조의 파일 출력으로, `read --format markdown`이나 `convert --to hwpx`의 별칭이 아닙니다. 원본 서식·페이지 배치의 동등성이나 과거 Rust HTML 변환기의 동등 지원을 주장하지 않습니다.
+표 전체 삭제는 셀 글자 비우기와 다릅니다. 그림 삽입은 plain 최상위 본문 문단에 새 인라인 PNG/JPEG 하나를 넣는 범위입니다. 링크나 누름틀 같은 필드의 안쪽은 `ProtectedFieldRange`로 거부하며, 이미 개체가 있는 문단·표 셀·글상자 삽입은 지원하지 않습니다. HWP5 접두 구조 예외와 링크 검증은 공통 계약을 따릅니다. 새 조판·미리보기 완료를 뜻하지 않습니다. HTML은 관측한 의미 구조의 파일 출력으로, `read --format markdown`이나 `convert --to hwpx`의 별칭이 아닙니다. 원본 서식·페이지 배치의 동등성이나 과거 Rust HTML 변환기의 동등 지원을 주장하지 않습니다.
 
 ### 기존 그림 교체와의 구분
 

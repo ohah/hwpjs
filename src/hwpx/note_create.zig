@@ -34,7 +34,7 @@ fn paragraph(session: *const editor.Session, target: inline_insert.Target) !usiz
     const p = view.paragraphs[target.paragraph - section.first_paragraph];
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     try @import("inline_object_owner.zig").validate(session.allocator, &section.tree, p.template_element);
-    const text = try session.anchorText(target.section, target.paragraph);
+    const text = try @import("object_place_text.zig").read(session, target.section, target.paragraph);
     defer session.allocator.free(text);
     if (!std.mem.eql(u8, text, target.expected_text)) return error.InlineObjectTextMismatch;
     return p.template_element;

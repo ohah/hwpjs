@@ -38,7 +38,9 @@ pub fn locate(section: *const model.Section, table: *const @import("../../model/
 pub fn apply(a: std.mem.Allocator, sources: []const []const u8, document: *const model.Document, pending: []values.Values, version: @import("../version.zig").Version, edit: Edit, resources: records.Resources, limits: records.Limits) !void {
     if (edit.section >= document.sections.len or pending.len != document.sections.len or sources.len != document.sections.len) return error.InvalidSection;
     const section = &document.sections[edit.section];
-    const anchor = try @import("created_table_anchor.zig").capture(a, section, edit.paragraph, edit.unit);
+    if (edit.paragraph >= section.paragraphs.len) return error.InvalidParagraph;
+    const unit = try @import("outside_field.zig").unit(a, section.paragraphs[edit.paragraph], edit.unit);
+    const anchor = try @import("created_table_anchor.zig").capture(a, section, edit.paragraph, unit);
     try @import("created_table_ids.zig").validate(a, sources, version, document, pending, edit.table, 2_000_000);
     var value = try @import("created_table_value.zig").Value.initClone(a, edit.table, edit.options, limits.max_bytes);
     defer value.deinit(a);

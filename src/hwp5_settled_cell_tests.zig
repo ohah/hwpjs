@@ -348,6 +348,78 @@ test "live image H5 a new table joins the section source with the bytes a save w
     };
 }
 
+/// A cell of the first row.
+fn cellAt(o: Open, table_node: u32, column: u32) !@import("hwp5/edit/cell_layout_sources.zig").Source {
+    const bindings = try o.session.tableBindings(a, 0);
+    defer a.free(bindings);
+    const list = for (bindings) |cell| {
+        if (cell.table_node == table_node and cell.row == 0 and cell.column == column) break cell.list_node;
+    } else return error.MissingCell;
+    const rows = try o.session.cellLayoutSources(a, 0);
+    defer a.free(rows);
+    for (rows) |row| if (row.list_node == list) return row;
+    return error.MissingCell;
+}
+
+test "live image H5 a cell without border fill takes lines and a background" {
+    const input = try base();
+    defer a.free(input);
+    const live = try Open.init(a, input);
+    defer live.deinit();
+    var placed: Placed = .{};
+    try insertTable(live, 0, 24, false, &placed);
+    const before = try live.save();
+    defer a.free(before);
+    const reopened = try Open.init(a, before);
+    defer reopened.deinit();
+    const color: u32 = 0xffee88;
+    var styled: ?[]u8 = null;
+    defer if (styled) |bytes| a.free(bytes);
+    for ([_]Open{ live, reopened }) |o| {
+        const last = try cellAt(o, placed.table_node, 1);
+        try t.expectEqual(0, last.border_fill_id);
+        var patch: @import("model/border_fill_patch.zig").Patch = .{ .background = .{ .solid = .{ .color = color } } };
+        patch.border.edges[1] = .{ .style = .SOLID, .width_hundredth_mm = 50, .color = 0xff0000 };
+        try o.apply(.{ .set_cell_styles = &.{.{ .section = 0, .table_node = placed.table_node, .list_node = @intCast(last.list_node), .patch = patch }} });
+        const bytes = try o.save();
+        if (styled) |expected| {
+            defer a.free(bytes);
+            try t.expectEqualSlices(u8, expected, bytes);
+        } else styled = bytes;
+        // The merged cell keeps the right line of the cell it replaces.
+        try o.apply(.{ .edit_source_table_grid = .{
+            .section = 0,
+            .table_node = placed.table_node,
+            .expected_rows = 2,
+            .expected_columns = 2,
+            .layout = .observed8,
+            .merge = .{ .row = 0, .last_row = 0, .first_column = 0, .last_column = 1 },
+        } });
+    }
+    const merged = try reopened.save();
+    defer a.free(merged);
+    try live.expectSaved(merged);
+
+    const final = try Open.init(a, merged);
+    defer final.deinit();
+    const first = try cellAt(final, placed.table_node, 0);
+    var file = try Source.open(a, merged);
+    defer file.deinit();
+    const info = try file.decodeDocInfo(a, 8_000_000);
+    defer a.free(info);
+    var resources = try @import("hwp5/edit/cell_background_write.zig").resourceIndex(a, info, file.header.version(), 8_000_000);
+    defer resources.deinit(a);
+    const observed = try @import("hwp5/edit/border_fill_payload_patch.zig").observe((try resources.resource(first.border_fill_id)).payload);
+    try t.expectEqual(.NONE, observed.edges[0].style.?);
+    try t.expectEqual(.SOLID, observed.edges[1].style.?);
+    try t.expectEqual(0xff0000, observed.edges[1].color.?);
+
+    try t.expect(try live.history.undo(live.session));
+    try live.expectSaved(styled.?);
+    try t.expect(try live.history.undo(live.session));
+    try live.expectSaved(before);
+}
+
 fn deleteFirst(o: Open) !edit.Command {
     const pictures = try o.session.pictureSources(a, 0, .base73);
     defer a.free(pictures);

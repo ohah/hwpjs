@@ -285,7 +285,7 @@ test "HWP5 표 전체 삭제 모든 할당 실패 원자성" {
     }.run, .{ before, nodes[0..2] });
 }
 
-test "HWP5 표 전체 삭제 호스트 주석 연결 문맥 거부" {
+test "HWP5 표 전체 삭제 같은 문단의 각주는 남긴다" {
     const before = try fixture(.{});
     defer a.free(before);
     const nodes = try tableNodes(a, before);
@@ -301,7 +301,17 @@ test "HWP5 표 전체 삭제 호스트 주석 연결 문맥 거부" {
     const payload = tree.nodes[control].record.framing.payload;
     const offset = @intFromPtr(payload.ptr) - @intFromPtr(before.ptr);
     std.mem.writeInt(u32, before[offset..][0..4], rules.id("fn  "), .little);
-    try std.testing.expectError(error.UnsupportedTableDeletionContext, deletion.prepareMany(a, before, version, nodes[1..2], options));
+    const after = try deletion.prepareMany(a, before, version, nodes[1..2], options);
+    defer a.free(after);
+    var notes: usize = 0;
+    var records = @import("../record.zig").Iterator.init(after, .{});
+    while (try records.next()) |record_| {
+        if (record_.tag == 71 and (try body.ControlHeader.parse(record_.payload)).id == rules.id("fn  ")) notes += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 1), notes);
+    const remaining = try tableNodes(a, after);
+    defer a.free(remaining);
+    try std.testing.expectEqual(nodes.len - 1, remaining.len);
 }
 
 test "HWP5 표 전체 삭제 잘못된 글자 자원 참조 거부" {
@@ -363,7 +373,7 @@ test "표 삭제 보호 H5 문단 사이 hyperlink 안의 표는 거부" {
         std.mem.writeInt(u16, text[0..2], code, .little);
         std.mem.writeInt(u16, text[14..16], code, .little);
         std.mem.writeInt(u16, text[16..18], 13, .little);
-        if (side == 0) std.mem.writeInt(u32, text[2..6], rules.id("%hlk"), .little);
+        std.mem.writeInt(u32, text[2..6], rules.id("%hlk"), .little);
         try record(&source, 67, 1, &text);
         try record(&source, 68, 1, &@as([8]u8, @splat(0)));
         if (side == 0) {

@@ -48,14 +48,15 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         .equation, .chart, .picture => tree.nodes[owner].parent != null and p.parent_node != null,
         .shape, .textbox, .group => false,
     } else false;
+    const cell_field = edit == .insert and edit.insert.field_end != null and tree.nodes[owner].parent != null and p.parent_node != null;
     if (cell) |req| {
         if (req.line_mode or req.target.binding == null or req.target.anchor.unit != unit or edit.insert.field_end != null or edit.insert.record_count != 2) return error.UnsupportedInlineHost;
         try @import("image_cell_host.zig").inspectEquation(a, tree, raw, current, index, req, limit);
-    } else if (removing) {
+    } else if (removing or cell_field) {
         const cells = @import("cell_object_host.zig");
         try cells.requireText(a, tree, owner, p);
         _ = cells.find(a, tree, owner) catch |err| switch (err) {
-            error.UnsupportedPictureInsertionHost => return switch (edit.remove_drawing.kind) {
+            error.UnsupportedPictureInsertionHost => return if (cell_field) error.UnsupportedInlineHost else switch (edit.remove_drawing.kind) {
                 .chart => error.UnsupportedChartDeletionOwner,
                 .picture => error.UnsupportedPictureDeletionOwner,
                 else => error.UnsupportedInlineHost,
