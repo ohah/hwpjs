@@ -1,6 +1,7 @@
 // MCP schema/host delegation with controlled invoke; no transport or Native SDK.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as z from 'zod';
 import { extendedDocumentTools } from '../src/mcp/extended-tools.ts';
 const args = () => ({
   inputPath: '/synthetic/input.hwpx',
@@ -87,4 +88,17 @@ test('MCP delegates HWP5 chart options and the zero-based body selector unchange
   delete operation.affinity;
   operation.selector = { section: 0, paragraph: 0, reference: {} };
   assert.equal(tool.config.inputSchema.safeParse(input).success, false);
+});
+test('MCP operation schema tells callers the shape of every field', () => {
+  const { tool } = fixture();
+  const schema = z.toJSONSchema(tool.config.inputSchema, { io: 'input', unrepresentable: 'any' });
+  const variants =
+    schema.properties.operations.items.oneOf ?? schema.properties.operations.items.anyOf;
+  const undocumented = variants.flatMap(({ properties }) =>
+    Object.entries(properties)
+      .filter(([, field]) => Object.keys(field).length === 0)
+      .map(([name]) => `${properties.kind.const}.${name}`),
+  );
+  assert(variants.length > 20);
+  assert.deepEqual(undocumented, []);
 });

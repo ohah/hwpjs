@@ -8,8 +8,8 @@
       "bytes": 1647300
     },
     "mcp.mjs": {
-      "sha256": "1f2d56a6e254af980f1b15fe7c6f0316c07dd2276a2c3b1b36fb8b3db1a73845",
-      "bytes": 2610237
+      "sha256": "ff70ab677613937e9a12cd4d59bbc7eafe248e97694e14c3fd79d4d93c62fa8d",
+      "bytes": 2613050
     },
     "hwpjs.wasm": {
       "sha256": "6388aec3ca853adbc9299ed79dbe99ad782b7aad7d5fb3d314dd7b3d579ceeed",
@@ -40,5 +40,5 @@
       "bytes": 5981
     }
   },
-  "sourceFingerprint": "d591c01bc0de41110b6c442720264deea4caa027f2602b30f9e5f2fa7df54092"
+  "sourceFingerprint": "19ad68bdaa7c6b4259cc9bc56496e41646e4bd56caf7518aee39626225d1bcc3"
 }

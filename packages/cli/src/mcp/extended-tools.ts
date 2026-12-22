@@ -68,7 +68,36 @@ const coordinateFields = new Set([
   'height',
   'rowHeight',
 ]);
-const textFields = new Set(['expectedRangeText', 'expectedText', 'text', 'alignment', 'type']);
+const textFields = new Set(['expectedRangeText', 'expectedText', 'text']);
+const choiceFields: Record<string, readonly [string, ...string[]]> = {
+  alignment: ['LEFT', 'RIGHT', 'CENTER', 'JUSTIFY', 'DISTRIBUTE', 'DISTRIBUTE_SPACE'],
+  type: ['PERCENT', 'FIXED', 'BETWEEN_LINES', 'AT_LEAST'],
+  action: ['insert-row', 'delete-row', 'insert-column', 'delete-column'],
+  affinity: ['forward', 'backward'],
+};
+// 값 검사는 validateDocumentOperations가 맡고, 여기서는 호출자에게 입력 모양만 알립니다.
+const shapeFields: Record<string, string> = {
+  margins:
+    '{ left, right, indent, before, after } 중 바꿀 키만 넣습니다. 값은 원본 문단 모양의 정수 원값이며, 없거나 null인 키는 바꾸지 않습니다.',
+  cells:
+    '[{ section, listNode, width, height }] 배열입니다(최대 4096개, 같은 셀 중복 불가). listNode는 get_document_object로 표를 조회했을 때 나오는 "셀 원본" 값입니다.',
+  styles:
+    '{ borders, fills, diagonals? }입니다. borders와 fills는 비어 있어도 배열로 넣습니다. 각 항목에 section, tableNode, listNode가 필요합니다. tableNode는 표 reference의 마지막 숫자, listNode는 get_document_object의 "셀 원본" 값입니다. borders 항목은 edges(왼쪽 1, 오른쪽 2, 위 4, 아래 8의 합)와 style(NONE, SOLID, DOUBLE_SLIM)·width(1/100mm)·color 중 바꿀 값을 넣습니다. fills 항목의 fill은 { kind: "none" }, { kind: "solid", color }, { kind: "hatch", face, hatch, style }, { kind: "linear", colors: [시작, 끝], angle, centerX, centerY, step, stepCenter } 중 하나입니다. diagonals 항목은 directions(none, rising, falling, cross)·style·width·color 중 바꿀 값을 넣습니다. 색은 0xRRGGBB 정수입니다.',
+  identity:
+    '같은 요청의 앞선 table-insert가 만든 표의 identity(10진 문자열)입니다. 파일을 다시 열면 재사용할 수 없습니다.',
+  index: '0부터 시작하는 행 또는 열 번호입니다.',
+  insertion:
+    '{ character? }입니다. character는 새로 넣는 글자에만 적용할 서식이며 size(1/100pt), bold, italic, textColor, fonts 등 바꿀 속성만 넣습니다.',
+  selector:
+    '본문은 { section, paragraph }, 앞선 table-insert가 만든 셀은 { section, created_cell: { operation, row, column } }입니다. operation은 operations 배열에서 그 table-insert의 0부터 세는 위치입니다.',
+};
+const NOTE_PAYLOAD =
+  'HWP5는 { body, resources: { paragraph, character, style } }입니다. HWPX는 format { number_type, user_char, prefix_char, suffix_char, superscript }도 필요하며 body_paragraphs와 initial_policies는 선택입니다.';
+const payloadShapes: Record<string, string> = {
+  'equation-insert': '{ script, width, height, baseLine, baseUnit, version, font }입니다.',
+  'footnote-insert': NOTE_PAYLOAD,
+  'endnote-insert': NOTE_PAYLOAD,
+};
 
 function operationSchema() {
   const variants = Object.entries(DOCUMENT_OPERATION_SPECS).map(([kind, spec]) => {
@@ -147,6 +176,7 @@ function operationSchema() {
       }
       if (coordinateFields.has(name)) return uint();
       if (textFields.has(name)) return z.string();
+      if (Object.hasOwn(choiceFields, name)) return z.enum(choiceFields[name]);
       if (name === 'cellTexts')
         return z
           .array(z.array(z.string()).min(1).max(4096))
@@ -230,7 +260,8 @@ function operationSchema() {
           style: uint(),
           border_fill: uint(),
         });
-      return z.unknown().nonoptional();
+      const shape = name === 'payload' ? payloadShapes[kind] : shapeFields[name];
+      return shape ? z.unknown().nonoptional().describe(shape) : z.unknown().nonoptional();
     };
     for (const name of spec.required) if (!Object.hasOwn(fields, name)) fields[name] = field(name);
     for (const name of spec.optional) fields[name] = field(name).optional();
