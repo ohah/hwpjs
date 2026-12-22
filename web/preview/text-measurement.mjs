@@ -1,5 +1,6 @@
 import { DEFAULT_TEXT_HEIGHT } from './row-geometry.mjs';
 import { automaticNumberText } from './automatic-number-text.mjs';
+import { isFieldMark } from './field-marks.mjs';
 import { isStructuralAnchor } from './structural-anchor-units.mjs';
 import { measureSourceTab } from './source-tab-measurement.mjs';
 import { canPaintTabLeader } from './tab-leader-paint.mjs';
@@ -18,6 +19,8 @@ export const displayRunText = (
     ((unit === 0 && text === '«') || (unit === paragraph.text.length - 1 && text === '»'))
   )
     return '';
+  // The mark keeps its unit for editing; like other controls it has no glyph and no width.
+  if (kind === 'text' && (text === '«' || text === '»') && isFieldMark(paragraph, unit)) return '';
   if (text === '\ufffc' && kind === 'text') {
     if (
       isStructuralAnchor(paragraph, unit) ||

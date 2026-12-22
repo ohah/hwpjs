@@ -79,6 +79,7 @@ import { transferSelectedText, pasteClipboardText } from './clipboard-transfer.m
 import { installCanvasPointerFrameGate } from './canvas-pointer-frame-gate.mjs';
 import { createHistoryInputIntentQueue } from './history-input-intent-queue.mjs';
 import { matchesCreatedCellAck } from './created-cell-ack.mjs';
+import { pastFieldMarks } from './field-marks.mjs';
 
 const RANGE_FORMATTING_KINDS = Object.freeze([
   'formatting-patch',
@@ -2377,6 +2378,16 @@ export function createCanvasEditor({
     input.setAttribute('aria-busy', 'true');
     return true;
   };
+  // 필드 표식은 보이지 않으므로 지우기는 그 너머의 글자에 적용합니다.
+  const skipFieldMarks = (backward) => {
+    const paragraph = target && renderer.paragraph(target);
+    const unit = input.selectionStart;
+    if (!paragraph || composing || unit !== input.selectionEnd || multipleParagraphs()) return;
+    const next = pastFieldMarks(paragraph, input.value, unit, backward);
+    if (next === unit) return;
+    input.setSelectionRange(next, next);
+    sync();
+  };
   const mergeBoundary = (backward) => {
     if (backward && target && input.selectionStart === input.selectionEnd) {
       const minimum = hwp5StructuralEditableStart(renderer.paragraph(target));
@@ -3073,7 +3084,7 @@ export function createCanvasEditor({
       !event.ctrlKey &&
       !event.altKey &&
       ['Backspace', 'Delete'].includes(key) &&
-      mergeBoundary(key === 'Backspace')
+      (skipFieldMarks(key === 'Backspace'), mergeBoundary(key === 'Backspace'))
     ) {
       event.preventDefault();
       return;

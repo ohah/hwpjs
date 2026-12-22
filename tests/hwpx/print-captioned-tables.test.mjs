@@ -74,7 +74,7 @@ test('captioned inline tables must reconstruct every track on their own sheet', 
   }
 });
 
-test('only verified stored field delimiters lose ink and advance in print', () => {
+test('stored field delimiters have no ink or advance, and print still needs a verified result', () => {
   const view = withPrintFormulaResults(original);
   assert.equal(original.formulas.length, 13);
   const glyphs = (p) => Array.from(p.text, (t, i) => displayRunText(t, p, i, 'text')).join('');
@@ -85,7 +85,7 @@ test('only verified stored field delimiters lose ink and advance in print', () =
     const p = view.paragraphs[id];
     assert.equal(p.text, source.text);
     assert.equal(p.sourceOffsets, source.sourceOffsets);
-    assert.equal(glyphs(source), '«' + f.last_result + '»');
+    assert.equal(glyphs(source), f.last_result);
     assert.equal(glyphs(p), f.last_result);
     const row = rows.find((r) => r.paragraph === id);
     assert.equal(row.boundaries[1].x, row.boundaries[0].x);
@@ -119,7 +119,7 @@ test('only verified stored field delimiters lose ink and advance in print', () =
     const c = structuredClone(original);
     edit(c);
     const display = withPrintFormulaResults(c);
-    assert.equal(glyphs(display.paragraphs[23]), '«67.5»');
+    assert.equal(display.paragraphs[23].printFormulaResult, undefined);
     assert.throws(() => planPrintRaster(out(display)), /IncompletePrintLayout/, String(edit));
   }
   const literal = structuredClone(original);
