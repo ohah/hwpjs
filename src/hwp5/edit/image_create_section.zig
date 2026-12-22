@@ -6,34 +6,8 @@ const model = @import("../../model/document.zig");
 const rules = @import("../body/control_rules.zig");
 const Tree = @import("../body/tree.zig").Tree;
 
-fn requireRectangleBody(tree: Tree, component: usize, shape: usize) !void {
-    const list = component + 1;
-    const node = tree.nodes[list];
-    if (node.record.value != .list_header or node.subtree_end != list + 1) return error.UnsupportedPictureInsertionControl;
-    const header = node.record.value.list_header;
-    const view = try header.view(.observed8);
-    _ = try @import("../body/drawing_text_properties.zig").Properties.parse(view.extra);
-    var paragraph = node.subtree_end;
-    var count: usize = 0;
-    while (paragraph < shape) {
-        const owner = tree.nodes[paragraph];
-        if (owner.parent != component or owner.record.value != .header or owner.subtree_end > shape)
-            return error.UnsupportedPictureInsertionControl;
-        var child = paragraph + 1;
-        while (child < owner.subtree_end) : (child += 1) {
-            const item = tree.nodes[child];
-            if (item.subtree_end != child + 1) return error.UnsupportedPictureInsertionControl;
-            switch (item.record.value) {
-                .text, .char_runs, .line_segments => {},
-                else => return error.UnsupportedPictureInsertionControl,
-            }
-        }
-        count += 1;
-        paragraph = owner.subtree_end;
-    }
-    if (count == 0 or count != header.count_raw) return error.UnsupportedPictureInsertionControl;
-}
-
+/// The new anchor sits beside the drawing, so its caption, text body and nested
+/// controls are copied unchanged. Only a readable shape record is required.
 fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
     const owned = @import("../body/owned_record.zig");
     const picture_record = @import("../body/shape_picture.zig");
@@ -56,14 +30,6 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
         else => return error.UnsupportedPictureInsertionControl,
     };
     const child = (try owned.find(tree, component, tag)) orelse return error.UnsupportedPictureInsertionControl;
-    // The original direct drawing subtree is copied unchanged by writeWith.
-    if (tree.nodes[child].subtree_end != child + 1 or
-        tree.nodes[component].subtree_end != child + 1)
-        return error.UnsupportedPictureInsertionControl;
-    if (child != component + 1) {
-        if (identity != rules.id("$rec")) return error.UnsupportedPictureInsertionControl;
-        try requireRectangleBody(tree, component, child);
-    }
     const payload = tree.nodes[child].record.framing.payload;
     switch (identity) {
         rules.id("$pic") => _ = try picture_record.Picture.parse(payload, .interleaved, .base73),
@@ -95,12 +61,7 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
             const curve = curve_record.Curve.parse(payload, layout) catch return error.UnsupportedPictureInsertionControl;
             if (curve.points.count() < 2 or curve.extra.len != tail) return error.UnsupportedPictureInsertionControl;
         },
-        rules.id("$ole") => {
-            const ole = try ole_record.Properties.parseKnown(payload);
-            if (ole.layout != .spec24 or ole.hasMoniker() or ole.drawingAspect() != 1 or
-                ole.bin_data_id == 0 or ole.extent_x <= 0 or ole.extent_y <= 0)
-                return error.UnsupportedPictureInsertionControl;
-        },
+        rules.id("$ole") => _ = try ole_record.Properties.parseKnown(payload),
         else => unreachable,
     }
 }
@@ -138,8 +99,6 @@ fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expecte
         if (link.identity != .exact) return error.UnsupportedPictureInsertionControl;
         const root = link.control_node;
         const component = (try owned.find(tree, root, component_record.tag)) orelse return error.UnsupportedPictureInsertionControl;
-        if (component != root + 1 or tree.nodes[root].subtree_end != tree.nodes[component].subtree_end)
-            return error.UnsupportedPictureInsertionControl;
         const identity = try component_record.identity(tree.nodes[component].record.framing.payload);
         if (identity == rules.id("$con")) {
             try requireGroupDrawing(tree, component);
@@ -155,11 +114,18 @@ fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expecte
 /// records of one new drawing are added between them.
 fn retainedControl(code: u16, data: []const u8) bool {
     return switch (code) {
-        // Tab, line break, hyphen and fixed spaces have no record.
-        9, 10, 24, 30, 31 => true,
+        // Tab, line break, field end, hyphen and fixed spaces have no record.
+        4, 9, 10, 24, 30, 31 => true,
+        // The shared splice protects formula results inside a field.
+        3 => true,
         11 => id: {
             const value = std.mem.readInt(u32, data[0..4], .little);
             break :id value == rules.table_id or value == rules.equation_id;
+        },
+        // A section or column definition can also follow a leading drawing.
+        2 => id: {
+            const value = std.mem.readInt(u32, data[0..4], .little);
+            break :id value == rules.section_id or value == rules.column_id;
         },
         // Hidden comment, header or footer, note, numbers, page controls,
         // bookmark and ruby text.

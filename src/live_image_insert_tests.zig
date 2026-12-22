@@ -467,6 +467,89 @@ test "live image H5 preserves a nested drawing group when inserting beside it" {
     try insertBesideShape("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", 76);
 }
 
+/// Every record except the host paragraph's own text, runs and line cache must
+/// stay in order and byte for byte.
+fn insertBesideControls(path: []const u8, paragraph: usize, front: bool) !void {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, path, a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try H5History.create(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyText(a, 0, paragraph);
+    defer a.free(text);
+    const p = try session.paragraph(0, paragraph);
+    const before_pictures = try session.pictureSources(a, 0, .base73);
+    defer a.free(before_pictures);
+    const request: H5Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = if (front) 0 else @intCast(text.len / 2 - 1) } },
+        .expected_text_utf16le = text,
+        .box = .{ .width = 7200, .height = 3600 },
+        .image = png,
+    };
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const pictures = try reopened.pictureSources(a, 0, .base73);
+    defer a.free(pictures);
+    try t.expectEqual(before_pictures.len + 1, pictures.len);
+    var last: usize = 0;
+    for (pictures, 0..) |picture, index| {
+        if (picture.bin_data_id > pictures[last].bin_data_id) last = index;
+    }
+    const inserted = try reopened.binaryResource(a, pictures[last].bin_data_id, 1048576);
+    defer a.free(inserted);
+    try t.expectEqualSlices(u8, png, inserted);
+    const source = @import("hwp5/text_source.zig").Source;
+    var before = try source.open(a, input);
+    defer before.deinit();
+    var after = try source.open(a, saved.bytes);
+    defer after.deinit();
+    const old = try before.decodeSection(a, 0);
+    defer a.free(old);
+    const new = try after.decodeSection(a, 0);
+    defer a.free(new);
+    const Iterator = @import("hwp5/record.zig").Iterator;
+    var old_records = Iterator.init(old, .{});
+    var new_records = Iterator.init(new, .{});
+    while (try old_records.next()) |old_record| {
+        if (old_record.tag >= 66 and old_record.tag <= 69) continue;
+        while (try new_records.next()) |new_record| {
+            if (std.mem.eql(u8, old_record.raw, new_record.raw)) break;
+        } else return error.MissingPreservedRecord;
+    }
+    try t.expect(try history.undo(session));
+    const undone = try session.save(a, .{});
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}
+
+test "live image H5 keeps text boxes and captioned pictures when inserting beside them" {
+    for ([_][]const u8{ "textbox", "hwp5-textbox-outer-margins", "anchored-picture", "hwp5-picture-outer-margins" }) |name| {
+        const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/{s}.hwp", .{name});
+        defer a.free(path);
+        insertBesideControls(path, 0, false) catch |err| {
+            std.debug.print("{s}: {s}\n", .{ name, @errorName(err) });
+            return err;
+        };
+    }
+    const columns = "apps/docs/docs/public/editor/fixtures/multicolumns-layout.hwp";
+    try insertBesideControls(columns, 9, true);
+    try insertBesideControls(columns, 9, false);
+}
+
+test "live image H5 keeps links and fields when inserting beside them" {
+    try insertBesideControls("apps/docs/docs/public/editor/fixtures/hyperlink.hwp", 0, false);
+    try insertBesideControls("apps/docs/docs/public/editor/fixtures/issue144-fields-crossing-lineseg-boundary.hwp", 0, false);
+}
+
 const drawing_fixture = @import("hwp5/edit/image_insert_drawing_fixture.zig");
 
 fn insertBesideDerivedShape(shape: drawing_fixture.Shape, tag: u10) !void {
