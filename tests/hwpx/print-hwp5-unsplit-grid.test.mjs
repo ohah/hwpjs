@@ -110,8 +110,10 @@ test('opaque paired tables qualify only for output with exact measured source ex
   }
   const grown = layoutFor(original, 9);
   assert.equal(hu(footprint(grown, 20).rectangle.height), 7435);
-  assert.deepEqual(grown.unverifiedTableSources, unverified);
-  assert.throws(() => planPrintRaster(grown), /IncompletePrintLayout/);
+  // The exact proof no longer applies, but the observed flags stay neutral.
+  assert.equal(grown.observedInlineGridSources, undefined);
+  assert.deepEqual(grown.observedTableFlagSources, unverified);
+  assert.equal(planPrintRaster(grown).pages.length, grown.pages.length);
 });
 
 test('proof is read-only and follows source IDs, not inventory order', () => {

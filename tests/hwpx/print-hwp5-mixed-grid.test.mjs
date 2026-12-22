@@ -40,8 +40,9 @@ test('only document output can consume a complete measured grid proof', () => {
   assert.deepEqual(preview.unverifiedTableSources, unverified);
   assert.throws(() => planPrintRaster(preview), /IncompletePrintLayout/);
   const changed = layoutFor(original, 12);
-  assert.deepEqual(changed.unverifiedTableSources, unverified);
-  assert.throws(() => planPrintRaster(changed), /IncompletePrintLayout/);
+  assert.equal(changed.observedInlineGridSources, undefined);
+  assert.deepEqual(changed.observedTableFlagSources, unverified);
+  assert.equal(planPrintRaster(changed).pages.length, changed.pages.length);
 });
 const layout = layoutFor(content);
 const table = (c, n) => c.tables.find((t) => t.tableNode === n);

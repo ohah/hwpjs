@@ -1,4 +1,5 @@
 import { matchesHwp5InlineGridOutput } from './hwp5-inline-grid-output.mjs';
+import { hasOnlyObservedNeutralTableFlags } from './hwp5-observed-table-flags.mjs';
 import { projectGroupedCurve } from './grouped-curve-page-projection.mjs';
 import { curvePaintPlan } from './curve-paint.mjs';
 import { projectOpaqueHwp5Tables } from './hwp5-opaque-table-preview.mjs';
@@ -269,6 +270,12 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
       matchesHwp5InlineGridOutput(content, layout, opaque.unverified)
     ) {
       layout.observedInlineGridSources = opaque.unverified;
+    } else if (
+      layout.state === 'paginated' &&
+      options.documentOutput === true &&
+      hasOnlyObservedNeutralTableFlags(content, opaque.unverified)
+    ) {
+      layout.observedTableFlagSources = opaque.unverified;
     } else if (layout.state === 'paginated' && opaque.unverified.length) {
       layout.sourceCoverage = 'incomplete';
       layout.unverifiedTableSources = [
