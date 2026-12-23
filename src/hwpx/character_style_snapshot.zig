@@ -6,7 +6,7 @@ const Span = display.Range;
 
 fn displayPositions(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, sites: *const @import("text_sites.zig").Sites, locations: []const @import("section_text.zig").Location, paragraph: usize) ![]@import("paragraph_text_positions.zig").Segment {
     @import("plain_paragraph_policy.zig").validateForCharacterFormat(tree, sites, locations, paragraph) catch |err| switch (err) {
-        error.UnsupportedParagraphControl, error.UnsupportedInlineControl => return @import("anchor_paragraph_edit.zig").segments(a, tree, sites, locations, paragraph),
+        error.UnsupportedParagraphControl, error.UnsupportedInlineControl => return @import("anchor_paragraph_edit.zig").styledSegments(a, tree, sites, locations, paragraph),
         else => return err,
     };
     return @import("paragraph_text_positions.zig").buildForFieldText(a, tree, sites, locations, paragraph);

@@ -6,12 +6,12 @@ const Sites = @import("text_sites.zig").Sites;
 const uri = @import("document_xml.zig").paragraph_uri;
 
 pub fn write(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize) ![]u8 {
-    return writeTitles(a, tree, sites, run_index, original, current, limit, null);
+    return writeParagraph(a, tree, sites, run_index, original, current, limit, null);
 }
-pub fn writeTitles(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, titles: ?[]const @import("title_mark_position.zig").Position) ![]u8 {
+pub fn writeParagraph(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, paragraph: ?*const @import("paragraph_structure_values.zig").Paragraph) ![]u8 {
     if (run_index >= tree.elements.len or !tree.elements[run_index].is(uri, "run")) return error.SourceBindingMismatch;
     if (!@import("element_whitespace_gaps.zig").empty(tree, run_index)) return error.UnsupportedInlineControl;
-    const retained = try @import("character_style_retained_sites.zig").collectOwned(a, tree, run_index, titles);
+    const retained = try @import("character_style_retained_sites.zig").collectOwned(a, tree, run_index, paragraph);
     defer a.free(retained);
     var count: usize = 0;
     for (sites.items) |site| {
@@ -21,7 +21,7 @@ pub fn writeTitles(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites,
     var child = tree.elements[run_index].first_child;
     while (child) |index| {
         if (!tree.elements[index].is(uri, "t")) {
-            if (!@import("retained_run_metadata.zig").supported(tree, index) and !@import("retained_bookmark.zig").directSupported(tree, index)) return error.UnsupportedInlineControl;
+            if (!@import("character_style_retained_sites.zig").kept(tree, index)) return error.UnsupportedInlineControl;
             child = tree.elements[index].next_sibling;
             continue;
         }

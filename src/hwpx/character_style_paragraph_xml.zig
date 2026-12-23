@@ -41,6 +41,10 @@ fn writeImpl(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tre
         errdefer a.free(opening);
         try changes.append(a, .{ .start = 0, .end = node.start_tag.end - node.start_tag.start, .text = "", .serialized_xml = opening });
     }
+    // Objects take a unit each, so every run of the paragraph needs their axis.
+    const objects = for (spans) |span| {
+        if (span.anchor_element != null) break true;
+    } else false;
     var index: usize = 0;
     var site_index: usize = 0;
     var units: usize = 0;
@@ -76,11 +80,11 @@ fn writeImpl(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tre
             null;
         const xml = if (title_run) |value|
             value.bytes
-        else if (has_anchor or paragraph.protected_positions != null)
+        else if (has_anchor or (objects and has_tab) or paragraph.protected_positions != null)
             try @import("character_style_anchor_save.zig").writeRun(a, tree, paragraph, spans[index..end], first.run_element, limit)
         else if (has_tab)
             try @import("character_style_tab_save.zig").writeRun(a, tree, paragraph, spans[index..end], first.run_element, limit)
-        else if (paragraph.field_positions) |owned|
+        else if (@import("paragraph_continuation_metadata.zig").fields(paragraph)) |owned|
             try @import("character_style_run_xml.zig").writeFieldsCurrent(a, tree, &paragraph.sites, spans[index..end], owned, fields, paragraph.generated_id != null, limit)
         else
             try @import("character_style_run_xml.zig").write(a, tree, &paragraph.sites, spans[index..end], limit);
@@ -132,6 +136,11 @@ fn writeImpl(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tre
             if (element.parent) |parent| if (tree.elements[parent].is(@import("document_xml.zig").paragraph_uri, "run")) continue;
         }
         if (!@import("paragraph_continuation_metadata.zig").remove(element, paragraph.generated_id != null)) continue;
+        // The writer of a styled run has already left its own settings out.
+        const styled = for (spans) |span| {
+            if (element.parent == span.run_element) break true;
+        } else false;
+        if (styled) continue;
         var ancestor = element.parent;
         while (ancestor) |owner| {
             if (tree.elements[owner].is(@import("document_xml.zig").paragraph_uri, "p")) break;

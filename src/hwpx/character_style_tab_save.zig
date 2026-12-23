@@ -17,5 +17,5 @@ pub fn writeRun(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").
     };
     const candidate = try @import("character_style_tab_adapter.zig").toTyped(a, current);
     defer a.free(candidate);
-    return @import("character_style_tab_run.zig").writeTitles(a, tree, &paragraph.sites, run_index, selected.items, candidate, limit, paragraph.title_positions);
+    return @import("character_style_tab_run.zig").writeParagraph(a, tree, &paragraph.sites, run_index, selected.items, candidate, limit, paragraph);
 }

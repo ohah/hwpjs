@@ -148,7 +148,7 @@ fn buildStyles(session: *editor.Session, section_index: usize, paragraph: *@impo
         const locations = try @import("paragraph_structure_locations.zig").build(a, &section.tree, paragraph);
         defer a.free(locations);
         @import("plain_paragraph_policy.zig").validateForCharacterFormat(&section.tree, &paragraph.sites, locations, 1) catch |err| switch (err) {
-            error.UnsupportedParagraphControl => break :block try @import("anchor_paragraph_edit.zig").segments(a, &section.tree, &paragraph.sites, locations, 1),
+            error.UnsupportedParagraphControl => break :block try @import("anchor_paragraph_edit.zig").styledSegments(a, &section.tree, &paragraph.sites, locations, 1),
             else => return err,
         };
         // The successful character-format policy already admits retained field controls.

@@ -10,6 +10,17 @@ pub fn segments(a: std.mem.Allocator, tree: *const trees.Tree, sites: *const sit
     return positions.build(a, tree, sites, locations, paragraph);
 }
 
+/// Positions for character styles. A paragraph may hold objects and fields at once.
+pub fn styledSegments(a: std.mem.Allocator, tree: *const trees.Tree, sites: *const sites_mod.Sites, locations: []const scanner.Location, paragraph: usize) ![]@import("paragraph_text_positions.zig").Segment {
+    return segments(a, tree, sites, locations, paragraph) catch |err| switch (err) {
+        error.UnsupportedParagraphControl => {
+            try @import("plain_paragraph_policy.zig").validateForFieldText(tree, sites, locations, paragraph);
+            return positions.buildForFieldText(a, tree, sites, locations, paragraph);
+        },
+        else => return err,
+    };
+}
+
 pub fn splice(a: std.mem.Allocator, tree: *const trees.Tree, sites: *sites_mod.Sites, locations: []const scanner.Location, paragraph: usize, start: u32, deleted: u32, inserted: []const u8, max_bytes: usize) !bool {
     const projected = try segments(a, tree, sites, locations, paragraph);
     defer a.free(projected);

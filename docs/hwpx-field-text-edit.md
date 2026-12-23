@@ -29,6 +29,8 @@ section은 0-based, paragraph는 document-wide 1-based입니다. start/deleted�
 
 원본 필드 범위는 ctrl closing/opening 등을 포함하는 물리적 XML 범위이지 표시 문자열이나 삭제 가능한 XML 조각이 아닙니다. 현재 문자열의 길이는 다시 계산하며 원본 마커 위치를 이동시키지 않습니다.
 
+표·그림·수식·각주 같은 개체와 필드가 한 문단에 있어도 글자 모양을 조회하고 바꿀 수 있습니다. 좌표에서 개체는 한 칸을 차지하고 필드 표식은 폭이 없습니다. 필드 표식과 개체는 원문 그대로 원래 순서에 남습니다. 회귀 검사는 [object-field-format.test.mjs](../tests/hwpx/object-field-format.test.mjs)에 있습니다.
+
 dirty 배열 용량은 문자열 거래 전에 준비하고 성공한 변경 뒤에만 true를 commit합니다. 실패 명령은 문자열·dirty 저장 상태를 유지합니다. dirty는 수정 이력으로 유지되므로 텍스트 제거/복원이 원본 ZIP 바이트나 수정 속성 복원을 의미하지 않습니다.
 
 로컬 RHWP parser는 editable을 양식 편집 bit 0, dirty를 수정 표식 bit 15로 모델에 옮기고 serializer는 현재 값에서 출력합니다. editable=0을 일반 편집 전면 금지로 해석하지 않습니다. 이 비교가 모든 필드 의미의 공식 검증을 대신하지 않습니다.

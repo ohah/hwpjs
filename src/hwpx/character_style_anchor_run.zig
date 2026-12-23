@@ -12,8 +12,8 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_i
 pub fn writeOwned(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, owned: []const @import("paragraph_structure_values.zig").ProtectedPosition) ![]u8 {
     return writeMode(a, tree, sites, run_index, original, current, limit, owned, null);
 }
-pub fn writeTitles(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, owned: ?[]const @import("paragraph_structure_values.zig").ProtectedPosition, titles: ?[]const @import("title_mark_position.zig").Position) ![]u8 {
-    return writeMode(a, tree, sites, run_index, original, current, limit, owned, titles);
+pub fn writeParagraph(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, owned: ?[]const @import("paragraph_structure_values.zig").ProtectedPosition, paragraph: ?*const @import("paragraph_structure_values.zig").Paragraph) ![]u8 {
+    return writeMode(a, tree, sites, run_index, original, current, limit, owned, paragraph);
 }
 
 fn contains(owned: ?[]const @import("paragraph_structure_values.zig").ProtectedPosition, index: usize) bool {
@@ -22,10 +22,10 @@ fn contains(owned: ?[]const @import("paragraph_structure_values.zig").ProtectedP
     return false;
 }
 
-fn writeMode(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, owned: ?[]const @import("paragraph_structure_values.zig").ProtectedPosition, titles: ?[]const @import("title_mark_position.zig").Position) ![]u8 {
+fn writeMode(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_index: usize, original: []const typed.Span, current: []const typed.Span, limit: usize, owned: ?[]const @import("paragraph_structure_values.zig").ProtectedPosition, paragraph: ?*const @import("paragraph_structure_values.zig").Paragraph) ![]u8 {
     if (run_index >= tree.elements.len or !tree.elements[run_index].is(uri, "run")) return error.SourceBindingMismatch;
     if (!@import("element_whitespace_gaps.zig").empty(tree, run_index)) return error.UnsupportedInlineControl;
-    const retained = try @import("character_style_retained_sites.zig").collectOwned(a, tree, run_index, titles);
+    const retained = try @import("character_style_retained_sites.zig").collectOwned(a, tree, run_index, paragraph);
     defer a.free(retained);
     var expected: usize = 0;
     for (sites.items) |site| {
@@ -50,7 +50,7 @@ fn writeMode(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_i
             }
             const raw = tree.sourceOf(index);
             if (std.mem.indexOf(u8, raw, "<!--") != null or std.mem.indexOf(u8, raw, "<?") != null) return error.UnsupportedInlineControl;
-        } else if (!@import("retained_run_metadata.zig").supported(tree, index) and !@import("retained_bookmark.zig").directSupported(tree, index)) return error.UnsupportedInlineControl;
+        } else if (!@import("character_style_retained_sites.zig").kept(tree, index)) return error.UnsupportedInlineControl;
         child = tree.elements[index].next_sibling;
     }
     if (original.len == 0 or original.len != expected) return error.SourceBindingMismatch;
@@ -106,8 +106,9 @@ fn writeMode(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, run_i
                 .text_site => |index| block: {
                     if (sites.items[index].anchor_boundary) break :block try @import("character_style_anchor_boundary_fragment.zig").write(a, tree, sites.items[index], span.range.start_unit - base.range.start_unit, span.range.end_unit - base.range.start_unit, span.range.char_shape_id, limit -| output.items.len);
                     if (sites.items[index].missing_text) {
-                        if (span.range.end_unit != cursor or sites.items[index].text.len != 0) return error.UnsupportedTextSite;
-                        break :block try a.alloc(u8, 0);
+                        // The settings of the run were already written on their own.
+                        if (span.range.end_unit == cursor and !sites.items[index].empty_element) break :block try a.alloc(u8, 0);
+                        break :block try @import("character_style_missing_run.zig").write(a, tree, sites, .{ .start_unit = span.range.start_unit, .end_unit = span.range.end_unit, .site_start_unit = base.range.start_unit, .site_index = index, .run_element = run_index, .char_shape_id = span.range.char_shape_id }, limit -| output.items.len, false);
                     }
                     break :block try @import("character_style_tab_fragment.zig").writeForProtectedRun(a, tree, sites, .{ .start_unit = span.range.start_unit, .end_unit = span.range.end_unit, .site_start_unit = base.range.start_unit, .owner = .{ .text_site = index }, .char_shape_id = span.range.char_shape_id }, limit -| output.items.len);
                 },

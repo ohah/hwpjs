@@ -5,10 +5,11 @@ const Site = @import("character_style_retained_sites.zig").Site;
 pub fn before(a: std.mem.Allocator, tree: *const Tree, run: usize, sites: []const Site, cursor: *usize, boundary: usize, output: *std.ArrayList(u8), limit: usize) !void {
     if (run >= tree.elements.len or cursor.* > sites.len) return error.SourceBindingMismatch;
     const owner = tree.elements[run];
-    const ending = owner.end_tag orelse return error.SourceBindingMismatch;
     while (cursor.* < sites.len and sites[cursor.*].source_start <= boundary) {
-        const site = sites[cursor.*];
+        var site = sites[cursor.*];
         if (site.element >= tree.elements.len) return error.SourceBindingMismatch;
+        // A run without an end tag holds nothing, so it has no sites.
+        const ending = owner.end_tag orelse return error.SourceBindingMismatch;
         try append(a, output, tree.source[owner.start_tag.start..owner.start_tag.end], limit);
         if (site.text_element) |index| {
             if (index >= tree.elements.len or tree.elements[index].parent != run) return error.SourceBindingMismatch;
@@ -20,6 +21,15 @@ pub fn before(a: std.mem.Allocator, tree: *const Tree, run: usize, sites: []cons
         } else {
             if (tree.elements[site.element].parent != run) return error.SourceBindingMismatch;
             try append(a, output, tree.sourceOf(site.element), limit);
+            // Settings side by side, such as those of a section and its columns, keep one run.
+            while (cursor.* + 1 < sites.len and sites[cursor.* + 1].text_element == null and
+                sites[cursor.* + 1].source_start <= boundary and
+                tree.elements[site.element].next_sibling == sites[cursor.* + 1].element)
+            {
+                cursor.* += 1;
+                site = sites[cursor.*];
+                try append(a, output, tree.sourceOf(site.element), limit);
+            }
         }
         try append(a, output, tree.source[ending.start..ending.end], limit);
         cursor.* += 1;

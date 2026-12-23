@@ -59,7 +59,7 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, paragraph: *const
         for (tags.items) |tag| a.free(tag);
         tags.deinit(a);
     }
-    if (paragraph.field_positions) |owned| {
+    if (@import("paragraph_continuation_metadata.zig").fields(paragraph)) |owned| {
         try @import("field_style_control_changes.zig").append(a, tree, run_index, &.{.{ .start = run.start_tag.end, .end = ending.start }}, owned, fields, paragraph.generated_id != null, &changes, &tags, limit);
     }
     std.mem.sort(writer.Change, changes.items, {}, struct {

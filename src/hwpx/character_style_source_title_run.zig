@@ -139,7 +139,7 @@ pub fn prepareOptions(a: std.mem.Allocator, tree: *const Tree, paragraph: *const
     const ending = run.end_tag orelse return error.SourceBindingMismatch;
     // Collect control/dirty/continuation changes once for the complete run.
     // Text changes above and control changes share one source-offset inventory.
-    if (paragraph.field_positions) |owned| {
+    if (@import("paragraph_continuation_metadata.zig").fields(paragraph)) |owned| {
         try @import("field_style_control_changes.zig").append(a, tree, first.run_element, &.{.{ .start = run.start_tag.end, .end = ending.start }}, owned, fields, paragraph.generated_id != null, &changes, &tags, limit);
     }
     std.mem.sort(writer.Change, changes.items, {}, struct {

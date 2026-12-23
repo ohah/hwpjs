@@ -58,7 +58,7 @@ fn writeMode(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, span:
     const run_end = run.end_tag orelse return error.SourceBindingMismatch;
     var child = run.first_child;
     while (child) |index| {
-        if (!tree.elements[index].is(uri, "t") and !@import("retained_run_metadata.zig").supported(tree, index) and !@import("retained_bookmark.zig").directSupported(tree, index) and !(allow_anchors and @import("run_anchor.zig").kind(tree, index) != null)) return error.UnsupportedInlineControl;
+        if (!tree.elements[index].is(uri, "t") and !@import("character_style_retained_sites.zig").kept(tree, index) and !(allow_anchors and @import("run_anchor.zig").kind(tree, index) != null)) return error.UnsupportedInlineControl;
         child = tree.elements[index].next_sibling;
     }
     const opening = if (span.char_shape_id) |id| try @import("character_style_tag.zig").write(a, tree, run_index, id, limit) else try a.dupe(u8, tree.source[run.start_tag.start..run.start_tag.end]);
