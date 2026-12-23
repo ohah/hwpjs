@@ -874,6 +874,7 @@ test {
     _ = @import("hwpx/field_text_positions.zig");
     _ = @import("hwpx/field_label_splice.zig");
     _ = @import("hwpx/field_dirty_tag.zig");
+    _ = @import("hwpx/field_dirty_fold.zig");
     _ = @import("hwpx/field_marker_ownership.zig");
     _ = @import("hwpx/formula_parameters.zig");
     _ = @import("hwpx/formula_expression.zig");

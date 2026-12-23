@@ -216,10 +216,8 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
         };
         if (distributed_page_areas) {
             const replacement = try @import("page_area_group_xml.zig").writeCurrent(a, tree, current.paragraphs[i..end], current, &topology, options, limit);
-            errdefer a.free(replacement);
-            const node = tree.elements[paragraph.template_element];
-            try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = replacement });
-            covered_end = node.end;
+            try appendParagraph(a, tree, paragraph.template_element, replacement, &remaining_fields, &changes, limit);
+            covered_end = tree.elements[paragraph.template_element].end;
             i = end;
             continue;
         }
@@ -251,10 +249,8 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                 try @import("field_group_xml.zig").writeWholeFormulaDirty(a, context.trees, context.section, current.paragraphs[i..end], context.report, options, fields, limit, 200_000)
             else
                 try @import("field_group_xml.zig").writeDirty(a, context.trees, context.section, current.paragraphs[i..end], context.report, options, fields, limit, 200_000);
-            errdefer a.free(replacement);
-            const node = tree.elements[paragraph.template_element];
-            try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = replacement });
-            covered_end = node.end;
+            try appendParagraph(a, tree, paragraph.template_element, replacement, &remaining_fields, &changes, limit);
+            covered_end = tree.elements[paragraph.template_element].end;
             i = end;
             continue;
         }
@@ -280,10 +276,8 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
         if (column_group and ((column_anchors and end != i + 1) or (!column_anchors and (end != i + 1 or (column_tabs and paragraph.protected_positions != null))))) {
             if (paragraph.joined()) |view| try appendJoinedRemovals(a, tree, &view, paragraph.template_element, &changes, formula_trees != null);
             const replacement = if (column_anchors) try @import("column_boundary_group_xml.zig").writeWithAnchors(a, tree, current.paragraphs[i..end], options, limit, current, &topology) else if (column_tabs and paragraph.protected_positions != null) try @import("column_boundary_group_xml.zig").writeWithTabs(a, tree, current.paragraphs[i..end], options, limit) else try @import("column_boundary_group_xml.zig").write(a, tree, current.paragraphs[i..end], options, limit);
-            errdefer a.free(replacement);
-            const node = tree.elements[paragraph.template_element];
-            try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = replacement });
-            covered_end = node.end;
+            try appendParagraph(a, tree, paragraph.template_element, replacement, &remaining_fields, &changes, limit);
+            covered_end = tree.elements[paragraph.template_element].end;
             i = end;
             continue;
         }
@@ -360,11 +354,8 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                 defer a.free(nested);
                 try bytes.appendSlice(a, nested);
             }
-            const node = tree.elements[paragraph.template_element];
-            const replacement = try bytes.toOwnedSlice(a);
-            errdefer a.free(replacement);
-            try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = replacement });
-            covered_end = node.end;
+            try appendParagraph(a, tree, paragraph.template_element, try bytes.toOwnedSlice(a), &remaining_fields, &changes, limit);
+            covered_end = tree.elements[paragraph.template_element].end;
         }
         i = end;
     }
@@ -377,6 +368,18 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
         }
     }
     return save.writeWithChanges(a, tree, &projected, options, remaining_fields.items, changes.items, limit);
+}
+
+/// Takes over `xml`, also when it fails.
+fn appendParagraph(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, xml: []u8, fields: *std.ArrayList(save.FieldDirty), changes: *std.ArrayList(writer.Change), limit: usize) !void {
+    var replacement = xml;
+    errdefer a.free(replacement);
+    if (try @import("field_dirty_fold.zig").fold(a, tree, paragraph, xml, fields, limit)) |marked| {
+        a.free(xml);
+        replacement = marked;
+    }
+    const node = tree.elements[paragraph];
+    try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = replacement });
 }
 
 fn appendJoinedRemovals(a: std.mem.Allocator, tree: *const Tree, view: *const @import("paragraph_joined_values.zig").Joined, owner: usize, changes: *std.ArrayList(writer.Change), formulas_available: bool) !void {

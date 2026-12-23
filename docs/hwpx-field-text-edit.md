@@ -23,6 +23,7 @@ section은 0-based, paragraph는 document-wide 1-based입니다. start/deleted�
 - `field_label_session.zig`: native 세션의 명령·조회가 공유하는 정책 준비와 dirty commit 조립.
 - `field_label_targets.zig`: 현재 descriptor 배열과 4096개 상한. 조회 한 번에서 마커 보고서·원본 범위·활성 프레임을 공유합니다. 문단마다 보고서를 재조립하고 후보별 위치를 계산하므로 대형 문서의 추가 최적화는 남아 있습니다.
 - `field_label_splice.zig`: 필드 범위·삽입 affinity를 공통 `text_splice_transaction.zig`에 연결합니다. 일반 문단과 필드가 문자열 draft·검증·commit을 공유합니다.
+- `field_dirty_fold.zig`: 문단을 통째로 다시 쓰는 저장에서 그 문단에 속한 필드의 dirty를 새 문단 XML 안에 반영합니다. 원문 태그는 새 XML에 정확히 한 번 있어야 하며, 아니면 `SourceBindingMismatch`로 거부합니다.
 - `field_dirty_tag.zig`: 불변 원문과 현재 Boolean에서 새 시작 태그를 생성합니다. 의미상 같은 값이면 원문 참조 표기를 유지하고, 변경 시 quote·다른 속성·공백을 보존합니다. 부재하면 추가하며 UTF-8만 허용합니다.
 - `text_sites_save.writeWithFieldDirty`: 텍스트와 속성을 같은 원본 좌표의 변경 목록으로 저장합니다. 중복 속성 요청은 `DuplicateFieldDirty`로 거부합니다. 생성 태그는 임시 소유이며 저장 캐시는 없습니다. XML writer는 단일 태그·동일 이름/종류를 확인합니다.
 
