@@ -109,7 +109,7 @@ test('그림 관측은 기존 텍스트보다 우선하고 개체 속성만 추�
 });
 test('셀 도구는 기존 명령 ID를 재사용하고 capability를 만들지 않는다', () => {
   assert.equal(contextCommandLabel('paragraph-properties', 'table-cell'), '셀 문단 속성');
-  for (const id of ['font-name', 'text-color', 'align-left', 'character-properties'] as const)
+  for (const id of ['bold', 'align-left', 'character-properties'] as const)
     assert.ok(contextCommandIds('table-cell').includes(id));
   assert.ok(!contextCommandIds('none').includes('paste'));
 });
@@ -495,12 +495,52 @@ test('그림과 단일 셀은 다문단 캡처 포트가 있어도 기존 메뉴
       h.open();
       assert.deepEqual(
         h.menu.children.map((n: any) => n.dataset.commandId),
-        contextCommandIds(kind),
+        contextCommandIds(kind).filter((id) => !id.startsWith('align-')),
       );
     } finally {
       h.control.close();
     }
   }
+});
+test('정렬은 셀 블록에서만 나오고 구분선은 묶음이 바뀌는 자리에만 있다', () => {
+  const h = harness();
+  try {
+    h.setTarget({ kind: 'source-table-cell', key: 'block', hasAlignmentBlock: true });
+    h.open();
+    const rows = h.menu.children.map((n: any) => n.dataset);
+    const ids = rows.map((row: any) => row.commandId);
+    assert.deepEqual(new Set(ids), new Set(contextCommandIds('source-table-cell')));
+    assert.deepEqual(
+      ids,
+      CONTEXT_COMMAND_IDS.filter((id) => ids.includes(id)),
+    );
+    const separated = rows
+      .filter((row: any) => row.separated !== undefined)
+      .map((row: any) => row.commandId);
+    assert.deepEqual(separated, [
+      'bold',
+      'character-properties',
+      'align-left',
+      'table-cell-block',
+      'table-cell-merge',
+      'generated-table-insert-row-before',
+      'delete-original-table',
+    ]);
+  } finally {
+    h.control.close();
+  }
+});
+test('글의 메뉴에는 우클릭한 글에 하는 일만 있다', () => {
+  assert.deepEqual(contextCommandIds('body'), [
+    'cut',
+    'copy',
+    'paste',
+    'bold',
+    'italic',
+    'underline',
+    'character-properties',
+    'paragraph-properties',
+  ]);
 });
 test('ShiftF10은 다문단 메뉴를 열고 Escape는 편집 없이 닫는다; IME는 열지 않는다', () => {
   const h = harness(true);

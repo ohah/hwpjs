@@ -234,6 +234,54 @@ export type ContextTargetKind =
   | 'drawing'
   | 'none';
 export type ContextCommand = Exclude<DemoCommand, 'set-font-size' | 'set-zoom'>;
+/** 메뉴에 나오는 순서. 묶음 사이에는 구분선을 둔다. */
+const contextCommandGroups = [
+  ['undo', 'redo'],
+  ['cut', 'copy', 'paste'],
+  ['bold', 'italic', 'underline'],
+  ['character-properties', 'paragraph-properties'],
+  [
+    'align-left',
+    'align-center',
+    'align-right',
+    'align-justify',
+    'align-distribute',
+    'align-distribute-space',
+  ],
+  ['find', 'replace', 'word-count'],
+  ['zoom-in', 'zoom-out'],
+  ['table-cell-block', 'table-cell-block-extend', 'table-cell-properties', 'table-cell-appearance'],
+  ['table-cell-merge', 'table-cell-split', 'table-cell-width-equal', 'table-cell-height-equal'],
+  [
+    'generated-table-insert-row-before',
+    'generated-table-insert-row',
+    'generated-table-insert-column-before',
+    'generated-table-insert-column',
+    'generated-table-delete-row',
+    'generated-table-delete-column',
+  ],
+  [
+    'object-properties',
+    'edit-chart-data',
+    'edit-drawing-outline-color',
+    'edit-drawing-outline-width',
+    'edit-drawing-outline-style',
+    'edit-drawing-fill-color',
+    'edit-equation-color',
+  ],
+  [
+    'delete-original-table',
+    'delete-chart-object',
+    'delete-picture-object',
+    'delete-drawing-object',
+    'delete-equation-object',
+  ],
+] as const satisfies readonly (readonly ContextCommand[])[];
+export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze(
+  contextCommandGroups.flat(),
+);
+export const contextCommandGroup = (command: ContextCommand): number =>
+  contextCommandGroups.findIndex((group: readonly ContextCommand[]) => group.includes(command));
 const documentContextCommands: readonly ContextCommand[] = Object.freeze([
   'undo',
   'redo',
@@ -243,73 +291,61 @@ const documentContextCommands: readonly ContextCommand[] = Object.freeze([
   'zoom-in',
   'zoom-out',
 ]);
-const textContextCommands: readonly ContextCommand[] = Object.freeze([
+/** 우클릭한 글에 하는 일만 둔다. 문서 전체 명령과 나머지 서식은 메뉴와 도구 모음에 있다. */
+const editableContextCommands: readonly ContextCommand[] = Object.freeze([
   'cut',
   'copy',
   'paste',
   'bold',
   'italic',
   'underline',
-  'strike',
   'character-properties',
   'paragraph-properties',
-  'text-color',
-  'font-name',
+]);
+const tableCellContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...editableContextCommands,
+  // 셀 블록은 글 선택이 아니므로 정렬도 여기서 적용한다.
   'align-left',
   'align-center',
   'align-right',
   'align-justify',
   'align-distribute',
   'align-distribute-space',
-]);
-const editableContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...documentContextCommands,
-  ...textContextCommands,
-]);
-const tableCellContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...editableContextCommands,
   'table-cell-block',
   'table-cell-block-extend',
   'table-cell-properties',
-  'delete-original-table',
   'table-cell-appearance',
   'table-cell-merge',
   'table-cell-split',
   'table-cell-width-equal',
   'table-cell-height-equal',
-]);
-const generatedTableContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...documentContextCommands,
-  'table-cell-properties',
   'delete-original-table',
-  'table-cell-block',
-  'table-cell-block-extend',
+]);
+const tableGridContextCommands: readonly ContextCommand[] = Object.freeze([
   'generated-table-insert-row-before',
   'generated-table-insert-row',
-  'generated-table-delete-row',
   'generated-table-insert-column-before',
   'generated-table-insert-column',
+  'generated-table-delete-row',
   'generated-table-delete-column',
+]);
+const generatedTableContextCommands: readonly ContextCommand[] = Object.freeze([
+  'table-cell-block',
+  'table-cell-block-extend',
+  'table-cell-properties',
+  ...tableGridContextCommands,
+  'delete-original-table',
 ]);
 const sourceTableContextCommands: readonly ContextCommand[] = Object.freeze([
   ...tableCellContextCommands,
-  'generated-table-insert-row-before',
-  'generated-table-insert-row',
-  'generated-table-delete-row',
-  'generated-table-insert-column-before',
-  'generated-table-insert-column',
-  'generated-table-delete-column',
-]);
-const objectContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...documentContextCommands,
-  'object-properties',
+  ...tableGridContextCommands,
 ]);
 const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...objectContextCommands,
+  'object-properties',
   'delete-picture-object',
 ]);
 const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...objectContextCommands,
+  'object-properties',
   'edit-drawing-outline-color',
   'edit-drawing-outline-width',
   'edit-drawing-outline-style',
@@ -317,34 +353,13 @@ const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
   'delete-drawing-object',
 ]);
 const equationContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...documentContextCommands,
   'edit-equation-color',
   'delete-equation-object',
 ]);
 const chartContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...objectContextCommands,
-  'edit-chart-data',
-  'delete-chart-object',
-]);
-export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
-  ...tableCellContextCommands,
-  'generated-table-insert-row-before',
-  'generated-table-insert-row',
-  'generated-table-delete-row',
-  'generated-table-insert-column-before',
-  'generated-table-insert-column',
-  'generated-table-delete-column',
   'object-properties',
   'edit-chart-data',
   'delete-chart-object',
-  'delete-picture-object',
-  'edit-drawing-outline-color',
-  'edit-drawing-outline-width',
-  'edit-drawing-outline-style',
-  'edit-drawing-fill-color',
-  'delete-drawing-object',
-  'edit-equation-color',
-  'delete-equation-object',
 ]);
 /** 목록은 표시 범위만 정하며 실행 시 기존 가용성·대상 검증을 유지합니다. */
 export function contextCommandIds(kind: ContextTargetKind): readonly ContextCommand[] {

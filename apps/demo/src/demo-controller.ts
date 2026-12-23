@@ -1536,6 +1536,8 @@ export async function mountDemo(
     filename: () => filename,
     consent: () => savePolicy.options().allowUnprotectedOutput === true,
   });
+  // The host arrives later; an open menu follows the same refresh as the rest of the shell.
+  const contextMenuListeners = new Set<() => void>();
   const contextMenu = shell.surfaceMount
     ? mountDemoContextMenu({
         root: shell.surfaceMount,
@@ -1588,10 +1590,10 @@ export async function mountDemo(
           ),
         subscribe: (listener) => {
           const detachState = editor.registerStateListener(() => listener());
-          const detachSelection = host?.subscribeObjectSelection?.(listener);
+          contextMenuListeners.add(listener);
           return () => {
             detachState();
-            detachSelection?.();
+            contextMenuListeners.delete(listener);
           };
         },
         onError: (error) =>
@@ -1602,7 +1604,9 @@ export async function mountDemo(
   const observedNotice = mountObservedDocInfoNotice(shell.saveOptionsMount, editor);
   const sourcePolicyNotice = mountSourcePolicyNotice(shell.saveOptionsMount, editor);
   const presentationRefresh = createPresentationRefresh(() => {
-    if (!closed) shell.update();
+    if (closed) return;
+    shell.update();
+    for (const listener of contextMenuListeners) listener();
   });
   const stopSelectionPresentation = observeSelectionPresentation(
     shell.surfaceMount,

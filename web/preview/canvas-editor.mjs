@@ -5,6 +5,7 @@ import {
   tableCellAtPoint,
   tableCellBlockContext,
   tableCellBlockPaint,
+  tableCellBlockContainsBox,
 } from './table-cell-block.mjs';
 import {
   caretRichCharacter,
@@ -1465,7 +1466,51 @@ export function createCanvasEditor({
       controls.request({ kind: 'enable', origin: 'canvas' });
     return true;
   };
+  const withinSelection = (location, next) => {
+    if (cellBlock)
+      return (renderer.layout().boxes ?? []).some(
+        (box) =>
+          tableCellBlockContainsBox(cellBlock, box) &&
+          location.x >= box.x &&
+          location.x <= box.x + box.width &&
+          location.y >= box.y &&
+          location.y <= box.y + box.height,
+      );
+    if (!anchor || !focus || !next) return false;
+    const ranges = sameParagraph(anchor, focus)
+      ? [
+          {
+            ...focus,
+            startUnit: Math.min(anchor.unit, focus.unit),
+            endUnit: Math.max(anchor.unit, focus.unit),
+          },
+        ]
+      : (renderer.selectionRanges?.(anchor, focus) ?? []);
+    return ranges.some(
+      (range) =>
+        sameParagraph(range, next) &&
+        range.startUnit < range.endUnit &&
+        next.unit >= range.startUnit &&
+        next.unit <= range.endUnit,
+    );
+  };
+  // A menu opens for the place that was pressed, unless that place is already selected.
+  const contextPress = (event) => {
+    const location = coordinates(event);
+    if (
+      event.pointerType === 'touch' ||
+      historyPaintBarrier.pending ||
+      renderer.objectAtLogicalPoint?.(location.x, location.y) ||
+      renderer.groupAtLogicalPoint?.(location.x, location.y) ||
+      renderer.pictureAtLogicalPoint?.(location.x, location.y)
+    )
+      return;
+    const next = point(event) ?? blankPoint(location);
+    if (next && !withinSelection(location, next))
+      selectTextRangeInternal({ ...next, startUnit: next.unit, endUnit: next.unit });
+  };
   listen(canvas, 'pointerdown', (event) => {
+    if (event.button === 2) contextPress(event);
     if (event.button !== 0) return;
     if (historyPaintBarrier.pending) {
       event.preventDefault();

@@ -60,7 +60,7 @@ export function createDocumentContextMenu({
   menu.tabIndex = -1;
   menu.hidden = true;
   style.textContent =
-    ".hwpjs-document-context-menu:not([hidden]){position:fixed;z-index:20000;display:flex;flex-direction:column;box-sizing:border-box;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;padding:4px;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:4px;box-shadow:0 3px 12px #0003}.hwpjs-document-context-menu button{text-align:start;padding:6px 16px;background:none;color:inherit;border:0}.hwpjs-document-context-menu button:disabled{opacity:.45}.hwpjs-document-context-menu button:focus-visible{outline:2px solid Highlight}.hwpjs-document-context-menu button::before{content:'';display:inline-block;inline-size:1em;margin-inline-end:.4em}.hwpjs-document-context-menu button[aria-checked=true]::before{content:'✓' / ''}.hwpjs-document-context-menu button[aria-checked=mixed]::before{content:'−' / ''}";
+    ".hwpjs-document-context-menu:not([hidden]){position:fixed;z-index:20000;display:flex;flex-direction:column;box-sizing:border-box;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;padding:4px;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:4px;box-shadow:0 3px 12px #0003}.hwpjs-document-context-menu button{text-align:start;padding:6px 16px;background:none;color:inherit;border:0}.hwpjs-document-context-menu button[data-separated]{border-top:1px solid color-mix(in srgb,GrayText 40%,transparent);margin-top:4px;padding-top:10px}.hwpjs-document-context-menu:focus{outline:none}.hwpjs-document-context-menu button:hover:not(:disabled){background:color-mix(in srgb,Highlight 18%,transparent)}.hwpjs-document-context-menu button:disabled{opacity:.45}.hwpjs-document-context-menu button:focus-visible{outline:2px solid Highlight}.hwpjs-document-context-menu button::before{content:'';display:inline-block;inline-size:1em;margin-inline-end:.4em}.hwpjs-document-context-menu button[aria-checked=true]::before{content:'✓' / ''}.hwpjs-document-context-menu button[aria-checked=mixed]::before{content:'−' / ''}";
   document.head.append(style);
   document.body.append(menu);
   const events = new AbortController();
@@ -87,7 +87,7 @@ export function createDocumentContextMenu({
     if (closed || rendering) return;
     rendering = true;
     try {
-      const focusInside = menu.contains(document.activeElement),
+      const focusInside = document.activeElement !== menu && menu.contains(document.activeElement),
         id = focusInside ? document.activeElement?.dataset?.commandId : null;
       const commands = rows(),
         buttons = [];
@@ -107,6 +107,7 @@ export function createDocumentContextMenu({
         button.setAttribute('role', checked ? 'menuitemcheckbox' : 'menuitem');
         if (checked) button.setAttribute('aria-checked', command.pressed);
         button.tabIndex = -1;
+        if (command.separated === true) button.dataset.separated = '';
         buttons.push(button);
       }
       menu.replaceChildren(...buttons);
@@ -120,7 +121,7 @@ export function createDocumentContextMenu({
       rendering = false;
     }
   };
-  const open = (x, y) => {
+  const open = (x, y, keyboard = false) => {
     if (closed || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     render();
     if (!menu.children.length) return false;
@@ -130,7 +131,8 @@ export function createDocumentContextMenu({
       view = document.defaultView;
     menu.style.left = `${Math.max(4, Math.min(x, view.innerWidth - box.width - 4))}px`;
     menu.style.top = `${Math.max(4, Math.min(y, view.innerHeight - box.height - 4))}px`;
-    (enabled()[0] ?? menu).focus();
+    // A pointer marks its own item; the arrow keys start from the menu itself.
+    ((keyboard && enabled()[0]) || menu).focus();
     return true;
   };
   const run = (id) => {
@@ -199,7 +201,13 @@ export function createDocumentContextMenu({
           return;
         const box = target.getBoundingClientRect();
         const keyboard = event.button === 0 && event.clientX === 0 && event.clientY === 0;
-        if (open(keyboard ? box.left + 8 : event.clientX, keyboard ? box.top + 8 : event.clientY))
+        if (
+          open(
+            keyboard ? box.left + 8 : event.clientX,
+            keyboard ? box.top + 8 : event.clientY,
+            keyboard,
+          )
+        )
           event.preventDefault();
       },
       { signal: events.signal },
@@ -209,7 +217,7 @@ export function createDocumentContextMenu({
       (event) => {
         if (hasComposition() || target.disabled === true || !isContextMenuKey(event)) return;
         const box = target.getBoundingClientRect();
-        if (open(box.left + 8, box.top + 8)) event.preventDefault();
+        if (open(box.left + 8, box.top + 8, true)) event.preventDefault();
       },
       { signal: events.signal },
     );

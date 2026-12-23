@@ -12,6 +12,7 @@ import {
 import type { DemoAction, DemoShellState } from './shell-contract.ts';
 import {
   CONTEXT_COMMAND_IDS,
+  contextCommandGroup,
   contextCommandIds,
   surfaceTextContextCommandIds,
   contextCommandLabel,
@@ -260,7 +261,7 @@ export function mountDemoContextMenu(options: {
         .then((live) => {
           if (closed || ticket !== sequence || !live?.()) return;
           capture();
-          if (captured?.kind === 'chart' && live() && current()) control.openAt(x, y);
+          if (captured?.hasObjectSelection && live() && current()) control.openAt(x, y);
         })
         .catch(options.onError);
     },
@@ -313,12 +314,13 @@ export function mountDemoContextMenu(options: {
       ? surfaceTextContextCommandIds()
       : contextCommandIds(target.kind).filter(
           (id) =>
-            (id !== 'edit-equation-color' &&
+            (!id.startsWith('align-') || target.hasAlignmentBlock === true) &&
+            ((id !== 'edit-equation-color' &&
               id !== 'edit-drawing-outline-color' &&
               id !== 'edit-drawing-outline-width' &&
               id !== 'edit-drawing-outline-style' &&
               id !== 'edit-drawing-fill-color') ||
-            options.getState().actions?.[id]?.enabled === true,
+              options.getState().actions?.[id]?.enabled === true),
         );
   const control = createDocumentContextMenu({
     document: options.root.ownerDocument,
@@ -339,11 +341,15 @@ export function mountDemoContextMenu(options: {
         const target = captured ?? options.getTarget();
         const valid = !captured || current();
         const state = options.getState();
-        const rows = commandIds(target).map((id) => {
+        const shown = new Set(commandIds(target));
+        const ids = CONTEXT_COMMAND_IDS.filter((id) => shown.has(id));
+        const rows = ids.map((id, index) => {
           const value = actionAvailability(state, id, true);
           return {
             id,
             label: contextCommandLabel(id, target.kind),
+            separated:
+              index > 0 && contextCommandGroup(ids[index - 1]!) !== contextCommandGroup(id),
             enabled:
               valid &&
               value.enabled &&
