@@ -93,7 +93,7 @@ test "retained click splice rejects uncertain owner before mutation" {
         .{ .edit = .{ .section = 0, .paragraph = 0, .start_unit = 1, .end_unit = 1, .utf8 = "X" }, .expected = error.SplitControlToken },
         .{ .edit = .{ .section = 0, .paragraph = 0, .start_unit = 0, .end_unit = 8, .utf8 = "X" }, .expected = error.UnsupportedControlDeletion },
         .{ .edit = .{ .section = 0, .paragraph = 0, .start_unit = 0, .end_unit = 10, .utf8 = "X" }, .expected = error.InvalidTextPosition },
-        .{ .edit = .{ .section = 0, .paragraph = 0, .start_unit = 8, .end_unit = 8, .utf8 = &.{10} }, .expected = error.UnsupportedTextControl },
+        .{ .edit = .{ .section = 0, .paragraph = 0, .start_unit = 8, .end_unit = 8, .utf8 = &.{13} }, .expected = error.UnsupportedTextControl },
     };
     for (cases) |case| {
         try std.testing.expectError(case.expected, applyDraft(a, bytes, &document.sections[0], case.edit));

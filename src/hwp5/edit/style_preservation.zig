@@ -331,6 +331,10 @@ pub const Session = opaque {
         };
         if (edit.section >= state.document.sections.len) return error.InvalidSection;
         if (edit.paragraph >= state.document.sections[edit.section].paragraphs.len) return error.InvalidParagraph;
+        if (@import("plain_text.zig").hasControls(edit.utf8)) {
+            try self.materializeLiveText();
+            return historyDeltaFallback("탭이나 줄바꿈 삽입");
+        }
         if (state.live_text) |*backing| {
             const current = state.document.sections[edit.section].paragraphs[edit.paragraph];
             if (backing.section == edit.section and backing.paragraph == edit.paragraph and current.source_node == backing.source_node and current.parent_node == backing.parent_node) {
@@ -345,6 +349,7 @@ pub const Session = opaque {
             if (comptime @import("builtin").is_test) std.debug.print("\nHWP5 delta 기본조건: source={any} parent={any} template={any} text={} tokens={d} range존재={} field존재={} formula존재={}\n", .{ p.source_node, p.parent_node, p.header_template, p.text_present, p.tokens.len, p.range_tags != null, p.field_attributes != null, p.formula_results != null });
             return historyDeltaFallback("문단 기본조건");
         }
+        if (!try @import("history_text_journal.zig").covers(state.allocator, p, edit)) return historyDeltaFallback("컨트롤 문자 삭제");
         for (state.created_tables) |tables| if (tables.entries.len != 0) return historyDeltaFallback("보류 중인 생성 표");
         const source = state.decoded[edit.section];
         if (try @import("company_source.zig").has(source)) return historyDeltaFallback("회사 필드 전용 거래");

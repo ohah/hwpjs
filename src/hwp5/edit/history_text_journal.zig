@@ -88,6 +88,15 @@ fn utf8(a: std.mem.Allocator, values: []const u16) ![]u8 {
     for (values, little) |v, *out| out.* = std.mem.nativeToLittle(u16, v);
     return std.unicode.utf16LeToUtf8Alloc(a, little);
 }
+/// The journal keeps plain UTF-16. A splice that adds or removes a control token
+/// is recorded as a checkpoint pair instead.
+pub fn covers(a: std.mem.Allocator, p: model.Paragraph, edit: plain.Splice) !bool {
+    if (plain.hasControls(edit.utf8)) return false;
+    if (edit.start_unit >= edit.end_unit) return true;
+    const before = try @import("plain_text_content.zig").editableTextBytes(a, p);
+    defer a.free(before);
+    return !try @import("control_boundaries.zig").contains(before, edit.start_unit, edit.end_unit);
+}
 /// checkpoint payload와 동일한 paragraph 가변 비용. 상위 고정 구조 크기는 변하지 않는다.
 pub fn cost(p: model.Paragraph) !usize {
     var n = try std.math.mul(usize, p.tokens.len, @sizeOf(model.Token));

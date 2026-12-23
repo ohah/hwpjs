@@ -16,13 +16,37 @@ pub const Splice = struct {
 
 pub const textBytes = @import("plain_text_content.zig").textBytes;
 
+/// The control a typed tab becomes. The width is only a cache of the last layout;
+/// Hangul writes 4000 for a plain left tab.
+const tab_control = [_]u8{ 9, 0, 0xa0, 0x0f, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 9, 0 };
+
+/// Replacement text of a batch, which stays free of controls.
 pub fn inserted(a: std.mem.Allocator, utf8: []const u8) ![]u8 {
+    return encode(a, utf8, false);
+}
+
+/// Typed or pasted text of one splice, where a tab and a line break are characters.
+pub fn typed(a: std.mem.Allocator, utf8: []const u8) ![]u8 {
+    return encode(a, utf8, true);
+}
+
+/// Whether the splice would write a control for this text.
+pub fn hasControls(utf8: []const u8) bool {
+    return std.mem.indexOfAny(u8, utf8, "\t\n") != null;
+}
+
+fn encode(a: std.mem.Allocator, utf8: []const u8, controls: bool) ![]u8 {
     if (utf8.len > 4 * 1024 * 1024) return error.LimitExceeded;
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     var offset: usize = 0;
     while (try scalars.read(utf8, offset, .utf8)) |c| {
-        if (c.value < 32) return error.UnsupportedTextControl;
+        if (c.value == '\t' and controls) {
+            try out.appendSlice(a, &tab_control);
+            offset = c.end;
+            continue;
+        }
+        if (c.value < 32 and !(c.value == '\n' and controls)) return error.UnsupportedTextControl;
         var buf: [4]u8 = undefined;
         if (c.value <= 0xffff) {
             std.mem.writeInt(u16, buf[0..2], @intCast(c.value), .little);
@@ -92,7 +116,7 @@ fn applyWith(a: std.mem.Allocator, source: []const u8, version: Version, p: *mod
     defer a.free(before);
     try @import("control_boundaries.zig").validateRetainedText(before);
     if (partition) try @import("control_boundaries.zig").validatePartition(before, edit.start_unit, edit.end_unit) else try @import("control_boundaries.zig").validate(before, edit.start_unit, edit.end_unit);
-    const add = try inserted(a, edit.utf8);
+    const add = try typed(a, edit.utf8);
     defer a.free(add);
     const output_len = before.len - @as(usize, edit.end_unit - edit.start_unit) * 2 + add.len;
     if (output_len > 8 * 1024 * 1024) return error.LimitExceeded;

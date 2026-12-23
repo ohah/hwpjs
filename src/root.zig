@@ -1056,6 +1056,7 @@ test {
     _ = @import("hwp5/edit/field_bindings.zig");
     _ = @import("hwp5/edit/click_field_retention_tests.zig");
     _ = @import("hwp5/edit/click_retained_splice_tests.zig");
+    _ = @import("hwp5/edit/text_character_splice_tests.zig");
     _ = @import("hwp5/edit/text_source_protection_tests.zig");
     _ = @import("hwp5/edit/field_span_snapshot.zig");
     _ = @import("hwp5/edit/field_topology_tests.zig");

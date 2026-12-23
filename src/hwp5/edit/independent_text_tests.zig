@@ -239,7 +239,7 @@ fn marker(code: u16, id: u32) [16]u8 {
     std.mem.writeInt(u16, bytes[14..16], code, .little);
     return bytes;
 }
-test "H5 independent bulk raw control payload is not Unicode text and cannot be deleted" {
+test "H5 independent bulk raw control payload is not Unicode text" {
     var tab = marker(9, 0xdc00d800); // deliberately non-scalar raw payload
     tab[8] = 0xff;
     tab[9] = 0xdb;
@@ -250,7 +250,7 @@ test "H5 independent bulk raw control payload is not Unicode text and cannot be 
     const snapshot = f.p().*;
     var clone = try @import("../../model/clone.zig").paragraph(a, snapshot);
     defer clone.deinit(a);
-    try std.testing.expectError(error.UnsupportedControlDeletion, plain.applyIndependent(a, f.source, version, f.p(), &.{ .{ .start = 0, .end = 1, .text = "X" }, .{ .start = 2, .end = 10, .text = "", .expected = "abcdefgh" } }, 8, .{}));
+    try std.testing.expectError(error.ExpectedTextMismatch, plain.applyIndependent(a, f.source, version, f.p(), &.{ .{ .start = 0, .end = 1, .text = "X" }, .{ .start = 2, .end = 10, .text = "", .expected = "abcdefgh" } }, 8, .{}));
     try unchanged(&f, snapshot, clone);
     try differential(&f, &.{ .{ .start = 0, .end = 1, .text = "Z" }, .{ .start = 10, .end = 11, .text = "Q" } }, .reject);
     const bytes = try plain.textBytes(a, f.p().*);

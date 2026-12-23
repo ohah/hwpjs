@@ -27,7 +27,9 @@ pub fn build(comptime format: Format, input: Input) !Prepared(format) {
     var iterator = (try std.unicode.Utf8View.init(input.text)).iterator();
     var units: u32 = 0;
     while (iterator.nextCodepoint()) |point| {
-        units = std.math.add(u32, units, if (point > 0xffff) 2 else 1) catch return error.LimitExceeded;
+        // HWP 5 writes a typed tab as an eight-unit control.
+        const width: u32 = if (format == .hwp5 and point == '\t') 8 else if (point > 0xffff) 2 else 1;
+        units = std.math.add(u32, units, width) catch return error.LimitExceeded;
     }
     return .{
         .end = std.math.add(u32, input.start, units) catch return error.InvalidTextPosition,
@@ -41,6 +43,13 @@ pub fn build(comptime format: Format, input: Input) !Prepared(format) {
                 .field => .field,
             }, .begin_element = input.begin_element, .section = input.section, .paragraph = input.paragraph, .start = input.start, .deleted = input.end - input.start, .inserted = input.text },
     };
+}
+
+test "text transaction command measures a typed tab as each format stores it" {
+    const input: Input = .{ .section = 0, .paragraph = 1, .start = 2, .end = 2, .text = "가\t\n" };
+    try std.testing.expectEqual(@as(u32, 10), (try build(.hwp5, input)).units);
+    try std.testing.expectEqual(@as(u32, 12), (try build(.hwp5, input)).end);
+    try std.testing.expectEqual(@as(u32, 3), (try build(.hwpx, input)).units);
 }
 
 test "text transaction command preserves protected identity and UTF16 insertion extent" {

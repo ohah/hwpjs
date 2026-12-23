@@ -5,6 +5,23 @@ const Text = @import("../body/text.zig").Text;
 const content = @import("plain_text_content.zig");
 const scalars = @import("../../text/scalars.zig");
 
+/// Text characters that HWP5 stores as controls: tab, line break, hyphen and the
+/// two fixed spaces. They own no record, so deleting the whole token is a text edit.
+pub const character_mask: u32 = (1 << 9) | (1 << 10) | (1 << 24) | (1 << 30) | (1 << 31);
+fn isCharacter(code: u16) bool {
+    return code < 32 and character_mask & (@as(u32, 1) << @intCast(code)) != 0;
+}
+
+/// Whether [start, end) holds any control, including text characters.
+pub fn contains(bytes: []const u8, start: u32, end: u32) !bool {
+    var tokens = (try Text.parse(bytes)).tokens();
+    while (try tokens.next()) |token| {
+        if (token.start_unit >= end) return false;
+        if (token.value == .control and token.start_unit + token.raw.len / 2 > start) return true;
+    }
+    return false;
+}
+
 pub const retained_mask: u32 = (1 << 2) | (1 << 3) | (1 << 4) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) | (1 << 13) | (1 << 16) | (1 << 17) | (1 << 18) | (1 << 21) | (1 << 22) | (1 << 23) | (1 << 24) | (1 << 30) | (1 << 31);
 
 /// Retained tabs and known anchors. Source eligibility separately validates
@@ -28,10 +45,24 @@ pub fn validateRetainedText(bytes: []const u8) !void {
     };
 }
 
-/// The final PARA_BREAK and every other control are retained byte-for-byte.
-/// Positions at either side of a control are valid; its interior is not.
+/// Every control except a text character is retained byte-for-byte, and so is the
+/// final PARA_BREAK. Positions at either side of a control are valid; its interior is not.
 pub fn validate(bytes: []const u8, start: u32, end: u32) !void {
-    return validateMode(bytes, start, end, false);
+    const text = try Text.parse(bytes);
+    if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13)
+        return error.UnsupportedParagraphTerminator;
+    if (start > end or end > bytes.len / 2 - 1) return error.InvalidTextPosition;
+    try content.boundary(bytes, start);
+    try content.boundary(bytes, end);
+    var tokens = text.tokens();
+    while (try tokens.next()) |token| {
+        if (token.value != .control) continue;
+        const first = token.start_unit;
+        const last = first + token.raw.len / 2;
+        if ((start > first and start < last) or (end > first and end < last))
+            return error.SplitControlToken;
+        if (start < last and end > first and !isCharacter(token.value.control.code)) return error.UnsupportedControlDeletion;
+    }
 }
 
 /// Ordered ordinary splices: same scalar/control authority as validate(), with
@@ -56,21 +87,24 @@ fn validateOrdered(bytes: []const u8, rows: anytype, comptime start_field: []con
         if (start > end or end > bytes.len / 2 - 1) return error.InvalidTextPosition;
         try content.boundary(bytes, start);
         try content.boundary(bytes, end);
-        while (!exhausted and (control == null or control.?.start_unit + control.?.raw.len / 2 <= start)) {
-            control = null;
-            while (try iterator.next()) |token| {
-                if (@import("builtin").is_test) visited += 1;
-                if (token.value == .control) {
-                    control = token;
-                    break;
-                }
-            } else exhausted = true;
-        }
-        if (control) |token| {
+        while (true) {
+            while (!exhausted and (control == null or control.?.start_unit + control.?.raw.len / 2 <= start)) {
+                control = null;
+                while (try iterator.next()) |token| {
+                    if (@import("builtin").is_test) visited += 1;
+                    if (token.value == .control) {
+                        control = token;
+                        break;
+                    }
+                } else exhausted = true;
+            }
+            const token = control orelse break;
             const first = token.start_unit;
             const last = first + token.raw.len / 2;
             if ((start > first and start < last) or (end > first and end < last)) return error.SplitControlToken;
-            if (start < last and end > first) return error.UnsupportedControlDeletion;
+            if (start >= last or end <= first) break;
+            if (!isCharacter(token.value.control.code)) return error.UnsupportedControlDeletion;
+            control = null;
         }
     }
     return visited;
@@ -84,25 +118,7 @@ pub fn validatePartition(bytes: []const u8, start: u32, end: u32) !void {
         if (token.raw.len != 2 or (token.value.control.code != 10 and token.value.control.code != 13)) return error.UnsupportedStructuralControl;
     };
     if (bytes.len < 2 or (start != 0 and end != bytes.len / 2 - 1)) return error.InvalidTextPosition;
-    return validateMode(bytes, start, end, true);
-}
-
-fn validateMode(bytes: []const u8, start: u32, end: u32, partition: bool) !void {
-    const text = try Text.parse(bytes);
-    if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13)
-        return error.UnsupportedParagraphTerminator;
-    if (start > end or end > bytes.len / 2 - 1) return error.InvalidTextPosition;
-    try content.boundary(bytes, start);
-    try content.boundary(bytes, end);
-    var tokens = text.tokens();
-    while (try tokens.next()) |token| {
-        if (token.value != .control) continue;
-        const first = token.start_unit;
-        const last = first + token.raw.len / 2;
-        if ((start > first and start < last) or (end > first and end < last))
-            return error.SplitControlToken;
-        if (start < last and end > first and !(partition and token.value.control.code == 10)) return error.UnsupportedControlDeletion;
-    }
+    return validate(bytes, start, end);
 }
 
 test "control splice boundaries preserve inline payload and both edge positions" {
@@ -114,9 +130,12 @@ test "control splice boundaries preserve inline payload and both edge positions"
         try std.testing.expectError(error.SplitControlToken, validate(&bytes, @intCast(i), @intCast(i)));
         try std.testing.expectError(error.SplitControlToken, validate(&bytes, 0, @intCast(i)));
     }
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 8));
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 10));
+    try validate(&bytes, 0, 8);
+    try validate(&bytes, 0, 10);
     try std.testing.expectError(error.InvalidTextPosition, validate(&bytes, 10, 11));
+    try std.testing.expect(try contains(&bytes, 0, 8));
+    try std.testing.expect(!try contains(&bytes, 0, 0));
+    try std.testing.expect(!try contains(&bytes, 8, 10));
 }
 
 test "control splice boundaries retain field markers and Unicode scalar boundaries" {
@@ -134,12 +153,12 @@ test "control splice boundaries reject malformed framing and missing terminator"
     try std.testing.expectError(error.InvalidControlTerminator, validate(&.{ 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 13, 0 }, 0, 0));
 }
 
-test "control boundaries retain official nonbreaking and fixed width spaces without granting deletion" {
+test "control boundaries retain official nonbreaking and fixed width spaces and delete them whole" {
     const bytes = [_]u8{ 30, 0, 'x', 0, 31, 0, 13, 0 };
     try validateRetainedText(&bytes);
     for (0..4) |unit| try validate(&bytes, @intCast(unit), @intCast(unit));
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 1));
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 2, 3));
+    try validate(&bytes, 0, 1);
+    try validate(&bytes, 0, 3);
     inline for (.{ 0, 25, 26, 27, 28, 29 }) |code| {
         try std.testing.expectError(error.UnsupportedTextControl, validateRetainedText(&.{ code, 0, 13, 0 }));
     }
@@ -147,14 +166,14 @@ test "control boundaries retain official nonbreaking and fixed width spaces with
     try std.testing.expect(retained_mask & (@as(u32, 1) << 31) != 0);
 }
 
-test "control boundaries retain official hyphen without granting deletion or structural split" {
+test "control boundaries delete the official hyphen but do not split at it" {
     const bytes = [_]u8{ 'a', 0, 24, 0, 'b', 0, 13, 0 };
     try validateRetainedText(&bytes);
     for (0..4) |unit| try validate(&bytes, @intCast(unit), @intCast(unit));
     try validate(&bytes, 0, 1);
     try validate(&bytes, 2, 3);
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 1, 2));
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 3));
+    try validate(&bytes, 1, 2);
+    try validate(&bytes, 0, 3);
     try std.testing.expectError(error.UnsupportedStructuralControl, validatePartition(&bytes, 0, 1));
     try std.testing.expect(retained_mask & (@as(u32, 1) << 24) != 0);
 }
@@ -174,15 +193,26 @@ test "control boundaries preserve observed title slot and reject deletion and un
     try std.testing.expectError(error.UnsupportedTitleMarkData, validateRetainedText(&bytes));
 }
 
-test "control splice boundaries retain line breaks but reject their deletion" {
+test "control splice boundaries delete line breaks alone and with the text around them" {
     const bytes = [_]u8{ 'a', 0, 10, 0, 'b', 0, 13, 0 };
     try validateRetainedText(&bytes);
     try validate(&bytes, 0, 0);
     try validate(&bytes, 1, 1);
     try validate(&bytes, 2, 2);
     try validate(&bytes, 2, 3);
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 1, 2));
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 3));
+    try validate(&bytes, 1, 2);
+    try validate(&bytes, 0, 3);
+}
+
+test "control splice boundaries check every control inside one edit" {
+    const Edit = @import("../../model/independent_text_edits.zig").Edit;
+    const tab = [_]u8{ 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0 };
+    const field = [_]u8{ 3, 0, 'k', 'l', 'h', '%', 0, 0, 0, 0, 0, 0, 0, 0, 3, 0 };
+    const bytes = [_]u8{ 'a', 0 } ++ tab ++ [_]u8{ 'b', 0, 10, 0 } ++ field ++ [_]u8{ 13, 0 };
+    _ = try validateIndependent(&bytes, &[_]Edit{ .{ .start = 0, .end = 9, .text = "" }, .{ .start = 10, .end = 11, .text = "" }, .{ .start = 19, .end = 19, .text = "" } });
+    try std.testing.expectError(error.UnsupportedControlDeletion, validateIndependent(&bytes, &[_]Edit{.{ .start = 0, .end = 19, .text = "" }}));
+    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 19));
+    try std.testing.expectError(error.SplitControlToken, validateIndependent(&bytes, &[_]Edit{ .{ .start = 0, .end = 1, .text = "" }, .{ .start = 9, .end = 12, .text = "" } }));
 }
 
 test "control split projections permit only prefix or suffix movement of line breaks" {
@@ -193,7 +223,7 @@ test "control split projections permit only prefix or suffix movement of line br
     }
     try std.testing.expectError(error.InvalidTextPosition, validatePartition(&bytes, 1, 2));
     try std.testing.expectError(error.InvalidTextPosition, validatePartition(&bytes, 0, 6));
-    try std.testing.expectError(error.UnsupportedControlDeletion, validate(&bytes, 0, 5));
+    try validate(&bytes, 0, 5);
     const tab = [_]u8{ 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 13, 0 };
     try std.testing.expectError(error.UnsupportedStructuralControl, validatePartition(&tab, 0, 8));
 }

@@ -225,7 +225,7 @@ test "strict save integration allocation failure never partially publishes or ch
     try std.testing.expectEqual(revision, h.revision());
 }
 
-test "strict save admission raw LF insertion rejects before source dirty or history revision" {
+test "strict save admission raw CR insertion rejects before source dirty or history revision" {
     const bytes = try input();
     defer a.free(bytes);
     const s = try edit.Session.open(a, bytes);
@@ -233,7 +233,7 @@ test "strict save admission raw LF insertion rejects before source dirty or hist
     s.enableHistoryDelta();
     var h = try History.initV2(a, s, .{});
     defer h.deinit();
-    try std.testing.expectError(error.UnsupportedTextControl, h.apply(s, .{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = 16, .end_unit = 16, .utf8 = "한글 A\n" } }));
+    try std.testing.expectError(error.UnsupportedTextControl, h.apply(s, .{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = 16, .end_unit = 16, .utf8 = "한글 A\r" } }));
     try std.testing.expectEqual(@as(u32, 0), h.revision());
     try std.testing.expectEqual(@as(usize, 1), h.revisionCount());
     try std.testing.expect(!h.stats().poisoned);
@@ -262,7 +262,7 @@ test "strict save admission raw controls retain dirty guard checkpoint redo and 
     defer a.free(lines);
     const before = try s.createCheckpoint(64 * 1024 * 1024);
     defer before.deinit();
-    for ([_][]const u8{ "\n", "\t", "\r", "\x00", "\x02" }) |control| {
+    for ([_][]const u8{ "\r", "\x00", "\x02" }) |control| {
         try std.testing.expectError(error.UnsupportedTextControl, h.apply(s, .{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = 16, .end_unit = 16, .utf8 = control } }));
         try std.testing.expect(try s.matchesCheckpoint(before));
         try std.testing.expectEqual(revision, h.revision());

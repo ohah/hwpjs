@@ -20,6 +20,8 @@ pub const Service = struct {
         // No await, callback, target cache or second mutation authority is used.
         try self.lifetime.check(request.binding, try existing.currentRevision());
         if (plan.groups.len == 0) return false;
+        // A replacement stays on the line of its match.
+        if (@import("plain_text.zig").hasControls(request.replacement)) return error.UnsupportedTextControl;
         return self.history.apply(self.session, .{ .splice_document_text = plan.groups });
     }
 };
