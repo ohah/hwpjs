@@ -3,7 +3,7 @@ import type { SelectionTarget } from './commands.ts';
 import type { EditorState, StateToken } from '../state/editor-state.ts';
 // The original pure display->source converter remains the single mapping implementation.
 // @ts-ignore Existing source module is bundled by the package build; no DOM dependencies.
-import { sourceTextChange } from '../../../../web/preview/text-offsets.mjs';
+import { holdsProtectedAnchor, sourceTextChange } from '../../../../web/preview/text-offsets.mjs';
 // @ts-ignore Reuse the renderer's canonical table/list/explicit-owner projection.
 import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selection.mjs';
 export function validateToken(token: StateToken, state: StateToken, view = false): void {
@@ -90,8 +90,7 @@ export function selectionMessage(
     endUnit: target.endUnit,
   };
   const mapped = target.format === 'hwp5' ? sourceTextChange(change, row.sourceOffsets) : change;
-  if (mapped.endUnit - mapped.startUnit !== target.endUnit - target.startUnit)
-    throw Error('ProtectedAnchorRange');
+  if (holdsProtectedAnchor(row.text, change, mapped)) throw Error('ProtectedAnchorRange');
   return {
     ...mapped,
     ...(row.currentReference === undefined ? {} : { reference: row.currentReference }),

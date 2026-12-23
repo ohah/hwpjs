@@ -41,7 +41,7 @@ export function prepareRichTypingTarget({
     throw Error('StaleRichTypingBinding');
   if (message.rangePolicy !== undefined && message.rangePolicy !== 'reject')
     throw Error('InvalidRangePolicy');
-  if (typeof message.text !== 'string' || !message.text || /[\r\n]/.test(message.text))
+  if (typeof message.text !== 'string' || !message.text || message.text.includes('\r'))
     throw Error('UnsupportedRichTypingText');
   const maximum = format === 'hwpx' ? 0xfffffffe : 0xffffffff;
   if (!Number.isInteger(message.paragraph) || message.paragraph < 0 || message.paragraph > maximum)

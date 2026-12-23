@@ -136,7 +136,7 @@ test('scope/revision, unsupported text, format and HX receipt cannot bypass nati
   for (const patch of [
     { richTypingScope: 10 },
     { expectedHistoryRevision: 4 },
-    { text: 'a\nb' },
+    { text: 'a\r\nb' },
     { text: '' },
     { paragraph: -1 },
     { rangePolicy: 'ignore' },

@@ -60,6 +60,15 @@ export function sourceTextChange(change, offsets) {
   return { ...change, startUnit: map(change.startUnit), endUnit: map(change.endUnit) };
 }
 
+/** Whether a mapped range holds an anchor other than a tab, which is typed text.
+ * A tab takes one display unit and eight source units, like every extended control. */
+export function holdsProtectedAnchor(text, display, source) {
+  const hidden = source.endUnit - source.startUnit - (display.endUnit - display.startUnit);
+  if (!hidden) return false;
+  const tabs = text.slice(display.startUnit, display.endUnit).split('\t').length - 1;
+  return hidden !== tabs * 7;
+}
+
 /** Sorted, nonoverlapping display changes; strict validation is confined to
  * this new bulk path. Single-change compatibility retains its prior behavior.
  * Each offset is validated once and advanced past at most once per call. */
