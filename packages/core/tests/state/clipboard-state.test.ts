@@ -91,8 +91,26 @@ test('disposed and refresh fenced states never grant clipboard mutations', () =>
   );
 });
 
-test('HWP protected retained-unit width cannot be promoted to a cut/paste range', () => {
-  const previous = state({ text: 'A\tB', start: 1, end: 2 });
+test('copying around an object takes the words and leaves the object uncut', () => {
+  const mixed = getSelectionClipboard(state({ text: 'A\ufffcB', start: 0, end: 3 }));
+  assert.equal(mixed.text, 'AB');
+  assert.equal(mixed.copyReason, null);
+  assert.equal(mixed.editReason, 'ClipboardObjectSelectionUnsupported');
+  assert(mixed.target);
+});
+test('an HWP tab is an ordinary character while other wide controls stay protected', () => {
+  const tab = wide('\t');
+  assert.equal(tab.text, '\t');
+  assert.equal(tab.copyReason, null);
+  assert.equal(tab.editReason, null);
+  const control = wide('«');
+  assert.equal(control.text, '«');
+  assert.equal(control.editReason, 'ProtectedAnchorRange');
+});
+/** Selects one HWP character that the document stores in eight units. */
+function wide(character: string) {
+  const text = `A${character}B`;
+  const previous = state({ text, start: 1, end: 2 });
   const data = {
     ...previous.token,
     stateVersion: 7,
@@ -103,7 +121,7 @@ test('HWP protected retained-unit width cannot be promoted to a cut/paste range'
         {
           section: 0,
           paragraph: 0,
-          text: 'A\tB',
+          text,
           editable: true,
           selectionOwner: 'section:0:body',
           sourceOffsets: [
@@ -115,11 +133,8 @@ test('HWP protected retained-unit width cannot be promoted to a cut/paste range'
     },
     selection: { ...(previous.selection as any), format: 'hwp5' },
   };
-  const observed = getSelectionClipboard(new EditorState(data));
-  assert.equal(observed.text, '\t');
-  assert.equal(observed.copyReason, null);
-  assert.equal(observed.editReason, 'ProtectedAnchorRange');
-});
+  return getSelectionClipboard(new EditorState(data));
+}
 
 test('asynchronous clipboard fence rejects moving away and back within the same document revision', async () => {
   let mutations = 0;

@@ -37,14 +37,18 @@ export function getSelectionClipboard(state: EditorState): SelectionClipboard {
       endUnit: selected.endUnit,
       affinity: selected.affinity,
     });
-    const text = row.text.slice(target.startUnit, target.endUnit);
-    if (text.includes('\ufffc')) return unavailable('ClipboardObjectSelectionUnsupported');
-    let editReason: string | null = null;
-    try {
-      selectionMessage(target, state);
-    } catch (error) {
-      editReason = error instanceof Error ? error.message : String(error);
-    }
+    const selectedText = row.text.slice(target.startUnit, target.endUnit);
+    // An object has no plain text. Copying takes the words around it; cutting would lose it.
+    const text = selectedText.replaceAll('\ufffc', '');
+    const holdsObject = text.length !== selectedText.length;
+    if (holdsObject && !text) return unavailable('ClipboardObjectSelectionUnsupported');
+    let editReason = holdsObject ? 'ClipboardObjectSelectionUnsupported' : null;
+    if (!holdsObject)
+      try {
+        selectionMessage(target, state);
+      } catch (error) {
+        editReason = error instanceof Error ? error.message : String(error);
+      }
     return Object.freeze({
       target,
       text,

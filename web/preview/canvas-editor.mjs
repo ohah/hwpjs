@@ -84,6 +84,8 @@ import { createHistoryInputIntentQueue } from './history-input-intent-queue.mjs'
 import { matchesCreatedCellAck } from './created-cell-ack.mjs';
 import { pastFieldMarks } from './field-marks.mjs';
 
+const OBJECT_RANGE_NOTE = '표나 그림이 들어 있는 범위는 한 번에 지우거나 바꿀 수 없습니다.';
+const withoutObjects = (text) => text.replaceAll('\ufffc', '');
 const RANGE_FORMATTING_KINDS = Object.freeze([
   'formatting-patch',
   'character-properties-ranges',
@@ -1996,6 +1998,10 @@ export function createCanvasEditor({
     const ranges = renderer.replacementRanges?.(anchor, focus);
     if (!ranges?.length || ranges.some((range) => renderer.paragraph(range)?.editable !== true))
       return false;
+    if (renderer.selectionHoldsObject?.(anchor, focus)) {
+      report(OBJECT_RANGE_NOTE);
+      return false;
+    }
     const start = paragraphSelectionEdge(anchor, focus);
     const lines = normalizeParagraphReplacement(text).split('\n');
     const font = typingFont && sameParagraph(typingFont, target) ? typingFont : null;
@@ -3263,7 +3269,15 @@ export function createCanvasEditor({
         event.preventDefault();
         return;
       }
-      if (!multipleParagraphs()) return;
+      if (!multipleParagraphs()) {
+        const text = input.value.slice(input.selectionStart, input.selectionEnd);
+        if (!text.includes('\ufffc') || !event.clipboardData) return;
+        // An object has no plain text, and cutting would lose it.
+        event.preventDefault();
+        if (kind === 'copy') event.clipboardData.setData('text/plain', withoutObjects(text));
+        else report(OBJECT_RANGE_NOTE);
+        return;
+      }
       event.preventDefault();
       if (typeof transferMultiParagraphSelection === 'function') {
         if (!event.clipboardData) return;
@@ -3288,7 +3302,11 @@ export function createCanvasEditor({
         input.value !== committed
       )
         return;
-      event.clipboardData.setData('text/plain', text);
+      if (kind === 'cut' && text.includes('\ufffc')) {
+        report(OBJECT_RANGE_NOTE);
+        return;
+      }
+      event.clipboardData.setData('text/plain', withoutObjects(text));
       if (kind === 'cut') replaceSelection('');
     });
   listen(input, 'paste', (event) => {
@@ -3560,12 +3578,12 @@ export function createCanvasEditor({
     if (!saved || (cut && !selectionTextEditAvailable())) return null;
     if (
       multiOnly &&
-      (!multipleParagraphs() ||
-        saved.text.includes('\ufffc') ||
-        (cut && renderer.paragraphReplacementAvailable?.() !== true))
+      (!multipleParagraphs() || (cut && renderer.paragraphReplacementAvailable?.() !== true))
     )
       return null;
-    return saved;
+    // An object has no plain text. Copying takes the words around it; cutting would lose it.
+    const copied = withoutObjects(saved.text);
+    return !copied || (cut && copied !== saved.text) ? null : { ...saved, copied };
   };
   const captureTextPaste = (stillSelected) => {
     const epoch = generatedGridSelectionEpoch;
@@ -3605,7 +3623,7 @@ export function createCanvasEditor({
       used = true;
       return transferSelectedText({
         clipboard,
-        text: saved.text,
+        text: saved.copied,
         isCurrent: current,
         cut,
         remove: () => replaceSelectedText('', isCurrent ? current : null),

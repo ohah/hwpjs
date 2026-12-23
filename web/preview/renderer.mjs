@@ -166,6 +166,7 @@ import {
   paragraphSelectionOwner,
   paragraphSelectionRanges,
   paragraphSelectionText,
+  selectionHoldsObject,
 } from './paragraph-selection.mjs';
 import { observedParagraphHeading, unavailableHeading } from './paragraph-heading.mjs';
 import { adjacentOwnedParagraph } from './paragraph-navigation.mjs';
@@ -3788,6 +3789,8 @@ export function createRenderer(
       }),
     paragraphReplacementAvailable: () => content.paragraphReplacementAvailable === true,
     selectionText: (anchor, focus) => paragraphSelectionText(content.paragraphs, anchor, focus),
+    selectionHoldsObject: (anchor, focus) =>
+      selectionHoldsObject(content.paragraphs, anchor, focus),
     selectionCharacterState: (anchor, focus, property) =>
       (property === 'strike'
         ? content.characterStrikeRangesAvailable
