@@ -555,7 +555,7 @@ test "HWPX joined anchor projection retains identity Unicode and allocation safe
     try std.testing.expectEqual(@as(usize, 3), reduced[2].start_unit);
     retained[0].kind = .tab;
     try std.testing.expectError(error.SourceBindingMismatch, buildOwnedAnchors(a, &tree, &joined, &retained));
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const @import("xml_part_tree.zig").Tree, value: *const Joined) !void {
             const first_source = try value.paragraph(0);
             const second_source = try value.paragraph(1);

@@ -14,16 +14,23 @@ pub fn prepareAction(self: *const @import("editor_session.zig").Session, section
     const has_fields = try @import("source_field_analysis.zig").hasFields(self, section_index);
     if (!has_fields) return null;
     const a = self.allocator;
+    // Edits map the returned segments back to the section's sites. The whole-paragraph actions only
+    // ask whether a field covers the paragraph, so its own sites are enough.
+    var own: @import("editor_session.zig").Section.OwnText = switch (action) {
+        .whole_plain, .whole_anchored => try section.ownText(a, paragraph),
+        .splice, .formula_split => .{ .sites = &section.sites, .locations = section.locations, .paragraph = source_paragraph },
+    };
+    defer own.deinit(a);
     const segments = if (action == .whole_anchored)
-        try @import("anchor_paragraph_edit.zig").segments(a, &section.tree, &section.sites, section.locations, source_paragraph)
+        try @import("anchor_paragraph_edit.zig").segments(a, &section.tree, own.sites, own.locations, own.paragraph)
     else if (action == .splice)
         @import("source_field_paragraph_positions.zig").build(self, section_index, paragraph) catch |err| switch (err) {
             error.UnsupportedFieldLabelContent => return error.UnsupportedParagraphControl,
             else => return err,
         }
     else block: {
-        try @import("plain_paragraph_policy.zig").validateForCharacterFormat(&section.tree, &section.sites, section.locations, source_paragraph);
-        break :block try @import("paragraph_text_positions.zig").build(a, &section.tree, &section.sites, section.locations, source_paragraph);
+        try @import("plain_paragraph_policy.zig").validateForCharacterFormat(&section.tree, own.sites, own.locations, own.paragraph);
+        break :block try @import("paragraph_text_positions.zig").build(a, &section.tree, own.sites, own.locations, own.paragraph);
     };
     errdefer a.free(segments);
     var analysis = try @import("source_field_analysis.zig").leaseForExterior(self);
@@ -52,7 +59,7 @@ pub fn prepareAction(self: *const @import("editor_session.zig").Session, section
         // outside the field, but plain policy still rejects the local marker.
         // Keep the validated source plan for range edits only; formula splitting
         // deliberately filters other field kinds and cannot use this exception.
-        const owner = try @import("paragraph_site_owner.zig").resolve(&section.tree, &section.sites, section.locations, source_paragraph);
+        const owner = try @import("paragraph_site_owner.zig").resolve(&section.tree, own.sites, own.locations, own.paragraph);
         if (action != .splice or !try @import("paragraph_site_owner.zig").ownsFieldMarker(&section.tree, owner)) {
             a.free(segments);
             return null;

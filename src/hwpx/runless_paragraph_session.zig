@@ -16,7 +16,9 @@ pub fn eligible(session: *const editor.Session, section_index: usize, paragraph:
         }
         if (owned.sites.items.len != 0) return false;
     } else {
-        for (section.locations) |location| if (location.paragraph_ordinal == try section.sourceParagraph(paragraph)) return false;
+        var own = try section.ownText(session.allocator, paragraph);
+        defer own.deinit(session.allocator);
+        for (own.locations) |location| if (location.paragraph_ordinal == own.paragraph) return false;
     }
     if (@import("created_table_host_splice.zig").hasPending(session)) return false;
     // No field envelope may be bypassed merely because it owns no text site.

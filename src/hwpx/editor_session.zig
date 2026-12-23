@@ -53,6 +53,30 @@ pub const Section = struct {
         if (self.structure_values != null) return error.UnsupportedStructuralFieldEdit;
         return std.math.add(usize, self.source_first_paragraph orelse self.first_paragraph, paragraph - self.first_paragraph) catch error.InvalidParagraphIndex;
     }
+    /// The text sites of one paragraph and their locations.
+    pub const OwnText = struct {
+        sites: *const sites_module.Sites,
+        locations: []const @import("section_text.zig").Location,
+        paragraph: usize,
+        buffer: ?[]@import("section_text.zig").Location = null,
+
+        pub fn deinit(self: *OwnText, a: std.mem.Allocator) void {
+            if (self.buffer) |locations| a.free(locations);
+            self.* = undefined;
+        }
+    };
+    /// A display asks about every paragraph in turn, and each question used to walk every site of
+    /// the section. While a read scope is open its paragraphs are already collected and only their
+    /// own sites are handed out; otherwise the whole section is, which answers the same.
+    pub fn ownText(self: *const Section, a: std.mem.Allocator, paragraph: usize) !OwnText {
+        const whole: OwnText = .{ .sites = &self.sites, .locations = self.locations, .paragraph = try self.sourceParagraph(paragraph) };
+        const cache = self.paragraph_query_cache orelse return whole;
+        if (cache.owner != self or !cache.valid()) return whole;
+        const own = &cache.paragraphs[paragraph - self.first_paragraph];
+        if (own.sites.items.len == 0) return whole;
+        const locations = try @import("paragraph_structure_locations.zig").build(a, &self.tree, own);
+        return .{ .sites = &own.sites, .locations = locations, .paragraph = 1, .buffer = locations };
+    }
     pub fn textBytes(self: *const Section, limit: usize) !usize {
         var bytes: usize = 0;
         if (self.structure_values) |values| {
@@ -580,7 +604,9 @@ pub const Session = struct {
             };
             return true;
         }
-        @import("plain_paragraph_policy.zig").validateWithTabs(&section.tree, &section.sites, section.locations, try section.sourceParagraph(paragraph), true) catch |err| switch (err) {
+        var own = try section.ownText(self.allocator, paragraph);
+        defer own.deinit(self.allocator);
+        @import("plain_paragraph_policy.zig").validateWithTabs(&section.tree, own.sites, own.locations, own.paragraph, true) catch |err| switch (err) {
             error.MissingTextSite, error.UnsupportedParagraphControl, error.UnsupportedInlineControl => return false,
             else => return err,
         };
@@ -635,7 +661,9 @@ pub const Session = struct {
             else => return err,
         };
         if (field_positions) |positions| self.allocator.free(positions);
-        return @import("anchor_paragraph_edit.zig").text(self.allocator, &section.tree, &section.sites, section.locations, try section.sourceParagraph(paragraph), self.options.max_text_bytes);
+        var own = try section.ownText(self.allocator, paragraph);
+        defer own.deinit(self.allocator);
+        return @import("anchor_paragraph_edit.zig").text(self.allocator, &section.tree, own.sites, own.locations, own.paragraph, self.options.max_text_bytes);
     }
 
     pub fn spliceFieldLabel(self: *Session, section_index: usize, paragraph: usize, begin_element: usize, start: u32, deleted: u32, inserted: []const u8) !bool {

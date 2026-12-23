@@ -238,7 +238,7 @@ test "HWPX formula field output synchronizes result and parameters without parti
     var sites = try @import("text_sites.zig").collect(a, &tree, .{});
     defer sites.deinit(a);
     const begin = markers.markers[ranges[0].begin_marker].element_index;
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, t: *@import("xml_part_tree.zig").Tree, s: *@import("text_sites.zig").Sites, p: *@import("parameter_lists.zig").Report, r: @import("field_text_ranges.zig").Range, b: usize, original: []const u8) !void {
             defer {
                 std.testing.expectEqualStrings("9", s.items[0].text) catch @panic("partial text mutation");

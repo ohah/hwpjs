@@ -19,7 +19,7 @@ pub fn copyCurrentText(a: std.mem.Allocator, paragraph: *const @import("paragrap
 }
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Row {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
-    if (try @import("formula_section_save.zig").hasFormula(a, &session.sections[section_index].tree)) {
+    if (try @import("formula_section_save.zig").hasFormula(a, &session.sections[section_index].tree) and !try showsStoredResults(a, session, section_index)) {
         const bytes = try session.save();
         defer session.allocator.free(bytes);
         var rendered = try editor.open(a, bytes, session.options);
@@ -27,6 +27,28 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         return readOwned(a, &rendered, section_index);
     }
     return readOwned(a, session, section_index);
+}
+
+/// Saving would write no calculation result that differs from the text already here, so the section
+/// needs no trip through a saved package to be displayed. Anything a save adds or replaces asks for
+/// that trip.
+fn showsStoredResults(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) !bool {
+    const section = &session.sections[section_index];
+    if (section.structure_values != null or section.formula_definitions.entries.items.len != 0 or
+        section.formula_result_overrides.entries.items.len != 0 or @import("created_table_host_splice.zig").hasPending(session)) return false;
+    const trees = try a.alloc(@import("xml_part_tree.zig").Tree, session.sections.len);
+    defer a.free(trees);
+    for (session.sections, trees) |value, *tree| tree.* = value.tree;
+    const prepared = @import("formula_section_prepare.zig").prepare(a, trees, section_index, &section.sites, .{ .branch_policy = editor.siteOptions(session.options).branch_policy }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        // Saving decides whether this formula is acceptable, and reports it.
+        else => return false,
+    };
+    defer {
+        for (prepared) |*field| field.deinit(a);
+        a.free(prepared);
+    }
+    return prepared.len == 0;
 }
 
 // Serialized calculation results are transient display data, never model writes.

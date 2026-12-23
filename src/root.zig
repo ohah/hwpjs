@@ -1296,6 +1296,7 @@ test {
     _ = @import("hwpx/character_style_snapshot.zig");
     _ = @import("hwpx/tab_display_snapshot.zig");
     _ = @import("hwpx/tab_definition_source.zig");
+    _ = @import("hwpx/xml_part_replay_tests.zig");
     _ = @import("hwpx/tab_definition_snapshot.zig");
     _ = @import("hwpx/section_tab_snapshot.zig");
     _ = @import("hwpx/character_style_display_ranges.zig");

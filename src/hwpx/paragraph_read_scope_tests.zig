@@ -332,3 +332,38 @@ test "paragraph read scope different section attach preserves an already publish
     try std.testing.expect(session.sections[0].paragraph_query_cache == null);
     try checkDistinctForms(&session);
 }
+
+test "paragraph read scope answers every paragraph query as the whole section does" {
+    const a = std.testing.allocator;
+    for ([_][]const u8{ "table-bug", "issue144-fields-crossing-lineseg-boundary", "footnote-endnote", "tabdef" }) |name| {
+        const path = try std.fmt.allocPrint(a, "legacy/rust/crates/hwp-core/tests/fixtures/{s}.hwpx", .{name});
+        defer a.free(path);
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(4_000_000));
+        defer a.free(bytes);
+        var session = try @import("editor_session.zig").open(a, bytes, .{});
+        defer session.deinit();
+        const Answer = struct { editable: bool, text: ?[]u8, failure: ?anyerror };
+        for (session.sections, 0..) |*section, index| {
+            const count = section.last_paragraph + 1 - section.first_paragraph;
+            const whole = try a.alloc(Answer, count);
+            defer {
+                for (whole) |answer| if (answer.text) |text| a.free(text);
+                a.free(whole);
+            }
+            for (whole, section.first_paragraph..) |*answer, paragraph| {
+                answer.* = .{ .editable = try session.canEdit(index, paragraph), .text = null, .failure = null };
+                if (session.anchorText(index, paragraph)) |text| answer.text = text else |err| answer.failure = err;
+            }
+            var scope = try Scope.init(&session, index);
+            defer scope.deinit();
+            try scope.attach();
+            for (whole, section.first_paragraph..) |answer, paragraph| {
+                try std.testing.expectEqual(answer.editable, try session.canEdit(index, paragraph));
+                if (session.anchorText(index, paragraph)) |text| {
+                    defer a.free(text);
+                    try std.testing.expectEqualStrings(answer.text orelse return error.ExpectedFailure, text);
+                } else |err| try std.testing.expectEqual(answer.failure, err);
+            }
+        }
+    }
+}

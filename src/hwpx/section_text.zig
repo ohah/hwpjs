@@ -152,6 +152,8 @@ const ScanTag = struct {
     name: xml.namespaces.ExpandedName,
     element_index: usize = 0,
     stream: ?struct { tag: xml.tags.Tag, scope: *const xml.namespaces.State } = null,
+    /// Set by a replay, which has no parsed tag: the element's own source tag answers instead.
+    tree: ?*const trees.Tree = null,
 
     fn is(self: ScanTag, uri: []const u8, local: []const u8) bool {
         return std.mem.eql(u8, self.name.uri, uri) and self.name.local.equals(local, false);
@@ -218,9 +220,11 @@ const Scanner = struct {
     }
 
     fn boundary(self: *Scanner, comptime kind: std.meta.Tag(Event), tag: ScanTag, node: Node) !void {
-        if (kind == .run_start or kind == .text_start) {
-            if (self.location_visitor) |v| try v.on_location(v.context, tag.element_index, self.location(node));
-        }
+        if (self.location_visitor) |v| switch (kind) {
+            .run_start, .text_start => if (v.on_location) |visit| try visit(v.context, tag.element_index, self.location(node)),
+            .paragraph_start => if (v.on_paragraph) |visit| try visit(v.context, tag.element_index, self.location(node)),
+            else => {},
+        };
         if (tag.stream) |source| try self.emit(@unionInit(Event, @tagName(kind), .{ .location = self.location(node), .tag = source.tag, .scope = source.scope }));
     }
 
@@ -283,7 +287,11 @@ const Scanner = struct {
             const is_default = if (is_case) false else value.is(document_xml.paragraph_uri, "default");
             if (is_case or is_default) {
                 node.is_branch = true;
-                node.active = try selection.choose(self.allocator, value.stream.?.tag, value.stream.?.scope, is_case, self.options.max_attribute_bytes, self.options.branch_policy, &self.nodes[depth - 2].selected);
+                const state = &self.nodes[depth - 2].selected;
+                node.active = if (value.stream) |source|
+                    try selection.choose(self.allocator, source.tag, source.scope, is_case, self.options.max_attribute_bytes, self.options.branch_policy, state)
+                else
+                    try selection.chooseTree(self.allocator, value.tree.?, value.element_index, is_case, self.options.max_attribute_bytes, self.options.branch_policy, state);
             }
         }
         if (parent.active and (parent.kind == .run or parent.is_branch) and value.is(document_xml.paragraph_uri, "switch")) node.is_switch = true;
@@ -407,23 +415,64 @@ pub fn scanSource(a: std.mem.Allocator, bytes: []const u8, ordinal: usize, item_
     _ = try document_xml.visitBytes(a, bytes, options.max_section_xml_bytes, options.xml, .{ .context = &scanner, .on_tag = Scanner.onTag, .on_content = Scanner.onContent });
 }
 
-/// Internal fresh parse-chain sink. No parser-owned tag/scope escapes replay.
+/// Replay sink: runs and texts, or paragraphs, by element index. No parser-owned tag/scope exists.
 pub const LocationVisitor = struct {
     context: *anyopaque,
-    on_location: *const fn (*anyopaque, usize, Location) anyerror!void,
+    on_location: ?*const fn (*anyopaque, usize, Location) anyerror!void = null,
+    on_paragraph: ?*const fn (*anyopaque, usize, Location) anyerror!void = null,
 };
+
+/// The tree was built under limits at least as strict as this scan asks for.
+fn coversLimits(tree: *const trees.Tree, options: Options) bool {
+    const checked = tree.xml_report;
+    return tree.part_kind == .section and tree.section_ordinal != null and
+        tree.source.len <= options.max_section_xml_bytes and checked.namespaces_validated and
+        checked.elements <= options.xml.max_elements and checked.events <= options.xml.max_events and
+        checked.attributes <= options.xml.max_attributes and checked.references <= options.xml.max_references and
+        checked.max_depth <= options.xml.max_depth;
+}
+
+/// scanSource over a tree that already holds this source: the same transitions and report without
+/// parsing the XML again. False leaves the report untouched and asks the caller for scanSource.
+pub fn scanTree(a: std.mem.Allocator, tree: *const trees.Tree, options: Options, report: *Report, visitor: LocationVisitor) !bool {
+    if (!coversLimits(tree, options)) return false;
+    try selection.validate(options.branch_policy);
+    const Replay = struct {
+        scanner: Scanner,
+        tree: *const trees.Tree,
+        depth: usize = 0,
+
+        fn event(raw: *anyopaque, value: trees.Tree.OrderedEvent) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            switch (value) {
+                .content => |item| try Scanner.onContent(&self.scanner, item.value, self.depth),
+                .end_element => |index| {
+                    try self.scanner.consumeTag(self.tag(.end, index), self.depth);
+                    self.depth -= 1;
+                },
+                .empty_element => |index| try self.scanner.consumeTag(self.tag(.empty, index), self.depth + 1),
+                .start_element => |index| {
+                    self.depth += 1;
+                    try self.scanner.consumeTag(self.tag(.start, index), self.depth);
+                },
+            }
+        }
+
+        fn tag(self: *const @This(), kind: @FieldType(xml.tags.Tag, "kind"), index: usize) ScanTag {
+            return .{ .kind = kind, .name = self.tree.elements[index].name, .element_index = index, .tree = self.tree };
+        }
+    };
+    var replay: Replay = .{ .tree = tree, .scanner = .{ .allocator = a, .options = options, .report = report, .section_ordinal = tree.section_ordinal.?, .item_index = tree.item_index, .location_visitor = visitor } };
+    try tree.visitOrdered(a, .{ .context = &replay, .on_event = Replay.event });
+    return true;
+}
 
 /// Precondition: unchanged Tree/events from the same fresh parseWithContent.
 /// This is not a raw Tree validator. False leaves report untouched for scanSource.
 pub fn scanParsedLocations(a: std.mem.Allocator, parsed: *const trees.ParsedWithContent, options: Options, report: *Report, visitor: LocationVisitor) !bool {
     const tree = &parsed.tree;
     const events = parsed.events orelse return false;
-    if (tree.part_kind != .section or tree.section_ordinal == null or
-        !std.meta.eql(options.xml, document_xml.Options{}) or tree.source.len > options.max_section_xml_bytes) return false;
-    const checked = tree.xml_report;
-    if (!checked.namespaces_validated or checked.elements > options.xml.max_elements or
-        checked.events > options.xml.max_events or checked.attributes > options.xml.max_attributes or
-        checked.references > options.xml.max_references or checked.max_depth > options.xml.max_depth) return false;
+    if (!std.meta.eql(options.xml, document_xml.Options{}) or !coversLimits(tree, options)) return false;
     for (tree.elements) |element| if (element.is(document_xml.paragraph_uri, "switch")) return false;
     try selection.validate(options.branch_policy);
     var scanner: Scanner = .{ .allocator = a, .options = options, .report = report, .section_ordinal = tree.section_ordinal.?, .item_index = tree.item_index, .location_visitor = visitor };

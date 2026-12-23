@@ -19,10 +19,13 @@ pub fn collect(a: std.mem.Allocator, tree: *const Tree, current: *const sites_mo
                 .paragraph_start => |item| item,
                 else => return,
             };
-            const node = try self.tree.startTagIndexForward(boundary.tag.raw, &self.next_element);
+            try paragraph(raw, try self.tree.startTagIndexForward(boundary.tag.raw, &self.next_element), boundary.location);
+        }
+        fn paragraph(raw: *anyopaque, node: usize, location: scanner.Location) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
             const empty = try self.a.alloc(sites_mod.Site, 0);
             errdefer self.a.free(empty);
-            try self.paragraphs.append(self.a, .{ .template_element = node, .source_ordinal = boundary.location.paragraph_ordinal, .sites = .{ .items = empty } });
+            try self.paragraphs.append(self.a, .{ .template_element = node, .source_ordinal = location.paragraph_ordinal, .sites = .{ .items = empty } });
         }
     };
     var context: Context = .{ .a = a, .tree = tree };
@@ -31,7 +34,10 @@ pub fn collect(a: std.mem.Allocator, tree: *const Tree, current: *const sites_mo
         context.paragraphs.deinit(a);
     }
     var report = counters.*;
-    try scanner.scanSource(a, tree.source, tree.section_ordinal orelse return error.InvalidPartOrdinal, tree.item_index, .{ .branch_policy = options.branch_policy, .max_attribute_bytes = options.max_attribute_bytes, .max_text_bytes = options.max_text_bytes }, &report, .{ .context = &context, .on_event = Context.event });
+    const ordinal = tree.section_ordinal orelse return error.InvalidPartOrdinal;
+    const scan: scanner.Options = .{ .branch_policy = options.branch_policy, .max_attribute_bytes = options.max_attribute_bytes, .max_text_bytes = options.max_text_bytes };
+    if (!try scanner.scanTree(a, tree, scan, &report, .{ .context = &context, .on_paragraph = Context.paragraph }))
+        try scanner.scanSource(a, tree.source, ordinal, tree.item_index, scan, &report, .{ .context = &context, .on_event = Context.event });
     // Nested paragraphs can interleave site ordinals: bucket by scanner identity,
     // not contiguous ranges, without rescanning every site for every paragraph.
     var indices: std.AutoHashMapUnmanaged(usize, usize) = .empty;

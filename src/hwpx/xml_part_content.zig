@@ -26,13 +26,10 @@ pub const OrderedEvent = union(enum) {
 pub const OrderedVisitor = struct {
     context: *anyopaque,
     on_event: *const fn (*anyopaque, OrderedEvent) anyerror!void,
-    /// Borrowed only during this callback, after exact tree/name/parent/span
-    /// validation. Never retain tag/scope pointers beyond the callback.
-    on_open_tag: ?*const fn (*anyopaque, usize, xml.tags.Tag, *const xml.namespaces.State) anyerror!void = null,
 };
 
-/// Replays the common XML parser over the owned source, connecting each text
-/// or CDATA run to its exact indexed parent without another retained table.
+/// Connects each text or CDATA run to its exact indexed parent without another
+/// retained table.
 pub fn visit(a: std.mem.Allocator, tree: anytype, visitor: Visitor) !void {
     const Adapter = struct {
         visitor: Visitor,
@@ -51,7 +48,88 @@ pub fn visit(a: std.mem.Allocator, tree: anytype, visitor: Visitor) !void {
 
 /// Replays all XML part element boundaries and direct content in original-XML
 /// order, checking each event against the retained element index.
+///
+/// The source passed every XML rule when the tree was built and does not change
+/// afterwards. The index already says where each tag is, so only the text between
+/// tags is read again. A document is replayed many times per edit.
 pub fn visitOrdered(a: std.mem.Allocator, tree: anytype, visitor: OrderedVisitor) !void {
+    if (tree.elements.len == 0 or tree.elements[0].name.local.encoding != .utf8) return visitParsed(a, tree, visitor);
+    const stack = try a.alloc(usize, tree.xml_report.max_depth);
+    defer a.free(stack);
+    var depth: usize = 0;
+    const source: []const u8 = tree.source;
+    var known_uri: ?[*]const u8 = null;
+    var next: usize = 0;
+    var at: usize = 0;
+    while (next < tree.elements.len or depth != 0) {
+        const parent: ?usize = if (depth == 0) null else stack[depth - 1];
+        const closing = if (parent) |index| tree.elements[index].end_tag orelse return error.InvalidSourceSpan else null;
+        const opening = next < tree.elements.len and (closing == null or tree.elements[next].start_tag.start < closing.?.start);
+        const tag = if (opening) tree.elements[next].start_tag else closing.?;
+        if (tag.start < at or tag.end <= tag.start or tag.end > source.len or source[tag.start] != '<' or source[tag.end - 1] != '>') return error.InvalidSourceSpan;
+        if (parent) |index| try contentRuns(source[at..tag.start], index, visitor);
+        at = tag.end;
+        if (!opening) {
+            depth -= 1;
+            try visitor.on_event(visitor.context, .{ .end_element = parent.? });
+            continue;
+        }
+        const index = next;
+        const node = tree.elements[index];
+        if (node.parent != parent or (parent == null and index != 0)) return error.InvalidSectionTreeDepth;
+        if (node.end != (node.end_tag orelse node.start_tag).end) return error.InvalidSourceSpan;
+        if (known_uri != node.name.uri.ptr) {
+            for (tree.uris) |uri| {
+                if (uri.ptr == node.name.uri.ptr) break;
+            } else return error.InvalidSectionTreeName;
+            known_uri = node.name.uri.ptr;
+        }
+        next += 1;
+        if (node.end_tag != null) {
+            if (depth == stack.len) return error.InvalidSectionTreeDepth;
+            stack[depth] = index;
+            depth += 1;
+            try visitor.on_event(visitor.context, .{ .start_element = index });
+        } else try visitor.on_event(visitor.context, .{ .empty_element = index });
+    }
+}
+
+/// The text and CDATA between two neighbouring tags; comments and processing
+/// instructions separate runs and are not reported.
+fn contentRuns(raw: []const u8, parent: usize, visitor: OrderedVisitor) !void {
+    var at: usize = 0;
+    while (at < raw.len) {
+        const rest = raw[at..];
+        if (rest[0] != '<') {
+            const end = std.mem.indexOfScalar(u8, rest, '<') orelse rest.len;
+            try contentRun(.char_data, rest[0..end], parent, visitor);
+            at += end;
+            continue;
+        }
+        const open: []const u8, const close: []const u8 = if (std.mem.startsWith(u8, rest, "<![CDATA["))
+            .{ "<![CDATA[", "]]>" }
+        else if (std.mem.startsWith(u8, rest, "<!--"))
+            .{ "<!--", "-->" }
+        else if (std.mem.startsWith(u8, rest, "<?"))
+            .{ "<?", "?>" }
+        else
+            return error.InvalidSourceSpan;
+        const end = std.mem.indexOfPos(u8, rest, open.len, close) orelse return error.InvalidSourceSpan;
+        if (close[0] == ']') try contentRun(.cdata, rest[open.len..end], parent, visitor);
+        at += end + close.len;
+    }
+}
+
+fn contentRun(kind: xml.text_content.Kind, raw: []const u8, parent: usize, visitor: OrderedVisitor) !void {
+    // The scalar count is a parser statistic; a replay does not count again.
+    try visitor.on_event(visitor.context, .{ .content = .{
+        .parent_index = parent,
+        .value = .{ .kind = kind, .raw = raw, .encoding = .utf8, .scalars = 0, .reference_options = .{} },
+    } });
+}
+
+/// The same events from the XML parser itself, for sources in other encodings.
+pub fn visitParsed(a: std.mem.Allocator, tree: anytype, visitor: OrderedVisitor) !void {
     const Context = struct {
         allocator: std.mem.Allocator,
         tree: @TypeOf(tree),
@@ -99,7 +177,6 @@ pub fn visitOrdered(a: std.mem.Allocator, tree: anytype, visitor: OrderedVisitor
             if (node.parent != parent) return error.InvalidSectionTreeDepth;
             self.next_element += 1;
             if (tag.kind == .start) try self.stack.append(self.allocator, index);
-            if (self.visitor.on_open_tag) |on_open| try on_open(self.visitor.context, index, tag, scope);
             try self.visitor.on_event(self.visitor.context, if (tag.kind == .start) .{ .start_element = index } else .{ .empty_element = index });
         }
 

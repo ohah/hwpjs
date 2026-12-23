@@ -99,7 +99,7 @@ test "HWPX protected styles use one owned paragraph model and save actual line o
         }
     };
     try Probe.run(a, &section.tree, &section.sites, section.locations);
-    try std.testing.checkAllAllocationFailures(a, Probe.run, .{ &section.tree, &section.sites, section.locations });
+    try @import("../testing/allocation_failures.zig").check(Probe.run, .{ &section.tree, &section.sites, section.locations });
     const saved = try session.save();
     defer a.free(saved);
     try std.testing.expectEqualSlices(u8, bytes, saved);
