@@ -95,7 +95,7 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, paragraph: *const
                 if (!starts_site or !ends_site) return error.InvalidTextSites;
                 try output.append(tree.sourceOf(site.element_index));
             } else {
-                const body = try writer.write(a, tree.sourceOf(site.element_index), &.{.{ .start = 0, .end = site.end - site.start, .text = site.text[low..high], .expand_empty_element = true }}, limit -| output.bytes.items.len);
+                const body = try writer.write(a, tree.sourceOf(site.element_index), &.{.{ .start = 0, .end = site.end - site.start, .text = site.text[low..high], .content_prefix = @import("text_content_xml.zig").prefix(tree.source, text.start_tag.start), .expand_empty_element = true }}, limit -| output.bytes.items.len);
                 defer a.free(body);
                 try output.append(body);
             }
@@ -104,7 +104,7 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, paragraph: *const
             if (starts_text) try output.gap(text.start_tag.end) else try output.append(tree.source[text.start_tag.start..text.start_tag.end]);
             if (starts_text) try output.gap(site.start);
             // 원본 결과를 재계산하지 않고 검증된 현재 site 범위를 escaped CharData로 출력합니다.
-            const body = try writer.write(a, "", &.{.{ .start = 0, .end = 0, .text = site.text[low..high] }}, limit -| output.bytes.items.len);
+            const body = try writer.write(a, "", &.{.{ .start = 0, .end = 0, .text = site.text[low..high], .content_prefix = @import("text_content_xml.zig").prefix(tree.source, text.start_tag.start) }}, limit -| output.bytes.items.len);
             defer a.free(body);
             try output.append(body);
             if (ends_site) {

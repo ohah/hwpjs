@@ -44,7 +44,7 @@ pub fn writeRuns(a: std.mem.Allocator, tree: *const Tree, index: usize, runs: []
     var fragments: std.ArrayList(u8) = .empty;
     defer fragments.deinit(a);
     for (runs) |row| {
-        const encoded = try @import("../xml/text_writer.zig").encode(a, row.text, limit -| fragments.items.len);
+        const encoded = try @import("text_content_xml.zig").encode(a, prefix, row.text, limit -| fragments.items.len);
         defer a.free(encoded);
         const fragment = try std.fmt.allocPrint(a, "<{s}run charPrIDRef=\"{d}\"><{s}t>{s}</{s}t></{s}run>", .{ prefix, row.character_id, prefix, encoded, prefix, prefix });
         defer a.free(fragment);

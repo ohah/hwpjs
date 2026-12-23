@@ -27,12 +27,13 @@ pub fn writeManyFrom(a: std.mem.Allocator, tree: *const Tree, site: Site, proven
     }
     const ending = text.end_tag orelse return error.SourceBindingMismatch;
     if (site.start < text.start_tag.end or site.start > site.end or site.end > ending.start) return error.SourceBindingMismatch;
+    const prefix = @import("text_content_xml.zig").prefix(tree.source, text.start_tag.start);
     var cursor: usize = 0;
     var previous: u32 = 0;
     for (boundaries) |boundary| {
         if (boundary.unit < previous) return error.InvalidTextPosition;
         const cut = try @import("text_site_edit.zig").bytePosition(site.text, boundary.unit);
-        const encoded = try @import("../xml/text_writer.zig").encode(a, site.text[cursor..cut], limit - out.items.len);
+        const encoded = try @import("text_content_xml.zig").encode(a, prefix, site.text[cursor..cut], limit - out.items.len);
         defer a.free(encoded);
         try append(a, &out, encoded, limit);
         try append(a, &out, tree.source[ending.start..ending.end], limit);
@@ -43,7 +44,7 @@ pub fn writeManyFrom(a: std.mem.Allocator, tree: *const Tree, site: Site, proven
         cursor = cut;
         previous = boundary.unit;
     }
-    const tail = try @import("../xml/text_writer.zig").encode(a, site.text[cursor..], limit - out.items.len);
+    const tail = try @import("text_content_xml.zig").encode(a, prefix, site.text[cursor..], limit - out.items.len);
     defer a.free(tail);
     try append(a, &out, tail, limit);
     return out.toOwnedSlice(a);

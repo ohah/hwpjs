@@ -22,7 +22,7 @@ pub fn create(a: std.mem.Allocator, input: profile.Input, resources: *const @imp
     var ordinal: usize = 0;
     while (lines.next()) |line| : (ordinal += 1) {
         const id = if (ordinal == 0) input.paragraph_id else if (ordinal - 1 < input.following_paragraph_ids.len) input.following_paragraph_ids[ordinal - 1] else return error.InvalidNoteCreateParagraphCount;
-        const body = try @import("../xml/text_writer.zig").encode(a, line, limits.max_xml_bytes - output.items.len);
+        const body = try @import("text_content_xml.zig").encode(a, "hp:", line, limits.max_xml_bytes - output.items.len);
         defer a.free(body);
         try append(a, &output, limits.max_xml_bytes, "<hp:p id=\"{d}\" paraPrIDRef=\"{d}\" styleIDRef=\"{d}\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\"><hp:run charPrIDRef=\"{d}\">", .{ id, input.resources.paragraph, input.resources.style, input.resources.character });
         if (ordinal == 0) try append(a, &output, limits.max_xml_bytes, "<hp:ctrl><hp:autoNum num=\"{d}\" numType=\"{s}\"><hp:autoNumFormat type=\"{s}\" userChar=\"{s}\" prefixChar=\"{s}\" suffixChar=\"{s}\" supscript=\"{d}\"/></hp:autoNum></hp:ctrl>", .{ input.number, number_type, encoded[0], encoded[1], encoded[2], encoded[3], @intFromBool(input.format.superscript) });

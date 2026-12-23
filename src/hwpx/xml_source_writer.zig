@@ -9,6 +9,9 @@ pub const Change = struct {
     expand_empty_element: bool = false,
     run_opening: ?@import("xml_part_tree.zig").Span = null,
     start_tag: ?[]const u8 = null,
+    /// Prefix of the enclosing hp:t: its text writes tabs and line breaks as elements.
+    /// Null writes plain CharData.
+    content_prefix: ?[]const u8 = null,
     /// Trusted serializer output, never user text. Caller owns XML semantics.
     serialized_xml: ?[]const u8 = null,
     /// Trusted mixed CharData/inline XML content prepared by a serializer. The
@@ -80,7 +83,8 @@ pub fn write(a: std.mem.Allocator, source: []const u8, changes: []const Change, 
         if (change.serialized_content) |prepared| {
             try append(a, &output, prepared, max_bytes);
         } else {
-            const encoded = try text_writer.encode(a, change.text, max_bytes -| output.items.len);
+            const left = max_bytes -| output.items.len;
+            const encoded = if (change.content_prefix) |prefix| try @import("text_content_xml.zig").encode(a, prefix, change.text, left) else try text_writer.encode(a, change.text, left);
             defer a.free(encoded);
             try append(a, &output, encoded, max_bytes);
         }

@@ -82,7 +82,7 @@ pub fn prepare(a: std.mem.Allocator, tree: *const Tree, paragraph: *const Paragr
     }
     var total: usize = 0;
     for (groups, 0..) |group, site| if (group.items.len != 0) {
-        const body = try @import("title_mark_site_content.zig").write(a, paragraph.sites.items[site].text, group.items, limit -| total);
+        const body = try @import("title_mark_site_content.zig").write(a, @import("text_content_xml.zig").prefix(tree.source, tree.elements[paragraph.sites.items[site].element_index].start_tag.start), paragraph.sites.items[site].text, group.items, limit -| total);
         bodies[site] = body;
         total = std.math.add(usize, total, body.len) catch return error.LimitExceeded;
         if (total > limit) return error.LimitExceeded;

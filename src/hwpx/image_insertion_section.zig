@@ -96,9 +96,10 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, request:
     defer a.free(opening);
     const closing = try std.fmt.allocPrint(a, "</{s}>", .{tag.name.raw});
     defer a.free(closing);
-    const left = try @import("xml_source_writer.zig").write(a, "", &.{.{ .start = 0, .end = 0, .text = site.text[0..local_at] }}, limit);
+    const prefix = @import("text_content_xml.zig").prefix(raw_open, 0);
+    const left = try @import("text_content_xml.zig").encode(a, prefix, site.text[0..local_at], limit);
     defer a.free(left);
-    const right = try @import("xml_source_writer.zig").write(a, "", &.{.{ .start = 0, .end = 0, .text = site.text[local_at..] }}, limit);
+    const right = try @import("text_content_xml.zig").encode(a, prefix, site.text[local_at..], limit);
     defer a.free(right);
     const replacement = try std.fmt.allocPrint(a, "{s}{s}{s}{s}{s}{s}{s}", .{ opening, left, closing, picture, opening, right, closing });
     defer a.free(replacement);

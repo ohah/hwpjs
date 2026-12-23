@@ -1,8 +1,8 @@
 # HWPX 생성 셀의 텍스트 XML
 
-`src/hwpx/created_cell_text_xml.zig`는 생성 셀의 UTF-8 텍스트 중 LF만 `<hp:lineBreak/>`로 직렬화합니다. 나머지는 공통 `xml/text_writer.zig`에 위임하여 Unicode·XML 문자 검증, escaping, CR의 `&#13;` 보존을 공유합니다. `created_table_xml.zig`는 이 결과를 기존 셀의 한 문단/한 run/hp:t 안에 넣습니다. 일반 XML text writer나 원본 셀의 저장 정책을 바꾸지 않습니다.
+`src/hwpx/text_content_xml.zig`는 `hp:t`에 넣을 UTF-8 텍스트의 LF를 `<hp:lineBreak/>`로, 탭을 `<hp:tab width="4000" leader="0" type="1"/>`로 직렬화합니다. 요소 이름에는 받는 `hp:t`의 접두사를 씁니다. 본문과 원본 셀, 생성 셀의 저장이 같은 함수를 씁니다. 나머지는 공통 `xml/text_writer.zig`에 위임하여 Unicode·XML 문자 검증, escaping, CR의 `&#13;` 보존을 공유합니다. `created_table_xml.zig`는 이 결과를 기존 셀의 한 문단/한 run/hp:t 안에 넣습니다. 일반 XML text writer는 바꾸지 않습니다.
 
-근거는 로컬 HWPX 명세 `legacy/rust/.claude/skills/hwpx-spec/10-8-t-요소.md` 표182와 `E-paralist-xml-스키마.md`의 t/lineBreak 정의입니다. RHWP `src/serializer/hwpx/section.rs`도 문단 안 LF를 lineBreak 요소로 출력합니다. Tab의 폭·형식이나 특수 공백의 출처를 이 모듈에서 추측하지 않습니다. 모든 특수 문자/여러 문단/서식 있는 셀의 완전한 작성 구현을 뜻하지 않습니다.
+근거는 로컬 HWPX 명세 `legacy/rust/.claude/skills/hwpx-spec/10-8-t-요소.md` 표182와 `E-paralist-xml-스키마.md`의 t/lineBreak 정의입니다. RHWP `src/serializer/hwpx/section.rs`도 문단 안 LF를 lineBreak 요소로 출력합니다. 탭의 `width`는 마지막 조판의 기록이므로 저장할 때 알 수 없습니다. 한글이 일반 왼쪽 탭에 적는 4000을 씁니다. 특수 공백의 출처는 이 모듈에서 추측하지 않습니다. 모든 특수 문자/여러 문단/서식 있는 셀의 완전한 작성 구현을 뜻하지 않습니다.
 
 출력 바이트 한도는 escaping과 요소 길이를 포함합니다. 중간 오류/OOM에서 임시 버퍼를 해제하며 호출자가 반환 버퍼를 소유합니다. 문자열 안의 `<hp:lineBreak/>`는 요소로 실행하지 않고 escaped 문자로 남깁니다. 선행·연속·후행 LF와 CRLF의 CR은 각각 보존합니다. UI에서 CRLF를 LF로 정규화하는 정책은 이 저장기의 책임이 아닙니다.
 

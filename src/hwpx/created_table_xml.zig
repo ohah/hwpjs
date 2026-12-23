@@ -47,7 +47,7 @@ pub fn write(a: std.mem.Allocator, table: *const model.Table, max_bytes: usize) 
             var spans = try cell.spans(table.resources.character, &run_scratch);
             while (try spans.next()) |span| {
                 try output.print("<hp:run charPrIDRef=\"{d}\"><hp:t>", .{span.char_shape_id});
-                const encoded = try @import("created_cell_text_xml.zig").encode(a, span.text, max_bytes -| output.bytes.items.len);
+                const encoded = try @import("text_content_xml.zig").encode(a, "hp:", span.text, max_bytes -| output.bytes.items.len);
                 defer a.free(encoded);
                 try output.append(encoded);
                 try output.append("</hp:t></hp:run>");

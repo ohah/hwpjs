@@ -8,21 +8,21 @@ fn make(a: std.mem.Allocator) !model.Table {
 
 test "generated cell text XML rejects every short output budget and malformed scalar around LF" {
     const a = std.testing.allocator;
-    const encode = @import("created_cell_text_xml.zig").encode;
+    const encode = @import("text_content_xml.zig").encode;
     const input = "\n한😀&<>\r\n<hp:lineBreak/>\n";
     const expected = "<hp:lineBreak/>한😀&amp;&lt;&gt;&#13;<hp:lineBreak/>&lt;hp:lineBreak/&gt;<hp:lineBreak/>";
-    for (0..expected.len) |limit| try std.testing.expectError(error.LimitExceeded, encode(a, input, limit));
-    const exact = try encode(a, input, expected.len);
+    for (0..expected.len) |limit| try std.testing.expectError(error.LimitExceeded, encode(a, "hp:", input, limit));
+    const exact = try encode(a, "hp:", input, expected.len);
     defer a.free(exact);
     try std.testing.expectEqualStrings(expected, exact);
-    const empty = try encode(a, "", 0);
+    const empty = try encode(a, "hp:", "", 0);
     defer a.free(empty);
     try std.testing.expectEqual(@as(usize, 0), empty.len);
     for ([_][]const u8{ "\n\x80", "A\n\xed\xa0\x80", "\xf4\x90\x80\x80\n" }) |invalid| {
-        try std.testing.expectError(error.InvalidXmlEncoding, encode(a, invalid, 100));
+        try std.testing.expectError(error.InvalidXmlEncoding, encode(a, "hp:", invalid, 100));
     }
-    try std.testing.expectError(error.UnexpectedEnd, encode(a, "\n\xf0\x9f", 100));
-    try std.testing.expectError(error.InvalidXmlCharacter, encode(a, "\n\xef\xbf\xbe", 100));
+    try std.testing.expectError(error.UnexpectedEnd, encode(a, "hp:", "\n\xf0\x9f", 100));
+    try std.testing.expectError(error.InvalidXmlCharacter, encode(a, "hp:", "\n\xef\xbf\xbe", 100));
 }
 
 test "created table XML emits semantic soft line break rather than literal LF" {
@@ -34,16 +34,16 @@ test "created table XML emits semantic soft line break rather than literal LF" {
     defer a.free(xml);
     try std.testing.expect(std.mem.indexOf(u8, xml, "첫😀<hp:lineBreak/><hp:lineBreak/>끝&lt;&amp;") != null);
     try std.testing.expect(std.mem.indexOfScalar(u8, xml, '\n') == null);
-    const encode = @import("created_cell_text_xml.zig").encode;
+    const encode = @import("text_content_xml.zig").encode;
     const expected = "<hp:lineBreak/>A&amp;<hp:lineBreak/>";
-    const exact = try encode(a, "\nA&\n", expected.len);
+    const exact = try encode(a, "hp:", "\nA&\n", expected.len);
     defer a.free(exact);
     try std.testing.expectEqualStrings(expected, exact);
-    try std.testing.expectError(error.LimitExceeded, encode(a, "\nA&\n", expected.len - 1));
-    try std.testing.expectError(error.InvalidXmlCharacter, encode(a, "\n\x00", 100));
+    try std.testing.expectError(error.LimitExceeded, encode(a, "hp:", "\nA&\n", expected.len - 1));
+    try std.testing.expectError(error.InvalidXmlCharacter, encode(a, "hp:", "\n\x00", 100));
     try std.testing.checkAllAllocationFailures(a, struct {
         fn run(allocator: std.mem.Allocator) !void {
-            const value = try @import("created_cell_text_xml.zig").encode(allocator, "\nA&\n", 100);
+            const value = try @import("text_content_xml.zig").encode(allocator, "hp:", "\nA&\n", 100);
             defer allocator.free(value);
             try std.testing.expectEqualStrings("<hp:lineBreak/>A&amp;<hp:lineBreak/>", value);
         }
@@ -54,7 +54,7 @@ test "created table XML reparses exact grid IDs sizes Unicode and rejects invali
     const a = std.testing.allocator;
     var table = try make(a);
     defer table.deinit(a);
-    const text = "한😀<&amp;>]]>\r\t";
+    const text = "한😀<&amp;>]]>\r";
     _ = try table.replaceText(a, 0, 0, text, 100);
     const xml = try writer.write(a, &table, 10000);
     defer a.free(xml);

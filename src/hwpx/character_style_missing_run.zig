@@ -46,7 +46,7 @@ fn writePolicy(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").T
     defer a.free(adjusted);
     if (site.empty_element) {
         if (start == end) return a.dupe(u8, adjusted);
-        return writer.write(a, adjusted, &.{.{ .start = 0, .end = opening.len, .text = site.text[start..end], .expand_empty_element = true, .run_opening = .{ .start = 0, .end = opening.len } }}, limit);
+        return writer.write(a, adjusted, &.{.{ .start = 0, .end = opening.len, .text = site.text[start..end], .content_prefix = @import("text_content_xml.zig").prefix(opening, 0), .expand_empty_element = true, .run_opening = .{ .start = 0, .end = opening.len } }}, limit);
     }
     const ending = run.end_tag orelse return error.SourceBindingMismatch;
     const suffix = adjusted.len - opening.len - (run.end - ending.start);
@@ -55,5 +55,5 @@ fn writePolicy(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").T
         return writer.write(a, adjusted, &.{.{ .start = opening.len, .end = opening.len + suffix, .text = "", .serialized_xml = "" }}, limit);
     }
     const insertion = opening.len + (if (derived and keep_metadata) suffix else @as(usize, 0));
-    return writer.write(a, adjusted, &.{.{ .start = insertion, .end = if (keep_metadata) insertion else opening.len + suffix, .text = site.text[start..end], .run_opening = .{ .start = 0, .end = opening.len } }}, limit);
+    return writer.write(a, adjusted, &.{.{ .start = insertion, .end = if (keep_metadata) insertion else opening.len + suffix, .text = site.text[start..end], .content_prefix = @import("text_content_xml.zig").prefix(opening, 0), .run_opening = .{ .start = 0, .end = opening.len } }}, limit);
 }

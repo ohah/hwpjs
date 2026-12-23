@@ -158,9 +158,10 @@ pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, u
             }
             const local = std.math.cast(u32, unit - segment.start_unit) orelse return error.LimitExceeded;
             const byte = try @import("text_site_edit.zig").bytePosition(site.text, local);
-            const left = try @import("../xml/text_writer.zig").encode(a, site.text[0..byte], limit);
+            const prefix = @import("text_content_xml.zig").prefix(tag.opening, 0);
+            const left = try @import("text_content_xml.zig").encode(a, prefix, site.text[0..byte], limit);
             defer a.free(left);
-            const right = try @import("../xml/text_writer.zig").encode(a, site.text[byte..], limit);
+            const right = try @import("text_content_xml.zig").encode(a, prefix, site.text[byte..], limit);
             defer a.free(right);
             // A regular event span includes the entire CDATA wrapper when any;
             // it never includes adjacent inline units or another text event.

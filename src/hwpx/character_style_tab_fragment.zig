@@ -39,8 +39,8 @@ fn writeMode(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, span:
                 const node = tree.elements[site.element_index];
                 if (node.end_tag != null or site.start != node.start_tag.start or site.end != node.start_tag.end) return error.SourceBindingMismatch;
                 const raw = tree.sourceOf(site.element_index);
-                owned_text = if (low == high) try a.dupe(u8, raw) else try @import("xml_source_writer.zig").write(a, raw, &.{.{ .start = 0, .end = raw.len, .text = site.text[low..high], .expand_empty_element = true }}, limit);
-            } else owned_text = try @import("../xml/text_writer.zig").encode(a, site.text[low..high], limit);
+                owned_text = if (low == high) try a.dupe(u8, raw) else try @import("xml_source_writer.zig").write(a, raw, &.{.{ .start = 0, .end = raw.len, .text = site.text[low..high], .content_prefix = @import("text_content_xml.zig").prefix(raw, 0), .expand_empty_element = true }}, limit);
+            } else owned_text = try @import("text_content_xml.zig").encode(a, @import("text_content_xml.zig").prefix(tree.source, tree.elements[site.element_index].start_tag.start), site.text[low..high], limit);
             payload = owned_text.?;
         },
     }

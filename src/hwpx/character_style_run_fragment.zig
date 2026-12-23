@@ -104,7 +104,7 @@ fn writePolicy(a: std.mem.Allocator, tree: *const Tree, sites: *const Sites, spa
     // Preserve an unchanged empty tag byte-for-byte; materialization uses the
     // same validated empty-element writer as ordinary text-site saving.
     if (!site.empty_element or end != start) {
-        try changes.append(a, .{ .start = site.start - base, .end = site.end - base, .text = site.text[start..end], .expand_empty_element = site.empty_element });
+        try changes.append(a, .{ .start = site.start - base, .end = site.end - base, .text = site.text[start..end], .content_prefix = @import("text_content_xml.zig").prefix(tree.source, tree.elements[site.element_index].start_tag.start), .expand_empty_element = site.empty_element });
     }
     const run_ending = run.end_tag orelse return error.SourceBindingMismatch;
     if (!keep_suffix and run_ending.start > text.end) {

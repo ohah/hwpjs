@@ -34,5 +34,5 @@ pub fn write(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tre
     if (opening.len > limit or closing.len > limit - opening.len) return error.LimitExceeded;
     const empty = try std.mem.concat(a, u8, &.{ opening, closing });
     defer a.free(empty);
-    return @import("xml_source_writer.zig").write(a, empty, &.{.{ .start = opening.len, .end = opening.len, .text = site.text[low..high], .run_opening = .{ .start = 0, .end = opening.len } }}, limit);
+    return @import("xml_source_writer.zig").write(a, empty, &.{.{ .start = opening.len, .end = opening.len, .text = site.text[low..high], .content_prefix = @import("text_content_xml.zig").prefix(opening, 0), .run_opening = .{ .start = 0, .end = opening.len } }}, limit);
 }

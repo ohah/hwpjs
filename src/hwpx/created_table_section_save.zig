@@ -52,11 +52,12 @@ fn replacement(a: std.mem.Allocator, session: *const editor.Session, section_ind
     var output: std.ArrayList(u8) = .empty;
     defer output.deinit(a);
     if (site.empty_element) try opening(a, &output, if (site.missing_text) run else text_tag.?, limit);
+    const name_prefix = @import("text_content_xml.zig").prefix(tree.source, element.start_tag.start);
     var cursor: usize = 0;
     for (group) |pending| {
         const byte = try @import("text_site_edit.zig").bytePosition(site.text, pending.unit);
         if (byte < cursor) return error.InvalidTextPosition;
-        const prefix = try @import("../xml/text_writer.zig").encode(a, site.text[cursor..byte], limit -| output.items.len);
+        const prefix = try @import("text_content_xml.zig").encode(a, name_prefix, site.text[cursor..byte], limit -| output.items.len);
         defer a.free(prefix);
         try append(a, &output, prefix, limit);
         if (!site.missing_text) {
@@ -86,7 +87,7 @@ fn replacement(a: std.mem.Allocator, session: *const editor.Session, section_ind
         }
         cursor = byte;
     }
-    const suffix = try @import("../xml/text_writer.zig").encode(a, site.text[cursor..], limit -| output.items.len);
+    const suffix = try @import("text_content_xml.zig").encode(a, name_prefix, site.text[cursor..], limit -| output.items.len);
     defer a.free(suffix);
     try append(a, &output, suffix, limit);
     if (site.empty_element) try closing(a, &output, if (site.missing_text) run else text_tag.?, limit);

@@ -11,7 +11,7 @@ pub fn siteChange(tree: *const tree_module.Tree, before: sites_module.Site, afte
     if (before.element_index != after.element_index or before.start != after.start or before.end != after.end or before.empty_element != after.empty_element or before.missing_text != after.missing_text or before.anchor_boundary != after.anchor_boundary) return error.InvalidTextSites;
     if (before.element_index >= tree.elements.len or before.start > before.end or before.end > tree.source.len) return error.InvalidTextSites;
     if (std.mem.eql(u8, before.text, after.text)) return null;
-    return .{ .start = before.start, .end = before.end, .text = after.text, .expand_empty_element = before.empty_element, .run_opening = if (before.missing_text) tree.elements[before.element_index].start_tag else null };
+    return .{ .start = before.start, .end = before.end, .text = after.text, .content_prefix = @import("text_content_xml.zig").prefix(tree.source, tree.elements[before.element_index].start_tag.start), .expand_empty_element = before.empty_element, .run_opening = if (before.missing_text) tree.elements[before.element_index].start_tag else null };
 }
 
 pub fn write(a: std.mem.Allocator, tree: *const tree_module.Tree, current: *const sites_module.Sites, options: sites_module.Options, max_output_bytes: usize) ![]u8 {

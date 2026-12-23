@@ -222,9 +222,10 @@ pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, tar
     defer a.free(opening);
     const closing = try std.fmt.allocPrint(a, "</{s}>", .{tag.name.raw});
     defer a.free(closing);
-    const left = try @import("../xml/text_writer.zig").encode(a, site.text[0..local_at], limit);
+    const prefix = @import("text_content_xml.zig").prefix(raw_open, 0);
+    const left = try @import("text_content_xml.zig").encode(a, prefix, site.text[0..local_at], limit);
     defer a.free(left);
-    const right = try @import("../xml/text_writer.zig").encode(a, site.text[local_at..], limit);
+    const right = try @import("text_content_xml.zig").encode(a, prefix, site.text[local_at..], limit);
     defer a.free(right);
     const replacement = try std.fmt.allocPrint(a, "{s}{s}{s}{s}{s}{s}{s}", .{ opening, left, closing, fragment, opening, right, closing });
     defer a.free(replacement);

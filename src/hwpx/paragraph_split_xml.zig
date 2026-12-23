@@ -201,6 +201,7 @@ fn writeModePolicyTitles(a: std.mem.Allocator, tree: *const Tree, paragraph_elem
             .end = site.end - base,
             .text = if (body != null) "" else site.text,
             .serialized_content = body,
+            .content_prefix = @import("text_content_xml.zig").prefix(tree.source, element.start_tag.start),
             .expand_empty_element = site.empty_element,
             .run_opening = if (site.missing_text) .{ .start = element.start_tag.start - base, .end = element.start_tag.end - base } else null,
         });
