@@ -4,7 +4,7 @@ const std = @import("std");
 const Version = @import("version_xml.zig").Version;
 const rgb = @import("../model/rgb_color.zig");
 pub const Encoding = enum { rgb24, colorref24 };
-pub const Field = enum { win_brush_face_color, win_brush_hatch_color, gradation_color_value, character_text_color, other };
+pub const Field = enum { win_brush_face_color, win_brush_hatch_color, gradation_color_value, character_text_color, character_decoration_color, other };
 pub const Profile = struct { id: []const u8 = "unknown", encoding: Encoding = .rgb24, verified: bool = false };
 const old: Profile = .{ .id = "hangul-10.0.0.5060-xml1.2", .encoding = .colorref24, .verified = true };
 const modern: Profile = .{ .id = "hangul-12.0.0.4426-xml1.5", .encoding = .rgb24, .verified = true };
@@ -22,7 +22,7 @@ pub fn classify(value: ?*const Version) Profile {
 }
 fn swaps(profile: Profile, field: Field) bool {
     return profile.encoding == .colorref24 and switch (field) {
-        .win_brush_face_color, .win_brush_hatch_color, .gradation_color_value, .character_text_color => true,
+        .win_brush_face_color, .win_brush_hatch_color, .gradation_color_value, .character_text_color, .character_decoration_color => true,
         .other => false,
     };
 }
@@ -41,6 +41,31 @@ pub fn encodeNumber(profile: Profile, field: Field, canonical: u32) !u32 {
 }
 pub fn encode(a: std.mem.Allocator, profile: Profile, field: Field, canonical: u32) ![]u8 {
     return rgb.format(a, try encodeNumber(profile, field, canonical));
+}
+
+/// Colors of a charPr in the order of the source, for writers that copy them as they are.
+pub fn encodeCharacter(profile: Profile, properties: @import("../model/document.zig").CharacterPropertyPatch) !@import("../model/document.zig").CharacterPropertyPatch {
+    var stored = properties;
+    if (stored.text_color) |*color| color.* = try encodeNumber(profile, .character_text_color, color.*);
+    if (stored.underline_color) |*color| color.* = try encodeNumber(profile, .character_decoration_color, color.*);
+    if (stored.strike_color) |*color| color.* = try encodeNumber(profile, .character_decoration_color, color.*);
+    if (stored.shadow) |*shadow| if (shadow.color) |*color| {
+        color.* = try encodeNumber(profile, .character_decoration_color, color.*);
+    };
+    if (stored.shade) |*shade| switch (shade.*) {
+        .color => |*color| color.* = try encodeNumber(profile, .character_decoration_color, color.*),
+        .none => {},
+    };
+    return stored;
+}
+/// Takes over `raw`. Text that is no plain color stays as it is.
+pub fn decodeText(a: std.mem.Allocator, profile: Profile, field: Field, raw: []const u8) ![]const u8 {
+    if (!swaps(profile, field)) return raw;
+    const color = decode(profile, field, raw) orelse return raw;
+    errdefer a.free(raw);
+    const text = try rgb.format(a, color);
+    a.free(raw);
+    return text;
 }
 
 pub const SemanticFillColor = struct {

@@ -16,7 +16,14 @@ pub fn read(session: *const @import("editor_session.zig").Session) ![]Row {
     defer lease.deinit();
     const ctx = lease.get();
     const tree = try ctx.currentHeader(false);
-    return collect(a, tree, expected);
+    const rows = try collect(a, tree, expected);
+    errdefer deinit(a, rows);
+    const profile = try ctx.profile();
+    for (rows) |*row| if (row.color) |raw| {
+        row.color = null;
+        row.color = try @import("source_color_profile.zig").decodeText(a, profile, .character_decoration_color, raw);
+    };
+    return rows;
 }
 fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, expected: []const u32) ![]Row {
     const rows = try a.alloc(Row, expected.len);

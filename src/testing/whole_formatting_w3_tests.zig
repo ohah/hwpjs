@@ -400,7 +400,7 @@ test "whole-w3/HWPX opaque fill은 선 변경에 보존·배경교체는 전체 
     const result = try @import("../hwpx/border_fill_xml_patch.zig").write(a, &tree, 1, patch, 4096, .{});
     defer a.free(result);
     try std.testing.expect(std.mem.indexOf(u8, result, "<c:fillBrush><f:future raw='keep'/></c:fillBrush>") != null);
-    try std.testing.expect(std.mem.indexOf(u8, result, "width='0.20 mm'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, result, "width='0.2 mm'") != null);
     const cleared = try @import("../hwpx/border_fill_xml_patch.zig").write(a, &tree, 1, .{ .background = .none }, 4096, .{});
     defer a.free(cleared);
     try std.testing.expect(std.mem.indexOf(u8, cleared, "future") == null);

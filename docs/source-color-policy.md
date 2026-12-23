@@ -26,7 +26,9 @@
 
 이 식별은 제작자 인증이 아닙니다. 10→12 사이 전체 버전이나 다른 제작자에 규칙을 외삽하지 않습니다. unknown은 잘못된 원본 바인딩과 다르며, 그 이유만으로 쓰기를 금지하지 않습니다. 실제 잘못된 바인딩·미지원 필드·할당 실패의 기존 오류는 유지합니다.
 
-현재 호환 필드는 `character_text_color`, `winBrush.faceColor`, `winBrush.hatchColor`, gradation 자식의 `color.value`입니다. 다른 색 필드·도형 선·표 테두리를 전역 swap하지 않습니다. 글자색의 명시적 편집 encode도 같은 Native 정책을 사용합니다. 공통 encoder가 있다고 해서 브러시·그라데이션의 새 편집/저장 명령까지 지원한다는 뜻은 아닙니다. 원문을 단순히 조회하거나 표시할 때 XML 원값을 재작성하지 않습니다.
+현재 호환 필드는 `character_text_color`, `character_decoration_color`(글자의 밑줄·취소선·그림자·음영), `winBrush.faceColor`, `winBrush.hatchColor`, gradation 자식의 `color.value`입니다. 다른 색 필드·도형 선·표 테두리를 전역 swap하지 않습니다. 글자색과 밑줄·취소선·그림자·음영색의 명시적 편집 encode도 같은 Native 정책을 사용합니다. 저장할 때는 `encodeCharacter`가 한 글자 모양의 색을 한꺼번에 원본 순서로 바꿉니다. 공통 encoder가 있다고 해서 브러시·그라데이션의 새 편집/저장 명령까지 지원한다는 뜻은 아닙니다. 원문을 단순히 조회하거나 표시할 때 XML 원값을 재작성하지 않습니다.
+
+밑줄·음영은 같은 문서의 HWP와 HWPX에서 글자 모양을 번호로 맞대어 확인했습니다. 유채색 밑줄 7개(`charshape`, `hyperlink`, `linespacing`, `issue144-fields-crossing-lineseg-boundary`)와 음영 1개(`selfintroduce`)가 모두 COLORREF 순서입니다. 취소선과 그림자는 예제에 유채색이 없습니다. 같은 글자 모양의 다른 색이 모두 COLORREF 순서라 같은 규칙을 적용합니다. [두 형식 비교 회귀](../tests/character-color-formats.test.mjs)가 이 값을 고정합니다.
 
 ## 표시 DTO와 웹 소비
 

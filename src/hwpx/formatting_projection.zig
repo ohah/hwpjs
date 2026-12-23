@@ -301,7 +301,7 @@ pub const Backend = struct {
             defer if (local) |*value| value.deinit();
             const context = try self.currentContext(a, &local);
             const node = try @import("formatting_preflight.zig").node(a, &context.tree, "charPr", id);
-            const raw = try @import("character_shadow_patch.zig").read(a, &context.tree, node);
+            const raw = try @import("character_shadow_patch.zig").readCurrent(self.session, &context.tree, node);
             return @import("../model/shadow_observation.zig").field(a, .{ .kind = raw.kind, .x = raw.offset_x, .y = raw.offset_y, .color = raw.color, .present = raw.present, .@"opaque" = raw.@"opaque" }, field);
         }
         const shapes = try self.readCharacters(a);

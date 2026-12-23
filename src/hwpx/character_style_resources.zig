@@ -223,13 +223,18 @@ pub fn displayShapesProjected(session: *const @import("editor_session.zig").Sess
 // Session-level DTOs are canonical RGB; original header/XML readers stay raw.
 fn normalizeColors(session: *const @import("editor_session.zig").Session, shapes: []@import("character_shape_display.zig").Shape) ![]@import("character_shape_display.zig").Shape {
     errdefer session.allocator.free(shapes);
+    const policy = @import("source_color_profile.zig");
     if (for (shapes) |shape| {
-        if (shape.text_color != null) break false;
+        if (shape.text_color != null or (if (shape.shade) |shade| shade == .color else false)) break false;
     } else true) return shapes;
     const selected_profile = try @import("document_provenance.zig").profile(session);
-    for (shapes) |*shape| if (shape.text_color) |raw| {
-        shape.text_color = try @import("source_color_profile.zig").decodeNumber(selected_profile, .character_text_color, raw);
-    };
+    for (shapes) |*shape| {
+        if (shape.text_color) |*color| color.* = try policy.decodeNumber(selected_profile, .character_text_color, color.*);
+        if (shape.shade) |*shade| switch (shade.*) {
+            .color => |*color| color.* = try policy.decodeNumber(selected_profile, .character_decoration_color, color.*),
+            else => {},
+        };
+    }
     return shapes;
 }
 

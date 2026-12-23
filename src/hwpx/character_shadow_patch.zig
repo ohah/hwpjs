@@ -90,5 +90,11 @@ pub fn matchesCurrent(session: *@import("editor_session.zig").Session, id: u32, 
     var context = try @import("formatting_preflight.zig").Context.init(a, session);
     defer context.deinit();
     const node = try @import("formatting_preflight.zig").node(a, &context.tree, "charPr", id);
-    return matches(try read(a, &context.tree, node), intent);
+    return matches(try readCurrent(session, &context.tree, node), intent);
+}
+/// The color in standard order, unlike `read`.
+pub fn readCurrent(session: *const @import("editor_session.zig").Session, tree: *const Tree, node: usize) !Value {
+    var value = try read(session.allocator, tree, node);
+    if (value.color) |*color| color.* = try @import("source_color_profile.zig").decodeNumber(try @import("document_provenance.zig").profile(session), .character_decoration_color, color.*);
+    return value;
 }

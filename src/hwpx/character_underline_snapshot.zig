@@ -6,7 +6,7 @@ pub const FullRow = struct {
     kind: ?@import("character_underline_values.zig").Kind = null,
     present: bool = false,
     shape: ?[]u8 = null,
-    color: ?[]u8 = null,
+    color: ?[]const u8 = null,
 };
 pub fn deinit(a: std.mem.Allocator, rows: []FullRow) void {
     for (rows) |row| {
@@ -28,6 +28,7 @@ pub fn readFull(session: *const @import("editor_session.zig").Session) ![]FullRo
     defer preparation.deinit();
     const resources = try preparation.get().originalResources();
     const tree = try preparation.get().originalHeader();
+    const profile = try preparation.get().profile();
     const expected = resources.table(.char_shape).ids.items;
     const output = try a.alloc(FullRow, expected.len + session.character_resources.entries.items.len);
     @memset(output, .{});
@@ -43,6 +44,11 @@ pub fn readFull(session: *const @import("editor_session.zig").Session) ![]FullRo
         values.shape = null;
         values.color = null;
         count += 1;
+        const row = &output[count - 1];
+        if (row.color) |raw| {
+            row.color = null;
+            row.color = try @import("source_color_profile.zig").decodeText(a, profile, .character_decoration_color, raw);
+        }
     }
     if (count != expected.len) return error.SourceBindingMismatch;
     std.mem.sort(FullRow, output[0..count], {}, less);

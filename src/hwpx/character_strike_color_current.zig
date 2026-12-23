@@ -15,7 +15,8 @@ pub fn read(session: *const @import("editor_session.zig").Session, tree: *const 
         defer value.deinit(session.allocator);
         const token = value.shape orelse return error.UnsupportedCharacterStrikeShape;
         _ = @import("line_style_values.zig").typeIndex(token) orelse return error.UnsupportedCharacterStrikeShape;
-        return if (value.color) |color| @import("../model/rgb_color.zig").xml(color) else null;
+        const color = value.color orelse return null;
+        return @import("source_color_profile.zig").decode(try @import("document_provenance.zig").profile(session), .character_decoration_color, color);
     }
     return error.InvalidCharacterShapeReference;
 }

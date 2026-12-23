@@ -9,7 +9,9 @@ pub fn read(a: std.mem.Allocator, source: []const u8) !@import("source_color_pro
 }
 
 pub fn needs(properties: @import("../model/document.zig").CharacterPropertyPatch) bool {
-    return properties.text_color != null or (if (properties.border_fill) |resource| needsBorder(resource) else false);
+    return properties.text_color != null or properties.underline_color != null or properties.strike_color != null or
+        (if (properties.shadow) |shadow| shadow.color != null else false) or
+        (if (properties.shade) |shade| shade == .color else false) or (if (properties.border_fill) |resource| needsBorder(resource) else false);
 }
 pub fn needsBorder(resource: @import("../model/border_fill_patch.zig").Patch) bool {
     return if (resource.background) |background| background != .none else false;

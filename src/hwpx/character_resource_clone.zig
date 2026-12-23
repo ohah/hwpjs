@@ -32,8 +32,9 @@ pub fn writePreparedBatchCounted(a: std.mem.Allocator, tree: *const Tree, node: 
 pub fn writeUnderline(a: std.mem.Allocator, tree: *const Tree, node: usize, id: u32, kind: UnderlineKind, limit: usize) ![]u8 {
     return compose(a, tree, node, id, .{}, kind, limit, .{});
 }
-fn compose(a: std.mem.Allocator, tree: *const Tree, node: usize, id: u32, properties: @import("../model/document.zig").CharacterPropertyPatch, underline: ?UnderlineKind, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
-    try @import("../model/character_properties.zig").validate(properties);
+fn compose(a: std.mem.Allocator, tree: *const Tree, node: usize, id: u32, requested: @import("../model/document.zig").CharacterPropertyPatch, underline: ?UnderlineKind, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
+    try @import("../model/character_properties.zig").validate(requested);
+    const properties = try @import("source_color_profile.zig").encodeCharacter(profile, requested);
     _ = try @import("character_shape_display.zig").read(a, tree, node, 4096);
     if (tree.source.len > limit) return error.LimitExceeded;
     var current = try a.dupe(u8, tree.source);
@@ -69,7 +70,7 @@ fn compose(a: std.mem.Allocator, tree: *const Tree, node: usize, id: u32, proper
             3 => try @import("character_emphasis_patch.zig").write(a, &parsed, node, .bold, properties.bold.?, limit),
             4 => try @import("character_underline_patch.zig").write(a, &parsed, node, underline.?, limit),
             5 => try @import("character_underline_patch.zig").writeColor(a, &parsed, node, properties.underline_color.?, limit),
-            6 => try @import("character_color_patch.zig").writeWithProfile(a, &parsed, node, properties.text_color.?, limit, profile),
+            6 => try @import("character_color_patch.zig").write(a, &parsed, node, properties.text_color.?, limit),
             14 => try @import("character_strike_patch.zig").write(a, &parsed, node, properties.strike_enabled.?, limit),
             15 => try @import("character_shade_patch.zig").write(a, &parsed, node, properties.shade.?, limit),
             16 => try @import("character_emphasis_patch.zig").write(a, &parsed, node, .emboss, properties.emboss.?, limit),

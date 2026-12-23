@@ -125,6 +125,70 @@ test "producer color Native canonical read noop clone write save reopen share en
     defer a.free(after);
     try t.expectEqual(@as(?u32, 0x123456), after[after.len - 1].text_color);
 }
+test "producer color covers the lines shade and shadow of a character" {
+    const a = t.allocator;
+    const Patch = @import("../model/document.zig").CharacterPropertyPatch;
+    const wanted: Patch = .{
+        .underline_kind = .bottom,
+        .underline_color = 0x0000ff,
+        .strike_enabled = true,
+        .strike_color = 0x112233,
+        .shade = .{ .color = 0xffd700 },
+        .shadow = .{ .kind = .drop, .offset_x = 10, .offset_y = 10, .color = 0x445566 },
+    };
+    // The order in the file, then the same colors read back.
+    for ([_][]const u8{ legacy_version, modern_version }, [_][4][]const u8{
+        .{ "color=\"#ff0000\"", "color=\"#332211\"", "shadeColor=\"#00d7ff\"", "color=\"#665544\"" },
+        .{ "color=\"#0000ff\"", "color=\"#112233\"", "shadeColor=\"#ffd700\"", "color=\"#445566\"" },
+    }) |version, stored| {
+        const input = try fixture(a, version);
+        defer a.free(input);
+        var session = try Session.open(a, input, .{});
+        defer session.deinit();
+        try t.expect(try session.setCharacterProperties(0, 1, 0, 1, wanted));
+        try t.expect(!try session.setCharacterProperties(0, 1, 0, 1, wanted));
+        const saved = try session.save();
+        defer a.free(saved);
+        var document = try @import("package.zig").inspectDocument(a, saved, .{});
+        defer document.deinit(a);
+        var tree = try document.readHeaderTree(a, .{});
+        defer tree.deinit(a);
+        for (stored) |text| try t.expect(std.mem.indexOf(u8, tree.source, text) != null);
+
+        var reopened = try Session.open(a, saved, .{});
+        defer reopened.deinit();
+        for ([_]*Session.Session{ &session, &reopened }) |current| {
+            const shapes = try @import("character_style_resources.zig").displayShapes(current);
+            defer a.free(shapes);
+            const last = shapes[shapes.len - 1];
+            try t.expectEqual(@as(u32, 0xffd700), last.shade.?.color);
+            const underlines = try @import("character_underline_snapshot.zig").readFull(current);
+            defer @import("character_underline_snapshot.zig").deinit(a, underlines);
+            try t.expectEqualStrings("#0000ff", underlines[underlines.len - 1].color.?);
+            const strikes = try @import("character_strike_styles.zig").read(current);
+            defer @import("character_strike_styles.zig").deinit(a, strikes);
+            try t.expectEqualStrings("#112233", strikes[strikes.len - 1].color.?);
+            try t.expect(try @import("character_shadow_patch.zig").matchesCurrent(current, last.id.?, wanted.shadow));
+        }
+        try t.expect(!try reopened.setCharacterProperties(0, 1, 0, 1, wanted));
+    }
+}
+test "producer color text keeps what is no plain color and survives allocation failures" {
+    const a = t.allocator;
+    const old = try profileFrom(a, legacy_version);
+    try @import("../testing/allocation_failures.zig").check(struct {
+        fn run(allocator: std.mem.Allocator, selected: policy.Profile) !void {
+            for ([_][2][]const u8{ .{ "#0000FF", "#ff0000" }, .{ "none", "none" }, .{ "#FF000000", "#FF000000" } }) |pair| {
+                const text = try policy.decodeText(allocator, selected, .character_decoration_color, try allocator.dupe(u8, pair[0]));
+                defer allocator.free(text);
+                try t.expectEqualStrings(pair[1], text);
+            }
+        }
+    }.run, .{old});
+    const same = try policy.decodeText(a, .{}, .character_decoration_color, try a.dupe(u8, "#0000FF"));
+    defer a.free(same);
+    try t.expectEqualStrings("#0000FF", same);
+}
 test "producer color table source raw and semantic face remain independent of alpha" {
     const a = t.allocator;
     const input = try fixture(a, legacy_version);
