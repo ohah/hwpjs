@@ -80,11 +80,12 @@ export function paragraphSelectionRanges(
   const low = Math.min(ai, fi),
     high = Math.max(ai, fi);
   const owner = ownerOf(paragraphs[low]);
-  if (owner === null || owner === undefined) return null;
+  if (owner === null || owner === undefined || ownerOf(paragraphs[high]) !== owner) return null;
   const ranges = [];
   for (let i = low; i <= high; i++) {
     const row = paragraphs[i];
-    if (row.section !== start.section || row.clipped || ownerOf(row) !== owner) return null;
+    // Another owner between the two ends is a table or a text box inside the range.
+    if (row.section !== start.section || row.clipped) return null;
     const from = i === low ? start.unit : 0,
       to = i === high ? end.unit : row.text.length;
     if (
@@ -139,8 +140,8 @@ export function paragraphSelectionText(
     .join('\n');
 }
 
-/** A document block can use the existing text range only on a complete body projection. */
-export function documentBlockRange(content, point) {
+/** Every paragraph of the cell, text box or body that holds a point, on a complete projection. */
+export function ownerBlockRange(content, point) {
   const rows = content?.paragraphs;
   if (
     !point ||
@@ -149,22 +150,19 @@ export function documentBlockRange(content, point) {
     content?.limited ||
     content?.viewKind ||
     !Array.isArray(rows) ||
-    !rows.length ||
     rows.length !== content.totalParagraphs
   )
     return null;
-  const first = rows[0],
-    last = rows.at(-1);
-  const owner = `section:${point.section}:body`;
-  if (
-    !first ||
-    !last ||
-    first.section !== point.section ||
-    paragraphSelectionOwner(first) !== owner ||
-    !rows.some((row) => row?.section === point.section && row.paragraph === point.paragraph) ||
-    typeof last.text !== 'string'
-  )
-    return null;
+  const owner = paragraphSelectionOwner(
+    rows.find((row) => row?.section === point.section && row.paragraph === point.paragraph),
+  );
+  if (owner === null) return null;
+  const owned = rows.filter(
+    (row) => row?.section === point.section && paragraphSelectionOwner(row) === owner,
+  );
+  const first = owned[0],
+    last = owned.at(-1);
+  if (typeof last.text !== 'string') return null;
   const anchor = { section: first.section, paragraph: first.paragraph, unit: 0 };
   const focus = { section: last.section, paragraph: last.paragraph, unit: last.text.length };
   return paragraphSelectionRanges(rows, anchor, focus, undefined, {
@@ -173,4 +171,26 @@ export function documentBlockRange(content, point) {
   })
     ? { anchor, focus }
     : null;
+}
+
+/** A document block is the whole body, tables and text boxes included. */
+export function documentBlockRange(content, point) {
+  const row = content?.paragraphs?.find(
+    (row) => row?.section === point?.section && row.paragraph === point.paragraph,
+  );
+  return paragraphSelectionOwner(row) === `section:${point?.section}:body` &&
+    content.paragraphs.every((row) => row?.section === point.section)
+    ? ownerBlockRange(content, point)
+    : null;
+}
+
+/** A replacement joins its paragraphs, so a table or a text box between them cannot be in it. */
+export function selectionHoldsObject(paragraphs, anchor, focus) {
+  const at = [anchor, focus].map((point) =>
+    paragraphs.findIndex(
+      (row) => row.section === point.section && row.paragraph === point.paragraph,
+    ),
+  );
+  const rows = paragraphs.slice(Math.min(...at), Math.max(...at) + 1);
+  return new Set(rows.map(paragraphSelectionOwner)).size > 1;
 }

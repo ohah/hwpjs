@@ -36,6 +36,8 @@ import { structureErrorMessage } from './structure-error-message.mjs';
 import {
   hitText,
   caretGeometry,
+  nearestText,
+  nearestPage,
   sameParagraph,
   selectableText,
   paragraphTarget,
@@ -46,12 +48,13 @@ import { sourceTextChange } from './text-offsets.mjs';
 import { normalizeParagraphReplacement } from '../../js/paragraph-replacement.mjs';
 import {
   documentBlockRange,
+  ownerBlockRange,
   paragraphSelectionEdge,
   paragraphSelectionOwner,
   paragraphSelectionRanges,
 } from './paragraph-selection.mjs';
 import { paragraphCompositionProjection } from './paragraph-composition.mjs';
-import { navigationIntent } from './navigation-intent.mjs';
+import { deletionUnit, navigationIntent } from './navigation-intent.mjs';
 import { characterFontNameArgs } from '../../js/character-font-name-args.mjs';
 import { characterShadeArgs } from '../../js/character-shade-args.mjs';
 import { characterEffectArgs, characterEffectMode } from '../../js/character-effect-args.mjs';
@@ -193,9 +196,13 @@ export function createCanvasEditor({
     pending = null,
     composing = false,
     drag = null,
-    dragOrigin = null;
+    dragOrigin = null,
+    dragUnit = null,
+    dragScroll = null,
+    press = null;
   let blockSelection = null,
-    cellBlock = null;
+    cellBlock = null,
+    leavesOnTab = false;
   let preferredX = null,
     dragScale = 1;
   let selectionOrigin = 'canvas';
@@ -512,7 +519,52 @@ export function createCanvasEditor({
     const start = paragraphSelectionEdge(multiComposition.anchor, multiComposition.focus);
     return paragraphCompositionProjection(renderer.paragraph(start), start, input.value);
   };
-  const extendedNavigation = (key, paragraphEdge, extend = true, word = false) => {
+  const textOwner = (point) => paragraphSelectionOwner(renderer.paragraph(point));
+  const bodyRow = (row) => textOwner(row) === `section:${row.section}:body`;
+  // Where a caret may go: the whole body, or for a selection only beside its anchor.
+  const reachableRow = (extend) => {
+    if (!extend && !focus.createdCell) return bodyRow;
+    const from = extend ? anchor : focus,
+      owner = textOwner(from);
+    return (row) => (owner === null ? sameParagraph(row, from) : textOwner(row) === owner);
+  };
+  const documentEdge = (end, extend) => {
+    const accept = reachableRow(extend);
+    const rows = renderer.layout().rows.filter((row) => selectableText(row) && accept(row));
+    const row = rows.at(end ? -1 : 0);
+    return (
+      row && {
+        ...paragraphTarget(row),
+        unit: end ? row.endUnit : row.startUnit,
+        affinity: end ? 'backward' : 'forward',
+      }
+    );
+  };
+  // One screen up or down, less a line that stays in view.
+  const pagePoint = (forward, extend) => {
+    const caret = caretGeometry(renderer.layout(), focus),
+      box = caret?.screenBounds ?? caret;
+    if (!box) return null;
+    const step = Math.max(viewport.clientHeight / viewScale() - 2 * box.height, box.height);
+    return nearestText(
+      renderer.layout(),
+      preferredX ?? caret.x,
+      box.y + box.height / 2 + (forward ? step : -step),
+      reachableRow(extend),
+    );
+  };
+  // The start of this paragraph or of the one before it, or the start of the next one.
+  const paragraphPoint = (forward) => {
+    const start = hwp5StructuralEditableStart(renderer.paragraph(focus));
+    if (!forward && focus.unit > start) return { ...focus, unit: start, affinity: 'forward' };
+    const next = renderer.adjacentParagraph?.(focus, forward);
+    if (next) return { ...next, unit: 0, affinity: 'forward' };
+    return { ...focus, unit: forward ? renderer.paragraph(focus).text.length : start };
+  };
+  const extendedNavigation = (
+    { key, paragraphEdge = false, documentEdge: toDocumentEdge = false, word = false },
+    extend = true,
+  ) => {
     if (
       pending ||
       historyPending ||
@@ -524,6 +576,24 @@ export function createCanvasEditor({
       return null;
     const paragraph = renderer.paragraph(focus);
     if (!paragraph) return null;
+    const paging = ['PageUp', 'PageDown'].includes(key),
+      vertical = ['ArrowUp', 'ArrowDown'].includes(key);
+    if (toDocumentEdge || paging || (paragraphEdge && vertical)) {
+      const caret = paging && caretGeometry(renderer.layout(), focus);
+      const point = toDocumentEdge
+        ? documentEdge(key === 'End', extend)
+        : paging
+          ? pagePoint(key === 'PageDown', extend)
+          : paragraphPoint(key === 'ArrowDown');
+      if (!point) return null;
+      if (extend && !sameParagraph(anchor, point) && !renderer.selectionRanges?.(anchor, point))
+        return null;
+      return {
+        anchor: extend ? anchor : point,
+        focus: point,
+        preferredX: paging ? (preferredX ?? caret.x) : null,
+      };
+    }
     // 선택을 접는 좌우 이동은 기존 선택의 끝점에서 멈춘다.
     if (!extend && anchor.unit !== focus.unit && ['ArrowLeft', 'ArrowRight'].includes(key)) {
       return navigateText(renderer.layout(), paragraph.text, anchor, focus, key);
@@ -540,17 +610,12 @@ export function createCanvasEditor({
       );
     let next = navigateText(renderer.layout(), paragraph.text, anchor, focus, key, {
       extend: true,
-      paragraphEdge,
       crossParagraph: true,
       preferredX,
       word,
       acceptRow,
     });
-    if (
-      (!paragraphEdge || word) &&
-      next?.focus.unit === focus.unit &&
-      ['ArrowLeft', 'ArrowRight'].includes(key)
-    ) {
+    if (next?.focus.unit === focus.unit && ['ArrowLeft', 'ArrowRight'].includes(key)) {
       if (!extend && renderer.adjacentParagraph) {
         const point = renderer.adjacentParagraph(focus, key === 'ArrowRight');
         return point ? { anchor: point, focus: point } : null;
@@ -929,11 +994,32 @@ export function createCanvasEditor({
   const dragText = (event) => {
     const free =
       !pending && !composing && !historyPending && input.value === committed ? point(event) : null;
-    const ranges = free ? renderer.selectionRanges?.(anchor, free) : null;
-    const next = ranges ? free : point(event, target);
+    let next = free && renderer.selectionRanges?.(anchor, free) ? free : null;
+    if (!next && !anchor.createdCell && controller.settled()) {
+      const { x, y } = coordinates(event);
+      next = nearestText(renderer.layout(), x, y, reachableRow(true));
+    }
+    next ??= point(event, target);
     if (!next) return false;
-    resetTypingForUserSelection(anchor, next);
-    return setSelection(anchor, next);
+    const [from, to] = dragUnit ? dragUnitRange(next) : [anchor, next];
+    resetTypingForUserSelection(from, to);
+    return setSelection(from, to);
+  };
+  // The word or paragraph a double or triple click selects, and a drag after it adds.
+  const unitRange = (kind, at) => {
+    const { text } = renderer.paragraph(at);
+    const [start, end] = (kind === 'paragraph'
+      ? [0, text.length]
+      : wordSelectionRange(text, at.unit)) ?? [at.unit, at.unit];
+    return [
+      { ...at, unit: start, affinity: 'forward' },
+      { ...at, unit: end, affinity: 'backward' },
+    ];
+  };
+  const dragUnitRange = (next) => {
+    const [start, end] = dragUnit.range,
+      [from, to] = unitRange(dragUnit.kind, next);
+    return paragraphSelectionEdge(start, from) === start ? [start, to] : [end, from];
   };
   // Dragging from one cell into another selects cells. Coming back selects text again.
   const dragCellBlock = (event) => {
@@ -1118,9 +1204,10 @@ export function createCanvasEditor({
         intent.owner !== currentTypingOwner() ||
         /\r/.test(change.text) ||
         (/\n/.test(change.text) &&
-          !(target.createdCell && renderer.paragraph(target)?.softLineBreakAvailable === true)))
+          target.createdCell &&
+          renderer.paragraph(target)?.softLineBreakAvailable !== true))
     ) {
-      rejectRichDraft('현재 입력 위치 또는 여러 줄 입력에 지정한 서식을 적용할 수 없습니다.');
+      rejectRichDraft('현재 입력 위치에 지정한 서식을 적용할 수 없습니다.');
       return;
     }
     preferredX = null;
@@ -1279,6 +1366,7 @@ export function createCanvasEditor({
     cancelDrag(pointerId) {
       if (drag !== pointerId) return;
       drag = null;
+      clearInterval(dragScroll);
       if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     },
     onBlocked(event) {
@@ -1295,15 +1383,32 @@ export function createCanvasEditor({
       hitText(layout, x, y, constrained)
     );
   };
+  // A click in a margin, below the text or beside the sheet goes to the nearest line of that page.
+  const blankPoint = ({ x, y }) => {
+    const layout = renderer.layout(),
+      page = nearestPage(layout, x, y);
+    if (renderer.objectCursorAtLogicalPoint?.(x, y)) return null;
+    const onPage = (row) => page < 0 || row.pageOrdinal === page;
+    return (
+      nearestText(layout, x, y, (row) => onPage(row) && bodyRow(row)) ??
+      nearestText(layout, x, y, onPage)
+    );
+  };
   listen(canvas, 'pointermove', (event) => {
     if (historyPaintBarrier.pending) return;
     canvas.style.cursor = point(event) ? 'text' : 'default';
     if (drag !== event.pointerId || !target) return;
+    clearInterval(dragScroll);
+    // A pointer held outside keeps scrolling without another move.
+    dragScroll = extendDrag(event) ? setInterval(() => extendDrag(event), 50) : null;
+  });
+  const extendDrag = (event) => {
     if (dragScale !== viewScale()) {
       release(event);
-      return;
+      return false;
     }
     const box = viewport.getBoundingClientRect();
+    const { scrollTop, scrollLeft } = viewport;
     if (event.clientY < box.top || event.clientY > box.bottom)
       viewport.scrollTop += event.clientY < box.top ? -LINE_HEIGHT : LINE_HEIGHT;
     if (Number.isFinite(box.left) && Number.isFinite(box.right)) {
@@ -1313,7 +1418,8 @@ export function createCanvasEditor({
         viewport.scrollLeft = (viewport.scrollLeft ?? 0) + LINE_HEIGHT;
     }
     if (!dragCellBlock(event)) dragText(event);
-  });
+    return viewport.scrollTop !== scrollTop || viewport.scrollLeft !== scrollLeft;
+  };
   // Shared actual picture-selection transition; both pointer and object-mode
   // admission use this existing SSOT rather than fabricating a selected picture.
   const selectPaintedPicture = (picture) => {
@@ -1372,7 +1478,7 @@ export function createCanvasEditor({
       selectPaintedPicture(picture);
       return;
     }
-    const next = point(event);
+    const next = point(event) ?? blankPoint(location);
     if (!next) {
       renderer.selectPicture?.(null);
       input.blur();
@@ -1400,8 +1506,17 @@ export function createCanvasEditor({
       input.value = committed;
     }
     target = paragraphTarget(next);
-    resetTypingForUserSelection(extended, next);
-    setSelection(extended, next);
+    const near =
+      press !== null &&
+      event.timeStamp - press.time < 500 &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5;
+    const clicks = near && !event.shiftKey ? (press.clicks % 3) + 1 : 1;
+    press = { time: event.timeStamp, x: event.clientX, y: event.clientY, clicks };
+    const kind = [null, 'word', 'paragraph'][clicks - 1];
+    dragUnit = kind && { kind, range: unitRange(kind, next) };
+    const [from, to] = dragUnit?.range ?? [extended, next];
+    resetTypingForUserSelection(from, to);
+    setSelection(from, to);
     input.disabled = false;
     updateReadOnly();
     input.focus({ preventScroll: true });
@@ -1415,8 +1530,11 @@ export function createCanvasEditor({
     }
   });
   const release = (event) => {
+    // A cancelled press is not the first click of a double click.
+    if (event.type === 'pointercancel') press = null;
     if (drag === event.pointerId) {
       drag = null;
+      clearInterval(dragScroll);
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       paint();
       if (cellBlock) {
@@ -1558,12 +1676,10 @@ export function createCanvasEditor({
     if (inputType === 'navigation') {
       const action = JSON.parse(data);
       if (action.key === 'SelectAll') {
-        resetTypingForUserSelection({ ...target, unit: 0 }, { ...target, unit: committed.length });
-        setSelection({ ...target, unit: 0 }, { ...target, unit: committed.length });
-        reveal();
+        selectAll();
         return true;
       }
-      const next = extendedNavigation(action.key, action.paragraphEdge, action.extend, action.word);
+      const next = extendedNavigation(action, action.extend);
       if (!next) return true;
       if (!action.extend && !sameParagraph(target, next.focus)) {
         target = paragraphTarget(next.focus);
@@ -1579,6 +1695,7 @@ export function createCanvasEditor({
     // Only explicit deletion intents may erase a restored selection.
     if (['insertText', 'insertReplacementText', 'insertFromPaste'].includes(inputType))
       return data === '' || replaceSelectedText(data);
+    if (inputType === 'character') return insertCharacter(data);
     if (['insertLineBreak', 'insertParagraph'].includes(inputType)) return split() !== false;
     if (
       [
@@ -1614,6 +1731,39 @@ export function createCanvasEditor({
     }
     return false;
   };
+  // A tab or a line break inside the paragraph, typed over the selection.
+  const insertCharacter = (character) =>
+    character === '\n' && (multipleParagraphs() || target.createdCell)
+      ? replaceSelection('\n')
+      : spliceSelection(character);
+  const typeCharacter = (character) => {
+    if (historyInputPending() || textAwaitingCommit()) queueOrderedInput('character', character);
+    else if (!insertCharacter(character)) report('이 위치에는 입력할 수 없습니다.');
+  };
+  const selectAll = () => {
+    const range = ownerBlockRange(renderer.viewContent?.(), focus) ?? {
+      anchor: { ...target, unit: 0 },
+      focus: { ...target, unit: committed.length },
+    };
+    resetTypingForUserSelection(range.anchor, range.focus);
+    setSelection(range.anchor, range.focus);
+  };
+  // Command and Backspace or Delete: the rest of the line, or the paragraph end itself.
+  const deleteToLineEdge = (backward) => {
+    const key = backward ? 'Home' : 'End';
+    if (historyInputPending() || textAwaitingCommit())
+      return (
+        queueOrderedInput('navigation', JSON.stringify({ key, extend: true })) &&
+        queueOrderedInput(`deleteContent${backward ? 'Backward' : 'Forward'}`)
+      );
+    const next =
+      input.selectionStart === input.selectionEnd &&
+      !multipleParagraphs() &&
+      extendedNavigation({ key });
+    if (next && next.focus.unit === focus.unit) return mergeBoundary(backward);
+    if (next) setSelection(next.anchor, next.focus);
+    return replaceSelectedText('');
+  };
   const queueOrderedInput = (inputType, data = '') => {
     if (
       ![
@@ -1628,6 +1778,7 @@ export function createCanvasEditor({
         'deleteWordForward',
         'deleteByCut',
         'navigation',
+        'character',
       ].includes(inputType)
     )
       return false;
@@ -2833,6 +2984,10 @@ export function createCanvasEditor({
     }
     const navigation = navigationIntent(event, platform);
     const key = navigation?.key ?? event.key;
+    // Escape and then Tab leaves the document for the next control.
+    const leaving = leavesOnTab && key === 'Tab';
+    leavesOnTab = key === 'Escape' || (leavesOnTab && key === 'Shift');
+    if (leaving) return;
     if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       if (event.code === 'F3') {
         event.preventDefault();
@@ -2847,26 +3002,17 @@ export function createCanvasEditor({
       if (blockSelection?.stage === 'caret' && ['ArrowLeft', 'ArrowRight'].includes(key)) {
         event.preventDefault();
         if (canRequestBlockSelection()) {
-          const next = extendedNavigation(key, false, true);
+          const next = extendedNavigation({ key });
           if (next) applyBlockSelection(next.anchor, next.focus, blockSelection, next.preferredX);
         }
         return;
       }
     }
-    if (
-      historyInputPending() &&
-      navigation &&
-      ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)
-    ) {
+    if ((historyInputPending() || textAwaitingCommit()) && navigation) {
       event.preventDefault();
       queueOrderedInput(
         'navigation',
-        JSON.stringify({
-          key,
-          paragraphEdge: navigation.paragraphEdge,
-          extend: event.shiftKey === true,
-          word: navigation.word,
-        }),
+        JSON.stringify({ ...navigation, extend: event.shiftKey === true }),
       );
       return;
     }
@@ -2890,7 +3036,8 @@ export function createCanvasEditor({
       key === 'Enter'
     ) {
       event.preventDefault();
-      queueOrderedInput(event.shiftKey ? 'insertLineBreak' : 'insertParagraph');
+      if (event.shiftKey) typeCharacter('\n');
+      else queueOrderedInput('insertParagraph');
       return;
     }
     if (
@@ -2955,11 +3102,7 @@ export function createCanvasEditor({
       else void transferSelection(options);
       return;
     }
-    if (
-      multipleParagraphs() &&
-      ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)
-    ) {
-      if (!navigation) return;
+    if (multipleParagraphs() && navigation) {
       event.preventDefault();
       if (
         pending ||
@@ -2970,9 +3113,7 @@ export function createCanvasEditor({
       )
         return;
       if (event.shiftKey) {
-        const paragraph = renderer.paragraph(focus);
-        if (!paragraph || !navigation) return;
-        const next = extendedNavigation(key, navigation.paragraphEdge, true, navigation.word);
+        const next = extendedNavigation(navigation);
         if (next && renderer.selectionRanges?.(next.anchor, next.focus)) {
           resetTypingForUserSelection(next.anchor, next.focus);
           setSelection(next.anchor, next.focus, next.preferredX);
@@ -2990,8 +3131,8 @@ export function createCanvasEditor({
       input.value = committed;
       resetTypingForUserSelection(point, point);
       setSelection(point, point);
-      if (key !== event.key) {
-        const next = extendedNavigation(key, navigation.paragraphEdge, false, navigation.word);
+      if (!['ArrowLeft', 'ArrowRight'].includes(key)) {
+        const next = extendedNavigation(navigation, false);
         if (next) {
           resetTypingForUserSelection(next.anchor, next.focus);
           setSelection(next.anchor, next.focus, next.preferredX);
@@ -3030,9 +3171,12 @@ export function createCanvasEditor({
         report('입력 반영이 끝난 뒤 셀을 이동하세요.');
         return;
       }
-      const next = renderer.adjacentCell?.(target, event.shiftKey);
-      if (!next) return;
       event.preventDefault();
+      const next = renderer.adjacentCell?.(target, event.shiftKey);
+      if (!next) {
+        report(event.shiftKey ? '표의 첫 셀입니다.' : '표의 마지막 셀입니다.');
+        return;
+      }
       target = paragraphTarget(next);
       committed = renderer.paragraph(target).text;
       input.value = committed;
@@ -3049,13 +3193,18 @@ export function createCanvasEditor({
       key.toLowerCase() === 'a'
     ) {
       event.preventDefault();
-      if (historyInputPending()) {
+      if (historyInputPending() || textAwaitingCommit()) {
         queueOrderedInput('navigation', JSON.stringify({ key: 'SelectAll' }));
         return;
       }
-      resetTypingForUserSelection({ ...target, unit: 0 }, { ...target, unit: input.value.length });
-      setSelection({ ...target, unit: 0 }, { ...target, unit: input.value.length });
-      reveal();
+      selectAll();
+      return;
+    }
+    if (key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      if (event.shiftKey || multipleParagraphs())
+        report('들여쓰기와 내어쓰기는 문단 모양에서 바꿀 수 있습니다.');
+      else typeCharacter('\t');
       return;
     }
     if (
@@ -3075,21 +3224,19 @@ export function createCanvasEditor({
         else report('수정키+Enter 명령은 아직 지원하지 않습니다. 문단은 변경하지 않았습니다.');
         return;
       }
-      if (
-        multipleParagraphs() ||
-        (event.shiftKey &&
-          target?.createdCell &&
-          renderer.paragraph(target)?.softLineBreakAvailable === true)
-      )
-        replaceSelection('\n');
+      if (multipleParagraphs()) replaceSelection('\n');
+      else if (event.shiftKey) typeCharacter('\n');
       else split();
       return;
     }
+    const deletion = deletionUnit(event, platform);
+    if (deletion === 'line') {
+      event.preventDefault();
+      deleteToLineEdge(key === 'Backspace');
+      return;
+    }
     if (
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      ['Backspace', 'Delete'].includes(key) &&
+      deletion !== null &&
       (skipFieldMarks(key === 'Backspace'), mergeBoundary(key === 'Backspace'))
     ) {
       event.preventDefault();
@@ -3097,12 +3244,7 @@ export function createCanvasEditor({
     }
     if (!navigation) return;
     event.preventDefault();
-    const next = extendedNavigation(
-      key,
-      navigation.paragraphEdge,
-      event.shiftKey === true,
-      navigation.word,
-    );
+    const next = extendedNavigation(navigation, event.shiftKey === true);
     if (!next) return;
     if (!event.shiftKey && !sameParagraph(target, next.focus)) {
       target = paragraphTarget(next.focus);
@@ -3378,7 +3520,11 @@ export function createCanvasEditor({
   };
   const replaceSelectedText = (text, guard = null) => {
     if (typeof text !== 'string' || !text.isWellFormed()) return false;
-    if (/[\r\n]/.test(text) || multipleParagraphs()) return replaceSelection(text, guard);
+    return /[\r\n]/.test(text) || multipleParagraphs()
+      ? replaceSelection(text, guard)
+      : spliceSelection(text, guard);
+  };
+  const spliceSelection = (text, guard = null) => {
     if (
       !target ||
       composing ||

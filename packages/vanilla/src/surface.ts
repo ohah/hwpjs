@@ -7,6 +7,7 @@ import { paintedBareRectangleOutline } from '../../../web/preview/object-selecti
 // @ts-ignore Existing completed fill frame and exact brush projection.
 import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-fill.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
+import { listenToDesk } from './desk-pointer.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 import { imageInsertProjectionAllowed } from '../../../js/live-image-insertion.mjs';
@@ -1390,6 +1391,7 @@ export function createCanvasSurface({
     };
     checkBoxControls = createCheckBoxCanvasControls(formControlsOptions);
     formTextControls = createFormTextCanvasControls(formControlsOptions);
+    listenToDesk(viewport, canvas, outputLifetime.signal);
     direct = createCanvasEditor({
       canvas,
       viewport,

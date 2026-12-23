@@ -4,6 +4,9 @@ import { layoutContent } from '../../web/preview/layout.mjs';
 import {
   hitText,
   caretGeometry,
+  nearestText,
+  nearestPage,
+  pageAtPoint,
   selectionRects,
   selectionIntersectsText,
 } from '../../web/preview/text-geometry.mjs';
@@ -14,7 +17,7 @@ import { createTextStyle, withDraftText } from '../../web/preview/text-style.mjs
 import { attachHwpxStyles } from '../../web/preview/hwpx-style-content.mjs';
 import { rowAtY } from '../../web/preview/row-geometry.mjs';
 import { createRenderer } from '../../web/preview/renderer.mjs';
-import { navigationIntent } from '../../web/preview/navigation-intent.mjs';
+import { deletionUnit, navigationIntent } from '../../web/preview/navigation-intent.mjs';
 
 const paragraph = (text, extras = {}) => ({
   section: 0,
@@ -414,81 +417,105 @@ test('renderer shade paints before glyph and restores text color with measured a
   assert.equal(calls.filter((call) => call.kind === 'rect' && call.color === '#ffff00').length, 1);
 });
 
-test('macOS command vertical keys reach paragraph edges rather than one wrapped visual row', () => {
-  const text = '1,498 ',
-    layout = layoutContent(
-      {
-        paragraphs: [{ section: 0, paragraph: 0, text, editable: true, label: '' }],
-        limited: false,
-      },
-      16,
-      (text) => text.length * 8,
+test('navigation keys name one movement on each platform', () => {
+  const plain = { paragraphEdge: false, documentEdge: false, word: false };
+  for (const [platform, event, expected] of [
+    ['MacIntel', { key: 'ArrowUp' }, { key: 'ArrowUp' }],
+    ['MacIntel', { key: 'ArrowUp', metaKey: true }, { key: 'Home', documentEdge: true }],
+    ['MacIntel', { key: 'ArrowDown', metaKey: true }, { key: 'End', documentEdge: true }],
+    ['MacIntel', { key: 'ArrowUp', altKey: true }, { key: 'ArrowUp', paragraphEdge: true }],
+    ['MacIntel', { key: 'ArrowRight', altKey: true }, { key: 'ArrowRight', word: true }],
+    ['macOS', { key: 'ArrowLeft', metaKey: true }, { key: 'Home' }],
+    ['MacIntel', { key: 'PageDown' }, { key: 'PageDown' }],
+    ['MacIntel', { key: 'Home', metaKey: true }, { key: 'Home', documentEdge: true }],
+    ['Win32', { key: 'Home' }, { key: 'Home' }],
+    ['Win32', { key: 'Home', ctrlKey: true }, { key: 'Home', documentEdge: true }],
+    ['Win32', { key: 'End', ctrlKey: true }, { key: 'End', documentEdge: true }],
+    ['Win32', { key: 'ArrowRight', ctrlKey: true }, { key: 'ArrowRight', word: true }],
+    ['Win32', { key: 'ArrowDown', ctrlKey: true }, { key: 'ArrowDown', paragraphEdge: true }],
+    ['Win32', { key: 'PageUp', ctrlKey: true }, { key: 'Home', documentEdge: true }],
+  ])
+    assert.deepEqual(
+      navigationIntent(event, platform),
+      { ...plain, ...expected },
+      JSON.stringify([platform, event]),
     );
-  assert(layout.rows.length >= 3);
-  for (const [key, unit, expected] of [
-    ['ArrowUp', text.length, 0],
-    ['ArrowDown', 0, text.length],
-  ]) {
-    const intent = navigationIntent({ key, metaKey: true }, 'MacIntel');
-    assert.deepEqual(intent, {
-      key: key === 'ArrowUp' ? 'Home' : 'End',
-      paragraphEdge: true,
-      word: false,
-    });
-    const point = { section: 0, paragraph: 0, unit };
-    const moved = navigateText(layout, text, point, point, intent.key, intent);
-    assert.equal(moved.focus.unit, expected);
-    const selected = navigateText(layout, text, point, point, intent.key, {
-      ...intent,
-      extend: true,
-    });
-    assert.equal(selected.anchor.unit, unit);
-    assert.equal(selected.focus.unit, expected);
-  }
-  assert.equal(navigationIntent({ key: 'ArrowUp', ctrlKey: true }, 'MacIntel'), null);
-  assert.deepEqual(navigationIntent({ key: 'ArrowUp' }, 'MacIntel'), {
-    key: 'ArrowUp',
-    paragraphEdge: false,
-    word: false,
-  });
+  for (const [platform, event] of [
+    ['MacIntel', { key: 'ArrowUp', ctrlKey: true }],
+    ['Linux', { key: 'ArrowRight', altKey: true }],
+    ['MacIntel', { key: 'ArrowRight', altKey: true, ctrlKey: true }],
+    ['Win32', { key: 'ArrowRight', getModifierState: () => true }],
+    ['Win32', { key: 'Tab' }],
+  ])
+    assert.equal(navigationIntent(event, platform), null);
 });
 
-test('platform navigation separates macOS Option words and Cmd line edges', () => {
-  assert.deepEqual(navigationIntent({ key: 'ArrowUp', metaKey: true }, 'MacIntel'), {
-    key: 'Home',
-    paragraphEdge: true,
-    word: false,
-  });
-  assert.deepEqual(navigationIntent({ key: 'ArrowDown', metaKey: true }, 'MacIntel'), {
-    key: 'End',
-    paragraphEdge: true,
-    word: false,
-  });
-  assert.deepEqual(navigationIntent({ key: 'ArrowRight', altKey: true }, 'MacIntel'), {
-    key: 'ArrowRight',
-    word: true,
-    paragraphEdge: false,
-  });
-  assert.deepEqual(navigationIntent({ key: 'ArrowLeft', metaKey: true }, 'macOS'), {
-    key: 'Home',
-    word: false,
-    paragraphEdge: false,
-  });
-  assert.deepEqual(navigationIntent({ key: 'ArrowRight', ctrlKey: true }, 'Win32'), {
-    key: 'ArrowRight',
-    word: true,
-    paragraphEdge: true,
-  });
-  assert.equal(navigationIntent({ key: 'ArrowRight', altKey: true }, 'Linux'), null);
-  assert.equal(
-    navigationIntent({ key: 'ArrowRight', altKey: true, ctrlKey: true }, 'MacIntel'),
-    null,
-  );
-  assert.equal(
-    navigationIntent({ key: 'ArrowRight', getModifierState: () => true }, 'Win32'),
-    null,
-  );
+test('deletion keys name a character, a word or a line on each platform', () => {
+  for (const [platform, held, expected] of [
+    ['MacIntel', {}, 'character'],
+    ['MacIntel', { altKey: true }, 'word'],
+    ['MacIntel', { metaKey: true }, 'line'],
+    ['MacIntel', { ctrlKey: true }, null],
+    ['Win32', { ctrlKey: true }, 'word'],
+    ['Win32', { altKey: true }, null],
+    ['Win32', { metaKey: true }, null],
+    ['Win32', { ctrlKey: true, altKey: true }, null],
+    ['Win32', { getModifierState: () => true }, null],
+  ])
+    for (const key of ['Backspace', 'Delete'])
+      assert.equal(deletionUnit({ key, ...held }, platform), expected);
+  assert.equal(deletionUnit({ key: 'a' }, 'MacIntel'), null);
 });
+
+test('a point beside or below the text takes the nearest line of its page', () => {
+  const page = (y) => ({ paper: { x: 0, y, width: 400, height: 300 } });
+  const line = (paragraph, y, pageOrdinal, more = {}) => ({
+    kind: 'text',
+    section: 0,
+    paragraph,
+    editable: true,
+    startUnit: 0,
+    endUnit: 3,
+    text: '가나다',
+    x: 50,
+    y,
+    width: 30,
+    height: 20,
+    pageOrdinal,
+    boundaries: [0, 1, 2, 3].map((unit) => ({ unit, x: unit * 10 })),
+    ...more,
+  });
+  const layout = {
+    pages: [page(0), page(320)],
+    rows: [line(0, 40, 0), line(1, 60, 0), line(2, 360, 1), line(3, 380, 1, { editable: false })],
+  };
+  const at = (x, y, accept) => {
+    const found = nearestText(layout, x, y, accept);
+    return found && [found.paragraph, found.unit];
+  };
+  assert.deepEqual(at(10, 65), [1, 0], 'left margin');
+  assert.deepEqual(at(300, 45), [0, 3], 'right margin');
+  assert.deepEqual(at(62, 290), [1, 1], 'below the text of the first page');
+  assert.deepEqual(at(62, 325), [2, 1], 'above the text of the second page');
+  assert.deepEqual(at(62, 390), [2, 1], 'a line that takes no caret is passed over');
+  assert.deepEqual(
+    at(62, 290, (row) => row.paragraph === 0),
+    [0, 1],
+  );
+  assert.equal(
+    at(62, 290, () => false),
+    null,
+  );
+  assert.equal(pageAtPoint(layout, 10, 310), -1);
+  assert.equal(pageAtPoint(layout, 10, 321), 1);
+  const beside = (x, y) => nearestPage(layout, x, y);
+  assert.deepEqual(
+    [beside(10, 321), beside(-50, 45), beside(900, 330), beside(-50, 301), beside(10, 9999)],
+    [1, 0, 1, 0, 1],
+  );
+  assert.equal(nearestPage({ rows: [] }, 0, 0), -1);
+});
+
 test('macOS Control navigation stays available to the host', () => {
   for (const platform of ['MacIntel', 'macOS']) {
     for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']) {
@@ -1090,10 +1117,6 @@ test('keyboard movement preserves graphemes, wrapped-line affinity and paragraph
   assert.equal(end.focus.unit, 3);
   assert.equal(caretGeometry(layout, end.focus).row, 1);
   assert.equal(navigateText(layout, text, point(1), point(1), 'ArrowDown').focus.unit, 5);
-  assert.equal(
-    navigateText(layout, text, point(1), point(1), 'End', { paragraphEdge: true }).focus.unit,
-    text.length,
-  );
 });
 
 test('cross paragraph vertical candidates require extension and remain inside the section', () => {

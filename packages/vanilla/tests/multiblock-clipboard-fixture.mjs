@@ -49,8 +49,12 @@ export function multiblockFixture() {
     paragraphSelectionRanges(f.state().content.paragraphs, a, b, undefined, { includeEmpty: true });
   f.renderer.selectionText = (a, b) => paragraphSelectionText(f.state().content.paragraphs, a, b);
   f.renderer.paragraphReplacementAvailable = () => true;
+  // Presses are a second apart, so two at one place stay two clicks.
+  let clock = 0;
   f.pointer = (type, paragraph, unit, extra = {}) => {
     const event = new Event(type, { cancelable: true });
+    if (type === 'pointerdown') clock += 1000;
+    Object.defineProperty(event, 'timeStamp', { value: clock });
     Object.assign(event, {
       button: 0,
       buttons: type === 'pointerup' ? 0 : 1,

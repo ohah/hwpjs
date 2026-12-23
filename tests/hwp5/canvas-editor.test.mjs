@@ -449,7 +449,7 @@ test('Canvas keyboard reveals horizontal caret without editing native bytes', as
   const original = Buffer.from(h.native.save().bytes);
   h.viewport.clientWidth = 40;
   h.viewport.scrollLeft = 0;
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   const caret = caretGeometry(h.renderer.layout(), { ...h.paragraph, unit: h.input.selectionEnd });
   assert(caret);
   const bounds = caret.screenBounds ?? caret;
@@ -457,13 +457,13 @@ test('Canvas keyboard reveals horizontal caret without editing native bytes', as
   assert.equal(h.viewport.scrollLeft, bounds.x + 2 - 40);
   assert.equal(Number.parseFloat(h.input.style.left), bounds.x);
   const right = h.viewport.scrollLeft;
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   assert.equal(
     h.viewport.scrollLeft,
     right,
     'already visible caret must not drift on repeated navigation',
   );
-  dispatch(h.input, 'keydown', { key: 'Home', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'Home' });
   const start = caretGeometry(h.renderer.layout(), { ...h.paragraph, unit: 0 });
   assert.equal(h.viewport.scrollLeft, (start.screenBounds ?? start).x);
   assert.equal(h.requests.length, 0);
@@ -1125,11 +1125,119 @@ test('Canvas structural acknowledgement retains repeated-area instance through s
   assert.equal(selection.focus.pageArea, 'header');
   assert.equal(selection.focus.pageOrdinal, 1);
 });
+const ownedRows = (h, paragraphs) => {
+  const rows = paragraphs.map((paragraph) => h.renderer.paragraph({ section: 0, paragraph }));
+  h.renderer.selectionRanges = (a, f) => paragraphSelectionRanges(rows, a, f);
+  h.renderer.replacementRanges = (a, f) =>
+    paragraphSelectionRanges(rows, a, f, undefined, { includeEmpty: true });
+  h.renderer.selectionText = (a, f) => paragraphSelectionText(rows, a, f);
+  h.renderer.viewContent = () => ({ paragraphs: rows, totalParagraphs: rows.length });
+  return rows;
+};
+const clickAt = (h, point, times = 1, dy = 0) => {
+  const at = point.x === undefined ? caretGeometry(h.renderer.layout(), point) : point;
+  for (let n = 0; n < times; n++) {
+    dispatch(h.canvas, 'pointerdown', {
+      button: 0,
+      pointerId: 3,
+      clientX: at.x,
+      clientY: at.y + dy,
+    });
+    dispatch(h.canvas, 'pointerup', { pointerId: 3 });
+  }
+};
+test('Tab and Shift Enter type a tab and a line break at the caret of a body paragraph', async (t) => {
+  for (const [character, keys] of [
+    ['\t', { key: 'Tab' }],
+    ['\n', { key: 'Enter', shiftKey: true }],
+  ])
+    await t.test(JSON.stringify(character), async (t) => {
+      const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+      h.native.enableHistory();
+      const original = h.native.save().bytes,
+        paragraphs = h.native.paragraphCount(0);
+      h.input.setSelectionRange(1, 1);
+      dispatch(h.input, 'select');
+      assert.equal(dispatch(h.input, 'keydown', keys).defaultPrevented, true);
+      assert.equal(h.input.value, `문${character}단 6`);
+      assert.deepEqual(h.requests, [
+        {
+          kind: 'splice',
+          origin: 'canvas',
+          section: 0,
+          paragraph: 5,
+          startUnit: 1,
+          endUnit: 1,
+          text: character,
+        },
+      ]);
+      h.ack();
+      assert.equal(h.canvas.dataset.caret, '0:5:2');
+      assert.equal(h.native.paragraphCount(0), paragraphs);
+      assert.equal(h.native.undo(), true);
+      assert.deepEqual(h.native.save().bytes, original);
+    });
+});
+test('Shift Tab types nothing and Escape gives the next Tab back to the page', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+  assert.equal(dispatch(h.input, 'keydown', { key: 'Tab', shiftKey: true }).defaultPrevented, true);
+  assert.equal(h.requests.length, 0);
+  dispatch(h.input, 'keydown', { key: 'Escape' });
+  assert.equal(dispatch(h.input, 'keydown', { key: 'Tab' }).defaultPrevented, false);
+  assert.equal(h.requests.length, 0);
+  assert.equal(dispatch(h.input, 'keydown', { key: 'Tab' }).defaultPrevented, true);
+  assert.equal(h.requests[0].text, '\t');
+});
+test('double and triple clicks select a word and a paragraph and a blank point takes the nearest line', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+  ownedRows(h, [5, 6]);
+  assert.equal(h.input.value, '문단 6');
+  const selected = () => [h.input.selectionStart, h.input.selectionEnd];
+  clickAt(h, { section: 0, paragraph: 5, unit: 1 }, 2);
+  assert.deepEqual(selected(), [0, 2]);
+  clickAt(h, { section: 0, paragraph: 5, unit: 1 });
+  assert.deepEqual(selected(), [0, 4]);
+  clickAt(h, { section: 0, paragraph: 5, unit: 1 });
+  assert.deepEqual(selected(), [1, 1]);
+  const at = caretGeometry(h.renderer.layout(), { section: 0, paragraph: 6, unit: 4 });
+  clickAt(h, { x: at.x + 200, y: at.y });
+  assert.equal(h.canvas.dataset.caret, '0:6:4');
+});
+test('Select all takes every paragraph of the owner and a deletion after it removes them all', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+  const rows = ownedRows(h, [5, 6]);
+  dispatch(h.input, 'keydown', { key: 'a', metaKey: true });
+  assert.equal(h.canvas.dataset.caret, '0:6:4');
+  assert.equal(h.input.readOnly, true);
+  h.renderer.paragraphReplacementAvailable = () => true;
+  h.renderer.selectionHoldsObject = () => true;
+  dispatch(h.input, 'keydown', { key: 'Backspace' });
+  assert.equal(h.requests.length, 0);
+  assert.match(h.note.textContent, /표나 그림이 들어 있는 범위/);
+  h.renderer.selectionHoldsObject = () => false;
+  dispatch(h.input, 'keydown', { key: 'Backspace' });
+  assert.equal(h.requests[0].kind, 'replace-paragraph-ranges');
+  assert.deepEqual(
+    h.requests[0].ranges.map((range) => range.endUnit),
+    rows.map((row) => row.text.length),
+  );
+});
+test('Command Backspace clears to the line start and a word deletion at a paragraph edge joins it', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5, 'MacIntel');
+  ownedRows(h, [5, 6]);
+  h.input.setSelectionRange(3, 3);
+  dispatch(h.input, 'select');
+  dispatch(h.input, 'keydown', { key: 'Backspace', metaKey: true });
+  assert.deepEqual(
+    [h.requests[0].kind, h.requests[0].startUnit, h.requests[0].endUnit, h.requests[0].text],
+    ['splice', 0, 3, ''],
+  );
+});
 test('Canvas word movement crosses only adjacent paragraphs of the same owner', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
   const rows = [5, 6].map((paragraph) => h.renderer.paragraph({ section: 0, paragraph }));
   h.renderer.selectionRanges = (a, f) => paragraphSelectionRanges(rows, a, f);
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   dispatch(h.input, 'keydown', { key: 'ArrowRight', ctrlKey: true });
   assert.equal(h.canvas.dataset.caret, '0:6:0');
   dispatch(h.input, 'keydown', { key: 'ArrowLeft', ctrlKey: true });
@@ -1391,7 +1499,7 @@ test('Canvas unknown native revision does not retain a different original paragr
 });
 
 test('Canvas multi paragraph composition commits once or cancels without editing', async (t) => {
-  for (const mode of ['한😀', '', '\t', 'reset', 'reverse'])
+  for (const mode of ['한😀', '', '\u0001', 'reset', 'reverse'])
     await t.test(JSON.stringify(mode), async (t) => {
       const text = mode === 'reverse' ? '한😀' : mode;
       const h = await harness(t, 'parashape', (p) => p.paragraph === (mode === 'reverse' ? 6 : 5));
@@ -1458,7 +1566,7 @@ test('Canvas multi paragraph composition commits once or cancels without editing
       }
       assert.equal(h.requests[0].text, text);
       h.ack();
-      if (text === '\t') {
+      if (text === '\u0001') {
         assert.deepEqual(h.native.save().bytes, original);
         assert.match(h.note.textContent, /교체 실패/);
         assert.equal(h.canvas.dataset.caret, '0:6:1');
@@ -1573,7 +1681,10 @@ test('Canvas multi paragraph replacement deletion and paste acknowledge native t
       else if (operation === 'multiline')
         dispatch(h.input, 'paste', { clipboardData: { getData: () => '한😀\r\n\r둘' } });
       else
-        assert.equal(h.controller.replaceSelection(operation === 'refuse' ? '\t' : '한😀'), true);
+        assert.equal(
+          h.controller.replaceSelection(operation === 'refuse' ? '\u0001' : '한😀'),
+          true,
+        );
       assert.equal(h.requests.length, 1);
       assert.equal(h.requests[0].kind, 'replace-paragraph-ranges');
       if (operation === 'refuse') dispatch(h.input, 'keydown', { key: '대' });
@@ -1656,7 +1767,7 @@ test('Canvas Shift arrows cross adjacent paragraph boundaries but refuse foreign
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
   const rows = [5, 6].map((paragraph) => h.renderer.paragraph({ section: 0, paragraph }));
   h.renderer.selectionRanges = (a, f) => paragraphSelectionRanges(rows, a, f);
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   dispatch(h.input, 'keydown', { key: 'ArrowRight', shiftKey: true });
   assert.equal(h.canvas.dataset.caret, '0:6:0');
   assert.equal(h.input.readOnly, true);
@@ -1741,7 +1852,7 @@ test('Canvas typing after ordinary paragraph navigation edits only the destinati
   h.renderer.selectionRanges = (a, f) => paragraphSelectionRanges(rows, a, f);
   const original = h.native.save().bytes;
   h.native.enableHistory();
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   dispatch(h.input, 'keydown', { key: 'ArrowRight' });
   const text = '한😀';
   h.input.value = text + rows[1].text;
@@ -1755,6 +1866,7 @@ test('Canvas typing after ordinary paragraph navigation edits only the destinati
     startUnit: 0,
     endUnit: 0,
     text,
+    typing: true,
   });
   dispatch(h.input, 'keydown', { key: 'ArrowUp' });
   assert.equal(h.requests.length, 1);
@@ -1784,7 +1896,7 @@ test('Canvas ordinary arrows cross paragraphs without edits and refuse foreign o
   const rows = [5, 6].map((paragraph) => h.renderer.paragraph({ section: 0, paragraph }));
   h.renderer.selectionRanges = (a, f) => paragraphSelectionRanges(rows, a, f);
   const original = h.native.save().bytes;
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   dispatch(h.input, 'keydown', { key: 'ArrowRight' });
   assert.equal(h.canvas.dataset.caret, '0:6:0');
   assert.equal(h.input.value, rows[1].text);
@@ -1793,7 +1905,7 @@ test('Canvas ordinary arrows cross paragraphs without edits and refuse foreign o
   assert.equal(h.canvas.dataset.caret, '0:6:0');
   dispatch(h.input, 'keydown', { key: 'ArrowLeft' });
   assert.equal(h.canvas.dataset.caret, `0:5:${rows[0].text.length}`);
-  dispatch(h.input, 'keydown', { key: 'Home', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'Home' });
   dispatch(h.input, 'keydown', { key: 'ArrowDown' });
   assert.equal(h.canvas.dataset.caret, '0:6:0');
   dispatch(h.input, 'keydown', { key: 'ArrowUp' });
@@ -1801,7 +1913,7 @@ test('Canvas ordinary arrows cross paragraphs without edits and refuse foreign o
   rows[1].selectionOwner = 'foreign';
   dispatch(h.input, 'keydown', { key: 'ArrowDown' });
   assert.equal(h.canvas.dataset.caret, '0:5:0');
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   dispatch(h.input, 'keydown', { key: 'ArrowRight' });
   assert.equal(h.canvas.dataset.caret, `0:5:${rows[0].text.length}`);
   assert.equal(h.requests.length, 0);
@@ -1832,7 +1944,7 @@ test('Canvas keyboard boundary-only selection copies newline and deletes through
   h.renderer.replacementRanges = (a, f) =>
     paragraphSelectionRanges(rows, a, f, undefined, { includeEmpty: true });
   h.renderer.selectionText = (a, f) => paragraphSelectionText(rows, a, f);
-  dispatch(h.input, 'keydown', { key: 'End', ctrlKey: true });
+  dispatch(h.input, 'keydown', { key: 'End' });
   dispatch(h.input, 'keydown', { key: 'ArrowRight', shiftKey: true });
   let copied;
   dispatch(h.input, 'copy', {
@@ -2255,7 +2367,7 @@ test('Canvas protected selection survives rejected formatting and keeps native b
   assert.deepEqual(h.native.save({ allowStaleLayout: true }).bytes, original);
   assert.equal(h.controller.formatSelection(1), true, 'refusal permits another format request');
 });
-test('Canvas formatting after a retained tab preserves its complete payload and rejects protected ranges', async (t) => {
+test('Canvas formatting after or over a retained tab preserves its complete payload', async (t) => {
   const h = await harness(t, 'software', (p) => p.paragraph === 33 && p.editable);
   h.native.enableHistory();
   const before = h.native.copyText(0, 33);
@@ -2280,7 +2392,6 @@ test('Canvas formatting after a retained tab preserves its complete payload and 
   assert.deepEqual(h.native.save({ allowStaleLayout: true }).bytes, originalZip);
   for (const [startUnit, endUnit, error] of [
     [1, 8, 'SplitControlToken'],
-    [0, 8, 'UnsupportedControlDeletion'],
     [10, 9, 'InvalidTextPosition'],
   ]) {
     assert.throws(
@@ -2308,7 +2419,8 @@ test('Canvas rejected protected deletion restores the original caret and selecti
     [0, 1, 'backward', 'deleteContentForward'],
   ])
     await t.test(`${inputType}/${start}/${end}/${direction}`, async (t) => {
-      const h = await harness(t, 'software', (p) => p.paragraph === 33 && p.editable);
+      const h = await harness(t, 'software', (p) => p.paragraph === 44 && p.editable);
+      assert.equal(h.input.value[0], '\ufffc');
       const source = h.native.save({ allowStaleLayout: true }).bytes;
       h.input.setSelectionRange(start, end, direction);
       dispatch(h.input, 'beforeinput', { inputType });
@@ -2611,7 +2723,11 @@ async function harness(
   });
   const caret = caretGeometry(layout, { ...paragraph, unit: 0 });
   assert(caret);
-  dispatch(canvas, 'pointerdown', { button: 0, pointerId: 1, clientX: caret.x, clientY: caret.y });
+  // An earlier click: the first press of a test is not the second one of a double click.
+  const opening = new Event('pointerdown', { cancelable: true });
+  Object.defineProperty(opening, 'timeStamp', { value: -1000 });
+  Object.assign(opening, { button: 0, pointerId: 1, clientX: caret.x, clientY: caret.y });
+  canvas.dispatchEvent(opening);
   dispatch(canvas, 'pointerup', { pointerId: 1 });
   return {
     input,
@@ -3215,7 +3331,7 @@ test('Canvas typing properties gate combined capability and clear on native refu
   assert.equal(h.controller.setCharacterFontName('hangul', 'Cannot Combine'), false);
   assert.equal(h.requests.length, 0);
   const original = h.native.save().bytes;
-  h.type('\n' + h.paragraph.text);
+  h.type('\u0001' + h.paragraph.text);
   assert.equal(h.requests[0].kind, 'splice-character-properties');
   h.ack();
   assert(h.note.textContent.includes('입력이 적용되지 않았습니다'));
@@ -4040,7 +4156,7 @@ test('canvas input uses native text on five real fixtures and queues fast typing
     });
   }
 });
-test('canvas tab offsets map queued text edits to native source and reject control removal', async (t) => {
+test('canvas tab offsets map queued text edits to native source and remove the tab itself', async (t) => {
   const h = await harness(t, 'software', (p) => p.paragraph === 33 && p.editable);
   const before = h.native.copyText(0, 33);
   assert.equal(h.input.value, '\t- ');
@@ -4061,12 +4177,12 @@ test('canvas tab offsets map queued text edits to native source and reject contr
   h.ack();
   assert.equal(h.input.value, '\t한😀끝');
   assert.deepEqual(h.native.copyText(0, 33).subarray(0, 16), before.subarray(0, 16));
-  const committed = h.native.copyText(0, 33);
   h.type('한😀끝');
+  assert.equal(h.requests.at(-1).startUnit, 0);
+  assert.equal(h.requests.at(-1).endUnit, 8);
   h.ack();
-  assert(h.note.textContent.includes('UnsupportedControlDeletion'));
-  assert.equal(h.input.value, '\t한😀끝');
-  assert.deepEqual(h.native.copyText(0, 33), committed);
+  assert.equal(h.input.value, '한😀끝');
+  assert.equal(h.native.text(0, 33), '한😀끝\r');
 });
 test('canvas retains actual shape anchor through queued typing and refuses its deletion', async (t) => {
   const h = await harness(t, 'software', (p) => p.paragraph === 44 && p.editable);
@@ -4196,11 +4312,11 @@ test('canvas input materializes an originally empty table cell and handles queue
   h.ack();
   assert.equal(h.input.value, '재입력');
 });
-test('native rejected newline rolls draft back without another queued edit', async (t) => {
+test('native rejected control character rolls draft back without another queued edit', async (t) => {
   const h = await harness(t),
     before = h.input.value;
-  h.type('bad\n' + before);
-  h.type('bad\nqueued' + before);
+  h.type('bad\u0001' + before);
+  h.type('bad\u0001queued' + before);
   h.ack();
   assert.equal(h.native.text(0, 1), before + '\r');
   assert.equal(h.input.value, before);

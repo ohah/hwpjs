@@ -92,7 +92,56 @@ export function hitText(layout, x, y, target = null) {
   }
   if (!selectableText(row) || (!target && !layout.spatialRows && x < rowLeft(row))) return null;
   const local = rowLocalPoint(row, x, y);
-  if (!local) return null;
+  return local && rowPoint(row, local);
+}
+
+/** The page sheet under a point; a flat layout has none. */
+export const pageAtPoint = (layout, x, y) =>
+  layout.pages?.findIndex(
+    ({ paper }) =>
+      x >= paper.x && x < paper.x + paper.width && y >= paper.y && y < paper.y + paper.height,
+  ) ?? -1;
+
+/** The page sheet under a point, or beside it on the desk around the sheets. */
+export function nearestPage(layout, x, y) {
+  const page = pageAtPoint(layout, x, y);
+  if (page >= 0 || !layout.pages?.length) return page;
+  const away = (value, start, length) => Math.max(start - value, value - start - length, 0);
+  const distance = ({ paper }) =>
+    Math.hypot(away(x, paper.x, paper.width), away(y, paper.y, paper.height));
+  return layout.pages.reduce(
+    (best, sheet, index, all) => (distance(sheet) < distance(all[best]) ? index : best),
+    0,
+  );
+}
+
+/** The text position nearest to a point that no line holds: a margin, the space below the
+ * text, or a drag that left it. Lines on the page under the point come before closer ones. */
+export function nearestText(layout, x, y, accept = () => true) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const page = pageAtPoint(layout, x, y);
+  let best = null,
+    score = null;
+  for (const [index, row] of layout.rows.entries()) {
+    if (!selectableText(row) || row.sourceObjectAnchor === true || !accept(row)) continue;
+    const local = rowLocalPoint(row, x, y);
+    if (!local) continue;
+    const top = rowTop(row, index),
+      left = rowLeft(row);
+    const next = [
+      page >= 0 && row.pageOrdinal !== page ? 1 : 0,
+      Math.max(top - local[1], local[1] - top - rowHeight(row), 0),
+      Math.max(left - local[0], local[0] - left - row.width, 0),
+    ];
+    const at = score === null ? 0 : next.findIndex((value, i) => value !== score[i]);
+    if (score !== null && (at < 0 || next[at] > score[at])) continue;
+    best = rowPoint(row, local);
+    score = next;
+  }
+  return best;
+}
+
+function rowPoint(row, local) {
   const boundary = row.boundaries.reduce((a, b) =>
     Math.abs(b.x - (local[0] - rowLeft(row))) < Math.abs(a.x - (local[0] - rowLeft(row))) ? b : a,
   );

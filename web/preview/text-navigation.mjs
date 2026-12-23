@@ -35,7 +35,6 @@ export function navigateText(
   key,
   {
     extend = false,
-    paragraphEdge = false,
     crossParagraph = false,
     preferredX = null,
     word = false,
@@ -68,13 +67,7 @@ export function navigateText(
       row = caret && layout.rows[caret.row];
     if (!row) return null;
     if (key === 'Home' || key === 'End') {
-      unit = paragraphEdge
-        ? key === 'Home'
-          ? 0
-          : text.length
-        : key === 'Home'
-          ? row.startUnit
-          : row.endUnit;
+      unit = key === 'Home' ? row.startUnit : row.endUnit;
       affinity = key === 'End' ? 'backward' : 'forward';
     } else {
       const direction = key === 'ArrowUp' ? -1 : 1;

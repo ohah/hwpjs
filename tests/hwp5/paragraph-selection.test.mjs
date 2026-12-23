@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  documentBlockRange,
+  ownerBlockRange,
+  selectionHoldsObject,
   paragraphSelectionRanges,
   paragraphSelectionOwner,
   paragraphSelectionText,
@@ -28,6 +31,45 @@ test('multi paragraph clipboard preserves empty paragraphs scalar text and bound
     paragraphSelectionText(paragraphs, anchor, focus, () => null),
     null,
   );
+});
+
+test('select all takes the whole body from a body point and one cell from a cell point', () => {
+  const row = (paragraph, text, tableCell) => ({
+    section: 0,
+    paragraph,
+    text,
+    selectionOwner: 'section:0:body',
+    ...(tableCell ? { tableCell } : {}),
+  });
+  const cell = { tableNode: 7, listNode: 9 };
+  const rows = [
+    row(0, '제목'),
+    row(1, 'A1', cell),
+    row(2, '둘째', cell),
+    row(3, 'B1', { tableNode: 7, listNode: 10 }),
+    row(4, '끝'),
+  ];
+  const content = { paragraphs: rows, totalParagraphs: rows.length };
+  const body = {
+    anchor: { section: 0, paragraph: 0, unit: 0 },
+    focus: { section: 0, paragraph: 4, unit: 1 },
+  };
+  assert.deepEqual(ownerBlockRange(content, { section: 0, paragraph: 4, unit: 0 }), body);
+  assert.deepEqual(documentBlockRange(content, { section: 0, paragraph: 0, unit: 1 }), body);
+  const inCell = ownerBlockRange(content, { section: 0, paragraph: 2, unit: 1 });
+  assert.deepEqual(inCell, {
+    anchor: { section: 0, paragraph: 1, unit: 0 },
+    focus: { section: 0, paragraph: 2, unit: 2 },
+  });
+  assert.equal(documentBlockRange(content, { section: 0, paragraph: 2, unit: 1 }), null);
+  assert.equal(selectionHoldsObject(rows, body.anchor, body.focus), true);
+  assert.equal(selectionHoldsObject(rows, inCell.focus, inCell.anchor), false);
+  // Every row between body ends is part of the selection; ends in two owners are refused.
+  assert.equal(paragraphSelectionText(rows, body.anchor, body.focus), '제목\nA1\n둘째\nB1\n끝');
+  assert.equal(paragraphSelectionRanges(rows, body.anchor, inCell.focus), null);
+  // Without every paragraph the whole body cannot be named.
+  assert.equal(ownerBlockRange({ ...content, totalParagraphs: 9 }, body.anchor), null);
+  assert.equal(ownerBlockRange({ ...content, limited: true }, body.anchor), null);
 });
 
 test('selection ownership separates native cell lists sections and unknown nested paragraphs', () => {
@@ -87,11 +129,15 @@ test('multi paragraph selection paint uses display positions rather than retaine
 });
 
 test('multi paragraph selection rejects owner crossings missing endpoints clipping and surrogate halves', () => {
-  for (const rows of [
-    paragraphs.map((row, i) => (i === 1 ? { ...row, owner: 'cell' } : row)),
-    paragraphs.map((row, i) => (i === 1 ? { ...row, clipped: true } : row)),
-  ])
-    assert.equal(paragraphSelectionRanges(rows, anchor, focus, ownerOf), null);
+  assert.equal(
+    paragraphSelectionRanges(
+      paragraphs.map((row, i) => (i === 1 ? { ...row, clipped: true } : row)),
+      anchor,
+      focus,
+      ownerOf,
+    ),
+    null,
+  );
   for (const point of [
     { ...focus, section: 1 },
     { ...focus, paragraph: 99 },
