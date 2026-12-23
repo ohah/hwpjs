@@ -58,7 +58,7 @@ pub fn apply(comptime format: Format, a: std.mem.Allocator, history: anytype, se
     var context: @import("../hwpx/formatting_batch_context.zig").Context = .{};
     try session.beginFormattingBatch(&context);
     defer session.endFormattingBatch(&context);
-    return history.applyBatch(session, commands);
+    return history.applyBatch(session, @import("../hwpx/paragraph_shape_change.zig").join(commands));
 }
 fn hwp5Alignment(value: m.Alignment) u32 {
     return switch (value) {

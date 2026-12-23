@@ -84,6 +84,67 @@ pub fn Cases(comptime sequential: anytype) type {
             try std.testing.expectEqualSlices(u8, expected.bytes, got.bytes);
             try compare(input, &p, &c, &f, expected.bytes.len);
         }
+        test "canonical header: every paragraph and character property keeps the raw bytes" {
+            const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/lists-bullet.hwpx", a, .limited(4_000_000));
+            defer a.free(input);
+            var session = try @import("editor_session.zig").open(a, input, .{});
+            defer session.deinit();
+            const ids = try session.paragraphShapeIds();
+            defer a.free(ids);
+            const edge: @import("../model/border_fill_patch.zig").Edge = .{ .style = .SOLID, .width_hundredth_mm = 40, .color = 0x3366cc };
+            const partial: @import("../model/border_fill_patch.zig").Edge = .{ .color = 0x102030 };
+            var p: Paras = .{};
+            defer p.deinit(a);
+            const f: Fonts = .{};
+            var c: Chars = .{};
+            defer c.deinit(a);
+            const samples = [_]@TypeOf(p.entries.items[0]){
+                .{ .source_id = 0, .id = 0, .alignment = .CENTER, .margins = .{ .left = 3000, .indent = -2000 }, .spacing = .{ .kind = 1, .value = 4000 } },
+                .{ .source_id = 0, .id = 0, .alignment = null, .border_fill = .{ .border = .{ .edges = .{ edge, null, partial, edge } }, .background = .{ .solid = .{ .color = 0xffeedd } } } },
+                .{ .source_id = 0, .id = 0, .alignment = .RIGHT, .bullet = .{ .id = 7 }, .flags = .{ .grid = false, .border_connect = true } },
+                .{ .source_id = 0, .id = 0, .alignment = null, .margins = .{ .after = 200 }, .border_fill = .{ .background = .none }, .flags = .{ .grid = true }, .bullet = .{ .id = null }, .keep_lines = true },
+            };
+            var next: u32 = 1000;
+            var accepted: [samples.len]usize = @splat(0);
+            for (ids, 0..) |id, index| {
+                const kind = index % samples.len;
+                var entry = samples[kind];
+                entry.source_id = id;
+                entry.id = next;
+                // 원본에 없는 항목을 바꾸는 요청은 순차 작성기도 거부한다. 받는 요청만 모은다.
+                var one: Paras = .{};
+                defer one.deinit(a);
+                try one.entries.append(a, entry);
+                if (raw.replacementWithFonts(a, input, &one, &c, &f, 4_000_000)) |result| a.free(result.bytes) else |err| {
+                    if (err == error.OutOfMemory) return err;
+                    try std.testing.expectError(err, candidate.replacementWithFonts(a, input, &one, &c, &f, 4_000_000));
+                    continue;
+                }
+                try p.entries.append(a, entry);
+                accepted[kind] += 1;
+                next += 1;
+            }
+            for (accepted) |count| try std.testing.expect(count != 0);
+            const properties = [_]@TypeOf(c.entries.items[0].properties){
+                .{ .size = 1500, .border_fill = .{ .border = .{ .edges = @splat(edge) } } },
+                .{ .underline_kind = .bottom, .underline_color = 0x112233, .shade = .{ .color = 0xddeeff } },
+                .{ .bold = true, .shadow = .{ .kind = .drop, .offset_x = 10, .offset_y = 10, .color = 0x808080 } },
+                .{ .italic = true },
+            };
+            var document = try @import("package.zig").inspectDocument(a, input, .{});
+            defer document.deinit(a);
+            var inventory = try document.inspectHeaderResources(a, .{});
+            defer inventory.deinit(a);
+            const shapes = inventory.table(.char_shape).ids.items;
+            for (properties, 0..) |property, index| try c.entries.append(a, .{ .source_id = shapes[index % shapes.len], .id = @intCast(2000 + index), .properties = property });
+            var stats: planner.Stats = .{};
+            const got = (try planner.replacementCanonical(a, input, &p, &c, &f, 4_000_000, &stats)) orelse return error.FastPathNotEntered;
+            defer a.free(got.bytes);
+            try std.testing.expectEqual(@as(usize, 1), stats.header_patches);
+            const expected = try raw.replacementWithFonts(a, input, &p, &c, &f, 4_000_000);
+            defer a.free(expected.bytes);
+            try std.testing.expectEqualStrings(expected.bytes, got.bytes);
+        }
         test "canonical header: source duplicate language combined failures match raw" {
             const input = try fixture(a, "1", "1", "HANGUL");
             defer a.free(input);

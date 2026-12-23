@@ -31,7 +31,7 @@ pub fn read(session: *const @import("editor_session.zig").Session) ![]owned.Shap
     return collect(a, &tree, ids);
 }
 
-fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, ids: []const u32) ![]owned.Shape {
+pub fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, ids: []const u32) ![]owned.Shape {
     var definitions = try heading.bullets(a, tree);
     defer definitions.deinit(a);
     var output: std.ArrayList(owned.Shape) = .empty;

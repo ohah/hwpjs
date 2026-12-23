@@ -20,13 +20,18 @@ pub fn applyWithBullet(session: *editor.Session, section: usize, paragraph: usiz
     if (requested_spacing) |value| try @import("paragraph_spacing_patch.zig").validate(value);
     const a = session.allocator;
     const current = try session.paragraphShapeId(section, paragraph);
-    if (requested_bullet) |value| {
-        var context = try @import("formatting_preflight.zig").Context.init(a, session);
-        defer context.deinit();
-        const node = try @import("formatting_preflight.zig").node(a, &context.tree, "paraPr", current);
-        try @import("paragraph_bullet_patch.zig").validate(a, &context.tree, node, value);
-    }
-    const shapes = try session.paragraphShapes();
+    // 글머리표·줄 격자·테두리는 현재 헤더를 봐야 한다. 한 번 읽어 아래 검사에 함께 쓴다.
+    const preflight = @import("formatting_preflight.zig");
+    var context: ?preflight.Context = null;
+    defer if (context) |*value| value.deinit();
+    if (requested_bullet != null or @import("../model/paragraph_flags.zig").has(requested_flags) or @import("../model/border_fill_patch.zig").has(requested_border)) context = try preflight.Context.init(a, session);
+    const bullet_node = if (requested_bullet != null) try preflight.node(a, &context.?.tree, "paraPr", current) else 0;
+    if (requested_bullet) |value| try @import("paragraph_bullet_patch.zig").validate(a, &context.?.tree, bullet_node, value);
+    const shapes = if (context) |*value| shapes: {
+        const ids = try session.paragraphShapeIds();
+        defer a.free(ids);
+        break :shapes try @import("paragraph_display_resources.zig").collect(a, &value.tree, ids);
+    } else try session.paragraphShapes();
     defer @import("paragraph_display_resources.zig").deinit(a, shapes);
     var alignment = requested_alignment;
     var flags_only = (requested_bullet != null or @import("../model/paragraph_flags.zig").has(requested_flags) or @import("../model/border_fill_patch.zig").has(requested_border)) and requested_alignment == null and requested_spacing == null;
@@ -59,14 +64,9 @@ pub fn applyWithBullet(session: *editor.Session, section: usize, paragraph: usiz
         };
     };
     if (!found) return error.InvalidParagraphShapeReference;
-    if (@import("../model/paragraph_flags.zig").has(requested_flags)) unchanged = unchanged and try @import("paragraph_flags_session.zig").matchesCurrent(session, current, requested_flags);
-    if (@import("../model/border_fill_patch.zig").has(requested_border)) unchanged = unchanged and try @import("paragraph_border_fill_session.zig").matchesCurrent(session, current, requested_border);
-    if (requested_bullet) |value| {
-        var context = try @import("formatting_preflight.zig").Context.init(a, session);
-        defer context.deinit();
-        const node = try @import("formatting_preflight.zig").node(a, &context.tree, "paraPr", current);
-        unchanged = unchanged and std.meta.eql(try @import("paragraph_bullet_patch.zig").read(a, &context.tree, node), value);
-    }
+    if (@import("../model/paragraph_flags.zig").has(requested_flags)) unchanged = unchanged and try @import("paragraph_flags_session.zig").matchesContext(session, &context.?, current, requested_flags);
+    if (@import("../model/border_fill_patch.zig").has(requested_border)) unchanged = unchanged and try @import("paragraph_border_fill_session.zig").matchesContext(session, &context.?, "paraPr", current, requested_border);
+    if (requested_bullet) |value| unchanged = unchanged and std.meta.eql(try @import("paragraph_bullet_patch.zig").read(a, &context.?.tree, bullet_node), value);
     if (unchanged) return false;
     var source_id = current;
     var bullet: ?@import("../model/formatting_patch.zig").Bullet = null;

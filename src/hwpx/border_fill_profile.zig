@@ -3,7 +3,10 @@ const std = @import("std");
 pub fn read(a: std.mem.Allocator, source: []const u8) !@import("source_color_profile.zig").Profile {
     var document = try @import("package.zig").inspectDocument(a, source, .{});
     defer document.deinit(a);
-    var producer = try @import("source_version_metadata.zig").readDocument(a, &document, .{});
+    return readDocument(a, &document);
+}
+pub fn readDocument(a: std.mem.Allocator, document: *@import("package.zig").Document) !@import("source_color_profile.zig").Profile {
+    var producer = try @import("source_version_metadata.zig").readDocument(a, document, .{});
     defer producer.deinit(a);
     return @import("source_color_profile.zig").classify(if (producer.sourceVersion) |*v| v else null);
 }

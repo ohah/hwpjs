@@ -39,6 +39,20 @@ pub fn sourceNode(a: std.mem.Allocator, tree: *const Tree, identity: u32) !usize
     }
     return selected orelse error.MissingBorderFillId;
 }
+/// 원본 테두리에 변경과 새 번호를 적용한 요소. 문서에 넣는 일은 호출자가 한다.
+pub fn cloneFragment(a: std.mem.Allocator, tree: *const Tree, source_node: usize, patch: @import("../model/border_fill_patch.zig").Patch, identity: u32, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
+    const fragment = try helpers.write(a, tree, source_node, patch, limit, profile);
+    defer a.free(fragment);
+    var changed = try @import("header_fragment_tree.zig").withFragment(a, tree, source_node, fragment);
+    defer changed.deinit(a);
+    const token = try std.fmt.allocPrint(a, "{d}", .{identity});
+    defer a.free(token);
+    const identified = try helpers.attribute(a, &changed.tree, changed.node, "id", token, limit);
+    defer a.free(identified);
+    var identified_tree = try @import("header_tree.zig").parse(a, identified, tree.item_index, .{ .max_xml_bytes = limit });
+    defer identified_tree.deinit(a);
+    return a.dupe(u8, identified_tree.sourceOf(changed.node));
+}
 pub fn write(a: std.mem.Allocator, tree: *const Tree, source_id: u32, patch: @import("../model/border_fill_patch.zig").Patch, limit: usize, profile: @import("source_color_profile.zig").Profile) !Result {
     const source_node = try sourceNode(a, tree, source_id);
     const parent = tree.elements[source_node].parent orelse return error.MissingBorderFills;
@@ -59,26 +73,13 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, source_id: u32, patch: @im
     while (ids.contains(next_id)) {
         next_id = std.math.add(u32, next_id, 1) catch return error.LimitExceeded;
     }
-    const fragment = try helpers.write(a, tree, source_node, patch, limit, profile);
-    defer a.free(fragment);
-    const old_fragment = tree.sourceOf(source_node);
-    const temp = try @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = tree.elements[source_node].start_tag.start, .end = tree.elements[source_node].end, .text = "", .serialized_xml = fragment }}, limit);
-    defer a.free(temp);
-    var parsed = try @import("header_tree.zig").parse(a, temp, tree.item_index, .{ .max_xml_bytes = limit });
-    defer parsed.deinit(a);
-    const token = try std.fmt.allocPrint(a, "{d}", .{next_id});
-    defer a.free(token);
-    const identified = try helpers.attribute(a, &parsed, source_node, "id", token, limit);
-    defer a.free(identified);
-    var identified_tree = try @import("header_tree.zig").parse(a, identified, tree.item_index, .{ .max_xml_bytes = limit });
-    defer identified_tree.deinit(a);
-    const added = identified_tree.sourceOf(source_node);
+    const added = try cloneFragment(a, tree, source_node, patch, next_id, limit, profile);
+    defer a.free(added);
     // 원 template이 있는 header에 새 resource만 삽입하므로 비대상 참조는 그대로입니다.
     const ending = tree.elements[parent].end_tag orelse return error.MissingBorderFillEndTag;
     const count_text = try std.fmt.allocPrint(a, "{c}{d}{c}", .{ declared.raw[0], try std.math.add(u32, count, 1), declared.raw[0] });
     defer a.free(count_text);
     const start = @intFromPtr(declared.raw.ptr) - @intFromPtr(tree.source.ptr);
-    _ = old_fragment;
     return .{ .bytes = try @import("xml_source_writer.zig").write(a, tree.source, &.{ .{ .start = start, .end = start + declared.raw.len, .text = "", .serialized_xml = count_text }, .{ .start = ending.start, .end = ending.start, .text = "", .serialized_xml = added } }, limit), .id = next_id };
 }
 

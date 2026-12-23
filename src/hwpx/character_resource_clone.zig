@@ -32,11 +32,15 @@ pub fn writePreparedBatchCounted(a: std.mem.Allocator, tree: *const Tree, node: 
 pub fn writeUnderline(a: std.mem.Allocator, tree: *const Tree, node: usize, id: u32, kind: UnderlineKind, limit: usize) ![]u8 {
     return compose(a, tree, node, id, .{}, kind, limit, .{});
 }
-fn compose(a: std.mem.Allocator, tree: *const Tree, node: usize, id: u32, requested: @import("../model/document.zig").CharacterPropertyPatch, underline: ?UnderlineKind, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
+fn compose(a: std.mem.Allocator, whole: *const Tree, source_node: usize, id: u32, requested: @import("../model/document.zig").CharacterPropertyPatch, underline: ?UnderlineKind, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
     try @import("../model/character_properties.zig").validate(requested);
     const properties = try @import("source_color_profile.zig").encodeCharacter(profile, requested);
-    _ = try @import("character_shape_display.zig").read(a, tree, node, 4096);
-    if (tree.source.len > limit) return error.LimitExceeded;
+    _ = try @import("character_shape_display.zig").read(a, whole, source_node, 4096);
+    if (whole.source.len > limit) return error.LimitExceeded;
+    var local = try @import("header_fragment_tree.zig").isolate(a, whole, source_node);
+    defer local.deinit(a);
+    const tree = &local.tree;
+    const node = local.node;
     var current = try a.dupe(u8, tree.source);
     defer a.free(current);
     if (properties.strike_enabled == false and properties.strike_style != null) return error.ConflictingCharacterDecorationStyles;

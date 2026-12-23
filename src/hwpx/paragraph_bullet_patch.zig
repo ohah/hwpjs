@@ -37,6 +37,10 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bul
 
 pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bullet, limit: usize) ![]u8 {
     try validate(a, tree, node, value);
+    return writeValidated(a, tree, node, value, limit);
+}
+/// 글머리표 정의까지 확인한 요청의 문단 모양만 고친다. tree에 정의가 없어도 된다.
+pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bullet, limit: usize) ![]u8 {
     const selected = (try child(a, tree, node, head, "heading")) orelse return error.UnobservedParagraphHeading;
     // Change only the three defined attributes. Preserve namespace, children,
     // extensions and quoting in the surrounding immutable source fragment.

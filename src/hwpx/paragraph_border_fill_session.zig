@@ -27,13 +27,15 @@ pub fn matchesCharacterCurrent(session: *@import("editor_session.zig").Session, 
     if (!@import("../model/border_fill_patch.zig").has(patch)) return true;
     return matchesKind(session, "charPr", id, patch);
 }
-pub fn matchesCurrent(session: *@import("editor_session.zig").Session, id: u32, patch: Patch) !bool {
-    return matchesKind(session, "paraPr", id, patch);
-}
 fn matchesKind(session: *@import("editor_session.zig").Session, kind: []const u8, id: u32, patch: Patch) !bool {
+    var context = try @import("formatting_preflight.zig").Context.init(session.allocator, session);
+    defer context.deinit();
+    return matchesContext(session, &context, kind, id, patch);
+}
+pub fn matchesContext(session: *@import("editor_session.zig").Session, context: *@import("formatting_preflight.zig").Context, kind: []const u8, id: u32, patch: Patch) !bool {
     var mask: [4]bool = @splat(false);
     for (patch.border.edges, 0..) |edge, i| if (edge) |value| {
         mask[i] = @import("../model/border_fill_patch.zig").edgeHas(value);
     };
-    return @import("../model/border_fill_patch.zig").matches(try read(session.allocator, session, kind, id, mask, patch.background != null), patch);
+    return @import("../model/border_fill_patch.zig").matches(try readContext(session.allocator, session, context, kind, id, mask, patch.background != null), patch);
 }

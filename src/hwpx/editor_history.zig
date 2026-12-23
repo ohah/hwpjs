@@ -5,7 +5,7 @@ const checkpoints = @import("editor_checkpoint.zig");
 const Stacks = @import("../model/history_stack.zig").Stack(checkpoints.Checkpoint, release);
 
 pub const Command = struct {
-    kind: enum { plain, anchored, field, named_field_rename, named_field_create, named_field_parameters, hyperlink_insert, hyperlink_retarget, split, merge, format, character_properties, character_font_name, cell_size, cell_vertical_alignment, cell_vertical_alignment_block, cell_background, cell_border, cell_borders, cell_fills, cell_styles, paragraph_format, paragraph_alignment, paragraph_bullet, bullet_definition, page_settings, object_geometry, object_outer_margins, textbox_inner_insets, object_body_flow, paragraph_flags, paragraph_border_fill, paragraph_margins, paragraph_spacing, split_anchored, formula_definition, picture_dimensions, picture_resize, check_box_state, form_radio_select, form_text, created_table_stage, created_table_grid, created_table_delete, created_table_default_insets, created_cell_properties, source_table_insert, source_table_grid, source_table_cell_merge, source_table_cell_split, created_cell_text, splice_created_cell, formula_result_override, chart_numeric_point, chart_point, chart_points, chart_series_text, chart_rich_text, dutmal_text, equation_script, formula_result_splice, independent_text, document_text, insert_document, equation_insert, chart_create, chart_delete, picture_delete, equation_delete, equation_color, drawing_color, drawing_outline_width, drawing_outline_style, drawing_delete, chart_title_presence, original_table_delete, table_caption_side, chart_series_structure, image_insert, picture_replace, picture_crop, note_delete, note_create, page_restart, original_cell_insets, original_table_default_insets, object_ranges } = .plain,
+    kind: enum { plain, anchored, field, named_field_rename, named_field_create, named_field_parameters, hyperlink_insert, hyperlink_retarget, split, merge, format, character_properties, character_font_name, cell_size, cell_vertical_alignment, cell_vertical_alignment_block, cell_background, cell_border, cell_borders, cell_fills, cell_styles, paragraph_format, paragraph_alignment, paragraph_bullet, bullet_definition, page_settings, object_geometry, object_outer_margins, textbox_inner_insets, object_body_flow, paragraph_flags, paragraph_border_fill, paragraph_margins, paragraph_spacing, paragraph_shape, split_anchored, formula_definition, picture_dimensions, picture_resize, check_box_state, form_radio_select, form_text, created_table_stage, created_table_grid, created_table_delete, created_table_default_insets, created_cell_properties, source_table_insert, source_table_grid, source_table_cell_merge, source_table_cell_split, created_cell_text, splice_created_cell, formula_result_override, chart_numeric_point, chart_point, chart_points, chart_series_text, chart_rich_text, dutmal_text, equation_script, formula_result_splice, independent_text, document_text, insert_document, equation_insert, chart_create, chart_delete, picture_delete, equation_delete, equation_color, drawing_color, drawing_outline_width, drawing_outline_style, drawing_delete, chart_title_presence, original_table_delete, table_caption_side, chart_series_structure, image_insert, picture_replace, picture_crop, note_delete, note_create, page_restart, original_cell_insets, original_table_default_insets, object_ranges } = .plain,
     document_text_intent: ?*const @import("document_replace_all.zig").Intent = null,
     independent_text_edits: []const @import("../model/independent_text_edits.zig").Edit = &.{},
     /// Borrowed only for the owned independent-text batch.
@@ -38,6 +38,7 @@ pub const Command = struct {
     paragraph_border_fill: @import("../model/border_fill_patch.zig").Patch = .{},
     paragraph_margins: @import("paragraph_margin_patch.zig").Patch = .{},
     paragraph_spacing: @import("paragraph_spacing_patch.zig").Spacing = .{ .kind = 0, .value = 160 },
+    paragraph_shape: @import("paragraph_shape_change.zig").Change = .{},
     list_node: usize = 0,
     table_node: usize = 0,
     cell_background_color: u32 = 0,
@@ -366,7 +367,7 @@ pub const History = struct {
     }
     fn applyCommand(session: *editor.Session, command: Command, font_cache: *@import("../model/batch_font_lookup.zig").Cache) !bool {
         switch (command.kind) {
-            .character_font_name, .character_properties, .format, .paragraph_format, .paragraph_alignment, .paragraph_bullet, .paragraph_flags, .paragraph_border_fill, .paragraph_margins, .paragraph_spacing => {},
+            .character_font_name, .character_properties, .format, .paragraph_format, .paragraph_alignment, .paragraph_bullet, .paragraph_flags, .paragraph_border_fill, .paragraph_margins, .paragraph_spacing, .paragraph_shape => {},
             else => font_cache.clear(),
         }
         return switch (command.kind) {
@@ -457,6 +458,10 @@ pub const History = struct {
             .paragraph_spacing => block: {
                 if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidParagraphFormatCommand;
                 break :block try session.setParagraphSpacing(command.section, command.paragraph, command.paragraph_spacing);
+            },
+            .paragraph_shape => block: {
+                if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidParagraphFormatCommand;
+                break :block try @import("paragraph_shape_change.zig").apply(session, command.section, command.paragraph, command.paragraph_shape);
             },
             .paragraph_border_fill => blk: {
                 if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidParagraphFormatCommand;

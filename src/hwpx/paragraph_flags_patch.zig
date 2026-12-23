@@ -44,8 +44,12 @@ fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const
     const start = if (raw) |field| @intFromPtr(field.raw.ptr) - @intFromPtr(tree.source.ptr) else tree.elements[node].start_tag.end - (if (tree.elements[node].end_tag == null) @as(usize, 2) else 1);
     return @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = start, .end = start + if (raw) |field| field.raw.len else @as(usize, 0), .text = "", .serialized_xml = replacement }}, limit);
 }
-pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: Patch, limit: usize) ![]u8 {
-    _ = try read(a, tree, node);
+pub fn write(a: std.mem.Allocator, whole: *const Tree, source_node: usize, patch: Patch, limit: usize) ![]u8 {
+    _ = try read(a, whole, source_node);
+    var local = try @import("header_fragment_tree.zig").isolate(a, whole, source_node);
+    defer local.deinit(a);
+    const tree = &local.tree;
+    const node = local.node;
     if (patch.grid != null) if (try tree.attributeValue(a, node, "", "snapToGrid")) |raw| {
         _ = try boolean(a, raw);
     };

@@ -1356,6 +1356,10 @@ fn apply(command: histories.Command) !void {
             if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidParagraphFormatCommand;
             _ = try @import("../hwpx/paragraph_flags_session.zig").apply(session, command.section, command.paragraph, command.paragraph_flags);
         },
+        .paragraph_shape => {
+            if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidParagraphFormatCommand;
+            _ = try @import("../hwpx/paragraph_shape_change.zig").apply(session, command.section, command.paragraph, command.paragraph_shape);
+        },
         .paragraph_border_fill => {
             if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidParagraphFormatCommand;
             _ = try @import("../hwpx/paragraph_border_fill_session.zig").apply(session, command.section, command.paragraph, command.paragraph_border_fill, command.paragraph_flags);

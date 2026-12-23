@@ -25,6 +25,51 @@ pub fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []c
     const start = if (raw) |v| @intFromPtr(v.raw.ptr) - @intFromPtr(tree.source.ptr) else tree.elements[node].start_tag.end - (if (tree.elements[node].end_tag == null) @as(usize, 2) else 1);
     return @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = start, .end = start + if (raw) |v| v.raw.len else @as(usize, 0), .text = "", .serialized_xml = replacement }}, limit);
 }
+const Assignment = struct { node: usize, name: []const u8, text: []u8 };
+/// 선 하나의 종류·굵기·색 가운데 바꿀 것을 모은다. 값마다 문서를 다시 해석하지 않는다.
+fn assignLine(a: std.mem.Allocator, output: *std.ArrayList(Assignment), node: usize, line: anytype, profile: profile_mod.Profile) !void {
+    inline for (.{ .{ "style", "type" }, .{ "width_hundredth_mm", "width" }, .{ "color", "color" } }) |entry| if (@field(line, entry[0])) |value| {
+        const text = if (comptime std.mem.eql(u8, entry[0], "style")) try a.dupe(u8, line_style.exchanged(@tagName(value))) else if (comptime std.mem.eql(u8, entry[0], "color")) try profile_mod.encode(a, profile, .line_color, value) else try widthText(a, value);
+        output.append(a, .{ .node = node, .name = entry[1], .text = text }) catch |err| {
+            a.free(text);
+            return err;
+        };
+    };
+}
+fn attributes(a: std.mem.Allocator, tree: *const Tree, assignments: []const Assignment, limit: usize) ![]u8 {
+    var changes: std.ArrayList(writer.Change) = .empty;
+    defer {
+        for (changes.items) |change| a.free(change.serialized_xml.?);
+        changes.deinit(a);
+    }
+    for (assignments) |item| {
+        for (item.text) |c| if (c == '&' or c == '<' or c == '>' or c == '\'' or c == '"') return error.InvalidBorderFillAttribute;
+        const raw = try tree.attributeValue(a, item.node, "", item.name);
+        const element = tree.elements[item.node];
+        const start = if (raw) |v| @intFromPtr(v.raw.ptr) - @intFromPtr(tree.source.ptr) else element.start_tag.end - (if (element.end_tag == null) @as(usize, 2) else 1);
+        // 없던 속성들은 여는 태그 끝의 같은 자리에 차례로 붙는다.
+        const same: ?*writer.Change = if (raw != null) null else for (changes.items) |*change| {
+            if (change.start == start and change.end == start) break change;
+        } else null;
+        const text = if (raw) |v| try std.fmt.allocPrint(a, "{c}{s}{c}", .{ v.raw[0], item.text, v.raw[0] }) else try std.fmt.allocPrint(a, "{s} {s}=\"{s}\"", .{ if (same) |change| change.serialized_xml.? else "", item.name, item.text });
+        if (same) |change| {
+            a.free(change.serialized_xml.?);
+            change.serialized_xml = text;
+            continue;
+        }
+        changes.append(a, .{ .start = start, .end = start + if (raw) |v| v.raw.len else @as(usize, 0), .text = "", .serialized_xml = text }) catch |err| {
+            a.free(text);
+            return err;
+        };
+    }
+    std.mem.sort(writer.Change, changes.items, {}, struct {
+        fn less(_: void, left: writer.Change, right: writer.Change) bool {
+            return left.start < right.start;
+        }
+    }.less);
+    return writer.write(a, tree.source, changes.items, limit);
+}
+const writer = @import("xml_source_writer.zig");
 fn readText(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !?[]u8 {
     return if (try tree.attributeValue(a, node, "", name)) |v| try v.toUtf8(a, 4096) else null;
 }
@@ -261,24 +306,29 @@ fn backgroundXml(a: std.mem.Allocator, b: p.Background, profile: profile_mod.Pro
     return result;
 }
 
-pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patch, limit: usize, profile: profile_mod.Profile) ![]u8 {
+pub fn write(a: std.mem.Allocator, whole: *const Tree, source_node: usize, patch: p.Patch, limit: usize, profile: profile_mod.Profile) ![]u8 {
     try p.validate(patch);
-    if (tree.part_kind != .header or node >= tree.elements.len or !tree.elements[node].is(head, "borderFill")) return error.InvalidBorderFillElement;
+    if (whole.part_kind != .header or source_node >= whole.elements.len or !whole.elements[source_node].is(head, "borderFill")) return error.InvalidBorderFillElement;
+    var local = try @import("header_fragment_tree.zig").isolate(a, whole, source_node);
+    defer local.deinit(a);
+    const tree = &local.tree;
+    const node = local.node;
     var current = try a.dupe(u8, tree.source);
     defer a.free(current);
+    var assignments: std.ArrayList(Assignment) = .empty;
+    defer {
+        for (assignments.items) |item| a.free(item.text);
+        assignments.deinit(a);
+    }
     for (patch.border.edges, 0..) |e, i| if (e) |edge| {
-        inline for (.{ "style", "width_hundredth_mm", "color" }) |field| if (@field(edge, field)) |value| {
-            var parsed = try parse(a, current, tree, limit);
-            defer parsed.deinit(a);
-            const child = (try direct(&parsed, node, head, edge_names[i])) orelse return error.MissingBorderFillEdge;
-            const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, line_style.exchanged(@tagName(value))) else if (comptime std.mem.eql(u8, field, "color")) try profile_mod.encode(a, profile, .line_color, value) else try widthText(a, value);
-            defer a.free(rendered);
-            const name = if (comptime std.mem.eql(u8, field, "style")) "type" else if (comptime std.mem.eql(u8, field, "color")) "color" else "width";
-            const next = try attribute(a, &parsed, child, name, rendered, limit);
-            a.free(current);
-            current = next;
-        };
+        if (edge.style == null and edge.width_hundredth_mm == null and edge.color == null) continue;
+        try assignLine(a, &assignments, (try direct(tree, node, head, edge_names[i])) orelse return error.MissingBorderFillEdge, edge, profile);
     };
+    if (assignments.items.len != 0) {
+        const next = try attributes(a, tree, assignments.items, limit);
+        a.free(current);
+        current = next;
+    }
     if (patch.diagonal) |diagonal| {
         if (diagonal.directions) |directions| {
             var parsed = try parse(a, current, tree, limit);
@@ -319,17 +369,15 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
                 a.free(current);
                 current = next;
             } else {
-                inline for (.{ "style", "width_hundredth_mm", "color" }) |field| if (@field(diagonal.stroke, field)) |value| {
-                    var selected = try parse(a, current, tree, limit);
-                    defer selected.deinit(a);
-                    const child = (try direct(&selected, node, head, "diagonal")).?;
-                    const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, line_style.exchanged(@tagName(value))) else if (comptime std.mem.eql(u8, field, "color")) try profile_mod.encode(a, profile, .line_color, value) else try widthText(a, value);
-                    defer a.free(rendered);
-                    const name = if (comptime std.mem.eql(u8, field, "style")) "type" else if (comptime std.mem.eql(u8, field, "color")) "color" else "width";
-                    const next = try attribute(a, &selected, child, name, rendered, limit);
-                    a.free(current);
-                    current = next;
-                };
+                var strokes: std.ArrayList(Assignment) = .empty;
+                defer {
+                    for (strokes.items) |item| a.free(item.text);
+                    strokes.deinit(a);
+                }
+                try assignLine(a, &strokes, (try direct(&parsed, node, head, "diagonal")).?, diagonal.stroke, profile);
+                const next = try attributes(a, &parsed, strokes.items, limit);
+                a.free(current);
+                current = next;
             }
         }
     }

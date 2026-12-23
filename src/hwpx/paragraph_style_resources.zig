@@ -2,11 +2,16 @@
 const std = @import("std");
 pub fn ids(session: *const @import("editor_session.zig").Session) ![]u32 {
     const a = session.allocator;
+    // 묶음 편집은 바뀌지 않는 원본 목록을 요청이 끝날 때까지 함께 쓴다.
+    if (session.formatting_batch) |context|
+        return merge(a, session, (try context.originalResources(a, try context.originalDocument(a, session.source))).table(.para_shape).ids.items);
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer document.deinit(a);
     var resources = try document.inspectHeaderResources(a, .{});
     defer resources.deinit(a);
-    const original = resources.table(.para_shape).ids.items;
+    return merge(a, session, resources.table(.para_shape).ids.items);
+}
+fn merge(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, original: []const u32) ![]u32 {
     var output: std.ArrayList(u32) = .empty;
     errdefer output.deinit(a);
     try output.appendSlice(a, original);

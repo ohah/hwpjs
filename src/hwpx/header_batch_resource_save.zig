@@ -30,6 +30,57 @@ fn basicCharacter(patch: @import("../model/document.zig").CharacterPropertyPatch
     }
     return true;
 }
+const Fragment = @import("header_fragment_tree.zig");
+const Resources = @import("border_fill_resource_patch.zig");
+/// 새 문단 모양과 글자 모양이 가리킬 테두리를 만든 순서대로 모은다.
+const Fills = struct {
+    group: Group = .{},
+    next: u32 = Resources.first_id,
+    fn add(self: *Fills, a: std.mem.Allocator, tree: *const Tree, source_id: u32, patch: @import("../model/border_fill_patch.zig").Patch, limit: usize, profile: @import("source_color_profile.zig").Profile) !u32 {
+        const source = self.group.templates.get(source_id) orelse return error.MissingBorderFillId;
+        while (self.group.occupied.contains(self.next)) self.next = std.math.add(u32, self.next, 1) catch return error.LimitExceeded;
+        const id = self.next;
+        const fragment = try Resources.cloneFragment(a, tree, source, patch, id, limit, profile);
+        defer a.free(fragment);
+        try append(a, &self.group.additions, fragment, limit);
+        try self.group.occupied.put(a, id, {});
+        self.group.added = std.math.add(u32, self.group.added, 1) catch return error.LimitExceeded;
+        return id;
+    }
+};
+/// 원본 모양에서 시작해 순차 작성기와 같은 순서로 고친다. 결과 바이트도 같아야 한다.
+fn paragraphFragment(a: std.mem.Allocator, tree: *const Tree, template: usize, intent: paras.Entry, fills: *Fills, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
+    if (basicParagraph(intent)) return @import("paragraph_resource_clone.zig").write(a, tree, template, intent.id, intent.alignment, limit);
+    var local = try Fragment.isolate(a, tree, template);
+    defer local.deinit(a);
+    if (intent.spacing != null or !std.meta.eql(intent.margins, @as(@TypeOf(intent.margins), .{})))
+        try local.replace(a, try @import("paragraph_resource_patch.zig").write(a, &local.tree, local.node, intent.margins, intent.spacing, limit));
+    try local.replace(a, try @import("paragraph_resource_clone.zig").write(a, &local.tree, local.node, intent.id, intent.alignment, limit));
+    if (@import("../model/border_fill_patch.zig").has(intent.border_fill)) {
+        const id = try fills.add(a, tree, try Resources.reference(a, &local.tree, local.node), intent.border_fill, limit, profile);
+        try local.adopt(a, try Resources.patchReference(a, &local.tree, local.node, id, limit));
+    }
+    if (@import("../model/paragraph_flags.zig").has(intent.flags))
+        try local.replace(a, try @import("paragraph_flags_patch.zig").write(a, &local.tree, local.node, intent.flags, limit));
+    if (intent.bullet) |value| {
+        try @import("paragraph_bullet_patch.zig").validate(a, tree, template, value);
+        try local.replace(a, try @import("paragraph_bullet_patch.zig").writeValidated(a, &local.tree, local.node, value, limit));
+    }
+    if (intent.keep_lines) |value| try local.adopt(a, try @import("paragraph_break_patch.zig").keepLines(a, &local.tree, local.node, value, limit));
+    return a.dupe(u8, local.tree.sourceOf(local.node));
+}
+fn characterFragment(a: std.mem.Allocator, tree: *const Tree, template: usize, intent: chars.Entry, fills: *Fills, limit: usize, profile: @import("source_color_profile.zig").Profile, stats: *Stats) ![]u8 {
+    if (basicCharacter(intent.properties)) return @import("character_resource_clone.zig").writePreparedBatchCounted(a, tree, template, intent.id, intent.properties, limit, profile, &stats.fragments);
+    const border = intent.properties.border_fill orelse return @import("character_resource_clone.zig").writePreparedWithProfile(a, tree, template, intent.id, intent.properties, limit, profile);
+    const fill = try fills.add(a, tree, try Resources.reference(a, tree, template), border, limit, profile);
+    var without = intent.properties;
+    without.border_fill = null;
+    var local = try Fragment.isolate(a, tree, template);
+    defer local.deinit(a);
+    try local.replace(a, try @import("character_resource_clone.zig").writePreparedWithProfile(a, &local.tree, local.node, intent.id, without, limit, profile));
+    try local.adopt(a, try Resources.patchReference(a, &local.tree, local.node, fill, limit));
+    return a.dupe(u8, local.tree.sourceOf(local.node));
+}
 fn basicParagraph(value: paras.Entry) bool {
     return value.bullet == null and value.keep_lines == null and std.meta.eql(value.margins, @as(@TypeOf(value.margins), .{})) and value.spacing == null and !@import("../model/paragraph_flags.zig").has(value.flags) and !@import("../model/border_fill_patch.zig").has(value.border_fill);
 }
@@ -37,7 +88,8 @@ fn append(a: std.mem.Allocator, output: *std.ArrayList(u8), bytes: []const u8, l
     if (bytes.len > limit -| output.items.len) return error.LimitExceeded;
     try output.appendSlice(a, bytes);
 }
-fn indexGroup(a: std.mem.Allocator, tree: *const Tree, group: *Group, character: bool, stats: *Stats) !bool {
+const Kind = enum { paragraph, character, border };
+fn indexGroup(a: std.mem.Allocator, tree: *const Tree, group: *Group, kind: Kind, stats: *Stats) !bool {
     const parent = group.parent orelse return false;
     const count_raw = (try tree.attributeValue(a, parent, "", "itemCnt")) orelse return false;
     group.count = try @import("table_xml_fields.zig").unsigned(a, count_raw, 4096);
@@ -46,8 +98,12 @@ fn indexGroup(a: std.mem.Allocator, tree: *const Tree, group: *Group, character:
     var actual: usize = 0;
     var child = tree.elements[parent].first_child;
     while (child) |index| : (child = tree.elements[index].next_sibling) {
-        if (!tree.elements[index].is(head, if (character) "charPr" else "paraPr")) continue;
-        const id = if (character) block: {
+        if (!tree.elements[index].is(head, switch (kind) {
+            .paragraph => "paraPr",
+            .character => "charPr",
+            .border => "borderFill",
+        })) continue;
+        const id = if (kind == .border) try Resources.id(a, tree, index) else if (kind == .character) block: {
             const shape = try @import("character_shape_display.zig").read(a, tree, index, 4096);
             stats.original_characters += 1;
             break :block shape.id orelse return false;
@@ -62,7 +118,11 @@ fn indexGroup(a: std.mem.Allocator, tree: *const Tree, group: *Group, character:
         try group.occupied.put(a, id, {});
         actual += 1;
     }
-    if (actual != group.count) return if (character) error.CharacterResourceCountMismatch else error.ParagraphResourceCountMismatch;
+    if (actual != group.count) return switch (kind) {
+        .paragraph => error.ParagraphResourceCountMismatch,
+        .character => error.CharacterResourceCountMismatch,
+        .border => error.BorderFillCountMismatch,
+    };
     return true;
 }
 // Canonical raw writers enforce the XML limit at every append. Only use the
@@ -97,8 +157,9 @@ pub fn replacementCanonical(a: std.mem.Allocator, source: []const u8, paragraphs
     return replacementImpl(a, source, paragraphs, characters, fonts, limit, stats, true);
 }
 fn replacementImpl(a: std.mem.Allocator, source: []const u8, paragraphs: *const paras.Values, characters: *const chars.Values, fonts: *const @import("../model/font_resource_values.zig").Values, limit: usize, stats: *Stats, canonical: bool) !?@import("../zip/replace_writer.zig").Replacement {
-    for (paragraphs.entries.items) |intent| if (!basicParagraph(intent)) return null;
-    for (characters.entries.items) |intent| if (!basicCharacter(intent.properties)) return null;
+    var bordered = false;
+    for (paragraphs.entries.items) |intent| bordered = bordered or @import("../model/border_fill_patch.zig").has(intent.border_fill);
+    for (characters.entries.items) |intent| bordered = bordered or intent.properties.border_fill != null;
     for (fonts.entries.items) |font| if (font.name == null) return null;
     var document = try @import("package.zig").inspectDocument(a, source, .{});
     defer document.deinit(a);
@@ -113,6 +174,8 @@ fn replacementImpl(a: std.mem.Allocator, source: []const u8, paragraphs: *const 
     defer pg.deinit(a);
     var cg: Group = .{};
     defer cg.deinit(a);
+    var fills: Fills = .{};
+    defer fills.group.deinit(a);
     for (tree.elements, 0..) |element, index| {
         stats.source_elements += 1;
         if (element.is(head, "paraProperties")) {
@@ -121,30 +184,33 @@ fn replacementImpl(a: std.mem.Allocator, source: []const u8, paragraphs: *const 
         } else if (element.is(head, "charProperties")) {
             if (cg.parent != null) return null;
             cg.parent = index;
+        } else if (bordered and element.is(head, "borderFills")) {
+            const parent = element.parent orelse return null;
+            if (fills.group.parent != null or !tree.elements[parent].is(head, "refList")) return null;
+            fills.group.parent = index;
         }
     }
-    if (paragraphs.entries.items.len != 0 and !try indexGroup(a, &tree, &pg, false, stats)) return null;
-    if (characters.entries.items.len != 0 and !try indexGroup(a, &tree, &cg, true, stats)) return null;
+    if (bordered and !try indexGroup(a, &tree, &fills.group, .border, stats)) return null;
+    if (paragraphs.entries.items.len != 0 and !try indexGroup(a, &tree, &pg, .paragraph, stats)) return null;
+    if (characters.entries.items.len != 0 and !try indexGroup(a, &tree, &cg, .character, stats)) return null;
+    const profiles = @import("border_fill_profile.zig");
+    var profile: ?@import("source_color_profile.zig").Profile = null;
     for (paragraphs.entries.items) |intent| {
         const template = pg.templates.get(intent.source_id) orelse return error.InvalidParagraphShapeReference;
         if (pg.occupied.contains(intent.id)) return error.DuplicateParagraphResourceId;
-        const fragment = try @import("paragraph_resource_clone.zig").write(a, &tree, template, intent.id, intent.alignment, limit);
+        if (profiles.needsBorder(intent.border_fill) and profile == null) profile = try profiles.readDocument(a, &document);
+        const fragment = try paragraphFragment(a, &tree, template, intent, &fills, limit, profile orelse .{});
         defer a.free(fragment);
         try append(a, &pg.additions, fragment, limit);
         try pg.occupied.put(a, intent.id, {});
         pg.added = std.math.add(u32, pg.added, 1) catch return error.LimitExceeded;
         stats.generated_paragraphs += 1;
     }
-    var profile: ?@import("source_color_profile.zig").Profile = null;
     for (characters.entries.items) |intent| {
         const template = cg.templates.get(intent.source_id) orelse return error.InvalidCharacterShapeReference;
         if (cg.occupied.contains(intent.id)) return error.DuplicateCharacterResourceId;
-        if (@import("border_fill_profile.zig").needs(intent.properties) and profile == null) {
-            var metadata = try @import("source_version_metadata.zig").readDocument(a, &document, .{});
-            defer metadata.deinit(a);
-            profile = @import("source_color_profile.zig").classify(if (metadata.sourceVersion) |*value| value else null);
-        }
-        const fragment = try @import("character_resource_clone.zig").writePreparedBatchCounted(a, &tree, template, intent.id, intent.properties, limit, profile orelse .{}, &stats.fragments);
+        if (profiles.needs(intent.properties) and profile == null) profile = try profiles.readDocument(a, &document);
+        const fragment = try characterFragment(a, &tree, template, intent, &fills, limit, profile orelse .{}, stats);
         defer a.free(fragment);
         try append(a, &cg.additions, fragment, limit);
         try cg.occupied.put(a, intent.id, {});
@@ -158,7 +224,7 @@ fn replacementImpl(a: std.mem.Allocator, source: []const u8, paragraphs: *const 
         for (count_texts.items) |bytes| a.free(bytes);
         count_texts.deinit(a);
     }
-    for ([_]*Group{ &pg, &cg }) |group| {
+    for ([_]*Group{ &fills.group, &pg, &cg }) |group| {
         if (group.added == 0) continue;
         const raw = group.count_raw.?;
         const next = std.math.add(u32, group.count, group.added) catch return error.LimitExceeded;

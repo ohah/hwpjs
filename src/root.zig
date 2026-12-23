@@ -123,6 +123,9 @@ test {
     _ = @import("hwp5/edit/paragraph_margin_payload.zig");
     _ = @import("hwp5/edit/character_property_payload.zig");
     _ = @import("model/character_properties.zig");
+    _ = @import("model/paragraph_measure.zig");
+    _ = @import("hwpx/paragraph_shape_change.zig");
+    _ = @import("hwpx/header_fragment_tree.zig");
     _ = @import("hwp5/edit/character_underline_payload.zig");
     _ = @import("hwp5/edit/character_underline_payload_tests.zig");
     _ = @import("hwp5/edit/character_underline_docinfo_tests.zig");
