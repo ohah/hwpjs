@@ -1,9 +1,8 @@
 import { pictureFlowLine } from './picture-flow-line.mjs';
-import { paragraphLineGeometry } from './paragraph-geometry.mjs';
 import { displayRunText } from './text-measurement.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { alignPictureFragment } from './picture-fragment-alignment.mjs';
-import { measureAutomaticNumberPrefix } from './automatic-number-prefix.mjs';
+import { paragraphLineOpening } from './paragraph-line-opening.mjs';
 import { selectPicturePageReservations } from './picture-page-selection.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
 import { paragraphLineProbeHeight } from './paragraph-line-probe-height.mjs';
@@ -43,15 +42,14 @@ export function measurePicturePageTextLine(
     if (!item || !Number.isSafeInteger(item.pageOrdinal) || item.pageOrdinal < 0)
       return { state: 'unavailable', error: 'InvalidPicturePageTextLine' };
   }
-  const numberPrefix = measureAutomaticNumberPrefix(paragraph, startUnit, measure);
+  const { numberPrefix, ...horizontal } = paragraphLineOpening(
+    paragraph,
+    startUnit,
+    line.width,
+    measure,
+  );
   if (startUnit === 0 && paragraph.automaticNumberPrefixes?.length && numberPrefix === null)
     return { state: 'unavailable', error: 'UnsupportedPictureLineNumberPrefix' };
-  const horizontal = paragraphLineGeometry(
-    { ...paragraph.paragraphShape, alignment: 0 },
-    line.width,
-    0,
-    startUnit === 0,
-  );
   const selected = selectPicturePageReservations(line, pageOrdinal, reservations);
   if (selected === null) return { state: 'unavailable', error: 'InvalidPicturePageTextLine' };
   const equation = equationPaintAt(paragraph, startUnit);

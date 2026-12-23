@@ -4,6 +4,7 @@ import { pictureParagraphFlow } from './picture-paragraph-flow.mjs';
 import { measureDisplayRun } from './text-measurement.mjs';
 import { intersectPictureLineRegions } from './picture-line-intersections.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { paragraphLineOpening } from './paragraph-line-opening.mjs';
 
 function intersectTables(line, tables) {
   const initial = intersectPictureLineRegions(line, []);
@@ -40,7 +41,7 @@ function intersectTables(line, tables) {
   return { state: 'available', regions, ...(Number.isFinite(nextY) ? { nextY } : {}) };
 }
 
-export function tableFlowLine(paragraph, unit, line, tables, measure) {
+export function tableFlowLine(paragraph, unit, line, tables, measure, options) {
   return pictureFlowLine(
     paragraph.text,
     unit,
@@ -49,6 +50,7 @@ export function tableFlowLine(paragraph, unit, line, tables, measure) {
     (text, position) => measureDisplayRun(text, paragraph, position, 'text', measure),
     paragraph.paragraphShape,
     intersectTables,
+    options,
   );
 }
 
@@ -62,8 +64,9 @@ export function tableParagraphFlow(paragraph, box, tables, measure, options = {}
     {
       ...options,
       paragraphShape: paragraph.paragraphShape,
-      flowLine: (text, unit, line, items, measured, shape) =>
-        pictureFlowLine(text, unit, line, items, measured, shape, intersectTables),
+      lineOpening: (unit, width) => paragraphLineOpening(paragraph, unit, width, measure),
+      flowLine: (text, unit, line, items, measured, shape, _regions, opening) =>
+        pictureFlowLine(text, unit, line, items, measured, shape, intersectTables, opening),
     },
   );
 }

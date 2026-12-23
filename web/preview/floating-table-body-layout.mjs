@@ -25,6 +25,7 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { inspectFloatingTablePlacement } from './floating-table-placement-conflicts.mjs';
 import { planFloatingTablePlacement } from './floating-table-placement-plan.mjs';
 import { tableHostProfile } from './table-host-profile.mjs';
+import { paragraphLineOpening } from './paragraph-line-opening.mjs';
 import {
   floatingTablePictureGroups,
   placeFloatingTablePictureGroup,
@@ -426,12 +427,7 @@ export function layoutFloatingTableBody(
       if (rows.length + flowAnchors.length >= maxRows)
         return unavailable('TablePageProjectionLimit');
       const exclusions = floatingTableBodyExclusions(placements, current);
-      const geometry = paragraphLineGeometry(
-        { ...paragraph.paragraphShape, alignment: 0 },
-        current.page.width,
-        0,
-        unit === 0,
-      );
+      const geometry = paragraphLineOpening(paragraph, unit, current.page.width, measure);
       const line = floatingInlineTableLine(
         { x: current.page.x + geometry.x, y: cursor, width: geometry.width, height: 28 },
         group,
@@ -440,7 +436,7 @@ export function layoutFloatingTableBody(
         zeroWidthAnchors.get(paragraph.paragraph),
         { column: current.page, paper: current.paper },
       );
-      const result = tableFlowLine(paragraph, unit, line, exclusions, (text, p, position, kind) => {
+      const measureItem = (text, p, position, kind) => {
         const value = measure(text, p, position, kind);
         const item = group.find((item) => position === item.table.anchorUnit);
         if (!item) return value;
@@ -449,6 +445,9 @@ export function layoutFloatingTableBody(
           return { width: item.width, height: item.height, spacingBasisHeight: glyph.height };
         }
         return typeof value === 'number' ? 0 : { ...value, width: 0 };
+      };
+      const result = tableFlowLine(paragraph, unit, line, exclusions, measureItem, {
+        numberPrefix: geometry.numberPrefix,
       });
       if (result.state !== 'available') return unavailable(result.state);
       if (

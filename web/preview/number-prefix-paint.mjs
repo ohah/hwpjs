@@ -9,11 +9,14 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop)
     try {
       ctx.font = fontAt(paragraph, marker.unit, marker.kind);
       ctx.fillStyle = fontAt.color?.(paragraph, marker.unit, marker.kind) ?? ctx.fillStyle;
-      ctx.fillText(
-        marker.text,
+      ctx.translate(
         rowLeft(row) + marker.offset,
         rowTop(row, index) - scrollTop + rowItemBox(row, 'prefix').top,
       );
+      // 잰 폭에는 장평과 원본 글꼴 폭이 들어 있다. 같은 폭으로 그린다.
+      const natural = ctx.measureText(marker.text).width;
+      if (natural > 0 && marker.glyphWidth > 0) ctx.scale(marker.glyphWidth / natural, 1);
+      ctx.fillText(marker.text, 0, 0);
     } finally {
       ctx.restore();
     }

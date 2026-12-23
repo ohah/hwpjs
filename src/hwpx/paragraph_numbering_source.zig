@@ -64,14 +64,13 @@ fn definitions(a: Allocator, tree: *const Tree) ![]Definition {
             if (!tree.elements[j].is(head, "paraHead") or levels.items.len == 10) return error.UnobservedNumberingLevel;
             const level = (try fields.optionalUnsigned(a, tree, j, "level", 64)) orelse return error.UnobservedNumberingLevel;
             const format = try tree.attributeValue(a, j, "", "numFormat");
-            const checkable = try tree.attributeValue(a, j, "", "checkable");
-            const unchecked = if (checkable) |flag| !try fields.boolean(a, flag, 64) else false;
+            // 번호의 checkable은 번호 모양이나 자리를 바꾸지 않는다. 한글의 기본 정의도 1로 저장한다.
             try levels.append(a, .{
                 .level = level,
                 .start = try fields.optionalUnsigned(a, tree, j, "start", 64),
-                .format = if (unchecked and format != null) try format.?.toUtf8(a, 64) else null,
+                .format = if (format) |value| try value.toUtf8(a, 64) else null,
                 .template = try text(a, tree, j),
-                .placement = if (unchecked) try marker_placement.read(a, tree, j) else null,
+                .placement = try marker_placement.read(a, tree, j),
             });
         }
         try list.append(a, .{
@@ -121,7 +120,7 @@ test "paragraph numbering source retains level starts and decoded exact template
     defer arena.deinit();
     var header = try @import("xml_part_tree.zig").parse(a, "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:refList><h:numberings>" ++
         "<h:numbering id='21' start='7'><h:paraHead level='1' start='7' numFormat='DIGIT' checkable='0'>제^1장 &amp; </h:paraHead>" ++
-        "<h:paraHead level='2' start='2' numFormat='ROMAN_SMALL' checkable='0'>(^2)</h:paraHead></h:numbering>" ++
+        "<h:paraHead level='2' start='2' numFormat='ROMAN_SMALL' checkable='1' align='LEFT' useInstWidth='1' autoIndent='1' widthAdjust='0' textOffsetType='PERCENT' textOffset='50' charPrIDRef='4294967295'>(^2)</h:paraHead></h:numbering>" ++
         "</h:numberings></h:refList></h:head>", .header, null, 0, .{});
     defer header.deinit(a);
     const rows = try definitions(arena.allocator(), &header);
@@ -130,7 +129,9 @@ test "paragraph numbering source retains level starts and decoded exact template
     try std.testing.expectEqual(@as(?u32, 7), rows[0].start);
     try std.testing.expectEqualStrings("제^1장 & ", rows[0].levels[0].template.?);
     try std.testing.expectEqual(@as(?u32, 2), rows[0].levels[1].start);
+    // 확인란으로 쓸 수 있는 번호도 모양과 자리를 그대로 알려 준다.
     try std.testing.expectEqualStrings("ROMAN_SMALL", rows[0].levels[1].format.?);
+    try std.testing.expect(rows[0].levels[1].placement != null);
 }
 
 test "paragraph numbering source distinguishes the outline reference and unrelated or unknown restarts" {

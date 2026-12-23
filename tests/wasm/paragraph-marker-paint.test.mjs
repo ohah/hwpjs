@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { nextTextRow } from '../../web/preview/next-text-row.mjs';
+import { measureBlockTableHost } from '../../web/preview/block-table-host-flow.mjs';
+import { createTextStyle } from '../../web/preview/text-style.mjs';
+import { measurePicturePageTextLine } from '../../web/preview/picture-page-text-line.mjs';
 import { measureColumnContent } from '../../web/preview/column-content-layout.mjs';
 import {
   paragraphMarkerPlan,
@@ -22,7 +25,8 @@ const placement = (alignment = 'LEFT', fields) => ({
   ...fields,
 });
 const measure = (text, _p, _unit, kind) => ({
-  width: [...text].length * 10,
+  // 글자 모양 선택자는 폭이 없다.
+  width: [...text.replace('\ufe0e', '')].length * 10,
   height: 10,
   ...(kind === 'paragraph-marker' ? { em: 10 } : {}),
 });
@@ -52,7 +56,7 @@ const layout = (paragraph, extra = {}) =>
     180,
     measure,
     100,
-    { documentBody: true, paragraphMarkers: true, ...extra },
+    { documentBody: true, ...extra },
   );
 
 test('uses the source slot alignment and gap, with a shared hanging body origin', () => {
@@ -84,7 +88,7 @@ test('one-line and full-flow body producers share geometry without adding source
   let unit = 0;
   const rows = [];
   do {
-    const row = nextTextRow(paragraph, unit, 180, measure, { paragraphMarkers: true });
+    const row = nextTextRow(paragraph, unit, 180, measure);
     rows.push(row);
     assert(row.endUnit > unit);
     unit = row.endUnit;
@@ -105,6 +109,25 @@ test('one-line and full-flow body producers share geometry without adding source
   );
 });
 
+test('lines that wrap around a picture keep the marker and its hanging origin', () => {
+  const paragraph = p();
+  const line = (y) => ({ x: 7, y, width: 180, height: 20 });
+  const picture = {
+    pageOrdinal: 0,
+    rectangle: { x: 100, y: 0, width: 87, height: 30 },
+    flow: { textWrap: 0, textFlow: 0, outsideMargins: [0, 0, 0, 0] },
+  };
+  const first = measurePicturePageTextLine(paragraph, 0, line(0), 0, [picture], measure);
+  assert.equal(first.state, 'available');
+  assert.equal(first.rows[0].x, 7);
+  assert.equal(first.rows[0].numberPrefix.text, '▶\ufe0e');
+  assert.equal(first.rows[0].boundaries[0].x, 35);
+  // 둘째 줄부터는 첫 줄의 본문과 나란히 시작한다.
+  const next = measurePicturePageTextLine(paragraph, first.endUnit, line(20), 0, [], measure);
+  assert.equal(next.rows[0].x, 7 + 35);
+  assert.equal(next.rows[0].numberPrefix, undefined);
+});
+
 test('honors fixed HWPUNIT spacing and explicit manual indent when auto hanging is disabled', () => {
   const paragraph = p();
   paragraph.paragraphShape.heading.placement = placement('RIGHT', {
@@ -122,6 +145,36 @@ test('honors fixed HWPUNIT spacing and explicit manual indent when auto hanging 
   const rows = layout(paragraph).rows;
   assert.equal(rows[0].boundaries[0].x, 10);
   assert.equal(rows[1].paragraphX, 8);
+  // 자동 내어쓰기가 꺼져 있어도 본문과의 간격은 띄운다.
+  paragraph.paragraphShape.heading.placement = placement('LEFT', {
+    auto_indent: false,
+    width_adjust: 0,
+  });
+  assert.equal(layout(paragraph).rows[0].boundaries[0].x, 15);
+});
+
+test('keeps the marker beside aligned text and hangs from an authored first-line indent', () => {
+  const paragraph = p({ text: 'AAAA' });
+  const plain = placement('LEFT', { width_adjust: 0 });
+  paragraph.paragraphShape.heading.placement = plain;
+  // 칸 10과 간격 5, 글자 40을 합친 55를 180 안에서 정렬한다.
+  for (const [alignment, x] of [
+    [1, 0],
+    [3, 62.5],
+    [2, 125],
+  ]) {
+    paragraph.paragraphShape.alignment = alignment;
+    const row = layout(paragraph).rows[0];
+    assert.equal(row.paragraphX, x);
+    assert.equal(row.boundaries[0].x, 15);
+    assert.equal(nextTextRow(paragraph, 0, 180, measure).paragraphX, x);
+  }
+  const indented = p();
+  indented.paragraphShape.heading.placement = plain;
+  indented.paragraphShape.indent = 1500;
+  const rows = layout(indented).rows;
+  assert.equal(rows[0].paragraphX, 10);
+  assert.equal(rows[1].paragraphX, 25);
 });
 
 test('uses verified number strings and a source-derived fixed-width reference', () => {
@@ -146,37 +199,112 @@ test('uses verified number strings and a source-derived fixed-width reference', 
   assert.equal(narrow.boundaries[0].x, 25);
 });
 
-test('excludes missing provenance, PUA, custom font, duplicate retained numbers and oversized slots', () => {
+test('a symbol bullet takes one em whatever it measures, and a hyphen takes its own width', () => {
+  const narrow = (text, _p, _unit, kind) => ({
+    width: 3,
+    height: 10,
+    ...(kind === 'paragraph-marker' ? { em: 10 } : {}),
+  });
+  const paragraph = p();
+  const width = (marker, fitted = false) => {
+    paragraph.paragraphShape.heading.marker = marker;
+    paragraph.paragraphShape.heading.placement = placement('LEFT', {
+      use_instance_width: fitted,
+      width_adjust: 0,
+    });
+    return paragraphMarkerPlan(paragraph, 180, narrow).prefix.width;
+  };
+  // 간격 50%는 5다. 한글은 붙임표를 칸 1em이 아니라 글자 폭으로 놓는다.
+  assert.equal(width(0x25b6), 15);
+  assert.equal(width(0xf09f), 15);
+  assert.equal(width(0x2d), 8);
+  assert.equal(width(0xad), 8);
+  assert.equal(width(0x25b6, true), 8);
+});
+
+test('text behind a leading table is still the first line of its paragraph', () => {
+  const host = (text, anchorUnit, paragraph = p()) => {
+    const result = measureBlockTableHost(
+      { ...paragraph, text },
+      [{ tableIndex: 0, table: { section: 0, hostParagraph: 0, anchorUnit, tableNode: 9 } }],
+      180,
+      measure,
+      100,
+    );
+    assert.equal(result.state, 'measured');
+    return result.sequence.filter((row) => row.kind === 'text');
+  };
+  const marked = host('\ufffcAAAA AAAA AAAA AAAA AAAA', 0);
+  assert.equal(marked[0].startUnit, 1);
+  assert.equal(marked[0].numberPrefix.text, '▶\ufe0e');
+  assert.equal(marked[0].boundaries[0].x, 35);
+  assert(marked.slice(1).every((row) => !row.numberPrefix && row.paragraphX === 35));
+  // 글 사이에 놓인 표 뒤의 글은 이어지는 줄이다.
+  const split = host('AAAA\ufffcAAAA', 4);
+  assert(split[0].numberPrefix);
+  assert.equal(split[1].numberPrefix, undefined);
+  assert.equal(split[1].paragraphX, 35);
+  // 머리표가 없어도 첫 줄 들여쓰기는 같은 자리에서 시작한다.
+  const plain = p();
+  plain.paragraphShape = { spacingFormat: 'hwpx', alignment: 1, indent: 1500 };
+  const indented = host('\ufffcAAAA AAAA AAAA AAAA AAAA', 0, plain);
+  assert.deepEqual(
+    indented.map((row) => row.paragraphX),
+    [10, 0],
+  );
+});
+
+test('the marker takes its own character shape, or the shape at the end of the paragraph', () => {
+  const shape = (id, height) => ({ id, height, bold: false, italic: false });
+  const content = { format: 'hwpx', characterShapes: [shape(0, 1000), shape(3, 2000)] };
+  const fontAt = createTextStyle(content, '20px sans-serif');
+  const paragraph = p({
+    text: 'AB',
+    characterRanges: [
+      { start: 0, end: 1, charShapeId: 3 },
+      { start: 1, end: 2, charShapeId: 0 },
+    ],
+  });
+  assert.equal(fontAt(paragraph, 1, 'paragraph-marker'), '10pt sans-serif');
+  assert(Math.abs(fontAt.markerEm(paragraph, 1) - 1000 / 75) < 1e-9);
+  paragraph.paragraphShape.heading.placement.char_shape_id = 3;
+  assert.equal(fontAt(paragraph, 1, 'paragraph-marker'), '20pt sans-serif');
+  assert(Math.abs(fontAt.markerEm(paragraph, 1) - 2000 / 75) < 1e-9);
+  assert.equal(fontAt(paragraph, 1, 'text'), '10pt sans-serif');
+});
+
+test('shows bullets in any list and maps symbol-font codes', () => {
+  const paragraph = p({ selectionOwner: 'section:0:table:4:list:5' });
+  paragraph.paragraphShape.heading.marker = 0xf06c;
+  assert.equal(paragraphMarkerPlan(paragraph, 180, measure).prefix.text, '●');
+  // 표에 없는 사설 영역 기호는 다른 모양으로 짐작하지 않는다.
+  paragraph.paragraphShape.heading.marker = 0xf021;
+  assert.equal(paragraphMarkerPlan(paragraph, 180, measure), null);
+  paragraph.paragraphShape.heading.marker = 0x2d;
+  paragraph.text = '';
+  assert(paragraphMarkerPlan(paragraph, 180, measure));
+});
+
+test('excludes partial text, a paragraph that already starts with a number, and slots without room', () => {
   const paragraph = p();
   const plan = () => paragraphMarkerPlan(paragraph, 180, measure);
   assert(plan());
   paragraph.automaticNumberPrefixes = [{ source: {} }];
   assert.equal(plan(), null);
   delete paragraph.automaticNumberPrefixes;
-  paragraph.automaticNumbers = [{ unit: 0 }];
-  assert.equal(plan(), null);
+  // 본문 가운데의 각주 번호는 머리표와 무관하다.
+  paragraph.automaticNumbers = [{ unit: 3 }];
+  assert(plan());
   delete paragraph.automaticNumbers;
-  paragraph.paragraphShape.heading.marker = 0xf06c;
-  assert.equal(plan(), null);
-  paragraph.paragraphShape.heading.marker = 0x25b6;
-  paragraph.paragraphShape.heading.placement.char_shape_id = 3;
-  assert.equal(plan(), null);
   paragraph.paragraphShape.heading.placement = placement('LEFT', { width_adjust: 30000 });
   assert.equal(plan(), null);
-  const fallback = layout(paragraph).rows;
-  assert.deepEqual(fallback, layout(paragraph, { paragraphMarkers: false }).rows);
+  assert(layout(paragraph).rows.every((row) => !row.numberPrefix));
   paragraph.paragraphShape.heading.placement = placement();
   paragraph.textStartUnit = 4;
   assert.equal(plan(), null);
-  paragraph.textStartUnit = 0;
-  paragraph.selectionOwner = 'section:0:table:4:list:5';
-  assert.equal(plan(), null);
-  paragraph.selectionOwner = 'section:0:body';
-  paragraph.paragraphShape.indent = -1200;
-  assert.equal(plan(), null);
 });
 
-test('does not retrieve or store stale paragraph-flow rows for a measured marker', () => {
+test('reuses stored rows for a bullet but not for a number, which other paragraphs change', () => {
   let lookups = 0;
   const cachingMeasure = Object.assign(measure, {
     paragraphFlowReuse: {
@@ -190,8 +318,16 @@ test('does not retrieve or store stale paragraph-flow rows for a measured marker
   });
   const paragraph = p();
   const content = { format: 'hwpx', paragraphs: [paragraph] };
-  layoutContent(content, 180, cachingMeasure, 100, { documentBody: true, paragraphMarkers: true });
-  assert.equal(lookups, 0);
+  layoutContent(content, 180, cachingMeasure, 100, { documentBody: true });
+  assert.equal(lookups, 1);
+  paragraph.numberingLabel = {
+    kind: 'number',
+    text: '1.',
+    widthText: '1.',
+    markerPlacement: observedMarkerPlacement('hwpx', placement()),
+  };
+  layoutContent(content, 180, cachingMeasure, 100, { documentBody: true });
+  assert.equal(lookups, 1);
   delete cachingMeasure.paragraphFlowReuse;
 });
 
@@ -202,6 +338,10 @@ test('paints only the marker at the measured slot offset and restores context st
     fillStyle: '#123456',
     save: () => calls.push(['save']),
     restore: () => calls.push(['restore']),
+    translate: (...args) => calls.push(['translate', ...args]),
+    scale: (...args) => calls.push(['scale', ...args]),
+    // 잰 폭(10)의 두 배로 그려지는 글꼴이면 절반으로 좁혀 그린다.
+    measureText: () => ({ width: 20 }),
     fillText: (...args) => calls.push(['fillText', ...args]),
   };
   const fontAt = Object.assign(
@@ -213,7 +353,13 @@ test('paints only the marker at the measured slot offset and restores context st
     { color: () => '#223344' },
   );
   assert.equal(paintNumberPrefix(ctx, row, 0, p(), fontAt, 0), true);
-  assert.deepEqual(calls, [['save'], ['fillText', '▶', 20, 0], ['restore']]);
+  assert.deepEqual(calls, [
+    ['save'],
+    ['translate', 20, 0],
+    ['scale', row.numberPrefix.glyphWidth / 20, 1],
+    ['fillText', '▶\ufe0e', 0, 0],
+    ['restore'],
+  ]);
 });
 
 test('optional HPS4 placement preserves the HPS3 scalar contract and signed source fields', () => {
@@ -246,6 +392,7 @@ test('optional HPS4 placement preserves the HPS3 scalar contract and signed sour
     widthAdjust: 20,
     offsetType: 'PERCENT',
     textOffset: 50,
+    charShapeId: null,
   });
 });
 
@@ -350,9 +497,12 @@ test('signed marker width correction keeps the stored glyph anchor and body gap 
         fillStyle: 'black',
         save() {},
         restore() {},
-        fillText(...args) {
-          calls.push(args);
+        translate(x) {
+          calls.push(x);
         },
+        scale() {},
+        measureText: () => ({ width: 10 }),
+        fillText() {},
       };
       paintNumberPrefix(
         ctx,
@@ -362,8 +512,7 @@ test('signed marker width correction keeps the stored glyph anchor and body gap 
         () => '10px serif',
         0,
       );
-      assert.equal(calls[0][0], '★');
-      assert(Math.abs(calls[0][1] - plan.prefix.offset) < 1e-9);
+      assert(Math.abs(calls[0] - plan.prefix.offset) < 1e-9);
       if (format === 'hwpx') {
         paragraph.paragraphShape.heading.placement.width_adjust = -750;
         assert.equal(paragraphMarkerPlan(paragraph, 180, measure), null);

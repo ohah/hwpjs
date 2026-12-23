@@ -103,8 +103,10 @@ function fontHeight(p, fonts) {
 }
 
 function fullLine(r, p, x, width) {
+  // 머리표가 있는 줄의 본문은 머리표 칸 뒤에서 시작한다.
   const b = r.boundaries,
     shape = p.paragraphShape,
+    start = r.numberPrefix?.kind === 'paragraph-marker' ? r.numberPrefix.width : 0,
     advance = b.at(-1).x;
   const line = paragraphLineGeometry(shape, width, advance, true);
   return (
@@ -117,7 +119,7 @@ function fullLine(r, p, x, width) {
     r.textTop === 0 &&
     matchesFields(r.paragraphShape, shape) &&
     b.length === p.text.length + 1 &&
-    b[0].x === 0 &&
+    b[0].x === start &&
     b.every((v, i) => v.unit === i && Number.isFinite(v.x) && (!i || v.x >= b[i - 1].x)) &&
     near(r.x, x) &&
     near(r.width, line.width) &&

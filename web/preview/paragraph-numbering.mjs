@@ -1,6 +1,5 @@
-import { formatNumber } from './number-format.mjs';
+import { formatNumber, hwp5NumberFormat } from './number-format.mjs';
 import { observedMarkerPlacement } from './paragraph-marker.mjs';
-import { paragraphSelectionOwner } from './paragraph-selection.mjs';
 
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const positive = (value) => uint(value) && value > 0;
@@ -42,11 +41,11 @@ function definitionsFor(format, raw) {
         )
       )
         return null;
-      // HWP5 Table 40 locates the layout bits. Limit binary rendering to
-      // Table 41's zero format code (decimal).
+      // 표 40의 배치 비트 다음 네 비트가 번호 모양이다. 같은 문서의 HWP·HWPX 짝에서 확인했다.
       let numberFormat = null;
       if (format === 'hwp5') {
-        if (uint(level.attributes) && level.attributes <= 0x1f) numberFormat = 'DIGIT';
+        if (uint(level.attributes) && level.attributes <= 0x1ff)
+          numberFormat = hwp5NumberFormat(level.attributes >>> 5);
       } else if (typeof level.format === 'string') numberFormat = level.format;
       levels[ordinal] = {
         start: level.start,
@@ -88,6 +87,7 @@ function sectionEvidence(content, source) {
 
 function seed(definition, depth) {
   const start = definition.levels[depth]?.start;
+  // 0은 시작 번호를 따로 정하지 않았다는 뜻이다. 한글의 기본 번호 정의가 이렇게 저장된다.
   const overall = depth === 0 ? definition.start : null;
   if (positive(start) && positive(overall) && start !== overall) return null;
   return positive(start) ? start : positive(overall) ? overall : null;
@@ -96,7 +96,7 @@ function seed(definition, depth) {
 function displayLabel(format, definition, counters, depth) {
   const template = definition.levels[depth]?.template;
   if (typeof template !== 'string' || template.length === 0) return null;
-  let consumed = false;
+  // 번호 자리(^n) 없이 기호만 적은 서식은 그 기호를 그대로 쓴다.
   let text = '';
   for (let i = 0; i < template.length; i++) {
     const unit = template.charCodeAt(i);
@@ -105,10 +105,9 @@ function displayLabel(format, definition, counters, depth) {
       text += template[i];
       continue;
     }
-    consumed = true;
     const token = template[++i];
     if (format === 'hwp5' && (token === 'n' || token === 'N')) {
-      const path = counters.slice(0, depth + 1);
+      const path = Array.from({ length: depth + 1 }, (_, j) => counters[j]);
       if (!path.every(positive) || path.some((_, j) => definition.levels[j]?.format !== 'DIGIT'))
         return null;
       text += path.join('.') + (token === 'N' ? '.' : '');
@@ -117,11 +116,11 @@ function displayLabel(format, definition, counters, depth) {
     if (!token || !/^[1-9]$/.test(token) || /\d/.test(template[i + 1] ?? '')) return null;
     const referenced = Number(token) - 1;
     const value = counters[referenced];
+    // 앞 수준의 번호는 그 수준의 번호 모양으로 쓴다.
     const kind = definition.levels[referenced]?.format;
     if (
       referenced > depth ||
       !positive(value) ||
-      (referenced !== depth && kind !== definition.levels[depth]?.format) ||
       (value > 26 && ['LATIN_CAPITAL', 'LATIN_SMALL'].includes(kind))
     )
       return null;
@@ -129,19 +128,22 @@ function displayLabel(format, definition, counters, depth) {
     if (formatted === null) return null;
     text += formatted;
   }
-  return consumed ? text : null;
+  return text;
 }
 
-function advance(stream, depth, definition) {
-  const { counters } = stream;
+// 앞 수준이 아직 나오지 않았어도 이 수준은 센다. 앞 번호를 쓰는 서식이면 표시할 때 거른다.
+function advance(counters, depth, definition) {
   if (counters.length > depth + 1) counters.length = depth + 1;
-  if (depth > counters.length || !counters.slice(0, depth).every(positive)) return false;
   const current = counters[depth];
   if (current === null) return false;
   counters[depth] =
     current === undefined ? seed(definition, depth) : positive(current + 1) ? current + 1 : null;
   return positive(counters[depth]);
 }
+/** 본문과 표 셀은 문서 순서대로 함께 센다. 머리말·주석·글상자 같은 다른 목록은 저마다 센다. */
+const countedWithBody = new Set(['body', 'table_cell']);
+const listKey = (flow) =>
+  countedWithBody.has(flow.host) ? '' : `${flow.host}:${flow.list_node ?? ''}`;
 
 export function paragraphNumberingLabels(content, source) {
   const labels = new Map();
@@ -170,12 +172,11 @@ export function paragraphNumberingLabels(content, source) {
     content.flowSourceErrors?.length
   )
     return labels;
-  const owners = new Map(flows.map((row) => [keyOf(row), row.host]));
+  const owners = new Map(flows.map((row) => [keyOf(row), listKey(row)]));
   if (owners.size !== paragraphs.length) return labels;
-  const streams = {
-    number: { id: undefined, section: undefined, blocked: false, counters: [] },
-    outline: { id: undefined, blocked: false, counters: [] },
-  };
+  // 번호는 정의마다 센다. 번호 없는 문단이나 다른 번호가 끼어도 같은 정의는 이어 센다.
+  const streams = new Map();
+  let blocked = false;
   let priorSection = 0;
   let priorParagraph = -1;
   for (const [index, paragraph] of paragraphs.entries()) {
@@ -193,47 +194,20 @@ export function paragraphNumberingLabels(content, source) {
     priorSection = section;
     priorParagraph = ordinal;
     const sectionSource = sections[section];
-    if (sectionSource?.controls_complete !== true) {
-      streams.number.blocked = streams.outline.blocked = true;
-      continue;
-    }
     const heading = headingOf(format, paragraph);
-    if (paragraph.clipped || !kinds.includes(heading?.kind)) {
-      streams.number.blocked = streams.outline.blocked = true;
-      continue;
-    }
-    // A definition ID identifies the format, not a restart decision
-    // after a gap in an ordinary numbered list.
-    if (heading.kind !== 'number' && streams.number.id !== undefined && owners.get(key) === 'body')
-      streams.number.blocked = true;
-    if (heading.kind === 'none' || heading.kind === 'bullet') continue;
-    const stream = streams[heading.kind];
-    if (stream.blocked) continue;
+    // 모르는 재시작 조절 부호가 나오면 그 뒤의 번호는 확인할 수 없다.
+    if (sectionSource?.controls_complete !== true) blocked = true;
+    if (blocked || !['number', 'outline'].includes(heading?.kind)) continue;
     const outline = heading.kind === 'outline';
     const id = outline && heading.id === 0 ? sectionSource.outline : heading.id;
     const definition = definitions.get(id);
-    if (
-      owners.get(key) !== 'body' ||
-      paragraphSelectionOwner(paragraph) !== `section:${section}:body` ||
-      !uint(id) ||
-      (outline && (heading.id !== 0 || id === 0)) ||
-      !definition ||
-      (stream.id !== undefined && stream.id !== id) ||
-      (!outline &&
-        (stream.section === undefined ? !positive(definition.start) : stream.section !== section))
-    ) {
-      stream.blocked = true;
-      continue;
-    }
-    stream.id = id;
-    if (!outline) stream.section = section;
     const depth = heading.level;
-    if (!uint(depth) || depth > 9) {
-      stream.blocked = true;
-      continue;
-    }
-    if (!advance(stream, depth, definition)) continue;
-    const text = displayLabel(format, definition, stream.counters, depth);
+    if (!uint(id) || (outline && id === 0) || !definition || !uint(depth) || depth > 9) continue;
+    const streamKey = `${owners.get(key)}|${heading.kind}|${id}`;
+    let counters = streams.get(streamKey);
+    if (!counters) streams.set(streamKey, (counters = []));
+    if (!advance(counters, depth, definition)) continue;
+    const text = displayLabel(format, definition, counters, depth);
     if (text === null) continue;
     const markerPlacement = definition.levels[depth]?.markerPlacement;
     labels.set(key, {
@@ -247,7 +221,7 @@ export function paragraphNumberingLabels(content, source) {
               : displayLabel(
                   format,
                   definition,
-                  stream.counters.map(() => 1),
+                  Array.from(counters, () => 1),
                   depth,
                 ),
           }

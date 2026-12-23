@@ -1,19 +1,19 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { paragraphAlignmentKey } from './paragraph-alignments.mjs';
 import { paragraphLineGeometry } from './paragraph-geometry.mjs';
-import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
-import { measureDisplayRun } from './text-measurement.mjs';
+import { bulletGlyph } from './symbol-bullet-glyph.mjs';
 
 const markerKind = 'paragraph-marker';
 const alignments = ['LEFT', 'CENTER', 'RIGHT'];
-const maxReserve = 256;
 
 export function observedMarkerPlacement(format, raw) {
-  if (!raw || raw.char_shape_id !== 0xffffffff) return null;
+  if (!raw || !Number.isInteger(raw.char_shape_id)) return null;
+  const charShapeId = raw.char_shape_id === 0xffffffff ? null : raw.char_shape_id;
   if (format === 'hwp5') {
+    // 배치 비트 다섯 개와 번호 모양 네 비트.
     const flags = raw.attributes;
-    if (!Number.isInteger(flags) || flags < 0 || flags > 0x1f) return null;
+    if (!Number.isInteger(flags) || flags < 0 || flags > 0x1ff) return null;
     raw = {
       alignment: alignments[flags & 3],
       use_instance_width: (flags & 4) !== 0,
@@ -33,8 +33,7 @@ export function observedMarkerPlacement(format, raw) {
     !Number.isInteger(text_offset) ||
     text_offset < 0 ||
     !['PERCENT', 'HWPUNIT'].includes(offset_type) ||
-    (offset_type === 'PERCENT' && text_offset > 100) ||
-    (!auto_indent && text_offset !== 0)
+    (offset_type === 'PERCENT' && text_offset > 100)
   )
     return null;
   return {
@@ -44,6 +43,7 @@ export function observedMarkerPlacement(format, raw) {
     widthAdjust: hwpUnitPixels(width_adjust),
     offsetType: offset_type,
     textOffset: text_offset,
+    charShapeId,
   };
 }
 
@@ -63,19 +63,19 @@ function sourceMarker(paragraph) {
           placement: shape.headingPlacement,
         }
       : format === 'hwpx' && shape.heading?.kind === 'bullet' && shape.heading;
-  const scalar = bullet?.marker;
-  if (
-    !Number.isInteger(scalar) ||
-    scalar <= 0x20 ||
-    scalar > 0x10ffff ||
-    (scalar >= 0x7f && scalar <= 0x9f) ||
-    (scalar >= 0xd800 && scalar <= 0xf8ff) ||
-    scalar >= 0xf0000
-  )
-    return null;
-  const text = String.fromCodePoint(scalar);
-  return { text, widthText: text, placement: observedMarkerPlacement(format, bullet.placement) };
+  const text = bulletGlyph(bullet?.marker);
+  if (text === null) return null;
+  return { text, widthText: null, placement: observedMarkerPlacement(format, bullet.placement) };
 }
+
+/** 머리표의 글자와 따로 정한 글자 모양. 글자 모양을 정하지 않았으면 문단 끝의 모양을 쓴다. */
+export function paragraphMarkerStyle(paragraph) {
+  const marker = paragraph?.paragraphShape && sourceMarker(paragraph);
+  return marker ? { text: marker.text, charShapeId: marker.placement?.charShapeId ?? null } : null;
+}
+
+/** 붙임표처럼 기호 글꼴이 아니라 라틴 글꼴로 찍는 글머리표. */
+const isHalfWidth = (text) => text.codePointAt(0) < 0x100;
 
 function lastFontUnit(text) {
   if (!text.length) return 0;
@@ -89,15 +89,20 @@ function lastFontUnit(text) {
   return null;
 }
 
+/**
+ * 문단 머리표(글머리표·문단 번호·개요)의 첫 줄 자리와 다음 줄의 시작점.
+ *
+ * 머리표 칸의 너비는 "번호 너비를 실제 내용에 맞춤"이면 글자 폭이고, 아니면 글머리표는 글자 크기
+ * 1em(반각 글자면 글자 폭), 번호는 같은 서식의 1번 폭이다. 자동 내어쓰기면 다음 줄이 첫 줄의 본문과 나란히 시작한다.
+ */
 export function paragraphMarkerPlan(paragraph, width, measure) {
+  const whole = paragraph.wholeText ?? paragraph.text;
   if (
     paragraph.clipped ||
-    paragraph.textStartUnit > 0 ||
-    paragraph.text.length > 32768 ||
-    paragraph.selectionOwner !== `section:${paragraph.section}:body` ||
-    paragraph.automaticNumberPrefixes?.length ||
-    paragraph.automaticNumbers?.length ||
-    !['LEFT', 'JUSTIFY'].includes(paragraphAlignmentKey(paragraph.paragraphShape?.alignment))
+    // 문단 끝을 모르는 부분 본문.
+    (paragraph.textStartUnit > 0 && paragraph.wholeText === undefined) ||
+    whole.length > 32768 ||
+    paragraph.automaticNumberPrefixes?.length
   )
     return null;
   const marker = sourceMarker(paragraph);
@@ -105,56 +110,70 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
     !marker?.placement ||
     typeof marker.text !== 'string' ||
     marker.text.length === 0 ||
-    marker.text.length > 128 ||
-    paragraph.text.includes('\t')
+    marker.text.length > 128
   )
     return null;
   const { placement, text } = marker;
-  const unit = lastFontUnit(paragraph.text);
+  // 글이 없는 문단은 입력할 때 쓸 글자 모양을 따른다.
+  const unit = whole.length ? lastFontUnit(whole) : 0;
   if (unit === null || unit < 0) return null;
-  const { width: ink, height, em } = measure(text, paragraph, unit, markerKind);
+  const measured = (value) => measure(value, paragraph, unit, markerKind);
+  const { width: ink, height, em } = measured(text);
   if (![ink, height, em].every((value) => Number.isFinite(value) && value > 0)) return null;
   const widthText = placement.useInstanceWidth ? text : marker.widthText;
-  if (typeof widthText !== 'string' || !widthText.length || widthText.length > 128) return null;
+  if (widthText !== null && (typeof widthText !== 'string' || widthText.length > 128)) return null;
   const reference =
-    widthText === text ? ink : measure(widthText, paragraph, unit, markerKind).width;
+    widthText === null
+      ? isHalfWidth(text)
+        ? ink
+        : em
+      : widthText === text
+        ? ink
+        : measured(widthText).width;
   const slot = reference + placement.widthAdjust;
   const gap =
     placement.offsetType === 'PERCENT'
       ? (em * placement.textOffset) / 100
       : hwpUnitPixels(placement.textOffset);
-  const first = paragraphLineGeometry(paragraph.paragraphShape, width, 0, true);
-  const following = paragraphLineGeometry(paragraph.paragraphShape, width, 0, false);
-  // An authored first-line offset combined with automatic hanging needs
-  // a verified composition rule. Keep that combination in the fallback.
-  if (placement.autoIndent && Math.abs(first.x - following.x) > 1e-6) return null;
-  const reserve = placement.autoIndent ? slot + gap : slot;
-  const hang = placement.autoIndent ? reserve : 0;
+  // 정렬은 줄마다 남는 자리로 정하므로 여기서는 왼쪽에서 시작하는 자리만 구한다.
+  const shape = { ...paragraph.paragraphShape, alignment: 0 };
+  const first = paragraphLineGeometry(shape, width, 0, true);
+  const reserve = slot + gap;
+  const following = placement.autoIndent
+    ? { x: first.x + reserve, width: first.width - reserve }
+    : paragraphLineGeometry(shape, width, 0, false);
   if (
     !Number.isFinite(slot) ||
     slot <= 0 ||
     !Number.isFinite(reserve) ||
-    reserve > Math.min(maxReserve, first.width / 3) ||
     first.width - reserve < em ||
-    following.width - hang < em
+    following.width < em
   )
     return null;
-  const firstPart = createNativeGraphemeSegmenter().segment(paragraph.text).containing(0);
-  if (
-    firstPart &&
-    !isHardLineBreak(firstPart.segment) &&
-    measureDisplayRun(firstPart.segment, paragraph, 0, 'text', measure).width >
-      first.width - reserve
-  )
-    return null;
-  // Stored width correction may make the slot narrower than the glyph.
-  // Preserve LEFT/CENTER/RIGHT anchor positions with a signed ink offset.
+  // 저장된 너비 보정으로 칸이 글자보다 좁을 수 있다. 칸 안의 정렬 기준은 그대로 둔다.
   const slack = slot - ink;
   const offset =
     placement.alignment === 'RIGHT' ? slack : placement.alignment === 'CENTER' ? slack / 2 : 0;
   return {
-    prefix: { kind: markerKind, text, unit, width: reserve, height, offset, glyphWidth: ink },
+    prefix: {
+      kind: markerKind,
+      text,
+      unit,
+      width: reserve,
+      height,
+      offset,
+      glyphWidth: ink,
+    },
     first,
-    following: { x: following.x + hang, width: following.width - hang },
+    following,
+    alignment: paragraphAlignmentKey(paragraph.paragraphShape?.alignment),
   };
+}
+
+/** 줄 하나의 자리. measuredWidth는 머리표 칸을 포함한 줄의 폭이다. */
+export function markerLineGeometry(plan, firstLine, measuredWidth) {
+  const frame = firstLine ? plan.first : plan.following;
+  const slack = Math.max(0, frame.width - Math.max(1, measuredWidth));
+  const offset = plan.alignment === 'RIGHT' ? slack : plan.alignment === 'CENTER' ? slack / 2 : 0;
+  return { x: frame.x + offset, width: frame.width };
 }

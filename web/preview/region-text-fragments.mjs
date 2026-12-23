@@ -55,7 +55,8 @@ export function regionTextFragments(
       numberPrefix.height <= 0)
   )
     throw new RangeError('InvalidTextMeasurement');
-  let pendingPrefix = startUnit === 0 ? numberPrefix : null;
+  // 머리표나 번호를 줄지는 부르는 쪽이 정한다.
+  let pendingPrefix = numberPrefix;
   const trailingStart = trailingSpaceStart(text);
   for (const region of regions) {
     const prefix = pendingPrefix;

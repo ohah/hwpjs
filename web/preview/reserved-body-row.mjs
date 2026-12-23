@@ -4,6 +4,7 @@ import { paragraphReferenceGeometry } from './paragraph-geometry.mjs';
 import { DEFAULT_ROW_HEIGHT } from './row-geometry.mjs';
 import { graphemeUnits } from './text-input.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
+import { firstLineUnit } from './paragraph-slice.mjs';
 
 // 표 행은 호출자가 별도로 배치합니다. 여기서는 본문 한 줄과 수직 전진만 계산합니다.
 export function measureReservedBodyRow(source, context, reservations, measure) {
@@ -34,7 +35,16 @@ export function measureReservedBodyRow(source, context, reservations, measure) {
       (end !== p.text.length || (end > 0 && !isHardLineBreak(p.text.slice(-1)))))
   )
     return fail('InvalidReservedBodyRow');
-  const view = end === p.text.length ? p : { ...p, text: p.text.slice(0, end) };
+  const opening = firstLineUnit(source);
+  const view =
+    end === p.text.length && !opening
+      ? p
+      : {
+          ...p,
+          text: p.text.slice(0, end),
+          wholeText: p.text,
+          ...(opening ? { firstLineUnit: opening } : {}),
+        };
   let y = context.y;
   for (let attempt = 0; attempt <= reservations.length; attempt++) {
     const line = measurePicturePageTextLine(

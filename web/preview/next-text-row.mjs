@@ -2,7 +2,8 @@ import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
 import { DEFAULT_ROW_HEIGHT, DEFAULT_TEXT_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
 import { paragraphLineGeometry, paragraphLineAdvance } from './paragraph-geometry.mjs';
 import { measureDisplayRun, textMeasurement } from './text-measurement.mjs';
-import { paragraphMarkerPlan } from './paragraph-marker.mjs';
+import { markerLineGeometry, paragraphMarkerPlan } from './paragraph-marker.mjs';
+import { firstLineUnit } from './paragraph-slice.mjs';
 import { measureAutomaticNumberPrefix } from './automatic-number-prefix.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { alignTextRow } from './line-alignment.mjs';
@@ -18,12 +19,7 @@ export function nextTextRow(
   startUnit,
   width,
   measure,
-  {
-    minimumTextHeight = DEFAULT_TEXT_HEIGHT,
-    endUnit = paragraph.text.length,
-    paragraphMarkers = false,
-    markerPlan,
-  } = {},
+  { minimumTextHeight = DEFAULT_TEXT_HEIGHT, endUnit = paragraph.text.length, markerPlan } = {},
 ) {
   if (
     !Number.isFinite(width) ||
@@ -41,21 +37,16 @@ export function nextTextRow(
   if (endUnit < paragraph.text.length && segments.containing(endUnit)?.index !== endUnit)
     throw new RangeError('InvalidTextBoundary');
   const marker =
-    paragraphMarkers && endUnit === paragraph.text.length
-      ? markerPlan === undefined
-        ? paragraphMarkerPlan(paragraph, width, measure)
-        : markerPlan
-      : null;
+    markerPlan === undefined ? paragraphMarkerPlan(paragraph, width, measure) : markerPlan;
+  const firstLine = startUnit === firstLineUnit(paragraph);
   const numberPrefix =
-    marker && startUnit === 0
+    marker && firstLine
       ? marker.prefix
       : measureAutomaticNumberPrefix(paragraph, startUnit, measure);
   const lineGeometry = (measured) =>
     marker
-      ? startUnit === 0
-        ? marker.first
-        : marker.following
-      : paragraphLineGeometry(paragraph.paragraphShape, width, measured, startUnit === 0);
+      ? markerLineGeometry(marker, firstLine, measured)
+      : paragraphLineGeometry(paragraph.paragraphShape, width, measured, firstLine);
   if (!Number.isFinite(minimumTextHeight) || minimumTextHeight < 0)
     throw new RangeError('InvalidLayoutBounds');
   const emptyHeight =
@@ -92,6 +83,7 @@ export function nextTextRow(
         ? tabLineContext(paragraph, width, lineWidth.nextX(), startUnit, {
             endUnit,
             naturalX: tabs.naturalX(),
+            ...(marker ? { frame: firstLine ? marker.first : marker.following } : {}),
           })
         : undefined,
     );

@@ -6,14 +6,7 @@ import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { columnTextSpans } from './column-text-spans.mjs';
 
 /** Measure source paragraphs at their effective column width; pagination owns y. */
-export function measureColumnContent(
-  content,
-  body,
-  flows,
-  measure,
-  maxRows,
-  { paragraphMarkers = false } = {},
-) {
+export function measureColumnContent(content, body, flows, measure, maxRows) {
   if (!Number.isInteger(maxRows) || maxRows < 1) throw new RangeError('InvalidLayoutBounds');
   // A layout invocation owns its marker plans. Reflow starts a fresh cache.
   const markerPlans = new WeakMap();
@@ -72,7 +65,6 @@ export function measureColumnContent(
           endUnit: span.endUnit,
           columnDeclaration: span.declaration,
           paragraphSource: paragraph,
-          ...(paragraphMarkers && spans.length === 1 ? { paragraphMarkers: true } : {}),
         });
       if (after) rows.push(gap(after, spans.at(-1).declaration));
       continue;
@@ -82,7 +74,7 @@ export function measureColumnContent(
       columns.boxes[0].width,
       measure,
       maxRows - rows.length,
-      { documentBody: true, paragraphMarkers },
+      { documentBody: true },
     );
     rows.push(...measured.rows);
     limited ||= measured.limited;
@@ -99,11 +91,7 @@ export function measureColumnContent(
               ? source
               : nextTextRow(source.paragraphSource, source.startUnit, width, measure, {
                   endUnit: source.endUnit,
-                  paragraphMarkers: source.paragraphMarkers === true,
-                  markerPlan:
-                    source.paragraphMarkers === true
-                      ? markerFor(source.paragraphSource, width)
-                      : null,
+                  markerPlan: markerFor(source.paragraphSource, width),
                 }),
         }
       : {}),

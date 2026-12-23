@@ -3,6 +3,7 @@ import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { inlineTableHostAnchors } from './inline-table-host-anchors.mjs';
+import { paragraphSlice } from './paragraph-slice.mjs';
 
 // 블록 표 사이의 호스트 텍스트도 원래 UTF-16 좌표로 조판합니다.
 export function measureBlockTableHost(
@@ -53,7 +54,8 @@ export function measureBlockTableHost(
   anchors.sort((a, b) => a.unit - b.unit);
   const sequence = [];
   let rows = 0,
-    cursor = 0;
+    cursor = 0,
+    opening = null;
   const gap = (value) => {
     const height = paragraphSpacePixels(value);
     if (height > 0) {
@@ -77,12 +79,9 @@ export function measureBlockTableHost(
       }
     if (onlyStructural) return true;
     if (rows >= maxRows) return false;
-    const slice = {
-      ...paragraph,
-      text: paragraph.text.slice(cursor, end),
-      textStartUnit: cursor,
-      paragraphShape: { ...paragraph.paragraphShape, before: 0, after: 0 },
-    };
+    // 처음 놓는 글이 문단의 첫 줄이다. 앞에 표만 있어도 들여쓰기와 머리표는 여기서 시작한다.
+    opening ??= cursor;
+    const slice = paragraphSlice(paragraph, cursor, end, opening);
     const measured = layoutContent(
       { paragraphs: [slice], limited: false },
       width,

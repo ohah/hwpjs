@@ -5,6 +5,7 @@ import { layoutContent } from './layout.mjs';
 import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { tableInsets } from './table-insets.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { paragraphSlice } from './paragraph-slice.mjs';
 
 // Block anchors end inline runs; offsets and source object types stay intact.
 export function measureMixedTableHost(
@@ -53,7 +54,8 @@ export function measureMixedTableHost(
   const sequence = [],
     inlineFlows = [];
   let cursor = 0,
-    rowCount = 0;
+    rowCount = 0,
+    opening = null;
   const gap = (value) => {
     const height = paragraphSpacePixels(value);
     if (height > 0) {
@@ -72,12 +74,8 @@ export function measureMixedTableHost(
     const local = ordered.filter(
       (e) => e.entry.inline && cursor <= e.entry.table.anchorUnit && e.entry.table.anchorUnit < end,
     );
-    const slice = {
-      ...paragraph,
-      text: paragraph.text.slice(cursor, end),
-      textStartUnit: cursor,
-      paragraphShape: { ...paragraph.paragraphShape, before: 0, after: 0 },
-    };
+    opening ??= cursor;
+    const slice = paragraphSlice(paragraph, cursor, end, opening);
     const budget = maxRows - rowCount;
     if (budget < 1) return fail('TablePagePlanLimit');
     if (local.length) {

@@ -1,18 +1,23 @@
 import { paragraphLineGeometry, paragraphMarginPixels } from './paragraph-geometry.mjs';
+import { firstLineUnit } from './paragraph-slice.mjs';
 /** Same unaligned column frame as ordinary paragraph wrapping. */
 export function tabLineContext(
   paragraph,
   width,
   size,
   startUnit,
-  { endUnit = paragraph.text.length, naturalX } = {},
+  // 머리표가 있는 줄은 머리표가 정한 자리에서 시작한다.
+  {
+    endUnit = paragraph.text.length,
+    naturalX,
+    frame = paragraphLineGeometry(
+      { ...paragraph.paragraphShape, alignment: 0 },
+      width,
+      0,
+      startUnit === firstLineUnit(paragraph),
+    ),
+  } = {},
 ) {
-  const frame = paragraphLineGeometry(
-    { ...paragraph.paragraphShape, alignment: 0 },
-    width,
-    0,
-    startUnit === 0,
-  );
   return {
     x: naturalX ?? frame.x + size,
     rightEdge: frame.x + frame.width,

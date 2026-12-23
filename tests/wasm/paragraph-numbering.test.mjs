@@ -55,38 +55,46 @@ test('honors matching definition and level starts, resets descendants and preser
   );
 });
 
-test('carries the same outline definition across sections and withholds changed outline or ordinary-list identity', () => {
+test('counts every definition on its own, across sections, plain paragraphs and other lists', () => {
   const outlines = [row(0, 0, 'outline'), row(1, 1, 'outline'), row(1, 2, 'outline', 1)];
   assert.deepEqual(read(outlines, [section(0), section(1)]), {
     '0:0': '제7장 ',
     '1:1': '제8장 ',
     '1:2': '(iii)',
   });
-  assert.deepEqual(read(outlines, [section(0), section(1, 3)]), { '0:0': '제7장 ' });
+  assert.deepEqual(read(outlines, [section(0), section(1, 3)]), { '0:0': '제7장 ', '1:1': '1.' });
   assert.deepEqual(
     read([row(0, 0, 'number', 0, 3), row(0, 1, 'number', 0, 2), row(0, 2, 'number', 0, 3)]),
-    { '0:0': '1.' },
+    { '0:0': '1.', '0:1': '제7장 ', '0:2': '2.' },
   );
   assert.deepEqual(
     read([row(0, 0, 'number', 0, 3), row(1, 1, 'number', 0, 3)], [section(0), section(1)]),
-    { '0:0': '1.' },
+    { '0:0': '1.', '1:1': '2.' },
   );
+  // 시험지의 문항 번호처럼 사이에 보기가 끼어도 이어 센다.
   assert.deepEqual(
     read([row(0, 0, 'number', 0, 3), row(0, 1, 'none'), row(0, 2, 'number', 0, 3)]),
-    { '0:0': '1.' },
+    { '0:0': '1.', '0:2': '2.' },
   );
 });
 
-test('withholds unobserved ownership, nested numbering, and ambiguous restart or start precedence', () => {
+test('counts cells with the body, other lists apart, and withholds unknown restarts and starts', () => {
   const rows = [
     row(0, 0, 'outline'),
-    row(0, 1, 'outline', 0, 0, 'table'),
+    row(0, 1, 'outline', 0, 0, 'table_cell'),
     row(0, 2, 'outline'),
     row(0, 3, 'number', 0, 3),
+    row(0, 4, 'outline', 0, 0, 'header'),
   ];
-  assert.deepEqual(read(rows), { '0:0': '제7장 ', '0:3': '1.' });
+  assert.deepEqual(read(rows), {
+    '0:0': '제7장 ',
+    '0:1': '제8장 ',
+    '0:2': '제9장 ',
+    '0:3': '1.',
+    '0:4': '제7장 ',
+  });
   assert.deepEqual(read(rows, [section(0, 2, false)]), {});
-  assert.deepEqual(read(rows, [section(0)], definitions, { totalParagraphs: 5 }), {});
+  assert.deepEqual(read(rows, [section(0)], definitions, { totalParagraphs: 6 }), {});
   assert.deepEqual(read([row(0, 0, 'outline'), row(0, 2, 'outline')]), {});
   assert.deepEqual(
     read(
@@ -102,11 +110,11 @@ test('withholds unobserved ownership, nested numbering, and ambiguous restart or
       [section(0)],
       [{ id: 2, start: 0, levels: [level(1, 7, 'DIGIT', '^1.')] }],
     ),
-    {},
+    { '0:0': '7.' },
   );
 });
 
-test('withholds missing ancestors and unknown tokens without counting those rows as parent items', () => {
+test('counts a level whose ancestors are missing but shows only the numbers it knows', () => {
   const levels = [level(1, 1, 'DIGIT', '^1.'), level(2, 1, 'DIGIT', '^x')];
   const rows = [
     row(0, 0, 'outline', 1),
@@ -118,11 +126,23 @@ test('withholds missing ancestors and unknown tokens without counting those rows
     '0:1': '1.',
     '0:3': '2.',
   });
+  // 앞 수준의 번호는 그 수준의 모양으로 쓴다.
   levels[1] = level(2, 1, 'ROMAN_SMALL', '^1.^2');
   assert.deepEqual(read(rows, [section(0)], [{ id: 2, start: 1, levels }]), {
     '0:1': '1.',
+    '0:2': '1.i',
     '0:3': '2.',
   });
+  levels[1] = level(2, 1, 'ROMAN_SMALL', '(^2)');
+  assert.deepEqual(read(rows, [section(0)], [{ id: 2, start: 1, levels }]), {
+    '0:0': '(i)',
+    '0:1': '1.',
+    '0:2': '(i)',
+    '0:3': '2.',
+  });
+  // 번호 자리 없이 기호만 적은 서식.
+  levels[1] = level(2, 1, 'DIGIT', '–');
+  assert.equal(read(rows, [section(0)], [{ id: 2, start: 1, levels }])['0:2'], '–');
   levels[1] = level(2, 1, 'DIGIT', '^1.^2');
   assert.deepEqual(read(rows, [section(0)], [{ id: 2, start: 1, levels }]), {
     '0:1': '1.',
@@ -131,7 +151,7 @@ test('withholds missing ancestors and unknown tokens without counting those rows
   });
 });
 
-test('computes HWP5 decimal level paths and withholds unobserved nonzero format bits', () => {
+test('computes HWP5 level paths and reads the number shape bits', () => {
   const paragraphs = [0, 1, 2].map((paragraph) => ({
     section: 0,
     paragraph,
@@ -169,8 +189,22 @@ test('computes HWP5 decimal level paths and withholds unobserved nonzero format 
       provenance: 'hwp5-numbering',
     },
   );
+  // ^N은 십진수 경로만 확인했다.
   resource.levels[1].attributes = 0x10c;
   assert.deepEqual([...paragraphNumberingLabels(content, [resource]).keys()], ['0:0']);
+  for (const [code, text] of [
+    [1, '②'],
+    [2, 'II'],
+    [3, 'ii'],
+    [4, 'B'],
+    [5, 'b'],
+    [8, '나'],
+  ]) {
+    resource.levels[1] = { start: 2, attributes: 12 | (code << 5), template: '^2' };
+    assert.equal(paragraphNumberingLabels(content, [resource]).get('0:1').text, text);
+  }
+  resource.levels[1].attributes = 0x20c;
+  assert.equal(paragraphNumberingLabels(content, [resource]).get('0:1'), undefined);
   content.pageControlSources[0].attributes = 6;
   assert.equal(paragraphNumberingLabels(content, [resource]).size, 0);
 });
@@ -205,7 +239,10 @@ test('HWP5 outline counters carry across explicit equal section references with 
   );
   content.sectionSources[1].numbering_id = 3;
   assert.deepEqual(
-    [...paragraphNumberingLabels(content, [resource, { ...resource, id: 3 }]).keys()],
-    ['0:0'],
+    [...paragraphNumberingLabels(content, [resource, { ...resource, id: 3 }]).values()],
+    [
+      { kind: 'outline', text: '제1장' },
+      { kind: 'outline', text: '제1장' },
+    ],
   );
 });

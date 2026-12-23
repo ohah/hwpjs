@@ -17,6 +17,11 @@ export function pictureParagraphFlow(
     paragraphShape = null,
     flowLine = pictureFlowLine,
     includeTerminalAfter = true,
+    // 줄이 시작하는 자리와 앞에 붙는 머리표. 문단을 모르면 문단 모양만 본다.
+    lineOpening = (unit, width) => ({
+      ...paragraphLineGeometry({ ...paragraphShape, alignment: 0 }, width, 0, unit === 0),
+      numberPrefix: null,
+    }),
   } = {},
 ) {
   if (typeof text !== 'string') throw new TypeError('InvalidParagraphFlowText');
@@ -40,8 +45,8 @@ export function pictureParagraphFlow(
   for (let line = 0; line < maxLines; line++) {
     const horizontal =
       paragraphShape && box.width > 0
-        ? paragraphLineGeometry({ ...paragraphShape, alignment: 0 }, box.width, 0, unit === 0)
-        : { x: 0, width: box.width };
+        ? lineOpening(unit, box.width)
+        : { x: 0, width: box.width, numberPrefix: null };
     const probeHeight = paragraphLineProbeHeight(paragraphShape, measure, unit, lineHeight);
     const regions = flowLine(
       text,
@@ -50,6 +55,8 @@ export function pictureParagraphFlow(
       pictures,
       measure,
       paragraphShape,
+      undefined,
+      { numberPrefix: horizontal.numberPrefix },
     );
     if (regions.state !== 'available')
       return { ...regions, rows, endUnit: unit, height: y - box.y };
@@ -60,15 +67,17 @@ export function pictureParagraphFlow(
     if (!regions.regions.some((region) => region.width > 0))
       return { state: 'no_fitting_region', rows, endUnit: unit, height: y - box.y };
     if (unit === text.length && regions.regions.length) {
-      const region = regions.regions[0];
+      const marked = regions.fragments[0]?.numberPrefix && regions.fragments[0];
       rows.push({
-        ...align({
-          ...region,
-          text: '',
-          startUnit: unit,
-          endUnit: unit,
-          boundaries: [{ unit, x: 0 }],
-        }),
+        ...align(
+          marked || {
+            ...regions.regions[0],
+            text: '',
+            startUnit: unit,
+            endUnit: unit,
+            boundaries: [{ unit, x: 0 }],
+          },
+        ),
         y,
         height: regions.height,
         textHeight: documentMetrics

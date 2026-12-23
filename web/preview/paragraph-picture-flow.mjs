@@ -7,6 +7,7 @@ import { signedInt32 } from './signed-int32.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { pictureAnchorOnlyFlow } from './picture-anchor-only-flow.mjs';
+import { paragraphLineOpening } from './paragraph-line-opening.mjs';
 
 // 현재 논리 단/문단 기준의 그림만 연결합니다. 종이·페이지 기준은 보정하지 않습니다.
 export function paragraphPictureFlow(
@@ -116,7 +117,12 @@ export function paragraphPictureFlow(
     { x: originX, y, width },
     pictures,
     (text, unit) => measure(text, paragraph, unit, 'text'),
-    { paragraphShape: paragraph.paragraphShape, maxLines, includeTerminalAfter },
+    {
+      paragraphShape: paragraph.paragraphShape,
+      maxLines,
+      includeTerminalAfter,
+      lineOpening: (unit, available) => paragraphLineOpening(paragraph, unit, available, measure),
+    },
   );
   if (flow.state !== 'complete') return null;
   return { ...flow, pictures: added };

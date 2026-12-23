@@ -4,6 +4,7 @@ import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
 import { storedAutomaticNumberText } from './automatic-number-text.mjs';
 import { projectCreatedHostTextAnchors } from './created-host-text-anchors.mjs';
 import { displayRunText } from './text-measurement.mjs';
+import { firstLineUnit } from './paragraph-slice.mjs';
 
 // Measured dimensions are derived from native cell values by the caller.
 export function measureCreatedTableHost(
@@ -113,7 +114,10 @@ export function measureCreatedTableHost(
   const virtual = {
     ...source,
     text: projection.text,
+    wholeText: undefined,
     textStartUnit: 0,
+    // 문단 중간에서 자른 조각이면 첫 줄 들여쓰기와 머리표가 없다.
+    firstLineUnit: first === firstLineUnit(source) ? 0 : -1,
     characterRanges: [],
     automaticNumbers: retained.automaticNumbers,
     structuralAnchors: retained.structuralAnchors,

@@ -8,7 +8,8 @@ import {
 } from './paragraph-geometry.mjs';
 import { paragraphPictureFlow } from './paragraph-picture-flow.mjs';
 import { textMeasurement, measureDisplayRun } from './text-measurement.mjs';
-import { paragraphMarkerPlan } from './paragraph-marker.mjs';
+import { markerLineGeometry, paragraphMarkerPlan } from './paragraph-marker.mjs';
+import { firstLineUnit } from './paragraph-slice.mjs';
 import { measureAutomaticNumberPrefix } from './automatic-number-prefix.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { alignTextRow } from './line-alignment.mjs';
@@ -31,7 +32,6 @@ export function layoutContent(
   maxRows = 20000,
   {
     documentBody = false,
-    paragraphMarkers = false,
     noWrap = false,
     compactLines = false,
     compactTerminalAdvance = true,
@@ -86,7 +86,6 @@ export function layoutContent(
   };
   const reuse = measure.paragraphFlowReuse?.scope(content, width, {
     documentBody,
-    paragraphMarkers,
     noWrap,
     compactLines,
     compactTerminalAdvance,
@@ -95,8 +94,9 @@ export function layoutContent(
   outer: for (const p of content.paragraphs) {
     const startRow = rows.length,
       startHeight = height;
-    const marker = paragraphMarkers ? paragraphMarkerPlan(p, width, measure) : null;
-    const cached = marker
+    const marker = paragraphMarkerPlan(p, width, measure);
+    // 번호는 다른 문단이 바뀌어도 달라지므로 문단만 보고 저장한 줄을 쓰지 않는다.
+    const cached = p.numberingLabel
       ? null
       : reuse?.lookup(p, maxRows - rows.length, flowPictures, p === content.paragraphs.at(-1));
     if (cached?.value) {
@@ -105,6 +105,7 @@ export function layoutContent(
       continue;
     }
     const sourceStart = p.textStartUnit ?? 0;
+    const opening = firstLineUnit(p);
     const trailingStart = trailingSpaceStart(p.text, sourceStart);
     if (
       !Number.isSafeInteger(sourceStart) ||
@@ -170,7 +171,8 @@ export function layoutContent(
       const firstUnit = kind === 'text' ? sourceStart : 0;
       let numberPrefix =
         kind === 'text'
-          ? (marker?.prefix ?? measureAutomaticNumberPrefix(p, firstUnit, measure))
+          ? ((firstUnit === opening ? marker?.prefix : null) ??
+            measureAutomaticNumberPrefix(p, firstUnit, measure))
           : null;
       // Document body height comes from each run, not the first run or a UI floor.
       // Empty/hard-break rows are measured explicitly below.
@@ -196,11 +198,15 @@ export function layoutContent(
       const geometry = () =>
         kind === 'text'
           ? marker
-            ? startUnit === 0
-              ? marker.first
-              : marker.following
-            : paragraphLineGeometry(p.paragraphShape, width, lineWidth.width(), startUnit === 0)
+            ? markerLineGeometry(marker, startUnit === opening, lineWidth.width())
+            : paragraphLineGeometry(
+                p.paragraphShape,
+                width,
+                lineWidth.width(),
+                startUnit === opening,
+              )
           : { x: 0, width };
+      const markerFrame = () => (startUnit === opening ? marker?.first : marker?.following);
       const row = () => ({
         text: line,
         kind,
@@ -222,10 +228,11 @@ export function layoutContent(
                 { ...p.paragraphShape, alignment: 0 },
                 width,
                 lineWidth.width(),
-                startUnit === 0,
+                startUnit === opening,
               ).x
             : 0,
         width: geometry().width,
+        ...(kind === 'text' && opening ? { firstLineUnit: opening } : {}),
         ...(numberPrefix ? { numberPrefix } : {}),
         ...tabs.fields(),
       });
@@ -257,7 +264,10 @@ export function layoutContent(
           kind,
           measure,
           segment === '\t'
-            ? tabLineContext(p, width, lineWidth.nextX(), startUnit, { naturalX: tabs.naturalX() })
+            ? tabLineContext(p, width, lineWidth.nextX(), startUnit, {
+                naturalX: tabs.naturalX(),
+                frame: markerFrame(),
+              })
             : undefined,
         );
         const hanging =
@@ -282,7 +292,7 @@ export function layoutContent(
               startUnit,
               kind,
               measure,
-              tabLineContext(p, width, lineWidth.nextX(), startUnit),
+              tabLineContext(p, width, lineWidth.nextX(), startUnit, { frame: markerFrame() }),
             );
         }
         tabs.add(measured, startUnit + line.length, lineWidth.nextX());

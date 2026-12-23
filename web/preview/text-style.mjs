@@ -15,6 +15,16 @@ import { automaticNumberSource, storedAutomaticNumberText } from './automatic-nu
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import { createMeasuredFontWidth } from './measured-font-width.mjs';
+import { paragraphMarkerStyle } from './paragraph-marker.mjs';
+/** 본문 글자처럼 상대 크기와 장평을 적용하는 것. */
+const bodyKinds = new Set(['text', 'paragraph-marker']);
+
+/** 언어별 글꼴·크기·장평을 고를 때 볼 글자. 머리표는 본문이 아니라 머리표 자신의 글자다. */
+const glyphSource = (paragraph, unit, kind) =>
+  kind === 'paragraph-marker'
+    ? { text: paragraphMarkerStyle(paragraph)?.text, unit: 0 }
+    : { text: paragraph?.text, unit };
+
 export function createTextStyle(content, baseFont, { projectionMemo = false } = {}) {
   const fontCache = projectionMemo ? createProjectionFontCache() : null;
   const rangeAt = projectionMemo ? createProjectionRangeIndex() : paragraphCharacterRange;
@@ -35,6 +45,8 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const strikeStyles = new Map((content.characterStrikeStyles ?? []).map((row) => [row.id, row]));
   const shapeAt = (paragraph, unit, kind) => {
     if (!['text', 'number-prefix', 'paragraph-marker'].includes(kind)) return null;
+    const own = kind === 'paragraph-marker' ? paragraphMarkerStyle(paragraph)?.charShapeId : null;
+    if (Number.isInteger(own)) return shapes.get(own);
     const range = rangeAt(paragraph, unit);
     return range?.charShapeId === null ? null : shapes.get(range?.charShapeId);
   };
@@ -42,14 +54,15 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     Number.isInteger(shape?.height) && shape.height > 0 ? shape.height / 100 : null;
   const baseResolve = (paragraph, unit, kind = 'text') => {
     const shape = shapeAt(paragraph, unit, kind),
+      glyph = glyphSource(paragraph, unit, kind),
       nominal = points(shape);
     const size =
-      nominal === null || kind !== 'text'
+      nominal === null || !bodyKinds.has(kind)
         ? nominal
-        : metrics.relativeHeight(shape?.id, paragraph?.text, unit, shape.height) / 100;
+        : metrics.relativeHeight(shape?.id, glyph.text, glyph.unit, shape.height) / 100;
     const family =
       kind === 'text' || kind === 'number-prefix' || kind === 'paragraph-marker'
-        ? documentFont(shape?.id, paragraph?.text, unit)
+        ? documentFont(shape?.id, glyph.text, glyph.unit)
         : null;
     const build = () => {
       let font = size === null ? baseFont : baseFont.replace(/\d+(?:\.\d+)?px/, `${size}pt`);
@@ -83,10 +96,11 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     measuredWidth(shapeAt(paragraph, unit, kind), paragraph, unit, kind, text, () =>
       resolve(paragraph, unit, kind),
     );
-  resolve.horizontalScale = (paragraph, unit, kind = 'text') =>
-    kind !== 'text'
-      ? 1
-      : metrics.horizontalScale(shapeAt(paragraph, unit, kind)?.id, paragraph?.text, unit);
+  resolve.horizontalScale = (paragraph, unit, kind = 'text') => {
+    if (!bodyKinds.has(kind)) return 1;
+    const glyph = glyphSource(paragraph, unit, kind);
+    return metrics.horizontalScale(shapeAt(paragraph, unit, kind)?.id, glyph.text, glyph.unit);
+  };
   resolve.characterAdvance = (paragraph, unit, kind, width) =>
     kind !== 'text'
       ? width
@@ -119,13 +133,14 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   resolve.markerEm = (paragraph, unit) => {
     const shape = shapeAt(paragraph, unit, 'paragraph-marker');
     const size = points(shape);
-    if (
-      size === null ||
-      metrics.horizontalScale(shape.id, paragraph?.text, unit) !== 1 ||
-      metrics.relativeHeight(shape.id, paragraph?.text, unit, shape.height) !== shape.height
-    )
-      return null;
-    return size * (96 / 72);
+    if (size === null) return null;
+    const glyph = glyphSource(paragraph, unit, 'paragraph-marker');
+    // 상대 크기와 장평을 적용한 전각 글자 하나의 폭.
+    return (
+      (metrics.relativeHeight(shape.id, glyph.text, glyph.unit, shape.height) / 100) *
+      (96 / 72) *
+      metrics.horizontalScale(shape.id, glyph.text, glyph.unit)
+    );
   };
   resolve.textHeight = (paragraph, unit, kind = 'text') =>
     resolve.fontHeight(paragraph, unit, kind) +
