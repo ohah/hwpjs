@@ -165,8 +165,8 @@ jobs:
         env:
           HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
-          node --test --test-concurrency=1 tools/tests/hwpx-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-transport.test.mjs
-          bun test packages/core/tests/hyperlink-options.test.ts packages/core/tests/transport/hwpx-hyperlink-abi.test.mjs packages/core/tests/transport/object-body-flow-admission.test.ts
+          node --test --test-concurrency=1 tools/tests/hwpx-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-transport.test.mjs tests/web-hyperlink-look.test.mjs tests/hwpx/object-field-format.test.mjs tests/character-color-formats.test.mjs
+          bun test packages/core/tests/hyperlink-options.test.ts packages/core/tests/integration/hyperlink-caret.test.ts packages/core/tests/transport/hwpx-hyperlink-abi.test.mjs packages/core/tests/transport/object-body-flow-admission.test.ts
       - name: Test HWPX chart preview via the Reader Worker and Canvas
         env:
           HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm

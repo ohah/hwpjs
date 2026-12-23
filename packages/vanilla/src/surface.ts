@@ -1964,7 +1964,10 @@ export function createCanvasSurface({
           nonTextSelectionProjection = current;
           try {
             selected = direct.selectTextRange(current.selection, {
-              focusInput: false,
+              // The canvas takes no text. A button keeps the keyboard it has.
+              focusInput:
+                ((canvas.getRootNode() as Document | ShadowRoot).activeElement ??
+                  doc.activeElement) === canvas,
               selectionOrigin: 'core',
             });
           } finally {

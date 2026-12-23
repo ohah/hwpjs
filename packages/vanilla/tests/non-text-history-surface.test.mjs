@@ -174,6 +174,43 @@ test('응답이 복원한 실제 텍스트 선택을 정규 경로로 재투영�
     await cleanup(f);
   }
 });
+for (const holder of ['canvas', 'button'])
+  test('복원된 텍스트 선택은 Canvas의 키보드만 입력으로 옮김: ' + holder, async () => {
+    const f = setup();
+    try {
+      const button = f.doc.createElement('button');
+      if (holder === 'canvas') assert.equal(f.surface.focus(), true);
+      else {
+        f.root.append(button);
+        button.focus();
+      }
+      const before = f.doc.activeElement;
+      assert.equal(before, holder === 'canvas' ? f.canvas() : button);
+      assert(f.surface.requestHistory('undo'));
+      f.ack({
+        operationRevision: 2,
+        nativeHistoryRevision: 0,
+        nativeHistoryRevisions: [0, 1],
+        selection: {
+          ...f.state().token,
+          operationRevision: 2,
+          affinity: 'forward',
+          coordinateSpace: 'display',
+          format: 'hwpx',
+          owner: 'section:0:body',
+          section: 0,
+          paragraph: 0,
+          startUnit: 1,
+          endUnit: 1,
+        },
+      });
+      await tick();
+      assert.equal(f.canvas().dataset.caret, '0:0:1');
+      assert.equal(f.doc.activeElement, holder === 'canvas' ? f.input() : button);
+    } finally {
+      await cleanup(f);
+    }
+  });
 test('해제 뒤 완료 알림에서 새 redo 권한이 보이고 동기 재진입은 단일 접수', async () => {
   const f = fixture();
   let observed = false;

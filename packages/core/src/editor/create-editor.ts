@@ -4745,6 +4745,18 @@ export function createEditor(options: CreateEditorOptions) {
     }
   }
 
+  /**
+   * After a new link the caret stands behind it, `marks` units past the selected text.
+   * Another address leaves that text selected.
+   */
+  function hyperlinkSelection(snapshot: EditorState, marks?: number): ParagraphSelectionOptions {
+    const { section, paragraph, startUnit, endUnit } =
+      captureHyperlinkSelection(snapshot).basis.selection;
+    return marks === undefined
+      ? { section, paragraph, startUnit, endUnit }
+      : { section, paragraph, startUnit: endUnit + marks };
+  }
+
   function insertHwp5Hyperlink(value: string): Promise<CommandResult> {
     assertPublicMutation();
     const snapshot = state;
@@ -4762,6 +4774,9 @@ export function createEditor(options: CreateEditorOptions) {
         snapshot.token,
         false,
         guard,
+        undefined,
+        // The two field marks of HWP take a unit each.
+        hyperlinkSelection(snapshot, 2),
       );
     });
   }
@@ -4821,6 +4836,8 @@ export function createEditor(options: CreateEditorOptions) {
         snapshot.token,
         false,
         guard,
+        undefined,
+        hyperlinkSelection(snapshot),
       );
     });
   }
@@ -4935,6 +4952,7 @@ export function createEditor(options: CreateEditorOptions) {
     if (typeof value !== 'string') throw Error('InvalidHyperlinkUrl');
     const url = checkedHyperlinkUrl(value);
     const { snapshot, runtime, witness } = owned;
+    const inserted = (witness as { expectedText?: string | null }).expectedText;
     const guard = () => {
       requireReady(snapshot.token, true);
       if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
@@ -4948,6 +4966,8 @@ export function createEditor(options: CreateEditorOptions) {
         snapshot.token,
         false,
         guard,
+        undefined,
+        hyperlinkSelection(snapshot, typeof inserted === 'string' ? 0 : undefined),
       );
     });
   }
