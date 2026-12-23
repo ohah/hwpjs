@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { writeFile } from 'node:fs/promises';
 import { fixture, saved, seedDraft } from './shape-copy-cell-fixture.mjs';
 import {
@@ -503,7 +504,9 @@ for (const format of ['hwp5', 'hwpx'])
 
 for (const format of ['hwp5', 'hwpx'])
   test(
-    'actual879 single target cell/' + format + ': one history and no neighboring field changes',
+    'actual879 single target cell/' +
+      format +
+      ': one history, and a neighbor changes only its facing edge',
     async () => {
       const h = await fixture(format, { opaqueTargets: format === 'hwpx' });
       const port = createPort(h.e);
@@ -520,10 +523,16 @@ for (const format of ['hwp5', 'hwpx'])
         const result = await port.apply(() => true);
         assert.equal(result.status, 'committed-with-snapshot');
         assert.equal(h.e.getEditorState().nativeHistoryRevision, rev + 1);
-        assert.deepEqual(
-          clean(observeTableCellAppearance(h.e.getEditorState().content, h.targets[1])),
-          neighbor,
+        const [target, after] = h.targets.map((cell) =>
+          clean(observeTableCellAppearance(h.e.getEditorState().content, cell)),
         );
+        assert.deepEqual({ ...after, edges: null }, { ...neighbor, edges: null });
+        const facing = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
+        const changed = Object.keys(facing).filter(
+          (edge) => !isDeepStrictEqual(after.edges[edge], neighbor.edges[edge]),
+        );
+        assert.equal(changed.length, 1);
+        assert.deepEqual(after.edges[changed[0]], target.edges[facing[changed[0]]]);
       } finally {
         port.dispose();
         await h.close();

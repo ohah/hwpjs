@@ -6,6 +6,7 @@ import { resolve, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { verifyShapeCopyTestInputs } from './shape-copy-test-inputs.mjs';
+import { observeTableCellAppearance } from '../js/table-cell-appearance-observation.mjs';
 import { oracleInputs } from './shape-copy-cell-input-validation.mjs';
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -43,6 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await import('../apps/demo/tests/shape-copy-cell-fixture.mjs');
   const h = await fixture('hwpx', { opaqueTargets: true });
   const seeded = resolve(out, 'seeded.hwpx');
+  let seedStyle;
   try {
     assert.equal(h.source.listNode, 66, 'AuthoredSeedOwnerChanged');
     assert.deepEqual(
@@ -55,11 +57,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       (await h.appearance.apply(h.appearance.capture(), seedDraft)).status,
       'committed-with-snapshot',
     );
+    const { section, tableNode, listNode } = h.source;
+    seedStyle = observeTableCellAppearance(h.e.getEditorState().content, {
+      section,
+      tableNode,
+      listNode,
+    }).source.styleId;
     await writeFile(seeded, await saved(h.e), { flag: 'wx' });
   } finally {
     await h.close();
   }
-  const more = run(['--input', base.fixtures.hwpx, '--out', out, '--seed', seeded]);
+  const more = run([
+    '--input',
+    base.fixtures.hwpx,
+    '--out',
+    out,
+    '--seed',
+    seeded,
+    '--seed-style',
+    String(seedStyle),
+  ]);
   const followup = {
     schemaVersion: 2,
     baseInputsSHA256: sha(baseRaw),

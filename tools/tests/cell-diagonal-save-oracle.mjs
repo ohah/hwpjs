@@ -123,7 +123,7 @@ need(list(old)==list(new),'ZIP entry set/order');head=m.parse(old['Contents/head
 container=m.one(list(head['root'].iter('{'+H+'}borderFills')),'old container');nc=m.one(list(nh['root'].iter('{'+H+'}borderFills')),'new container');oldids={e.attrib['id'] for e in container};added=[e for e in nc if e.attrib['id'] not in oldids]
 need(len(oldids)==len(container),'old unique IDs');need(int(nc.attrib['itemCnt'])==len(nc),'new count');sections={};clones={};dedup={}
 for edit in r['edits']:
- target=edit['target'];o=m.original(r['before'],target);name=o['sectionName'];current=m.parse(new[name]);index=o['cellIndex'];ref=current['elements'][index].attrib['borderFillIDRef'];d=edit['diagonal']
+ target=edit['target'];o=m.original(r['before'],target);encode=m.swap if o['encoding']=='colorref24' else int;name=o['sectionName'];current=m.parse(new[name]);index=o['cellIndex'];ref=current['elements'][index].attrib['borderFillIDRef'];d=edit['diagonal']
  need(ref not in oldids,'changed diagonal uses new clone');actual=m.one([e for e in added if e.attrib['id']==ref],'one new clone');expected=copy.deepcopy(o['source']);expected.set('id',ref);expected.tail=None
  need(expected.get('centerLine')=='NONE','known centerLine');slash=m.one([e for e in expected if e.tag=='{'+H+'}slash'],'slash');back=m.one([e for e in expected if e.tag=='{'+H+'}backSlash'],'backSlash')
  for e in (slash,back):need(e.get('type') in ('NONE','CENTER') and e.get('Crooked')=='0' and e.get('isCounter')=='0','known basic source')
@@ -132,15 +132,15 @@ for edit in r['edits']:
  stroke=m.one([e for e in expected if e.tag=='{'+H+'}diagonal'],'original diagonal stroke');changed_colors=set();changed_widths=set()
  if 'style' in d:stroke.set('type',d['style'])
  if 'width' in d:stroke.set('width',str(Decimal(d['width'])/100)+' mm');changed_widths.add(stroke.tag)
- if 'color' in d:stroke.set('color','#%06x'%d['color']);changed_colors.add((stroke.tag,'color'))
+ if 'color' in d:stroke.set('color','#%06x'%encode(d['color']));changed_colors.add((stroke.tag,'color'))
  border=edit.get('border')
  if border:
   for i,label in enumerate(('leftBorder','rightBorder','topBorder','bottomBorder')):
    if border['edges'] & (1<<i):
-    e=m.one([e for e in expected if e.tag=='{'+H+'}'+label],'edge');e.set('color','#%06x'%border['color']);changed_colors.add((e.tag,'color'))
+    e=m.one([e for e in expected if e.tag=='{'+H+'}'+label],'edge');e.set('color','#%06x'%encode(border['color']));changed_colors.add((e.tag,'color'))
  fill=edit.get('fill')
  if fill:
-  need(fill['kind']=='solid','solid request');brush=m.one([e for e in expected if e.tag=='{'+C+'}fillBrush'],'original brush');win=m.one(list(brush),'original winBrush');need(win.tag=='{'+C+'}winBrush','solid source');color=m.swap(fill['color']) if o['encoding']=='colorref24' else fill['color'];win.set('faceColor','#%06x'%color);changed_colors.add((win.tag,'faceColor'))
+  need(fill['kind']=='solid','solid request');brush=m.one([e for e in expected if e.tag=='{'+C+'}fillBrush'],'original brush');win=m.one(list(brush),'original winBrush');need(win.tag=='{'+C+'}winBrush','solid source');win.set('faceColor','#%06x'%encode(fill['color']));changed_colors.add((win.tag,'faceColor'))
  actual_nodes=list(actual.iter());expected_nodes=list(expected.iter());need(len(actual_nodes)==len(expected_nodes),'clone child count')
  for got,want in zip(actual_nodes,expected_nodes):
   need(got.tag==want.tag,'clone tags')

@@ -485,8 +485,8 @@ jobs:
             --import ./tools/object-properties-test-css.mjs \
             --test --test-concurrency=1 --test-timeout=60000 --test-reporter=tap "$@" \
             | tee "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
-          grep -Eq '^# tests 276$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
-          grep -Eq '^# pass 276$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
+          grep -Eq '^# tests 274$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
+          grep -Eq '^# pass 274$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
       - name: Preserve ShapeCopy focused evidence

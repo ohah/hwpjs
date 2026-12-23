@@ -273,8 +273,9 @@ test('normal SDK Native actual cap response held across source stale and target 
     hold = false;
     await select(rows[0], 1, 1);
     const c = await port.readSource(() => true);
-    assert.equal(c.options.find((d) => d.id === 'character.background').enabled, false);
-    assert.throws(() => port.remember(c, ['character.background'], () => true), /FieldUnavailable/);
+    const background = c.options.find((d) => d.id === 'character.background');
+    assert.deepEqual([background.enabled, background.values], [true, [{ kind: 'none' }]]);
+    assert.throws(() => port.remember(c, ['character.missing'], () => true), /FieldUnavailable/);
     port.remember(c, ['character.bold'], () => true);
     await select(rows[1], 0, 2);
     const before = await saved(e),

@@ -50,12 +50,12 @@ def batch(req):
         changed_edges = set(); changed_background = False
         for op in operations:
             color = op['color']; need(type(color) is int and 0 <= color <= 0xffffff, 'RGB24')
+            encoded = single.swap(color) if o['encoding'] == 'colorref24' else color
             if op['kind'] == 'cell-background':
                 changed_background = True
                 brushes = [e for e in expected_clone if e.tag == '{'+C+'}fillBrush']
                 if brushes: win = single.one(list(brushes[0]), 'winBrush')
                 else: win = ET.SubElement(ET.SubElement(expected_clone,'{'+C+'}fillBrush'),'{'+C+'}winBrush')
-                encoded = single.swap(color) if o['encoding'] == 'colorref24' else color
                 win.set('faceColor','#%06x'%encoded)
             else:
                 need(op['kind']=='cell-border', 'unknown op')
@@ -65,7 +65,7 @@ def batch(req):
                     if op['edges'] & (1<<i):
                         tag = '{'+H+'}'+n; changed_edges.add(tag)
                         edge = single.one([e for e in expected_clone if e.tag == tag], 'selected edge')
-                        edge.set('type',op['style']); edge.set('width','%g mm'%(op['width']/100)); edge.set('color','#%06x'%color)
+                        edge.set('type',op['style']); edge.set('width','%g mm'%(op['width']/100)); edge.set('color','#%06x'%encoded)
         for actual, expect in zip(clone.iter(),expected_clone.iter()):
             for key in ('color','faceColor'):
                 changed = (key=='color' and expect.tag in changed_edges) or (key=='faceColor' and changed_background)

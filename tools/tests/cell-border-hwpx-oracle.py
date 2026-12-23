@@ -198,7 +198,7 @@ def public(o):
         e = one([e for e in o["source"] if e.tag == "{" + HEAD + "}" + name], "source edge")
         raw = hexcolor(e.attrib["color"])
         edges.append({"style": e.attrib["type"], "width": int(Decimal(e.attrib["width"].removesuffix(" mm"))*100),
-                      "color": raw})
+                      "color": swap(raw) if o["encoding"] == "colorref24" else raw})
     return {**{key: o[key] for key in ("sourceRef", "nextRef", "sharedCount", "resourceCount", "color", "sourceKind")}, "edges":edges}
 
 
@@ -259,7 +259,7 @@ def verify(request):
                     edge = one([e for e in expected_clone if e.tag == "{" + HEAD + "}" + name], "expected edge")
                     edge.set("type", op["style"])
                     edge.set("width", "%g mm" % (op["width"] / 100))
-                    edge.set("color", "#%06x" % color)
+                    edge.set("color", "#%06x" % encoded_color)
     changed_edges = {"{"+HEAD+"}"+name for i,name in enumerate(("leftBorder","rightBorder","topBorder","bottomBorder"))
                      if any(op["kind"] == "cell-border" and op["edges"] & (1<<i) for op in operations)}
     changed_background = any(op["kind"] == "cell-background" for op in operations)

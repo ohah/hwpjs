@@ -11,6 +11,7 @@ p = argparse.ArgumentParser()
 p.add_argument('--input', required=True)
 p.add_argument('--out', required=True)
 p.add_argument('--seed')
+p.add_argument('--seed-style', help='borderFill ID of the seeded source cell')
 a = p.parse_args()
 for name in [a.input, a.out, a.seed]:
     if name and any(x in name.lower() for x in ['hwpers', 'title-column-roundtrip']):
@@ -39,8 +40,8 @@ def write(source, kind):
                     matches = list(re.finditer(r'<(?:\w+:)?borderFill\b[^>]*\bid="(\d+)"[^>]*>[\s\S]*?</(?:\w+:)?borderFill>', text))
                     if not matches:
                         raise ValueError('ExpectedSourceStyle')
-                    # The seed edit appended the source cell's definition under the next free ID.
-                    m = max(matches, key=lambda item: int(item[1]))
+                    # The seed edit also gave the neighbors of the source cell new definitions.
+                    [m] = [item for item in matches if item[1] == a.seed_style]
                     value = m[0]
                     if kind == 'unknown-fill-alpha':
                         value, count = re.subn('alpha="0"', 'alpha="37"', value)
