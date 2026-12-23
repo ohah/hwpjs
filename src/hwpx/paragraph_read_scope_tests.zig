@@ -48,6 +48,34 @@ test "paragraph read scope untouched edited undo and structural values" {
     try compare(&session);
 }
 
+test "paragraph read scope reads the section XML once for every field query" {
+    const field = "<p:p><p:run><p:ctrl><p:fieldBegin id='7' type='CLICK_HERE'/></p:ctrl><p:t>label</p:t><p:ctrl><p:fieldEnd beginIDRef='7'/></p:ctrl></p:run></p:p>";
+    const plain = "<p:p><p:run><p:t>plain</p:t></p:run></p:p>";
+    const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>" ++ field ++ plain ++ "</s:sec>");
+    defer a.free(bytes);
+    var session = try editor.open(a, bytes, .{});
+    defer session.deinit();
+    const outside = try session.fieldLabels(0, 1);
+    defer a.free(outside);
+    try std.testing.expectEqual(@as(usize, 1), outside.len);
+    var scope = try Scope.init(&session, 0);
+    defer scope.deinit();
+    try scope.attach();
+    // A paragraph no field crosses never needs the frames.
+    const none = try session.fieldLabels(0, 2);
+    defer a.free(none);
+    try std.testing.expectEqual(@as(usize, 0), none.len);
+    try std.testing.expect(scope.field_frames.rows == null);
+    const first = try session.fieldLabels(0, 1);
+    defer a.free(first);
+    try std.testing.expectEqualDeep(outside, first);
+    const frames = scope.field_frames.rows.?;
+    const text = try @import("field_label_display_text.zig").read(&session, 0, 1);
+    defer a.free(text);
+    try std.testing.expectEqualStrings("label", text);
+    try std.testing.expectEqual(frames.ptr, scope.field_frames.rows.?.ptr);
+}
+
 fn allocationProbe(allocator: std.mem.Allocator, bytes: []const u8) !void {
     var session = try editor.open(a, bytes, .{});
     defer session.deinit();

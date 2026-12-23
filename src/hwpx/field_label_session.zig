@@ -32,9 +32,25 @@ pub fn prepare(self: anytype, section_index: usize, paragraph: usize, begin_elem
     defer analysis.deinit(a);
     const report = analysis.source.report;
     const ranges = analysis.source.fields;
-    const frames = try @import("xml_tree_selection.zig").build(a, &selected.tree, .{ .mode = .selected }, 4096);
-    defer a.free(frames);
-    return prepareLinked(self, section_index, paragraph, begin_element, &report, ranges, frames);
+    const frames = try @import("field_frame_lease.zig").lease(a, selected);
+    defer frames.deinit();
+    return prepareLinked(self, section_index, paragraph, begin_element, &report, ranges, frames.rows);
+}
+
+/// Text positions of one paragraph; the same for every field that crosses it.
+pub fn linkedSegments(self: anytype, section_index: usize, paragraph: usize) ![]@import("paragraph_text_positions.zig").Segment {
+    const a = self.allocator;
+    const selected = &self.sections[section_index];
+    const values = if (selected.structure_values) |*current| current else return @import("source_field_paragraph_positions.zig").build(self, section_index, paragraph);
+    if (selected.sites.items.len != 0) return error.DuplicateCurrentTextOwner;
+    const index = paragraph - selected.first_paragraph;
+    if (index >= values.paragraphs.len) return error.InvalidParagraphIndex;
+    const owned = &values.paragraphs[index];
+    if (owned.generated_id != null or owned.pieces != null) return error.UnsupportedFieldLabel;
+    const locations = try @import("paragraph_structure_locations.zig").build(a, &selected.tree, owned);
+    defer a.free(locations);
+    // The same units as before the other edit: a picture keeps its place.
+    return @import("anchor_text_positions.zig").buildForFieldText(a, &selected.tree, &owned.sites, locations, 1);
 }
 
 /// Reuse one immutable report/range snapshot across a descriptor query.
@@ -62,17 +78,7 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
         if (inherited_owner == null) return err;
         try validateLinkedMode(&selected.tree, field, report, ranges, frames, true, inherited_owner);
     };
-    const segments = if (selected.structure_values) |*values| block: {
-        if (selected.sites.items.len != 0) return error.DuplicateCurrentTextOwner;
-        const index = paragraph - selected.first_paragraph;
-        if (index >= values.paragraphs.len) return error.InvalidParagraphIndex;
-        const owned = &values.paragraphs[index];
-        if (owned.generated_id != null or owned.pieces != null) return error.UnsupportedFieldLabel;
-        const locations = try @import("paragraph_structure_locations.zig").build(a, &selected.tree, owned);
-        defer a.free(locations);
-        // The same units as before the other edit: a picture keeps its place.
-        break :block try @import("anchor_text_positions.zig").buildForFieldText(a, &selected.tree, &owned.sites, locations, 1);
-    } else try @import("source_field_paragraph_positions.zig").build(self, section_index, paragraph);
+    const segments = try linkedSegments(self, section_index, paragraph);
     errdefer a.free(segments);
     const dirty_elements = try @import("field_nested_ownership.zig").dirtyOwners(a, field, ranges, report, 4096);
     errdefer a.free(dirty_elements);

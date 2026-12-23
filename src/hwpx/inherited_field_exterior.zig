@@ -14,8 +14,6 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
     const a = s.allocator;
     var lease = try @import("source_field_analysis.zig").lease(s);
     defer lease.deinit(a);
-    const frames = try @import("xml_tree_selection.zig").build(a, &part.tree, .{ .mode = .selected }, 4096);
-    defer a.free(frames);
     // Disjoint current rows retain their existing structural edit policy.
     // Only rows overlapping an inherited field need its identity proof.
     if (row.template_element >= part.tree.elements.len) return error.SourceBindingMismatch;
@@ -25,6 +23,8 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
         overlaps = true;
     };
     if (!overlaps) return null;
+    const frames = try @import("field_frame_lease.zig").lease(a, part);
+    defer frames.deinit();
     // A whole-row denial grants no editing permission. Do not make display
     // eligibility depend on unrelated generated/split paragraph identities.
     if (action == .whole_plain or action == .whole_anchored) {
@@ -58,7 +58,7 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
             return null;
         }
     }
-    _ = try @import("inherited_field_identity.zig").validate(s, section, paragraph, &lease.source.report, lease.source.fields, frames);
+    _ = try @import("inherited_field_identity.zig").validate(s, section, paragraph, &lease.source.report, lease.source.fields, frames.rows);
     const locations = try @import("paragraph_structure_locations.zig").build(a, &part.tree, row);
     defer a.free(locations);
     const segments = try @import("anchor_text_positions.zig").buildForFieldText(a, &part.tree, &row.sites, locations, 1);

@@ -13,6 +13,7 @@ pub const Scope = struct {
     section: *editor.Section,
     view: display.View,
     cache: @import("paragraph_query_cache.zig").Cache,
+    field_frames: @import("field_frame_lease.zig").Scoped,
 
     fn sameSectionFormSlot(session: *const editor.Session, section: usize) bool {
         const context = session.form_read_context orelse return false;
@@ -23,7 +24,7 @@ pub const Scope = struct {
         if (section >= session.sections.len) return error.InvalidSectionIndex;
         if (sameSectionFormSlot(session, section) or session.sections[section].paragraph_query_cache != null) return error.ReadObservationScopeActive;
         const view = try display.readUncached(session.allocator, &session.sections[section], session.options);
-        return .{ .session = session, .forms = @import("form_read_context.zig").Context.init(session, section), .headers = @import("header_read_context.zig").Context.init(session), .allocator = session.allocator, .section = &session.sections[section], .view = view, .cache = .{
+        return .{ .session = session, .forms = @import("form_read_context.zig").Context.init(session, section), .headers = @import("header_read_context.zig").Context.init(session), .allocator = session.allocator, .section = &session.sections[section], .view = view, .field_frames = .{ .allocator = session.allocator }, .cache = .{
             .owner = &session.sections[section],
             .paragraphs = view.paragraphs,
             .mutation_serial = &session.mutation_serial,
@@ -34,6 +35,7 @@ pub const Scope = struct {
     pub fn attach(self: *Scope) !void {
         if (sameSectionFormSlot(self.session, self.forms.section_index) or self.section.paragraph_query_cache != null) return error.ReadObservationScopeActive;
         if (!self.cache.valid()) return error.StaleParagraphReadScope;
+        self.cache.field_frames = &self.field_frames;
         self.section.paragraph_query_cache = &self.cache;
         // Keep the first owner's optimization slot. Other sections retain
         // their paragraph caches and use canonical form reads, never this slot.
@@ -48,6 +50,7 @@ pub const Scope = struct {
         if (self.session.header_read_context == &self.headers) self.session.header_read_context = null;
         self.headers.deinit();
         if (self.section.paragraph_query_cache == &self.cache) self.section.paragraph_query_cache = null;
+        self.field_frames.deinit();
         self.view.deinit(self.allocator);
         self.* = undefined;
     }
