@@ -5,7 +5,7 @@ import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
 
 const root = new URL('../../', import.meta.url);
 const wasm = await WebAssembly.compile(
-  await readFile(process.env.HWPJS_TEST_WASM ?? new URL('zig-out/bin/hwpjs.wasm', root)),
+  await readFile(process.env.HWPJS_TEST_WASM ?? new URL('packages/hwpjs/dist/hwpjs.wasm', root)),
 );
 const open = async (bytes) => {
   const editor = await createExperimentalHwp5Editor(wasm, bytes);

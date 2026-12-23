@@ -10,7 +10,7 @@ import { createHwpxEditor } from '../js/hwpx-editor.mjs';
 
 const root = new URL('../', import.meta.url);
 const wasm = await WebAssembly.compile(
-  await readFile(process.env.HWPJS_TEST_WASM ?? new URL('zig-out/bin/hwpjs.wasm', root)),
+  await readFile(process.env.HWPJS_TEST_WASM ?? new URL('packages/hwpjs/dist/hwpjs.wasm', root)),
 );
 const fixture = (name) => readFile(new URL('apps/docs/docs/public/editor/fixtures/' + name, root));
 
