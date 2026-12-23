@@ -1,3 +1,5 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
+
 // 본문 선언이 아니라 해당 셀 목록의 현재 문단 흐름만 선택합니다.
 export function tableCellColumnContext(table, cell, paragraphs, flows) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -12,14 +14,14 @@ export function tableCellColumnContext(table, cell, paragraphs, flows) {
   let declaration, signature;
   const pageBreakParagraphs = [];
   for (const id of cell.paragraphs) {
-    const owners = paragraphs.filter((p) => p.section === table.section && p.paragraph === id);
+    const owners = rowsOfParagraph(paragraphs, table.section, id);
     if (
       owners.length !== 1 ||
       owners[0].tableCell?.tableNode !== table.tableNode ||
       owners[0].tableCell?.listNode !== cell.listNode
     )
       return unavailable('AmbiguousTableCellColumnContext');
-    const candidates = flows.filter((f) => f.section === table.section && f.paragraph === id);
+    const candidates = rowsOfParagraph(flows, table.section, id);
     if (
       candidates.length !== 1 ||
       candidates[0].top_level !== false ||
