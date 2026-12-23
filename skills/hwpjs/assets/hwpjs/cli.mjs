@@ -24012,6 +24012,24 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (typeof action !== "function") throw new Error(args ? "Hwp5NamedFontPropertyReplacementAbiUnavailable" : "Hwp5NamedFontReplacementAbiUnavailable");
 			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => success(action(ptr, size, tp, ts, font.language, np, ns, ...args ?? [])))));
 		},
+		/** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+		replaceObjectRanges({ ranges, text, language, name, properties }) {
+			check();
+			const bytes = encodeCharacterRanges(ranges), inserted = encodeParagraphReplacement(text), font = language === void 0 && name === void 0 ? {
+				language: 0,
+				bytes: /* @__PURE__ */ new Uint8Array()
+			} : characterFontNameArgs(language, name), style = properties === void 0 ? [
+				0,
+				0,
+				0,
+				0
+			] : characterPropertyArgs(properties);
+			if (typeof wasm.hwp5_edit_replace_object_ranges !== "function") throw new Error("Hwp5ObjectRangeReplacementAbiUnavailable");
+			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => {
+				const done = wasm.hwp5_edit_replace_object_ranges(ptr, size, tp, ts, font.language, np, ns, ...style);
+				success(done);
+			})));
+		},
 		replaceParagraphRanges({ ranges, text, properties }) {
 			check();
 			const bytes = encodeCharacterRanges(ranges), inserted = encodeParagraphReplacement(text);
@@ -29608,6 +29626,23 @@ async function createHwpxEditor(source) {
 			if (typeof action !== "function") throw new Error(args ? "HwpxNamedFontPropertyReplacementAbiUnavailable" : "HwpxNamedFontReplacementAbiUnavailable");
 			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => {
 				if (!action(ptr, size, tp, ts, font.language, np, ns, ...args ?? [])) throw memory.error();
+			})));
+		},
+		/** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+		replaceObjectRanges({ ranges, text, language, name, properties }) {
+			ready();
+			const bytes = encodeCharacterRanges(ranges), inserted = encodeParagraphReplacement(text), font = language === void 0 && name === void 0 ? {
+				language: 0,
+				bytes: /* @__PURE__ */ new Uint8Array()
+			} : characterFontNameArgs(language, name), style = properties === void 0 ? [
+				0,
+				0,
+				0,
+				0
+			] : characterPropertyArgs(properties);
+			if (typeof wasm.hwpx_edit_replace_object_ranges !== "function") throw new Error("HwpxObjectRangeReplacementAbiUnavailable");
+			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => {
+				if (!wasm.hwpx_edit_replace_object_ranges(ptr, size, tp, ts, font.language, np, ns, ...style)) throw memory.error();
 			})));
 		},
 		replaceParagraphRanges({ ranges, text, properties }) {
