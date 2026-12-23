@@ -73,3 +73,18 @@ test('a valid note flow cannot override clipped, table, drawing or existing owne
     );
   }
 });
+
+test('HWPX headers and footers are named after their list', () => {
+  for (const host of ['header', 'footer']) {
+    const area = {
+      paragraph: 1,
+      source_node: 39,
+      top_level: false,
+      host,
+      note_context: null,
+      page_area: { owner_node: 37, list_node: 38 },
+    };
+    assert.equal(projected([row(0)], [area])[0].selectionOwner, `section:0:${host}:37:list:38`);
+    assert.equal(projected([row(0)], [{ ...area, page_area: null }])[0].selectionOwner, null);
+  }
+});

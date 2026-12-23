@@ -55,7 +55,7 @@ function fixture(format = 'hwp5', host = 'body') {
   };
 }
 for (const format of ['hwp5', 'hwpx']) {
-  for (const owner of ['body', 'cell', 'drawing']) {
+  for (const owner of ['body', 'cell', 'caption', 'drawing', 'footnote', 'header']) {
     test(`${format} caret rich formatting admits native source ${owner}`, () => {
       const row = {
         section: 0,
@@ -66,12 +66,16 @@ for (const format of ['hwp5', 'hwpx']) {
         selectionOwner: 'section:0:body',
         ...(owner === 'cell'
           ? { tableCell: { tableNode: 5, listNode: 6 } }
-          : owner === 'drawing'
-            ? { drawingText: { drawingNode: 5, listNode: 6 } }
-            : {}),
+          : owner === 'caption'
+            ? { tableCaption: { tableNode: 5, listNode: 6 } }
+            : owner === 'drawing'
+              ? { drawingText: { drawingNode: 5, listNode: 6 } }
+              : owner === 'body'
+                ? {}
+                : { selectionOwner: `section:0:${owner}:5:list:6` }),
       };
       assert.equal(richTypingOwnerAllowed(format, row), true);
-      const f = fixture(format, owner === 'cell' ? 'table_cell' : owner);
+      const f = fixture(format, { cell: 'table_cell', caption: 'table_caption' }[owner] ?? owner);
       const target = prepareRichTypingTarget(f);
       assert.equal(target.paragraph, format === 'hwpx' ? 1 : 0);
       assert.equal(target.text, '한😀');
@@ -93,6 +97,8 @@ test('ambiguous, clipped, unknown and created owners cannot acquire source rich 
     { createdCell: {} },
     { drawingText: { drawingNode: 5, listNode: 6 } },
     { tableCell: { tableNode: NaN, listNode: 6 } },
+    { tableCell: null, selectionOwner: 'section:0:memo:5:list:6', memoSource: {} },
+    { currentReference: null },
   ])
     assert.equal(richTypingOwnerAllowed('hwp5', { ...row, ...patch }), false);
   assert.equal(
@@ -129,8 +135,22 @@ test('H5 admission checks every exact current reference field and native list me
     () => validateHwp5CurrentBodyReference(f.editor, f.message, 'ref', 'body-only'),
     /body-only/,
   );
-  f.message.reference.kind = 'generated';
-  assert.throws(() => prepareRichTypingTarget(f), /UnsupportedRichTypingOwner/);
+});
+test('a paragraph made by a split takes a typing format in every list', () => {
+  for (const host of ['body', 'table_cell', 'table_caption', 'drawing', 'endnote', 'footer']) {
+    const f = fixture('hwp5', host);
+    f.message.reference.kind = 'generated';
+    assert.equal(prepareRichTypingTarget(f).text, '한😀');
+    assert.equal(
+      richTypingOwnerAllowed('hwp5', {
+        section: 0,
+        editable: true,
+        currentReference: reference('generated'),
+        selectionOwner: host === 'body' ? 'section:0:body' : `section:0:${host}:5:list:6`,
+      }),
+      true,
+    );
+  }
 });
 test('scope/revision, unsupported text, format and HX receipt cannot bypass native admission', () => {
   for (const patch of [

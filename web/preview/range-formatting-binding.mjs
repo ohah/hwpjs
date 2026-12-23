@@ -3,9 +3,9 @@ import { paragraphSelectionRanges, paragraphSelectionOwner } from './paragraph-s
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const samePoint = (a, b) =>
   a?.section === b?.section && a?.paragraph === b?.paragraph && a?.unit === b?.unit;
-const original = (format, row) =>
+const referenced = (format, row) =>
   format !== 'hwp5' ||
-  (row.currentReference?.kind === 'original' &&
+  (['original', 'generated'].includes(row.currentReference?.kind) &&
     row.currentReference.section === row.section &&
     typeof row.currentReference.id === 'string' &&
     row.currentReference.id.length <= 10 &&
@@ -87,7 +87,7 @@ export function captureFormattingRangeBinding(state, selection) {
       row.createdCell ||
       row.clipped ||
       row.editable !== true ||
-      !original(content.format, row)
+      !referenced(content.format, row)
     )
       return null;
     const owner = paragraphSelectionOwner(row);
@@ -100,7 +100,7 @@ export function captureFormattingRangeBinding(state, selection) {
         owner,
         text: row.text,
         offsets: offsets(row.sourceOffsets),
-        original:
+        reference:
           content.format === 'hwp5'
             ? Object.freeze({ kind: ref.kind, section: ref.section, id: ref.id })
             : undefined,
@@ -145,9 +145,9 @@ export function formattingRangeBindingMatches(binding, state, selection) {
         row.text === before.text &&
         sameOffsets(row.offsets, before.offsets) &&
         (binding.format !== 'hwp5' ||
-          (row.original.kind === before.original.kind &&
-            row.original.section === before.original.section &&
-            row.original.id === before.original.id)) &&
+          (row.reference.kind === before.reference.kind &&
+            row.reference.section === before.reference.section &&
+            row.reference.id === before.reference.id)) &&
         row.display.startUnit === before.display.startUnit &&
         row.display.endUnit === before.display.endUnit &&
         row.source.startUnit === before.source.startUnit &&

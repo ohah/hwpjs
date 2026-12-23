@@ -223,11 +223,14 @@ test('generated body property selection reuses existing display-to-source offset
     await e.dispose();
   }
 });
-test('generated reference never expands formatting into a table cell or drawing owner', async () => {
-  for (const extra of [
-    { tableCell: { tableNode: 1, listNode: 2 }, selectionOwner: 'section:0:table:1:list:2' },
-    { drawingText: {}, selectionOwner: 'section:0:drawing:1' },
-  ]) {
+test('a paragraph made by a split is formatted in a table cell, but not in a broken owner', async () => {
+  for (const [extra, status] of [
+    [
+      { tableCell: { tableNode: 1, listNode: 2 }, selectionOwner: 'section:0:table:1:list:2' },
+      'committed-with-snapshot',
+    ],
+    [{ drawingText: {}, selectionOwner: 'section:0:drawing:1' }, 'rejected-unapplied'],
+  ] as const) {
     const { e, calls, target } = await setup(
       {},
       { ...extra, currentReference: generatedReference },
@@ -238,8 +241,9 @@ test('generated reference never expands formatting into a table cell or drawing 
         target: { ...target, owner: extra.selectionOwner },
         properties: { bold: true },
       });
-      assert.equal(result.status, 'rejected-unapplied');
-      assert.equal(calls.length, before);
+      assert.equal(result.status, status, result.error);
+      if (status === 'rejected-unapplied') assert.equal(calls.length, before);
+      else assert.deepEqual(calls.at(-1).reference, generatedReference);
     } finally {
       await e.dispose();
     }

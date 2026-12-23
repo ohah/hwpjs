@@ -1002,7 +1002,7 @@ test('실 core처럼 undo ACK가 선택을 지워도 공개 게시 뒤 다음 �
 
 test('주석과 글상자의 undo는 모델 게시 없이 화면을 그린 뒤 입력을 받는다', async (t) => {
   for (const place of [
-    { selectionOwner: 'hwp5-note:[0,"footnote",12,13,"1","2"]' },
+    { selectionOwner: 'section:0:footnote:12:list:13' },
     { selectionOwner: 'section:0:drawing:4', drawingText: { control: 4 } },
   ]) {
     const f = await prepared(t);

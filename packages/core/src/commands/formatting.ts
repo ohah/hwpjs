@@ -42,14 +42,8 @@ export function validateFormattingTarget(
   const content = state.content as Record<string, unknown>;
   if (content[capability] !== true) throw Error('FormattingCapabilityUnavailable');
   // validateSelection proves the canonical object/list owner. Original nested
-  // paragraphs use the same source ordinal ABI as original body text.
-  if (
-    !row.tableCell &&
-    !row.drawingText &&
-    !row.drawingCaption &&
-    target.owner !== `section:${target.section}:body`
-  )
-    throw Error('UnsupportedFormattingOwner');
+  // paragraphs, those of notes, headers and memos included, use the same source
+  // ordinal ABI as original body text.
   const generated =
     target.format === 'hwp5' &&
     (row.currentReference as { kind?: unknown } | undefined)?.kind === 'generated';
@@ -68,13 +62,6 @@ export function validateFormattingTarget(
       target.section,
       'UnsupportedFormattingReference',
     );
-    if (
-      target.owner !== `section:${target.section}:body` ||
-      row.tableCell ||
-      row.drawingText ||
-      row.drawingCaption
-    )
-      throw Error('UnsupportedFormattingOwner');
   } else {
     validateOriginalParagraphReference(target, row, 'UnsupportedFormattingReference');
   }

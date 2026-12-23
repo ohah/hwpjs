@@ -13,7 +13,9 @@ export function paragraphSelectionEdge(anchor, focus, end = false) {
 export function paragraphSelectionOwner(paragraph) {
   const cell = paragraph?.tableCell;
   const drawing = paragraph?.drawingText ?? paragraph?.drawingCaption;
-  if ((cell && drawing) || (paragraph?.drawingText && paragraph?.drawingCaption)) return null;
+  const caption = paragraph?.tableCaption;
+  if ([cell, caption, paragraph?.drawingText, paragraph?.drawingCaption].filter(Boolean).length > 1)
+    return null;
   if (drawing) {
     if (
       ![paragraph.section, drawing.drawingNode, drawing.listNode].every(
@@ -24,14 +26,15 @@ export function paragraphSelectionOwner(paragraph) {
     const kind = paragraph.drawingText ? 'text' : 'caption';
     return `section:${paragraph.section}:drawing:${drawing.drawingNode}:${kind}:list:${drawing.listNode}`;
   }
-  if (cell) {
+  const table = cell ?? caption;
+  if (table) {
     if (
-      ![paragraph.section, cell.tableNode, cell.listNode].every(
+      ![paragraph.section, table.tableNode, table.listNode].every(
         (value) => Number.isInteger(value) && value >= 0,
       )
     )
       return null;
-    return `section:${paragraph.section}:table:${cell.tableNode}:list:${cell.listNode}`;
+    return `section:${paragraph.section}:table:${table.tableNode}:${cell ? '' : 'caption:'}list:${table.listNode}`;
   }
   return paragraph?.selectionOwner ?? null;
 }

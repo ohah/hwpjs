@@ -17,6 +17,18 @@ export function validateHwp5CurrentBodyReference(
   );
 }
 
+/** Formatting reaches every paragraph the flow lists, in the body or in a nested list. */
+export function validateHwp5FormattingReference(editor, message, sections) {
+  return validateHwp5CurrentReference(
+    editor,
+    message,
+    'InvalidCurrentFormattingReference',
+    'UnsupportedFormattingOwner',
+    () => true,
+    sections,
+  );
+}
+
 // The current native reference and native flow, not a display label, identify
 // the paragraph. Existing body-only callers retain their original policy.
 export function validateHwp5CurrentReference(

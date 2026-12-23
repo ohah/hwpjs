@@ -1,14 +1,14 @@
 # HWP5 생성 본문의 밑줄·취소선·색·글꼴
 
-같은 편집 세션에서 분할로 만든 최상위 HWP5 본문의 비어 있지 않은 선택에 네 가지 기존 명령을 적용합니다. 밑줄 종류, 취소선 on/off, 글자색, 언어 하나의 글꼴 이름을 변경합니다. 생성 문단 ID와 현재 source ordinal은 다른 값이며 서로 바꿔 사용하지 않습니다.
+같은 편집 세션에서 분할로 만든 HWP5 문단의 비어 있지 않은 선택에 네 가지 기존 명령을 적용합니다. 본문과 표 셀·캡션·글상자·각주·머리말의 문단이 모두 대상입니다. 밑줄 종류, 취소선 on/off, 글자색, 언어 하나의 글꼴 이름을 변경합니다. 생성 문단 ID와 현재 source ordinal은 다른 값이며 서로 바꿔 사용하지 않습니다.
 
 ## 원인과 수정
 
 실제 Native setter는 생성 문단에도 적용·저장·undo/redo가 가능했지만 Core는 기본 글자 속성과 정렬에만 생성 참조를 허용했습니다. 따라서 네 명령은 Native에 도달하기 전에 `UnsupportedFormattingReference`로 거부됐습니다. 반대로 저수준 Runtime의 네 분기는 전달된 참조를 읽지 않고 ordinal로만 실행했습니다. Core 제한만 풀면 오래된 참조가 다른 현재 대상에 적용되는 위험이 남습니다.
 
-Core는 기존 `validateFormattingTarget`에서 네 capability도 생성 본문으로 허용하고 `current-paragraph-reference.ts`로 일곱 필드를 검증·복사합니다. Runtime의 네 분기는 기존 `validateHwp5CurrentBodyReference`를 호출한 후 즉시 setter를 실행합니다. Native 조회와 mutation 사이에는 await가 없습니다. epoch/scope/kind/section/id/row/column의 현재 값과 최상위 body 소유권을 확인하며 잘못된 참조는 쓰기 전에 거부합니다.
+Core는 기존 `validateFormattingTarget`에서 네 capability도 생성 본문으로 허용하고 `current-paragraph-reference.ts`로 일곱 필드를 검증·복사합니다. Runtime의 네 분기는 `validateHwp5FormattingReference`를 호출한 후 즉시 setter를 실행합니다. Native 조회와 mutation 사이에는 await가 없습니다. epoch/scope/kind/section/id/row/column의 현재 값과 문단 흐름에 있는 문단인지를 확인하며 잘못된 참조는 쓰기 전에 거부합니다.
 
-기존 선택 token·읽기 전용·capability·UTF-16 scalar 경계·보호 anchor·관측 값 검증은 유지합니다. 생성 셀·중첩 개체·빈 선택과 atomic query/patch/reset을 함께 허용하지 않습니다. 참조 없는 원본 ordinal Runtime 호환 경로도 유지하며, 해당 경로를 새 참조 보장의 대상으로 안내하지 않습니다.
+기존 선택 token·읽기 전용·capability·UTF-16 scalar 경계·보호 anchor·관측 값 검증은 유지합니다. 생성 명령으로 만든 표의 셀과 빈 선택은 허용하지 않습니다. 참조 없는 원본 ordinal Runtime 호환 경로도 유지하며, 해당 경로를 새 참조 보장의 대상으로 안내하지 않습니다.
 
 ## 비용과 검증
 

@@ -3800,17 +3800,22 @@ export function createRenderer(
       if (this.richTypingScope(point) === null) return null;
       const row = paragraphLookup.find(content.paragraphs, point);
       const spans = row?.characterRanges;
-      if (row?.text !== '' || spans?.length !== 1 || spans[0].start !== 0 || spans[0].end !== 0)
-        return null;
-      const id = spans[0].charShapeId;
-      if (!Number.isInteger(id) || id < 0) return null;
-      const value = characterPropertyResourceValue(
-        property,
-        null,
-        content.characterUnderlines?.find((entry) => entry.id === id),
-        content.characterStrikes?.find((entry) => entry.id === id),
+      if (row?.text !== '' || !spans?.length) return null;
+      // An empty paragraph may keep several empty runs. They have to agree.
+      const values = new Set(
+        spans.map(({ start, end, charShapeId: id }) =>
+          start === 0 && end === 0 && Number.isInteger(id) && id >= 0
+            ? characterPropertyResourceValue(
+                property,
+                null,
+                content.characterUnderlines?.find((entry) => entry.id === id),
+                content.characterStrikes?.find((entry) => entry.id === id),
+              )
+            : null,
+        ),
       );
-      return typeof value === 'boolean' ? value : null;
+      const [value] = values;
+      return values.size === 1 && typeof value === 'boolean' ? value : null;
     },
     namedFontTextAvailable: () => content.namedFontTextAvailable === true,
     characterPropertyTextAvailable: () => content.characterPropertyTextAvailable === true,

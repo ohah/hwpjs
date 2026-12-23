@@ -140,9 +140,9 @@ test('Core retains created/nested, stale token, unknown range, UTF16 and readonl
     ['drawingText', { drawingNode: 1, listNode: 2 }, 'section:0:drawing:1:text:list:2'],
     ['drawingCaption', { drawingNode: 1, listNode: 2 }, 'section:0:drawing:1:caption:list:2'],
   ] as const)
-    assert.throws(
-      () => atomicSelector({ ...target, owner }, state({ [key]: value }), true, true),
-      /UnsupportedFormattingOwner/,
+    assert.deepEqual(
+      atomicSelector({ ...target, owner }, state({ [key]: value }), true, true).reference,
+      reference,
     );
   for (const change of [
     { operationRevision: 4 },
@@ -404,29 +404,33 @@ test('readonly generated query allowed, write rejected before query/patch', asyn
     await h.editor.dispose();
   }
 });
-for (const failure of ['stale', 'nested'])
-  test(
-    'runtime current reference/owner preflight refuses createEditor ' +
-      failure +
-      ' before Native query or patch',
-    async () => {
-      const h = await harness();
-      try {
-        if (failure === 'stale') h.advance();
-        else h.nested();
-        const answer = await h.editor.dispatchCommand(APPLY_FORMATTING_PATCH_COMMAND, {
-          target: h.target(),
-          patch: { paragraph: { alignment: 'RIGHT' } },
-        });
-        assert.equal(answer.status, 'rejected-unapplied');
-        assert.match(
-          answer.error!,
-          failure === 'stale' ? /InvalidCurrentFormattingReference/ : /UnsupportedFormattingOwner/,
-        );
-        assert.equal(h.wires.length, 0);
-        assert.equal(h.patches.length, 0);
-      } finally {
-        await h.editor.dispose();
-      }
-    },
-  );
+test('runtime current reference preflight refuses a stale paragraph before Native query or patch', async () => {
+  const h = await harness();
+  try {
+    h.advance();
+    const answer = await h.editor.dispatchCommand(APPLY_FORMATTING_PATCH_COMMAND, {
+      target: h.target(),
+      patch: { paragraph: { alignment: 'RIGHT' } },
+    });
+    assert.equal(answer.status, 'rejected-unapplied');
+    assert.match(answer.error!, /InvalidCurrentFormattingReference/);
+    assert.equal(h.wires.length, 0);
+    assert.equal(h.patches.length, 0);
+  } finally {
+    await h.editor.dispose();
+  }
+});
+test('a paragraph made by a split in a nested list reaches Native', async () => {
+  const h = await harness();
+  try {
+    h.nested();
+    const answer = await h.editor.dispatchCommand(APPLY_FORMATTING_PATCH_COMMAND, {
+      target: h.target(),
+      patch: { paragraph: { alignment: 'RIGHT' } },
+    });
+    assert.equal(answer.status, 'known-no-op', answer.error);
+    assert.equal(h.patches.length, 1);
+  } finally {
+    await h.editor.dispose();
+  }
+});

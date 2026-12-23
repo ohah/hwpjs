@@ -552,8 +552,8 @@ jobs:
             --import ./packages/vanilla/tests/non-text-history-renderer-hook.mjs \
             --test --test-concurrency=1 --test-timeout=50000 \
             --test-reporter=tap "$@" 2>&1 | tee "$RUNNER_TEMP/equation-source-owner.tap"
-          grep -Eq '^# tests 35$' "$RUNNER_TEMP/equation-source-owner.tap"
-          grep -Eq '^# pass 35$' "$RUNNER_TEMP/equation-source-owner.tap"
+          grep -Eq '^# tests 42$' "$RUNNER_TEMP/equation-source-owner.tap"
+          grep -Eq '^# pass 42$' "$RUNNER_TEMP/equation-source-owner.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-source-owner.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-source-owner.tap"
       - name: Test Native EOF caret reference through the controlled Canvas route
@@ -1339,7 +1339,7 @@ jobs:
           test -f ./legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp || exit 1
           set -- \
             ./tools/tests/existing-note-selection.test.ts \
-            ./tests/hwp5/note-selection-owner.test.mjs \
+            ./tests/list-selection-owner.test.mjs \
             ./tests/hwpx/note-selection-owner.test.mjs
           for path in "$@"; do test -f "$path" || exit 1; done
           bun test --no-install "$@"
@@ -1536,7 +1536,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/hwp5/object-paragraph-structure.test.mjs
       - name: Test deleting and replacing selections that hold objects
         timeout-minutes: 2
-        run: node --test --test-concurrency=1 tests/hwp5/object-range-edit.test.mjs tests/hwp5/paragraph-selection.test.mjs
+        run: node --test --test-concurrency=1 tests/hwp5/object-range-edit.test.mjs tests/hwp5/object-range-format.test.mjs tests/hwp5/paragraph-selection.test.mjs tests/split-paragraph-format.test.mjs tests/canvas/formatting-range.test.mjs
       - name: Test portable fixture author and independent oracle
         run: |
           python3 -B tools/testing/portable_five/test_portable_five.py

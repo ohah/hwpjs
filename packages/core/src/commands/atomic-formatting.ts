@@ -119,13 +119,6 @@ export function atomicSelector(
   const row = validateSelection(target, state, write);
   if (character && target.startUnit === target.endUnit) throw Error('EmptyCharacterSelection');
   if (row.createdCell) throw Error('CreatedCellRequiresSurfacePort');
-  if (
-    !row.tableCell &&
-    !row.drawingText &&
-    !row.drawingCaption &&
-    target.owner !== `section:${target.section}:body`
-  )
-    throw Error('UnsupportedFormattingOwner');
   let reference: unknown;
   if (
     target.format === 'hwp5' &&
@@ -136,13 +129,6 @@ export function atomicSelector(
       target.section,
       'UnsupportedFormattingReference',
     );
-    if (
-      target.owner !== `section:${target.section}:body` ||
-      row.tableCell ||
-      row.drawingText ||
-      row.drawingCaption
-    )
-      throw Error('UnsupportedFormattingOwner');
   } else {
     validateOriginalParagraphReference(target, row, 'UnsupportedFormattingReference');
   }

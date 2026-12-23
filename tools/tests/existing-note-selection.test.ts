@@ -81,7 +81,7 @@ test('실 d849 canonical 공개 각주 선택→한글자→독립CFB→undo원�
         .filter((r: any) => r.paragraph !== 1)
         .map((r: any) => [r.paragraph, r.text]);
     assert.equal(before.editable, true);
-    assert.match(before.selectionOwner, /^hwp5-note:/);
+    assert.match(before.selectionOwner, /^section:0:footnote:\d+:list:\d+$/);
     assert.equal(before.currentReference.id, '14');
     const target = createParagraphSelection(s, coord(before.text.length));
     assert.equal(Object.hasOwn(target, 'reference'), false);

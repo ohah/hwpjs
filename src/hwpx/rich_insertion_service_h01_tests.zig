@@ -338,7 +338,7 @@ test "HX H01 missing strike color source field preflight preserves bytes and red
     try std.testing.expect(try h.history.redo(h.session));
 }
 
-test "HX H01 source nested paragraph accepted and generated nested formatter guard preserved" {
+test "HX H01 source and generated nested paragraphs take rich text" {
     const nested = "<p:p paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>HOST</p:t><p:tbl rowCnt='1' colCnt='1'><p:tr><p:tc><p:subList><p:p paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>CELL</p:t></p:run></p:p></p:subList></p:tc></p:tr></p:tbl></p:run></p:p>";
     const bytes = try input(a, nested);
     defer a.free(bytes);
@@ -354,14 +354,13 @@ test "HX H01 source nested paragraph accepted and generated nested formatter gua
     try std.testing.expect(try h.history.apply(h.session, .{ .kind = .split, .paragraph = 2, .start = 0, .deleted = 0, .inserted = "" }));
     var q2 = try h.query(&.{.{ .section = 0, .paragraph = 3 }});
     defer q2.deinit();
-    var bad = group(q2.rows[0], &.{.{ .start = 0, .end = 0, .text = "NEW", .expected = "" }});
-    bad.insertion = richPatch();
+    var made = group(q2.rows[0], &.{.{ .start = 0, .end = 0, .text = "NEW", .expected = "" }});
+    made.insertion = richPatch();
     const before = try h.session.save();
     defer a.free(before);
-    const stats = h.history.stats();
-    try std.testing.expectError(error.UnsupportedFormattingOwner, h.service().apply(a, request(&q2, &.{bad})));
-    try savedEqual(h.session, before);
-    try std.testing.expectEqualDeep(stats, h.history.stats());
+    try std.testing.expect(try h.service().apply(a, request(&q2, &.{made})));
+    try inspect(h.session, 3, 0, true);
+    try exactRoundtrip(&h, before, 3, 0, true);
 }
 
 test "HX H01 field metadata reject before rich mutation" {

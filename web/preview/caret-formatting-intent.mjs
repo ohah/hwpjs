@@ -119,14 +119,9 @@ export function mergeCaretRichCharacter(previous, patch) {
 
 export function richTypingOwnerAllowed(format, row) {
   if (row?.editable !== true || row.clipped || row.createdCell) return false;
-  const owner = paragraphSelectionOwner(row);
-  if (
-    owner === null ||
-    (owner !== `section:${row.section}:body` && !row.tableCell && !row.drawingText)
-  )
-    return false;
+  // A memo has its own pane for editing.
+  if (paragraphSelectionOwner(row) === null || row.memoSource) return false;
   return format === 'hwp5'
-    ? row.currentReference?.kind === 'original' ||
-        (row.currentReference?.kind === 'generated' && owner === `section:${row.section}:body`)
+    ? ['original', 'generated'].includes(row.currentReference?.kind)
     : format === 'hwpx' && (row.plainEditable === true || row.anchorEditable === true);
 }

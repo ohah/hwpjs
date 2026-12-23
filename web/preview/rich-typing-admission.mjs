@@ -60,12 +60,9 @@ export function prepareRichTypingTarget({
       'InvalidCurrentTextTransactionReference',
       'UnsupportedRichTypingOwner',
       (flow) =>
-        // Generated nested paragraphs need a native source-template writer;
-        // ordinary source cells/drawing lists already use the native batch.
         (flow.host === 'body' && flow.top_level === true) ||
-        (message.reference.kind === 'original' &&
-          flow.top_level === false &&
-          ['table_cell', 'drawing'].includes(flow.host) &&
+        (flow.top_level === false &&
+          flow.host !== 'other' &&
           Number.isInteger(flow.parent_node) &&
           flow.parent_node >= 0 &&
           Number.isInteger(flow.list_node) &&

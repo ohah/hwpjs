@@ -1,12 +1,12 @@
 # HWPX 생성 본문의 일괄 서식
 
-같은 편집 세션에서 분할·병합으로 만든 최상위 HWPX 본문에 `queryFormatting`과 `APPLY_FORMATTING_PATCH_COMMAND`를 사용합니다. 글자·문단 속성의 결합 적용과 현재 문단 스타일 기준 character/paragraph/all 초기화를 지원합니다. 현재 선택 token·범위·Native 권한이 필요합니다. 생성 셀·그리기·각주·캡션 등 중첩 소유자는 이 확대 범위가 아니며 원본 중첩 문단의 기존 조건은 유지합니다.
+같은 편집 세션에서 분할·병합으로 만든 HWPX 문단에 `queryFormatting`과 `APPLY_FORMATTING_PATCH_COMMAND`를 사용합니다. 글자·문단 속성의 결합 적용과 현재 문단 스타일 기준 character/paragraph/all 초기화를 지원합니다. 현재 선택 token·범위·Native 권한이 필요합니다. 본문과 표 셀·캡션·글상자·각주·머리말의 문단이 모두 대상입니다.
 
 ## 원인과 소유권
 
 기존 projection의 owner와 초기화 helper가 `source_ordinal == null`을 일괄 거부했습니다. 이 값은 불변 원본에서의 출처이며 현재 문단이나 텍스트의 부재를 의미하지 않습니다. 실제 Core와 이전 WASM에서는 생성 본문 검사 6개가 `UnsupportedFormattingOwner`로 실패하고 원본 본문 검사는 통과했습니다.
 
-현재 순서·텍스트는 기존 `structure_values`와 Sites가 소유합니다. 생성 문단의 nonzero generated ID, 중복된 section Sites 소유권 부재, 불변 section 소스 봉인, section 루트의 직접 `hp:p` 템플릿과 각 현재 site의 귀속을 확인합니다. joined 문단은 조각별 템플릿과 site를 검사합니다. 저장·재열기로 원본 문단처럼 바꾸거나 원본 텍스트를 현재 값으로 사용하는 우회는 하지 않습니다. 필드·제어문자·scalar 경계와 실제 쓰기 권한은 기존 검증기를 재사용합니다.
+현재 순서·텍스트는 기존 `structure_values`와 Sites가 소유합니다. 생성 문단의 nonzero generated ID, 중복된 section Sites 소유권 부재, 불변 section 소스 봉인, section 루트나 `hp:subList` 바로 아래의 `hp:p` 템플릿과 각 현재 site의 귀속을 확인합니다. joined 문단은 조각별 템플릿과 site를 검사합니다. 저장·재열기로 원본 문단처럼 바꾸거나 원본 텍스트를 현재 값으로 사용하는 우회는 하지 않습니다. 필드·제어문자·scalar 경계와 실제 쓰기 권한은 기존 검증기를 재사용합니다.
 
 초기화는 같은 owner resolver로 실제 상속한 `styleIDRef`를 읽습니다. 사용자 지정 nonzero style도 사용하며 누락 style을 ID0으로 추정하지 않습니다. 기존 `History.applyBatch`가 단일 이력·후기 실패 rollback·redo 보존을 소유합니다.
 
@@ -18,7 +18,7 @@ Session의 불변 XML은 강제 depth 256 제한을 사용하며 257 거부를 �
 
 ## 검증 범위
 
-Native 집중 검사는 Debug와 ReleaseSafe 각각 17개(집중 16개·등록 1개)가 통과했습니다. 같은 세션의 결합 적용·세 reset·nonzero/missing style·반복 split/merge·stale binding·후기 scalar 실패·단일 이력·보호 필드와 중첩 생성 거부·봉인/귀속 모순·새 cache OOM 및 오류 순서를 검사합니다. 전체 transaction OOM 전수검사나 대규모 지연 측정은 별도입니다.
+Native 집중 검사는 Debug와 ReleaseSafe 각각 17개(집중 16개·등록 1개)가 통과했습니다. 같은 세션의 결합 적용·세 reset·nonzero/missing style·반복 split/merge·stale binding·후기 scalar 실패·단일 이력·보호 필드·봉인/귀속 모순·새 cache OOM 및 오류 순서를 검사합니다. 전체 transaction OOM 전수검사나 대규모 지연 측정은 별도입니다.
 
 새 ReleaseSafe WASM에서 실제 Core 7개와 정규 공개 SDK 산출물 7개가 통과했습니다. 첫 생성 query·결합 적용은 저장/재열기 전에 실행합니다. 독립 Python ZIP/XML은 원본 리소스 원문, 비대상 문단, 수정하지 않은 ZIP 구성원·압축 바이트·메타데이터와 UTF-16별 서식 및 reset 범위를 확인했습니다. HWP5 기존 생성 atomic 8개·확장 서식 11개, Worker/입력/이력 계약 41개도 통과했습니다.
 

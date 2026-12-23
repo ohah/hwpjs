@@ -1,4 +1,4 @@
-import { validateHwp5CurrentBodyReference } from './hwp5-current-body-reference.mjs';
+import { validateHwp5FormattingReference } from './hwp5-current-body-reference.mjs';
 
 // On-demand only. No snapshot flag, binding cache, display patch or new owner issuer.
 export function formattingCapabilities(editor) {
@@ -38,13 +38,7 @@ export function queryAtomicFormatting(editor, format, message) {
   const sections = new Map();
   const wire = selectors.map((selector) => {
     if (format !== 'hwp5') return selector;
-    validateHwp5CurrentBodyReference(
-      editor,
-      selector,
-      'InvalidCurrentFormattingReference',
-      'UnsupportedFormattingOwner',
-      sections,
-    );
+    validateHwp5FormattingReference(editor, selector, sections);
     const { reference: _, ...sourceSlot } = selector;
     return sourceSlot;
   });

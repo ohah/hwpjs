@@ -184,9 +184,9 @@ for (const entry of cases) {
       ['drawingText', { drawingNode: 1, listNode: 2 }, 'section:0:drawing:1:text:list:2'],
       ['drawingCaption', { drawingNode: 1, listNode: 2 }, 'section:0:drawing:1:caption:list:2'],
     ] as const)
-      assert.throws(
-        () => message(entry, state({ [field]: value, selectionOwner: null }), { owner }),
-        /UnsupportedFormattingOwner/,
+      assert.deepEqual(
+        message(entry, state({ [field]: value, selectionOwner: null }), { owner }).reference,
+        reference,
       );
   });
   test(`${entry.kind} malformed generated references never fall back to ordinals`, () => {

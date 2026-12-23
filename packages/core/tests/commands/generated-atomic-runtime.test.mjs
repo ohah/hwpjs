@@ -186,21 +186,14 @@ test('missing fields, explicit undefined/null, accessor and extra symbol refuse 
   }
   assert.equal(visits, 0);
 });
-for (const options of [{ nested: 3 }, { notTop: 3 }])
-  test(
-    'exact current identity still refuses non-top-level BODY: ' + JSON.stringify(options),
-    () => {
-      const h = native(options);
-      assert.throws(
-        () =>
-          queryAtomicFormatting(h.editor, 'hwp5', {
-            selectors: [selector(0), selector()],
-          }),
-        /UnsupportedFormattingOwner/,
-      );
-      assert.equal(h.wires.length, 0);
-    },
+test('a paragraph made by a split is queried wherever its list stands', () => {
+  const h = native({ nested: 3, notTop: 3 });
+  queryAtomicFormatting(h.editor, 'hwp5', { selectors: [selector(0), selector()] });
+  assert.deepEqual(
+    h.wires[0].selectors.map(({ paragraph }) => paragraph),
+    [0, 3],
   );
+});
 for (const window of [{ version: 2 }, { first: 1 }, { total: 2 }, { references: [] }])
   test('invalid Native window refuses query: ' + JSON.stringify(window), () => {
     const h = native({ window });

@@ -26,8 +26,12 @@ export interface FormattingRangeBinding {
       | readonly { readonly at: number; readonly source: number }[]
       | null
       | undefined;
-    readonly original:
-      | { readonly kind: 'original'; readonly section: number; readonly id: string }
+    readonly reference:
+      | {
+          readonly kind: 'original' | 'generated';
+          readonly section: number;
+          readonly id: string;
+        }
       | undefined;
     readonly display: FormattingRange;
     readonly source: FormattingRange;

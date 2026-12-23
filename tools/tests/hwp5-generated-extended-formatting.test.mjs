@@ -435,11 +435,9 @@ test('G01 all four existing runtime branches validate the binding before the nat
     assert(start >= 0);
     const end = source.indexOf('} else if (', start + 20),
       branch = source.slice(start, end);
-    const guard = branch.indexOf('validateHwp5CurrentBodyReference(');
+    const guard = branch.indexOf('validateHwp5FormattingReference(editor, message)');
     assert(guard > branch.indexOf("throw new Error('EditorNotOpen')"));
     assert(guard < branch.indexOf('editor.setCharacter'));
     assert(branch.includes("if (format === 'hwp5')"));
-    assert(branch.includes("'InvalidCurrentFormattingReference'"));
-    assert(branch.includes("'UnsupportedFormattingOwner'"));
   }
 });

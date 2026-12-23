@@ -246,28 +246,32 @@ fn nestedCase(opening: []const u8, closing: []const u8) !void {
     defer a.free(before);
     const stats = history.stats();
     const generated = [_]@import("../wasm/formatting_query_request.zig").Selector{.{ .section = 0, .paragraph = 3, .ranges = &ranges }};
-    try std.testing.expectError(error.UnsupportedFormattingOwner, service.query(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .selectors = &generated, .fields = &fields }));
-    try std.testing.expectError(error.UnsupportedFormattingOwner, service.backend.owner(.{ .section = 0, .paragraph = 3 }));
-    try std.testing.expectError(error.UnsupportedFormattingOwner, service.backend.resetResources(.{ .section = 0, .paragraph = 3 }, a));
+    const live = try service.query(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .selectors = &generated, .fields = &fields });
+    defer a.free(live);
     try std.testing.expectEqualDeep(stats, history.stats());
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, live, .{});
+    defer parsed.deinit();
+    try std.testing.expect(try service.apply(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .targets = &.{.{ .ref = row(parsed).object.get("ref").?.string, .ranges = &ranges }}, .patch = .{ .character = .{ .bold = true } } }));
+    try std.testing.expect(try history.undo(&session));
     const after = try session.save();
     defer a.free(after);
     try std.testing.expectEqualSlices(u8, before, after);
+    const current = &session.sections[0];
     // A BODY template paired with the current nested sites is contradictory.
-    const generated_row = &section.structure_values.?.paragraphs[2];
+    const generated_row = &current.structure_values.?.paragraphs[2];
     const nested_template = generated_row.template_element;
-    generated_row.template_element = section.structure_values.?.paragraphs[0].template_element;
+    generated_row.template_element = current.structure_values.?.paragraphs[0].template_element;
     try std.testing.expectError(error.SourceBindingMismatch, service.backend.owner(.{ .section = 0, .paragraph = 3 }));
     generated_row.template_element = nested_template;
     // Changing the live alias's parent cannot reclassify immutable nested XML.
-    const node = section.structure_values.?.paragraphs[2].template_element;
-    const parent = section.tree.elements[node].parent;
-    section.tree.elements[node].parent = 0;
-    defer section.tree.elements[node].parent = parent;
+    const node = current.structure_values.?.paragraphs[2].template_element;
+    const parent = current.tree.elements[node].parent;
+    current.tree.elements[node].parent = 0;
+    defer current.tree.elements[node].parent = parent;
     try std.testing.expectError(error.SourceBindingMismatch, service.backend.owner(.{ .section = 0, .paragraph = 3 }));
 }
 
-test "HX generated atomic r1 generated CELL drawing note caption refuse immutable nested owners" {
+test "HX generated atomic r1 generated CELL drawing note caption take formatting" {
     try nestedCase("<p:tbl rowCnt='1' colCnt='1'><p:tr><p:tc><p:cellAddr rowAddr='0' colAddr='0'/><p:cellSpan rowSpan='1' colSpan='1'/><p:subList>", "</p:subList></p:tc></p:tr></p:tbl>");
     try nestedCase("<p:rect><p:drawText><p:subList>", "</p:subList></p:drawText></p:rect>");
     try nestedCase("<p:ctrl><p:footNote><p:subList>", "</p:subList></p:footNote></p:ctrl>");

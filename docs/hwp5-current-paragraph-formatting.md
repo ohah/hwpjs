@@ -1,12 +1,12 @@
 # HWP5 생성 본문 문단의 공개 서식 명령
 
-`SET_CHARACTER_PROPERTIES_COMMAND`의 size/bold/italic과 `SET_PARAGRAPH_ALIGNMENT_COMMAND`는 같은 편집 세션에서 분할로 만들어진 HWP5 본문 문단도 대상으로 받습니다. 글자 속성은 비어 있지 않은 선택에 적용하고, 문단 정렬은 caret에서도 사용할 수 있습니다. 같은 생성 본문의 비어 있지 않은 선택에는 밑줄·취소선·글자색·언어 하나의 글꼴 이름 명령도 적용합니다. caret의 다음 입력 서식, 생성 셀·글상자·각주와 atomic formatting patch는 별도 범위입니다. 확장 명령의 원인·계약은 [생성 본문 확장 서식](hwp5-generated-extended-formatting.md)을 따릅니다.
+`SET_CHARACTER_PROPERTIES_COMMAND`의 size/bold/italic과 `SET_PARAGRAPH_ALIGNMENT_COMMAND`는 같은 편집 세션에서 분할로 만들어진 HWP5 문단도 대상으로 받습니다. 본문과 표 셀·캡션·글상자·각주·머리말의 문단이 모두 해당합니다. 글자 속성은 비어 있지 않은 선택에 적용하고, 문단 정렬은 caret에서도 사용할 수 있습니다. 같은 문단의 비어 있지 않은 선택에는 밑줄·취소선·글자색·언어 하나의 글꼴 이름 명령도 적용합니다. caret의 다음 입력 서식은 [커서 위치의 서식](collapsed-caret-formatting.md)을, 한 번에 여러 속성을 바꾸는 명령은 [일괄 서식](hwp5-generated-atomic-formatting.md)을 따릅니다. 확장 명령의 원인·계약은 [생성 본문 확장 서식](hwp5-generated-extended-formatting.md)을 따릅니다.
 
 ## 대상과 실행 경계
 
 Core는 기존 선택 token·소유권·UTF-16 scalar 경계·capability를 검증합니다. 생성 문단은 `current-paragraph-reference.ts`로 epoch/scope/kind/section/id/row/column의 정확한 data 필드와 범위를 검사하고 요청용 복사본을 만듭니다. 표시 문단 번호는 그대로 유지하며 ID로 치환하지 않습니다. 글자 범위는 기존 display/source offset 변환을 재사용합니다. 정렬은 텍스트 범위 변환과 분리합니다. 순수 `getSelectionFormatting`도 같은 admission을 사용합니다.
 
-Runtime은 참조가 포함된 HWP5 명령에 `hwp5-current-body-reference.mjs`를 적용합니다. 실제 Native source 문단 슬롯의 현재 참조와 전체 필드를 대조하고, 같은 Native 세션의 flow에서 body/top_level 소유권을 확인한 뒤 바로 기존 setter를 호출합니다. 검사와 setter 사이에 await는 없습니다. 잘못된 참조는 `InvalidCurrentFormattingReference`, 본문 외 소유권은 `UnsupportedFormattingOwner`로 쓰기 전에 거부합니다.
+Runtime은 참조가 포함된 HWP5 명령에 `hwp5-current-body-reference.mjs`를 적용합니다. 실제 Native source 문단 슬롯의 현재 참조와 전체 필드를 대조하고, 같은 Native 세션의 flow에 있는 문단인지 확인한 뒤 바로 기존 setter를 호출합니다. 검사와 setter 사이에 await는 없습니다. 잘못된 참조는 `InvalidCurrentFormattingReference`, flow에 없거나 둘 이상인 문단은 `UnsupportedFormattingOwner`로 쓰기 전에 거부합니다.
 
 표 삽입도 같은 DTO 복사와 Native 바인딩 helper를 사용합니다. 표 고유 오류 코드는 wrapper에서 유지합니다. 원본 서식·하이퍼링크의 기존 ordinal 계약과 HWPX의 기존 번호 변환을 변경하지 않습니다. 참조 없는 직접 Runtime 요청은 기존 legacy 경로이며 이 새 바인딩 보장의 대상이 아닙니다.
 

@@ -140,20 +140,18 @@ pub const Backend = struct {
         const info = try self.session.paragraph(value.section, value.paragraph);
         const ref = try self.session.currentSourceParagraphReference(value.section, value.paragraph);
         if (info.source_node != null) {
-            // Preserve the existing original-owner admission, including nested
-            // original text. Only the new generated branch is BODY-specific.
             if (ref != .source or ref.source.host != .original_node) return error.UnsupportedFormattingOwner;
             return value;
         }
-        if (ref != .source or ref.source.host != .generated_instance or info.parent_node != null) return error.UnsupportedFormattingOwner;
+        if (ref != .source or ref.source.host != .generated_instance) return error.UnsupportedFormattingOwner;
         const rows = try self.ownershipFlow(value.section);
         defer if (self.snapshot == null) self.allocator.free(rows);
         if (value.paragraph >= rows.len) return error.SourceBindingMismatch;
         const row = rows[value.paragraph];
         // paragraphFlow validates current parent/instance/template against the
-        // immutable source tree. A mutable parent == null alone is not proof.
+        // immutable source tree, for the body and for each kind of nested list.
         if (row.paragraph != value.paragraph or !row.generated or row.source_node != null or
-            !row.top_level or row.parent_node != null or row.host != .body)
+            row.parent_node != info.parent_node or row.top_level != (row.host == .body))
             return error.UnsupportedFormattingOwner;
         return value;
     }

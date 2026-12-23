@@ -821,9 +821,12 @@ test "G02 generated atomic immutable template body proof original nested admissi
     try std.testing.expect(try history.apply(session, .{ .split_paragraph = .{ .section = 0, .paragraph = cell, .at_unit = 0 } }));
     const nested = try session.currentSourceParagraphReference(0, cell + 1);
     try std.testing.expect(nested.source.host == .generated_instance);
-    try std.testing.expectError(error.UnsupportedFormattingOwner, service.backend.owner(.{ .section = 0, .paragraph = cell + 1 }));
     const nested_selectors = [_]Query.Selector{.{ .section = 0, .paragraph = @intCast(cell + 1), .ranges = &ranges }};
-    try std.testing.expectError(error.UnsupportedFormattingOwner, service.query(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .selectors = &nested_selectors, .fields = &.{} }));
+    const nested_query = try service.query(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .selectors = &nested_selectors, .fields = &fields });
+    defer a.free(nested_query);
+    const nested_parsed = try std.json.parseFromSlice(std.json.Value, a, nested_query, .{});
+    defer nested_parsed.deinit();
+    try std.testing.expect(try service.apply(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .targets = &.{target(nested_parsed.value)}, .patch = .{ .character = .{ .bold = true } } }));
     // Both BODY continuations share one immutable template and one flow snapshot.
     try std.testing.expect(try history.apply(session, .{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 0 } }));
     try std.testing.expect(try history.apply(session, .{ .split_paragraph = .{ .section = 0, .paragraph = 2, .at_unit = 0 } }));

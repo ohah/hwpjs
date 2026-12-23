@@ -66,8 +66,8 @@ import {
 } from './created-cell-typing-admission.mjs';
 import { prepareReplaceAllTransaction } from './replace-all-transaction.mjs';
 import {
-  validateHwp5CurrentBodyReference,
   validateHwp5CurrentReference,
+  validateHwp5FormattingReference,
 } from './hwp5-current-body-reference.mjs';
 import { validateCellStylesMessage } from '../../js/cell-style-command.mjs';
 import { formattingCapabilities, queryAtomicFormatting } from './atomic-formatting-command.mjs';
@@ -166,7 +166,7 @@ import { createFieldLinkDisplayGuard } from './field-link-display-guard.mjs';
 import { queryHwp5WindowContent } from './hwp5-window-query-content.mjs';
 import { currentReferenceCommand } from './hwp5-current-reference-command.mjs';
 import { attachHwp5CurrentReferences } from './hwp5-current-reference-content.mjs';
-import { attachHwp5NoteSelectionOwners } from './hwp5-note-selection-owner.mjs';
+import { attachHwp5ListSelectionOwners } from './list-selection-owner.mjs';
 import { attachHwp5CreatedTables } from './hwp5-created-table-content.mjs';
 import { setHwp5CreatedCellText } from './hwp5-table-creation-command.mjs';
 import { insertTable } from './source-table-insert-command.mjs';
@@ -1072,7 +1072,7 @@ export function createReaderRuntime({
     const chartContent = attachHwp5Charts(editor, attachHwp5EquationRendering(editor, prepared));
     const roots = projectHwp5RootContent(chartContent);
     if (roots.state === 'projected')
-      return attachParagraphNumbering(editor, attachHwp5NoteSelectionOwners(roots.content));
+      return attachParagraphNumbering(editor, attachHwp5ListSelectionOwners(roots.content));
     if (
       prepared.hwp5Drawings?.length &&
       prepared.hwp5Drawings.every((row) => row.source.kind_id === 0x24636f6e)
@@ -1081,7 +1081,7 @@ export function createReaderRuntime({
     else prepared.hwp5DrawingPageModelError = roots.error;
     return attachParagraphNumbering(
       editor,
-      attachHwp5NoteSelectionOwners({
+      attachHwp5ListSelectionOwners({
         ...chartContent,
         ...(prepared.hwp5GroupPageModelError
           ? { hwp5GroupPageModelError: prepared.hwp5GroupPageModelError }
@@ -3930,13 +3930,7 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedCharacterFontNameEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        if (format === 'hwp5')
-          validateHwp5CurrentBodyReference(
-            editor,
-            message,
-            'InvalidCurrentFormattingReference',
-            'UnsupportedFormattingOwner',
-          );
+        if (format === 'hwp5') validateHwp5FormattingReference(editor, message);
         if (
           !Number.isInteger(message.paragraph) ||
           message.paragraph < 0 ||
@@ -4051,13 +4045,7 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedCharacterTextColorEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        if (format === 'hwp5')
-          validateHwp5CurrentBodyReference(
-            editor,
-            message,
-            'InvalidCurrentFormattingReference',
-            'UnsupportedFormattingOwner',
-          );
+        if (format === 'hwp5') validateHwp5FormattingReference(editor, message);
         editor.setCharacterTextColor({
           section: message.section,
           paragraph: message.paragraph + (format === 'hwpx' ? 1 : 0),
@@ -4112,13 +4100,7 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedCharacterStrikeEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        if (format === 'hwp5')
-          validateHwp5CurrentBodyReference(
-            editor,
-            message,
-            'InvalidCurrentFormattingReference',
-            'UnsupportedFormattingOwner',
-          );
+        if (format === 'hwp5') validateHwp5FormattingReference(editor, message);
         if (
           !Number.isInteger(message.paragraph) ||
           message.paragraph < 0 ||
@@ -4141,13 +4123,7 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedCharacterUnderlineEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        if (format === 'hwp5')
-          validateHwp5CurrentBodyReference(
-            editor,
-            message,
-            'InvalidCurrentFormattingReference',
-            'UnsupportedFormattingOwner',
-          );
+        if (format === 'hwp5') validateHwp5FormattingReference(editor, message);
         editor.setCharacterUnderline({
           section: message.section,
           paragraph: message.paragraph + (format === 'hwpx' ? 1 : 0),
@@ -4359,13 +4335,7 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedCharacterPropertiesEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        if (format === 'hwp5')
-          validateHwp5CurrentBodyReference(
-            editor,
-            message,
-            'InvalidCurrentFormattingReference',
-            'UnsupportedFormattingOwner',
-          );
+        if (format === 'hwp5') validateHwp5FormattingReference(editor, message);
         editor.setCharacterProperties({
           section: message.section,
           paragraph: message.paragraph + (format === 'hwpx' ? 1 : 0),
@@ -4411,13 +4381,7 @@ export function createReaderRuntime({
         if (format !== 'hwpx' && format !== 'hwp5')
           throw new Error('UnsupportedParagraphAlignmentEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        if (format === 'hwp5')
-          validateHwp5CurrentBodyReference(
-            editor,
-            message,
-            'InvalidCurrentFormattingReference',
-            'UnsupportedFormattingOwner',
-          );
+        if (format === 'hwp5') validateHwp5FormattingReference(editor, message);
         editor.setParagraphAlignment({
           section: message.section,
           paragraph: message.paragraph + (format === 'hwpx' ? 1 : 0),
