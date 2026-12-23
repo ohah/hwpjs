@@ -74,7 +74,7 @@ import { createHistorySelectionStore } from './history-selection.mjs';
 import { sourceTableGridHistory } from './source-table-grid-history.mjs';
 import { sourceTableBlockRectangle } from './source-table-cell-band.mjs';
 import { hitDrawingBoundary } from './drawing-boundary-hit.mjs';
-import { hitTableBoundary } from './table-boundary-geometry.mjs';
+import { hitTableBoundary, withTableHostRows } from './table-boundary-geometry.mjs';
 import { appendQueuedText } from './queued-input.mjs';
 import { createInputIntentQueue } from './input-intent-queue.mjs';
 import { paragraphBreakShortcut } from './paragraph-break-shortcut.mjs';
@@ -542,9 +542,11 @@ export function createCanvasEditor({
       owner = textOwner(from);
     return (row) => (owner === null ? sameParagraph(row, from) : textOwner(row) === owner);
   };
+  // A table alone in its paragraph has no text line, but the caret can stand beside it.
+  const caretLayout = () => withTableHostRows(renderer.layout(), renderer.paragraph);
   const documentEdge = (end, extend) => {
     const accept = reachableRow(extend);
-    const rows = renderer.layout().rows.filter((row) => selectableText(row) && accept(row));
+    const rows = caretLayout().rows.filter((row) => selectableText(row) && accept(row));
     const row = rows.at(end ? -1 : 0);
     return (
       row && {
@@ -561,7 +563,7 @@ export function createCanvasEditor({
     if (!box) return null;
     const step = Math.max(viewport.clientHeight / viewScale() - 2 * box.height, box.height);
     return nearestText(
-      renderer.layout(),
+      caretLayout(),
       preferredX ?? caret.x,
       box.y + box.height / 2 + (forward ? step : -step),
       reachableRow(extend),
@@ -622,7 +624,7 @@ export function createCanvasEditor({
           unit: row.startUnit,
         }),
       );
-    let next = navigateText(renderer.layout(), paragraph.text, anchor, focus, key, {
+    let next = navigateText(caretLayout(), paragraph.text, anchor, focus, key, {
       extend: true,
       crossParagraph: true,
       preferredX,
@@ -630,11 +632,11 @@ export function createCanvasEditor({
       acceptRow,
     });
     if (next?.focus.unit === focus.unit && ['ArrowLeft', 'ArrowRight'].includes(key)) {
-      if (!extend && renderer.adjacentParagraph) {
-        const point = renderer.adjacentParagraph(focus, key === 'ArrowRight');
+      const point = renderer.adjacentParagraph
+        ? renderer.adjacentParagraph(focus, key === 'ArrowRight')
+        : adjacentParagraphBoundary(renderer.layout(), focus, key);
+      if (!extend && renderer.adjacentParagraph)
         return point ? { anchor: point, focus: point } : null;
-      }
-      const point = adjacentParagraphBoundary(renderer.layout(), focus, key);
       if (point) next = { anchor, focus: point };
     }
     if (!next) return null;
@@ -1011,7 +1013,7 @@ export function createCanvasEditor({
     let next = free && renderer.selectionRanges?.(anchor, free) ? free : null;
     if (!next && !anchor.createdCell && controller.settled()) {
       const { x, y } = coordinates(event);
-      next = nearestText(renderer.layout(), x, y, reachableRow(true));
+      next = nearestText(caretLayout(), x, y, reachableRow(true));
     }
     next ??= point(event, target);
     if (!next) return false;
@@ -1399,7 +1401,7 @@ export function createCanvasEditor({
   };
   // A click in a margin, below the text or beside the sheet goes to the nearest line of that page.
   const blankPoint = ({ x, y }) => {
-    const layout = renderer.layout(),
+    const layout = caretLayout(),
       page = nearestPage(layout, x, y);
     if (renderer.objectCursorAtLogicalPoint?.(x, y)) return null;
     const onPage = (row) => page < 0 || row.pageOrdinal === page;
@@ -3329,6 +3331,9 @@ export function createCanvasEditor({
     }
     resetTypingForUserSelection(next.anchor, next.focus);
     setSelection(next.anchor, next.focus, next.preferredX);
+    // The first line shows with the page margin above it.
+    if (navigation.documentEdge && navigation.key === 'Home' && bodyRow(next.focus))
+      viewport.scrollTop = 0;
     reveal();
   });
   listen(input, 'keyup', sync);
@@ -4574,7 +4579,7 @@ export function createCanvasEditor({
       const outside = (row) =>
         bodyRow(row) || row.x < box.x || row.x > right || row.y < box.y || row.y > bottom;
       const next = nearestText(
-        renderer.layout(),
+        caretLayout(),
         forward ? right : box.x,
         box.y + box.height / 2,
         outside,

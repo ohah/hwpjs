@@ -6,6 +6,7 @@ import { hitText } from '../../web/preview/text-geometry.mjs';
 import {
   hitTableBoundary,
   tableBoundaryFrames,
+  withTableHostRows,
 } from '../../web/preview/table-boundary-geometry.mjs';
 import { cellTextAtBoundaryPoint } from '../../web/preview/table-boundary-text-hit.mjs';
 import { hitDrawingBoundary } from '../../web/preview/drawing-boundary-hit.mjs';
@@ -87,4 +88,41 @@ test('constrained text selection keeps its cell target and existing boundary tar
     target = { section: 0, paragraph: 4 };
   assert.equal(hitTableBoundary(layout, p.x, p.y, paragraphAt, target), null);
   assert.equal(compose(layout, p.x, p.y, target).paragraph, 4);
+});
+test('a table without a text line beside it gets one, in document order and once for all its pages', () => {
+  const frame = tableBoundaryFrames(layout).find((f) => f.tableNode === 38),
+    { hostParagraph: paragraph, anchorUnit: unit } = frame,
+    isHost = (row) => row.section === 0 && row.paragraph === paragraph;
+  const bare = { ...layout, rows: layout.rows.filter((row) => !isHost(row)) };
+  const hosted = withTableHostRows(bare, paragraphAt).rows;
+  const host = hosted.findIndex(isHost);
+  assert.deepEqual(
+    [hosted[host].startUnit, hosted[host].endUnit, hosted[host].boundaries.map((b) => b.x)],
+    [unit, unit + 1, [0, frame.rectangle.width]],
+  );
+  assert.deepEqual(hosted.toSpliced(host, 1), bare.rows);
+  assert.ok(bare.rows.slice(host).every((row) => !(row.paragraph < paragraph)));
+  // The next page of the table takes the place after it, and a text line keeps its own places.
+  const boxes = bare.boxes.filter((box) => box.tableNode === 38);
+  const split = {
+    ...bare,
+    boxes: [...bare.boxes, ...boxes.map((box) => ({ ...box, pageOrdinal: 1 }))],
+  };
+  const pages = (rows) =>
+    rows.filter(isHost).map((row) => [row.pageOrdinal, row.startUnit, row.endUnit]);
+  assert.deepEqual(pages(withTableHostRows(split, paragraphAt).rows), [
+    [0, unit, unit],
+    [1, unit + 1, unit + 1],
+  ]);
+  const line = { ...hosted[host], startUnit: 0, endUnit: unit, boundaries: [{ unit, x: 0 }] };
+  assert.deepEqual(
+    withTableHostRows({ ...bare, rows: [line, ...bare.rows] }, paragraphAt)
+      .rows.filter(isHost)
+      .map((row) => row.startUnit),
+    [0, unit + 1],
+  );
+  assert.equal(
+    withTableHostRows(bare, () => null),
+    bare,
+  );
 });

@@ -694,6 +694,7 @@ import {
   characterTogglePatch,
   characterSelectionState,
 } from '../../web/preview/character-property-selection.mjs';
+import { adjacentOwnedParagraph } from '../../web/preview/paragraph-navigation.mjs';
 import {
   followingOwnerParagraph,
   ownerSelectionRanges,
@@ -1224,6 +1225,41 @@ test('Select all takes every paragraph of the owner and a deletion after it remo
     h.requests[0].ranges.map((range) => range.endUnit),
     rows.map((row) => row.text.length),
   );
+});
+test('the caret goes beside a table that stands alone in its paragraph', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+  const rows = ownedRows(h, [5, 6, 7]);
+  rows[2].text = '\ufffc';
+  const lines = h.renderer
+    .layout()
+    .rows.filter((row) => row.paragraph === 5 || row.paragraph === 6)
+    .map((row) => ({ ...row, pageOrdinal: 0 }));
+  const last = lines.at(-1);
+  const layout = {
+    ...h.renderer.layout(),
+    rows: lines,
+    boxes: [
+      { section: 0, tableNode: 1, pageOrdinal: 0, x: 20, y: last.y + 60, width: 90, height: 40 },
+    ],
+    tableAnchors: [{ section: 0, tableNode: 1, hostParagraph: 7, anchorUnit: 0 }],
+  };
+  h.renderer.layout = () => layout;
+  h.renderer.adjacentParagraph = (point, forward) => adjacentOwnedParagraph(rows, point, forward);
+  clickAt(h, { section: 0, paragraph: 6, unit: 1 });
+  const caret = () => h.canvas.dataset.caret;
+  const press = (key, modifiers = {}) => dispatch(h.input, 'keydown', { key, ...modifiers });
+  press('End', { ctrlKey: true });
+  assert.equal(caret(), '0:7:1');
+  press('Home');
+  assert.equal(caret(), '0:7:0');
+  press('ArrowUp');
+  assert.equal(caret(), '0:6:0');
+  press('ArrowDown');
+  assert.equal(caret(), '0:7:0');
+  press('ArrowLeft', { shiftKey: true });
+  assert.equal(caret(), `0:6:${rows[1].text.length}`);
+  clickAt(h, { x: 300, y: last.y + 80 });
+  assert.equal(caret(), '0:7:1');
 });
 test('a replacement goes around the cells of a table and the caret stands before the text it keeps', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);

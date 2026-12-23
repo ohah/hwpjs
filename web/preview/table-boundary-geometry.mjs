@@ -59,6 +59,75 @@ export function tableBoundaryFrames(layout) {
   return frames;
 }
 
+const selectable = (row) => Boolean(row?.editable || row?.selectable);
+// Rows without a paragraph of their own stay where they are.
+const isAfter = (row, host) =>
+  (row.section - host.section || row.paragraph - host.paragraph || row.startUnit - host.startUnit) >
+  0;
+
+/** The layout with a line for each table that no text line of its paragraph reaches, so a
+ * caret that moves by line, page or document finds the place before and after the table. */
+export function withTableHostRows(layout, paragraphAt) {
+  const tables = new Map(),
+    lines = new Map();
+  for (const frame of tableBoundaryFrames(layout)) {
+    if (frame.pageArea) continue;
+    const key = `${frame.section}:${frame.tableNode}`,
+      table = tables.get(key);
+    if (!table) tables.set(key, { first: frame, last: frame });
+    else if (frame.pageOrdinal < table.first.pageOrdinal) table.first = frame;
+    else if (frame.pageOrdinal > table.last.pageOrdinal) table.last = frame;
+    lines.set(`${frame.section}:${frame.hostParagraph}`, []);
+  }
+  if (!tables.size) return layout;
+  for (const row of layout.rows)
+    if (selectable(row) && !row.pageArea) lines.get(`${row.section}:${row.paragraph}`)?.push(row);
+  const hosts = [];
+  for (const { first, last } of tables.values()) {
+    const { section, hostParagraph: paragraph, anchorUnit } = first,
+      source = paragraphAt({ section, paragraph });
+    if (!selectable(source) || source.text?.[anchorUnit] !== '\ufffc') continue;
+    const free = (unit) =>
+      !lines
+        .get(`${section}:${paragraph}`)
+        .some((row) => row.startUnit <= unit && unit <= row.endUnit);
+    const host = (frame, units) => {
+      const { x, y, width, height } = frame.rectangle;
+      hosts.push({
+        kind: 'text',
+        selectable: true,
+        section,
+        paragraph,
+        startUnit: units[0],
+        endUnit: units.at(-1),
+        boundaries: units.map((unit) => ({ unit, x: unit === anchorUnit ? 0 : width })),
+        text: source.text.slice(units[0], units.at(-1)),
+        pageOrdinal: frame.pageOrdinal,
+        x,
+        y,
+        width,
+        height,
+        textTop: 0,
+        textHeight: height,
+      });
+    };
+    const units = [anchorUnit, anchorUnit + 1].filter(free);
+    if (first === last) {
+      if (units.length) host(first, units);
+    } else for (const unit of units) host(unit === anchorUnit ? first : last, [unit]);
+  }
+  if (!hosts.length) return layout;
+  hosts.sort((a, b) => (isAfter(a, b) ? 1 : -1));
+  const rows = [];
+  let next = 0;
+  for (const row of layout.rows) {
+    while (next < hosts.length && !row.pageArea && isAfter(row, hosts[next]))
+      rows.push(hosts[next++]);
+    rows.push(row);
+  }
+  return { ...layout, rows: [...rows, ...hosts.slice(next)] };
+}
+
 export function hitTableBoundary(layout, x, y, paragraphAt, target = null) {
   if (![x, y].every(Number.isFinite)) return null;
   for (const frame of tableBoundaryFrames(layout).toReversed()) {
