@@ -1,5 +1,6 @@
 import { currentEquationObjectOwner } from './equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
+import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 import { currentHwp5ChartSelectionTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 const same = (a, b) =>
   !!a &&
@@ -146,7 +147,7 @@ export function paintedBareRectangleOutline(content, outlines, target) {
     source.flow?.text_wrap !== 3 ||
     !Number.isInteger(source.stroke?.width) ||
     source.stroke.width <= 0 ||
-    ![1, 2, 3, 4, 5].includes(source.stroke.style)
+    !drawingStrokeParts(source.stroke.style)
   )
     return false;
   if (h5) {

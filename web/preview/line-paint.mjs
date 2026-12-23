@@ -1,12 +1,12 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { paintDecoratedLine } from './decorated-line-paint.mjs';
-import { strokeDashPattern } from './stroke-dash-pattern.mjs';
+import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 
 /** Endpoints already carry renderingInfo; never apply display size scaling twice. */
 export function linePaintPoints(line, origin, scrollTop = 0) {
   const { color, width, style } = line.stroke ?? {};
   if (
-    !strokeDashPattern(style) ||
+    !drawingStrokeParts(style) ||
     !Number.isInteger(color) ||
     color < 0 ||
     color > 0xffffff ||
@@ -36,18 +36,25 @@ export function paintLine(ctx, line, origin, scrollTop = 0) {
     return paintDecoratedLine(ctx, line.referencePlan, origin, scrollTop);
   const points = linePaintPoints(line, origin, scrollTop);
   if (!points) return false;
-  const { color, width } = line.stroke;
+  const { color, width, style } = line.stroke;
   ctx.save();
   try {
     ctx.strokeStyle = `#${color.toString(16).padStart(6, '0')}`;
-    ctx.lineWidth = hwpUnitPixels(width);
-    ctx.lineCap = 'butt';
     ctx.lineDashOffset = 0;
-    ctx.setLineDash(strokeDashPattern(line.stroke.style));
-    ctx.beginPath();
-    ctx.moveTo(...points[0]);
-    ctx.lineTo(...points[1]);
-    ctx.stroke();
+    const [[x1, y1], [x2, y2]] = points;
+    const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+    // The first stroke of a compound line is the upper or the left one.
+    const [down, across] = x2 < x1 ? [x1 - x2, y2 - y1] : [x2 - x1, y1 - y2];
+    const [nx, ny] = x1 === x2 ? [1, 0] : [across / length, down / length];
+    for (const part of drawingStrokeParts(style, hwpUnitPixels(width))) {
+      ctx.lineWidth = part.width;
+      ctx.lineCap = part.round ? 'round' : 'butt';
+      ctx.setLineDash(part.dash);
+      ctx.beginPath();
+      ctx.moveTo(x1 + nx * part.offset, y1 + ny * part.offset);
+      ctx.lineTo(x2 + nx * part.offset, y2 + ny * part.offset);
+      ctx.stroke();
+    }
   } finally {
     ctx.restore();
   }

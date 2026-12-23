@@ -1,4 +1,6 @@
-// Source adapters own raw styles; only validated SOLID strokes reach this painter.
+import { tableBorderStrokeParts } from './table-border-stroke.mjs';
+
+// Source adapters own raw styles; only strokes that can be drawn reach this painter.
 export function tableDiagonalPaintPlan(direction, stroke) {
   if (direction === 'none') return {};
   if (direction === null)
@@ -30,7 +32,7 @@ export function validTableDiagonals(diagonals) {
         s.width > 0 &&
         typeof s.color === 'string' &&
         /^#[0-9a-f]{6}$/i.test(s.color) &&
-        s.compound === undefined &&
+        tableBorderStrokeParts(s) !== null &&
         s.edge === undefined,
     )
   );
@@ -67,13 +69,22 @@ export function paintTableDiagonals(ctx, box, diagonals, scrollTop) {
     ctx.clip();
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
+    ctx.lineDashOffset = 0;
+    const length = Math.hypot(box.width, box.height);
     for (const stroke of diagonals) {
+      const [from, to] = stroke.direction === 'rising' ? [bottom, y] : [y, bottom];
       ctx.strokeStyle = stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.beginPath();
-      ctx.moveTo(x, stroke.direction === 'rising' ? bottom : y);
-      ctx.lineTo(right, stroke.direction === 'rising' ? y : bottom);
-      ctx.stroke();
+      for (const part of tableBorderStrokeParts(stroke)) {
+        const across = (part.offset * (from - to)) / length,
+          down = (part.offset * box.width) / length;
+        ctx.setLineDash(part.dash);
+        ctx.lineCap = part.round ? 'round' : 'butt';
+        ctx.lineWidth = part.width;
+        ctx.beginPath();
+        ctx.moveTo(x + across, from + down);
+        ctx.lineTo(right + across, to + down);
+        ctx.stroke();
+      }
     }
   } finally {
     ctx.restore();

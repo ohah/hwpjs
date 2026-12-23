@@ -1,5 +1,6 @@
 import { colorrefCss } from './colorref-css.mjs';
 import { selectedGradientSource } from './drawing-gradient-source.mjs';
+import { opaqueAlpha } from './drawing-solid-fill.mjs';
 
 // The two source previews agree on 50 opaque gray bands, darkest at the
 // upper right. Leave other directions and color interpolation unqualified.
@@ -36,56 +37,7 @@ export function hwp5RadialCellFill(style) {
   return grayRamp(g.colors.map(colorrefCss));
 }
 
-function countsMatch(counts, expected) {
-  return (
-    Array.isArray(counts) &&
-    counts.length === expected.length &&
-    expected.every((n, i) => counts[i] === n)
-  );
-}
-
-export function hwpxRadialCellFill(style, selected, project) {
-  const { brush, report, nodes } = selected;
-  const [root] = nodes;
-  const profile = style.source_color_profile;
-  if (
-    profile?.verified !== true ||
-    profile.id !== 'hangul-10.0.0.5060-xml1.2' ||
-    profile.encoding !== 'colorref24' ||
-    style.semantic_fill_colors?.length !== 2 ||
-    style.semantic_face_colors?.length !== 0 ||
-    brush.part_item_index !== 0 ||
-    !countsMatch(brush.child_counts, [0, 1, 0]) ||
-    !countsMatch(report.kind_counts, [0, 1, 0, 2, 0]) ||
-    nodes.some(
-      (n) =>
-        !Array.isArray(n.raw) ||
-        n.raw.length !== 19 ||
-        n.unknown_enums !== 0 ||
-        n.non_six_hex_colors !== 0,
-    ) ||
-    report.master_pages !== 0 ||
-    report.header_and_sections !== 1 ||
-    report.direct_children !== 3 ||
-    report.other_attributes !== 0 ||
-    report.unknown_enums !== 0 ||
-    report.non_six_hex_colors !== 0 ||
-    report.color_count_mismatch !== 0 ||
-    nodes.length !== 3 ||
-    root.kind !== 'gradation' ||
-    root.recognized_children !== 2 ||
-    root.raw.some((v, i) => (i < 4 || i > 11) && v !== null) ||
-    root.raw[9] !== '2' ||
-    nodes
-      .slice(1)
-      .some(
-        (n) =>
-          n.kind !== 'color' ||
-          n.recognized_children !== 0 ||
-          n.raw.some((v, i) => i !== 13 && v !== null),
-      )
-  )
-    return null;
+export function hwpxRadialCellFill(selected, project) {
   const raw = selectedGradientSource(selected);
   if (
     raw.state !== 'gradient_source' ||
@@ -95,16 +47,11 @@ export function hwpxRadialCellFill(style, selected, project) {
     raw.center[1] !== '0' ||
     raw.step !== '50' ||
     raw.stepCenter !== '50' ||
-    raw.alpha !== '0'
+    !opaqueAlpha(raw.alpha)
   )
     return null;
-  const semantic = project(raw);
-  if (
-    semantic.state !== 'gradient_source' ||
-    !raw.colors.every((c, i) => c.toLowerCase() === semantic.colors[i])
-  )
-    return null;
-  return grayRamp(semantic.colors);
+  const source = project(raw);
+  return source.state === 'gradient_source' ? grayRamp(source.colors) : null;
 }
 
 export function validRadialCellFill(fill, box) {

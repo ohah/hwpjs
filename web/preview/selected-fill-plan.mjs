@@ -1,24 +1,20 @@
-import { selectedSolidFill } from './drawing-solid-fill.mjs';
+import { opaqueAlpha, selectedSolidFill } from './drawing-solid-fill.mjs';
 import { selectedGradientSource } from './drawing-gradient-source.mjs';
 import { selectedPatternFill } from './drawing-pattern-fill.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 
 // Consume verified source selection from either a drawing or a table resource.
-export function selectedFillPlan(
-  selected,
-  projectSource = (source) => source,
-  selectGradient = selectedGradientSource,
-) {
+export function selectedFillPlan(selected, projectSource = (source) => source) {
   const solid = selectedSolidFill(selected);
   if (solid.error === 'UnsupportedDrawingSolidFill')
     return projectSource(selectedPatternFill(selected));
   if (solid.state !== 'unavailable' || solid.error !== 'UnsupportedDrawingFillVariant')
     return projectSource(solid);
-  let source = selectGradient(selected);
+  let source = selectedGradientSource(selected);
   if (source.state !== 'gradient_source') return source;
   if (
     source.type !== 'LINEAR' ||
-    source.alpha !== '0' ||
+    !opaqueAlpha(source.alpha) ||
     !/^-?\d+$/.test(source.angle ?? '') ||
     !/^\d+$/.test(source.step ?? '') ||
     !/^\d+$/.test(source.stepCenter ?? '')

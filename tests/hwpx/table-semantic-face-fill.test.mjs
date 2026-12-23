@@ -52,7 +52,7 @@ function source() {
       ],
     },
     semantic_face_colors: [{ node: 101, field: 'winBrush.faceColor', rgb: 0xe7e7a5 }],
-    source_color_profile: { id: 'opaque-native-profile', encoding: 'colorref24', verified: true },
+    source_color_profile: { id: 'opaque-native-profile', encoding: 'colorref24' },
   };
 }
 const rawFill = () => ({ state: 'solid', color: '#A5E7E7' });

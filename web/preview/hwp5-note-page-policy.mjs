@@ -1,3 +1,4 @@
+import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
 import { validateHwp5NoteShapeSources } from '../../js/hwp5-note-shape-sources.mjs';
 import { normalizedNotePagePolicy } from './normalized-note-page-policy.mjs';
 
@@ -32,11 +33,11 @@ export function selectHwp5NotePagePolicy(rows, section, kind) {
     kind === 'footnote'
       ? ['EACH_COLUMN', 'MERGED_COLUMN', 'RIGHT_MOST_COLUMN']
       : ['END_OF_DOCUMENT', 'END_OF_SECTION'];
-  // 관측된 note record의 1은 paired XML SOLID입니다. 테두리 0 기반 enum과 다릅니다.
+  const type = HWP5_BORDER_LINES[shape.line_type];
   if (
     shape.extra_bytes !== 0 ||
     shape.flags >>> 14 !== 0 ||
-    shape.line_type !== 1 ||
+    !type ||
     !widths[shape.line_width] ||
     shape.color > 0xffffff
   )
@@ -52,7 +53,7 @@ export function selectHwp5NotePagePolicy(rows, section, kind) {
     below: shape.below,
     above: shape.above,
     length: shape.separator_length,
-    type: 'SOLID',
+    type,
     width: widths[shape.line_width],
     color,
   });

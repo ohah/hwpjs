@@ -1,24 +1,16 @@
 import { gradientStepStops } from './gradient-step-stops.mjs';
 import { validateCreatedCellAppearance } from '../../js/created-cell-properties-projection.mjs';
-import { tableBorderStrokeParts } from './table-border-stroke.mjs';
+import { tableBorderStroke } from './table-border-stroke.mjs';
 import { tableDiagonalPaintPlan } from './table-diagonal-paint.mjs';
 const rgb = (n) => `#${n.toString(16).padStart(6, '0')}`;
 function stroke(e, edge) {
   if (e.style === 'NONE') return { none: true };
-  if (
-    !['SOLID', 'DOUBLE_SLIM'].includes(e.style) ||
-    !Number.isInteger(e.width_hundredth_mm) ||
-    e.width_hundredth_mm <= 0 ||
-    !Number.isInteger(e.color)
-  )
-    return null;
-  const s = {
-    ...(edge === undefined ? {} : { edge }),
-    width: ((e.width_hundredth_mm / 100) * 96) / 25.4,
+  return tableBorderStroke({
+    edge,
+    line: e.style,
+    widthMm: e.width_hundredth_mm / 100,
     color: rgb(e.color),
-    ...(e.style === 'DOUBLE_SLIM' ? { compound: 'DOUBLE_SLIM' } : {}),
-  };
-  return tableBorderStrokeParts(s) ? s : null;
+  });
 }
 export function createdCellAppearancePlan(source) {
   let fill;

@@ -4,7 +4,7 @@ import { validDrawingFill } from './drawing-fill-validation.mjs';
 // 행의 변환/clip은 호출자가 공유 paintRowTransform으로 적용합니다.
 import { paintTableBackground } from './table-background-paint.mjs';
 import { validTableImageFill } from './table-image-fill.mjs';
-import { tableBorderStrokeParts } from './table-border-stroke.mjs';
+import { cornerReach, tableBorderStrokeParts } from './table-border-stroke.mjs';
 function tableEdgeEndpoints(x, y, right, bottom) {
   return [
     [x, y, x, bottom],
@@ -49,7 +49,7 @@ export function paintTableBorder(
   box,
   plan,
   scrollTop,
-  { bitmap, showTableGrid = false, createCanvas } = {},
+  { bitmap, showTableGrid = false, createCanvas, origin } = {},
 ) {
   if (
     !box ||
@@ -125,27 +125,36 @@ export function paintTableBorder(
     if (!paintTableDiagonals(ctx, box, diagonals, scrollTop)) return false;
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
-    let dash;
+    const sides = new Map(strokes.map((stroke, index) => [stroke.edge, parts[index]]));
+    let dashed = false;
     for (const [index, stroke] of strokes.entries()) {
       ctx.strokeStyle = stroke.color;
       const [x1, y1, x2, y2] = ends[stroke.edge];
+      const vertical = stroke.edge < 2;
       for (const part of parts[index]) {
-        if (dash !== part.dash) {
-          dash = part.dash;
-          ctx.setLineDash(dash ?? []);
-          ctx.lineDashOffset = 0;
+        const [before, after] = (vertical ? [2, 3] : [0, 1]).map((side) =>
+          cornerReach(stroke.edge, part, parts[index], sides.get(side)),
+        );
+        if (part.dash.length || dashed) {
+          dashed = part.dash.length > 0;
+          ctx.setLineDash(part.dash);
+          ctx.lineCap = part.round ? 'round' : 'butt';
+          // The dash starts at the corner of the table: cells that share an edge draw one line.
+          ctx.lineDashOffset = !dashed
+            ? 0
+            : vertical
+              ? y1 - before - ((origin?.y ?? box.y) - scrollTop)
+              : x1 - before - (origin?.x ?? box.x);
         }
         ctx.lineWidth = part.width;
-        const vertical = stroke.edge < 2;
         ctx.beginPath();
-        ctx.moveTo(
-          x1 + (vertical ? part.offset : -part.extension - (part.startExtension ?? 0)),
-          y1 + (vertical ? -part.extension : part.offset),
-        );
-        ctx.lineTo(
-          x2 + (vertical ? part.offset : part.extension),
-          y2 + (vertical ? part.extension : part.offset),
-        );
+        if (vertical) {
+          ctx.moveTo(x1 + part.offset, y1 - before);
+          ctx.lineTo(x2 + part.offset, y2 + after);
+        } else {
+          ctx.moveTo(x1 - before, y1 + part.offset);
+          ctx.lineTo(x2 + after, y2 + part.offset);
+        }
         ctx.stroke();
       }
     }

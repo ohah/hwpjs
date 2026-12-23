@@ -159,8 +159,7 @@
         ],
         "source_color_profile": {
           "id": "hangul-10.0.0.5060-xml1.2",
-          "encoding": "colorref24",
-          "verified": true
+          "encoding": "colorref24"
         },
         "unknown_children": 0,
         "unknown_attributes": 0
@@ -213,8 +212,7 @@
         "semantic_face_colors": [],
         "source_color_profile": {
           "id": "hangul-10.0.0.5060-xml1.2",
-          "encoding": "colorref24",
-          "verified": true
+          "encoding": "colorref24"
         },
         "unknown_children": 0,
         "unknown_attributes": 0
@@ -302,8 +300,7 @@
         "semantic_face_colors": [],
         "source_color_profile": {
           "id": "hangul-10.0.0.5060-xml1.2",
-          "encoding": "colorref24",
-          "verified": true
+          "encoding": "colorref24"
         },
         "unknown_children": 0,
         "unknown_attributes": 0

@@ -30,6 +30,11 @@ export function drawingSolidFill(content, drawing) {
   return selectedSolidFill(selected);
 }
 
+/** Hangul writes "no color" as the word or as a color with the reserved high byte. */
+const noColor = (raw) => raw === 'none' || /^#ff[0-9a-f]{6}$/i.test(raw ?? '');
+/** The schema makes alpha optional; without it the brush is opaque. */
+export const opaqueAlpha = (raw) => raw === null || raw === '0';
+
 /** Shared exact opaque brush policy for drawings and table cells. */
 export function selectedSolidFill(selected) {
   if (selected.state !== 'selected') return selected;
@@ -51,10 +56,11 @@ export function selectedSolidFill(selected) {
     n.other_attributes !== 0 ||
     n.unknown_enums !== 0 ||
     n.raw[2] !== null ||
-    n.raw[3] !== '0' ||
-    !/^#[0-9a-f]{6}$/i.test(n.raw[0] ?? '')
+    !opaqueAlpha(n.raw[3])
   )
     return fail('UnsupportedDrawingSolidFill');
+  if (noColor(n.raw[0])) return { state: 'none' };
+  if (!/^#[0-9a-f]{6}$/i.test(n.raw[0] ?? '')) return fail('UnsupportedDrawingSolidFill');
   return { state: 'solid', color: n.raw[0] };
 }
 

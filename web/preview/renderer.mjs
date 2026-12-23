@@ -109,7 +109,7 @@ import {
 } from './table-border-plan.mjs';
 import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 import { paintTableBorder, paintTransparentTableLines } from './table-border-paint.mjs';
-import { sharedTableDashPlans } from './shared-table-dash.mjs';
+import { tableLineOrigins } from './table-border-stroke.mjs';
 import { paintTableDiagonals } from './table-diagonal-paint.mjs';
 import { createdTableWidthHint } from './created-table-width-hint.mjs';
 import { dutmalAt, dutmalPaintPlan, paintDutmal } from './dutmal-paint.mjs';
@@ -1005,7 +1005,8 @@ export function createRenderer(
     const showTableGrid = !output && displayOptions.showTableGrid === true;
     const showTransparentTableLines = !output && displayOptions.showTransparentTableLines === true;
     const showTableGuide = showTableGrid || showTransparentTableLines;
-    const paintTableBox = (box, underlay = false, sharedDashPlan) => {
+    let lineOrigins;
+    const paintTableBox = (box, underlay = false) => {
       const top = box.y - viewport.scrollTop;
       const visual = tableBoxPaintBounds(box);
       if (
@@ -1041,9 +1042,8 @@ export function createRenderer(
           });
           return;
         }
-        const plan = sharedDashPlan ?? border;
-        const inkBorder = showTableGuide ? { ...plan, fill: undefined } : plan;
-        if (plan.state !== 'proxy') {
+        const inkBorder = showTableGuide ? { ...border, fill: undefined } : border;
+        if (border.state !== 'proxy') {
           const coverage = layout.tableBorderCoverage;
           const unavailable = (error, component) => {
             coverage.unavailableCount++;
@@ -1061,7 +1061,7 @@ export function createRenderer(
             coverage.diagonalUnavailableCount++;
             unavailable(diagonalDiagnostic.reason, 'diagonal');
           }
-          if (plan.state === 'unavailable') {
+          if (border.state === 'unavailable') {
             // A known cell background is independent of an unsupported edge type.
             paintRowTransform(ctx, box, viewport.scrollTop, () =>
               paintTableBorder(
@@ -1093,7 +1093,7 @@ export function createRenderer(
                 // The outer diagnostic below already counts this unavailable cell.
               }
             }
-            if (!diagonalDiagnostic) unavailable(plan.error);
+            if (!diagonalDiagnostic) unavailable(border.error);
           } else {
             // paintRowTransform reports transform validity, not its callback's result.
             let painted = false;
@@ -1102,6 +1102,11 @@ export function createRenderer(
                 paintTableBorder(ctx, box, inkBorder, viewport.scrollTop, {
                   bitmap,
                   createCanvas: createPrintPatternCanvas,
+                  origin: border.strokes?.some((stroke) => stroke.line)
+                    ? (lineOrigins ??= tableLineOrigins(
+                        scene.filter(({ kind }) => kind === 'box').map(({ item }) => item),
+                      )).get(box)
+                    : undefined,
                 }) === true;
             });
             if (!transformed || !painted) {
@@ -1858,7 +1863,6 @@ export function createRenderer(
         [...layout.rows, ...(layout.repeatedTableHeaderRows ?? [])],
         first,
       );
-    const sharedDashes = sharedTableDashPlans(scene, tableBorders, output?.sheet);
     let guideBatchEnd = 0;
     for (const [sceneIndex, command] of scene.entries()) {
       if (showTableGuide && command.kind === 'box' && sceneIndex >= guideBatchEnd) {
@@ -1876,7 +1880,7 @@ export function createRenderer(
         }
       }
       if (command.kind === 'box') {
-        paintTableBox(command.item, false, sharedDashes.get(command.item));
+        paintTableBox(command.item);
         continue;
       }
       const row = command.item,

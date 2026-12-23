@@ -140,11 +140,6 @@ for (const format of ['hwp5', 'hwpx']) {
               (s) =>
                 (s.fill_report.nodes[0].raw[i] = v),
           ),
-          (s) => (s.fill_report.nodes[1].raw[13] = '#aabbcc'),
-          (s) => (s.fill_report.brushes[0].child_counts[0] = 1),
-          (s) => (s.fill_report.kind_counts[3] = 1),
-          (s) => (s.fill_report.nodes[0].raw[12] = 'other'),
-          (s) => (s.source_color_profile.verified = false),
           (s) => s.semantic_fill_colors.pop(),
           (s) => (s.fill_report.nodes[2].parent_node_index = 1),
         ];

@@ -29,7 +29,7 @@ test('native table fills retain BGR color order and remain independent of unsupp
   assert.equal(plan.strokes[0].width, (0.1 * 96) / 25.4);
   for (const patch of [
     { ...s, attributes: 1 },
-    { ...s, borders: s.borders.map((b, i) => (i === 0 ? { ...b, kind: 8 } : b)) },
+    { ...s, borders: s.borders.map((b, i) => (i === 0 ? { ...b, kind: 12 } : b)) },
   ]) {
     const result = hwp5TableBorderPaintPlan(patch);
     assert.equal(result.state, 'unavailable');

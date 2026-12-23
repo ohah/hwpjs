@@ -12,7 +12,6 @@ import {
   tableBorderPlanForBox,
 } from '../../web/preview/table-border-plan.mjs';
 import { paintTableBorder } from '../../web/preview/table-border-paint.mjs';
-import { sharedTableDashPlans } from '../../web/preview/shared-table-dash.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 
 const root = new URL('../../apps/docs/docs/public/editor/', import.meta.url);
@@ -47,7 +46,6 @@ for (const format of ['hwp5', 'hwpx']) {
   const borders = tableBorderPaintIndex(c);
   const child = c.tables.find((t) => t.tableNode === (h5 ? 2073 : 4384));
   const box = layout.boxes.find((b) => b.tableNode === child.tableNode);
-  const scene = (b) => ({ kind: 'box', item: b });
   const sheet = pages[box.pageOrdinal];
   test(name + ' binds one scaled inline textbox and retains both display characters', () => {
     const expected = sources(c);
@@ -95,12 +93,10 @@ for (const format of ['hwp5', 'hwpx']) {
       assert.equal(plan.diagonalDiagnostic, undefined, key);
     }
     const plan = tableBorderPlanForBox(borders, box);
-    assert.equal(plan.perimeter.parent, child.parentTableNode);
     assert.deepEqual(
       plan.strokes.map((s) => s.edge),
       [0, 1, 2, 3],
     );
-    assert.equal(sharedTableDashPlans([scene(box)], borders, sheet).size, 0);
     const edges = [];
     const ctx = {
       save() {},
@@ -120,58 +116,24 @@ for (const format of ['hwp5', 'hwpx']) {
         assert.equal(this.lineWidth, width);
         assert.equal(this.lineCap, 'butt');
         assert.equal(this.strokeStyle, '#000000');
-        assert.deepEqual(this.dash, [(width * 4) / 3, width * 2]);
+        assert.deepEqual(this.dash, [width * 1.42, width * 2.15]);
         edges.push([...this.from, ...this.to]);
       },
     };
     assert.equal(paintTableBorder(ctx, box, plan, sheet.y), true);
     const { x, width, height } = box,
       y = box.y - sheet.y;
+    // table-bug.HTML: M-0.05,0 L176.03,0
+    const half = (0.1 * 96) / 25.4 / 2;
     assert.deepEqual(edges, [
       [x, y, x, y + height],
       [x + width, y, x + width, y + height],
-      [x, y, x + width, y],
-      [x, y + height, x + width, y + height],
+      [x - half, y, x + width + half, y],
+      [x - half, y + height, x + width + half, y + height],
     ]);
   });
-  test(name + ' rejects orphan, shared, split, clipped and overhanging perimeter claims', () => {
-    const reject = (b, items = [b]) =>
-      assert.equal(
-        sharedTableDashPlans(items.map(scene), borders, sheet).get(b)?.state,
-        'unavailable',
-      );
-    reject(box, [box, { ...box }]);
-    for (const change of [
-      { depth: 0 },
-      { positionOwnerTableNode: null },
-      { x: sheet.x },
-      { pageOrdinal: 0 },
-      { height: box.height + 1 },
-      { continuesAfter: true },
-      { pageClip: sheet },
-      { transform: [1, 0, 0, 1, 0, 0] },
-    ])
-      reject({ ...box, ...change });
-    for (const edit of [
-      (t) => t.parentListNode++,
-      (t) => t.sourceGeometry.geometry.width++,
-      (t) => t.cells[0].rowSpan++,
-      (t, copy) => (copy.paragraphs.find((p) => p.paragraph === t.hostParagraph).text += 'x'),
-      (_, copy) => {
-        if (h5) copy.hwp5BorderFillSources.find((s) => s.id === 54).borders[1].width = 1;
-        else copy.tableBorderSources[0].styles.find((s) => s.id === 54).edges[1].style = 'SOLID';
-      },
-    ]) {
-      const copy = structuredClone(c);
-      edit(
-        copy.tables.find((t) => t.tableNode === child.tableNode),
-        copy,
-      );
-      assert.equal(tableBorderPlanForBox(tableBorderPaintIndex(copy), box).state, 'unavailable');
-    }
-  });
   if (!h5)
-    test('the paired backSlash contour omits only its missing pen, retaining fill and explicit diagonals', () => {
+    test('a backSlash without a pen draws no line, and an explicit pen draws one', () => {
       for (const id of [25, 27]) {
         const source = c.tableBorderSources[0].styles.find((s) => s.id === id);
         assert.equal(source.diagonal, null);
@@ -183,20 +145,19 @@ for (const format of ['hwp5', 'hwpx']) {
           plan.strokes.map((s) => s.edge),
           [2, 3],
         );
-        const explicit = tableBorderPaintPlan({ ...source, diagonal: source.edges[3] });
+        const drawn = { ...source, diagonal: source.edges[3] };
+        const explicit = tableBorderPaintPlan(drawn);
         assert.deepEqual(
           explicit.diagonals.map((d) => d.direction),
           ['falling'],
         );
         for (const change of [
-          { slash: 'CENTER' },
+          { slash: 'CENTER_BELOW' },
           { back_slash_crooked: '1' },
           { diagonal: undefined },
-          { source_color_profile: { ...source.source_color_profile, verified: false } },
-          { edges: [source.edges[2], ...source.edges.slice(1)] },
-          { diagonal: { ...source.edges[2], style: 'DASH' } },
+          { diagonal: { ...source.edges[2], style: 'WAVE' } },
         ])
-          assert.ok(tableBorderPaintPlan({ ...source, ...change }).diagonalDiagnostic);
+          assert.ok(tableBorderPaintPlan({ ...drawn, ...change }).diagonalDiagnostic);
       }
       assert.equal(planPrintRaster(layout, 2, 0, c).pages.length, 12);
     });

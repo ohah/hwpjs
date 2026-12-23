@@ -33,12 +33,13 @@ export function curvedShapePaintPlan(content, item, kind) {
     !strokeDashPattern(stroke.style)
   )
     return fail(source.stroke_error ?? `Unsupported${kind}Stroke`);
+  const lineWidth = Math.max(0.5, hwpUnitPixels(stroke.width));
   return {
     state: 'planned',
     fill,
     strokeColor: `#${stroke.color.toString(16).padStart(6, '0')}`,
-    lineWidth: Math.max(0.5, hwpUnitPixels(stroke.width)),
-    dash: [...strokeDashPattern(stroke.style)],
+    lineWidth,
+    dash: strokeDashPattern(stroke.style, lineWidth),
     strokePolicy: 'rhwp-preview-min-0.5px',
   };
 }

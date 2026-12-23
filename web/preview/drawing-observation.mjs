@@ -1,5 +1,5 @@
 import { groupedBareDrawingSolidFill } from './drawing-solid-fill.mjs';
-import { strokeDashPattern } from './stroke-dash-pattern.mjs';
+import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 import { directGroupOwner } from './group-selection.mjs';
 import { createDirectStrokeDrawingQuery } from './drawing-stroke-selection.mjs';
 import { createProjectionPairIndex, isProjectionDataOnly } from './projection-pair-index.mjs';
@@ -415,7 +415,7 @@ function createBareHwpxRectangleQuery(content) {
         row.sourceError ||
         row.error_name ||
         !source ||
-        (source.stroke?.style !== 0 && !strokeDashPattern(source.stroke?.style)) ||
+        (source.stroke?.style !== 0 && !drawingStrokeParts(source.stroke?.style)) ||
         source.flow?.text_wrap !== 3 ||
         source.group_context !== null ||
         source.rendering?.angle !== 0 ||

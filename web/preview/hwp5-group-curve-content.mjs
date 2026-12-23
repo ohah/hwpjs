@@ -79,7 +79,8 @@ function projectCurve(content, parent, curveNode, group) {
   )
     return null;
   const { stroke, fill } = sourcePaint;
-  const dash = strokeDashPattern(stroke.style);
+  const lineWidth = Math.max(0.5, hwpUnitPixels(stroke.width));
+  const dash = strokeDashPattern(stroke.style, lineWidth);
   if (stroke.style === 0 ? fill.state !== 'solid' : !dash) return null;
   const paintPlan =
     stroke.style === 0
@@ -88,7 +89,7 @@ function projectCurve(content, parent, curveNode, group) {
           state: 'planned',
           fill,
           strokeColor: `#${stroke.color.toString(16).padStart(6, '0')}`,
-          lineWidth: Math.max(0.5, hwpUnitPixels(stroke.width)),
+          lineWidth,
           dash,
         };
   return {

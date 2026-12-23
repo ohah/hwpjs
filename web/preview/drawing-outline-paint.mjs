@@ -1,7 +1,7 @@
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
-import { strokeDashPattern } from './stroke-dash-pattern.mjs';
+import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 
 function roundedTextboxOutline(source) {
   return (
@@ -29,11 +29,35 @@ function traceRoundedRectangle(ctx, points) {
   ctx.closePath();
 }
 
+/** Moves every side of a closed convex path outwards, or an open path to its right. */
+function offsetPath(points, distance, closed) {
+  const count = points.length;
+  const side = (i) => {
+    const [ax, ay] = points[i],
+      [bx, by] = points[(i + 1) % count];
+    const length = Math.hypot(bx - ax, by - ay);
+    return length ? [(by - ay) / length, (ax - bx) / length] : null;
+  };
+  const area = points.reduce((sum, [x, y], i) => {
+    const [nx, ny] = points[(i + 1) % count];
+    return sum + x * ny - nx * y;
+  }, 0);
+  const outwards = closed && area < 0 ? -distance : distance;
+  return points.map(([x, y], i) => {
+    const before = closed || i ? side((i + count - 1) % count) : null;
+    const after = closed || i < count - 1 ? side(i) : null;
+    const [a, b] = [before ?? after, after ?? before];
+    if (!a) return [x, y];
+    const scale = outwards / Math.max(0.25, 1 + a[0] * b[0] + a[1] * b[1]);
+    return [x + (a[0] + b[0]) * scale, y + (a[1] + b[1]) * scale];
+  });
+}
+
 // 꼭짓점에는 renderingInfo가 이미 적용되어 있습니다. 배율을 다시 적용하지 않습니다.
 export function drawingOutlinePoints(source, origin, scrollTop = 0) {
   const { color, width, style } = source?.stroke ?? {};
   if (
-    !strokeDashPattern(style) ||
+    !drawingStrokeParts(style) ||
     !Number.isInteger(color) ||
     color < 0 ||
     color > 0xffffff ||
@@ -60,19 +84,23 @@ export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
   ctx.save();
   try {
     ctx.strokeStyle = `#${source.stroke.color.toString(16).padStart(6, '0')}`;
-    ctx.lineWidth = source.stroke.width === 0 ? 0.5 : hwpUnitPixels(source.stroke.width);
+    const width = source.stroke.width === 0 ? 0.5 : hwpUnitPixels(source.stroke.width);
+    const closed = source.rendering_polygon === undefined || source.polygon_closed;
     ctx.lineJoin = 'miter';
-    ctx.lineCap = source.hwpxPolygon === true ? source.polygon_line_cap : 'butt';
     ctx.lineDashOffset = 0;
-    ctx.setLineDash(strokeDashPattern(source.stroke.style));
-    if (source.rectangle_ratio === 50) traceRoundedRectangle(ctx, points);
-    else
-      traceDrawingPath(
-        ctx,
-        points,
-        source.rendering_polygon === undefined || source.polygon_closed,
-      );
-    ctx.stroke();
+    for (const part of drawingStrokeParts(source.stroke.style, width)) {
+      const path = part.offset ? offsetPath(points, -part.offset, closed) : points;
+      ctx.lineWidth = part.width;
+      ctx.lineCap = part.round
+        ? 'round'
+        : source.hwpxPolygon === true
+          ? source.polygon_line_cap
+          : 'butt';
+      ctx.setLineDash(part.dash);
+      if (source.rectangle_ratio === 50) traceRoundedRectangle(ctx, path);
+      else traceDrawingPath(ctx, path, closed);
+      ctx.stroke();
+    }
   } finally {
     ctx.restore();
   }

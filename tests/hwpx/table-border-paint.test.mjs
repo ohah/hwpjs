@@ -1,5 +1,5 @@
 import { hwp5TableBorderPaintPlan } from '../../web/preview/hwp5-table-border-plan.mjs';
-import { sharedTableDashPlans } from '../../web/preview/shared-table-dash.mjs';
+import { tableLineOrigins } from '../../web/preview/table-border-stroke.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -229,137 +229,11 @@ test('solid table border paint uses millimeters source colors one scroll and bal
   assert.deepEqual(calls, [['restored']]);
 });
 
-test('a measured shared HWPX DASH edge emits one physical dotted stroke with phase', () => {
-  const bottom = source();
-  const top = source();
-  bottom.edges[3] = top.edges[2] = { style: 'DASH', width: '0.12 mm', color: '#000000' };
-  const upper = {
-    section: 0,
-    tableNode: 10,
-    listNode: 11,
-    pageOrdinal: 0,
-    x: 40,
-    y: 50,
-    width: 70,
-    height: 30,
-  };
-  const lower = { ...upper, listNode: 12, y: 80 };
-  const index = {
-    available: true,
-    hasSharedDashes: true,
-    cells: new Map([
-      ['0:10:11', tableBorderPaintPlan(bottom)],
-      ['0:10:12', tableBorderPaintPlan(top)],
-    ]),
-  };
-  const sheet = { section: 0, ordinal: 0, x: 20, y: 20, width: 200, height: 300 };
-  const scene = [upper, lower].map((item) => ({ kind: 'box', item }));
-  const resolved = sharedTableDashPlans(scene, index, sheet);
-  assert.equal(resolved.get(upper)?.state, 'none');
-  assert.equal(resolved.has(lower), false);
-  const operations = [];
-  const ctx = new Proxy(
-    {},
-    {
-      set(target, key, value) {
-        target[key] = value;
-        operations.push([key, value]);
-        return true;
-      },
-      get(target, key) {
-        return target[key] ?? ((...args) => operations.push([key, ...args]));
-      },
-    },
-  );
-  assert.equal(paintTableBorder(ctx, upper, resolved.get(upper), 20), true);
-  assert.equal(paintTableBorder(ctx, lower, index.cells.get('0:10:12'), 20), true);
-  assert.equal(operations.filter(([name]) => name === 'stroke').length, 1);
-  assert.deepEqual(
-    operations.findLast(([name]) => name === 'setLineDash'),
-    ['setLineDash', [0.64, 0.96]],
-  );
-  assert.deepEqual(
-    operations.find(([name]) => name === 'lineWidth'),
-    ['lineWidth', 0.48],
-  );
-  assert.deepEqual(
-    operations.find(([name]) => name === 'moveTo'),
-    ['moveTo', 39.84, 60],
-  );
-  assert.deepEqual(
-    operations.find(([name]) => name === 'lineTo'),
-    ['lineTo', 110, 60],
-  );
-  for (const invalid of [[scene[0]], [{ ...scene[0], item: { ...upper, x: 41 } }, scene[1]]]) {
-    const result = sharedTableDashPlans(invalid, index, sheet);
-    assert(invalid.every(({ item }) => result.get(item)?.state === 'unavailable'));
-  }
-  const clipped = sharedTableDashPlans(scene, index, { ...sheet, x: 40 });
-  assert(
-    clipped.get(upper)?.state === 'unavailable' && clipped.get(lower)?.state === 'unavailable',
-  );
-});
-
-test('HWP5 raw dotted style admits only the measured horizontal width', () => {
-  const style = {
-    fill_known: true,
-    unknown_fill_bytes: null,
-    extra_bytes: 0,
-    fill_flags: 0,
-    additional_bytes: 0,
-    pattern: null,
-    gradient: null,
-    image: null,
-    attributes: 0,
-    borders: Array.from({ length: 5 }, () => ({ kind: 0, width: 0, color: 0 })),
-  };
-  style.borders[3] = { kind: 3, width: 1, color: 0 };
-  assert.deepEqual(hwp5TableBorderPaintPlan(style), {
-    state: 'strokes',
-    strokes: [{ edge: 3, width: (0.12 * 96) / 25.4, color: '#000000', pattern: 'dotted' }],
-  });
-  style.borders[3].width = 2;
-  assert.equal(hwp5TableBorderPaintPlan(style).state, 'unavailable');
-  style.borders[3] = { kind: 0, width: 0, color: 0 };
-  style.borders[0] = { kind: 3, width: 1, color: 0 };
-  assert.equal(hwp5TableBorderPaintPlan(style).state, 'unavailable');
-});
-
-test('authored vertical DOT keeps measured phase, a mixed edge and the repeated terminal seam', () => {
-  const dot = { style: 'DOT', width: '0.2 mm', color: '#000000' };
-  const solid = { ...dot, style: 'SOLID' };
-  const boxes = [40, 70, 100, 130].map((x, i) => ({
-    section: 0,
-    tableNode: 10,
-    listNode: 11 + i,
-    pageOrdinal: 0,
-    x,
-    y: 50,
-    width: 30,
-    height: 30,
-  }));
-  const styles = [
-    [null, dot],
-    [dot, solid],
-    [dot, dot],
-    [dot, solid],
-  ].map((edges) => {
-    const style = source();
-    for (const [edge, ink] of edges.entries()) if (ink) style.edges[edge] = ink;
-    return style;
-  });
-  const plans = styles.map(tableBorderPaintPlan);
-  const index = {
-    available: true,
-    hasSharedDashes: true,
-    cells: new Map(plans.map((plan, i) => [`0:10:${11 + i}`, plan])),
-  };
-  const sheet = { section: 0, ordinal: 0, x: 20, y: 20, width: 180, height: 300 };
-  const scene = boxes.map((item) => ({ kind: 'box', item }));
-  const resolved = sharedTableDashPlans(scene, index, sheet);
-  assert.equal(resolved.get(boxes[0])?.state, 'none');
-  assert.equal(resolved.size, 1);
+const mm = (value) => (value * 96) / 25.4;
+/** Every stroke with its ends and pen, rounded to a thousandth of a millimeter. */
+function painted(cells) {
   const strokes = [];
+  const round = (value) => Math.round((value * 25.4 * 1000) / 96) / 1000;
   const ctx = {
     save() {},
     restore() {},
@@ -367,46 +241,142 @@ test('authored vertical DOT keeps measured phase, a mixed edge and the repeated 
     setLineDash(dash) {
       this.dash = dash;
     },
-    moveTo(x, y) {
-      this.start = [x, y];
+    moveTo(...from) {
+      this.from = from;
     },
-    lineTo(x, y) {
-      this.end = [x, y];
+    lineTo(...to) {
+      this.to = to;
     },
     stroke() {
-      strokes.push([this.start, this.end, this.lineWidth, this.dash]);
+      strokes.push({
+        ends: [...this.from, ...this.to].map(round),
+        width: round(this.lineWidth),
+        dash: this.dash.map(round),
+        ...(this.dash.length ? { phase: round(this.lineDashOffset) } : {}),
+      });
     },
   };
-  for (const [i, box] of boxes.entries())
-    assert.equal(paintTableBorder(ctx, box, resolved.get(box) ?? plans[i], 20), true);
-  const dots = strokes.filter((stroke) => stroke[3].length);
+  const origins = tableLineOrigins(cells.map(({ box }) => box));
+  for (const { box, plan } of cells)
+    assert.equal(paintTableBorder(ctx, box, plan, 0, { origin: origins.get(box) }), true);
+  return strokes;
+}
+const cell = (listNode, x, y, width, height) => ({
+  section: 0,
+  tableNode: 10,
+  listNode,
+  pageOrdinal: 0,
+  x: mm(x),
+  y: mm(y),
+  width: mm(width),
+  height: mm(height),
+});
+const edged = (edges) => {
+  const style = source();
+  for (const [edge, [line, width, color = '#000000']] of Object.entries(edges))
+    style.edges[edge] = { style: line, width: `${width} mm`, color };
+  return tableBorderPaintPlan(style);
+};
+
+test('cells that share a dashed edge draw one line from the corner of the table', () => {
+  const [upper, left, right] = painted([
+    { box: cell(11, 5, 5, 40, 10), plan: edged({ 3: ['DOT', 0.12] }) },
+    { box: cell(12, 5, 15, 10, 10), plan: edged({ 2: ['DOT', 0.12] }) },
+    { box: cell(13, 15, 15, 30, 10), plan: edged({ 2: ['DOT', 0.12] }) },
+  ]);
+  // 0.17 mm of ink and a gap of 0.26 mm in the HTML that Hancom exports.
+  assert.deepEqual(upper, { ends: [5, 15, 45, 15], width: 0.12, dash: [0.17, 0.258], phase: 0 });
+  assert.deepEqual(left, { ...upper, ends: [5, 15, 15, 15] });
+  assert.deepEqual(right, { ...upper, ends: [15, 15, 45, 15], phase: 10 });
+  const [down] = painted([
+    { box: cell(11, 5, 5, 40, 10), plan: edged({}) },
+    { box: cell(12, 5, 15, 40, 10), plan: edged({ 0: ['DASH', 0.2] }) },
+  ]);
+  // 4.077 pt and 2.518 pt in Hancom's PDF of an exam sheet.
+  assert.deepEqual(down, { ends: [5, 15, 5, 25], width: 0.2, dash: [1.44, 0.88], phase: 10 });
+});
+
+test('a border meets the borders at its ends as Hancom draws them', () => {
+  const box = cell(11, 0, 0, 30, 10);
+  // table-bug.HTML: a 0.12 mm rule between two 0.4 mm sides starts at -0.20.
   assert.deepEqual(
-    dots.map(([start, end]) => [start, end]),
-    [70, 100, 130, 130].map((x) => [
-      [x, 30],
-      [x, 60],
-    ]),
-  );
-  assert.ok(dots.every((stroke) => stroke[2] === 0.8));
-  assert.deepEqual(dots[0][3], [5.436, (2.518 * 4) / 3]);
-  assert.deepEqual(
-    strokes.filter((stroke) => !stroke[3].length).map((stroke) => stroke[0]),
+    painted([
+      { box, plan: edged({ 0: ['SOLID', 0.4], 1: ['SOLID', 0.4], 2: ['SOLID', 0.12] }) },
+    ]).map(({ ends }) => ends),
     [
-      [100, 30],
-      [160, 30],
+      [0, 0, 0, 10],
+      [30, 0, 30, 10],
+      [-0.2, 0, 30.2, 0],
     ],
   );
-  const misaligned = [{ ...scene[0], item: { ...boxes[0], y: 51 } }, ...scene.slice(1)];
-  for (const { item } of misaligned.slice(0, 2))
-    assert.equal(sharedTableDashPlans(misaligned, index, sheet).get(item)?.state, 'unavailable');
-  for (const [edge, invalidDot] of [
-    [2, dot],
-    [0, { ...dot, width: '0.1 mm' }],
-  ]) {
-    const style = source();
-    style.edges[edge] = invalidDot;
-    assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
+  // chart.HTML: the outer stroke of a double border goes round the inner one.
+  const double = ['DOUBLE_SLIM', 0.5];
+  assert.deepEqual(
+    painted([{ box, plan: edged({ 0: double, 1: double, 2: double, 3: double }) }]),
+    [
+      [-0.185, -0.245, -0.185, 10.245],
+      [0.185, 0.125, 0.185, 9.875],
+      [29.815, 0.125, 29.815, 9.875],
+      [30.185, -0.245, 30.185, 10.245],
+      [-0.245, -0.185, 30.245, -0.185],
+      [0.125, 0.185, 29.875, 0.185],
+      [0.125, 9.815, 29.875, 9.815],
+      [-0.245, 10.185, 30.245, 10.185],
+    ].map((ends) => ({ ends, width: 0.12, dash: [] })),
+  );
+  // noori.html: alone it goes half a stroke beyond its ends.
+  assert.deepEqual(
+    painted([{ box, plan: edged({ 2: double }) }]).map(({ ends }) => ends),
+    [
+      [-0.06, -0.185, 30.06, -0.185],
+      [-0.06, 0.185, 30.06, 0.185],
+    ],
+  );
+});
+
+test('every straight line of both formats has a border of its own', () => {
+  const lines = [
+    'NONE',
+    'SOLID',
+    'DASH',
+    'DOT',
+    'DASH_DOT',
+    'DASH_DOT_DOT',
+    'LONG_DASH',
+    'CIRCLE',
+    'DOUBLE_SLIM',
+    'SLIM_THICK',
+    'THICK_SLIM',
+    'SLIM_THICK_SLIM',
+  ];
+  const seen = new Set();
+  for (const [kind, line] of lines.entries()) {
+    const hwp5 = hwp5TableBorderPaintPlan({
+      fill_known: true,
+      unknown_fill_bytes: null,
+      extra_bytes: 0,
+      fill_flags: 0,
+      additional_bytes: 0,
+      pattern: null,
+      gradient: null,
+      image: null,
+      attributes: 0,
+      borders: [0, 0, kind, 0, 0].map((value) => ({ kind: value, width: 9, color: 0x0000ff })),
+    });
+    const hwpx = edged({ 2: [line, 0.7, '#ff0000'] });
+    assert.deepEqual(hwp5, hwpx, line);
+    if (!kind) {
+      assert.deepEqual(hwpx, { state: 'none' });
+      continue;
+    }
+    const strokes = painted([{ box: cell(11, 0, 0, 30, 10), plan: hwpx }]);
+    const total = strokes.reduce((sum, { width }) => sum + width, 0);
+    assert(total <= 0.7001 && strokes.every(({ width }) => width > 0.1), line);
+    seen.add(JSON.stringify(strokes));
   }
+  assert.equal(seen.size, lines.length - 1);
+  for (const line of ['WAVE', 'DOUBLEWAVE', 'THICK3D', '3D', 'toString', undefined])
+    assert.equal(edged({ 2: [line, 0.7] }).state, 'unavailable');
 });
 
 test('HWP5 source-bound cells with no cell, table, or zone style have no authored paint', () => {

@@ -40,7 +40,9 @@ export function selectedGradientSource(selected) {
     )
   )
     return fail('UnsupportedDrawingGradientSource');
-  if (root.raw[9] === null || !/^\d+$/.test(root.raw[9]) || Number(root.raw[9]) !== colors.length)
+  // The schema default is two colors.
+  const count = root.raw[9] ?? '2';
+  if (!/^\d+$/.test(count) || Number(count) !== colors.length)
     return fail('DrawingGradientColorCountMismatch');
   return {
     state: 'gradient_source',

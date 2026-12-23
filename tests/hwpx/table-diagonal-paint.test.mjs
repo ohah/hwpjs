@@ -14,6 +14,7 @@ import {
   paintTransparentTableLines,
 } from '../../web/preview/table-border-paint.mjs';
 import { paintTableDiagonals } from '../../web/preview/table-diagonal-paint.mjs';
+import { tableLineOrigins } from '../../web/preview/table-border-stroke.mjs';
 import { decodeTableBorderSources } from '../../js/hwpx-table-border-sources.mjs';
 const source = (slash = 'NONE', back_slash = 'NONE') => ({
   fill_node: null,
@@ -153,7 +154,7 @@ test('HWPX unsupported shape and missing scalars keep regular edges and validate
     { center_line: 'BOTH' },
     { slash: 'ALL' },
     { back_slash: 'ROTATED' },
-    { diagonal: { style: 'DOUBLE_SLIM', width: '0.5 mm', color: '#123456' } },
+    { diagonal: { style: 'WAVE', width: '0.5 mm', color: '#123456' } },
     { diagonal: { style: 'SOLID', width: '0 mm', color: '#123456' } },
     { diagonal: { style: 'SOLID', width: 'NaN mm', color: '#123456' } },
     { diagonal: { style: 'SOLID', width: '0.5 mm', color: '#gg3456' } },
@@ -289,7 +290,7 @@ test('complete diagonal and orthogonal validation precedes any fill or stroke', 
     [{ ...good, width: 0 }],
     [{ ...good, width: NaN }],
     [{ ...good, direction: 'cross' }],
-    [{ ...good, compound: 'DOUBLE_SLIM' }],
+    [{ ...good, line: 'WAVE' }],
     [{ ...good, edge: 4 }],
     [good, good],
     [good, { ...good, direction: 'falling', color: 'bad' }],
@@ -395,6 +396,8 @@ const bindTableBoxPainter = Function(
   'paintTableBackground',
   'paintTableBorder',
   'createPrintPatternCanvas',
+  'tableLineOrigins',
+  'scene',
   rendererSource.slice(coverageStart, coverageEnd) + '\nreturn paintTableBox;',
 );
 function rendererTableFixture(
@@ -436,6 +439,9 @@ function rendererTableFixture(
     transform,
     paintTableBackground,
     painter,
+    undefined,
+    tableLineOrigins,
+    boxes.map((item) => ({ kind: 'box', item })),
   );
   return { ctx, boxes, paint, coverage: layout.tableBorderCoverage };
 }
@@ -511,7 +517,7 @@ test('renderer legacy missing scalars keep sibling paint but never count unknown
 test('renderer bounds diagnostic detail to 100 while retaining every incomplete cell count', () => {
   const raw = {
     ...source('CENTER'),
-    diagonal: { style: 'DOUBLE_SLIM', width: '0.5 mm', color: '#2973a1' },
+    diagonal: { style: 'WAVE', width: '0.5 mm', color: '#2973a1' },
   };
   const f = rendererTableFixture(Array.from({ length: 105 }, () => raw));
   f.boxes.forEach((box) => f.paint(box));
@@ -571,7 +577,7 @@ for (const [slash, back, directions] of [
   ['CENTER', 'CENTER', ['rising', 'falling']],
 ])
   test('unsupported HWPX outer stroke preserves independently known diagonal ' + directions, () => {
-    for (const patch of [{ style: 'DASH' }, { width: 'unknown' }, { color: 'unknown' }]) {
+    for (const patch of [{ style: 'WAVE' }, { width: 'unknown' }, { color: 'unknown' }]) {
       const raw = withSolidFill(source(slash, back));
       Object.assign(raw.edges[0], patch);
       const before = structuredClone(raw),
@@ -608,12 +614,12 @@ test('HWPX partial diagonal preservation keeps fill, effect, structure and unkno
     { slash_is_counter: '1' },
     { center_line: 'VERTICAL' },
     { slash: 'ALL' },
-    { diagonal: { style: 'DOUBLE_SLIM', width: '0.5 mm', color: '#2973a1' } },
+    { diagonal: { style: 'WAVE', width: '0.5 mm', color: '#2973a1' } },
     { diagonal: { style: 'NONE' } },
     { diagonal: null },
   ]) {
     const raw = source('CENTER', 'CENTER');
-    raw.edges[0].style = 'DASH';
+    raw.edges[0].style = 'WAVE';
     Object.assign(raw, patch);
     const plan = tableBorderPaintPlan(raw);
     assert.equal(plan.state, 'unavailable');
@@ -621,7 +627,7 @@ test('HWPX partial diagonal preservation keeps fill, effect, structure and unkno
     assert.equal(plan.diagonalDiagnostic, undefined);
   }
   const none = source();
-  none.edges[0].style = 'DASH';
+  none.edges[0].style = 'WAVE';
   assert.equal(tableBorderPaintPlan(none).diagonals, undefined);
 });
 
@@ -645,6 +651,8 @@ const bindPartialTableBoxPainter = Function(
   'paintTableBorder',
   'paintTableDiagonals',
   'createPrintPatternCanvas',
+  'tableLineOrigins',
+  'scene',
   rendererSource.slice(coverageStart, coverageEnd) + '\nreturn paintTableBox;',
 );
 function partialSourceFixture(
@@ -674,6 +682,9 @@ function partialSourceFixture(
     paintTableBackground,
     paintTableBorder,
     diagonalPainter,
+    undefined,
+    tableLineOrigins,
+    [{ kind: 'box', item: box }],
   );
   return { ctx, box, paint, coverage: layout.tableBorderCoverage };
 }
@@ -691,7 +702,7 @@ function hwp5PartialSource(attributes = 0x48) {
     gradient: null,
     alpha: null,
     borders: Array.from({ length: 5 }, (_, i) => ({
-      kind: i === 0 ? 2 : 1,
+      kind: i === 0 ? 12 : 1,
       width: i === 4 ? 7 : 0,
       color: i === 4 ? 0xa17329 : 0x563412,
     })),
@@ -703,7 +714,7 @@ for (const format of ['hwp5', 'hwpx'])
       ' actual renderer preserves known diagonal clip/endpoints and partial outer diagnostic',
     () => {
       const raw = withSolidFill(source('CENTER', 'CENTER'));
-      raw.edges[0].style = 'DASH';
+      raw.edges[0].style = 'WAVE';
       const plan =
         format === 'hwp5'
           ? hwp5TableBorderPaintPlan(hwp5PartialSource())
@@ -753,7 +764,7 @@ for (const format of ['hwp5', 'hwpx'])
 
 test('partial diagonal renderer reports callback false, rejected transform and Canvas exceptions without false completion', () => {
   const raw = withSolidFill(source('CENTER', 'CENTER'));
-  raw.edges[0].style = 'DASH';
+  raw.edges[0].style = 'WAVE';
   const plan = tableBorderPaintPlan(raw);
   for (const options of [
     { diagonalPainter: () => false },

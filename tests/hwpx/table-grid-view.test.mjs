@@ -311,7 +311,7 @@ test('clip and transform are shared; fill then gray guide then original compound
   const plan = Object.freeze({
       state: 'strokes',
       fill: { state: 'solid', color: '#123456' },
-      strokes: [{ edge: 0, width: (0.5 * 96) / 25.4, color: '#ee1100', compound: 'DOUBLE_SLIM' }],
+      strokes: [{ edge: 0, width: (0.5 * 96) / 25.4, color: '#ee1100', line: 'DOUBLE_SLIM' }],
     }),
     before = JSON.stringify({ box, plan });
   assert(

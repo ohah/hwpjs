@@ -1,4 +1,4 @@
-import { selectDrawingBrush } from './drawing-solid-fill.mjs';
+import { opaqueAlpha, selectDrawingBrush } from './drawing-solid-fill.mjs';
 export const DRAWING_PATTERN_KINDS = Object.freeze([
   'HORIZONTAL',
   'VERTICAL',
@@ -24,7 +24,7 @@ export function selectedPatternFill(selected) {
     n.other_attributes !== 0 ||
     n.unknown_enums !== 0 ||
     n.non_six_hex_colors !== 0 ||
-    n.raw[3] !== '0' ||
+    !opaqueAlpha(n.raw[3]) ||
     !DRAWING_PATTERN_KINDS.includes(n.raw[2]) ||
     ![n.raw[0], n.raw[1]].every((c) => /^#[0-9a-f]{6}$/i.test(c ?? ''))
   )

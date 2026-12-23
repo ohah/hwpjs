@@ -20,7 +20,7 @@ export function hwp5StrokeDisplay(border) {
     return null;
   const kind = raw & 63,
     css = colorrefCss(color);
-  if (kind > 5 || (kind !== 0 && (width <= 0 || css === null))) return null;
+  if (kind > 11 || (kind !== 0 && (width <= 0 || css === null))) return null;
   return {
     color: css === null ? color : Number.parseInt(css.slice(1), 16),
     width,

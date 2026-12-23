@@ -3,7 +3,7 @@ import { validateHwp5DrawingLineEndpoints } from '../../js/hwp5-drawing-line-end
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
-import { strokeDashPattern } from './stroke-dash-pattern.mjs';
+import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
 
 // 원본 좌표 해석은 native에 유지하고 현재 표시 앵커와 공통 선 모델만 조립합니다.
@@ -96,7 +96,7 @@ export function attachHwp5Lines(editor, content) {
           style.additional_bytes !== 0 ||
           style.metadata?.shadow_alpha !== 0 ||
           !stroke ||
-          !strokeDashPattern(stroke.style) ||
+          !drawingStrokeParts(stroke.style) ||
           ((attributes >>> 6) & 15) !== 1 ||
           ((attributes >>> 10) & 63) !== 0 ||
           ((attributes >>> 16) & 63) !== 0 ||

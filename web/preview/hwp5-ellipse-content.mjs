@@ -236,7 +236,8 @@ function ellipsePaintPlan(style) {
   )
     return null;
   const { stroke, fill } = plan;
-  const dash = strokeDashPattern(stroke.style);
+  const lineWidth = Math.max(0.5, hwpUnitPixels(stroke.width));
+  const dash = strokeDashPattern(stroke.style, lineWidth);
   if (stroke.style === 0 ? fill.state !== 'solid' : !dash) return null;
   return stroke.style === 0
     ? { state: 'planned', fill, strokeEnabled: false }
@@ -245,7 +246,7 @@ function ellipsePaintPlan(style) {
         fill,
         strokeEnabled: true,
         strokeColor: `#${stroke.color.toString(16).padStart(6, '0')}`,
-        lineWidth: Math.max(0.5, hwpUnitPixels(stroke.width)),
+        lineWidth,
         dash,
       };
 }

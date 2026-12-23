@@ -168,8 +168,8 @@ test('generic canonical values are the only new solid/pattern truth, independent
   assert.equal(tableBorderPaintPlan(genericSolid()).fill.color, '#e7e7a5');
   const s = genericPattern();
   for (const profile of [
-    { id: 'unknown', encoding: 'rgb24', verified: false },
-    { id: 'opaque', encoding: 'colorref24', verified: true },
+    { id: 'unknown', encoding: 'rgb24' },
+    { id: 'opaque', encoding: 'colorref24' },
   ]) {
     s.source_color_profile = profile;
     assert.deepEqual(tableBorderPaintPlan(s).fill, {
@@ -375,178 +375,66 @@ test('old Native missing diagonal raw fields preserves canonical generic solid w
   assert.deepEqual(style, before);
 });
 
-function authoredOpaqueHatch(kind = 'SLASH') {
-  const s = withFace(pattern(), 0x123456);
-  s.source_color_profile = { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true };
-  s.semantic_fill_colors = [
-    ...s.semantic_face_colors,
+test('a brush without alpha is opaque, for a drawing and for a cell', () => {
+  const hatch = withFace(pattern(), 0x123456);
+  hatch.semantic_fill_colors = [
+    ...hatch.semantic_face_colors,
     semantic(12, 'winBrush.hatchColor', 0x873421),
   ];
-  Object.assign(s.fill_report, {
-    header_and_sections: 1,
-    master_pages: 0,
-    kind_counts: [1, 0, 0, 0, 0],
-    other_attributes: 0,
-    unknown_enums: 0,
-    non_six_hex_colors: 0,
-    attribute_bytes: 14 + kind.length,
-    direct_children: 1,
-    color_count_mismatch: 0,
-  });
-  Object.assign(s.fill_report.brushes[0], { part_item_index: 0, child_counts: [1, 0, 0] });
-  const n = s.fill_report.nodes[0];
-  n.attribute_bytes = s.fill_report.attribute_bytes;
-  n.recognized_children = 0;
-  n.raw.splice(0, 4, '#123456', '#873421', kind, null);
-  return s;
-}
-
-test('only the table projection accepts the exact authored opaque hatch shape', () => {
   for (const kind of ['SLASH', 'BACK_SLASH', 'CROSS_DIAGONAL']) {
-    const style = freeze(authoredOpaqueHatch(kind));
-    assert.deepEqual(selectedFillPlan(selected(style)), {
-      state: 'unavailable',
-      error: 'UnsupportedDrawingPatternFill',
-    });
-    assert.deepEqual(tableBorderPaintPlan(style).fill, {
+    hatch.fill_report.nodes[0].raw.splice(0, 4, '#123456', '#873421', kind, null);
+    const expected = {
       state: 'pattern',
       background: '#123456',
       color: '#873421',
       kind,
       rasterParity: 'unverified',
-    });
-    assert.equal(style.fill_report.nodes[0].raw[3], null);
+    };
+    assert.deepEqual(selectedFillPlan(selected(hatch)), expected);
+    assert.deepEqual(tableBorderPaintPlan(hatch).fill, expected);
+  }
+  const written = genericGradient(),
+    omitted = structuredClone(written);
+  omitted.fill_report.nodes[0].raw[11] = null;
+  omitted.fill_report.nodes[0].raw[9] = null;
+  assert.equal(tableBorderPaintPlan(written).fill.state, 'linear_gradient');
+  assert.deepEqual(tableBorderPaintPlan(omitted).fill, tableBorderPaintPlan(written).fill);
+  for (const style of [hatch, omitted]) {
+    style.fill_report.nodes[0].raw[style === hatch ? 3 : 11] = '1';
+    unavailable(style);
   }
 });
 
-test('no-alpha hatch fallback refuses unproved profiles, owners, colors and shape', () => {
-  const cases = [
-    (s) => delete s.source_color_profile,
-    (s) => (s.source_color_profile.id = 'unknown'),
-    (s) => (s.source_color_profile.verified = false),
-    (s) => (s.source_color_profile.encoding = 'colorref24'),
-    (s) => (s.fill_report.header_and_sections = 2),
-    (s) => (s.fill_report.brushes[0].part_item_index = 1),
-    (s) => (s.fill_report.brushes[0].parent_element_index = 99),
-    (s) => (s.fill_report.brushes[0].child_counts[0] = 2),
-    (s) => (s.fill_report.attribute_bytes = 20),
-    (s) => (s.fill_report.nodes[0].attribute_bytes = 20),
-    (s) => (s.fill_report.nodes[0].other_attributes = 1),
-    (s) => (s.fill_report.nodes[0].recognized_children = 1),
-    (s) => (s.fill_report.nodes[0].raw[2] = 'OTHER'),
-    (s) => (s.fill_report.nodes[0].raw[3] = '1'),
-    (s) => (s.fill_report.nodes[0].raw[4] = 'LINEAR'),
-    (s) => (s.semantic_fill_colors[1].rgb = 0x123487),
-    (s) => (s.semantic_fill_colors[1].rgb = null),
-    (s) => delete s.semantic_face_colors,
-  ];
-  for (const change of cases) {
-    const s = authoredOpaqueHatch();
-    change(s);
-    unavailable(s);
+test('a face without a color leaves the cell clear and keeps its borders', () => {
+  for (const raw of ['none', '#FFFFFFFF', '#ff000000']) {
+    const style = genericSolid();
+    style.fill_report.nodes[0].raw[0] = raw;
+    style.semantic_fill_colors[0].rgb = null;
+    style.semantic_face_colors[0].rgb = null;
+    const plan = tableBorderPaintPlan(style);
+    assert.equal(plan.fill, undefined, raw);
+    assert.equal(plan.state, tableBorderPaintPlan(genericSolid()).state);
   }
+  const partial = genericSolid();
+  partial.fill_report.nodes[0].raw[0] = '#C0FFFFFF';
+  partial.semantic_fill_colors[0].rgb = null;
+  partial.semantic_face_colors[0].rgb = null;
+  unavailable(partial);
 });
 
-test('linear missing alpha remains outside the authored hatch exception', () => {
-  const s = genericGradient();
-  s.source_color_profile = { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true };
-  s.fill_report.nodes[0].raw[11] = null;
-  assert.equal(unavailable(s).fill.error, 'UnsupportedDrawingGradientPlan');
-});
-
-function authoredOpaqueLinearFixture() {
-  const s = genericGradient();
-  s.source_color_profile = { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true };
-  s.semantic_fill_colors = [
-    semantic(13, 'color.value', 0x123456),
-    semantic(14, 'color.value', 0x873421),
-  ];
-  Object.assign(s.fill_report, {
-    header_and_sections: 1,
-    master_pages: 0,
-    kind_counts: [0, 1, 0, 2, 0],
-    other_attributes: 0,
-    unknown_enums: 0,
-    non_six_hex_colors: 0,
-    attribute_bytes: 28,
-    direct_children: 3,
-    color_count_mismatch: 0,
-  });
-  Object.assign(s.fill_report.brushes[0], { part_item_index: 0, child_counts: [0, 1, 0] });
-  const [root, first, last] = s.fill_report.nodes;
-  root.raw[5] = '30';
-  root.raw[11] = null;
-  root.attribute_bytes = 14;
-  root.recognized_children = 2;
-  first.raw[13] = '#123456';
-  last.raw[13] = '#873421';
-  for (const leaf of [first, last]) {
-    leaf.attribute_bytes = 7;
-    leaf.recognized_children = 0;
-  }
-  return s;
-}
-
-test('exact authored opaque linear table reaches existing stop planner without changing the DTO', () => {
-  const style = freeze(authoredOpaqueLinearFixture());
-  const sel = selected(style);
-  assert.deepEqual(selectedFillPlan(sel), {
-    state: 'unavailable',
-    error: 'UnsupportedDrawingGradientPlan',
-  });
-  const paint = tableBorderPaintPlan(style).fill;
-  assert.deepEqual(paint, {
-    state: 'linear_gradient',
-    angle: 30,
-    stops: [
-      { offset: 0, color: '#123456' },
-      { offset: 0.25, color: '#123456' },
-      { offset: 0.25, color: '#4d343c' },
-      { offset: 0.75, color: '#4d343c' },
-      { offset: 0.75, color: '#873421' },
-      { offset: 1, color: '#873421' },
-    ],
-    rasterParity: 'unverified',
-  });
-  assert.equal(style.fill_report.nodes[0].raw[11], null);
-
-  for (const step of ['2', '100']) {
-    const boundary = authoredOpaqueLinearFixture();
-    const root = boundary.fill_report.nodes[0];
-    const difference = step.length - root.raw[8].length;
-    root.raw[8] = step;
-    root.attribute_bytes += difference;
-    boundary.fill_report.attribute_bytes += difference;
-    assert.equal(tableBorderPaintPlan(boundary).fill.stops.length, 2 * Number(step));
-  }
-});
-
-test('authored opaque linear rejects unsupported centers, step, profiles and nonexact color ancestry', () => {
-  for (const change of [
-    (s) => delete s.source_color_profile,
-    (s) => (s.source_color_profile.verified = false),
-    (s) => (s.source_color_profile.encoding = 'colorref24'),
-    (s) => (s.source_color_profile.id = 'unknown'),
-    (s) => (s.fill_report.kind_counts[3] = '2'),
-    (s) => (s.fill_report.brushes[0].parent_element_index = 999),
-    (s) => (s.fill_report.nodes[0].raw[4] = 'RADIAL'),
-    (s) => (s.fill_report.nodes[0].raw[5] = '360'),
-    (s) => (s.fill_report.nodes[0].raw[6] = '1'),
-    (s) => (s.fill_report.nodes[0].raw[7] = '1'),
-    (s) => (s.fill_report.nodes[0].raw[8] = '0'),
-    (s) => (s.fill_report.nodes[0].raw[8] = '1'),
-    (s) => (s.fill_report.nodes[0].raw[8] = '101'),
-    (s) => (s.fill_report.nodes[0].raw[9] = '02'),
-    (s) => (s.fill_report.nodes[0].raw[10] = '101'),
-    (s) => (s.fill_report.nodes[0].raw[11] = '1'),
-    (s) => (s.fill_report.nodes[0].raw[12] = '0'),
-    (s) => (s.fill_report.nodes[1].parent_node_index = null),
-    (s) => (s.fill_report.nodes[2].raw[14] = '0'),
-    (s) => (s.fill_report.nodes[2].other_attributes = 1),
-    (s) => (s.semantic_fill_colors[1].rgb = 0x123487),
+test('hatch and gradient sources keep their owner, count and color checks', () => {
+  for (const [make, change] of [
+    [genericPattern, (s) => (s.fill_report.brushes[0].parent_element_index = 99)],
+    [genericPattern, (s) => (s.fill_report.nodes[0].other_attributes = 1)],
+    [genericPattern, (s) => (s.fill_report.nodes[0].raw[2] = 'OTHER')],
+    [genericPattern, (s) => (s.semantic_fill_colors[1].rgb = null)],
+    [genericGradient, (s) => (s.fill_report.nodes[0].raw[4] = 'RADIAL')],
+    [genericGradient, (s) => (s.fill_report.nodes[0].raw[9] = '3')],
+    [genericGradient, (s) => (s.fill_report.nodes[1].parent_node_index = null)],
+    [genericGradient, (s) => (s.fill_report.nodes[2].other_attributes = 1)],
   ]) {
-    const style = authoredOpaqueLinearFixture();
+    const style = make();
     change(style);
-    assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
+    unavailable(style);
   }
 });

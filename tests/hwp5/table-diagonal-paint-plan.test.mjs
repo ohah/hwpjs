@@ -60,7 +60,7 @@ test('unsupported HWP5 diagonal shape or stroke preserves known edges and fill',
     assert.equal(plan.fill.color, '#123456');
   }
   for (const patch of [
-    { kind: 8 },
+    { kind: 12 },
     { kind: 99 },
     { width: 16 },
     { width: -1 },
@@ -167,7 +167,7 @@ for (const [attributes, directions] of [
   [0x48, ['rising', 'falling']],
 ])
   test('unsupported HWP5 outer stroke preserves independently known diagonal ' + attributes, () => {
-    for (const patch of [{ kind: 2 }, { width: 16 }, { color: 0xffffffff }]) {
+    for (const patch of [{ kind: 12 }, { width: 16 }, { color: 0xffffffff }]) {
       const raw = source(attributes),
         before = structuredClone(raw);
       Object.assign(raw.borders[0], patch);
@@ -208,7 +208,7 @@ test('HWP5 partial diagonal preservation does not bypass fill, effect, prefix or
     { attributes: 0x148 },
   ]) {
     const raw = source(0x48);
-    raw.borders[0].kind = 2;
+    raw.borders[0].kind = 12;
     Object.assign(raw, patch);
     const plan = hwp5TableBorderPaintPlan(raw);
     assert.equal(plan.state, 'unavailable');
@@ -217,17 +217,17 @@ test('HWP5 partial diagonal preservation does not bypass fill, effect, prefix or
   }
   for (const patch of [
     { kind: 0 },
-    { kind: 8 },
+    { kind: 12 },
     { kind: 99 },
     { width: 16 },
     { color: 0xffffffff },
   ]) {
     const raw = source(0x48);
-    raw.borders[0].kind = 2;
+    raw.borders[0].kind = 12;
     Object.assign(raw.borders[4], patch);
     assert.equal(hwp5TableBorderPaintPlan(raw).diagonals, undefined);
   }
   const none = source();
-  none.borders[0].kind = 2;
+  none.borders[0].kind = 12;
   assert.equal(hwp5TableBorderPaintPlan(none).diagonals, undefined);
 });

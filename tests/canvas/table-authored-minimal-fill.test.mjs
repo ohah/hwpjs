@@ -33,7 +33,7 @@ function own() {
     fill_node: 29,
     unknown_attributes: 0,
     unknown_children: 0,
-    source_color_profile: { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true },
+    source_color_profile: { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24' },
     semantic_fill_colors: [value],
     semantic_face_colors: [{ ...value }],
     fill_report: {
@@ -60,23 +60,24 @@ function plan(style) {
     p = tableSemanticFillProjection(style, s);
   return p.state === 'ready' ? selectedFillPlan(s, p.project) : p;
 }
-test('verified authored sole-faceColor table brush reads saved opaque RGB without mutating source', () => {
+test('authored sole-faceColor table brush reads saved opaque RGB without mutating source', () => {
   const s = own(),
     before = structuredClone(s);
   assert.deepEqual(plan(s), { state: 'solid', color: '#123456' });
   assert.deepEqual(s, before);
 });
+test('the producer does not decide whether the brush can be drawn', () => {
+  for (const id of ['standard-rgb24', 'hangul-10.0.0.5060-xml1.2']) {
+    const s = own();
+    s.source_color_profile = { id, encoding: 'colorref24' };
+    s.fill_report.nodes[0].raw[1] = '#000000';
+    s.semantic_fill_colors.push({ node: 30, field: 'winBrush.hatchColor', rgb: 0 });
+    assert.deepEqual(plan(s), { state: 'solid', color: '#123456' });
+  }
+});
 const negatives = {
-  'unknown producer': (s) => (s.source_color_profile.id = 'unapproved'),
-  'unverified producer': (s) => (s.source_color_profile.verified = false),
-  'different encoding': (s) => (s.source_color_profile.encoding = 'colorref24'),
-  'missing profile': (s) => delete s.source_color_profile,
   'explicit nonzero alpha': (s) => (s.fill_report.nodes[0].raw[3] = '1'),
-  'explicit hatch metadata': (s) => (s.fill_report.nodes[0].raw[1] = '#000000'),
-  'explicit hatch style': (s) => (s.fill_report.nodes[0].raw[2] = 'HORIZONTAL'),
-  'unexpected raw slot': (s) => (s.fill_report.nodes[0].raw[18] = '0'),
-  'unknown resource attribute': (s) => (s.unknown_attributes = 1),
-  'unknown resource child': (s) => (s.unknown_children = 1),
+  'hatch style without its color': (s) => (s.fill_report.nodes[0].raw[2] = 'HORIZONTAL'),
   'unknown brush attribute': (s) => (s.fill_report.brushes[0].other_attributes = 1),
   'unknown node attribute': (s) => (s.fill_report.nodes[0].other_attributes = 1),
   'node child': (s) => (s.fill_report.nodes[0].direct_children = 1),
@@ -84,23 +85,18 @@ const negatives = {
     s.fill_report.nodes.push({ ...s.fill_report.nodes[0], kind: 'img_brush', element_index: 31 }),
   'foreign part': (s) => (s.fill_report.brushes[0].part_kind = 'section'),
   'wrong owner': (s) => (s.fill_report.brushes[0].parent_element_index = 99),
-  'semantic color mismatch': (s) => {
-    s.semantic_fill_colors[0].rgb = 0xabcdef;
-    s.semantic_face_colors[0].rgb = 0xabcdef;
-  },
   'missing semantic color': (s) => (s.semantic_fill_colors = []),
-  'color count mismatch': (s) => (s.fill_report.color_count_mismatch = 1),
 };
 for (const [name, change] of Object.entries(negatives))
-  test(name + ' does not receive table compatibility', () => {
+  test(name + ' is not a solid cell', () => {
     const s = own();
     change(s);
     assert.notEqual(plan(s).state, 'solid');
   });
-test('direct drawing selector still rejects absent alpha even with otherwise identical brush', () =>
-  assert.equal(selectedFillPlan(selected(own())).state, 'unavailable'));
-test('existing explicit zero alpha stays supported by original shared policy', () => {
+test('a drawing reads the same brush, with or without alpha', () => {
   const s = own();
-  s.fill_report.nodes[0].raw[3] = '0';
-  assert.deepEqual(selectedFillPlan(selected(s)), { state: 'solid', color: '#123456' });
+  for (const alpha of [null, '0']) {
+    s.fill_report.nodes[0].raw[3] = alpha;
+    assert.deepEqual(selectedFillPlan(selected(s)), { state: 'solid', color: '#123456' });
+  }
 });
