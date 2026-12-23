@@ -379,6 +379,7 @@ test {
     _ = @import("model/created_table.zig");
     _ = @import("hwp5_created_table_wire_tests.zig");
     _ = @import("hwpx/created_table_xml_tests.zig");
+    _ = @import("hwpx/inline_character_splice_tests.zig");
     _ = @import("hwpx/current_paragraph_reference.zig");
     _ = @import("hwpx/current_paragraph_reference_tests.zig");
     _ = @import("hwpx/created_table_anchor.zig");

@@ -467,7 +467,10 @@ pub const Session = struct {
     fn spliceMode(self: *Session, section_index: usize, paragraph: usize, start: u32, deleted: u32, inserted: []const u8, anchored: bool) !bool {
         if (section_index >= self.sections.len) return error.InvalidSectionIndex;
         if (@import("created_table_host_splice.zig").hasPending(self)) return @import("created_table_host_splice.zig").apply(self, section_index, paragraph, start, deleted, inserted, anchored, spliceModeUntracked);
-        return self.spliceModeUntracked(section_index, paragraph, start, deleted, inserted, anchored);
+        return self.spliceModeUntracked(section_index, paragraph, start, deleted, inserted, anchored) catch |err| switch (err) {
+            error.ProtectedInlineControl => @import("inline_character_splice.zig").apply(self, section_index, paragraph, start, deleted, inserted, anchored, spliceModeUntracked),
+            else => err,
+        };
     }
 
     fn spliceModeUntracked(self: *Session, section_index: usize, paragraph: usize, start: u32, deleted: u32, inserted: []const u8, anchored: bool) anyerror!bool {

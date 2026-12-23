@@ -17,7 +17,7 @@ test "field exterior permits empty text after a matched end marker" {
     try std.testing.expectEqualSlices(u8, saved, resaved);
     try std.testing.expectError(error.ProtectedFieldRange, session.splice(0, 1, 0, 0, "blocked"));
 }
-test "field exterior retains inline line breaks while allowing text insertion" {
+test "field exterior keeps a line break around typed text and deletes it on its own" {
     const a = std.testing.allocator;
     const xml = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:t>before<p:lineBreak/>outside</p:t><p:ctrl><p:fieldBegin id='8' type='HYPERLINK'/></p:ctrl><p:t>label</p:t><p:ctrl><p:fieldEnd beginIDRef='8'/></p:ctrl><p:t>after</p:t></p:run></p:p></s:sec>";
     const input = try @import("test_formula_fixture.zig").zipWithSection(a, xml);
@@ -28,7 +28,6 @@ test "field exterior retains inline line breaks while allowing text insertion" {
     try std.testing.expect(try session.splice(0, 1, 0, 0, "검증😀<&"));
     const saved = try session.save();
     defer a.free(saved);
-    try std.testing.expectError(error.ProtectedInlineControl, session.splice(0, 1, 12, 1, ""));
     const labels = try session.fieldLabels(0, 1);
     defer a.free(labels);
     try std.testing.expectEqual(@as(usize, 1), labels.len);
@@ -41,6 +40,15 @@ test "field exterior retains inline line breaks while allowing text insertion" {
     const resaved = try reopened.save();
     defer a.free(resaved);
     try std.testing.expectEqualSlices(u8, saved, resaved);
+    // The break sits right after the typed text and "before"; the field after it stays whole.
+    try std.testing.expect(try reopened.splice(0, 1, 12, 1, ""));
+    try std.testing.expectError(error.ProtectedFieldRange, reopened.splice(0, 1, 12, 9, ""));
+    const joined = reopened.sections[0].tree.source;
+    try std.testing.expect(std.mem.indexOf(u8, joined, "beforeoutside</p:t>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, joined, "lineBreak") == null);
+    const kept = try reopened.fieldLabels(0, 1);
+    defer a.free(kept);
+    try std.testing.expectEqual(@as(usize, 1), kept.len);
 }
 test "unmatched cell field keeps its own list protected and permits sibling and root text" {
     const a = std.testing.allocator;
