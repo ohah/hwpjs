@@ -70,9 +70,11 @@ export function captureFormattingRangeBinding(state, selection) {
   const display = paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
     sourcePositions: false,
     includeEmpty: true,
+    nested: false,
   });
   const source = paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
     includeEmpty: true,
+    nested: false,
   });
   const indexed = rowsByPosition(content);
   if (!display || !source || !indexed) return null;

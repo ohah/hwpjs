@@ -1966,6 +1966,8 @@ export function createCanvasEditor({
     input.setAttribute('aria-busy', 'true');
     return true;
   };
+  // Formatting leaves the text of a table or a text box between the two ends as it is.
+  const formattingRanges = (a, f) => renderer.selectionRanges?.(a, f, { nested: false });
   const selectedCharacterPropertyRanges = () => {
     if (
       !multipleParagraphs() ||
@@ -1978,7 +1980,7 @@ export function createCanvasEditor({
       controls.busy()
     )
       return null;
-    return renderer.selectionRanges?.(anchor, focus) ?? null;
+    return formattingRanges(anchor, focus) ?? null;
   };
   const setTypingProperties = (properties, onCommit = null) => {
     if (currentRichCharacter() || richTypingAvailable()) {
@@ -2234,7 +2236,7 @@ export function createCanvasEditor({
         controls.busy()
       )
         return false;
-      const ranges = renderer.selectionRanges?.(anchor, focus);
+      const ranges = formattingRanges(anchor, focus);
       if (!ranges?.length) return false;
       if (guard && guard() !== true) return false;
       pending = { kind: 'character-underline-ranges', anchor: { ...anchor }, focus: { ...focus } };
@@ -2275,7 +2277,7 @@ export function createCanvasEditor({
       if (multipleParagraphs()) {
         if (renderer.characterStrikeRangesAvailable?.() !== true) return false;
         const state = selectedCharacterPropertyState(property);
-        const ranges = renderer.selectionRanges?.(anchor, focus);
+        const ranges = formattingRanges(anchor, focus);
         if (state === null || !ranges?.length) return false;
         if (guard && guard() !== true) return false;
         pending = { kind: 'character-strike-ranges', anchor: { ...anchor }, focus: { ...focus } };
@@ -2376,7 +2378,7 @@ export function createCanvasEditor({
       controls.busy()
     )
       return null;
-    return renderer.selectionRanges?.(anchor, focus) ?? null;
+    return formattingRanges(anchor, focus) ?? null;
   };
   const selectedOutlineRanges = () => {
     if (!multipleParagraphs()) {
@@ -2393,7 +2395,7 @@ export function createCanvasEditor({
       controls.busy()
     )
       return null;
-    const ranges = renderer.selectionRanges?.(anchor, focus);
+    const ranges = formattingRanges(anchor, focus);
     try {
       encodeCharacterRanges(ranges);
     } catch {
@@ -2462,7 +2464,7 @@ export function createCanvasEditor({
         controls.busy()
       )
         return null;
-      const ranges = renderer.selectionRanges?.(anchor, focus);
+      const ranges = formattingRanges(anchor, focus);
       try {
         encodeCharacterRanges(ranges);
       } catch {
@@ -2587,7 +2589,7 @@ export function createCanvasEditor({
       controls.busy()
     )
       return null;
-    return renderer.selectionRanges?.(anchor, focus) ?? null;
+    return formattingRanges(anchor, focus) ?? null;
   };
   const selectedFontNameRanges = () => {
     if (!multipleParagraphs()) {
@@ -2605,7 +2607,7 @@ export function createCanvasEditor({
       controls.busy()
     )
       return null;
-    return renderer.selectionRanges?.(anchor, focus) ?? null;
+    return formattingRanges(anchor, focus) ?? null;
   };
   const selectedTextColorRanges = () => {
     if (!multipleParagraphs()) {
@@ -2622,7 +2624,7 @@ export function createCanvasEditor({
       controls.busy()
     )
       return null;
-    return renderer.selectionRanges?.(anchor, focus) ?? null;
+    return formattingRanges(anchor, focus) ?? null;
   };
   const setCharacterTextColor = (color, guard = null) => {
     if (!multipleParagraphs()) return setCharacterColor('character-text-color', color, guard);
@@ -3994,7 +3996,7 @@ export function createCanvasEditor({
           if (kind === 'strike') {
             const enabled = intent.enabled;
             if (typeof enabled !== 'boolean') return false;
-            const ranges = renderer.selectionRanges?.(saved.anchor, saved.focus);
+            const ranges = formattingRanges(saved.anchor, saved.focus);
             if (!ranges?.length || !current()) return false;
             pending = {
               kind: 'character-strike-ranges',

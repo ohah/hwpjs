@@ -3357,7 +3357,7 @@ export function createCanvasSurface({
             anchor,
             focus,
             undefined,
-            { sourcePositions: false },
+            { sourcePositions: false, nested: false },
           );
           return rangeFormattingObservation(state.content, ranges);
         },

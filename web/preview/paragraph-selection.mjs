@@ -36,13 +36,17 @@ export function paragraphSelectionOwner(paragraph) {
   return paragraph?.selectionOwner ?? null;
 }
 
-/** 호출자가 지정한 동일 소유권 범위만 선택하며 편집 모델을 소유하지 않습니다. */
+/**
+ * 호출자가 지정한 동일 소유권 범위만 선택하며 편집 모델을 소유하지 않습니다.
+ * `nested`가 false이면 범위 사이에 든 표·글상자·캡션의 문단을 뺍니다. 본문을 골라 바꾼 서식은
+ * 표 안의 글을 바꾸지 않습니다.
+ */
 export function paragraphSelectionRanges(
   paragraphs,
   anchor,
   focus,
   ownerOf = paragraphSelectionOwner,
-  { sourcePositions = true, includeEmpty = false } = {},
+  { sourcePositions = true, includeEmpty = false, nested = true } = {},
 ) {
   if (
     !anchor ||
@@ -85,6 +89,7 @@ export function paragraphSelectionRanges(
   for (let i = low; i <= high; i++) {
     const row = paragraphs[i];
     // Another owner between the two ends is a table or a text box inside the range.
+    if (!nested && ownerOf(row) !== owner) continue;
     if (row.section !== start.section || row.clipped) return null;
     const from = i === low ? start.unit : 0,
       to = i === high ? end.unit : row.text.length;
@@ -186,18 +191,10 @@ export function documentBlockRange(content, point) {
 
 /** The selected paragraphs of one body, cell or text box, without those of a table in between. */
 export function ownerSelectionRanges(paragraphs, anchor, focus) {
-  const owner = paragraphSelectionOwner(
-    paragraphs.find((row) => row.section === anchor.section && row.paragraph === anchor.paragraph),
-  );
-  return owner === null
-    ? null
-    : paragraphSelectionRanges(
-        paragraphs.filter((row) => paragraphSelectionOwner(row) === owner),
-        anchor,
-        focus,
-        undefined,
-        { includeEmpty: true },
-      );
+  return paragraphSelectionRanges(paragraphs, anchor, focus, undefined, {
+    includeEmpty: true,
+    nested: false,
+  });
 }
 
 /** The paragraph this many places after a point in the same body, cell or text box. */

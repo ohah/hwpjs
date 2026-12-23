@@ -2744,6 +2744,12 @@ export function createRenderer(
   canvas.addEventListener?.('contextrestored', invalidateCanvasMetrics);
   const resize = new ResizeObserver(reflow);
   resize.observe(viewport);
+  // Formatting reads and changes the text of the selected body, cell or text box only.
+  const formattedRanges = (anchor, focus) =>
+    paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
+      sourcePositions: false,
+      nested: false,
+    });
   return {
     setGeometryEvidence(value, evidence) {
       queuedTypingHold = null;
@@ -2880,36 +2886,20 @@ export function createRenderer(
     characterOutlineRangesExtendedAvailable: () =>
       content.characterOutlineRangesExtendedAvailable === true,
     characterOutlineState: (anchor, focus) =>
-      characterOutlineRangesState(
-        content,
-        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-          sourcePositions: false,
-        }),
-      ),
+      characterOutlineRangesState(content, formattedRanges(anchor, focus)),
     characterOutline: (point, startUnit, endUnit) =>
       characterOutlineRangesState(content, [
         { section: point.section, paragraph: point.paragraph, startUnit, endUnit },
       ]),
     characterOutlineKindState: (anchor, focus) =>
-      characterOutlineRangesKind(
-        content,
-        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-          sourcePositions: false,
-        }),
-      ),
+      characterOutlineRangesKind(content, formattedRanges(anchor, focus)),
     characterOutlineKind: (point, startUnit, endUnit) =>
       characterOutlineRangesKind(content, [
         { section: point.section, paragraph: point.paragraph, startUnit, endUnit },
       ]),
     characterEffectRangesAvailable: () => content.characterEffectRangesAvailable === true,
     characterEffectState: (anchor, focus, flag) =>
-      characterEffectRangesState(
-        content,
-        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-          sourcePositions: false,
-        }),
-        flag,
-      ),
+      characterEffectRangesState(content, formattedRanges(anchor, focus), flag),
     characterEffect: (point, startUnit, endUnit, flag) =>
       characterEffectRangesState(
         content,
@@ -2923,20 +2913,9 @@ export function createRenderer(
         language,
       ),
     selectionFontIds: (anchor, focus, language) =>
-      selectedFontIds(
-        content,
-        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-          sourcePositions: false,
-        }),
-        language,
-      ),
+      selectedFontIds(content, formattedRanges(anchor, focus), language),
     characterShadeState: (anchor, focus) =>
-      characterShadeRangesState(
-        content,
-        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-          sourcePositions: false,
-        }),
-      ),
+      characterShadeRangesState(content, formattedRanges(anchor, focus)),
     characterShade: (point, startUnit, endUnit) =>
       characterShadeRangesState(content, [
         { section: point.section, paragraph: point.paragraph, startUnit, endUnit },
@@ -3783,7 +3762,8 @@ export function createRenderer(
       if (projectionDeferred && point?.createdCell) flushProjection();
       return createdCellParagraph(layout, point) ?? paragraphLookup.find(content.paragraphs, point);
     },
-    selectionRanges: (anchor, focus) => paragraphSelectionRanges(content.paragraphs, anchor, focus),
+    selectionRanges: (anchor, focus, options) =>
+      paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, options),
     textColorRangesAvailable: () => content.characterTextColorRangesAvailable === true,
     characterStrikeColorAvailable: () => content.characterStrikeColorAvailable === true,
     characterFontAvailable: () => content.characterFontAvailable === true,
@@ -3861,13 +3841,7 @@ export function createRenderer(
         : property === 'underline'
           ? content.characterUnderlineRangesAvailable
           : content.characterPropertiesRangesAvailable) === true
-        ? characterRangesState(
-            content,
-            paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-              sourcePositions: false,
-            }),
-            property,
-          )
+        ? characterRangesState(content, formattedRanges(anchor, focus), property)
         : null,
     characterToggle: (point, start, end, property) =>
       characterTogglePatch(
@@ -3891,12 +3865,7 @@ export function createRenderer(
     characterUnderlineRangesAvailable: () => content.characterUnderlineRangesAvailable === true,
     characterStrikeRangesAvailable: () => content.characterStrikeRangesAvailable === true,
     selectionCharacterSize: (anchor, focus) =>
-      characterSizeRangesState(
-        content,
-        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
-          sourcePositions: false,
-        }),
-      ),
+      characterSizeRangesState(content, formattedRanges(anchor, focus)),
     tableCreationWidthHint: (point) => createdTableWidthHint(content, point),
     cell: (point, { includeTableNode = false } = {}) => {
       if (content.format !== 'hwpx' && content.format !== 'hwp5') return null;
