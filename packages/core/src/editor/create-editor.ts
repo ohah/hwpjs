@@ -303,7 +303,16 @@ import {
   type InsertNotePayload,
 } from '../commands/note-insert.ts';
 import { checkedNoteCaret } from '../../../../js/hwpx-note-create.mjs';
-import { createParagraphSelection } from '../state/paragraph-selection.ts';
+import {
+  createParagraphSelection,
+  type ParagraphSelectionOptions,
+} from '../state/paragraph-selection.ts';
+import {
+  caretAt,
+  deletedObjectPlace,
+  deletesObject,
+  objectAnchorUnit,
+} from '../state/deleted-object-caret.ts';
 import {
   checkedInlineObjectSelector,
   matchInlineObjectObservation,
@@ -1396,6 +1405,8 @@ export function createEditor(options: CreateEditorOptions) {
     token: StateToken,
     preserveFormattingSelection = false,
     admissionGuard?: () => void,
+    deletedUnit?: number,
+    caret?: ParagraphSelectionOptions,
   ): Promise<CommandResult> {
     const ctx = context(token);
     const beforeMutation = state;
@@ -1742,21 +1753,24 @@ export function createEditor(options: CreateEditorOptions) {
         let selection: SelectionTarget | null | undefined = preserveFormattingSelection
           ? formattingSelection(state, patch, reserved)
           : undefined;
-        if (
-          (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') &&
-          (state.content as { format?: string } | undefined)?.format !== 'hwp5'
-        ) {
-          const caret = checkedNoteCaret({ schemaVersion: 1, caret: reply.noteCaret });
-          const provisional = new EditorState(
+        const nextState = () =>
+          new EditorState(
             {
               ...state.token,
               ...patch,
-              operationRevision: reserved,
+              operationRevision: reserved!,
               stateVersion: state.stateVersion + 1,
               status: 'ready',
             },
             runRead,
           );
+        if (caret) selection = caretAt(nextState(), caret);
+        if (
+          (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') &&
+          (state.content as { format?: string } | undefined)?.format !== 'hwp5'
+        ) {
+          const caret = checkedNoteCaret({ schemaVersion: 1, caret: reply.noteCaret });
+          const provisional = nextState();
           selection = createParagraphSelection(provisional, {
             section: caret.section,
             paragraph: caret.paragraph - 1,
@@ -1776,16 +1790,7 @@ export function createEditor(options: CreateEditorOptions) {
             Number.isSafeInteger(target.paragraph) &&
             target.paragraph >= 0
           ) {
-            const provisional = new EditorState(
-              {
-                ...state.token,
-                ...patch,
-                operationRevision: reserved,
-                stateVersion: state.stateVersion + 1,
-                status: 'ready',
-              },
-              runRead,
-            );
+            const provisional = nextState();
             const caret = createParagraphSelection(provisional, {
               section: target.section,
               paragraph: target.paragraph,
@@ -1796,32 +1801,24 @@ export function createEditor(options: CreateEditorOptions) {
         }
         if (message.kind === 'insert-table') {
           const cell = insertedTableCell(reply.table, patch.content);
-          if (cell)
-            selection = createParagraphSelection(
-              new EditorState(
-                {
-                  ...state.token,
-                  ...patch,
-                  operationRevision: reserved,
-                  stateVersion: state.stateVersion + 1,
-                  status: 'ready',
-                },
-                runRead,
-              ),
-              { ...cell, startUnit: 0 },
-            );
+          if (cell) selection = createParagraphSelection(nextState(), { ...cell, startUnit: 0 });
+        }
+        if (deletesObject(message.kind)) {
+          const { section, objectNode } = message as { section?: number; objectNode?: number };
+          const place = deletedObjectPlace(
+            state.content,
+            patch.content,
+            message.kind === 'delete-chart-object'
+              ? objectAnchorUnit(state.content, 'chart', section!, objectNode!)
+              : deletedUnit,
+          );
+          selection = caretAt(nextState(), place);
+          // The selected object itself is not a text location. Undo returns beside it.
+          if (place && state.selection == null)
+            selectionHistory.remember(state, caretAt(state, place));
         }
         if (message.kind === 'undo' || message.kind === 'redo') {
-          const provisional = new EditorState(
-            {
-              ...state.token,
-              ...patch,
-              operationRevision: reserved,
-              stateVersion: state.stateVersion + 1,
-              status: 'ready',
-            },
-            runRead,
-          );
+          const provisional = nextState();
           selection = selectionHistory.restore(provisional);
         }
         install(
@@ -3116,7 +3113,20 @@ export function createEditor(options: CreateEditorOptions) {
         }
         if (Object.hasOwn(payload, 'insertion')) throw Error('SourceSpliceInsertionUnsupported');
         const position = selectionMessage(payload.target, state);
-        return await mutate({ kind: 'splice', ...position, text: payload.text }, payload.target);
+        const { section, paragraph, startUnit } = payload.target as SelectionTarget;
+        // An edit of the current selection leaves the caret after the text it put there.
+        const caret =
+          payload.selectionVersion === undefined
+            ? undefined
+            : { section, paragraph, startUnit: startUnit + payload.text.length };
+        return await mutate(
+          { kind: 'splice', ...position, text: payload.text },
+          payload.target,
+          false,
+          undefined,
+          undefined,
+          caret,
+        );
       }
       if (pending.command.id === SPLIT_SOURCE_TABLE_CELLS_COMMAND.id) {
         const payload = pending.payload as SplitSourceTableCellsPayload;
@@ -5203,6 +5213,7 @@ export function createEditor(options: CreateEditorOptions) {
     runtime: EditorRuntime;
     key: string;
     paintedCurrent: () => boolean;
+    anchorUnit?: number;
   };
   const objectDeletionReceipts = new Map<ObjectDeletionLane, ObjectDeletionReceipt>();
   function objectDeletionIsCurrent(receipt: ObjectDeletionReceipt): boolean {
@@ -5340,6 +5351,12 @@ export function createEditor(options: CreateEditorOptions) {
           runtime: runtime!,
           key,
           paintedCurrent,
+          anchorUnit: objectAnchorUnit(
+            snapshot.content,
+            isEquationDeletion(lane) ? 'equation' : isDrawingDeletion(lane) ? 'drawing' : 'picture',
+            target.section,
+            objectDeletionNode(target),
+          ),
         });
         return capture;
       } catch (error) {
@@ -5371,6 +5388,7 @@ export function createEditor(options: CreateEditorOptions) {
             owned.snapshot.token,
             false,
             guard,
+            owned.anchorUnit,
           );
           if (result.status === 'rejected-unapplied')
             await releaseObjectDeletionKey(owned).catch(() => {});

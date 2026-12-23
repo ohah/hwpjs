@@ -14,7 +14,6 @@ import {
 } from './text-tools-dialog.ts';
 import { createDocumentStatisticsController } from './document-statistics-controller.ts';
 import { createDocumentStatisticsView } from './document-statistics-view.ts';
-import { replacementCaret } from './replacement-selection.ts';
 import {
   createDocumentSearchController,
   type DocumentSearchSelectionPort,
@@ -241,18 +240,8 @@ export function createTextToolsBridge({
       if (!active()) return;
       if (result.error) throw Error(result.error);
       if (!result.status.startsWith('committed')) throw Error('선택한 내용을 바꿀 수 없습니다.');
-      const latest = editor.getEditorState();
-      let restored = false;
-      if (result.status === 'committed-with-snapshot' && latest === result.state) {
-        const caret = replacementCaret(state, latest, state.selection as SelectionTarget, text);
-        if (caret) {
-          await editor.setSelection(caret, { stateVersion: latest.stateVersion });
-          if (!active()) return;
-          restored = true;
-        }
-      }
       status(
-        restored
+        result.state.selection
           ? '선택한 내용을 바꿨습니다.'
           : '내용을 바꿨습니다. 새 위치를 확인하지 못해 문서에서 다시 선택해주세요.',
       );

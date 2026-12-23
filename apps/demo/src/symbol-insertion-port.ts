@@ -1,6 +1,5 @@
 import { SPLICE_TEXT_COMMAND, type HeadlessEditor, type SelectionTarget } from '@hwpjs/core';
 import type { SymbolInsertionPort } from './symbol-dialog-controller.ts';
-import { replacementCaret } from './replacement-selection.ts';
 import { symbolTextError } from './symbol-catalog.ts';
 
 /** 큐·대상 발급·이력은 기존 core 계약만 사용한다. */
@@ -51,24 +50,8 @@ export function createSymbolInsertionPort(editor: HeadlessEditor): SymbolInserti
       });
       const result = update.results[0];
       if (!result || update.results.length !== 1) throw Error('UnexpectedSymbolCommandResult');
-      const latest = editor.getEditorState();
-      if (result.status === 'committed-with-snapshot' && latest === result.state) {
-        const caret = replacementCaret(captured.state, latest, captured.target, text);
-        if (!caret) return { ...result, caretRestored: false };
-        try {
-          await editor.setSelection(caret, { stateVersion: latest.stateVersion });
-          return { ...result, caretRestored: true };
-        } catch (error) {
-          // 삽입 commit은 유지하며 후속 선택 관측의 실패만 별도로 알린다.
-          return {
-            ...result,
-            caretRestored: false,
-            caretError: error instanceof Error ? error.message : String(error),
-          };
-        }
-      }
       return result.status === 'committed-with-snapshot'
-        ? { ...result, caretRestored: false }
+        ? { ...result, caretRestored: Boolean(result.state.selection) }
         : result;
     },
   };

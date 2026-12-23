@@ -8,7 +8,7 @@ export interface SymbolInsertionPort {
   insert(
     capture: ReturnType<SymbolInsertionPort['capture']>,
     text: string,
-  ): Promise<{ status: string; error?: string; caretRestored?: boolean; caretError?: string }>;
+  ): Promise<{ status: string; error?: string; caretRestored?: boolean }>;
   subscribe(listener: (state: EditorState) => void): () => void;
 }
 export function createSymbolDialogController(options: {
@@ -102,8 +102,7 @@ export function createSymbolDialogController(options: {
       if (result.status !== 'committed-with-snapshot') throw Error('기호를 넣지 못했습니다.');
       if (result.caretRestored === false) {
         options.onStatus(
-          '기호를 넣었습니다. 편집 위치를 복원하지 못했습니다. 문서에서 다시 선택하세요.' +
-            (result.caretError ? ' (' + result.caretError + ')' : ''),
+          '기호를 넣었습니다. 편집 위치를 복원하지 못했습니다. 문서에서 다시 선택하세요.',
         );
         close(false);
         return;

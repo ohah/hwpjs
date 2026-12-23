@@ -315,7 +315,7 @@ test('삽입 성공 뒤 caret 실패는 재시도 창이나 이전 위치 포커
   f.controller.dispose();
 });
 
-test('Native commit 뒤 caret 복원 거부는 원 삽입 성공을 잃지 않는다', async () => {
+test('Core가 삽입 뒤 커서를 주지 않아도 삽입 성공을 잃지 않는다', async () => {
   const owner = 'section:0:body';
   const target = { format: 'hwpx', owner, section: 0, paragraph: 0, startUnit: 0, endUnit: 0 };
   const before: any = {
@@ -371,9 +371,12 @@ test('Native commit 뒤 caret 복원 거부는 원 삽입 성공을 잃지 않�
   expect(result.status).toBe('committed-with-snapshot');
   expect(result.error).toBeUndefined();
   expect(result.caretRestored).toBe(false);
-  expect(result.caretError).toBe('StaleSelectionObservation');
   expect(mutations).toBe(1);
-  expect(carets).toBe(1);
+  expect(carets).toBe(0);
+  current = before;
+  after.selection = { ...target, startUnit: 1, endUnit: 1 };
+  expect((await port.insert(port.capture(), '★')).caretRestored).toBe(true);
+  expect(carets).toBe(0);
 });
 
 test('commit 뒤 snapshot 오류도 삽입 거부나 재시도 창으로 바꾸지 않는다', async () => {
@@ -388,7 +391,7 @@ test('commit 뒤 snapshot 오류도 삽입 거부나 재시도 창으로 바꾸�
   f.controller.dispose();
 });
 
-function committedEditor(change: 'selection' | 'document' | 'during-caret') {
+function committedEditor(change: 'selection' | 'document') {
   const target: any = {
     format: 'hwpx',
     owner: 'section:0:body',
@@ -442,7 +445,7 @@ function committedEditor(change: 'selection' | 'document' | 'during-caret') {
           edits++;
         },
       });
-      current = change === 'during-caret' ? after : newer;
+      current = newer;
       return { results: [original] };
     },
     async setSelection() {
@@ -466,7 +469,7 @@ function committedEditor(change: 'selection' | 'document' | 'during-caret') {
     },
   };
 }
-for (const change of ['selection', 'document', 'during-caret'] as const) {
+for (const change of ['selection', 'document'] as const) {
   test('commit 뒤 새 선택·문서 보존: ' + change, async () => {
     const f = committedEditor(change),
       port = createSymbolInsertionPort(f.editor),
@@ -478,7 +481,7 @@ for (const change of ['selection', 'document', 'during-caret'] as const) {
     expect(result.caretRestored).toBe(false);
     expect(f.current).toBe(f.newer);
     expect(f.edits).toBe(1);
-    expect(f.carets).toBe(change === 'during-caret' ? 1 : 0);
+    expect(f.carets).toBe(0);
   });
 }
 test('문서 교체 뒤 늦은 caret 결과는 상태 알림과 포커스를 남기지 않는다', async () => {
@@ -496,7 +499,6 @@ test('문서 교체 뒤 늦은 caret 결과는 상태 알림과 포커스를 남
   resolve({
     status: 'committed-with-snapshot',
     caretRestored: false,
-    caretError: 'StaleSelectionObservation',
   });
   await settle();
   expect(f.statuses).toEqual([]);

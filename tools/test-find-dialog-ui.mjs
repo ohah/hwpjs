@@ -14,7 +14,6 @@ const root = rootArg ? resolve(rootArg.slice(7)) : ownRoot;
 const sources = candidateArg ? resolve(root, candidateArg.slice(12)) : root;
 const tests = [
   'apps/demo/tests/text-tools-window.test.ts',
-  'apps/demo/tests/replacement-selection.test.ts',
   'packages/vanilla/tests/surface-selection-owner.test.ts',
   'tests/hwpx/canvas-selection-origin.test.mjs',
 ];

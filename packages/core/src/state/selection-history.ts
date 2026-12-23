@@ -57,8 +57,16 @@ export class SelectionHistory {
       this.#locations.set(revision, null);
       return;
     }
+    this.#store(state, selected as SelectionTarget);
+  }
+  /** Gives a revision that had no text selection the place its next edit used. */
+  remember(state: EditorState, target: SelectionTarget | undefined): void {
+    if (target && state.documentId === this.#documentId && state.generation === this.#generation)
+      this.#store(state, target);
+  }
+  #store(state: EditorState, target: SelectionTarget): void {
+    const revision = state.nativeHistoryRevision!;
     try {
-      const target = selected as SelectionTarget;
       validateSelection(target, state);
       this.#locations.set(
         revision,
