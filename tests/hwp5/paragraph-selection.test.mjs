@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   documentBlockRange,
+  followingOwnerParagraph,
   ownerBlockRange,
+  ownerSelectionRanges,
   selectionHoldsObject,
   paragraphSelectionRanges,
   paragraphSelectionOwner,
@@ -64,6 +66,23 @@ test('select all takes the whole body from a body point and one cell from a cell
   assert.equal(documentBlockRange(content, { section: 0, paragraph: 2, unit: 1 }), null);
   assert.equal(selectionHoldsObject(rows, body.anchor, body.focus), true);
   assert.equal(selectionHoldsObject(rows, inCell.focus, inCell.anchor), false);
+  // A replacement takes the paragraphs of the body, and the table goes with the first of them.
+  assert.deepEqual(
+    ownerSelectionRanges(rows, body.focus, body.anchor).map((range) => [
+      range.paragraph,
+      range.startUnit,
+      range.endUnit,
+    ]),
+    [
+      [0, 0, 2],
+      [4, 0, 1],
+    ],
+  );
+  assert.equal(ownerSelectionRanges(rows, inCell.anchor, inCell.focus).length, 2);
+  assert.equal(ownerSelectionRanges(rows, body.anchor, inCell.focus), null);
+  assert.deepEqual(followingOwnerParagraph(rows, body.anchor, 1), { section: 0, paragraph: 4 });
+  assert.deepEqual(followingOwnerParagraph(rows, inCell.anchor, 1), { section: 0, paragraph: 2 });
+  assert.equal(followingOwnerParagraph(rows, body.anchor, 2), null);
   // Every row between body ends is part of the selection; ends in two owners are refused.
   assert.equal(paragraphSelectionText(rows, body.anchor, body.focus), '제목\nA1\n둘째\nB1\n끝');
   assert.equal(paragraphSelectionRanges(rows, body.anchor, inCell.focus), null);

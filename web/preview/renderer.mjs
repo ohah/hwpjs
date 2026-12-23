@@ -173,6 +173,8 @@ import {
   paragraphSelectionOwner,
   paragraphSelectionRanges,
   paragraphSelectionText,
+  followingOwnerParagraph,
+  ownerSelectionRanges,
   selectionHoldsObject,
 } from './paragraph-selection.mjs';
 import { observedParagraphHeading, unavailableHeading } from './paragraph-heading.mjs';
@@ -3844,7 +3846,12 @@ export function createRenderer(
       paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
         includeEmpty: true,
       }),
+    ownerReplacementRanges: (anchor, focus) =>
+      ownerSelectionRanges(content.paragraphs, anchor, focus),
+    followingOwnerParagraph: (point, count) =>
+      followingOwnerParagraph(content.paragraphs, point, count),
     paragraphReplacementAvailable: () => content.paragraphReplacementAvailable === true,
+    objectRangeReplacementAvailable: () => content.objectRangeReplacementAvailable === true,
     selectionText: (anchor, focus) => paragraphSelectionText(content.paragraphs, anchor, focus),
     selectionHoldsObject: (anchor, focus) =>
       selectionHoldsObject(content.paragraphs, anchor, focus),

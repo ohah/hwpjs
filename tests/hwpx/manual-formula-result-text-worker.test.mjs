@@ -113,7 +113,8 @@ test('Canvas splice Worker routes current formula result text through native own
     endUnit: 8,
   });
   assert.equal(outside.error, undefined);
-  assert.equal(outside.allowed, false);
+  // The range may go as a whole; native decides when the edit comes.
+  assert.equal(outside.allowed, true);
   const saved = Buffer.from((await send({ kind: 'save' })).bytes);
   for (const flags of [[], ['-O']])
     execFileSync('python3', [...flags, 'tools/hwpx-manual-result-save-oracle.py'], {

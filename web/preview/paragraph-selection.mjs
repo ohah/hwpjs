@@ -184,7 +184,34 @@ export function documentBlockRange(content, point) {
     : null;
 }
 
-/** A replacement joins its paragraphs, so a table or a text box between them cannot be in it. */
+/** The selected paragraphs of one body, cell or text box, without those of a table in between. */
+export function ownerSelectionRanges(paragraphs, anchor, focus) {
+  const owner = paragraphSelectionOwner(
+    paragraphs.find((row) => row.section === anchor.section && row.paragraph === anchor.paragraph),
+  );
+  return owner === null
+    ? null
+    : paragraphSelectionRanges(
+        paragraphs.filter((row) => paragraphSelectionOwner(row) === owner),
+        anchor,
+        focus,
+        undefined,
+        { includeEmpty: true },
+      );
+}
+
+/** The paragraph this many places after a point in the same body, cell or text box. */
+export function followingOwnerParagraph(paragraphs, point, count) {
+  const at = paragraphs.findIndex(
+    (row) => row.section === point.section && row.paragraph === point.paragraph,
+  );
+  const owner = paragraphSelectionOwner(paragraphs[at]);
+  if (owner === null) return null;
+  const row = paragraphs.slice(at).filter((row) => paragraphSelectionOwner(row) === owner)[count];
+  return row ? { section: row.section, paragraph: row.paragraph } : null;
+}
+
+/** Another owner between the two ends is a table, a text box or a note inside the selection. */
 export function selectionHoldsObject(paragraphs, anchor, focus) {
   const at = [anchor, focus].map((point) =>
     paragraphs.findIndex(

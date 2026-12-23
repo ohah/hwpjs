@@ -78,7 +78,9 @@ test('readonly copy and mutation authority are separate; collapsed insertion ret
 test('opaque object placeholder and created cell mutations are not promoted to ordinary plain-text editing', () => {
   const object = getSelectionClipboard(state({ text: 'A\ufffcB', start: 1, end: 2 }));
   assert.equal(object.copyReason, 'ClipboardObjectSelectionUnsupported');
-  assert.equal(object.target, null);
+  assert.equal(object.editReason, 'ClipboardObjectSelectionUnsupported');
+  assert.equal(object.text, null);
+  assert(object.target);
   const cell = getSelectionClipboard(state({ rowPatch: { createdCell: { id: 1 } } }));
   assert.equal(cell.copyReason, null);
   assert.equal(cell.editReason, 'CreatedCellRequiresSurfacePort');

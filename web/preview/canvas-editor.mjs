@@ -35,6 +35,7 @@ import {
   canvasCaretScrollLeft,
 } from './canvas-pointer-coordinates.mjs';
 import { structureErrorMessage } from './structure-error-message.mjs';
+import { replacementRefusal } from './object-range-edit.mjs';
 import {
   hitText,
   caretGeometry,
@@ -87,6 +88,7 @@ import { matchesCreatedCellAck } from './created-cell-ack.mjs';
 import { pastFieldMarks } from './field-marks.mjs';
 
 const OBJECT_RANGE_NOTE = '표나 그림이 들어 있는 범위는 한 번에 지우거나 바꿀 수 없습니다.';
+const OBJECT_CUT_NOTE = '표나 그림은 클립보드에 담을 수 없습니다. 지우려면 Delete 키를 누르세요.';
 const withoutObjects = (text) => text.replaceAll('\ufffc', '');
 const RANGE_FORMATTING_KINDS = Object.freeze([
   'formatting-patch',
@@ -458,13 +460,21 @@ export function createCanvasEditor({
   const textEditable = () =>
     !cellBlock &&
     (wholeTextEditable() || Boolean(editRange() && rangePermission.allowed(editRange())));
-  const multiCompositionAvailable = () => {
-    if (!multipleParagraphs() || renderer.paragraphReplacementAvailable?.() !== true) return false;
-    const ranges = renderer.replacementRanges?.(anchor, focus);
-    return Boolean(
-      ranges?.length && ranges.every((range) => renderer.paragraph(range)?.editable === true),
-    );
+  const objectRanges = () => renderer.objectRangeReplacementAvailable?.() === true;
+  // What a replacement of this selection covers. Null when a paragraph in it cannot change.
+  const replaceableRanges = () => {
+    const ranges =
+      (objectRanges() && renderer.ownerReplacementRanges?.(anchor, focus)) ||
+      renderer.replacementRanges?.(anchor, focus);
+    const changes = (row) => (objectRanges() ? selectableText(row) : row?.editable === true);
+    return ranges?.length && ranges.every((range) => changes(renderer.paragraph(range)))
+      ? ranges
+      : null;
   };
+  const multiCompositionAvailable = () =>
+    multipleParagraphs() &&
+    renderer.paragraphReplacementAvailable?.() === true &&
+    replaceableRanges() !== null;
   const updateReadOnly = () => {
     input.readOnly =
       Boolean(documentReadSelection) ||
@@ -2053,14 +2063,14 @@ export function createCanvasEditor({
       report('현재 WASM은 문단 교체를 지원하지 않습니다.');
       return false;
     }
-    const ranges = renderer.replacementRanges?.(anchor, focus);
-    if (!ranges?.length || ranges.some((range) => renderer.paragraph(range)?.editable !== true))
-      return false;
-    if (renderer.selectionHoldsObject?.(anchor, focus)) {
+    const ranges = replaceableRanges();
+    if (!ranges) return false;
+    if (!objectRanges() && renderer.selectionHoldsObject?.(anchor, focus)) {
       report(OBJECT_RANGE_NOTE);
       return false;
     }
-    const start = paragraphSelectionEdge(anchor, focus);
+    const start = paragraphSelectionEdge(anchor, focus),
+      end = paragraphSelectionEdge(anchor, focus, true);
     const lines = normalizeParagraphReplacement(text).split('\n');
     const font = typingFont && sameParagraph(typingFont, target) ? typingFont : null;
     const properties =
@@ -2087,8 +2097,10 @@ export function createCanvasEditor({
       properties,
       anchor: { ...anchor },
       focus: { ...focus },
-      target: { section: start.section, paragraph: start.paragraph + lines.length - 1 },
-      unit: lines.length === 1 ? start.unit + text.length : lines.at(-1).length,
+      start: { section: start.section, paragraph: start.paragraph },
+      lines: lines.length,
+      // The text after the selection stays, and the caret goes in front of it.
+      kept: renderer.paragraph(end).text.length - end.unit,
     };
     if (
       !controls.request({
@@ -3333,10 +3345,14 @@ export function createCanvasEditor({
         // An object has no plain text, and cutting would lose it.
         event.preventDefault();
         if (kind === 'copy') event.clipboardData.setData('text/plain', withoutObjects(text));
-        else report(OBJECT_RANGE_NOTE);
+        else report(OBJECT_CUT_NOTE);
         return;
       }
       event.preventDefault();
+      if (kind === 'cut' && selectionHoldsObject()) {
+        report(OBJECT_CUT_NOTE);
+        return;
+      }
       if (typeof transferMultiParagraphSelection === 'function') {
         if (!event.clipboardData) return;
         void transferMultiParagraphSelection({
@@ -3360,10 +3376,6 @@ export function createCanvasEditor({
         input.value !== committed
       )
         return;
-      if (kind === 'cut' && text.includes('\ufffc')) {
-        report(OBJECT_RANGE_NOTE);
-        return;
-      }
       event.clipboardData.setData('text/plain', withoutObjects(text));
       if (kind === 'cut') replaceSelection('');
     });
@@ -3573,11 +3585,7 @@ export function createCanvasEditor({
   const selectionTextEditAvailable = () => {
     if (!controls.ready()) return false;
     if (!multipleParagraphs()) return textEditable();
-    if (renderer.paragraphReplacementAvailable?.() === false) return false;
-    const ranges = renderer.replacementRanges?.(anchor, focus);
-    return Boolean(
-      ranges?.length && ranges.every((range) => renderer.paragraph(range)?.editable === true),
-    );
+    return renderer.paragraphReplacementAvailable?.() !== false && replaceableRanges() !== null;
   };
   const canEditCreatedCellSelection = (saved) => {
     if (
@@ -3631,6 +3639,11 @@ export function createCanvasEditor({
     preview();
     return true;
   };
+  const selectionHoldsObject = () =>
+    multipleParagraphs()
+      ? renderer.selectionHoldsObject?.(anchor, focus) === true ||
+        renderer.selectionText?.(anchor, focus)?.includes('\ufffc') === true
+      : input.value.slice(input.selectionStart, input.selectionEnd).includes('\ufffc');
   const transferableSelection = (cut, multiOnly) => {
     const saved = settledSelection();
     if (!saved || (cut && !selectionTextEditAvailable())) return null;
@@ -3641,7 +3654,7 @@ export function createCanvasEditor({
       return null;
     // An object has no plain text. Copying takes the words around it; cutting would lose it.
     const copied = withoutObjects(saved.text);
-    return !copied || (cut && copied !== saved.text) ? null : { ...saved, copied };
+    return !copied || (cut && selectionHoldsObject()) ? null : { ...saved, copied };
   };
   const captureTextPaste = (stillSelected) => {
     const epoch = generatedGridSelectionEpoch;
@@ -4185,7 +4198,7 @@ export function createCanvasEditor({
           saved.end === selected.endUnit &&
           Math.min(anchor.unit, focus.unit) === saved.start &&
           Math.max(anchor.unit, focus.unit) === saved.end &&
-          !saved.text.includes('\ufffc'),
+          (objectRanges() || !saved.text.includes('\ufffc')),
       );
       return (
         captured &&
@@ -4198,7 +4211,7 @@ export function createCanvasEditor({
     },
     captureParagraphRangePaste() {
       if (!multipleParagraphs() || target?.createdCell) return null;
-      const saved = transferableSelection(true, true);
+      const saved = objectRanges() ? settledSelection() : transferableSelection(true, true);
       if (!saved) return null;
       return captureTextPaste(
         () =>
@@ -4536,6 +4549,7 @@ export function createCanvasEditor({
     currentFormattingSelection: () =>
       anchor && focus ? { anchor: { ...anchor }, focus: { ...focus } } : null,
     captureTransferSelection,
+    selectionHoldsObject: () => Boolean(settledSelection()) && selectionHoldsObject(),
     canTransferSelection(cut = false, multiOnly = false, port = clipboard) {
       return (
         typeof port?.writeText === 'function' && transferableSelection(cut, multiOnly) !== null
@@ -5751,29 +5765,34 @@ export function createCanvasEditor({
           if (message.error) {
             setSelection(previous.anchor, previous.focus);
             report(
-              `교체 실패: ${message.error}${previous.queuedText ? ' · 대기 입력도 적용되지 않았습니다.' : ''}`,
+              `교체 실패: ${replacementRefusal(message.error) ?? message.error}${previous.queuedText ? ' · 대기 입력도 적용되지 않았습니다.' : ''}`,
             );
             return;
           }
-          const paragraph = renderer.paragraph(previous.target);
-          if (!paragraph?.editable || paragraph.clipped) {
+          // Paragraphs of a table or a note may stand between the lines.
+          const next = renderer.followingOwnerParagraph?.(previous.start, previous.lines - 1) ?? {
+            ...previous.start,
+            paragraph: previous.start.paragraph + previous.lines - 1,
+          };
+          const paragraph = renderer.paragraph(next);
+          if (!selectableText(paragraph) || paragraph.clipped) {
             this.reset();
             report('교체는 적용됐지만 표시 범위에서 입력을 계속할 수 없습니다.');
             return;
           }
           changedTypingIntent();
           typingFont = previous.font
-            ? { ...previous.target, language: previous.font.language, name: previous.font.name }
+            ? { ...next, language: previous.font.language, name: previous.font.name }
             : null;
           changedTypingIntent();
           typingProperties = previous.properties
-            ? { ...previous.target, properties: { ...previous.properties } }
+            ? { ...next, properties: { ...previous.properties } }
             : null;
-          target = previous.target;
+          target = next;
           committed = paragraph.text;
           input.value = committed;
           renderer.preview(null);
-          const unit = snapUnit(committed, Math.min(previous.unit, committed.length));
+          const unit = snapUnit(committed, Math.max(0, committed.length - previous.kept));
           setSelection({ ...target, unit }, { ...target, unit });
           reveal();
           report('선택 교체 적용 · 재조판 필요');
@@ -5845,7 +5864,9 @@ export function createCanvasEditor({
             restored?.anchor ?? { ...target, unit: snapUnit(committed, previous.start) },
             restored?.focus ?? { ...target, unit: snapUnit(committed, previous.end, true) },
           );
-          report(`입력이 적용되지 않았습니다: ${message.error}`);
+          report(
+            `입력이 적용되지 않았습니다: ${replacementRefusal(message.error) ?? message.error}`,
+          );
           return;
         }
         if (previous.kind === 'insert-table') {

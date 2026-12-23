@@ -607,7 +607,12 @@ import type { EditCreatedTableGridPayload } from '../commands/created-table-grid
 import type { InsertTablePayload } from '../commands/table-insert.ts';
 import { textColorMessage } from '../commands/text-color.ts';
 import { strikeMessage } from '../commands/strike.ts';
-import { selectionMessage, validateSelection, validateToken } from '../commands/selection.ts';
+import {
+  replacementMessage,
+  selectionMessage,
+  validateSelection,
+  validateToken,
+} from '../commands/selection.ts';
 
 export type CommandStatus =
   | 'rejected-unapplied'
@@ -3112,7 +3117,7 @@ export function createEditor(options: CreateEditorOptions) {
           );
         }
         if (Object.hasOwn(payload, 'insertion')) throw Error('SourceSpliceInsertionUnsupported');
-        const position = selectionMessage(payload.target, state);
+        const position = replacementMessage(payload.target, state);
         const { section, paragraph, startUnit } = payload.target as SelectionTarget;
         // An edit of the current selection leaves the caret after the text it put there.
         const caret =

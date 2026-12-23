@@ -60,6 +60,7 @@ export interface SurfaceClipboardPort {
   captureParagraphRangePaste?(): TextPasteCapture | null;
   captureBodyMultilinePaste?(): TextPasteCapture | null;
   canTransferSelection?(cut?: boolean, clipboard?: PlainTextClipboard | null): boolean;
+  selectionHoldsObject?(): boolean;
   captureTransferSelection?(options: {
     cut?: boolean;
     clipboard?: PlainTextClipboard | null;
@@ -84,6 +85,8 @@ export interface ClipboardBridgeOptions {
   readonly onResult?: (result: CommandResult) => void;
   readonly onReadDenied?: () => void;
 }
+/** A plain-text clipboard would lose the objects of a cut, so they stay where they are. */
+const HOLDS_OBJECT = 'ClipboardObjectSelectionUnsupported';
 /** Framework-neutral clipboard bridge. No DOM selection, runtime port or Native facade. */
 export function createClipboardBridge(options: ClipboardBridgeOptions) {
   const { editor, onStatus, onResult } = options;
@@ -100,12 +103,14 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
   ): string | null {
     if (closed) return 'ClipboardDisposed';
     if (pending && !ownedPending) return 'ClipboardPending';
+    if (command === 'cut' && surfaceLane('copy', selection)?.selectionHoldsObject?.())
+      return HOLDS_OBJECT;
     const selectionReason =
       command === 'copy'
         ? selection.copyReason
         : command === 'cut'
           ? (selection.copyReason ?? selection.editReason)
-          : selection.editReason;
+          : selection.replaceReason;
     if (selectionReason) return selectionReason;
     if (!selection.target) return 'MissingSelection';
     const clipboard = platform();
@@ -129,7 +134,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     return surface;
   }
   function surfacePasteLane(command: string, selection: SelectionClipboard) {
-    if (closed || pending || command !== 'paste' || selection.editReason !== 'MissingSelection')
+    if (closed || pending || command !== 'paste' || selection.replaceReason !== 'MissingSelection')
       return null;
     const clipboard = platform();
     if (typeof clipboard?.readText !== 'function' && typeof clipboard?.read !== 'function')
@@ -150,7 +155,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       actions[command] = Object.freeze({
         enabled: why === null,
         reason: why ?? undefined,
-        ...(surface ? { surfaceSelection: true as const } : {}),
+        ...(surface || why === HOLDS_OBJECT ? { surfaceSelection: true as const } : {}),
       });
     }
     return Object.freeze({ actions: Object.freeze(actions) });

@@ -181,8 +181,9 @@ export function resolveCommandSupport(
       'align-distribute',
       'align-distribute-space',
     ].includes(command) &&
-    input.availability?.enabled === true &&
-    input.availability.surfaceSelection === true;
+    input.availability?.surfaceSelection === true &&
+    // A refusal that knows this selection says more than "select something first".
+    (input.availability.enabled || Boolean(input.availability.reason?.trim()));
   if (definition.selection && input.hasSelection === false && !surfaceSelection)
     return deny('missing-selection', '편집 위치나 대상을 먼저 선택해주세요.');
   if (input.availability?.enabled === true) return { ...input.availability, kind: 'available' };

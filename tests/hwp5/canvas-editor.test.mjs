@@ -695,8 +695,11 @@ import {
   characterSelectionState,
 } from '../../web/preview/character-property-selection.mjs';
 import {
+  followingOwnerParagraph,
+  ownerSelectionRanges,
   paragraphSelectionRanges,
   paragraphSelectionText,
+  selectionHoldsObject,
 } from '../../web/preview/paragraph-selection.mjs';
 import { verifyRaw, inspect, paragraphRecords } from './style-preservation/text-record-oracle.mjs';
 import { verifyMerge } from './style-preservation/merge-record-oracle.mjs';
@@ -1221,6 +1224,59 @@ test('Select all takes every paragraph of the owner and a deletion after it remo
     h.requests[0].ranges.map((range) => range.endUnit),
     rows.map((row) => row.text.length),
   );
+});
+test('a replacement goes around the cells of a table and the caret stands before the text it keeps', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+  const rows = ownedRows(h, [5, 6, 7]);
+  rows[1].tableCell = { tableNode: 1, listNode: 2 };
+  Object.assign(h.renderer, {
+    paragraphReplacementAvailable: () => true,
+    objectRangeReplacementAvailable: () => true,
+    ownerReplacementRanges: (a, f) => ownerSelectionRanges(rows, a, f),
+    followingOwnerParagraph: (point, count) => followingOwnerParagraph(rows, point, count),
+    selectionHoldsObject: (a, f) => selectionHoldsObject(rows, a, f),
+  });
+  const extend = (from, to) => {
+    for (const [point, shiftKey] of [
+      [from, false],
+      [to, true],
+    ]) {
+      const { x, y } = caretGeometry(h.renderer.layout(), { section: 0, ...point });
+      dispatch(h.canvas, 'pointerdown', {
+        button: 0,
+        pointerId: 3,
+        clientX: x,
+        clientY: y,
+        shiftKey,
+      });
+      dispatch(h.canvas, 'pointerup', { pointerId: 3 });
+    }
+  };
+  extend({ paragraph: 5, unit: 1 }, { paragraph: 7, unit: 2 });
+  const clipboard = {};
+  const clipboardData = { setData: (type, text) => (clipboard[type] = text) };
+  dispatch(h.input, 'cut', { clipboardData });
+  assert.deepEqual(clipboard, {});
+  assert.equal(h.requests.length, 0);
+  assert.match(h.note.textContent, /클립보드에 담을 수 없습니다/);
+  dispatch(h.input, 'paste', { clipboardData: { getData: () => '가\n나' } });
+  assert.deepEqual(h.requests, [
+    {
+      kind: 'replace-paragraph-ranges',
+      origin: 'canvas',
+      ranges: [
+        { section: 0, paragraph: 5, startUnit: 1, endUnit: rows[0].text.length },
+        { section: 0, paragraph: 7, startUnit: 0, endUnit: 2 },
+      ],
+      text: '가\n나',
+    },
+  ]);
+  // The engine kept a control in front of the pasted line, so the line is longer than its text.
+  rows[0].text = '문가';
+  rows[2].text = `\ufffc나${rows[2].text.slice(2)}`;
+  h.renderer.preview(null);
+  h.controller.message({ kind: 'replace-paragraph-ranges', origin: 'canvas' });
+  assert.equal(h.canvas.dataset.caret, '0:7:2');
 });
 test('Command Backspace clears to the line start and a word deletion at a paragraph edge joins it', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5, 'MacIntel');

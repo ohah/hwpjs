@@ -76,10 +76,25 @@ export function validateSelection(
     throw Error('InvalidScalarBoundary');
   return row;
 }
+interface SelectionMessage {
+  section: number;
+  paragraph: number;
+  startUnit: number;
+  endUnit: number;
+  reference?: unknown;
+}
+/** Whether the engine takes the objects, notes and fields of a range away with its text. */
+export const replacesObjects = (state: Pick<EditorState, 'content'>): boolean =>
+  (state.content as { objectRangeReplacementAvailable?: boolean } | undefined)
+    ?.objectRangeReplacementAvailable === true;
+/** A range whose text another text replaces. */
+export const replacementMessage = (target: SelectionTarget, state: EditorState): SelectionMessage =>
+  selectionMessage(target, state, replacesObjects(state));
 export function selectionMessage(
   target: SelectionTarget,
   state: EditorState,
-): { section: number; paragraph: number; startUnit: number; endUnit: number; reference?: unknown } {
+  objects = false,
+): SelectionMessage {
   const row = validateSelection(target, state, true);
   if (row.createdCell) throw Error('CreatedCellRequiresSurfacePort');
   // Native policy checks protected-anchor deletion/range ownership again.
@@ -90,7 +105,8 @@ export function selectionMessage(
     endUnit: target.endUnit,
   };
   const mapped = target.format === 'hwp5' ? sourceTextChange(change, row.sourceOffsets) : change;
-  if (holdsProtectedAnchor(row.text, change, mapped)) throw Error('ProtectedAnchorRange');
+  if (!objects && holdsProtectedAnchor(row.text, change, mapped))
+    throw Error('ProtectedAnchorRange');
   return {
     ...mapped,
     ...(row.currentReference === undefined ? {} : { reference: row.currentReference }),

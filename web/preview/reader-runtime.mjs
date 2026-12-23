@@ -175,6 +175,7 @@ import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
 import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
+import { objectRangesAvailable } from './object-range-edit.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
 export function copyRuntimeMessage(message) {
@@ -272,6 +273,58 @@ export function createReaderRuntime({
     return WebAssembly.Module.exports(module).some(
       (entry) => entry.name === 'hwp5_edit_normalization_info' && entry.kind === 'function',
     );
+  }
+  // The range of one message, replaced together with the objects in it.
+  function replaceObjects(message) {
+    const { section, paragraph, startUnit, endUnit, text, language, name, properties } = message;
+    // A reference names the paragraph this range was read from; it must still be there.
+    if (format === 'hwp5')
+      validateHwp5CurrentReference(
+        editor,
+        message,
+        'InvalidCurrentTextReference',
+        'UnsupportedCurrentTextOwner',
+        () => true,
+      );
+    editor.replaceObjectRanges({
+      ranges: [{ section, paragraph: paragraph + (format === 'hwpx' ? 1 : 0), startUnit, endUnit }],
+      text,
+      language,
+      name,
+      properties,
+    });
+  }
+  // The text edits refuse a range that holds an object or a field. True when it was replaced whole.
+  function editOrReplace(message, edit) {
+    try {
+      edit();
+      return false;
+    } catch (error) {
+      if (!(message.endUnit > message.startUnit) || !objectRangesAvailable(module, format))
+        throw error;
+      replaceObjects(message);
+      return true;
+    }
+  }
+  // Paragraphs that no text edit can join, such as one after a table.
+  function joinParagraphs(join, section, left, right) {
+    try {
+      join();
+    } catch (error) {
+      if (!objectRangesAvailable(module, format)) throw error;
+      const end =
+        format === 'hwpx' ? hwpxText(section, left).length : editor.text(section, left).length - 1;
+      editor.replaceObjectRanges({
+        ranges: [
+          { section, paragraph: left, startUnit: end, endUnit: end },
+          { section, paragraph: right, startUnit: 0, endUnit: 0 },
+        ],
+        text: '',
+      });
+    }
+  }
+  function hwpxText(section, paragraph) {
+    return anchorView(section, paragraph) ?? editor.fieldLabelDisplayText(section, paragraph);
   }
   function outsideFieldRange(section, paragraph, start, end) {
     if (hwpxCreatedTablesPending && !editor.createdTableHostMode(section)) return false;
@@ -839,6 +892,7 @@ export function createReaderRuntime({
     content.paragraphReplacementAvailable = WebAssembly.Module.exports(module).some(
       (entry) => entry.name === 'hwp5_edit_replace_paragraph_ranges' && entry.kind === 'function',
     );
+    content.objectRangeReplacementAvailable = objectRangesAvailable(module, format);
     content.characterUnderlineAvailable = [
       'hwp5_edit_set_character_underline',
       'hwp5_edit_character_underlines',
@@ -1141,6 +1195,7 @@ export function createReaderRuntime({
     content.paragraphReplacementAvailable = WebAssembly.Module.exports(module).some(
       (entry) => entry.name === 'hwpx_edit_replace_paragraph_ranges' && entry.kind === 'function',
     );
+    content.objectRangeReplacementAvailable = objectRangesAvailable(module, format);
     content.characterUnderlineAvailable = [
       'hwpx_edit_set_character_underline',
       'hwpx_edit_character_underlines',
@@ -3313,6 +3368,7 @@ export function createReaderRuntime({
           selectionEditQuery(message, {
             active: Boolean(editor) && historyEnabled,
             format,
+            replaceable: objectRangesAvailable(module, format),
             canEdit: (section, paragraph, start, end) =>
               formulaResultTextRangeAllowed(editor, module, section, paragraph, start, end) ||
               hwpxFieldRangeTarget(
@@ -3837,29 +3893,31 @@ export function createReaderRuntime({
         const paragraph = message.paragraph + (format === 'hwpx' ? 1 : 0);
         let textMode = 'plain',
           beginElement = 0;
-        if (format === 'hwpx' && !editor.canEdit(message.section, paragraph)) {
-          const target = hwpxFieldRangeTarget(
-            editor,
-            hwpxCreatedTablesPending,
-            message.section,
-            paragraph,
-            message.startUnit,
-            message.endUnit,
-          );
-          if (target !== null) {
-            textMode = 'field';
-            beginElement = target.beginElement;
-          } else if (
-            outsideFieldRange(message.section, paragraph, message.startUnit, message.endUnit)
-          )
-            textMode = 'plain';
-          else if (anchorView(message.section, paragraph) !== null) textMode = 'anchored';
-          else throw new Error('UnsupportedFieldLabelRange');
-        }
-        if (message.kind === 'splice-font-name')
-          editor.spliceWithFontName({ ...message, paragraph, textMode, beginElement });
-        else
-          editor.spliceWithCharacterProperties({ ...message, paragraph, textMode, beginElement });
+        editOrReplace(message, () => {
+          if (format === 'hwpx' && !editor.canEdit(message.section, paragraph)) {
+            const target = hwpxFieldRangeTarget(
+              editor,
+              hwpxCreatedTablesPending,
+              message.section,
+              paragraph,
+              message.startUnit,
+              message.endUnit,
+            );
+            if (target !== null) {
+              textMode = 'field';
+              beginElement = target.beginElement;
+            } else if (
+              outsideFieldRange(message.section, paragraph, message.startUnit, message.endUnit)
+            )
+              textMode = 'plain';
+            else if (anchorView(message.section, paragraph) !== null) textMode = 'anchored';
+            else throw new Error('UnsupportedFieldLabelRange');
+          }
+          if (message.kind === 'splice-font-name')
+            editor.spliceWithFontName({ ...message, paragraph, textMode, beginElement });
+          else
+            editor.spliceWithCharacterProperties({ ...message, paragraph, textMode, beginElement });
+        });
         applied = true;
         if (format === 'hwpx') {
           reader = await createHwpxReader(module);
@@ -4111,7 +4169,10 @@ export function createReaderRuntime({
           ...range,
           paragraph: range.paragraph + (format === 'hwpx' ? 1 : 0),
         }));
-        if (Object.hasOwn(message, 'language') || Object.hasOwn(message, 'name')) {
+        const { language, name, properties } = message;
+        if (objectRangesAvailable(module, format)) {
+          editor.replaceObjectRanges({ ranges, text: message.text, language, name, properties });
+        } else if (Object.hasOwn(message, 'language') || Object.hasOwn(message, 'name')) {
           editor.replaceParagraphRangesWithFontName({
             ranges,
             text: message.text,
@@ -5666,7 +5727,13 @@ export function createReaderRuntime({
               message.rightParagraph >= 0xffffffff
             )
               throw new Error('InvalidParagraphIndex');
-            editor.mergeParagraphPair({ ...target, rightParagraph: message.rightParagraph + 1 });
+            const right = message.rightParagraph + 1;
+            joinParagraphs(
+              () => editor.mergeParagraphPair({ ...target, rightParagraph: right }),
+              target.section,
+              target.paragraph,
+              right,
+            );
           } else editor.mergeParagraph(target);
           applied = true;
           reader = await createHwpxReader(module);
@@ -5706,7 +5773,13 @@ export function createReaderRuntime({
         )
           throw new Error('UnsupportedMergeTarget');
         if (message.kind === 'split') applyParagraphSplit(editor, message, message);
-        else editor.mergeParagraph(message);
+        else
+          joinParagraphs(
+            () => editor.mergeParagraph(message),
+            message.section,
+            message.paragraph,
+            neighbor() ?? message.paragraph + 1,
+          );
         applied = true;
         await refreshHwp5PreviewFallback();
         const content = hwp5Display();
@@ -5743,62 +5816,9 @@ export function createReaderRuntime({
           if (!plainTextSplice) displayResources.invalidate();
           if (message.kind === 'format') {
             editor.setCharacterFormat({ ...message, paragraph: message.paragraph + 1 });
-          } else if (plainTextSplice) {
-            editor.splice(
-              message.section,
-              message.paragraph + 1,
-              message.startUnit,
-              message.endUnit - message.startUnit,
-              message.text,
-            );
-          } else if (spliceFormulaResultText(editor, module, message)) {
-            // A validated result target can belong to a split formula paragraph
-            // that the ordinary field-label projection cannot represent.
-          } else {
-            const target = hwpxFieldRangeTarget(
-              editor,
-              hwpxCreatedTablesPending,
-              message.section,
-              message.paragraph + 1,
-              message.startUnit,
-              message.endUnit,
-            );
-            if (target) {
-              editor.spliceFieldLabel(
-                message.section,
-                message.paragraph + 1,
-                target.beginElement,
-                message.startUnit,
-                message.endUnit - message.startUnit,
-                message.text,
-              );
-            } else if (
-              outsideFieldRange(
-                message.section,
-                message.paragraph + 1,
-                message.startUnit,
-                message.endUnit,
-              )
-            ) {
-              editor.splice(
-                message.section,
-                message.paragraph + 1,
-                message.startUnit,
-                message.endUnit - message.startUnit,
-                message.text,
-              );
-            } else if (anchorView(message.section, message.paragraph + 1) !== null) {
-              editor.spliceAnchored(
-                message.section,
-                message.paragraph + 1,
-                message.startUnit,
-                message.endUnit - message.startUnit,
-                message.text,
-              );
-            } else {
-              const targets = editor.fieldLabels(message.section, message.paragraph + 1);
-              if (targets.length === 0) {
-                // Preserve the native refusal classification for ordinary paths.
+          } else
+            editOrReplace(message, () => {
+              if (plainTextSplice) {
                 editor.splice(
                   message.section,
                   message.paragraph + 1,
@@ -5806,19 +5826,87 @@ export function createReaderRuntime({
                   message.endUnit - message.startUnit,
                   message.text,
                 );
+              } else if (spliceFormulaResultText(editor, module, message)) {
+                // A validated result target can belong to a split formula paragraph
+                // that the ordinary field-label projection cannot represent.
               } else {
-                throw new Error('UnsupportedFieldLabelRange');
+                const target = hwpxFieldRangeTarget(
+                  editor,
+                  hwpxCreatedTablesPending,
+                  message.section,
+                  message.paragraph + 1,
+                  message.startUnit,
+                  message.endUnit,
+                );
+                if (target) {
+                  editor.spliceFieldLabel(
+                    message.section,
+                    message.paragraph + 1,
+                    target.beginElement,
+                    message.startUnit,
+                    message.endUnit - message.startUnit,
+                    message.text,
+                  );
+                } else if (
+                  outsideFieldRange(
+                    message.section,
+                    message.paragraph + 1,
+                    message.startUnit,
+                    message.endUnit,
+                  )
+                ) {
+                  editor.splice(
+                    message.section,
+                    message.paragraph + 1,
+                    message.startUnit,
+                    message.endUnit - message.startUnit,
+                    message.text,
+                  );
+                } else if (anchorView(message.section, message.paragraph + 1) !== null) {
+                  editor.spliceAnchored(
+                    message.section,
+                    message.paragraph + 1,
+                    message.startUnit,
+                    message.endUnit - message.startUnit,
+                    message.text,
+                  );
+                } else {
+                  const targets = editor.fieldLabels(message.section, message.paragraph + 1);
+                  if (targets.length === 0) {
+                    // Preserve the native refusal classification for ordinary paths.
+                    editor.splice(
+                      message.section,
+                      message.paragraph + 1,
+                      message.startUnit,
+                      message.endUnit - message.startUnit,
+                      message.text,
+                    );
+                  } else {
+                    throw new Error('UnsupportedFieldLabelRange');
+                  }
+                }
               }
-            }
-          }
+            });
           applied = true;
           reader = await createHwpxReader(module);
           preview = reader.readTextEvents(editor.saveForDisplay());
           reply({ kind: message.kind, content: hwpxDisplay() });
           return;
         }
+        const replaced =
+          message.kind === 'splice' &&
+          editOrReplace(message, () =>
+            message.reference === undefined
+              ? editor.splice(message)
+              : editor.spliceCurrent(message),
+          );
+        if (replaced) {
+          applied = true;
+          await refreshHwp5PreviewFallback();
+          reply({ kind: message.kind, content: hwp5Display() });
+          return;
+        }
         if (message.kind === 'splice' && message.reference !== undefined) {
-          editor.spliceCurrent(message);
           applied = true;
           captureTextDelta();
           if (projectedOwner()) {
@@ -5829,10 +5917,8 @@ export function createReaderRuntime({
           reply({ kind: message.kind, content: hwp5Display() });
           return;
         }
-        if (message.kind === 'splice') {
-          editor.splice(message);
-          captureTextDelta();
-        } else editor.setCharacterFormat(message);
+        if (message.kind === 'splice') captureTextDelta();
+        else editor.setCharacterFormat(message);
         applied = true;
         if (historyEnabled && editor.supportsCurrentTextPreview?.()) {
           reply({ kind: message.kind, content: projectedOwner() ?? hwp5Display() });

@@ -101,6 +101,7 @@ const ROOT_KEYS = new Set([
   'characterPropertiesAvailable',
   'characterPropertiesRangesAvailable',
   'paragraphReplacementAvailable',
+  'objectRangeReplacementAvailable',
   'characterUnderlineAvailable',
   'characterStrikeAvailable',
   'characterStrikeRangesAvailable',

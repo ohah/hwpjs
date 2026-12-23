@@ -2764,6 +2764,8 @@ export function createCanvasSurface({
       return route === 'text' && !closed && direct.requestHistory(kind);
     },
     focus: focusSurface,
+    /** The selected text has a table, a picture or a note in it, which a clipboard cannot hold. */
+    selectionHoldsObject: (): boolean => !closed && direct.selectionHoldsObject(),
     canTransferSelection(
       cut = false,
       clipboard:
@@ -3591,7 +3593,7 @@ export function createCanvasSurface({
     captureBodyMultilinePaste() {
       const state = editor.getEditorState();
       const selected = getSelectionClipboard(state);
-      if (!selected.target || selected.editReason || !state.selection) return null;
+      if (!selected.target || selected.replaceReason || !state.selection) return null;
       const capture = direct.captureBodyMultilinePaste(selected.target);
       return editor.getEditorState() === state
         ? captureSurfacePaste(capture, state.selection as SelectionTarget)

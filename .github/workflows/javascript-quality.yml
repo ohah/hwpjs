@@ -1534,6 +1534,9 @@ jobs:
       - name: Test Enter and Backspace in paragraphs that hold objects
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/hwp5/object-paragraph-structure.test.mjs
+      - name: Test deleting and replacing selections that hold objects
+        timeout-minutes: 2
+        run: node --test --test-concurrency=1 tests/hwp5/object-range-edit.test.mjs tests/hwp5/paragraph-selection.test.mjs
       - name: Test portable fixture author and independent oracle
         run: |
           python3 -B tools/testing/portable_five/test_portable_five.py

@@ -1,12 +1,19 @@
 import type { EditorState } from './editor-state.ts';
 import type { SelectionTarget } from '../commands/commands.ts';
-import { validateSelection, selectionMessage } from '../commands/selection.ts';
+import {
+  validateSelection,
+  selectionMessage,
+  replacementMessage,
+  replacesObjects,
+} from '../commands/selection.ts';
 
 export interface SelectionClipboard {
   readonly target: SelectionTarget | null;
   readonly text: string | null;
   readonly copyReason: string | null;
   readonly editReason: string | null;
+  /** Why other text cannot take the place of the selection, objects included. */
+  readonly replaceReason: string | null;
   readonly stateVersion: number;
 }
 /** Plain text from a validated public selection; Native still owns mutation permission. */
@@ -17,6 +24,7 @@ export function getSelectionClipboard(state: EditorState): SelectionClipboard {
       text: null,
       copyReason: reason,
       editReason: reason,
+      replaceReason: reason,
       stateVersion: state.stateVersion,
     });
   if (!state.documentId || state.status === 'empty') return unavailable('NoDocument');
@@ -41,19 +49,23 @@ export function getSelectionClipboard(state: EditorState): SelectionClipboard {
     // An object has no plain text. Copying takes the words around it; cutting would lose it.
     const text = selectedText.replaceAll('\ufffc', '');
     const holdsObject = text.length !== selectedText.length;
-    if (holdsObject && !text) return unavailable('ClipboardObjectSelectionUnsupported');
-    let editReason = holdsObject ? 'ClipboardObjectSelectionUnsupported' : null;
-    if (!holdsObject)
+    const objectReason = holdsObject ? 'ClipboardObjectSelectionUnsupported' : null;
+    const refusal = (check: () => unknown) => {
       try {
-        selectionMessage(target, state);
+        check();
+        return null;
       } catch (error) {
-        editReason = error instanceof Error ? error.message : String(error);
+        return error instanceof Error ? error.message : String(error);
       }
+    };
     return Object.freeze({
       target,
-      text,
-      copyReason: text.length ? null : 'EmptyClipboardSelection',
-      editReason,
+      text: text || !holdsObject ? text : null,
+      copyReason: text ? null : (objectReason ?? 'EmptyClipboardSelection'),
+      editReason: objectReason ?? refusal(() => selectionMessage(target, state)),
+      replaceReason: replacesObjects(state)
+        ? refusal(() => replacementMessage(target, state))
+        : (objectReason ?? refusal(() => selectionMessage(target, state))),
       stateVersion: state.stateVersion,
     });
   } catch (error) {

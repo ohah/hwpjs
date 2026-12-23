@@ -44,6 +44,24 @@ test('Surface 상세 쓰기 거부를 generic 상태로 덮지 않고 한 번 �
   assert.equal(f.transfers(), 1);
   f.bridge.dispose();
 });
+test('개체가 든 범위의 오려두기는 이유를 말하고 아무것도 지우거나 복사하지 않는다', async () => {
+  const f = fixture(() => {
+    throw Error('실행금지');
+  });
+  f.surface.canTransferSelection = (cut) => !cut;
+  f.surface.selectionHoldsObject = () => true;
+  const { copy, cut } = f.bridge.getPresentation().actions;
+  assert.equal(copy.enabled, true);
+  assert.deepEqual(cut, {
+    enabled: false,
+    reason: 'ClipboardObjectSelectionUnsupported',
+    surfaceSelection: true,
+  });
+  await f.bridge.action({ command: 'cut' });
+  assert.deepEqual(f.statuses, ['ClipboardObjectSelectionUnsupported']);
+  assert.equal(f.transfers(), 0);
+  f.bridge.dispose();
+});
 test('target 선행거부는 실제 쓰기 거부와 구분한다', async () => {
   const f = fixture((o) => {
     o.onStatus?.('CreatedCellClipboardTargetMismatch');

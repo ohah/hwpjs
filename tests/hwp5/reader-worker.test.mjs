@@ -108,7 +108,12 @@ test('older Worker WASM does not advertise unavailable structural editing', asyn
     previousFetch = globalThis.fetch,
     replies = [];
   let older = Buffer.from(wasm);
-  for (const name of ['hwp5_edit_split_range', 'hwp5_edit_split', 'hwp5_edit_merge']) {
+  for (const name of [
+    'hwp5_edit_split_range',
+    'hwp5_edit_split',
+    'hwp5_edit_merge',
+    'hwp5_edit_replace_object_ranges',
+  ]) {
     older = withoutNormalizationExport(older, name);
   }
   globalThis.self = {

@@ -11,7 +11,8 @@ const messages: Readonly<Record<string, string>> = {
   ClipboardWriteUnavailable: '이 브라우저에서는 클립보드에 쓸 수 없습니다.',
   ClipboardReadPermissionDenied: '클립보드 읽기가 허용되지 않았습니다. 단축키로 붙이세요.',
   ClipboardWritePermissionDenied: '클립보드 쓰기가 허용되지 않았습니다.',
-  ClipboardObjectSelectionUnsupported: '표나 그림이 든 범위는 복사하거나 오려 둘 수 없습니다.',
+  ClipboardObjectSelectionUnsupported:
+    '표나 그림은 클립보드에 담을 수 없습니다. 지우려면 Delete 키를 누르세요.',
   ClipboardWrittenSelectionChanged: '클립보드에 넣었지만 선택이 바뀌어 지우지 않았습니다.',
   EmptyClipboardSelection: '복사하거나 오려 둘 범위를 먼저 선택하세요.',
   EmptyCharacterSelection: '글자를 먼저 선택하세요.',

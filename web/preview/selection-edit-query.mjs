@@ -1,6 +1,12 @@
 // Worker boundary only; native owns field spans and edit permission.
-export function selectionEditQuery(message, { active, format, canEdit }) {
-  return selectionQuery(message, { active, format, query: canEdit, kind: 'query-edit-range' });
+export function selectionEditQuery(message, { active, format, canEdit, replaceable = false }) {
+  return selectionQuery(message, {
+    active,
+    format,
+    query: canEdit,
+    kind: 'query-edit-range',
+    replaceable,
+  });
 }
 
 export function selectionSplitQuery(message, { active, format, canSplit, canSplitAnchored }) {
@@ -12,7 +18,7 @@ export function selectionSplitQuery(message, { active, format, canSplit, canSpli
   return selectionQuery(message, { active, format, query, kind: 'query-split-range' });
 }
 
-function selectionQuery(message, { active, format, query, kind }) {
+function selectionQuery(message, { active, format, query, kind, replaceable = false }) {
   if (
     !Number.isSafeInteger(message.requestId) ||
     message.requestId < 1 ||
@@ -24,10 +30,13 @@ function selectionQuery(message, { active, format, query, kind }) {
   )
     throw new Error('InvalidEditPermissionRange');
   if (!active) throw new Error('EditorNotOpen');
+  // A selected range may go as a whole even where typing cannot; native has the last word.
   const allowed =
-    format === 'hwpx'
-      ? query(message.section, message.paragraph + 1, message.startUnit, message.endUnit)
-      : false;
+    replaceable && message.endUnit > message.startUnit
+      ? true
+      : format === 'hwpx'
+        ? query(message.section, message.paragraph + 1, message.startUnit, message.endUnit)
+        : false;
   if (typeof allowed !== 'boolean') throw new Error('InvalidEditPermissionResponse');
   return {
     kind,

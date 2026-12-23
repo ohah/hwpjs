@@ -116,6 +116,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.captureRangeFormatting?.(property) ?? null,
       canTransferSelection: (cut, clipboard) =>
         ref.current?.surface?.canTransferSelection?.(cut, clipboard) ?? false,
+      selectionHoldsObject: () => ref.current?.surface?.selectionHoldsObject?.() ?? false,
       transferSelection: (options) =>
         ref.current?.surface?.transferSelection?.(options) ?? Promise.resolve(false),
       captureTransferSelection: (options) =>
@@ -256,6 +257,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       captureRangeFormatting: (property) => surface?.captureRangeFormatting?.(property) ?? null,
       canTransferSelection: (cut, clipboard) =>
         surface?.canTransferSelection?.(cut, clipboard) ?? false,
+      selectionHoldsObject: () => surface?.selectionHoldsObject?.() ?? false,
       transferSelection: (options) =>
         surface?.transferSelection?.(options) ?? Promise.resolve(false),
       captureTransferSelection: (options) => surface?.captureTransferSelection?.(options) ?? null,
