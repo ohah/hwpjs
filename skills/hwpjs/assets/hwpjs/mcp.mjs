@@ -44936,7 +44936,7 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 }
 var init_table_placements_wire = __esmMin((() => {}));
 // ../../js/paragraph-shapes-wire.mjs
-/** HPS1/HPS2/HPS3/HPS4/HPS5 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1 to HPS6 resources; raw absence and effective heading levels stay distinct. */
 function decodeParagraphShapes(bytes) {
 	const fail = () => {
 		throw new Error("InvalidParagraphShapes");
@@ -44945,7 +44945,7 @@ function decodeParagraphShapes(bytes) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const count = view.getUint32(4, true);
 	const magic = view.getUint32(0, true);
-	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : 0;
+	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : 0;
 	if (!stride || count > 1e5 || bytes.length !== 8 + count * stride) return fail();
 	return Array.from({ length: count }, (_, index) => {
 		const at = 8 + index * stride, uint = (offset) => view.getUint32(at + offset, true), int = (offset) => view.getInt32(at + offset, true);
@@ -44990,10 +44990,14 @@ function decodeParagraphShapes(bytes) {
 				char_shape_id: uint(88)
 			};
 		}
-		if (stride === 96) {
+		if (stride >= 96) {
 			const pageBreakBefore = uint(92);
 			if (pageBreakBefore > 1) return fail();
 			shape.page_break_before = pageBreakBefore === 1;
+		}
+		if (stride === 100) {
+			if (uint(96) > 65535) return fail();
+			shape.tabDefinitionId = uint(96);
 		}
 		return shape;
 	});
@@ -47612,13 +47616,20 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		paragraphShapes() {
 			check();
 			if (typeof wasm.hwp5_edit_paragraph_shapes !== "function") throw new Error("Hwp5ParagraphShapesAbiUnavailable");
-			const query = wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
+			const query = wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
 			return decodeParagraphShapes(output(query).bytes);
 		},
 		...typeof wasm.hwp5_edit_paragraph_border_sources === "function" && { paragraphBorderSources() {
 			check();
 			return decodeHwp5ParagraphBorders(output(() => wasm.hwp5_edit_paragraph_border_sources()).bytes);
 		} },
+		/** The document's tab definitions, or null from an engine that cannot read them. */
+		tabDefinitions() {
+			check();
+			const query = wasm.hwp5_edit_tab_definitions;
+			if (typeof query !== "function") return null;
+			return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(output(query).bytes));
+		},
 		paragraphNumberingSource() {
 			check();
 			const query = wasm.hwp5_edit_paragraph_numbering_definitions;
