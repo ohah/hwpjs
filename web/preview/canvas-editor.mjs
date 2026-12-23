@@ -86,7 +86,7 @@ import { transferSelectedText, pasteClipboardText } from './clipboard-transfer.m
 import { installCanvasPointerFrameGate } from './canvas-pointer-frame-gate.mjs';
 import { createHistoryInputIntentQueue } from './history-input-intent-queue.mjs';
 import { matchesCreatedCellAck } from './created-cell-ack.mjs';
-import { pastFieldMarks } from './field-marks.mjs';
+import { evenFieldMarks, pastFieldMarks } from './field-marks.mjs';
 
 const OBJECT_RANGE_NOTE = '표나 그림이 들어 있는 범위는 한 번에 지우거나 바꿀 수 없습니다.';
 const OBJECT_CUT_NOTE = '표나 그림은 클립보드에 담을 수 없습니다. 지우려면 Delete 키를 누르세요.';
@@ -607,11 +607,8 @@ export function createCanvasEditor({
       if (!point) return null;
       if (extend && !sameParagraph(anchor, point) && !renderer.selectionRanges?.(anchor, point))
         return null;
-      return {
-        anchor: extend ? anchor : point,
-        focus: point,
-        preferredX: paging ? (preferredX ?? caret.x) : null,
-      };
+      const [from, to] = extend ? evenSelection(anchor, point, true) : [point, point];
+      return { anchor: from, focus: to, preferredX: paging ? (preferredX ?? caret.x) : null };
     }
     // 선택을 접는 좌우 이동은 기존 선택의 끝점에서 멈춘다.
     if (!extend && anchor.unit !== focus.unit && ['ArrowLeft', 'ArrowRight'].includes(key)) {
@@ -649,8 +646,10 @@ export function createCanvasEditor({
       !renderer.selectionRanges?.(next.anchor, next.focus)
     )
       return null;
-    if (!extend) next = { ...next, anchor: next.focus };
-    return next;
+    const [from, to] = extend
+      ? evenSelection(next.anchor, next.focus, true)
+      : [next.focus, next.focus];
+    return { ...next, anchor: from, focus: to };
   };
   const place = () => {
     const caret = caretGeometry(
@@ -849,6 +848,28 @@ export function createCanvasEditor({
     paint();
     return true;
   };
+  // A range the user picks holds both hidden marks of a field or neither, so that commands accept it.
+  // A key moves the focus only onward. Otherwise the next press would land on the same place.
+  const evenSelection = (a, f, byKey = false) => {
+    if (input.value !== committed) return [a, f];
+    const forward = paragraphSelectionEdge(a, f) === a;
+    const [first, last] = forward ? [a, f] : [f, a];
+    const head = renderer.paragraph(first),
+      tail = renderer.paragraph(last);
+    if (!head || !tail) return [a, f];
+    const start = byKey && !forward ? -1 : 0,
+      end = byKey && forward ? 1 : 0;
+    const [from, to] = sameParagraph(a, f)
+      ? evenFieldMarks(head, first.unit, last.unit, { start, end })
+      : [
+          evenFieldMarks(head, first.unit, head.text.length, { start, end: null })[0],
+          evenFieldMarks(tail, 0, last.unit, { start: null, end })[1],
+        ];
+    const placed = (at, unit) => (at.unit === unit ? at : { ...at, unit });
+    return forward
+      ? [placed(first, from), placed(last, to)]
+      : [placed(last, to), placed(first, from)];
+  };
   const canRequestBlockSelection = () =>
     !events.signal.aborted &&
     activeElement() === input &&
@@ -1021,7 +1042,7 @@ export function createCanvasEditor({
     }
     next ??= point(event, target);
     if (!next) return false;
-    const [from, to] = dragUnit ? dragUnitRange(next) : [anchor, next];
+    const [from, to] = evenSelection(...(dragUnit ? dragUnitRange(next) : [anchor, next]));
     resetTypingForUserSelection(from, to);
     return setSelection(from, to);
   };
@@ -1581,7 +1602,7 @@ export function createCanvasEditor({
     press = { time: event.timeStamp, x: event.clientX, y: event.clientY, clicks };
     const kind = [null, 'word', 'paragraph'][clicks - 1];
     dragUnit = kind && { kind, range: unitRange(kind, next) };
-    const [from, to] = dragUnit?.range ?? [extended, next];
+    const [from, to] = evenSelection(...(dragUnit?.range ?? [extended, next]));
     resetTypingForUserSelection(from, to);
     setSelection(from, to);
     input.disabled = false;
@@ -1838,6 +1859,8 @@ export function createCanvasEditor({
       extendedNavigation({ key });
     if (next && next.focus.unit === focus.unit) return mergeBoundary(backward);
     if (next) setSelection(next.anchor, next.focus);
+    // Only a hidden mark lay between the caret and the edge.
+    if (next && next.anchor.unit === next.focus.unit) return mergeBoundary(backward);
     return replaceSelectedText('');
   };
   const queueOrderedInput = (inputType, data = '') => {

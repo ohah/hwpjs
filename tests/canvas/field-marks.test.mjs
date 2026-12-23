@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isFieldMark, pastFieldMarks } from '../../web/preview/field-marks.mjs';
+import { evenFieldMarks, isFieldMark, pastFieldMarks } from '../../web/preview/field-marks.mjs';
 import { displayRunText, layoutContent } from '../../web/preview/layout.mjs';
 import { retainedTextView } from '../../web/preview/text-offsets.mjs';
 
@@ -63,6 +63,43 @@ test('field marks have no glyph and no width while their units stay selectable',
   assert.equal(x(5), x(6));
   assert.equal(x(5) - x(3), 20);
   assert.equal(row.text, p.text);
+});
+
+test('a picked range holds both marks of a field or neither', () => {
+  // «가[링크]나»», with the marks at 2 and 5.
+  const p = linked();
+  const even = (from, to, ways) => evenFieldMarks(p, from, to, ways);
+  assert.deepEqual(even(2, 5), [3, 5]);
+  assert.deepEqual(even(3, 6), [3, 5]);
+  assert.deepEqual(even(3, 5), [3, 5]);
+  assert.deepEqual(even(2, 6), [2, 6]);
+  assert.deepEqual(even(0, 3), [0, 2]);
+  assert.deepEqual(even(5, 8), [6, 8]);
+  assert.deepEqual(even(0, 5), [0, 6]);
+  assert.deepEqual(even(0, 10), [0, 10]);
+  assert.deepEqual(even(2, 3), [2, 2], 'a mark alone is nothing to see');
+  assert.deepEqual(even(4, 8), [4, 8], 'half of a field stays as picked');
+  assert.deepEqual(even(4, 4), [4, 4]);
+  assert.deepEqual(evenFieldMarks({ text: '«링크»' }, 0, 3), [0, 3], 'typed guillemets');
+});
+
+test('a range that a key extends never moves its focus back', () => {
+  const p = linked();
+  // Shift and the right arrow through the whole link, from before its first mark.
+  let range = [2, 2];
+  const seen = [];
+  for (let press = 0; press < 5; press++) {
+    range = evenFieldMarks(p, range[0], range[1] + 1, { end: 1 });
+    seen.push(range.join('-'));
+  }
+  assert.deepEqual(seen, ['3-3', '3-4', '3-5', '2-6', '2-7']);
+  // And back to the left with the same start.
+  assert.deepEqual(evenFieldMarks(p, 2, 5, { end: 1 }), [3, 5]);
+  // From the middle of the link the focus passes the mark as it is.
+  assert.deepEqual(evenFieldMarks(p, 4, 6, { end: 1 }), [4, 6]);
+  // An edge in another paragraph stays where it is.
+  assert.deepEqual(evenFieldMarks(p, 0, 3, { start: null, end: 0 }), [0, 2]);
+  assert.deepEqual(evenFieldMarks(p, 3, 10, { start: 0, end: null }), [2, 10]);
 });
 
 test('deleting next to a mark reaches the visible neighbour, also in an unsent draft', () => {
