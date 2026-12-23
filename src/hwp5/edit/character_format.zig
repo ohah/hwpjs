@@ -17,7 +17,7 @@ pub fn applyScoped(a: std.mem.Allocator, source: []const u8, version: Version, p
     const text = try plain.editableTextBytes(a, p.*);
     defer a.free(text);
     try @import("control_boundaries.zig").validateRetainedText(text);
-    try @import("control_boundaries.zig").validate(text, edit.start_unit, edit.end_unit);
+    try @import("control_boundaries.zig").validateFormat(text, edit.start_unit, edit.end_unit);
     try runs.validate(p.character_runs, text, count);
     const ranges = try prepareRanges(a, p.*, original_ranges, text);
     errdefer a.free(ranges);

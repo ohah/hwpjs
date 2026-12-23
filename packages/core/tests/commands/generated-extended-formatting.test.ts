@@ -241,20 +241,17 @@ for (const entry of cases) {
     assert.equal(mapped.startUnit, 8);
     assert.equal(mapped.endUnit, 10);
     assert.deepEqual(mapped.reference, reference);
-    assert.throws(
-      () =>
-        message(
-          entry,
-          state({
-            sourceOffsets: [
-              { at: 0, source: 0 },
-              { at: 2, source: 8 },
-            ],
-          }),
-          { startUnit: 0, endUnit: 3 },
-        ),
-      /ProtectedAnchorRange/,
+    const spanning = message(
+      entry,
+      state({
+        sourceOffsets: [
+          { at: 0, source: 0 },
+          { at: 2, source: 8 },
+        ],
+      }),
+      { startUnit: 0, endUnit: 3 },
     );
+    assert.deepEqual([spanning.startUnit, spanning.endUnit], [0, 9]);
     const original = message(
       entry,
       state({ currentReference: { kind: 'original', section: 0, id: '99' } }),

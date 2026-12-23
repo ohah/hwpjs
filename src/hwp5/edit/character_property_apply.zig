@@ -172,7 +172,7 @@ fn applyInternal(a: std.mem.Allocator, source: []const u8, original_info: []cons
         }
         const visited = try controls.validateFormattingRanges(text, ranges);
         if (testing) tick(work, "controls", visited);
-    } else try controls.validate(text, edit.start_unit, edit.end_unit);
+    } else try controls.validateFormat(text, edit.start_unit, edit.end_unit);
     try @import("character_runs.zig").validate(target.character_runs, text, count);
     tick(work, "paragraphs", 1);
     tick(work, "materialized_bytes", text.len);

@@ -48,6 +48,13 @@ pub fn validateRetainedText(bytes: []const u8) !void {
 /// Every control except a text character is retained byte-for-byte, and so is the
 /// final PARA_BREAK. Positions at either side of a control are valid; its interior is not.
 pub fn validate(bytes: []const u8, start: u32, end: u32) !void {
+    return validateTokens(bytes, start, end, true);
+}
+/// Formatting changes no text, so a range may hold whole controls but never cut one.
+pub fn validateFormat(bytes: []const u8, start: u32, end: u32) !void {
+    return validateTokens(bytes, start, end, false);
+}
+fn validateTokens(bytes: []const u8, start: u32, end: u32, deletes: bool) !void {
     const text = try Text.parse(bytes);
     if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13)
         return error.UnsupportedParagraphTerminator;
@@ -61,7 +68,7 @@ pub fn validate(bytes: []const u8, start: u32, end: u32) !void {
         const last = first + token.raw.len / 2;
         if ((start > first and start < last) or (end > first and end < last))
             return error.SplitControlToken;
-        if (start < last and end > first and !isCharacter(token.value.control.code)) return error.UnsupportedControlDeletion;
+        if (deletes and start < last and end > first and !isCharacter(token.value.control.code)) return error.UnsupportedControlDeletion;
     }
 }
 
@@ -69,12 +76,12 @@ pub fn validate(bytes: []const u8, start: u32, end: u32) !void {
 /// one forward control cursor. Caller validates retained text once beforehand.
 /// Returns actual tokens visited for bounded work accounting.
 pub fn validateIndependent(bytes: []const u8, edits: []const @import("../../model/independent_text_edits.zig").Edit) !if (@import("builtin").is_test) usize else void {
-    return validateOrdered(bytes, edits, "start", "end");
+    return validateOrdered(bytes, edits, "start", "end", true);
 }
 pub fn validateFormattingRanges(bytes: []const u8, ranges: []const @import("../../model/formatting_patch.zig").Range) !if (@import("builtin").is_test) usize else void {
-    return validateOrdered(bytes, ranges, "startUnit", "endUnit");
+    return validateOrdered(bytes, ranges, "startUnit", "endUnit", false);
 }
-fn validateOrdered(bytes: []const u8, rows: anytype, comptime start_field: []const u8, comptime end_field: []const u8) !if (@import("builtin").is_test) usize else void {
+fn validateOrdered(bytes: []const u8, rows: anytype, comptime start_field: []const u8, comptime end_field: []const u8, comptime deletes: bool) !if (@import("builtin").is_test) usize else void {
     const text = try Text.parse(bytes);
     if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13) return error.UnsupportedParagraphTerminator;
     var iterator = text.tokens();
@@ -103,7 +110,7 @@ fn validateOrdered(bytes: []const u8, rows: anytype, comptime start_field: []con
             const last = first + token.raw.len / 2;
             if ((start > first and start < last) or (end > first and end < last)) return error.SplitControlToken;
             if (start >= last or end <= first) break;
-            if (!isCharacter(token.value.control.code)) return error.UnsupportedControlDeletion;
+            if (deletes and !isCharacter(token.value.control.code)) return error.UnsupportedControlDeletion;
             control = null;
         }
     }

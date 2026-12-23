@@ -180,20 +180,20 @@ test('Core retains created/nested, stale token, unknown range, UTF16 and readonl
     /SelectionNotEditable/,
   );
   assert(atomicSelector(target, state({ editable: false }), false, true).reference);
-  assert.throws(
-    () =>
-      atomicSelector(
-        target,
-        state({
-          sourceOffsets: [
-            { at: 0, source: 0 },
-            { at: 2, source: 9 },
-          ],
-        }),
-        true,
-        true,
-      ),
-    /ProtectedAnchorRange/,
+  // Formatting keeps an object in the range, so the selector holds its whole source span.
+  assert.deepEqual(
+    atomicSelector(
+      target,
+      state({
+        sourceOffsets: [
+          { at: 0, source: 0 },
+          { at: 2, source: 9 },
+        ],
+      }),
+      true,
+      true,
+    ).ranges,
+    [{ startUnit: 1, endUnit: 10 }],
   );
 });
 test('Core legacy original and HWPX admission remain unchanged', () => {

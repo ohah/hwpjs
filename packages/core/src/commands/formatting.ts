@@ -30,7 +30,8 @@ export function validateFormattingTarget(
   const row = validateSelection(target, state, true);
   if (row.createdCell) throw Error('CreatedCellRequiresSurfacePort');
   const position = character
-    ? selectionMessage(target, state)
+    ? // Formatting keeps the objects and fields of a range, so it may hold them.
+      selectionMessage(target, state, true)
     : {
         section: target.section,
         paragraph: target.paragraph,

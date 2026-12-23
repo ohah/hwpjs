@@ -2528,7 +2528,7 @@ test('Canvas rejected protected deletion restores the original caret and selecti
     });
 });
 
-test('Canvas formatting outside a retained shape anchor preserves anchor bytes and rejects crossing it', async (t) => {
+test('Canvas formatting beside and across a retained shape anchor preserves anchor bytes', async (t) => {
   const h = await harness(t, 'software', (p) => p.paragraph === 44 && p.editable);
   const control = h.native.copyText(0, 44).subarray(0, 16);
   h.type('\ufffc텍스트' + h.input.value.slice(1));
@@ -2540,12 +2540,14 @@ test('Canvas formatting outside a retained shape anchor preserves anchor bytes a
   assert.equal(h.note.textContent, '변경 적용 · 재조판 필요');
   assert.deepEqual(h.native.copyText(0, 44), raw);
   assert.deepEqual(raw.subarray(0, 16), control);
-  const saved = h.native.save({ allowStaleLayout: true }).bytes;
   h.input.setSelectionRange(0, 4);
-  assert.equal(h.controller.formatSelection(1), true);
+  assert.equal(h.controller.formatSelection(2), true);
   h.ack();
-  assert(h.note.textContent.includes('UnsupportedControlDeletion'));
-  assert.deepEqual(h.native.save({ allowStaleLayout: true }).bytes, saved);
+  assert.equal(h.note.textContent, '변경 적용 · 재조판 필요');
+  assert.deepEqual(h.native.copyText(0, 44), raw);
+  const [first] = h.native.characterRanges(0, 44);
+  assert.deepEqual([first.start, first.charShapeId], [0, 2]);
+  assert(first.end >= 11, 'the style covers the anchor and the text behind it');
 });
 
 test('Canvas selected formatting changes native style records without changing text and keeps history atomic', async (t) => {

@@ -127,29 +127,34 @@ test('paragraph collapsed allowed; source ordinal is preserved, applied failure 
   }
 });
 
-test('paragraph permits anchor-spanning selection while character rejects protected mapping', async () => {
-  const { e, target } = await setup(
-    {},
-    {
-      text: 'AB',
-      sourceOffsets: [
-        { at: 0, source: 0 },
-        { at: 1, source: 8 },
-      ],
-    },
-  );
-  try {
-    const range = { ...target, endUnit: 2 };
-    assert.equal(
-      (await e.dispatchCommand(CHAR, { target: range, properties: { bold: true } })).error,
-      'ProtectedAnchorRange',
+test('paragraph and character formatting both take a range that holds an anchor', async () => {
+  for (const [command, value] of [
+    [CHAR, { properties: { bold: true } }],
+    [ALIGN, { alignment: 'CENTER' }],
+  ] as const) {
+    const { e, target } = await setup(
+      {},
+      {
+        text: 'AB',
+        sourceOffsets: [
+          { at: 0, source: 0 },
+          { at: 1, source: 8 },
+        ],
+      },
     );
-    assert.equal(
-      (await e.dispatchCommand(ALIGN, { target: range, alignment: 'CENTER' })).status,
-      'committed-with-snapshot',
-    );
-  } finally {
-    await e.dispose();
+    try {
+      const range = { ...target, endUnit: 2 };
+      const result = await e.dispatchCommand(
+        command as typeof CHAR,
+        {
+          target: range,
+          ...value,
+        } as never,
+      );
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+    } finally {
+      await e.dispose();
+    }
   }
 });
 

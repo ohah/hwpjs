@@ -120,7 +120,7 @@ test('collapsed, created, unknown binding/capability and missing shape have expl
   assert.equal(missing.size, null);
   assert.equal(missing.align, null);
 });
-test('protected-anchor selection retains readonly source values while character writes remain denied', () => {
+test('a selection that holds an anchor shows its values and takes character formatting', () => {
   const f = getSelectionFormatting(
     snapshot(target, {
       sourceOffsets: [
@@ -129,7 +129,7 @@ test('protected-anchor selection retains readonly source values while character 
       ],
     }),
   );
-  assert.equal(f.characterAvailableReason, 'ProtectedAnchorRange');
+  assert.equal(f.characterAvailableReason, null);
   assert.equal(f.bold, 'mixed');
   assert.equal(f.size, 'mixed');
   assert.equal(f.paragraphAvailableReason, null);

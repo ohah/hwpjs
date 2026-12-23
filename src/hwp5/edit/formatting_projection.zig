@@ -204,7 +204,7 @@ pub const Backend = struct {
         const bytes = try self.session.copyText(self.allocator, selected.section, selected.paragraph);
         defer self.allocator.free(bytes);
         try @import("control_boundaries.zig").validateRetainedText(bytes);
-        try @import("control_boundaries.zig").validate(bytes, range.startUnit, range.endUnit);
+        try @import("control_boundaries.zig").validateFormat(bytes, range.startUnit, range.endUnit);
     }
     pub fn authorizeField(self: Backend, _: std.mem.Allocator, owner_value: m.Owner, field: []const u8) !void {
         if (eq(field, "paragraph.bullet")) try self.session.authorizeBullet(owner_value.section, owner_value.paragraph);

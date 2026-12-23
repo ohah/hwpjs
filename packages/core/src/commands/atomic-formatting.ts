@@ -11,7 +11,7 @@ import type { SelectionTarget } from './commands.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import { validateSelection } from './selection.ts';
 // @ts-ignore Existing canonical display/source mapping.
-import { holdsProtectedAnchor, sourceTextChange } from '../../../../web/preview/text-offsets.mjs';
+import { sourceTextChange } from '../../../../web/preview/text-offsets.mjs';
 // @ts-ignore Existing integer/range validators.
 import { paragraphMarginArgs } from '../../../../js/paragraph-margin-args.mjs';
 // @ts-ignore Existing spacing validator; Native owns format-specific units.
@@ -155,7 +155,6 @@ export function atomicSelector(
       endUnit: target.endUnit,
     };
     const mapped = target.format === 'hwp5' ? sourceTextChange(change, row.sourceOffsets) : change;
-    if (holdsProtectedAnchor(row.text, change, mapped)) throw Error('ProtectedAnchorRange');
     ranges = [{ startUnit: mapped.startUnit, endUnit: mapped.endUnit }];
   }
   return {

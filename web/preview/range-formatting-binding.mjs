@@ -1,6 +1,5 @@
 // 한 요청의 현재 범위 비교 자료다. 과거 범위를 재설정하거나 Core 대상을 만들지 않는다.
 import { paragraphSelectionRanges, paragraphSelectionOwner } from './paragraph-selection.mjs';
-import { holdsProtectedAnchor } from './text-offsets.mjs';
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const samePoint = (a, b) =>
   a?.section === b?.section && a?.paragraph === b?.paragraph && a?.unit === b?.unit;
@@ -160,8 +159,6 @@ export function formattingRangeSelectors(binding, character) {
   return Object.freeze(
     binding.members.flatMap((row) => {
       if (character && row.display.startUnit === row.display.endUnit) return [];
-      if (character && holdsProtectedAnchor(row.text, row.display, row.source))
-        throw Error('ProtectedAnchorRange');
       return [
         Object.freeze({
           kind: 'original-paragraph',

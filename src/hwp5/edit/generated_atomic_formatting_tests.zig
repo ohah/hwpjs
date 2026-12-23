@@ -516,7 +516,7 @@ test "G02 generated atomic live retained protected owner exact rollback and prot
     try std.testing.expectError(error.FormattingTargetNotWritable, service.apply(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .targets = &requested, .patch = .{ .paragraph = .{ .alignment = .CENTER } } }));
     for ([_]m.ResetScope{ .character, .paragraph, .all }) |scope| {
         const reset_targets = [_]m.Target{.{ .ref = requested[0].ref, .ranges = if (scope == .paragraph) &.{} else &.{.{ .startUnit = 0, .endUnit = 8 }} }};
-        try std.testing.expectError(if (scope == .paragraph) error.ProtectedFormattingOwner else error.UnsupportedControlDeletion, service.apply(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .targets = &reset_targets, .patch = .{ .reset = scope } }));
+        try std.testing.expectError(error.ProtectedFormattingOwner, service.apply(a, .{ .binding = .{ .session = "s1", .revision = history.revision() }, .targets = &reset_targets, .patch = .{ .reset = scope } }));
     }
     try std.testing.expectEqualDeep(stats, history.stats());
     const after = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
