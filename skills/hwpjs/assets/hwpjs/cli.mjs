@@ -4361,7 +4361,7 @@ function checkedObjectGeometrySelector(value) {
 		"section",
 		"node"
 	]);
-	if (!["chart", "drawing"].includes(p.kind) || !uint$80(p.section) || !uint$80(p.node)) throw Error("InvalidObjectGeometryTarget");
+	if (!OBJECT_GEOMETRY_KINDS.includes(p.kind) || !uint$80(p.section) || !uint$80(p.node)) throw Error("InvalidObjectGeometryTarget");
 	return Object.freeze(p);
 }
 function checkedObjectGeometryPatch(value) {
@@ -4443,8 +4443,13 @@ function objectGeometryPatchRefusal(before, patch) {
 	if ((Object.hasOwn(patch, "width") || Object.hasOwn(patch, "height")) && !before.editable.size || changesOffset && !before.editable.position && !(explicitlyFloating && before.frame.treatAsCharacter) || changesPlacement && !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position && before.editable.inlinePlacement !== false)) return "ObjectGeometryWriteUnavailable";
 	return null;
 }
-var fields$10, uint$80, signed$2;
+var OBJECT_GEOMETRY_KINDS, fields$10, uint$80, signed$2;
 var init_object_geometry_edit = __esmMin((() => {
+	OBJECT_GEOMETRY_KINDS = Object.freeze([
+		"chart",
+		"drawing",
+		"picture"
+	]);
 	fields$10 = [
 		"width",
 		"height",
@@ -4560,7 +4565,7 @@ function createStandaloneObjectDeletionApi({ wasm, memory, check }, format, obje
 					if (wasm[prefix + "capture"](target.section, target[object + "Node"]) !== 1) throw memory.error();
 					const len = wasm[base + "output_len"]();
 					if (!Number.isInteger(len) || len < 1 || len > 4096) invalid$21();
-					const raw = JSON.parse(decoder$23.decode(memory.copy(wasm[base + "output_ptr"](), len)));
+					const raw = JSON.parse(decoder$24.decode(memory.copy(wasm[base + "output_ptr"](), len)));
 					observedKey = checkedLease(raw?.leaseKey);
 					captured = checkedHwpxPictureDeletionLease(raw);
 				} finally {
@@ -4605,12 +4610,12 @@ function createHwp5PictureDeletionApi(options) {
 		releaseHwp5PictureDeletion: api.release
 	};
 }
-var encoder$42, decoder$23, invalid$21, encode;
+var encoder$42, decoder$24, invalid$21, encode;
 var init_hwpx_picture_deletion = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
 	encoder$42 = new TextEncoder();
-	decoder$23 = new TextDecoder("utf-8", { fatal: true });
+	decoder$24 = new TextDecoder("utf-8", { fatal: true });
 	invalid$21 = () => {
 		throw Error("InvalidHwpxPictureDeletionWire");
 	};
@@ -4782,7 +4787,7 @@ function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = "o
 					if (capture(section, drawingNode) !== 1) throw memory.error();
 					const len = wasm[prefix + "output_len"]();
 					if (!Number.isSafeInteger(len) || len < 1 || len > 4096) throw Error("Invalid" + label + "Capture");
-					const raw = JSON.parse(decoder$22.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
+					const raw = JSON.parse(decoder$23.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					lease = leaseOf$2(raw?.schemaVersion, raw?.lease);
 					const observed = style ? checkedDrawingOutlineStyleCapture(raw) : width ? checkedDrawingOutlineWidthCapture(raw) : checkedHwpxDrawingOutlineColorCapture(raw);
 					if (observed.section !== section || observed.drawingNode !== drawingNode) throw Error(label + "BindingMismatch");
@@ -4892,7 +4897,7 @@ function createHwp5DrawingOutlineStyleApi(options) {
 		releaseHwp5DrawingOutlineStyle: api.release
 	};
 }
-var unsigned$1, rgb$3, encoder$41, decoder$22, leaseOf$2, body$2, outlineStyleValues;
+var unsigned$1, rgb$3, encoder$41, decoder$23, leaseOf$2, body$2, outlineStyleValues;
 var init_hwpx_drawing_outline_color = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_drawing_deletion();
@@ -4901,7 +4906,7 @@ var init_hwpx_drawing_outline_color = __esmMin((() => {
 	unsigned$1 = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max && !Object.is(n, -0);
 	rgb$3 = (n) => unsigned$1(n, 16777215);
 	encoder$41 = new TextEncoder();
-	decoder$22 = new TextDecoder("utf-8", { fatal: true });
+	decoder$23 = new TextDecoder("utf-8", { fatal: true });
 	leaseOf$2 = (schemaVersion, lease) => checkedHwpxPictureDeletionLease({
 		schemaVersion,
 		leaseKey: lease
@@ -4992,7 +4997,7 @@ function createTableCaptionSideApi({ wasm, memory, check }, format, lateral = fa
 					if (capture(section, tableNode) !== 1) throw memory.error();
 					const len = wasm[prefix + "output_len"]();
 					if (!uint$79(len) || len === 0 || len > 4096) throw Error("InvalidHwpxTableCaptionSideCapture");
-					const raw = JSON.parse(decoder$21.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
+					const raw = JSON.parse(decoder$22.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					lease = leaseOf$1(raw?.schemaVersion, raw?.lease);
 					const observed = checkedTableCaptionCapture(raw, lateral);
 					if (observed.section !== section || observed.tableNode !== tableNode) throw Error(label + "BindingMismatch");
@@ -5066,14 +5071,14 @@ function createHwp5TableCaptionLateralApi(options) {
 		releaseHwp5TableCaptionLateral: api.release
 	};
 }
-var uint$79, sideOk, decoder$21, encoder$40, body$1, leaseOf$1;
+var uint$79, sideOk, decoder$22, encoder$40, body$1, leaseOf$1;
 var init_hwpx_table_caption_side = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_picture_deletion();
 	init_native_edit_outcome();
 	uint$79 = (n, max = 4294967295) => Number.isSafeInteger(n) && n >= 0 && n <= max && !Object.is(n, -0);
 	sideOk = (side, lateral) => lateral ? side === "left" || side === "right" : side === "top" || side === "bottom";
-	decoder$21 = new TextDecoder("utf-8", { fatal: true });
+	decoder$22 = new TextDecoder("utf-8", { fatal: true });
 	encoder$40 = new TextEncoder();
 	body$1 = (input) => encoder$40.encode(JSON.stringify(input));
 	leaseOf$1 = (schemaVersion, lease) => checkedHwpxPictureDeletionLease({
@@ -5157,7 +5162,7 @@ function createTextboxInnerInsetsApi({ wasm, memory, check }, format) {
 					if (capture(target.section, target.drawingNode) !== 1) throw memory.error();
 					const len = wasm[prefix + "output_len"]();
 					if (!Number.isSafeInteger(len) || len < 1 || len > 4096) throw Error("InvalidTextboxInnerInsetsCapture");
-					const raw = JSON.parse(decoder$20.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
+					const raw = JSON.parse(decoder$21.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					({leaseKey} = checkedHwpxPictureDeletionLease({
 						schemaVersion: raw?.schemaVersion,
 						leaseKey: raw?.leaseKey
@@ -5214,7 +5219,7 @@ function createHwp5TextboxInnerInsetsApi(options) {
 		releaseHwp5TextboxInnerInsets: api.release
 	};
 }
-var fields$9, uint$78, encoder$39, decoder$20;
+var fields$9, uint$78, encoder$39, decoder$21;
 var init_hwpx_textbox_inner_insets = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_drawing_deletion();
@@ -5228,7 +5233,7 @@ var init_hwpx_textbox_inner_insets = __esmMin((() => {
 	];
 	uint$78 = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0);
 	encoder$39 = new TextEncoder();
-	decoder$20 = new TextDecoder("utf-8", { fatal: true });
+	decoder$21 = new TextDecoder("utf-8", { fatal: true });
 }));
 // ../../js/hwpx-equation-deletion.mjs
 function checkedHwpxEquationDeletionTarget(input) {
@@ -5336,7 +5341,7 @@ function createEquationColorApi({ wasm, memory, check }, format) {
 					if ((hwp5 ? capture(section, equationNode, 0) : capture(section, equationNode)) !== 1) throw memory.error();
 					const len = wasm[prefix + "output_len"]();
 					if (!Number.isSafeInteger(len) || len < 1 || len > 4096) throw Error("Invalid" + label + "Capture");
-					const raw = JSON.parse(decoder$19.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
+					const raw = JSON.parse(decoder$20.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					lease = leaseOf(raw?.schemaVersion, raw?.lease);
 					const observed = checkedEquationColorCapture(raw, format);
 					if (observed.section !== section || observed.equationNode !== equationNode) throw Error(label + "BindingMismatch");
@@ -5392,7 +5397,7 @@ function createHwpxEquationColorApi(options) {
 		releaseHwpxEquationColor: api.release
 	};
 }
-var unsigned, rgb$2, encoder$38, decoder$19, leaseOf, body, formatLabel;
+var unsigned, rgb$2, encoder$38, decoder$20, leaseOf, body, formatLabel;
 var init_hwp5_equation_color = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_equation_deletion();
@@ -5401,7 +5406,7 @@ var init_hwp5_equation_color = __esmMin((() => {
 	unsigned = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max && !Object.is(n, -0);
 	rgb$2 = (n) => unsigned(n, 16777215);
 	encoder$38 = new TextEncoder();
-	decoder$19 = new TextDecoder("utf-8", { fatal: true });
+	decoder$20 = new TextDecoder("utf-8", { fatal: true });
 	leaseOf = (schemaVersion, lease) => checkedHwpxPictureDeletionLease({
 		schemaVersion,
 		leaseKey: lease
@@ -6119,7 +6124,7 @@ function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasP
 			}
 			const bytes = output(() => wasm[prefix + "capture"](...address)).bytes;
 			if (!(bytes instanceof Uint8Array) || bytes.length > 16777216) invalid();
-			const parsed = JSON.parse(decoder$18.decode(bytes));
+			const parsed = JSON.parse(decoder$19.decode(bytes));
 			const key = parsed?.leaseKey;
 			try {
 				const { schemaVersion, leaseKey, pixelWidth, pixelHeight, ...view } = ownObjectGeometryRecord(parsed, [
@@ -6201,12 +6206,12 @@ function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasP
 		}
 	};
 }
-var encoder$36, decoder$18, pixel$1, request$2;
+var encoder$36, decoder$19, pixel$1, request$2;
 var init_hwp5_chart_structure_api = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
 	encoder$36 = new TextEncoder();
-	decoder$18 = new TextDecoder("utf-8", { fatal: true });
+	decoder$19 = new TextDecoder("utf-8", { fatal: true });
 	pixel$1 = (value) => Number.isInteger(value) && value >= 64 && value <= 2048;
 	request$2 = (key, fields = {}) => ({
 		schemaVersion: 1,
@@ -12234,7 +12239,7 @@ function createOriginalTableDefaultInsetsApi({ wasm, memory, check, prefix }) {
 				if (wasm[query](selected.section, paragraph) !== 1) throw memory.error();
 				const length = wasm[len]();
 				if (!uint$72(length, 4096) || !length) throw Error("InvalidOriginalTableDefaultInsetsObservation");
-				raw = checkedOriginalTableDefaultInsetsObservation(JSON.parse(decoder$17.decode(memory.copy(wasm[ptr](), length))));
+				raw = checkedOriginalTableDefaultInsetsObservation(JSON.parse(decoder$18.decode(memory.copy(wasm[ptr](), length))));
 			} finally {
 				wasm[free]();
 			}
@@ -12264,7 +12269,7 @@ function createOriginalTableDefaultInsetsApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var selectorKeys$1, observationKeys$1, uint$72, encoder$35, decoder$17, sameSelector$1;
+var selectorKeys$1, observationKeys$1, uint$72, encoder$35, decoder$18, sameSelector$1;
 var init_original_table_default_insets = __esmMin((() => {
 	init_object_geometry_edit();
 	init_document_text_coordinates();
@@ -12287,7 +12292,7 @@ var init_original_table_default_insets = __esmMin((() => {
 	];
 	uint$72 = (value, max = 4294967295) => Number.isSafeInteger(value) && !Object.is(value, -0) && value >= 0 && value <= max;
 	encoder$35 = new TextEncoder();
-	decoder$17 = new TextDecoder("utf-8", { fatal: true });
+	decoder$18 = new TextDecoder("utf-8", { fatal: true });
 	sameSelector$1 = (a, b) => selectorKeys$1.every((key) => a[key] === b[key]);
 }));
 // ../../js/created-table-default-insets.mjs
@@ -12368,7 +12373,7 @@ function createCreatedTableDefaultInsetsApi({ wasm, memory, check, prefix }) {
 				if (memory.withBytes(request, (pointer, length) => wasm[query](pointer, length)) !== 1) throw memory.error();
 				const length = wasm[len]();
 				if (!uint$71(length, 4096) || !length) throw Error("InvalidCreatedTableDefaultInsetsObservation");
-				raw = checkedCreatedTableDefaultInsetsObservation(JSON.parse(decoder$16.decode(memory.copy(wasm[ptr](), length))));
+				raw = checkedCreatedTableDefaultInsetsObservation(JSON.parse(decoder$17.decode(memory.copy(wasm[ptr](), length))));
 			} finally {
 				wasm[free]();
 			}
@@ -12394,7 +12399,7 @@ function createCreatedTableDefaultInsetsApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var selectorKeys, observationKeys, uint$71, encoder$34, decoder$16, sameSelector;
+var selectorKeys, observationKeys, uint$71, encoder$34, decoder$17, sameSelector;
 var init_created_table_default_insets = __esmMin((() => {
 	init_object_geometry_edit();
 	init_created_table_identity();
@@ -12417,7 +12422,7 @@ var init_created_table_default_insets = __esmMin((() => {
 	];
 	uint$71 = (value, max = 4294967295) => Number.isSafeInteger(value) && !Object.is(value, -0) && value >= 0 && value <= max;
 	encoder$34 = new TextEncoder();
-	decoder$16 = new TextDecoder("utf-8", { fatal: true });
+	decoder$17 = new TextDecoder("utf-8", { fatal: true });
 	sameSelector = (a, b) => selectorKeys.every((key) => a[key] === b[key]);
 }));
 // ../../js/hwp5-chart-series-wire.mjs
@@ -12604,7 +12609,7 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 		if (bytes.length > 4194304) throw Error("LimitExceeded");
 		return memory.withBytes(bytes, invoke);
 	};
-	const decoded = (invoke) => JSON.parse(decoder$15.decode(output(invoke).bytes));
+	const decoded = (invoke) => JSON.parse(decoder$16.decode(output(invoke).bytes));
 	function releaseKey(key) {
 		return withJson(request$1(key), (ptr, len) => wasm[prefix + "release"](ptr, len) === 1);
 	}
@@ -12725,7 +12730,7 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 		}
 	};
 }
-var encoder$33, decoder$15, prefix, request$1, pixel;
+var encoder$33, decoder$16, prefix, request$1, pixel;
 var init_hwp5_chart_series_structure = __esmMin((() => {
 	init_hwp5_chart_literal_profiles();
 	init_abi_schema();
@@ -12734,7 +12739,7 @@ var init_hwp5_chart_series_structure = __esmMin((() => {
 	init_native_edit_outcome();
 	init_hwp5_chart_create_preview();
 	encoder$33 = new TextEncoder();
-	decoder$15 = new TextDecoder("utf-8", { fatal: true });
+	decoder$16 = new TextDecoder("utf-8", { fatal: true });
 	prefix = "hwp5_edit_chart_series_structure_";
 	request$1 = (key, fields = {}) => ({
 		schemaVersion: 1,
@@ -12822,7 +12827,7 @@ function createObjectDeleteApi({ format, wasm, memory, check }, kind, label, aut
 				if ((address ? memory.withBytes(address, wasm[capture]) : wasm[capture](sectionIndex, objectNode)) !== 1) throw memory.error();
 				const length = wasm[outputLen]();
 				if (!Number.isInteger(length) || length <= 0 || length > maxCaptureBytes) throw Error(`Invalid${label}DeletionCapture`);
-				const reply = ownObjectGeometryRecord(JSON.parse(decoder$14.decode(memory.copy(wasm[outputPtr](), length))), ["schemaVersion", "leaseKey"]);
+				const reply = ownObjectGeometryRecord(JSON.parse(decoder$15.decode(memory.copy(wasm[outputPtr](), length))), ["schemaVersion", "leaseKey"]);
 				leaseKey = reply.leaseKey;
 				if (reply.schemaVersion !== 1 || typeof leaseKey !== "string" || !/^[1-9][0-9]{0,19}$/u.test(leaseKey) || /\s/u.test(leaseKey) || leaseKey.length === 20 && leaseKey > maxLeaseKey) throw Error(`Invalid${label}DeletionCapture`);
 			} finally {
@@ -12835,11 +12840,11 @@ function createObjectDeleteApi({ format, wasm, memory, check }, kind, label, aut
 		}
 	};
 }
-var decoder$14, encoder$32, maxCaptureBytes, maxLeaseKey;
+var decoder$15, encoder$32, maxCaptureBytes, maxLeaseKey;
 var init_chart_object_delete = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
-	decoder$14 = new TextDecoder("utf-8", { fatal: true });
+	decoder$15 = new TextDecoder("utf-8", { fatal: true });
 	encoder$32 = new TextEncoder();
 	maxCaptureBytes = 256;
 	maxLeaseKey = "18446744073709551615";
@@ -13571,7 +13576,7 @@ function createPageRestartApi({ wasm, memory, check, prefix }) {
 				if (wasm[query]() !== 1) throw memory.error();
 				const length = wasm[`${prefix}_output_len`]();
 				if (!Number.isSafeInteger(length) || length < 1 || length > 16777216) return invalid$14();
-				result = packet(JSON.parse(decoder$13.decode(memory.copy(wasm[`${prefix}_output_ptr`](), length))), format);
+				result = packet(JSON.parse(decoder$14.decode(memory.copy(wasm[`${prefix}_output_ptr`](), length))), format);
 			} finally {
 				wasm[`${prefix}_output_free`]();
 			}
@@ -13597,12 +13602,12 @@ function createPageRestartApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var encoder$29, decoder$13, invalid$14, index;
+var encoder$29, decoder$14, invalid$14, index;
 var init_page_restart_api = __esmMin((() => {
 	init_abi_schema();
 	init_native_edit_outcome();
 	encoder$29 = new TextEncoder();
-	decoder$13 = new TextDecoder("utf-8", { fatal: true });
+	decoder$14 = new TextDecoder("utf-8", { fatal: true });
 	invalid$14 = () => {
 		throw Error("InvalidPageRestartWire");
 	};
@@ -13777,7 +13782,7 @@ function createPictureAnchoredResizeApi({ wasm, memory, check, prefix }) {
 				if (wasm[query](section, pictureNode) !== 1) throw memory.error();
 				const len = wasm[`${prefix}_output_len`]();
 				if (!Number.isSafeInteger(len) || len < 1 || len > 16384) return invalid$12();
-				native = checkedPictureResizeBefore(JSON.parse(decoder$12.decode(memory.copy(wasm[`${prefix}_output_ptr`](), len))), format);
+				native = checkedPictureResizeBefore(JSON.parse(decoder$13.decode(memory.copy(wasm[`${prefix}_output_ptr`](), len))), format);
 			} finally {
 				wasm[`${prefix}_output_free`]();
 			}
@@ -13811,13 +13816,13 @@ function createPictureAnchoredResizeApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var encoder$28, decoder$12, invalid$12;
+var encoder$28, decoder$13, invalid$12;
 var init_picture_anchored_resize_api = __esmMin((() => {
 	init_abi_schema();
 	init_picture_anchored_resize_transport();
 	init_native_edit_outcome();
 	encoder$28 = new TextEncoder();
-	decoder$12 = new TextDecoder("utf-8", { fatal: true });
+	decoder$13 = new TextDecoder("utf-8", { fatal: true });
 	invalid$12 = () => {
 		throw Error("InvalidAnchoredPictureResize");
 	};
@@ -14127,7 +14132,7 @@ function createOriginalCellVerticalAlignmentBatchApi({ wasm, memory, check, pref
 					if (wasm[query](ptr, len) !== 1) throw memory.error();
 					const size = wasm[`${prefix}_output_len`]();
 					if (!Number.isSafeInteger(size) || size < 1 || size > 4194304) throw RangeError("LimitExceeded");
-					return checkedOriginalCellBlockObservation(JSON.parse(decoder$11.decode(memory.copy(wasm[`${prefix}_output_ptr`](), size))));
+					return checkedOriginalCellBlockObservation(JSON.parse(decoder$12.decode(memory.copy(wasm[`${prefix}_output_ptr`](), size))));
 				});
 			} finally {
 				wasm[`${prefix}_output_free`]();
@@ -14175,14 +14180,14 @@ function createOriginalCellVerticalAlignmentBatchApi({ wasm, memory, check, pref
 		}
 	};
 }
-var encoder$26, decoder$11, uint$64, invalid$11;
+var encoder$26, decoder$12, uint$64, invalid$11;
 var init_original_cell_vertical_alignment_batch = __esmMin((() => {
 	init_object_geometry_edit();
 	init_original_cell_vertical_alignment();
 	init_document_text_coordinates();
 	init_native_edit_outcome();
 	encoder$26 = new TextEncoder();
-	decoder$11 = new TextDecoder("utf-8", { fatal: true });
+	decoder$12 = new TextDecoder("utf-8", { fatal: true });
 	uint$64 = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295 && !Object.is(value, -0);
 	invalid$11 = () => {
 		throw Error("InvalidOriginalCellBlock");
@@ -14236,7 +14241,7 @@ function checkedCellInsetsObservation(input) {
 	v.effective = tuple$1(v.effective);
 	v.tableDefaults = tuple$1(v.tableDefaults);
 	const frame = ownObjectGeometryRecord(v.frame, ["width", "height"]);
-	if (!uint$63(frame.width) || !uint$63(frame.height) || frame.width <= v.effective[0] + v.effective[1] || frame.height <= v.effective[2] + v.effective[3] || v.mode === "inherit" && !v.effective.every((n, i) => n === v.tableDefaults[i])) throw Error("InvalidCellInsetsObservation");
+	if (!uint$63(frame.width) || !uint$63(frame.height) || frame.width <= v.effective[0] + v.effective[1] || v.mode === "inherit" && !v.effective.every((n, i) => n === v.tableDefaults[i])) throw Error("InvalidCellInsetsObservation");
 	v.frame = Object.freeze(frame);
 	return Object.freeze(v);
 }
@@ -14246,7 +14251,7 @@ function checkedCellInsetsRequest(input) {
 	if (!before.editable || !before.scope) throw Error("OriginalCellInsetsReadOnly");
 	const patch = checkedCellInsetsPatch(v.patch);
 	const effective = patch.mode === "inherit" ? before.tableDefaults : axes$1.map((key, i) => Object.hasOwn(patch, key) ? patch[key] : before.effective[i]);
-	if (before.frame.width <= effective[0] + effective[1] || before.frame.height <= effective[2] + effective[3]) throw Error("InvalidCellInsetsInnerBox");
+	if (before.frame.width <= effective[0] + effective[1]) throw Error("InvalidCellInsetsInnerBox");
 	return Object.freeze({
 		before,
 		patch
@@ -15039,7 +15044,7 @@ function decodeHwp5CreatedTables(bytes, { cellGeometryVersion = 0 } = {}) {
 	const fail = () => {
 		throw new Error("InvalidHwp5CreatedTables");
 	};
-	const rows = JSON.parse(decoder$10.decode(bytes));
+	const rows = JSON.parse(decoder$11.decode(bytes));
 	if (!Array.isArray(rows) || rows.length > 1e5 || rows.some((r) => !keys$6(r, ["table", "options"]))) fail();
 	validateCreatedTables(rows.map((row) => row.table), {
 		hostBase: 0,
@@ -15081,10 +15086,10 @@ function decodeHwp5CreatedTables(bytes, { cellGeometryVersion = 0 } = {}) {
 	}
 	return rows;
 }
-var decoder$10, keys$6, integer$3, margins;
+var decoder$11, keys$6, integer$3, margins;
 var init_hwp5_created_tables = __esmMin((() => {
 	init_hwpx_created_tables();
-	decoder$10 = new TextDecoder("utf-8", {
+	decoder$11 = new TextDecoder("utf-8", {
 		fatal: true,
 		ignoreBOM: true
 	});
@@ -15435,7 +15440,7 @@ function validateCreatedCellAppearance(value) {
 	return value;
 }
 function decodeCreatedCellDocumentProjection(bytes, format, alignmentBytes, insetBytes) {
-	const value = JSON.parse(decoder$9.decode(bytes));
+	const value = JSON.parse(decoder$10.decode(bytes));
 	exact$1(value, [
 		"schemaVersion",
 		"format",
@@ -15489,7 +15494,7 @@ function decodeCreatedCellDocumentProjection(bytes, format, alignmentBytes, inse
 		};
 	}
 	if (alignmentBytes !== void 0) {
-		const alignment = JSON.parse(decoder$9.decode(alignmentBytes));
+		const alignment = JSON.parse(decoder$10.decode(alignmentBytes));
 		exact$1(alignment, [
 			"schemaVersion",
 			"format",
@@ -15525,7 +15530,7 @@ function decodeCreatedCellDocumentProjection(bytes, format, alignmentBytes, inse
 	return sections;
 }
 function attachInsets(bytes, format, owners) {
-	const value = JSON.parse(decoder$9.decode(bytes));
+	const value = JSON.parse(decoder$10.decode(bytes));
 	exact$1(value, [
 		"schemaVersion",
 		"format",
@@ -15571,13 +15576,13 @@ function attachInsets(bytes, format, owners) {
 		};
 	}
 }
-var decoder$9, encoder$23, uint$59;
+var decoder$10, encoder$23, uint$59;
 var init_created_cell_properties_projection = __esmMin((() => {
 	init_hwpx_created_tables();
 	init_hwp5_created_tables();
 	init_border_fill_values();
 	init_cell_fill_command();
-	decoder$9 = new TextDecoder("utf-8", { fatal: true });
+	decoder$10 = new TextDecoder("utf-8", { fatal: true });
 	encoder$23 = new TextEncoder();
 	uint$59 = (n, max = 16777215) => Number.isInteger(n) && n >= 0 && n <= max;
 }));
@@ -17078,7 +17083,7 @@ function createObjectGeometryApi({ wasm, memory, check, format = "hwpx" }) {
 		if (!supported) throw Error("ObjectGeometryUnavailable");
 		const selector = checkedObjectGeometrySelector(input);
 		try {
-			if (wasm[prefix + "object_geometry"](selector.section, selector.node, selector.kind === "chart" ? 0 : 1) !== 1) throw memory.error();
+			if (wasm[prefix + "object_geometry"](selector.section, selector.node, OBJECT_GEOMETRY_KINDS.indexOf(selector.kind)) !== 1) throw memory.error();
 			const len = wasm[prefix + "output_len"]();
 			if (!Number.isSafeInteger(len) || len <= 0 || len > 32768) throw Error("InvalidObjectGeometryObservation");
 			const current = checkedObjectGeometryObservation(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm[prefix + "output_ptr"](), len))));
@@ -21100,7 +21105,7 @@ var init_hwp5_flow_sources = __esmMin((() => {
 }));
 // ../../js/hwp5-formula-sources.mjs
 function decodeHwp5FormulaSources(bytes) {
-	const rows = JSON.parse(decoder$8.decode(bytes));
+	const rows = JSON.parse(decoder$9.decode(bytes));
 	if (!Array.isArray(rows) || rows.length > 1e6) throw new Error("InvalidHwp5FormulaSources");
 	const seen = /* @__PURE__ */ new Set();
 	for (const row of rows) {
@@ -21109,9 +21114,9 @@ function decodeHwp5FormulaSources(bytes) {
 	}
 	return rows;
 }
-var decoder$8, uint$46;
+var decoder$9, uint$46;
 var init_hwp5_formula_sources = __esmMin((() => {
-	decoder$8 = new TextDecoder("utf-8", { fatal: true });
+	decoder$9 = new TextDecoder("utf-8", { fatal: true });
 	uint$46 = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 }));
 // ../../js/hwp5-field-spans.mjs
@@ -21203,7 +21208,7 @@ function decodeHwp5TextSourceProtection(bytes, count) {
 var init_hwp5_text_source_protection = __esmMin((() => {}));
 // ../../js/hwp5-normalization-info.mjs
 function decodeHwp5NormalizationInfo(bytes) {
-	const value = JSON.parse(decoder$7.decode(bytes));
+	const value = JSON.parse(decoder$8.decode(bytes));
 	if (value === null) return {
 		normalized: false,
 		historyBaseline: "original",
@@ -21226,9 +21231,9 @@ function decodeHwp5NormalizationInfo(bytes) {
 		}
 	};
 }
-var decoder$7, counts;
+var decoder$8, counts;
 var init_hwp5_normalization_info = __esmMin((() => {
-	decoder$7 = new TextDecoder("utf-8", { fatal: true });
+	decoder$8 = new TextDecoder("utf-8", { fatal: true });
 	counts = [
 		"zero_fat_tail_slots",
 		"off_by_one_fat_markers",
@@ -21359,7 +21364,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 			]);
 			if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit) invalid$6();
 			const wire = referenceWire(reference);
-			if (wire.kind !== "original") invalid$6();
+			if (wire.kind === "cell") invalid$6();
 			const data = encoder$20.encode(JSON.stringify({
 				schemaVersion: 1,
 				reference: wire,
@@ -21389,7 +21394,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 			]);
 			if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit || typeof label !== "string" || label.length === 0 || label.length > 4096 || /[\ud800-\udfff]/u.test(label)) invalid$6();
 			const wire = referenceWire(reference);
-			if (wire.kind !== "original") invalid$6();
+			if (wire.kind === "cell") invalid$6();
 			return write("insert", {
 				reference: wire,
 				startUnit,
@@ -22522,7 +22527,7 @@ function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
 					if (wasm[exportName("created_cell_insets_observe")](ptr, len) !== 1) throw memory.error();
 					const size = wasm[exportName("output_len")]();
 					if (!uint$40(size) || size === 0 || size > 1024) throw Error("InvalidCreatedCellInsetsReply");
-					return JSON.parse(decoder$6.decode(memory.copy(wasm[exportName("output_ptr")](), size)));
+					return JSON.parse(decoder$7.decode(memory.copy(wasm[exportName("output_ptr")](), size)));
 				} finally {
 					wasm[exportName("output_free")]();
 				}
@@ -22533,7 +22538,7 @@ function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
 				0,
 				0
 			] } = raw;
-			if (!witness || !frame || !source || typeof source.use_cell !== "boolean" || !axes(source.cell) || !axes(effective) || !axes(tableDefaults) || !effective.every((value, index) => value === (source.use_cell ? source.cell[index] : tableDefaults[index])) || !uint$40(frame.width) || !uint$40(frame.height) || frame.width <= effective[0] + effective[1] || frame.height <= effective[2] + effective[3]) throw Error("InvalidCreatedCellInsetsReply");
+			if (!witness || !frame || !source || typeof source.use_cell !== "boolean" || !axes(source.cell) || !axes(effective) || !axes(tableDefaults) || !effective.every((value, index) => value === (source.use_cell ? source.cell[index] : tableDefaults[index])) || !uint$40(frame.width) || !uint$40(frame.height) || frame.width <= effective[0] + effective[1]) throw Error("InvalidCreatedCellInsetsReply");
 			const capture = Object.freeze({
 				address: Object.freeze(address),
 				frame: Object.freeze(frame),
@@ -22569,13 +22574,13 @@ function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
 		}
 	};
 }
-var decoder$6, encoder$14, uint$40, axes, packed;
+var decoder$7, encoder$14, uint$40, axes, packed;
 var init_created_cell_insets_api = __esmMin((() => {
 	init_abi_schema();
 	init_object_geometry_edit();
 	init_original_cell_insets();
 	init_native_edit_outcome();
-	decoder$6 = new TextDecoder("utf-8", { fatal: true });
+	decoder$7 = new TextDecoder("utf-8", { fatal: true });
 	encoder$14 = new TextEncoder();
 	uint$40 = (n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0);
 	axes = (values) => Array.isArray(values) && values.length === 4 && values.every((n) => uint$40(n) && n <= 32767);
@@ -22635,6 +22640,30 @@ var init_created_table_grid = __esmMin((() => {
 		"action",
 		"index"
 	];
+}));
+// ../../js/source-table-insert.mjs
+/** @typedef {{tableNode: number, paragraph: number}} SourceTablePlacement */
+/**
+* The reply of a table that already belongs to the document source: its table
+* node and the native number of the first paragraph in its first cell.
+* @param {Uint8Array} bytes
+* @returns {Readonly<SourceTablePlacement>}
+*/
+function decodeSourceTablePlacement(bytes) {
+	const value = JSON.parse(decoder$6.decode(bytes));
+	const uint = (number) => typeof number === "number" && Number.isInteger(number) && number >= 0 && number <= 4294967295;
+	if (!value || Object.keys(value).join() !== "table_node,paragraph" || !uint(value.table_node) || !uint(value.paragraph)) throw new Error("InvalidSourceTablePlacement");
+	return Object.freeze({
+		tableNode: value.table_node,
+		paragraph: value.paragraph
+	});
+}
+var decoder$6;
+var init_source_table_insert = __esmMin((() => {
+	decoder$6 = new TextDecoder("utf-8", {
+		fatal: true,
+		ignoreBOM: true
+	});
 }));
 // ../../js/table-creation-resources.mjs
 function decodeTableCreationResources(bytes) {
@@ -22731,6 +22760,20 @@ function createHwp5TableCreationApi({ wasm, memory, check, output, u32 }) {
 		check,
 		prefix: "hwp5_edit"
 	});
+	function encodeRequest(request) {
+		if (!request || typeof request !== "object" || Array.isArray(request)) throw new TypeError("InvalidTableCreationRequest");
+		if (Object.hasOwn(request, "cell_texts")) {
+			if (typeof wasm.hwp5_edit_insert_table_with_texts !== "function") throw new Error("Hwp5TableInitialTextsAbiUnavailable");
+			const captured = captureTableTextRequest(request);
+			captured.cell_texts = captureTableInitialTexts(captured.rows, captured.columns, captured.cell_texts);
+			return encodeTableTextRequest(captured);
+		}
+		const json = JSON.stringify(request);
+		if (json.length > 1048576) throw new RangeError("LimitExceeded");
+		const bytes = encoder$12.encode(json);
+		if (bytes.length > 1048576) throw new RangeError("LimitExceeded");
+		return bytes;
+	}
 	return {
 		...createCreatedTableGridApi({
 			wasm,
@@ -22758,23 +22801,22 @@ function createHwp5TableCreationApi({ wasm, memory, check, output, u32 }) {
 			if (typeof wasm.hwp5_edit_created_tables !== "function") throw new Error("Hwp5CreatedTablesAbiUnavailable");
 			return decodeHwp5CreatedTables(output(() => wasm.hwp5_edit_created_tables(u32(section, "section"))).bytes);
 		},
+		supportsSourceTableInsertion() {
+			check();
+			return typeof wasm.hwp5_edit_insert_source_table === "function";
+		},
+		/** Insert a table whose cells are ordinary source cells at once. */
+		insertSourceTable(request) {
+			check();
+			if (typeof wasm.hwp5_edit_insert_source_table !== "function") throw new Error("Hwp5SourceTableInsertionAbiUnavailable");
+			const bytes = encodeRequest(request);
+			return decodeSourceTablePlacement(memory.withBytes(bytes, (ptr, size) => output(() => wasm.hwp5_edit_insert_source_table(ptr, size)).bytes));
+		},
 		insertTable(request) {
 			check();
 			if (typeof wasm.hwp5_edit_insert_table !== "function") throw new Error("Hwp5TableCreationAbiUnavailable");
-			if (!request || typeof request !== "object" || Array.isArray(request)) throw new TypeError("InvalidTableCreationRequest");
+			const bytes = encodeRequest(request);
 			const withTexts = Object.hasOwn(request, "cell_texts");
-			let bytes;
-			if (withTexts) {
-				if (typeof wasm.hwp5_edit_insert_table_with_texts !== "function") throw new Error("Hwp5TableInitialTextsAbiUnavailable");
-				const captured = captureTableTextRequest(request);
-				captured.cell_texts = captureTableInitialTexts(captured.rows, captured.columns, captured.cell_texts);
-				bytes = encodeTableTextRequest(captured);
-			} else {
-				const json = JSON.stringify(request);
-				if (json.length > 1048576) throw new RangeError("LimitExceeded");
-				bytes = encoder$12.encode(json);
-				if (bytes.length > 1048576) throw new RangeError("LimitExceeded");
-			}
 			const response = memory.withBytes(bytes, (ptr, size) => output(() => withTexts ? wasm.hwp5_edit_insert_table_with_texts(ptr, size) : wasm.hwp5_edit_insert_table(ptr, size)).bytes);
 			const value = JSON.parse(decoder$4.decode(response));
 			if (!value || Object.keys(value).join() !== "identity" || typeof value.identity !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.identity) || BigInt(value.identity) > 18446744073709551615n) throw new Error("InvalidCreatedTableIdentity");
@@ -22787,6 +22829,7 @@ var init_hwp5_table_creation = __esmMin((() => {
 	init_created_cell_properties_api();
 	init_created_table_grid();
 	init_hwp5_created_tables();
+	init_source_table_insert();
 	init_table_creation_resources();
 	init_table_initial_texts();
 	encoder$12 = new TextEncoder();
@@ -26628,7 +26671,7 @@ function decodeTableBorderSources(bytes) {
 			"slash_node",
 			"back_slash_node",
 			"fill_node"
-		].every((k) => optionalUint(style[k])) || Object.hasOwn(style, "created_cell_blank_diagonal") && typeof style.created_cell_blank_diagonal !== "boolean" || !uint(style.unknown_children) || style.unknown_attributes !== void 0 && !uint(style.unknown_attributes)) fail();
+		].every((k) => optionalUint(style[k])) || !uint(style.unknown_children) || style.unknown_attributes !== void 0 && !uint(style.unknown_attributes)) fail();
 		ids.add(style.id);
 		nodes.add(style.node);
 		if (style.fill_report !== void 0 && style.fill_report !== null) {
@@ -28913,6 +28956,50 @@ async function createHwpxEditor(source) {
 	function ready() {
 		if (closed) throw new Error("EditorClosed");
 	}
+	function tableCreationArguments(section, paragraph, unit, options) {
+		[
+			section,
+			paragraph,
+			unit
+		].forEach(uint);
+		if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("InvalidTableCreationOptions");
+		const { rows, columns, width, rowHeight, resources } = options;
+		if (!resources || typeof resources !== "object" || Array.isArray(resources)) throw new TypeError("InvalidTableCreationResources");
+		const args = [
+			rows,
+			columns,
+			width,
+			rowHeight,
+			resources.paragraph,
+			resources.character,
+			resources.style,
+			resources.border_fill
+		];
+		args.forEach(uint);
+		return args;
+	}
+	function tableCreationRequest(section, paragraph, unit, options, args) {
+		if (Object.hasOwn(options, "defaultGrid") && typeof options.defaultGrid !== "boolean") throw new TypeError("InvalidTableCreationOptions");
+		const [rows, columns, width, rowHeight, ...ids] = args;
+		return encodeTableTextRequest({
+			version: 1,
+			section,
+			paragraph,
+			unit,
+			rows,
+			columns,
+			width,
+			row_height: rowHeight,
+			resources: {
+				paragraph: ids[0],
+				character: ids[1],
+				style: ids[2],
+				border_fill: ids[3]
+			},
+			...Object.hasOwn(options, "cellTexts") ? { cell_texts: captureTableInitialTexts(rows, columns, options.cellTexts) } : {},
+			...options.defaultGrid === true ? { default_grid: true } : {}
+		});
+	}
 	function uint(value) {
 		if (!Number.isInteger(value) || value < 0 || value > 4294967295) throw new RangeError("InvalidInteger");
 		return value;
@@ -30333,53 +30420,31 @@ async function createHwpxEditor(source) {
 			ready();
 			return typeof wasm.hwpx_edit_insert_table_with_texts === "function";
 		},
+		supportsSourceTableInsertion() {
+			ready();
+			return typeof wasm.hwpx_edit_insert_source_table === "function";
+		},
+		/** Insert a table whose cells are ordinary source cells at once. */
+		insertSourceTable(section, paragraph, unit, options) {
+			ready();
+			const args = tableCreationArguments(section, paragraph, unit, options);
+			if (typeof wasm.hwpx_edit_insert_source_table !== "function") throw new Error("HwpxSourceTableInsertionAbiUnavailable");
+			const request = tableCreationRequest(section, paragraph, unit, options, args);
+			try {
+				if (!memory.withBytes(request, (ptr, size) => wasm.hwpx_edit_insert_source_table(ptr, size))) throw memory.error();
+				return decodeSourceTablePlacement(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+			} finally {
+				wasm.hwpx_edit_output_free();
+			}
+		},
 		insertTable(section, paragraph, unit, options) {
 			ready();
-			[
-				section,
-				paragraph,
-				unit
-			].forEach(uint);
-			if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("InvalidTableCreationOptions");
-			const { rows, columns, width, rowHeight, resources } = options;
-			if (!resources || typeof resources !== "object" || Array.isArray(resources)) throw new TypeError("InvalidTableCreationResources");
-			const args = [
-				rows,
-				columns,
-				width,
-				rowHeight,
-				resources.paragraph,
-				resources.character,
-				resources.style,
-				resources.border_fill
-			];
-			args.forEach(uint);
+			const args = tableCreationArguments(section, paragraph, unit, options);
 			if (typeof wasm.hwpx_edit_insert_table !== "function") throw new Error("HwpxTableCreationAbiUnavailable");
-			const withTexts = Object.hasOwn(options, "cellTexts");
 			if (Object.hasOwn(options, "defaultGrid") && typeof options.defaultGrid !== "boolean") throw new TypeError("InvalidTableCreationOptions");
-			const withJson = withTexts || options.defaultGrid === true;
-			let request;
-			if (withJson) {
-				if (typeof wasm.hwpx_edit_insert_table_with_texts !== "function") throw new Error("HwpxTableInitialTextsAbiUnavailable");
-				request = encodeTableTextRequest({
-					version: 1,
-					section,
-					paragraph,
-					unit,
-					rows,
-					columns,
-					width,
-					row_height: rowHeight,
-					resources: {
-						paragraph: args[4],
-						character: args[5],
-						style: args[6],
-						border_fill: args[7]
-					},
-					...withTexts ? { cell_texts: captureTableInitialTexts(rows, columns, options.cellTexts) } : {},
-					...options.defaultGrid === true ? { default_grid: true } : {}
-				});
-			}
+			const withJson = Object.hasOwn(options, "cellTexts") || options.defaultGrid === true;
+			if (withJson && typeof wasm.hwpx_edit_insert_table_with_texts !== "function") throw new Error("HwpxTableInitialTextsAbiUnavailable");
+			const request = withJson ? tableCreationRequest(section, paragraph, unit, options, args) : void 0;
 			try {
 				if (!(withJson ? memory.withBytes(request, (ptr, size) => wasm.hwpx_edit_insert_table_with_texts(ptr, size)) : wasm.hwpx_edit_insert_table(section, paragraph, unit, ...args))) throw memory.error();
 				const identity = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len())));
@@ -31670,6 +31735,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_hwpx_table_border_batch();
 	init_wasm_memory();
 	init_created_table_grid();
+	init_source_table_insert();
 	init_table_initial_texts();
 	init_hwpx_table_border_sources();
 	init_hwpx_curve_geometry();
@@ -38419,13 +38485,14 @@ var init_page_settings = __esmMin((() => {
 // ../../web/preview/hwp5-table-creation-command.mjs
 function hwp5TableCreationRequest(message) {
 	const o = message.options;
-	if (!o || typeof o !== "object" || Array.isArray(o) || Object.hasOwn(o, "defaultGrid") && typeof o.defaultGrid !== "boolean" || Object.keys(o).some((key) => ![
+	if (!o || typeof o !== "object" || Array.isArray(o) || ["defaultGrid", "sourceTable"].some((key) => Object.hasOwn(o, key) && typeof o[key] !== "boolean") || Object.keys(o).some((key) => ![
 		"rows",
 		"columns",
 		"width",
 		"rowHeight",
 		"resources",
-		"defaultGrid"
+		"defaultGrid",
+		"sourceTable"
 	].includes(key))) throw new Error("InvalidTableCreationOptions");
 	return {
 		version: 1,
