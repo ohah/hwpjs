@@ -67,11 +67,12 @@ test('round 2 hostile inputs: no coercion, overflow, fabricated font basis or ra
   assert.equal(paragraphLineAdvance({ legacySpacingKind: 1, legacySpacing: 2001 }, 20, 28), 28);
 });
 
-test('round 3 format isolation: HWPX is not halved and source absence is not zero', () => {
+// 한글이 저장한 HWPX의 줄 정보에서 고정 3500은 1750, 줄 사이 2000은 글자 높이 + 1000만큼 내려간다.
+test('round 3 HWPX distances are stored doubled and source absence is not zero', () => {
   for (const [type, expected] of [
-    ['FIXED', 40],
-    ['BETWEEN_LINES', 60],
-    ['AT_LEAST', 40],
+    ['FIXED', 20],
+    ['BETWEEN_LINES', 40],
+    ['AT_LEAST', 20],
   ]) {
     const shape = hwpxParagraphGeometry({
       spacing_type: type,

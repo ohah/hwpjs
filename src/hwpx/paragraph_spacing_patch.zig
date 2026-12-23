@@ -13,8 +13,13 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, spacing: Spac
     _ = try @import("paragraph_display_shape.zig").read(a, tree, node);
     const targets = try @import("paragraph_format_write_targets.zig").find(a, tree, node, "lineSpacing");
     if (targets.len == 0) return error.MissingParagraphSpacing;
-    // Percentage is dimensionless in both branches. Absolute unit conversion is separate.
-    if (targets.len == 2 and spacing.kind != 0) return error.UnsupportedConditionalParagraphSpacing;
+    // 비율은 두 분기가 같고, 거리는 HwpUnitChar 분기에 절반을 적는다. 글자 비율로 정한 줄
+    // 간격은 한글이 저장한 예를 확인하지 못해 두 분기가 있을 때 쓰지 않는다.
+    const explicit = if (spacing.kind == 0) spacing.value else blk: {
+        const converted = @import("../model/paragraph_measure.zig").explicit(spacing.value);
+        if (targets.len == 2 and !std.mem.eql(u8, converted.unit, "HWPUNIT")) return error.UnsupportedConditionalParagraphSpacing;
+        break :blk converted.value;
+    };
     var replacements: [4]?[]u8 = @splat(null);
     defer for (replacements) |maybe| {
         if (maybe) |bytes| a.free(bytes);
@@ -34,7 +39,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, spacing: Spac
         const value = (try tree.attributeValue(a, index, "", "value")) orelse return error.MissingParagraphSpacing;
         const kind_text = try std.fmt.allocPrint(a, "{c}{s}{c}", .{ kind.raw[0], names[spacing.kind], kind.raw[0] });
         replacements[position * 2] = kind_text;
-        const value_text = try std.fmt.allocPrint(a, "{c}{d}{c}", .{ value.raw[0], spacing.value, value.raw[0] });
+        const value_text = try std.fmt.allocPrint(a, "{c}{d}{c}", .{ value.raw[0], if (position == 0) spacing.value else explicit, value.raw[0] });
         replacements[position * 2 + 1] = value_text;
         changes[position * 2] = .{ .start = @intFromPtr(kind.raw.ptr) - base, .end = @intFromPtr(kind.raw.ptr) - base + kind.raw.len, .text = "", .serialized_xml = kind_text };
         changes[position * 2 + 1] = .{ .start = @intFromPtr(value.raw.ptr) - base, .end = @intFromPtr(value.raw.ptr) - base + value.raw.len, .text = "", .serialized_xml = value_text };
@@ -64,7 +69,12 @@ test "HWPX paragraph percent spacing updates both known branches atomically" {
             try std.testing.expectEqualStrings(wanted, output);
         }
     }.run, .{ &tree, expected });
-    try std.testing.expectError(error.UnsupportedConditionalParagraphSpacing, write(a, &tree, 1, .{ .kind = 1, .value = 720 }, 4096));
+    // 거리는 HwpUnitChar 분기에 절반을 적고, 글자 비율(홀수)은 근거가 없어 쓰지 않는다.
+    const fixed = try write(a, &tree, 1, .{ .kind = 1, .value = 720 }, 4096);
+    defer a.free(fixed);
+    try std.testing.expect(std.mem.indexOf(u8, fixed, "type='FIXED' value='360'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, fixed, "value='720' type='FIXED'") != null);
+    try std.testing.expectError(error.UnsupportedConditionalParagraphSpacing, write(a, &tree, 1, .{ .kind = 1, .value = 721 }, 4096));
     try std.testing.expectEqualStrings(source, tree.source);
     const foreign = try std.mem.replaceOwned(u8, a, source, @import("paragraph_format_write_targets.zig").unit_char_uri, "urn:unknown");
     defer a.free(foreign);

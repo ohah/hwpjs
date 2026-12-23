@@ -9,3 +9,19 @@ export function exactParagraphNumber(raw: string, scale: 1 | 100 | 1000): number
   const value = Number(numerator / denominator) * (negative ? -1 : 1);
   return Number.isSafeInteger(value) ? value : Number.NaN;
 }
+
+/**
+ * 문단 값의 단위. 거리는 두 형식 모두 실제 거리(HWPUNIT)의 두 배로 저장되고, 저장값이 홀수면
+ * 거리가 아니라 글자 크기에 대한 비율이다(docs/paragraph-measure-units.md).
+ */
+export type ParagraphMeasure = 'percent' | 'distance';
+export function paragraphMeasure(unit: string | null | undefined): ParagraphMeasure | null {
+  if (unit === 'percent') return 'percent';
+  return unit === 'half-HWPUNIT' || unit === 'character-relative' ? 'distance' : null;
+}
+/** 창에 적은 %·pt를 저장값으로 바꾼다. */
+export const storedParagraphNumber = (raw: string, measure: ParagraphMeasure): number =>
+  measure === 'percent' ? exactParagraphNumber(raw, 1) : exactParagraphNumber(raw, 100) * 2;
+/** 저장값을 창에 보일 %·pt로 바꾼다. 거리로 나타낼 수 없으면 null이다. */
+export const shownParagraphNumber = (value: number, measure: ParagraphMeasure): number | null =>
+  measure === 'percent' ? value : value % 2 === 0 ? value / 200 : null;

@@ -45,7 +45,14 @@ function setup(
     'paragraph.spacing.kind': options.mixed
       ? { state: 'mixed', writable: true }
       : known(options.kind ?? 'percent'),
-    'paragraph.spacing.value': known(options.amount ?? 160, options.unit ?? 'percent'),
+    'paragraph.spacing.value': options.mixed
+      ? {
+          state: 'unknown',
+          reason: 'FormattingUnitMismatch',
+          writable: false,
+          writeUnavailableReason: 'UnprovenSourceUnit',
+        }
+      : known(options.amount ?? 160, options.unit ?? 'percent'),
   };
   const fields = {
     'paragraph.spacing.kind': {
@@ -136,14 +143,14 @@ test('고정값 pt를 정확히 정수로 바꿔 종류와 한 원자 명령에 
   fire(f.role('paragraph-shape-apply'), 'click');
   await tick();
   expect(f.requests.length).toBe(1);
-  expect(f.requests[0].patch).toEqual({ paragraph: { spacing: { kind: 'fixed', value: 625 } } });
+  expect(f.requests[0].patch).toEqual({ paragraph: { spacing: { kind: 'fixed', value: 1250 } } });
   expect(f.requests[0].selectionVersion).toBe(1);
   f.controller.dispose();
 });
 test('종류가 다르면 같은 원시 숫자도 명시 값으로 유지한다', async () => {
   const f = await open();
   f.input('spacing-kind', 'fixed');
-  f.input('spacing-value', '1.6');
+  f.input('spacing-value', '0.8');
   fire(f.role('paragraph-shape-apply'), 'click');
   await tick();
   expect(f.requests[0]?.patch).toEqual({ paragraph: { spacing: { kind: 'fixed', value: 160 } } });
@@ -160,7 +167,7 @@ test('종류를 되돌리면 이전 종류의 편집 숫자를 쓰지 않는다'
   f.controller.dispose();
 });
 test('원본 단위를 모르면 종류와 값 모두 추정하지 않는다', async () => {
-  const f = await open({ unit: 'hwp5-source-unit' });
+  const f = await open({ unit: 'future-unit' });
   expect(f.role('spacing-kind').disabled).toBe(true);
   expect(f.role('spacing-value').disabled).toBe(true);
   f.controller.dispose();
@@ -175,13 +182,24 @@ test('종류 쓰기가 없더라도 기존 종류의 값 편집은 유지한다'
   expect(f.requests[0]?.patch).toEqual({ paragraph: { spacing: { kind: 'percent', value: 180 } } });
   f.controller.dispose();
 });
-test('혼합 종류와 읽기 전용에는 기본 종류를 만들지 않는다', async () => {
-  for (const options of [{ mixed: true }, { readonly: true }]) {
-    const f = await open(options);
-    expect(f.role('spacing-kind').disabled).toBe(true);
-    expect(f.role('spacing-value').disabled).toBe(true);
-    f.controller.dispose();
-  }
+test('읽기 전용에는 기본 종류를 만들지 않는다', async () => {
+  const f = await open({ readonly: true });
+  expect(f.role('spacing-kind').disabled).toBe(true);
+  expect(f.role('spacing-value').disabled).toBe(true);
+  f.controller.dispose();
+});
+test('문단마다 종류가 다르면 종류를 고른 뒤에만 값을 새로 적는다', async () => {
+  const f = await open({ mixed: true });
+  expect(f.role('spacing-kind').value).toBe('');
+  expect(f.role('spacing-kind').disabled).toBe(false);
+  expect(f.role('spacing-value').disabled).toBe(true);
+  f.input('spacing-kind', 'fixed');
+  expect(f.role('spacing-value').disabled).toBe(false);
+  f.input('spacing-value', '12');
+  fire(f.role('paragraph-shape-apply'), 'click');
+  await tick();
+  expect(f.requests[0]?.patch).toEqual({ paragraph: { spacing: { kind: 'fixed', value: 2400 } } });
+  f.controller.dispose();
 });
 test('정수 단위로 표현할 수 없는 소수는 반올림하지 않는다', async () => {
   const f = await open();
@@ -231,11 +249,17 @@ for (const kind of ['between', 'at_least'])
     f.input('spacing-value', '6.25');
     fire(f.role('paragraph-shape-apply'), 'click');
     await tick();
-    expect(f.requests[0]?.patch).toEqual({ paragraph: { spacing: { kind, value: 625 } } });
+    expect(f.requests[0]?.patch).toEqual({ paragraph: { spacing: { kind, value: 1250 } } });
     f.controller.dispose();
   });
-test('HWPUNIT 원본에서 percent 전환도 이전 숫자를 비우고 명시 비율로 보낸다', async () => {
-  const f = await open({ kind: 'fixed', amount: 1600, unit: 'HWPUNIT' });
+test('글자 크기에 비례한 값은 pt로 바꾸어 보이지 않고 새 값만 받는다', async () => {
+  const f = await open({ kind: 'fixed', amount: 201, unit: 'character-relative' });
+  expect(f.role('spacing-value').value).toBe('');
+  expect(f.role('spacing-value').disabled).toBe(false);
+  f.controller.dispose();
+});
+test('거리 원본에서 percent 전환도 이전 숫자를 비우고 명시 비율로 보낸다', async () => {
+  const f = await open({ kind: 'fixed', amount: 3200, unit: 'half-HWPUNIT' });
   expect(f.role('spacing-value').value).toBe('16');
   f.input('spacing-kind', 'percent');
   expect(f.role('spacing-value').value).toBe('');
@@ -253,13 +277,14 @@ test('capability enum에 없는 종류는 선택 항목도 비활성화한다', 
   f.controller.dispose();
 });
 
-test('HWP5 종류 전환은 환산 미지원으로 막되 기존 percent 값 편집은 유지한다', async () => {
+test('HWP5도 같은 단위로 종류를 바꾼다', async () => {
   const f = await open({ format: 'hwp5' });
-  expect(f.role('spacing-kind').disabled).toBe(true);
-  expect(f.role('spacing-value').disabled).toBe(false);
-  f.input('spacing-value', '180');
+  f.input('spacing-kind', 'at_least');
+  f.input('spacing-value', '15');
   fire(f.role('paragraph-shape-apply'), 'click');
   await tick();
-  expect(f.requests[0]?.patch).toEqual({ paragraph: { spacing: { kind: 'percent', value: 180 } } });
+  expect(f.requests[0]?.patch).toEqual({
+    paragraph: { spacing: { kind: 'at_least', value: 3000 } },
+  });
   f.controller.dispose();
 });

@@ -3,6 +3,7 @@ const std = @import("std");
 const p = @import("../../model/formatting_projection.zig");
 const m = @import("../../model/formatting_patch.zig");
 const common = @import("../../model/formatting_source_values.zig");
+const measures = @import("../../model/paragraph_measure.zig");
 const eq = common.eq;
 const Session = @import("style_preservation.zig").Session;
 pub const TestWork = struct {
@@ -369,7 +370,7 @@ pub const Backend = struct {
                 return p.known(try p.text(a, names[shape.alignment]), true, null, null);
             }
             inline for (.{ "left", "right", "indent", "before", "after" }) |name| {
-                if (eq(field, "paragraph.margins." ++ name)) return p.known(p.integer(@field(shape, name)), true, null, "hwp5-source-unit");
+                if (eq(field, "paragraph.margins." ++ name)) return p.known(p.integer(@field(shape, name)), true, null, measures.unitName(@field(shape, name)));
             }
             const spacing = @import("paragraph_spacing_values.zig").effective(shape);
             if (eq(field, "paragraph.spacing.kind")) {
@@ -377,7 +378,7 @@ pub const Backend = struct {
                 if (spacing.kind >= names.len) return p.unknown("UnsupportedSourceSpacing", "UnsupportedSourceSpacing");
                 return p.known(try p.text(a, names[spacing.kind]), true, null, null);
             }
-            if (eq(field, "paragraph.spacing.value")) return if (spacing.kind <= 3) p.known(p.integer(spacing.value), true, null, if (spacing.kind == 0) "percent" else "hwp5-source-unit") else p.unknown("UnsupportedSourceSpacing", "UnsupportedSourceSpacing");
+            if (eq(field, "paragraph.spacing.value")) return if (spacing.kind <= 3) p.known(p.integer(spacing.value), true, null, if (spacing.kind == 0) "percent" else measures.unitName(spacing.value)) else p.unknown("UnsupportedSourceSpacing", "UnsupportedSourceSpacing");
             return p.unavailable("FormattingFieldNotImplemented");
         };
         return error.InvalidParagraphShapeReference;

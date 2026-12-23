@@ -453,7 +453,7 @@ pub const Backend = struct {
                 const value = measure.value orelse return p.unknown("MissingMarginValue", "MissingSourceField");
                 const unit = measure.unit orelse "HWPUNIT"; // HWPValue schema default; preserve absent source attribute.
                 const writable = eq(unit, "HWPUNIT");
-                return p.known(p.integer(value), writable, if (writable) null else "UnsupportedParagraphMarginUnit", try a.dupe(u8, unit));
+                return p.known(p.integer(value), writable, if (writable) null else "UnsupportedParagraphMarginUnit", if (writable) measures.unitName(value) else try a.dupe(u8, unit));
             }
         }
         if (eq(field, "paragraph.spacing.kind") or eq(field, "paragraph.spacing.value")) {
@@ -474,11 +474,12 @@ pub const Backend = struct {
             if (selected_kind == 0) return p.known(p.integer(value), true, null, "percent");
             const unit = measure.unit orelse "HWPUNIT";
             const writable = eq(unit, "HWPUNIT");
-            return p.known(p.integer(value), writable, if (writable) null else "UnsupportedParagraphSpacingUnit", try a.dupe(u8, unit));
+            return p.known(p.integer(value), writable, if (writable) null else "UnsupportedParagraphSpacingUnit", if (writable) measures.unitName(value) else try a.dupe(u8, unit));
         }
         return p.unavailable("FormattingFieldNotImplemented");
     }
 };
+const measures = @import("../model/paragraph_measure.zig");
 fn eq(l: []const u8, r: []const u8) bool {
     return std.mem.eql(u8, l, r);
 }

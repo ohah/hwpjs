@@ -111,10 +111,15 @@ export function createParagraphShapePort(api: ParagraphShapeApi) {
           const request = backgroundReplacementAvailability(captured);
           if (!request.enabled) throw Error(request.reason ?? 'BackgroundReplacementUnavailable');
         }
+        // 문단마다 종류가 다르면 이전 값의 단위도 섞여 있다. 종류를 함께 정하면 그 단위로 적는다.
+        const newSpacing =
+          field === 'paragraph.spacing.value' &&
+          changes.has('paragraph.spacing.kind') &&
+          values['paragraph.spacing.kind']?.writable === true;
         if (
           !paragraphShapeFields.includes(field) ||
           !observed ||
-          (!observed.writable && !replacement) ||
+          (!observed.writable && !replacement && !newSpacing) ||
           !declared?.writable
         )
           throw Error(

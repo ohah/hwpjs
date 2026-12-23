@@ -73,13 +73,18 @@ test "formatting HWPX schema default unit is known writable but missing value st
     const margin = try B.paragraphFromShape(a, shape, "paragraph.margins.indent");
     try std.testing.expectEqual(.known, margin.state);
     try std.testing.expect(margin.writable);
-    try std.testing.expectEqualStrings("HWPUNIT", margin.unit.?);
+    try std.testing.expectEqualStrings("half-HWPUNIT", margin.unit.?);
     shape.spacing_type = try a.dupe(u8, "FIXED");
     shape.spacing = .{ .value = 720, .unit = null };
     const spacing = try B.paragraphFromShape(a, shape, "paragraph.spacing.value");
     try std.testing.expectEqual(.known, spacing.state);
     try std.testing.expect(spacing.writable);
-    try std.testing.expectEqualStrings("HWPUNIT", spacing.unit.?);
+    try std.testing.expectEqualStrings("half-HWPUNIT", spacing.unit.?);
+    // 홀수는 거리가 아니라 글자 크기에 대한 비율이다.
+    shape.margins[0].?.value = -1579;
+    const relative = try B.paragraphFromShape(a, shape, "paragraph.margins.indent");
+    try std.testing.expect(relative.writable);
+    try std.testing.expectEqualStrings("character-relative", relative.unit.?);
     shape.margins[0].?.value = null;
     const missing = try B.paragraphFromShape(a, shape, "paragraph.margins.indent");
     try std.testing.expectEqual(.unknown, missing.state);

@@ -17,7 +17,7 @@ pub fn node(a: std.mem.Allocator, tree: *const Tree, kind: []const u8, id: u32) 
 pub fn authorizeParagraph(a: std.mem.Allocator, tree: *const Tree, index: usize, field: []const u8) !void {
     if (std.mem.startsWith(u8, field, "paragraph.margins.")) {
         const targets = try @import("paragraph_format_write_targets.zig").find(a, tree, index, "margin");
-        if (targets.len != 1) return error.MissingParagraphMargin;
+        if (targets.len == 0) return error.MissingParagraphMargin;
     }
 }
 pub fn paragraph(a: std.mem.Allocator, tree: *const Tree, index: usize, id: u32, patch: m.Paragraph, limit: usize) !void {

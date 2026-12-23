@@ -20,15 +20,15 @@ export function paragraphLineAdvance(
   if (!Number.isInteger(value) || value < 0) return baselineHeight;
   if (!Number.isFinite(textHeight) || textHeight < 0) return baselineHeight;
   if (shape.spacingFormat === 'hwpx') {
-    return kind === 0
-      ? (textHeight * value) / 100
-      : kind === 1
-        ? hwpUnitPixels(value)
-        : kind === 2
-          ? textHeight + hwpUnitPixels(value)
-          : kind === 3
-            ? Math.max(textHeight, hwpUnitPixels(value))
-            : baselineHeight;
+    if (kind === 0) return (textHeight * value) / 100;
+    // 거리로 정한 줄 간격은 문단 여백처럼 두 배로 저장된다. 홀수는 글자 비율이라 거리로 쓰지 않는다.
+    if (kind > 3 || value % 2) return baselineHeight;
+    const distance = hwpUnitPixels(value) / 2;
+    return kind === 1
+      ? distance
+      : kind === 2
+        ? textHeight + distance
+        : Math.max(textHeight, distance);
   }
   if (!Number.isFinite(spacingBasisHeight) || spacingBasisHeight < 0) return baselineHeight;
   const result = hwp5LineSpacing(kind, value, Math.round(textHeight * 75), {

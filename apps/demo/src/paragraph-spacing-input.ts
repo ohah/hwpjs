@@ -1,5 +1,6 @@
 import type { ParagraphFormattingPatch } from '@hwpjs/core';
 import type { ParagraphShapePresentation } from './paragraph-shape-controller.ts';
+import { paragraphMeasure, type ParagraphMeasure } from './paragraph-shape-number.ts';
 type Kind = NonNullable<ParagraphFormattingPatch['spacing']>['kind'];
 export const paragraphSpacingLabels: Record<Kind, string> = {
   percent: '글자에 따라',
@@ -7,6 +8,8 @@ export const paragraphSpacingLabels: Record<Kind, string> = {
   between: '여백만 지정',
   at_least: '최소',
 };
+const isKind = (value: unknown): value is Kind =>
+  typeof value === 'string' && Object.hasOwn(paragraphSpacingLabels, value);
 export function paragraphSpacingInput(model: ParagraphShapePresentation) {
   const values = model.captured?.result.observations.aggregate;
   const original = values?.['paragraph.spacing.kind'];
@@ -14,45 +17,32 @@ export function paragraphSpacingInput(model: ParagraphShapePresentation) {
   const capabilities = model.captured?.capabilities;
   const declared = capabilities?.atomic ? capabilities.fields : undefined;
   const kind = original?.state === 'known' ? original.value : undefined;
-  const sourceScale =
-    kind === 'percent' && amount?.unit === 'percent'
-      ? 1
-      : typeof kind === 'string' &&
-          Object.hasOwn(paragraphSpacingLabels, kind) &&
-          kind !== 'percent' &&
-          amount?.unit === 'HWPUNIT'
-        ? 100
-        : null;
-  const kindChangeSupported = model.captured?.target?.format === 'hwpx';
+  // 문단마다 종류가 다르면 값의 단위도 다르다. 종류를 새로 고르면 그 단위로 다시 적는다.
+  const mixed = original?.state === 'mixed';
+  const source = paragraphMeasure(amount?.unit);
+  const sourceKnown = isKind(kind) && source === (kind === 'percent' ? 'percent' : 'distance');
   const available = !!(
-    kindChangeSupported &&
     declared?.['paragraph.spacing.kind']?.writable &&
     declared?.['paragraph.spacing.value']?.writable &&
     original?.writable &&
-    amount?.writable &&
-    sourceScale !== null
+    (mixed || (amount?.writable && sourceKnown))
   );
   const draftKind = model.draft.get('paragraph.spacing.kind');
   const effective = draftKind ?? kind;
   const kindChanged = draftKind !== undefined && draftKind !== kind;
-  const scale =
-    sourceScale !== null &&
-    (!kindChanged || available) &&
-    typeof effective === 'string' &&
-    Object.hasOwn(paragraphSpacingLabels, effective)
+  const measure: ParagraphMeasure | null =
+    (kindChanged ? available : sourceKnown) && isKind(effective)
       ? effective === 'percent'
-        ? (1 as const)
-        : (100 as const)
+        ? 'percent'
+        : 'distance'
       : null;
   return {
     available,
-    kindChangeSupported,
-    reason: !kindChangeSupported
-      ? 'HWP5 고정·여백·최소 간격의 원본 단위 환산은 연결되지 않았습니다.'
-      : '원본 종류·단위와 두 필드의 쓰기 권한을 확인할 수 없습니다.',
+    reason: '원본 종류·단위와 두 필드의 쓰기 권한을 확인할 수 없습니다.',
     kindChanged,
-    scale,
-    unit: scale === 1 ? '%' : scale === 100 ? 'pt' : '',
+    mixed,
+    measure,
+    unit: measure === 'percent' ? '%' : measure === 'distance' ? 'pt' : '',
     needsValue: kindChanged && !model.draft.has('paragraph.spacing.value'),
   };
 }

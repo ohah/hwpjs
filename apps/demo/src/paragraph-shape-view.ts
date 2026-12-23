@@ -2,7 +2,11 @@ import { createParagraphResourceFields } from './paragraph-resource-fields.ts';
 import { invalidResourceDraft } from './paragraph-resource-input.ts';
 import './paragraph-resource-fields.css';
 import { paragraphSpacingInput, paragraphSpacingLabels } from './paragraph-spacing-input.ts';
-import { exactParagraphNumber } from './paragraph-shape-number.ts';
+import {
+  paragraphMeasure,
+  shownParagraphNumber,
+  storedParagraphNumber,
+} from './paragraph-shape-number.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import type {
   ParagraphShapePresentation,
@@ -122,15 +126,11 @@ export function createParagraphShapeView(
         callbacks.field(name, raw === 'true');
       else {
         const observation = model.captured?.result.observations.aggregate[name];
-        const scale =
+        const measure =
           suffix === 'spacing.value'
-            ? paragraphSpacingInput(model).scale
-            : observation?.unit === 'HWPUNIT'
-              ? 100
-              : observation?.unit === 'percent'
-                ? 1
-                : null;
-        callbacks.field(name, scale === null ? Number.NaN : exactParagraphNumber(raw, scale));
+            ? paragraphSpacingInput(model).measure
+            : paragraphMeasure(observation?.unit);
+        callbacks.field(name, measure === null ? Number.NaN : storedParagraphNumber(raw, measure));
       }
     });
     label.append(input, note);
@@ -207,21 +207,21 @@ export function createParagraphShapeView(
           for (const option of Array.from(input.children) as HTMLOptionElement[])
             option.disabled =
               !!option.value &&
-              (!spacing.kindChangeSupported ||
-                (!!declared?.enumValues && !declared.enumValues.includes(option.value)));
+              !!declared?.enumValues &&
+              !declared.enumValues.includes(option.value);
         }
         const isNumber = input.tagName === 'INPUT';
-        const unitSupported =
-          name === 'paragraph.spacing.value'
-            ? spacing.scale !== null
-            : !isNumber || observed?.unit === 'HWPUNIT' || observed?.unit === 'percent';
+        const spacingValue = name === 'paragraph.spacing.value';
+        const measure = spacingValue ? spacing.measure : paragraphMeasure(observed?.unit);
+        const unitSupported = !isNumber || measure !== null;
         input.disabled =
           (name === 'paragraph.spacing.kind' && !spacing.available) ||
           pending ||
           next.loading ||
           next.stale ||
           next.refreshRequired ||
-          !observed?.writable ||
+          // 종류를 새로 고른 줄 간격은 이전 값의 단위와 무관하게 적을 수 있다.
+          !(observed?.writable || (spacingValue && spacing.kindChanged && spacing.available)) ||
           !declared?.writable ||
           !unitSupported;
         const hasDraft = next.draft.has(name),
@@ -230,6 +230,10 @@ export function createParagraphShapeView(
             : observed?.state === 'known'
               ? observed.value
               : undefined;
+        const shown =
+          isNumber && typeof value === 'number' && !Number.isNaN(value)
+            ? shownParagraphNumber(value, measure ?? 'percent')
+            : null;
         if (isNumber && edited.has(name) && doc.activeElement === input) {
           /* 입력 중인 소수점과 부호를 관측값으로 덮지 않는다. */
         } else if (
@@ -238,44 +242,40 @@ export function createParagraphShapeView(
         )
           input.value = '';
         else if (isNumber && typeof value === 'number')
-          input.value = Number.isNaN(value)
-            ? input.value
-            : String(
-                value /
-                  (name === 'paragraph.spacing.value'
-                    ? (spacing.scale ?? 1)
-                    : observed?.unit === 'HWPUNIT'
-                      ? 100
-                      : 1),
-              );
+          input.value = Number.isNaN(value) ? input.value : shown === null ? '' : String(shown);
         else input.value = String(value);
         note.textContent =
           name === 'paragraph.spacing.kind'
-            ? spacing.available
-              ? ''
-              : spacing.reason
+            ? !spacing.available
+              ? spacing.reason
+              : spacing.mixed && !spacing.kindChanged
+                ? '여러 값'
+                : ''
             : name === 'paragraph.spacing.value' && spacing.needsValue
               ? '새 종류에 사용할 값을 직접 입력하세요. (' + spacing.unit + ')'
-              : name === 'paragraph.spacing.value' && spacing.scale !== null
+              : name === 'paragraph.spacing.value' && spacing.kindChanged
                 ? spacing.unit
                 : !observed
                   ? declared?.readable === false
                     ? '조회할 수 없음'
                     : '지원되지 않는 항목'
                   : observed.state === 'mixed'
-                    ? '여러 값'
+                    ? '여러 값' +
+                      (measure === 'distance' ? ' (pt)' : measure === 'percent' ? ' (%)' : '')
                     : observed.state === 'unknown'
                       ? '알 수 없음'
                       : observed.state === 'unavailable'
                         ? '사용할 수 없음'
                         : isNumber && !unitSupported
                           ? '이 단위는 조회만 지원합니다.'
-                          : observed.unit === 'HWPUNIT'
-                            ? 'pt'
-                            : observed.unit === 'percent'
-                              ? '%'
-                              : '';
-        if (observed && (!observed.writable || declared?.writable === false)) {
+                          : isNumber && !hasDraft && shown === null
+                            ? '글자 크기에 비례한 값 · pt로 새로 적을 수 있음'
+                            : measure === 'distance'
+                              ? 'pt'
+                              : measure === 'percent'
+                                ? '%'
+                                : '';
+        if (observed && input.disabled && (!observed.writable || declared?.writable === false)) {
           const reason = reasonText(
             observed.writeUnavailableReason ??
               declared?.writeUnavailableReason ??
