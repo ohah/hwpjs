@@ -1886,10 +1886,6 @@ export function createCanvasEditor({
     return accepted;
   };
   const split = (breakBefore = null) => {
-    if (currentRichCharacter()) {
-      report('입력 대기 서식이 지정된 상태에서는 문단 분할을 지원하지 않습니다.');
-      return false;
-    }
     if (breakBefore !== null && !paragraphBreakAvailable) {
       report('수정키+Enter 명령은 아직 지원하지 않습니다. 문단은 변경하지 않았습니다.');
       return false;
@@ -2064,13 +2060,9 @@ export function createCanvasEditor({
       controls.busy()
     )
       return false;
-    if (currentRichTyping() && !target.createdCell) {
-      if (multipleParagraphs() || /[\r\n]/.test(text)) {
-        report('이 교체 범위에는 입력 대기 서식을 적용할 수 없습니다.');
-        return false;
-      }
+    // Several lines take the look of the text before the caret, not the format set for typing.
+    if (currentRichTyping() && !target.createdCell && !multipleParagraphs() && !/[\r\n]/.test(text))
       return replaceSelectedText(text, guard);
-    }
     if (target.createdCell) {
       const normalized = normalizeParagraphReplacement(text);
       if (
@@ -4220,7 +4212,6 @@ export function createCanvasEditor({
           !drag &&
           !inputIntents.size &&
           !historyPaintBarrier.pending &&
-          !currentRichTyping() &&
           !multipleParagraphs() &&
           !target?.createdCell &&
           selectionCurrent(saved) &&
@@ -4252,7 +4243,6 @@ export function createCanvasEditor({
           !drag &&
           !inputIntents.size &&
           !historyPaintBarrier.pending &&
-          !currentRichTyping() &&
           multipleParagraphs() &&
           renderer.paragraphReplacementAvailable?.() === true &&
           selectionCurrent(saved),
@@ -5552,7 +5542,19 @@ export function createCanvasEditor({
               properties: { ...typingProperties.properties },
             };
           }
+          const rich = message.kind === 'split' ? currentRichTyping() : null;
           target = paragraphTarget(next);
+          if (rich) {
+            changedTypingIntent();
+            richTyping = richTypingAvailable()
+              ? {
+                  ...target,
+                  scope: renderer.richTypingScope(target),
+                  owner: currentTypingOwner(),
+                  character: rich.character,
+                }
+              : null;
+          }
           committed = paragraph.text;
           input.value = committed;
           renderer.preview(null);

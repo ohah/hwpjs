@@ -527,6 +527,7 @@ jobs:
             ./apps/demo/tests/caret-noop-focus.test.mjs \
             ./apps/demo/tests/core-single-terminal-focus.test.mjs \
             ./packages/vanilla/tests/caret-formatting.test.mjs \
+            ./packages/vanilla/tests/caret-formatting-enter.test.mjs \
             ./packages/vanilla/tests/caret-pointer-presentation.test.mjs \
             ./packages/vanilla/tests/new-document-initial-selection.test.mjs
           for path in "$@"; do test -f "$path" || exit 1; done

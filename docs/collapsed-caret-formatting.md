@@ -14,6 +14,10 @@ HWP5와 HWPX 모두 본문, 표 셀, 표 캡션, 글상자, 각주·미주, 머�
 
 이 owner 확장의 통제 검증은 Surface/Canvas의 도구 관측·빠른 입력·IME·undo/redo와 worker admission을 검사합니다. Native 근거는 별도 두 cohort의 HWP5 본문·원본 셀 2개, HWPX 본문·원본 셀 2개이며 저장·재열기·의미 값과 단일 undo/redo 바이트 복원을 확인했습니다. HWPX 첫 준비 호출의 plain splice 거부는 보존하고 문서화된 anchored setup으로 구분했습니다. 실제 브라우저 도구 입력, UI anchored 모드 실행, 글상자 저장 및 생성 셀 지원을 이 근거로 대신하지 않습니다.
 
+## Enter와 붙여넣기
+
+다음 입력 서식을 지정한 상태에서 Enter를 누르면 새 문단에서도 그 서식을 이어 갑니다. 나누기 응답을 기다리는 동안 입력한 글자에도 적용합니다. 커서를 다른 곳으로 옮기면 끝납니다. 여러 줄을 붙여 넣을 때는 지정한 서식 대신 커서 앞 글자의 모양을 따릅니다. `packages/vanilla/tests/caret-formatting-enter.test.mjs`가 이 동작을 검사합니다.
+
 ## 수명과 화면 복귀
 
 관측 이후 문서·Core state·현재 Canvas caret·모달·dispose를 다시 확인하고 stale 캡처를 새 위치에 적용하지 않습니다. 입력 의도 설정 뒤 앱이 caret이나 포커스를 임의로 복구하지 않으며, 명령 결과·문서 상태를 별도 UI 모델로 복제하지 않습니다. 실제 위치 이동·입력·undo와 UI 일관성은 아래 후보별 근거와 남은 한계를 구분합니다.
