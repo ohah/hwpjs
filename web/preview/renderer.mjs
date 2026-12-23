@@ -202,7 +202,8 @@ import { previewLineLayers } from './line-layers.mjs';
 import { paintLine } from './line-paint.mjs';
 import { previewDrawingOutlineLayers } from './drawing-outline-layers.mjs';
 import { paintDrawingOutline as paintSourceDrawingOutline } from './drawing-outline-paint.mjs';
-import { layoutPageContent } from './page-content-layout.mjs';
+import { createPlaceholderPageLayout } from './object-placeholder-layout.mjs';
+import { paintObjectPlaceholders, undrawnObjectPlaceholders } from './object-placeholder-paint.mjs';
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
 import { projectDraftAnchoredObjects } from './anchored-object-draft.mjs';
@@ -416,6 +417,8 @@ export function createRenderer(
   let paintedPictures = { behind: [], front: [] };
   let picturePaintOrder = [];
   let lineLayers = { behind: [], front: [], unavailable: [] };
+  let objectPlaceholders = [];
+  const layoutPageWithPlaceholders = createPlaceholderPageLayout();
   let columnSeparators = new Map();
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
   let paintedLineAnchors = new Set();
@@ -1204,6 +1207,7 @@ export function createRenderer(
         });
       }
     }
+    paintObjectPlaceholders(ctx, objectPlaceholders, viewport.scrollTop, height);
     const chartPreviews = paintedCharts.filter((item) => !item.placeholder);
     const sourceSpacing = chartPreviews.filter(
       (item) =>
@@ -1236,11 +1240,14 @@ export function createRenderer(
     canvas.dataset.chartPreviewCount = String(chartPreviews.length);
     canvas.dataset.chartPreviewMode = 'preview-overlay';
     canvas.dataset.chartPagePlacement = sourcePagePlacement ? 'source' : 'preview';
-    const paintedChartAnchors = new Set(
-      paintedCharts.map((item) =>
+    const paintedChartAnchors = new Set([
+      ...paintedCharts.map((item) =>
         picturePositionKey(item.target.section, item.target.paragraph, item.target.anchorUnit),
       ),
-    );
+      ...objectPlaceholders.map((item) =>
+        picturePositionKey(item.section, item.paragraph, item.anchorUnit),
+      ),
+    ]);
     const shadowInsets = pictureLayers.inlineShadowInsets ?? { top: 0, bottom: 0 };
     const first = layout.spatialRows
       ? 0
@@ -2594,7 +2601,7 @@ export function createRenderer(
             undefined,
             windowFragment ? { wideTables: true } : { wideTables: true, documentOutput },
           )
-        : layoutPageContent(pictureDisplay, measure, undefined, {
+        : layoutPageWithPlaceholders(pictureDisplay, measure, undefined, {
             chartDisplay: chartPreviewRead,
             wideTables: true,
           });
@@ -2679,6 +2686,19 @@ export function createRenderer(
         picturePositionKey(line.section, line.paragraph, line.anchorUnit),
       ),
     );
+    objectPlaceholders = undrawnObjectPlaceholders(
+      layout,
+      new Set([
+        ...paintedLineAnchors,
+        ...[...pictureLayers.behind, ...pictureLayers.front].map(({ picture }) =>
+          picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit),
+        ),
+        ...[...drawingOutlineLayers.behind, ...drawingOutlineLayers.front].map(({ drawing }) =>
+          picturePositionKey(drawing.section, drawing.hostParagraph, drawing.anchorUnit),
+        ),
+      ]),
+    );
+    layout.undrawnObjectCount = objectPlaceholders.length;
     layout.lineCoverage = {
       placed: lineLayers.behind.length + lineLayers.front.length,
       unavailable: lineLayers.unavailable,

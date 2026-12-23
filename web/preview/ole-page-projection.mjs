@@ -1,9 +1,25 @@
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeFloatingOleSource } from './ole-placement.mjs';
+import { placeFloatingComponentSource } from './component-placement.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
 
 /** Current anchor -> explicit physical reference. No OLE painting or flow reservation. */
 export function projectFloatingOlePage(ole, paragraphs, layout, placementOptions) {
+  return projectFloatingPage(ole, paragraphs, layout, placementOptions, placeFloatingOleSource);
+}
+
+/** The same projection for any object described by its geometry, position and flow. */
+export function projectFloatingObjectPage(object, paragraphs, layout, placementOptions) {
+  return projectFloatingPage(
+    object,
+    paragraphs,
+    layout,
+    placementOptions,
+    placeFloatingComponentSource,
+  );
+}
+
+function projectFloatingPage(ole, paragraphs, layout, placementOptions, place) {
   const fail = (error) => ({ state: 'unavailable', error });
   const id = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff;
   if (
@@ -11,7 +27,7 @@ export function projectFloatingOlePage(ole, paragraphs, layout, placementOptions
     ole.error ||
     ole.sourceError ||
     !id(ole.section) ||
-    !id(ole.oleNode) ||
+    !id(ole.oleNode ?? ole.node) ||
     !id(ole.paragraph) ||
     !id(ole.anchorUnit) ||
     layout?.state !== 'paginated' ||
@@ -57,12 +73,12 @@ export function projectFloatingOlePage(ole, paragraphs, layout, placementOptions
       .length !== 1
   )
     return fail('MissingOlePhysicalPage');
-  const placement = placeFloatingOleSource(ole.source, reference.boxes, placementOptions);
+  const placement = place(ole.source, reference.boxes, placementOptions);
   if (placement.state !== 'placed') return placement;
   return {
     ...placement,
     section: ole.section,
-    oleNode: ole.oleNode,
+    ...(ole.oleNode === undefined ? { node: ole.node } : { oleNode: ole.oleNode }),
     pageOrdinal: ordinal,
     referenceBoxes: reference.boxes,
     paintable: false,

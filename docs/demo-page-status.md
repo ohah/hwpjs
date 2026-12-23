@@ -11,7 +11,7 @@
 
 ## 관측과 수명
 
-Surface의 `getPageStatus()`는 `{ current, total, partial }` 또는 `null`을 반환한다. mutable layout/문서 모델은 반환하지 않는다. 기존 renderer의 `paintedFrame()`과 `isPaintedFrameCurrent()`를 재사용하며, 새 측정이나 `layout()` flush를 일으키지 않는다. 같은 painted frame·viewport의 세로·가로 위치·크기에서는 용지 순회 결과를 재사용한다. 새 frame이 게시되면 같은 layout 객체가 재사용되어도 관측을 재계산한다.
+Surface의 `getPageStatus()`는 `{ current, total, partial }` 또는 `null`을 반환한다. 빈 상자로 표시한 개체가 있으면 그 수를 `undrawnObjects`로 함께 반환한다([쪽 보기의 자리 표시](page-object-placeholders.md)). mutable layout/문서 모델은 반환하지 않는다. 기존 renderer의 `paintedFrame()`과 `isPaintedFrameCurrent()`를 재사용하며, 새 측정이나 `layout()` flush를 일으키지 않는다. 같은 painted frame·viewport의 세로·가로 위치·크기에서는 용지 순회 결과를 재사용한다. 새 frame이 게시되면 같은 layout 객체가 재사용되어도 관측을 재계산한다.
 
 세로 용지 좌표는 renderer와 동일하게 `scrollTop / scale`, viewport 높이는 `clientHeight / scale`로 해석한다. Surface stage는 가로 margin만 적용하며 세로 원점을 추가하지 않는다. Renderer의 scroll listener는 paint를 예약하고, paint도 기존 `onLayout`을 호출하므로 순수 scroll에 재조판 없이 알림이 연결된다. 이 소스 근거는 실제 브라우저 page 2/3 검증을 대신하지 않는다.
 

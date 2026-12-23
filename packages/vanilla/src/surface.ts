@@ -494,7 +494,12 @@ export function createCanvasSurface({
       Boolean(frame.content?.window) ||
       layout.layoutScope === 'paragraph-window-fragment' ||
       layout.documentPageNumbersExact === false;
-    return Object.freeze({ current, total: partial ? null : layout.pages.length, partial });
+    return Object.freeze({
+      current,
+      total: partial ? null : layout.pages.length,
+      partial,
+      ...(layout.undrawnObjectCount > 0 && { undrawnObjects: layout.undrawnObjectCount }),
+    });
   }
   function getPageGeometry(): CanvasPageGeometry | null {
     const status = getPageStatus();

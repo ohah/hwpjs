@@ -1,0 +1,165 @@
+// 쪽 배치에서 뺄 수 있는 개체를 고릅니다. 글이나 표가 든 개체는 빼면 내용이 사라지므로 고르지 않습니다.
+const key = (section, node) => `${section}:${node}`;
+const isNode = (value) => Number.isSafeInteger(value) && value >= 0;
+
+// 본문에 직접 놓인 개체의 노드입니다. 묶음 안의 개체는 가장 바깥 묶음이 대신합니다.
+const rootNode = {
+  oles: (item) => item.oleNode,
+  pictures: (item) => item.owner?.anchorNode,
+  drawings: (item) => item.source?.group_context?.root_anchor ?? item.drawingNode,
+  containers: (item) => item.source?.group_context?.root_anchor ?? item.containerNode,
+  rectangles: (item) => item.anchorNode,
+  polygons: (item) => item.anchorNode,
+  lines: (item) => item.anchorNode,
+  connectors: (item) => item.anchorNode,
+  ellipses: (item) => item.source?.owner?.anchor_node,
+  curveTextSources: (item) => item.owner?.anchor_node,
+  groupCurves: (item) => item.owner?.anchor_node,
+  groupRectangles: (item) => item.source?.group_context?.root_anchor,
+};
+const ownNodes = (item) =>
+  [
+    item.oleNode,
+    item.pictureNode,
+    item.drawingNode,
+    item.containerNode,
+    item.lineNode,
+    item.connectorNode,
+    item.rectangleNode,
+    item.curveNode,
+    item.node,
+    item.source?.node,
+  ].filter(isNode);
+const members = (content) =>
+  Object.keys(rootNode).flatMap((kind) =>
+    (Array.isArray(content[kind]) ? content[kind] : []).map((item) => ({ kind, item })),
+  );
+const ownerNode = (paragraph) =>
+  paragraph.drawingText?.drawingNode ?? paragraph.drawingCaption?.drawingNode;
+
+/** The placement every kind of object shares, in the names the drawing layout uses. */
+function placementSource(item) {
+  if (item.source?.geometry && item.source.position && item.source.flow) return item.source;
+  const { geometry, position, flow } = item;
+  if (!geometry || !position || !flow) return null;
+  return {
+    geometry: {
+      width: geometry.width,
+      height: geometry.height,
+      width_relative: geometry.widthRelative,
+      height_relative: geometry.heightRelative,
+      treat_as_character: geometry.treatAsCharacter,
+      horizontal_offset: geometry.horizontalOffset,
+      vertical_offset: geometry.verticalOffset,
+    },
+    position,
+    flow: {
+      text_wrap: flow.textWrap,
+      text_flow: flow.textFlow,
+      z_order: flow.zOrder,
+      outside_margins: flow.outsideMargins,
+    },
+  };
+}
+
+/** Root objects that own neither text nor a table, in document order. */
+export function unplacedObjectCandidates(content) {
+  if (!Array.isArray(content?.paragraphs)) return [];
+  const roots = new Map();
+  for (const { kind, item } of members(content)) {
+    if (!isNode(item?.section)) continue;
+    const node = rootNode[kind](item);
+    if (!isNode(node)) continue;
+    const id = key(item.section, node);
+    const root = roots.get(id) ?? { id, section: item.section, node, kinds: new Set(), nodes: [] };
+    roots.set(id, root);
+    root.kinds.add(kind);
+    root.nodes.push(...ownNodes(item));
+    // 차트는 차트 전용 경로가 그립니다.
+    if (item.representation === 'chart-alternative') root.keep = true;
+    const paragraph = item.hostParagraph ?? item.paragraph,
+      anchorUnit = item.anchorUnit ?? item.owner?.anchorUnit;
+    if (isNode(paragraph) && isNode(anchorUnit)) Object.assign(root, { paragraph, anchorUnit });
+    if (ownNodes(item).includes(node)) root.source ??= placementSource(item);
+  }
+  const owned = new Map();
+  for (const root of roots.values())
+    for (const node of root.nodes) owned.set(key(root.section, node), root);
+  const inside = new Map();
+  for (const paragraph of content.paragraphs) {
+    const root = owned.get(key(paragraph.section, ownerNode(paragraph)));
+    if (!root) continue;
+    inside.set(key(paragraph.section, paragraph.paragraph), root);
+    if (paragraph.clipped || /[^\s\ufffc]/u.test(paragraph.text ?? '')) root.keep = true;
+  }
+  for (const { kind, item } of members(content)) {
+    const holder = inside.get(key(item?.section, item?.hostParagraph ?? item?.paragraph));
+    if (holder && holder.node !== rootNode[kind](item)) holder.keep = true;
+  }
+  for (const table of content.tables ?? []) {
+    const holder = inside.get(key(table.section, table.hostParagraph));
+    if (holder) holder.keep = true;
+  }
+  const hosts = new Map(content.paragraphs.map((p) => [key(p.section, p.paragraph), p]));
+  return [...roots.values()]
+    .filter(
+      (root) =>
+        !root.keep &&
+        root.anchorUnit !== undefined &&
+        hosts.get(key(root.section, root.paragraph))?.text?.[root.anchorUnit] === '\ufffc',
+    )
+    .map(({ id, section, node, nodes, paragraph, anchorUnit, kinds, source }) => ({
+      id,
+      section,
+      node,
+      nodes,
+      paragraph,
+      anchorUnit,
+      kind:
+        ['oles', 'containers', 'pictures', 'lines', 'connectors'].find((k) => kinds.has(k)) ??
+        'drawings',
+      source: source ?? null,
+      inCell: Boolean(hosts.get(key(section, paragraph)).tableCell),
+    }))
+    .toSorted(
+      (a, b) => a.section - b.section || a.paragraph - b.paragraph || a.anchorUnit - b.anchorUnit,
+    );
+}
+
+/** The same document without the selected objects. Their anchors stay in the text. */
+export function withoutObjects(content, objects) {
+  if (!objects.length) return content;
+  const removed = new Set(
+    objects.flatMap((object) => [
+      key(object.section, object.node),
+      ...object.nodes.map((node) => key(object.section, node)),
+    ]),
+  );
+  const result = { ...content };
+  for (const kind of Object.keys(rootNode))
+    if (Array.isArray(content[kind]))
+      result[kind] = content[kind].filter(
+        (item) => !removed.has(key(item?.section, rootNode[kind](item))),
+      );
+  for (const errors of [
+    'drawingTextSnapshotErrors',
+    'polygonSourceErrors',
+    'rectangleSourceErrors',
+    'groupRectangleErrors',
+  ])
+    if (Array.isArray(content[errors]))
+      result[errors] = content[errors].filter(
+        (error) => !removed.has(key(error?.section, error?.drawingNode ?? error?.rectangleNode)),
+      );
+  const paragraphs = new Set();
+  result.paragraphs = content.paragraphs.filter((paragraph) => {
+    if (!removed.has(key(paragraph.section, ownerNode(paragraph)))) return true;
+    paragraphs.add(key(paragraph.section, paragraph.paragraph));
+    return false;
+  });
+  if (paragraphs.size && Array.isArray(content.paragraphFlows))
+    result.paragraphFlows = content.paragraphFlows.filter(
+      (flow) => !paragraphs.has(key(flow.section, flow.paragraph)),
+    );
+  return result;
+}

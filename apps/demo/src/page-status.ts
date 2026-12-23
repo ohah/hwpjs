@@ -64,5 +64,8 @@ export function pageStatusLabel(ready: boolean, busy: boolean, host?: DemoPageSt
     valid(value.current) && (total === null || value.current <= total) ? value.current : null;
   if (value.partial)
     return `부분 미리보기 내 ${current === null ? '쪽 미확인' : `${current}쪽`} · 전체 쪽수 미확인`;
-  return `미리보기 ${current ?? '미확인'} / ${total === null ? '전체 쪽수 미확인' : `${total}쪽`}`;
+  const undrawn = valid(value.undrawnObjects ?? null)
+    ? ` · 표시하지 못한 개체 ${value.undrawnObjects}개`
+    : '';
+  return `미리보기 ${current ?? '미확인'} / ${total === null ? '전체 쪽수 미확인' : `${total}쪽`}${undrawn}`;
 }

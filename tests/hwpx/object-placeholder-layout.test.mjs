@@ -1,0 +1,238 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
+import { unplacedObjectCandidates, withoutObjects } from '../../web/preview/unplaced-objects.mjs';
+import { undrawnObjectPlaceholders } from '../../web/preview/object-placeholder-paint.mjs';
+import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
+
+const setting = {
+  section_ordinal: 0,
+  width: 59528,
+  height: 84188,
+  orientation: 'widely',
+  gutter_type: 'left_only',
+  duplicate_margins: 0,
+  margin: {
+    left: 8504,
+    right: 8504,
+    top: 5668,
+    bottom: 4252,
+    gutter: 0,
+    header: 4252,
+    footer: 4252,
+  },
+};
+const measure = (text) => ({ width: text.length * 8, height: 16 });
+const placement = (wrap, overrides = {}) => ({
+  geometry: {
+    width: 15000,
+    height: 7500,
+    width_relative: 4,
+    height_relative: 2,
+    treat_as_character: false,
+    horizontal_offset: 0,
+    vertical_offset: 0,
+    ...overrides,
+  },
+  position: { flags: [false, true, false, false], relations: [2, 2, 0, 0] },
+  flow: { text_wrap: wrap, text_flow: 0, z_order: 0, outside_margins: [0, 0, 0, 0] },
+});
+const document = (texts, extra = {}) => ({
+  format: 'hwpx',
+  paragraphs: texts.map((text, paragraph) => ({ section: 0, paragraph, text })),
+  paragraphFlows: texts.map((_, paragraph) => ({
+    section: 0,
+    paragraph,
+    top_level: true,
+    single_column: true,
+    host: 'body',
+    page_break: false,
+    column_break: false,
+  })),
+  pageSettings: [setting],
+  ...extra,
+});
+const ole = (source, overrides = {}) => ({
+  section: 0,
+  oleNode: 30,
+  paragraph: 0,
+  anchorUnit: 0,
+  state: 'located',
+  error: null,
+  sourceError: null,
+  representation: 'standalone',
+  source,
+  ...overrides,
+});
+const options = { wideTables: true };
+const layout = (content) => createPlaceholderPageLayout()(content, measure, 200, options);
+const textRow = (result, paragraph) =>
+  result.rows.find((row) => row.kind === 'text' && row.paragraph === paragraph);
+
+test('a document every object of which can be placed keeps the strict layout', () => {
+  const content = document(['가나다', '라마바']);
+  assert.deepEqual(layout(content), layoutPageContent(content, measure, 200, { wideTables: true }));
+});
+
+test('a standalone OLE object keeps the page view and leaves its stored size free', () => {
+  const content = document(['\ufffc', '다음 문단'], { oles: [ole(placement(1))] });
+  assert.equal(
+    layoutPageContent(content, measure, 200, { wideTables: true }).error,
+    'UnsupportedOlePageContent',
+  );
+  const result = layout(content);
+  assert.equal(result.state, 'paginated');
+  assert.equal(result.objectCoverage, 'incomplete');
+  assert.deepEqual(result.unrenderedObjects, [{ section: 0, node: 30, kind: 'oles' }]);
+  const [box] = result.objectPlaceholders;
+  assert.deepEqual([box.rectangle.width, box.rectangle.height], [200, 100]);
+  assert.ok(textRow(result, 1).y >= box.rectangle.y + 100 - 1e-6);
+});
+
+test('an object in front of the text takes no room', () => {
+  const plain = layout(document(['\ufffc', '다음 문단']));
+  const result = layout(document(['\ufffc', '다음 문단'], { oles: [ole(placement(3))] }));
+  assert.equal(result.state, 'paginated');
+  assert.equal(result.objectPlaceholders[0].rectangle.height, 100);
+  assert.equal(textRow(result, 1).y, textRow(plain, 1).y);
+});
+
+test('an inline object keeps its width and height in the line', () => {
+  const content = document(['가\ufffc나'], {
+    oles: [ole(placement(1, { treat_as_character: true }), { anchorUnit: 1 })],
+  });
+  const result = layout(content);
+  const [box] = result.objectPlaceholders;
+  const row = textRow(result, 0);
+  assert.deepEqual([box.rectangle.width, box.rectangle.height], [200, 100]);
+  assert.equal(row.boundaries[2].x - row.boundaries[1].x, 200);
+  assert.ok(row.height >= 100);
+});
+
+test('objects that own text or a table are never left out', () => {
+  const drawing = (node) => ({
+    section: 0,
+    drawingNode: node,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: { ...placement(1), group_context: null },
+  });
+  const inner = (text) => ({
+    section: 0,
+    paragraph: 1,
+    text,
+    drawingText: { drawingNode: 40, textNode: 41, listNode: 42 },
+  });
+  const boxed = (text, tables) => {
+    const content = document(['\ufffc'], { drawings: [drawing(40)], tables });
+    content.paragraphs.push(inner(text));
+    return content;
+  };
+  assert.deepEqual(unplacedObjectCandidates(boxed('글상자 글')), []);
+  assert.deepEqual(
+    unplacedObjectCandidates(boxed('\ufffc', [{ section: 0, tableNode: 50, hostParagraph: 1 }])),
+    [],
+  );
+  const empty = boxed(' ');
+  const [candidate] = unplacedObjectCandidates(empty);
+  assert.equal(candidate.node, 40);
+  const without = withoutObjects(empty, [candidate]);
+  assert.deepEqual(without.drawings, []);
+  assert.deepEqual(
+    without.paragraphs.map((p) => p.paragraph),
+    [0],
+  );
+  assert.equal(empty.paragraphs.length, 2);
+});
+
+test('a group is left out together with its members', () => {
+  const content = document(['\ufffc'], {
+    containers: [
+      {
+        section: 0,
+        containerNode: 60,
+        hostParagraph: 0,
+        anchorUnit: 0,
+        source: { ...placement(1), group_context: null },
+      },
+    ],
+    pictures: [
+      { section: 0, pictureNode: 61, paragraph: 0, anchorUnit: 0, owner: { anchorNode: 60 } },
+    ],
+    groupRectangles: [
+      { section: 0, rectangleNode: 62, source: { group_context: { root_anchor: 60 } } },
+    ],
+  });
+  const candidates = unplacedObjectCandidates(content);
+  assert.deepEqual(
+    candidates.map(({ node, nodes, kind }) => ({ node, nodes, kind })),
+    [{ node: 60, nodes: [61, 60, 62], kind: 'containers' }],
+  );
+  const without = withoutObjects(content, candidates);
+  assert.deepEqual([without.containers, without.pictures, without.groupRectangles], [[], [], []]);
+});
+
+test('typing repeats the last choice of objects without searching again', () => {
+  const picture = (node, paragraph) => ({
+    section: 0,
+    pictureNode: node,
+    paragraph,
+    anchorUnit: 0,
+    state: 'located',
+    owner: { anchorNode: node, paragraph, anchorUnit: 0 },
+    geometry: {
+      width: 7500,
+      height: 7500,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: false,
+      horizontalOffset: 0,
+      verticalOffset: 0,
+    },
+    // A transform the page view cannot draw.
+    transform: { flip: [false, false], reverse: null, angle: null, identity: null, matrices: [] },
+    position: { flags: [false, false, true, false], relations: [2, 3, 0, 0] },
+    flow: { textWrap: 1, textFlow: 0, zOrder: 0, outsideMargins: [0, 0, 0, 0] },
+    crop: { clip: null, imageDimensions: null },
+  });
+  const content = document(['\ufffc', '\ufffc', '끝'], {
+    pictures: [picture(70, 0), picture(71, 1)],
+  });
+  // Every layout attempt reads the page settings error of the document once more.
+  let reads = 0;
+  const counted = (value) =>
+    Object.defineProperty({ ...value }, 'pageSettingsError', {
+      enumerable: true,
+      get() {
+        reads++;
+        return null;
+      },
+    });
+  const view = createPlaceholderPageLayout();
+  const first = view(counted(content), measure, 200, options);
+  assert.equal(first.state, 'paginated');
+  assert.deepEqual(
+    first.objectPlaceholders.map((item) => item.node),
+    [70, 71],
+  );
+  const searched = reads;
+  reads = 0;
+  const typed = {
+    ...content,
+    paragraphs: content.paragraphs.map((p) => (p.paragraph === 2 ? { ...p, text: '끝!' } : p)),
+  };
+  const second = view(counted(typed), measure, 200, options);
+  assert.equal(second.objectPlaceholders.length, 2);
+  assert.ok(reads < searched, `${reads} < ${searched}`);
+  // Without the pictures the view returns to the strict layout.
+  const cleared = document(['가', '나', '끝']);
+  assert.equal(view(cleared, measure, 200, options).objectPlaceholders, undefined);
+});
+
+test('placeholders are painted only for objects nothing else draws, and never printed', () => {
+  const result = layout(document(['\ufffc'], { oles: [ole(placement(1))] }));
+  assert.equal(undrawnObjectPlaceholders(result, new Set()).length, 1);
+  assert.equal(undrawnObjectPlaceholders(result, new Set(['0:0:0'])).length, 0);
+  assert.throws(() => planPrintRaster(result, 1, 0), /IncompletePrintLayout/);
+});

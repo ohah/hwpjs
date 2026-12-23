@@ -1,3 +1,4 @@
+import { paintPlaceholderBox } from './placeholder-box-paint.mjs';
 import { chartCellScale } from './chart-cell-scale.mjs';
 import { validChartFamily, paintChartFamily } from './chart-family-paint.mjs';
 import { chartMajorTickSegments } from './chart-major-ticks.mjs';
@@ -40,30 +41,9 @@ export function paintChartPreview(
   )
     return false;
   if (item.placeholder === true && item.primitives?.state === 'unavailable') {
-    ctx.save();
-    try {
-      clipToCell(ctx, item.clip, scrollTop);
-      const y = item.y - scrollTop;
-      ctx.fillStyle = '#f1f4f8';
-      ctx.fillRect(item.x, y, item.width, item.height);
-      ctx.strokeStyle = '#697586';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(item.x, y, item.width, item.height);
-      if (item.width >= 24 && item.height >= 18) {
-        ctx.fillStyle = '#394352';
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(
-          '차트 미리보기 없음',
-          item.x + item.width / 2,
-          y + item.height / 2,
-          item.width - 12,
-        );
-      }
-    } finally {
-      ctx.restore();
-    }
+    paintPlaceholderBox(ctx, item, scrollTop, '차트 미리보기 없음', () =>
+      clipToCell(ctx, item.clip, scrollTop),
+    );
     return true;
   }
   if (item.primitives?.state !== 'ready') return false;

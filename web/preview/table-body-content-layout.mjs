@@ -166,17 +166,19 @@ export function layoutTableBodyContent(
     floating.some((p) => signedInt32(p.flow?.zOrder) === null)
   )
     return unavailable('UnsupportedTablePagePictures');
-  if (
-    pictures.some(
+  const unavailablePicture = (error, { section, pictureNode }) => ({
+    ...unavailable(error),
+    section,
+    pictureNode,
+  });
+  const unsupported =
+    pictures.find(
       (p) =>
         hasPictureSourceErrors(p) ||
         picturePaintPlan(p).state === 'unsupported_transform' ||
         !hasFinitePictureCrop(p),
-    )
-  )
-    return unavailable('UnsupportedTablePagePictures');
-  if (
-    floating.some(
+    ) ??
+    floating.find(
       (p) =>
         (!overlays.includes(p) &&
           !cellOverlays.includes(p) &&
@@ -187,15 +189,12 @@ export function layoutTableBodyContent(
           !content.paragraphs.find(
             (row) => row.section === p.section && row.paragraph === p.paragraph,
           )?.tableCell),
-    )
-  )
-    return unavailable('UnsupportedTablePagePictures');
-  if (
-    [...overlays, ...cellOverlays].some(
-      (p) => p.owner?.anchorNode !== p.pictureNode || p.caption || p.captionPartial,
-    )
-  )
-    return unavailable('UnsupportedTableOverlayPicture');
+    );
+  if (unsupported) return unavailablePicture('UnsupportedTablePagePictures', unsupported);
+  const overlay = [...overlays, ...cellOverlays].find(
+    (p) => p.owner?.anchorNode !== p.pictureNode || p.caption || p.captionPartial,
+  );
+  if (overlay) return unavailablePicture('UnsupportedTableOverlayPicture', overlay);
   const pictureIndex = inlinePictureIndex({ ...content, pictures: inline });
   if (pictureIndex.size !== inline.length || [...pictureIndex.values()].some((item) => !item))
     return unavailable('UnsupportedTablePagePictures');

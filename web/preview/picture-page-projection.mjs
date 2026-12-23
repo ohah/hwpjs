@@ -4,7 +4,12 @@ import { pictureParagraphPageFragment } from './picture-paragraph-page-fragment.
 
 // 전체 원문 구간을 확인한 뒤 허용된 문단 페이지 조각으로 PARA 기준을 정합니다.
 export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
-  const unavailable = (error) => ({ state: 'unavailable', error });
+  const unavailable = (error) => ({
+    state: 'unavailable',
+    error,
+    section: picture?.section,
+    pictureNode: picture?.pictureNode,
+  });
   if (picture?.state !== 'located' || !Array.isArray(paragraphs) || !Array.isArray(rows))
     return unavailable('InvalidPicturePageAnchor');
   const owners = paragraphs.filter(

@@ -3,6 +3,8 @@ export interface CanvasPageStatus {
   readonly current: number | null;
   readonly total: number | null;
   readonly partial: boolean;
+  /** Objects the page view shows as an empty box. Absent when every object is drawn. */
+  readonly undrawnObjects?: number;
 }
 
 /** Read-only projection of the currently painted page, in CSS pixels at scale 1. */

@@ -19,6 +19,12 @@ test('partial/window counts never become a document total', () => {
     '부분 미리보기 내 2쪽 · 전체 쪽수 미확인',
   );
 });
+test('objects shown as an empty box are counted next to the pages', () => {
+  assert.equal(
+    pageStatusLabel(true, false, host({ current: 1, total: 3, partial: false, undrawnObjects: 2 })),
+    '미리보기 1 / 3쪽 · 표시하지 못한 개체 2개',
+  );
+});
 test('no document, loading/busy, disconnected and stale observations do not retain numbers', () => {
   const forbidden = {
     getPageStatus() {

@@ -22,11 +22,16 @@ export function drawingPictureScope(content, bodyParagraphs, { retainedAnchors =
     if (owners.length !== 1) return fail('AmbiguousDrawingPictureOwner');
     const paragraph = owners[0];
     if (paragraph.drawingText || paragraph.drawingCaption) {
+      const refuse = (error) => ({
+        ...fail(error),
+        section: picture.section,
+        pictureNode: picture.pictureNode,
+      });
       if (picture.geometry?.treatAsCharacter !== true)
-        return fail('UnsupportedDrawingLocalFloatingPicture');
-      if (picture.caption != null) return fail('UnsupportedDrawingLocalPictureCaption');
+        return refuse('UnsupportedDrawingLocalFloatingPicture');
+      if (picture.caption != null) return refuse('UnsupportedDrawingLocalPictureCaption');
       if (hasPictureSourceErrors(picture) || !hasFinitePictureCrop(picture))
-        return fail('InvalidDrawingLocalPicture');
+        return refuse('InvalidDrawingLocalPicture');
       const key = `${picture.section}:${picture.pictureNode}`;
       if (localIds.has(key)) return fail('AmbiguousDrawingPictureOwner');
       localIds.add(key);
