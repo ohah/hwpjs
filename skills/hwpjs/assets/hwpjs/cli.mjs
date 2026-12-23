@@ -15096,9 +15096,7 @@ var init_hwp5_created_tables = __esmMin((() => {
 	keys$6 = (v, names) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === names.length && names.every((k) => Object.hasOwn(v, k));
 	integer$3 = (v, low, high) => Number.isInteger(v) && v >= low && v <= high;
 	margins = (v) => Array.isArray(v) && v.length === 4 && v.every((n) => integer$3(n, -32768, 32767));
-}));
-// ../../js/border-fill-values.mjs
-var BORDER_LINE_STYLES$1, BORDER_WIDTHS_HUNDREDTH_MM$1;
+})), BORDER_LINE_STYLES$1, BORDER_WIDTHS_HUNDREDTH_MM$1;
 var init_border_fill_values = __esmMin((() => {
 	BORDER_LINE_STYLES$1 = Object.freeze([
 		"NONE",
@@ -15108,6 +15106,27 @@ var init_border_fill_values = __esmMin((() => {
 		"DASH_DOT",
 		"DASH_DOT_DOT",
 		"LONG_DASH",
+		"DOUBLE_SLIM",
+		"SLIM_THICK",
+		"THICK_SLIM",
+		"SLIM_THICK_SLIM",
+		"WAVE",
+		"DOUBLEWAVE",
+		"THICK3D",
+		"THICKREV3D",
+		"3D",
+		"REV3D",
+		"CIRCLE"
+	]);
+	Object.freeze([
+		"NONE",
+		"SOLID",
+		"DASH",
+		"DOT",
+		"DASH_DOT",
+		"DASH_DOT_DOT",
+		"LONG_DASH",
+		"CIRCLE",
 		"DOUBLE_SLIM",
 		"SLIM_THICK",
 		"THICK_SLIM",
@@ -15172,7 +15191,16 @@ var init_cell_border_command = __esmMin((() => {
 	CELL_BORDER_STYLES = Object.freeze([
 		"NONE",
 		"SOLID",
-		"DOUBLE_SLIM"
+		"DOUBLE_SLIM",
+		"DASH",
+		"DOT",
+		"DASH_DOT",
+		"DASH_DOT_DOT",
+		"LONG_DASH",
+		"CIRCLE",
+		"SLIM_THICK",
+		"THICK_SLIM",
+		"SLIM_THICK_SLIM"
 	]);
 	CELL_BORDER_WIDTHS = BORDER_WIDTHS_HUNDREDTH_MM$1;
 	styleCodes = new Map(CELL_BORDER_STYLES.map((style, code) => [style, code]));
@@ -26314,7 +26342,7 @@ function decodeDrawingTextSnapshot(bytes, { includeGroupTextPrintSource = false 
 			].includes(value.stroke_error)) return fail();
 		} else {
 			const s = value.stroke;
-			if (!s || value.stroke_error !== null || !optional(s.color, (n) => uint(n) && n <= 16777215) || !optional(s.width, uint) || !optional(s.style, (n) => uint(n) && n <= 6)) return fail();
+			if (!s || value.stroke_error !== null || !optional(s.color, (n) => uint(n) && n <= 16777215) || !optional(s.width, uint) || !optional(s.style, (n) => uint(n) && n <= 11)) return fail();
 		}
 	}
 	if (Object.hasOwn(value, "rendering_corners") && value.rendering_corners !== null && (!Array.isArray(value.rendering_corners) || value.rendering_corners.length !== 4 || !value.rendering_corners.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))) return fail();
@@ -26539,7 +26567,7 @@ function decodeLineDisplay(bytes) {
 			if (!present && value !== 0) throw new Error("InvalidLineDisplay");
 			return [name, present ? value : null];
 		}));
-		if (stroke.color > 16777215 || stroke.style > 5) throw new Error("InvalidLineDisplay");
+		if (stroke.color > 16777215 || stroke.style > 11) throw new Error("InvalidLineDisplay");
 	}
 	return {
 		lineNode: view.getUint32(8, true),
@@ -26762,7 +26790,7 @@ function validShapePaintValues(source) {
 			"UnsupportedLineStrokeColor",
 			"UnsupportedLineStrokeStyle"
 		].includes(source.stroke_error)) return false;
-	} else if (!source?.stroke || source.stroke_error !== null || !optional(source.stroke.color, (n) => uint(n) && n <= 16777215) || !optional(source.stroke.width, uint) || !optional(source.stroke.style, (n) => uint(n) && n <= 6)) return false;
+	} else if (!source?.stroke || source.stroke_error !== null || !optional(source.stroke.color, (n) => uint(n) && n <= 16777215) || !optional(source.stroke.width, uint) || !optional(source.stroke.style, (n) => uint(n) && n <= 11)) return false;
 	const paint = source.paint;
 	return Boolean(paint && [paint.fill_node, paint.shadow_node].every((n) => optional(n, uint)) && optional(paint.shadow_type, (n) => uint(n) && n <= 14) && !(paint.shadow_node === null && paint.shadow_type !== null));
 }
@@ -28037,11 +28065,7 @@ var init_hwpx_form_source = __esmMin((() => {
 // ../../js/hwpx-document-provenance.mjs
 /** Validate Native's profile DTO; never classify a producer or reinterpret its encoding in JS. */
 function isSourceColorProfile(value) {
-	return exact(value, [
-		"id",
-		"encoding",
-		"verified"
-	]) && typeof value.id === "string" && value.id.length > 0 && value.id.length <= 256 && ["rgb24", "colorref24"].includes(value.encoding) && typeof value.verified === "boolean";
+	return exact(value, ["id", "encoding"]) && typeof value.id === "string" && value.id.length > 0 && value.id.length <= 256 && ["rgb24", "colorref24"].includes(value.encoding);
 }
 function decodeDocumentProvenance(bytes) {
 	const fail = () => {
