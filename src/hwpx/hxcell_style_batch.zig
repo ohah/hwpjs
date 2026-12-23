@@ -69,7 +69,6 @@ pub fn apply(session: *editor.Session, requests: []const Request) !bool {
     var metadata = try @import("source_version_metadata.zig").readDocument(a, &document, .{});
     defer metadata.deinit(a);
     const profile = @import("source_color_profile.zig").classify(if (metadata.sourceVersion) |*v| v else null);
-    if (!profile.verified) return error.UnsupportedCellBackgroundProfile;
     var header = try document.readHeaderTree(a, .{});
     defer header.deinit(a);
     var templates = std.AutoHashMap(u32, usize).init(a);

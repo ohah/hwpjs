@@ -23,9 +23,11 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     std.mem.sort(usize, nodes.items, {}, std.sort.asc(usize));
     const result = try a.alloc(snapshots.Snapshot, nodes.items.len);
     errdefer a.free(result);
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (nodes.items, result) |node, *value| {
         const host = try @import("rectangle_display_host.zig").readCurrent(a, section, current.paragraphs, node);
         value.* = try snapshots.readWithHost(a, &section.tree, node, host);
+        try colors.stroke(&value.stroke);
     }
     return result;
 }

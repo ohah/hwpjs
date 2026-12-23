@@ -8,12 +8,11 @@ const text = (value) => typeof value === 'string' && value.length <= 4096;
 /** Validate Native's profile DTO; never classify a producer or reinterpret its encoding in JS. */
 export function isSourceColorProfile(value) {
   return (
-    exact(value, ['id', 'encoding', 'verified']) &&
+    exact(value, ['id', 'encoding']) &&
     typeof value.id === 'string' &&
     value.id.length > 0 &&
     value.id.length <= 256 &&
-    ['rgb24', 'colorref24'].includes(value.encoding) &&
-    typeof value.verified === 'boolean'
+    ['rgb24', 'colorref24'].includes(value.encoding)
   );
 }
 export function decodeDocumentProvenance(bytes) {

@@ -184,7 +184,6 @@ pub fn resourceIndex(a: std.mem.Allocator, tree: *const Tree) !ResourceIndex {
 }
 
 pub fn writePatchBatch(a: std.mem.Allocator, tree: *const Tree, requests: []const PatchRequest, limit: usize, profile: @import("source_color_profile.zig").Profile, stats: *SolidBatchStats) !SolidBatch {
-    if (!profile.verified) return error.UnsupportedCellBackgroundProfile;
     if (tree.source.len > limit or requests.len > 100000) return error.LimitExceeded;
     if (tree.elements.len == 0 or !tree.elements[0].is(head, "head")) return error.InvalidBorderFillHeader;
     var resources = try resourceIndex(a, tree);
@@ -239,7 +238,6 @@ pub fn writePatchBatch(a: std.mem.Allocator, tree: *const Tree, requests: []cons
 
 /// Preserve the original background API and tests while sharing the sparse plan.
 pub fn writeSolidBatch(a: std.mem.Allocator, tree: *const Tree, requests: []const SolidRequest, limit: usize, profile: @import("source_color_profile.zig").Profile, stats: *SolidBatchStats) !SolidBatch {
-    if (!profile.verified) return error.UnsupportedCellBackgroundProfile;
     if (tree.source.len > limit or requests.len > 100000) return error.LimitExceeded;
     if (tree.elements.len == 0 or !tree.elements[0].is(head, "head")) return error.InvalidBorderFillHeader;
     const patches = try a.alloc(PatchRequest, requests.len);

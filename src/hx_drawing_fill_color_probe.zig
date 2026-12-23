@@ -16,9 +16,10 @@ fn exactSave(s: *const editor.Session, expected: []const u8) !void {
     try std.testing.expectEqualSlices(u8, expected, bytes);
 }
 
+// Hangul 10.0.0.5060 saved these files, so their colors are in the byte order of HWP5.
 test "HWPX original bare rectangle fill RGB preserves exact saved source and history" {
     const cases = .{
-        .{ "shaperect", @as(u32, 31), @as(usize, 43), @as(u32, 0xffcc66) },
+        .{ "shaperect", @as(u32, 31), @as(usize, 43), @as(u32, 0x66ccff) },
         .{ "shapecontainer-2", @as(u32, 41), @as(usize, 55), @as(u32, 0x787878) },
     };
     inline for (cases) |entry| {
@@ -38,7 +39,7 @@ test "HWPX original bare rectangle fill RGB preserves exact saved source and his
         const tree = &s.sections[0].tree;
         const raw = (try tree.attributeValue(a, case.brush, "", "faceColor")).?.borrowedNormalizedUtf8().?;
         const start = @intFromPtr(raw.ptr) - @intFromPtr(tree.source.ptr);
-        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "1263e5", tree.source[start + 7 ..] });
+        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "e56312", tree.source[start + 7 ..] });
         defer a.free(expected);
         const request: color.Request = .{ .binding = binding, .expected_color_rgb = case.rgb, .color_rgb = 0x1263e5 };
         try std.testing.expect(try h.apply(&s, command(&request)));

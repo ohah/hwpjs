@@ -29,6 +29,7 @@ fn readUsing(a: std.mem.Allocator, session: *const editor.Session, section_index
     defer if (view) |*value| value.deinit(a);
     var attempted = false;
     var view_error: ?anyerror = null;
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (nodes, entries) |node, *entry| {
         // single의 anchor 선검사와 오류 우선순위를 그대로 사용합니다.
         hosts.validateNode(&section.tree, node) catch |err| {
@@ -54,11 +55,12 @@ fn readUsing(a: std.mem.Allocator, session: *const editor.Session, section_index
             entry.* = .{ .node = node, .result = .{ .unavailable = err } };
             continue;
         };
-        const source = snapshots.readWithHost(a, &section.tree, node, host) catch |err| {
+        var source = snapshots.readWithHost(a, &section.tree, node, host) catch |err| {
             if (err == error.OutOfMemory) return err;
             entry.* = .{ .node = node, .result = .{ .unavailable = err } };
             continue;
         };
+        try colors.stroke(&source.stroke);
         entry.* = .{ .node = node, .result = .{ .source = source } };
     }
     return .{ .entries = entries };

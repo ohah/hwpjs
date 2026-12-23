@@ -20,6 +20,10 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     defer a.free(owners);
     const rows = try a.alloc(Row, nodes.items.len);
     errdefer a.free(rows);
-    for (nodes.items, owners, rows) |node, owner, *row| row.* = .{ .rectangle_node = node, .source = try rendering.read(a, tree, node), .owner = owner };
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
+    for (nodes.items, owners, rows) |node, owner, *row| {
+        row.* = .{ .rectangle_node = node, .source = try rendering.read(a, tree, node), .owner = owner };
+        try colors.stroke(&row.source.stroke);
+    }
     return rows;
 }

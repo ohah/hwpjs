@@ -53,6 +53,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
     defer current.deinit(a);
     var rows: std.ArrayList(Row) = .empty;
     var remaining_points: usize = 1000000;
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (nodes.items) |node| {
         const paragraph = try hosts.currentOrdinal(tree, current.paragraphs, section.first_paragraph, node, policy);
         const anchor_node = try hosts.sourceAnchor(tree, node, policy);
@@ -60,10 +61,12 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
         const points = try geometry.read(scratch, tree, node, @min(4096, remaining_points));
         const line = try @import("line_shape_values.zig").collect(scratch, tree, node, 4096);
         remaining_points -= points.len;
+        var shared = try common.read(scratch, tree, node, .polygon);
+        try colors.stroke(&shared.stroke);
         try rows.append(scratch, .{
             .node = node,
             .owner = .{ .paragraph = paragraph, .anchor_node = anchor_node, .anchor_unit = anchor_unit },
-            .common = try common.read(scratch, tree, node, .polygon),
+            .common = shared,
             .points = points,
             .has_owned_content = hasOwnedContent(tree, node),
             .end_cap = line.attributes.endCap,

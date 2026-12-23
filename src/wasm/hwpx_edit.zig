@@ -650,7 +650,9 @@ export fn hwpx_edit_rectangle_rendering_source(section: u32, node: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     if (section >= session.sections.len) return fail(error.InvalidSectionIndex);
-    const source = @import("../hwpx/rectangle_rendering_source.zig").read(a, &session.sections[section].tree, node) catch |err| return fail(err);
+    var source = @import("../hwpx/rectangle_rendering_source.zig").read(a, &session.sections[section].tree, node) catch |err| return fail(err);
+    var colors: @import("../hwpx/drawing_source_colors.zig").Colors = .{ .session = session };
+    colors.stroke(&source.stroke) catch |err| return fail(err);
     const owner = @import("../hwpx/rectangle_display_host.zig").read(a, session, section, node) catch |err| return fail(err);
     output = std.json.Stringify.valueAlloc(a, .{ .rectangle_node = node, .source = source, .owner = owner }, .{}) catch |err| return fail(err);
     return 1;
@@ -717,6 +719,8 @@ export fn hwpx_edit_section_fill_brushes(section: u32) u32 {
     if (section >= session.sections.len) return fail(error.InvalidSectionIndex);
     var report = @import("../hwpx/fill_brush.zig").inspectSections(a, &.{session.sections[section].tree}, .{}) catch |err| return fail(err);
     defer report.deinit(a);
+    var colors: @import("../hwpx/drawing_source_colors.zig").Colors = .{ .session = session };
+    colors.fills(a, &report) catch |err| return fail(err);
     output = std.json.Stringify.valueAlloc(a, report, .{}) catch |err| return fail(err);
     return 1;
 }
@@ -811,7 +815,7 @@ export fn hwpx_edit_drawing_stroke_source(section: u32, node: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     if (section >= session.sections.len) return fail(error.InvalidSectionIndex);
-    output = @import("../hwpx/drawing_stroke_source.zig").encode(a, &session.sections[section].tree, node) catch |err| return fail(err);
+    output = @import("../hwpx/drawing_stroke_source.zig").encode(a, &session.sections[section].tree, node, @import("../hwpx/document_provenance.zig").profile(session) catch |err| return fail(err)) catch |err| return fail(err);
     return 1;
 }
 export fn hwpx_edit_line_geometry(section: u32, node: u32) u32 {

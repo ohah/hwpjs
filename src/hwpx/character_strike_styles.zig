@@ -19,10 +19,16 @@ pub fn read(session: *const @import("editor_session.zig").Session) ![]Row {
     const rows = try collect(a, tree, expected);
     errdefer deinit(a, rows);
     const profile = try ctx.profile();
-    for (rows) |*row| if (row.color) |raw| {
-        row.color = null;
-        row.color = try @import("source_color_profile.zig").decodeText(a, profile, .character_decoration_color, raw);
-    };
+    for (rows) |*row| {
+        if (row.shape) |raw| {
+            row.shape = null;
+            row.shape = try @import("line_style_values.zig").meaning(a, raw);
+        }
+        if (row.color) |raw| {
+            row.color = null;
+            row.color = try @import("source_color_profile.zig").decodeText(a, profile, .character_decoration_color, raw);
+        }
+    }
     return rows;
 }
 fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, expected: []const u32) ![]Row {

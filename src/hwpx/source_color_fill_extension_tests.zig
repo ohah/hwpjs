@@ -4,7 +4,7 @@ const policy = @import("source_color_profile.zig");
 const projection = @import("source_color_projection.zig");
 const source = @import("border_fill_source.zig");
 const header = @import("header_tree.zig");
-const legacy: policy.Profile = .{ .id = "hangul-10.0.0.5060-xml1.2", .encoding = .colorref24, .verified = true };
+const legacy: policy.Profile = .{ .id = "hangul-10.0.0.5060-xml1.2", .encoding = .colorref24 };
 const prefix = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><h:refList><h:borderFills><h:borderFill id='4'><c:fillBrush>";
 const suffix = "</c:fillBrush></h:borderFill></h:borderFills></h:refList></h:head>";
 const pattern = prefix ++ "<c:winBrush faceColor='#FFCC99' hatchColor='#FF9900' hatchStyle='CROSS' alpha='0'/>" ++ suffix;

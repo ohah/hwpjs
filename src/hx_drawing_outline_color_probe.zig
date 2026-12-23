@@ -16,11 +16,12 @@ fn exactSave(s: *const editor.Session, expected: []const u8) !void {
     try std.testing.expectEqualSlices(u8, expected, bytes);
 }
 
+// Hangul 10.0.0.5060 saved these files, so their colors are in the byte order of HWP5.
 test "HWPX original line outline RGB preserves exact saved source and history" {
     const bytes = try load("shapeline");
     defer a.free(bytes);
     const Case = struct { node: u32, line_shape: usize, rgb: u32 };
-    const cases = [_]Case{ .{ .node = 31, .line_shape = 41, .rgb = 0 }, .{ .node = 48, .line_shape = 58, .rgb = 0xff9900 } };
+    const cases = [_]Case{ .{ .node = 31, .line_shape = 41, .rgb = 0 }, .{ .node = 48, .line_shape = 58, .rgb = 0x0099ff } };
     for (cases) |case| {
         var s = try editor.open(a, bytes, .{});
         defer s.deinit();
@@ -35,7 +36,7 @@ test "HWPX original line outline RGB preserves exact saved source and history" {
         const tree = &s.sections[0].tree;
         const raw = (try tree.attributeValue(a, case.line_shape, "", "color")).?.borrowedNormalizedUtf8().?;
         const start = @intFromPtr(raw.ptr) - @intFromPtr(tree.source.ptr);
-        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "1263e5", tree.source[start + 7 ..] });
+        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "e56312", tree.source[start + 7 ..] });
         defer a.free(expected);
         const request: color.Request = .{ .binding = binding, .expected_color_rgb = case.rgb, .color_rgb = 0x1263e5 };
         try std.testing.expect(try h.apply(&s, command(&request)));
@@ -61,7 +62,7 @@ test "HWPX original rectangle outline RGB preserves exact saved source and histo
     const bytes = try load("shaperect");
     defer a.free(bytes);
     const Case = struct { node: u32, line_shape: usize, rgb: u32 };
-    const cases = [_]Case{ .{ .node = 83, .line_shape = 93, .rgb = 0 }, .{ .node = 102, .line_shape = 112, .rgb = 0x3300ff } };
+    const cases = [_]Case{ .{ .node = 83, .line_shape = 93, .rgb = 0 }, .{ .node = 102, .line_shape = 112, .rgb = 0xff0033 } };
     for (cases) |case| {
         var s = try editor.open(a, bytes, .{});
         defer s.deinit();
@@ -76,7 +77,7 @@ test "HWPX original rectangle outline RGB preserves exact saved source and histo
         const tree = &s.sections[0].tree;
         const raw = (try tree.attributeValue(a, case.line_shape, "", "color")).?.borrowedNormalizedUtf8().?;
         const start = @intFromPtr(raw.ptr) - @intFromPtr(tree.source.ptr);
-        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "1263e5", tree.source[start + 7 ..] });
+        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "e56312", tree.source[start + 7 ..] });
         defer a.free(expected);
         const request: color.Request = .{ .binding = binding, .expected_color_rgb = case.rgb, .color_rgb = 0x1263e5 };
         try std.testing.expect(try h.apply(&s, command(&request)));

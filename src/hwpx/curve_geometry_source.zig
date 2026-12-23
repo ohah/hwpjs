@@ -4,7 +4,9 @@ pub fn encode(a: std.mem.Allocator, session: *const @import("editor_session.zig"
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     var value = try @import("curve_geometry_values.zig").read(a, &session.sections[section].tree, node, .{});
     defer value.deinit();
-    const common = try @import("shape_common_source.zig").read(a, &session.sections[section].tree, node, .curve);
+    var common = try @import("shape_common_source.zig").read(a, &session.sections[section].tree, node, .curve);
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
+    try colors.stroke(&common.stroke);
     const text = try @import("drawing_text_values.zig").read(a, &session.sections[section].tree, node);
     return std.json.Stringify.valueAlloc(a, .{ .sourceOnly = true, .node = node, .segments = value.segments, .common = common, .text = text }, .{});
 }

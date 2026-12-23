@@ -291,6 +291,7 @@ test {
     _ = @import("hwpx/line_geometry_values.zig");
     _ = @import("hwpx/line_shape_values.zig");
     _ = @import("hwpx/drawing_stroke_source.zig");
+    _ = @import("hwpx/drawing_source_colors.zig");
     _ = @import("hwpx/connector_geometry_values.zig");
     _ = @import("hwpx/ellipse_geometry_values.zig");
     _ = @import("hwpx/polygon_geometry_values.zig");

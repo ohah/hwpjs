@@ -36,6 +36,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         return .{ .entries = entries };
     };
     defer view.deinit(a);
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (entries, nodes) |*entry, node| {
         const value = geometry.readWithView(a, section, &view, node) catch |err| {
             if (err == error.OutOfMemory) return err;
@@ -43,10 +44,11 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
             continue;
         };
         const paint: Paint = blk: {
-            const source = stroke.read(a, &section.tree, node) catch |err| {
+            var source = stroke.read(a, &section.tree, node) catch |err| {
                 if (err == error.OutOfMemory) return err;
                 break :blk .{ .unavailable = err };
             };
+            try colors.line(&source);
             break :blk .{ .value = source };
         };
         entry.* = .{ .node = node, .result = .{ .value = .{ .geometry = value, .paint = paint } } };

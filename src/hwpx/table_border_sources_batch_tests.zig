@@ -144,7 +144,8 @@ test "table border source batch sparse duplicate missing IDs and invalid lists i
             try t.expectEqual(value.cells[0].style_index, value.cells[1].style_index);
             try t.expectEqual(@as(?usize, null), value.cells[2].style_index);
             // These strings remain owned after the shared header was released.
-            try t.expectEqualStrings("#123456", value.styles[0].edges[0].?.color.?);
+            // The producer of this document writes a color in the opposite byte order.
+            try t.expectEqualStrings("#563412", value.styles[0].edges[0].?.color.?);
         }
     }
 }

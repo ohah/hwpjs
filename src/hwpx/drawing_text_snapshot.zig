@@ -49,7 +49,10 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
     const host = try @import("rectangle_display_host.zig").read(a, session, section_index, node);
-    return readWithHost(a, &section.tree, node, host);
+    var value = try readWithHost(a, &section.tree, node, host);
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
+    try colors.stroke(&value.stroke);
+    return value;
 }
 
 /// The caller supplies a host resolved from this same request and section.

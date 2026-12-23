@@ -5,6 +5,7 @@ const geometry = @import("../model/object_geometry.zig");
 const owners = @import("object_geometry_owner.zig");
 const package = @import("package.zig");
 const rgb = @import("../model/rgb_color.zig");
+const policy = @import("source_color_profile.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
 const xml = @import("../xml/root.zig");
 const writer = @import("xml_source_writer.zig");
@@ -45,7 +46,7 @@ fn readOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
         else => return unsupported,
     };
     const style = stroke.style orelse return unsupported;
-    if (style == 0 or style > strokes.max_simple_style or (stroke.width orelse 0) == 0) return unsupported;
+    if (style == 0 or style > strokes.max_drawn_style or (stroke.width orelse 0) == 0) return unsupported;
     var placement = try @import("line_shape_values.zig").collect(a, tree, node, 4096);
     defer placement.deinit();
     const line_shape = placement.node orelse return unsupported;
@@ -120,8 +121,16 @@ fn readRgb(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u
     return .{ .start = start, .color = color };
 }
 
-fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, part: Part) !Source {
-    return if (part == .outline) readOutline(a, tree, node) else readFill(a, tree, node);
+fn colorField(part: Part) policy.Field {
+    return if (part == .outline) .line_color else .win_brush_face_color;
+}
+/// The color as RGB.
+fn read(a: std.mem.Allocator, session: *const editor.Session, tree: *const Tree, node: usize, part: Part) !Source {
+    const source = if (part == .outline) try readOutline(a, tree, node) else try readFill(a, tree, node);
+    return decoded(session, source, part);
+}
+fn decoded(session: *const editor.Session, source: Source, part: Part) !Source {
+    return .{ .start = source.start, .color = try policy.decodeNumber(try @import("document_provenance.zig").profile(session), colorField(part), source.color) };
 }
 
 pub fn observeOwner(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, revision: u32, paint_part: Part) !geometry.Observation {
@@ -202,7 +211,7 @@ fn groupFill(a: std.mem.Allocator, session: *const editor.Session, section: u32,
     if (try groupFillNode(a, tree, instance) != node) return error.StaleDrawingFillColorLease;
     return .{
         .identity = .{ .instance = instance, .paragraph = host.paragraph, .unit = host.anchor_unit },
-        .paint = try readFill(a, tree, node),
+        .paint = try read(a, session, tree, node, .fill),
     };
 }
 
@@ -220,7 +229,7 @@ pub fn observePart(a: std.mem.Allocator, session: *const editor.Session, scope: 
     }
     var observed = try observeOwner(a, session, section, node, revision, paint_part);
     defer observed.deinit(a);
-    const source = try read(a, &session.sections[section].tree, node, paint_part);
+    const source = try read(a, session, &session.sections[section].tree, node, paint_part);
     return .{
         .section = section,
         .node = node,
@@ -276,13 +285,13 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const rebound = try publish.rebindSaved(a, &current, query);
     const tree = &current.sections[binding.section].tree;
     if (!std.mem.eql(u8, session.sections[binding.section].tree.sourceOf(binding.node), tree.sourceOf(rebound.node))) return stale;
-    const previous = try read(a, tree, rebound.node, binding.part);
+    const previous = try read(a, &current, tree, rebound.node, binding.part);
     if (previous.color != request.expected_color_rgb) return stale;
     var candidate = (try preparePaint(a, session, before, &current, request, previous)) orelse return null;
     errdefer candidate.deinit();
     const invalid = if (binding.part == .outline) error.InvalidDrawingOutlineColorResult else error.InvalidDrawingFillColorResult;
     const written = try publish.rebindSaved(a, &candidate, query);
-    if ((try read(a, &candidate.sections[binding.section].tree, written.node, binding.part)).color != request.color_rgb)
+    if ((try read(a, &candidate, &candidate.sections[binding.section].tree, written.node, binding.part)).color != request.color_rgb)
         return invalid;
     return candidate;
 }
@@ -301,7 +310,8 @@ fn preparePaint(a: std.mem.Allocator, session: *const editor.Session, before: []
 
     // The paint color does not change geometry, stroke metrics, or line caches.
     var buffer: [6]u8 = undefined;
-    const hex = std.fmt.bufPrint(&buffer, "{x:0>6}", .{request.color_rgb}) catch unreachable;
+    const stored = try policy.encodeNumber(try @import("document_provenance.zig").profile(session), colorField(binding.part), request.color_rgb);
+    const hex = std.fmt.bufPrint(&buffer, "{x:0>6}", .{stored}) catch unreachable;
     const changed = try writer.write(a, tree.source, &.{.{
         .start = previous.start + 1,
         .end = previous.start + 7,

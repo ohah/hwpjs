@@ -14,19 +14,25 @@
 
 ## 분류와 변환의 단일 출처
 
-[Native profile](../src/hwpx/source_color_profile.zig)이 원본 version 메타데이터를 읽는 계층의 결과를 받아 분류·decode·encode를 소유합니다. 파일명·문서 SHA·JS ZIP 재파싱으로 판정하지 않습니다. 다음은 전체 버전 구간이 아닌 정확히 관측된 두 조합입니다.
+[Native profile](../src/hwpx/source_color_profile.zig)이 `version.xml`을 읽은 결과로 색의 순서를 정하고 decode·encode를 소유합니다. 파일명·문서 SHA·JS ZIP 재파싱으로 판정하지 않습니다.
 
-공통 조건은 `major=5`, `minor=1`, `os=1`, `patch/revision` 부재, `targetApplication=WORDPROCESSOR`, `application=Hancom Office Hangul`입니다.
+HWPX의 색은 `#RRGGBB`입니다. **한글 10.0.0.5060만 유채색을 HWP5의 COLORREF 순서(`#BBGGRR`)로 저장합니다.** `application="Hancom Office Hangul"`이고 `appVersion`이 `10, 0, 0, 5060 `으로 시작하는 문서가 여기에 해당하며 운영체제 표기는 보지 않습니다.
 
-| 추가 원본 식별자 | 의미 |
-| --- | --- |
-| `micro=0`, `buildNumber=1`, `xmlVersion=1.2`, `appVersion=10, 0, 0, 5060 WIN32LEWindows_8` | `hangul-10.0.0.5060-xml1.2`: 확인한 필드의 COLORREF-hex 호환 |
-| `micro=1`, `buildNumber=0`, `xmlVersion=1.5`, `appVersion=12, 0, 0, 4426 WIN32LEWindows_10` | `hangul-12.0.0.4426-xml1.5`: 기존 RGB |
-| 불일치·부재 등 나머지 | `unknown`: 기존 RGB 읽기·명시적 쓰기 유지 |
+| 문서 | 식별자 | 색 순서 |
+| --- | --- | --- |
+| 한글 10.0.0.5060 | `hangul-10.0.0.5060-xml1.2` | COLORREF |
+| hwpjs가 만든 새 문서 | `hwpjs-authored-v1-rgb24` | RGB |
+| 나머지 모두 | `standard-rgb24` | RGB |
 
-이 식별은 제작자 인증이 아닙니다. 10→12 사이 전체 버전이나 다른 제작자에 규칙을 외삽하지 않습니다. unknown은 잘못된 원본 바인딩과 다르며, 그 이유만으로 쓰기를 금지하지 않습니다. 실제 잘못된 바인딩·미지원 필드·할당 실패의 기존 오류는 유지합니다.
+이전에는 5060과 12.0.0.4426만 확인된 버전으로 두고 나머지 문서의 셀 테두리·배경 편집을 거부했습니다. 2026-12-23에 표본 527개로 다시 확인해 그 구분을 없앴습니다.
 
-현재 호환 필드는 `character_text_color`, `character_decoration_color`(글자의 밑줄·취소선·그림자·음영), `winBrush.faceColor`, `winBrush.hatchColor`, gradation 자식의 `color.value`입니다. 다른 색 필드·도형 선·표 테두리를 전역 swap하지 않습니다. 글자색과 밑줄·취소선·그림자·음영색의 명시적 편집 encode도 같은 Native 정책을 사용합니다. 저장할 때는 `encodeCharacter`가 한 글자 모양의 색을 한꺼번에 원본 순서로 바꿉니다. 공통 encoder가 있다고 해서 브러시·그라데이션의 새 편집/저장 명령까지 지원한다는 뜻은 아닙니다. 원문을 단순히 조회하거나 표시할 때 XML 원값을 재작성하지 않습니다.
+- 이름이 같은 HWP와 HWPX 짝 46개는 HWPX가 모두 5060에서 저장됐고, 순서를 가릴 수 있는 값(면색 11, 밑줄 5, 글자색 12, 테두리 5)이 예외 없이 COLORREF 순서입니다. RGB 순서인 값은 없습니다.
+- 한글이 새 문서마다 넣는 메모 모양의 기본색 `#B6D7AE #F0FFE9 #CFF1C7`은 8.5.8, 9.6.1, 10.0.0.11529 이후, 11.0.0.2129 이후, 12.0.0, 13.0.0에서 같은 순서이고, 그 가운데 12.0.0.4426은 RGB로 확인된 버전입니다.
+- 하이퍼링크 색은 11·12·13에서 `#0000FF`입니다. 10.0.0.9139, 10.0.0.10990, 11.0.0.3524는 `#FFF2CC`, `#2E74B5`, `#003366` 같은 표준 색표의 값을 RGB로 저장합니다.
+
+이 규칙은 글자색, 밑줄·취소선·그림자·음영색, `winBrush`의 면색과 무늬색, 그라데이션 색, 셀 네 변과 대각선, 도형의 선과 채우기, 단 구분선에 똑같이 적용합니다. 편집한 색을 저장할 때도 같은 순서로 씁니다. 원문을 조회하거나 표시하기만 할 때는 XML 원값을 바꾸지 않습니다.
+
+색이 없음을 뜻하는 값은 `none`과 첫 바이트가 `FF`인 여덟 자리(`#FFFFFFFF`, `#FF000000`)입니다. 한글 12.0.0.3650 문서는 배경이 없는 셀을 `#FF000000`으로 저장하고, 문서에 든 미리보기 그림에서 이 셀들은 흰 바탕입니다. HWP5의 단색 채우기에서 배경색의 최상위 바이트가 `0xFF`인 경우도 같습니다. `alpha`가 없으면 불투명입니다.
 
 밑줄·음영은 같은 문서의 HWP와 HWPX에서 글자 모양을 번호로 맞대어 확인했습니다. 유채색 밑줄 7개(`charshape`, `hyperlink`, `linespacing`, `issue144-fields-crossing-lineseg-boundary`)와 음영 1개(`selfintroduce`)가 모두 COLORREF 순서입니다. 취소선과 그림자는 예제에 유채색이 없습니다. 같은 글자 모양의 다른 색이 모두 COLORREF 순서라 같은 규칙을 적용합니다. [두 형식 비교 회귀](../tests/character-color-formats.test.mjs)가 이 값을 고정합니다.
 
@@ -34,7 +40,7 @@
 
 [Native projection](../src/hwpx/source_color_projection.zig)이 정확한 node/field/RGB의 `semantic_fill_colors`를 한 번 만들고, 기존 `semantic_face_colors`는 그 배열의 face 호환 뷰로 파생합니다. raw report는 그대로 보존합니다. 글자색 조회는 기존 `{id,color}` 계약을 유지합니다. provenance는 독립 문서 조회이며 특정 개체 조회의 성공에 색 표시를 의존시키지 않습니다.
 
-[JS 투영](../web/preview/table-semantic-fill-source.mjs)은 소유 node·부모·field·중복·범위 및 호환 뷰 일치를 검사한 뒤 선택된 brush plan 입력에 canonical RGB를 적용합니다. 그라데이션은 보간 **전** 원색을 교체하며 만들어진 stops를 뒤집지 않습니다. JS에 별도 producer 분류기나 codec을 복제하지 않습니다.
+provenance의 `sourceColorProfile`은 `id`와 `encoding`만 갖습니다. [JS 투영](../web/preview/table-semantic-fill-source.mjs)은 소유 node·부모·field·중복·범위 및 호환 뷰 일치를 검사한 뒤 선택된 brush plan 입력에 canonical RGB를 적용합니다. 그라데이션은 보간 **전** 원색을 교체하며 만들어진 stops를 뒤집지 않습니다. JS에 별도 producer 분류기나 codec을 복제하지 않습니다.
 
 옛 Native에 semantic DTO가 없으면 기존 RGB 경로를 유지합니다. 명시적으로 잘못된 DTO나 사용 중인 색의 `null`은 임의 검정/투명으로 추정하지 않고 unavailable로 처리합니다. 비활성 hatch sentinel은 정상 solid face를 막지 않으며, 기존 미지원 radial·gradient/image 조합을 지원으로 바꾸지 않습니다. 원본 alpha/필드 부재와 원값 보존 조건은 색 의미 변환과 별개입니다.
 

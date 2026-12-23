@@ -382,6 +382,7 @@
 - [HWP5 history owner-window 계약](hwp5-history-owner-window.md)
 - [Renderer 성능 진단과 후보 판정](renderer-performance-status.md)
 - [HWPX 원본 색상 호환 정책](source-color-policy.md)
+- [선 종류의 이름과 그리기](hwpx-line-style-names.md)
 - [문단 분할·병합 구조 편집 기반](paragraph-structure-edit.md)
 - [개체가 든 HWP5 문단의 나누기와 합치기](object-paragraph-structure.md)
 - [개체가 든 선택 영역 지우기와 바꾸기](object-range-edit.md)

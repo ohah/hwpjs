@@ -26,29 +26,26 @@ fn profileFrom(a: std.mem.Allocator, xml: []const u8) !policy.Profile {
     defer version.deinit(a);
     return policy.classify(if (version.sourceVersion) |*v| v else null);
 }
-test "producer color exact tuples do not guess versions absent fields or numeric zero" {
+test "producer color only the one build that swaps the bytes differs from RGB" {
     const a = t.allocator;
-    const old = try profileFrom(a, legacy_version);
-    const modern = try profileFrom(a, modern_version);
-    try t.expectEqual(policy.Encoding.colorref24, old.encoding);
-    try t.expectEqual(policy.Encoding.rgb24, modern.encoding);
-    try t.expect(old.verified and modern.verified);
-    const changes = [_][2][]const u8{
-        .{ "major='5'", "major='4'" },                                                                       .{ "minor='1'", "minor='0'" },
-        .{ "micro='0'", "" },                                                                                .{ "buildNumber='1'", "buildNumber='0'" },
-        .{ "os='1'", "os='0'" },                                                                             .{ "xmlVersion='1.2'", "xmlVersion='1.5'" },
-        .{ "tagetApplication='WORDPROCESSOR'", "tagetApplication='OTHER'" },                                 .{ "application='Hancom Office Hangul'", "application='Other'" },
-        .{ "appVersion='10, 0, 0, 5060 WIN32LEWindows_8'", "appVersion='10, 0, 0, 5061 WIN32LEWindows_8'" }, .{ "major='5'", "major='5' patch='0'" },
-        .{ "major='5'", "major='5' revision='0'" },
-    };
-    for (changes) |change| {
+    try t.expectEqual(policy.Encoding.colorref24, (try profileFrom(a, legacy_version)).encoding);
+    try t.expectEqual(policy.Encoding.rgb24, (try profileFrom(a, modern_version)).encoding);
+    // The system that ran the build does not matter.
+    const other_system = try std.mem.replaceOwned(u8, a, legacy_version, "WIN32LEWindows_8", "WIN32LEWindows_10");
+    defer a.free(other_system);
+    try t.expectEqual(policy.Encoding.colorref24, (try profileFrom(a, other_system)).encoding);
+    for ([_][2][]const u8{
+        .{ "10, 0, 0, 5060 ", "10, 0, 0, 9139 " },
+        .{ "10, 0, 0, 5060 ", "10, 0, 0, 50600 " },
+        .{ "10, 0, 0, 5060 ", "11, 0, 0, 3524 " },
+        .{ "application='Hancom Office Hangul'", "application='Other'" },
+        .{ "appVersion='10, 0, 0, 5060 WIN32LEWindows_8'", "" },
+    }) |change| {
         const xml = try std.mem.replaceOwned(u8, a, legacy_version, change[0], change[1]);
         defer a.free(xml);
-        const result = try profileFrom(a, xml);
-        try t.expect(!result.verified);
-        try t.expectEqual(policy.Encoding.rgb24, result.encoding);
+        try t.expectEqual(policy.Encoding.rgb24, (try profileFrom(a, xml)).encoding);
     }
-    try t.expect(!policy.classify(null).verified);
+    try t.expectEqual(policy.Encoding.rgb24, policy.classify(null).encoding);
 }
 test "producer color field scoped codec preserves unsupported raw and canonical roundtrip" {
     const a = t.allocator;
@@ -296,7 +293,6 @@ test "producer color actual noori and modern form version tuples use parser SSOT
         var raw = try @import("source_version_metadata.zig").read(a, input, .{});
         defer raw.deinit(a);
         const selected = policy.classify(if (raw.sourceVersion) |*v| v else null);
-        try t.expect(selected.verified);
         try t.expectEqual(c.encoding, selected.encoding);
     }
 }

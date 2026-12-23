@@ -24,13 +24,13 @@ pub const Request = struct { binding: Binding, expected_style: Style, style: Sty
 const Source = struct { span: @import("xml_part_tree.zig").Span, style: Style };
 
 fn xmlStyle(style: Style) []const u8 {
-    return switch (style) {
+    return @import("line_style_values.zig").exchanged(switch (style) {
         .solid => "SOLID",
         .dash => "DASH",
         .dot => "DOT",
         .@"dash-dot" => "DASH_DOT",
         .@"dash-dot-dot" => "DASH_DOT_DOT",
-    };
+    });
 }
 
 fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {

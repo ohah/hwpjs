@@ -12,6 +12,22 @@ const widths = [_][]const u8{
     "0.6 mm", "0.7 mm",  "1.0 mm",  "1.5 mm", "2.0 mm",  "3.0 mm", "4.0 mm", "5.0 mm",
 };
 
+/// Hancom writes its dashed line as "DOT" and its dotted one as "DASH", in every
+/// version whose drawing is known (docs/hwpx-line-style-names.md). The exchange is
+/// its own inverse, so it gives the meaning of a stored name and the name to store.
+pub fn exchanged(name: []const u8) []const u8 {
+    if (std.mem.eql(u8, name, "DOT")) return "DASH";
+    if (std.mem.eql(u8, name, "DASH")) return "DOT";
+    return name;
+}
+/// Takes over `raw`, the name in the file, and gives the one that says what is drawn.
+pub fn meaning(a: std.mem.Allocator, raw: []const u8) ![]const u8 {
+    const name = exchanged(std.mem.trim(u8, raw, " \t\r\n"));
+    if (std.mem.eql(u8, name, raw)) return raw;
+    defer a.free(raw);
+    return a.dupe(u8, name);
+}
+
 fn xmlSpace(byte: u8) bool {
     return byte == ' ' or byte == '\t' or byte == '\r' or byte == '\n';
 }
@@ -39,9 +55,10 @@ pub fn knownType(raw: []const u8) bool {
     return typeIndex(raw) != null;
 }
 
+/// The place of the drawn line in `line_types`.
 pub fn typeIndex(raw: []const u8) ?u32 {
-    const trimmed = std.mem.trim(u8, raw, " \t\r\n");
-    for (line_types, 0..) |name, index| if (std.mem.eql(u8, trimmed, name)) return @intCast(index);
+    const drawn = exchanged(std.mem.trim(u8, raw, " \t\r\n"));
+    for (line_types, 0..) |name, index| if (std.mem.eql(u8, drawn, name)) return @intCast(index);
     return null;
 }
 
@@ -52,4 +69,25 @@ pub fn knownWidth(raw: []const u8) bool {
 
 pub fn canonicalColor(raw: []const u8) bool {
     return values.sixHexColor(raw);
+}
+
+test "HWPX line names say the other of the dashed and the dotted line" {
+    const a = std.testing.allocator;
+    // underline-styles.hwpx labels its lines in words: 대시밑줄 is stored as DOT, 점선밑줄 as DASH.
+    try std.testing.expectEqualStrings("DASH", exchanged("DOT"));
+    try std.testing.expectEqualStrings("DOT", exchanged("DASH"));
+    try std.testing.expectEqual(@as(?u32, 3), typeIndex(" DOT "));
+    try std.testing.expectEqual(@as(?u32, 2), typeIndex("DASH"));
+    for ([_][]const u8{ "NONE", "SOLID", "DASH_DOT", "DASH_DOT_DOT", "LONG_DASH", "CIRCLE", "DOUBLE_SLIM" }) |name|
+        try std.testing.expectEqualStrings(name, exchanged(name));
+    try std.testing.checkAllAllocationFailures(a, struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const dashed = try meaning(allocator, try allocator.dupe(u8, "DOT"));
+            defer allocator.free(dashed);
+            try std.testing.expectEqualStrings("DASH", dashed);
+            const solid = try meaning(allocator, try allocator.dupe(u8, "SOLID"));
+            defer allocator.free(solid);
+            try std.testing.expectEqualStrings("SOLID", solid);
+        }
+    }.run, .{});
 }

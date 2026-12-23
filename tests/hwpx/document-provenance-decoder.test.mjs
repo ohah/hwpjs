@@ -24,7 +24,7 @@ function packet() {
       xml_bytes: 300,
     },
     sourceVersionError: null,
-    sourceColorProfile: { id: 'opaque-native-profile', encoding: 'colorref24', verified: true },
+    sourceColorProfile: { id: 'opaque-native-profile', encoding: 'colorref24' },
   };
 }
 const modified = (change) => {
@@ -36,11 +36,7 @@ const cases = [
   ['exact raw DTO', () => packet(), true],
   [
     'opaque future profile is not classified by JS',
-    () =>
-      modified(
-        (v) =>
-          (v.sourceColorProfile = { id: 'future-native-id', encoding: 'rgb24', verified: false }),
-      ),
+    () => modified((v) => (v.sourceColorProfile = { id: 'future-native-id', encoding: 'rgb24' })),
     true,
   ],
   [
@@ -63,7 +59,7 @@ const cases = [
     () => modified((v) => (v.sourceColorProfile.encoding = 'argb32')),
     false,
   ],
-  ['numeric verified', () => modified((v) => (v.sourceColorProfile.verified = 1)), false],
+  ['removed verified key', () => modified((v) => (v.sourceColorProfile.verified = true)), false],
   [
     'version and error conflict',
     () => modified((v) => (v.sourceVersionError = 'InvalidVersion')),
@@ -112,18 +108,15 @@ test('transport exact 1MiB boundary and null/missing field distinction remain ex
 });
 
 test('profile validator checks DTO shape without inferring producer policy', () => {
-  assert.equal(
-    isSourceColorProfile({ id: 'not-a-known-producer', encoding: 'colorref24', verified: false }),
-    true,
-  );
+  assert.equal(isSourceColorProfile({ id: 'not-a-known-producer', encoding: 'colorref24' }), true);
   for (const value of [
     null,
     [],
     {},
-    { id: '', encoding: 'rgb24', verified: false },
-    { id: 'x'.repeat(257), encoding: 'rgb24', verified: false },
-    { id: 'x', encoding: 'bgr', verified: false },
-    { id: 'x', encoding: 'rgb24', verified: 0 },
+    { id: '', encoding: 'rgb24' },
+    { id: 'x'.repeat(257), encoding: 'rgb24' },
+    { id: 'x', encoding: 'bgr' },
+    { id: 'x', encoding: 'rgb24', verified: true },
   ])
     assert.equal(isSourceColorProfile(value), false);
 });

@@ -37,13 +37,15 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
         for (rows.items) |*row| row.local.deinit();
         rows.deinit(a);
     }
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (nodes.items) |node| {
         const paragraph = try hosts.currentOrdinal(tree, current.paragraphs, section.first_paragraph, node, policy);
         const anchor_node = try hosts.sourceAnchor(tree, node, policy);
         const anchor_unit = try hosts.anchorUnit(a, tree, &current.paragraphs[paragraph - section.first_paragraph], node, policy);
         var local = try geometry.read(a, tree, node);
         errdefer local.deinit();
-        const common = try @import("ellipse_common_source.zig").read(a, tree, node);
+        var common = try @import("ellipse_common_source.zig").read(a, tree, node);
+        try colors.stroke(&common.stroke);
         try rows.append(a, .{ .node = node, .owner = .{ .paragraph = paragraph, .anchor_node = anchor_node, .anchor_unit = anchor_unit }, .local = local, .common = common });
     }
     return std.json.Stringify.valueAlloc(a, rows.items, .{});

@@ -42,7 +42,7 @@ export function decodeLineDisplay(bytes) {
         return [name, present ? value : null];
       }),
     );
-    if (stroke.color > 0xffffff || stroke.style > 5) throw new Error('InvalidLineDisplay');
+    if (stroke.color > 0xffffff || stroke.style > 11) throw new Error('InvalidLineDisplay');
   }
   return {
     lineNode: view.getUint32(8, true),

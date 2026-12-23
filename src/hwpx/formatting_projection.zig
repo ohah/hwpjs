@@ -337,7 +337,7 @@ pub const Backend = struct {
                 defer if (self.snapshot == null) @import("character_underline_snapshot.zig").deinit(self.session.allocator, rows);
                 for (rows) |row| if (row.id == id) {
                     if (eq(field, "character.underline.kind")) return if (row.kind) |v| p.known(try p.text(a, @tagName(v)), true, null, null) else p.unknown("MissingUnderlineKind", "MissingSourceField");
-                    if (eq(field, "character.underline.style")) return if (row.shape) |v| p.known(try p.text(a, v), @import("../model/character_line_style.zig").fromXml(v, false) != null, if (@import("../model/character_line_style.zig").fromXml(v, false) == null) "UnsupportedCharacterLineStyle" else null, "raw-style") else p.unknown("MissingUnderlineStyle", "MissingSourceField");
+                    if (eq(field, "character.underline.style")) return if (row.shape) |v| p.known(try p.text(a, v), @import("../model/character_line_style.zig").fromName(v) != null, if (@import("../model/character_line_style.zig").fromName(v) == null) "UnsupportedCharacterLineStyle" else null, "raw-style") else p.unknown("MissingUnderlineStyle", "MissingSourceField");
                     const raw = row.color orelse return p.unknown("MissingUnderlineColor", "MissingSourceField");
                     const v = @import("../model/rgb_color.zig").xml(raw) orelse return p.unknown("UnknownUnderlineColor", "UnknownSourceColor");
                     return p.known(p.integer(v), true, null, "RGB24");
@@ -383,7 +383,7 @@ pub const Backend = struct {
                 defer if (self.snapshot == null) @import("character_strike_styles.zig").deinit(self.session.allocator, rows);
                 for (rows) |row| if (row.id == id) {
                     const value = row.shape orelse return p.unknown("MissingStrikeStyle", "MissingSourceField");
-                    return p.known(try p.text(a, value), @import("../model/character_line_style.zig").fromXml(value, true) != null, if (std.mem.eql(u8, value, "NONE")) "InactiveCharacterStrikeStyle" else if (@import("../model/character_line_style.zig").fromXml(value, true) == null) "UnsupportedCharacterLineStyle" else null, "raw-style");
+                    return p.known(try p.text(a, value), @import("../model/character_line_style.zig").fromName(value) != null, if (std.mem.eql(u8, value, "NONE")) "InactiveCharacterStrikeStyle" else if (@import("../model/character_line_style.zig").fromName(value) == null) "UnsupportedCharacterLineStyle" else null, "raw-style");
                 };
                 return error.InvalidCharacterShapeReference;
             }

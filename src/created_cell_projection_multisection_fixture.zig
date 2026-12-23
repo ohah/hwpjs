@@ -52,14 +52,14 @@ pub fn create(a: std.mem.Allocator, comptime h5: bool) ![]u8 {
         .{ .name = "OwnOpaque.bin", .data = "projection fixture retention" },
     });
     errdefer a.free(output);
-    // Preserve exact own factory bytes; never synthesize identity or set verified.
+    // Preserve exact own factory bytes; never synthesize identity.
     var packaged = try @import("hwpx/package.zig").inspectDocument(a, output, .{});
     defer packaged.deinit(a);
     const copied = try packaged.archive.decode(packaged.archive.find("version.xml") orelse return error.MissingOwnVersion, 1000000);
     defer a.free(copied);
     try std.testing.expectEqualSlices(u8, version, copied);
     const profile = try @import("hwpx/border_fill_profile.zig").read(a, output);
-    try std.testing.expect(profile.verified);
+    try std.testing.expectEqualStrings("hwpjs-authored-v1-rgb24", profile.id);
     try std.testing.expectEqualStrings("hwpjs-authored-v1-rgb24", profile.id);
     return output;
 }

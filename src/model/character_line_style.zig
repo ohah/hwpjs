@@ -7,8 +7,6 @@ pub fn hwp5(kind: Kind) u4 {
 pub fn fromHwp5(raw: u4) ?Kind {
     return @as(Kind, @fromBackingInt(raw));
 }
-pub fn fromXml(raw: []const u8, strike: bool) ?Kind {
-    const kind = std.meta.stringToEnum(Kind, std.mem.trim(u8, raw, " \t\r\n")) orelse return null;
-    _ = strike;
-    return kind;
+pub fn fromName(name: []const u8) ?Kind {
+    return std.meta.stringToEnum(Kind, std.mem.trim(u8, name, " \t\r\n"));
 }

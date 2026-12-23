@@ -1,4 +1,5 @@
-//! One canonical owner-bound fill color array; raw report remains unchanged.
+//! One canonical owner-bound fill color array; the raw fill report remains unchanged.
+//! The lines of the resource carry their meaning: RGB, and the pattern that is drawn.
 const std = @import("std");
 const Source = @import("border_fill_source.zig").Source;
 const fill = @import("fill_brush.zig");
@@ -54,10 +55,20 @@ pub fn enrich(source: *Source, profile: policy.Profile) !void {
             }
         }
     };
+    var edges = source.edges;
+    for (&edges) |*edge| if (edge.*) |*line| try readLine(a, profile, line);
+    var diagonal = source.diagonal;
+    if (diagonal) |*line| try readLine(a, profile, line);
     // No public fields change until all allocations/validation have succeeded.
+    source.edges = edges;
+    source.diagonal = diagonal;
     source.semantic_fill_colors = values;
     source.semantic_face_colors = faces;
     source.source_color_profile = profile;
+}
+fn readLine(arena: std.mem.Allocator, profile: policy.Profile, line: *@import("border_fill_source.zig").Edge) !void {
+    if (line.style) |name| line.style = @import("line_style_values.zig").exchanged(name);
+    if (line.color) |raw| line.color = try policy.decodeText(arena, profile, .line_color, raw);
 }
 pub fn enrichReport(report: *@import("table_border_sources.zig").Report, profile: policy.Profile) !void {
     for (report.styles) |*source| try enrich(source, profile);

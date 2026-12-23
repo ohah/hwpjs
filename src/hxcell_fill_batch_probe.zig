@@ -212,13 +212,13 @@ test "HX fill batch physical merged owner and protected second target refuse ato
 const header_prefix = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><h:refList><h:borderFills itemCnt='1'>";
 const header_suffix = "</h:borderFills></h:refList></h:head>";
 const original_template = "<h:borderFill id='3' opaque='keep'><h:leftBorder type='SOLID' width='0.12 mm' color='#123456'/></h:borderFill>";
-const verified: @import("hwpx/source_color_profile.zig").Profile = .{ .verified = true };
+const rgb: @import("hwpx/source_color_profile.zig").Profile = .{};
 test "HX fill batch writer all sixteen variant transitions dedup and old template byte preservation" {
     const a = t.allocator;
     var seed = try @import("hwpx/header_tree.zig").parse(a, header_prefix ++ original_template ++ header_suffix, 0, .{});
     defer seed.deinit(a);
     for (fills) |from| {
-        const fragment = try xmlpatch.write(a, &seed, 3, .{ .background = from }, 16000, verified);
+        const fragment = try xmlpatch.write(a, &seed, 3, .{ .background = from }, 16000, rgb);
         defer a.free(fragment);
         const xml = try std.fmt.allocPrint(a, "{s}{s}{s}", .{ header_prefix, fragment, header_suffix });
         defer a.free(xml);
@@ -227,7 +227,7 @@ test "HX fill batch writer all sixteen variant transitions dedup and old templat
         for (fills) |to| {
             const effective = p.merge(.{ .background = from }, .{ .background = to }).background.?;
             var stats: resource.SolidBatchStats = .{};
-            const result = try resource.writePatchBatch(a, &original, &.{ .{ .source_id = 3, .patch = .{ .background = effective } }, .{ .source_id = 3, .patch = .{ .background = effective } } }, 16000, verified, &stats);
+            const result = try resource.writePatchBatch(a, &original, &.{ .{ .source_id = 3, .patch = .{ .background = effective } }, .{ .source_id = 3, .patch = .{ .background = effective } } }, 16000, rgb, &stats);
             defer a.free(result.bytes);
             defer a.free(result.ids);
             try t.expectEqual(@as(usize, 1), stats.resources);
@@ -237,14 +237,14 @@ test "HX fill batch writer all sixteen variant transitions dedup and old templat
             try t.expectEqual(result.ids[0], result.ids[1]);
             var after = try @import("hwpx/header_tree.zig").parse(a, result.bytes, 0, .{});
             defer after.deinit(a);
-            const value = try xmlpatch.observeSelected(a, &after, try resource.sourceNode(a, &after, result.ids[0]), verified, @splat(false), true);
+            const value = try xmlpatch.observeSelected(a, &after, try resource.sourceNode(a, &after, result.ids[0]), rgb, @splat(false), true);
             try t.expectEqualDeep(effective, value.background.?);
             try t.expectEqualSlices(u8, fragment, after.sourceOf(try resource.sourceNode(a, &after, 3)));
         }
     }
 }
 
-test "HX fill batch writer replaces every kind of old fill and refuses an unknown profile" {
+test "HX fill batch writer replaces every kind of old fill" {
     const a = t.allocator;
     for ([_][]const u8{
         "<c:fillBrush><c:imgBrush/></c:fillBrush>",
@@ -258,13 +258,12 @@ test "HX fill batch writer replaces every kind of old fill and refuses an unknow
         var tree = try @import("hwpx/header_tree.zig").parse(a, xml, 0, .{});
         defer tree.deinit(a);
         var stats: resource.SolidBatchStats = .{};
-        try t.expectError(error.UnsupportedCellBackgroundProfile, resource.writePatchBatch(a, &tree, &.{.{ .source_id = 3, .patch = .{ .background = .none } }}, 16000, .{}, &stats));
-        const result = try resource.writePatchBatch(a, &tree, &.{.{ .source_id = 3, .patch = .{ .background = hatch } }}, 16000, verified, &stats);
+        const result = try resource.writePatchBatch(a, &tree, &.{.{ .source_id = 3, .patch = .{ .background = hatch } }}, 16000, rgb, &stats);
         defer a.free(result.bytes);
         defer a.free(result.ids);
         var after = try @import("hwpx/header_tree.zig").parse(a, result.bytes, 0, .{});
         defer after.deinit(a);
-        const value = try xmlpatch.observeSelected(a, &after, try resource.sourceNode(a, &after, result.ids[0]), verified, @splat(false), true);
+        const value = try xmlpatch.observeSelected(a, &after, try resource.sourceNode(a, &after, result.ids[0]), rgb, @splat(false), true);
         try t.expectEqualDeep(hatch, value.background.?);
         // Other cells keep the old fill.
         try t.expect(std.mem.indexOf(u8, after.sourceOf(try resource.sourceNode(a, &after, 3)), brush) != null);

@@ -205,7 +205,7 @@ test "HWPX cell background batch indexes once reuses same source color and appen
     var tree = try @import("header_tree.zig").parse(a, input, 0, .{});
     defer tree.deinit(a);
     var stats: resources.SolidBatchStats = .{};
-    const result = try resources.writeSolidBatch(a, &tree, &.{ .{ .source_id = 3, .color = 0x123456 }, .{ .source_id = 3, .color = 0x123456 }, .{ .source_id = 3, .color = 0x654321 }, .{ .source_id = 3, .color = 0x123456 } }, 8000, .{ .id = "synthetic-verified-rgb", .verified = true }, &stats);
+    const result = try resources.writeSolidBatch(a, &tree, &.{ .{ .source_id = 3, .color = 0x123456 }, .{ .source_id = 3, .color = 0x123456 }, .{ .source_id = 3, .color = 0x654321 }, .{ .source_id = 3, .color = 0x123456 } }, 8000, .{}, &stats);
     defer a.free(result.bytes);
     defer a.free(result.ids);
     try t.expectEqual(@as(usize, 1), stats.resources);
@@ -219,7 +219,7 @@ test "HWPX cell background batch indexes once reuses same source color and appen
     defer after.deinit(a);
     try t.expectEqualSlices(u8, tree.sourceOf(try resources.sourceNode(a, &tree, 3)), after.sourceOf(try resources.sourceNode(a, &after, 3)));
     const source = try resources.sourceNode(a, &after, result.ids[0]);
-    const observed = try @import("border_fill_xml_patch.zig").observeSelected(a, &after, source, .{ .verified = true }, @splat(false), true);
+    const observed = try @import("border_fill_xml_patch.zig").observeSelected(a, &after, source, .{}, @splat(false), true);
     try t.expectEqual(@as(u32, 0x123456), observed.background.?.solid.color);
 }
 

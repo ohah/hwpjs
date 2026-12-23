@@ -129,7 +129,7 @@ export function decodeDrawingTextSnapshot(bytes, { includeGroupTextPrintSource =
         value.stroke_error !== null ||
         !optional(s.color, (n) => uint(n) && n <= 0xffffff) ||
         !optional(s.width, uint) ||
-        !optional(s.style, (n) => uint(n) && n <= 6)
+        !optional(s.style, (n) => uint(n) && n <= 11)
       )
         return fail();
     }

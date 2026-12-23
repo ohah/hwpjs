@@ -16,7 +16,7 @@ export function validShapePaintValues(source) {
     source.stroke_error !== null ||
     !optional(source.stroke.color, (n) => uint(n) && n <= 0xffffff) ||
     !optional(source.stroke.width, uint) ||
-    !optional(source.stroke.style, (n) => uint(n) && n <= 6)
+    !optional(source.stroke.style, (n) => uint(n) && n <= 11)
   )
     return false;
   const paint = source.paint;

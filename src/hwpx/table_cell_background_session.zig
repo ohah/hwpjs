@@ -33,9 +33,7 @@ pub fn validateEntry(session: *const editor.Session, entry: Entry) !void {
 }
 
 pub fn profile(session: *const editor.Session) !@import("source_color_profile.zig").Profile {
-    const value = try @import("border_fill_profile.zig").read(session.allocator, session.source);
-    if (!value.verified) return error.UnsupportedCellBackgroundProfile;
-    return value;
+    return @import("border_fill_profile.zig").read(session.allocator, session.source);
 }
 
 fn original(session: *const editor.Session, entry: Owner) !p.Background {

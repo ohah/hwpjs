@@ -2,8 +2,9 @@
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const Kind = @import("../model/character_line_style.zig").Kind;
+const fromName = @import("../model/character_line_style.zig").fromName;
+const line_style = @import("line_style_values.zig");
 pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, strike: bool, style: Kind, limit: usize) ![]u8 {
-    if (strike and @import("../model/character_line_style.zig").fromXml(@tagName(style), true) == null) return error.UnsupportedCharacterLineStyle;
     const name = if (strike) "strikeout" else "underline";
     const source = try current(a, tree, node, strike);
     // NONE은 HWPX 취소선 활성 상태 자체입니다. style-only로 활성화하지 않습니다.
@@ -12,11 +13,12 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, strike: bool,
         return error.InactiveCharacterStrikeStyle;
     }
     defer a.free(source);
-    if (@import("../model/character_line_style.zig").fromXml(source, strike) == null) return error.UnsupportedCharacterLineStyle;
-    if (@import("../model/character_line_style.zig").fromXml(source, strike) == style) return a.dupe(u8, tree.sourceOf(node));
-    return @import("character_child_attribute_patch.zig").write(a, tree, node, name, "shape", @tagName(style), limit);
+    const before = fromName(source) orelse return error.UnsupportedCharacterLineStyle;
+    if (before == style) return a.dupe(u8, tree.sourceOf(node));
+    return @import("character_child_attribute_patch.zig").write(a, tree, node, name, "shape", line_style.exchanged(@tagName(style)), limit);
 }
-fn current(a: std.mem.Allocator, tree: *const Tree, node: usize, strike: bool) ![]u8 {
+/// The name of the line that is drawn.
+fn current(a: std.mem.Allocator, tree: *const Tree, node: usize, strike: bool) ![]const u8 {
     const name = if (strike) "strikeout" else "underline";
     var found: ?usize = null;
     var child = tree.elements[node].first_child;
@@ -26,7 +28,7 @@ fn current(a: std.mem.Allocator, tree: *const Tree, node: usize, strike: bool) !
     };
     const index = found orelse return error.MissingCharacterDecoration;
     const attr = (try tree.attributeValue(a, index, "", "shape")) orelse return error.MissingCharacterLineStyle;
-    return attr.toUtf8(a, 4096);
+    return line_style.meaning(a, try attr.toUtf8(a, 4096));
 }
 pub fn matches(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: @import("../model/document.zig").CharacterPropertyPatch) !bool {
     inline for (.{ .{ "underline_style", false }, .{ "strike_style", true } }) |entry| if (@field(patch, entry[0])) |style| {
@@ -36,7 +38,7 @@ pub fn matches(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: @imp
             return err;
         };
         defer a.free(value);
-        if (@import("../model/character_line_style.zig").fromXml(value, entry[1]) != style) return false;
+        if (fromName(value) != style) return false;
     };
     return true;
 }

@@ -5,7 +5,7 @@ pub const FullRow = struct {
     id: u32 = 0,
     kind: ?@import("character_underline_values.zig").Kind = null,
     present: bool = false,
-    shape: ?[]u8 = null,
+    shape: ?[]const u8 = null,
     color: ?[]const u8 = null,
 };
 pub fn deinit(a: std.mem.Allocator, rows: []FullRow) void {
@@ -45,6 +45,10 @@ pub fn readFull(session: *const @import("editor_session.zig").Session) ![]FullRo
         values.color = null;
         count += 1;
         const row = &output[count - 1];
+        if (row.shape) |raw| {
+            row.shape = null;
+            row.shape = try @import("line_style_values.zig").meaning(a, raw);
+        }
         if (row.color) |raw| {
             row.color = null;
             row.color = try @import("source_color_profile.zig").decodeText(a, profile, .character_decoration_color, raw);

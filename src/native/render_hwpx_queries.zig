@@ -149,6 +149,8 @@ pub fn section_fill_brushes(a: std.mem.Allocator, session: *const Session, secti
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     var report = try @import("../hwpx/fill_brush.zig").inspectSections(a, &.{session.sections[section].tree}, .{});
     defer report.deinit(a);
+    var colors: @import("../hwpx/drawing_source_colors.zig").Colors = .{ .session = session };
+    try colors.fills(a, &report);
     const result_bytes = try std.json.Stringify.valueAlloc(a, report, .{});
     return result_bytes;
 }
@@ -424,7 +426,7 @@ pub fn connector_placement_source(a: std.mem.Allocator, session: *const Session,
 }
 pub fn drawing_stroke_source(a: std.mem.Allocator, session: *const Session, section: u32, node: u32) ![]u8 {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
-    const result_bytes = try @import("../hwpx/drawing_stroke_source.zig").encode(a, &session.sections[section].tree, node);
+    const result_bytes = try @import("../hwpx/drawing_stroke_source.zig").encode(a, &session.sections[section].tree, node, try @import("../hwpx/document_provenance.zig").profile(session));
     return result_bytes;
 }
 pub fn container_source_snapshot(a: std.mem.Allocator, session: *const Session, section: u32, node: u32) ![]u8 {
@@ -436,7 +438,9 @@ pub fn container_source_snapshot(a: std.mem.Allocator, session: *const Session, 
 }
 pub fn rectangle_rendering_source(a: std.mem.Allocator, session: *const Session, section: u32, node: u32) ![]u8 {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
-    const source = try @import("../hwpx/rectangle_rendering_source.zig").read(a, &session.sections[section].tree, node);
+    var source = try @import("../hwpx/rectangle_rendering_source.zig").read(a, &session.sections[section].tree, node);
+    var colors: @import("../hwpx/drawing_source_colors.zig").Colors = .{ .session = session };
+    try colors.stroke(&source.stroke);
     const owner = try @import("../hwpx/rectangle_display_host.zig").read(a, session, section, node);
     const result_bytes = try std.json.Stringify.valueAlloc(a, .{ .rectangle_node = node, .source = source, .owner = owner }, .{});
     return result_bytes;

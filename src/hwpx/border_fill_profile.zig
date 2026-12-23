@@ -14,5 +14,7 @@ pub fn needs(properties: @import("../model/document.zig").CharacterPropertyPatch
         (if (properties.shade) |shade| shade == .color else false) or (if (properties.border_fill) |resource| needsBorder(resource) else false);
 }
 pub fn needsBorder(resource: @import("../model/border_fill_patch.zig").Patch) bool {
-    return if (resource.background) |background| background != .none else false;
+    if (resource.background) |background| if (background != .none) return true;
+    for (resource.border.edges) |edge| if (edge) |value| if (value.color != null) return true;
+    return if (resource.diagonal) |diagonal| diagonal.stroke.color != null else false;
 }

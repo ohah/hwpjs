@@ -20,8 +20,8 @@ fn readContext(a: std.mem.Allocator, session: *@import("editor_session.zig").Ses
     const node = try @import("border_fill_resource_patch.zig").target(a, &context.tree, kind, identity);
     const ref = try @import("border_fill_resource_patch.zig").reference(a, &context.tree, node);
     const source = try @import("border_fill_resource_patch.zig").sourceNode(a, &context.tree, ref);
-    if (background and context.profile == null) context.profile = try @import("border_fill_profile.zig").read(a, session.source);
-    return @import("border_fill_xml_patch.zig").observeSelected(a, &context.tree, source, if (background) context.profile.? else .{}, mask, background);
+    if (context.profile == null) context.profile = try @import("border_fill_profile.zig").read(a, session.source);
+    return @import("border_fill_xml_patch.zig").observeSelected(a, &context.tree, source, context.profile.?, mask, background);
 }
 pub fn matchesCharacterCurrent(session: *@import("editor_session.zig").Session, id: u32, patch: Patch) !bool {
     if (!@import("../model/border_fill_patch.zig").has(patch)) return true;

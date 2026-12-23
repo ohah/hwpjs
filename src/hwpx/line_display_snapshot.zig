@@ -17,7 +17,10 @@ pub fn nodes(a: std.mem.Allocator, session: *const editor.Session, section_index
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize, node: usize) !Snapshot {
     const geometry = try readGeometry(a, session, section_index, node);
-    return .{ .node = geometry.node, .paragraph = geometry.paragraph, .anchor_node = geometry.anchor_node, .anchor_unit = geometry.anchor_unit, .endpoints = geometry.endpoints, .stroke = try @import("line_stroke_values.zig").read(a, &session.sections[section_index].tree, node) };
+    var stroke = try @import("line_stroke_values.zig").read(a, &session.sections[section_index].tree, node);
+    var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
+    try colors.line(&stroke);
+    return .{ .node = geometry.node, .paragraph = geometry.paragraph, .anchor_node = geometry.anchor_node, .anchor_unit = geometry.anchor_unit, .endpoints = geometry.endpoints, .stroke = stroke };
 }
 
 // Geometry alone never grants paint permission or supplies a default stroke.

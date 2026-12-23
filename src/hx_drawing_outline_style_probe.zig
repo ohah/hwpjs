@@ -22,7 +22,8 @@ test "HWPX original line outline style changes only the direct style leaf and pr
     const input = try fixture();
     defer a.free(input);
     const cases = [_]struct { node: u32, shape: usize, style: styles.Style, xml: []const u8 }{
-        .{ .node = 31, .shape = 41, .style = .dot, .xml = "DOT" },
+        // The file calls the dotted line DASH and the dashed line DOT.
+        .{ .node = 31, .shape = 41, .style = .dot, .xml = "DASH" },
         .{ .node = 48, .shape = 58, .style = .@"dash-dot", .xml = "DASH_DOT" },
     };
     for (cases) |case| {
@@ -71,7 +72,8 @@ test "HWPX original line outline style refuses non-visible and unsupported sourc
     const entry = try @import("hwpx/original_object_delete_package.zig").sectionEntry(&doc, &tree, error.AmbiguousDrawingOutlineStyleOwner);
     const cases = .{
         .{ 41, "style=\"SOLID\"", "style=\"NONE\"", error.UnsupportedDrawingOutlineStyleOwner },
-        .{ 41, "style=\"SOLID\"", "style=\"LONG_DASH\"", error.UnsupportedLineStrokeStyle },
+        .{ 41, "style=\"SOLID\"", "style=\"WAVE\"", error.UnsupportedLineStrokeStyle },
+        .{ 41, "style=\"SOLID\"", "style=\"LONG_DASH\"", error.UnsupportedDrawingOutlineStyleOwner },
         .{ 41, "style=\"SOLID\"", "style=\"&#83;OLID\"", error.UnsupportedDrawingOutlineStyleOwner },
         .{ 31, "lock=\"0\"", "lock=\"1\"", error.DrawingOutlineStyleReadOnly },
     };

@@ -3,6 +3,7 @@ const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const p = @import("../model/border_fill_patch.zig");
 const profile_mod = @import("source_color_profile.zig");
+const line_style = @import("line_style_values.zig");
 const head = @import("document_xml.zig").head_uri;
 const core = "http://www.hancom.co.kr/hwpml/2011/core";
 const edge_names = [_][]const u8{ "leftBorder", "rightBorder", "topBorder", "bottomBorder" };
@@ -36,6 +37,12 @@ fn readColor(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const
     const value = (try readText(a, tree, node, name)) orelse return null;
     defer a.free(value);
     return profile_mod.decode(profile, field, value);
+}
+/// Hangul writes "no color" as the word or as a color with the reserved high byte.
+fn noColor(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !bool {
+    const value = (try readText(a, tree, node, name)) orelse return false;
+    defer a.free(value);
+    return std.mem.eql(u8, value, "none") or (value.len == 9 and std.ascii.startsWithIgnoreCase(value, "#ff"));
 }
 fn readWidth(a: std.mem.Allocator, raw: []const u8) !?u16 {
     _ = a;
@@ -84,13 +91,13 @@ pub fn observeSelectedWithDiagonal(a: std.mem.Allocator, tree: *const Tree, node
         if (try direct(tree, node, head, name)) |edge| {
             if (try readText(a, tree, edge, "type")) |token| {
                 defer a.free(token);
-                out.edges[i].style = std.meta.stringToEnum(p.Style, token);
+                out.edges[i].style = std.meta.stringToEnum(p.Style, line_style.exchanged(token));
             }
             if (try readText(a, tree, edge, "width")) |token| {
                 defer a.free(token);
                 out.edges[i].width_hundredth_mm = try readWidth(a, token);
             }
-            out.edges[i].color = try readColor(a, tree, edge, "color", profile, .other);
+            out.edges[i].color = try readColor(a, tree, edge, "color", profile, .line_color);
         }
     }
     if (diagonal) |selected| {
@@ -98,13 +105,13 @@ pub fn observeSelectedWithDiagonal(a: std.mem.Allocator, tree: *const Tree, node
         if (try direct(tree, node, head, "diagonal")) |stroke| {
             if (selected.stroke.style != null) if (try readText(a, tree, stroke, "type")) |token| {
                 defer a.free(token);
-                out.diagonal.stroke.style = std.meta.stringToEnum(p.Style, token);
+                out.diagonal.stroke.style = std.meta.stringToEnum(p.Style, line_style.exchanged(token));
             };
             if (selected.stroke.width_hundredth_mm != null) if (try readText(a, tree, stroke, "width")) |token| {
                 defer a.free(token);
                 out.diagonal.stroke.width_hundredth_mm = try readWidth(a, token);
             };
-            if (selected.stroke.color != null) out.diagonal.stroke.color = try readColor(a, tree, stroke, "color", profile, .other);
+            if (selected.stroke.color != null) out.diagonal.stroke.color = try readColor(a, tree, stroke, "color", profile, .line_color);
         }
     }
     if (!background) return out;
@@ -123,9 +130,12 @@ pub fn observeSelectedWithDiagonal(a: std.mem.Allocator, tree: *const Tree, node
     }
     if (counts != 1) return out;
     if (try direct(tree, brush, core, "winBrush")) |win| {
-        const face = (try readColor(a, tree, win, "faceColor", profile, .win_brush_face_color)) orelse return out;
         const style = try readText(a, tree, win, "hatchStyle");
         defer if (style) |v| a.free(v);
+        const face = (try readColor(a, tree, win, "faceColor", profile, .win_brush_face_color)) orelse {
+            if (style == null and try noColor(a, tree, win, "faceColor")) out.background = .none;
+            return out;
+        };
         if (style == null) {
             out.background = .{ .solid = .{ .color = face, .hatch_color = try readColor(a, tree, win, "hatchColor", profile, .win_brush_hatch_color) } };
             return out;
@@ -145,7 +155,7 @@ pub fn observeSelectedWithDiagonal(a: std.mem.Allocator, tree: *const Tree, node
         const step = (try readUnsigned(a, tree, grad, "step")) orelse return out;
         const center = (try readUnsigned(a, tree, grad, "stepCenter")) orelse return out;
         if (angle >= 360 or x > 100 or y > 100 or step > 100 or center > 100) return out;
-        if (try readUnsigned(a, tree, grad, "colorNum") != 2) return out;
+        if ((try readUnsigned(a, tree, grad, "colorNum")) orelse 2 != 2) return out;
         var colors: [2]u32 = undefined;
         var count: usize = 0;
         child = tree.elements[grad].first_child;
@@ -261,7 +271,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
             var parsed = try parse(a, current, tree, limit);
             defer parsed.deinit(a);
             const child = (try direct(&parsed, node, head, edge_names[i])) orelse return error.MissingBorderFillEdge;
-            const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, @tagName(value)) else if (comptime std.mem.eql(u8, field, "color")) try @import("../model/rgb_color.zig").format(a, value) else try widthText(a, value);
+            const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, line_style.exchanged(@tagName(value))) else if (comptime std.mem.eql(u8, field, "color")) try profile_mod.encode(a, profile, .line_color, value) else try widthText(a, value);
             defer a.free(rendered);
             const name = if (comptime std.mem.eql(u8, field, "style")) "type" else if (comptime std.mem.eql(u8, field, "color")) "color" else "width";
             const next = try attribute(a, &parsed, child, name, rendered, limit);
@@ -296,11 +306,11 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
             if (try direct(&parsed, node, head, "diagonal") == null) {
                 const stroke = diagonal.stroke;
                 if (stroke.style == null or stroke.width_hundredth_mm == null or stroke.color == null) return error.IncompleteCellDiagonalStroke;
-                const color = try @import("../model/rgb_color.zig").format(a, stroke.color.?);
+                const color = try profile_mod.encode(a, profile, .line_color, stroke.color.?);
                 defer a.free(color);
                 const width = try widthText(a, stroke.width_hundredth_mm.?);
                 defer a.free(width);
-                const fragment = try std.fmt.allocPrint(a, "<diagonal xmlns=\"{s}\" type=\"{s}\" width=\"{s}\" color=\"{s}\"/>", .{ head, @tagName(stroke.style.?), width, color });
+                const fragment = try std.fmt.allocPrint(a, "<diagonal xmlns=\"{s}\" type=\"{s}\" width=\"{s}\" color=\"{s}\"/>", .{ head, line_style.exchanged(@tagName(stroke.style.?)), width, color });
                 defer a.free(fragment);
                 const ending = parsed.elements[node].end_tag orelse return error.MissingBorderFillEndTag;
                 // The schema sequence puts the stroke between the edges and the fill.
@@ -313,7 +323,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
                     var selected = try parse(a, current, tree, limit);
                     defer selected.deinit(a);
                     const child = (try direct(&selected, node, head, "diagonal")).?;
-                    const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, @tagName(value)) else if (comptime std.mem.eql(u8, field, "color")) try @import("../model/rgb_color.zig").format(a, value) else try widthText(a, value);
+                    const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, line_style.exchanged(@tagName(value))) else if (comptime std.mem.eql(u8, field, "color")) try profile_mod.encode(a, profile, .line_color, value) else try widthText(a, value);
                     defer a.free(rendered);
                     const name = if (comptime std.mem.eql(u8, field, "style")) "type" else if (comptime std.mem.eql(u8, field, "color")) "color" else "width";
                     const next = try attribute(a, &selected, child, name, rendered, limit);
