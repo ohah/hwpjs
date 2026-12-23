@@ -63,12 +63,13 @@ export function graphemeUnits(text) {
     .map((s) => s.index)
     .concat(text.length);
 }
-/** 공백과 구두점을 건너뛴 단어 시작점으로 이동한다. */
-export function wordBoundary(text, unit, forward) {
+/** 공백과 구두점을 건너뛴 단어 시작점으로 이동한다. toEnd면 앞으로 갈 때 단어 끝에서 멈춘다. */
+export function wordBoundary(text, unit, forward, toEnd = false) {
   let previous = 0;
   for (const part of (words ??= createSegmenter('word')).segment(text)) {
     if (!part.isWordLike) continue;
-    if (forward && part.index > unit) return part.index;
+    const stop = part.index + (toEnd ? part.segment.length : 0);
+    if (forward && stop > unit) return stop;
     if (!forward && part.index >= unit) break;
     previous = part.index;
   }

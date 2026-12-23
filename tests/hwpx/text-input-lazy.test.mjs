@@ -64,6 +64,9 @@ test('real Intl oracle preserves Korean composition, combining marks, ZWJ and su
   );
   assert.equal(wordBoundary('한글, 문서! 다음', 0, true), 4);
   assert.equal(wordBoundary('한글, 문서! 다음', 8, false), 4);
+  assert.equal(wordBoundary('한글, 문서! 다음', 0, true, true), 2);
+  assert.equal(wordBoundary('한글, 문서! 다음', 2, true, true), 6);
+  assert.equal(wordBoundary('한글, 문서! 다음', 6, false, true), 4);
 });
 
 test('initialized grapheme and word caches reuse real instances without another global lookup', () => {

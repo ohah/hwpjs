@@ -8,7 +8,7 @@ Canvas에서 글을 쓸 때 쓰는 키와 마우스 동작을 정한다. 문자�
 
 | 이동 | Windows·Linux | macOS |
 | --- | --- | --- |
-| 단어 | Ctrl+←/→ | ⌥+←/→ |
+| 단어. →는 Windows에서 다음 단어 앞, macOS에서 단어 뒤로 간다 | Ctrl+←/→ | ⌥+←/→ |
 | 화면에 보이는 줄의 처음과 끝 | Home/End | Home/End, ⌘+←/→ |
 | 문단 처음과 끝 | Ctrl+↑/↓ | ⌥+↑/↓ |
 | 문서 처음과 끝 | Ctrl+Home/End, Ctrl+PgUp/PgDn | ⌘+↑/↓, ⌘+Home/End |

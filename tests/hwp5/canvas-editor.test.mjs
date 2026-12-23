@@ -1367,7 +1367,9 @@ test('Canvas macOS Cmd arrows collapse multi paragraph selection then follow lin
 test('Canvas macOS Option word movement and Cmd line edges share geometry', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5, 'MacIntel');
   dispatch(h.input, 'keydown', { key: 'ArrowRight', altKey: true });
-  assert.equal(h.canvas.dataset.caret, '0:5:3');
+  assert.equal(h.canvas.dataset.caret, '0:5:2');
+  dispatch(h.input, 'keydown', { key: 'ArrowRight', altKey: true });
+  assert.equal(h.canvas.dataset.caret, '0:5:4');
   dispatch(h.input, 'keydown', { key: 'ArrowLeft', metaKey: true });
   assert.equal(h.canvas.dataset.caret, '0:5:0');
   dispatch(h.input, 'keydown', { key: 'ArrowRight', metaKey: true, shiftKey: true });

@@ -127,6 +127,8 @@ export function createCanvasEditor({
   const realm = ownerDocument?.defaultView ?? globalThis;
   const AbortController = environment.AbortController ?? realm.AbortController;
   platform ??= realm.navigator?.userAgentData?.platform ?? realm.navigator?.platform ?? '';
+  // Going forward by word, macOS stops after the word and other systems before the next one.
+  const wordEnd = /mac/i.test(platform);
   const clipboard = environment.clipboard ?? realm.navigator?.clipboard;
   const activeElement =
     environment.activeElement ??
@@ -629,6 +631,7 @@ export function createCanvasEditor({
       crossParagraph: true,
       preferredX,
       word,
+      wordEnd,
       acceptRow,
     });
     if (next?.focus.unit === focus.unit && ['ArrowLeft', 'ArrowRight'].includes(key)) {
@@ -1788,7 +1791,7 @@ export function createCanvasEditor({
         const minimum = hwp5StructuralEditableStart(renderer.paragraph(target));
         if (backward && minimum > 0 && unit <= minimum) return true;
         const next = inputType.startsWith('deleteWord')
-          ? wordBoundary(committed, unit, !backward)
+          ? wordBoundary(committed, unit, !backward, wordEnd)
           : snapUnit(committed, unit + (backward ? -1 : 1), !backward);
         if (next === unit) {
           mergeBoundary(backward);

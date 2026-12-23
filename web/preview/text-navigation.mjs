@@ -38,6 +38,7 @@ export function navigateText(
     crossParagraph = false,
     preferredX = null,
     word = false,
+    wordEnd = false,
     acceptRow = null,
   } = {},
 ) {
@@ -54,7 +55,7 @@ export function navigateText(
     if (!extend && anchor.unit !== focus.unit)
       unit =
         key === 'ArrowLeft' ? Math.min(anchor.unit, focus.unit) : Math.max(anchor.unit, focus.unit);
-    else if (word) unit = wordBoundary(text, unit, key === 'ArrowRight');
+    else if (word) unit = wordBoundary(text, unit, key === 'ArrowRight', wordEnd);
     else {
       const bounds = graphemeUnits(text);
       unit =
