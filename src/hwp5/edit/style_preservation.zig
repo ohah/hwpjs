@@ -34,6 +34,7 @@ pub const Command = union(enum) {
     insert_chart: @import("../chart/create_request.zig").Request,
     insert_created_cell_chart: @import("../chart/create_request.zig").CreatedCellRequest,
     delete_note: @import("note_create_session.zig").DeleteRequest,
+    replace_object_ranges: @import("object_range_delete.zig").Request,
     insert_note: @import("note_create_session.zig").Request,
     insert_equation: @import("equation_create_request.zig").Request,
     insert_created_cell_equation: @import("equation_create_request.zig").CreatedCellRequest,
@@ -1810,6 +1811,75 @@ pub const Session = opaque {
         var tables = try rebind.body(a, &state.created_tables[index], current, &next, change, max_stream);
         defer tables.deinit(a);
         try self.publishSectionWithTables(index, &next, &tables);
+    }
+    /// Whether the range holds a control that owns records.
+    pub fn rangeHoldsControl(self: *const Session, a: std.mem.Allocator, range: @import("object_range_delete.zig").Range) !bool {
+        const bytes = try self.copyText(a, range.section, range.paragraph);
+        defer a.free(bytes);
+        return @import("object_range_delete.zig").holdsControl(bytes, range.start, range.end);
+    }
+    /// Where the new text of such an edit starts in the joined paragraph.
+    pub fn objectRangeCaret(self: *const Session, a: std.mem.Allocator, ranges: []const @import("object_range_delete.zig").Range) !u32 {
+        const physical = @import("object_range_delete.zig");
+        const state = self.stateConst();
+        var at = ranges[0].start;
+        for (ranges, 0..) |range, i| {
+            const bytes = try self.copyText(a, range.section, range.paragraph);
+            defer a.free(bytes);
+            const in_note = try physical.holdsNumber(bytes, range.start, range.end) and note: {
+                const node = state.document.sections[range.section].paragraphs[range.paragraph].originalNode() catch break :note false;
+                break :note try physical.inNote(a, state.decoded[range.section], state.source.header.version(), node);
+            };
+            at += 8 * try (physical.Kept{ .in_note = in_note, .first = i == 0, .last = i + 1 == ranges.len }).count(bytes, range.start, range.end);
+        }
+        return at;
+    }
+    fn replaceObjectRanges(self: *Session, request: @import("object_range_delete.zig").Request) !void {
+        const physical = @import("object_range_delete.zig");
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        if (request.ranges.len == 0) return error.InvalidTextPosition;
+        if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedObjectRangeSaveFeatures;
+        const index = request.ranges[0].section;
+        if (index >= state.document.sections.len) return error.InvalidSection;
+        // An unsaved table has no record that this rewrite could remove.
+        if (state.created_tables[index].entries.len != 0) return error.UnsupportedObjectRangePendingTable;
+        var settled = try self.settledSection(a, index);
+        defer if (settled) |*value| value.deinit(a);
+        if (settled) |*value| value.exchange(state, index);
+        errdefer if (settled) |*value| value.exchange(state, index);
+
+        const current = &state.document.sections[index];
+        const spans = try a.alloc(physical.Span, request.ranges.len);
+        defer a.free(spans);
+        for (request.ranges, spans) |range, *span| {
+            if (range.section != index) return error.InvalidTextPosition;
+            if (range.paragraph >= current.paragraphs.len) return error.InvalidParagraph;
+            span.* = .{ .node = try current.paragraphs[range.paragraph].originalNode(), .start = range.start, .end = range.end };
+        }
+        const inserted = try @import("plain_text.zig").typed(a, request.utf8);
+        defer a.free(inserted);
+        var chains: physical.Chains = @splat(.{});
+        const result = try physical.replace(a, state.decoded[index], version, spans, inserted, request.at, &chains, .{ .char_shapes = self.characterShapeCount(), .max_bytes = max_stream });
+        const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
+        var next = @import("page_settings_rebase.zig").project(a, result.bytes, version, count, state.style_count) catch |err| {
+            a.free(result.bytes);
+            return err;
+        };
+        defer next.deinit(a);
+        if (result.drawings) for (state.decoded, 0..) |bytes, other| if (other != index)
+            try @import("drawing_delete_session.zig").refuseUnprovedConnectorDependencies(&.{bytes});
+        var following = try @import("note_continuation.zig").prepareChains(a, state.decoded, state.document.sections, index + 1, version, &chains, state.style_count);
+        defer following.deinit(a);
+        var tables: @import("created_table_values.zig").Values = .{};
+        try self.publishSectionWithTables(index, &next, &tables);
+        following.publish(state.document.sections[index + 1 ..]);
+        state.refreshSourceViews();
+        // The batch restores its checkpoint when the file would not save.
+        const saved = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        a.free(saved.bytes);
     }
     /// Unused by every saved, pending and unsaved-table paragraph of the document.
     fn unusedParagraphId(self: *const Session, a: std.mem.Allocator) !u32 {
@@ -3592,6 +3662,7 @@ pub const Session = opaque {
                 prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
                 state.refreshSourceViews();
             },
+            .replace_object_ranges => |request| try self.replaceObjectRanges(request),
             .delete_note => |request| {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;

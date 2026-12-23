@@ -19,23 +19,23 @@ const record = @import("../record_writer.zig");
 pub const Limits = struct { char_shapes: usize, max_bytes: usize };
 pub const Split = struct { paragraph: usize, unit: u32, instance_id: u32, break_before: ?Break = null };
 
-const Section = struct {
+pub const Section = struct {
     source: []const u8,
     tree: Tree,
     links: Links,
     groups: Groups,
 
     /// Callers own a scratch arena.
-    fn open(a: std.mem.Allocator, source: []const u8, version: Version) !Section {
+    pub fn open(a: std.mem.Allocator, source: []const u8, version: Version) !Section {
         const tree = try Tree.parseTextPreview(a, source, version, .{});
         const groups = try owners.inspectGroups(a, tree, version);
         try @import("control_source.zig").validateWithSource(a, tree, source, version);
         return .{ .source = source, .tree = tree, .links = try Links.build(a, tree), .groups = groups };
     }
-    fn offset(self: Section, node: usize) usize {
+    pub fn offset(self: Section, node: usize) usize {
         return if (node < self.tree.nodes.len) self.tree.nodes[node].record.framing.offset else self.source.len;
     }
-    fn owner(self: Section, a: std.mem.Allocator, node: usize, version: Version) !?usize {
+    pub fn owner(self: Section, a: std.mem.Allocator, node: usize, version: Version) !?usize {
         if (node >= self.tree.nodes.len or self.tree.nodes[node].record.value != .header) return error.InvalidParagraph;
         try owners.validate(a, self.tree, node, version);
         return owners.logicalOwner(self.tree, self.groups, node);
@@ -43,7 +43,7 @@ const Section = struct {
     /// The next paragraph of the same body or cell, or null for the last one. Cells
     /// inside this paragraph come first in the flat paragraph list, so the next
     /// index is not always the neighbour.
-    fn following(self: Section, a: std.mem.Allocator, node: usize, version: Version) !?usize {
+    pub fn following(self: Section, a: std.mem.Allocator, node: usize, version: Version) !?usize {
         const list = try self.owner(a, node, version);
         const next = self.tree.nodes[node].subtree_end;
         if (next >= self.tree.nodes.len or self.tree.nodes[next].record.value != .header or
@@ -53,7 +53,7 @@ const Section = struct {
     }
 };
 
-const Part = struct {
+pub const Part = struct {
     header: []const u8,
     level: u10,
     text: []const u8,
@@ -63,18 +63,18 @@ const Part = struct {
     lines: ?[]const u8,
     controls: []const Link,
 
-    fn end(self: Part) u32 {
+    pub fn end(self: Part) u32 {
         return @intCast(self.text.len / 2 - 1);
     }
     fn shape(self: Part) u16 {
         return std.mem.readInt(u16, self.header[Header.para_shape_id_offset..][0..2], .little);
     }
-    fn mask(self: Part) u32 {
+    pub fn mask(self: Part) u32 {
         return std.mem.readInt(u32, self.header[Header.control_mask_offset..][0..4], .little);
     }
 };
 
-fn read(a: std.mem.Allocator, section: Section, node: usize, version: Version, char_shapes: usize) !Part {
+pub fn read(a: std.mem.Allocator, section: Section, node: usize, version: Version, char_shapes: usize) !Part {
     const tree = section.tree;
     const framing = tree.nodes[node].record.framing;
     const parsed = try Header.parse(framing.payload, version);
@@ -130,7 +130,7 @@ fn read(a: std.mem.Allocator, section: Section, node: usize, version: Version, c
 }
 
 /// A field that starts and ends in this paragraph stays on one side.
-fn requireClosedFields(text: []const u8, unit: u32) !void {
+pub fn requireClosedFields(text: []const u8, unit: u32) !void {
     var tokens = try body.text.Iterator.init(text);
     var depth: usize = 0;
     var passed = false;
@@ -151,7 +151,7 @@ fn requireClosedFields(text: []const u8, unit: u32) !void {
 }
 
 /// The mask bits of the control codes that occur in this text.
-fn codes(text: []const u8) !u32 {
+pub fn codes(text: []const u8) !u32 {
     var tokens = try body.text.Iterator.init(text);
     var bits: u32 = 0;
     while (try tokens.next()) |token| if (token.value == .control and token.value.control.code < 32) {
@@ -160,7 +160,7 @@ fn codes(text: []const u8) !u32 {
     return bits;
 }
 
-const Output = struct {
+pub const Output = struct {
     header: []u8,
     level: u10,
     text: []const u8,
@@ -171,7 +171,7 @@ const Output = struct {
     last: bool,
     controls: []const Link,
 
-    fn append(self: Output, a: std.mem.Allocator, out: *std.ArrayList(u8), section: Section, limit: usize) !void {
+    pub fn append(self: Output, a: std.mem.Allocator, out: *std.ArrayList(u8), section: Section, limit: usize) !void {
         if (self.ranges.len > std.math.maxInt(u16) or self.runs.len > std.math.maxInt(u16)) return error.LimitExceeded;
         Header.writeTextCounts(self.header, @intCast(self.text.len / 2), @intCast(self.runs.len), @intCast(self.ranges.len));
         const units = std.mem.readInt(u32, self.header[0..4], .little) & 0x7fffffff;
@@ -197,7 +197,7 @@ const Output = struct {
     }
 };
 
-fn appendBounded(a: std.mem.Allocator, out: *std.ArrayList(u8), bytes: []const u8, limit: usize) !void {
+pub fn appendBounded(a: std.mem.Allocator, out: *std.ArrayList(u8), bytes: []const u8, limit: usize) !void {
     if (out.items.len > limit or bytes.len > limit - out.items.len) return error.LimitExceeded;
     try out.appendSlice(a, bytes);
 }
@@ -319,7 +319,7 @@ pub fn join(a: std.mem.Allocator, source: []const u8, version: Version, paragrap
 }
 
 /// Copy everything after the replaced paragraphs and count the change in the list.
-fn finish(a: std.mem.Allocator, scratch: std.mem.Allocator, section: Section, version: Version, out: *std.ArrayList(u8), replaced: usize, list: ?usize, delta: [2]u32, limit: usize) ![]u8 {
+pub fn finish(a: std.mem.Allocator, scratch: std.mem.Allocator, section: Section, version: Version, out: *std.ArrayList(u8), replaced: usize, list: ?usize, delta: [2]u32, limit: usize) ![]u8 {
     try appendBounded(scratch, out, section.source[section.offset(section.tree.nodes[replaced].subtree_end)..], limit);
     if (list) |node| {
         const count = try @import("paragraph_list_count.zig").read(section.tree, node);

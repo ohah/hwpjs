@@ -49,6 +49,29 @@ pub const Prepared = struct {
     }
 };
 
+/// Carry the open number rows of a deletion into the sections after it.
+pub fn prepareChains(a: std.mem.Allocator, decoded: []const []u8, sections: []const model.Section, first: usize, version: Version, chains: *@import("object_range_delete.zig").Chains, style_count: usize) !Prepared {
+    const ranges = @import("object_range_delete.zig");
+    var prepared: Prepared = .{};
+    errdefer prepared.deinit(a);
+    for (decoded[first..], sections[first..], 0..) |raw, section, relative| {
+        if (!ranges.pendingNumbers(chains)) break;
+        const bytes = try ranges.continueNumbers(a, raw, version, chains) orelse continue;
+        errdefer a.free(bytes);
+        const offsets = try @import("equation_create_session.zig").styleOffsets(a, bytes, version, section, style_count);
+        errdefer a.free(offsets);
+        try prepared.changes.append(a, .{
+            .relative = relative,
+            .basis = .{
+                .bytes = bytes,
+                .style_offsets = offsets,
+                .original_record_count = if (section.rebased_source) |basis| basis.original_record_count else section.source_record_count,
+            },
+        });
+    }
+    return prepared;
+}
+
 pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, sections: []const model.Section, first: usize, version: Version, kind: Kind, start: numbering.Sequence, style_count: usize) !Prepared {
     var prepared: Prepared = .{};
     errdefer prepared.deinit(a);

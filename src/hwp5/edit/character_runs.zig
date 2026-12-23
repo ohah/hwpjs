@@ -12,7 +12,7 @@ pub fn validate(rows: []const model.CharacterRun, bytes: []const u8, count: usiz
     }
 }
 
-const styleAt = @import("../../model/character_run_edit.zig").styleAt;
+pub const styleAt = @import("../../model/character_run_edit.zig").styleAt;
 
 /// A physical PARA_BREAK after visible text, never a CR-valued code unit
 /// inside a retained control payload. Empty and control-ended paragraphs keep

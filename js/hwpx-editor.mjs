@@ -655,6 +655,36 @@ export async function createHwpxEditor(source) {
         ),
       );
     },
+    /** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+    replaceObjectRanges({ ranges, text, language, name, properties }) {
+      ready();
+      const bytes = encodeCharacterRanges(ranges),
+        inserted = encodeParagraphReplacement(text),
+        font =
+          language === undefined && name === undefined
+            ? { language: 0, bytes: new Uint8Array() }
+            : characterFontNameArgs(language, name),
+        style = properties === undefined ? [0, 0, 0, 0] : characterPropertyArgs(properties);
+      if (typeof wasm.hwpx_edit_replace_object_ranges !== 'function')
+        throw new Error('HwpxObjectRangeReplacementAbiUnavailable');
+      memory.withBytes(bytes, (ptr, size) =>
+        memory.withBytes(inserted, (tp, ts) =>
+          memory.withBytes(font.bytes, (np, ns) => {
+            const done = wasm.hwpx_edit_replace_object_ranges(
+              ptr,
+              size,
+              tp,
+              ts,
+              font.language,
+              np,
+              ns,
+              ...style,
+            );
+            if (!done) throw memory.error();
+          }),
+        ),
+      );
+    },
     replaceParagraphRanges({ ranges, text, properties }) {
       ready();
       const bytes = encodeCharacterRanges(ranges),

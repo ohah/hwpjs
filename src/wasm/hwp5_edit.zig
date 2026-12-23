@@ -1676,6 +1676,14 @@ export fn hwp5_edit_replace_paragraph_ranges_font_name(ptr: [*]const u8, length:
     applyBatch(s, commands) catch |err| return fail(err);
     return 1;
 }
+/// A selection that may hold objects, notes and whole fields. Other text edits keep them.
+export fn hwp5_edit_replace_object_ranges(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize, language: u32, name_ptr: [*]const u8, name_length: usize, mask: u32, size: i32, bold: u32, italic: u32) u32 {
+    if (length > @import("character_range_batch.zig").max_ranges * 16 or text_length > 4 * 1024 * 1024 or name_length > 4096) return fail(error.LimitExceeded);
+    const s = session() catch |err| return fail(err);
+    const style: @import("object_range_request.zig").Style = .{ .language = language, .name = name_ptr[0..name_length], .mask = mask, .size = size, .bold = bold, .italic = italic };
+    @import("object_range_request.zig").apply(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length], style, applyBatch) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_replace_paragraph_ranges(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize) u32 {
     if (length > @import("character_range_batch.zig").max_ranges * 16 or text_length > 4 * 1024 * 1024) return fail(error.LimitExceeded);
     const s = session() catch |err| return fail(err);

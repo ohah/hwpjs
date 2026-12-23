@@ -1392,6 +1392,36 @@ export async function createExperimentalHwp5Editor(
         ),
       );
     },
+    /** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+    replaceObjectRanges({ ranges, text, language, name, properties }) {
+      check();
+      const bytes = encodeCharacterRanges(ranges),
+        inserted = encodeParagraphReplacement(text),
+        font =
+          language === undefined && name === undefined
+            ? { language: 0, bytes: new Uint8Array() }
+            : characterFontNameArgs(language, name),
+        style = properties === undefined ? [0, 0, 0, 0] : characterPropertyArgs(properties);
+      if (typeof wasm.hwp5_edit_replace_object_ranges !== 'function')
+        throw new Error('Hwp5ObjectRangeReplacementAbiUnavailable');
+      memory.withBytes(bytes, (ptr, size) =>
+        memory.withBytes(inserted, (tp, ts) =>
+          memory.withBytes(font.bytes, (np, ns) => {
+            const done = wasm.hwp5_edit_replace_object_ranges(
+              ptr,
+              size,
+              tp,
+              ts,
+              font.language,
+              np,
+              ns,
+              ...style,
+            );
+            success(done);
+          }),
+        ),
+      );
+    },
     replaceParagraphRanges({ ranges, text, properties }) {
       check();
       const bytes = encodeCharacterRanges(ranges),
