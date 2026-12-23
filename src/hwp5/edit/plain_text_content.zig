@@ -31,9 +31,10 @@ pub fn boundary(bytes: []const u8, unit: u32) !void {
 pub fn validatePlain(bytes: []const u8) !void {
     if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13)
         return error.UnsupportedParagraphTerminator;
-    var offset: usize = 0;
-    while (try scalars.read(bytes[0 .. bytes.len - 2], offset, .utf16le)) |c| {
+    const text = bytes[0 .. bytes.len - 2];
+    var offset = scalars.skipOrdinary(text, 0);
+    while (try scalars.read(text, offset, .utf16le)) |c| {
         if (c.value < 32 and c.value != 10) return error.UnsupportedTextControl;
-        offset = c.end;
+        offset = scalars.skipOrdinary(text, c.end);
     }
 }

@@ -674,6 +674,8 @@ test {
     _ = @import("hwp5/container/distribution_tests.zig");
     _ = @import("text/bcp47/tests.zig");
     _ = @import("text/utf16_tests.zig");
+    _ = @import("text/scalars.zig");
+    _ = @import("hwp5/body/text.zig");
     _ = @import("text/iso639/tests.zig");
     _ = @import("text/bcp47/registry_tests.zig");
     _ = @import("text/bcp47/alpha2_history_tests.zig");

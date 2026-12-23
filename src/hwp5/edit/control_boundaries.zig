@@ -39,8 +39,8 @@ pub fn validateRetainedText(bytes: []const u8) !void {
                 return error.UnsupportedTextControl;
         },
         .text => |raw| {
-            var at: usize = 0;
-            while (try scalars.read(raw, at, .utf16le)) |c| at = c.end;
+            var at = scalars.skipOrdinary(raw, 0);
+            while (try scalars.read(raw, at, .utf16le)) |c| at = scalars.skipOrdinary(raw, c.end);
         },
     };
 }

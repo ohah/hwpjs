@@ -1,6 +1,17 @@
 const std = @import("std");
 pub const Encoding = enum { utf8, utf16le, utf16be };
 pub const Scalar = struct { value: u21, start: usize, end: usize };
+/// The next UTF-16LE unit from `offset` that is a surrogate or below U+0020. The
+/// units it passes need no decoding, which long paragraphs would spend their time on.
+pub fn skipOrdinary(bytes: []const u8, offset: usize) usize {
+    var at = offset;
+    while (at < bytes.len and bytes.len - at >= 2) : (at += 2) {
+        if (bytes[at + 1] == 0) {
+            if (bytes[at] < 32) break;
+        } else if (bytes[at + 1] & 0xf8 == 0xd8) break;
+    }
+    return at;
+}
 /// Strict Unicode scalar decoding, without document-specific character policy.
 pub fn read(bytes: []const u8, offset: usize, encoding: Encoding) !?Scalar {
     if (offset > bytes.len) return error.UnexpectedEnd;
@@ -22,4 +33,16 @@ pub fn read(bytes: []const u8, offset: usize, encoding: Encoding) !?Scalar {
     const second = std.mem.readInt(u16, rest[2..4], order);
     if (second < 0xdc00 or second > 0xdfff) return error.InvalidUnicodeEncoding;
     return .{ .value = 0x10000 + (@as(u21, first - 0xd800) << 10) + (second - 0xdc00), .start = offset, .end = offset + 4 };
+}
+
+test "ordinary UTF-16 units end at a surrogate, a control or a cut unit" {
+    const bytes = std.mem.sliceAsBytes(&[_]u16{ 'a', 0xac00, 0x2000, 0xd83d, 0xde00, 'b', 9, 0xe000, 0xffff });
+    try std.testing.expectEqual(@as(usize, 6), skipOrdinary(bytes, 0));
+    try std.testing.expectEqual(@as(usize, 6), skipOrdinary(bytes, 6));
+    try std.testing.expectEqual(@as(usize, 8), skipOrdinary(bytes, 8));
+    try std.testing.expectEqual(@as(usize, 12), skipOrdinary(bytes, 10));
+    try std.testing.expectEqual(bytes.len, skipOrdinary(bytes, 14));
+    try std.testing.expectEqual(@as(usize, 2), skipOrdinary(bytes[0..3], 0));
+    try std.testing.expectEqual(@as(usize, 0), skipOrdinary(bytes[0..0], 0));
+    try std.testing.expectEqual(@as(usize, 4), skipOrdinary(bytes[0..2], 4));
 }

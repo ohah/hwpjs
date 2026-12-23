@@ -26,11 +26,9 @@ pub const Iterator = struct {
             if (closing) |c| if (c != code) return error.InvalidControlTerminator;
             break :value .{ .control = .{ .code = code, .kind = k, .data = data, .closing_code = closing } };
         } else value: {
-            while (r.offset < r.bytes.len) {
-                var look = r;
-                if (control.kind(try look.readInt(u16)) != null) break;
-                r = look;
-            }
+            // Every unit below 32 is a control, and no other unit is.
+            while (r.bytes.len - r.offset >= 2 and (r.bytes[r.offset] >= 32 or r.bytes[r.offset + 1] != 0)) r.offset += 2;
+            if (r.bytes.len - r.offset == 1) return error.UnexpectedEnd;
             break :value .{ .text = r.bytes[start..r.offset] };
         };
         self.reader = r;
@@ -55,3 +53,14 @@ pub const Text = struct {
         if (self.unitCount() != header.characterUnits()) return error.ParagraphTextCountMismatch;
     }
 };
+
+test "a text run ends at the next control and a cut unit is an error" {
+    const std = @import("std");
+    const units = [_]u16{ 'a', 0xac00, 0x2000, 0xd83d, 0xde00, 10, 32, 31, 'b', 13 };
+    const bytes = std.mem.sliceAsBytes(&units);
+    var it = (try Text.parse(bytes)).tokens();
+    for ([_]usize{ 5, 1, 1, 1, 1, 1 }) |count| try std.testing.expectEqual(count * 2, (try it.next()).?.raw.len);
+    try std.testing.expect(try it.next() == null);
+    it = .{ .reader = .{ .bytes = bytes[0..3] } };
+    try std.testing.expectError(error.UnexpectedEnd, it.next());
+}
