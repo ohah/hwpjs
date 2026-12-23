@@ -241,7 +241,7 @@ for (const invalid of [
   { edges: 0 },
   { edges: 16 },
   { edges: 1.5 },
-  { style: 'DASH' },
+  { style: 'WAVE' },
   { style: 1 },
   { width: '11' },
   { width: '1' },
@@ -257,7 +257,7 @@ for (const invalid of [
   });
 test('single edges, mixed edges, NONE and DOUBLE_SLIM preserve exact wire units', async () => {
   for (const edges of [1, 2, 4, 8, 5, 10, 15])
-    for (const style of ['NONE', 'SOLID', 'DOUBLE_SLIM']) {
+    for (const style of ['NONE', 'SOLID', 'DOUBLE_SLIM', 'DASH', 'DOT']) {
       const { f, p } = setup();
       await p.apply(p.capture(), { ...draft, edges, style, width: '500' });
       const message = f.mutationCalls()[0].message;

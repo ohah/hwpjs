@@ -8,7 +8,7 @@ const header_tree = @import("header_tree.zig");
 const xml = @import("border_fill_xml_patch.zig");
 const Request = @import("../model/created_cell_properties_values.zig").Request;
 const limit = 1024 * 1024;
-const profile: @import("source_color_profile.zig").Profile = .{ .id = "test-rgb", .encoding = .rgb24, .verified = true };
+const profile: @import("source_color_profile.zig").Profile = .{};
 const cross: patch.DiagonalPatch = .{ .directions = .cross, .stroke = .{ .style = .SOLID, .width_hundredth_mm = 20, .color = 0x123456 } };
 
 fn command(request: *const Request) histories.Command {

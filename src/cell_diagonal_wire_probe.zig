@@ -49,9 +49,9 @@ test "cell diagonal wire masks one through fifteen retain NONE black zero and ev
     }
 }
 
-test "cell diagonal wire four canonical directions three styles and RGB byte order are owned" {
+test "cell diagonal wire four canonical directions every style and RGB byte order are owned" {
     const dirs = [_]p.DiagonalDirections{ .none, .rising, .falling, .cross };
-    const lines = [_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM };
+    const lines = [_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM, .DASH, .DOT, .DASH_DOT, .DASH_DOT_DOT, .LONG_DASH, .CIRCLE, .SLIM_THICK, .THICK_SLIM, .SLIM_THICK_SLIM };
     inline for (.{ Format.hwp5, Format.hwpx }) |format| {
         for (dirs, 0..) |direction, d| for (lines, 0..) |line, s| {
             var input = diag(15, @intCast(d), @intCast(s), 50, 0x123456);
@@ -87,7 +87,7 @@ test "cell diagonal wire reserved words invalid masks and absent nonzero fields 
 test "cell diagonal wire direction style width and RGB ranges reject overflow without truncation" {
     inline for (.{ Format.hwp5, Format.hwpx }) |format| {
         for ([_]u32{ 4, 0xffffffff }) |dirs| try invalid(format, error.InvalidCellDiagonal, &diag(1, dirs, 0, 0, 0));
-        for ([_]u32{ 3, 8, 0xffffffff }) |line| try invalid(format, error.UnsupportedCellBorderStyle, &diag(2, 0, line, 0, 0));
+        for ([_]u32{ 12, 0xffffffff }) |line| try invalid(format, error.UnsupportedCellBorderStyle, &diag(2, 0, line, 0, 0));
         for ([_]u32{ 0, 11, 0x1000a, 0xffffffff }) |width| try invalid(format, error.UnsupportedBorderWidth, &diag(4, 0, 0, width, 0));
         for ([_]u32{ 0x1000000, 0xffffffff }) |color| try invalid(format, error.InvalidCharacterColor, &diag(8, 0, 0, 0, color));
     }

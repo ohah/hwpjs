@@ -121,8 +121,6 @@ export function createShapeCopyTool(o: {
             note('모양이 반영됐습니다. 화면을 새로 확인한 뒤 계속하세요.');
           else if (result.error === 'ProtectedCell')
             note('보호된 셀에는 모양을 적용할 수 없습니다.');
-          else if (result.error === 'CellFillTargetAlphaUnavailable')
-            note('배경이 없거나 확인할 수 없는 셀에는 이 채우기를 아직 복사할 수 없습니다.');
           else note(errorText());
         } catch {
           note(errorText());

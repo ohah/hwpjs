@@ -1,5 +1,6 @@
 // @ts-ignore Existing wire widths are the sole selector vocabulary.
 import { CELL_BORDER_WIDTHS } from '../../../js/cell-border-command.mjs';
+import { borderLineOptions } from './border-line-labels.ts';
 
 export function createCellDiagonalSelectors(
   parent: HTMLElement,
@@ -20,12 +21,8 @@ export function createCellDiagonalSelectors(
   ]);
   const style = select(parent, role + '-style', '종류', [
     ['', '직접 선택하세요'],
-    ['NONE', '선 없음'],
-    ['SOLID', '실선'],
-    ['DOUBLE_SLIM', '가는 두 줄 (지원하지 않음)'],
+    ...borderLineOptions,
   ]);
-  style.children[3].setAttribute('disabled', '');
-  (style.children[3] as HTMLOptionElement).disabled = true;
   const width = select(parent, role + '-width', '굵기 (mm)', [
     ['', '직접 선택하세요'],
     ...CELL_BORDER_WIDTHS.map(

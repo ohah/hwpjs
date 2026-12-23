@@ -5,10 +5,7 @@ const p = @import("../model/border_fill_patch.zig");
 
 pub fn request(edges: u8, style: p.Style, width: u16, color: u32) !p.Patch {
     if (edges == 0 or edges & 0xf0 != 0) return error.InvalidCellBorderEdges;
-    switch (style) {
-        .NONE, .SOLID, .DOUBLE_SLIM => {},
-        else => return error.UnsupportedBorderLineStyle,
-    }
+    try p.requireDrawn(style);
     var patch: p.Patch = .{};
     for (0..4) |i| if (edges & (@as(u8, 1) << @intCast(i)) != 0) {
         patch.border.edges[i] = .{ .style = style, .width_hundredth_mm = width, .color = color };

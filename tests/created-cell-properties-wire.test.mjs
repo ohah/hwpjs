@@ -390,7 +390,7 @@ test('generated diagonal rejects invalid or accessor-backed shapes before side e
     { directions: null },
     { directions: undefined },
     { directions: 'center' },
-    { style: 'DASH' },
+    { style: 'WAVE' },
     { width: 11 },
     { color: -0 },
     { color: 0x1000000 },

@@ -15,6 +15,7 @@ import type {
 } from './table-cell-fill-draft.ts';
 // @ts-ignore Wire validators own the supported line vocabulary and millimetre widths.
 import { CELL_BORDER_STYLES, CELL_BORDER_WIDTHS } from '../../../js/cell-border-command.mjs';
+import { borderLineLabels, borderLineOptions } from './border-line-labels.ts';
 // @ts-ignore Existing RGB validator is the sole hex parser.
 import { parseCharacterColor } from '../../../js/character-color-args.mjs';
 import './table-cell-appearance.css';
@@ -156,15 +157,7 @@ export function createTableCellAppearanceView(
   const borderEnabled = checkbox(borderFields, 'appearance-border-enabled', '테두리 변경');
   const style = select(borderFields, 'appearance-border-style', '종류', [
     ['', '직접 선택하세요'],
-    ...CELL_BORDER_STYLES.map(
-      (value: string) =>
-        [
-          value,
-          ({ NONE: '없음', SOLID: '실선', DOUBLE_SLIM: '가는 두 줄' } as Record<string, string>)[
-            value
-          ],
-        ] as const,
-    ),
+    ...borderLineOptions,
   ]);
   const width = select(borderFields, 'appearance-border-width', '굵기 (mm)', [
     ['', '직접 선택하세요'],
@@ -342,7 +335,7 @@ export function createTableCellAppearanceView(
   const diagonalNote = doc.createElement('p');
   diagonalNote.className = 'hwp-cell-appearance-note';
   diagonalNote.textContent =
-    '복합 모양·중심선·이중선 대각선은 아직 지원하지 않습니다. 방향 없음은 대각선 방향만 끄고, 선 없음은 방향 설정을 유지한 채 선을 숨깁니다.';
+    '복합 모양과 중심선은 아직 지원하지 않습니다. 방향 없음은 대각선 방향만 끄고, 선 없음은 방향 설정을 유지한 채 선을 숨깁니다.';
   diagonalFields.append(diagonalCurrent, diagonalComplex, diagonalNote);
   const diagonalControls = [
     diagonalEnabled,
@@ -532,9 +525,26 @@ export function createTableCellAppearanceView(
   ] as const)
     input.addEventListener('change', () => {
       if (disposed || input.disabled) return;
-      if (name === 'style' && input.value === 'DOUBLE_SLIM') return;
       diagonalDirty[name] = true;
       diagonalEnabled.checked = true;
+      // A direction for a cell whose pen is NONE needs a line; an unknown pen stays unknown.
+      if (
+        name === 'directions' &&
+        !['', 'none'].includes(input.value) &&
+        diagonalStyle.value === 'NONE' &&
+        !diagonalDirty.style
+      ) {
+        diagonalStyle.value = 'SOLID';
+        diagonalDirty.style = true;
+        if (diagonalWidth.value === '') {
+          diagonalWidth.value = '12';
+          diagonalDirty.width = true;
+        }
+        if (parseCharacterColor(diagonalColor.hex.value) === null) {
+          diagonalColor.hex.value = diagonalColor.picker.value = '#000000';
+          diagonalDirty.color = true;
+        }
+      }
       refresh();
     });
   for (const [color, onChange] of [
@@ -689,13 +699,7 @@ export function createTableCellAppearanceView(
       ' · 선: ' +
       (stroke && ['known', 'none'].includes(stroke.state ?? '')
         ? [
-            (
-              {
-                NONE: '선 없음',
-                SOLID: '실선',
-                DOUBLE_SLIM: '가는 두 줄 (지원하지 않음)',
-              } as Record<string, string>
-            )[stroke.style ?? ''] ?? '미지원',
+            borderLineLabels[stroke.style ?? ''] ?? '미지원',
             typeof stroke.width === 'number' ? (stroke.width / 100).toFixed(2) + 'mm' : '',
             stroke.color,
           ]
@@ -712,7 +716,7 @@ export function createTableCellAppearanceView(
           ? '없음'
           : edge?.state === 'known'
             ? [
-                edge.style,
+                borderLineLabels[edge.style ?? ''] ?? edge.style,
                 typeof edge.width === 'number' ? (edge.width / 100).toFixed(2) + 'mm' : '',
                 edge.color,
               ]

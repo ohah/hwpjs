@@ -11,7 +11,7 @@ fn border(edges: u8, style: p.Style, width: u16, color: u32) !p.Patch {
 }
 
 test "cell border HWP5 exact per-edge style width RGB black and unknown fill bytes preserved" {
-    for ([_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM }, [_]u8{ 0, 1, 8 }) |style, wire| {
+    for ([_]p.Style{ .NONE, .SOLID, .DASH, .DOT, .CIRCLE, .DOUBLE_SLIM, .SLIM_THICK_SLIM }, [_]u8{ 0, 1, 2, 3, 7, 8, 11 }) |style, wire| {
         for (p.widths, 0..) |width, code| for ([_]u8{ 1, 2, 4, 8, 15 }) |mask| {
             var input: [43]u8 = @splat(0xa5);
             // Unknown fill bits make the entire tail opaque; border-only must copy it.
@@ -33,7 +33,7 @@ test "cell border HWP5 exact per-edge style width RGB black and unknown fill byt
     try std.testing.expectError(error.InvalidCellBorderEdges, border(0, .SOLID, 10, 0));
     try std.testing.expectError(error.InvalidCellBorderEdges, border(16, .SOLID, 10, 0));
     try std.testing.expectError(error.UnsupportedBorderWidth, border(1, .SOLID, 11, 0));
-    try std.testing.expectError(error.UnsupportedBorderLineStyle, border(1, .DOT, 10, 0));
+    try std.testing.expectError(error.UnsupportedBorderLineStyle, border(1, .WAVE, 10, 0));
     try std.testing.expectError(error.InvalidCharacterColor, border(1, .SOLID, 10, 0x1000000));
 }
 

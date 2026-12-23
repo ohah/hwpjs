@@ -4,13 +4,12 @@ import {
   planCellAppearanceSelection,
 } from '@hwpjs/core';
 import type { HeadlessEditor } from '@hwpjs/core';
-// @ts-ignore Shared current Native DTO observation, indexed once per selected set.
-import { createTableCellAppearanceObserver } from '../../../js/table-cell-appearance-observation.mjs';
 import {
   createTableCellAppearancePort,
   tableCellAppearanceValues,
 } from './table-cell-appearance-port.ts';
 import type { TableCellAppearanceDraft } from './table-cell-appearance-port.ts';
+import { borderLineLabels } from './border-line-labels.ts';
 const freeze = (v: any): any => {
   if (v && typeof v === 'object') {
     for (const c of Object.values(v)) freeze(c);
@@ -74,10 +73,9 @@ function parts(observed: any, uniform: any, diagonalAvailable: boolean) {
     d?.state === 'known' &&
     d.directions != null &&
     ['known', 'none'].includes(stroke?.state) &&
-    ['NONE', 'SOLID', 'DOUBLE_SLIM'].includes(stroke.style) &&
+    Object.hasOwn(borderLineLabels, stroke.style) &&
     Number.isInteger(stroke.width) &&
-    typeof stroke.color === 'string' &&
-    (stroke.style !== 'DOUBLE_SLIM' || stroke.width === 50)
+    typeof stroke.color === 'string'
   )
     values.diagonal = {
       directions: d.directions,
@@ -85,6 +83,15 @@ function parts(observed: any, uniform: any, diagonalAvailable: boolean) {
       width: String(stroke.width),
       color: stroke.color,
       dirty: { directions: true, style: true, width: true, color: true },
+    };
+  // HWPX leaves out a pen that draws nothing; the copied cell then has no diagonal.
+  else if (diagonalAvailable && d?.state === 'known' && stroke?.state === 'none')
+    values.diagonal = {
+      directions: 'none',
+      style: 'NONE',
+      width: '',
+      color: '',
+      dirty: { directions: true, style: false, width: false, color: false },
     };
   return values;
 }
@@ -244,13 +251,9 @@ export function createCellShapeCopyPort(editor: HeadlessEditor) {
       };
       if (!live()) throw Error('StaleCellShapeCopy');
       const values = structuredClone(buffer.parts);
-      let target: any,
-        selected = [
-          { section: c.cell!.section, tableNode: c.cell!.tableNode, listNode: c.cell!.listNode },
-        ];
+      let target: any;
       if (selection) {
         const plan = planCellAppearanceSelection(c.state, selection.witness);
-        selected = [...plan.cells];
         target = {
           mode: 'range',
           region: 'all',
@@ -260,15 +263,6 @@ export function createCellShapeCopyPort(editor: HeadlessEditor) {
           endColumn: String(plan.right),
         };
         if (values.border) Object.assign(values.border, target);
-      }
-      if (
-        (c.state.content as any).format === 'hwpx' &&
-        values.background &&
-        values.background.kind !== 'none'
-      ) {
-        const observe = createTableCellAppearanceObserver(c.state.content);
-        if (selected.some((cell) => observe(cell).fill.state !== 'known'))
-          return { status: 'rejected-unapplied' as const, error: 'CellFillTargetAlphaUnavailable' };
       }
       const draft: TableCellAppearanceDraft = {
         border: values.border ?? null,

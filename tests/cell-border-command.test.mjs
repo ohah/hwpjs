@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  CELL_BORDER_STYLES,
   validateCellBorder,
   validateCellBorderMessage,
   cellBorderStyleCode,
@@ -22,7 +23,7 @@ const original = {
 test('cell border validates all masks, styles, widths and explicit black without source byte swapping', () => {
   const widths = [10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 100, 150, 200, 300, 400, 500];
   for (let edges = 1; edges <= 15; edges++)
-    for (const style of ['NONE', 'SOLID', 'DOUBLE_SLIM'])
+    for (const style of CELL_BORDER_STYLES)
       for (const width of widths)
         for (const color of [0, 0x123456, 0xffffff]) {
           const input = { ...original, edges, style, width, color };
@@ -38,6 +39,7 @@ test('cell border validates all masks, styles, widths and explicit black without
   assert.equal(cellBorderStyleCode('NONE'), 0);
   assert.equal(cellBorderStyleCode('SOLID'), 1);
   assert.equal(cellBorderStyleCode('DOUBLE_SLIM'), 2);
+  assert.equal(cellBorderStyleCode('SLIM_THICK_SLIM'), 11);
   assert.throws(() => cellBorderStyleCode(8), /UnsupportedCellBorderStyle/);
 });
 
@@ -64,7 +66,7 @@ test('cell border refuses partial, inherited, aliased, hidden and symbol payload
 });
 
 test('cell border refuses unknown style and width values rather than rounding or truncating', () => {
-  for (const style of ['DASH', 'solid', '', 0, 1, 8, null, undefined])
+  for (const style of ['WAVE', 'solid', '', 0, 1, 8, null, undefined])
     assert.throws(() => validateCellBorder({ ...original, style }), /UnsupportedCellBorderStyle/);
   for (const width of [0, 11, 19.999, 20.1, 0.2, '20', 0x10014, NaN, Infinity, null, undefined])
     assert.throws(() => validateCellBorder({ ...original, width }), /UnsupportedBorderWidth/);

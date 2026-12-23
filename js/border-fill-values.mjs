@@ -17,6 +17,28 @@ export const BORDER_LINE_STYLES = Object.freeze([
   'THICKREV3D',
   '3D',
   'REV3D',
+  'CIRCLE',
+]);
+/** The kind of a line in HWP5 BORDER_FILL: table 25 of the format plus one, and 0 for none. */
+export const HWP5_BORDER_LINES = Object.freeze([
+  'NONE',
+  'SOLID',
+  'DASH',
+  'DOT',
+  'DASH_DOT',
+  'DASH_DOT_DOT',
+  'LONG_DASH',
+  'CIRCLE',
+  'DOUBLE_SLIM',
+  'SLIM_THICK',
+  'THICK_SLIM',
+  'SLIM_THICK_SLIM',
+  'WAVE',
+  'DOUBLEWAVE',
+  'THICK3D',
+  'THICKREV3D',
+  '3D',
+  'REV3D',
 ]);
 export const BORDER_WIDTHS_HUNDREDTH_MM = Object.freeze([
   10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 100, 150, 200, 300, 400, 500,

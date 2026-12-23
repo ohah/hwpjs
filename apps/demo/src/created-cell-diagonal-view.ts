@@ -1,3 +1,5 @@
+import type { CellBorderStyle } from '@hwpjs/core';
+import { borderLineLabels } from './border-line-labels.ts';
 import { createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
 // @ts-ignore Reuse the normalized projection, width and RGB vocabularies.
 import { validateCreatedCellAppearance } from '../../../js/created-cell-properties-projection.mjs';
@@ -8,7 +10,7 @@ import { parseCharacterColor } from '../../../js/character-color-args.mjs';
 
 export type CreatedDiagonalPatch = {
   directions?: 'none' | 'rising' | 'falling' | 'cross';
-  style?: 'NONE' | 'SOLID';
+  style?: CellBorderStyle;
   width?: number;
   color?: number;
 };
@@ -19,7 +21,7 @@ export function createdDiagonalObservation(source: unknown): CreatedDiagonalPatc
   if (effectsSupported !== true) return undefined;
   try {
     const { directions, stroke } = validateCreatedCellAppearance(value).diagonal;
-    if (!directions || !['NONE', 'SOLID'].includes(stroke.style)) return undefined;
+    if (!directions || !Object.hasOwn(borderLineLabels, stroke.style)) return undefined;
     return {
       directions,
       style: stroke.style,
@@ -95,7 +97,7 @@ export function createCreatedCellDiagonalView(
       const [d, s, w, c] = values();
       if (d && !['none', 'rising', 'falling', 'cross'].includes(d))
         throw Error('대각선 방향을 확인하세요.');
-      if (s && !['NONE', 'SOLID'].includes(s)) throw Error('대각선 선 종류를 확인하세요.');
+      if (s && !Object.hasOwn(borderLineLabels, s)) throw Error('대각선 선 종류를 확인하세요.');
       if (w && !CELL_BORDER_WIDTHS.includes(Number(w))) throw Error('대각선 굵기를 확인하세요.');
       const parsed = c ? parseCharacterColor('#' + c) : null;
       if (c && parsed === null) throw Error('대각선 색상은 RGB 6자리로 입력하세요.');
@@ -113,7 +115,7 @@ export function createCreatedCellDiagonalView(
       if (
         out.directions !== 'none' &&
         out.style !== 'NONE' &&
-        (!d || !s || !w || parsed === null || (startsDirection && s !== 'SOLID'))
+        (!d || !s || !w || parsed === null || (startsDirection && s === 'NONE'))
       )
         throw Error('새 대각선의 방향·종류·굵기·색을 모두 선택하세요.');
       return out;

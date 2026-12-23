@@ -149,6 +149,7 @@ export type {
 } from './commands/formatting-patch.ts';
 export type {
   BorderLineStyle,
+  CellBorderStyle,
   BorderEdgePatch,
   BorderPatch,
   BackgroundPatch,

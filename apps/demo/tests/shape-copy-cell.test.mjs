@@ -344,7 +344,7 @@ test('actual879 pending cell batch response: duplicate apply denied and dispose 
   }
 });
 
-test('actual879 HWPX absent-alpha background-copy refusal preserves bytes/history/redo (retained failed writer evidence separate)', async () => {
+test('HWPX background copy onto a cell without a background is one undoable write', async () => {
   const h = await fixture('hwpx');
   let writes = 0;
   const port = createPort({
@@ -364,20 +364,19 @@ test('actual879 HWPX absent-alpha background-copy refusal preserves bytes/histor
       border: null,
       background: { kind: 'solid', color: '#778899', dirty: true },
     });
-    const redo = await saved(h.e);
     await h.e.dispatchCommand(UNDO_COMMAND, { token: h.e.getEditorState().token });
     await h.select(h.targets[0]);
-    const before = await saved(h.e),
-      state = h.e.getEditorState();
-    assert.equal(state.nativeHistoryStats.redoCount, 1);
+    const before = await saved(h.e);
+    assert.equal(h.e.getEditorState().nativeHistoryStats.redoCount, 1);
     const result = await port.apply(() => true, h.selection());
-    assert.equal(result.status, 'rejected-unapplied');
-    assert.equal(result.error, 'CellFillTargetAlphaUnavailable');
+    assert.equal(result.status, 'committed-with-snapshot');
+    assert.equal(writes, 1);
+    const content = h.e.getEditorState().content;
+    const { fill: source } = clean(observeTableCellAppearance(content, h.source));
+    for (const cell of h.targets)
+      assert.deepEqual(clean(observeTableCellAppearance(content, cell)).fill, source);
+    await h.e.dispatchCommand(UNDO_COMMAND, { token: h.e.getEditorState().token });
     assert.deepEqual(await saved(h.e), before);
-    assert.deepEqual(h.e.getEditorState().nativeHistoryStats, state.nativeHistoryStats);
-    assert.equal(writes, 0);
-    await h.e.dispatchCommand(REDO_COMMAND, { token: h.e.getEditorState().token });
-    assert.deepEqual(await saved(h.e), redo);
   } finally {
     port.dispose();
     await h.close();

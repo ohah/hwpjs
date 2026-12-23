@@ -158,7 +158,7 @@ for (const format of ['hwp5', 'hwpx'])
   });
 test('round1 HWP5 unsupported style does not borrow a same-index HWPX enum', () => {
   const f = fixture('hwp5');
-  f.style.borders[0].kind = 7;
+  f.style.borders[0].kind = 99;
   assert.equal(f.observe().edges.left.state, 'unsupported');
   assert.equal(Object.hasOwn(f.observe().edges.left, 'style'), false);
   f.style.borders[0].kind = 8;
@@ -167,7 +167,6 @@ test('round1 HWP5 unsupported style does not borrow a same-index HWPX enum', () 
 
 for (const mode of [
   'missing',
-  'unverified',
   'wrong-encoding',
   'double-swap',
   'missing-semantic',
@@ -177,7 +176,6 @@ for (const mode of [
   test(`round2 HWPX ${mode} color proof refuses canonical values rather than guessing channels`, () => {
     const f = fixture('hwpx');
     if (mode === 'missing') delete f.style.source_color_profile;
-    if (mode === 'unverified') f.style.source_color_profile.verified = false;
     if (mode === 'wrong-encoding') f.style.source_color_profile.encoding = 'rgb24';
     if (mode === 'double-swap') {
       f.style.semantic_fill_colors[0].rgb = 0xa5e7e7;
@@ -191,11 +189,11 @@ for (const mode of [
     assert.equal(observed.fill.state, 'unavailable');
     assert.notEqual(observed.fill.state, 'none');
     assert.equal(Object.hasOwn(observed.fill, 'color'), false);
-    if (!['missing', 'unverified'].includes(mode)) assert.equal(observed.edges.left.state, 'known');
+    assert.equal(observed.edges.left.state, 'known');
   });
-test('round2 a verified RGB profile consumes canonical semantic RGB exactly once', () => {
+test('round2 an RGB profile consumes canonical semantic RGB exactly once', () => {
   const f = fixture('hwpx');
-  f.style.source_color_profile = { id: 'authored-verified-rgb', encoding: 'rgb24', verified: true };
+  f.style.source_color_profile = { id: 'standard-rgb24', encoding: 'rgb24' };
   f.style.semantic_fill_colors[0].rgb = 0xa5e7e7;
   f.style.semantic_face_colors[0].rgb = 0xa5e7e7;
   assert.equal(f.observe().fill.color, '#a5e7e7');
@@ -373,7 +371,7 @@ function hxVariant(kind) {
   return f;
 }
 for (const kind of ['hatch', 'linear', 'image'])
-  test(`round2 HWPX ${kind} remains distinct with verified source colors`, () => {
+  test(`round2 HWPX ${kind} remains distinct with its source colors`, () => {
     const out = hxVariant(kind).observe();
     assert.equal(out.fill.kind, kind);
     assert.equal(out.fill.state, kind === 'image' ? 'unsupported' : 'known');
@@ -648,11 +646,6 @@ test('source colors HWPX refuses a mismatched profile rather than double swappin
   assert.equal(out.fill.state, 'unavailable');
   assert.equal(out.fill.colors, undefined);
 });
-test('source colors HWPX unverified profile never exposes a seed array', () => {
-  const f = hxVariant('linear');
-  f.style.source_color_profile.verified = false;
-  assert.equal(f.observe().fill.colors, undefined);
-});
 test('source colors HWP5 unknown color does not become black in a seed array', () => {
   const f = h5Variant('linear');
   f.style.gradient.colors[0] = 0xffffffff;
@@ -787,10 +780,10 @@ test('curved/counter/center or missing HX metadata never become direction none; 
   }
 });
 
-test('known diagonal geometry survives unsupported stroke while verified source failure cannot fabricate values', () => {
+test('known diagonal geometry survives a missing or unsupported stroke', () => {
   const h5 = fixture('hwp5');
   h5.style.attributes = 0x8;
-  h5.style.borders[4].kind = 2;
+  h5.style.borders[4].kind = 99;
   const a = h5.observe();
   assert.equal(a.state, 'known');
   assert.equal(a.diagonal.directions, 'rising');
@@ -798,11 +791,12 @@ test('known diagonal geometry survives unsupported stroke while verified source 
   assert.equal(a.diagonal.state, 'unsupported');
   const hx = fixture('hwpx');
   simpleDiagonalHX(hx.style, 'CENTER');
-  hx.style.source_color_profile.verified = false;
+  hx.style.diagonal = null;
   const b = hx.observe().diagonal;
   assert.equal(b.directions, 'rising');
-  assert.equal(b.stroke.state, 'unavailable');
-  assert.equal(b.state, 'unavailable');
+  assert.equal(b.stroke.state, 'none');
+  assert.equal(b.stroke.style, 'NONE');
+  assert.equal(b.state, 'known');
   assert.equal('color' in b.stroke, false);
   hx.owner.listNode++;
   const missing = hx.observe().diagonal;

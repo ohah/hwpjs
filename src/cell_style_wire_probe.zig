@@ -56,7 +56,7 @@ test "cell style wire presence bits preserve explicit NONE black and absent scal
 
 test "cell style wire canonical border enums and RGB keep byte order independent of HWP5 raw domain" {
     inline for (.{ Format.hwp5, Format.hwpx }) |format| {
-        for ([_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM }, 0..) |expected, code| {
+        for ([_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM, .DASH, .DOT }, 0..) |expected, code| {
             const input = border(7, @intCast(code), 10, 0x123456);
             const rows = try style.buildBorders(format, a, &input);
             defer a.free(rows);
@@ -68,7 +68,7 @@ test "cell style wire canonical border enums and RGB keep byte order independent
         defer a.free(rows);
         try t.expectEqual(@as(u32, 0xffffff), rows[0].patch.border.edges[0].?.color.?);
         try expectBorderError(format, error.InvalidCharacterColor, &border(4, 0, 0, 0x1000000));
-        try expectBorderError(format, error.UnsupportedCellBorderStyle, &border(1, 8, 0, 0));
+        try expectBorderError(format, error.UnsupportedCellBorderStyle, &border(1, 12, 0, 0));
     }
 }
 

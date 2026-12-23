@@ -9,7 +9,8 @@ import {
 // @ts-ignore Existing RGB validator is the sole hex parser.
 import { parseCharacterColor } from '../../../js/character-color-args.mjs';
 // @ts-ignore Wire subset owns the available line styles and widths.
-import { CELL_BORDER_STYLES, CELL_BORDER_WIDTHS } from '../../../js/cell-border-command.mjs';
+import { CELL_BORDER_WIDTHS } from '../../../js/cell-border-command.mjs';
+import { borderLineOptions } from './border-line-labels.ts';
 import './table-cell-border.css';
 
 export function createTableCellBorderView(
@@ -102,19 +103,7 @@ export function createTableCellBorderView(
     label.append(input);
     return { label, input };
   }
-  const style = select(
-    'cell-border-style',
-    '새 선 모양',
-    CELL_BORDER_STYLES.map(
-      (value: string) =>
-        [
-          value,
-          ({ NONE: '없음', SOLID: '실선', DOUBLE_SLIM: '가는 두 줄' } as Record<string, string>)[
-            value
-          ],
-        ] as const,
-    ),
-  );
+  const style = select('cell-border-style', '새 선 모양', borderLineOptions);
   const width = select(
     'cell-border-width',
     '새 선 폭 (mm)',

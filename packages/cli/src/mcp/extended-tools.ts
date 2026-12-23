@@ -24,6 +24,7 @@ export function defineDocumentTool<S extends z.ZodObject>(tool: {
 }
 
 import { DOCUMENT_OPERATION_SPECS, validateDocumentOperations } from '../document-operations.ts';
+import { CELL_BORDER_STYLES } from '../../../../js/cell-border-command.mjs';
 
 const uint = () => z.number().int().min(0).max(0xffffffff);
 const sha = () => z.string().regex(/^[a-f0-9]{64}$/iu);
@@ -81,8 +82,7 @@ const shapeFields: Record<string, string> = {
     '{ left, right, indent, before, after } 중 바꿀 키만 넣습니다. 값은 원본 문단 모양의 정수 원값이며, 없거나 null인 키는 바꾸지 않습니다.',
   cells:
     '[{ section, listNode, width, height }] 배열입니다(최대 4096개, 같은 셀 중복 불가). listNode는 get_document_object로 표를 조회했을 때 나오는 "셀 원본" 값입니다.',
-  styles:
-    '{ borders, fills, diagonals? }입니다. borders와 fills는 비어 있어도 배열로 넣습니다. 각 항목에 section, tableNode, listNode가 필요합니다. tableNode는 표 reference의 마지막 숫자, listNode는 get_document_object의 "셀 원본" 값입니다. borders 항목은 edges(왼쪽 1, 오른쪽 2, 위 4, 아래 8의 합)와 style(NONE, SOLID, DOUBLE_SLIM)·width(1/100mm)·color 중 바꿀 값을 넣습니다. fills 항목의 fill은 { kind: "none" }, { kind: "solid", color }, { kind: "hatch", face, hatch, style }, { kind: "linear", colors: [시작, 끝], angle, centerX, centerY, step, stepCenter } 중 하나입니다. diagonals 항목은 directions(none, rising, falling, cross)·style·width·color 중 바꿀 값을 넣습니다. 색은 0xRRGGBB 정수입니다.',
+  styles: `{ borders, fills, diagonals? }입니다. borders와 fills는 비어 있어도 배열로 넣습니다. 각 항목에 section, tableNode, listNode가 필요합니다. tableNode는 표 reference의 마지막 숫자, listNode는 get_document_object의 "셀 원본" 값입니다. borders 항목은 edges(왼쪽 1, 오른쪽 2, 위 4, 아래 8의 합)와 style(${CELL_BORDER_STYLES.join(', ')})·width(1/100mm)·color 중 바꿀 값을 넣습니다. fills 항목의 fill은 { kind: "none" }, { kind: "solid", color }, { kind: "hatch", face, hatch, style }, { kind: "linear", colors: [시작, 끝], angle, centerX, centerY, step, stepCenter } 중 하나입니다. diagonals 항목은 directions(none, rising, falling, cross)·style·width·color 중 바꿀 값을 넣습니다. 색은 0xRRGGBB 정수입니다.`,
   identity:
     '같은 요청의 앞선 table-insert가 만든 표의 identity(10진 문자열)입니다. 파일을 다시 열면 재사용할 수 없습니다.',
   index: '0부터 시작하는 행 또는 열 번호입니다.',

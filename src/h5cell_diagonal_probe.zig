@@ -188,7 +188,8 @@ test "H5 diagonal all attribute bit patterns basic geometry gate and low effects
 }
 
 test "H5 diagonal fifth stroke known styles widths RGB and nullable source observation" {
-    for ([_]u8{ 0, 1, 8 }) |kind| for (p.widths, 0..) |width, code| {
+    for (0..18) |line| for (p.widths, 0..) |width, code| {
+        const kind: u8 = @intCast(line);
         const input = raw(8, kind, @intCast(code), 0x00332211, true);
         const observed = try payloads.observe(input.bytes[0..input.len]);
         try t.expectEqual(@as(?p.DiagonalDirections, .rising), observed.diagonal.directions);
@@ -234,7 +235,11 @@ test "H5 diagonal stroke only preserves advanced attributes unknown stroke sibli
         try t.expectEqualSlices(u8, expected[0..input.len], reset);
     }
     const basic = raw(0, 1, 0, 0, false);
-    try t.expectError(error.UnsupportedBorderLineStyle, payloads.write(a, basic.bytes[0..basic.len], .{ .diagonal = .{ .stroke = .{ .style = .DASH } } }, 4096));
+    const dashed = try payloads.write(a, basic.bytes[0..basic.len], .{ .diagonal = .{ .stroke = .{ .style = .DASH } } }, 4096);
+    defer a.free(dashed);
+    var expected = basic.bytes;
+    expected[26] = 2;
+    try t.expectEqualSlices(u8, expected[0..basic.len], dashed);
 }
 
 test "H5 diagonal clone key distinguishes omitted none black every field and source identity" {

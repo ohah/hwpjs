@@ -41,7 +41,7 @@ fn checkLive(session: *const edit.Session, expected: p.Patch) !u16 {
     const resources = try session.borderFillSources(a);
     defer fills.deinit(a, resources);
     for (expected.border.edges, 0..) |edge, i| if (edge) |v| {
-        if (v.style) |style| try std.testing.expectEqual(try p.hwp5Style(style), resources[id - 1].borders[i].kind);
+        if (v.style) |style| try std.testing.expectEqual(p.hwp5Style(style), resources[id - 1].borders[i].kind);
         if (v.width_hundredth_mm) |width| try std.testing.expectEqual(try p.widthCode(width), resources[id - 1].borders[i].width);
         if (v.color) |color| try std.testing.expectEqual(wire(color), resources[id - 1].borders[i].color);
     };

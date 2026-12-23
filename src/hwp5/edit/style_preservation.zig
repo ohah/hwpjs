@@ -3733,7 +3733,7 @@ pub const Session = opaque {
                             if (style == .NONE or
                                 (change.stroke.width_hundredth_mm == null and observed.diagonal.stroke.width_hundredth_mm == null) or
                                 (change.stroke.color == null and observed.diagonal.stroke.color == null)) return error.IncompleteCellDiagonalStroke;
-                            _ = try @import("../../model/border_fill_patch.zig").hwp5Style(style);
+                            try @import("../../model/border_fill_patch.zig").requireDrawn(style);
                         }
                     }
                     property.appearance = replacement.canonicalCellAppearance(observed, property.appearance);

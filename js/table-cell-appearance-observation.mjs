@@ -1,4 +1,8 @@
-import { BORDER_WIDTHS_HUNDREDTH_MM, BORDER_LINE_STYLES } from './border-fill-values.mjs';
+import {
+  BORDER_WIDTHS_HUNDREDTH_MM,
+  BORDER_LINE_STYLES,
+  HWP5_BORDER_LINES,
+} from './border-fill-values.mjs';
 import { validateHwp5BorderFillSources } from './hwp5-border-fill-sources.mjs';
 import { decodeTableBorderSources } from './hwpx-table-border-sources.mjs';
 import { isSourceColorProfile } from './hwpx-document-provenance.mjs';
@@ -58,15 +62,7 @@ function finish(source, edges, fill, diagonal) {
 }
 function h5Edge(border) {
   const raw = { domain: 'hwp5-border-fill', ...border };
-  // Proven BorderFill source codes, not the drawing stroke enum or HWPX enum ordinals.
-  const style =
-    border.kind === 0
-      ? 'NONE'
-      : border.kind === 1
-        ? 'SOLID'
-        : border.kind === 8
-          ? 'DOUBLE_SLIM'
-          : undefined;
+  const style = HWP5_BORDER_LINES[border.kind];
   const width = BORDER_WIDTHS_HUNDREDTH_MM[border.width],
     color = colorrefCss(border.color);
   const fields = {
@@ -105,12 +101,14 @@ function h5Diagonal(style) {
   });
 }
 function hxDiagonal(style) {
-  // Edge colours are canonical RGB, exactly like the four existing XML border edges.
+  // Hangul omits the pen when it is NONE.
   return diagonalPart(
     style.unknown_attributes === 0 && style.unknown_children === 0
       ? hwpxDiagonalDirections(style)
       : null,
-    hxEdge(style.diagonal, style.source_color_profile),
+    style.diagonal === null
+      ? { state: 'none', style: 'NONE', raw: { domain: 'hwpx-border-fill' } }
+      : hxEdge(style.diagonal),
     {
       domain: 'hwpx-border-fill',
       diagonal: style.diagonal,
@@ -163,7 +161,7 @@ function h5Fill(style) {
       return unsupported('UnsupportedFillExtension', 'unknown', raw);
     if (style.alpha !== null && style.alpha.pattern !== 0)
       return unsupported('UnsupportedFillAlpha', p.kind === -1 ? 'solid' : 'hatch', raw);
-    if (p.kind === -1 && p.background === 0xffffffff) return { state: 'none', kind: 'none', raw };
+    if (p.kind === -1 && p.background >>> 24 === 0xff) return { state: 'none', kind: 'none', raw };
     if (color === null) return fail('UnknownFillColor');
     if (p.kind === -1) return { state: 'known', kind: 'solid', color, raw };
     // HWP5 raw ordinals have their own codec; HWPX/drawing enum order is not authoritative.
@@ -203,11 +201,9 @@ function h5Fill(style) {
   }
   return unsupported('MixedFillVariants', 'unknown', raw);
 }
-function hxEdge(edge, profile) {
+function hxEdge(edge) {
   const raw = { domain: 'hwpx-border-fill', ...edge };
   if (!edge) return unavailable('MissingBorderEdge', raw);
-  if (!isSourceColorProfile(profile) || profile.verified !== true)
-    return unavailable('UnverifiedSourceColorProfile', raw);
   const style = BORDER_LINE_STYLES.includes(edge.style) ? edge.style : undefined;
   let width;
   if (typeof edge.width === 'string' && /^(?:0|[1-9]\d*)(?:\.\d+)? mm$/.test(edge.width)) {
@@ -220,7 +216,7 @@ function hxEdge(edge, profile) {
     )
       width = value;
   }
-  // Native's profile is for fill fields. Border XML colors use the existing canonical RGB parser.
+  // Native has resolved the producer's color order and line names.
   const color = rgbCss(parseCharacterColor(edge.color));
   const fields = {
     ...(style ? { style } : {}),
@@ -248,8 +244,7 @@ function hxFill(style) {
   if (style.unknown_attributes !== 0 || style.unknown_children !== 0)
     return unsupported('UnsupportedResourceAttributes', 'unknown', raw);
   const profile = style.source_color_profile;
-  if (!isSourceColorProfile(profile) || profile.verified !== true)
-    return fail('UnverifiedSourceColorProfile');
+  if (!isSourceColorProfile(profile)) return fail('InvalidSourceColorProfile');
   if (!Object.hasOwn(style, 'fill_node')) return fail('MissingFillBinding');
   if (!Array.isArray(style.semantic_fill_colors)) return fail('MissingSemanticFillColors');
   if (style.fill_node === null) {
@@ -279,7 +274,7 @@ function hxFill(style) {
     if (expected !== (value.rgb === null ? null : rgbCss(value.rgb)))
       return fail('SourceColorProfileMismatch');
   }
-  const plan = selectedFillPlan(selected, projection.project, projection.selectGradient);
+  const plan = selectedFillPlan(selected, projection.project);
   if (plan.state === 'solid')
     return { state: 'known', kind: 'solid', color: plan.color.toLowerCase(), raw };
   if (plan.state === 'pattern')
@@ -311,7 +306,10 @@ function hxFill(style) {
       raw,
     };
   }
-  if (plan.state === 'none') return unsupported('EmptyFillPlanNotAbsentSource', 'unknown', raw);
+  if (plan.state === 'none')
+    return report.nodes[0]?.kind === 'win_brush'
+      ? { state: 'none', kind: 'none', raw }
+      : unsupported('EmptyFillPlanNotAbsentSource', 'unknown', raw);
   if (plan.state === 'unavailable' && /Unknown|Missing|Invalid/.test(plan.error ?? ''))
     return fail(plan.error);
   const image = selectedTableImageFill(selected);
@@ -434,12 +432,7 @@ export function createTableCellAppearanceObserver(content) {
                 diagonal: h5Diagonal(style),
               }
             : {
-                edges: Object.fromEntries(
-                  names.map((name, i) => [
-                    name,
-                    hxEdge(style.edges[i], style.source_color_profile),
-                  ]),
-                ),
+                edges: Object.fromEntries(names.map((name, i) => [name, hxEdge(style.edges[i])])),
                 fill: hxFill(style),
                 diagonal: hxDiagonal(style),
               };

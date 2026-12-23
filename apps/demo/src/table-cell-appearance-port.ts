@@ -5,6 +5,7 @@ import {
   type TableCellCore,
   type TableCellCapture,
 } from './table-cell-properties-port.ts';
+import { borderLineLabels } from './border-line-labels.ts';
 import { tableCellBorderValues } from './table-cell-border-port.ts';
 import type { TableCellAppearanceDraft } from './table-cell-fill-draft.ts';
 export type { TableCellAppearanceDraft } from './table-cell-fill-draft.ts';
@@ -178,7 +179,7 @@ function readCurrent(state: EditorState, cell: TableCellAppearanceCapture['cell'
         ),
     );
   const currentBorder =
-    uniform && ['NONE', 'SOLID', 'DOUBLE_SLIM'].includes(first.style)
+    uniform && Object.hasOwn(borderLineLabels, first.style)
       ? Object.freeze({
           style: first.style as string,
           width: first.width as number,

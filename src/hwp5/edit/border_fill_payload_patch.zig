@@ -21,7 +21,11 @@ pub fn observe(input: []const u8) !p.Value {
     }
     if (source.fill.flags == 1) {
         const pattern = f.pattern orelse return out;
-        if (pattern.background > 0xffffff) return out;
+        if (pattern.background > 0xffffff) {
+            // A set high byte is the reserved "no color" of a COLORREF.
+            if (pattern.kind == -1 and pattern.background >> 24 == 0xff) out.background = .none;
+            return out;
+        }
         if (pattern.kind == -1) {
             out.background = .{ .solid = .{ .color = RGB.hwp5(pattern.background), .hatch_color = if (pattern.foreground <= 0xffffff) RGB.hwp5(pattern.foreground) else null } };
             return out;
@@ -55,7 +59,7 @@ pub fn write(a: std.mem.Allocator, input: []const u8, patch: p.Patch, limit: usi
     try out.appendSlice(a, input[0..32]);
     for (patch.border.edges, 0..) |edge, i| if (edge) |value| {
         const offset = 2 + i * 6;
-        if (value.style) |style| out.items[offset] = try p.hwp5Style(style);
+        if (value.style) |style| out.items[offset] = p.hwp5Style(style);
         if (value.width_hundredth_mm) |width| out.items[offset + 1] = try p.widthCode(width);
         if (value.color) |color| std.mem.writeInt(u32, out.items[offset + 2 ..][0..4], RGB.hwp5(color), .little);
     };
@@ -64,7 +68,7 @@ pub fn write(a: std.mem.Allocator, input: []const u8, patch: p.Patch, limit: usi
             const attributes = try @import("../../model/table_diagonal_values.zig").writeHwp5(source.attributes, directions);
             std.mem.writeInt(u16, out.items[0..2], attributes, .little);
         }
-        if (diagonal.stroke.style) |style| out.items[26] = try p.hwp5Style(style);
+        if (diagonal.stroke.style) |style| out.items[26] = p.hwp5Style(style);
         if (diagonal.stroke.width_hundredth_mm) |width| out.items[27] = try p.widthCode(width);
         if (diagonal.stroke.color) |color| std.mem.writeInt(u32, out.items[28..32], RGB.hwp5(color), .little);
     }

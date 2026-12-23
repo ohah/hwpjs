@@ -1,6 +1,6 @@
 //! 선택 소유 resource의 sparse intent. 기존 resource를 제자리 변경하지 않습니다.
 const std = @import("std");
-pub const Style = enum { NONE, SOLID, DASH, DOT, DASH_DOT, DASH_DOT_DOT, LONG_DASH, DOUBLE_SLIM, SLIM_THICK, THICK_SLIM, SLIM_THICK_SLIM, WAVE, DOUBLEWAVE, THICK3D, THICKREV3D, @"3D", REV3D };
+pub const Style = enum { NONE, SOLID, DASH, DOT, DASH_DOT, DASH_DOT_DOT, LONG_DASH, DOUBLE_SLIM, SLIM_THICK, THICK_SLIM, SLIM_THICK_SLIM, WAVE, DOUBLEWAVE, THICK3D, THICKREV3D, @"3D", REV3D, CIRCLE };
 pub const widths = [_]u16{ 10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 100, 150, 200, 300, 400, 500 };
 pub const Edge = struct { style: ?Style = null, width_hundredth_mm: ?u16 = null, color: ?u32 = null };
 pub const Border = struct { edges: [4]?Edge = @splat(null) };
@@ -107,23 +107,29 @@ pub fn merge(old: Patch, patch: Patch) Patch {
     }
     return out;
 }
-/// BorderFill context만 사용합니다. 장식선 enum table25를 복제하지 않습니다.
-/// 나머지 H5 의미 매핑은 독립 원본/Native 검증 전에는 명시 거부합니다.
-pub fn hwp5Style(style: Style) !u8 {
-    return switch (style) {
-        .NONE => 0,
-        .SOLID => 1,
-        .DOUBLE_SLIM => 8,
-        else => error.UnsupportedBorderLineStyle,
-    };
+/// BorderFill의 선 종류 번호입니다. HWP5 명세 표 25의 값에 1을 더한 순서이고 0은 선 없음입니다.
+/// 근거와 표본은 docs/hwpx-line-style-names.md에 있습니다.
+const hwp5_styles = [_]Style{ .NONE, .SOLID, .DASH, .DOT, .DASH_DOT, .DASH_DOT_DOT, .LONG_DASH, .CIRCLE, .DOUBLE_SLIM, .SLIM_THICK, .THICK_SLIM, .SLIM_THICK_SLIM, .WAVE, .DOUBLEWAVE, .THICK3D, .THICKREV3D, .@"3D", .REV3D };
+pub fn hwp5Style(style: Style) u8 {
+    return @intCast(std.mem.indexOfScalar(Style, &hwp5_styles, style).?);
 }
 pub fn fromHwp5(raw: u8) ?Style {
-    return switch (raw) {
-        0 => .NONE,
-        1 => .SOLID,
-        8 => .DOUBLE_SLIM,
-        else => null,
-    };
+    return if (raw < hwp5_styles.len) hwp5_styles[raw] else null;
+}
+/// 화면에 그릴 수 있는 선만 셀 명령으로 받습니다. 물결과 입체 선은 원본에서만 보존합니다.
+pub fn requireDrawn(style: Style) !void {
+    switch (style) {
+        .WAVE, .DOUBLEWAVE, .THICK3D, .THICKREV3D, .@"3D", .REV3D => return error.UnsupportedBorderLineStyle,
+        else => {},
+    }
+}
+test "HWP5 border styles are one bijection" {
+    try std.testing.expectEqual(@typeInfo(Style).@"enum".field_names.len, hwp5_styles.len);
+    for (0..hwp5_styles.len) |raw| try std.testing.expectEqual(raw, hwp5Style(fromHwp5(@intCast(raw)).?));
+    try std.testing.expectEqual(@as(u8, 2), hwp5Style(.DASH));
+    try std.testing.expectEqual(@as(u8, 3), hwp5Style(.DOT));
+    try std.testing.expectEqual(@as(u8, 8), hwp5Style(.DOUBLE_SLIM));
+    try std.testing.expectEqual(@as(?Style, null), fromHwp5(18));
 }
 pub const EdgeValue = struct { style: ?Style = null, width_hundredth_mm: ?u16 = null, color: ?u32 = null };
 pub const DiagonalValue = struct { directions: ?DiagonalDirections = null, stroke: EdgeValue = .{} };

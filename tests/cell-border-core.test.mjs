@@ -367,7 +367,7 @@ for (const c of cases) {
         for (const bad of [
           { ...message(c), extra: 1 },
           { ...message(c), edges: 0 },
-          { ...message(c), style: 'DASH' },
+          { ...message(c), style: 'WAVE' },
           { ...message(c), width: 13 },
           { ...message(c), color: '0' },
           { ...message(c), tableNode: c.target.listNode },

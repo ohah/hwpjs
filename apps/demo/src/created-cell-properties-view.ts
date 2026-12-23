@@ -1,5 +1,6 @@
 import { tableCellHatchOptions } from './table-cell-fill-draft.ts';
 import { tableCellFillValue } from './table-cell-style-values.ts';
+import { borderLineOptions } from './border-line-labels.ts';
 import {
   createCreatedCellDiagonalView,
   type CreatedDiagonalPatch,
@@ -109,7 +110,12 @@ export function createCreatedCellPropertiesView(
   const stepCenter = add('gradient-step-center', '그라데이션 단계 중심 (0–100)');
   const gradientInputs = [endColor, angle, step, stepCenter];
 
-  const style = add('border-style', '바깥 테두리 종류', ['', 'NONE', 'SOLID', 'DOUBLE_SLIM']);
+  const style = add('border-style', '바깥 테두리 종류', [
+    '',
+    ...borderLineOptions.map(([value]) => value),
+  ]);
+  for (const [index, option] of Array.from(style.children).entries())
+    if (index) option.textContent = borderLineOptions[index - 1][1];
   const borderWidth = add('border-width', '바깥 테두리 굵기 (0.01mm)', [
     '',
     '10',

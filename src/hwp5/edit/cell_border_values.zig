@@ -11,7 +11,7 @@ pub const Edit = struct {
 };
 pub fn toPatch(edit: Edit) !patch.Patch {
     if (edit.edges == 0 or edit.edges & ~@as(u8, 15) != 0) return error.InvalidCellBorderEdges;
-    _ = try patch.hwp5Style(edit.style);
+    try patch.requireDrawn(edit.style);
     _ = try patch.widthCode(edit.width_hundredth_mm);
     try @import("../../model/rgb_color.zig").validate(edit.color);
     var out: patch.Patch = .{};

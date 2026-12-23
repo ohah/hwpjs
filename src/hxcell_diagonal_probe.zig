@@ -11,7 +11,7 @@ const history = @import("hwpx/editor_history.zig");
 const cell = @import("hwpx/table_cell_background_session.zig");
 const Request = @import("hwpx/hxcell_style_batch.zig").Request;
 const head = @import("hwpx/document_xml.zig").head_uri;
-const profile: @import("hwpx/source_color_profile.zig").Profile = .{ .id = "test-rgb", .encoding = .rgb24, .verified = true };
+const profile: @import("hwpx/source_color_profile.zig").Profile = .{};
 const prefix = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:refList><h:borderFills itemCnt='1'>";
 const suffix = "</h:borderFills></h:refList></h:head>";
 const basic = "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/><h:diagonal type='SOLID' width='0.1 mm' color='#000000'/></h:borderFill>";

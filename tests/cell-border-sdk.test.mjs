@@ -311,7 +311,7 @@ for (const c of manifest.cases)
             { ...good, colorRGB24: 0 },
             { ...good, edges: 0 },
             { ...good, edges: 16 },
-            { ...good, style: 'DASH' },
+            { ...good, style: 'WAVE' },
             { ...good, width: 13 },
             { ...good, color: 0x1000000 },
             { ...good, color: '0' },

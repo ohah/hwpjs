@@ -18,7 +18,13 @@ export type BorderLineStyle =
   | 'THICK3D'
   | 'THICKREV3D'
   | '3D'
-  | 'REV3D';
+  | 'REV3D'
+  | 'CIRCLE';
+/** 화면에 그릴 수 있어서 셀 테두리·대각선 명령이 받는 선입니다. */
+export type CellBorderStyle = Exclude<
+  BorderLineStyle,
+  'WAVE' | 'DOUBLEWAVE' | 'THICK3D' | 'THICKREV3D' | '3D' | 'REV3D'
+>;
 export interface BorderEdgePatch {
   readonly style?: BorderLineStyle;
   readonly widthHundredthMm?: number;

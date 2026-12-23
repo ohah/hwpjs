@@ -10,7 +10,7 @@ const hist = @import("editor_history.zig");
 const sources = @import("table_border_sources.zig");
 const xmlpatch = @import("border_fill_xml_patch.zig");
 const fixture = "legacy/rust/crates/hwp-core/tests/fixtures/noori.hwpx";
-const profile: @import("source_color_profile.zig").Profile = .{ .verified = true };
+const profile: @import("source_color_profile.zig").Profile = .{};
 const prefix = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><h:refList><h:borderFills itemCnt='1'>";
 const suffix = "</h:borderFills></h:refList></h:head>";
 const template = "<h:borderFill id='3' opaque='keep'><h:leftBorder type='SOLID' width='0.12 mm' color='#123456'/><h:rightBorder type='SOLID' width='0.12 mm' color='#123456'/><h:topBorder type='SOLID' width='0.12 mm' color='#123456'/><h:bottomBorder type='SOLID' width='0.12 mm' color='#123456'/><h:diagonal type='DASH' width='0.20 mm' color='#654321'/></h:borderFill>";
@@ -73,7 +73,7 @@ fn expectResourcesPreserved(a: std.mem.Allocator, original: []const u8, saved: [
 }
 
 test "HWPX cell border request accepts exactly three styles all widths and individual masks" {
-    for ([_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM }) |style| {
+    for ([_]p.Style{ .NONE, .SOLID, .DASH, .DOT, .CIRCLE, .DOUBLE_SLIM }) |style| {
         for (p.widths) |width| {
             for ([_]u8{ 1, 2, 4, 8, 15 }) |mask| {
                 const requested = try border.request(mask, style, width, 0);
@@ -90,7 +90,7 @@ test "HWPX cell border request accepts exactly three styles all widths and indiv
     }
     try t.expectError(error.InvalidCellBorderEdges, border.request(0, .SOLID, 10, 0));
     try t.expectError(error.InvalidCellBorderEdges, border.request(16, .SOLID, 10, 0));
-    try t.expectError(error.UnsupportedBorderLineStyle, border.request(1, .DASH, 10, 0));
+    try t.expectError(error.UnsupportedBorderLineStyle, border.request(1, .WAVE, 10, 0));
     try t.expectError(error.UnsupportedBorderWidth, border.request(1, .SOLID, 11, 0));
     try t.expectError(error.InvalidCharacterColor, border.request(1, .SOLID, 10, 0x1000000));
 }
@@ -380,7 +380,7 @@ test "HWPX cell border Noori every width and individual sides three style comman
         try t.expect(p.matches(try current(&session, owner), try border.request(1, .SOLID, width, 0)));
     }
     for ([_]u8{ 1, 2, 4, 8 }) |mask| {
-        for ([_]p.Style{ .NONE, .SOLID, .DOUBLE_SLIM }) |style| {
+        for ([_]p.Style{ .NONE, .SOLID, .DASH, .DOT, .CIRCLE, .DOUBLE_SLIM }) |style| {
             _ = try session.setCellBorder(0, owner.table_node, owner.list_node, mask, style, 12, 0);
             try t.expect(p.matches(try current(&session, owner), try border.request(mask, style, 12, 0)));
         }

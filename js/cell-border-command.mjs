@@ -1,7 +1,20 @@
 import { BORDER_WIDTHS_HUNDREDTH_MM } from './border-fill-values.mjs';
 
-// This command intentionally exposes the proven common subset in both formats.
-export const CELL_BORDER_STYLES = Object.freeze(['NONE', 'SOLID', 'DOUBLE_SLIM']);
+// Every line that the page can draw, in the order of the codes in src/wasm/cell_border.zig.
+export const CELL_BORDER_STYLES = Object.freeze([
+  'NONE',
+  'SOLID',
+  'DOUBLE_SLIM',
+  'DASH',
+  'DOT',
+  'DASH_DOT',
+  'DASH_DOT_DOT',
+  'LONG_DASH',
+  'CIRCLE',
+  'SLIM_THICK',
+  'THICK_SLIM',
+  'SLIM_THICK_SLIM',
+]);
 export const CELL_BORDER_WIDTHS = BORDER_WIDTHS_HUNDREDTH_MM;
 const styleCodes = new Map(CELL_BORDER_STYLES.map((style, code) => [style, code]));
 const widths = new Set(CELL_BORDER_WIDTHS);

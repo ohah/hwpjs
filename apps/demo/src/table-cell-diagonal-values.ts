@@ -1,5 +1,6 @@
 import type { TableCellAppearanceCapture } from './table-cell-appearance-port.ts';
 import type { TableCellDiagonalDraft } from './table-cell-fill-draft.ts';
+import { borderLineLabels } from './border-line-labels.ts';
 // @ts-ignore Shared RGB syntax; no source colour inference in the form adapter.
 import { characterColorArg } from '../../../js/character-color-args.mjs';
 
@@ -31,7 +32,7 @@ export function tableCellDiagonalValues(
       !known?.directions ||
       !stroke ||
       !['known', 'none'].includes(stroke.state) ||
-      !['NONE', 'SOLID'].includes(stroke.style) ||
+      !Object.hasOwn(borderLineLabels, stroke.style) ||
       !Number.isInteger(stroke.width) ||
       typeof stroke.color !== 'string'
     )
