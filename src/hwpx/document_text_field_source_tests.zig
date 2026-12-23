@@ -60,8 +60,9 @@ test "document text batch delegation exterior refusal is atomic for label and mi
     defer a.free(before);
     const revision = history.revision();
     const service: @import("document_replace_all.zig").Service = .{ .session = &session, .history = &history, .lifetime = &lifetime };
+    // A label is edited through its own field, and these links do not name one.
     for ([_][]const u8{ "LABEL", "A" }) |query| {
-        try std.testing.expectError(error.ProtectedFieldRange, service.apply(a, .{ .binding = .{ .session = name, .revision = revision }, .query = query, .replacement = "changed" }));
+        try std.testing.expectError(error.InvalidFieldLinks, service.apply(a, .{ .binding = .{ .session = name, .revision = revision }, .query = query, .replacement = "changed" }));
         const after = try session.save();
         defer a.free(after);
         try std.testing.expectEqualSlices(u8, before, after);
