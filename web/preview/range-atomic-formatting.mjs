@@ -7,6 +7,29 @@ const check = (condition, reason) => {
   if (!condition) throw Error(reason);
 };
 const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+// 창에서 모은 서식 값은 일반 자료만 복사한다. 항목과 값의 옳고 그름은 Native가 판정한다.
+const ownedValue = (value, depth = 0) => {
+  check(depth < 8, 'InvalidFormattingPatch');
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    check(Number.isFinite(value), 'InvalidFormattingPatch');
+    return value;
+  }
+  check(typeof value === 'object', 'InvalidFormattingPatch');
+  if (Array.isArray(value)) return Object.freeze(value.map((item) => ownedValue(item, depth + 1)));
+  const prototype = Object.getPrototypeOf(value);
+  check(prototype === Object.prototype || prototype === null, 'InvalidFormattingPatch');
+  const copy = {};
+  for (const [key, item] of Object.entries(value))
+    if (item !== undefined) copy[key] = ownedValue(item, depth + 1);
+  return Object.freeze(copy);
+};
+/** 글자 범위가 있어야 적용할 수 있는 변경인가. */
+export const atomicPatchNeedsCharacter = (patch) =>
+  patch.character !== undefined || ['character', 'all'].includes(patch.reset?.scope);
+/** 문단 자체를 바꾸는 변경인가. 글이 없는 문단도 대상이 된다. */
+export const atomicPatchNeedsParagraph = (patch) =>
+  patch.paragraph !== undefined || ['paragraph', 'all'].includes(patch.reset?.scope);
 export function atomicRangePatch(intent) {
   check(intent && typeof intent === 'object' && !Array.isArray(intent), 'InvalidFormattingIntent');
   if (intent.kind === 'alignment') {
@@ -16,6 +39,19 @@ export function atomicRangePatch(intent) {
     );
     check(paragraphAlignmentValue(intent.alignment) !== undefined, 'InvalidParagraphAlignment');
     return Object.freeze({ paragraph: Object.freeze({ alignment: intent.alignment }) });
+  }
+  if (intent.kind === 'patch') {
+    check(
+      Object.keys(intent).every((key) => ['kind', 'patch'].includes(key)),
+      'UnknownFormattingIntent',
+    );
+    const patch = ownedValue(intent.patch);
+    check(patch && !Array.isArray(patch) && Object.keys(patch).length > 0, 'EmptyFormattingPatch');
+    check(
+      Object.keys(patch).every((key) => ['character', 'paragraph', 'reset'].includes(key)),
+      'UnknownFormattingIntent',
+    );
+    return patch;
   }
   check(
     intent.kind === 'font-names' &&
@@ -42,7 +78,19 @@ export function atomicRangePatch(intent) {
   }
   return Object.freeze({ character: Object.freeze({ fonts: Object.freeze(fonts) }) });
 }
-export function atomicRangeUnavailable(capability, kind, format) {
+// 선언된 항목까지만 내려간다. 선언이 없는 값은 Native 검사로 넘긴다.
+function declaredFields(capability, patch) {
+  if (patch.reset !== undefined) return ['reset.style'];
+  const fields = [];
+  const visit = (path, value) => {
+    if (capability.fields?.[path]) fields.push(path);
+    else if (value && typeof value === 'object' && !Array.isArray(value))
+      for (const [key, item] of Object.entries(value)) visit(`${path}.${key}`, item);
+  };
+  for (const [group, value] of Object.entries(patch)) visit(group, value);
+  return fields;
+}
+export function atomicRangeUnavailable(capability, kind, format, patch) {
   if (
     capability?.schemaVersion !== 1 ||
     capability.atomic !== true ||
@@ -54,7 +102,11 @@ export function atomicRangeUnavailable(capability, kind, format) {
   const fields =
     kind === 'alignment'
       ? ['paragraph.alignment']
-      : FONT_LANGUAGES.map((language) => `character.fonts.${language}.name`);
+      : kind === 'patch'
+        ? patch === undefined
+          ? []
+          : declaredFields(capability, patch)
+        : FONT_LANGUAGES.map((language) => `character.fonts.${language}.name`);
   for (const field of fields) {
     if (capability.fields?.[field]?.writable !== true) {
       const reason = capability.fields?.[field]?.writeUnavailableReason;
@@ -104,6 +156,86 @@ const ownedSelectors = (selectors) => {
     }),
   );
 };
+const LIMITS = ['requestBytes', 'replyBytes', 'targets', 'ranges', 'commands', 'fontNameBytes'];
+const checkLimits = (limits) => {
+  for (const key of LIMITS)
+    check(Number.isSafeInteger(limits?.[key]) && limits[key] > 0, 'InvalidFormattingLimits');
+};
+const ownToken = (token) =>
+  Object.freeze({
+    editorId: token.editorId,
+    documentId: token.documentId,
+    generation: token.generation,
+    operationRevision: token.operationRevision,
+    viewRevision: token.viewRevision,
+  });
+function checkedBinding(cap, revision) {
+  check(
+    cap.binding &&
+      typeof cap.binding.session === 'string' &&
+      cap.binding.session.length > 0 &&
+      uint(cap.binding.revision) &&
+      cap.binding.revision < 0xffffffff &&
+      cap.binding.revision === revision,
+    'InvalidFormattingBinding',
+  );
+  return Object.freeze({ session: cap.binding.session, revision: cap.binding.revision });
+}
+const rangeCount = (selectors) => selectors.reduce((n, row) => n + (row.ranges?.length ?? 0), 0);
+/** 여러 문단의 현재 서식을 한 번에 읽는다. 결과는 표시 자료이며 쓰기 대상을 발급하지 않는다. */
+export async function queryAtomicRange({
+  read,
+  selectors,
+  fields,
+  token,
+  revision,
+  format,
+  current,
+}) {
+  const fresh = () => check(current() === true, 'StaleFormattingSelection');
+  fresh();
+  const ownedToken = ownToken(token),
+    selected = ownedSelectors(selectors),
+    wanted = Object.freeze([...fields]);
+  check(
+    wanted.every((field) => typeof field === 'string'),
+    'InvalidFormattingQueryOptions',
+  );
+  const answer = await read({ kind: 'formatting-capabilities' }, ownedToken);
+  fresh();
+  const cap = answer.formattingCapabilities;
+  const why = atomicRangeUnavailable(cap, 'patch', format);
+  if (why) throw Error(why);
+  const binding = checkedBinding(cap, revision);
+  checkLimits(cap.limits);
+  check(selected.length <= cap.limits.targets, 'FormattingTargetLimit');
+  check(rangeCount(selected) <= cap.limits.ranges, 'FormattingRangeLimit');
+  check(answer.formattingBatchQueryAvailable === true, 'AtomicBatchQueryUnavailable');
+  check(
+    bytes({ schemaVersion: 1, binding, selectors: selected, fields: wanted }) <=
+      cap.limits.requestBytes,
+    'FormattingRequestLimit',
+  );
+  const reply = await read(
+    { kind: 'query-formatting', selectors: selected, fields: wanted },
+    ownedToken,
+  );
+  fresh();
+  const value = reply.formatting;
+  check(
+    value?.schemaVersion === 1 &&
+      value.binding?.session === binding.session &&
+      value.binding.revision === binding.revision,
+    'StaleFormattingBinding',
+  );
+  check(
+    Array.isArray(value.targets) &&
+      value.targets.length === selected.length &&
+      value.observations?.aggregate,
+    'InvalidFormattingTargets',
+  );
+  return value;
+}
 /** Query 성공은 쓰기 권한이 아니다. 모든 대기 뒤 current와 binding을 다시 검사한다. */
 export async function prepareAtomicRangeRequest({
   read,
@@ -115,60 +247,33 @@ export async function prepareAtomicRangeRequest({
   current,
 }) {
   check(current() === true, 'StaleFormattingSelection');
-  const ownedToken = Object.freeze({
-    editorId: token.editorId,
-    documentId: token.documentId,
-    generation: token.generation,
-    operationRevision: token.operationRevision,
-    viewRevision: token.viewRevision,
-  });
+  const ownedToken = ownToken(token);
   const selected = ownedSelectors(selectors);
-  const patch = atomicRangePatch(intent);
+  const patch = atomicRangePatch(intent),
+    kind = intent.kind;
   check(current() === true, 'StaleFormattingSelection');
   const answer = await read({ kind: 'formatting-capabilities' }, ownedToken);
   check(current() === true, 'StaleFormattingSelection');
   const cap = answer.formattingCapabilities;
-  const why = atomicRangeUnavailable(cap, patch.character ? 'font-names' : 'alignment', format);
+  const why = atomicRangeUnavailable(cap, kind, format, patch);
   if (why) throw Error(why);
-  check(
-    cap.binding &&
-      typeof cap.binding.session === 'string' &&
-      cap.binding.session.length > 0 &&
-      uint(cap.binding.revision) &&
-      cap.binding.revision < 0xffffffff &&
-      cap.binding.revision === revision,
-    'InvalidFormattingBinding',
-  );
-  const binding = Object.freeze({ session: cap.binding.session, revision: cap.binding.revision });
-  for (const key of [
-    'requestBytes',
-    'replyBytes',
-    'targets',
-    'ranges',
-    'commands',
-    'fontNameBytes',
-  ])
-    check(
-      Number.isSafeInteger(cap.limits?.[key]) && cap.limits[key] > 0,
-      'InvalidFormattingLimits',
-    );
+  const binding = checkedBinding(cap, revision);
+  checkLimits(cap.limits);
   const limits = Object.freeze({ ...cap.limits });
   check(selected.length <= limits.targets, 'FormattingTargetLimit');
-  check(
-    selected.reduce((n, selector) => n + (selector.ranges?.length ?? 0), 0) <= limits.ranges,
-    'FormattingRangeLimit',
-  );
+  check(rangeCount(selected) <= limits.ranges, 'FormattingRangeLimit');
   check(answer.formattingBatchQueryAvailable === true, 'AtomicBatchQueryUnavailable');
   const query = { schemaVersion: 1, binding, selectors: selected, fields: [] };
   check(bytes(query) <= limits.requestBytes, 'FormattingRequestLimit');
-  const commands = selected.length * (patch.character ? FONT_LANGUAGES.length : 1);
+  // 창에서 모은 변경의 정확한 명령 수는 Native가 센다. 여기서는 대상마다 하나 이상만 확인한다.
+  const commands = selected.length * (kind === 'font-names' ? FONT_LANGUAGES.length : 1);
   check(commands <= limits.commands, 'FormattingCommandLimit');
-  if (patch.character)
-    for (const font of Object.values(patch.character.fonts))
-      check(
-        new TextEncoder().encode(font.name).byteLength <= limits.fontNameBytes,
-        'FormattingFontNameLimit',
-      );
+  const checkFontNames = (limit) => {
+    for (const font of Object.values(patch.character?.fonts ?? {}))
+      if (typeof font?.name === 'string')
+        check(new TextEncoder().encode(font.name).byteLength <= limit, 'FormattingFontNameLimit');
+  };
+  checkFontNames(limits.fontNameBytes);
   check(current() === true, 'StaleFormattingSelection');
   const reply = await read(
     { kind: 'query-formatting', selectors: selected, fields: [] },
@@ -237,40 +342,16 @@ export async function prepareAtomicRangeRequest({
   const finalAnswer = await read({ kind: 'formatting-capabilities' }, ownedToken);
   check(current() === true, 'StaleFormattingSelection');
   const finalCap = finalAnswer.formattingCapabilities;
-  const finalWhy = atomicRangeUnavailable(
-    finalCap,
-    patch.character ? 'font-names' : 'alignment',
-    format,
-  );
+  const finalWhy = atomicRangeUnavailable(finalCap, kind, format, patch);
   if (finalWhy) throw Error(finalWhy);
   check(finalAnswer.formattingBatchQueryAvailable === true, 'AtomicBatchQueryUnavailable');
   check(
     finalCap.binding?.session === binding.session && finalCap.binding.revision === binding.revision,
     'StaleFormattingBinding',
   );
-  for (const key of [
-    'requestBytes',
-    'replyBytes',
-    'targets',
-    'ranges',
-    'commands',
-    'fontNameBytes',
-  ])
-    check(
-      Number.isSafeInteger(finalCap.limits?.[key]) && finalCap.limits[key] > 0,
-      'InvalidFormattingLimits',
-    );
-  check(
-    selected.reduce((n, selector) => n + (selector.ranges?.length ?? 0), 0) <=
-      finalCap.limits.ranges,
-    'FormattingRangeLimit',
-  );
-  if (patch.character)
-    for (const font of Object.values(patch.character.fonts))
-      check(
-        new TextEncoder().encode(font.name).byteLength <= finalCap.limits.fontNameBytes,
-        'FormattingFontNameLimit',
-      );
+  checkLimits(finalCap.limits);
+  check(rangeCount(selected) <= finalCap.limits.ranges, 'FormattingRangeLimit');
+  checkFontNames(finalCap.limits.fontNameBytes);
   check(
     bytes(request) <= finalCap.limits.requestBytes &&
       targets.length <= finalCap.limits.targets &&

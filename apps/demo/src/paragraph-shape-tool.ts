@@ -7,11 +7,16 @@ import {
 import { createParagraphShapePort } from './paragraph-shape-port.ts';
 import { createParagraphShapeController } from './paragraph-shape-controller.ts';
 import { createParagraphShapeView } from './paragraph-shape-view.ts';
+import { rangeShapeReason } from './range-shape-target.ts';
+import type { FormattingPresentation } from './surface-formatting-capture.ts';
+import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 interface Options {
   root: HTMLElement;
   editor: Pick<HeadlessEditor, 'getEditorState' | 'registerStateListener' | 'dispatchCommand'> &
     Partial<Pick<HeadlessEditor, 'getFormattingCapabilities' | 'queryFormatting'>>;
   core: Partial<ParagraphShapeCoreApi>;
+  /** 여러 문단 선택을 소유한 화면 */
+  getHost?: () => SurfaceFormattingHost | undefined;
   onClose?(): void;
   onBullet?(): void;
   onPresentationChange?(): void;
@@ -26,7 +31,9 @@ export function createParagraphShapeTool(options: Options) {
   const modalOpen = () => options.root.ownerDocument.querySelector('dialog:modal') !== null;
   // API presence is not Native atomic support; open still checks actual capabilities.
   const available = supportsParagraphShapeApi(options.editor, options.core);
-  const api = available ? createParagraphShapeApi(options.editor, options.core) : null;
+  const api = available
+    ? createParagraphShapeApi(options.editor, options.core, options.getHost)
+    : null;
   const spacing = api && createParagraphShapePort(api);
   const controller = api
     ? createParagraphShapeController({
@@ -47,23 +54,30 @@ export function createParagraphShapeTool(options: Options) {
     : undefined;
   return {
     available,
-    presentation() {
+    presentation(shared?: FormattingPresentation) {
       const state = options.editor.getEditorState(),
-        current = controller?.presentation();
+        current = controller?.presentation(),
+        // null이면 여러 문단 선택에 적용할 수 있다.
+        range = rangeShapeReason(options.editor, options.getHost, shared);
       const reason = disposed
         ? 'Disposed'
         : !available
           ? 'AtomicFormattingApiRequired'
           : state.status !== 'ready'
             ? 'EditorNotReady'
-            : state.selection == null
+            : state.selection == null && range !== null
               ? 'MissingSelection'
               : current?.loading || current?.pending
                 ? 'FormattingPending'
                 : modalOpen()
                   ? 'FormattingDialogOpen'
                   : null;
-      return { enabled: reason === null, reason };
+      // 여러 문단 선택은 Core가 아니라 화면이 소유하므로 선택 없음으로 막지 않게 알린다.
+      return {
+        enabled: reason === null,
+        reason,
+        ...(range === null ? { surfaceSelection: true as const } : {}),
+      };
     },
     async stepSpacing(direction: -1 | 1) {
       if (!spacing || disposed || modalOpen()) throw Error('ParagraphSpacingUnavailable');

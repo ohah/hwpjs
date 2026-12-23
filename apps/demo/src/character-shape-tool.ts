@@ -3,6 +3,7 @@ import {
   type HeadlessEditor,
   type CharacterFontLanguage,
 } from '@hwpjs/core';
+import type { FormattingPresentation } from './surface-formatting-capture.ts';
 import { createCharacterShapeView } from './character-shape-view.ts';
 import type {
   CharacterShapeDraft,
@@ -68,7 +69,9 @@ export function createCharacterShapeTool(options: CharacterShapeToolOptions) {
       !disposed &&
       latest.status === 'ready' &&
       sameDocument(before.observation.state, latest) &&
-      sameRange(before.observation.formatting.target, getSelectionFormatting(latest).target) &&
+      (before.observation.range
+        ? before.observation.range.kept()
+        : sameRange(before.observation.formatting.target, getSelectionFormatting(latest).target)) &&
       !options.root.ownerDocument.querySelector('dialog:modal')
     )
       notify(options.onClose);
@@ -168,20 +171,28 @@ export function createCharacterShapeTool(options: CharacterShapeToolOptions) {
   });
   return {
     isOpen: () => context !== undefined,
-    presentation() {
+    presentation(shared?: FormattingPresentation) {
       const state = options.getState(),
+        unavailable = options.port.unavailable(shared),
         reason = disposed
           ? 'CharacterShapeDisposed'
           : context
             ? 'CharacterShapeOpen'
             : state.status !== 'ready'
               ? 'EditorNotReady'
-              : !getSelectionFormatting(state).target
-                ? 'MissingSelection'
+              : unavailable
+                ? unavailable
                 : options.root.ownerDocument.querySelector('dialog:modal')
                   ? 'AnotherModalOpen'
                   : undefined;
-      return { 'character-properties': { enabled: !reason, reason } };
+      return {
+        'character-properties': {
+          enabled: !reason,
+          reason,
+          // 여러 문단 선택은 Core가 아니라 화면이 소유한다.
+          surfaceSelection: !getSelectionFormatting(state).target && !unavailable,
+        },
+      };
     },
     action(command: string) {
       if (command !== 'character-properties') return false;
@@ -236,6 +247,11 @@ export function createCharacterShapeTool(options: CharacterShapeToolOptions) {
       context = ctx;
       render(ctx);
       ctx.view.show();
+      if (observation.range && !observation.range.bindDialog(ctx.view.element)) {
+        ctx.stale = true;
+        ctx.error = 'StaleCharacterShape';
+        render(ctx);
+      }
       const preparation = options.port.prepare(observation);
       if (preparation) {
         ctx.pending = true;

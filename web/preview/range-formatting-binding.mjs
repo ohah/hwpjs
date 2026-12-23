@@ -156,17 +156,20 @@ export function formattingRangeBindingMatches(binding, state, selection) {
     }),
   );
 }
-export function formattingRangeSelectors(binding, character) {
+/** 글자만 바꾸면 글이 없는 문단은 뺀다. 문단도 바꾸면 글자 범위 없이 남긴다. */
+export function formattingRangeSelectors(binding, character, paragraph = !character) {
   if (!binding) throw Error('UnsupportedFormattingSelection');
+  const written = (row) => row.display.startUnit !== row.display.endUnit;
+  if (character && !binding.members.some(written)) throw Error('EmptyCharacterSelection');
   return Object.freeze(
     binding.members.flatMap((row) => {
-      if (character && row.display.startUnit === row.display.endUnit) return [];
+      if (!paragraph && !written(row)) return [];
       return [
         Object.freeze({
           kind: 'original-paragraph',
           section: row.section,
           paragraph: row.paragraph,
-          ...(character
+          ...(character && written(row)
             ? {
                 ranges: Object.freeze([
                   Object.freeze({ startUnit: row.source.startUnit, endUnit: row.source.endUnit }),

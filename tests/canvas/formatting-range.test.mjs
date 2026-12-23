@@ -61,6 +61,34 @@ test('formatting leaves out the paragraphs of a table between the two ends', () 
   assert.deepEqual(places({ nested: false }), [0, 3, 4]);
 });
 
+test('a blank paragraph takes paragraph formatting but no character range', () => {
+  const blank = rows();
+  blank[3].text = '';
+  const binding = captureFormattingRangeBinding(state(blank), selection);
+  const targets = (...scope) =>
+    formattingRangeSelectors(binding, ...scope).map((row) => [row.paragraph, !!row.ranges]);
+  assert.deepEqual(targets(true), [
+    [0, true],
+    [4, true],
+  ]);
+  assert.deepEqual(targets(false), [
+    [0, false],
+    [3, false],
+    [4, false],
+  ]);
+  assert.deepEqual(targets(true, true), [
+    [0, true],
+    [3, false],
+    [4, true],
+  ]);
+  for (const row of blank) row.text = '';
+  const empty = captureFormattingRangeBinding(state(blank), {
+    anchor: point(0, 0),
+    focus: point(4, 0),
+  });
+  assert.throws(() => formattingRangeSelectors(empty, true, true), /EmptyCharacterSelection/);
+});
+
 test('the result of a formatting request is matched over paragraphs made by a split', () => {
   const binding = captureFormattingRangeBinding(state(rows()), selection);
   assert.deepEqual(

@@ -1,4 +1,5 @@
-import type { CommandResult } from '@hwpjs/core';
+import type { CommandResult, SelectionTarget } from '@hwpjs/core';
+import { isRangeShapeTarget, type ShapeTarget } from './range-shape-target.ts';
 import {
   createParagraphShapePort,
   type ParagraphShapeApi,
@@ -15,6 +16,8 @@ export interface ParagraphShapePresentation {
   readonly error: string | null;
 }
 export interface ParagraphShapeView {
+  /** 여러 문단 선택의 주인으로 등록할 실제 창 */
+  readonly element?: HTMLDialogElement;
   update(value: ParagraphShapePresentation): void;
   isComposing(): boolean;
   dispose(): void;
@@ -38,6 +41,7 @@ interface Options {
 }
 interface Context {
   state: ParagraphShapeState;
+  target: ShapeTarget | null;
   captured?: ParagraphShapePresentation['captured'];
   draft: Map<string, ParagraphShapeValue>;
   loading: boolean;
@@ -81,10 +85,9 @@ export function createParagraphShapeController(o: Options) {
       );
   };
   const sameRange = (c: Context) => {
-    const latest = o.getState().selection as Partial<
-      NonNullable<Context['captured']>['target']
-    > | null;
-    const target = c.captured?.target;
+    if (isRangeShapeTarget(c.target)) return c.target.kept();
+    const latest = o.getState().selection as Partial<SelectionTarget> | null;
+    const target = isRangeShapeTarget(c.captured?.target) ? undefined : c.captured?.target;
     return (
       !!latest &&
       !!target &&
@@ -169,8 +172,10 @@ export function createParagraphShapeController(o: Options) {
   return {
     open() {
       if (disposed || context || o.getState().status !== 'ready') return false;
+      const state = o.getState();
       const c: Context = {
-        state: o.getState(),
+        state,
+        target: o.api.target(state),
         draft: new Map(),
         loading: true,
         pending: false,
@@ -236,10 +241,12 @@ export function createParagraphShapeController(o: Options) {
         notify(o.onPresentationChange);
         return false;
       }
+      if (isRangeShapeTarget(c.target) && !(c.view.element && c.target.bindDialog(c.view.element)))
+        c.error = 'StaleParagraphShape';
       render(c);
       notify(o.onPresentationChange);
       void port
-        .read(c.state, o.getState)
+        .read(c.state, o.getState, undefined, c.target)
         .then(
           (value) => {
             if (active(c) && o.getState() === c.state) c.captured = value;

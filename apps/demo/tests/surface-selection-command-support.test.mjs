@@ -22,15 +22,14 @@ test('Surface 실제 선택 표시 근거는 연결된 개별 범위 명령에�
     'align-center',
     'align-right',
     'align-justify',
-  ])
-    assert.equal(resolveCommandSupport(command, ready).enabled, true);
-  for (const command of [
     'character-properties',
     'paragraph-properties',
-    'insert-table',
     'format-copy',
-    'insert-symbol',
+    'narrow-line-spacing',
+    'widen-line-spacing',
   ])
+    assert.equal(resolveCommandSupport(command, ready).enabled, true);
+  for (const command of ['insert-table', 'insert-symbol'])
     assert.equal(resolveCommandSupport(command, ready).kind, 'missing-selection');
 });
 test('표시 태그 없는 enabled만으로 public 선택 부재를 우회하지 않음', () => {

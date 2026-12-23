@@ -4,11 +4,11 @@ import {
   isBackgroundReplacementIntent,
   type BackgroundReplacementIntent,
 } from './paragraph-background-replacement.ts';
+import { isRangeShapeTarget, type ShapeTarget } from './range-shape-target.ts';
 import { invalidResourceDraft, type ParagraphResourceValue } from './paragraph-resource-input.ts';
 import type {
   HeadlessEditor,
   CommandResult,
-  SelectionTarget,
   EditorCommand,
   ApplyFormattingPatchPayload,
   FormattingQueryResult,
@@ -45,15 +45,16 @@ export type ParagraphShapeValue =
   | BackgroundReplacementIntent;
 export interface ParagraphShapeApi {
   readonly command: EditorCommand<ApplyFormattingPatchPayload>;
-  target(state: ParagraphShapeState): SelectionTarget | null;
+  /** 문단 하나 또는 여러 문단에 걸친 선택. 창을 열기 전에 정해야 한다. */
+  target(state: ParagraphShapeState): ShapeTarget | null;
   capabilities(options?: FormattingCapabilityOptions): Promise<FormattingCapabilities>;
   query(
-    target: SelectionTarget,
+    target: ShapeTarget,
     options: { fields: readonly string[] },
   ): Promise<FormattingQueryResult>;
   dispatch(
     command: EditorCommand<ApplyFormattingPatchPayload>,
-    payload: ApplyFormattingPatchPayload,
+    payload: Omit<ApplyFormattingPatchPayload, 'target'> & { readonly target: ShapeTarget },
   ): Promise<CommandResult>;
 }
 export type ParagraphShapeObservation = FormattingQueryResult['observations']['aggregate'];
@@ -66,9 +67,9 @@ export function createParagraphShapePort(api: ParagraphShapeApi) {
       state: ParagraphShapeState,
       current: () => ParagraphShapeState = () => state,
       fields = paragraphShapeFields,
+      target = api.target(state),
     ) {
       if (state.status !== 'ready') throw Error('EditorNotReady');
-      const target = api.target(state);
       if (!target) throw Error('MissingSelection');
       const capabilities = await api.capabilities({ token: state.token });
       if (!capabilities.atomic) throw Error(capabilities.reason ?? 'AtomicFormattingUnavailable');
@@ -79,7 +80,7 @@ export function createParagraphShapePort(api: ParagraphShapeApi) {
       if (current() !== state) throw Error('StaleParagraphShape');
       if (
         result.schemaVersion !== 1 ||
-        result.targets.length !== 1 ||
+        (isRangeShapeTarget(target) ? result.targets.length === 0 : result.targets.length !== 1) ||
         !result.observations?.aggregate
       )
         throw Error('MalformedFormattingQuery');
@@ -88,7 +89,7 @@ export function createParagraphShapePort(api: ParagraphShapeApi) {
     apply(
       captured: {
         state: ParagraphShapeState;
-        target: SelectionTarget;
+        target: ShapeTarget;
         result: FormattingQueryResult;
         capabilities: Awaited<ReturnType<ParagraphShapeApi['capabilities']>>;
       },

@@ -65,9 +65,12 @@ import { sourceTableBlockRectangle } from '../../../web/preview/source-table-cel
 import { openPrintPreview } from '../../../web/preview/print-preview-dialog.mjs';
 import { capturePrintPages } from '../../../web/preview/host-print.mjs';
 import {
+  atomicPatchNeedsCharacter,
+  atomicPatchNeedsParagraph,
   atomicRangePatch,
   atomicRangeUnavailable,
   prepareAtomicRangeRequest,
+  queryAtomicRange,
 } from '../../../web/preview/range-atomic-formatting.mjs';
 import {
   captureFormattingRangeBinding,
@@ -156,7 +159,15 @@ export type SurfaceFormattingIntent =
       readonly kind: 'font-names';
       readonly names: Readonly<Record<import('@hwpjs/core').CharacterFontLanguage, string>>;
     }
-  | { readonly kind: 'alignment'; readonly alignment: string };
+  | { readonly kind: 'alignment'; readonly alignment: string }
+  /** 글자 모양·문단 모양 창에서 모은 변경을 선택한 문단 전체에 한 번에 적용한다. */
+  | { readonly kind: 'patch'; readonly patch: import('@hwpjs/core').FormattingPatch };
+const ATOMIC_RANGE_INTENTS = ['alignment', 'font-names', 'patch'];
+/** 이 변경이 글자 범위와 문단 가운데 무엇을 대상으로 하는가. */
+const intentScope = (intent: SurfaceFormattingIntent): readonly [boolean, boolean] =>
+  intent.kind === 'patch'
+    ? [atomicPatchNeedsCharacter(intent.patch), atomicPatchNeedsParagraph(intent.patch)]
+    : [intent.kind === 'font-names', intent.kind === 'alignment'];
 type HostEditor = HeadlessEditor & {
   acquireInputSurface(hooks: InputSurfaceHooks): InputSurfaceLease;
   readResource(
@@ -392,6 +403,7 @@ export function createCanvasSurface({
         pending: boolean;
         alignment: string | null;
         fonts: string | null;
+        shape: string | null;
       }
     | undefined;
   let atomicProfileTask: Promise<unknown> = Promise.resolve();
@@ -2290,6 +2302,7 @@ export function createCanvasSurface({
       pending: true,
       alignment: 'AtomicCapabilitiesPending' as string | null,
       fonts: 'AtomicCapabilitiesPending' as string | null,
+      shape: 'AtomicCapabilitiesPending' as string | null,
     };
     atomicProfile = profile;
     atomicProfileTask = trackFormattingTask(
@@ -2310,6 +2323,7 @@ export function createCanvasSurface({
               : 'AtomicBatchQueryUnavailable';
           profile.alignment = transport ?? atomicRangeUnavailable(cap, 'alignment', profile.format);
           profile.fonts = transport ?? atomicRangeUnavailable(cap, 'font-names', profile.format);
+          profile.shape = transport ?? atomicRangeUnavailable(cap, 'patch', profile.format);
           profile.pending = false;
           try {
             status('서식 지원 정보를 확인했습니다.');
@@ -2321,7 +2335,7 @@ export function createCanvasSurface({
           if (closed || atomicProfile !== profile) return;
           const reason = error instanceof Error ? error.message : String(error);
           profile.pending = false;
-          profile.alignment = profile.fonts = reason;
+          profile.alignment = profile.fonts = profile.shape = reason;
           if (['StaleTarget', 'StaleReply'].includes(reason)) atomicProfile = undefined;
         }),
     );
@@ -3381,7 +3395,11 @@ export function createCanvasSurface({
           profile.pending
         )
           return 'AtomicCapabilitiesPending';
-        return kind === 'alignment' ? profile.alignment : profile.fonts;
+        return kind === 'alignment'
+          ? profile.alignment
+          : kind === 'patch'
+            ? profile.shape
+            : profile.fonts;
       };
       const reason = (kind: string): string | null =>
         !rangeWritable(state)
@@ -3408,6 +3426,7 @@ export function createCanvasSurface({
           ) as Readonly<Record<import('@hwpjs/core').CharacterFontLanguage, string | null>>,
           fontNamesAvailableReason: atomicReason('font-names'),
           paragraphAvailableReason: atomicReason('alignment'),
+          shapeAvailableReason: atomicReason('patch'),
         });
       let used = false,
         prepared: Awaited<ReturnType<typeof prepareAtomicRangeRequest>> | undefined,
@@ -3459,20 +3478,34 @@ export function createCanvasSurface({
         bindDialog(element: HTMLDialogElement): boolean {
           return modal.bind(element, () => current() && captured.current());
         },
+        /** 창에 보일 값을 읽는다. 글자 항목은 글이 있는 문단만, 문단 항목은 모든 문단을 읽는다. */
+        async queryFormatting(fields: readonly string[], character: boolean) {
+          if (used || !binding || !current() || !captured.current())
+            throw Error('UnsupportedFormattingSelection');
+          return queryAtomicRange({
+            read: (message, token) => editor.readResource(message, token),
+            selectors: formattingRangeSelectors(binding, character, !character),
+            fields,
+            token: state.token,
+            revision: state.nativeHistoryRevision,
+            format: (state.content as any).format,
+            current: () => current() && captured.current(),
+          });
+        },
         async prepare(intent?: SurfaceFormattingIntent): Promise<boolean> {
           if (used || !current() || !captured.current()) return false;
           if (!intent) {
             await prepareAtomicProfile(state);
             return current() && captured.current();
           }
-          if (!['alignment', 'font-names'].includes(intent.kind))
+          if (!ATOMIC_RANGE_INTENTS.includes(intent.kind))
             return current() && captured.current() && rangeWritable(state);
           if (!binding || !rangeWritable(state) || formattingPreparation) return false;
           const record = {};
           formattingPreparation = record;
           const task = prepareAtomicRangeRequest({
             read: (message, token) => editor.readResource(message, token),
-            selectors: formattingRangeSelectors(binding, intent.kind === 'font-names'),
+            selectors: formattingRangeSelectors(binding, ...intentScope(intent)),
             intent,
             token: state.token,
             revision: state.nativeHistoryRevision,
@@ -3500,7 +3533,7 @@ export function createCanvasSurface({
             reasons().fontNameAvailableReasons[intent.language] !== null
           )
             return false;
-          const atomic = ['alignment', 'font-names'].includes(intent.kind);
+          const atomic = ATOMIC_RANGE_INTENTS.includes(intent.kind);
           if (atomic) {
             if (!prepared || atomicReason(intent.kind) !== null) return false;
             const patch = atomicRangePatch(intent);

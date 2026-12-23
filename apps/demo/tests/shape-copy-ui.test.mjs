@@ -155,6 +155,10 @@ test('source modal: only explicitly selected known fields enter copy buffer; sou
     await h.tool.action('format-copy');
     assert.equal(h.e.getEditorState(), state);
     const confirm = h.d.role('shape-copy-confirm');
+    // 종류를 고른 본문 모양은 지원하는 항목을 모두 체크한 채로 연다.
+    assert.equal(confirm.disabled, false);
+    for (const input of h.d.all()) if (input.dataset?.shapeCopyField) input.checked = false;
+    h.d.send(h.d.field('character.bold'), 'change');
     assert.equal(confirm.disabled, true);
     assert(h.d.all().some((n) => n.textContent.includes('글자 스타일')));
     assert(h.d.all().some((n) => n.textContent.includes('탭 설정')));
@@ -264,6 +268,7 @@ for (const format of ['hwp5', 'hwpx'])
         const both = h.d.role('shape-copy-mode-both');
         both.checked = true;
         h.d.send(both, 'change');
+        for (const input of h.d.all()) if (input.dataset?.shapeCopyField) input.checked = false;
         for (const id of [
           'character.size',
           'character.bold',

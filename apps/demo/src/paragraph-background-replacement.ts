@@ -1,9 +1,5 @@
-import type {
-  BackgroundPatch,
-  FormattingCapabilities,
-  FormattingQueryResult,
-  SelectionTarget,
-} from '@hwpjs/core';
+import type { BackgroundPatch, FormattingCapabilities, FormattingQueryResult } from '@hwpjs/core';
+import type { RangeShapeTarget, ShapeTarget } from './range-shape-target.ts';
 import {
   paragraphBackgroundDraft,
   invalidResourceDraft,
@@ -25,10 +21,13 @@ export interface BackgroundReplacementIntent {
 }
 export interface BackgroundReplacementContext {
   readonly state: { readonly status: string };
-  readonly target: SelectionTarget;
+  readonly target: ShapeTarget;
   readonly capabilities: FormattingCapabilities;
   readonly result: FormattingQueryResult;
 }
+// 이 모듈은 다른 실행 코드 없이 따로 실리므로 여기서 직접 가른다.
+const coversRange = (target: ShapeTarget): target is RangeShapeTarget =>
+  'kind' in target && target.kind === 'paragraph-range';
 export function backgroundReplacementAvailability(captured?: BackgroundReplacementContext) {
   const no = (reason: string) => ({ enabled: false, reason });
   if (!captured || captured.state?.status !== 'ready')
@@ -42,11 +41,16 @@ export function backgroundReplacementAvailability(captured?: BackgroundReplaceme
     !target ||
     Array.isArray(target) ||
     !['hwp5', 'hwpx'].includes(target.format) ||
-    !target.owner
+    (!coversRange(target) && !target.owner)
   )
-    return no('단일 문단 선택이 필요합니다.');
-  if (result.schemaVersion !== 1 || result.targets.length !== 1 || !result.targets[0].ref)
-    return no('단일 원본 대상 확인이 필요합니다.');
+    return no('문단 선택이 필요합니다.');
+  const range = coversRange(target);
+  if (
+    result.schemaVersion !== 1 ||
+    (range ? result.targets.length === 0 : result.targets.length !== 1) ||
+    !result.targets.every((row) => row.ref)
+  )
+    return no('원본 대상 확인이 필요합니다.');
   if (
     !result.binding.session ||
     result.binding.revision === null ||

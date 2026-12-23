@@ -2,6 +2,7 @@ import type {
   CharacterFontLanguage,
   EditorState,
   FormattingPatch,
+  FormattingQueryResult,
   RuntimeMessage,
   RuntimeReply,
   StateToken,
@@ -27,13 +28,26 @@ export type AtomicRangeIntent =
   | {
       readonly kind: 'font-names';
       readonly names: Readonly<Record<CharacterFontLanguage, string>>;
-    };
+    }
+  | { readonly kind: 'patch'; readonly patch: FormattingPatch };
+export function atomicPatchNeedsCharacter(patch: FormattingPatch): boolean;
+export function atomicPatchNeedsParagraph(patch: FormattingPatch): boolean;
 export function atomicRangePatch(intent: unknown): FormattingPatch;
 export function atomicRangeUnavailable(
   capability: unknown,
   kind: string,
   format: string,
+  patch?: FormattingPatch,
 ): string | null;
+export function queryAtomicRange(options: {
+  readonly read: (message: RuntimeMessage, token: StateToken) => Promise<RuntimeReply>;
+  readonly selectors: readonly AtomicRangeSelector[];
+  readonly fields: readonly string[];
+  readonly token: StateToken;
+  readonly revision: EditorState['nativeHistoryRevision'];
+  readonly format: string;
+  readonly current: () => boolean;
+}): Promise<FormattingQueryResult>;
 export function prepareAtomicRangeRequest(options: {
   readonly read: (message: RuntimeMessage, token: StateToken) => Promise<RuntimeReply>;
   readonly selectors: readonly AtomicRangeSelector[];

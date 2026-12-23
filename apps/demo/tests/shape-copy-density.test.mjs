@@ -70,7 +70,7 @@ function fixture(cell = false) {
   return { ...d, tool, options, remembered, listeners };
 }
 for (const cell of [false, true]) {
-  test(`${cell ? 'cell' : 'body'}: actual modal preserves labels, disabled reasons and unchecked defaults`, async () => {
+  test(`${cell ? 'cell' : 'body'}: actual modal preserves labels, disabled reasons and default items`, async () => {
     const f = fixture(cell);
     try {
       await f.tool.action('format-copy');
@@ -79,8 +79,9 @@ for (const cell of [false, true]) {
       assert.equal(dialog.modal, true);
       assert.equal(dialog.getAttribute('aria-label'), '모양 복사');
       assert.equal(dialog.getAttribute('aria-modal'), 'true');
-      assert.equal(f.doc.activeElement, f.role('shape-copy-cancel'));
-      assert.equal(f.role('shape-copy-confirm').disabled, true);
+      // 본문은 종류만 고르면 모두 복사하고, 셀은 항목을 골라야 한다.
+      assert.equal(f.doc.activeElement, f.role(cell ? 'shape-copy-cancel' : 'shape-copy-confirm'));
+      assert.equal(f.role('shape-copy-confirm').disabled, cell);
       const modes = f.role('shape-copy-mode-character').parentElement.parentElement;
       assert.equal(modes.hidden, cell);
       assert.equal(f.role('shape-copy-mode-character').checked, true);
@@ -91,7 +92,7 @@ for (const cell of [false, true]) {
       );
       for (const [i, input] of controls.entries()) {
         const option = f.options[i];
-        assert.equal(input.checked, false);
+        assert.equal(input.checked, !cell && option.enabled);
         assert.equal(input.disabled, !option.enabled);
         assert.equal(input.getAttribute('aria-label'), option.label);
         assert.equal(input.parentElement.tagName, 'LABEL');
@@ -106,6 +107,9 @@ for (const cell of [false, true]) {
         '체크한 항목만 복사합니다.',
       );
       const enabled = controls.find((n) => !n.disabled);
+      for (const input of controls) input.checked = false;
+      fire(enabled, 'change');
+      assert.equal(f.role('shape-copy-confirm').disabled, true);
       enabled.checked = true;
       fire(enabled, 'change');
       assert.equal(f.role('shape-copy-confirm').disabled, false);
@@ -131,7 +135,7 @@ test('actual mode switching preserves hidden groups and selected field ownership
     );
     assert.equal(character.parentElement.parentElement.hidden, false);
     assert.equal(paragraph.parentElement.parentElement.hidden, true);
-    character.checked = true;
+    for (const input of controls) input.checked = input === character;
     fire(character, 'change');
     const radio = f.role('shape-copy-mode-paragraph');
     radio.checked = true;

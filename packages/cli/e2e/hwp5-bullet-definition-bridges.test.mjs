@@ -204,7 +204,9 @@ test('HWP5 Native original addresses are 0-based while HWPX Native addresses are
   const hx = await opened(t, inputs.hwpx);
   assert.equal(hx.sdk.anchorText(0, 1), 'FIRST');
   await assert.rejects(apply(inputs.hwpx, [op(0)]), /InvalidOperationTarget/);
-  await assert.rejects(apply(inputs.hwpx, [op(1)]), /UnsupportedBulletOwner/);
+  // 구역 설정이 든 첫 문단도 다른 문단처럼 글머리표를 받는다.
+  const first = await reopen(t, (await apply(inputs.hwpx, [op(1)])).bytes);
+  assert.deepEqual(first.sdk.paragraphBulletDefinitions().declarations[0].definition, definition);
   const done = await apply(inputs.hwpx, [op(2)]);
   const current = await reopen(t, done.bytes);
   assert.deepEqual(current.sdk.paragraphBulletDefinitions().declarations[0].definition, definition);

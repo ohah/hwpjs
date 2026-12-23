@@ -2,10 +2,14 @@ import type { HeadlessEditor } from '@hwpjs/core';
 import { getSelectionFormatting } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 import { createShapeCopyPort } from './shape-copy-port.ts';
+import type { FormattingPresentation } from './surface-formatting-capture.ts';
+import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 import { createCellShapeCopyPort, type CellCopySelection } from './shape-copy-cell-port.ts';
 export function createShapeCopyTool(o: {
   getCellSelection?: () => CellCopySelection | null;
   hasCellBlock?: () => boolean;
+  /** 여러 문단 선택을 소유한 화면 */
+  getHost?: () => SurfaceFormattingHost | undefined;
   root: HTMLElement;
   editor: HeadlessEditor;
   onStatus: (text: string) => void;
@@ -13,7 +17,7 @@ export function createShapeCopyTool(o: {
   onClose: () => void;
 }) {
   const doc = o.root.ownerDocument,
-    port = createShapeCopyPort(o.editor),
+    port = createShapeCopyPort(o.editor, o.getHost),
     cellPort = createCellShapeCopyPort(o.editor);
   let copiedMode: 'body' | 'cell' = 'body';
   const inCell = () => {
@@ -76,7 +80,7 @@ export function createShapeCopyTool(o: {
   const errorText = () =>
     '현재 선택에서 모양을 복사하거나 적용할 수 없습니다. 문서·선택·지원 항목을 다시 확인하세요.';
   return {
-    presentation() {
+    presentation(shared?: FormattingPresentation) {
       const reason = !active()
         ? '한글 입력 조합을 마친 뒤 사용하세요.'
         : busy || activeDialog || doc.querySelector('dialog:modal')
@@ -88,7 +92,7 @@ export function createShapeCopyTool(o: {
           return { enabled: false, reason: '먼저 원본 셀의 모양을 복사하세요.' };
         return cellPort.presentation();
       }
-      return inCell() ? cellPort.presentation() : port.presentation();
+      return inCell() ? cellPort.presentation() : port.presentation(shared);
     },
     async action(command: string) {
       if (command !== 'format-copy') return false;
@@ -97,14 +101,15 @@ export function createShapeCopyTool(o: {
         return true;
       }
       const state = o.editor.getEditorState(),
-        target = getSelectionFormatting(state).target;
-      if (!target) {
+        target = getSelectionFormatting(state).target,
+        range = target || o.hasCellBlock?.() ? null : port.range();
+      if (!target && !range) {
         note(errorText());
         return true;
       }
       const cellMode = inCell(),
         cellSelection = o.getCellSelection?.();
-      if (target.startUnit !== target.endUnit || o.hasCellBlock?.()) {
+      if (!target || target.startUnit !== target.endUnit || o.hasCellBlock?.()) {
         busy = true;
         o.onPresentationChange();
         try {
@@ -112,7 +117,7 @@ export function createShapeCopyTool(o: {
           const result =
             copiedMode === 'cell' && cellMode
               ? await cellPort.apply(active, cellSelection)
-              : await port.apply(active);
+              : await port.apply(active, range);
           if (result.status === 'committed-with-snapshot' || result.status === 'known-no-op') {
             note('선택한 지원 항목의 모양을 적용했습니다.');
             if (active() && 'state' in result && o.editor.getEditorState() === result.state)
@@ -295,7 +300,8 @@ export function createShapeCopyTool(o: {
               input = doc.createElement('input');
             input.type = 'checkbox';
             input.disabled = !option.enabled;
-            input.checked = false;
+            // 본문 모양은 종류만 고르면 지원하는 항목을 모두 복사한다. 빼고 싶은 항목만 끈다.
+            input.checked = !cellMode && option.enabled;
             input.dataset.shapeCopyField = option.id;
             input.setAttribute('aria-label', option.label);
             label.append(
@@ -330,7 +336,11 @@ export function createShapeCopyTool(o: {
         if (!disposed) notice.textContent = errorText();
       } finally {
         loading = false;
-        if (!disposed) render();
+        if (!disposed) {
+          render();
+          // 여는 동안 사용자가 옮기지 않았으면 Enter로 바로 복사할 수 있게 한다.
+          if (!copy.disabled && doc.activeElement === cancel) copy.focus();
+        }
       }
       return true;
     },

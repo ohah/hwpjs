@@ -1,29 +1,8 @@
 const Session = @import("editor_session.zig").Session;
 const Bullet = @import("../model/formatting_patch.zig").Bullet;
 
-pub fn authorize(session: *Session, section_index: usize, paragraph: usize) !void {
-    if (section_index >= session.sections.len) return error.InvalidSectionIndex;
-    const section = &session.sections[section_index];
-    if (paragraph < section.first_paragraph or paragraph > section.last_paragraph) return error.InvalidParagraphIndex;
-    var view = try @import("display_current_paragraphs.zig").read(session.allocator, section, session.options);
-    defer view.deinit(session.allocator);
-    const selected = view.paragraphs[paragraph - section.first_paragraph];
-    if (selected.source_ordinal == null or selected.generated_id != null or selected.pieces != null) return error.UnsupportedBulletOwner;
-    const element = section.tree.elements[selected.template_element];
-    const parent = element.parent orelse return error.UnsupportedBulletOwner;
-    if (!section.tree.elements[parent].is("http://www.hancom.co.kr/hwpml/2011/section", "sec") or section.tree.elements[parent].parent != null) return error.UnsupportedBulletOwner;
-    const uri = @import("document_xml.zig").paragraph_uri;
-    var owned = try @import("paragraph_owned_elements.zig").Iterator.init(&section.tree, selected.template_element);
-    while (try owned.next()) |node| {
-        const content = section.tree.elements[node];
-        if (!content.is(uri, "run") and !content.is(uri, "t") and !content.is(uri, "linesegarray") and !content.is(uri, "lineseg")) return error.UnsupportedBulletOwner;
-    }
-    if (selected.field_positions) |positions| if (positions.len != 0) return error.UnsupportedBulletOwner;
-    if (selected.protected_positions) |positions| if (positions.len != 0) return error.UnsupportedBulletOwner;
-}
-
+/// 글머리표는 문단 모양의 한 항목이다. 다른 문단 서식을 바꿀 수 있는 문단이면 똑같이 받는다.
 pub fn apply(session: *Session, section: usize, paragraph: usize, value: Bullet) !bool {
-    try authorize(session, section, paragraph);
     return @import("paragraph_alignment_session.zig").applyWithBullet(session, section, paragraph, null, .{}, null, .{}, .{}, value);
 }
 

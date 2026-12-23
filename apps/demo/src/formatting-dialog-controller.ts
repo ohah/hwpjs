@@ -1,5 +1,6 @@
 import { createCharacterShapeTool } from './character-shape-tool.ts';
 import type { CharacterShapePort } from './character-shape-port.ts';
+import type { FormattingPresentation } from './surface-formatting-capture.ts';
 import { getSelectionFormatting, type HeadlessEditor } from '@hwpjs/core';
 import type {
   createFormattingBridge,
@@ -178,7 +179,9 @@ export function createFormattingDialogController({
     view.setStale('선택 또는 문서 상태가 바뀌었습니다. 닫고 다시 열어주세요.');
     notify();
   });
-  const presentation = (): Partial<Record<DemoCommand, ActionAvailability>> => {
+  const presentation = (
+    shared?: FormattingPresentation,
+  ): Partial<Record<DemoCommand, ActionAvailability>> => {
     const captured = port.captureDialog('character');
     const reason = closed
       ? 'FormattingDialogDisposed'
@@ -191,7 +194,7 @@ export function createFormattingDialogController({
             : undefined;
     // A readonly/caret target may open an honest disabled observation dialog.
     return {
-      'character-properties': characterTool?.presentation()['character-properties'] ?? {
+      'character-properties': characterTool?.presentation(shared)['character-properties'] ?? {
         enabled: !reason,
         reason,
       },

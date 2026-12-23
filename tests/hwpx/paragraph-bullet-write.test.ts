@@ -252,7 +252,7 @@ test('no-op and invalid declarations retain saved bytes and an existing redo bra
   }
 });
 
-test('rejects stale public selections, original control hosts, numbered sources and missing definitions', async () => {
+test('rejects stale public selections, numbered sources and missing definitions', async () => {
   const editor = await loaded();
   try {
     const stale = target(editor);
@@ -267,10 +267,13 @@ test('rejects stale public selections, original control hosts, numbered sources 
       ).status,
       'rejected-unapplied',
     );
+    assert.deepEqual((await editor.save()).bytes, saved);
+    // 구역 설정이 든 첫 문단도 다른 문단처럼 받는다.
     assert.equal(
       (await apply(editor, { kind: 'existing', id: 7 }, 0)).status,
-      'rejected-unapplied',
+      'committed-with-snapshot',
     );
+    await editor.undo();
     assert.deepEqual((await editor.save()).bytes, saved);
   } finally {
     await editor.dispose();
@@ -362,7 +365,7 @@ test('typed intent validation rejects invented declarations, continuation, level
   }
 });
 
-test('Native withholds nested cells and newly generated paragraphs from the writer', async () => {
+test('Native writes bullets in nested cells and newly generated paragraphs', async () => {
   const native = await createHwpxEditor(module);
   try {
     native.open(await readFile(fixture('table')));
@@ -374,16 +377,15 @@ test('Native withholds nested cells and newly generated paragraphs from the writ
       selectors: [{ kind: 'original-paragraph', section: 0, paragraph: 2 }],
       fields: ['paragraph.bullet'],
     });
-    assert.equal(query.observations.aggregate['paragraph.bullet'].writable, false);
-    assert.equal(
-      native.applyFormattingPatch({
-        schemaVersion: 1,
-        binding: query.binding,
-        targets: query.targets,
-        patch: { paragraph: { bullet: { kind: 'none' } } },
-      }).nativeCode,
-      0,
-    );
+    assert.equal(query.observations.aggregate['paragraph.bullet'].writable, true);
+    const cell = native.applyFormattingPatch({
+      schemaVersion: 1,
+      binding: query.binding,
+      targets: query.targets,
+      patch: { paragraph: { bullet: { kind: 'none' } } },
+    });
+    assert.equal(cell.error, undefined);
+    assert.equal(cell.changed, false);
     assert.deepEqual(native.save(), before);
     native.open(original);
     native.enableHistoryV2();
@@ -395,17 +397,28 @@ test('Native withholds nested cells and newly generated paragraphs from the writ
       selectors: [{ kind: 'original-paragraph', section: 0, paragraph: 6 }],
       fields: ['paragraph.bullet'],
     });
-    assert.equal(generated.observations.aggregate['paragraph.bullet'].writable, false);
-    assert.equal(
-      native.applyFormattingPatch({
-        schemaVersion: 1,
-        binding: generated.binding,
-        targets: generated.targets,
-        patch: { paragraph: { bullet: { kind: 'existing', id: 7 } } },
-      }).nativeCode,
-      0,
-    );
+    assert.equal(generated.observations.aggregate['paragraph.bullet'].writable, true);
+    const applied = native.applyFormattingPatch({
+      schemaVersion: 1,
+      binding: generated.binding,
+      targets: generated.targets,
+      patch: { paragraph: { bullet: { kind: 'existing', id: 7 } } },
+    });
+    assert.equal(applied.error, undefined);
+    const saved = native.save();
+    native.undo();
     assert.deepEqual(native.save(), split);
+    native.open(saved);
+    const bullets = [5, 6].map(
+      (paragraph) =>
+        native.queryFormatting({
+          schemaVersion: 1,
+          binding: native.atomicFormattingCapabilities().binding,
+          selectors: [{ kind: 'original-paragraph', section: 0, paragraph }],
+          fields: ['paragraph.bullet'],
+        }).observations.aggregate['paragraph.bullet'].value,
+    );
+    assert.deepEqual(bullets, [{ kind: 'none' }, { kind: 'existing', id: 7 }]);
   } finally {
     native.close();
   }

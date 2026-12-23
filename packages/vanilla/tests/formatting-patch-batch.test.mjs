@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareAtomicRangeRequest } from '../../../web/preview/range-atomic-formatting.mjs';
+import {
+  prepareAtomicRangeRequest,
+  queryAtomicRange,
+} from '../../../web/preview/range-atomic-formatting.mjs';
 import { queryAtomicFormatting } from '../../../web/preview/atomic-formatting-command.mjs';
 const languages = ['hangul', 'latin', 'hanja', 'japanese', 'other', 'symbol', 'user'];
 function fixture() {
@@ -93,6 +96,62 @@ test('대표 글꼴은 정확히 일곱 name의 한 patch이고 ranges를 보존
   const r = await prepareAtomicRangeRequest(f.options);
   assert.equal(Object.keys(r.patch.character.fonts).length, 7);
   assert.deepEqual(r.targets[0].ranges, [{ startUnit: 0, endUnit: 2 }]);
+});
+test('창에서 모은 변경은 값을 복사해 한 요청으로 보내고 쓸 수 없는 항목은 거부한다', async () => {
+  const f = fixture();
+  Object.assign(f.cap.fields, {
+    'paragraph.margins.left': { writable: true },
+    'paragraph.border': { writable: false, writeUnavailableReason: 'NoBorderWriter' },
+  });
+  const patch = { paragraph: { alignment: 'CENTER', margins: { left: 3000, right: undefined } } };
+  f.options.intent = { kind: 'patch', patch };
+  f.hook = () => {
+    patch.paragraph.margins.left = 1;
+  };
+  const r = await prepareAtomicRangeRequest(f.options);
+  assert.deepEqual(r.patch, { paragraph: { alignment: 'CENTER', margins: { left: 3000 } } });
+  assert.equal(Object.isFrozen(r.patch.paragraph.margins), true);
+  f.options.intent = {
+    kind: 'patch',
+    patch: { paragraph: { border: { left: { style: 'SOLID' } } } },
+  };
+  await assert.rejects(prepareAtomicRangeRequest(f.options), /NoBorderWriter/);
+  for (const [bad, error] of [
+    [{}, /EmptyFormattingPatch/],
+    [{ table: {} }, /UnknownFormattingIntent/],
+    [{ paragraph: { margins: { left: NaN } } }, /InvalidFormattingPatch/],
+    [{ paragraph: new Map() }, /InvalidFormattingPatch/],
+  ]) {
+    f.options.intent = { kind: 'patch', patch: bad };
+    await assert.rejects(prepareAtomicRangeRequest(f.options), error);
+  }
+});
+test('여러 문단의 현재 값은 한 번에 읽고 선택이 바뀌면 버린다', async () => {
+  const f = fixture();
+  const read = f.read;
+  f.read = async (message, token) => {
+    const answer = await read(message, token);
+    if (answer.formatting)
+      answer.formatting.observations = {
+        aggregate: { 'paragraph.alignment': { state: 'mixed', writable: true } },
+      };
+    return answer;
+  };
+  const { intent: _, ...options } = f.options;
+  const value = await queryAtomicRange({ ...options, fields: ['paragraph.alignment'] });
+  assert.equal(value.observations.aggregate['paragraph.alignment'].state, 'mixed');
+  assert.deepEqual(
+    f.calls.map((c) => c.message.kind),
+    ['formatting-capabilities', 'query-formatting'],
+  );
+  assert.deepEqual(f.calls[1].message.fields, ['paragraph.alignment']);
+  f.hook = (m) => {
+    if (m.kind === 'query-formatting') f.invalidate();
+  };
+  await assert.rejects(
+    queryAtomicRange({ ...options, fields: ['paragraph.alignment'] }),
+    /StaleFormattingSelection/,
+  );
 });
 test('구 transport는 R회 조회로 우회하지 않는다', async () => {
   const f = fixture();

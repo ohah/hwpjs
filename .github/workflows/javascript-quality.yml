@@ -1341,6 +1341,7 @@ jobs:
             ./apps/demo/tests/paragraph-shape-number.test.ts \
             ./apps/demo/tests/paragraph-shape-tool.test.ts \
             ./apps/demo/tests/paragraph-shape-ui.test.ts \
+            ./apps/demo/tests/range-shape-target.test.ts \
             ./apps/demo/tests/paragraph-spacing-kind.test.ts
           for path in "$@"; do test -f "$path" || exit 1; done
           bun test --no-install "$@"
@@ -1549,7 +1550,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/hwp5/object-paragraph-structure.test.mjs
       - name: Test deleting and replacing selections that hold objects
         timeout-minutes: 2
-        run: node --test --test-concurrency=1 tests/hwp5/object-range-edit.test.mjs tests/hwp5/object-range-format.test.mjs tests/hwp5/paragraph-selection.test.mjs tests/split-paragraph-format.test.mjs tests/canvas/formatting-range.test.mjs
+        run: node --test --test-concurrency=1 tests/hwp5/object-range-edit.test.mjs tests/hwp5/object-range-format.test.mjs tests/hwp5/paragraph-selection.test.mjs tests/split-paragraph-format.test.mjs tests/paragraph-range-format.test.mjs tests/canvas/formatting-range.test.mjs
       - name: Test portable fixture author and independent oracle
         run: |
           python3 -B tools/testing/portable_five/test_portable_five.py

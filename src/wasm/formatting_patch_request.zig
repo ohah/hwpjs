@@ -33,7 +33,7 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8) !Request {
         targets[index] = .{ .ref = ref, .ranges = ranges };
     }
     try m.requireDistinctTargets(aa, targets);
-    if (patch.hasCharacter()) for (targets) |target| if (target.ranges.len == 0) return error.EmptyCharacterSelection;
+    try m.requireCharacterRanges(targets, patch);
     return .{ .arena = arena, .value = .{ .binding = binding, .targets = targets, .patch = patch } };
 }
 pub fn decodeBinding(value: V, nullable: bool) !m.Binding {

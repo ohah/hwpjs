@@ -59,6 +59,13 @@ async function run(body) {
 for (const intent of [
   { kind: 'alignment', alignment: 'CENTER' },
   { kind: 'font-names', names: Object.fromEntries(languages.map((l) => [l, '검증 글꼴'])) },
+  {
+    kind: 'patch',
+    patch: {
+      character: { bold: true },
+      paragraph: { alignment: 'CENTER', margins: { left: 200 } },
+    },
+  },
 ])
   test(
     intent.kind + '은 선택 null에서도 실제 Canvas를 통해 한 lease 요청과 실제 결과를 연결한다',
@@ -82,6 +89,32 @@ for (const intent of [
         assert.equal(settled.current, true);
       }),
   );
+test('창이 연 범위의 값은 그 창이 떠 있는 동안에만 읽고 문단마다 한 대상으로 묶는다', async () =>
+  run(async (f, s) => {
+    const c = s.captureSelectionFormatting();
+    assert.equal(await c.prepare(), true);
+    assert.equal(c.reasons.shapeAvailableReason, null);
+    f.reads.length = 0;
+    await c.queryFormatting(['paragraph.alignment'], false).catch((error) => {
+      // 통제 응답에는 관측이 없다. 여기서는 보낸 요청만 본다.
+      assert.match(error.message, /InvalidFormattingTargets/);
+    });
+    const query = f.reads.find((message) => message.kind === 'query-formatting');
+    assert.deepEqual(
+      query.selectors.map((row) => [row.paragraph, row.ranges]),
+      [
+        [0, undefined],
+        [1, undefined],
+      ],
+    );
+    assert.deepEqual(query.fields, ['paragraph.alignment']);
+    await f.selectB();
+    await assert.rejects(
+      c.queryFormatting(['paragraph.alignment'], false),
+      /UnsupportedFormattingSelection/,
+    );
+    assert.equal(f.messages.length, 0);
+  }));
 test('준비된 null 선택에서 A가 B로 바뀌면 이전 patch는 접수하지 않는다', async () =>
   run(async (f, s) => {
     const c = s.captureSelectionFormatting();

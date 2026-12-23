@@ -129,6 +129,42 @@ test "formatting source writer refuses shared legacy decoration colors and absen
     try std.testing.expectEqualSlices(u8, &old_original, &old);
 }
 
+test "formatting plan gives blank paragraphs only the paragraph part of a mixed patch" {
+    const a = std.testing.allocator;
+    const Resolver = struct {
+        pub fn checkBinding(_: @This(), _: m.Binding) !void {}
+        pub fn resolve(_: @This(), ref: []const u8) !m.Owner {
+            return .{ .section = 0, .paragraph = try std.fmt.parseInt(u32, ref, 10) };
+        }
+        pub fn validate(_: @This(), _: m.Owner, _: []const m.Range, _: m.Patch) !void {}
+        pub fn resolveReset(_: @This(), _: m.Owner) !m.ResetResources {
+            return .{ .style_id = 0, .character = 1, .paragraph = 2 };
+        }
+    };
+    const range = [_]m.Range{.{ .startUnit = 0, .endUnit = 2 }};
+    const targets = [_]m.Target{ .{ .ref = "4", .ranges = &range }, .{ .ref = "5" } };
+    var input: m.Apply = .{ .binding = .{ .session = "same", .revision = 0 }, .targets = &targets, .patch = .{ .character = .{ .bold = true }, .paragraph = .{ .alignment = .CENTER } } };
+    const mixed = try m.plan(a, input, Resolver{});
+    defer a.free(mixed);
+    try std.testing.expectEqual(@as(usize, 3), mixed.len);
+    try std.testing.expectEqual(@as(u32, 4), mixed[0].character.owner.paragraph);
+    try std.testing.expectEqual(@as(u32, 4), mixed[1].alignment.owner.paragraph);
+    try std.testing.expectEqual(@as(u32, 5), mixed[2].alignment.owner.paragraph);
+    // 글자만 바꾸거나 글이 있는 대상이 없으면 적용할 곳이 없는 요청이다.
+    input.patch.paragraph = .{};
+    try std.testing.expectError(error.EmptyCharacterSelection, m.plan(a, input, Resolver{}));
+    input.patch.paragraph = .{ .alignment = .CENTER };
+    input.targets = targets[1..];
+    try std.testing.expectError(error.EmptyCharacterSelection, m.plan(a, input, Resolver{}));
+    input.targets = &targets;
+    input.patch = .{ .reset = .all };
+    const reset = try m.plan(a, input, Resolver{});
+    defer a.free(reset);
+    try std.testing.expectEqual(@as(usize, 3), reset.len);
+    input.patch = .{ .reset = .character };
+    try std.testing.expectError(error.EmptyCharacterSelection, m.plan(a, input, Resolver{}));
+}
+
 test "formatting expanded plan budget refuses before source validation" {
     var ranges: [513]m.Range = undefined;
     for (&ranges, 0..) |*range, i| range.* = .{ .startUnit = @intCast(i), .endUnit = @intCast(i + 1) };

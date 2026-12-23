@@ -187,6 +187,7 @@ export function createParagraphShapeView(
   layer.footer.append(apply, cancel);
   layer.show();
   return {
+    element: layer.element,
     update(next) {
       if (disposed) return;
       model = next;

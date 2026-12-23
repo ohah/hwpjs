@@ -398,6 +398,7 @@ export function createCharacterShapeView(
           : current.error || '';
   }
   return {
+    element: layer.element,
     update(state: CharacterShapeViewState) {
       if (state.draft.reset && state.draft.reset !== current?.draft.reset) sizeRaw = undefined;
       current = state;

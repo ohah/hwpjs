@@ -19,6 +19,14 @@ import { characterColorArg } from '../../../js/character-color-args.mjs';
 // @ts-ignore The same language/UTF-16/byte validator as the existing font tool.
 import { characterFontNameArgs } from '../../../js/character-font-name-args.mjs';
 
+import {
+  captureRangeShapeTarget,
+  rangeShapeReason,
+  type RangeShapeTarget,
+} from './range-shape-target.ts';
+import type { FormattingPresentation } from './surface-formatting-capture.ts';
+import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
+
 export interface CharacterShapeDraft {
   atomic?: CharacterFormattingPatch;
   reset?: FormattingReset;
@@ -31,6 +39,8 @@ export interface CharacterShapeDraft {
 export interface CharacterShapeObservation {
   readonly state: ReturnType<HeadlessEditor['getEditorState']>;
   readonly formatting: ReturnType<typeof getSelectionFormatting>;
+  /** 여러 문단을 선택했을 때의 대상. formatting.target과 함께 있지 않다. */
+  readonly range?: RangeShapeTarget | null;
 }
 export type CharacterShapeResult =
   | { kind: 'unchanged' }
@@ -129,7 +139,10 @@ export function characterShapePlan(
   // The closure owns scalar payloads before any asynchronous work.
   return { group: groups[0] ?? null, execute: factories[0] ?? null };
 }
-export function createCharacterShapePort(editor: Editor) {
+export function createCharacterShapePort(
+  editor: Editor,
+  getHost?: () => SurfaceFormattingHost | undefined,
+) {
   let pending = false;
   const preparationFailures = new WeakMap<CharacterShapeObservation, string>();
   const admissions = new WeakMap<CharacterShapeObservation, boolean>();
@@ -138,9 +151,12 @@ export function createCharacterShapePort(editor: Editor) {
     { capability: FormattingCapabilities; query: FormattingQueryResult }
   >();
   const atomicPlan = (observation: CharacterShapeObservation, draft: CharacterShapeDraft) => {
-    const target = observation.formatting.target;
-    if (!target) throw Error('MissingSelection');
-    if (target.startUnit === target.endUnit) throw Error('EmptyCharacterSelection');
+    const target = observation.formatting.target,
+      range = observation.range;
+    if (!range) {
+      if (!target) throw Error('MissingSelection');
+      if (target.startUnit === target.endUnit) throw Error('EmptyCharacterSelection');
+    }
     if (
       draft.reset &&
       Object.keys(draft).some(
@@ -185,12 +201,15 @@ export function createCharacterShapePort(editor: Editor) {
     const meaningful = (v: unknown): boolean =>
       v !== undefined && (v === null || typeof v !== 'object' || Object.values(v).some(meaningful));
     if (!reset && !meaningful(character)) return null;
+    const patch = reset ? { reset } : { character };
     return (dispatch: Editor['dispatchCommand']) =>
-      dispatch(APPLY_FORMATTING_PATCH_COMMAND, {
-        target,
-        selectionVersion: observation.state.stateVersion,
-        patch: reset ? { reset } : { character },
-      });
+      range
+        ? range.apply(patch)
+        : dispatch(APPLY_FORMATTING_PATCH_COMMAND, {
+            target: target!,
+            selectionVersion: observation.state.stateVersion,
+            patch,
+          });
   };
   const planFor = (observation: CharacterShapeObservation, draft: CharacterShapeDraft) => {
     const preparationFailure = preparationFailures.get(observation);
@@ -204,9 +223,17 @@ export function createCharacterShapePort(editor: Editor) {
     atomic(observation: CharacterShapeObservation) {
       return observations.get(observation);
     },
+    /** 창을 열 수 없으면 이유. */
+    unavailable(shared?: FormattingPresentation): string | undefined {
+      if (getSelectionFormatting(editor.getEditorState()).target) return undefined;
+      const reason = rangeShapeReason(editor, getHost, shared);
+      return reason === undefined ? 'MissingSelection' : (reason ?? undefined);
+    },
     capture(): CharacterShapeObservation {
-      const state = editor.getEditorState();
-      return Object.freeze({ state, formatting: getSelectionFormatting(state) });
+      const state = editor.getEditorState(),
+        formatting = getSelectionFormatting(state),
+        range = formatting.target ? null : captureRangeShapeTarget(editor, getHost);
+      return Object.freeze({ state, formatting: range?.observation ?? formatting, range });
     },
     prepare(observation: CharacterShapeObservation): Promise<void> | undefined {
       if (!editor.getFormattingCapabilities || !editor.queryFormatting) return;
@@ -225,13 +252,14 @@ export function createCharacterShapePort(editor: Editor) {
           !cap.selectionAdmissionFence.commands.includes('APPLY_FORMATTING_PATCH')
         )
           throw Error('SelectionFenceUnavailable');
-        const target = observation.formatting.target;
-        if (!target) throw Error('MissingSelection');
-        const result = await query(target, {
-          fields: Object.keys(cap.fields).filter(
+        const target = observation.formatting.target,
+          fields = Object.keys(cap.fields).filter(
             (k) => cap.fields[k].readable && (k.startsWith('character.') || k === 'reset.style'),
-          ),
-        });
+          );
+        if (!observation.range && !target) throw Error('MissingSelection');
+        const result = observation.range
+          ? await observation.range.query(fields, true)
+          : await query(target!, { fields });
         if (
           result.binding.session !== cap.binding.session ||
           result.binding.revision !== cap.binding.revision

@@ -370,10 +370,11 @@ export async function mountDemo(
     onStatus: note,
     getSurfaceFormattingHost: () => host,
   });
-  const characterShapePort = createCharacterShapePort(editor);
+  const characterShapePort = createCharacterShapePort(editor, () => host);
   const shapeCopy = createShapeCopyTool({
     getCellSelection: () => host?.captureCellAppearanceSelection?.() ?? null,
     hasCellBlock: () => host?.hasCellBlock?.() ?? false,
+    getHost: () => host,
     root,
     editor,
     onStatus: note,
@@ -445,6 +446,7 @@ export async function mountDemo(
     root,
     editor,
     core: paragraphShapeCore,
+    getHost: () => host,
     fallback: () => {
       formatDialogs.action({ command: 'paragraph-properties' });
     },
@@ -841,11 +843,16 @@ export async function mountDemo(
       SourceTableCellHeightLayoutUnavailable: '현재 조판에서 셀 높이 전체를 확인할 수 없습니다.',
       InvalidSourceTableCellHeightRectangle: '두 행 이상의 셀 블록을 선택하세요.',
     };
-    const cellAppearance = tableCellAppearance.presentation();
+    const cellAppearance = tableCellAppearance.presentation(),
+      paragraphShapeState = paragraphShape.presentation(sharedFormatting),
+      lineSpacing = {
+        enabled: ready && paragraphShapeState.enabled,
+        surfaceSelection: paragraphShapeState.surfaceSelection ?? false,
+      };
     const availability = {
       ...formatState.actions,
       ...textColor.presentation(sharedFormatting),
-      'format-copy': shapeCopy.presentation(),
+      'format-copy': shapeCopy.presentation(sharedFormatting),
       'font-name': {
         enabled: fontAvailability.enabled,
         surfaceSelection: fontAvailability.surfaceSelection,
@@ -968,7 +975,7 @@ export async function mountDemo(
             ? '문서에서 넣을 위치를 선택하세요.'
             : undefined,
       },
-      ...formatDialogs.presentation(),
+      ...formatDialogs.presentation(sharedFormatting),
       'paragraph-bullets': paragraphBullet.presentation(),
       'page-settings': pageSettingsTool.presentation(),
       'insert-page-break': paragraphBreakAvailability,
@@ -976,11 +983,11 @@ export async function mountDemo(
       'edit-page-restart': pageRestartTool.presentation(),
       ...(paragraphShape.available
         ? {
-            'narrow-line-spacing': { enabled: ready && paragraphShape.presentation().enabled },
-            'widen-line-spacing': { enabled: ready && paragraphShape.presentation().enabled },
+            'narrow-line-spacing': lineSpacing,
+            'widen-line-spacing': lineSpacing,
             'paragraph-properties': {
-              enabled: ready && paragraphShape.presentation().enabled,
-              reason: paragraphShape.presentation().reason ?? undefined,
+              ...lineSpacing,
+              reason: paragraphShapeState.reason ?? undefined,
             },
           }
         : {}),

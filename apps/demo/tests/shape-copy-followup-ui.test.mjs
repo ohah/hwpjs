@@ -11,7 +11,7 @@ async function copy(h) {
   await h.tool.action('format-copy');
   const field = h.d.field('character.bold');
   assert(field && !field.disabled);
-  field.checked = true;
+  for (const input of h.d.all()) if (input.dataset?.shapeCopyField) input.checked = input === field;
   h.d.send(field, 'change');
   h.d.send(h.d.role('shape-copy-confirm'), 'click');
   await h.select(h.rows[1], 0, 2);

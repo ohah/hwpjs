@@ -1,5 +1,7 @@
 import type { HeadlessEditor } from '@hwpjs/core';
 import type { ParagraphShapeApi } from './paragraph-shape-port.ts';
+import { captureRangeShapeTarget, isRangeShapeTarget } from './range-shape-target.ts';
+import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 type EditorApi = Pick<
   HeadlessEditor,
   'getFormattingCapabilities' | 'queryFormatting' | 'dispatchCommand'
@@ -24,8 +26,9 @@ export function supportsParagraphShapeApi(
   );
 }
 export function createParagraphShapeApi(
-  editor: Partial<EditorApi>,
+  editor: Partial<EditorApi> & Partial<Pick<HeadlessEditor, 'getEditorState'>>,
   core: Partial<ParagraphShapeCoreApi>,
+  getHost?: () => SurfaceFormattingHost | undefined,
 ): ParagraphShapeApi {
   if (!supportsParagraphShapeApi(editor, core)) throw Error('AtomicFormattingApiRequired');
   const capability = editor.getFormattingCapabilities!,
@@ -38,7 +41,10 @@ export function createParagraphShapeApi(
     command,
     target(state) {
       const current = observe(state).target;
-      if (!current) return null;
+      if (!current)
+        return editor.getEditorState && getHost
+          ? captureRangeShapeTarget({ getEditorState: editor.getEditorState.bind(editor) }, getHost)
+          : null;
       return select(state, {
         section: current.section,
         paragraph: current.paragraph,
@@ -48,7 +54,13 @@ export function createParagraphShapeApi(
       });
     },
     capabilities: (options) => capability.call(editor, options),
-    query: (target, options) => query.call(editor, target, options),
-    dispatch: (value, payload) => dispatch.call(editor, value, payload),
+    query: (target, options) =>
+      isRangeShapeTarget(target)
+        ? target.query(options.fields, false)
+        : query.call(editor, target, options),
+    dispatch: (value, payload) =>
+      isRangeShapeTarget(payload.target)
+        ? payload.target.apply(payload.patch)
+        : dispatch.call(editor, value, { ...payload, target: payload.target }),
   };
 }

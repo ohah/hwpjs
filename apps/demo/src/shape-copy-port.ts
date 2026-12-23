@@ -6,6 +6,13 @@ import {
 import type { HeadlessEditor, FormattingPatch } from '@hwpjs/core';
 // @ts-ignore Same scalar span as the existing Core caret formatting observer.
 import { typingSourceSpan } from '../../../web/preview/character-typing-properties.mjs';
+import {
+  captureRangeShapeTarget,
+  rangeShapeReason,
+  type RangeShapeTarget,
+} from './range-shape-target.ts';
+import type { FormattingPresentation } from './surface-formatting-capture.ts';
+import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 import { SHAPE_COPY_FIELDS } from './shape-copy-fields.ts';
 type State = ReturnType<HeadlessEditor['getEditorState']>;
 type Editor = Pick<
@@ -23,7 +30,10 @@ const sameDocument = (a: { token: State['token'] }, b: State) =>
   a.token.editorId === b.token.editorId &&
   a.token.documentId === b.token.documentId &&
   a.token.generation === b.token.generation;
-export function createShapeCopyPort(editor: Editor) {
+export function createShapeCopyPort(
+  editor: Editor,
+  getHost?: () => SurfaceFormattingHost | undefined,
+) {
   type Capture = Awaited<ReturnType<typeof readSource>>;
   const issued = new WeakSet<object>();
   let copied: {
@@ -116,7 +126,9 @@ export function createShapeCopyPort(editor: Editor) {
     return captured;
   }
   return {
-    presentation() {
+    /** 여러 문단을 선택했을 때 모양을 적용할 대상. */
+    range: (): RangeShapeTarget | null => captureRangeShapeTarget(editor, getHost),
+    presentation(shared?: FormattingPresentation) {
       discardForeign();
       try {
         if (closed || pending) throw Error('ShapeCopyPending');
@@ -125,6 +137,14 @@ export function createShapeCopyPort(editor: Editor) {
           typeof editor.getFormattingCapabilities !== 'function'
         )
           throw Error('ShapeCopyAtomicUnavailable');
+        if (rangeShapeReason(editor, getHost, shared) === null)
+          return copied
+            ? { enabled: true, surfaceSelection: true }
+            : {
+                enabled: false,
+                surfaceSelection: true,
+                reason: '먼저 원본 글자 뒤에 커서를 놓고 모양을 복사하세요.',
+              };
         const { target: t } = target(editor.getEditorState());
         if (t.startUnit !== t.endUnit && !copied)
           return { enabled: false, reason: '먼저 원본 글자 뒤에 커서를 놓고 모양을 복사하세요.' };
@@ -149,15 +169,15 @@ export function createShapeCopyPort(editor: Editor) {
       });
       copied = { token: capture.state.token, entries: Object.freeze(entries) };
     },
-    async apply(active: () => boolean) {
+    async apply(active: () => boolean, range?: RangeShapeTarget | null) {
       if (pending) throw Error('ShapeCopyPending');
       discardForeign();
       if (!copied) throw Error('ShapeCopySourceUnavailable');
       const buffer = copied,
         state = editor.getEditorState();
       guard(state, active);
-      const { target: t } = target(state);
-      if (t.startUnit === t.endUnit) throw Error('ShapeCopyTargetRangeRequired');
+      const t = range ? null : target(state).target;
+      if (t && t.startUnit === t.endUnit) throw Error('ShapeCopyTargetRangeRequired');
       pending = true;
       try {
         const cap = await capability(state, active);
@@ -176,7 +196,12 @@ export function createShapeCopyPort(editor: Editor) {
               throw Error('ShapeCopyValueNotRepresentable');
           });
         }
-        const q = await editor.queryFormatting(t, { fields });
+        const q = range
+          ? await range.query(
+              fields,
+              fields.some((field) => field.startsWith('character.')),
+            )
+          : await editor.queryFormatting(t!, { fields });
         guard(state, active);
         if (
           copied !== buffer ||
@@ -198,8 +223,9 @@ export function createShapeCopyPort(editor: Editor) {
           });
         }
         guard(state, active);
+        if (range) return await range.apply(patch as FormattingPatch);
         return await editor.dispatchCommand(APPLY_FORMATTING_PATCH_COMMAND, {
-          target: t,
+          target: t!,
           selectionVersion: state.stateVersion,
           patch: patch as FormattingPatch,
         });

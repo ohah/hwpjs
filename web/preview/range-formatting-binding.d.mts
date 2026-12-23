@@ -50,4 +50,5 @@ export function formattingRangeBindingMatches(
 export function formattingRangeSelectors(
   binding: FormattingRangeBinding | null | undefined,
   character: boolean,
+  paragraph?: boolean,
 ): readonly AtomicRangeSelector[];

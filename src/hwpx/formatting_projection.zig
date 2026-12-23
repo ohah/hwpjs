@@ -210,7 +210,6 @@ pub const Backend = struct {
         try @import("character_style_session.zig").validate(self.session, selected.section, selected.paragraph, range.startUnit, range.endUnit, id);
     }
     pub fn authorizeField(self: Backend, a: std.mem.Allocator, selected: m.Owner, field: []const u8) !void {
-        if (eq(field, "paragraph.bullet")) return @import("paragraph_bullet_session.zig").authorize(self.session, selected.section, selected.paragraph);
         if (!std.mem.startsWith(u8, field, "paragraph.margins.")) return;
         var local: ?@import("formatting_preflight.zig").Context = null;
         defer if (local) |*owned| owned.deinit();

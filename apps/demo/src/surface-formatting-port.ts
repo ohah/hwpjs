@@ -3,6 +3,8 @@ import type {
   SelectionFormatting,
   CharacterFontLanguage,
   CommandResult,
+  FormattingPatch,
+  FormattingQueryResult,
 } from '@hwpjs/core';
 /** Surface 지역 수명 캡처. Core SelectionTarget이나 Native 권한이 아니다. */
 export interface SurfaceFormattingCapture {
@@ -22,14 +24,20 @@ export type SurfaceFormattingIntent =
   | { readonly kind: 'text-color'; readonly color: string }
   | { readonly kind: 'font-name'; readonly language: CharacterFontLanguage; readonly name: string }
   | { readonly kind: 'font-names'; readonly names: Readonly<Record<CharacterFontLanguage, string>> }
-  | { readonly kind: 'alignment'; readonly alignment: string };
+  | { readonly kind: 'alignment'; readonly alignment: string }
+  /** 글자 모양·문단 모양 창에서 모은 변경 하나 */
+  | { readonly kind: 'patch'; readonly patch: FormattingPatch };
 export interface SurfaceSelectionFormattingCapture {
   readonly state: ReturnType<HeadlessEditor['getEditorState']>;
   readonly observation: Pick<
     SelectionFormatting,
     'size' | 'bold' | 'italic' | 'underline' | 'strike' | 'textColor' | 'fontNames' | 'align'
   >;
-  readonly reasons: { readonly fontNamesAvailableReason?: string | null } & Pick<
+  readonly reasons: {
+    readonly fontNamesAvailableReason?: string | null;
+    /** null이면 여러 문단에 창의 변경을 한 번에 적용할 수 있다. */
+    readonly shapeAvailableReason?: string | null;
+  } & Pick<
     SelectionFormatting,
     | 'characterAvailableReason'
     | 'underlineAvailableReason'
@@ -40,6 +48,8 @@ export interface SurfaceSelectionFormattingCapture {
   >;
   /** 선택 A→B→A, 문서/수명/미확정 입력까지 소유 Surface가 검사한다. */
   current(): boolean;
+  /** 선택한 문단들의 현재 값. 표시 자료이며 쓰기 대상을 발급하지 않는다. */
+  queryFormatting?(fields: readonly string[], character: boolean): Promise<FormattingQueryResult>;
   /** 인수 없음은 capability 갱신, intent는 현재 범위의 실행 준비. 쓰기/재타깃이 아니다. */
   prepare?(intent?: SurfaceFormattingIntent): Promise<boolean>;
   /** show 뒤 실제 단일 소유 모달과 이 캡처만 결합한다. */

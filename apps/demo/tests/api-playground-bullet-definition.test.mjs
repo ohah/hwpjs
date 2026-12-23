@@ -171,12 +171,13 @@ test('playground rejects invalid and readonly requests while current HWP5 invent
   const denied = await readonly.api.execute('editParagraphBulletDefinition', args(readonly.editor));
   assert.equal(denied.ok, false);
   assert.deepEqual(await bytes(readonly.editor), input);
-  // Page fixture's row 0 is the section-definition host, outside the ordinary source-body writer.
+  // Page fixture's row 0 holds the section definition; it takes a bullet like any other paragraph.
   const owner = await api.execute('editParagraphBulletDefinition', {
     ...args(editor),
     target: { ...coordinates, paragraph: 0 },
   });
-  assert.equal(owner.ok, false, JSON.stringify(owner));
+  assert.equal(owner.ok, true, JSON.stringify(owner));
+  assert.equal((await api.execute('undo')).ok, true);
   assert.deepEqual(await bytes(editor), input);
   const hwp5 = await harness(t, { format: 'hwp5' });
   const beforeHwp5 = await bytes(hwp5.editor);

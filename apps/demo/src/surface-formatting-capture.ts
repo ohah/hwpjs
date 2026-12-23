@@ -36,6 +36,8 @@ export function captureSurfaceFormatting(
         : capture.settledCurrent?.bind(capture);
     const settleCall = 'settle' in capture ? capture.settle?.bind(capture) : undefined;
     const prepareCall = 'prepare' in capture ? capture.prepare?.bind(capture) : undefined;
+    const queryCall =
+      'queryFormatting' in capture ? capture.queryFormatting?.bind(capture) : undefined;
     let reasons = capture.reasons;
     let observation = { ...core, ...capture.observation, ...reasons, target: null };
     // A writable caret can explicitly enable strike even without a source value.
@@ -67,7 +69,20 @@ export function captureSurfaceFormatting(
           (reasons.fontNamesAvailableReason === null ? null : 'AtomicFontNamesUnavailable')
         );
       },
+      /** null이면 창에서 모은 변경을 이 범위에 한 번에 적용할 수 있다. */
+      get shapeAvailableReason(): string | null {
+        if (caret || !queryCall || !settleCall) return 'RangeFormattingUnsupported';
+        return reasons.shapeAvailableReason === undefined
+          ? 'RangeFormattingUnsupported'
+          : reasons.shapeAvailableReason;
+      },
       current,
+      async queryFormatting(fields: readonly string[], character: boolean) {
+        if (used || !queryCall || !current()) throw Error('StaleFormattingSelection');
+        const result = await queryCall(fields, character);
+        if (used || !current()) throw Error('StaleFormattingSelection');
+        return result;
+      },
       async prepare(intent?: SurfaceFormattingIntent): Promise<boolean> {
         if (used || !current()) return false;
         const ready = prepareCall ? await prepareCall(intent) : current();

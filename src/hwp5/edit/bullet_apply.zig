@@ -9,7 +9,7 @@ pub fn authorize(document: *const model.Document, section: usize, paragraph: usi
     if (section >= document.sections.len) return error.InvalidSection;
     if (paragraph >= document.sections[section].paragraphs.len) return error.InvalidParagraph;
     const p = document.sections[section].paragraphs[paragraph];
-    if (p.parent_node != null or (p.source_node == null and p.header_template == null)) return error.UnsupportedBulletOwner;
+    if (p.source_node == null and p.header_template == null) return error.UnsupportedBulletOwner;
 }
 pub fn reference(a: std.mem.Allocator, bytes: []const u8, version: Version, shape: u16) !Bullet {
     const current = try @import("paragraph_bullet_payload.zig").read(bytes, version, shape);

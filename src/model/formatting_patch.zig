@@ -39,6 +39,10 @@ pub const Patch = struct {
         for (self.fonts) |font| if (font != null) return true;
         return false;
     }
+    /// 글이 없는 문단에 적용할 부분.
+    pub fn paragraphPart(self: Patch) Patch {
+        return .{ .reset = if (self.hasParagraph() and self.reset != null) .paragraph else null, .paragraph = self.paragraph };
+    }
     pub fn hasParagraph(self: Patch) bool {
         if (self.reset) |v| return v != .character;
         if (self.paragraph.bullet != null) return true;
@@ -72,6 +76,19 @@ pub fn requireDistinctTargets(a: std.mem.Allocator, targets: []const Target) !vo
     try seen.ensureTotalCapacity(a, @intCast(targets.len));
     for (targets) |target| if (seen.getOrPutAssumeCapacity(target.ref).found_existing) return error.DuplicateFormattingTarget;
 }
+/// 글자 서식을 받을 글이 대상에 있는지 본다. 문단 서식도 함께 바꾸면 글이 없는 문단은 문단
+/// 서식만 받는다. 글이 있는 대상이 하나도 없으면 글자 서식을 적용할 곳이 없으므로 거부한다.
+pub fn requireCharacterRanges(targets: []const Target, patch: Patch) !void {
+    if (!patch.hasCharacter()) return;
+    var blank = false;
+    var written = false;
+    for (targets) |target| if (target.ranges.len == 0) {
+        blank = true;
+    } else {
+        written = true;
+    };
+    if (!written or (blank and !patch.hasParagraph())) return error.EmptyCharacterSelection;
+}
 /// Resolver must verify binding, revision, original owner, scalar boundaries,
 /// protection and format-specific writable fields BEFORE any mutation.
 /// The returned plan is consumed by exactly one format History.applyBatch.
@@ -95,14 +112,16 @@ pub fn plan(a: std.mem.Allocator, input: Apply, resolver: anytype) ![]Operation 
             previous_end = range.endUnit;
         }
     }
+    try requireCharacterRanges(input.targets, input.patch);
     // Reject expanded command budget before any source projections/dry runs.
     _ = try operationCount(input);
     var ops: std.ArrayList(Operation) = .empty;
     errdefer ops.deinit(a);
     for (input.targets) |target| {
         const owner = try resolver.resolve(target.ref);
-        try resolver.validate(owner, target.ranges, input.patch);
-        if (input.patch.reset) |reset| {
+        const patch = if (target.ranges.len == 0) input.patch.paragraphPart() else input.patch;
+        try resolver.validate(owner, target.ranges, patch);
+        if (patch.reset) |reset| {
             const ResolverType = if (@typeInfo(@TypeOf(resolver)) == .pointer) @typeInfo(@TypeOf(resolver)).pointer.child else @TypeOf(resolver);
             if (comptime @hasDecl(ResolverType, "resolveReset")) {
                 const resources = try resolver.resolveReset(owner);
@@ -114,21 +133,20 @@ pub fn plan(a: std.mem.Allocator, input: Apply, resolver: anytype) ![]Operation 
             } else return error.UnsupportedFormattingReset;
             continue;
         }
-        if (input.patch.hasCharacter()) {
-            if (target.ranges.len == 0) return error.EmptyCharacterSelection;
-            const character = CharacterIntent.init(input.patch);
+        if (patch.hasCharacter()) {
+            const character = CharacterIntent.init(patch);
             for (target.ranges) |range| try character.appendRange(a, &ops, owner, range);
         }
-        if (@import("border_fill_patch.zig").has(input.patch.paragraph.border_fill)) try append(a, &ops, .{ .paragraph_border_fill = .{ .owner = owner, .value = input.patch.paragraph.border_fill, .flags = input.patch.paragraph.flags } });
-        if (@import("paragraph_flags.zig").has(input.patch.paragraph.flags) and !@import("border_fill_patch.zig").has(input.patch.paragraph.border_fill)) try append(a, &ops, .{ .paragraph_flags = .{ .owner = owner, .value = input.patch.paragraph.flags } });
-        if (input.patch.paragraph.bullet) |value| try append(a, &ops, .{ .paragraph_bullet = .{ .owner = owner, .value = value } });
-        if (input.patch.paragraph.alignment) |value| try append(a, &ops, .{ .alignment = .{ .owner = owner, .value = value } });
+        if (@import("border_fill_patch.zig").has(patch.paragraph.border_fill)) try append(a, &ops, .{ .paragraph_border_fill = .{ .owner = owner, .value = patch.paragraph.border_fill, .flags = patch.paragraph.flags } });
+        if (@import("paragraph_flags.zig").has(patch.paragraph.flags) and !@import("border_fill_patch.zig").has(patch.paragraph.border_fill)) try append(a, &ops, .{ .paragraph_flags = .{ .owner = owner, .value = patch.paragraph.flags } });
+        if (patch.paragraph.bullet) |value| try append(a, &ops, .{ .paragraph_bullet = .{ .owner = owner, .value = value } });
+        if (patch.paragraph.alignment) |value| try append(a, &ops, .{ .alignment = .{ .owner = owner, .value = value } });
         var margins = false;
         inline for (@import("../reflection.zig").fields(model.ParagraphMarginPatch)) |field| {
-            margins = margins or @field(input.patch.paragraph.margins, field.name) != null;
+            margins = margins or @field(patch.paragraph.margins, field.name) != null;
         }
-        if (margins) try append(a, &ops, .{ .margins = .{ .owner = owner, .value = input.patch.paragraph.margins } });
-        if (input.patch.paragraph.spacing) |value| try append(a, &ops, .{ .spacing = .{ .owner = owner, .value = value } });
+        if (margins) try append(a, &ops, .{ .margins = .{ .owner = owner, .value = patch.paragraph.margins } });
+        if (patch.paragraph.spacing) |value| try append(a, &ops, .{ .spacing = .{ .owner = owner, .value = value } });
     }
     return ops.toOwnedSlice(a);
 }
@@ -172,7 +190,6 @@ pub fn operationCount(input: Apply) !usize {
     if (input.patch.reset) |reset| {
         var total: usize = 0;
         for (input.targets) |target| {
-            if (reset != .paragraph and target.ranges.len == 0) return error.EmptyCharacterSelection;
             const count = (if (reset != .paragraph) target.ranges.len else @as(usize, 0)) + @as(usize, @intFromBool(reset != .character));
             total = std.math.add(usize, total, count) catch return error.LimitExceeded;
             if (total > limits.commands) return error.LimitExceeded;
