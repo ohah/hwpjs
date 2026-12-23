@@ -123,6 +123,9 @@ pub const Session = struct {
     history_delta_managed: bool = false,
     mutation_serial: u64 = 0,
     history_transaction_active: bool = false,
+    /// Set while one edit splits several paragraphs. Its owner checks the saved
+    /// document once at the end and restores the state before the edit on failure.
+    split_checks_deferred: bool = false,
     allocator: std.mem.Allocator,
     source: []u8,
     /// Immutable source index, never the current resource-intent projection.

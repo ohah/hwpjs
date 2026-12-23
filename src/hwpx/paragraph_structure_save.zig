@@ -105,6 +105,7 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
     defer original.deinit(a);
     const locations = try @import("text_site_locations.zig").build(a, tree, &original, options);
     defer a.free(locations);
+    const source: @import("paragraph_split_xml.zig").Source = .{ .sites = &original, .locations = locations };
     var counters: @import("section_text.zig").Report = .{};
     var topology = try @import("paragraph_structure_collect.zig").collect(a, tree, &original, locations, options, &counters);
     defer topology.deinit(a);
@@ -332,15 +333,13 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                 else if (part.protected_positions != null and part.character_styles != null)
                     try @import("character_style_paragraph_xml.zig").writeFieldsDirtyOptions(a, tree, part, &.{}, options, limit -| bytes.items.len)
                 else if (part.protected_positions != null)
-                    try @import("paragraph_split_xml.zig").writeProtected(a, tree, part, options, limit -| bytes.items.len)
+                    try @import("paragraph_split_xml.zig").writeCurrent(a, tree, part, source, options, limit -| bytes.items.len)
                 else if (part.character_styles != null and part.pieces == null)
                     try @import("character_style_paragraph_xml.zig").writeFieldsDirtyOptions(a, tree, part, &.{}, options, limit -| bytes.items.len)
                 else if (part.joined()) |view|
                     try @import("paragraph_joined_xml.zig").write(a, tree, &view, options, limit -| bytes.items.len)
-                else if (part.title_positions != null)
-                    try @import("paragraph_split_xml.zig").writeCurrentTitles(a, tree, part, options, limit -| bytes.items.len)
                 else
-                    try @import("paragraph_split_xml.zig").writeSitesWithOptions(a, tree, part.template_element, &part.sites, options, part.generated_id != null, part.generated_id orelse 0, limit -| bytes.items.len);
+                    try @import("paragraph_split_xml.zig").writeCurrent(a, tree, part, source, options, limit -| bytes.items.len);
                 defer a.free(xml);
                 if (xml.len > limit -| bytes.items.len) return error.LimitExceeded;
                 const formatted = if (part.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, part.template_element, xml, id, limit -| bytes.items.len) else null;

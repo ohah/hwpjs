@@ -149,8 +149,10 @@ fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, s
     var proxy = session.*;
     proxy.sections = projected;
     if (pending_resources) |values| proxy.paragraph_resources = values;
-    const checked_zip = try proxy.save();
-    defer a.free(checked_zip);
+    if (!publish or !session.split_checks_deferred) {
+        const checked_zip = try proxy.save();
+        a.free(checked_zip);
+    }
     if (!publish) return true;
     // No allocation or fallible operation follows this commit boundary.
     if (pending_resources) |values| {

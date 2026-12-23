@@ -337,6 +337,10 @@ pub const History = struct {
     fn applySequence(session: *editor.Session, commands: []const Command, property_batch: bool) !bool {
         var changed = false;
         var font_cache: @import("../model/batch_font_lookup.zig").Cache = .{};
+        var splits: usize = 0;
+        for (commands) |command| splits += @intFromBool(command.kind == .split or command.kind == .split_anchored);
+        session.split_checks_deferred = splits > 1;
+        defer session.split_checks_deferred = false;
         var index: usize = 0;
         while (index < commands.len) {
             if (commands[index].kind == .independent_text) {
@@ -350,6 +354,7 @@ pub const History = struct {
                 index += 1;
             }
         }
+        if (session.split_checks_deferred) session.allocator.free(try session.save());
         return changed;
     }
     fn applyDeferredProperty(session: *editor.Session, command: Command) !bool {

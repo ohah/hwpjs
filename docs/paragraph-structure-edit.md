@@ -32,6 +32,12 @@ Worker는 native 적용 직후 applied를 설정하고 저장본/readText에서 
 
 Canvas는 structureAvailable에 따라 Enter/insertParagraph/insertLineBreak를 split으로 바꾸고 기존 sourceOffsets 변환을 재사용합니다. composition·미반영 draft·명령/이력 대기·busy 동안 구조 요청을 차단합니다. 성공 응답에서 재투영된 오른쪽 문단을 찾아 caret 0으로 옮기고, 거부는 기존 문단/커서를 유지합니다. native 적용 후 projection 오류는 fail-closed 처리합니다.
 
+## 여러 줄을 한 번에 넣을 때
+
+`src/wasm/paragraph_replace_commands.zig`는 여러 줄을 첫 문단에 이어서 넣은 뒤 마지막 줄부터 거꾸로 나눕니다. 첫 문단에 각주나 머리말이 있으면 다음 문단 번호는 그 안의 문단이므로, 새 줄의 번호를 미리 계산하지 않습니다. 글자 모양은 나누기 전에 넣은 글 전체에 한 번 적용합니다.
+
+HWPX는 한 편집에서 여러 번 나눌 때 저장 검사를 마지막에 한 번 합니다. 검사에 실패하면 편집 전 상태로 되돌립니다. `aligns.hwpx`에 100줄을 붙이는 시간이 34.6초에서 0.2초로 줄었습니다(Node에서 한 번 측정).
+
 ## 명세와 rhwp 조사
 
 문단 헤더의 unique Instance ID·나누기 플래그·버전별 변경추적/extra는 공식 HWP5 문단 헤더 문서에서 조사했습니다. 신규 헤더의 미지원 tracking/extra는 현재 거부합니다. count MSB만으로 owner를 추정하지 않습니다.

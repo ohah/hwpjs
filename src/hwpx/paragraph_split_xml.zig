@@ -5,6 +5,19 @@ const Draft = @import("paragraph_split_text.zig").Draft;
 const writer = @import("xml_source_writer.zig");
 const uri = @import("document_xml.zig").paragraph_uri;
 
+/// The text sites of the whole immutable section. A caller that writes many of
+/// its paragraphs reads them once; the section is scanned again without them.
+pub const Source = struct {
+    sites: *const @import("text_sites.zig").Sites,
+    locations: []const @import("section_text.zig").Location,
+};
+
+/// Serializes one current paragraph of a section whose sites were already read.
+pub fn writeCurrent(a: std.mem.Allocator, tree: *const Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, source: Source, options: @import("text_sites.zig").Options, max_bytes: usize) ![]u8 {
+    if (paragraph.protected_positions != null) return writeProtectedFrom(a, tree, paragraph, options, max_bytes, source);
+    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, paragraph.generated_id != null, paragraph.generated_id orelse 0, max_bytes, null, false, false, null, &.{}, paragraph.title_positions, if (paragraph.title_positions != null) paragraph else null, source);
+}
+
 /// Caller owns topology, ID collision checks and structural metadata permission.
 /// No generated XML is cached as editable state.
 pub fn write(a: std.mem.Allocator, tree: *const Tree, draft: *const Draft, continuation: bool, id: u32, max_bytes: usize) ![]u8 {
@@ -21,14 +34,14 @@ pub fn writeSitesWithOptions(a: std.mem.Allocator, tree: *const Tree, paragraph_
     return writeMode(a, tree, paragraph_element, sites, options, continuation, id, max_bytes, null);
 }
 pub fn writeCurrentTitles(a: std.mem.Allocator, tree: *const Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, options: @import("text_sites.zig").Options, max_bytes: usize) ![]u8 {
-    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, paragraph.generated_id != null, paragraph.generated_id orelse 0, max_bytes, null, false, false, null, &.{}, paragraph.title_positions, paragraph);
+    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, paragraph.generated_id != null, paragraph.generated_id orelse 0, max_bytes, null, false, false, null, &.{}, paragraph.title_positions, paragraph, null);
 }
 
 pub fn writeSitesWithTabs(a: std.mem.Allocator, tree: *const Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, options: @import("text_sites.zig").Options, max_bytes: usize) ![]u8 {
     const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);
     defer a.free(locations);
     try @import("plain_paragraph_policy.zig").validateWithTabs(tree, &paragraph.sites, locations, 1, true);
-    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, paragraph.generated_id != null, paragraph.generated_id orelse 0, max_bytes, &.{}, false, false, null, &.{}, paragraph.title_positions, paragraph);
+    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, paragraph.generated_id != null, paragraph.generated_id orelse 0, max_bytes, &.{}, false, false, null, &.{}, paragraph.title_positions, paragraph, null);
 }
 
 /// Serialize an original paragraph with all source anchors retained in place.
@@ -52,6 +65,10 @@ pub fn writeAnchored(a: std.mem.Allocator, tree: *const Tree, current: *const @i
 }
 
 pub fn writeProtected(a: std.mem.Allocator, tree: *const Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, options: @import("text_sites.zig").Options, max_bytes: usize) ![]u8 {
+    return writeProtectedFrom(a, tree, paragraph, options, max_bytes, null);
+}
+
+fn writeProtectedFrom(a: std.mem.Allocator, tree: *const Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, options: @import("text_sites.zig").Options, max_bytes: usize, source: ?Source) ![]u8 {
     const owned = paragraph.protected_positions orelse return error.MissingProtectedPositions;
     if (paragraph.pieces != null or paragraph.character_styles != null) return error.UnsupportedAnchoredStructure;
     const checked = try @import("paragraph_protected_positions.zig").build(a, tree, paragraph);
@@ -71,7 +88,7 @@ pub fn writeProtected(a: std.mem.Allocator, tree: *const Tree, paragraph: *const
         const keep = retained.contains(segment.index);
         try moves.append(a, .{ .element_index = segment.index, .kind = if (segment.kind == .anchor) .anchor else .tab, .side = if (keep == continuation) .right else .left, .unit = segment.start_unit });
     }
-    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, continuation, paragraph.generated_id orelse 0, max_bytes, moves.items, false, false, null, &.{}, paragraph.title_positions, paragraph);
+    return writeModePolicyTitles(a, tree, paragraph.template_element, &paragraph.sites, options, continuation, paragraph.generated_id orelse 0, max_bytes, moves.items, false, false, null, &.{}, paragraph.title_positions, paragraph, source);
 }
 
 fn writeMode(a: std.mem.Allocator, tree: *const Tree, paragraph_element: usize, sites: *const @import("text_sites.zig").Sites, options: @import("text_sites.zig").Options, continuation: bool, id: u32, max_bytes: usize, moves: ?[]const @import("anchor_split_plan.zig").Move) ![]u8 {
@@ -89,9 +106,9 @@ pub fn writeFieldsDirty(a: std.mem.Allocator, tree: *const Tree, paragraph_eleme
 }
 
 fn writeModePolicy(a: std.mem.Allocator, tree: *const Tree, paragraph_element: usize, sites: *const @import("text_sites.zig").Sites, options: @import("text_sites.zig").Options, continuation: bool, id: u32, max_bytes: usize, moves: ?[]const @import("anchor_split_plan.zig").Move, retain_geometry: bool, allow_column_sites: bool, field_moves: ?[]const @import("field_split_plan.zig").Move, fields: []const @import("text_sites_save.zig").FieldDirty) ![]u8 {
-    return writeModePolicyTitles(a, tree, paragraph_element, sites, options, continuation, id, max_bytes, moves, retain_geometry, allow_column_sites, field_moves, fields, null, null);
+    return writeModePolicyTitles(a, tree, paragraph_element, sites, options, continuation, id, max_bytes, moves, retain_geometry, allow_column_sites, field_moves, fields, null, null, null);
 }
-fn writeModePolicyTitles(a: std.mem.Allocator, tree: *const Tree, paragraph_element: usize, sites: *const @import("text_sites.zig").Sites, options: @import("text_sites.zig").Options, continuation: bool, id: u32, max_bytes: usize, moves: ?[]const @import("anchor_split_plan.zig").Move, retain_geometry: bool, allow_column_sites: bool, field_moves: ?[]const @import("field_split_plan.zig").Move, fields: []const @import("text_sites_save.zig").FieldDirty, titles: ?[]const @import("title_mark_position.zig").Position, title_paragraph: ?*const @import("paragraph_structure_values.zig").Paragraph) ![]u8 {
+fn writeModePolicyTitles(a: std.mem.Allocator, tree: *const Tree, paragraph_element: usize, sites: *const @import("text_sites.zig").Sites, options: @import("text_sites.zig").Options, continuation: bool, id: u32, max_bytes: usize, moves: ?[]const @import("anchor_split_plan.zig").Move, retain_geometry: bool, allow_column_sites: bool, field_moves: ?[]const @import("field_split_plan.zig").Move, fields: []const @import("text_sites_save.zig").FieldDirty, titles: ?[]const @import("title_mark_position.zig").Position, title_paragraph: ?*const @import("paragraph_structure_values.zig").Paragraph, known: ?Source) ![]u8 {
     if (paragraph_element >= tree.elements.len) return error.InvalidParagraphElement;
     const paragraph = tree.elements[paragraph_element];
     if (!paragraph.is(uri, "p") or paragraph.end_tag == null) return error.InvalidParagraphElement;
@@ -124,10 +141,13 @@ fn writeModePolicyTitles(a: std.mem.Allocator, tree: *const Tree, paragraph_elem
     const tag = if (continuation) try @import("paragraph_continuation_tag.zig").write(a, tree, paragraph_element, id, max_bytes) else null;
     defer if (tag) |bytes| a.free(bytes);
     if (tag) |bytes| try changes.append(a, .{ .start = 0, .end = paragraph.start_tag.end - base, .text = "", .start_tag = bytes });
-    var original = try @import("text_sites.zig").collect(a, tree, options);
-    defer original.deinit(a);
-    const locations = try @import("text_site_locations.zig").build(a, tree, &original, options);
-    defer a.free(locations);
+    var scanned: @import("text_sites.zig").Sites = if (known == null) try @import("text_sites.zig").collect(a, tree, options) else .{ .items = &.{} };
+    defer scanned.deinit(a);
+    const scanned_locations = if (known == null) try @import("text_site_locations.zig").build(a, tree, &scanned, options) else &.{};
+    defer a.free(scanned_locations);
+    const original: *const @import("text_sites.zig").Sites = if (known) |section| section.sites else &scanned;
+    const locations = if (known) |section| section.locations else scanned_locations;
+    if (original.items.len != locations.len) return error.SourceBindingMismatch;
     var ordinal: ?usize = null;
     for (original.items, locations) |site, location| {
         if (try @import("paragraph_site_owner.zig").ancestor(tree, site.element_index) != paragraph_element) continue;
@@ -136,8 +156,8 @@ fn writeModePolicyTitles(a: std.mem.Allocator, tree: *const Tree, paragraph_elem
         } else ordinal = location.paragraph_ordinal;
     }
     const selected_ordinal = ordinal orelse return error.MissingTextSite;
-    if (field_moves != null) try @import("plain_paragraph_policy.zig").validateForCharacterFormat(tree, &original, locations, selected_ordinal) else if (moves != null) try @import("plain_paragraph_policy.zig").validateWithAnchors(tree, &original, locations, selected_ordinal) else try @import("plain_paragraph_policy.zig").validate(tree, &original, locations, selected_ordinal);
-    if (try @import("paragraph_site_owner.zig").resolve(tree, &original, locations, selected_ordinal) != paragraph_element) return error.SourceBindingMismatch;
+    if (field_moves != null) try @import("plain_paragraph_policy.zig").validateForCharacterFormat(tree, original, locations, selected_ordinal) else if (moves != null) try @import("plain_paragraph_policy.zig").validateWithAnchors(tree, original, locations, selected_ordinal) else try @import("plain_paragraph_policy.zig").validate(tree, original, locations, selected_ordinal);
+    if (try @import("paragraph_site_owner.zig").resolve(tree, original, locations, selected_ordinal) != paragraph_element) return error.SourceBindingMismatch;
     var selected_count: usize = 0;
     for (original.items, locations) |before, location| {
         if (location.paragraph_ordinal != selected_ordinal) continue;
