@@ -44,6 +44,8 @@ export function attachHwpxTableBorders(editor, content, available) {
           used.add(key);
           selected.push(row);
         }
+      // Tables are listed in display order. The report keeps the order of the source.
+      selected.sort((a, b) => a.cell_node - b.cell_node);
       content.tableBorderSources.push({
         section,
         sourceOnly: true,
