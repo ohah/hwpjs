@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
-import { projectFieldLabelDisplay } from '../../web/preview/field-label-display-content.mjs';
+import {
+  projectFieldLabelDisplay,
+  projectReadOnlyDisplay,
+} from '../../web/preview/field-label-display-content.mjs';
 import { workerCanvasHarness } from '../canvas/worker-harness.mjs';
 import { execFileSync } from '../../tools/oracle-process.mjs';
 
@@ -72,4 +75,22 @@ test('actual field-hosted table uses native anchor spelling rather than empty te
   t.diagnostic(
     `Next actual page-layout boundary: ${h.renderer.layout().pageLayoutError ?? 'none'}`,
   );
+});
+
+test('a read-only paragraph shows its objects in place and keeps its text on refusal', () => {
+  const paragraph = { section: 0, paragraph: 45, text: '' };
+  const editor = {
+    fieldLabelDisplayText: (section, id) => (section === 0 && id === 46 ? '\ufffc글' : ''),
+  };
+  assert.equal(projectReadOnlyDisplay(editor, paragraph, 10), 2);
+  assert.equal(paragraph.text, '\ufffc글');
+  const kept = { section: 0, paragraph: 45, text: '글' };
+  assert.equal(projectReadOnlyDisplay(editor, kept, 1), 0);
+  const refusing = {
+    fieldLabelDisplayText() {
+      throw new Error('UnsupportedFieldLabelContent');
+    },
+  };
+  assert.equal(projectReadOnlyDisplay(refusing, kept, 10), 0);
+  assert.equal(kept.text, '글');
 });

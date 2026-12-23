@@ -34,6 +34,22 @@ test "field local source filtering retains crossing and empty paragraphs without
     try std.testing.expectEqualSlices(u8, bytes, saved);
 }
 
+test "a paragraph that only ends a field shows its objects in place" {
+    const a = std.testing.allocator;
+    const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, prefix ++
+        "<p:p><p:run><p:ctrl><p:fieldBegin id='101' type='CLICK_HERE'/></p:ctrl><p:t>A</p:t></p:run></p:p>" ++
+        "<p:p><p:run><p:ctrl><p:fieldEnd beginIDRef='101'/></p:ctrl><p:tbl rowCnt='1' colCnt='1'><p:tr><p:tc><p:subList><p:p><p:run><p:t>cell</p:t></p:run></p:p></p:subList><p:cellAddr colAddr='0' rowAddr='0'/><p:cellSpan colSpan='1' rowSpan='1'/><p:cellSz width='100' height='100'/></p:tc></p:tr></p:tbl><p:t>B</p:t></p:run></p:p></s:sec>");
+    defer a.free(bytes);
+    var session = try @import("editor_session.zig").open(a, bytes, .{});
+    defer session.deinit();
+    const labels = try session.fieldLabels(0, 2);
+    defer a.free(labels);
+    try std.testing.expectEqual(@as(usize, 0), labels.len);
+    const text = try @import("field_label_display_text.zig").read(&session, 0, 2);
+    defer a.free(text);
+    try std.testing.expectEqualStrings("\u{fffc}B", text);
+}
+
 test "field label local lease preserves unknown diagnostics and all failed allocations" {
     const a = std.testing.allocator;
     const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, prefix ++ known ++ "<p:subList>" ++ unresolved ++ "</p:subList></s:sec>");

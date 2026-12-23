@@ -97,7 +97,10 @@ import { attachCheckBoxes } from './checkbox-content.mjs';
 import { attachDutmal } from './dutmal-content.mjs';
 import { attachEquations } from './equation-content.mjs';
 import { attachEquationRendering } from './equation-render-content.mjs';
-import { projectFieldLabelDisplay } from './field-label-display-content.mjs';
+import {
+  projectFieldLabelDisplay,
+  projectReadOnlyDisplay,
+} from './field-label-display-content.mjs';
 import {
   formulaResultTextAvailable,
   projectFormulaResultText,
@@ -1421,14 +1424,15 @@ export function createReaderRuntime({
           paragraph.fieldReadOnlyReason = error.message;
         }
       }
+      const readOnly = !paragraph.clipped && !paragraph.plainEditable && !paragraph.anchorEditable;
       if (
-        paragraph.fieldLabels.length &&
+        (paragraph.fieldLabels.length || (readOnly && !paragraph.fieldReadOnlyReason)) &&
         WebAssembly.Module.exports(module).some(
           (entry) =>
             entry.name === 'hwpx_edit_field_label_display_text' && entry.kind === 'function',
         )
       )
-        units += projectFieldLabelDisplay(
+        units += (paragraph.fieldLabels.length ? projectFieldLabelDisplay : projectReadOnlyDisplay)(
           editor,
           paragraph,
           HWPX_DISPLAY_BOUNDS.maxUnits - units + paragraph.text.length,
