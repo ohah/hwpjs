@@ -1670,8 +1670,8 @@ export fn hwp5_edit_replace_paragraph_ranges_font_name(ptr: [*]const u8, length:
     _ = @import("character_font_args.zig").decode(language, 0) catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     const replacement = @import("paragraph_replace_request.zig").prepare(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length]) catch |err| return fail(err);
-    defer a.free(replacement);
-    const commands = @import("named_font_replacement_commands.zig").build(.hwp5, a, replacement, @fromBackingInt(@intCast(language)), name_ptr[0..name_length]) catch |err| return fail(err);
+    defer replacement.deinit(a);
+    const commands = @import("named_font_replacement_commands.zig").build(.hwp5, a, replacement.commands, @fromBackingInt(@intCast(language)), name_ptr[0..name_length]) catch |err| return fail(err);
     defer a.free(commands);
     applyBatch(s, commands) catch |err| return fail(err);
     return 1;
@@ -1679,9 +1679,9 @@ export fn hwp5_edit_replace_paragraph_ranges_font_name(ptr: [*]const u8, length:
 export fn hwp5_edit_replace_paragraph_ranges(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize) u32 {
     if (length > @import("character_range_batch.zig").max_ranges * 16 or text_length > 4 * 1024 * 1024) return fail(error.LimitExceeded);
     const s = session() catch |err| return fail(err);
-    const commands = @import("paragraph_replace_request.zig").prepare(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length]) catch |err| return fail(err);
-    defer a.free(commands);
-    applyBatch(s, commands) catch |err| return fail(err);
+    const plan = @import("paragraph_replace_request.zig").prepare(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length]) catch |err| return fail(err);
+    defer plan.deinit(a);
+    applyBatch(s, plan.commands) catch |err| return fail(err);
     return 1;
 }
 export fn hwp5_edit_replace_paragraph_ranges_properties(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize, mask: u32, size: i32, bold: u32, italic: u32) u32 {
@@ -1689,8 +1689,8 @@ export fn hwp5_edit_replace_paragraph_ranges_properties(ptr: [*]const u8, length
     const patch = @import("character_property_args.zig").decode(mask, size, bold, italic) catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     const replacement = @import("paragraph_replace_request.zig").prepare(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length]) catch |err| return fail(err);
-    defer a.free(replacement);
-    const commands = @import("character_property_replacement_commands.zig").build(.hwp5, a, replacement, patch) catch |err| return fail(err);
+    defer replacement.deinit(a);
+    const commands = @import("character_property_replacement_commands.zig").build(.hwp5, a, replacement.commands, patch) catch |err| return fail(err);
     defer a.free(commands);
     applyBatch(s, commands) catch |err| return fail(err);
     return 1;
@@ -1701,8 +1701,8 @@ export fn hwp5_edit_replace_paragraph_ranges_font_name_properties(ptr: [*]const 
     const patch = @import("character_property_args.zig").decode(mask, size, bold, italic) catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     const replacement = @import("paragraph_replace_request.zig").prepare(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length]) catch |err| return fail(err);
-    defer a.free(replacement);
-    const commands = @import("character_property_replacement_commands.zig").buildWithFont(.hwp5, a, replacement, @fromBackingInt(@intCast(language)), name_ptr[0..name_length], patch) catch |err| return fail(err);
+    defer replacement.deinit(a);
+    const commands = @import("character_property_replacement_commands.zig").buildWithFont(.hwp5, a, replacement.commands, @fromBackingInt(@intCast(language)), name_ptr[0..name_length], patch) catch |err| return fail(err);
     defer a.free(commands);
     applyBatch(s, commands) catch |err| return fail(err);
     return 1;

@@ -22,9 +22,9 @@ test "paragraph replacement HWPX small multiline transaction survives every allo
             var h = try history.History.init(&session, 4, 100000);
             defer h.deinit();
             const ranges = [_]Range{ .{ .section = 0, .paragraph = 1, .start = 0, .end = 1 }, .{ .section = 0, .paragraph = 2, .start = 0, .end = 1 } };
-            const commands = try plans.build(.hwpx, a, &ranges, &.{ 1, 1 }, "한😀\n\n둘");
-            defer a.free(commands);
-            _ = h.applyBatch(&session, commands) catch |err| {
+            const plan = try plans.build(.hwpx, a, &ranges, &.{ 1, 1 }, "한😀\n\n둘");
+            defer plan.deinit(a);
+            _ = h.applyBatch(&session, plan.commands) catch |err| {
                 try std.testing.expect(session.sections[0].structure_values == null);
                 try std.testing.expectEqual(@as(usize, 2), session.sections[0].last_paragraph);
                 try std.testing.expectEqualStrings("A", session.sections[0].sites.items[0].text);
