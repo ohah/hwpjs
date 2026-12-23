@@ -14,6 +14,19 @@ test('결과 코드와 이유 코드를 사용자가 읽을 말로 바꾼다', (
   );
 });
 
+test('따로 적지 않은 이유 코드도 종류를 우리말로 알리고 코드를 함께 보인다', () => {
+  const unsupported = '이 위치에서는 지원하지 않는 편집입니다. (UnsupportedSomething)';
+  expect(statusText('UnsupportedSomething')).toBe(unsupported);
+  expect(statusText('rejected-unapplied: UnsupportedSomething')).toBe(unsupported);
+  expect(statusText('문단 분할 실패: UnsupportedSomething')).toBe(`문단 분할 실패: ${unsupported}`);
+  expect(statusText('rejected-unapplied: StaleTarget')).toBe(
+    '문서나 선택이 바뀌어 적용하지 않았습니다. (StaleTarget)',
+  );
+  expect(statusText('rejected-unapplied: UnsupportedLegacyCharacterDecorations')).toBe(
+    '취소선이 있는 글자에는 밑줄을 함께 넣을 수 없습니다. 취소선을 먼저 지우세요.',
+  );
+});
+
 test('편집할 때마다 나오는 내부 진행 표현을 드러내지 않는다', () => {
   for (const message of [
     '변경 적용 · 재조판 필요',
