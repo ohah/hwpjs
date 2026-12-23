@@ -1287,6 +1287,7 @@ test {
     _ = @import("hwpx/tab_definition_snapshot.zig");
     _ = @import("hwpx/section_tab_snapshot.zig");
     _ = @import("hwpx/character_style_display_ranges.zig");
+    _ = @import("hwpx/character_style_wire.zig");
     _ = @import("hwpx/character_style_tab_projection.zig");
     _ = @import("hwpx/character_style_anchor_projection.zig");
     _ = @import("hwpx/character_style_anchor_fragment.zig");

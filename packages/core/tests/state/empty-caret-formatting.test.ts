@@ -90,7 +90,15 @@ test('old/missing proof, damaged display and dangling declarations stay unknown'
   assert.equal(stale.size, null);
   assert.equal(stale.target, null);
 });
-test('readonly observes source; absent capability/name and HWPX do not gain admission', () => {
+test('HWPX reports the same shape for an empty paragraph', () => {
+  const selection = { ...(state().selection as any), format: 'hwpx' };
+  const f = getSelectionFormatting(state({}, { format: 'hwpx' }, { selection }));
+  assert.equal(f.size, 1000);
+  assert.equal(f.bold, false);
+  assert.equal(f.italic, true);
+  assert.deepEqual(f.fontNames.hangul, { kind: 'single', name: '바탕' });
+});
+test('readonly observes source; absent capability/name do not gain admission', () => {
   const f = getSelectionFormatting(state({ editable: false }, { readOnly: true }));
   assert.equal(f.size, 1000);
   assert.notEqual(f.characterAvailableReason, null);
@@ -101,5 +109,4 @@ test('readonly observes source; absent capability/name and HWPX do not gain admi
   );
   const missing = getSelectionFormatting(state({}, { fontFaces: [] }));
   assert.deepEqual(missing.fontNames.hangul, { kind: 'unknown' });
-  assert.equal(getSelectionFormatting(state({}, { format: 'hwpx' })).size, null);
 });

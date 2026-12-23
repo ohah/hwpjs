@@ -72,12 +72,14 @@ test('shared resource resolver retains normal-range mixed and per-language obser
   assert.equal(read(0, 2).bold, 'mixed');
   assert.deepEqual(read(0, 2).fontNames.hangul, { kind: 'mixed' });
   assert.deepEqual(read(0, 2).fontNames.latin, { kind: 'single', name: 'face-latin' });
-  assert.equal(
-    insertionFormattingObservation(
-      { ...content, format: 'hwpx' },
-      { text: '', characterRanges: [{ start: 0, end: 0, charShapeId: 0, insertion: true }] },
-      0,
-    ),
-    null,
-  );
+  for (const format of ['hwp5', 'hwpx']) {
+    const empty = (range) =>
+      insertionFormattingObservation(
+        { ...content, format },
+        { text: '', characterRanges: [{ start: 0, end: 0, charShapeId: 0, ...range }] },
+        0,
+      );
+    assert.equal(empty({ insertion: true }).size, 1000);
+    assert.equal(empty({}), null);
+  }
 });

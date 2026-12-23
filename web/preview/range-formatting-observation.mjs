@@ -41,10 +41,11 @@ export function rangeFormattingObservation(content, ranges) {
     (ranges ?? []).map((range) => at(range.section, range.paragraph)),
   );
 }
-/** Native empty-insertion proof only; zero-length selections are not text coverage. */
+/** Shape that Native declares for the next character of an empty paragraph.
+ * A zero-length selection elsewhere is not text coverage. */
 export function insertionFormattingObservation(content, paragraph, unit) {
   if (
-    content?.format !== 'hwp5' ||
+    !content ||
     unit !== 0 ||
     paragraph?.text !== '' ||
     paragraph.clipped ||
