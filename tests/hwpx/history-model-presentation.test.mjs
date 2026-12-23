@@ -333,6 +333,9 @@ function fixture(t, initial = 'AB', unit = 1, modelPort = true) {
     clearCoreHistorySelection() {
       clearHistorySelection = true;
     },
+    place(values) {
+      Object.assign(row, values);
+    },
     publicationCalls: () => publicationCalls,
     overridePublication(fn) {
       publicationOverride = fn;
@@ -995,6 +998,28 @@ test('실 core처럼 undo ACK가 선택을 지워도 공개 게시 뒤 다음 �
     4,
     '중간 frame 없이 실제 게시된 선택을 확인한 뒤 다음 undo를 제출해야 합니다.',
   );
+});
+
+test('주석과 글상자의 undo는 모델 게시 없이 화면을 그린 뒤 입력을 받는다', async (t) => {
+  for (const place of [
+    { selectionOwner: 'hwp5-note:[0,"footnote",12,13,"1","2"]' },
+    { selectionOwner: 'section:0:drawing:4', drawingText: { control: 4 } },
+  ]) {
+    const f = await prepared(t);
+    f.place(place);
+    f.clearCoreHistorySelection();
+    f.direct.requestHistory('undo');
+    f.ack();
+    await tick();
+    assert.equal(f.publicationCalls(), 0);
+    f.frame();
+    await tick();
+    assert.equal(f.canvas.dataset.selectionAuthority, 'current');
+    f.type('R');
+    assert.equal(f.requests.at(-1).text, 'R');
+    f.ack();
+    assert.equal(f.text, 'AxRB');
+  }
 });
 
 test('게시 거부는 최종 frame을 받아도 대기 입력과 다음 이력을 해제하지 않는다', async (t) => {

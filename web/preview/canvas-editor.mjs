@@ -20,6 +20,7 @@ import { characterColorArg } from '../../js/character-color-args.mjs';
 import { FONT_LANGUAGES } from '../../js/font-face-identity.mjs';
 import {
   historyModelPoints,
+  isHistoryModelPlace,
   matchHistoryModelSelection,
   sameHistoryModelObservation,
 } from './history-model-readiness.mjs';
@@ -5602,9 +5603,9 @@ export function createCanvasEditor({
           };
           if (applyModelSelection(modelState) || modelSelectionAccepted) return;
           if (
-            restored &&
             modelState &&
             modelState.selection === undefined &&
+            isHistoryModelPlace(restored, restoredParagraph) &&
             typeof prepareHistoryModelSelection === 'function'
           ) {
             const preparation = {};

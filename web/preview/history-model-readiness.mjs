@@ -13,6 +13,28 @@ export function historyModelPoints(state, revision) {
     : { anchor: start, focus: end };
 }
 
+/** 본문과 원본 표 셀의 한 문단만 모델로 복원합니다. 주석·글상자는 화면을 그린 뒤 복원합니다. */
+export function isHistoryModelPlace(selection, paragraph) {
+  const a = selection?.anchor,
+    f = selection?.focus;
+  return Boolean(
+    a &&
+    f &&
+    paragraph &&
+    a.section === f.section &&
+    a.paragraph === f.paragraph &&
+    !a.createdCell &&
+    !f.createdCell &&
+    a.pageArea === undefined &&
+    f.pageArea === undefined &&
+    paragraph.section === a.section &&
+    paragraph.paragraph === a.paragraph &&
+    !paragraph.drawingText &&
+    !paragraph.drawingCaption &&
+    (paragraph.tableCell || paragraph.selectionOwner === `section:${a.section}:body`),
+  );
+}
+
 // 기존 core 선택과 이력 선택이 일치하는 단일 본문·원본 표 셀만 geometry 계산 없이 준비합니다.
 // 이 판정은 Native 편집 권한이나 화면 paint 완료를 발급하지 않습니다.
 export function matchHistoryModelSelection(state, revision, selection, paragraph) {
@@ -52,17 +74,7 @@ export function matchHistoryModelSelection(state, revision, selection, paragraph
     a.section < 0 ||
     !Number.isSafeInteger(a.paragraph) ||
     a.paragraph < 0 ||
-    a.section !== f.section ||
-    a.paragraph !== f.paragraph ||
-    a.createdCell ||
-    f.createdCell ||
-    a.pageArea !== undefined ||
-    f.pageArea !== undefined ||
-    paragraph.section !== a.section ||
-    paragraph.paragraph !== a.paragraph ||
-    paragraph.drawingText ||
-    paragraph.drawingCaption ||
-    (!paragraph.tableCell && paragraph.selectionOwner !== `section:${a.section}:body`) ||
+    !isHistoryModelPlace(selection, paragraph) ||
     selected.owner !== owner ||
     selected.section !== a.section ||
     selected.paragraph !== a.paragraph
