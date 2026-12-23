@@ -1,3 +1,5 @@
+/** Kind numbers of the WASM query, in order. */
+export const OBJECT_GEOMETRY_KINDS = Object.freeze(['chart', 'drawing', 'picture']);
 const fields = ['width', 'height', 'horizontalOffset', 'verticalOffset', 'treatAsCharacter'];
 export function ownObjectGeometryRecord(value, allowed, required = allowed) {
   if (
@@ -29,7 +31,7 @@ const signed = (value) =>
   !Object.is(value, -0);
 export function checkedObjectGeometrySelector(value) {
   const p = ownObjectGeometryRecord(value, ['kind', 'section', 'node']);
-  if (!['chart', 'drawing'].includes(p.kind) || !uint(p.section) || !uint(p.node))
+  if (!OBJECT_GEOMETRY_KINDS.includes(p.kind) || !uint(p.section) || !uint(p.node))
     throw Error('InvalidObjectGeometryTarget');
   return Object.freeze(p);
 }

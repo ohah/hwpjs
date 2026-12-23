@@ -1,6 +1,6 @@
 // 공개 geometry DTO는 Core가 소유하며 실행 코드나 Native 권한을 포함하지 않습니다.
 export interface ObjectGeometrySelector {
-  readonly kind: 'chart' | 'drawing';
+  readonly kind: 'chart' | 'drawing' | 'picture';
   readonly section: number;
   readonly node: number;
 }

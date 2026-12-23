@@ -1,5 +1,6 @@
 import { applyNativeEdit } from './native-edit-outcome.mjs';
 import {
+  OBJECT_GEOMETRY_KINDS,
   ownObjectGeometryRecord,
   checkedObjectGeometryObservation,
   checkedObjectGeometrySelector,
@@ -23,7 +24,7 @@ export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }
         wasm[prefix + 'object_geometry'](
           selector.section,
           selector.node,
-          selector.kind === 'chart' ? 0 : 1,
+          OBJECT_GEOMETRY_KINDS.indexOf(selector.kind),
         ) !== 1
       )
         throw memory.error();

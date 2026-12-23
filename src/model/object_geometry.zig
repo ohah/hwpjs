@@ -1,7 +1,8 @@
 //! Shared source-frame edit contract. Native object adapters own links, transforms and persistence.
 const std = @import("std");
 pub const Binding = struct { session: []const u8, serial: []const u8 };
-pub const Kind = enum { chart, drawing };
+/// Values are the kind numbers of the WASM query.
+pub const Kind = enum(u32) { chart, drawing, picture };
 pub const Selector = struct { kind: Kind, section: u32, node: u32 };
 pub const Frame = struct { width: u32, height: u32, horizontalOffset: i32, verticalOffset: i32, treatAsCharacter: bool };
 pub const Patch = struct { width: ?u32 = null, height: ?u32 = null, horizontalOffset: ?i32 = null, verticalOffset: ?i32 = null, treatAsCharacter: ?bool = null };
@@ -85,7 +86,7 @@ fn validateWire(value: std.json.Value) !void {
     const selector = value.object.get("selector") orelse return error.InvalidObjectGeometryRequest;
     try object(selector, &.{ "kind", "section", "node" }, 3);
     const kind = selector.object.get("kind") orelse return error.InvalidObjectGeometryRequest;
-    if (kind != .string or (!std.mem.eql(u8, kind.string, "chart") and !std.mem.eql(u8, kind.string, "drawing"))) return error.InvalidObjectGeometryRequest;
+    if (kind != .string or std.meta.stringToEnum(Kind, kind.string) == null) return error.InvalidObjectGeometryRequest;
     for ([_][]const u8{ "section", "node" }) |key| try integer(selector.object.get(key) orelse return error.InvalidObjectGeometryRequest, 0, std.math.maxInt(u32));
     const owner = value.object.get("owner") orelse return error.InvalidObjectGeometryRequest;
     try object(owner, &.{ "ownerNode", "componentNode", "paragraph", "anchorUnit", "sourceSha256", "link" }, 6);

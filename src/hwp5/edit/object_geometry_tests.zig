@@ -194,3 +194,57 @@ test "object geometry H5 bare rectangle refuses a protected source apply" {
     defer a.free(unchanged.bytes);
     try std.testing.expectEqualSlices(u8, protected, unchanged.bytes);
 }
+test "object geometry H5 picture moves without touching its size, pending resize or matrices" {
+    for ([_]bool{ false, true }) |resized| {
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/anchored-picture.hwp", a, .limited(8_000_000));
+        defer a.free(bytes);
+        const s = try edit.Session.open(a, bytes);
+        defer s.close();
+        s.enableHistoryDelta();
+        var h = try History.initV2(a, s, .{});
+        defer h.deinit();
+        if (resized) {
+            const pictures = try s.pictureSources(a, 0, .base73);
+            defer a.free(pictures);
+            try std.testing.expect(try h.apply(s, .{ .resize_picture = .{ .section = 0, .picture_node = @intCast(pictures[0].picture_node), .width = 10000, .height = 6000 } }));
+        }
+        const rows = try s.drawingSources(a, 0);
+        defer a.free(rows);
+        try std.testing.expectEqual(@as(u32, 0x24706963), rows[0].kind_id);
+        const selector: t.Selector = .{ .kind = .picture, .section = 0, .node = @intCast(rows[0].component_node) };
+        const binding: t.Binding = .{ .session = "native-test", .serial = "0" };
+        try std.testing.expectError(error.UnsupportedObjectGeometryKind, s.objectGeometry(a, .{ .kind = .drawing, .section = 0, .node = selector.node }, h.revision(), binding));
+        var before = try s.objectGeometry(a, selector, h.revision(), binding);
+        defer before.deinit(a);
+        if (resized) try std.testing.expectEqualDeep([2]u32{ 10000, 6000 }, [2]u32{ before.frame.width, before.frame.height });
+        try std.testing.expectEqualDeep(t.Editable{ .size = false, .position = true, .inlinePlacement = false }, before.editable);
+        const saved_before = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved_before.bytes);
+        const sized: t.Request = .{ .selector = before.selector, .owner = before.owner, .expected = before.frame, .historyRevision = before.historyRevision, .binding = before.binding, .patch = .{ .width = 20000 } };
+        try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &sized }));
+        var moved = sized;
+        moved.patch = .{ .horizontalOffset = before.frame.horizontalOffset + 1500, .verticalOffset = -700 };
+        try std.testing.expect(try h.apply(s, .{ .edit_object_geometry = &moved }));
+        var after = try s.objectGeometry(a, selector, h.revision(), binding);
+        defer after.deinit(a);
+        try std.testing.expectEqualDeep(try t.after(before.frame, moved.patch), after.frame);
+        const saved_after = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved_after.bytes);
+        const reopened = try edit.Session.open(a, saved_after.bytes);
+        defer reopened.close();
+        const restored = try reopened.drawingSources(a, 0);
+        defer a.free(restored);
+        var expected = rows[0];
+        expected.offset_x = after.frame.horizontalOffset;
+        expected.offset_y = -700;
+        try std.testing.expectEqualDeep(expected, restored[0]);
+        try std.testing.expect(try h.undo(s));
+        const undone = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try std.testing.expectEqualSlices(u8, saved_before.bytes, undone.bytes);
+        try std.testing.expect(try h.redo(s));
+        const redone = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try std.testing.expectEqualSlices(u8, saved_after.bytes, redone.bytes);
+    }
+}

@@ -389,3 +389,52 @@ test "object geometry HX stroke geometry changes sparse size and offsets with ex
         try std.testing.expectEqualSlices(u8, edited, redo);
     }
 }
+test "object geometry HX picture moves after a pending resize and keeps its size" {
+    for ([_]bool{ false, true }) |resized| {
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/anchored-picture.hwpx", a, .limited(8_000_000));
+        defer a.free(bytes);
+        var s = try editor.open(a, bytes, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        const Picture = struct {
+            fn node(session: *const editor.Session) !u32 {
+                for (session.sections[0].tree.elements, 0..) |element, index| if (element.is(@import("document_xml.zig").paragraph_uri, "pic")) return @intCast(index);
+                return error.MissingPicture;
+            }
+            fn observe(session: *const editor.Session, revision: u64) !t.Observation {
+                return owners.observe(a, session, .{ .kind = .picture, .section = 0, .node = try node(session) }, revision, .{ .session = "native-test", .serial = "0" });
+            }
+        };
+        if (resized) try std.testing.expect(try h.apply(&s, .{ .kind = .picture_resize, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .picture_node = try Picture.node(&s), .picture_size = .{ 10000, 6000 } }));
+        var before = try Picture.observe(&s, h.revision());
+        defer before.deinit(a);
+        if (resized) try std.testing.expectEqualDeep([2]u32{ 10000, 6000 }, [2]u32{ before.frame.width, before.frame.height });
+        try std.testing.expectEqualDeep(t.Editable{ .size = false, .position = true, .inlinePlacement = false }, before.editable);
+        const saved_before = try s.save();
+        defer a.free(saved_before);
+        const sized = request(before, .{ .width = 20000 });
+        try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(&s, .{ .kind = .object_geometry, .object_geometry = &sized, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }));
+        const moved = request(before, .{ .horizontalOffset = before.frame.horizontalOffset + 1500, .verticalOffset = -700 });
+        try std.testing.expect(try h.apply(&s, .{ .kind = .object_geometry, .object_geometry = &moved, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }));
+        var after = try Picture.observe(&s, h.revision());
+        defer after.deinit(a);
+        try std.testing.expectEqualDeep(try t.after(before.frame, moved.patch), after.frame);
+        const saved_after = try s.save();
+        defer a.free(saved_after);
+        var reopened = try editor.open(a, saved_after, .{});
+        defer reopened.deinit();
+        var restored = try Picture.observe(&reopened, 0);
+        defer restored.deinit(a);
+        try std.testing.expectEqualDeep(after.frame, restored.frame);
+        try std.testing.expect(try h.undo(&s));
+        const undone = try s.save();
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, saved_before, undone);
+        try std.testing.expect(try h.redo(&s));
+        const redone = try s.save();
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, saved_after, redone);
+    }
+}

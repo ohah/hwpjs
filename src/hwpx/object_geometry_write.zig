@@ -194,6 +194,8 @@ pub fn rebindSaved(a: std.mem.Allocator, current: *const editor.Session, request
     for (tree.elements, 0..) |element, node| {
         if (request.selector.kind == .drawing) {
             if (!element.is(@import("document_xml.zig").paragraph_uri, "rect") and stroke.kind(tree, node) == null) continue;
+        } else if (request.selector.kind == .picture) {
+            if (!element.is(@import("document_xml.zig").paragraph_uri, "pic")) continue;
         } else if (!@import("run_switch_anchor.zig").supported(tree, node)) continue;
         const candidate: t.Selector = .{ .kind = request.selector.kind, .section = request.selector.section, .node = @intCast(node) };
         const source_link = owners.link(a, tree, candidate) catch |err| switch (err) {
@@ -215,6 +217,14 @@ pub fn rebindSaved(a: std.mem.Allocator, current: *const editor.Session, request
             if (host.paragraph != request.owner.paragraph or host.anchor_unit != request.owner.anchorUnit) continue;
             if (selected != null) return error.AmbiguousObjectGeometryOwner;
             selected = .{ .kind = .drawing, .section = request.selector.section, .node = @intCast(node) };
+        }
+    } else if (request.selector.kind == .picture) {
+        const sites = try @import("picture_display_sites.zig").read(a, current, request.selector.section);
+        defer a.free(sites);
+        for (sites) |site| {
+            if (site.state != .located or !eligible.contains(@intCast(site.picture_node)) or site.paragraph != request.owner.paragraph or site.anchor_unit != request.owner.anchorUnit) continue;
+            if (selected != null) return error.AmbiguousObjectGeometryOwner;
+            selected = .{ .kind = .picture, .section = request.selector.section, .node = @intCast(site.picture_node) };
         }
     } else {
         const sites = try @import("chart_display_sites.zig").read(a, current, request.selector.section);

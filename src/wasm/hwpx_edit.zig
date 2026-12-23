@@ -3275,12 +3275,12 @@ export fn hwpx_edit_object_geometry(section: u32, node: u32, kind: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     const h = requireManagedHistory() catch |err| return fail(err);
-    if (kind > 1) return fail(error.InvalidObjectGeometryTarget);
+    const selected = std.enums.fromInt(@import("../model/object_geometry.zig").Kind, kind) orelse return fail(error.InvalidObjectGeometryTarget);
     const epoch = formatting_lifetime.session(a) catch |err| return fail(err);
     defer a.free(epoch);
     var buffer: [20]u8 = undefined;
     const serial = std.fmt.bufPrint(&buffer, "{d}", .{session.mutation_serial}) catch unreachable;
-    var value = @import("../hwpx/object_geometry_owner.zig").observe(a, session, .{ .kind = if (kind == 0) .chart else .drawing, .section = section, .node = node }, h.revision(), .{ .session = epoch, .serial = serial }) catch |err| return fail(err);
+    var value = @import("../hwpx/object_geometry_owner.zig").observe(a, session, .{ .kind = selected, .section = section, .node = node }, h.revision(), .{ .session = epoch, .serial = serial }) catch |err| return fail(err);
     defer value.deinit(a);
     output = std.json.Stringify.valueAlloc(a, value, .{}) catch |err| return fail(err);
     return 1;

@@ -2175,12 +2175,12 @@ export fn hwp5_edit_object_geometry(section: u32, node: u32, kind: u32) u32 {
     const h = if (history) |*v| v else return fail(error.HistoryNotEnabled);
     if (h.stats().protocolVersion != 2) return fail(error.HistoryProtocol2Required);
     if (h.stats().poisoned) return fail(error.HistoryMutationUncertain);
-    if (kind > 1) return fail(error.InvalidObjectGeometryTarget);
+    const selected = std.enums.fromInt(@import("../model/object_geometry.zig").Kind, kind) orelse return fail(error.InvalidObjectGeometryTarget);
     const epoch = formatting_lifetime.session(a) catch |err| return fail(err);
     defer a.free(epoch);
     var buffer: [20]u8 = undefined;
     const serial = std.fmt.bufPrint(&buffer, "{d}", .{view_epoch.current() catch |err| return fail(err)}) catch unreachable;
-    var observation = s.objectGeometry(a, .{ .kind = if (kind == 0) .chart else .drawing, .section = section, .node = node }, h.revision(), .{ .session = epoch, .serial = serial }) catch |err| return fail(err);
+    var observation = s.objectGeometry(a, .{ .kind = selected, .section = section, .node = node }, h.revision(), .{ .session = epoch, .serial = serial }) catch |err| return fail(err);
     defer observation.deinit(a);
     output = std.json.Stringify.valueAlloc(a, observation, .{}) catch |err| return fail(err);
     return 1;

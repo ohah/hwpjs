@@ -37,7 +37,7 @@ pub fn link(a: std.mem.Allocator, tree: *const Tree, selector: t.Selector) ![]u8
         // Length framing avoids delimiter collisions in source attributes.
         return std.fmt.allocPrint(a, "chart:{d}:{s}{d}:{s}", .{ chart.len, chart, ole.len, ole });
     }
-    const kind = if (stroke.kind(tree, selector.node)) |family| @tagName(family) else "rect";
+    const kind = if (selector.kind == .picture) "pic" else if (stroke.kind(tree, selector.node)) |family| @tagName(family) else "rect";
     if (!fields.childIs(tree, selector.node, kind)) return error.InvalidObjectGeometryTarget;
     const id = try attribute(a, tree, selector.node, "id");
     defer a.free(id);
@@ -131,6 +131,15 @@ fn standaloneDrawing(a: std.mem.Allocator, tree: *const Tree, node: usize, eleme
     return true;
 }
 
+/// Paragraph and unit of a picture whose place in the text is certain.
+fn pictureHost(a: std.mem.Allocator, session: *const editor.Session, selector: t.Selector) !?[2]usize {
+    const sites = try @import("picture_display_sites.zig").read(a, session, selector.section);
+    defer a.free(sites);
+    for (sites) |site| if (site.picture_node == selector.node and site.state == .located)
+        return .{ site.paragraph orelse return null, site.anchor_unit orelse return null };
+    return null;
+}
+
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t.Selector, revision: u64, binding: t.Binding) !t.Observation {
     if (selector.section >= session.sections.len) return error.InvalidSectionIndex;
     const tree = &session.sections[selector.section].tree;
@@ -181,6 +190,15 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
             unit = site.anchorUnit orelse return error.MissingObjectGeometryOwner;
         };
         if (!found) return error.MissingObjectGeometryOwner;
+    } else if (selector.kind == .picture) {
+        const section = &session.sections[selector.section];
+        if (try @import("grouped_shape_context.zig").read(tree, selector.node) != null) return error.InvalidObjectGeometryTarget;
+        current = try frame(try @import("picture_current_geometry.zig").read(a, tree, &section.picture_dimensions, &section.picture_frames, selector.node));
+        const host = try pictureHost(a, session, selector) orelse return error.MissingObjectGeometryOwner;
+        paragraph = host[0];
+        unit = host[1];
+        locked = (try protection(a, tree, selector.node)).locked;
+        fixed_placement = true;
     } else if (stroke.kind(tree, selector.node)) |family| {
         const ancestors_writable = try standaloneDrawing(a, tree, selector.node, @tagName(family), stroke.anchorKind(family));
         const host = try stroke.host(a, session, selector.section, selector.node, family);
@@ -233,7 +251,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
     const serial_binding = try a.dupe(u8, binding.serial);
-    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected, .position = editable, .inlinePlacement = if (fixed_placement) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected and selector.kind != .picture, .position = editable, .inlinePlacement = if (fixed_placement) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
 }
 /// Known non-grouped, non-rotated transforms use the existing affine resize math.
 /// Unknown rotation/group is never treated as identity or granted write authority.

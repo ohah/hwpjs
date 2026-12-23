@@ -23,20 +23,25 @@ const loadWasmModule = createWasmModuleLoader({
   url: `data:application/wasm;base64,${Buffer.from(wasmBytes).toString('base64')}`,
 });
 const make = () => createEditor({ runtimeFactory: createReaderRuntimeFactory({ loadWasmModule }) });
-function selector(editor: HeadlessEditor, kind: 'chart' | 'drawing'): ObjectGeometrySelector {
+function selector(
+  editor: HeadlessEditor,
+  kind: ObjectGeometrySelector['kind'],
+): ObjectGeometrySelector {
   const content = editor.getEditorState().content as any;
-  const rows = kind === 'chart' ? content.chartTargets : content.drawings;
+  const rows = content[{ chart: 'chartTargets', drawing: 'drawings', picture: 'pictures' }[kind]];
   assert(Array.isArray(rows) && rows.length === 1, 'ExactSingleFixtureOwnerRequired');
   return {
     kind,
     section: rows[0].section,
-    node: kind === 'chart' ? rows[0].wrapper : rows[0].drawingNode,
+    node: rows[0][{ chart: 'wrapper', drawing: 'drawingNode', picture: 'pictureNode' }[kind]],
   };
 }
 for (const [format, kind, fixture] of [
   ['hwpx', 'chart', 'chart-data-edit.hwpx'],
   ['hwpx', 'drawing', 'textbox.hwpx'],
   ['hwp5', 'drawing', 'textbox.hwp'],
+  ['hwpx', 'picture', 'anchored-picture.hwpx'],
+  ['hwp5', 'picture', 'anchored-picture.hwp'],
 ] as const) {
   test(`actual Native ${format} ${kind} typed geometry one transaction save undo redo reopen`, async () => {
     const input = new Uint8Array(
@@ -53,15 +58,16 @@ for (const [format, kind, fixture] of [
       const read = await e.getObjectGeometry(selector(e, kind));
       assert.equal(read.state, 'available');
       if (read.state !== 'available') throw Error('ExpectedNativeGeometry');
-      assert(read.observation.editable.size && read.observation.editable.position);
+      // A picture is resized by its own command, which also keeps its crop.
+      const size = kind !== 'picture';
+      assert.equal(read.observation.editable.size, size);
+      assert.equal(read.observation.editable.position, true);
       const revision = e.getEditorState().nativeHistoryRevision!;
       const saveOptions = format === 'hwp5' ? { allowStaleLayout: true } : {};
       const patch = {
-        width: 20000,
-        height: 12000,
+        ...(size ? { width: 20000, height: 12000, treatAsCharacter: false } : {}),
         horizontalOffset: -500,
         verticalOffset: 300,
-        treatAsCharacter: false,
       };
       const result = await e.dispatchCommand(SET_OBJECT_GEOMETRY_COMMAND, {
         target: read.target,

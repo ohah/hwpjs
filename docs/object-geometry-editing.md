@@ -8,6 +8,10 @@
 
 Core는 Native selector, 실제 control/component owner, 현재 문단·anchor, source SHA256, package link, frame, Native history revision과 session/serial을 캡처하고 불투명 target을 발행합니다. 다른 editor, 문서 교체, 선택만 바뀐 상태, undo/redo를 포함한 상태 변경 뒤의 target은 거부합니다. 공개 experimental 요청은 typed geometry 경로를 우회하지 못합니다. Native도 write 직전에 session/serial/revision과 owner/source/frame을 재검증합니다.
 
+차트와 도형, 그림의 종류 번호는 각각 0, 1, 2입니다. 그림은 위치 간격만 이 명령으로 바꿉니다. 그림 크기는 자르기와 함께 처리하는 기존 그림 명령이 맡습니다. 선택자의 `node`는 HWP5에서 그림 component, HWPX에서 `hp:pic` 요소입니다.
+
+화면에서 개체를 끄는 동작도 이 명령을 씁니다. `web/preview/object-move-geometry.mjs`가 저장된 위치 간격과 화면 이동량으로 새 간격을 정하고, 끄는 동안에는 누르기 전에 그려 둔 개체의 그림을 옮겨 보여 줍니다. 저장된 간격이 Native frame과 다르거나 도형이 회전돼 있으면 끌기를 시작하지 않습니다. 조작 방법은 [데모 안내](../apps/docs/docs/guide/demo.md#개체-옮기기)에 있습니다.
+
 크기는 양의 u32, 위치 간격은 signed i32 source 단위입니다. UI는 기존 그림의 mm 변환을 재사용합니다. 편집하지 않은 표시 반올림 값은 원본 단위로 역변환하지 않습니다. 글자처럼 취급은 명시적인 별도 입력입니다. 위치 간격만 바꿨다고 floating으로 전환하지 않습니다. 간격은 기존 배치 기준을 유지하며 절대 페이지 좌표를 뜻하지 않습니다.
 
 HWPX 차트는 같은 switch의 chart/OLE 두 geometry를 함께 준비합니다. 크기 선언·current size·행렬을 모두 준비한 뒤 기존 document history가 완전한 Session을 한 번 교환합니다. 저장 과정에 node 번호가 바뀔 수 있으므로 현재 owner를 먼저 확인하고 저장된 source에서 유일한 link와 현재 문단·anchor로 다시 확인합니다. 실패하면 기존 Session을 유지합니다. 원본 좌표계의 크기·점·회전 중심은 기존 그림 resize와 같이 보존합니다.

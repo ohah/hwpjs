@@ -12,6 +12,8 @@ export type {
   ObjectGeometryOwner,
   ObjectGeometryObservation,
 } from '../packages/core/src/commands/object-geometry-dto.ts';
+/** Kinds in the order of their Native numbers. */
+export const OBJECT_GEOMETRY_KINDS: readonly ObjectGeometrySelector['kind'][];
 export function ownObjectGeometryRecord(
   value: unknown,
   allowed: readonly string[],
