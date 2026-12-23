@@ -164,19 +164,38 @@ fn textIs(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8
     defer a.free(value);
     return std.mem.eql(u8, value, expected);
 }
-/// Only independently proven straight directions; absence never means zero.
+/// Only independently proven straight directions. The schema makes both elements
+/// optional: a resource without one draws no line in that direction.
 fn basicDiagonalDirections(a: std.mem.Allocator, tree: *const Tree, node: usize) !?p.DiagonalDirections {
     if (!try textIs(a, tree, node, "centerLine", "NONE")) return null;
-    const slash = (try direct(tree, node, head, "slash")) orelse return null;
-    const back = (try direct(tree, node, head, "backSlash")) orelse return null;
-    for ([_]usize{ slash, back }) |child| {
-        if (!try textIs(a, tree, child, "Crooked", "0") or !try textIs(a, tree, child, "isCounter", "0")) return null;
-    }
-    const rising = try textIs(a, tree, slash, "type", "CENTER");
-    const falling = try textIs(a, tree, back, "type", "CENTER");
-    if (!rising and !try textIs(a, tree, slash, "type", "NONE")) return null;
-    if (!falling and !try textIs(a, tree, back, "type", "NONE")) return null;
+    const rising = (try straightLine(a, tree, try direct(tree, node, head, "slash"))) orelse return null;
+    const falling = (try straightLine(a, tree, try direct(tree, node, head, "backSlash"))) orelse return null;
     return if (rising) (if (falling) .cross else .rising) else (if (falling) .falling else .none);
+}
+fn straightLine(a: std.mem.Allocator, tree: *const Tree, child: ?usize) !?bool {
+    const line = child orelse return false;
+    if (!try textIs(a, tree, line, "Crooked", "0") or !try textIs(a, tree, line, "isCounter", "0")) return null;
+    if (try textIs(a, tree, line, "type", "CENTER")) return true;
+    return if (try textIs(a, tree, line, "type", "NONE")) false else null;
+}
+fn emptyDirection(comptime name: []const u8) []const u8 {
+    return "<" ++ name ++ " xmlns=\"" ++ head ++ "\" type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/>";
+}
+/// The two direction elements lead the schema sequence, slash first.
+fn withDirections(a: std.mem.Allocator, tree: *const Tree, node: usize, limit: usize) ![]u8 {
+    const slash = try direct(tree, node, head, "slash");
+    const back = try direct(tree, node, head, "backSlash");
+    if (slash != null and back != null) return a.dupe(u8, tree.source);
+    const element = tree.elements[node];
+    const ending = element.end_tag orelse return error.MissingBorderFillEndTag;
+    const at = if (slash) |child| tree.elements[child].end else if (element.first_child) |child| tree.elements[child].start_tag.start else ending.start;
+    const added: []const u8 = if (slash != null) emptyDirection("backSlash") else if (back != null) emptyDirection("slash") else comptime emptyDirection("slash") ++ emptyDirection("backSlash");
+    return @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = at, .end = at, .text = "", .serialized_xml = added }}, limit);
+}
+/// The width names of the schema: one decimal unless the second one is needed.
+fn widthText(a: std.mem.Allocator, hundredth_mm: u16) ![]u8 {
+    if (hundredth_mm % 10 == 0) return std.fmt.allocPrint(a, "{d}.{d} mm", .{ hundredth_mm / 100, hundredth_mm % 100 / 10 });
+    return std.fmt.allocPrint(a, "{d}.{d:0>2} mm", .{ hundredth_mm / 100, hundredth_mm % 100 });
 }
 fn parse(a: std.mem.Allocator, bytes: []const u8, tree: *const Tree, limit: usize) !Tree {
     return @import("xml_part_tree.zig").parse(a, bytes, .header, null, tree.item_index, .{ .max_xml_bytes = limit });
@@ -242,7 +261,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
             var parsed = try parse(a, current, tree, limit);
             defer parsed.deinit(a);
             const child = (try direct(&parsed, node, head, edge_names[i])) orelse return error.MissingBorderFillEdge;
-            const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, @tagName(value)) else if (comptime std.mem.eql(u8, field, "color")) try @import("../model/rgb_color.zig").format(a, value) else try std.fmt.allocPrint(a, "{d}.{d:0>2} mm", .{ value / 100, value % 100 });
+            const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, @tagName(value)) else if (comptime std.mem.eql(u8, field, "color")) try @import("../model/rgb_color.zig").format(a, value) else try widthText(a, value);
             defer a.free(rendered);
             const name = if (comptime std.mem.eql(u8, field, "style")) "type" else if (comptime std.mem.eql(u8, field, "color")) "color" else "width";
             const next = try attribute(a, &parsed, child, name, rendered, limit);
@@ -254,21 +273,22 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
         if (diagonal.directions) |directions| {
             var parsed = try parse(a, current, tree, limit);
             defer parsed.deinit(a);
-            if (try basicDiagonalDirections(a, &parsed, node) == null) return error.UnsupportedCellDiagonalGeometry;
+            const before = try basicDiagonalDirections(a, &parsed, node) orelse return error.UnsupportedCellDiagonalGeometry;
             if (directions != .none and (try direct(&parsed, node, head, "diagonal")) == null and
                 (diagonal.stroke.style == null or diagonal.stroke.width_hundredth_mm == null or diagonal.stroke.color == null)) return error.IncompleteCellDiagonalStroke;
-            const rising = directions == .rising or directions == .cross;
-            const falling = directions == .falling or directions == .cross;
-            const slash = (try direct(&parsed, node, head, "slash")).?;
-            const next = try attribute(a, &parsed, slash, "type", if (rising) "CENTER" else "NONE", limit);
-            a.free(current);
-            current = next;
-            var reparsed = try parse(a, current, tree, limit);
-            defer reparsed.deinit(a);
-            const back = (try direct(&reparsed, node, head, "backSlash")).?;
-            const final = try attribute(a, &reparsed, back, "type", if (falling) "CENTER" else "NONE", limit);
-            a.free(current);
-            current = final;
+            if (before != directions) {
+                const seeded = try withDirections(a, &parsed, node, limit);
+                a.free(current);
+                current = seeded;
+                for ([_][]const u8{ "slash", "backSlash" }, [_]bool{ directions == .rising or directions == .cross, directions == .falling or directions == .cross }) |name, drawn| {
+                    var selected = try parse(a, current, tree, limit);
+                    defer selected.deinit(a);
+                    const child = (try direct(&selected, node, head, name)).?;
+                    const next = try attribute(a, &selected, child, "type", if (drawn) "CENTER" else "NONE", limit);
+                    a.free(current);
+                    current = next;
+                }
+            }
         }
         if (p.edgeHas(diagonal.stroke)) {
             var parsed = try parse(a, current, tree, limit);
@@ -278,11 +298,14 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
                 if (stroke.style == null or stroke.width_hundredth_mm == null or stroke.color == null) return error.IncompleteCellDiagonalStroke;
                 const color = try @import("../model/rgb_color.zig").format(a, stroke.color.?);
                 defer a.free(color);
-                const width = stroke.width_hundredth_mm.?;
-                const fragment = try std.fmt.allocPrint(a, "<diagonal xmlns=\"{s}\" type=\"{s}\" width=\"{d}.{d:0>2} mm\" color=\"{s}\"/>", .{ head, @tagName(stroke.style.?), width / 100, width % 100, color });
+                const width = try widthText(a, stroke.width_hundredth_mm.?);
+                defer a.free(width);
+                const fragment = try std.fmt.allocPrint(a, "<diagonal xmlns=\"{s}\" type=\"{s}\" width=\"{s}\" color=\"{s}\"/>", .{ head, @tagName(stroke.style.?), width, color });
                 defer a.free(fragment);
                 const ending = parsed.elements[node].end_tag orelse return error.MissingBorderFillEndTag;
-                const next = try @import("xml_source_writer.zig").write(a, current, &.{.{ .start = ending.start, .end = ending.start, .text = "", .serialized_xml = fragment }}, limit);
+                // The schema sequence puts the stroke between the edges and the fill.
+                const at = if (try direct(&parsed, node, core, "fillBrush")) |brush| parsed.elements[brush].start_tag.start else ending.start;
+                const next = try @import("xml_source_writer.zig").write(a, current, &.{.{ .start = at, .end = at, .text = "", .serialized_xml = fragment }}, limit);
                 a.free(current);
                 current = next;
             } else {
@@ -290,7 +313,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
                     var selected = try parse(a, current, tree, limit);
                     defer selected.deinit(a);
                     const child = (try direct(&selected, node, head, "diagonal")).?;
-                    const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, @tagName(value)) else if (comptime std.mem.eql(u8, field, "color")) try @import("../model/rgb_color.zig").format(a, value) else try std.fmt.allocPrint(a, "{d}.{d:0>2} mm", .{ value / 100, value % 100 });
+                    const rendered = if (comptime std.mem.eql(u8, field, "style")) try a.dupe(u8, @tagName(value)) else if (comptime std.mem.eql(u8, field, "color")) try @import("../model/rgb_color.zig").format(a, value) else try widthText(a, value);
                     defer a.free(rendered);
                     const name = if (comptime std.mem.eql(u8, field, "style")) "type" else if (comptime std.mem.eql(u8, field, "color")) "color" else "width";
                     const next = try attribute(a, &selected, child, name, rendered, limit);

@@ -4,6 +4,8 @@ const Tree = @import("xml_part_tree.zig").Tree;
 const head = @import("document_xml.zig").head_uri;
 const helpers = @import("border_fill_xml_patch.zig");
 pub const Result = struct { bytes: []u8, id: u32 };
+/// Stored documents number border definitions from 1, like the HWP5 references.
+pub const first_id = 1;
 pub fn id(a: std.mem.Allocator, tree: *const Tree, node: usize) !u32 {
     const raw = (try tree.attributeValue(a, node, "", "id")) orelse return error.MissingBorderFillId;
     return @import("table_xml_fields.zig").unsigned(a, raw, 4096);
@@ -53,7 +55,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, source_id: u32, patch: @im
     }
     const declared = (try tree.attributeValue(a, parent, "", "itemCnt")) orelse return error.MissingBorderFillCount;
     if (try @import("table_xml_fields.zig").unsigned(a, declared, 4096) != count) return error.BorderFillCountMismatch;
-    var next_id: u32 = 0;
+    var next_id: u32 = first_id;
     while (ids.contains(next_id)) {
         next_id = std.math.add(u32, next_id, 1) catch return error.LimitExceeded;
     }
@@ -87,7 +89,6 @@ pub const SolidRequest = struct { source_id: u32, color: u32 };
 pub const PatchRequest = struct {
     source_id: u32,
     patch: @import("../model/border_fill_patch.zig").Patch,
-    authored_grid_diagonal_seed: bool = false,
 };
 pub const SolidBatch = struct { bytes: []u8, ids: []u32 };
 pub const SolidBatchStats = struct { resources: usize = 0, fragments: usize = 0, reused: usize = 0, header_writes: usize = 0 };
@@ -129,14 +130,6 @@ fn solidFragment(a: std.mem.Allocator, source: *const Tree, node: usize, identit
     defer a.free(wrapped);
     var local = try @import("header_tree.zig").parse(a, wrapped, 0, .{ .max_xml_bytes = limit });
     defer local.deinit(a);
-    if (request.authored_grid_diagonal_seed) {
-        if (try @import("created_cell_diagonal_seed.zig").initialize(a, &local, 1, limit)) |seeded| {
-            defer a.free(seeded);
-            const initialized = try @import("header_tree.zig").parse(a, seeded, 0, .{ .max_xml_bytes = limit });
-            local.deinit(a);
-            local = initialized;
-        }
-    }
     const patch = request.patch;
     const changed = try helpers.write(a, &local, 1, patch, limit, profile);
     defer a.free(changed);
@@ -212,7 +205,7 @@ pub fn writePatchBatch(a: std.mem.Allocator, tree: *const Tree, requests: []cons
     errdefer a.free(ids);
     var added: std.ArrayList(u8) = .empty;
     defer added.deinit(a);
-    var next_id: u32 = 0;
+    var next_id: u32 = first_id;
     for (requests, 0..) |request, i| {
         try @import("../model/border_fill_patch.zig").validate(request.patch);
         if (!@import("../model/border_fill_patch.zig").has(request.patch)) return error.EmptyCellResourcePatch;
@@ -257,11 +250,10 @@ pub fn writeSolidBatch(a: std.mem.Allocator, tree: *const Tree, requests: []cons
 
 // Canonical complete-patch key: no padding, inactive union bytes or pointer hash.
 // Presence has its own bit/value, so explicit black and NONE differ from absent.
-pub const PatchKey = [40]u32;
+pub const PatchKey = [30]u32;
 pub fn patchKey(request: PatchRequest) PatchKey {
     var key: PatchKey = @splat(0);
     key[0] = request.source_id;
-    key[30] = @intFromBool(request.authored_grid_diagonal_seed);
     for (request.patch.border.edges, 0..) |edge, i| if (edge) |value| {
         const offset = 1 + i * 4;
         key[offset] = 1;

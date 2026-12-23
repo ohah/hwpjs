@@ -157,14 +157,14 @@ test "HX basic diagonal color only preserves unknown geometry namespaces and spa
     try t.expectEqual(@as(?u32, 0x123456), observed.diagonal.stroke.color);
 }
 
-test "HX basic diagonal geometry rejects complex and absent guards without defaults" {
+test "HX basic diagonal geometry rejects complex shapes and incomplete elements" {
     const variants = [_][]const u8{
         "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='1' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
         "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='0' isCounter='1'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
         "<h:borderFill id='3' centerLine='VERTICAL'><h:slash type='NONE' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
         "<h:borderFill id='3' centerLine='NONE'><h:slash type='ALL' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
         "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
-        "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
+        "<h:borderFill id='3'><h:slash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
     };
     for (variants) |fragment| {
         const input = try wrapped(a, fragment);
@@ -355,7 +355,7 @@ fn allocationXml(allocator: std.mem.Allocator, tree: *const header.Tree) !void {
 test "HX basic diagonal every selected XML observer and writer allocation failure is owned" {
     var tree = try header.parse(a, prefix ++ basic ++ suffix, 0, .{});
     defer tree.deinit(a);
-    try t.checkAllAllocationFailures(a, allocationXml, .{&tree});
+    try @import("testing/allocation_failures.zig").check(allocationXml, .{&tree});
 }
 
 test "HX basic diagonal sampled planner OOM keeps revision saved bytes redo and allocator balance" {

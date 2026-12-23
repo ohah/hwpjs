@@ -7,22 +7,16 @@ export function hwp5DiagonalDirections(attributes) {
   if ((attributes & 0xff00) !== 0 || ![0, 2].includes(slash) || ![0, 2].includes(back)) return null;
   return slash === 2 ? (back === 2 ? 'cross' : 'rising') : back === 2 ? 'falling' : 'none';
 }
+// The schema makes both elements optional: without one there is no line in that direction.
+function hwpxDirection(style, key) {
+  if (style[`${key}_node`] === null) return false;
+  if (style[`${key}_crooked`] !== '0' || style[`${key}_is_counter`] !== '0') return null;
+  return style[key] === 'CENTER' ? true : style[key] === 'NONE' ? false : null;
+}
 export function hwpxDiagonalDirections(style) {
-  if (
-    !style ||
-    style.center_line !== 'NONE' ||
-    !['slash_crooked', 'slash_is_counter', 'back_slash_crooked', 'back_slash_is_counter'].every(
-      (key) => style[key] === '0',
-    ) ||
-    !['NONE', 'CENTER'].includes(style.slash) ||
-    !['NONE', 'CENTER'].includes(style.back_slash)
-  )
-    return null;
-  return style.slash === 'CENTER'
-    ? style.back_slash === 'CENTER'
-      ? 'cross'
-      : 'rising'
-    : style.back_slash === 'CENTER'
-      ? 'falling'
-      : 'none';
+  if (style?.center_line !== 'NONE') return null;
+  const rising = hwpxDirection(style, 'slash'),
+    falling = hwpxDirection(style, 'back_slash');
+  if (rising === null || falling === null) return null;
+  return rising ? (falling ? 'cross' : 'rising') : falling ? 'falling' : 'none';
 }

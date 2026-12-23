@@ -142,7 +142,7 @@ test "generated HWPX blank receives explicit directions only in saved private re
     try exerciseGeneratedBlank(true);
 }
 
-test "authored generated diagonal initialization does not admit ordinary or partial source resources" {
+test "a border definition without direction elements receives them in schema order" {
     const source = try @import("../new_document/root.zig").hwpx(a);
     defer a.free(source);
     var document = try @import("package.zig").inspectDocument(a, source, .{});
@@ -150,22 +150,46 @@ test "authored generated diagonal initialization does not admit ordinary or part
     var header = try document.readHeaderTree(a, .{});
     defer header.deinit(a);
     const node = try resource.sourceNode(a, &header, 1);
-    const request: resource.PatchRequest = .{ .source_id = 1, .patch = .{ .diagonal = cross } };
+    try std.testing.expectEqual(patch.DiagonalDirections.none, (try xml.observeSelectedWithDiagonal(a, &header, node, profile, @splat(true), true, cross)).diagonal.directions.?);
+    const blank: resource.PatchRequest = .{ .source_id = 1, .patch = .{ .background = .{ .solid = .{ .color = 0xddeeff } }, .border = .{ .edges = .{ .{ .width_hundredth_mm = 10 }, .{ .width_hundredth_mm = 12 }, .{ .width_hundredth_mm = 70 }, .{ .width_hundredth_mm = 100 } } } } };
     var stats: resource.SolidBatchStats = .{};
-    try std.testing.expectError(error.UnsupportedCellDiagonalGeometry, resource.writePatchBatch(a, &header, &.{request}, limit, profile, &stats));
-    var generated = request;
-    generated.authored_grid_diagonal_seed = true;
-    try std.testing.expect(!std.meta.eql(resource.patchKey(request), resource.patchKey(generated)));
-
-    const at = header.elements[node].start_tag.end;
-    const bytes = try @import("xml_source_writer.zig").write(a, header.source, &.{.{
+    const colored = try resource.writePatchBatch(a, &header, &.{blank}, limit, profile, &stats);
+    defer a.free(colored.bytes);
+    defer a.free(colored.ids);
+    try std.testing.expectEqualSlices(u32, &.{2}, colored.ids);
+    var before = try header_tree.parse(a, colored.bytes, 0, .{});
+    defer before.deinit(a);
+    const at = before.elements[try resource.sourceNode(a, &before, 2)].start_tag.end;
+    const partial_bytes = try @import("xml_source_writer.zig").write(a, before.source, &.{.{
         .start = at,
         .end = at,
         .text = "",
         .serialized_xml = "<hh:slash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/>",
     }}, limit);
-    defer a.free(bytes);
-    var partial = try header_tree.parse(a, bytes, 0, .{});
-    defer partial.deinit(a);
-    try std.testing.expectError(error.UnsupportedCellDiagonalGeometry, resource.writePatchBatch(a, &partial, &.{generated}, limit, profile, &stats));
+    defer a.free(partial_bytes);
+    // Without both directions, and with the first one only.
+    for ([_][]const u8{ colored.bytes, partial_bytes }) |bytes| {
+        var tree = try header_tree.parse(a, bytes, 0, .{});
+        defer tree.deinit(a);
+        const lined = try resource.writePatchBatch(a, &tree, &.{.{ .source_id = 2, .patch = .{ .diagonal = cross } }}, limit, profile, &stats);
+        defer a.free(lined.bytes);
+        defer a.free(lined.ids);
+        try std.testing.expectEqualSlices(u32, &.{3}, lined.ids);
+        var after = try header_tree.parse(a, lined.bytes, 0, .{});
+        defer after.deinit(a);
+        const added = try resource.sourceNode(a, &after, 3);
+        try std.testing.expectEqual(patch.DiagonalDirections.cross, (try xml.observeSelectedWithDiagonal(a, &after, added, profile, @splat(true), true, cross)).diagonal.directions.?);
+        var child = after.elements[added].first_child;
+        for ([_][]const u8{ "slash", "backSlash", "leftBorder", "rightBorder", "topBorder", "bottomBorder", "diagonal" }, [_]?[]const u8{ null, null, "0.1 mm", "0.12 mm", "0.7 mm", "1.0 mm", "0.2 mm" }) |name, width| {
+            try std.testing.expect(after.elements[child.?].is(@import("document_xml.zig").head_uri, name));
+            if (width) |expected| {
+                const text = try (try after.attributeValue(a, child.?, "", "width")).?.toUtf8(a, 64);
+                defer a.free(text);
+                try std.testing.expectEqualStrings(expected, text);
+            }
+            child = after.elements[child.?].next_sibling;
+        }
+        try std.testing.expect(after.elements[child.?].is("http://www.hancom.co.kr/hwpml/2011/core", "fillBrush"));
+        try std.testing.expect(after.elements[child.?].next_sibling == null);
+    }
 }

@@ -204,7 +204,7 @@ pub fn prepare(a: std.mem.Allocator, destination: *const Tree, donor: *const Tre
         if (kind == @backingInt(Kind.border_fill))
             share[kind] = std.mem.eql(u8, destination.sourceOf(destination_node), donor.sourceOf(source_node));
         var used: Ids = .empty;
-        var next: u64 = 0;
+        var next: u64 = if (kind == @backingInt(Kind.border_fill)) @import("border_fill_resource_patch.zig").first_id else 0;
         var child = destination.elements[destination_node].first_child;
         while (child) |index| : (child = destination.elements[index].next_sibling) {
             if (kind == @backingInt(Kind.border_fill)) try validateBorderFill(a, destination, index);

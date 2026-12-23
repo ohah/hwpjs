@@ -111,13 +111,8 @@ function planForCell(style, owner) {
     style.edges.length !== 4
   )
     return fail();
-  // Missing versioned shape scalars are unknown, including inactive-looking type fields.
-  const blankDiagonal =
-    style.created_cell_blank_diagonal === true &&
-    style.slash === null &&
-    style.back_slash === null &&
-    style.diagonal === null;
-  const direction = blankDiagonal ? 'none' : hwpxDiagonalDirections(style);
+  // A direction whose element is absent has no line; an element with missing scalars is unknown.
+  const direction = hwpxDiagonalDirections(style);
   const source = style.diagonal;
   const stroke =
     source?.style === 'NONE' || horizontalRulesOnly(style, direction, fill)

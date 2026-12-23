@@ -172,10 +172,10 @@ test('HWPX unsupported shape and missing scalars keep regular edges and validate
     assert.equal(ctx.calls.filter((c) => c[0] === 'stroke').length, 4);
   }
 });
-test('a native blank-diagonal proof preserves all four original edges', () => {
+test('a border without slash elements has no diagonal and keeps its four edges', () => {
   const style = {
     ...source(null, null),
-    id: 0,
+    id: 1,
     node: 12,
     slash_node: null,
     back_slash_node: null,
@@ -184,26 +184,28 @@ test('a native blank-diagonal proof preserves all four original edges', () => {
     back_slash_crooked: null,
     back_slash_is_counter: null,
     diagonal: null,
-    created_cell_blank_diagonal: true,
   };
-  const decode = (row) =>
-    decodeTableBorderSources(
-      new TextEncoder().encode(JSON.stringify({ sourceOnly: true, cells: [], styles: [row] })),
-    ).styles[0];
-  const old = { ...style };
-  delete old.created_cell_blank_diagonal;
-  const unknown = tableBorderPaintPlan(decode(old));
-  assert.equal(unknown.diagonalDiagnostic.reason, 'UnsupportedTableDiagonalShape');
-  assert.deepEqual(tableBorderPaintPlan(decode(style)), {
-    state: 'strokes',
-    strokes: unknown.strokes,
+  const plan = (row) =>
+    tableBorderPaintPlan(
+      decodeTableBorderSources(
+        new TextEncoder().encode(JSON.stringify({ sourceOnly: true, cells: [], styles: [row] })),
+      ).styles[0],
+    );
+  const { strokes } = plan({
+    ...source('NONE', 'NONE'),
+    id: 1,
+    node: 12,
+    slash_node: 13,
+    back_slash_node: 14,
   });
-  assert.throws(
-    () => decode({ ...style, created_cell_blank_diagonal: 'true' }),
-    /InvalidTableBorderSources/,
-  );
-  const conflict = tableBorderPaintPlan({ ...style, diagonal: source().diagonal });
-  assert.deepEqual(conflict, unknown);
+  assert.equal(strokes.length, 4);
+  assert.deepEqual(plan(style), { state: 'strokes', strokes });
+  // A line style alone draws nothing: the slash elements say which way it runs.
+  assert.deepEqual(plan({ ...style, diagonal: source().diagonal }), { state: 'strokes', strokes });
+  // An element that is present without its attributes stays unknown.
+  const unknown = plan({ ...style, slash_node: 13 });
+  assert.equal(unknown.diagonalDiagnostic.reason, 'UnsupportedTableDiagonalShape');
+  assert.deepEqual(unknown.strokes, strokes);
 });
 
 test('legacy missing shape scalars preserve regular paint but report unknown geometry; effects stay diagnostic', () => {
