@@ -50,12 +50,16 @@ const phrases: readonly (readonly [RegExp, string])[] = [
   [/^선택 교체 적용 · 재조판 필요$/, '선택한 내용을 바꿨습니다.'],
   [/^문단 (분할|병합) 적용 · 재조판 필요$/, '편집했습니다.'],
   [/^실행 취소\/다시 실행 적용 · /, '실행 취소나 다시 실행을 적용했습니다.'],
+  [/^서식 처리 · 화면 반영 완료$/, '서식을 바꿨습니다.'],
   [/^클릭·드래그 선택 후 입력하세요\. /, '편집할 수 있습니다.'],
+  // 도구 상태만 새로 읽으라는 알림이라 보일 말이 없다.
+  [/^서식 지원 정보를 확인했습니다\.$/, ''],
 ];
 
+/** 빈 글은 상태 표시줄에 보일 말이 없다는 뜻이다. */
 export function statusText(message: string): string {
   const known = reasonText(message) ?? phrases.find(([form]) => form.test(message))?.[1];
-  if (known) return known;
+  if (known !== undefined) return known;
   // 설명 뒤에 이유 코드만 붙은 형식은 코드를 풀어 쓴다.
   const [, lead, tail] = /^([^:]*[가-힣][^:]*): (\w+)$/.exec(message) ?? [];
   const cause = tail && reasonText(tail);

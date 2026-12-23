@@ -70,6 +70,23 @@ test('공개 선택이 없으면 문서를 열기 전후 모두 선택 없음', 
     await s.editor.dispose();
   }
 });
+test('Core에 없는 화면 선택도 종류를 표시', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  const { selectionStatusLabel } = await import('../src/demo-controller.ts');
+  try {
+    await s.editor.load(s.fixture, { format: 'hwpx', editable: true });
+    const label = (view: object) => selectionStatusLabel(s.editor.getEditorState(), view);
+    assert.equal(label({ range: true }), '텍스트 선택');
+    assert.equal(label({ cells: true }), '셀 선택');
+    assert.equal(label({ object: true }), '개체 선택');
+    await s.editor.setSelection(target(s.editor, 0, 0));
+    assert.equal(label({ object: true }), '개체 선택');
+    assert.equal(label({}), '커서 위치');
+  } finally {
+    await s.editor.dispose();
+  }
+});
 test('실제 caret 선택을 커서 위치로 표시', async (t) => {
   const s = await setup(t);
   if (!s) return;

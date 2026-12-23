@@ -284,14 +284,16 @@ const printReasons = {
   busy: '입력이나 편집 작업이 끝난 뒤 인쇄 미리보기를 열어주세요.',
 };
 
-/** 공개 상태의 검증된 선택만 표시하며 별도 선택 캐시를 만들지 않습니다. */
-export function selectionStatusLabel(state: ReturnType<HeadlessEditor['getEditorState']>): string {
+/** Core가 아는 선택과, Core에 없는 화면 선택(여러 문단·셀 블록·개체)의 종류를 표시합니다. */
+export function selectionStatusLabel(
+  state: ReturnType<HeadlessEditor['getEditorState']>,
+  view: { object?: boolean; cells?: boolean; range?: boolean } = {},
+): string {
+  if (view.object) return '개체 선택';
+  if (view.cells) return '셀 선택';
   const selected = getSelectionFormatting(state).target;
-  return selected
-    ? selected.startUnit === selected.endUnit
-      ? '커서 위치'
-      : '텍스트 선택'
-    : '선택 없음';
+  if (selected && selected.startUnit === selected.endUnit) return '커서 위치';
+  return selected || view.range ? '텍스트 선택' : '선택 없음';
 }
 
 /** The app owns transport, file admission and downloads; framework hosts own the surface. */
@@ -1073,13 +1075,18 @@ export async function mountDemo(
       openFixture: { enabled: !busy },
       zoomPercent: zoom,
       pageLabel: pageStatusLabel(ready && !closed, busy, host),
-      selectionLabel: selectionStatusLabel(state),
+      selectionLabel: selectionStatusLabel(state, {
+        object: host?.getSelectedObject?.() != null,
+        cells: host?.hasCellBlock?.() === true,
+        range: sharedFormatting.capture?.mode === 'range',
+      }),
       actions,
     };
   };
   function note(message: string) {
     if (closed) return;
-    status = statusText(message);
+    // 보일 말이 없는 알림은 앞의 결과를 지우지 않는다.
+    status = statusText(message) || status;
     shell.update();
   }
   const open = createDocumentLoader({
