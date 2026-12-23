@@ -70,6 +70,21 @@ pub const Insert = struct {
             .address = self.address,
         } };
     }
+
+    /// The look of the new link text. Runs after `command`, in the same edit.
+    pub fn style(self: Insert, a: std.mem.Allocator, section: usize, paragraph: usize) !edit.Command {
+        const text = try @import("../hwp5/edit/plain_text.zig").inserted(a, self.label);
+        defer a.free(text);
+        // The field start mark takes eight units before the text.
+        const start = std.math.add(u32, self.startUnit, 8) catch return error.InvalidTextPosition;
+        return .{ .set_character_properties = .{
+            .section = section,
+            .paragraph = paragraph,
+            .start_unit = start,
+            .end_unit = std.math.add(u32, start, @intCast(text.len / 2)) catch return error.InvalidTextPosition,
+            .properties = @import("../model/web_hyperlink_style.zig").patch,
+        } };
+    }
 };
 
 fn validateAddress(address: []const u8) !void {

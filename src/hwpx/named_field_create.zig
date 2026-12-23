@@ -48,7 +48,9 @@ pub fn applyField(session: *editor.Session, section: usize, paragraph: usize, st
         .named => |named| try fields.creationId(session, named.name),
         .hyperlink => try fields.nextLinkId(session),
     };
-    const replacement = try serialize(a, selection.qname, id, definition, text[0..first], selection.label, text[last..], session.options.max_xml_bytes);
+    const own_run = if (definition == .hyperlink) try linkRun(session, tree, tree.elements[selection.element].parent.?) else null;
+    defer if (own_run) |run| run.deinit(a);
+    const replacement = try serialize(a, selection.qname, id, definition, text[0..first], selection.label, text[last..], own_run, session.options.max_xml_bytes);
     defer a.free(replacement);
     const xml = try @import("text_sites_save.zig").writeReplacingSite(a, tree, &old.sites, editor.siteOptions(session.options), old.field_dirty.items, selection.site_index, replacement, session.options.max_xml_bytes);
     defer a.free(xml);
@@ -57,6 +59,33 @@ pub fn applyField(session: *editor.Session, section: usize, paragraph: usize, st
     try validateStagedField(session, section, paragraph, start, end, id, &staged);
     try session.installSectionSourceBasis(section, &staged);
     return true;
+}
+
+/// Start tags for the text of a link and for what comes after it.
+const LinkRun = struct {
+    value: []const u8,
+    after: []const u8,
+    fn deinit(self: LinkRun, a: std.mem.Allocator) void {
+        a.free(self.value);
+    }
+};
+
+/// Hancom keeps the text of a link in a run of its own. The link style then
+/// does not reach the marks around it.
+fn linkRun(session: *editor.Session, tree: *const @import("xml_part_tree.zig").Tree, run: usize) !LinkRun {
+    const a = session.allocator;
+    const tag = tree.elements[run].start_tag;
+    const after = tree.source[tag.start..tag.end];
+    const attribute = try tree.attributeValue(a, run, "", "charPrIDRef") orelse return .{ .value = try a.dupe(u8, after), .after = after };
+    const raw = try attribute.toUtf8(a, 4096);
+    defer a.free(raw);
+    const source_id = try @import("xml_values.zig").unsigned32(raw);
+    var batch: @import("formatting_batch_context.zig").Context = .{};
+    const owned = session.formatting_batch == null;
+    if (owned) try session.beginFormattingBatch(&batch);
+    defer if (owned) session.endFormattingBatch(&batch);
+    const id = try @import("character_property_session.zig").resolveInsertedResource(session, source_id, @import("../model/web_hyperlink_style.zig").patch);
+    return .{ .value = try @import("character_style_tag.zig").write(a, tree, run, id, session.options.max_xml_bytes), .after = after };
 }
 
 pub const Selection = struct {
@@ -159,7 +188,7 @@ fn selectSite(section: *const editor.Section, segments: []const projection.Segme
     return candidate orelse error.UnsupportedNamedFieldCreateSite;
 }
 
-fn serialize(a: std.mem.Allocator, qname: []const u8, id: u32, definition: Definition, before: []const u8, value: []const u8, after: []const u8, limit: usize) ![]u8 {
+fn serialize(a: std.mem.Allocator, qname: []const u8, id: u32, definition: Definition, before: []const u8, value: []const u8, after: []const u8, own_run: ?LinkRun, limit: usize) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
@@ -177,7 +206,8 @@ fn serialize(a: std.mem.Allocator, qname: []const u8, id: u32, definition: Defin
     const prefix = qname[0 .. qname.len - 1];
     const left_node = if (left.len == 0) "" else try textNode(scratch, qname, left);
     const right_node = if (right.len == 0) "" else try textNode(scratch, qname, right);
-    const body_node = try textNode(scratch, qname, body);
+    const text_node = try textNode(scratch, qname, body);
+    const body_node = if (own_run) |run| try std.fmt.allocPrint(scratch, "</{0s}run>{1s}{2s}</{0s}run>{3s}", .{ prefix, run.value, text_node, run.after }) else text_node;
     const parameter_xml = switch (definition) {
         .named => |named| try serializeParameters(scratch, prefix, named.parameters, limit),
         .hyperlink => |url| try @import("hyperlink_edit.zig").parametersXml(scratch, prefix, url, limit),

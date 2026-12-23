@@ -4045,7 +4045,13 @@ fn writeWebHyperlink(comptime Request: type, ptr: [*]const u8, len: usize) u32 {
     var parsed = web_hyperlink_wire.parse(Request, a, ptr[0..len]) catch |err| return fail(err);
     defer parsed.deinit();
     const command = parsed.value.command(ticket, epoch, revision) catch |err| return fail(err);
-    apply(command) catch |err| {
+    const result = if (Request == web_hyperlink_wire.Insert) insert: {
+        const request = command.insert_web_hyperlink;
+        const paragraph = s.anchorParagraph(a, request.section, request.start) catch |err| return fail(err);
+        const style = parsed.value.style(a, request.section, paragraph) catch |err| return fail(err);
+        break :insert applyBatch(s, &.{ command, style });
+    } else apply(command);
+    result catch |err| {
         _ = fail(err);
         return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
     };

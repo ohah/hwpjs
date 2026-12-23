@@ -1401,6 +1401,13 @@ pub const Session = opaque {
         return read(a, state.decoded[index], state.source.header.version(), section, paragraph_index, start, end);
     }
 
+    /// The current index of the paragraph that this anchor names.
+    pub fn anchorParagraph(self: *const Session, a: std.mem.Allocator, section: usize, anchor: @import("created_table_anchor.zig").Anchor) !usize {
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        return @import("created_table_anchor.zig").resolve(a, &state.document.sections[section], anchor);
+    }
+
     pub fn webHyperlinkAddress(self: *const Session, a: std.mem.Allocator, selector: @import("hyperlink_retarget.zig").Selector) ![]u8 {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         try self.materializeLiveText();
