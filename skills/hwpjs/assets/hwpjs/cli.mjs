@@ -10214,6 +10214,29 @@ var init_chart_preview_primitives = __esmMin((() => {
 	]);
 	Object.freeze([...projectors.keys()]);
 }));
+// ../../web/preview/placeholder-box-paint.mjs
+/** A labelled box in the place of an object that has no preview. */
+function paintPlaceholderBox(ctx, box, scrollTop, label, clip = () => {}) {
+	ctx.save();
+	try {
+		clip();
+		const y = box.y - scrollTop;
+		ctx.fillStyle = "#f1f4f8";
+		ctx.fillRect(box.x, y, box.width, box.height);
+		ctx.strokeStyle = "#697586";
+		ctx.lineWidth = 1;
+		ctx.strokeRect(box.x, y, box.width, box.height);
+		if (box.width < 24 || box.height < 18) return;
+		ctx.fillStyle = "#394352";
+		ctx.font = "12px sans-serif";
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.fillText(label, box.x + box.width / 2, y + box.height / 2, box.width - 12);
+	} finally {
+		ctx.restore();
+	}
+}
+var init_placeholder_box_paint = __esmMin((() => {}));
 // ../../web/preview/chart-cell-scale.mjs
 function chartCellScale(width, height) {
 	return Math.max(.5, Math.min(1, width / 160, height / 112));
@@ -11317,25 +11340,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 		scrollTop
 	].every(Number.isFinite) || item.width <= 0 || item.height <= 0) return false;
 	if (item.placeholder === true && item.primitives?.state === "unavailable") {
-		ctx.save();
-		try {
-			clipToCell(ctx, item.clip, scrollTop);
-			const y = item.y - scrollTop;
-			ctx.fillStyle = "#f1f4f8";
-			ctx.fillRect(item.x, y, item.width, item.height);
-			ctx.strokeStyle = "#697586";
-			ctx.lineWidth = 1;
-			ctx.strokeRect(item.x, y, item.width, item.height);
-			if (item.width >= 24 && item.height >= 18) {
-				ctx.fillStyle = "#394352";
-				ctx.font = "12px sans-serif";
-				ctx.textAlign = "center";
-				ctx.textBaseline = "middle";
-				ctx.fillText("차트 미리보기 없음", item.x + item.width / 2, y + item.height / 2, item.width - 12);
-			}
-		} finally {
-			ctx.restore();
-		}
+		paintPlaceholderBox(ctx, item, scrollTop, "차트 미리보기 없음", () => clipToCell(ctx, item.clip, scrollTop));
 		return true;
 	}
 	if (item.primitives?.state !== "ready") return false;
@@ -11456,6 +11461,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 }
 var palette;
 var init_chart_preview_paint = __esmMin((() => {
+	init_placeholder_box_paint();
 	init_chart_cell_scale();
 	init_chart_family_paint();
 	init_chart_major_ticks();
