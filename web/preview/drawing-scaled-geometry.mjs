@@ -1,3 +1,4 @@
+import { sameUnit } from './drawing-axis-geometry.mjs';
 import { drawingQuadGeometry } from './drawing-quad-geometry.mjs';
 
 // 선언 크기는 로컬 배치, 양의 축 배율은 표시 변환으로 분리합니다.
@@ -16,19 +17,16 @@ export function drawingScaledGeometry(source) {
     matrix[4] <= 0 ||
     matrix[1] !== 0 ||
     matrix[3] !== 0 ||
-    matrix[2] !== 0 ||
-    matrix[5] !== 0
+    !sameUnit(matrix[2], 0) ||
+    !sameUnit(matrix[5], 0)
   )
     return false;
   if (drawingQuadGeometry(source, { x: 0, y: 0 }).state !== 'mapped') return false;
   const [a, b, c, d] = source.rendering_corners;
   if (
-    a[0] !== 0 ||
-    a[1] !== 0 ||
-    b[1] !== 0 ||
-    d[0] !== 0 ||
-    b[0] !== c[0] ||
-    c[1] !== d[1] ||
+    ![...a, b[1], d[0]].every((value) => sameUnit(value, 0)) ||
+    !sameUnit(b[0], c[0]) ||
+    !sameUnit(c[1], d[1]) ||
     b[0] <= 0 ||
     d[1] <= 0
   )

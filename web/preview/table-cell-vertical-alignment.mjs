@@ -16,8 +16,9 @@ export function alignTableCellFlow(flow, cellHeight, insets, alignment = 0) {
   if (alignment === 0) return flow;
   // Use the same addition order as grid content sizing; subtraction can lose an ulp.
   const required = flow.height + insets.top + insets.bottom;
-  if (!Number.isFinite(required) || required > cellHeight)
-    throw new Error('CellVerticalAlignmentOverflow');
+  if (!Number.isFinite(required)) throw new Error('InvalidCellVerticalAlignment');
+  // 내용이 셀보다 크면 위에서부터 놓습니다.
+  if (required > cellHeight) return flow;
   const shift = ((cellHeight - required) * alignment) / 2;
   if (!Number.isFinite(shift + flow.height)) throw new Error('InvalidCellVerticalAlignment');
   // 이미 영역을 채운 중첩 흐름은 이동할 필요가 없습니다.

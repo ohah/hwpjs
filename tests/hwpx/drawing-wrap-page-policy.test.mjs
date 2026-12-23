@@ -42,11 +42,19 @@ test('body drawing wrap requires explicit source geometry and ownership flags', 
     next.position.flags[index] = value;
     return next;
   };
-  for (const value of [undefined, true, 0])
+  for (const value of [undefined, 0])
     assert.equal(
       drawingWrapPagePolicyError(source, changed(1, value), false),
       'UnsupportedDrawingFlowWithText',
     );
+  // The restriction applies to paragraph-relative positions only.
+  const restricted = changed(1, true);
+  assert.equal(drawingWrapPagePolicyError(source, restricted, false), null);
+  restricted.position.relations[0] = 2;
+  assert.equal(
+    drawingWrapPagePolicyError(source, restricted, false),
+    'UnsupportedDrawingFlowWithText',
+  );
   for (const value of [undefined, false, 1])
     assert.equal(
       drawingWrapPagePolicyError(source, changed(2, value), false),

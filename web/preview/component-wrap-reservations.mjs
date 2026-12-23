@@ -1,5 +1,6 @@
 import { objectCollisionBox } from './object-collision-box.mjs';
 import { restrictDrawingPlacement } from './drawing-restricted-placement.mjs';
+import { restrictsToBody } from './object-body-restriction.mjs';
 
 // Geometry only. The caller proves representation ownership before this solver.
 export function resolveComponentWrapReservations(
@@ -35,8 +36,7 @@ export function resolveComponentWrapReservations(
       ![0, 1, 2, 3].includes(flow?.text_flow) ||
       !Array.isArray(flags) ||
       typeof flags[1] !== 'boolean' ||
-      typeof flags[2] !== 'boolean' ||
-      (flags[1] && component.source.position.relations?.[0] !== 2)
+      typeof flags[2] !== 'boolean'
     )
       return fail('UnsupportedOleWrapPolicy');
     const placed = project(component, paragraphs, body);
@@ -70,7 +70,7 @@ export function resolveComponentWrapReservations(
       {
         section: item.component.section,
         pageOrdinal: item.placed.pageOrdinal,
-        restrictToBody: flags[1],
+        restrictToBody: restrictsToBody(item.component.source.position),
         allowOverlap: flags[2],
       },
     );

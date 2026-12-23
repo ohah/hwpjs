@@ -1,8 +1,12 @@
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { drawingScaledGeometry } from './drawing-scaled-geometry.mjs';
+import { restrictsToBody } from './object-body-restriction.mjs';
 
 export function drawingNeedsCollision(source) {
-  return source?.position?.flags?.[1] === true || source?.position?.flags?.[2] === false;
+  return (
+    source?.geometry?.treat_as_character !== true &&
+    (restrictsToBody(source?.position) || source?.position?.flags?.[2] === false)
+  );
 }
 
 // Position flags keep body restriction and object overlap as independent values.
@@ -15,12 +19,11 @@ export function drawingCollisionPolicy(source) {
     !(source.hwpxPolygon === true || drawingAxisGeometry(source) || drawingScaledGeometry(source))
   )
     return fail();
-  const restrictToBody = source.position?.flags?.[1],
+  const restrictToBody = restrictsToBody(source.position),
     allowOverlap = source.position?.flags?.[2];
   if (
-    typeof restrictToBody !== 'boolean' ||
+    typeof source.position?.flags?.[1] !== 'boolean' ||
     typeof allowOverlap !== 'boolean' ||
-    (restrictToBody && source.position?.relations?.[0] !== 2) ||
     !drawingNeedsCollision(source)
   )
     return fail();

@@ -1,3 +1,6 @@
+// 문서 좌표는 정수 HWPUNIT입니다. 반 단위보다 작은 차이는 행렬 곱셈의 반올림 오차입니다.
+export const sameUnit = (a, b) => Math.abs(a - b) < 0.5;
+
 // 축 정렬 배율은 이미 변환된 꼭짓점에서 검사합니다. 텍스트를 다시 배율 변환하지 않습니다.
 export function drawingAxisGeometry(source) {
   const matrix = source?.rendering?.matrix,
@@ -10,8 +13,8 @@ export function drawingAxisGeometry(source) {
     matrix[4] <= 0 ||
     matrix[1] !== 0 ||
     matrix[3] !== 0 ||
-    matrix[2] !== 0 ||
-    matrix[5] !== 0
+    !sameUnit(matrix[2], 0) ||
+    !sameUnit(matrix[5], 0)
   )
     return false;
   if (
@@ -29,7 +32,11 @@ export function drawingAxisGeometry(source) {
   )
     return false;
   const [a, b, c, d] = points;
-  if (a[0] !== 0 || a[1] !== 0 || b[1] !== 0 || d[0] !== 0 || b[0] !== c[0] || c[1] !== d[1])
+  if (
+    ![...a, b[1], d[0]].every((value) => sameUnit(value, 0)) ||
+    !sameUnit(b[0], c[0]) ||
+    !sameUnit(c[1], d[1])
+  )
     return false;
   return (
     Math.round(b[0]) === source.geometry?.width && Math.round(d[1]) === source.geometry?.height

@@ -1,4 +1,3 @@
-import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { drawingCollisionInventory } from './drawing-collision-inventory.mjs';
@@ -18,10 +17,7 @@ export function resolveDrawingWrapReservations(
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   const needsRestriction = (drawing) =>
-    drawingHasOwnWrap(drawing) &&
-    (drawing.source.position?.flags?.[1] === true ||
-      (drawing.source.hwpxPolygon === true && drawingNeedsCollision(drawing.source)) ||
-      isFixedNoOverlapTextboxWrap(drawing.source));
+    drawingHasOwnWrap(drawing) && drawingNeedsCollision(drawing.source);
   const restricted = drawings.some(needsRestriction);
   const selected = restricted ? drawings : drawings.filter(drawingHasOwnWrap);
   const prepared = [];

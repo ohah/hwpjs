@@ -166,11 +166,15 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
     if (
       inlineDrawingGeometry(source).state !== 'selected' ||
       source.caption ||
-      drawingFillPlan(content, drawing).state !== 'none' ||
+      drawingFillPlan(content, drawing).state === 'unavailable' ||
       !drawingHasNoShadow(source.paint) ||
       signedInt32(source.flow?.z_order) === null
     )
-      return unavailable('UnsupportedMixedInlineDrawing');
+      return {
+        ...unavailable('UnsupportedMixedInlineDrawing'),
+        section: drawing.section,
+        drawingNode: drawing.drawingNode,
+      };
     const context = drawingColumnContext(drawing, content.paragraphs, content.paragraphFlows);
     if (context.state !== 'selected') return context;
     if (remaining < 1) return unavailable('MixedInlineLayoutLimit');
@@ -399,6 +403,7 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
             measurement: measuredDrawings.get(drawing.drawingNode),
           },
         );
+        const fill = drawingFillPlan(content, drawing);
         placedDrawings.push({
           section: drawing.section,
           drawingNode: drawing.drawingNode,
@@ -406,6 +411,8 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
           anchorUnit: drawing.anchorUnit,
           rectangle: placement.rectangle,
           pageOrdinal: placement.pageOrdinal,
+          // 채우기가 없는 배치는 떠 있는 도형과 달리 채우기 계획을 갖지 않습니다.
+          ...(fill.state === 'none' ? {} : { fill }),
         });
       }
       if (result.state !== 'placed') return result;

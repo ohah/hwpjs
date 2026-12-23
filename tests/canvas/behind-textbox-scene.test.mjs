@@ -189,7 +189,7 @@ test('behind admission retains geometry/shadow/caption/group/flow restrictions',
   assert.equal(
     drawingPagePolicyError(
       s,
-      { ...s, position: { flags: [false, true, true] } },
+      { ...s, position: { relations: [2, 0, 0], flags: [false, true, true] } },
       false,
       'none',
       false,

@@ -173,6 +173,15 @@ export function drawingCollisionInventory(content, layout) {
               row.startUnit <= picture.anchorUnit &&
               picture.anchorUnit < row.endUnit,
           );
+        // 글상자 안의 그림은 글상자가 차지하는 영역에 포함됩니다. 글상자의 줄이 아직 없을 때도 같습니다.
+        if (
+          !hosts.length &&
+          (content.paragraphs ?? []).some(
+            (p) =>
+              p.section === picture.section && p.paragraph === picture.paragraph && p.drawingText,
+          )
+        )
+          continue;
         if (!item || hosts.length !== 1) throw new Error('IncompleteDrawingCollisionGeometry');
         const placed = inlinePictureRowPlacement(item, hosts[0].row, hosts[0].index);
         if (placed.state !== 'placed') throw new Error(placed.error);
