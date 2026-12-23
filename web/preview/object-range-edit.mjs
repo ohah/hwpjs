@@ -11,6 +11,7 @@ export function objectRangesAvailable(module, format) {
 }
 
 const REASONS = {
+  ProtectedAnchorRange: '각주 번호와 설정 표식은 지울 수 없습니다.',
   RangeCrossesField: '누름틀이나 하이퍼링크의 한쪽 끝만 걸친 범위는 바꿀 수 없습니다.',
   RangeHoldsLockedObject: '보호된 개체가 들어 있어 지울 수 없습니다.',
   ReferencedDrawingDeleteOwner: '연결선이 가리키는 도형이 들어 있어 지울 수 없습니다.',

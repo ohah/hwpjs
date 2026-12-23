@@ -30,6 +30,7 @@
 | --- | --- |
 | `RangeCrossesField` | 누름틀이나 하이퍼링크의 한쪽 끝만 걸친 범위 |
 | `RangeHoldsLockedObject` | 보호된 개체 |
+| `ProtectedAnchorRange` | 각주 번호처럼 남는 제어만 든 범위를 지우기 |
 | `ReferencedDrawingDeleteOwner` | 연결선이 가리키는 도형 |
 | `UnsupportedColumnAnchorRelocation`, `UnsupportedSectionAnchorRelocation` | 단이나 구역이 시작되는 문단을 앞 문단과 합치는 편집 |
 | `UnsupportedObjectRangePendingTable` | 저장하지 않은 새 표가 있는 HWPX 구역 |

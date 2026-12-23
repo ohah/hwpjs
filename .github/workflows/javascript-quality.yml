@@ -1214,8 +1214,8 @@ jobs:
             exit 1
           fi
           cat "$log"
-          grep -qx '# tests 90' "$log"
-          grep -qx '# pass 90' "$log"
+          grep -qx '# tests 91' "$log"
+          grep -qx '# pass 91' "$log"
           grep -qx '# fail 0' "$log"
           grep -qx '# skipped 0' "$log"
       - name: Test multi-paragraph formatting history selection lifecycle

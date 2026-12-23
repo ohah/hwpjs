@@ -155,6 +155,19 @@ for (const format of ['hwp5', 'hwpx']) {
   });
 }
 
+test('hwp5: the number of a note stays', async (t) => {
+  const { rows, splice, save } = await open(t, 'footnote-endnote.hwp'),
+    before = await save(),
+    row = rows().find((entry) => /foot/i.test(paragraphSelectionOwner(entry) ?? '')),
+    unit = row.text.indexOf('\ufffc');
+  assert(unit >= 0);
+  const result = await splice(row, unit, unit + 1, '');
+  assert.equal(result.status, 'rejected-unapplied');
+  assert.equal(result.error, 'ProtectedAnchorRange');
+  assert.equal(replacementRefusal(result.error), '각주 번호와 설정 표식은 지울 수 없습니다.');
+  assert(before.equals(await save()));
+});
+
 test('one end of a link is refused with a reason and changes nothing', async (t) => {
   const { body, splice, save } = await open(t, 'hyperlink.hwp');
   const before = await save(),

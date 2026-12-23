@@ -39,6 +39,8 @@ fn replace(comptime format: Format, a: std.mem.Allocator, session: anytype, rang
     const first = ranges[0];
     for (ranges) |range| if (range.end < range.start) return error.InvalidTextPosition;
     const at = try (if (format == .hwp5) session.objectRangeCaret(a, ranges) else @import("../hwpx/object_range_delete.zig").caret(a, session, ranges));
+    // Only the number of a note or settings are selected, and those stay.
+    if (text.len == 0 and ranges.len == 1 and at == first.end) return error.ProtectedAnchorRange;
     // The plan for a bare caret holds the text and one split for each further line.
     const plan = try plans.build(format, a, &.{.{ .section = first.section, .paragraph = first.paragraph, .start = at, .end = at }}, &.{at}, text);
     defer plan.deinit(a);
