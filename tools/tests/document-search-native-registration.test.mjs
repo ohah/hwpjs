@@ -128,6 +128,10 @@ test('regular workflow invokes all-target runner and preserves first evidence wi
     assert(job.includes(required), required);
   assert(!job.includes('continue-on-error'));
   assert(!job.includes('--test-filter'));
+  // 보관해 둔 도구체인도 받은 파일과 똑같이 검사하고, 검사를 통과한 파일만 보관한다.
+  const order = ['actions/cache/restore@v4', 'sha256sum --check --strict', 'actions/cache/save@v4'];
+  const at = order.map((step) => job.indexOf(step));
+  assert(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], 'toolchain cache order');
   const pin = JSON.parse(
     await readFile(new URL('../document-search-zig-toolchain.json', import.meta.url), 'utf8'),
   );

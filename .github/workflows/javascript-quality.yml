@@ -22,22 +22,39 @@ jobs:
           node-version: '24.20.0'
       - name: Test document search Native registration
         run: node --test tools/tests/document-search-native-registration.test.mjs tools/tests/document-search-native-snapshot.test.mjs
+      # ziglang.org에서 받는 데 10분이 넘게 걸리는 날이 있어 받은 파일을 보관한다. 꺼낸 파일도
+      # 아래에서 크기와 SHA-256을 똑같이 검사한다.
+      - name: Restore pinned document search Zig archive
+        id: search-zig-archive
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/document-search-zig-archive
+          key: document-search-zig-${{ hashFiles('tools/document-search-zig-toolchain.json') }}
       - name: Install pinned document search Zig toolchain
         shell: bash
         run: |
           set -euo pipefail
           test "$(uname -m)" = x86_64
           search_zig_dir="$RUNNER_TEMP/document-search-zig"
+          search_zig_archive="$RUNNER_TEMP/document-search-zig-archive/toolchain.tar.xz"
           mkdir "$search_zig_dir"
+          mkdir -p "$(dirname "$search_zig_archive")"
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("tools/document-search-zig-toolchain.json")); for (const k of ["url","archiveSha256","archiveBytes"]) console.log(p[k]);' > "$search_zig_dir/pin.txt"
           mapfile -t search_zig_pin < "$search_zig_dir/pin.txt"
-          curl --fail --location --proto '=https' --tlsv1.2 "${search_zig_pin[0]}" --output "$search_zig_dir/toolchain.tar.xz"
-          test "$(stat -c %s "$search_zig_dir/toolchain.tar.xz")" = "${search_zig_pin[2]}"
-          printf '%s  %s\n' "${search_zig_pin[1]}" "$search_zig_dir/toolchain.tar.xz" | sha256sum --check --strict
+          test -f "$search_zig_archive" || curl --fail --location --proto '=https' --tlsv1.2 "${search_zig_pin[0]}" --output "$search_zig_archive"
+          test "$(stat -c %s "$search_zig_archive")" = "${search_zig_pin[2]}"
+          printf '%s  %s\n' "${search_zig_pin[1]}" "$search_zig_archive" | sha256sum --check --strict
           mkdir "$search_zig_dir/compiler"
-          tar -xJf "$search_zig_dir/toolchain.tar.xz" --strip-components=1 -C "$search_zig_dir/compiler"
+          tar -xJf "$search_zig_archive" --strip-components=1 -C "$search_zig_dir/compiler"
           chmod -R a-w "$search_zig_dir/compiler"
           printf 'HWPJS_SEARCH_ZIG=%s\n' "$search_zig_dir/compiler/zig" >> "$GITHUB_ENV"
+      # 뒤의 검사가 실패하거나 시간이 넘어도 다음 실행은 다시 받지 않게 검사를 통과한 파일을 바로 보관한다.
+      - name: Keep verified document search Zig archive
+        if: steps.search-zig-archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/document-search-zig-archive
+          key: ${{ steps.search-zig-archive.outputs.cache-primary-key }}
       - name: Run all registered document search Native contracts once
         shell: bash
         run: |

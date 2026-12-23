@@ -37,7 +37,7 @@ zig build test-document-search -Doptimize=ReleaseSafe -j1 --summary all
 
 개별 step은 `test-document-search-read`, `test-document-search-transaction`, `test-document-search-hx`, `test-document-search-selection`, `test-document-search-title-diagnostic`, `test-document-search-title-emission`, `test-document-search-title-linear` 및 후속 `test-document-search-anchor`, `test-document-search-read-generation`, `test-document-search-readonly-hwp`, `test-document-search-batch-delegation`, `test-document-search-control-kernel`, `test-document-search-paragraph-coverage`이다. 현재 r9 정적 이름 선언 합계는123회이고 고유 선언은117개다. readonly H5는 소유자7+이름 공간2, 공통 위임은12, 공통 kernel은13+coverage3이다. 익명 수와 Native 실행 결과는 이 숫자로 확정하지 않는다.
 
-JavaScript Quality의 `document-search-native` 작업은 Node24.20.0과 고정 Linux Zig0.17.0 아카이브를 사용한다. 도구체인의 URL·SHA·크기는 `tools/document-search-zig-toolchain.json`이 소유하며 다운로드 뒤 해시·크기를 확인한다. Docs가 이 reusable workflow를 기다리므로 빌드 그래프 등록만 하고 CI 실행을 생략하지 않는다. 이 작업은 npm이나 workspace 의존성 설치가 필요 없다.
+JavaScript Quality의 `document-search-native` 작업은 Node24.20.0과 고정 Linux Zig0.17.0 아카이브를 사용한다. 도구체인의 URL·SHA·크기는 `tools/document-search-zig-toolchain.json`이 소유하며 다운로드 뒤 해시·크기를 확인한다. 받은 아카이브는 Actions 캐시에 보관하고, 캐시에서 꺼낸 파일도 같은 검사를 거친다(ziglang.org에서 받는 데 17분이 걸려 30분 제한을 넘긴 적이 있다). Docs가 이 reusable workflow를 기다리므로 빌드 그래프 등록만 하고 CI 실행을 생략하지 않는다. 이 작업은 npm이나 workspace 의존성 설치가 필요 없다.
 
 CI runner `tools/run-document-search-native.mjs`는 같은 빌드 표의 7개 필터를 순차 `zig test`로 실행해 기본 runner의 이름·익명 결과를 나눠 보존한다. 각 그룹은 ReleaseSafe·LLVM·nice10·j1과 새 개별 캐시를 사용하며, 첫 실패 뒤에는 다음 그룹을 실행하지 않는다. 전체 양성 소스 사본과 컴파일러의 전후 해시, 쓰기 거부 확인, 디스크8GiB, 단독 컴파일 확인, 자기 프로세스 그룹 RSS8GiB 제한 및 최초 로그를 기록한다. 이 CI 경로는 별도 로컬 Native 슬롯 승인·sandbox 계약을 대체하지 않는다.
 
