@@ -1,8 +1,4 @@
 import type { HeadlessEditor, SaveOptions } from '@hwpjs/core';
-// @ts-ignore Canonical save refusal guidance is shared with the preview.
-import { presentSaveFailure } from '../../../web/preview/save-failure-guidance.mjs';
-
-const layoutConsentLabel = '줄 배치가 달라질 수 있는 HWP 저장 허용';
 
 /** Per-document user consent, separate from the document's authoritative state. */
 export function mountSavePolicy(root: HTMLElement, editor: HeadlessEditor) {
@@ -12,7 +8,7 @@ export function mountSavePolicy(root: HTMLElement, editor: HeadlessEditor) {
   input.type = 'checkbox';
   input.dataset.role = 'allow-stale-layout';
   label.className = 'hwp-demo-save-policy';
-  label.append(input, doc.createTextNode(layoutConsentLabel));
+  label.append(input, doc.createTextNode('줄 배치가 달라질 수 있는 HWP 저장 허용'));
   label.title = '편집 후 줄 배치가 아직 갱신되지 않은 HWP는 한글에서 다시 조판해야 합니다.';
   const protection = doc.createElement('label'),
     unprotected = doc.createElement('input');
@@ -38,6 +34,18 @@ export function mountSavePolicy(root: HTMLElement, editor: HeadlessEditor) {
     protection.hidden = content?.passwordProtectionRemoved !== true;
     unprotected.disabled = protection.hidden || state.status !== 'ready';
   };
+  /** The document that was being saved is still open, and the choice belongs to it. */
+  const canAllowLayout = (savedDocumentId: string | null) => {
+    if (disposed || !savedDocumentId) return false;
+    const state = editor.getEditorState();
+    return (
+      state.documentId === savedDocumentId &&
+      state.status === 'ready' &&
+      (state.content as { format?: string } | undefined)?.format === 'hwp5' &&
+      !input.disabled &&
+      !label.hidden
+    );
+  };
   const unsubscribe = editor.registerStateListener(refresh);
   refresh();
   return {
@@ -47,33 +55,19 @@ export function mountSavePolicy(root: HTMLElement, editor: HeadlessEditor) {
         allowUnprotectedOutput: !unprotected.disabled && unprotected.checked,
       };
     },
-    failureGuidance(error: unknown, savedDocumentId: string | null): string | null {
-      if (
-        disposed ||
-        !(error instanceof Error) ||
-        error.message !== 'LayoutReflowRequired' ||
-        !savedDocumentId
-      )
-        return null;
-      const state = editor.getEditorState();
-      if (
-        state.documentId !== savedDocumentId ||
-        state.status !== 'ready' ||
-        (state.content as { format?: string } | undefined)?.format !== 'hwp5' ||
-        input.disabled ||
-        label.hidden ||
-        input.closest('[hidden]')
-      )
-        return null;
-      const fileMenu = input.closest('details');
-      if (fileMenu) fileMenu.open = true;
-      const note = { textContent: '' };
-      presentSaveFailure(
-        note,
-        { kind: 'save', error: error.message },
-        { format: 'hwp5', consent: input, consentLabel: layoutConsentLabel },
+    /** The save was refused only because the lines are not laid out again. */
+    refusedForLayout(error: unknown, savedDocumentId: string | null) {
+      return (
+        error instanceof Error &&
+        error.message === 'LayoutReflowRequired' &&
+        canAllowLayout(savedDocumentId)
       );
-      return note.textContent;
+    },
+    /** Records the answer for this document, so that later saves do not ask again. */
+    allowLayout(savedDocumentId: string | null) {
+      if (!canAllowLayout(savedDocumentId)) return false;
+      input.checked = true;
+      return true;
     },
     dispose() {
       disposed = true;

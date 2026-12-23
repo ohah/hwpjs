@@ -2063,7 +2063,7 @@ node --expose-gc --max-old-space-size=384 --test --test-concurrency=1 \
 
 ## 저장 동의 안내와 셀 메뉴 포커스
 
-[저장 거부 안내](save-failure-guidance.md)와 [셀 모양 복사](cell-shape-copy.md)의 소스 경계를 검사합니다. 합성 안내25와 통제 paint31은 실제 GUI가 아닙니다.
+[저장 확인 창](save-failure-guidance.md)과 [셀 모양 복사](cell-shape-copy.md)의 소스 경계를 검사합니다. 합성 안내와 통제 paint은 실제 GUI가 아닙니다.
 
 ```sh
 node --experimental-transform-types --max-old-space-size=512 --test --test-concurrency=1 --test-timeout=30000 \

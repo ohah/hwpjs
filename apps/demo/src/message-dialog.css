@@ -1,0 +1,24 @@
+.hwp-message-dialog {
+  width: min(440px, calc(100vw - 24px));
+}
+.hwp-message-dialog .hwp-dialog-body > p {
+  margin: 0;
+  word-break: keep-all;
+}
+.hwp-message-dialog .hwp-dialog-body > p[role='alert'] {
+  margin-bottom: 10px;
+  color: #a3262e;
+}
+.hwp-message-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hwp-message-dialog input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #c7cfdf;
+  border-radius: 3px;
+  font: inherit;
+}

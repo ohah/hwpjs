@@ -306,6 +306,8 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   };
   const invoke = (callback: () => void | Promise<void>) => {
     if (closed) return;
+    // The banner describes the last request only.
+    announce('');
     try {
       const result = callback();
       if (result && typeof result.then === 'function') result.catch(reportError);

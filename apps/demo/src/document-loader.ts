@@ -1,4 +1,5 @@
 import { detectDocumentFormat, PasswordAttemptError, type HeadlessEditor } from '@hwpjs/core';
+import { DocumentOpenCancelledError } from './document-open-consent.ts';
 export interface DocumentLoaderOptions {
   editor: Pick<HeadlessEditor, 'load' | 'unlock' | 'cancelLoad'>;
   askPassword(signal: AbortSignal, message?: string): Promise<string | undefined>;
@@ -56,7 +57,7 @@ export function createDocumentLoader({
             if (signal.aborted) return;
             if (password === undefined) {
               await editor.cancelLoad();
-              throw Error('문서 열기를 취소했습니다.');
+              throw new DocumentOpenCancelledError();
             }
             unlock = true;
             continue;
@@ -70,7 +71,7 @@ export function createDocumentLoader({
             if (signal.aborted) return;
             if (password === undefined) {
               await editor.cancelLoad();
-              throw Error('문서 열기를 취소했습니다.');
+              throw new DocumentOpenCancelledError();
             }
             unlock = true;
             continue;

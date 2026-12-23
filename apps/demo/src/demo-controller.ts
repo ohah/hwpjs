@@ -1089,15 +1089,30 @@ export async function mountDemo(
     status = statusText(message) || status;
     shell.update();
   }
+  // The refused first attempt has just reported a failure. Say what is needed instead.
+  const openingNotice = '문서를 열기 전에 안내를 확인하세요.';
   const open = createDocumentLoader({
     editor,
-    askPassword: (signal, message) => askDocumentPassword(root, signal, message),
-    askNormalization: (signal) => askNormalizationConsent(root, signal),
-    askObservedDocInfo: (signal) => askObservedDocInfoConsent(root, signal),
-    askDistribution: (signal) =>
-      requireOpenConsent(signal, () => askDistributionConsent(root, signal)),
-    askAvailableSections: (signal) =>
-      requireOpenConsent(signal, () => askAvailableSectionsConsent(root, signal)),
+    askPassword: (signal, message) => {
+      note('문서 암호를 입력하세요.');
+      return askDocumentPassword(root, signal, message);
+    },
+    askNormalization: (signal) => {
+      note(openingNotice);
+      return askNormalizationConsent(root, signal);
+    },
+    askObservedDocInfo: (signal) => {
+      note(openingNotice);
+      return askObservedDocInfoConsent(root, signal);
+    },
+    askDistribution: (signal) => {
+      note(openingNotice);
+      return requireOpenConsent(signal, () => askDistributionConsent(root, signal));
+    },
+    askAvailableSections: (signal) => {
+      note(openingNotice);
+      return requireOpenConsent(signal, () => askAvailableSectionsConsent(root, signal));
+    },
   });
   const admission = createDocumentAdmission({
     cancelLoad: () => editor.cancelLoad(),
@@ -1527,10 +1542,14 @@ export async function mountDemo(
     try {
       result = await editor.save(savePolicy.options());
     } catch (error) {
-      const guidance = !closed && savePolicy.failureGuidance(error, saveDocumentId);
-      if (!guidance) throw error;
-      note(guidance);
-      return;
+      if (closed || !savePolicy.refusedForLayout(error, saveDocumentId)) throw error;
+      note('저장하기 전에 줄 배치 안내를 확인하세요.');
+      if (!(await confirmLayoutSave())) {
+        note('저장을 취소했습니다.');
+        return;
+      }
+      if (closed || !savePolicy.allowLayout(saveDocumentId)) throw error;
+      result = await editor.save(savePolicy.options());
     }
     const bytes = new Uint8Array(result.bytes.length);
     bytes.set(result.bytes);
@@ -1578,6 +1597,18 @@ export async function mountDemo(
     }
   }
   const savePolicy = mountSavePolicy(shell.saveOptionsMount, editor);
+  const saveAbort = new AbortController();
+  const confirmLayoutSave = () =>
+    askConsent(root, saveAbort.signal, {
+      role: 'confirm-layout-save',
+      label: 'HWP 저장',
+      message:
+        '바뀐 문단의 줄 배치 정보는 저장할 때 다시 계산하지 않습니다. 한글에서 열면 줄과 쪽이 나뉘는 위치가 지금 화면과 다를 수 있습니다.',
+      accept: '저장',
+      acceptRole: 'accept-layout-save',
+      cancelRole: 'cancel-layout-save',
+      focus: 'accept',
+    });
   const strictLayoutSave = mountStrictLayoutSaveTool({
     root: shell.saveOptionsMount,
     editor,
@@ -1763,6 +1794,7 @@ export async function mountDemo(
     shell.update();
   } catch (error) {
     closed = true;
+    saveAbort.abort();
     cellSplit.dispose();
     inlineObjectInsert.dispose();
     hyperlink.dispose();
@@ -1832,6 +1864,7 @@ export async function mountDemo(
     async dispose() {
       if (closed) return;
       closed = true;
+      saveAbort.abort();
       cellSplit.dispose();
       inlineObjectInsert.dispose();
       hyperlink.dispose();

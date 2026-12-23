@@ -29,9 +29,10 @@ const runSave = new AsyncFunction(
   'URL',
   'Blob',
   'setTimeout',
+  'confirmLayoutSave',
   saveBody,
 );
-function harness({ fileMenu = false } = {}) {
+function harness() {
   const doc = new Document(),
     root = doc.createElement('main'),
     effects = [],
@@ -61,7 +62,9 @@ function harness({ fileMenu = false } = {}) {
   };
   let state = { documentId: 'doc-a', status: 'ready', content: { format: 'hwp5' } };
   let stateReadable = true,
-    savedBlob;
+    savedBlob,
+    asked = 0,
+    answer = () => assert.fail('nothing to ask');
   let behavior = async () => {
     throw new Error('LayoutReflowRequired');
   };
@@ -76,15 +79,10 @@ function harness({ fileMenu = false } = {}) {
     },
     save: async (options) => {
       calls.push(structuredClone(options));
-      return behavior();
+      return behavior(options);
     },
   };
-  const menu = fileMenu ? doc.createElement('details') : null;
-  if (menu) {
-    menu.open = false;
-    root.append(menu);
-  }
-  const policy = mountSavePolicy(menu ?? root, editor);
+  const policy = mountSavePolicy(root, editor);
   const input = all(root, (n) => n.dataset.role === 'allow-stale-layout')[0];
   const unprotected = all(root, (n) => n.dataset.role === 'allow-unprotected-output')[0];
   const url = {
@@ -100,7 +98,6 @@ function harness({ fileMenu = false } = {}) {
   return {
     doc,
     root,
-    menu,
     policy,
     input,
     unprotected,
@@ -117,6 +114,12 @@ function harness({ fileMenu = false } = {}) {
     },
     forbidStateReads() {
       stateReadable = false;
+    },
+    onAsk(fn) {
+      answer = fn;
+    },
+    get asked() {
+      return asked;
     },
     get savedBlob() {
       return savedBlob;
@@ -136,6 +139,10 @@ function harness({ fileMenu = false } = {}) {
         url,
         Blob,
         (callback) => callback(),
+        async () => {
+          asked++;
+          return answer();
+        },
       );
     },
   };
@@ -154,53 +161,65 @@ function assertUntouched(h) {
   assert.equal(h.calls.length, 1);
 }
 
-test('actual save rejection guides the visible consent in Korean and leaves both consent and retry to the user', async () => {
+const asking = '저장하기 전에 줄 배치 안내를 확인하세요.';
+const laidOutAgain = async (options) => {
+  if (!options.allowStaleLayout) throw new Error('LayoutReflowRequired');
+  return { bytes: Uint8Array.of(1, 2), format: 'hwp5' };
+};
+
+test('one answer saves the file, and the same document does not ask again', async () => {
   const h = harness();
+  h.setBehavior(laidOutAgain);
+  h.onAsk(() => {
+    assert.equal(h.input.checked, false);
+    assert.deepEqual(h.effects, []);
+    return true;
+  });
   await h.run();
-  assert.equal(h.calls.length, 1);
-  assert.deepEqual(h.calls[0], { allowStaleLayout: false, allowUnprotectedOutput: false });
-  assert.equal(h.input.checked, false);
-  assert.equal(h.doc.activeElement, h.input);
-  assert.match(h.notes[0], /^저장 실패: LayoutReflowRequired/);
-  assert.match(h.notes[0], /원본 배치 정보는 재계산되지 않았습니다/);
-  assert.match(h.notes[0], /줄 배치가 달라질 수 있는 HWP 저장 허용/);
-  assert.match(h.notes[0], /직접 선택한 뒤 다시 저장/);
-  assert.deepEqual(h.effects, [
-    ['focus', { preventScroll: true }],
-    ['scroll', { block: 'center', inline: 'nearest' }],
+  assert.deepEqual(h.calls, [
+    { allowStaleLayout: false, allowUnprotectedOutput: false },
+    { allowStaleLayout: true, allowUnprotectedOutput: false },
   ]);
-  h.policy.dispose();
-});
-
-test('a refused save reveals the closed file menu before handing off to the unchecked consent', async () => {
-  const h = harness({ fileMenu: true });
-  assert.equal(h.menu.open, false);
-  h.input.focus = () => {
-    assert.equal(h.menu.open, true);
-    h.doc.activeElement = h.input;
-  };
-  await h.run();
-  assert.equal(h.menu.open, true);
-  assert.equal(h.doc.activeElement, h.input);
-  assert.equal(h.input.checked, false);
-  assert.equal(h.calls.length, 1);
-  h.policy.dispose();
-});
-
-test('only an explicit later checkbox choice permits stale layout on a second manual save', async () => {
-  const h = harness();
-  await h.run();
-  h.input.checked = true;
-  h.setBehavior(async () => ({ bytes: Uint8Array.of(1, 2), format: 'hwp5' }));
-  await h.run();
-  assert.deepEqual(
-    h.calls.map((c) => c.allowStaleLayout),
-    [false, true],
-  );
-  assert.equal(h.effects.filter((e) => e[0] === 'download').length, 1);
-  assert.equal(h.notes.at(-1), '파일을 저장했습니다.');
   assert.equal(h.input.checked, true);
+  assert.deepEqual(h.notes, [asking, '파일을 저장했습니다.']);
+  await h.run();
+  assert.equal(h.asked, 1);
+  assert.equal(h.calls.length, 3);
+  assert.equal(h.effects.filter((effect) => effect[0] === 'download').length, 2);
+  h.setState({ documentId: 'doc-b' });
+  assert.equal(h.input.checked, false);
   h.policy.dispose();
+});
+
+test('a declined save downloads nothing and keeps the choice unset', async () => {
+  const h = harness();
+  h.setBehavior(laidOutAgain);
+  h.onAsk(() => false);
+  await h.run();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.input.checked, false);
+  assert.deepEqual(h.effects, []);
+  assert.deepEqual(h.notes, [asking, '저장을 취소했습니다.']);
+  h.policy.dispose();
+});
+
+test('an answer for a document that is no longer open saves nothing', async () => {
+  for (const change of [
+    (h) => h.setState({ documentId: 'doc-b' }),
+    (h) => h.setState({ status: 'loading' }, false),
+    (h) => h.policy.dispose(),
+  ]) {
+    const h = harness();
+    h.setBehavior(laidOutAgain);
+    h.onAsk(() => {
+      change(h);
+      return true;
+    });
+    await assert.rejects(h.run(), /LayoutReflowRequired/);
+    assert.deepEqual(h.notes.splice(0), [asking]);
+    assertUntouched(h);
+    h.policy.dispose();
+  }
 });
 
 for (const error of [
@@ -236,18 +255,6 @@ const refusals = [
       h.input.parentElement.hidden = true;
     },
   ],
-  [
-    'hidden checkbox',
-    (h) => {
-      h.input.hidden = true;
-    },
-  ],
-  [
-    'hidden ancestor',
-    (h) => {
-      h.root.hidden = true;
-    },
-  ],
   ['missing document', (h) => h.setState({ documentId: null })],
 ];
 for (const [name, setup] of refusals)
@@ -278,7 +285,7 @@ for (const [name, change] of [
     },
   ],
 ])
-  test('awaited rejection after ' + name + ' never guides stale controls', async () => {
+  test('awaited rejection after ' + name + ' never asks about a stale document', async () => {
     const h = harness(),
       pending = deferred(),
       error = new Error('LayoutReflowRequired');
@@ -291,9 +298,9 @@ for (const [name, change] of [
     h.policy.dispose();
   });
 
-test('closed controller preserves rejection and never calls policy guidance', async () => {
+test('closed controller preserves rejection and never asks', async () => {
   const h = harness();
-  h.policy.failureGuidance = () => assert.fail('closed controller must not guide');
+  h.policy.refusedForLayout = () => assert.fail('a closed controller must not ask');
   await assert.rejects(h.run(true), /LayoutReflowRequired/);
   assertUntouched(h);
   h.policy.dispose();

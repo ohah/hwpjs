@@ -329,6 +329,26 @@ test('explicit open cancellation keeps a status outcome without a generic failur
   }
 });
 
+test('the failure banner goes away when the next request starts', async () => {
+  let fail = true;
+  const f = setup({
+    onOpenFixture: async () => {
+      if (fail) throw Error('TransportLost');
+    },
+  });
+  const reason = all(f.root, (n) => n.className === 'hwp-demo-reason')[0];
+  const open = async () => {
+    fire(f.role('open-selected-example'), 'click');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  await open();
+  assert.notEqual(reason.textContent, '');
+  fail = false;
+  await open();
+  assert.equal(reason.textContent, '');
+  f.shell.destroy();
+});
+
 test('size draft survives a refresh while Apply owns keyboard focus and resets on target replacement', () => {
   const f = setup();
   try {

@@ -441,8 +441,8 @@ jobs:
             ./apps/demo/tests/save-layout-consent-guidance.test.mjs \
             ./tests/hwp5/save-failure-guidance.test.mjs \
             ./tests/canvas/cell-copy-focus-visual.test.mjs | tee "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
-          grep -Eq '^# tests 57$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
-          grep -Eq '^# pass 57$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
+          grep -Eq '^# tests 55$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
+          grep -Eq '^# pass 55$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
       - name: Test ShapeCopy normal SDK Native and controlled DOM contracts
