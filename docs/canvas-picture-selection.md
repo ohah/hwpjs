@@ -14,7 +14,7 @@ mm 표시는 반올림하지만 원본 HWPUNIT 정수는 별도로 보존합니�
 
 `committed-refresh-required`는 반영 후 화면 확인 필요로 안내하고 자동 재시도하지 않습니다. 알 수 없는 실패를 미적용으로 단정하지 않습니다. 대기 중 창을 닫아도 접수된 편집 취소를 약속하지 않으며, 문서 교체·종료 후 늦은 결과는 새 문서의 안내나 포커스를 덮지 않습니다. 창은 기존 공용 dialog-layer의 키보드·IME·포커스 수명을 재사용합니다.
 
-그림 우클릭에는 문서 명령과 `object-properties`만 추가합니다. 본문·선택 없음에는 이 명령을 추가하지 않으며 표 전용 명령과 별도 분기로 합성합니다. 전체 허용 목록 등록은 실행 권한이 아닙니다. 실행 시 기존 runtime availability와 현재 대상 검증이 남습니다.
+그림을 우클릭하면 `object-properties`와 그림 삭제만 보입니다. 대상별 메뉴 구성은 [편집 키와 커서](canvas-editing-keys.md#우클릭)를 따릅니다. 전체 허용 목록 등록은 실행 권한이 아닙니다. 실행 시 기존 runtime availability와 현재 대상 검증이 남습니다.
 
 개체 속성 단위 회귀45개와 registry/context 회귀29개는 별도 계약의 검사이며 합산한 전체 제품 시험 수로 안내하지 않습니다. [정규 명령](development-commands.md#object-properties-ui-tests)의45개는 공개 workspace package resolver와 명시 Runtime 대역을 사용합니다. 실제 격리 통과는 기존 SDK05 thin 연결에서 확인했으며 새 Core 빌드의 타입·실행 성공을 뜻하지 않습니다. SDK05 정확 핀 확인 sidecar1개는 별도 로컬 증거로 보존하고 정규45에 중복 합산하지 않습니다.
 

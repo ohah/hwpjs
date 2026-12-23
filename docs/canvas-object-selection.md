@@ -1,5 +1,7 @@
 # Canvas object selection and properties P
 
+What each key does while an object is selected, and where the caret goes after a deletion or an undo, is described in [Canvas 편집 키와 커서](canvas-editing-keys.md#개체를-선택했을-때).
+
 A painted hit is an intent, not a selection or Native edit authority. The private host requires a trusted unmodified primary down/up gesture, stable Native token/source/lease/modal identity, the actual direct-controller transition, one exact leased Core selection-clear result, and a fresh completed frame with the same object hit. Chart/drawing decoration must be present in that frame. Pictures reuse the existing picture-selection transition and handles. Drawing owner/activation proof is read through createDrawingObservationQuery(content).get(section, drawingNode) for both formats. No H5 control-node alias or HWPX field inference is used. Unsupported drawing transforms/groups are refused; textbox interiors retain the original caret path.
 
 Only a certified selected object and focused Canvas can emit `properties-shortcut`. The event carries immutable identity and Native token, never mutation permission. The demo dispatcher routes it through the same current-state/unique-owner checks and existing chart/picture/drawing properties tools as the separate `double-click` channel. React/Svelte retain a single properties owner across delayed mount and surface replacement. The default keymap has no bare P entry; no document/window keydown handler is installed.

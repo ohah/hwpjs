@@ -369,6 +369,7 @@
 - [Canvas 문단 텍스트 미리보기 화면](canvas-text-preview.md)
 - [HWP5 구간 표시 투영과 남은 소유권 연결](hwp5-display-window-projection.md)
 - [Canvas 직접 입력·선택·조합 실험](canvas-direct-input.md)
+- [Canvas 편집 키와 커서](canvas-editing-keys.md)
 - [Canvas 제어 표시와 원문 위치 연결](canvas-control-offsets.md)
 - [실험용 HWP5 편집 JS/WASM API](hwp5-editor-api.md)
 - [현재 필드 범위 조회](hwp5-field-span-query.md)
