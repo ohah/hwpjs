@@ -136,7 +136,7 @@ try {
   stageSet('copy');
   await select('기울임');
   await click('.hwp-demo-tool[data-command=copy]');
-  await wait('document.body.innerText.includes("Copied")');
+  await wait('document.body.innerText.includes("복사했습니다.")');
   stageSet('select-and-focus');
   await select('진하게'); // Find dialog closure must restore the public document surface focus.
   const before = await ev(

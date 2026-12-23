@@ -100,7 +100,9 @@ import {
   getSelectionFormatting,
   SET_CHARACTER_FONT_NAME_COMMAND,
 } from '@hwpjs/core';
-import { createEditor, type HeadlessEditor } from '@hwpjs/core';
+import { createEditor, createParagraphSelection, type HeadlessEditor } from '@hwpjs/core';
+// @ts-ignore The fixed structural boundary is shared with Canvas navigation.
+import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
 import { createWorkerRuntimeFactory } from '@hwpjs/core/runtime';
 import { demoRuntimeAssets } from './runtime-assets.ts';
 import { createFormattingDialogController } from './formatting-dialog-controller.ts';
@@ -141,6 +143,7 @@ import { mountHeadlessPanel } from './headless-panel.ts';
 import { requireOpenConsent } from './document-open-consent.ts';
 import { askNewDocumentFormat, newDocumentName } from './new-document-dialog.ts';
 import { focusNewDocumentAfterPaint } from './new-document-focus.ts';
+import { statusText } from './status-text.ts';
 import { confirmDocumentReplacement } from './new-document-replacement.ts';
 import { askConsent } from './consent-dialog.ts';
 import { DocumentOpenCancelledError } from './document-open-consent.ts';
@@ -1004,7 +1007,9 @@ export async function mountDemo(
         reason: !ready
           ? '문서를 먼저 열어주세요.'
           : history.available
-            ? '현재 상태에서는 실행 취소 명령을 접수할 수 없습니다.'
+            ? history.canUndo
+              ? '현재 상태에서는 실행 취소 명령을 접수할 수 없습니다.'
+              : '실행 취소할 편집이 없습니다.'
             : '편집 이력 상태를 확인할 수 없습니다.',
       },
       redo: {
@@ -1012,7 +1017,9 @@ export async function mountDemo(
         reason: !ready
           ? '문서를 먼저 열어주세요.'
           : history.available
-            ? '현재 상태에서는 다시 실행 명령을 접수할 수 없습니다.'
+            ? history.canRedo
+              ? '현재 상태에서는 다시 실행 명령을 접수할 수 없습니다.'
+              : '다시 실행할 편집이 없습니다.'
             : '편집 이력 상태를 확인할 수 없습니다.',
       },
       'set-zoom': { enabled: !!host },
@@ -1042,6 +1049,11 @@ export async function mountDemo(
             [command]: { enabled: false, reason: '셀 블록을 해제한 뒤 실행하세요.' },
           });
       }
+    for (const [command, value] of Object.entries(availability)) {
+      const { reason } = value as { reason?: string };
+      if (reason)
+        Object.assign(availability, { [command]: { ...value, reason: statusText(reason) } });
+    }
     const actions = commandSupportActions({
       connectedCommands: new Set(Object.keys(availability) as DemoCommand[]),
       availability,
@@ -1067,7 +1079,7 @@ export async function mountDemo(
   };
   function note(message: string) {
     if (closed) return;
-    status = message;
+    status = statusText(message);
     shell.update();
   }
   const open = createDocumentLoader({
@@ -1093,7 +1105,10 @@ export async function mountDemo(
           cancelRole: 'cancel-unsaved-replacement',
         }),
       ),
-    load: open,
+    load: async (bytes, name, signal) => {
+      await open(bytes, name, signal);
+      if (!signal.aborted) await startAtFirstParagraph(signal);
+    },
     loading: (name) => {
       busy = true;
       note(`${name} 읽는 중…`);
@@ -1107,6 +1122,40 @@ export async function mountDemo(
       if (!closed) shell.update();
     },
   });
+  /** Returns the keyboard to the document once it has been painted, unless the user moved on. */
+  function focusDocument(signal = new AbortController().signal) {
+    const doc = root.ownerDocument,
+      view = doc.defaultView,
+      held = doc.activeElement,
+      { documentId } = editor.getEditorState();
+    if (view && host?.focus)
+      focusNewDocumentAfterPaint({
+        signal,
+        current: () =>
+          !closed &&
+          (doc.activeElement === held || doc.activeElement === doc.body) &&
+          editor.getEditorState().documentId === documentId,
+        focus: () => host?.focus?.() === true,
+        requestFrame: (callback) => view.requestAnimationFrame(callback),
+        cancelFrame: (handle) => view.cancelAnimationFrame(handle),
+      });
+  }
+  /** An opened document takes input at its first paragraph without a click. */
+  async function startAtFirstParagraph(signal: AbortSignal) {
+    const state = editor.getEditorState();
+    const content = state.content as
+      | { readOnly?: boolean; paragraphs?: { editable?: boolean }[] }
+      | undefined;
+    const first = content?.paragraphs?.[0];
+    if (!first?.editable || content?.readOnly || !editor.setSelection) return;
+    const caret = createParagraphSelection(state, {
+      section: 0,
+      paragraph: 0,
+      startUnit: hwp5StructuralEditableStart(first),
+    });
+    await editor.setSelection(caret, { stateVersion: state.stateVersion });
+    focusDocument(signal);
+  }
   async function openFixture(id: string) {
     if (closed) throw Error('DemoDisposed');
     const entry = fixtures.find((item) => item.id === id);
@@ -1208,18 +1257,10 @@ export async function mountDemo(
         const format = await askNewDocumentFormat(root, signal);
         if (signal.aborted) return;
         if (!format) throw new DocumentOpenCancelledError();
-        const state = await editor.createDocument({ format });
+        await editor.createDocument({ format });
         if (signal.aborted) return;
-        const view = root.ownerDocument.defaultView;
         // The constructor publishes its verified initial caret with the document.
-        if (view && host?.focus && state.selection)
-          focusNewDocumentAfterPaint({
-            signal,
-            current: () => !closed && editor.getEditorState().documentId === state.documentId,
-            focus: () => host?.focus?.() === true,
-            requestFrame: (callback) => view.requestAnimationFrame(callback),
-            cancelFrame: (handle) => view.cancelAnimationFrame(handle),
-          });
+        if (editor.getEditorState().selection) focusDocument(signal);
         return newDocumentName(format);
       });
       return;
@@ -1470,6 +1511,7 @@ export async function mountDemo(
     }
     if (await clipboard.action(action)) {
       shell.update();
+      focusDocument();
       return;
     }
     if (action.command !== 'save') throw Error('UnsupportedDemoAction');
@@ -1705,6 +1747,7 @@ export async function mountDemo(
             ? host?.canRequestCellBlock?.(true) === true
             : (command === 'paste' && host?.canPasteInput?.() === true) ||
               presentation().actions?.[command]?.enabled === true),
+        unavailableReason: (command) => presentation().actions?.[command]?.reason,
         execute: runAction,
         nativePaste: () => host?.focusForPaste?.() ?? false,
         onStatus: note,

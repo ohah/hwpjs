@@ -35,6 +35,8 @@ export function mountShortcutSettings(options: {
   root: HTMLElement;
   surface: HTMLElement;
   available: (command: DemoCommand) => boolean;
+  /** Why the command cannot run now, in the user's language. */
+  unavailableReason?: (command: DemoCommand) => string | undefined;
   execute: (action: DemoAction) => void | Promise<void>;
   nativePaste?: () => boolean;
   onStatus: (message: string) => void;
@@ -63,6 +65,10 @@ export function mountShortcutSettings(options: {
   };
   const openButton = () =>
     shell?.querySelector<HTMLButtonElement>('[data-role="open-document-direct"]');
+  const reportUnavailable = (command: DemoCommand) =>
+    options.onStatus(
+      `${DEMO_COMMAND_REGISTRY[command]?.label ?? '열기'}: ${options.unavailableReason?.(command) ?? '현재 실행할 수 없습니다.'}`,
+    );
   const available = (command: string) =>
     !composing &&
     (command === 'open-document'
@@ -159,8 +165,7 @@ export function mountShortcutSettings(options: {
   const marksKeyboard = mountFormattingMarksShortcut({
     root: options.surface,
     available,
-    onUnavailable: (command) =>
-      options.onStatus(`${DEMO_COMMAND_REGISTRY[command].label}: 현재 실행할 수 없습니다.`),
+    onUnavailable: (command) => reportUnavailable(command),
     execute: (command) => options.execute({ command }),
     claimed: (event) =>
       Boolean(
@@ -259,10 +264,7 @@ export function mountShortcutSettings(options: {
       const action = demoCommandAction(command);
       if (action) return options.execute(action);
     },
-    onUnavailable: (command) =>
-      options.onStatus(
-        `${DEMO_COMMAND_REGISTRY[command as DemoCommand]?.label ?? '열기'}: 현재 실행할 수 없습니다.`,
-      ),
+    onUnavailable: (command) => reportUnavailable(command as DemoCommand),
     onError: (error) => options.onStatus(error instanceof Error ? error.message : String(error)),
   });
   const details = doc.createElement('details');
