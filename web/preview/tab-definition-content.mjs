@@ -8,7 +8,8 @@ export function attachTabDefinitions(editor, content) {
   for (const paragraph of content.paragraphs) {
     paragraph.tabDefinition = null;
     delete paragraph.tabDefinitionError;
-    if (paragraph.text.includes('\t') && !paragraph.clipped) selected.push(paragraph);
+    // 탭이 없는 문단도 첫 탭을 칠 때 바로 제자리에 놓이도록 정의를 갖는다.
+    if (!paragraph.clipped) selected.push(paragraph);
   }
   if (!selected.length) return content;
   try {

@@ -1,6 +1,16 @@
-//! HPS2/HPS3/HPS4/HPS5 scalar resources; no parsing or layout policy.
+//! HPS2 to HPS6 scalar resources; no parsing or layout policy. Each version appends to the last.
 const std = @import("std");
-pub const Version = enum { shapes, heading, placement, page_flow };
+pub const Version = enum {
+    shapes,
+    heading,
+    placement,
+    page_flow,
+    tabs,
+
+    fn includes(self: Version, part: Version) bool {
+        return @backingInt(self) >= @backingInt(part);
+    }
+};
 pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
     if (shapes.len > 100_000) return error.LimitExceeded;
     const stride: usize = switch (version) {
@@ -8,6 +18,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         .heading => 76,
         .placement => 92,
         .page_flow => 96,
+        .tabs => 100,
     };
     const bytes = try a.alloc(u8, 8 + shapes.len * stride);
     errdefer a.free(bytes);
@@ -16,6 +27,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         .heading => "HPS3",
         .placement => "HPS4",
         .page_flow => "HPS5",
+        .tabs => "HPS6",
     });
     std.mem.writeInt(u32, bytes[4..8], @intCast(shapes.len), .little);
     for (shapes, 0..) |shape, index| {
@@ -36,8 +48,8 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         std.mem.writeInt(u32, row[60..64], @intFromBool(shape.extended_heading_level != null), .little);
         std.mem.writeInt(u32, row[64..68], shape.extended_heading_level orelse 0, .little);
         std.mem.writeInt(u32, row[68..72], shape.heading_level, .little);
-        if (version != .shapes) std.mem.writeInt(u32, row[72..76], shape.heading_marker, .little);
-        if (version == .placement or version == .page_flow) {
+        if (version.includes(.heading)) std.mem.writeInt(u32, row[72..76], shape.heading_marker, .little);
+        if (version.includes(.placement)) {
             @memset(row[76..92], 0);
             if (shape.heading_head) |head| {
                 std.mem.writeInt(u32, row[76..80], head.attributes, .little);
@@ -46,7 +58,8 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
                 std.mem.writeInt(u32, row[88..92], head.char_shape_id, .little);
             }
         }
-        if (version == .page_flow) std.mem.writeInt(u32, row[92..96], @intFromBool(shape.page_break_before), .little);
+        if (version.includes(.page_flow)) std.mem.writeInt(u32, row[92..96], @intFromBool(shape.page_break_before), .little);
+        if (version.includes(.tabs)) std.mem.writeInt(u32, row[96..100], shape.tab_definition_id, .little);
     }
     return bytes;
 }
@@ -79,6 +92,15 @@ fn allocationCase(a: std.mem.Allocator) !void {
     try std.testing.expectEqual(@as(i32, 1500), std.mem.readInt(i32, placed[88..92], .little));
     try std.testing.expectEqual(@as(i32, 50), std.mem.readInt(i32, placed[92..96], .little));
     try std.testing.expectEqual(@as(u32, 0xffffffff), std.mem.readInt(u32, placed[96..100], .little));
+    bullet[0].page_break_before = true;
+    bullet[0].tab_definition_id = 7;
+    const tabbed = try encode(a, &bullet, .tabs);
+    defer a.free(tabbed);
+    try std.testing.expectEqualStrings("HPS6", tabbed[0..4]);
+    try std.testing.expectEqual(@as(usize, 108), tabbed.len);
+    try std.testing.expectEqualSlices(u8, placed[8..], tabbed[8..100]);
+    try std.testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, tabbed[100..104], .little));
+    try std.testing.expectEqual(@as(u32, 7), std.mem.readInt(u32, tabbed[104..108], .little));
 }
 test "HWP5 paragraph shapes wire preserves signed and optional zero with allocation failures" {
     try @import("../testing/allocation_failures.zig").check(allocationCase, .{});

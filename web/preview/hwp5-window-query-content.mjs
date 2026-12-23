@@ -3,6 +3,7 @@ import { attachHwp5WindowObjects } from './hwp5-window-object-content.mjs';
 import { attachHwp5Styles } from './hwp5-style-content.mjs';
 import { attachHwp5ParagraphFormats } from './hwp5-paragraph-formats.mjs';
 import { attachHwp5PageDeclarations } from './hwp5-page-declaration-content.mjs';
+import { attachHwp5Tabs } from './hwp5-tab-content.mjs';
 import { attachHwp5WindowColumns } from './hwp5-window-column-content.mjs';
 import { projectHwp5PictureGeometry } from './hwp5-picture-geometry.mjs';
 import { projectHwp5GroupGeometry } from './hwp5-group-geometry-projection.mjs';
@@ -27,6 +28,7 @@ export function queryHwp5WindowContent(editor, preview, options, paragraphFormat
     content,
     new Set(content.paragraphs.map((row) => row.section)),
   );
+  attachHwp5Tabs(editor, content);
   for (const section of new Set(content.paragraphs.map((row) => row.section)))
     attachHwp5MergeNeighbors(content, section, editor.paragraphFlow(section));
   attachHwp5WindowObjects(editor, preview, content);

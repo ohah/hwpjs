@@ -8,7 +8,7 @@ export function tabLineContext(
   startUnit,
   // 머리표가 있는 줄은 머리표가 정한 자리에서 시작한다.
   {
-    endUnit = paragraph.text.length,
+    endUnit = (paragraph.textStartUnit ?? 0) + paragraph.text.length,
     naturalX,
     frame = paragraphLineGeometry(
       { ...paragraph.paragraphShape, alignment: 0 },

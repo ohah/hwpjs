@@ -1,4 +1,4 @@
-/** HPS1/HPS2/HPS3/HPS4/HPS5 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1 to HPS6 resources; raw absence and effective heading levels stay distinct. */
 export function decodeParagraphShapes(bytes) {
   const fail = () => {
     throw new Error('InvalidParagraphShapes');
@@ -18,7 +18,9 @@ export function decodeParagraphShapes(bytes) {
             ? 92
             : magic === 0x35535048
               ? 96
-              : 0;
+              : magic === 0x36535048
+                ? 100
+                : 0;
   if (!stride || count > 100000 || bytes.length !== 8 + count * stride) return fail();
   return Array.from({ length: count }, (_, index) => {
     const at = 8 + index * stride,
@@ -87,10 +89,14 @@ export function decodeParagraphShapes(bytes) {
         char_shape_id: uint(88),
       };
     }
-    if (stride === 96) {
+    if (stride >= 96) {
       const pageBreakBefore = uint(92);
       if (pageBreakBefore > 1) return fail();
       shape.page_break_before = pageBreakBefore === 1;
+    }
+    if (stride === 100) {
+      if (uint(96) > 0xffff) return fail();
+      shape.tabDefinitionId = uint(96);
     }
     return shape;
   });

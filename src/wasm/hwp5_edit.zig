@@ -803,12 +803,25 @@ export fn hwp5_edit_paragraph_shapes_with_page_flow() u32 {
     return paragraphShapes(.page_flow);
 }
 
+export fn hwp5_edit_paragraph_shapes_with_tabs() u32 {
+    return paragraphShapes(.tabs);
+}
+
 fn paragraphShapes(version: @import("paragraph_shapes_wire.zig").Version) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);
     const shapes = s.paragraphShapes(a) catch |err| return fail(err);
     defer a.free(shapes);
     output = @import("paragraph_shapes_wire.zig").encode(a, shapes, version) catch |err| return fail(err);
+    return 1;
+}
+export fn hwp5_edit_tab_definitions() u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const definitions = s.tabDefinitions(arena.allocator()) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, definitions, .{}) catch |err| return fail(err);
     return 1;
 }
 export fn hwp5_edit_paragraph_numbering_definitions() u32 {

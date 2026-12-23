@@ -2967,6 +2967,13 @@ pub const Session = opaque {
         return @import("paragraph_border_sources.zig").read(a, current, self.stateConst().source.header.version());
     }
 
+    pub fn tabDefinitions(self: *const Session, a: std.mem.Allocator) ![]@import("tab_definition_source.zig").Definition {
+        const source = self.stateConst().source;
+        const decoded = try source.decodeDocInfo(a, max_stream);
+        defer a.free(decoded);
+        return @import("tab_definition_source.zig").read(a, decoded, source.header.version());
+    }
+
     pub fn paragraphNumberingDefinitions(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_numbering_source.zig").Definition {
         // Paragraph-format edits may change references, but cannot edit this resource table.
         const source = self.stateConst().source;

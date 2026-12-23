@@ -1,9 +1,11 @@
-import { validateTabSources } from '../../js/hwpx-tab-sources.mjs';
+import { isRecordedTab } from './recorded-tab.mjs';
+import { wholeParagraph } from './paragraph-slice.mjs';
 import { resolveTabDefinition } from './tab-definition-geometry.mjs';
 
 /** A measured LEFT tab fixes the prefix; distribution may only affect its suffix. */
 export function tabAlignmentPrefix(row, paragraph, parts) {
   const fail = () => ({ state: 'unavailable' });
+  paragraph = wholeParagraph(paragraph);
   if (
     !paragraph ||
     typeof paragraph.text !== 'string' ||
@@ -15,15 +17,6 @@ export function tabAlignmentPrefix(row, paragraph, parts) {
     (row.tabUnavailable && row.tabUnavailable !== 'UnsupportedTabLeaderPaint')
   )
     return fail();
-  try {
-    validateTabSources({
-      section: paragraph.section,
-      paragraph: paragraph.paragraph + 1,
-      rows: paragraph.tabSources,
-    });
-  } catch {
-    return fail();
-  }
   const definition = resolveTabDefinition(paragraph.tabDefinition, paragraph.tabDefinitionId);
   if (definition.state !== 'resolved') return fail();
   const indices = parts.flatMap((part, index) => (part === '\t' ? [index] : [])),
@@ -40,7 +33,7 @@ export function tabAlignmentPrefix(row, paragraph, parts) {
       tab.state !== 'placed' ||
       tab.unit !== start.unit ||
       end.unit !== start.unit + 1 ||
-      !paragraph.tabSources.some((source) => source.unit === tab.unit) ||
+      !isRecordedTab(paragraph, tab.unit) ||
       !Number.isFinite(tab.x) ||
       !Number.isFinite(tab.width) ||
       tab.width < 0 ||

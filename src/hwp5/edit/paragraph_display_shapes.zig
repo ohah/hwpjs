@@ -22,6 +22,7 @@ pub const Shape = struct {
     heading_level: u32 = 0,
     heading_marker: u16 = 0,
     heading_head: ?@import("../docinfo/paragraph_head.zig").Head = null,
+    tab_definition_id: u16 = 0,
 };
 
 pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version, expected_count: usize) ![]Shape {
@@ -45,6 +46,7 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
         output[count].page_break_before = shape.pageBreakBefore();
         output[count].flags = @import("paragraph_flags_payload.zig").read(shape.attributes);
         output[count].heading_kind = @truncate(shape.attributes >> 23);
+        output[count].tab_definition_id = shape.tab_def_id;
         output[count].heading_id = shape.head_id;
         output[count].packed_heading_level = @truncate(shape.attributes >> 25);
         output[count].extended_heading_level = shape.level;

@@ -9,7 +9,7 @@ export function attachSectionTabSources(editor, content) {
   for (const paragraph of content.paragraphs) {
     paragraph.sectionTabSources = null;
     paragraph.sectionTabInterval = null;
-    if (paragraph.text.includes('\t') && !paragraph.clipped) selected.push(paragraph);
+    if (!paragraph.clipped) selected.push(paragraph);
   }
   if (!selected.length) return content;
   try {

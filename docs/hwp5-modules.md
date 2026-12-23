@@ -370,6 +370,7 @@
 - [HWP5 구간 표시 투영과 남은 소유권 연결](hwp5-display-window-projection.md)
 - [Canvas 직접 입력·선택·조합 실험](canvas-direct-input.md)
 - [입력 중 표시](canvas-draft-display.md)
+- [탭 자리](canvas-tab-stops.md)
 - [문단 번호·글머리표 Canvas 표시](canvas-paragraph-markers.md)
 - [Canvas 편집 키와 커서](canvas-editing-keys.md)
 - [Canvas 제어 표시와 원문 위치 연결](canvas-control-offsets.md)

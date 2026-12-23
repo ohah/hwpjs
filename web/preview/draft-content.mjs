@@ -1,4 +1,5 @@
 import { textChange } from './text-input.mjs';
+import { tabRecords } from './tab-source-content.mjs';
 
 /** 화면의 글자 자리를 적는 이름. source_unit은 파일에서 읽은 원래 자리라 옮기지 않는다. */
 const displayNames = ['anchorUnit', 'anchor_unit', 'unit', 'display_unit', 'display_end'];
@@ -149,12 +150,12 @@ function moveRows(rows, move, owned) {
 function draftTabs(paragraph, text, move) {
   const known = paragraph.tabSources ?? [];
   if (known.length !== countTabs(paragraph.text)) return null;
-  const rows = new Map(moveRows(known, move, () => true).map((row) => [row.unit, row]));
-  let node = known.reduce((last, row) => Math.max(last, row.node), 0);
-  const tabs = [];
+  const units = [];
   for (let unit = text.indexOf('\t'); unit >= 0; unit = text.indexOf('\t', unit + 1))
-    tabs.push(rows.get(unit) ?? { unit, node: ++node, width: null, tab_type: null, leader: null });
-  return tabs.length ? tabs : null;
+    units.push(unit);
+  if (!units.length) return null;
+  const rows = moveRows(known, move, () => true);
+  return tabRecords(units, new Map(rows.map((row) => [row.unit, row])));
 }
 
 /** 저장하기 전의 글을 넣은 문단. 글자 모양 범위는 원본이 없는 글에 맞지 않으므로 비운다. */

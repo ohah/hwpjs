@@ -115,6 +115,7 @@ test {
     _ = @import("hwpx_allocation_regression_probe.zig");
     _ = @import("hwp5/edit/paragraph_display_shapes.zig");
     _ = @import("hwp5/edit/paragraph_border_sources.zig");
+    _ = @import("hwp5/edit/tab_definition_source.zig");
     _ = @import("hwp5/edit/paragraph_alignment_payload.zig");
     _ = @import("hwp5/edit/paragraph_alignment_docinfo.zig");
     _ = @import("hwp5/edit/paragraph_resource_values.zig");

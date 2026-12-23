@@ -293,6 +293,10 @@ const OWNER_KEYS = new Set<string>([
   'pageControls',
   'equations',
   'equationPaint',
+  // Typing cannot change the tab settings of its paragraph or section.
+  'tabDefinitionId',
+  'tabDefinition',
+  'sectionTabInterval',
   ...MERGE_NEIGHBOR_KEYS,
 ]);
 // Reader runtime uses the same positive load request ticket for both ports.

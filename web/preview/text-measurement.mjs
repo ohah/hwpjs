@@ -68,7 +68,9 @@ export function measureDisplayRun(text, paragraph, unit, kind, measure, context)
     text === '\t' &&
     kind === 'text' &&
     paragraph &&
-    (Object.hasOwn(paragraph, 'tabSources') || paragraph.paragraphShape?.spacingFormat === 'hwpx')
+    (Object.hasOwn(paragraph, 'tabSources') ||
+      paragraph.paragraphShape?.spacingFormat === 'hwpx' ||
+      paragraph.tabDefinition)
   ) {
     const tab = measureSourceTab(paragraph, unit, context, (segment, position) =>
       textMeasurement(

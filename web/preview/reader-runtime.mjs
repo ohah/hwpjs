@@ -129,6 +129,7 @@ import { attachHwp5Styles } from './hwp5-style-content.mjs';
 import { attachHwp5TextSourcePolicy } from './hwp5-text-source-policy.mjs';
 import { attachHwp5Tables } from './hwp5-table-content.mjs';
 import { attachHwp5ParagraphFormats } from './hwp5-paragraph-formats.mjs';
+import { attachHwp5Tabs } from './hwp5-tab-content.mjs';
 import { attachHwpxParagraphFormats } from './hwpx-paragraph-formats.mjs';
 import { attachHwpxFormulas } from './hwpx-formulas-content.mjs';
 import { attachHwp5Formulas } from './hwp5-formulas-content.mjs';
@@ -1039,6 +1040,7 @@ export function createReaderRuntime({
         ),
       ),
     );
+    attachHwp5Tabs(editor, prepared);
     prepared.hwp5GroupGeometry = projectHwp5GroupGeometry(prepared);
     attachHwp5Forms(editor, prepared);
     attachHwp5FormProperties(editor, prepared);

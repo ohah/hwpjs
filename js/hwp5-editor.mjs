@@ -591,6 +591,7 @@ export async function createExperimentalHwp5Editor(
       if (typeof wasm.hwp5_edit_paragraph_shapes !== 'function')
         throw new Error('Hwp5ParagraphShapesAbiUnavailable');
       const query =
+        wasm.hwp5_edit_paragraph_shapes_with_tabs ??
         wasm.hwp5_edit_paragraph_shapes_with_page_flow ??
         wasm.hwp5_edit_paragraph_shapes_with_marker_placement ??
         wasm.hwp5_edit_paragraph_shapes_with_heading ??
@@ -605,6 +606,13 @@ export async function createExperimentalHwp5Editor(
         );
       },
     }),
+    /** The document's tab definitions, or null from an engine that cannot read them. */
+    tabDefinitions() {
+      check();
+      const query = wasm.hwp5_edit_tab_definitions;
+      if (typeof query !== 'function') return null;
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(output(query).bytes));
+    },
     paragraphNumberingSource() {
       check();
       const query = wasm.hwp5_edit_paragraph_numbering_definitions;

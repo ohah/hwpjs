@@ -1,7 +1,8 @@
 import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
 import { nextTabPlacement } from './tab-stop-geometry.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
-import { validateTabSources } from '../../js/hwpx-tab-sources.mjs';
+import { isRecordedTab } from './recorded-tab.mjs';
+import { wholeParagraph } from './paragraph-slice.mjs';
 import { resolveTabDefinition } from './tab-definition-geometry.mjs';
 import { createTextLineWidth } from './text-line-width.mjs';
 
@@ -9,19 +10,10 @@ import { createTextLineWidth } from './text-line-width.mjs';
 export function measureSourceTab(paragraph, unit, context, measureUnit) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (!context) return fail('MissingTabMeasurementContext');
+  paragraph = wholeParagraph(paragraph);
   if (paragraph.clipped || (paragraph.textStartUnit ?? 0) !== 0 || paragraph.text[unit] !== '\t')
     return fail('UnsupportedTabDisplayWindow');
-  try {
-    validateTabSources({
-      section: paragraph.section,
-      paragraph: paragraph.paragraph + 1,
-      rows: paragraph.tabSources,
-    });
-  } catch {
-    return fail('MissingCurrentTabSource');
-  }
-  if (paragraph.tabSources.filter((row) => row.unit === unit).length !== 1)
-    return fail('MissingCurrentTabSource');
+  if (!isRecordedTab(paragraph, unit)) return fail('MissingCurrentTabSource');
   const definition = resolveTabDefinition(paragraph.tabDefinition, paragraph.tabDefinitionId);
   if (definition.state !== 'resolved') return definition;
   // Stops use the unaligned frame. Paragraph alignment shifts the completed
