@@ -1,6 +1,6 @@
 import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
 import { layoutPageAreaInstances } from './page-area-instance-layout.mjs';
-import { hwpxPageAreaHiding } from './hwpx-page-controls.mjs';
+import { hwpxPageAreaHiding, hwpxSectionPageNumbers } from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { layoutDeclaredPageAreas } from './page-area-declaration-flow.mjs';
 
@@ -46,6 +46,9 @@ export function composePageAreaBody(
     flows.every((flow) => JSON.stringify(flow.page_number_source) === JSON.stringify(numbering))
   )
     pageNumbers = body.pages.map((page) => numbering.start_page + page.ordinal);
+  // 문서 중간에서 새 번호로 시작하거나 앞 구역에서 이어지는 번호는 쪽을 나눈 뒤에 셉니다.
+  if (pageNumbers === undefined && content.format === 'hwpx')
+    pageNumbers = hwpxSectionPageNumbers(content, body);
   if (
     !Array.isArray(pageNumbers) ||
     pageNumbers.length !== body.pages.length ||

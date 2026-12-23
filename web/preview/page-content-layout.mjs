@@ -30,6 +30,7 @@ import { layoutGroupDrawingBody } from './group-drawing-body-layout.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
+import { layeredPolygonAnchors } from './floating-polygon-anchor-units.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 
@@ -129,6 +130,13 @@ function layoutPageBody(
         }),
       { minimumCellHeight },
     );
+  // 글 앞과 글 뒤의 다각형도 표가 든 문단에서는 자리 글자의 주인입니다.
+  const layeredPolygons = layeredPolygonAnchors(content);
+  if (layeredPolygons.length)
+    content = {
+      ...content,
+      floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...layeredPolygons],
+    };
   const wrappedPolygons = (content.polygons ?? []).filter(
     (polygon) => polygon.source?.hwpxPolygon === true && drawingHasOwnWrap(polygon),
   );

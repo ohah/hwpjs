@@ -44,7 +44,11 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, report: *const @import("col
                     break :block if (paragraph.protected_positions != null)
                         try @import("paragraph_protected_positions.zig").build(a, tree, &paragraph)
                     else
-                        try @import("anchor_text_positions.zig").build(a, tree, &paragraph.sites, locations, 1);
+                        @import("anchor_text_positions.zig").build(a, tree, &paragraph.sites, locations, 1) catch |err| switch (err) {
+                            // 구역의 첫 문단에는 책갈피 같은 필드가 단 정의와 함께 놓일 수 있습니다.
+                            error.UnsupportedParagraphControl => try @import("anchor_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1),
+                            else => return err,
+                        };
                 };
                 defer a.free(positions);
                 collected = try @import("column_boundary_collect.zig").collect(a, tree, node, positions, .right, tree.elements.len);

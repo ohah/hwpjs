@@ -13,14 +13,21 @@ pub fn headerStart(a: std.mem.Allocator, header: *const Tree) !?u32 {
     return if (number == 0) null else number;
 }
 
-pub fn read(a: std.mem.Allocator, source: []const u8, trees: []const Tree, section: usize) !Values {
-    if (section != 0 or trees.len == 0) return .{};
+fn documentStart(a: std.mem.Allocator, source: []const u8) !?u32 {
     var document = try @import("package.zig").inspectDocument(a, source, .{});
     defer document.deinit(a);
     var header = try document.readHeaderTree(a, .{});
     defer header.deinit(a);
-    const number = try headerStart(a, &header) orelse return .{};
-    var result = Values{ .start_page = number, .supported = true };
+    return headerStart(a, &header);
+}
+
+/// A later section continues the count of the one before it, so only its
+/// visibility is known here. The page layout counts the pages.
+pub fn read(a: std.mem.Allocator, source: []const u8, trees: []const Tree, section: usize) !Values {
+    if (section >= trees.len) return .{};
+    var result: Values = .{};
+    if (section == 0) result.start_page = try documentStart(a, source) orelse return .{};
+    result.supported = section == 0;
     var settings = try fields.inspect(a, trees, .{});
     defer settings.deinit(a);
     var starts: usize = 0;
@@ -44,6 +51,10 @@ pub fn read(a: std.mem.Allocator, source: []const u8, trees: []const Tree, secti
             if (item.get(.hide_first_header)) |value| result.hide_first_header = try @import("xml_values.zig").boolean(value);
             if (item.get(.hide_first_footer)) |value| result.hide_first_footer = try @import("xml_values.zig").boolean(value);
         }
+    }
+    if (section != 0) {
+        result.start_page = null;
+        return result;
     }
     var controls = try @import("number_controls.zig").inspect(a, trees[0..1], .{});
     defer controls.deinit();
@@ -116,7 +127,13 @@ test "HWPX page number source actual multisection leading restart" {
     try std.testing.expect(result.supported);
     try std.testing.expectEqual(@as(?u32, 1), result.start_page);
     try std.testing.expectEqual(@as(?bool, false), result.hide_first_header);
-    try std.testing.expect(!(try read(a, input, &trees, 1)).supported);
+    // A later section knows its own visibility but not where its count begins.
+    const later = try read(a, input, &trees, 1);
+    try std.testing.expect(!later.supported);
+    try std.testing.expectEqual(@as(?u32, null), later.start_page);
+    try std.testing.expect(later.hide_first_header != null);
+    try std.testing.expect(later.hide_first_footer != null);
+    try std.testing.expectEqualDeep(Values{}, try read(a, input, &trees, 2));
 }
 
 test "HWPX page number source leading restart rejects later duplicate and unknown controls" {

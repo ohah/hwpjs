@@ -769,6 +769,8 @@ jobs:
             ./tests/hwpx/object-placeholder-layout.test.mjs \
             ./tests/hwpx/object-body-restriction.test.mjs \
             ./tests/hwpx/paragraph-row-index.test.mjs \
+            ./tests/hwpx/paragraph-borders.test.mjs \
+            ./tests/hwpx/section-page-numbers.test.mjs \
             ./tests/hwpx/table-border-paint.test.mjs \
             ./tests/hwpx/table-semantic-face-fill.test.mjs \
             ./tests/hwpx/table-semantic-fill-source.test.mjs \

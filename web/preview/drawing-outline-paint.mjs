@@ -5,8 +5,9 @@ import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 
 function roundedTextboxOutline(source) {
   return (
-    source.rectangle_ratio === 50 &&
-    source.text != null &&
+    Number.isInteger(source.rectangle_ratio) &&
+    source.rectangle_ratio > 0 &&
+    source.rectangle_ratio <= 50 &&
     source.group_context === null &&
     source.caption == null &&
     source.geometry?.treat_as_character === false &&
@@ -17,9 +18,10 @@ function roundedTextboxOutline(source) {
   );
 }
 
-function traceRoundedRectangle(ctx, points) {
+/** The ratio is the corner radius in percent of the shorter side; 50 makes a half circle. */
+function traceRoundedRectangle(ctx, points, ratio) {
   const [[left, top], , [right, bottom]] = points;
-  const radius = Math.min(right - left, bottom - top) / 2;
+  const radius = (Math.min(right - left, bottom - top) * ratio) / 100;
   ctx.beginPath();
   ctx.moveTo(left + radius, top);
   ctx.arcTo(right, top, right, bottom, radius);
@@ -97,7 +99,7 @@ export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
           ? source.polygon_line_cap
           : 'butt';
       ctx.setLineDash(part.dash);
-      if (source.rectangle_ratio === 50) traceRoundedRectangle(ctx, path);
+      if (source.rectangle_ratio > 0) traceRoundedRectangle(ctx, path, source.rectangle_ratio);
       else traceDrawingPath(ctx, path, closed);
       ctx.stroke();
     }

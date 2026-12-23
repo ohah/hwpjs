@@ -52,6 +52,31 @@ export function bindHwpxPageControls(sections, ownerFor, layout, include = () =>
   return controlsByPage;
 }
 
+/**
+ * The number of every page in the only section of `content`. A later section goes on from
+ * `pageSettings[0].nextPageNumber` unless it sets a number of its own. Returns undefined
+ * when the source does not decide the numbers.
+ */
+export function hwpxSectionPageNumbers(content, body) {
+  const source = content.hwpxPageNumberSource,
+    [setting] = content.pageSettings;
+  const declaration = source?.sections?.find((row) => row.section === setting.section_ordinal);
+  if (!declaration || declaration.parity !== 'BOTH') return undefined;
+  const controls = bindHwpxPageControls([declaration], hwpxPageControlOwners(content), body);
+  if (!controls) return undefined;
+  let number =
+    declaration.startPage ||
+    (setting.nextPageNumber ??
+      (declaration === source.sections[0] ? source.initialPage : undefined));
+  const numbers = [];
+  for (const ordinal of body.pages.keys()) {
+    number = controls.get(ordinal)?.restart ?? number;
+    if (!Number.isInteger(number) || number < 1 || number > 0xffffffff) return undefined;
+    numbers.push(number++);
+  }
+  return numbers;
+}
+
 export function hwpxPageAreaHiding(content, body) {
   const controls = content.hwpxPageNumberSource?.sections?.filter(
     (section) => section.section === content.pageSettings[0].section_ordinal,

@@ -20,8 +20,47 @@ const validBox = (box) =>
   box.width > 0 &&
   box.height > 0;
 
-/** Explicit-page table projection; neither source sizes nor area overflow are hidden. */
+/**
+ * Tables of a header or footer on one page. The area aligns its paragraphs and the tables that
+ * follow them; tables placed on the paper or the page stay where they are.
+ */
 export function projectPageAreaTables(area, measured, page, measure, maxRows = 20000) {
+  const alignment = area?.area?.vertical_alignment;
+  if (!['center', 'bottom'].includes(alignment))
+    return projectTopAlignedTables(area, measured, page, measure, maxRows);
+  const fromTop = { ...area, area: { ...area.area, vertical_alignment: 'top' } };
+  const top = projectTopAlignedTables(fromTop, measured, page, measure, maxRows);
+  if (top.state !== 'tables-projected') return top;
+  const box = page[area.host];
+  const following = new Set(
+    measured.entries
+      .map(({ table }) => table)
+      .filter(
+        ({ sourceGeometry: source }) =>
+          source.geometry.treat_as_character || source.vertical_relative === 2,
+      )
+      .map((table) => table.tableNode),
+  );
+  const bottom = Math.max(
+    box.y,
+    ...top.anchorRows.map((row) => row.y + row.height),
+    ...top.boxes.filter((b) => following.has(b.tableNode)).map((b) => b.y + b.height),
+  );
+  const slack = Math.min(box.height, hwpUnitPixels(area.area.height)) - (bottom - box.y);
+  const shift = Math.max(0, alignment === 'bottom' ? slack : slack / 2);
+  return shift === 0
+    ? top
+    : projectTopAlignedTables(
+        fromTop,
+        measured,
+        { ...page, [area.host]: { ...box, y: box.y + shift, height: box.height - shift } },
+        measure,
+        maxRows,
+      );
+}
+
+/** Explicit-page table projection; neither source sizes nor area overflow are hidden. */
+function projectTopAlignedTables(area, measured, page, measure, maxRows) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     measured?.state !== 'tables-measured' ||

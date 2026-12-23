@@ -1,4 +1,5 @@
 import { sectionObjectContent } from './section-object-content.mjs';
+import { hwpxSectionPageNumbers } from './hwpx-page-controls.mjs';
 import { moveSectionBox, moveSectionRow, moveSectionPlacement } from './section-layout-offset.mjs';
 
 // Join independently laid-out sections without changing their source identities.
@@ -40,7 +41,8 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
   let usedRows = 0,
     pageCount = 0;
   let left = Infinity,
-    right = -Infinity;
+    right = -Infinity,
+    nextPageNumber;
   for (const [section, setting] of [...settings].sort(([a], [b]) => a - b)) {
     if (usedRows >= maxRows) {
       limited = true;
@@ -52,17 +54,20 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
     } catch (error) {
       return unavailable(error.message);
     }
-    const part = layoutSection(
-      {
-        ...scoped,
-        limited: false,
-        paragraphs: content.paragraphs.filter((row) => row.section === section),
-        paragraphFlows: content.paragraphFlows?.filter((row) => row.section === section),
-        pageSettings: [{ ...setting, physicalPageOffset: pageCount }],
-      },
-      measure,
-      maxRows - usedRows,
-    );
+    const sectionContent = {
+      ...scoped,
+      limited: false,
+      paragraphs: content.paragraphs.filter((row) => row.section === section),
+      paragraphFlows: content.paragraphFlows?.filter((row) => row.section === section),
+      pageSettings: [
+        {
+          ...setting,
+          physicalPageOffset: pageCount,
+          ...(nextPageNumber === undefined ? {} : { nextPageNumber }),
+        },
+      ],
+    };
+    const part = layoutSection(sectionContent, measure, maxRows - usedRows);
     if (!part) return unavailable('InvalidSectionLayout');
     if (part.state !== 'paginated') return part;
     if (
@@ -170,6 +175,10 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
     parts.push({ section, part, center });
     usedRows += part.rows.length + (part.repeatedTableHeaderRows?.length ?? 0);
     pageCount += part.pages.length;
+    if (content.format === 'hwpx') {
+      const last = hwpxSectionPageNumbers(sectionContent, part)?.at(-1);
+      nextPageNumber = last === undefined ? undefined : last + 1;
+    }
     limited ||= part.limited;
     if (part.limited) break;
   }

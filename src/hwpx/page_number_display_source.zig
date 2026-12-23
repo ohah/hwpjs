@@ -76,9 +76,19 @@ fn bodyOwner(tree: *const Tree, node: usize, needs_ctrl: bool) !usize {
     } else parent;
     if (!tree.elements[run].is(xml.paragraph_uri, "run")) return error.UnsupportedHwpxPageControlOwner;
     const paragraph = tree.elements[run].parent orelse return error.UnsupportedHwpxPageControlOwner;
-    if (!tree.elements[paragraph].is(xml.paragraph_uri, "p") or tree.elements[paragraph].parent != 0)
-        return error.UnsupportedHwpxPageControlOwner;
-    return paragraph;
+    if (!tree.elements[paragraph].is(xml.paragraph_uri, "p")) return error.UnsupportedHwpxPageControlOwner;
+    if (tree.elements[paragraph].parent == 0) return paragraph;
+    // A section belongs to the body. Page controls in a table cell or a text box
+    // act on the page that holds the object, so its body paragraph stands for them.
+    if (!needs_ctrl) return error.UnsupportedHwpxPageControlOwner;
+    var body = paragraph;
+    while (tree.elements[body].parent) |parent_index| {
+        if (parent_index == 0) break;
+        if (parent_index >= body) return error.UnsupportedHwpxPageControlOwner;
+        body = parent_index;
+    }
+    if (!tree.elements[body].is(xml.paragraph_uri, "p")) return error.UnsupportedHwpxPageControlOwner;
+    return body;
 }
 
 const Owners = std.AutoHashMapUnmanaged(usize, usize);
@@ -237,6 +247,21 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session) ![]u8 {
         .initialPage = start orelse 1,
         .charShapeId = if (has_position) try pageNumberStyle(a, header) else null,
     }, .{});
+}
+
+test "page controls in a table cell belong to the body paragraph that holds the table" {
+    const a = std.testing.allocator;
+    var tree = try @import("xml_part_tree.zig").parse(a, "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:t>first</p:t></p:run></p:p><p:p><p:run><p:tbl><p:tr><p:tc><p:subList><p:p><p:run><p:ctrl><p:pageHiding hidePageNum='1'/></p:ctrl></p:run></p:p></p:subList></p:tc></p:tr></p:tbl></p:run></p:p></s:sec>", .section, 0, 0, .{});
+    defer tree.deinit(a);
+    var control: ?usize = null;
+    var body: ?usize = null;
+    for (tree.elements, 0..) |element, node| {
+        if (element.is(xml.paragraph_uri, "pageHiding")) control = node;
+        if (element.is(xml.paragraph_uri, "p") and element.parent == 0) body = node;
+    }
+    try std.testing.expectEqual(body.?, try bodyOwner(&tree, control.?, true));
+    // A section definition never moves out of the body.
+    try std.testing.expectError(error.UnsupportedHwpxPageControlOwner, bodyOwner(&tree, tree.elements[control.?].parent.?, false));
 }
 
 test "page hiding display packet preserves owner and additive area flags" {

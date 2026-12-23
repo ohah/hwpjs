@@ -268,3 +268,18 @@ test "HWPX paragraph flow actual split all allocation failures" {
         }
     }.run, .{&session});
 }
+
+test "HWPX paragraph flow reads the columns of a section that starts with a bookmark field" {
+    const a = std.testing.allocator;
+    const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:ctrl><p:colPr type='NEWSPAPER' layout='LEFT' colCount='2' sameSz='1' sameGap='1000'/></p:ctrl></p:run><p:run><p:t><p:titleMark ignore='1'/></p:t><p:ctrl><p:fieldBegin id='5' type='BOOKMARK' name='mark'/></p:ctrl><p:t>title</p:t><p:ctrl><p:fieldEnd beginIDRef='5'/></p:ctrl><p:t/></p:run></p:p></s:sec>");
+    defer a.free(bytes);
+    var session = try editor.open(a, bytes, .{});
+    defer session.deinit();
+    const rows = try read(a, &session, 0);
+    defer {
+        for (rows) |row| freeRow(a, row);
+        a.free(rows);
+    }
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    try std.testing.expectEqual(@as(u32, 2), rows[0].column_declaration.?.count);
+}

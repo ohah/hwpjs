@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hwpxSectionPageNumbers } from '../../web/preview/hwpx-page-controls.mjs';
+import { layeredPolygonAnchors } from '../../web/preview/floating-polygon-anchor-units.mjs';
+import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
+
+const section = (index, overrides = {}) => ({
+  section: index,
+  startPage: 0,
+  parity: 'BOTH',
+  hideFirst: false,
+  position: null,
+  controls: [],
+  ...overrides,
+});
+const restart = (sourceNode, value) => ({ sourceNode, paragraph: null, kind: 'restart', value });
+const content = (index, sections, setting = {}) => ({
+  format: 'hwpx',
+  paragraphs: [0, 1, 2].map((paragraph) => ({ section: index, paragraph })),
+  paragraphFlows: [0, 1, 2].map((paragraph) => ({
+    section: index,
+    paragraph,
+    source_node: 10 + paragraph,
+    top_level: true,
+    host: 'body',
+  })),
+  pageSettings: [{ section_ordinal: index, ...setting }],
+  hwpxPageNumberSource: { version: 1, initialPage: 1, charShapeId: null, sections },
+});
+/** Three pages with one paragraph on each. */
+const body = (index) => ({
+  pages: [{ ordinal: 0 }, { ordinal: 1 }, { ordinal: 2 }],
+  rows: [0, 1, 2].map((paragraph) => ({
+    kind: 'text',
+    section: index,
+    paragraph,
+    pageOrdinal: paragraph,
+  })),
+});
+
+test('a new number in the middle of a section counts from the page that holds it', () => {
+  assert.deepEqual(hwpxSectionPageNumbers(content(0, [section(0)]), body(0)), [1, 2, 3]);
+  const middle = [section(0, { controls: [restart(11, 5)] })];
+  assert.deepEqual(hwpxSectionPageNumbers(content(0, middle), body(0)), [1, 5, 6]);
+  assert.deepEqual(
+    hwpxSectionPageNumbers(content(0, [section(0, { startPage: 9 })]), body(0)),
+    [9, 10, 11],
+  );
+});
+
+test('a later section goes on from the one before it unless it sets a number', () => {
+  const sections = [section(0), section(1)];
+  assert.equal(hwpxSectionPageNumbers(content(1, sections), body(1)), undefined);
+  assert.deepEqual(
+    hwpxSectionPageNumbers(content(1, sections, { nextPageNumber: 4 }), body(1)),
+    [4, 5, 6],
+  );
+  const own = [section(0), section(1, { controls: [restart(10, 1)] })];
+  assert.deepEqual(
+    hwpxSectionPageNumbers(content(1, own, { nextPageNumber: 4 }), body(1)),
+    [1, 2, 3],
+  );
+});
+
+test('numbers the source does not decide stay undecided', () => {
+  assert.equal(
+    hwpxSectionPageNumbers(content(0, [section(0, { parity: 'ODD' })]), body(0)),
+    undefined,
+  );
+  assert.equal(hwpxSectionPageNumbers(content(0, undefined), body(0)), undefined);
+  // A control whose paragraph goes over two pages has no single page.
+  const spread = body(0);
+  spread.rows.push({ ...spread.rows[1], pageOrdinal: 2 });
+  assert.equal(
+    hwpxSectionPageNumbers(content(0, [section(0, { controls: [restart(11, 5)] })]), spread),
+    undefined,
+  );
+});
+
+test('polygons in front of or behind the text own their place next to tables', () => {
+  const polygon = (node, wrap, overrides = {}) => ({
+    section: 0,
+    drawingNode: node,
+    hostParagraph: 0,
+    anchorUnit: node,
+    source: {
+      group_context: null,
+      geometry: { treat_as_character: false },
+      flow: { text_wrap: wrap },
+      ...overrides,
+    },
+  });
+  const polygons = [
+    polygon(1, 2),
+    polygon(2, 3),
+    polygon(3, 1),
+    polygon(4, 2, { group_context: {} }),
+  ];
+  const page = { polygons, tables: [{}] };
+  assert.deepEqual(
+    layeredPolygonAnchors(page).map((item) => item.node),
+    [1, 2],
+  );
+  const known = [{ section: 0, paragraph: 0, anchorUnit: 1, node: 1 }];
+  assert.deepEqual(
+    layeredPolygonAnchors({ ...page, floatingDrawingAnchors: known }).map((item) => item.node),
+    [2],
+  );
+  assert.deepEqual(layeredPolygonAnchors({ polygons, tables: [] }), []);
+});
+
+test('the corner radius follows the stored ratio of the shorter side', () => {
+  const source = (ratio) => ({
+    rectangle_ratio: ratio,
+    rectangle_ratio_invalid: false,
+    group_context: null,
+    caption: null,
+    text: null,
+    geometry: { width: 15000, height: 7500, treat_as_character: false },
+    flow: { text_wrap: 3 },
+    stroke: { style: 1, color: 0, width: 100 },
+    paint: { fill_node: null },
+    rendering: { matrix: [1, 0, 0, 0, 1, 0], angle: 0, flip: [false, false], reverse: null },
+    rendering_corners: [
+      [0, 0],
+      [15000, 0],
+      [15000, 7500],
+      [0, 7500],
+    ],
+  });
+  const radii = (ratio) => {
+    const found = new Set();
+    const ctx = new Proxy(
+      {},
+      {
+        get: (_, name) => (name === 'arcTo' ? (...args) => found.add(args[4]) : () => {}),
+        set: () => true,
+      },
+    );
+    return paintDrawingOutline(ctx, source(ratio), { x: 0, y: 0 }) && [...found];
+  };
+  assert.deepEqual(radii(10), [10]);
+  assert.deepEqual(radii(50), [50]);
+  assert.deepEqual(radii(0), []);
+  assert.equal(radii(51), false);
+});
