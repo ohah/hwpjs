@@ -114,36 +114,49 @@ export function chartMovePatch(basis, start, end) {
   };
 }
 
-export function paintChartResize(ctx, basis, patch, scrollTop, handles = true) {
+export const objectMoving = (patch) =>
+  patch?.horizontalOffset !== undefined || patch?.verticalOffset !== undefined;
+
+/** `paintPreview(from, to)` shows the object itself at the place or size a drag would give it. */
+export function paintChartResize(ctx, basis, patch, scrollTop, handles = true, paintPreview) {
+  const from = {
+    x: basis.origin[0],
+    y: basis.origin[1],
+    width: basis.x[0],
+    height: basis.y[1],
+  };
   ctx.save();
   try {
     ctx.strokeStyle = '#145b96';
     ctx.fillStyle = '#145b96';
-    if (patch?.horizontalOffset !== undefined || patch?.verticalOffset !== undefined) {
+    if (objectMoving(patch)) {
       const dx =
         hwpUnitPixels((patch.horizontalOffset ?? basis.horizontalOffset) - basis.horizontalOffset) *
         offsetDirection(basis.horizontalAlignment);
       const dy =
         hwpUnitPixels((patch.verticalOffset ?? basis.verticalOffset) - basis.verticalOffset) *
         offsetDirection(basis.verticalAlignment);
+      paintPreview?.(from, { ...from, x: from.x + dx, y: from.y + dy });
       ctx.setLineDash([4, 2]);
-      ctx.strokeRect(
-        basis.origin[0] + dx,
-        basis.origin[1] + dy - scrollTop,
-        basis.x[0],
-        basis.y[1],
-      );
+      ctx.strokeRect(from.x + dx, from.y + dy - scrollTop, from.width, from.height);
     } else if (patch) {
       const size = { width: basis.width, height: basis.height, ...patch };
       const guide = pictureResizeGuideGeometry({ basis, size });
       if (guide) {
+        paintPreview?.(from, {
+          x: guide.origin[0],
+          y: guide.origin[1],
+          width: guide.x[0],
+          height: guide.y[1],
+        });
         ctx.setLineDash([4, 2]);
         ctx.strokeRect(guide.origin[0], guide.origin[1] - scrollTop, guide.x[0], guide.y[1]);
       }
     }
+    // The handles belong to the object's old place, so a move hides them until it ends.
     for (const {
       point: [x, y],
-    } of handles ? pictureResizeHandles(basis) : [])
+    } of handles && !objectMoving(patch) ? pictureResizeHandles(basis) : [])
       ctx.fillRect(x - 4, y - scrollTop - 4, 8, 8);
   } finally {
     ctx.restore();

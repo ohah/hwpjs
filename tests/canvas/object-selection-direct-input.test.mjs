@@ -262,4 +262,18 @@ test('actual direct-input old caret cannot receive P or beforeinput during owned
   assert.equal(doc.activeElement, canvas);
   assert.equal(direct.historyRoute(), 'none');
   assert.deepEqual(requests, [], 'equation selection must never splice the old text caret');
+
+  assert.equal(direct.selectAllText(), false, 'an object selection has no text to extend');
+  assert.equal(direct.placeCaretBesideObject(true, null), false);
+  const box = { x: rowLeft(row), y: rowTop(row, 0) - 50, width: 400, height: 10 };
+  for (const [forward, unit] of [
+    [false, 0],
+    [true, 3],
+  ]) {
+    assert.equal(direct.placeCaretBesideObject(forward, box), true);
+    assert.equal(doc.activeElement, input);
+    assert.equal(canvas.dataset.caret, `0:0:${unit}`);
+  }
+  assert.equal(direct.selectAllText(), true);
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [0, 3]);
 });

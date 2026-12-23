@@ -209,7 +209,7 @@ export function mountDemoContextMenu(options: {
   root: HTMLElement;
   getState: () => DemoShellState;
   getTarget: () => ContextTarget;
-  prepareChartContextMenu?(event: MouseEvent): Promise<(() => boolean) | null> | undefined;
+  prepareObjectContextMenu?(event: MouseEvent): Promise<(() => boolean) | null> | undefined;
   /** 표시 수명만 보존한다. 실행·선택 권한은 기존 Surface/action이 재검증한다. */
   captureTextSelection?: () => { current(): boolean } | null | undefined;
   execute: (action: DemoAction, target: ContextTarget) => void | Promise<void>;
@@ -246,7 +246,7 @@ export function mountDemoContextMenu(options: {
   options.root.addEventListener(
     'contextmenu',
     (event) => {
-      const pending = options.prepareChartContextMenu?.(event);
+      const pending = options.prepareObjectContextMenu?.(event);
       if (!pending) {
         capture();
         return;

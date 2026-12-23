@@ -476,7 +476,7 @@ test('composition and externally selected text do not inherit an armed F3 sequen
 });
 
 for (const queued of [false, true]) {
-  test(`committed redo without a caret ${queued ? 'holds queued typing' : 'allows save and reselection'}`, async (t) => {
+  test(`committed redo without a caret ${queued ? 'holds queued typing' : 'keeps the previous caret for save and typing'}`, async (t) => {
     const f = fixture(t, 'A😀A', 4);
     f.addRedoWithoutCaret('끝😀끝');
     assert.equal(f.direct.requestHistory('redo'), true);
@@ -489,13 +489,12 @@ for (const queued of [false, true]) {
       f.requests.map(({ kind }) => kind),
       ['redo'],
     );
-    assert.equal(f.input.disabled, true);
+    assert.equal(f.input.disabled, queued);
     assert.equal(f.canvas.dataset.selectionAuthority, queued ? 'history-unresolved' : 'current');
     assert.equal(f.direct.flushComposition(), queued ? 'blocked' : 'unchanged');
     if (!queued) {
-      assert.equal(f.direct.historyRoute(), 'none');
-      f.pointer(4);
-      assert.equal(f.input.disabled, false);
+      assert.equal(f.direct.historyRoute(), 'text');
+      assert.equal(f.canvas.dataset.selection, '4:4');
       f.type('!');
       f.ack();
       assert.equal(f.text, '끝😀끝!');

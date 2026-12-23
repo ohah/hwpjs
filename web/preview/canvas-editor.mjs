@@ -18,6 +18,7 @@ import { characterPropertyArgs } from '../../js/character-property-args.mjs';
 import { characterColorArg } from '../../js/character-color-args.mjs';
 import { FONT_LANGUAGES } from '../../js/font-face-identity.mjs';
 import {
+  historyModelPoints,
   matchHistoryModelSelection,
   sameHistoryModelObservation,
 } from './history-model-readiness.mjs';
@@ -1398,7 +1399,10 @@ export function createCanvasEditor({
   };
   listen(canvas, 'pointermove', (event) => {
     if (historyPaintBarrier.pending) return;
-    canvas.style.cursor = point(event) ? 'text' : 'default';
+    const { x, y } = coordinates(event);
+    canvas.style.cursor =
+      (drag === null ? renderer.objectCursorAtLogicalPoint?.(x, y) : null) ??
+      (point(event) ? 'text' : 'default');
     if (drag !== event.pointerId || !target) return;
     clearInterval(dragScroll);
     // A pointer held outside keeps scrolling without another move.
@@ -1558,6 +1562,15 @@ export function createCanvasEditor({
   listen(canvas, 'pointerup', release);
   listen(canvas, 'pointercancel', release);
   listen(canvas, 'lostpointercapture', release);
+  // Core confirms the revision without a place: the caret stays where it was, as near as the
+  // text now allows. Input that is already queued must not land there.
+  const keptHistoryCaret = () => {
+    const paragraph =
+      focus && !focus.createdCell && !historyIntents.nextKind && renderer.paragraph(focus);
+    if (!paragraph || !selectableText(paragraph)) return null;
+    const unit = snapUnit(paragraph.text, Math.min(focus.unit, paragraph.text.length));
+    return { anchor: { ...focus, unit }, focus: { ...focus, unit } };
+  };
   const performHistory = (kind) => {
     if (!['undo', 'redo'].includes(kind)) return false;
     if (!historyAvailable) {
@@ -4487,6 +4500,30 @@ export function createCanvasEditor({
     selectTextRange(range, options) {
       return selectTextRangeInternal(range, options);
     },
+    /** Selects the text a select-all covers from the caret. */
+    selectAllText() {
+      if (!settledSelection(true)) return false;
+      selectAll();
+      return true;
+    },
+    /** Leaves the selected object for the text before or after it. */
+    placeCaretBesideObject(forward, box = renderer.selectedObjectBox?.()) {
+      if (!box) return false;
+      const right = box.x + box.width,
+        bottom = box.y + box.height;
+      // A text box is left for the text around it, not for its own.
+      const outside = (row) =>
+        bodyRow(row) || row.x < box.x || row.x > right || row.y < box.y || row.y > bottom;
+      const next = nearestText(
+        renderer.layout(),
+        forward ? right : box.x,
+        box.y + box.height / 2,
+        outside,
+      );
+      return Boolean(
+        next && selectTextRangeInternal({ ...next, startUnit: next.unit, endUnit: next.unit }),
+      );
+    },
     selectDocumentReadRange(range, token) {
       return selectTextRangeInternal(
         range,
@@ -4988,6 +5025,8 @@ export function createCanvasEditor({
         // The current painted hit owns the object transition.
         resetExternalSelection(this, 'core');
       }
+      // Undo returns to the object rather than to the caret that preceded it.
+      if (historyRevision !== null) historySelections.remember(historyRevision, null);
       input.blur();
       canvas.focus({ preventScroll: true });
       return !events.signal.aborted && this.settled() && this.historyRoute() === 'none';
@@ -5449,13 +5488,18 @@ export function createCanvasEditor({
             report(`실행 취소/다시 실행 실패: ${message.error}`);
             return;
           }
-          const restored =
-            versioned && message.changed ? historySelections.selection(revision) : null;
-          const restoredParagraph = restored && renderer.paragraph(restored.focus);
           const modelState =
             message.changed === true && typeof historyModelState === 'function'
               ? historyModelState()
               : null;
+          // Core alone knows the place of an edit that began from a selected object.
+          const restored =
+            versioned && message.changed
+              ? (historySelections.selection(revision) ??
+                historyModelPoints(modelState, revision) ??
+                (modelState?.nativeHistoryRevision === revision ? keptHistoryCaret() : null))
+              : null;
+          const restoredParagraph = restored && renderer.paragraph(restored.focus);
           let modelSelectionAccepted = false;
           const applyModelSelection = (state) => {
             if (
@@ -5599,8 +5643,8 @@ export function createCanvasEditor({
               !inputIntents.size &&
               input.value === committed
             ) {
-              // A committed revision can have no caret (e.g. replace all). A history
-              // intent can still run, but typing at the head must wait for a valid caret.
+              // A committed revision can have no caret (e.g. replace all).
+              // A history intent can still run, but typing at the head must wait for a valid caret.
               resetExternalSelection(this, 'core', {
                 rememberSelection: false,
                 preserveHistoryIntents: true,

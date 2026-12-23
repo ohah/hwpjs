@@ -9,7 +9,14 @@ import {
   paintedGroupedPolygonFrame,
   lineDrawingNode,
 } from './drawing-stroke-selection.mjs';
-import { paintChartResize } from './chart-resize-geometry.mjs';
+import { objectMoving, paintChartResize } from './chart-resize-geometry.mjs';
+import {
+  captureObjectImage,
+  objectMovePlacement,
+  paintObjectPreview,
+  paintPictureResizeGuide,
+  pictureMoveRectangle,
+} from './object-move-geometry.mjs';
 import { isInlineTableHostUnit } from './inline-table-host-run.mjs';
 import { capturePictureSelection } from './picture-selection-capture.mjs';
 import {
@@ -323,7 +330,9 @@ export function createRenderer(
     selectedObjectEpoch = null;
   let chartResizeSelection = null;
   let pictureResizeSelection = null,
-    pictureResizeGuide = null;
+    pictureResizeGuide = null,
+    // The object a drag moves or resizes, copied from the frame before its selection marks.
+    objectPreview = null;
   let tableBackgroundReader = null;
   let resourceEpoch;
   let resourceDocument;
@@ -622,6 +631,8 @@ export function createRenderer(
       paintedDrawingFrames = [],
       filledRectangles = [],
       strokeFrames = [],
+      // Shapes in front of the text whose colour can be pressed, in the order they were painted.
+      filledShapes = [],
       rectangleOutlinePaints = [];
     let strokeOwners;
     const selectionObservation = (section, node) =>
@@ -631,6 +642,7 @@ export function createRenderer(
       if (frame) {
         paintedDrawingFrames.push(frame);
         strokeFrames.push(frame);
+        if (frame.inside && !frame.polygonBehind) filledShapes.push(frame);
       }
     };
     const paintDrawingOutline = (ctx, source, origin, scrollTop, selectionFrame = origin) => {
@@ -818,6 +830,13 @@ export function createRenderer(
       const occluder = drawingFillOccluder(item);
       if (occluder) picturePaintOrder.push({ kind: 'occluder', item: occluder });
     };
+    const recordFilledShape = (drawing, { x, y, width, height }) => {
+      if (drawing.source.flow?.text_wrap !== 2)
+        filledShapes.push({
+          drawing,
+          inside: (px, py) => px >= x && py >= y && px < x + width && py < y + height,
+        });
+    };
     const recordFilledRectangle = (item, filled, group) => {
       const child =
         group &&
@@ -875,6 +894,7 @@ export function createRenderer(
         }
         const source = item.drawing.source;
         const polygon = source.hwpxPolygon === true || source.hwp5Polygon === true;
+        if (filled && !group && !polygon) recordFilledShape(item.drawing, item.rectangle);
         if (polygon) {
           recordStrokeFrame(
             paintedPolygonSelectionFrame(
@@ -964,6 +984,7 @@ export function createRenderer(
           { drawing: source, rectangle: drawing.rectangle, fill: drawing.fill },
           filled,
         );
+        if (source) recordFilledShape(source, drawing.rectangle);
       }
     }
     ctx.font = FONT;
@@ -2100,6 +2121,39 @@ export function createRenderer(
         tableBorders: layout.tableBorderCoverage,
       };
     }
+    const groupFrames = paintedGroupFrames(
+      display,
+      layout,
+      paintedGroupRectangles,
+      paintedPictures.front,
+      paintedGroupLines,
+      paintedGroupEllipses,
+      paintedGroupCurves,
+    );
+    const selectionShown = !draft && !interaction.historyPending && !interaction.composition;
+    const selectedRectangle =
+      selectionShown && selectedObjectSource === content && selectedObjectEpoch === resourceEpoch
+        ? objectSelectionRectangle(
+            selectedObject,
+            content,
+            paintedCharts,
+            [...paintedDrawingFrames, ...groupFrames],
+            paintedEquations,
+          )
+        : null;
+    const selectedPictureItem =
+      selectedPicture &&
+      [...paintedPictures.front, ...paintedPictures.behind].find(
+        (value) =>
+          value.picture.section === selectedPicture.section &&
+          value.picture.pictureNode === selectedPicture.pictureNode,
+      );
+    // Copy a dragged object while the frame shows only the document.
+    if (objectPreview && !objectPreview.image) {
+      const rectangle =
+        selectedRectangle ?? (selectedPictureItem && pictureMoveRectangle(selectedPictureItem));
+      if (rectangle) objectPreview.image = captureObjectImage(ctx, rectangle, viewport.scrollTop);
+    }
     let paintedCells = 0;
     if (paintSelection.cellBlock && interaction.active) {
       ctx.fillStyle = 'rgba(20, 91, 150, 0.24)';
@@ -2152,62 +2206,27 @@ export function createRenderer(
     let objectSelectionPaint = null,
       paintedObjectReceipt = null,
       paintedPictureProof = null;
-    const groupFrames = paintedGroupFrames(
-      display,
-      layout,
-      paintedGroupRectangles,
-      paintedPictures.front,
-      paintedGroupLines,
-      paintedGroupEllipses,
-      paintedGroupCurves,
-    );
     if (
-      !output &&
-      !draft &&
-      !interaction.historyPending &&
-      !interaction.composition &&
-      selectedObjectSource === content &&
-      selectedObjectEpoch === resourceEpoch
+      selectedRectangle &&
+      paintRowTransform(ctx, selectedRectangle, viewport.scrollTop, () =>
+        paintObjectSelection(ctx, selectedRectangle, viewport.scrollTop),
+      )
     ) {
-      const rectangle = objectSelectionRectangle(
-        selectedObject,
-        content,
-        paintedCharts,
-        [...paintedDrawingFrames, ...groupFrames],
-        paintedEquations,
-      );
-      if (
-        rectangle &&
-        paintRowTransform(ctx, rectangle, viewport.scrollTop, () =>
-          paintObjectSelection(ctx, rectangle, viewport.scrollTop),
-        )
-      ) {
-        objectSelectionPaint = { target: selectedObject, rectangle };
-        paintedObjectReceipt = objectSelectionReceipt;
-      }
+      objectSelectionPaint = { target: selectedObject, rectangle: selectedRectangle };
+      paintedObjectReceipt = objectSelectionReceipt;
     }
-    if (selectedPicture) {
-      const item = [...paintedPictures.front, ...paintedPictures.behind].find(
-        (value) =>
-          value.picture.section === selectedPicture.section &&
-          value.picture.pictureNode === selectedPicture.pictureNode,
-      );
-      if (item) {
-        let painted = false;
-        const target = { kind: 'picture', ...selectedPicture },
-          receipt = pictureSelectionReceipt;
-        if (
-          paintRowTransform(ctx, item, viewport.scrollTop, () => {
-            painted = paintPictureSelection(ctx, item, viewport.scrollTop);
-          }) &&
-          painted &&
-          !output &&
-          !draft &&
-          !interaction.historyPending &&
-          !interaction.composition
-        )
-          paintedPictureProof = { target, receipt };
-      }
+    if (selectedPictureItem) {
+      let painted = false;
+      const target = { kind: 'picture', ...selectedPicture },
+        receipt = pictureSelectionReceipt;
+      if (
+        paintRowTransform(ctx, selectedPictureItem, viewport.scrollTop, () => {
+          painted = paintPictureSelection(ctx, selectedPictureItem, viewport.scrollTop);
+        }) &&
+        painted &&
+        selectionShown
+      )
+        paintedPictureProof = { target, receipt };
     }
     // Publish hit targets only with the scroll origin of this completed frame.
     checkBoxPaintScrollTop = formPaintScrollTop;
@@ -2238,6 +2257,7 @@ export function createRenderer(
       },
       filledRectangles: filledRectangles.slice(),
       strokeFrames: strokeFrames.slice(),
+      filledShapes: filledShapes.slice(),
       paintOrder: picturePaintOrder.slice(),
       borderTolerance: 5 / viewScale,
     };
@@ -2351,20 +2371,37 @@ export function createRenderer(
           : null,
       picture: paintedPictureProof,
     });
+    const showObjectPreview = (from, to) =>
+      paintObjectPreview(ctx, objectPreview?.image, from, to, viewport.scrollTop);
     // Host resize scopes require the completed frame and its private paint receipt.
     // Querying while paintedStamp is cleared would reject every handle and can
     // destructively retire the host's existing selected object.
+    let moving = false;
     if (!output && chartResizeSelection && isPaintedFrameCurrent()) {
-      const rectangle = objectSelectionPaint?.rectangle;
-      const resize = chartResizeSelection(rectangle);
+      const target = paintedPictureProof?.target ?? objectSelectionPaint?.target;
+      const chart = target?.kind === 'chart' || target?.kind === 'hwp5-chart';
+      const resize = chartResizeSelection(
+        paintedPictureProof
+          ? pictureMoveRectangle(selectedPictureItem)
+          : objectSelectionPaint?.rectangle,
+        target && !chart ? objectMovePlacement(content, target) : undefined,
+      );
+      moving = objectMoving(resize?.patch);
       if (resize)
         paintRowTransform(ctx, { pageClip: resize.basis.pageClip }, viewport.scrollTop, () =>
-          paintChartResize(ctx, resize.basis, resize.patch, viewport.scrollTop, resize.handles),
+          paintChartResize(
+            ctx,
+            resize.basis,
+            resize.patch,
+            viewport.scrollTop,
+            resize.handles,
+            showObjectPreview,
+          ),
         );
     }
     if (!output && pictureResizeSelection && isPaintedFrameCurrent()) {
       const resize = pictureResizeSelection?.();
-      if (resize) {
+      if (resize && !moving) {
         paintRowTransform(ctx, { pageClip: resize.pageClip }, viewport.scrollTop, () => {
           ctx.fillStyle = '#145b96';
           for (const handle of pictureResizeHandles(resize))
@@ -2375,11 +2412,9 @@ export function createRenderer(
         const geometry = pictureResizeGuideGeometry(pictureResizeGuide);
         if (geometry) {
           const { basis } = pictureResizeGuide;
-          const [x, y] = geometry.point;
-          paintRowTransform(ctx, { pageClip: basis.pageClip }, viewport.scrollTop, () => {
-            ctx.fillStyle = '#145b96';
-            ctx.fillRect(x - 3, y - viewport.scrollTop - 3, 6, 6);
-          });
+          paintRowTransform(ctx, { pageClip: basis.pageClip }, viewport.scrollTop, () =>
+            paintPictureResizeGuide(ctx, basis, geometry, viewport.scrollTop, showObjectPreview),
+          );
         }
       }
     }
@@ -3029,6 +3064,7 @@ export function createRenderer(
       );
     },
     selectPicture(picture) {
+      if (!picture && !selectedPicture) return;
       pictureSelectionReceipt = picture ? Object.freeze({}) : null;
       selectedPicture = picture
         ? { section: picture.section, pictureNode: picture.pictureNode }
@@ -3065,11 +3101,17 @@ export function createRenderer(
           ) ?? null)
         : null;
     },
+    /** Where the selected object was last painted, in document coordinates. */
+    selectedObjectBox() {
+      const item = this.selectedPicturePaint();
+      return item ? pictureMoveRectangle(item) : (paintedFrame?.objectSelection?.rectangle ?? null);
+    },
     chartResizeSelection(read) {
       chartResizeSelection = read;
       schedule();
     },
-    repaintChartResize() {
+    repaintChartResize(dragging = false) {
+      objectPreview = dragging ? (objectPreview ?? {}) : null;
       schedule();
     },
     pictureResizeSelection(read) {
@@ -3078,6 +3120,7 @@ export function createRenderer(
     },
     pictureResizeGuide(value) {
       pictureResizeGuide = value;
+      objectPreview = value ? (objectPreview ?? {}) : null;
       schedule();
     },
     pictureAtLogicalPoint(x, y, options) {
@@ -3678,6 +3721,20 @@ export function createRenderer(
     objectAtLogicalPoint(x, y) {
       if (!isPaintedFrameCurrent() || draft) return null;
       return paintedFrame?.objectIntentAtLogicalPoint(x, y) ?? null;
+    },
+    /** Mouse pointer over an object a press would select, or null over the text. */
+    objectCursorAtLogicalPoint(x, y) {
+      const target =
+        isPaintedFrameCurrent() && !draft && paintedFrame?.objectIntentAtLogicalPoint(x, y);
+      if (!target) return null;
+      const placement =
+        target.kind === 'chart' || target.kind === 'hwp5-chart'
+          ? paintedCharts.find(
+              (item) =>
+                x >= item.x && y >= item.y && x < item.x + item.width && y < item.y + item.height,
+            )?.movePlacement
+          : objectMovePlacement(content, target);
+      return placement && content.readOnly !== true ? 'move' : 'default';
     },
     groupAtLogicalPoint(x, y) {
       return isPaintedFrameCurrent() && !draft

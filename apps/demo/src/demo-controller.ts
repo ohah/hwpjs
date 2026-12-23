@@ -191,7 +191,7 @@ export interface DemoHost
   capturePictureReplacementSelection?():
     | import('./picture-replacement-port.ts').PictureReplacementSelection
     | null;
-  prepareChartContextMenu?(event: MouseEvent): Promise<(() => boolean) | null> | undefined;
+  prepareObjectContextMenu?(event: MouseEvent): Promise<(() => boolean) | null> | undefined;
   hasSelectedChartPlaceholder?(): boolean;
   getSelectedObject?(): import('@hwpjs/vanilla').CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
@@ -1540,7 +1540,7 @@ export async function mountDemo(
     ? mountDemoContextMenu({
         root: shell.surfaceMount,
         getState: presentation,
-        prepareChartContextMenu: (event) => host?.prepareChartContextMenu?.(event),
+        prepareObjectContextMenu: (event) => host?.prepareObjectContextMenu?.(event),
         captureTextSelection: () => captureFormattingPresentation(editor, () => host).capture,
         getTarget: () => {
           const split = host?.captureSourceTableCellSplit?.();

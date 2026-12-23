@@ -56,6 +56,7 @@ function fixture(
   chartContextEnabled = false,
   pictureDelete?: Pick<
     Parameters<typeof createObjectSelection<State>>[0],
+    | 'leave'
     | 'canDeleteQualifiedObject'
     | 'deleteQualifiedObject'
     | 'groupHit'
@@ -118,7 +119,7 @@ function fixture(
     ready ? { state, lease, frame, source, modalRevision } : null;
   const actor = createObjectSelection<State>({
     capture,
-    canStartChartContext: () => chartContextEnabled,
+    canStartObjectContext: () => chartContextEnabled,
     ...pictureDelete,
     hit: () => (hitOverride ? hitOverride() : hitResult),
     pendingHit: () => (pendingHitOverride ? pendingHitOverride() : hitResult),
@@ -263,7 +264,7 @@ test('untrusted, foreign, modified, secondary or malformed pointer is never cons
   }
 });
 
-test('drag, cancelled pointer, mismatched pointer or outside release cannot become a single-click selection', async () => {
+test('cancelled pointer, mismatched pointer or outside release cannot become a single-click selection', async () => {
   for (const delta of [
     { pointerId: 2 },
     { onCanvas: false },
@@ -277,16 +278,49 @@ test('drag, cancelled pointer, mismatched pointer or outside release cannot beco
     assert.equal(f.commits(), 0);
     assert.equal(f.actor.current(), null);
   }
-  const f = fixture();
-  f.actor.pointerDown(pointer());
-  f.actor.pointerMove({ pointerId: 1, clientX: 20, clientY: 20 });
-  await f.actor.pointerUp(pointer());
-  assert.equal(f.commits(), 0);
+  for (const move of [
+    { pointerId: 2, clientX: 40, clientY: 20 },
+    { pointerId: 1, clientX: NaN, clientY: 20 },
+  ]) {
+    const f = fixture();
+    f.actor.pointerDown(pointer());
+    assert.equal(f.actor.pointerMove(move), null);
+    await f.actor.pointerUp(pointer());
+    assert.equal(f.commits(), 0);
+  }
+  const touch = fixture();
+  touch.actor.pointerDown(pointer({ pointerType: 'touch' }));
+  assert.equal(touch.actor.pointerMove({ pointerId: 1, clientX: 40, clientY: 20 }), null);
+  await touch.actor.pointerUp(pointer({ pointerType: 'touch' }));
+  assert.equal(touch.commits(), 0);
   const g = fixture();
   g.actor.pointerDown(pointer());
   g.actor.clear('pointer-cancel');
   await g.actor.pointerUp(pointer());
   assert.equal(g.commits(), 0);
+});
+
+test('dragging an object selects it once and a later drag keeps the same selection', async () => {
+  const f = fixture(picture());
+  const press = pointer({ pointerType: 'mouse' });
+  const near = { pointerId: 1, clientX: press.clientX + 4, clientY: press.clientY };
+  const far = { ...near, clientX: press.clientX + 5 };
+  f.actor.pointerDown(press);
+  assert.equal(f.actor.pointerMove(near), null);
+  assert.equal(f.commits(), 0);
+  assert.deepEqual(f.actor.pointerMove(far), press);
+  // The rest of the gesture belongs to whoever moves the object.
+  assert.equal(f.actor.pointerMove({ ...far, clientX: 90 }), null);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(f.commits(), 1);
+  const selected = f.actor.current();
+  assert.deepEqual(selected?.target, picture());
+
+  f.actor.pointerDown(press);
+  assert.deepEqual(f.actor.pointerMove(far), press);
+  assert.equal(f.actor.current(), selected);
+  assert.equal(f.commits(), 1);
+  f.actor.dispose();
 });
 
 test('changed state, token, lease, painted frame, source or modal identity before release refuses commit', async () => {
@@ -508,6 +542,12 @@ test('Delete only consumes a current Canvas chart through an admitted deletion h
   await other.select();
   assert.equal(other.actor.keyDown(p({ key: 'Delete' })), false);
   assert.equal(calls.length, 2);
+
+  const backspace = fixture(chart(), erase);
+  await backspace.select();
+  assert.equal(backspace.actor.keyDown(p({ key: 'Backspace', ctrlKey: true })), false);
+  assert.equal(backspace.actor.keyDown(p({ key: 'Backspace' })), true);
+  assert.equal(calls.length, 3);
 });
 
 test('pressing Shift on a selected picture keeps the selection receipt for aspect-locked drag', async () => {
@@ -578,8 +618,47 @@ test('outside click, text/input/composition/history/document/modal clear never r
   const f = fixture();
   f.register();
   await f.select();
-  assert.equal(f.actor.keyDown(p({ key: 'z', ctrlKey: true })), false);
+  assert.equal(f.actor.keyDown(p({ key: 'z', onCanvas: false })), false);
   assert.equal(f.actor.keyDown(p()), false);
+});
+
+test('a key without an object command keeps the selection that Delete and P act on', async () => {
+  const f = fixture();
+  f.register();
+  await f.select();
+  const selected = f.actor.current();
+  assert.ok(selected);
+  for (const key of ['z', 'c', 'Shift', 'Control', 'Meta', 'F5', 'a', 'ArrowLeft'])
+    for (const held of [{}, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      assert.equal(f.actor.keyDown(p({ key, ...held })), false);
+      assert.equal(f.actor.current(), selected);
+    }
+  assert.equal(f.actor.keyDown(p()), true);
+  assert.equal(f.requests.length, 1);
+});
+
+test('plain arrows and Escape leave a selected object for the text on that side', async () => {
+  for (const [key, forward] of [
+    ['Escape', false],
+    ['ArrowLeft', false],
+    ['ArrowUp', false],
+    ['ArrowRight', true],
+    ['ArrowDown', true],
+  ] as const) {
+    const sides: (boolean | 'all')[] = [];
+    const f = fixture(undefined, undefined, undefined, {
+      leave: (side) => sides.push(side) > 0,
+    });
+    await f.select();
+    if (key !== 'Escape')
+      for (const held of [{ shiftKey: true }, { metaKey: true }, { altKey: true }])
+        assert.equal(f.actor.keyDown(p({ key, ...held })), false);
+    assert.deepEqual(sides, []);
+    assert.equal(f.actor.keyDown(p({ key })), true);
+    assert.deepEqual(sides, [forward]);
+    assert.equal(f.actor.keyDown(p({ key: 'a', ctrlKey: true })), true);
+    assert.deepEqual(sides, [forward, 'all']);
+  }
 });
 
 test('currentness checks reject unobserved state/frame/lease/source/token changes and modal ABA', async () => {
@@ -1169,7 +1248,7 @@ test('keyboard context menu retains a current object and does not consume either
     assert.equal(f.actor.current(), selected);
   }
   assert.equal(f.actor.keyDown(p({ key: 'F10', shiftKey: true, altKey: true })), false);
-  assert.equal(f.actor.current(), null);
+  assert.equal(f.actor.current(), selected);
 });
 
 const right = pointer({ button: 2, pointerType: 'mouse' });
@@ -1184,21 +1263,21 @@ test('first chart right-click joins native contextmenu before, during or after t
     });
 
     assert.equal(f.actor.pointerDown(right), true);
-    assert.equal(f.actor.prepareChartContext({ ...right, pointerId: 2 }), undefined);
-    assert.equal(f.actor.prepareChartContext({ ...right, clientX: 100 }), undefined);
-    let context = order === 'before-release' ? f.actor.prepareChartContext(right) : undefined;
+    assert.equal(f.actor.prepareObjectContext({ ...right, pointerId: 2 }), undefined);
+    assert.equal(f.actor.prepareObjectContext({ ...right, clientX: 100 }), undefined);
+    let context = order === 'before-release' ? f.actor.prepareObjectContext(right) : undefined;
     assert.equal(f.actor.current(), null);
     const release = f.actor.pointerUp(right);
-    if (order === 'during-commit') context = f.actor.prepareChartContext(right);
+    if (order === 'during-commit') context = f.actor.prepareObjectContext(right);
     assert.equal(f.actor.current(), null);
     finishCommit.resolve();
     await release;
-    if (order === 'after-commit') context = f.actor.prepareChartContext(right);
+    if (order === 'after-commit') context = f.actor.prepareObjectContext(right);
     assert.ok(context);
     const current = await context;
     assert.equal(current?.(), true);
     assert.deepEqual(f.actor.current()?.target, chart());
-    assert.equal(f.actor.prepareChartContext(right), undefined);
+    assert.equal(f.actor.prepareObjectContext(right), undefined);
     f.actor.clear('focus');
     assert.equal(current?.(), false);
   }
@@ -1208,7 +1287,7 @@ test('claimed chart context refuses a drag, cancel, wrong release, or intervenin
   for (const reason of ['drag', 'pointer-cancel', 'wrong-button', 'scene-change']) {
     const f = fixture(chart(), undefined, true);
     assert.equal(f.actor.pointerDown(right), true);
-    const context = f.actor.prepareChartContext(right);
+    const context = f.actor.prepareObjectContext(right);
     assert.ok(context);
     if (reason === 'drag') f.actor.pointerMove({ ...right, clientX: 40 });
     if (reason === 'pointer-cancel') f.actor.clear('pointer-cancel');
@@ -1220,15 +1299,26 @@ test('claimed chart context refuses a drag, cancel, wrong release, or intervenin
   }
 });
 
-test('chart context leaves legacy right-click for an already selected chart, text, cell, and non-chart objects', async () => {
-  for (const target of [null, picture(), drawing()]) {
-    const f = fixture(chart(), undefined, true);
-    f.setHit(target);
-    assert.equal(f.actor.pointerDown(right), false);
-    assert.equal(f.actor.prepareChartContext(right), undefined);
-    assert.equal(f.commits(), 0);
-    assert.notEqual(f.state().selection, null);
+test('a right press selects the picture or drawing under it for the menu', async () => {
+  for (const target of [picture(), drawing()]) {
+    const f = fixture(target, undefined, true);
+    assert.equal(f.actor.pointerDown(right), true);
+    const context = f.actor.prepareObjectContext(right);
+    assert.ok(context);
+    await f.actor.pointerUp(right);
+    const live = await context;
+    assert.equal(live?.(), true);
+    assert.deepEqual(f.actor.current()?.target, target);
   }
+});
+
+test('object context leaves right-click for text, cells and an already selected object', async () => {
+  const none = fixture(chart(), undefined, true);
+  none.setHit(null);
+  assert.equal(none.actor.pointerDown(right), false);
+  assert.equal(none.actor.prepareObjectContext(right), undefined);
+  assert.equal(none.commits(), 0);
+  assert.notEqual(none.state().selection, null);
   const f = fixture(chart(), undefined, true);
   for (const delta of [
     { trusted: false },
@@ -1242,7 +1332,7 @@ test('chart context leaves legacy right-click for an already selected chart, tex
   const selected = await f.select();
   assert.equal(f.actor.pointerDown(right), false);
   assert.equal(f.actor.current(), selected);
-  assert.equal(f.actor.prepareChartContext(right), undefined);
+  assert.equal(f.actor.prepareObjectContext(right), undefined);
 });
 
 test('picture and drawing Delete require the current scoped qualification', async () => {

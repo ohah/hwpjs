@@ -9,7 +9,7 @@ import { createRenderer } from '../../web/preview/renderer.mjs';
 const original = JSON.parse(
   readFileSync(new URL('./fixtures/textbox-h5-public-observation.json', import.meta.url)),
 );
-function harness(t) {
+function harness(t, { coreSelection = null } = {}) {
   const doc = {
     activeElement: null,
     visibilityState: 'visible',
@@ -123,6 +123,7 @@ function harness(t) {
     renderer,
     note: { textContent: '' },
     environment,
+    ...(coreSelection ? { historyModelState: () => (busy ? null : state) } : {}),
     controls: {
       ready: () => true,
       busy: () => busy,
@@ -150,6 +151,7 @@ function harness(t) {
       nativeHistoryRevision: revision,
       content,
     };
+    if (coreSelection) state.selection = coreSelection(state, owner);
     renderer.show(content, {
       sourceState: state,
       resourceDocument: 'd:1',
@@ -214,6 +216,25 @@ function harness(t) {
     });
     return request;
   }
+  /** An edit another surface made, such as deleting a selected object. */
+  function edit(text) {
+    operation++;
+    content = structuredClone(content);
+    content.paragraphs.find(
+      (row) => row.section === owner.section && row.paragraph === owner.paragraph,
+    ).text = text;
+    history.splice(cursor + 1);
+    history.push({ revision: ++nextRevision, text });
+    revision = history[++cursor].revision;
+    show();
+    const message = { kind: 'object-delete', origin: 'core', applied: true, changed: true };
+    direct.external(message);
+    direct.message({
+      ...message,
+      historyRevision: revision,
+      historyRevisions: history.map((entry) => entry.revision),
+    });
+  }
   show();
   paint();
   direct.initializeCapabilities({
@@ -237,6 +258,7 @@ function harness(t) {
     type,
     fire,
     ack,
+    edit,
     paint,
     get content() {
       return content;
@@ -474,3 +496,50 @@ test('an ACK without a confirmed history revision does not retire the draft', (t
   h.ack({ message: { historyRevision: undefined } });
   assert(!h.drafts.slice(start).includes(null));
 });
+
+for (const [name, restored, caret] of [
+  ['Core knows', { startUnit: 1, endUnit: 1 }, 1],
+  ['nobody knows', null, 3],
+])
+  test(`undoing an edit of a selected object puts the caret where ${name} it belongs`, async (t) => {
+    const h = harness(t, {
+      coreSelection: (state, owner) =>
+        state.nativeHistoryRevision === 0 && restored
+          ? {
+              editorId: 'e',
+              documentId: 'd',
+              generation: 1,
+              operationRevision: state.operationRevision,
+              viewRevision: 0,
+              coordinateSpace: 'display',
+              format: state.content.format,
+              ...owner,
+              ...restored,
+              owner: 'section:0:drawing',
+              affinity: 'forward',
+            }
+          : null,
+    });
+    const equation = { kind: 'equation', section: 0, equationNode: 17 };
+    h.renderer.objectAtLogicalPoint = () => equation;
+    assert.equal(
+      h.direct.selectPaintedObject(equation, 1, 1, () => true),
+      true,
+    );
+    h.edit('글상자가');
+    h.paint();
+    assert(h.direct.selectTextRange({ ...h.owner, startUnit: 4, endUnit: 4 }));
+    h.paint();
+    assert.equal(h.direct.requestHistory('undo'), true);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    h.ack();
+    h.paint();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    h.paint();
+    assert.equal(h.input.value, '글상자');
+    assert.equal(h.input.disabled, false);
+    // Neither place is the caret that preceded the object selection.
+    assert.equal(h.canvas.dataset.caret, `${h.owner.section}:${h.owner.paragraph}:${caret}`);
+    h.type('나');
+    assert.equal(h.requests.at(-1).startUnit, caret);
+  });

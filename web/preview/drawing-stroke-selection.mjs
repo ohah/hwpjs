@@ -128,6 +128,18 @@ export function paintedPolygonSelectionFrame(item, row, filled, outlined) {
     source,
     rectangle: item.rectangle,
     polygonBehind: source.flow?.text_wrap === 2,
+    ...(filled && {
+      inside(x, y) {
+        // Same even-odd reading of the outline as Canvas uses for one closed path.
+        let odd = false;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+          const [ax, ay] = points[i],
+            [bx, by] = points[j];
+          if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd;
+        }
+        return odd;
+      },
+    }),
     hit(x, y, tolerance) {
       for (let i = 1; i < points.length; i++)
         if (segmentContains([points[i - 1], points[i]], x, y, tolerance + halfWidth)) return true;
@@ -200,6 +212,13 @@ export function paintedEllipseHitGeometry(item) {
   const halfWidth = item.paintPlan.strokeEnabled === false ? 0 : item.paintPlan.lineWidth / 2;
   return {
     rectangle: item.bounds,
+    ...(item.paintPlan.fill.state === 'solid' && {
+      inside(x, y) {
+        const dx = x - center[0],
+          dy = y - center[1];
+        return ((dx * cos + dy * sin) / rx) ** 2 + ((-dx * sin + dy * cos) / ry) ** 2 < 1;
+      },
+    }),
     hit(x, y, tolerance) {
       const dx = x - center[0],
         dy = y - center[1];

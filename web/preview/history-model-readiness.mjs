@@ -1,4 +1,18 @@
 import { paragraphSelectionOwner } from './paragraph-selection.mjs';
+
+/** The text place Core restored for a revision, as canvas points. */
+export function historyModelPoints(state, revision) {
+  const selected = state?.nativeHistoryRevision === revision ? state.selection : null;
+  if (!selected || selected.coordinateSpace !== 'display') return null;
+  const { section, paragraph, startUnit, endUnit } = selected;
+  if (![section, paragraph, startUnit, endUnit].every(Number.isSafeInteger)) return null;
+  const start = { section, paragraph, unit: startUnit },
+    end = { section, paragraph, unit: endUnit };
+  return selected.affinity === 'backward'
+    ? { anchor: end, focus: start }
+    : { anchor: start, focus: end };
+}
+
 // 기존 core 선택과 이력 선택이 일치하는 단일 본문·원본 표 셀만 geometry 계산 없이 준비합니다.
 // 이 판정은 Native 편집 권한이나 화면 paint 완료를 발급하지 않습니다.
 export function matchHistoryModelSelection(state, revision, selection, paragraph) {

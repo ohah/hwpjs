@@ -10,9 +10,6 @@ import type { CanvasObjectTarget } from './object-activation.ts';
 // @ts-ignore Shared current Native read-only membership.
 import { currentHwp5ChartSelectionTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 
-// @ts-ignore Shared keyboard gesture admission for the DOM menu and its selection owner.
-import { isContextMenuKey } from '../../../web/preview/document-context-menu.mjs';
-
 export interface ObjectSelectionState {
   readonly token: StateToken;
   readonly stateVersion: number;
@@ -65,9 +62,18 @@ export interface ObjectPropertiesKey {
   readonly altGraph?: boolean;
 }
 const keys = ['editorId', 'documentId', 'generation', 'operationRevision', 'viewRevision'] as const;
+const objectKeys = new Set(['p', 'delete', 'backspace']);
+/** Keys that go back to the text, and whether to the side after the object. */
+const leavingKeys = new Map([
+  ['escape', false],
+  ['arrowleft', false],
+  ['arrowup', false],
+  ['arrowright', true],
+  ['arrowdown', true],
+]);
 const uint = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 0xffffffff;
-const equalTarget = (a: CanvasObjectTarget | null, b: CanvasObjectTarget | null) =>
+export const equalTarget = (a: CanvasObjectTarget | null, b: CanvasObjectTarget | null) =>
   !!a &&
   !!b &&
   a.kind === b.kind &&
@@ -209,7 +215,9 @@ function objectAnchor(source: any, target: CanvasObjectTarget): string | null {
  */
 export function createObjectSelection<State extends ObjectSelectionState>(options: {
   capture(): ObjectSelectionScene<State> | null;
-  canStartChartContext?(): boolean;
+  /** Ends the selection for the text before or after the object, or for all of the text. */
+  leave?(forward: boolean | 'all'): boolean;
+  canStartObjectContext?(): boolean;
   hit(scene: ObjectSelectionScene<State>, x: number, y: number): CanvasObjectTarget | null;
   /** Explicit one-shot behind-text selection only; default text hit preference is unchanged. */
   behindTextHit?(
@@ -272,13 +280,13 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     mode: SelectionMode;
     reuse: Selected | null;
   };
-  type ChartContextGesture = {
+  type ObjectContextGesture = {
     candidate: Candidate;
     done: Promise<Selected | null>;
     resolve(value: Selected | null): void;
     captured: boolean;
   };
-  let chartContext: ChartContextGesture | null = null;
+  let objectContext: ObjectContextGesture | null = null;
   let armedMode: {
     scene: ObjectSelectionScene<State>;
     token: StateToken;
@@ -332,8 +340,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     down = committing = observed = selected = null;
     armedMode = null;
     continuation = null;
-    chartContext?.resolve(null);
-    chartContext = null;
+    objectContext?.resolve(null);
+    objectContext = null;
     finishPending?.();
     if (_reason !== 'pointerdown') options.onClear?.();
     if (changed) options.onChange?.();
@@ -569,7 +577,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     armedMode = { scene: Object.freeze({ ...scene }), token, mode };
     return true;
   }
-  return {
+  const controller = {
     armBehindTextSelection: () => armSelection('behind'),
     armGroupSelection: () => armSelection('group'),
     quarantinePendingKey(event: ObjectPropertiesKey): boolean {
@@ -632,10 +640,10 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         });
       });
     },
-    prepareChartContext(
+    prepareObjectContext(
       event: Pick<ObjectSelectionPointer, 'clientX' | 'clientY'> & { pointerId?: number },
     ): Promise<(() => boolean) | null> | undefined {
-      const gesture = chartContext;
+      const gesture = objectContext;
       if (
         !gesture ||
         gesture.captured ||
@@ -652,7 +660,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       return gesture.done.then((value) => {
         const live = () =>
           value !== null &&
-          chartContext === gesture &&
+          objectContext === gesture &&
           selected === value &&
           current() === value.value;
         return live() ? live : null;
@@ -698,7 +706,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         event.button === 2 &&
         event.pointerType !== 'touch' &&
         !armed &&
-        options.canStartChartContext?.() === true;
+        options.canStartObjectContext?.() === true;
       if (
         closed ||
         blocked ||
@@ -722,12 +730,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return false;
       const token = Object.freeze({ ...scene.state.token }),
         target = hit(scene, event.x, event.y, armed?.mode);
-      if (
-        !target ||
-        (right && target.kind !== 'chart' && target.kind !== 'hwp5-chart') ||
-        !exactCurrent(scene, token)
-      )
-        return false;
+      if (!target || !exactCurrent(scene, token)) return false;
       down = {
         scene: Object.freeze({ ...scene }),
         token,
@@ -742,15 +745,18 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
             : null,
       };
       if (right) {
-        let resolve!: ChartContextGesture['resolve'];
+        let resolve!: ObjectContextGesture['resolve'];
         const done = new Promise<Selected | null>((finish) => {
           resolve = finish;
         });
-        chartContext = { candidate: down, done, resolve, captured: false };
+        objectContext = { candidate: down, done, resolve, captured: false };
       }
       return true; // Intent captured only. Surface consumes this gesture, no selection yet.
     },
-    pointerMove(event: Pick<ObjectSelectionPointer, 'pointerId' | 'clientX' | 'clientY'>) {
+    /** Returns the press when the pointer drags the object it pressed, which is then selected. */
+    pointerMove(
+      event: Pick<ObjectSelectionPointer, 'pointerId' | 'clientX' | 'clientY'>,
+    ): ObjectSelectionPointer | null {
       if (
         continuation &&
         (event.pointerId !== continuation.pointerId ||
@@ -758,14 +764,29 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
             4)
       )
         clear('drag');
+      if (!down) return null;
+      const { pointer, reuse } = down;
       if (
-        down &&
-        (event.pointerId !== down.pointer.pointerId ||
-          ![event.clientX, event.clientY].every(Number.isFinite) ||
-          Math.hypot(event.clientX - down.pointer.clientX, event.clientY - down.pointer.clientY) >
-            4)
-      )
+        event.pointerId !== pointer.pointerId ||
+        ![event.clientX, event.clientY].every(Number.isFinite)
+      ) {
         clear('drag');
+        return null;
+      }
+      if (Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) <= 4)
+        return null;
+      // A right press opens a menu and a finger scrolls the page.
+      if (objectContext || pointer.pointerType === 'touch') {
+        clear('drag');
+        return null;
+      }
+      if (reuse && options.hostFocused() && exactCurrent(reuse.scene, reuse.value.token) && down) {
+        // Trying to drag a selected object must not drop its selection.
+        down = null;
+        selected = reuse;
+        options.onChange?.();
+      } else void controller.pointerUp(pointer);
+      return pointer;
     },
     async pointerUp(event: ObjectSelectionPointer): Promise<void> {
       if (continuation) {
@@ -780,7 +801,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return;
       }
       const candidate = down;
-      const context = chartContext;
+      const context = objectContext;
       const right = context !== null && context.candidate === candidate;
       down = null;
       if (
@@ -874,7 +895,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         if (!closed && ticket === epoch) failure(error);
       } finally {
         commitBusy = false;
-        if (right && chartContext === context) context.resolve(ticket === epoch ? selected : null);
+        if (right && objectContext === context) context.resolve(ticket === epoch ? selected : null);
         finishPending?.();
         finishPending = null;
         pendingDone = null;
@@ -954,14 +975,17 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         clear('composition');
         return false;
       }
-      if (
-        event.trusted &&
-        event.onCanvas &&
-        (key === 'shift' || isContextMenuKey(event)) &&
-        current()
-      )
-        return false;
-      if (key !== 'p' && key !== 'delete') {
+      if (event.trusted && event.onCanvas && current()) {
+        const command = event.ctrlKey || event.metaKey;
+        const forward = leavingKeys.get(key);
+        if (!event.altKey && !event.shiftKey) {
+          if (!command && forward !== undefined && options.leave?.(forward)) return true;
+          if (command && key === 'a' && options.leave?.('all')) return true;
+        }
+        // A key with nothing to do here must not end the selection that Delete and P act on.
+        if (key !== 'escape' && !objectKeys.has(key)) return false;
+      }
+      if (!objectKeys.has(key)) {
         clear('key');
         return false;
       }
@@ -1010,6 +1034,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       owner = null;
     },
   };
+  return controller;
 }
 
 /** Thin DOM transport. All decisions remain in the private selection owner. */
@@ -1022,6 +1047,8 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
   point(event: PointerEvent): { x: number; y: number };
   retainPropertiesControl?(event: PointerEvent): boolean;
   retainContextMenu?(event: Event): boolean;
+  /** The pointer selected an object and is still moving. */
+  drag?(press: ObjectSelectionPointer, event: PointerEvent): void;
 }) {
   const removals: (() => void)[] = [];
   let claimed: number | null = null;
@@ -1063,9 +1090,12 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
       event.stopImmediatePropagation();
     }
   });
-  listen(options.document, 'pointermove', (event: PointerEvent) =>
-    options.selection.pointerMove(event),
-  );
+  listen(options.document, 'pointermove', (event: PointerEvent) => {
+    const press = options.selection.pointerMove(event);
+    if (!press) return;
+    claimed = null;
+    options.drag?.(press, event);
+  });
   listen(options.document, 'pointerup', (event: PointerEvent) => {
     if (claimed === null) return;
     const ours = claimed === event.pointerId && origin(event) === options.canvas;

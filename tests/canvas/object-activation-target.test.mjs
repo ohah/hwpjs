@@ -81,3 +81,23 @@ test('text box interior keeps text editing; only its visible frame border activa
   s.content.drawings = [{ ...drawing, source: { ...drawing.source, transform_identity: false } }];
   assert.equal(hit(s, 11, 40), null);
 });
+
+test('the colour of a shape without text selects it, topmost first', () => {
+  const s = scene();
+  const inside = (x, y) => x >= 10 && y >= 20 && x < 110 && y < 80;
+  assert.equal(hit(s, 50, 50), null);
+  // The text box on the same spot keeps its text editing.
+  s.filledShapes = [{ drawing, inside }];
+  s.layout.rows = [{ section: 0, drawingNode: 9 }];
+  assert.equal(hit(s, 50, 50), null);
+  s.layout.rows = [{ section: 0 }];
+  assert.deepEqual(hit(s, 50, 50), { kind: 'drawing', section: 0, drawingNode: 9 });
+  assert.equal(hit(s, 150, 50), null);
+  assert.equal(hit({ ...s, behindTextOnly: true }, 50, 50), null);
+  const upper = { ...drawing, drawingNode: 10, source: { ...drawing.source, drawing_node: 10 } };
+  s.content.drawings = [drawing, upper];
+  s.filledShapes.push({ drawing: upper, inside });
+  assert.equal(hit(s, 50, 50).drawingNode, 10);
+  s.filledShapes.at(-1).inside = () => false;
+  assert.equal(hit(s, 50, 50).drawingNode, 9);
+});

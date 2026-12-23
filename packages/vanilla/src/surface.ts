@@ -36,6 +36,7 @@ import {
 import {
   createObjectSelection,
   bindObjectSelectionEvents,
+  equalTarget,
   type CanvasObjectPropertiesRequest,
   type CanvasSelectedObject,
 } from './object-selection.ts';
@@ -1048,7 +1049,10 @@ export function createCanvasSurface({
   };
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
-    canStartChartContext: () => objectContextMenus.size > 0,
+    leave: (forward) =>
+      direct?.placeCaretBesideObject?.(forward === true) === true &&
+      (forward !== 'all' || direct.selectAllText() === true),
+    canStartObjectContext: () => objectContextMenus.size > 0,
     hit: (_scene, x, y) => renderer.objectAtLogicalPoint(x, y),
     pendingHit: (scene, x, y) => (scene.frame as any).objectIntentAtLogicalPoint?.(x, y) ?? null,
     groupHit: (_scene, x, y) => renderer.groupAtLogicalPoint(x, y),
@@ -1068,7 +1072,8 @@ export function createCanvasSurface({
       if (!chartDeletionAvailable()) return false;
       void deleteChartObject(editor, target, token)
         .then((reply) => {
-          if (reply.status !== 'committed-with-snapshot')
+          if (reply.status === 'committed-with-snapshot') focusSurface();
+          else
             status(typeof reply.error === 'string' ? reply.error : '차트를 삭제하지 못했습니다.');
         })
         .catch((error) => status(`차트를 삭제하지 못했습니다: ${String(error)}`));
@@ -1090,7 +1095,11 @@ export function createCanvasSurface({
       void qualified
         .apply()
         .then((reply) => {
-          if (closed || reply.status === 'committed-with-snapshot') return;
+          if (closed) return;
+          if (reply.status === 'committed-with-snapshot') {
+            focusSurface();
+            return;
+          }
           if (reply.status === 'rejected-unapplied' || reply.status === 'known-no-op')
             status(
               typeof reply.error === 'string' ? reply.error : label + '을 삭제하지 못했습니다.',
@@ -1234,6 +1243,7 @@ export function createCanvasSurface({
           renderer?.viewScale() ?? 1,
           viewport.scrollLeft,
         ),
+      drag: (press, event) => chartResizeControls?.begin(press, event),
     });
   const cleanup = () => {
     if (closed) return;
@@ -1531,7 +1541,11 @@ export function createCanvasSurface({
         rangeWritable(editor.getEditorState()) && bridge!.request(m),
       onCommittedSelection(value: any, observation?: { origin?: string }) {
         if (closed || !lease?.isActive()) return;
-        if (value) objectSelection?.clear('text-selection');
+        if (value) {
+          objectSelection?.clear('text-selection');
+          // The painted picture mark outlives other clears, such as focus in a size dialog.
+          renderer.selectPicture?.(null);
+        }
         // One explicit leased clear below owns object-mode publication.
         if (!value && committingObjectState) return;
         const state = editor.getEditorState();
@@ -1700,12 +1714,12 @@ export function createCanvasSurface({
       window: realm,
       editor,
       scale: () => renderer.viewScale(),
-      repaint: () => renderer.repaintChartResize(),
+      repaint: (dragging) => renderer.repaintChartResize(dragging),
       track(task, selection) {
         void trackFormattingTask(task)
           .then((result) => {
             if (!closed && result.status === 'rejected-unapplied')
-              status('차트 크기 또는 위치 변경을 적용할 수 없습니다.');
+              status('개체 크기 또는 위치 변경을 적용할 수 없습니다.');
             else void resumeObjectSelection(selection as CanvasSelectedObject);
           })
           .catch((error) => {
@@ -1718,17 +1732,30 @@ export function createCanvasSurface({
         const selection = objectSelection?.current();
         if (!selection) return null;
         const target = selection.target;
-        if (target.kind !== 'chart' && target.kind !== 'hwp5-chart') return null;
+        if (target.kind === 'equation') return null;
+        const scope = { state: scene.state, selection };
+        const { section } = target;
+        if (target.kind === 'picture' || target.kind === 'drawing')
+          return {
+            ...scope,
+            selector:
+              target.kind === 'picture'
+                ? { kind: 'picture', section, node: target.pictureNode }
+                : { kind: 'drawing', section, node: target.drawingNode },
+            // The same places that select an object take hold of it.
+            hit: (x, y) =>
+              [
+                renderer.objectAtLogicalPoint(x, y),
+                renderer.groupAtLogicalPoint(x, y),
+                renderer.behindTextObjectAtLogicalPoint(x, y),
+              ].some((found) => equalTarget(found, target)),
+          };
         const node =
           target.kind === 'chart'
             ? target.wrapper
             : currentHwp5ChartTarget(scene.source, target)?.componentNode;
         if (typeof node !== 'number') return null;
-        return {
-          state: scene.state,
-          selection,
-          selector: { kind: 'chart', section: target.section, node },
-        };
+        return { ...scope, selector: { kind: 'chart', section, node } };
       },
     });
     renderer.chartResizeSelection(chartResizeControls.paint);
@@ -1777,6 +1804,47 @@ export function createCanvasSurface({
   }
   const historyKind = (kind: unknown): kind is 'undo' | 'redo' =>
     kind === 'undo' || kind === 'redo';
+  /** Returns the keyboard to the caret, or to the canvas when no text is selected. */
+  const focusSurface = (): boolean => {
+    if (closed || nonTextHistoryPending || !lease?.isActive() || modalOpen()) return false;
+    const state = editor.getEditorState();
+    const key = `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}`;
+    if (
+      state.status !== 'ready' ||
+      state.stateVersion !== observedStateVersion ||
+      key !== displayed
+    )
+      return false;
+    const route = direct.historyRoute();
+    if (route === 'blocked') return false;
+    if (route === 'text')
+      return (
+        direct.focusInput() &&
+        !closed &&
+        !nonTextHistoryPending &&
+        lease?.isActive() === true &&
+        !modalOpen() &&
+        editor.getEditorState() === state
+      );
+    if (!direct.settled()) return false;
+    const current = noneViewState();
+    if (
+      typeof doc.querySelector !== 'function' ||
+      !current ||
+      current !== state ||
+      modalOpen() ||
+      noneViewState() !== current
+    )
+      return false;
+    // disabled 입력을 활성화하거나 가짜 caret을 만들지 않고 명시적 host.focus만 복귀한다.
+    canvas.focus({ preventScroll: true });
+    return (
+      ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) ===
+        canvas &&
+      !modalOpen() &&
+      noneViewState() === current
+    );
+  };
   // 텍스트 상태의 판정은 Canvas 내부에 남긴다. Core의 null 선택만으로 우회하지 않는다.
   const noneViewState = () => {
     if (closed || nonTextHistoryPending || !lease?.isActive() || bridge?.busy()) return undefined;
@@ -1824,7 +1892,9 @@ export function createCanvasSurface({
     kind: 'undo' | 'redo',
     state: ReturnType<HeadlessEditor['getEditorState']>,
   ) => {
-    const request = {};
+    const request = {},
+      held = objectSelection?.current(),
+      heldBox = held && renderer.selectedObjectBox?.();
     nonTextHistoryPending = request;
     let resolveTask!: () => void;
     nonTextHistoryTask = new Promise<void>((resolve) => {
@@ -1919,6 +1989,12 @@ export function createCanvasSurface({
                 ? '실행 취소/다시 실행 적용 · 복원 선택 표시 완료'
                 : '실행 취소/다시 실행 적용 · 텍스트 복원 위치 없음',
         );
+        // Undoing the edit of an object leaves that object selected, or the text where it was.
+        if (held && !failure && !current.selection)
+          void resumeObjectSelection(held).then((resumed) => {
+            if (!resumed && !closed && editor.getEditorState() === current && objectHostFocused())
+              direct?.placeCaretBesideObject?.(false, heldBox);
+          });
       } catch (failure) {
         // 표시 오류를 Native 미적용 응답으로 바꾸지 않는다. 새 문서의 알림도 덮지 않는다.
         try {
@@ -2687,46 +2763,7 @@ export function createCanvasSurface({
       }
       return route === 'text' && !closed && direct.requestHistory(kind);
     },
-    focus(): boolean {
-      if (closed || nonTextHistoryPending || !lease?.isActive() || modalOpen()) return false;
-      const state = editor.getEditorState();
-      const key = `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}`;
-      if (
-        state.status !== 'ready' ||
-        state.stateVersion !== observedStateVersion ||
-        key !== displayed
-      )
-        return false;
-      const route = direct.historyRoute();
-      if (route === 'blocked') return false;
-      if (route === 'text')
-        return (
-          direct.focusInput() &&
-          !closed &&
-          !nonTextHistoryPending &&
-          lease?.isActive() === true &&
-          !modalOpen() &&
-          editor.getEditorState() === state
-        );
-      if (!direct.settled()) return false;
-      const current = noneViewState();
-      if (
-        typeof doc.querySelector !== 'function' ||
-        !current ||
-        current !== state ||
-        modalOpen() ||
-        noneViewState() !== current
-      )
-        return false;
-      // disabled 입력을 활성화하거나 가짜 caret을 만들지 않고 명시적 host.focus만 복귀한다.
-      canvas.focus({ preventScroll: true });
-      return (
-        ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) ===
-          canvas &&
-        !modalOpen() &&
-        noneViewState() === current
-      );
-    },
+    focus: focusSurface,
     canTransferSelection(
       cut = false,
       clipboard:
@@ -3919,7 +3956,7 @@ export function createCanvasSurface({
       return objectSelection?.requestChartDeletion() ?? false;
     },
     /** Pairs a native contextmenu event with this Canvas's own right-button chart gesture. */
-    prepareChartContextMenu(event: MouseEvent) {
+    prepareObjectContextMenu(event: MouseEvent) {
       if (
         !event.isTrusted ||
         event.defaultPrevented ||
@@ -3932,7 +3969,7 @@ export function createCanvasSurface({
       )
         return undefined;
       const pointerId = (event as PointerEvent).pointerId;
-      return objectSelection?.prepareChartContext({
+      return objectSelection?.prepareObjectContext({
         clientX: event.clientX,
         clientY: event.clientY,
         ...(pointerId > 0 ? { pointerId } : {}),

@@ -145,7 +145,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.captureSelectedDrawingOutlineStyle() ?? null,
       captureSelectedDrawingFillColor: () =>
         ref.current?.surface?.captureSelectedDrawingFillColor() ?? null,
-      prepareChartContextMenu: (event) => ref.current?.surface?.prepareChartContextMenu(event),
+      prepareObjectContextMenu: (event) => ref.current?.surface?.prepareObjectContextMenu(event),
       hasSelectedChartPlaceholder: () =>
         ref.current?.surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
@@ -281,7 +281,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       captureSelectedDrawingOutlineStyle: () =>
         surface?.captureSelectedDrawingOutlineStyle() ?? null,
       captureSelectedDrawingFillColor: () => surface?.captureSelectedDrawingFillColor() ?? null,
-      prepareChartContextMenu: (event) => surface?.prepareChartContextMenu(event),
+      prepareObjectContextMenu: (event) => surface?.prepareObjectContextMenu(event),
       hasSelectedChartPlaceholder: () => surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
       resumeObjectSelection: objectActivations.resumeObjectSelection,

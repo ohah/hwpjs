@@ -24,6 +24,7 @@ export function objectActivationTarget(
     outlines,
     filledRectangles,
     strokeFrames,
+    filledShapes,
     borderTolerance = 5,
     behindTextOnly = false,
   },
@@ -131,6 +132,23 @@ export function objectActivationTarget(
   if (Number.isFinite(borderTolerance) && borderTolerance > 0)
     for (const item of strokeFrames ?? [])
       if (!explicitBehind || item.polygonBehind) drawing(item.drawing, item.rectangle, item.hit);
+  // No border is near. The colour of a shape without text belongs to the shape itself.
+  if (
+    !explicitBehind &&
+    !hits.size &&
+    filledShapes?.length &&
+    // A text box is placed with rows of its own; pressing there edits its text.
+    !(layout.placedDrawings ?? []).some(
+      (item) =>
+        contains(item.rectangle, x, y) &&
+        (layout.rows ?? []).some(
+          (row) => row.section === item.section && row.drawingNode === item.drawingNode,
+        ),
+    )
+  ) {
+    const shape = filledShapes.findLast((item) => item.inside(x, y));
+    if (shape) drawing(shape.drawing, null, shape.inside);
+  }
   // An overlapping different object is ambiguous; do not open a different owner's dialog.
   return !foregroundBorder && hits.size === 1 ? hits.values().next().value : null;
 }

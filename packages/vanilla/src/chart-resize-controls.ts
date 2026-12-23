@@ -15,12 +15,21 @@ import {
   chartResizeHit,
   chartResizePatch,
 } from '../../../web/preview/chart-resize-geometry.mjs';
+import {
+  objectMoveBasis,
+  objectResizeBasis,
+  type ObjectMovePlacement,
+} from '../../../web/preview/object-move-geometry.mjs';
 
 type Scope = {
   state: EditorState;
   selection: object;
   selector: ObjectGeometrySelector;
+  /** Where pressing takes hold of this object. Charts are solid over their whole frame. */
+  hit?(x: number, y: number): boolean;
 };
+/** The press that selected an object, handed on when the pointer keeps moving. */
+type Press = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>;
 type Read = Extract<
   Awaited<ReturnType<HeadlessEditor['getObjectGeometry']>>,
   { state: 'available' }
@@ -34,7 +43,8 @@ export function createChartResizeControls(options: {
   viewport: HTMLElement;
   window: Window;
   scale(): number;
-  repaint(): void;
+  /** `dragging` keeps the object's picture under the pointer until the edit is painted. */
+  repaint(dragging: boolean): void;
   scope(): Scope | null;
   editor: Pick<HeadlessEditor, 'getObjectGeometry' | 'dispatchCommand'>;
   track(task: ReturnType<HeadlessEditor['dispatchCommand']>, selection: Scope['selection']): void;
@@ -58,6 +68,11 @@ export function createChartResizeControls(options: {
         patch?: ObjectGeometryPatch;
       }
     | undefined;
+  // The object stays where it was dropped while the edit runs.
+  let dropped: { drag: NonNullable<typeof drag>; patch: ObjectGeometryPatch } | undefined;
+  let pending:
+    | { press: Press; point: number[]; last: number[]; scale: number; released: boolean }
+    | undefined;
   let closed = false;
   let committing = false;
   let suppressDragClick = false;
@@ -66,7 +81,7 @@ export function createChartResizeControls(options: {
     const next = options.scope();
     return next?.state === scope.state && next.selection === scope.selection;
   };
-  const point = (event: PointerEvent) => {
+  const point = (event: Press) => {
     const value = canvasDocumentPoint(
       event,
       canvas.getBoundingClientRect(),
@@ -81,7 +96,7 @@ export function createChartResizeControls(options: {
     drag = undefined;
     if (previous && canvas.hasPointerCapture(previous.id))
       canvas.releasePointerCapture(previous.id);
-    if (previous && !closed) options.repaint();
+    if (previous && !closed) options.repaint(dropped !== undefined);
   }
   function samePaint(previous: NonNullable<typeof painted>) {
     const next = painted;
@@ -121,8 +136,19 @@ export function createChartResizeControls(options: {
     active.scale === options.scale() &&
     samePaint(active.painted) &&
     (active.handle !== null || sameMove(active.painted));
-  function patch(event: PointerEvent, active: NonNullable<typeof drag>) {
-    const next = point(event);
+  const movable = (value: NonNullable<typeof painted>, position: number[]) =>
+    value.move !== null &&
+    chartMoveHit(value.move, position) &&
+    value.capture.scope.hit?.(position[0], position[1]) !== false;
+  const handleCursor = ({ horizontal, vertical, xSide, ySide }: Handle) =>
+    !vertical
+      ? 'ew-resize'
+      : !horizontal
+        ? 'ns-resize'
+        : xSide === ySide
+          ? 'nwse-resize'
+          : 'nesw-resize';
+  function patch(next: number[], active: NonNullable<typeof drag>) {
     if (!active.handle)
       return active.painted.move ? chartMovePatch(active.painted.move, active.point, next) : null;
     return chartResizePatch(
@@ -141,6 +167,7 @@ export function createChartResizeControls(options: {
   listen('pointerdown', (event) => {
     if (event.isTrusted && event.isPrimary && event.button === 0 && !drag)
       suppressDragClick = false;
+    pending = undefined;
     if (
       !event.isTrusted ||
       !event.isPrimary ||
@@ -156,8 +183,7 @@ export function createChartResizeControls(options: {
     const handle = painted.handles ? chartResizeHit(painted.basis, position) : null;
     if (
       !handle &&
-      (!painted.move ||
-        !chartMoveHit(painted.move, position) ||
+      (!movable(painted, position) ||
         event.pointerType === 'touch' ||
         event.ctrlKey ||
         event.metaKey ||
@@ -191,8 +217,50 @@ export function createChartResizeControls(options: {
       return false;
     }
   }
+  function showCursor(event: PointerEvent) {
+    if (event.buttons || event.target !== canvas || !painted || committing) return;
+    const position = point(event);
+    const handle = painted.handles ? chartResizeHit(painted.basis, position) : null;
+    if ((!handle && !movable(painted, position)) || !samePaint(painted)) return;
+    canvas.style.cursor = handle ? handleCursor(handle) : 'move';
+    event.stopImmediatePropagation();
+  }
+  /** Waits for the geometry of the object this press selected, then moves it from the start. */
+  function startPending() {
+    const waiting = pending;
+    if (!waiting || !painted || drag || committing) return;
+    pending = undefined;
+    if (
+      waiting.scale !== options.scale() ||
+      !samePaint(painted) ||
+      !movable(painted, waiting.point)
+    )
+      return;
+    drag = {
+      id: waiting.press.pointerId,
+      painted,
+      handle: null,
+      point: waiting.point,
+      startClient: [waiting.press.clientX, waiting.press.clientY],
+      started: true,
+      scale: waiting.scale,
+    };
+    suppressDragClick = true;
+    if (waiting.released) return drop(waiting.last);
+    if (!capturePointer(drag.id) || !drag) return;
+    canvas.style.cursor = 'move';
+    drag.patch = patch(waiting.last, drag) ?? undefined;
+    options.repaint(true);
+  }
   listen('pointermove', (event) => {
-    if (!event.isTrusted || !event.isPrimary || !drag || drag.id !== event.pointerId) return;
+    if (!event.isTrusted || !event.isPrimary) return;
+    if (pending?.press.pointerId === event.pointerId && !pending.released) {
+      pending.last = point(event);
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (!drag) return showCursor(event);
+    if (drag.id !== event.pointerId) return;
     if (!currentDrag(drag)) return reset();
     if (!drag.started) {
       if (Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) <= 4)
@@ -200,20 +268,33 @@ export function createChartResizeControls(options: {
       drag.started = true;
       suppressDragClick = true;
       if (!capturePointer(event.pointerId) || !drag) return;
+      canvas.style.cursor = 'move';
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    drag.patch = patch(event, drag) ?? undefined;
-    options.repaint();
+    drag.patch = patch(point(event), drag) ?? undefined;
+    options.repaint(true);
   });
   listen('pointerup', (event) => {
-    if (!event.isTrusted || !event.isPrimary || !drag || drag.id !== event.pointerId) return;
-    const active = drag;
-    if (!active.started) return reset();
+    if (!event.isTrusted || !event.isPrimary) return;
+    if (pending?.press.pointerId === event.pointerId) {
+      pending.last = point(event);
+      pending.released = true;
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (!drag || drag.id !== event.pointerId) return;
+    if (!drag.started) return reset();
     event.preventDefault();
     event.stopImmediatePropagation();
+    drop(point(event));
+  });
+  function drop(position: number[]) {
+    const active = drag;
+    if (!active) return;
     const read = active.painted.capture.read;
-    const change = read && currentDrag(active) ? patch(event, active) : null;
+    const change = read && currentDrag(active) ? patch(position, active) : null;
+    if (read && change) dropped = { drag: active, patch: change };
     reset();
     if (!read || !change) return;
     committing = true;
@@ -227,12 +308,16 @@ export function createChartResizeControls(options: {
     options.track(
       task.finally(() => {
         committing = false;
+        dropped = undefined;
+        if (!closed) options.repaint(false);
       }),
       active.painted.capture.scope.selection,
     );
-  });
+  }
   for (const type of ['pointercancel', 'lostpointercapture'] as const)
     listen(type, (event) => {
+      if (type === 'pointercancel' && pending?.press.pointerId === event.pointerId)
+        pending = undefined;
       if (drag?.id === event.pointerId) reset();
     });
   for (const type of ['click', 'dblclick'] as const)
@@ -245,10 +330,15 @@ export function createChartResizeControls(options: {
       },
       { capture: true, signal: events.signal },
     );
-  options.window.addEventListener('blur', reset, { signal: events.signal });
+  const cancel = () => {
+    pending = undefined;
+    reset();
+  };
+  options.window.addEventListener('blur', cancel, { signal: events.signal });
   options.window.addEventListener(
     'keydown',
     (event) => {
+      pending = undefined;
       if (event.key !== 'Escape' || !drag) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -258,7 +348,19 @@ export function createChartResizeControls(options: {
   );
 
   return {
-    paint(rectangle: unknown) {
+    /** The pointer selected an object and moved on without letting go. */
+    begin(press: Press, event: Press) {
+      if (closed || drag || committing) return;
+      pending = {
+        press,
+        point: point(press),
+        last: point(event),
+        scale: options.scale(),
+        released: false,
+      };
+      if (painted) startPending();
+    },
+    paint(rectangle: unknown, placement?: ObjectMovePlacement | null) {
       painted = undefined;
       if (closed) return null;
       const scope = options.scope();
@@ -283,35 +385,50 @@ export function createChartResizeControls(options: {
             if (
               read.state !== 'available' ||
               (!read.observation.editable.size && !read.observation.editable.position)
-            )
+            ) {
+              pending = undefined;
               return;
+            }
             waiting.read = read;
-            options.repaint();
+            options.repaint(false);
           })
           .catch(() => {});
       }
       if (!capture.read) return null;
       const { frame, editable } = capture.read.observation;
-      const size = editable.size ? chartResizeBasis(rectangle, frame) : null;
-      const move = editable.position ? chartMoveBasis(rectangle, frame) : null;
+      const chart = placement === undefined;
+      const size = !editable.size
+        ? null
+        : chart
+          ? chartResizeBasis(rectangle, frame)
+          : objectResizeBasis(rectangle, frame);
+      const move = !editable.position
+        ? null
+        : chart
+          ? chartMoveBasis(rectangle, frame)
+          : objectMoveBasis(rectangle, frame, placement);
       const basis = size ?? move;
       if (!basis) return null;
       const handles = size !== null;
       painted = { basis, capture, move, handles };
+      if (pending) queueMicrotask(startPending);
+      const shown = drag ?? dropped?.drag;
       return {
-        basis: drag && !drag.handle && move ? move : basis,
+        basis: shown && !shown.handle && move ? move : basis,
         handles,
-        patch: drag && currentDrag(drag) ? drag.patch : undefined,
+        patch: !shown || !currentDrag(shown) ? undefined : drag ? drag.patch : dropped?.patch,
       };
     },
+    /** A new state. Selecting an object publishes one, so the waiting press outlives it. */
     invalidate() {
       capture = undefined;
       painted = undefined;
+      dropped = undefined;
       reset();
     },
     close() {
       closed = true;
-      reset();
+      cancel();
       events.abort();
     },
   };
