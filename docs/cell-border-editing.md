@@ -4,15 +4,29 @@
 
 ## 범위와 요청
 
-HWP5/HWPX 원본 단일 셀의 왼쪽·오른쪽·위·아래 변만 지원한다. `cell-border` mutation의 scalar 필드는 `section`, `tableNode`, `listNode`, `edges`, `style`, `width`, `color`다. `edges`는 왼쪽1·오른쪽2·위4·아래8의 비어 있지 않은 마스크이며, `style`은 `NONE`, `SOLID`, `DOUBLE_SLIM`이다. 폭은 1/100mm 정수이며 공통 BorderFill 폭 표의 값만 허용한다. RGB24 검정0과 값 부재를 구분한다. 대각선·안쪽 격자·여러 셀·생성 셀은 이 계약 밖이다.
+HWP5/HWPX 원본 단일 셀의 왼쪽·오른쪽·위·아래 변만 지원한다. `cell-border` mutation의 scalar 필드는 `section`, `tableNode`, `listNode`, `edges`, `style`, `width`, `color`다. `edges`는 왼쪽1·오른쪽2·위4·아래8의 비어 있지 않은 마스크이며, `style`은 `NONE`, `SOLID`, `DOUBLE_SLIM`, `DASH`, `DOT`, `DASH_DOT`, `DASH_DOT_DOT`, `LONG_DASH`, `CIRCLE`, `SLIM_THICK`, `THICK_SLIM`, `SLIM_THICK_SLIM`이다. 물결과 입체 선은 아직 그리지 못하므로 받지 않고, 문서에 있는 것은 보존한다. 이름의 뜻과 그리는 비율은 [선 종류의 이름과 그리기](hwpx-line-style-names.md)를 따른다. 폭은 1/100mm 정수이며 공통 BorderFill 폭 표의 값만 허용한다. RGB24 검정0과 값 부재를 구분한다. 대각선·안쪽 격자·여러 셀·생성 셀은 이 계약 밖이다.
 
 `NONE`도 명시 폭·색과 함께 선택한 변의 자원 값을 설정한다. 기존 폭·색을 삭제하거나 보이지 않는 값을 임의 기본값으로 읽지 않는다. 원본 관측·공식 한글의 선택 상태별 기본값을 이번 UI의 쓰기 의도로 대신하지 않는다.
 
-JavaScript 도메인 값은 `js/border-fill-values.mjs`, 명령의 공통 부분집합·정규화는 `js/cell-border-command.mjs`가 소유한다. SDK는 일곱 own 필드, Worker는 여기에 `kind` 하나를 더한 봉투를 검사한다. 추가·상속·별칭 필드와 임의 alpha를 허용하지 않고, getter는 한 번 읽어 불변 값으로 만든다. Native `src/wasm/cell_border.zig`가 독립적으로 마스크·선 종류 코드·폭·RGB 범위를 검사한다. ABI의 이중선 코드2와 HWP5 원본 선 종류8은 서로 다른 도메인이다.
+JavaScript 도메인 값은 `js/border-fill-values.mjs`, 명령의 공통 부분집합·정규화는 `js/cell-border-command.mjs`가 소유한다. SDK는 일곱 own 필드, Worker는 여기에 `kind` 하나를 더한 봉투를 검사한다. 추가·상속·별칭 필드와 임의 alpha를 허용하지 않고, getter는 한 번 읽어 불변 값으로 만든다. Native `src/wasm/cell_border.zig`가 독립적으로 마스크·선 종류 코드·폭·RGB 범위를 검사한다. ABI의 선 코드는 위 목록의 순서이고, HWP5 원본의 선 종류 번호와는 다른 도메인이다(예: 이중선은 ABI 2, HWP5 8).
 
-HWPX 색상 해석은 필드별 계약을 따른다. 테두리의 `color`는 직접 RGB24이며, Noori `winBrush.faceColor` 등 확인된 생산자 필드의 packed COLORREF 처리와 구분한다. 배경의 변환을 테두리에 일괄 적용하지 않는다. 독립 오라클의 최초 기대값 오류도 실제 저장 XML의 선 색 `#123456`과 원본 fill 필드 보존을 각각 확인해 정정했다.
+HWPX의 색 순서는 테두리와 배경이 같으며 [색상 정책](source-color-policy.md)을 따른다. 이전에는 테두리 색을 언제나 RGB로 읽고 썼으나, 한글 10.0.0.5060 문서는 테두리도 COLORREF 순서로 저장하므로 바로잡았다. 편집할 수 있는 HWPX의 한글 버전에도 제한이 없다.
 
 ## 단일 자원 상태와 합성
+
+## 맞닿은 셀
+
+두 셀이 맞닿은 변은 두 셀이 각각 저장한다. 한글은 한쪽을 바꾸면 양쪽에 함께 기록한다. HWPX 표본 299개의 맞닿은 변 247,264개 가운데 95%가 양쪽 값이 같고, 표에서 가장 흔한 선과 다른 변만 보아도 81%가 같으며, 192개 문서는 어긋난 변이 하나도 없다. 한쪽만 바꾸면 이웃 셀의 선이 겹쳐 그려져 선을 없애도 그대로 보인다.
+
+셀 모양 창과 모양 복사는 [cell-facing-edges.mjs](../js/cell-facing-edges.mjs)로 이웃 셀의 변을 같은 요청에 더한다. 그래서 실행 취소도 한 번에 된다.
+
+- 바꾼 셀들이 이웃 셀의 변 전체와 맞닿을 때만 더한다. 이웃이 병합 셀이어서 변이 더 길면 나머지 구간의 선까지 바뀌므로 그대로 둔다.
+- 종류만 바꾸는 것처럼 일부만 고른 요청은 바꾼 뒤의 종류·굵기·색을 모두 이웃에 적는다. 이웃한 변의 결과가 서로 다르거나 바꾼 셀에 선이 없으면 고른 항목만 적는다.
+- 보호된 셀과 셀 간격이 있는 표의 이웃은 바꾸지 않는다.
+
+`setCellBorders`, `cell-styles` 같은 API는 요청에 적은 셀만 바꾼다.
+
+## 적용과 저장
 
 테두리와 배경은 같은 원본 셀 intent·복제 자원·체크포인트를 공유한다. 배경 설정 뒤 테두리 또는 반대 순서에서도 다른 속성을 덮어쓰지 않는다. 원본과 같아진 scalar만 intent에서 제거하고, 다른 변과 배경은 유지한다. 원본 BorderFill을 제자리에서 바꾸지 않고 선택한 셀의 참조만 복제 자원으로 연결한다. 현재 단일/일괄 조회와 저장도 같은 합성 계획을 사용한다.
 

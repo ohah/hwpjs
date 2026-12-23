@@ -774,7 +774,13 @@ jobs:
             ./tests/hwp5/table-variant-fill-plan.test.mjs \
             ./tools/tests/table-cell-appearance-observation.test.mjs \
             ./tools/tests/table-cell-appearance-official-hatch.test.mjs \
-            ./tests/table-border-plan.test.mjs
+            ./tests/table-border-plan.test.mjs \
+            ./tests/cell-facing-edges.test.mjs \
+            ./tests/line-strokes.test.mjs
+          HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" \
+            node --max-old-space-size=512 --test --test-concurrency=1 --test-timeout=60000 \
+            ./tests/cell-facing-edges-document.test.mjs \
+            ./tests/table-paint-formats.test.mjs
       - name: Test integrated table appearance dialog
         timeout-minutes: 2
         run: |

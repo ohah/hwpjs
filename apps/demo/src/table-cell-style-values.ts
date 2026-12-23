@@ -9,6 +9,10 @@ import type {
 import { validateCellStyles } from '../../../js/cell-style-command.mjs';
 // @ts-ignore Coverage and merged-cell admission are shared with border planning.
 import { tableCellRegion } from '../../../js/table-cell-region.mjs';
+// @ts-ignore Neighbors of the changed cells hold the same lines.
+import { facingCellBorders } from '../../../js/cell-facing-edges.mjs';
+// @ts-ignore Existing source DTO is the sole appearance observation boundary.
+import { createTableCellAppearanceObserver } from '../../../js/table-cell-appearance-observation.mjs';
 // @ts-ignore Existing colour syntax is the single parser for UI RGB fields.
 import { characterColorArg } from '../../../js/character-color-args.mjs';
 
@@ -80,6 +84,24 @@ function tableFor(captured: TableCellAppearanceCapture) {
   );
   if (matches?.length !== 1) throw Error('CompleteOriginalTableRequired');
   return matches[0];
+}
+/** The lines a cell has now, as the values that a border request takes. */
+function currentLines(captured: TableCellAppearanceCapture) {
+  const { section, tableNode } = captured.cell!;
+  const observe = createTableCellAppearanceObserver(captured.state.content);
+  return (listNode: number) =>
+    Object.fromEntries(
+      Object.entries(
+        observe({ section, tableNode, listNode }).edges as Record<string, Record<string, unknown>>,
+      ).map(([side, line]) => [
+        side,
+        {
+          style: line.style,
+          width: line.width,
+          color: typeof line.color === 'string' ? color(line.color) : undefined,
+        },
+      ]),
+    );
 }
 export function tableCellStyleValues(
   draft: TableCellAppearanceDraft,
@@ -166,6 +188,7 @@ export function tableCellStyleValues(
     }
     if (!borders.length && !draft.background && !draft.diagonal)
       throw Error('EmptyCellBorderRegion');
+    borders.push(...facingCellBorders(tableFor(captured), borders, currentLines(captured)));
   }
   const fill = draft.background ? tableCellFillValue(draft.background) : null;
   const fills = fill

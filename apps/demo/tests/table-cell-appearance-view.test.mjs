@@ -5,6 +5,7 @@ import { createTableCellAppearanceView } from '../src/table-cell-appearance-view
 import { createTableCellAppearancePort } from '../src/table-cell-appearance-port.ts';
 import { createTableCellAppearanceController } from '../src/table-cell-appearance-tool.ts';
 import { createTableInsertDialog } from '../src/table-insert-dialog.ts';
+import { borderLineOptions } from '../src/border-line-labels.ts';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
 import { fixture } from './table-cell-properties-fixture.mjs';
 function setup(cap = true, options = {}) {
@@ -533,10 +534,17 @@ for (const format of ['hwp5', 'hwpx'])
       assert.equal(result.status, 'committed-with-snapshot');
       const message = s.f.mutationCalls()[0].message;
       assert.equal(message.kind, 'cell-styles');
-      assert.equal(message.borders.length, 1);
-      assert.equal(message.borders[0].color, 0x123456);
-      assert.equal('style' in message.borders[0], false);
-      assert.equal('width' in message.borders[0], false);
+      // The cell gets only the color. Its neighbors get the whole line that results.
+      const [cell, ...neighbors] = message.borders;
+      assert.ok(neighbors.length > 0);
+      for (const { listNode, edges, style, width, color } of neighbors) {
+        assert.notEqual(listNode, cell.listNode);
+        assert.ok([1, 2, 4, 8].includes(edges));
+        assert.deepEqual([typeof style, typeof width, color], ['string', 'number', 0x123456]);
+      }
+      assert.equal(cell.color, 0x123456);
+      assert.equal('style' in cell, false);
+      assert.equal('width' in cell, false);
       assert.deepEqual(message.fills, []);
       s.view.destroy();
     },
@@ -747,9 +755,9 @@ test('new diagonal tab exposes only proven directions and no fabricated current/
   );
   assert.equal(s.role('diagonal-complex').disabled, true);
   assert.match(s.role('diagonal-complex').title, /꺾인.*중심선/);
-  assert.equal(
-    s.role('diagonal-style').children.find((n) => n.value === 'DOUBLE_SLIM').disabled,
-    true,
+  assert.deepEqual(
+    s.role('diagonal-style').children.map((n) => n.value),
+    ['', ...borderLineOptions.map(([value]) => value)],
   );
   fire(s.role('confirm'), 'click');
   assert.deepEqual(s.calls, ['dismiss']);
@@ -797,6 +805,35 @@ for (const format of ['hwp5', 'hwpx'])
       s.view.destroy();
     },
   );
+
+test('a direction chosen for a cell without a pen brings a solid line, and an existing pen stays', () => {
+  const choose = (diagonalSource) => {
+    const s = setup(true, {
+      styleBatch: true,
+      diagonalCap: true,
+      actualFormat: 'hwpx',
+      diagonalSource,
+    });
+    s.choose('diagonal-directions', 'cross');
+    fire(s.role('apply'), 'click');
+    const { diagonal } = s.calls.at(-1).d;
+    s.view.destroy();
+    return diagonal;
+  };
+  assert.deepEqual(choose({ diagonal: null }), {
+    directions: 'cross',
+    style: 'SOLID',
+    width: '12',
+    color: '#000000',
+    dirty: { directions: true, style: true, width: true, color: true },
+  });
+  assert.deepEqual(choose({}).dirty, {
+    directions: true,
+    style: false,
+    width: false,
+    color: false,
+  });
+});
 
 test('unsupported complex geometry stays unselected while independently known stroke remains visible', () => {
   const s = setup(true, {
@@ -1104,18 +1141,32 @@ test('actual diagonal controller Apply recaptures fresh token/current source and
   assert.equal(s.f.listeners.size, 0);
 });
 
-test('observed DOUBLE_SLIM never creates intent; checkbox full-preset fallback rejects but explicit sparse field remains valid', async () => {
-  const s = setup(false, {
+test('an observed double line is offered as it is, and a wave is not', async () => {
+  const double = setup(false, {
     styleBatch: true,
     diagonalCap: true,
     actualFormat: 'hwp5',
     diagonalSource: { border: { kind: 8, width: 7, color: 0x332211 } },
   });
-  assert.equal(s.role('diagonal-style').value, 'DOUBLE_SLIM');
+  assert.equal(double.role('diagonal-style').value, 'DOUBLE_SLIM');
+  assert.equal(double.role('diagonal-enabled').checked, false);
+  double.role('diagonal-enabled').checked = true;
+  fire(double.role('diagonal-enabled'), 'change');
+  assert.equal(double.role('apply').disabled, false);
+  fire(double.role('apply'), 'click');
   assert.equal(
-    s.role('diagonal-style').children.find((option) => option.value === 'DOUBLE_SLIM').disabled,
-    true,
+    (await double.p.apply(double.c, double.calls.at(-1).d)).status,
+    'committed-with-snapshot',
   );
+  assert.equal(double.f.mutationCalls()[0].message.diagonals[0].style, 'DOUBLE_SLIM');
+  double.view.destroy();
+  const s = setup(false, {
+    styleBatch: true,
+    diagonalCap: true,
+    actualFormat: 'hwp5',
+    diagonalSource: { border: { kind: 12, width: 7, color: 0x332211 } },
+  });
+  assert.equal(s.role('diagonal-style').value, '');
   assert.equal(s.role('diagonal-enabled').checked, false);
   assert.equal(s.role('apply').disabled, true);
   fire(s.role('confirm'), 'click');
@@ -1132,7 +1183,7 @@ test('observed DOUBLE_SLIM never creates intent; checkbox full-preset fallback r
     background: null,
     diagonal: {
       directions: 'falling',
-      style: 'DOUBLE_SLIM',
+      style: 'WAVE',
       width: '50',
       color: '#112233',
       dirty: { directions: false, style: false, width: false, color: false },
@@ -1261,7 +1312,7 @@ test('diagonal guidance explains supported choices and direction versus stroke w
     const text = all(s.dom.root)
       .map((n) => n.textContent)
       .join(' ');
-    assert.match(text, /복합 모양·중심선·이중선 대각선은 아직 지원하지 않습니다/);
+    assert.match(text, /복합 모양과 중심선은 아직 지원하지 않습니다/);
     assert.match(text, /방향 없음은 대각선 방향만 끄고/);
     assert.match(text, /선 없음은 방향 설정을 유지한 채 선을 숨깁니다/);
     assert.doesNotMatch(text, /미검증|픽셀|Native|SDK/);
