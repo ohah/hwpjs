@@ -29,8 +29,9 @@ test('HWPX Canvas owner-gap navigation preserves exact edit coordinates and comp
   dispatchCanvasEvent(h.input, 'keydown', { key: 'ArrowLeft' });
   assert.equal(h.canvas.dataset.caret, `0:3:${end}`);
   dispatchCanvasEvent(h.input, 'keydown', { key: 'ArrowRight', shiftKey: true });
-  assert.equal(h.canvas.dataset.caret, `0:3:${end}`);
+  assert.equal(h.canvas.dataset.selection, `${end}:0`);
   dispatchCanvasEvent(h.input, 'keydown', { key: 'ArrowRight' });
+  assert.equal(h.canvas.dataset.caret, '0:72:0');
   assert.equal(h.requests.length, count);
   assert.equal(h.input.value, '[붙임 2]');
   const marker = '본문이동😀<&';
@@ -47,6 +48,7 @@ test('HWPX Canvas owner-gap navigation preserves exact edit coordinates and comp
     startUnit: 0,
     endUnit: 0,
     text: marker,
+    typing: true,
   });
   assert.equal((await h.flush()).error, undefined);
   const saved = await h.send({ kind: 'save' });
@@ -123,7 +125,7 @@ test('collapsed paragraph navigation skips nested owners but not clipped peers o
   assert.deepEqual(paragraphs, before);
 });
 
-test('actual collapsed Canvas arrows cross nested source IDs without expanding selection permissions', async (t) => {
+test('actual Canvas arrows cross nested source IDs and Shift selects the table between them', async (t) => {
   const input = readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/table-bug.hwp'),
     h = await workerCanvasHarness(t);
   assert.equal((await h.send({ kind: 'load', bytes: input })).error, undefined);
@@ -146,7 +148,8 @@ test('actual collapsed Canvas arrows cross nested source IDs without expanding s
     assert.equal(h.canvas.dataset.caret, `0:${from}:${end}`);
     select();
     dispatchCanvasEvent(h.input, 'keydown', { key: 'ArrowRight', shiftKey: true });
-    assert.equal(h.canvas.dataset.caret, `0:${from}:${end}`);
+    assert.equal(h.canvas.dataset.caret, `0:${to}:0`);
+    assert.equal(h.canvas.dataset.selection, `${end}:0`);
     assert.equal(h.requests.length, requests);
   }
   assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), input);
