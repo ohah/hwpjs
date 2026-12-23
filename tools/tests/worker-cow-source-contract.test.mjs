@@ -62,7 +62,7 @@ test('소스게이트: Worker envelope선호를 data-only helper에전달', () =
   // Frozen02 currently parses inline: prove validation before Native mutation, not the kind tag alone.
   const begin = backend.indexOf("elseif(message.kind==='undo'||message.kind==='redo')");
   const end = backend.indexOf(
-    "constchanged=message.kind==='undo'?editor.undo():editor.redo();",
+    'constchanged=typing?typing.step(editor,message.kind):editor[message.kind]();',
     begin,
   );
   assert(begin >= 0 && end > begin, 'history preference validation precedes mutation');

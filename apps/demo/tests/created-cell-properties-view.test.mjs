@@ -285,13 +285,13 @@ test('generated insets refuse mixed, empty-inner-box, composing and stale submis
   );
   const mode = dom.role('cell-insets-mode');
   const unit = dom.role('cell-insets-unit');
-  const top = dom.role('cell-insets-top');
+  const left = dom.role('cell-insets-left');
   const fillMode = dom.role('created-cell-fill-mode');
   const apply = dom.role('created-cell-apply');
   unit.value = 'pt';
   fire(unit, 'change');
-  top.value = '99';
-  fire(top, 'input');
+  left.value = '99';
+  fire(left, 'input');
   assert.equal(apply.disabled, true);
   fire(apply, 'click');
   mode.value = 'inherit';

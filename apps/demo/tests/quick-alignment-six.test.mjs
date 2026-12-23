@@ -146,12 +146,12 @@ for (const [command, key, value] of additions) {
     }
   });
 }
-test('context lists and Surface selection flags do not grant missing permission', () => {
+test('Surface selection flags do not grant missing permission', () => {
   for (const [command] of additions) {
-    assert.ok(contextCommandIds('body').includes(command));
+    // A cell block is not a text selection, so only its menu offers alignment.
     assert.ok(contextCommandIds('table-cell').includes(command));
-    assert.ok(!contextCommandIds('picture').includes(command));
-    assert.ok(!contextCommandIds('none').includes(command));
+    for (const target of ['body', 'picture', 'none'])
+      assert.ok(!contextCommandIds(target).includes(command));
     const input = { connected: true, hasSelection: false, availability: { enabled: true } };
     assert.equal(resolveCommandSupport(command, input).enabled, false);
     assert.equal(

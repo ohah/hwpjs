@@ -36,10 +36,11 @@ def write(source, kind):
                     if not count:
                         raise ValueError('MissingBorderFills')
                 elif kind.startswith('unknown-'):
-                    matches = [m for m in re.finditer(r'<(?:\w+:)?borderFill\b[^>]*>[\s\S]*?</(?:\w+:)?borderFill>', text) if re.search(r'\bid="0"', m[0].split('>')[0])]
-                    if len(matches) != 1:
-                        raise ValueError('ExpectedSourceStyleZero')
-                    m = matches[0]
+                    matches = list(re.finditer(r'<(?:\w+:)?borderFill\b[^>]*\bid="(\d+)"[^>]*>[\s\S]*?</(?:\w+:)?borderFill>', text))
+                    if not matches:
+                        raise ValueError('ExpectedSourceStyle')
+                    # The seed edit appended the source cell's definition under the next free ID.
+                    m = max(matches, key=lambda item: int(item[1]))
                     value = m[0]
                     if kind == 'unknown-fill-alpha':
                         value, count = re.subn('alpha="0"', 'alpha="37"', value)

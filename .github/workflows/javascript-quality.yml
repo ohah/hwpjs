@@ -200,7 +200,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-activation-target.test.mjs tests/canvas/drawing-observation.test.mjs tests/canvas/drawing-observation-body-completeness.test.mjs packages/vanilla/tests/object-activation.test.mjs apps/demo/tests/object-activation-relay.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/drawing-properties.test.mjs apps/demo/tests/drawing-properties-view.test.mjs apps/demo/tests/chart-properties.test.mjs tests/object-property-read.test.mjs apps/demo/tests/editor-error.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-activation.tap"
-          object_expected_tests=123
+          object_expected_tests=124
           grep -Eq "^# tests ${object_expected_tests}$" "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-activation.tap"
@@ -250,8 +250,8 @@ jobs:
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit -p tools/tests/tsconfig.hwp5-chart-data.json
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# tests 194$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# pass 194$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# tests 195$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# pass 195$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
       - name: HWPX combination chart data edit and persistence
@@ -279,7 +279,7 @@ jobs:
           export HWPJS_TEST_CORE_DIST="$PWD/packages/core/dist"
           export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap packages/vanilla/tests/object-selection.test.ts tests/canvas/object-selection-paint.test.mjs tests/canvas/hwpx-polygon-content.test.mjs tests/canvas/object-selection-direct-input.test.mjs tests/canvas/hwp5-chart-selection.test.mjs tests/canvas/chart-resize-geometry.test.mjs packages/vanilla/tests/chart-pointer-controls.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-p.tap"
-          grep -Eq '^# tests 71$' "$RUNNER_TEMP/object-selection-p.tap"
+          grep -Eq '^# tests 80$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-selection-p.tap"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-selection-frame-currentness.test.mjs tests/canvas/picture-resize-completed-paint.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-frame10.tap"
@@ -334,8 +334,8 @@ jobs:
           set -euo pipefail
           export HWPJS_TEST_CORE_DIST="$PWD/packages/core/dist"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/plain-ack-draft-settlement.test.mjs 2>&1 | tee "$RUNNER_TEMP/plain-ack-settlement.tap"
-          grep -Eq '^# tests 15$' "$RUNNER_TEMP/plain-ack-settlement.tap"
-          grep -Eq '^# pass 15$' "$RUNNER_TEMP/plain-ack-settlement.tap"
+          grep -Eq '^# tests 17$' "$RUNNER_TEMP/plain-ack-settlement.tap"
+          grep -Eq '^# pass 17$' "$RUNNER_TEMP/plain-ack-settlement.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/plain-ack-settlement.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/plain-ack-settlement.tap"
       - name: Test chart family JS source regressions
@@ -1129,7 +1129,7 @@ jobs:
             ./packages/core/tests/commands/original-table-default-insets.test.ts \
             ./packages/core/tests/commands/original-table-default-insets-wire.test.mjs \
             ./apps/demo/tests/table-cell-insets.test.mjs 2>&1 | tee "$RUNNER_TEMP/original-cell-insets-source.log"
-          grep -Eq '^ 79 pass$' "$RUNNER_TEMP/original-cell-insets-source.log"
+          grep -Eq '^ 80 pass$' "$RUNNER_TEMP/original-cell-insets-source.log"
           grep -Eq '^ 0 fail$' "$RUNNER_TEMP/original-cell-insets-source.log"
       - name: Test original cell vertical alignment source contracts
         timeout-minutes: 2

@@ -69,7 +69,11 @@ def hx(before,after,operation):
         cell.find(P+'cellAddr').set('rowAddr','1');sub=cell.find(P+'subList');ps=sub.findall(P+'p');require(ps,'template paragraph');paragraph=ps[0]
         for p in ps[1:]:sub.remove(p)
         fid=observed.find(P+'subList').find(P+'p').get('id');require(fid and fid!='0'and fid not in oldids and fid not in fresh,'fresh paragraph IDs');fresh.append(fid);paragraph.set('id',fid)
-        for t in paragraph.iter(P+'t'):t.text=None
+        # 새 칸은 HWP5와 같이 첫 run의 글자 모양 하나로 시작한다.
+        runs=paragraph.findall(P+'run');require(runs,'template run')
+        for run in runs[1:]:paragraph.remove(run)
+        for child in list(runs[0]):runs[0].remove(child)
+        ET.SubElement(runs[0],P+'t')
     for row in rows[1:]:
         for c in row.findall(P+'tc'):
             addr=c.find(P+'cellAddr');addr.set('rowAddr',str(int(addr.get('rowAddr'))+1))
