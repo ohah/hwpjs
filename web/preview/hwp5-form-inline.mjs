@@ -14,7 +14,6 @@ export const formPositionKey = (section, paragraph, unit) => `${section}:${parag
 export function inlineHwp5FormIndex(
   content,
   {
-    draft,
     autoSizeFrames,
     requestAutoSize,
     measurementSnapshot = content,
@@ -49,12 +48,7 @@ export function inlineHwp5FormIndex(
         form.anchor.paragraph !== form.paragraph
       )
         throw Error('MismatchedFormDisplayAnchor');
-      if (
-        !p ||
-        p.clipped ||
-        p.text[form.anchorUnit] !== '\ufffc' ||
-        (draft?.section === form.section && draft?.paragraph === form.paragraph)
-      )
+      if (!p || p.clipped || p.text[form.anchorUnit] !== '\ufffc')
         throw Error('UnconfirmedFormDisplayAnchor');
       if (
         sourceDisplayPosition(form.anchor.current_unit, p.sourceOffsets, p.text.length) !==

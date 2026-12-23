@@ -9,113 +9,12 @@ import { strikeStyle } from './strike-style.mjs';
 import { createCharacterFontDisplay } from './character-font-display.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
-import { projectDraftAnchoredObjects } from './anchored-object-draft.mjs';
 import { characterScriptStyle } from './character-script-style.mjs';
 import { characterReliefStyle } from './character-relief-style.mjs';
 import { automaticNumberSource, storedAutomaticNumberText } from './automatic-number-text.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import { createMeasuredFontWidth } from './measured-font-width.mjs';
-export function withDraftText(paragraph, text) {
-  const projectParagraphUnits = (rows) =>
-    rows
-      ? projectDraftAnchoredObjects(
-          { paragraphs: [paragraph] },
-          rows.map((row) => ({
-            ...row,
-            section: paragraph.section,
-            paragraph: paragraph.paragraph,
-            anchorUnit: row.unit,
-            state: 'located',
-          })),
-          { section: paragraph.section, paragraph: paragraph.paragraph, text },
-        )
-          .filter((row) => row.state === 'located')
-          .map(
-            ({
-              anchorUnit,
-              state: _projectionState,
-              section: _sourceSection,
-              paragraph: _sourceParagraph,
-              ...row
-            }) => ({
-              ...row,
-              unit: anchorUnit,
-            }),
-          )
-      : undefined;
-  const equations = projectParagraphUnits(paragraph.equations);
-  const equationPaint = projectParagraphUnits(paragraph.equationPaint);
-  const numbers = paragraph.automaticNumbers;
-  const dutmal = paragraph.dutmal
-    ? projectDraftAnchoredObjects(
-        { paragraphs: [paragraph] },
-        paragraph.dutmal.map((row) => ({
-          ...row,
-          section: paragraph.section,
-          paragraph: paragraph.paragraph,
-          anchorUnit: row.unit,
-          state: 'located',
-        })),
-        { section: paragraph.section, paragraph: paragraph.paragraph, text },
-      ).map(
-        ({
-          anchorUnit,
-          state: _projectionState,
-          section: _sourceSection,
-          paragraph: _sourceParagraph,
-          ...row
-        }) => ({
-          ...row,
-          unit: anchorUnit,
-        }),
-      )
-    : undefined;
-  const automaticNumbers = numbers
-    ? projectDraftAnchoredObjects(
-        { paragraphs: [paragraph] },
-        numbers.map((number) => ({
-          ...number,
-          section: paragraph.section,
-          paragraph: paragraph.paragraph,
-          anchorUnit: number.unit,
-          state: 'located',
-        })),
-        { section: paragraph.section, paragraph: paragraph.paragraph, text },
-      ).map(
-        ({
-          anchorUnit,
-          state: _projectionState,
-          section: _sourceSection,
-          paragraph: _sourceParagraph,
-          ...number
-        }) => ({
-          ...number,
-          unit: anchorUnit,
-        }),
-      )
-    : undefined;
-  return {
-    ...paragraph,
-    text,
-    characterRanges: text === paragraph.text ? paragraph.characterRanges : null,
-    ...(Object.hasOwn(paragraph, 'tabSources')
-      ? { tabSources: text === paragraph.text ? paragraph.tabSources : null }
-      : {}),
-    ...(numbers ? { automaticNumbers } : {}),
-    ...(dutmal ? { dutmal } : {}),
-    ...(equations ? { equations } : {}),
-    ...(equationPaint ? { equationPaint } : {}),
-    ...(paragraph.floatingPolygonUnits
-      ? {
-          floatingPolygonUnits: projectParagraphUnits(
-            paragraph.floatingPolygonUnits.map((unit) => ({ unit })),
-          ).map(({ unit }) => unit),
-        }
-      : {}),
-  };
-}
-
 export function createTextStyle(content, baseFont, { projectionMemo = false } = {}) {
   const fontCache = projectionMemo ? createProjectionFontCache() : null;
   const rangeAt = projectionMemo ? createProjectionRangeIndex() : paragraphCharacterRange;

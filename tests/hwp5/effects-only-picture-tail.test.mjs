@@ -7,8 +7,7 @@ import { workerCanvasHarness } from '../canvas/worker-harness.mjs';
 import { projectHwp5PictureGeometry } from '../../web/preview/hwp5-picture-geometry.mjs';
 import { projectHwp5RootContent } from '../../web/preview/hwp5-root-content-projection.mjs';
 import { measureDisplayRun } from '../../web/preview/text-measurement.mjs';
-import { withDraftText } from '../../web/preview/text-style.mjs';
-import { projectDraftDrawings } from '../../web/preview/drawing-draft.mjs';
+import { projectDraftObjects, withDraftText } from '../../web/preview/draft-content.mjs';
 import { attachHwp5PictureTails } from '../../web/preview/hwp5-picture-tail-content.mjs';
 
 test('5.0.3.0 actual effects-only tails match all fourteen independent 82-byte records', async () => {
@@ -93,7 +92,10 @@ test('effects-only Worker preserves absence and eliminates unselected-tail paint
   const text = `😀${host.text}`;
   const draft = { section: host.section, paragraph: host.paragraph, text };
   const draftHost = withDraftText(host, text);
-  const draftRoots = projectDraftDrawings({ ...polygons.content, drawings: polygonRoots }, draft);
+  const draftRoots = projectDraftObjects(
+    { ...polygons.content, hwp5Drawings: polygonRoots },
+    draft,
+  ).hwp5Drawings;
   const pending = projectHwp5RootContent({
     ...polygons.content,
     hwp5Drawings: draftRoots,
@@ -102,7 +104,10 @@ test('effects-only Worker preserves absence and eliminates unselected-tail paint
   assert.equal(pending.state, 'projected', pending.error);
   assert.equal(pending.content.polygons[0].anchorUnit, polygon.anchorUnit + 2);
   assert.deepEqual(draftHost.floatingPolygonUnits, [polygon.anchorUnit + 2]);
-  assert.deepEqual(draftRoots[0].anchor, polygonRoots[0].anchor);
+  assert.deepEqual(draftRoots[0].anchor, {
+    ...polygonRoots[0].anchor,
+    current_unit: polygonRoots[0].anchor.current_unit + 2,
+  });
   const projected = projectHwp5PictureGeometry(reply.content);
   assert.equal(projected.state, 'projected', projected.error);
   assert.equal(projected.pictures.length, 14);

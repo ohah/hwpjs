@@ -4,7 +4,7 @@ import {
   checkBoxProxyBoxes,
   hitCheckBoxProxy,
 } from '../../web/preview/checkbox-proxy-geometry.mjs';
-import { projectDraftAnchoredObjects } from '../../web/preview/anchored-object-draft.mjs';
+import { projectDraftObjects } from '../../web/preview/draft-content.mjs';
 test('checkbox proxy hits obey transforms clipping and shared draft unit projection', () => {
   const checkBox = {
     section: 0,
@@ -28,24 +28,9 @@ test('checkbox proxy hits obey transforms clipping and shared draft unit project
     paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
     checkBoxes: [checkBox],
   };
-  assert.deepEqual(
-    projectDraftAnchoredObjects(
-      content,
-      [checkBox],
-      { section: 0, paragraph: 0, text: '앞😀\ufffc' },
-      'siteState',
-    )[0].anchorUnit,
-    3,
-  );
-  assert.deepEqual(
-    projectDraftAnchoredObjects(
-      content,
-      [checkBox],
-      { section: 0, paragraph: 0, text: '' },
-      'siteState',
-    ),
-    [],
-  );
+  const draft = (text) => projectDraftObjects(content, { section: 0, paragraph: 0, text });
+  assert.equal(draft('앞😀\ufffc').checkBoxes[0].anchorUnit, 3);
+  assert.deepEqual(draft('').checkBoxes, []);
   assert.deepEqual(
     checkBoxProxyBoxes({ ...content, checkBoxStateAvailable: false }, { rows: [] }),
     [],

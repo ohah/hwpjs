@@ -13,7 +13,7 @@ import {
 } from '../../web/preview/hwp5-chart-resources.mjs';
 import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
 import { projectHwp5RootContent } from '../../web/preview/hwp5-root-content-projection.mjs';
-import { projectDraftAnchoredObjects } from '../../web/preview/anchored-object-draft.mjs';
+import { projectDraftObjects } from '../../web/preview/draft-content.mjs';
 import { context } from '../hwpx/chart-family-model.mjs';
 function fixture() {
   const packet = candidates(),
@@ -170,19 +170,19 @@ test('H5 Canvas projection refuses missing/unknown rotation, relative size, ambi
     assert.equal(inlineHwp5ChartIndex(value).size, 0);
   }
 });
-test('H5 local draft projects display anchors only and never rebinds Native owner or source digest', () => {
+test('H5 local draft moves a display copy and never touches the Native owner or source digest', () => {
   const f = fixture(),
     content = projectHwp5ChartContent(f.content, f.packet),
     owner = structuredClone(f.owner);
-  const projected = projectDraftAnchoredObjects(
-    content,
-    content.hwp5ChartTargets,
-    { section: 2, paragraph: 0, text: 'p\ufffc\ufffc\ufffc' },
-    () => true,
-  );
-  assert.equal(projected[0].anchorUnit, 3);
-  assert.deepEqual(projected[0].owner, owner);
-  assert.equal(projected[0].owner.current_unit, 16);
+  const [projected] = projectDraftObjects(content, {
+    section: 2,
+    paragraph: 0,
+    text: 'p\ufffc\ufffc\ufffc',
+  }).hwp5ChartTargets;
+  assert.equal(projected.anchorUnit, 3);
+  // 저장한 뒤 native가 알려 줄 자리와 같은 값이다. 원본 자리와 원본 해시는 그대로다.
+  assert.deepEqual(projected.owner, { ...owner, current_unit: 17 });
+  assert.deepEqual(content.hwp5ChartTargets[0].owner, owner);
 });
 function deferred() {
   let resolve;

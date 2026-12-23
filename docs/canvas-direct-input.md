@@ -42,4 +42,6 @@ agent-browser Chromium의 외부 공개 화면에서 실제 `charshape.hwp`로 I
 
 최종 집중 API/직접 입력 검사 21개는 Debug·ReleaseSafe·ReleaseFast에서 통과했습니다. 기존 CFB/미리보기/문서 검사와 합친 Node 51개, ReleaseSafe 전체 Zig 2,687개와 제품 WASM 빌드도 통과했습니다. 완전한 문서 편집기나 전체 명세 완료를 뜻하지 않습니다.
 
+저장이 끝나기 전의 화면을 만드는 규칙은 [입력 중 표시](canvas-draft-display.md)가 소유합니다.
+
 [조합 입력 뒤 줄바꿈](canvas-composition-newline.md)은 조합 확정·Native 반영 뒤의 문단 분할 순서와 초안 폐기 시 대기 명령 취소를 소유합니다.

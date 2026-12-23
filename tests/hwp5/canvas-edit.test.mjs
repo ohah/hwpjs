@@ -13,7 +13,8 @@ import {
 import { textChange, graphemeUnits, snapUnit } from '../../web/preview/text-input.mjs';
 import { displayContent } from '../../web/preview/content.mjs';
 import { navigateText } from '../../web/preview/text-navigation.mjs';
-import { createTextStyle, withDraftText } from '../../web/preview/text-style.mjs';
+import { createTextStyle } from '../../web/preview/text-style.mjs';
+import { withDraftText } from '../../web/preview/draft-content.mjs';
 import { attachHwpxStyles } from '../../web/preview/hwpx-style-content.mjs';
 import { rowAtY } from '../../web/preview/row-geometry.mjs';
 import { createRenderer } from '../../web/preview/renderer.mjs';

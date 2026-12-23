@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dutmalAt, dutmalPaintPlan, paintDutmal } from '../../web/preview/dutmal-paint.mjs';
-import { withDraftText } from '../../web/preview/text-style.mjs';
+import { withDraftText } from '../../web/preview/draft-content.mjs';
 
 test('dutmal preview reserves both runs while retaining one protected unit', () => {
   const row = {

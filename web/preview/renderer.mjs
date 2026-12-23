@@ -152,7 +152,7 @@ import {
   rowSelectionRects,
   selectionIntersectsText,
 } from './text-geometry.mjs';
-import { createTextStyle, withDraftText } from './text-style.mjs';
+import { createTextStyle } from './text-style.mjs';
 import {
   canvasGlyphGeometry,
   cellGlyphTopOffset,
@@ -195,7 +195,6 @@ import { layoutHwp5MemoFallback } from './hwp5-memo-fallback-layout.mjs';
 import { paintMemoPane } from './memo-pane-paint.mjs';
 import { inlineChartIndex } from './chart-inline.mjs';
 import { pageLayoutFailureSummary } from './page-layout-failure-summary.mjs';
-import { projectDraftPictures } from './picture-draft.mjs';
 import { previewPictureLayers } from './picture-layers.mjs';
 import { pictureLayoutCoverage } from './picture-layout-coverage.mjs';
 import { paintPictureQuad } from './picture-quad-paint.mjs';
@@ -207,13 +206,11 @@ import { createPlaceholderPageLayout } from './object-placeholder-layout.mjs';
 import { paintObjectPlaceholders, undrawnObjectPlaceholders } from './object-placeholder-paint.mjs';
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
-import { projectDraftAnchoredObjects } from './anchored-object-draft.mjs';
-import { projectDraftChartTargets } from './chart-draft.mjs';
+import { draftParagraph, projectDraftObjects } from './draft-content.mjs';
 import {
   compatibleChartPreviewKeys,
   createChartPreviewResourceReader,
 } from './chart-preview-resource-reader.mjs';
-import { projectDraftDrawings } from './drawing-draft.mjs';
 import { paintRowTransform } from './row-transform-paint.mjs';
 import { paintTabLeader } from './tab-leader-paint.mjs';
 import { paintDrawingFill } from './drawing-fill-paint.mjs';
@@ -2475,12 +2472,7 @@ export function createRenderer(
               content.paragraphs,
               (p) =>
                 p.section === draft.section && p.paragraph === draft.paragraph
-                  ? {
-                      ...withDraftText(p, draft.text),
-                      ...(Array.isArray(draft.characterRanges)
-                        ? { characterRanges: draft.characterRanges }
-                        : {}),
-                    }
+                  ? draftParagraph(p, draft)
                   : p,
               sourceObservationState,
               content,
@@ -2489,50 +2481,7 @@ export function createRenderer(
         : content;
     fontAt = createTextStyle(display, FONT, { projectionMemo: true });
     tableBorders = tableBorderPaintIndex(display);
-    pictureDisplay = {
-      ...display,
-      pictures: projectDraftPictures(content, draft),
-      ...(Array.isArray(content.chartTargets)
-        ? { chartTargets: projectDraftChartTargets(content, draft) }
-        : {}),
-      ...(Array.isArray(content.hwp5ChartTargets)
-        ? {
-            hwp5ChartTargets: projectDraftAnchoredObjects(
-              content,
-              content.hwp5ChartTargets,
-              draft,
-              (target) => !target.error_name,
-            ),
-          }
-        : {}),
-      ...(Array.isArray(content.oles)
-        ? { oles: projectDraftAnchoredObjects(content, content.oles, draft) }
-        : {}),
-      lines: projectDraftAnchoredObjects(content, content.lines, draft),
-      drawings: projectDraftDrawings(content, draft),
-      rectangles: projectDraftDrawings({ ...content, drawings: content.rectangles }, draft),
-      polygons: projectDraftDrawings(
-        { ...content, drawings: content.polygons },
-        draft,
-        (drawing) => drawing.source.group_context === null,
-      ),
-      ...(draft && content.format === 'hwp5' && content.polygons?.length
-        ? {
-            hwp5Drawings: projectDraftDrawings(
-              { ...content, drawings: content.hwp5Drawings },
-              draft,
-              (drawing) =>
-                content.polygons.some(
-                  (polygon) =>
-                    polygon.section === drawing.section &&
-                    polygon.drawingNode === drawing.componentNode &&
-                    polygon.source.group_context === null,
-                ),
-            ),
-          }
-        : {}),
-      checkBoxes: projectDraftAnchoredObjects(content, content.checkBoxes, draft, 'siteState'),
-    };
+    pictureDisplay = { ...display, ...projectDraftObjects(content, draft) };
     chartPreviewRead = createChartPreviewResourceReader(pictureDisplay, chartResources, {
       allowProvisional: !documentOutput,
     });
@@ -2553,7 +2502,7 @@ export function createRenderer(
     inlineCheckBoxes = inlineCheckBoxIndex(pictureDisplay, autoSizeOptions);
     inlineForms = pictureDisplay.formTexts
       ? inlineHwpxFormTextIndex(pictureDisplay, autoSizeOptions)
-      : inlineHwp5FormIndex(pictureDisplay, { draft, ...autoSizeOptions });
+      : inlineHwp5FormIndex(pictureDisplay, autoSizeOptions);
     currentFormDraftContexts = new WeakMap();
     for (const form of inlineForms.values())
       if (form?.autoSizeContext) currentFormDraftContexts.set(form, form.autoSizeContext);

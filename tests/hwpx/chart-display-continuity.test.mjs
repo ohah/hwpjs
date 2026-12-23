@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createChartDisplayResources } from '../../web/preview/chart-display-resources.mjs';
-import { projectDraftChartTargets } from '../../web/preview/chart-draft.mjs';
-import { projectDraftAnchoredObjects } from '../../web/preview/anchored-object-draft.mjs';
+import { projectDraftObjects } from '../../web/preview/draft-content.mjs';
 import {
   createChartPreviewResourceReader,
   compatibleChartPreviewKeys,
@@ -55,12 +54,16 @@ test('chart and OLE draft positions share UTF16 projection without changing Nati
   const source = content(),
     before = JSON.stringify(source),
     draft = { section: 0, paragraph: 0, text: '😀abc\ufffc' };
-  assert.equal(projectDraftChartTargets(source, draft)[0].anchorUnit, 5);
-  assert.equal(projectDraftAnchoredObjects(source, source.oles, draft)[0].anchorUnit, 5);
-  assert.deepEqual(projectDraftChartTargets(source, { ...draft, text: 'abc' }), []);
+  const moved = projectDraftObjects(source, draft);
+  assert.equal(moved.chartTargets[0].anchorUnit, 5);
+  assert.equal(moved.oles[0].anchorUnit, 5);
+  assert.deepEqual(projectDraftObjects(source, { ...draft, text: 'abc' }).chartTargets, []);
   assert.equal(JSON.stringify(source), before);
-  assert.equal(projectDraftChartTargets({}, draft), undefined);
-  assert.strictEqual(projectDraftChartTargets(source, null), source.chartTargets);
+  assert.deepEqual(projectDraftObjects({ paragraphs: source.paragraphs }, draft), {});
+  assert.deepEqual(projectDraftObjects(source, null), {});
+  // 다른 문단에 치는 글이나 새 표의 셀에 치는 글은 이 문단의 개체를 옮기지 않는다.
+  assert.deepEqual(projectDraftObjects(source, { ...draft, paragraph: 1 }), {});
+  assert.deepEqual(projectDraftObjects(source, { ...draft, createdCell: { table: 1 } }), {});
 });
 
 test('same Native owner/frame may paint a provisional chart while editing still sees no current value', async () => {
