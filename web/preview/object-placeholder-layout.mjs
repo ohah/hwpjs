@@ -131,9 +131,21 @@ function searchObject(objects, selected, attempt, affordable) {
 }
 
 function layoutAround(content, objects, measure, maxRows, options) {
-  const body = withoutObjects(content, objects);
   const inline = objects.filter(inlineItem),
     floating = objects.filter((object) => !inlineItem(object));
+  const body = {
+    ...withoutObjects(content, objects),
+    // 뺀 개체의 자리 글자도 주인이 있어야 표가 든 문단을 배치할 수 있습니다.
+    floatingDrawingAnchors: [
+      ...(content.floatingDrawingAnchors ?? []),
+      ...floating.map(({ section, paragraph, anchorUnit, node }) => ({
+        section,
+        paragraph,
+        anchorUnit,
+        node,
+      })),
+    ],
+  };
   const bodyMeasure = pictureTextMeasure(
     new Map(
       inline.map((o) => [picturePositionKey(o.section, o.paragraph, o.anchorUnit), inlineItem(o)]),

@@ -110,6 +110,83 @@ test('an inline object keeps its width and height in the line', () => {
   assert.ok(row.height >= 100);
 });
 
+test('an object left out still owns its place beside a block table', () => {
+  const content = document(['\ufffc\ufffc', '끝'], {
+    oles: [ole(placement(3))],
+    tables: [
+      {
+        section: 0,
+        tableNode: 50,
+        rows: 1,
+        columns: 1,
+        hostParagraph: 0,
+        anchorUnit: 1,
+        parentTableNode: null,
+        parentListNode: null,
+        captionParagraphs: [],
+        partial: false,
+        sourceCaption: null,
+        pagination: { page_break: 'none', repeat_header: false, no_adjust: false, cell_spacing: 0 },
+        sourceGeometry: {
+          geometry: placement(1).geometry,
+          z_order: 0,
+          text_wrap: 1,
+          text_flow: 0,
+          affect_line_spacing: false,
+          flow_with_text: true,
+          allow_overlap: false,
+          hold_anchor: false,
+          vertical_relative: 2,
+          horizontal_relative: 3,
+          vertical_alignment: 0,
+          horizontal_alignment: 0,
+          out_margin: [0, 0, 0, 0],
+          in_margin: [0, 0, 0, 0],
+        },
+        cells: [
+          {
+            listNode: 51,
+            row: 0,
+            column: 0,
+            rowSpan: 1,
+            columnSpan: 1,
+            width: 15000,
+            height: 7500,
+            paragraphs: [2],
+            sourceMargin: {
+              has_margin: false,
+              header: false,
+              margin: [0, 0, 0, 0],
+              text_direction: 0,
+              line_wrap: 0,
+              vertical_alignment: 0,
+            },
+            sourceVerticalAlignment: 0,
+            sourceLineWrap: 0,
+            sourceTextDirection: 0,
+          },
+        ],
+      },
+    ],
+  });
+  content.paragraphs.push({
+    section: 0,
+    paragraph: 2,
+    text: '셀',
+    tableCell: { tableNode: 50, listNode: 51, row: 0, column: 0, rowSpan: 1, columnSpan: 1 },
+  });
+  content.paragraphFlows.push({
+    ...content.paragraphFlows[0],
+    paragraph: 2,
+    top_level: false,
+    column_declaration: null,
+  });
+  const result = layout(content);
+  assert.equal(result.error, undefined);
+  assert.equal(result.state, 'paginated');
+  assert.equal(result.objectPlaceholders.length, 1);
+});
+
 test('objects that own text or a table are never left out', () => {
   const drawing = (node) => ({
     section: 0,
