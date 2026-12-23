@@ -172,6 +172,8 @@ const ROOT_KEYS = new Set([
   'paragraphFormatAvailable',
   'paragraphShapeCount',
   'paragraphShapeOptions',
+  'paragraphBorders',
+  'paragraphBordersError',
   'pageSources',
   'pageSourceErrors',
   'sectionSources',
