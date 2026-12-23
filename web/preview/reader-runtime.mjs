@@ -174,6 +174,7 @@ import { selectionEditQuery, selectionSplitQuery } from './selection-edit-query.
 import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
 import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
+import { createTypingHistory } from './typing-history.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
 export function copyRuntimeMessage(message) {
@@ -246,6 +247,7 @@ export function createReaderRuntime({
     previous?.close();
   }
   const displayResources = createDisplayResourceCache();
+  const typingHistories = new WeakMap(); // editor → its runs of typing
   let historyEnabled = false;
   let hwp5DisplaySaveAvailable = false;
   let richTypingScope = 0;
@@ -1626,6 +1628,10 @@ export function createReaderRuntime({
         )
           historyRevisions = editor.historyRevisions();
         if (historyEnabled && editor) historyStats = editor.historyStats();
+        if (applied && typedFrom !== undefined && historyRevision !== undefined) {
+          if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+          typingHistories.get(editor).record(message, typedFrom, historyRevision);
+        }
         // A reused load projection predates history enable. Re-evaluate these
         // mutation capabilities at reply publication, including that fast path.
         if (value.content?.format === 'hwpx')
@@ -1875,6 +1881,9 @@ export function createReaderRuntime({
       }
     };
     let applied = false;
+    // Only a keyboard splice carries this mark; every other edit is a step of its own.
+    const typedFrom =
+      message.typing === true && historyEnabled && editor ? editor.historyRevision() : undefined;
     let mutationUncertain = false;
     let atomicOutcome;
     let nativeTextDelta;
@@ -5586,7 +5595,8 @@ export function createReaderRuntime({
             /* Optional metadata read failure keeps existing full Native view. */
           }
         }
-        const changed = message.kind === 'undo' ? editor.undo() : editor.redo();
+        const typing = typingHistories.get(editor);
+        const changed = typing ? typing.step(editor, message.kind) : editor[message.kind]();
         applied = changed;
         if (changed && historyHint) {
           try {

@@ -203,6 +203,7 @@ export function createCanvasEditor({
   let pictureResizeAvailable = false;
   // 다음 입력 의도의 private 수명이다. Native 토큰이나 문서 권위를 발급하지 않는다.
   let typingIntentRevision = 0;
+  let pastedDraft = false; // the input holds text that was pasted, dropped or corrected
   const changedTypingIntent = () => {
     typingIntentRevision =
       Number.isSafeInteger(typingIntentRevision) && typingIntentRevision < Number.MAX_SAFE_INTEGER
@@ -1220,6 +1221,8 @@ export function createCanvasEditor({
       reference
     )
       request.reference = reference;
+    if (requestedChange === null && !pastedDraft) request.typing = true;
+    pastedDraft = false;
     if (!controls.request(request)) {
       pending = null;
       if (character) rejectRichDraft('서식 입력 요청을 접수하지 못했습니다.');
@@ -2459,6 +2462,9 @@ export function createCanvasEditor({
       travel(event.inputType === 'historyUndo' ? 'undo' : 'redo');
       return;
     }
+    pastedDraft ||= !/^(insert(Composition)?Text|deleteContent(Back|For)ward)$/.test(
+      event.inputType,
+    );
     // A textarea may emit the newline before compositionend. Keep the intent
     // behind the composed text and its Native acknowledgement instead of
     // preventing the event and immediately attempting a still-blocked split.
