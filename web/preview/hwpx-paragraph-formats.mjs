@@ -1,6 +1,7 @@
 // Display snapshots only; native current values remain authoritative.
 import { hwpxParagraphGeometry } from './hwpx-paragraph-geometry.mjs';
 import { paragraphFormatOptions } from './paragraph-format-options.mjs';
+import { attachParagraphBorders } from './paragraph-border-content.mjs';
 export function attachHwpxParagraphFormats(editor, content, available) {
   content.paragraphFormatAvailable = false;
   for (const paragraph of content.paragraphs) delete paragraph.tabDefinitionId;
@@ -38,6 +39,7 @@ export function attachHwpxParagraphFormats(editor, content, available) {
       paragraph.tabDefinitionId = shape.tab_pr_id;
     }
   }
+  attachParagraphBorders(editor, content);
   content.paragraphFormatAvailable = true;
   return content;
 }

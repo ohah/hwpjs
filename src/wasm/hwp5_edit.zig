@@ -782,6 +782,15 @@ export fn hwp5_edit_paragraph_shapes() u32 {
     return paragraphShapes(.shapes);
 }
 
+export fn hwp5_edit_paragraph_border_sources() u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const shapes = s.paragraphBorderSources(a) catch |err| return fail(err);
+    defer a.free(shapes);
+    output = std.json.Stringify.valueAlloc(a, shapes, .{}) catch |err| return fail(err);
+    return 1;
+}
+
 export fn hwp5_edit_paragraph_shapes_with_heading() u32 {
     return paragraphShapes(.heading);
 }

@@ -114,6 +114,7 @@ test {
     _ = @import("allocation_sweep_probe.zig");
     _ = @import("hwpx_allocation_regression_probe.zig");
     _ = @import("hwp5/edit/paragraph_display_shapes.zig");
+    _ = @import("hwp5/edit/paragraph_border_sources.zig");
     _ = @import("hwp5/edit/paragraph_alignment_payload.zig");
     _ = @import("hwp5/edit/paragraph_alignment_docinfo.zig");
     _ = @import("hwp5/edit/paragraph_resource_values.zig");
@@ -1424,6 +1425,7 @@ test {
     _ = @import("hwpx/paragraph_display_shape_tests.zig");
     _ = @import("hwpx/paragraph_display_owned.zig");
     _ = @import("hwpx/paragraph_display_resources.zig");
+    _ = @import("hwpx/paragraph_border_sources.zig");
     _ = @import("hwpx/paragraph_format_failure_tests.zig");
     _ = @import("hwpx/paragraph_resource_clone.zig");
     _ = @import("hwpx/paragraph_margin_patch.zig");

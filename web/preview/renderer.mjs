@@ -109,6 +109,7 @@ import {
 } from './table-border-plan.mjs';
 import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 import { paintTableBorder, paintTransparentTableLines } from './table-border-paint.mjs';
+import { paintParagraphFrame, paragraphFrames } from './paragraph-borders.mjs';
 import { tableLineOrigins } from './table-border-stroke.mjs';
 import { paintTableDiagonals } from './table-diagonal-paint.mjs';
 import { createdTableWidthHint } from './created-table-width-hint.mjs';
@@ -418,6 +419,7 @@ export function createRenderer(
   let picturePaintOrder = [];
   let lineLayers = { behind: [], front: [], unavailable: [] };
   let objectPlaceholders = [];
+  let paragraphFrameOwners = new Map();
   const layoutPageWithPlaceholders = createPlaceholderPageLayout();
   let columnSeparators = new Map();
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
@@ -1871,6 +1873,7 @@ export function createRenderer(
         first,
       );
     let guideBatchEnd = 0;
+    const paintedParagraphFrames = new Set();
     for (const [sceneIndex, command] of scene.entries()) {
       if (showTableGuide && command.kind === 'box' && sceneIndex >= guideBatchEnd) {
         guideBatchEnd = sceneIndex;
@@ -1894,6 +1897,14 @@ export function createRenderer(
         i = command.index;
       if (behindTextboxes.owners.has(`${row.section}:${row.drawingNode}`)) continue;
       if (groupTextKeys.has(`${row.section}:${row.drawingNode}`)) continue;
+      // 문단 테두리는 셀 배경 위, 글자 아래에 그립니다.
+      const frame = paragraphFrameOwners.get(row);
+      if (frame && !paintedParagraphFrames.has(frame)) {
+        paintedParagraphFrames.add(frame);
+        paintParagraphFrame(ctx, frame, viewport.scrollTop, {
+          createCanvas: createPrintPatternCanvas,
+        });
+      }
       const rule = columnSeparators.get(row);
       if (
         rule &&
@@ -2699,6 +2710,7 @@ export function createRenderer(
       ]),
     );
     layout.undrawnObjectCount = objectPlaceholders.length;
+    paragraphFrameOwners = paragraphFrames(pictureDisplay, layout);
     layout.lineCoverage = {
       placed: lineLayers.behind.length + lineLayers.front.length,
       unavailable: lineLayers.unavailable,

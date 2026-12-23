@@ -594,6 +594,7 @@
 [기존 차트·수식 편집 도구](existing-object-editor-ui.md)는 최신 데모의 HWPX 개체 조회·수정과 Core token·창 수명·검증 범위를 소유합니다.
 
 - [문단 끝의 입력 서식 상속](caret-eof-inheritance.md) — 실제 문단 종료 문자와 보이는 입력 위치의 서식·실행 취소 계약.
+- [문단 테두리와 배경](paragraph-borders.md) — 읽는 값, 상자의 범위, 이어진 문단.
 - [큰 문서의 읽기와 입력 비용](large-document-cost.md) — 문단마다 문서 전체를 훑지 않는 규칙과 측정.
 - [놓지 못한 개체가 있는 문서의 쪽 보기](page-object-placeholders.md) — 글 없는 개체의 자리 표시와 도형 배치 규칙.
 - [개체 위치·크기 편집](object-geometry-editing.md) — 현재 물리 소유자·형식별 원자적 저장과 조판 경계.

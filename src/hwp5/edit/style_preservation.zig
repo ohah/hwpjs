@@ -2948,15 +2948,23 @@ pub const Session = opaque {
         try self.materializeLiveText();
         try @import("bullet_apply.zig").authorize(&self.stateConst().document, section, paragraph_index);
     }
-    pub fn paragraphShapes(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_display_shapes.zig").Shape {
+    fn currentDocInfo(self: *const Session, a: std.mem.Allocator) ![]u8 {
         try self.materializeLiveText();
         const state = self.stateConst();
         const decoded = if (state.chart_resources.docinfo) |bytes| try a.dupe(u8, bytes) else try state.source.decodeDocInfo(a, max_stream);
         defer a.free(decoded);
         const effective = self.formattingDocument();
-        const current = try @import("resource_docinfo.zig").write(a, decoded, state.source.header.version(), &effective, state.para_count, state.char_count, max_stream);
+        return @import("resource_docinfo.zig").write(a, decoded, state.source.header.version(), &effective, state.para_count, state.char_count, max_stream);
+    }
+    pub fn paragraphShapes(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_display_shapes.zig").Shape {
+        const current = try self.currentDocInfo(a);
         defer a.free(current);
-        return @import("paragraph_display_shapes.zig").read(a, current, state.source.header.version(), self.paragraphShapeCount());
+        return @import("paragraph_display_shapes.zig").read(a, current, self.stateConst().source.header.version(), self.paragraphShapeCount());
+    }
+    pub fn paragraphBorderSources(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_border_sources.zig").Shape {
+        const current = try self.currentDocInfo(a);
+        defer a.free(current);
+        return @import("paragraph_border_sources.zig").read(a, current, self.stateConst().source.header.version());
     }
 
     pub fn paragraphNumberingDefinitions(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_numbering_source.zig").Definition {

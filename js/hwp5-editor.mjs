@@ -53,6 +53,7 @@ import { validateCellStyles } from './cell-style-command.mjs';
 import { validateCellFills, encodeCellFills } from './cell-fill-command.mjs';
 import { createSourceTableGridApi } from './source-table-grid.mjs';
 import { checkedBulletDefinitionEdit } from './paragraph-bullet-definition-write.mjs';
+import { decodeHwp5ParagraphBorders } from './paragraph-border-sources.mjs';
 import { decodeParagraphBulletDefinitions } from './paragraph-bullet-definitions.mjs';
 import { createAtomicFormattingApi } from './atomic-formatting-api.mjs';
 import { createIndependentTextApi } from './independent-text-api.mjs';
@@ -596,6 +597,14 @@ export async function createExperimentalHwp5Editor(
         wasm.hwp5_edit_paragraph_shapes;
       return decodeParagraphShapes(output(query).bytes);
     },
+    ...(typeof wasm.hwp5_edit_paragraph_border_sources === 'function' && {
+      paragraphBorderSources() {
+        check();
+        return decodeHwp5ParagraphBorders(
+          output(() => wasm.hwp5_edit_paragraph_border_sources()).bytes,
+        );
+      },
+    }),
     paragraphNumberingSource() {
       check();
       const query = wasm.hwp5_edit_paragraph_numbering_definitions;
