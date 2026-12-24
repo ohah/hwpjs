@@ -76,7 +76,7 @@ function matchesTable(table, paragraphs, pages, { anchors, captions, rows, boxes
   const prior = bodyBottom.get(table.hostParagraph - 1);
   const expectedTop = prior?.pageOrdinal === page.ordinal ? prior.y + prior.height : page.page.y;
   const title = paragraphs.get(table.captionParagraphs[0]);
-  const [left, right] = s.outer_margins;
+  const [left, right, top] = s.outer_margins;
   const width = px(s.width);
   const x = page.page.x + px(left);
   const y = r.y + r.height + px(cap.gap);
@@ -97,7 +97,7 @@ function matchesTable(table, paragraphs, pages, { anchors, captions, rows, boxes
     !completeRow(titleRow, title, page, r) ||
     rows.length !== table.cells.length + 1 ||
     byList.size !== rows.length ||
-    !near(r.y, expectedTop) ||
+    !near(r.y, expectedTop + px(top)) ||
     !near(r.x, x) ||
     !near(r.width, width) ||
     !near(r.height, titleRow.height) ||

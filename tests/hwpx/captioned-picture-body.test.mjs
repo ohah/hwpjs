@@ -88,8 +88,8 @@ test('square picture and caption reserve a compound frame but preserve the origi
   assert.equal(result.state, 'paginated', result.error);
   const placed = result.flowPictures[0];
   assert.deepEqual(placed.rectangle, { x: 70, y: 20, width: 30, height: 20 });
-  assert.deepEqual(placed.captionRectangle, { x: 70, y: 45, width: 30, height: 28 });
-  assert.deepEqual(placed.flowRectangle, { x: 70, y: 20, width: 30, height: 53 });
+  assert.deepEqual(placed.captionRectangle, { x: 70, y: 45, width: 30, height: 20 });
+  assert.deepEqual(placed.flowRectangle, { x: 70, y: 20, width: 30, height: 45 });
   const body = result.rows.filter((row) => row.paragraph === 0);
   assert.equal(body.map((row) => row.text).join(''), content.paragraphs[0].text);
   for (const row of body) {
@@ -109,7 +109,7 @@ test('top-bottom picture reserves caption and gap before body text, with a stabl
   const content = fixture(1);
   const result = layoutPictureBodyContent(content, measure, 100);
   assert.equal(result.state, 'paginated', result.error);
-  assert.equal(result.rows.find((row) => row.paragraph === 0).y, 73);
+  assert.equal(result.rows.find((row) => row.paragraph === 0).y, 65);
   assert.equal(result.rows.find((row) => row.paragraph === 0).flowAnchorY, 20);
   assert.equal(result.flowPictures[0].rectangle.y, 20);
   assert.ok(result.pictureFlowIterations <= 32);
@@ -133,7 +133,7 @@ test('captioned picture flow refuses missing measurement, unsupported compositio
     'UnsupportedCaptionedPictureBodyObjects',
   );
   const overflow = fixture();
-  overflow.pictures[0].geometry.verticalOffset = 250 * 75;
+  overflow.pictures[0].geometry.verticalOffset = 260 * 75;
   assert.equal(
     layoutPictureBodyContent(overflow, measure, 100).error,
     'PictureCaptionPageOverflow',
@@ -164,8 +164,8 @@ test('caption frame separates image geometry from occupied bounds and rejects in
   );
   assert.equal(result.state, 'measured', result.error);
   assert.deepEqual(result.rectangle, rectangle);
-  assert.deepEqual(result.captionRectangle, { x: 31, y: 72, width: 30, height: 28 });
-  assert.deepEqual(result.flowRectangle, { x: 31, y: 47, width: 30, height: 53 });
+  assert.deepEqual(result.captionRectangle, { x: 31, y: 72, width: 30, height: 20 });
+  assert.deepEqual(result.flowRectangle, { x: 31, y: 47, width: 30, height: 45 });
   assert.equal(result.rows.map((row) => row.text).join(''), '설명');
   assert(
     result.rows.every(

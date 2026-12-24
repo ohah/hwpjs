@@ -45,9 +45,13 @@ export function measureTableCaption(
     seen.add(id);
     selected.push(paragraph);
   }
+  // Like the text of a cell, a caption ends with its last line. The space below that line is not
+  // part of it: so say all 82 lines saved with a captioned object in them.
   const flow = layoutContent({ paragraphs: selected, limited: false }, width, measure, maxRows, {
     documentBody: true,
     noWrap: squeeze,
+    compactLines: true,
+    includeTerminalAfter: false,
   });
   if (flow.limited) return unavailable('TableCaptionMeasurementLimit');
   const rows = [];

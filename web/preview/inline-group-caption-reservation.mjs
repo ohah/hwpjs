@@ -43,7 +43,12 @@ export function reserveInlineGroupCaption(root, paragraphs, measure, { maxRows =
   );
   if (caption.state !== 'positioned') return caption;
   const [left, right, top, bottom] = source.flow.outside_margins.map(hwpUnitPixels);
-  const insets = captionBoundsInsets(rectangle, caption.bounds, { left, right, top, bottom });
+  const insets = captionBoundsInsets(
+    rectangle,
+    caption.bounds,
+    { left, right, top, bottom },
+    source.caption.side,
+  );
   if (!insets) return fail('InvalidInlineGroupCaptionReservation');
   const width = rectangle.width + insets.left + insets.right,
     height = rectangle.height + insets.top + insets.bottom;

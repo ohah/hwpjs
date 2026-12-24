@@ -69,7 +69,7 @@ test('caption page projection preserves paragraph identity and enforces fragment
   assert.equal(result.tableCaptionBounds[0].listNode, 4);
   const footprint = tableCollisionFootprints(table, result, 0);
   assert.equal(footprint.state, 'collected', footprint.error);
-  assert.deepEqual(footprint.footprints[0].rectangle, { x: 40, y: 50, width: 80, height: 88 });
+  assert.deepEqual(footprint.footprints[0].rectangle, { x: 40, y: 50, width: 80, height: 80 });
   assert.equal(
     tableCollisionFootprints(table, { ...result, tableCaptionBounds: [] }, 0).error,
     'IncompleteTableCaptionCollisionFootprint',

@@ -168,7 +168,7 @@ test('caption rows remain separate from body consumption and count against the t
   );
   assert.equal(result.state, 'paginated', result.error);
   assert.equal(result.pictureReservations[0].rectangle.height, 40);
-  assert.equal(result.pictureReservations[0].flowRectangle.height, 73);
+  assert.equal(result.pictureReservations[0].flowRectangle.height, 65);
   assert.equal(result.pictureCaptionRows.map((r) => r.text).join(''), caption.text);
   assert.equal(
     result.rows.some((r) => r.paragraph === 2),

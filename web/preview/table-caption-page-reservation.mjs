@@ -16,7 +16,12 @@ export function reserveTableCaptionSpace(
   if (!margins) return unavailable('InvalidTableOuterInsets');
   const caption = layoutSourceTableCaption(table, paragraphs, rectangle, measure, { maxRows });
   if (caption.state !== 'positioned') return caption;
-  const reserved = captionBoundsInsets(rectangle, caption.bounds, margins);
+  const reserved = captionBoundsInsets(
+    rectangle,
+    caption.bounds,
+    margins,
+    table.sourceCaption.side,
+  );
   if (!reserved) return unavailable('InvalidTableCaptionReservation');
   return {
     state: 'reserved',
