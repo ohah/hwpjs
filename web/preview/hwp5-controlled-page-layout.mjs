@@ -4,6 +4,7 @@ import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
 import { layoutPageAreaInstances } from './page-area-instance-layout.mjs';
 import { layoutDeclaredPageAreas } from './page-area-declaration-flow.mjs';
 import { layoutPageNumberGlyphs } from './page-number-glyphs.mjs';
+import { compareVersions } from './file-version.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { planHwp5SectionPageControls } from './hwp5-section-page-control-plan.mjs';
 
@@ -100,7 +101,9 @@ export function layoutHwp5ControlledPages(content, measure, maxRows, layoutBody)
       : layoutPageAreaInstances(content, partition, pages, measure, maxRows - body.rows.length)
     : { state: 'placed', rows: [], overflow: [] };
   if (repeated.state !== 'placed') return repeated;
-  const numbers = layoutPageNumberGlyphs(pages, content.paragraphs, measure);
+  // Hancom Office 12 was the first to write files of this version.
+  const spaced = compareVersions(content.version, '5.1.1.0') >= 0;
+  const numbers = layoutPageNumberGlyphs(pages, content.paragraphs, measure, { spaced });
   if (numbers.state !== 'placed') return numbers;
   const rows = [...body.rows, ...repeated.rows].toSorted((a, b) => a.y - b.y);
   return {

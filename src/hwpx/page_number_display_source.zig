@@ -60,6 +60,8 @@ const Packet = struct {
     version: u8 = 1,
     initialPage: u32 = 1,
     charShapeId: ?u32 = null,
+    /// The leading number of the version of Hancom Office that wrote the file.
+    applicationMajor: ?u32 = null,
     sections: []const Section,
 };
 const max_controls = 20000;
@@ -227,6 +229,24 @@ fn pageNumberStyle(a: std.mem.Allocator, header: *const Tree) !?u32 {
     return result;
 }
 
+/// How the number is placed depends on the writer. An unreadable version is an unknown one.
+fn applicationMajor(a: std.mem.Allocator, session: *const editor.Session) !?u32 {
+    var archive = @import("../zip/archive.zig").open(a, session.source, .{}) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return null,
+    };
+    defer archive.deinit();
+    var version = @import("version_xml.zig").read(a, archive, 65536, 1024) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return null,
+    };
+    defer version.deinit(a);
+    const text = std.mem.trim(u8, version.app_version orelse return null, " \t\r\n");
+    var end: usize = 0;
+    while (end < text.len and std.ascii.isDigit(text[end])) end += 1;
+    return std.fmt.parseInt(u32, text[0..end], 10) catch null;
+}
+
 pub fn encode(a: std.mem.Allocator, session: *const editor.Session) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
@@ -246,6 +266,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session) ![]u8 {
         .sections = sections,
         .initialPage = start orelse 1,
         .charShapeId = if (has_position) try pageNumberStyle(a, header) else null,
+        .applicationMajor = if (has_position) try applicationMajor(a, session) else null,
     }, .{});
 }
 

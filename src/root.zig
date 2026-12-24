@@ -956,6 +956,7 @@ test {
     _ = @import("hwp5/body/page_visibility_tests.zig");
     _ = @import("hwp5/body/bookmark_tests.zig");
     _ = @import("hwp5/body/char_overlap_tests.zig");
+    _ = @import("hwp5/edit/character_overlap_sources.zig");
     _ = @import("hwp5/body/control_identity_tests.zig");
     _ = @import("hwp5/body/field_tests.zig");
     _ = @import("hwp5/body/ruby_tests.zig");
@@ -1251,6 +1252,7 @@ test {
     _ = @import("hwpx/dutmal_text_values.zig");
     _ = @import("hwpx/dutmal_text_session.zig");
     _ = @import("hwpx/dutmal_display_sites.zig");
+    _ = @import("hwpx/character_composition_sites.zig");
     _ = @import("hwpx/dutmal_text_save.zig");
     _ = @import("hwpx/dutmal_field_dirty.zig");
     _ = @import("hwpx/field_nested_session_tests.zig");

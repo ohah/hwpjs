@@ -14,6 +14,7 @@ export function decodeHwpxPageNumberDisplaySource(bytes) {
     !u32(packet.initialPage) ||
     packet.initialPage === 0 ||
     (packet.charShapeId !== null && !u32(packet.charShapeId)) ||
+    (packet.applicationMajor != null && !u32(packet.applicationMajor)) ||
     !Array.isArray(packet.sections) ||
     packet.sections.length > 4096
   )

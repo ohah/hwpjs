@@ -2722,6 +2722,12 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("page_control_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
     }
+    pub fn characterOverlapSources(self: *const Session, a: std.mem.Allocator, section: usize) !@import("character_overlap_sources.zig").Report {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        return @import("character_overlap_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
+    }
     pub fn documentProperties(self: *const Session, a: std.mem.Allocator) !@import("document_properties_snapshot.zig").Snapshot {
         try self.materializeLiveText();
         const state = self.stateConst();

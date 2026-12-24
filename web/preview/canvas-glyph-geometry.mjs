@@ -1,20 +1,24 @@
 import { horizontalGlyphWidth, paintHorizontalGlyph } from './glyph-horizontal-scale.mjs';
+import { compositionInkMetrics, paintComposition } from './character-composition-paint.mjs';
 
 // The exact same source-width calibration is used for measurement and paint.
 // Vertical metrics remain those of the actual Canvas font, not an outline claim.
 export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText) {
   const projection = fontAt.displayGlyph?.(paragraph, unit, kind, text) ?? null;
-  if (projection?.dots || projection?.seal || projection?.boxed) {
-    const metrics = projection.dots
-      ? dottedInkMetrics(projection)
-      : projection.boxed
-        ? boxedInkMetrics(projection.boxed.em)
-        : sealInkMetrics(projection.seal);
+  if (projection?.dots || projection?.seal || projection?.boxed || projection?.composed) {
+    const metrics = projection.composed
+      ? compositionInkMetrics(projection.composed.em)
+      : projection.dots
+        ? dottedInkMetrics(projection)
+        : projection.boxed
+          ? boxedInkMetrics(projection.boxed.em)
+          : sealInkMetrics(projection.seal);
     const scale = fontAt.horizontalScale(paragraph, unit, kind);
     return {
       dots: projection.dots,
       seal: projection.seal,
       ...(projection.boxed ? { boxed: projection.boxed } : {}),
+      ...(projection.composed ? { composed: projection.composed } : {}),
       metrics,
       horizontalScale: scale,
       calibration: 1,
@@ -77,6 +81,7 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
     }
     if (geometry.seal) return paintSeal(ctx, px, py, geometry.seal);
     if (geometry.boxed) return paintBoxed(ctx, px, py, geometry.boxed);
+    if (geometry.composed) return paintComposition(ctx, px, py, geometry.composed);
     if (geometry.calibration === 1) return paint(px, py, geometry.paintText);
     ctx.save();
     try {

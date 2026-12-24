@@ -97,6 +97,7 @@ import { decodePictureOwners } from './hwpx-picture-owners.mjs';
 import { decodeInlineStringSources } from './hwpx-inline-string-sources.mjs';
 import { dutmalKind } from './hwpx-dutmal-kind.mjs';
 import { decodeDutmalSites } from './hwpx-dutmal-sites.mjs';
+import { decodeCharacterCompositions } from './character-composition-wire.mjs';
 import { decodeEquationSources } from './hwpx-equation-sources.mjs';
 import { decodeEquationScripts } from './hwpx-equation-scripts.mjs';
 import { decodeEquationSites } from './hwpx-equation-sites.mjs';
@@ -2839,6 +2840,19 @@ export async function createHwpxEditor(source) {
       try {
         if (!wasm.hwpx_edit_dutmal_sites(section)) throw memory.error();
         return decodeDutmalSites(
+          memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+        );
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
+    characterCompositions(section) {
+      ready();
+      uint(section);
+      if (typeof wasm.hwpx_edit_character_compositions !== 'function') return [];
+      try {
+        if (!wasm.hwpx_edit_character_compositions(section)) throw memory.error();
+        return decodeCharacterCompositions(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
         );
       } finally {

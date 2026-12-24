@@ -603,6 +603,7 @@
 - [문단 끝의 입력 서식 상속](caret-eof-inheritance.md) — 실제 문단 종료 문자와 보이는 입력 위치의 서식·실행 취소 계약.
 - [문단 테두리와 배경](paragraph-borders.md) — 읽는 값, 상자의 범위, 이어진 문단.
 - [한컴 조판 규칙과 그 근거](hancom-line-layout.md) — 줄 나눔, 글자 폭, 줄 높이와 간격, 떠 있는 개체의 자리.
+- [글자 겹침 표시](character-compositions.md) — 겹친 글자와 테두리 안 글자, 한컴 글꼴의 조각 숫자.
 - [한컴 차트 모양과 그 근거](hancom-chart-layout.md) — 색, 제목과 범례의 자리, 축 눈금, 표식, 데이터 이름표.
 - [차트 데이터 편집 창](chart-data-table.md) — 항목과 계열의 표, 키보드, 스프레드시트 붙여넣기.
 - [문단 여백과 줄 간격의 단위](paragraph-measure-units.md) — 두 배 저장값, 글자 비율, HWPX의 두 분기.

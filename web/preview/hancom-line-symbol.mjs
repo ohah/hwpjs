@@ -1,5 +1,7 @@
 import { createCharacterFontSource } from './character-font-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
+import { compositionAt } from './character-composition-content.mjs';
+import { compositionPlan } from './character-composition-paint.mjs';
 // Model text and UTF-16 units stay untouched by display projections.
 export function createHancomLineSymbol(content) {
   const sourceAt = createCharacterFontSource(content);
@@ -20,6 +22,13 @@ export function createHancomLineSymbol(content) {
     )
       return null;
     const code = paragraph.text.codePointAt(unit);
+    const composition = code === 0xfffc ? compositionAt(paragraph, unit) : null;
+    if (composition) {
+      const size = canvasFontSize(resolveFont(paragraph, unit, kind));
+      return size && text !== ''
+        ? { width: size.pixels, composed: compositionPlan(composition, size.pixels) }
+        : null;
+    }
     // One to nine in a square, which only the fonts of Hancom Office have.
     if (code >= 0xf02b1 && code <= 0xf02b9) {
       const size = canvasFontSize(resolveFont(paragraph, unit, kind));

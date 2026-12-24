@@ -812,6 +812,7 @@ jobs:
             ./tests/hwpx/table-border-content.test.mjs \
             ./tests/hwpx/object-placeholder-layout.test.mjs \
             ./tests/hwpx/page-layout-fallbacks.test.mjs \
+            ./tests/hwpx/character-compositions.test.mjs \
             ./tests/hwpx/object-body-restriction.test.mjs \
             ./tests/hwpx/paragraph-row-index.test.mjs \
             ./tests/hwpx/observation-structure.test.mjs \

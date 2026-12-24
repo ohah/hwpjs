@@ -95,6 +95,7 @@ import { validateCellAppearanceMessage } from '../../js/cell-appearance-command.
 import { hwpxFieldRangeTarget } from './hwpx-field-range-target.mjs';
 import { attachCheckBoxes } from './checkbox-content.mjs';
 import { attachDutmal } from './dutmal-content.mjs';
+import { attachCharacterCompositions } from './character-composition-content.mjs';
 import { attachEquations } from './equation-content.mjs';
 import { attachEquationRendering } from './equation-render-content.mjs';
 import {
@@ -1513,6 +1514,7 @@ export function createReaderRuntime({
         ),
       ),
     );
+    attachCharacterCompositions(editor, content);
     attachEquations(
       editor,
       content,

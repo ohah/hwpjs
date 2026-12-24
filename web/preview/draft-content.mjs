@@ -48,6 +48,7 @@ const paragraphFields = [
   'equationPaint',
   'automaticNumbers',
   'dutmal',
+  'compositions',
   'structuralAnchors',
   'pageControls',
 ];

@@ -1,5 +1,5 @@
 import { formatNumber } from './number-format.mjs';
-import { placePageNumberGlyph } from './page-number-glyphs.mjs';
+import { placePageNumberGlyph, spacesPageNumbers } from './page-number-glyphs.mjs';
 import { bindHwpxPageControls, hwpxPageControlOwners } from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
@@ -119,6 +119,7 @@ export function attachHwpxPageNumbers(content, layout, measure) {
       styleOwner,
       0,
       measure,
+      { spaced: spacesPageNumbers(source.applicationMajor) },
     );
     if (result.state !== 'placed') return fail(result.error);
     glyphs.push({ ...result.glyph, styleOwner });

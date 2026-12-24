@@ -1544,6 +1544,14 @@ export fn hwp5_edit_page_control_sources(section: u32) u32 {
     output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwp5_edit_character_overlaps(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    var report = s.characterOverlapSources(a, section) catch |err| return fail(err);
+    defer report.deinit();
+    output = std.json.Stringify.valueAlloc(a, report.items, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_page_settings(section: u32) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

@@ -3,7 +3,7 @@ import { validateHwp5PageControlSources } from '../../js/hwp5-page-control-sourc
 import { hwp5NumberFormat, formatNumber } from './number-format.mjs';
 
 // Measured preview positioning; not original Hancom font/baseline parity.
-export function layoutPageNumberGlyphs(pages, paragraphs, measure) {
+export function layoutPageNumberGlyphs(pages, paragraphs, measure, { spaced = false } = {}) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (!Array.isArray(pages) || !Array.isArray(paragraphs) || typeof measure !== 'function')
     return fail('InvalidHwp5PageNumberInputs');
@@ -49,7 +49,9 @@ export function layoutPageNumberGlyphs(pages, paragraphs, measure) {
     const plain = char(control.prefix) + formatted + char(control.suffix),
       dash = char(control.dash);
     const text = dash ? `${dash} ${plain} ${dash}` : plain;
-    const placed = placePageNumberGlyph(page, position, text, owner, control.unit, measure);
+    const placed = placePageNumberGlyph(page, position, text, owner, control.unit, measure, {
+      spaced,
+    });
     if (placed.state !== 'placed')
       return fail(placed.error === 'PageNumberOverflow' ? 'Hwp5PageNumberOverflow' : placed.error);
     glyphs.push(placed.glyph);
@@ -57,25 +59,62 @@ export function layoutPageNumberGlyphs(pages, paragraphs, measure) {
   return { state: 'placed', glyphs };
 }
 
-/** Position already formatted number text inside the physical page's margin band. */
-export function placePageNumberGlyph(page, position, text, owner, unit, measure) {
-  let metrics;
+// The line of a page number keeps the spacing of an ordinary one below it.
+const LINE_SPACING = 0.6;
+// Where the paper of a page without a footer area still shows the number.
+const PAPER_EDGE = 28;
+
+/**
+ * Hancom Office 12 and later give the line of the number its spacing. Earlier versions let the
+ * letters themselves end at the bottom of the footer area. 28 stored first pages show this.
+ */
+export const spacesPageNumbers = (applicationMajor) => applicationMajor >= 12;
+
+/**
+ * Positions already formatted number text at the outer edge of the header or footer area. Every
+ * character takes the width it has in the text of the document.
+ */
+export function placePageNumberGlyph(
+  page,
+  position,
+  text,
+  owner,
+  unit,
+  measure,
+  { spaced = false } = {},
+) {
+  const characters = [];
+  let width = 0,
+    height = 0;
   try {
-    metrics = textMeasurement(measure(text, owner, unit, 'text'));
+    for (const [index, character] of [...text].entries()) {
+      // A style that stands for the number alone covers its text, a control covers one unit.
+      const at = owner?.text === text ? index : unit,
+        metrics = textMeasurement(measure(character, owner, at, 'text'));
+      characters.push({ text: character, x: width });
+      width += metrics.advance ?? metrics.width;
+      height = Math.max(height, metrics.height);
+    }
   } catch (error) {
     return { state: 'unavailable', error: error.message };
   }
   const top = [1, 2, 3, 7, 9].includes(position);
-  const box = page[top ? 'header' : 'footer'];
+  const box = page[top ? 'header' : 'footer'],
+    metrics = { width, height };
   if (
+    !characters.length ||
     !box ||
     ![box.x, box.y, box.width, box.height].every(Number.isFinite) ||
     box.width <= 0 ||
-    box.height <= 0 ||
-    metrics.width > box.width ||
-    metrics.height > box.height
+    box.height < 0 ||
+    metrics.width > box.width
   )
     return { state: 'unavailable', error: 'PageNumberOverflow' };
+  const line = height * (spaced ? 1 + LINE_SPACING : 1),
+    paper = page.paper;
+  let y = top ? box.y : box.y + box.height - line;
+  if (height > box.height && !top && Number.isFinite(paper?.y + paper?.height))
+    y = Math.max(y, paper.y + paper.height - PAPER_EDGE - height);
   let alignment = [1, 4].includes(position) ? 0 : [2, 5].includes(position) ? 1 : 2;
   if (position >= 7) alignment = (page.number % 2 === 1) === [7, 8].includes(position) ? 2 : 0;
   return {
@@ -83,7 +122,8 @@ export function placePageNumberGlyph(page, position, text, owner, unit, measure)
     glyph: {
       text,
       x: box.x + ((box.width - metrics.width) * alignment) / 2,
-      y: box.y + (box.height - metrics.height) / 2,
+      y,
+      characters,
       width: metrics.width,
       height: metrics.height,
       section: owner.section,
@@ -99,9 +139,10 @@ export function paintPageNumberGlyphs(ctx, glyphs, scrollTop, fontAt) {
     ctx.save();
     try {
       ctx.font = fontAt(glyph);
-      ctx.fillStyle = '#172b3b';
+      ctx.fillStyle = '#000000';
       ctx.textBaseline = 'top';
-      ctx.fillText(glyph.text, glyph.x, glyph.y - scrollTop);
+      for (const { text, x } of glyph.characters)
+        ctx.fillText(text, glyph.x + x, glyph.y - scrollTop);
     } finally {
       ctx.restore();
     }

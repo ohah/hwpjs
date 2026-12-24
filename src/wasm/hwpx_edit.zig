@@ -287,6 +287,18 @@ export fn hwpx_edit_dutmal_sites(section: u32) u32 {
     }
     return 1;
 }
+export fn hwpx_edit_character_compositions(section: u32) u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    var report = @import("../hwpx/character_composition_sites.zig").read(a, session, section) catch |err| return fail(err);
+    defer report.deinit();
+    output = std.json.Stringify.valueAlloc(a, report.items, .{}) catch |err| return fail(err);
+    if (output.?.len > session.options.max_output_bytes) {
+        hwpx_edit_output_free();
+        return fail(error.LimitExceeded);
+    }
+    return 1;
+}
 export fn hwpx_edit_dutmal_display_text(section: u32, node: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

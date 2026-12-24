@@ -64,6 +64,12 @@ export function inlineTableHostAnchors(paragraph, tables, overlays = [], textAnc
       target?.push(unit);
     }
   }
+  // Overlapping, framed and annotated characters are letters of the line.
+  for (const { unit } of [...(paragraph.compositions ?? []), ...(paragraph.dutmal ?? [])])
+    if (paragraph.text[unit] === '\ufffc' && !used.has(unit)) {
+      used.add(unit);
+      textAnchorUnits.push(unit);
+    }
   for (let unit = 0; unit < paragraph.text.length; unit++)
     if (paragraph.text[unit] === '\ufffc' && !used.has(unit))
       return { ...fail(), anchorUnit: unit };
