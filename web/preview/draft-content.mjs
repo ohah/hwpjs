@@ -56,11 +56,13 @@ const paragraphFields = [
 const nativeTabUnits = 8;
 const countTabs = (text) => text.split('\t').length - 1;
 
+// The source of an ellipse or curve counts its paragraph from one, as the engine does.
 const anchorParagraph = (row) =>
   row.hostParagraph ??
   row.paragraph ??
   row.current_paragraph ??
-  (row.site ?? row.owner ?? row.source?.owner)?.paragraph;
+  (row.site ?? row.owner)?.paragraph ??
+  (Number.isInteger(row.source?.owner?.paragraph) ? row.source.owner.paragraph - 1 : undefined);
 const anchorUnit = (row) =>
   row.anchorUnit ??
   row.unit ??

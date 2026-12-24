@@ -2,7 +2,7 @@ import type { SelectionTarget } from '../commands/commands.ts';
 import { validateSelection } from '../commands/selection.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import { createParagraphSelection } from '../state/paragraph-selection.ts';
-// @ts-ignore The fixed structural boundary is shared with Canvas navigation.
+// The fixed structural boundary is shared with Canvas navigation.
 import { hwp5StructuralEditableStart } from '../../../../js/hwp5-structural-edit-boundary.mjs';
 
 /** Only the constructor's verified empty body shape receives an initial caret.

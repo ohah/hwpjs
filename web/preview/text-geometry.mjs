@@ -8,6 +8,7 @@ import {
   rowItemsBox,
 } from './row-geometry.mjs';
 import { rowPageClipContains } from './row-page-clip.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { affinePoint, affineBox, inverseAffine } from './affine-point-geometry.mjs';
 import { tableBoundaryCaret } from './table-boundary-geometry.mjs';
 import { sameCreatedCell } from './created-cell-address.mjs';
@@ -27,6 +28,25 @@ export const paragraphTarget = (point) => ({
 });
 const sameInstance = (row, point) =>
   !point?.pageArea || (row.pageArea === point.pageArea && row.pageOrdinal === point.pageOrdinal);
+
+/**
+ * A header or footer stands on many pages. A place in it that names no page belongs to the one
+ * nearest to `y`, so that a command never moves the view to another page.
+ */
+export function pageAreaPoint(layout, point, y) {
+  if (!point || point.pageArea || point.createdCell || !Number.isFinite(y)) return point;
+  let best = null;
+  for (const row of rowsOfParagraph(layout.rows, point.section, point.paragraph)) {
+    if (!row.pageArea || !Number.isSafeInteger(row.pageOrdinal)) continue;
+    const page = layout.pages?.[row.pageOrdinal]?.paper;
+    if (!page) continue;
+    const distance = Math.max(page.y - y, y - page.y - page.height, 0);
+    if (!best || distance < best.distance) best = { distance, row };
+  }
+  return best
+    ? { ...point, pageArea: best.row.pageArea, pageOrdinal: best.row.pageOrdinal }
+    : point;
+}
 
 /** Shared selection/instance policy for glyph backgrounds. */
 export function selectionIntersectsText(row, start, end, anchor, focus, ranges = null) {

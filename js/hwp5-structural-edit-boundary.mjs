@@ -41,7 +41,8 @@ export function hwp5StructuralEditableStart(row) {
     !Array.isArray(offsets) ||
     offsets.length < 3 ||
     !Array.isArray(anchors) ||
-    anchors.length !== 2
+    // Headers, footers and other marks may follow the two definitions.
+    anchors.length < 2
   )
     return 0;
   for (let i = 0; i < 3; i++) if (offsets[i]?.at !== i || offsets[i]?.source !== i * 8) return 0;

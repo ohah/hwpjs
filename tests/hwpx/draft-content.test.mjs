@@ -55,6 +55,18 @@ test('everything placed after the typed text moves with it, and nothing else doe
   );
 });
 
+test('an ellipse moves with the paragraph that holds it, not with the next one', () => {
+  // The engine counts the paragraph of an ellipse from one.
+  const ellipse = (paragraph) => ({
+    section: 0,
+    source: { node: paragraph, owner: { paragraph, anchor_node: paragraph, anchor_unit: 1 } },
+  });
+  const source = content('가\ufffc', { ellipses: [ellipse(2), ellipse(3)] });
+  const units = (value) => value.map((row) => row.source.owner.anchor_unit);
+  assert.deepEqual(units(projectDraftObjects(source, at('나가\ufffc')).ellipses), [1, 2]);
+  assert.deepEqual(units(source.ellipses), [1, 1]);
+});
+
 test('section controls sit between characters, so text typed at the same place goes after them', () => {
   const flow = (unit) => ({ section: 0, paragraph: 2, column_changes: [{ unit }] });
   const source = content('가나', {

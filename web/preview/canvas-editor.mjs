@@ -42,6 +42,7 @@ import {
   caretGeometry,
   nearestText,
   nearestPage,
+  pageAreaPoint,
   sameParagraph,
   selectableText,
   paragraphTarget,
@@ -803,6 +804,14 @@ export function createCanvasEditor({
     const minimum = hwp5StructuralEditableStart(renderer.paragraph(point));
     return point.unit < minimum ? { ...point, unit: minimum } : point;
   };
+  /** A place that names no page of a repeated header is on the page in view. */
+  const placedPoint = (point, beside) => {
+    if (!point || point.pageArea) return point;
+    const known = [beside, target].find((other) => other?.pageArea && sameParagraph(other, point));
+    if (known) return { ...point, pageArea: known.pageArea, pageOrdinal: known.pageOrdinal };
+    const middle = (viewport.scrollTop + viewport.clientHeight / 2) / viewScale();
+    return pageAreaPoint(renderer.layout(), point, middle);
+  };
   const setSelection = (
     a,
     f,
@@ -819,8 +828,9 @@ export function createCanvasEditor({
     if (a && f && !composing) compositionInvalidated = false;
     documentReadSelection = read ? documentRead : null;
     if (!read) {
-      a = editablePoint(a);
-      f = editablePoint(f);
+      a = editablePoint(placedPoint(a, f));
+      f = editablePoint(placedPoint(f, a));
+      if (f?.pageArea && !target?.pageArea && sameParagraph(target, f)) target = paragraphTarget(f);
     }
     blockSelection = block;
     if (cellBlock !== nextCellBlock) mergeCapture = null;
