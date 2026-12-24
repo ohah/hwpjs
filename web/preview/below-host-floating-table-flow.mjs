@@ -1,6 +1,24 @@
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 
+// A table at the foot of the page or the paper leaves the lines of its paragraph where they are. It
+// would push them to the next page if it came first.
+export function pageFootTableFlow(entries, flow) {
+  const source = entries?.length === 1 ? entries[0]?.table?.sourceGeometry : null;
+  if (
+    flow?.state !== 'measured' ||
+    source?.geometry?.treat_as_character !== false ||
+    source.text_wrap !== 1 ||
+    ![0, 1].includes(source.vertical_relative) ||
+    source.vertical_alignment !== 2
+  )
+    return flow;
+  const isTable = (row) => row.tableIndex === entries[0].tableIndex;
+  const [table, ...others] = flow.sequence.filter(isTable);
+  if (!table || others.length) return flow;
+  return { ...flow, sequence: [...flow.sequence.filter((row) => !isTable(row)), table] };
+}
+
 // A floating table keeps its paragraph anchor. Only complete text lines above
 // its top are consumed before the existing CELL planner reserves the table.
 export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns = false } = {}) {

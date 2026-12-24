@@ -29,7 +29,10 @@ import { signedInt32 } from './signed-int32.mjs';
 import { paginatePictureRows } from './picture-page-flow.mjs';
 import { tableBodyFlowFailure } from './table-body-flow-policy.mjs';
 import { measureTableColumnParagraph, remeasureTableColumnRow } from './table-column-content.mjs';
-import { belowHostFloatingTableFlow } from './below-host-floating-table-flow.mjs';
+import {
+  belowHostFloatingTableFlow,
+  pageFootTableFlow,
+} from './below-host-floating-table-flow.mjs';
 import { measureBlockTableHost } from './block-table-host-flow.mjs';
 import { measureMixedTableHost } from './mixed-table-host-flow.mjs';
 import { layoutFloatingTableBody } from './floating-table-body-layout.mjs';
@@ -619,8 +622,9 @@ export function layoutTableBodyContent(
             );
         if (hostFlow.state !== 'measured') return hostFlow;
         remaining -= hostFlow.rowCount;
+        const lines = pageFootTableFlow(hostEntries, hostFlow);
         sequence.push(
-          ...belowHostFloatingTableFlow(paragraph, hostEntries, hostFlow, { columns: columnZones })
+          ...belowHostFloatingTableFlow(paragraph, hostEntries, lines, { columns: columnZones })
             .sequence,
         );
         continue;

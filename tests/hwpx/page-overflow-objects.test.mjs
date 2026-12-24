@@ -72,6 +72,21 @@ test('a floating table may allow others over it and may store no height', () => 
   assert.deepEqual(run(content).boxes, expected.boxes);
 });
 
+test('a table at the foot of the page leaves the line of its paragraph in place', () => {
+  const content = fixture({ inline: false });
+  content.paragraphs[1].text = '\ufffc결재';
+  const { sourceGeometry } = content.tables[0];
+  Object.assign(sourceGeometry, { vertical_relative: 1, vertical_alignment: 2 });
+  const layout = run(content);
+  assert.equal(layout.state, 'paginated', layout.error);
+  const [line] = lines(layout, 1);
+  const [box] = layout.boxes;
+  const { page } = box.referenceBoxes;
+  assert.equal(line.pageOrdinal, 0);
+  assert.equal(line.y, lines(layout, 0)[0].y + lines(layout, 0)[0].height);
+  assert.deepEqual([box.pageOrdinal, box.y + box.height], [0, page.y + page.height]);
+});
+
 test('the next column of a page with one column is the next page', () => {
   const content = fixture();
   const before = run(content);
