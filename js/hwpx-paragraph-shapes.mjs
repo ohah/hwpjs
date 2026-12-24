@@ -22,6 +22,10 @@ export function decodeHwpxParagraphShapes(bytes) {
       !Array.isArray(value) &&
       ['widow_orphan', 'keep_with_next', 'keep_lines', 'page_break_before'].every(
         (key) => value[key] === null || typeof value[key] === 'boolean',
+      ) &&
+      ['break_latin_word', 'break_non_latin_word'].every(
+        (key) =>
+          value[key] == null || ['KEEP_WORD', 'HYPHENATION', 'BREAK_WORD'].includes(value[key]),
       ));
   const heading = (value) =>
     value === null ||
@@ -53,6 +57,8 @@ export function decodeHwpxParagraphShapes(bytes) {
       (Object.hasOwn(row, 'tab_pr_id') &&
         row.tab_pr_id !== null &&
         (!Number.isInteger(row.tab_pr_id) || row.tab_pr_id < 0 || row.tab_pr_id > 0xffffffff)) ||
+      (row.condense != null &&
+        (!Number.isInteger(row.condense) || row.condense < 0 || row.condense > 0xffffffff)) ||
       (Object.hasOwn(row, 'heading') && !heading(row.heading)) ||
       (Object.hasOwn(row, 'break_settings') && !breaks(row.break_settings)) ||
       !text(row.horizontal) ||

@@ -12,6 +12,8 @@ pub const Measure = struct { value: ?i64 = null, unit: ?Value = null };
 pub const Shape = struct {
     id: u32,
     tab_pr_id: ?u32 = null,
+    /// How much of a space may go, in percent, before a line breaks.
+    condense: ?u32 = null,
     break_settings: ?@import("paragraph_break_settings.zig").Values = null,
     horizontal: ?Value = null,
     spacing_type: ?Value = null,
@@ -35,6 +37,7 @@ pub fn read(a: std.mem.Allocator, tree: *const tree_mod.Tree, index: usize) !Sha
     const raw_id = (try tree.attributeValue(a, index, "", "id")) orelse return error.MissingParagraphShapeReference;
     var result: Shape = .{ .id = try fields.unsigned(a, raw_id, 4096) };
     if (try tree.attributeValue(a, index, "", "tabPrIDRef")) |raw| result.tab_pr_id = try fields.unsigned(a, raw, 4096);
+    if (try tree.attributeValue(a, index, "", "condense")) |raw| result.condense = try fields.unsigned(a, raw, 4096);
     if (try child(a, tree, index, head, "align")) |alignment_node| result.horizontal = try tree.attributeValue(a, alignment_node, "", "horizontal");
     if (try child(a, tree, index, head, "lineSpacing")) |spacing| {
         result.spacing_type = try tree.attributeValue(a, spacing, "", "type");

@@ -23,6 +23,8 @@ pub const Shape = struct {
     heading_marker: u16 = 0,
     heading_head: ?@import("../docinfo/paragraph_head.zig").Head = null,
     tab_definition_id: u16 = 0,
+    /// The settings of the paragraph as the file keeps them.
+    attributes: u32 = 0,
 };
 
 pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version, expected_count: usize) ![]Shape {
@@ -47,6 +49,7 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
         output[count].flags = @import("paragraph_flags_payload.zig").read(shape.attributes);
         output[count].heading_kind = @truncate(shape.attributes >> 23);
         output[count].tab_definition_id = shape.tab_def_id;
+        output[count].attributes = shape.attributes;
         output[count].heading_id = shape.head_id;
         output[count].packed_heading_level = @truncate(shape.attributes >> 25);
         output[count].extended_heading_level = shape.level;
@@ -86,6 +89,7 @@ fn allocationCase(a: std.mem.Allocator) !void {
     const modern = try read(a, &bytes, .{ .raw = 0x05000205 }, 1);
     defer a.free(modern);
     try std.testing.expectEqual(@as(u3, 3), modern[0].alignment);
+    try std.testing.expectEqual(@as(u32, 3 << 2 | 2), modern[0].attributes);
     try std.testing.expectEqual(@as(i32, -720), modern[0].indent);
     try std.testing.expectEqual(@as(i32, 160), modern[0].legacy_spacing);
     try std.testing.expectEqual(@as(u32, 3), modern[0].modern_spacing.?.attributes);

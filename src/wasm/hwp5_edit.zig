@@ -807,6 +807,10 @@ export fn hwp5_edit_paragraph_shapes_with_tabs() u32 {
     return paragraphShapes(.tabs);
 }
 
+export fn hwp5_edit_paragraph_shapes_with_attributes() u32 {
+    return paragraphShapes(.attributes);
+}
+
 fn paragraphShapes(version: @import("paragraph_shapes_wire.zig").Version) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

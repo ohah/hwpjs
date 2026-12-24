@@ -61,7 +61,7 @@ test "HWPX paragraph resource insertion preserves header XML and all allocation 
     const input = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:refList><h:paraProperties itemCnt = '&#49;' opaque='keep'><h:paraPr id='9'><h:align horizontal='LEFT' vertical='BASELINE'/></h:paraPr><!--keep--></h:paraProperties><h:styles/></h:refList></h:head>";
     var tree = try @import("xml_part_tree.zig").parse(a, input, .header, null, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const Tree) !void {
             const output = try write(allocator, source, 3, 300, .CENTER, 4096);
             defer allocator.free(output);

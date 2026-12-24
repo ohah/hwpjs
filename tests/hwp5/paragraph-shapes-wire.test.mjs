@@ -58,6 +58,20 @@ test('HPS2 keeps packed and extended heading levels distinct including present z
     value: -1,
   });
 });
+test('HPS7 adds the settings of the paragraph after everything the earlier versions tell', () => {
+  const head = wire();
+  const bytes = new Uint8Array(8 + 104);
+  bytes.set(head);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x37535048, true);
+  view.setUint32(8 + 96, 9, true);
+  view.setUint32(8 + 100, 0x8001a080, true);
+  const [shape] = decodeParagraphShapes(bytes);
+  assert.equal(shape.tabDefinitionId, 9);
+  assert.equal(shape.attributes, 0x8001a080);
+  assert.equal(Object.hasOwn(decodeParagraphShapes(head)[0], 'attributes'), false);
+  assert.throws(() => decodeParagraphShapes(bytes.subarray(0, 8 + 100)), /InvalidParagraphShapes/);
+});
 test('both versions accept exact empty windows and reject unknown, short, extra and excessive framing', () => {
   for (const version of [1, 2]) {
     assert.deepEqual(decodeParagraphShapes(wire(version, 0)), []);
