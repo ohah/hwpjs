@@ -363,6 +363,17 @@ export type { DocumentTextCaretPoint, DocumentTextAnchor } from './state/documen
 
 export { DELETE_NOTE_COMMAND, getNoteDeleteAvailability } from './commands/note-delete.ts';
 export type { DeleteNotePayload } from './commands/note-delete.ts';
+export { INSERT_CONTROL_COMMAND, getControlInsertAvailability } from './commands/control-insert.ts';
+export type {
+  InsertControlPayload,
+  ControlInsertKind,
+  ControlInsertOptions,
+  ControlInsertResources,
+  DrawingInsertBox,
+  DrawingInsertKind,
+  PageAreaInsertArea,
+  PageAreaInsertKind,
+} from './commands/control-insert.ts';
 export {
   INSERT_FOOTNOTE_COMMAND,
   INSERT_ENDNOTE_COMMAND,

@@ -40,6 +40,8 @@ pub fn validate(a: std.mem.Allocator, document: *const Document, limit: usize) !
     if (protection.encrypted_paths.len != 0) return error.EncryptedDocument;
     for (document.archive.entries) |entry| {
         if (entry.name.len < 9 or !std.ascii.eqlIgnoreCase(entry.name[0..9], "META-INF/")) continue;
+        // Some writers list the folder itself.
+        if (entry.name.len == 9) continue;
         if (!std.mem.eql(u8, entry.name, "META-INF/container.xml") and !std.mem.eql(u8, entry.name, "META-INF/manifest.xml") and !std.mem.eql(u8, entry.name, "META-INF/container.rdf")) return error.UnsupportedPictureSecurityMetadata;
         try validateXml(a, document, entry, limit);
     }

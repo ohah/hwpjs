@@ -140,6 +140,7 @@ export const SURFACE_MUTATION_KINDS = Object.freeze([
   'delete-note',
   'insert-footnote',
   'insert-endnote',
+  'insert-control',
   'formatting-patch',
   'independent-text',
   'replace-document-text',

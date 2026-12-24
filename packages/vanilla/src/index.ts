@@ -16,6 +16,16 @@ export type {
   CanvasPrintRasterPage,
   TableCellPlace,
 } from './surface.ts';
+export type {
+  BodyPlace,
+  DrawingGestureEnd,
+  DrawnShape,
+  NewDrawingBox,
+  NewDrawingKind,
+  PageAreaKind,
+  PageAreaPlace,
+  ParagraphPlace,
+} from './new-drawing.ts';
 export { createKeyboardShortcuts } from './shortcuts.ts';
 export type { KeyboardShortcutsOptions } from './shortcuts.ts';
 

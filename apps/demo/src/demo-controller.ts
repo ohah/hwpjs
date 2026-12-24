@@ -59,6 +59,7 @@ import { createMeasuredPlainLayoutSaver } from '@hwpjs/core/runtime';
 import { createHwp5ChartPropertiesTool } from './hwp5-chart-properties-tool.ts';
 import { createNoteDeleteTool } from './note-delete-tool.ts';
 import { createNoteInsertTool } from './note-insert-tool.ts';
+import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
 import { createChartPropertiesTool } from './chart-properties-tool.ts';
 import { connectObjectActivation } from './object-activation-bridge.ts';
 import { createDrawingPropertiesTool } from './drawing-properties-tool.ts';
@@ -102,7 +103,7 @@ import {
   SET_CHARACTER_FONT_NAME_COMMAND,
 } from '@hwpjs/core';
 import { createEditor, createParagraphSelection, type HeadlessEditor } from '@hwpjs/core';
-// @ts-ignore The fixed structural boundary is shared with Canvas navigation.
+// The fixed structural boundary is shared with Canvas navigation.
 import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
 import { createWorkerRuntimeFactory } from '@hwpjs/core/runtime';
 import { demoRuntimeAssets } from './runtime-assets.ts';
@@ -189,7 +190,8 @@ export interface DemoHost
     SurfaceClipboardPort,
     DemoPageStatusHost,
     TableGridHost,
-    CreatedCellPropertiesHost {
+    CreatedCellPropertiesHost,
+    ControlInsertHost {
   captureInlineObjectInsertCaret(
     purpose?: 'image',
   ): import('./inline-object-insert-port.ts').InlineObjectCaretCapture | null;
@@ -798,6 +800,15 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
     onPresentationChange: () => shell.update(),
   });
+  const controlInsert = createControlInsertTool({
+    root,
+    editor,
+    host: () => host,
+    captureCaret: () => host?.captureInlineObjectInsertCaret() ?? null,
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+    onPresentationChange: () => shell.update(),
+  });
   const chartData = createChartDataTool({
     hwp5SeriesPort: createHwp5ChartSeriesStructureEditor(editor),
     hwp5CategoryPort: createHwp5ChartCategoryStructureEditor(editor),
@@ -908,6 +919,9 @@ export async function mountDemo(
       'delete-note': noteDelete.presentation(),
       'insert-footnote': noteInsert.presentation(),
       'insert-endnote': noteInsert.presentation(),
+      'insert-shape': controlInsert.presentation('shape'),
+      'insert-header': controlInsert.presentation('header'),
+      'insert-footer': controlInsert.presentation('footer'),
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
@@ -1478,6 +1492,14 @@ export async function mountDemo(
       void noteInsert.open(action.command === 'insert-footnote' ? 'foot' : 'end');
       return;
     }
+    if (action.command === 'insert-shape') {
+      controlInsert.openShapes();
+      return;
+    }
+    if (action.command === 'insert-header' || action.command === 'insert-footer') {
+      void controlInsert.openPageArea(action.command === 'insert-header' ? 'header' : 'footer');
+      return;
+    }
     if (action.command === 'edit-chart-data') {
       if (host?.hasSelectedChartPlaceholder?.()) {
         note(chartPlaceholderReason);
@@ -1887,6 +1909,7 @@ export async function mountDemo(
     hyperlink.dispose();
     imageInsert.dispose();
     noteInsert.dispose();
+    controlInsert.dispose();
     noteDelete.dispose();
     chartData.dispose();
     equation.dispose();
@@ -1958,6 +1981,7 @@ export async function mountDemo(
       hyperlink.dispose();
       imageInsert.dispose();
       noteInsert.dispose();
+      controlInsert.dispose();
       noteDelete.dispose();
       chartData.dispose();
       equation.dispose();

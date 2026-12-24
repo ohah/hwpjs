@@ -1,0 +1,30 @@
+//! Public transport owns no session pointers, physical nodes or history authority.
+const std = @import("std");
+const values = @import("../model/control_insertion.zig");
+const placement = @import("inline_object_placement.zig");
+pub const Request = struct {
+    target: @import("note_create_wire.zig").Target,
+    kind: values.Kind,
+    box: ?values.Box = null,
+    area: ?values.Area = null,
+    resources: ?values.Resources = null,
+
+    pub fn value(self: Request) values.Values {
+        return .{ .kind = self.kind, .box = self.box, .area = self.area, .resources = self.resources };
+    }
+};
+
+pub fn parse(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(Request) {
+    if (bytes.len == 0 or bytes.len > 8 * 1024 * 1024) return error.LimitExceeded;
+    const raw = try std.json.parseFromSlice(std.json.Value, a, bytes, .{ .duplicate_field_behavior = .@"error" });
+    defer raw.deinit();
+    if (raw.value != .object) return error.InvalidControlInsertRequest;
+    const target = raw.value.object.get("target") orelse return error.InvalidControlInsertOwner;
+    if ((try placement.wireAddress(target)) == null) return error.InvalidControlInsertOwner;
+    try placement.wireUnsigned(target.object.get("unit") orelse return error.InvalidControlInsertRequest);
+    const parsed = try std.json.parseFromSlice(Request, a, bytes, .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" });
+    errdefer parsed.deinit();
+    try values.validate(parsed.value.value());
+    _ = try @import("../image/image_insertion.zig").byteOffset(parsed.value.target.expected_text, parsed.value.target.unit);
+    return parsed;
+}

@@ -36,6 +36,7 @@ pub const Command = union(enum) {
     delete_note: @import("note_create_session.zig").DeleteRequest,
     replace_object_ranges: @import("object_range_delete.zig").Request,
     insert_note: @import("note_create_session.zig").Request,
+    insert_control: @import("note_create_session.zig").ControlRequest,
     insert_equation: @import("equation_create_request.zig").Request,
     insert_created_cell_equation: @import("equation_create_request.zig").CreatedCellRequest,
     stage_table: @import("created_table_stage.zig").Edit,
@@ -3694,6 +3695,18 @@ pub const Session = opaque {
                 var prepared = try @import("note_create_session.zig").prepare(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(state.allocator);
                 prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
+                state.refreshSourceViews();
+            },
+            .insert_control => |request| {
+                const state = self.getState();
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
+                var resolved = request;
+                if (request.value.kind.text() and request.value.resources == null) resolved.value.resources = try @import("control_style_resources.zig").read(self, state.allocator, request.value.kind);
+                var prepared = try @import("note_create_session.zig").prepareControl(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), resolved, self.createdTableResources(), created_table_limits);
+                defer prepared.deinit(state.allocator);
+                prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
+                if (request.placed) |placed| placed.* = prepared.paragraph;
                 state.refreshSourceViews();
             },
             .replace_object_ranges => |request| try self.replaceObjectRanges(request),

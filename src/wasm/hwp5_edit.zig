@@ -2400,6 +2400,41 @@ export fn hwp5_edit_insert_note(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]c
     return 1;
 }
 
+// Optional creation of a drawing, a header or a footer at the caret.
+export fn hwp5_edit_control_insert_version() u32 {
+    return 1;
+}
+export fn hwp5_edit_insert_control(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    _ = session() catch |err| return fail(err);
+    const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
+    if (h.owned == null) return fail(error.HistoryV2Required);
+    if (size == 0 or size > 64 * 1024) return fail(error.LimitExceeded);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
+    const source = switch (reference) {
+        .source => |value| value,
+        else => return fail(error.UnsupportedControlInsertOwner),
+    };
+    const values = @import("../model/control_insertion.zig");
+    const Wire = struct { start: u32, kind: values.Kind, box: ?values.Box = null, area: ?values.Area = null, resources: ?values.Resources = null };
+    const parsed = std.json.parseFromSlice(Wire, a, ptr[0..size], .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" }) catch |err| return fail(err);
+    defer parsed.deinit();
+    const w = parsed.value;
+    const value: values.Values = .{ .kind = w.kind, .box = w.box, .area = w.area, .resources = w.resources };
+    values.validate(value) catch |err| return fail(err);
+    var placed: ?usize = null;
+    apply(.{ .insert_control = .{ .section = source.section, .anchor = .{ .host = source.host, .unit = w.start }, .value = value, .placed = &placed } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned) 3 else 0;
+    };
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .section = source.section, .paragraph = placed }, .{}) catch |err| {
+        _ = fail(err);
+        return 3;
+    };
+    return 1;
+}
+
 export fn hwp5_edit_note_delete_profile_version() u32 {
     return 1;
 }

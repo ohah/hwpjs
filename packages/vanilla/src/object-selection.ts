@@ -969,6 +969,29 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       options.onChange?.();
       return true;
     },
+    /** Selects the object the user has just drawn here, once it is painted as selected. */
+    async adopt(
+      find: () => CanvasObjectTarget | null,
+      painted: (target: CanvasObjectTarget) => Promise<boolean>,
+    ): Promise<boolean> {
+      const free = () => !closed && !selected && !down && !committing && !armedMode;
+      const target = free() && safeCapture() ? find() : null,
+        ticket = epoch;
+      if (!target || !(await painted(target)) || ticket !== epoch || !free()) return false;
+      const scene = safeCapture(),
+        token = scene && Object.freeze({ ...scene.state.token });
+      if (
+        !token ||
+        scene.state.selection != null ||
+        !objectSelectionOwner(scene.source, target) ||
+        !options.hostFocused() ||
+        !exactCurrent(scene, token)
+      )
+        return false;
+      selected = issue(Object.freeze({ ...scene }), target, token);
+      options.onChange?.();
+      return true;
+    },
     keyDown(event: ObjectPropertiesKey): boolean {
       const key = event.key.toLowerCase();
       if (event.isComposing || event.keyCode === 229) {

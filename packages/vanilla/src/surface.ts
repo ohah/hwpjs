@@ -7,6 +7,15 @@ import { paintedBareRectangleOutline } from '../../../web/preview/object-selecti
 // @ts-ignore Existing completed fill frame and exact brush projection.
 import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-fill.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
+import { createDrawingGesture } from './drawing-gesture.ts';
+import type {
+  DrawingGestureEnd,
+  DrawnShape,
+  NewDrawingKind,
+  PageAreaKind,
+  PageAreaPlace,
+} from './new-drawing.ts';
+import { drawingCenter, pageAreaPlace } from '../../../web/preview/new-drawing-placement.mjs';
 import { listenToDesk } from './desk-pointer.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
@@ -1256,6 +1265,46 @@ export function createCanvasSurface({
       return false;
     });
   };
+  /** The painted layout, only while it shows the current state. */
+  const paintedLayout = () => (getPageStatus() ? renderer.pageGeometryFrame() : null);
+  const drawingGesture = createDrawingGesture({
+    document: doc,
+    window: realm,
+    container,
+    viewport,
+    canvas,
+    scale: () => renderer.viewScale(),
+    frame: paintedLayout,
+  });
+  /** A drawing without text is selected, ready to be moved or resized. */
+  const selectDrawnShape = async (shape: DrawnShape): Promise<boolean> => {
+    const state = editor.getEditorState();
+    const requestFrame = environment.requestFrame ?? realm.requestAnimationFrame?.bind(realm);
+    if (typeof requestFrame !== 'function' || state.selection != null || modalOpen()) return false;
+    const nextFrame = () => new Promise<void>((resolve) => requestFrame(() => resolve()));
+    const live = () => !closed && editor.getEditorState() === state;
+    for (let frame = 0; live() && !captureObjectScene(); frame++) {
+      if (frame === 60) return false;
+      await nextFrame();
+    }
+    if (!live() || !objectSelection) return false;
+    canvas.focus({ preventScroll: true });
+    return objectSelection.adopt(
+      () => {
+        const page = paintedLayout()?.layout?.pages?.[shape.page];
+        const center = page && drawingCenter(page, shape.box);
+        return center ? renderer.objectAtLogicalPoint(center.x, center.y) : null;
+      },
+      async (target) => {
+        renderer.selectObject(target);
+        for (let frame = 0; live() && frame < 8; frame++) {
+          await nextFrame();
+          if (captureObjectScene() && renderer.isObjectSelectionPainted(target)) return true;
+        }
+        return false;
+      },
+    );
+  };
   const objectPropertiesControls = createObjectPropertiesControls(
     canvas.ownerDocument,
     () => !closed && objectHostFocused() && objectSelection?.current() != null,
@@ -1288,6 +1337,7 @@ export function createCanvasSurface({
     closed = true;
     unbindObjectSelection();
     chartResizeControls?.close();
+    drawingGesture.cancel();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
     clearObjectDeleteOffer();
@@ -2774,6 +2824,29 @@ export function createCanvasSurface({
         },
       });
     },
+    /** The next press and drag on a page draws a shape. False when pages are not shown. */
+    startDrawing(kind: NewDrawingKind, done: (end: DrawingGestureEnd) => void): boolean {
+      return !closed && !modalOpen() && drawingGesture.start(kind, done);
+    },
+    cancelDrawing: () => drawingGesture.cancel(),
+    selectDrawnShape,
+    /** Header or footer of the page with the caret, else of the visible page. */
+    getPageArea(kind: PageAreaKind): PageAreaPlace | null {
+      const frame = paintedLayout(),
+        caret = editor.getEditorState().selection as
+          | { section: number; paragraph: number; startUnit: number }
+          | null
+          | undefined;
+      return frame
+        ? pageAreaPlace(
+            frame.content,
+            frame.layout,
+            caret,
+            (getPageStatus()?.current ?? 1) - 1,
+            kind,
+          )
+        : null;
+    },
     /** Measured visible page only; never a source page number or caret page. */
     getPageStatus,
     getPageGeometry,
@@ -3013,6 +3086,7 @@ export function createCanvasSurface({
               content?.createdCellEquationInsertionAvailable === true ||
               content?.imageInsertionAvailable === true ||
               content?.noteCreationAvailable === true ||
+              content?.controlInsertionAvailable === true ||
               content?.noteDeletionAvailable === true) &&
             state.nativeHistoryStats?.protocolVersion === 2)) &&
         content?.readOnly !== true &&

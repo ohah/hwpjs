@@ -37,7 +37,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   find: entry('찾기', '검색'),
   replace: entry('바꾸기', '검색'),
   'format-copy': entry('서식 복사', '서식', true),
-  'insert-shape': entry('도형', '삽입', true),
+  'insert-shape': entry('도형', '삽입'),
   'insert-image': entry('그림', '삽입', true),
   'insert-table': entry('표', '삽입', true),
   'generated-table-insert-row-before': entry('위에 행 삽입', '표', true),

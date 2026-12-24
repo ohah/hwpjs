@@ -764,6 +764,11 @@ export function createReaderRuntime({
       (editor.sectionCount() === 1 || editor.supportsIndependentNoteSections?.() === true);
     content.noteCreationAvailable = noteEditing && createNote;
     content.noteDeletionAvailable = noteEditing && deleteNote;
+    content.controlInsertionAvailable =
+      historyEnabled &&
+      !historyPoisoned &&
+      editor?.historyStats?.()?.protocolVersion === 2 &&
+      editor.supportsControlInsertionAbi?.() === true;
     const chartProfileVersion = editor?.chartCreateProfileVersion?.();
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion
@@ -1746,6 +1751,12 @@ export function createReaderRuntime({
                 historyStats?.poisoned !== true &&
                 !historyPoisoned &&
                 editor?.supportsNoteCreationAbi?.() === true,
+              controlInsertionAvailable:
+                historyEnabled &&
+                historyStats?.protocolVersion === 2 &&
+                historyStats?.poisoned !== true &&
+                !historyPoisoned &&
+                editor?.supportsControlInsertionAbi?.() === true,
               imageInsertionAvailable:
                 historyEnabled &&
                 !historyPoisoned &&
@@ -3771,6 +3782,33 @@ export function createReaderRuntime({
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
         reply({ kind: message.kind, content: hwpxDisplay() });
+      } else if (message.kind === 'insert-control') {
+        if (
+          (format !== 'hwpx' && format !== 'hwp5') ||
+          !editor ||
+          !historyEnabled ||
+          editor.historyStats?.()?.protocolVersion !== 2 ||
+          editor.supportsControlInsertionAbi?.() !== true
+        )
+          throw Error('ControlInsertionUnavailable');
+        if (historyPoisoned) throw Error('HistoryMutationUncertain');
+        atomicOutcome = editor.insertControl(message.request);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (!applied) throw Error('InvalidControlInsertResult');
+        if (format === 'hwpx') {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+        }
+        reply({
+          kind: message.kind,
+          changed: true,
+          controlCaret: atomicOutcome.controlCaret,
+          content: format === 'hwpx' ? hwpxDisplay() : hwp5Display(),
+        });
       } else if (
         (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') &&
         format === 'hwp5'

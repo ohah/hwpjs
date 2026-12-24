@@ -1,0 +1,22 @@
+.hwp-dialog-layer[data-role='shape-insert-dialog'] {
+  width: min(380px, calc(100vw - 24px));
+}
+.hwp-shape-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.hwp-shape-choices button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  font: inherit;
+}
+.hwp-shape-choices svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}

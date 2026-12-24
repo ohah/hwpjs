@@ -171,6 +171,51 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 }
 ```
 
+## 도형, 글상자, 머리말과 꼬리말 넣기
+
+`INSERT_CONTROL_COMMAND`는 사각형, 타원, 선, 글상자, 머리말, 꼬리말을 새로 만듭니다. 커서가 없는 본문 문단에도 붙일 수 있습니다. 도형의 `box`는 종이의 왼쪽 위에서 잰 자리와 크기이고, `inLine`을 켜면 글자처럼 줄 안에 놓입니다. 머리말과 꼬리말의 `area`에는 본문 너비와 쪽 설정의 머리말·꼬리말 여백을 넣습니다.
+
+글상자, 머리말, 꼬리말을 넣으면 선택이 그 안의 빈 문단으로 옮겨 가므로 바로 글을 쓸 수 있습니다. 한 번의 실행 취소로 되돌아갑니다. HWP와 HWPX 문서에서 버전에 상관없이 쓸 수 있습니다. 읽기 전용처럼 넣을 수 없는 상태이면 `getControlInsertAvailability`가 이유를 돌려줍니다. 이 API는 현재 소스와 웹 데모에서 제공하며 npm에는 아직 게시하지 않았습니다.
+
+<!-- example:control-insert.ts -->
+
+```ts
+import {
+  INSERT_CONTROL_COMMAND,
+  createParagraphSelection,
+  getControlInsertAvailability,
+  type ControlInsertOptions,
+  type HeadlessEditor,
+} from '@ohah/hwpjs';
+
+/** 첫 본문 문단에 붙여 넣습니다. 단위는 1인치가 7200인 HWPUNIT입니다. */
+export async function insertAtFirstParagraph(
+  editor: HeadlessEditor,
+  options: ControlInsertOptions,
+) {
+  const state = editor.getEditorState();
+  const available = getControlInsertAvailability(state);
+  if (!available.enabled) throw Error(available.reason);
+  const { format } = state.content as { format: 'hwp5' | 'hwpx' };
+  // HWP5의 첫 문단은 구역과 단 정의가 두 자리를 차지합니다.
+  const target =
+    format === 'hwpx'
+      ? await editor.getInlineObjectInsertTarget({ section: 0, paragraph: 1 }, 0)
+      : createParagraphSelection(state, { section: 0, paragraph: 0, startUnit: 2 });
+  return editor.dispatchCommand(INSERT_CONTROL_COMMAND, {
+    target,
+    selectionVersion: editor.getEditorState().stateVersion,
+    options,
+  });
+}
+
+export const examples: readonly ControlInsertOptions[] = [
+  { kind: 'rectangle', box: { width: 8504, height: 5669, x: 14400, y: 21600 } },
+  { kind: 'textbox', box: { width: 8504, height: 5669, inLine: true } },
+  { kind: 'header', area: { width: 42520, height: 4252, pages: 'both' } },
+];
+```
+
 ## 글머리표 정의 조회·생성·수정
 
 아래는 현재 GitHub 구현 기준이며 npm 릴리스에 포함됐다는 뜻이 아닙니다. 공개 설치 이름은 `npm install @ohah/hwpjs`이며 해당 기능과 대응 WASM을 포함한 빌드가 필요합니다.

@@ -55,14 +55,15 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const host = anchor orelse return error.MissingObjectGeometryOwner;
     if (!@import("../body/object_common.zig").hasAbsoluteDimensions(source.flags)) return error.UnsupportedRelativeObjectGeometry;
     const frame: t.Frame = .{ .width = source.width, .height = source.height, .horizontalOffset = source.offset_x, .verticalOffset = source.offset_y, .treatAsCharacter = source.flags & 1 != 0 };
-    try t.validateFrame(frame);
+    const line = if (stroke) |kind| kind == .line else false;
+    try (if (line) t.validateLineFrame(frame) else t.validateFrame(frame));
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     const shape = try component.Component.parse(tree.nodes[source.component_node].record.framing.payload, .double_id);
     const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
     // Moving a picture leaves its size, crop and matrices untouched.
     const safe = picture or shape.group_count == 0 and shape.rotation_angle == 0 and !shape.horizontalFlip() and !shape.verticalFlip() and
-        shape.offset_x == 0 and shape.offset_y == 0 and matrix[0] > 0 and matrix[4] > 0 and matrix[1] == 0 and matrix[3] == 0 and (stroke != null or (matrix[2] == 0 and matrix[5] == 0));
+        shape.offset_x == 0 and shape.offset_y == 0 and (matrix[0] > 0 or (line and matrix[0] == 0)) and (matrix[4] > 0 or (line and matrix[4] == 0)) and matrix[1] == 0 and matrix[3] == 0 and (stroke != null or (matrix[2] == 0 and matrix[5] == 0));
     const common = try @import("../body/object_common.zig").parseControl(tree.nodes[source.control_node].record.value.control_header);
     if (bare) {
         const drawing = @import("drawing_delete_session.zig");

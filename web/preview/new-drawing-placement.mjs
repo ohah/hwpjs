@@ -1,0 +1,176 @@
+import { hwpUnitPixels } from './hwp-units.mjs';
+
+const unitsPerPixel = 1 / hwpUnitPixels(1);
+/** 30 by 20 mm. A press without a drag makes a drawing of this size. */
+export const NEW_DRAWING_SIZE = Object.freeze({ width: 8504, height: 5669 });
+// A shaky press moves a little without meaning to draw.
+const dragStart = 4;
+// A line this close to level or upright is meant to be so.
+const straight = 3;
+
+const inside = (box, x, y) =>
+  x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+/** The page whose paper holds this document point. */
+export function pageAtPoint(layout, x, y) {
+  if (layout?.state !== 'paginated') return null;
+  return layout.pages?.find((page) => page.paper && inside(page.paper, x, y)) ?? null;
+}
+
+/**
+ * Two document points as a box in document pixels, kept on the paper.
+ * With `even`, sides are equal and a line is level, upright or diagonal.
+ */
+export function drawnRectangle(kind, paper, start, end, even = false) {
+  let dx = end.x - start.x,
+    dy = end.y - start.y;
+  if (even) {
+    const length = Math.max(Math.abs(dx), Math.abs(dy));
+    if (kind === 'line' && Math.abs(dy) * 2 < Math.abs(dx)) dy = 0;
+    else if (kind === 'line' && Math.abs(dx) * 2 < Math.abs(dy)) dx = 0;
+    else {
+      dx = dx < 0 ? -length : length;
+      dy = dy < 0 ? -length : length;
+    }
+  }
+  const x = clamp(start.x + dx, paper.x, paper.x + paper.width),
+    y = clamp(start.y + dy, paper.y, paper.y + paper.height);
+  if (kind === 'line' && !even) {
+    if (Math.abs(dy) < straight && Math.abs(dx) > dragStart)
+      return drawnRectangle(kind, paper, start, { x: end.x, y: start.y }, true);
+    if (Math.abs(dx) < straight && Math.abs(dy) > dragStart)
+      return drawnRectangle(kind, paper, start, { x: start.x, y: end.y }, true);
+  }
+  return {
+    x: Math.min(start.x, x),
+    y: Math.min(start.y, y),
+    width: Math.abs(x - start.x),
+    height: Math.abs(y - start.y),
+    // From the lower left to the upper right, whichever end came first.
+    rising: kind === 'line' && (x - start.x) * (y - start.y) < 0,
+  };
+}
+
+/** HWPUNIT box of a new drawing, measured from the paper corner. */
+export function newDrawingBox(kind, paper, rectangle) {
+  const units = (value) => Math.round(value * unitsPerPixel);
+  const pressed = Math.max(rectangle.width, rectangle.height) < dragStart;
+  const flat = kind !== 'line' && Math.min(rectangle.width, rectangle.height) < 1;
+  const size =
+    pressed || flat
+      ? NEW_DRAWING_SIZE
+      : { width: units(rectangle.width), height: units(rectangle.height) };
+  const place = (start, corner, length, limit) =>
+    Math.max(0, Math.min(units(start - corner), units(limit) - length));
+  return {
+    ...size,
+    x: place(rectangle.x, paper.x, size.width, paper.width),
+    y: place(rectangle.y, paper.y, size.height, paper.height),
+    ...(kind === 'line' && !pressed && rectangle.rising && { rising: true }),
+  };
+}
+
+const holdsDrawing = (row) =>
+  row?.editable === true &&
+  row.clipped !== true &&
+  !row.tableCell &&
+  !row.createdCell &&
+  !row.drawingText &&
+  !row.drawingCaption &&
+  row.selectionOwner === `section:${row.section}:body`;
+
+/**
+ * Where a drawing on this page is attached: the nearest body paragraph, by the
+ * first of its lines on the page. A page inside one table uses the table's paragraph.
+ */
+export function drawingAnchor(content, layout, page, y) {
+  const key = (section, paragraph) => `${section}:${paragraph}`;
+  const paragraphs = new Map(
+    (content?.paragraphs ?? []).map((row) => [key(row.section, row.paragraph), row]),
+  );
+  const tables = new Map(
+    (content?.tables ?? []).map((table) => [key(table.section, table.tableNode), table]),
+  );
+  const seen = new Set();
+  let best = null;
+  for (const row of layout.rows ?? []) {
+    if (row.pageOrdinal !== page.ordinal || row.pageArea || !Number.isInteger(row.paragraph))
+      continue;
+    let source = paragraphs.get(key(row.section, row.paragraph));
+    let unit = row.startUnit ?? 0;
+    for (let depth = 0; source?.tableCell && depth < 32; depth++) {
+      const table = tables.get(key(source.section, source.tableCell.tableNode));
+      source = table && paragraphs.get(key(table.section, table.hostParagraph));
+      unit = 0;
+    }
+    if (!holdsDrawing(source)) continue;
+    const place = key(source.section, source.paragraph);
+    if (seen.has(place)) continue;
+    seen.add(place);
+    const distance = Math.max(row.y - y, y - (row.y + row.height), 0);
+    if (!best || distance < best.distance)
+      best = { distance, section: source.section, paragraph: source.paragraph, unit };
+  }
+  return best && { section: best.section, paragraph: best.paragraph, unit: best.unit };
+}
+
+/** The middle of a drawing on its page, in document pixels. */
+export function drawingCenter(page, box) {
+  return {
+    x: page.paper.x + (box.x + box.width / 2) / unitsPerPixel,
+    y: page.paper.y + (box.y + box.height / 2) / unitsPerPixel,
+  };
+}
+
+/**
+ * The header or footer of the page with the caret, else of page `fallback`.
+ * Its area is as wide as the body and as high as its page margin.
+ * `shown` is its first paragraph when the page has one already. Otherwise
+ * `anchor` is the body place of the new control: the caret, or the page's text.
+ */
+export function pageAreaPlace(content, layout, caret, fallback, kind) {
+  if (layout?.state !== 'paginated') return null;
+  const rows = layout.rows ?? [];
+  const caretRow =
+    caret &&
+    rows.find(
+      (row) =>
+        row.section === caret.section &&
+        row.paragraph === caret.paragraph &&
+        row.startUnit <= caret.startUnit &&
+        row.endUnit >= caret.startUnit,
+    );
+  const page = layout.pages?.[caretRow?.pageOrdinal ?? fallback];
+  if (!page) return null;
+  // Every page is in the only section unless it names another one.
+  const section = page.section ?? caret?.section;
+  const only = (rows, at) =>
+    rows?.length === 1 ? rows[0] : rows?.find((row) => at(row) === section);
+  const margin =
+    content?.format === 'hwp5'
+      ? only(content.pageSources, (row) => row.section)
+      : only(content?.pageSettings, (row) => row.section_ordinal)?.margin;
+  const area = {
+    width: Math.round(page.page.width * unitsPerPixel),
+    height: margin?.[kind],
+  };
+  if (!(area.width > 0) || !(area.height > 0)) return null;
+  const shown = rows.find(
+    (row) =>
+      row.pageOrdinal === page.ordinal &&
+      row.pageArea === kind &&
+      row.editable === true &&
+      Number.isInteger(row.paragraph),
+  );
+  const source = (content?.paragraphs ?? []).find(
+    (row) => caretRow && row.section === caret.section && row.paragraph === caret.paragraph,
+  );
+  return {
+    area,
+    shown: shown ? { section: shown.section, paragraph: shown.paragraph } : null,
+    anchor: holdsDrawing(source)
+      ? { section: caret.section, paragraph: caret.paragraph, unit: caret.startUnit }
+      : drawingAnchor(content, layout, page, page.page.y),
+  };
+}

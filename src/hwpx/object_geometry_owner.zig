@@ -6,7 +6,13 @@ const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
 const stroke = @import("object_stroke_geometry.zig");
 const pair = @import("chart_pair_target.zig");
-pub fn frame(value: @import("picture_geometry_values.zig").Values) !t.Frame {
+const Values = @import("picture_geometry_values.zig").Values;
+pub fn frame(value: Values) !t.Frame {
+    const result = try lineFrame(value);
+    try t.validateFrame(result);
+    return result;
+}
+pub fn lineFrame(value: Values) !t.Frame {
     if (value.width_relative != 4 or value.height_relative != 2) return error.UnsupportedRelativeObjectGeometry;
     const result: t.Frame = .{
         .width = value.width orelse return error.MissingObjectGeometry,
@@ -15,7 +21,7 @@ pub fn frame(value: @import("picture_geometry_values.zig").Values) !t.Frame {
         .verticalOffset = try @import("picture_frame_write.zig").signed(value.vertical_offset orelse return error.MissingObjectGeometry),
         .treatAsCharacter = value.treat_as_character orelse return error.MissingObjectGeometry,
     };
-    try t.validateFrame(result);
+    try t.validateLineFrame(result);
     return result;
 }
 fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) ![]u8 {

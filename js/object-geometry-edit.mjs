@@ -48,7 +48,11 @@ export function checkedObjectGeometryPatch(value) {
 }
 export function checkedObjectGeometryFrame(value) {
   const p = ownObjectGeometryRecord(value, fields);
-  return checkedObjectGeometryPatch(p);
+  // A level or upright line has one side without a length.
+  if (p.width === 0 && p.height !== 0) checkedObjectGeometryPatch({ ...p, width: 1 });
+  else if (p.height === 0 && p.width !== 0) checkedObjectGeometryPatch({ ...p, height: 1 });
+  else return checkedObjectGeometryPatch(p);
+  return Object.freeze(p);
 }
 export function checkedObjectGeometryOwner(value) {
   const p = ownObjectGeometryRecord(value, [

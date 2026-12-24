@@ -105,6 +105,11 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       getContextPicture: () => ref.current?.surface?.getContextPicture(),
       captureInlineObjectInsertCaret: (purpose) =>
         ref.current?.surface?.captureInlineObjectInsertCaret(purpose) ?? null,
+      startDrawing: (kind, done) => ref.current?.surface?.startDrawing?.(kind, done) ?? false,
+      cancelDrawing: () => ref.current?.surface?.cancelDrawing?.(),
+      selectDrawnShape: async (shape) =>
+        (await ref.current?.surface?.selectDrawnShape?.(shape)) ?? false,
+      getPageArea: (kind) => ref.current?.surface?.getPageArea?.(kind) ?? null,
       capturePictureReplacementSelection: () =>
         ref.current?.surface?.capturePictureReplacementSelection() ?? null,
       captureCellAppearanceSelection: () =>
@@ -257,6 +262,10 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       getContextPicture: () => surface?.getContextPicture(),
       captureInlineObjectInsertCaret: (purpose) =>
         surface?.captureInlineObjectInsertCaret(purpose) ?? null,
+      startDrawing: (kind, done) => surface?.startDrawing?.(kind, done) ?? false,
+      cancelDrawing: () => surface?.cancelDrawing?.(),
+      selectDrawnShape: async (shape) => (await surface?.selectDrawnShape?.(shape)) ?? false,
+      getPageArea: (kind) => surface?.getPageArea?.(kind) ?? null,
       capturePictureReplacementSelection: () =>
         surface?.capturePictureReplacementSelection() ?? null,
       captureCellAppearanceSelection: () => surface?.captureCellAppearanceSelection?.() ?? null,

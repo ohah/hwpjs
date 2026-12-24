@@ -1,0 +1,133 @@
+import { createCommand, type SelectionTarget } from './commands.ts';
+import {
+  captureInlineObjectCreateTarget,
+  admitInlineObjectCreateTarget,
+  type InlineObjectCreateTarget,
+} from './inline-object-owner.ts';
+import type { EditorState } from '../state/editor-state.ts';
+import type { ParagraphSelectionOptions } from '../state/paragraph-selection.ts';
+import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
+import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
+import { selectionMessage, validateSelection } from './selection.ts';
+import { captureHwp5NoteSelection } from './note-insert.ts';
+import type { ControlInsertMessage, ControlInsertOptions } from './control-insert-dto.ts';
+export type {
+  DrawingInsertKind,
+  PageAreaInsertKind,
+  ControlInsertKind,
+  DrawingInsertBox,
+  PageAreaInsertArea,
+  ControlInsertResources,
+  ControlInsertOptions,
+} from './control-insert-dto.ts';
+
+/** The place may be any body paragraph. It does not need to hold the caret. */
+export interface InsertControlPayload {
+  /** HWPX takes the result of getInlineObjectInsertTarget. HWP5 takes a collapsed selection. */
+  readonly target: InlineObjectCreateTarget | SelectionTarget;
+  readonly selectionVersion: number;
+  readonly options: ControlInsertOptions;
+}
+/** Insert a rectangle, ellipse, line, text box, header or footer. */
+export const INSERT_CONTROL_COMMAND = createCommand<InsertControlPayload>('insert-control');
+
+export function captureControlInsertPayload(input: unknown): InsertControlPayload {
+  const p = inlineInsertRecord(input, ['target', 'selectionVersion', 'options']);
+  if (
+    typeof p.selectionVersion !== 'number' ||
+    !Number.isSafeInteger(p.selectionVersion) ||
+    p.selectionVersion < 0
+  )
+    throw Error('InvalidControlInsertSelectionVersion');
+  const hwp5 = Object.getOwnPropertyDescriptor(p.target ?? {}, 'format')?.value === 'hwp5';
+  return {
+    target: hwp5 ? captureHwp5NoteSelection(p.target) : captureInlineObjectCreateTarget(p.target),
+    selectionVersion: p.selectionVersion,
+    options: checkedControlInsertOptions(p.options) as ControlInsertOptions,
+  };
+}
+
+export function getControlInsertAvailability(state: EditorState): {
+  enabled: boolean;
+  reason?: string;
+} {
+  const c = state.content as Record<string, unknown> | undefined;
+  const refuse = (reason: string) => ({ enabled: false, reason });
+  if (state.status !== 'ready') return refuse('EditorNotReady');
+  if (state.historyRecoveryRequired) return refuse('HistoryRecoveryRequired');
+  if (c?.readOnly || (state.capabilities as { readOnly?: boolean } | undefined)?.readOnly)
+    return refuse('ReadOnlyDocument');
+  if (
+    c?.controlInsertionAvailable !== true ||
+    (c.format === 'hwpx' && c.inlineObjectPlacementVersion !== 1)
+  )
+    return refuse('ControlInsertionUnavailable');
+  if (c.limited || c.window) return refuse('ControlInsertRequiresFullDocument');
+  if (
+    state.nativeHistoryStats?.protocolVersion !== 2 ||
+    !Number.isSafeInteger(state.nativeHistoryRevision)
+  )
+    return refuse('HistoryV2Required');
+  return { enabled: true };
+}
+
+/** The place that a new control is tied to. Undo returns there. */
+export function controlInsertPlace({
+  target,
+}: InsertControlPayload): ParagraphSelectionOptions | undefined {
+  if (target.coordinateSpace !== 'inline-object')
+    return {
+      section: target.section,
+      paragraph: target.paragraph,
+      startUnit: target.startUnit,
+    };
+  // A cell made in this session has no place among the document's paragraphs.
+  const { section, paragraph, unit } = target.address;
+  return paragraph === undefined
+    ? undefined
+    : { section, paragraph: paragraph - 1, startUnit: unit };
+}
+
+/** The place after a drawing in the text line, where typing goes on. */
+export function controlInsertCaret(
+  payload: InsertControlPayload,
+): ParagraphSelectionOptions | undefined {
+  const { options } = payload;
+  if (!('box' in options) || options.box?.inLine !== true) return undefined;
+  const place = controlInsertPlace(payload);
+  return place && { ...place, startUnit: place.startUnit + 1 };
+}
+
+export function controlInsertMessage(
+  p: InsertControlPayload,
+  state: EditorState,
+): ControlInsertMessage {
+  const available = getControlInsertAvailability(state);
+  if (!available.enabled) throw Error(available.reason);
+  const options = checkedControlInsertOptions(p.options);
+  if (p.target.coordinateSpace === 'inline-object')
+    return {
+      kind: 'insert-control',
+      request: {
+        target: admitInlineObjectCreateTarget(state, p.target, p.selectionVersion),
+        ...options,
+      },
+    };
+  const target = p.target;
+  if (target.format !== 'hwp5' || (state.content as { format?: string })?.format !== 'hwp5')
+    throw Error('UnsupportedControlInsertOwner');
+  if (p.selectionVersion !== state.stateVersion) throw Error('StaleControlInsertSelection');
+  if (target.startUnit !== target.endUnit) throw Error('ControlInsertionRequiresCaret');
+  const row = validateSelection(target, state, true);
+  if (
+    target.owner !== `section:${target.section}:body` ||
+    row.createdCell ||
+    row.tableCell ||
+    row.drawingText ||
+    row.drawingCaption
+  )
+    throw Error('UnsupportedControlInsertOwner');
+  const { reference, startUnit } = selectionMessage(target, state);
+  if (!reference) throw Error('UnsupportedControlInsertOwner');
+  return { kind: 'insert-control', request: { reference, start: startUnit, ...options } };
+}

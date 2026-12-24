@@ -1,0 +1,237 @@
+//! Records of one new drawing, header or footer. Field values follow files
+//! saved by Hancom Office; no template bytes are kept. A reader skips what a
+//! later version appends to a record (section 4.1 of the format), so versions
+//! between the observed ones take the records of the next earlier one.
+const std = @import("std");
+const values = @import("../../model/control_insertion.zig");
+const rules = @import("../body/control_rules.zig");
+const anchor = @import("../body/object_anchor_write.zig");
+const Header = @import("../body/paragraph_header.zig").Header;
+const Version = @import("../version.zig").Version;
+const append = @import("../record_writer.zig").append;
+
+pub const Identity = struct { instance: u32, z_order: i32 };
+pub const Fragment = struct {
+    allocator: std.mem.Allocator,
+    anchor: [16]u8,
+    records: []u8,
+    record_count: u32,
+    pub fn deinit(self: *Fragment) void {
+        self.allocator.free(self.records);
+        self.* = undefined;
+    }
+};
+
+pub fn controlId(kind: values.Kind) u32 {
+    return switch (kind) {
+        .rectangle, .ellipse, .line, .textbox => rules.drawing_id,
+        .header => rules.id("head"),
+        .footer => rules.id("foot"),
+    };
+}
+
+pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: Identity, host_level: u10, limit: usize) !Fragment {
+    try version.requireSupported();
+    try values.validate(value);
+    if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
+    if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
+    if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
+    var out: Records = .{ .a = a, .limit = limit, .version = version };
+    errdefer out.bytes.deinit(a);
+    if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
+    const control = controlId(value.kind);
+    return .{
+        .allocator = a,
+        .anchor = anchor.extended(rules.expectedCode(control).?, control),
+        .records = try out.bytes.toOwnedSlice(a),
+        .record_count = out.count,
+    };
+}
+
+const Records = struct {
+    a: std.mem.Allocator,
+    limit: usize,
+    version: Version,
+    bytes: std.ArrayList(u8) = .empty,
+    count: u32 = 0,
+    fn add(self: *Records, tag: u10, level: u10, payload: []const u8) !void {
+        try append(self.a, &self.bytes, tag, level, payload, self.limit);
+        self.count += 1;
+    }
+};
+
+fn put(comptime T: type, bytes: []u8, at: *usize, value: T) void {
+    std.mem.writeInt(T, bytes[at.*..][0..@sizeOf(T)], value, .little);
+    at.* += @sizeOf(T);
+}
+
+/// An empty paragraph keeps only its header and character run, without text.
+fn paragraph(out: *Records, resources: values.Resources, level: u10) !void {
+    var header: [24]u8 = @splat(0);
+    std.mem.writeInt(u32, header[Header.character_count_offset..][0..4], 0x80000000, .little);
+    Header.writeTextCounts(&header, 1, 1, 0);
+    std.mem.writeInt(u16, header[Header.para_shape_id_offset..][0..2], std.math.cast(u16, resources.paragraph) orelse return error.InvalidParagraphShapeReference, .little);
+    header[Header.style_id_offset] = std.math.cast(u8, resources.style) orelse return error.InvalidStyleReference;
+    var runs: [8]u8 = @splat(0);
+    std.mem.writeInt(u32, runs[4..8], resources.character, .little);
+    // 5.0.3.2 added the merge tracking word.
+    try out.add(66, level, header[0..if (out.version.raw >= 0x05000302) 24 else 22]);
+    try out.add(68, level + 1, &runs);
+}
+
+fn pageArea(out: *Records, value: values.Values, host_level: u10) !void {
+    const area = value.area.?;
+    var control: [12]u8 = @splat(0);
+    var at: usize = 0;
+    put(u32, &control, &at, controlId(value.kind));
+    put(u32, &control, &at, switch (area.pages) {
+        .both => 0,
+        .even => 1,
+        .odd => 2,
+    });
+    var list: [34]u8 = @splat(0);
+    at = 0;
+    put(u32, &list, &at, 1);
+    // The text of a footer stands at the bottom of its area.
+    put(u32, &list, &at, if (value.kind == .footer) 2 << 5 else 0);
+    put(u32, &list, &at, area.width);
+    put(u32, &list, &at, area.height);
+    try out.add(71, host_level + 1, &control);
+    try out.add(72, host_level + 2, &list);
+    try paragraph(out, value.resources.?, host_level + 2);
+}
+
+fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !void {
+    const box = value.box.?;
+    const absolute = (4 << 15) | (2 << 18) | (1 << 26);
+    const common = try @import("../body/object_common_write.zig").write(out.a, rules.drawing_id, box.width, box.height, id.instance, .{
+        // In a line: paragraph origin and square wrap. Floating: paper origin
+        // and in front of the text, with overlap allowed.
+        .flags = absolute | (if (box.in_line) @as(u32, 1 | (2 << 3) | (3 << 8)) else (1 << 14) | (3 << 21)),
+        .offset_y = box.y,
+        .offset_x = box.x,
+        .z_order = id.z_order,
+        .margins = @splat(0),
+        .prevent_page_break = false,
+        .description = "",
+    }, out.limit);
+    defer out.a.free(common);
+    try out.add(71, host_level + 1, common);
+    var component: [252]u8 = @splat(0);
+    try out.add(76, host_level + 2, component[0..componentPayload(&component, value.kind, box, id.instance, out.version)]);
+    if (value.kind == .textbox) {
+        var list: [33]u8 = @splat(0);
+        var at: usize = 0;
+        put(u32, &list, &at, 1);
+        put(u32, &list, &at, 1 << 5);
+        for (0..4) |_| put(u16, &list, &at, values.text_margin);
+        put(u32, &list, &at, box.width);
+        try out.add(72, host_level + 3, &list);
+        try paragraph(out, value.resources.?, host_level + 3);
+    }
+    var leaf: [60]u8 = @splat(0);
+    var at: usize = 0;
+    const tag: u10 = switch (value.kind) {
+        .rectangle, .textbox => blk: {
+            at = 1;
+            for ([_][2]u32{ .{ 0, 0 }, .{ box.width, 0 }, .{ box.width, box.height }, .{ 0, box.height } }) |point| for (point) |axis| put(u32, &leaf, &at, axis);
+            break :blk 79;
+        },
+        .ellipse => blk: {
+            at = 4;
+            for ([_][2]u32{ .{ box.width / 2, box.height / 2 }, .{ box.width / 2, 0 }, .{ box.width, box.height / 2 } }) |point| for (point) |axis| put(u32, &leaf, &at, axis);
+            at = 60;
+            break :blk 80;
+        },
+        .line => blk: {
+            const stored = values.stored(box);
+            for ([_]u32{ 0, if (box.rising) stored.height else 0, stored.width, if (box.rising) 0 else stored.height }) |axis| put(u32, &leaf, &at, axis);
+            at = 20;
+            break :blk 78;
+        },
+        .header, .footer => unreachable,
+    };
+    try out.add(tag, host_level + 3, leaf[0..at]);
+}
+
+fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instance: u32, version: Version) usize {
+    const id: u32 = switch (kind) {
+        .rectangle, .textbox => rules.id("$rec"),
+        .ellipse => rules.id("$ell"),
+        .line => rules.id("$lin"),
+        .header, .footer => unreachable,
+    };
+    var at: usize = 0;
+    put(u32, bytes, &at, id);
+    put(u32, bytes, &at, id);
+    at += 8 + 2;
+    put(u16, bytes, &at, 1);
+    const stored = values.stored(box);
+    for ([_]u32{ stored.width, stored.height, box.width, box.height }) |side| put(u32, bytes, &at, side);
+    at += 4 + 2;
+    put(u32, bytes, &at, box.width / 2);
+    put(u32, bytes, &at, box.height / 2);
+    put(u16, bytes, &at, 1);
+    for ([_][2]f64{ .{ 1, 1 }, stored.scale, .{ 1, 1 } }) |scale| {
+        for ([_]f64{ scale[0], 0, 0, 0, scale[1], 0 }) |cell| put(u64, bytes, &at, @bitCast(cell));
+    }
+    // Black solid line with flat ends and unused medium arrows.
+    at += 4;
+    put(u32, bytes, &at, values.line_width);
+    put(u32, bytes, &at, 0xd1000041);
+    at += 1;
+    if (kind == .line) {
+        at += 4 + 4;
+    } else {
+        put(u32, bytes, &at, 1);
+        put(u32, bytes, &at, 0x00ffffff);
+        put(u32, bytes, &at, 0);
+        put(u32, bytes, &at, 0xffffffff);
+        at += 4;
+    }
+    // Saved files have the opacity of the fill, the shadow and the instance
+    // id since 5.0.3.0. A 5.0.1.7 file ends here.
+    if (version.raw < 0x05000300) return at;
+    if (kind != .line) at += 1;
+    at += 16;
+    put(u32, bytes, &at, instance);
+    return at + 2;
+}
+
+test "new HWP5 drawing records match the sizes of saved files" {
+    const t = std.testing;
+    const saved: Version = .{ .raw = 0x05010001 };
+    const resources: values.Resources = .{ .paragraph = 0, .character = 0, .style = 0 };
+    const box: values.Box = .{ .width = 11865, .height = 8214, .x = 11054, .y = 11468 };
+    const Case = struct { value: values.Values, tags: []const u10, sizes: []const usize };
+    for ([_]Case{
+        .{ .value = .{ .kind = .rectangle, .box = box }, .tags = &.{ 71, 76, 79 }, .sizes = &.{ 46, 252, 33 } },
+        .{ .value = .{ .kind = .line, .box = box }, .tags = &.{ 71, 76, 78 }, .sizes = &.{ 46, 239, 20 } },
+        .{ .value = .{ .kind = .ellipse, .box = box }, .tags = &.{ 71, 76, 80 }, .sizes = &.{ 46, 252, 60 } },
+        .{ .value = .{ .kind = .textbox, .box = box, .resources = resources }, .tags = &.{ 71, 76, 72, 66, 68, 79 }, .sizes = &.{ 46, 252, 33, 24, 8, 33 } },
+        .{ .value = .{ .kind = .header, .area = .{ .width = 42520, .height = 4252 }, .resources = resources }, .tags = &.{ 71, 72, 66, 68 }, .sizes = &.{ 12, 34, 24, 8 } },
+    }) |case| {
+        var fragment = try create(t.allocator, saved, case.value, .{ .instance = 7, .z_order = 6 }, 0, 4096);
+        defer fragment.deinit();
+        try t.expectEqual(case.tags.len, fragment.record_count);
+        var it = @import("../record.zig").Iterator.init(fragment.records, .{});
+        var index: usize = 0;
+        while (try it.next()) |record| : (index += 1) {
+            try t.expectEqual(case.tags[index], record.tag);
+            try t.expectEqual(case.sizes[index], record.payload.len);
+        }
+    }
+    // Observed: 7.. shaperect.hwp first rectangle, except its ids and fill.
+    for ([_]values.Kind{ .rectangle, .line }, [_]usize{ 229, 217 }) |kind, size| {
+        var early = try create(t.allocator, .{ .raw = 0x05000107 }, .{ .kind = kind, .box = box }, .{ .instance = 7, .z_order = 6 }, 0, 4096);
+        defer early.deinit();
+        var it = @import("../record.zig").Iterator.init(early.records, .{});
+        _ = try it.next();
+        try t.expectEqual(size, (try it.next()).?.payload.len);
+    }
+    var fragment = try create(t.allocator, saved, .{ .kind = .rectangle, .box = box }, .{ .instance = 7, .z_order = 6 }, 0, 4096);
+    defer fragment.deinit();
+    const common = "206f736700406a04cc2c00002e2b0000592e000016200000060000000000000000000000";
+    var expected: [36]u8 = undefined;
+    try t.expectEqualSlices(u8, try std.fmt.hexToBytes(&expected, common), fragment.records[4..40]);
+}

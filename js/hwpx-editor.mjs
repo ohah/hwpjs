@@ -45,6 +45,7 @@ import { createLivePictureReplacementApi } from './live-picture-replacement.mjs'
 import { createLiveImageInsertApi } from './live-image-insertion.mjs';
 import { createCreatedCellPropertiesApi } from './created-cell-properties-api.mjs';
 import { createHwpxNoteDeleteApi } from './hwpx-note-delete.mjs';
+import { createHwpxControlInsertApi } from './control-insert.mjs';
 import { createHwpxNoteCreateApi } from './hwpx-note-create.mjs';
 import { createHwpxControlTextBatchApi } from './hwpx-control-text-batch.mjs';
 import { createObjectGeometryApi } from './object-geometry-api.mjs';
@@ -405,6 +406,7 @@ export async function createHwpxEditor(source) {
     ...documentInsert,
     ...createLiveImageInsertApi({ wasm, memory, check: ready }),
     ...createHwpxInlineObjectInsertApi({ wasm, memory, check: ready }),
+    ...createHwpxControlInsertApi({ wasm, memory, check: ready }),
     ...createHwpxNoteCreateApi({ wasm, memory, check: ready }),
     ...createHwpxNoteDeleteApi({ wasm, memory, check: ready }),
     ...createSourceTableCellMergeApi({ wasm, memory, check: ready, documentInsert }),

@@ -52,12 +52,17 @@ pub const Parsed = struct {
 pub fn validateFrame(frame: Frame) !void {
     if (frame.width == 0 or frame.height == 0) return error.InvalidObjectGeometrySize;
 }
+/// A level or upright line has one side without a length.
+pub fn validateLineFrame(frame: Frame) !void {
+    if (frame.width == 0 and frame.height == 0) return error.InvalidObjectGeometrySize;
+}
 pub fn after(before: Frame, patch: Patch) !Frame {
     var result = before;
     inline for (@typeInfo(Patch).@"struct".field_names) |name| if (@field(patch, name)) |value| {
         @field(result, name) = value;
     };
-    try validateFrame(result);
+    // A patch cannot take a length away, so only a line keeps an empty side.
+    try validateLineFrame(result);
     return result;
 }
 fn object(value: std.json.Value, allowed: []const []const u8, required: usize) !void {
@@ -107,7 +112,7 @@ fn validateWire(value: std.json.Value) !void {
             if (std.mem.eql(u8, entry.key_ptr.*, "treatAsCharacter")) {
                 if (entry.value_ptr.* != .bool) return error.InvalidObjectGeometryRequest;
             } else if (std.mem.eql(u8, entry.key_ptr.*, "width") or std.mem.eql(u8, entry.key_ptr.*, "height")) {
-                try integer(entry.value_ptr.*, 1, std.math.maxInt(u32));
+                try integer(entry.value_ptr.*, @intFromBool(std.mem.eql(u8, which, "patch")), std.math.maxInt(u32));
             } else try integer(entry.value_ptr.*, std.math.minInt(i32), std.math.maxInt(i32));
         }
     }
@@ -119,7 +124,7 @@ pub fn parse(a: std.mem.Allocator, bytes: []const u8) !Parsed {
     try validateWire(wire.value);
     const json = try std.json.parseFromSlice(Request, a, bytes, .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" });
     errdefer json.deinit();
-    try validateFrame(json.value.expected);
+    try validateLineFrame(json.value.expected);
     _ = try after(json.value.expected, json.value.patch);
     return .{ .json = json };
 }

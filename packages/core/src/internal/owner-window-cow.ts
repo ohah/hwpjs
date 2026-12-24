@@ -23,6 +23,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'mergedCellChartInsertionAvailable',
   'createdCellEquationInsertionAvailable',
   'noteCreationAvailable',
+  'controlInsertionAvailable',
   'noteDeletionAvailable',
   'hwp5TableDeletionAvailable',
   'originalTableDeletionAvailable',

@@ -51,11 +51,12 @@ pub fn frame(a: std.mem.Allocator, tree: *const Tree, node: usize, family: Kind)
     const geometry = @import("picture_geometry_values.zig");
     const position = @import("picture_position_values.zig");
     const flow = @import("picture_flow_values.zig");
-    const result = try @import("object_geometry_owner.zig").frame(switch (family) {
-        .line => try geometry.readLine(a, tree, node),
-        .ellipse => try geometry.readEllipse(a, tree, node),
-        .polygon => try geometry.readPolygon(a, tree, node),
-    });
+    const owner = @import("object_geometry_owner.zig");
+    const result = switch (family) {
+        .line => try owner.lineFrame(try geometry.readLine(a, tree, node)),
+        .ellipse => try owner.frame(try geometry.readEllipse(a, tree, node)),
+        .polygon => try owner.frame(try geometry.readPolygon(a, tree, node)),
+    };
     const placement = switch (family) {
         .line => try position.readLine(a, tree, node),
         .ellipse => try position.readEllipse(a, tree, node),
@@ -155,7 +156,7 @@ pub fn projection(a: std.mem.Allocator, tree: *const Tree, node: usize, family: 
     const scale = try affine.required(transform.matrices[1]);
     const rotate = try affine.required(transform.matrices[2]);
     if (trans[0] != 1 or trans[1] != 0 or trans[3] != 0 or trans[4] != 1 or
-        scale[0] <= 0 or scale[1] != 0 or scale[3] != 0 or scale[4] <= 0 or
+        scale[0] < 0 or scale[1] != 0 or scale[3] != 0 or scale[4] < 0 or
         !std.meta.eql(rotate, affine.Matrix{ 1, 0, 0, 0, 1, 0 })) return invalid;
     const raw = try sourceBounds(a, tree, node, family);
     const painted: Bounds = .{
@@ -163,7 +164,7 @@ pub fn projection(a: std.mem.Allocator, tree: *const Tree, node: usize, family: 
         .size = .{ raw.size[0] * total[0], raw.size[1] * total[4] },
     };
     for (painted.size, painted.lower, [2]u32{ declared.width, declared.height }) |size, lower, expected| {
-        if (!std.math.isFinite(size) or @abs(lower) > 0xFFFFFFFF or size <= 0 or @abs(size - @as(f64, @floatFromInt(expected))) > 1)
+        if (!std.math.isFinite(size) or @abs(lower) > 0xFFFFFFFF or (size <= 0) != (expected == 0) or size < 0 or @abs(size - @as(f64, @floatFromInt(expected))) > 1)
             return invalid;
     }
     return .{ .translation = trans, .scale = scale, .raw = raw, .painted = painted };

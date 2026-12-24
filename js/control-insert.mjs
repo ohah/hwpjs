@@ -1,0 +1,222 @@
+import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
+import {
+  checkedInlineObjectTarget,
+  requireInlineObjectPlacement,
+} from './hwpx-inline-object-placement.mjs';
+import { applyNativeEdit } from './native-edit-outcome.mjs';
+
+// Transport validation only. Native owns the document, its resources and history.
+const encoder = new TextEncoder();
+const maxSize = 0x7fffffff;
+const drawings = ['rectangle', 'ellipse', 'line', 'textbox'];
+const pageAreas = ['header', 'footer'];
+export const CONTROL_INSERT_KINDS = Object.freeze([...drawings, ...pageAreas]);
+
+function integer(value, min, max) {
+  if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0))
+    throw Error('InvalidControlInsertInteger');
+  return value;
+}
+function record(input, required, optional = []) {
+  if (!input || typeof input !== 'object') throw Error('InvalidControlInsertRequest');
+  const own = Object.getOwnPropertyDescriptors(input);
+  return inlineInsertRecord(input, [
+    ...required,
+    ...optional.filter((key) => Object.hasOwn(own, key)),
+  ]);
+}
+function flag(value) {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw Error('InvalidControlInsertRequest');
+  return value;
+}
+function checkedBox(input, kind) {
+  const p = record(input, ['width', 'height'], ['x', 'y', 'inLine', 'rising']);
+  const least = kind === 'line' ? 0 : 1;
+  const box = {
+    width: integer(p.width, least, maxSize),
+    height: integer(p.height, least, maxSize),
+    x: integer(p.x ?? 0, -maxSize, maxSize),
+    y: integer(p.y ?? 0, -maxSize, maxSize),
+    inLine: flag(p.inLine),
+    rising: flag(p.rising),
+  };
+  if (box.width === 0 && box.height === 0) throw Error('InvalidControlInsertSize');
+  if ((box.rising && kind !== 'line') || (box.inLine && (box.x !== 0 || box.y !== 0)))
+    throw Error('InvalidControlInsertRequest');
+  return box;
+}
+function checkedArea(input) {
+  const p = record(input, ['width', 'height'], ['pages']);
+  const pages = p.pages ?? 'both';
+  if (!['both', 'even', 'odd'].includes(pages)) throw Error('InvalidControlInsertRequest');
+  return { width: integer(p.width, 1, maxSize), height: integer(p.height, 1, maxSize), pages };
+}
+
+/**
+ * A drawing takes a box, and a header or footer takes its text area.
+ * Without resources, new text takes the style Hancom Office gives it.
+ */
+export function checkedControlInsertOptions(input) {
+  const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
+  if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
+  const drawing = drawings.includes(kind);
+  const text = kind === 'textbox' || !drawing;
+  const p = record(input, ['kind', drawing ? 'box' : 'area'], text ? ['resources'] : []);
+  const values = drawing ? { box: checkedBox(p.box, kind) } : { area: checkedArea(p.area) };
+  if (p.resources === undefined) return { kind, ...values };
+  const r = inlineInsertRecord(p.resources, ['paragraph', 'character', 'style']);
+  return {
+    kind,
+    ...values,
+    resources: {
+      paragraph: integer(r.paragraph, 0, 0xffffffff),
+      character: integer(r.character, 0, 0xffffffff),
+      style: integer(r.style, 0, 0xffffffff),
+    },
+  };
+}
+function wire({ box, ...rest }) {
+  if (!box) return rest;
+  const { inLine, ...values } = box;
+  return { ...rest, box: { ...values, in_line: inLine } };
+}
+
+/** The place in `content.paragraphs`, or null when the drawing holds no text. */
+export function checkedControlCaret(input) {
+  if (input === null) return null;
+  const p = inlineInsertRecord(input, ['section', 'paragraph']);
+  return {
+    section: integer(p.section, 0, 0xffffffff),
+    paragraph: integer(p.paragraph, 0, 0xffffffff),
+  };
+}
+
+function place(result, memory, output, read) {
+  let completed = result;
+  try {
+    if (result.application === 'applied') {
+      const value = JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(
+          memory.copy(output.pointer(), output.length()),
+        ),
+      );
+      if (value?.schemaVersion !== 1) throw Error('InvalidControlInsertResult');
+      completed = { ...result, controlCaret: checkedControlCaret(read(value)) };
+    }
+  } catch (error) {
+    completed = { ...result, error: error.message, refreshRequired: true };
+  } finally {
+    try {
+      output.free();
+    } catch (error) {
+      completed = { ...completed, cleanupError: error.message, refreshRequired: true };
+    }
+  }
+  return completed;
+}
+
+export function createHwpxControlInsertApi({ wasm, memory, check }) {
+  function available() {
+    check();
+    try {
+      return (
+        typeof wasm.hwpx_edit_insert_control === 'function' &&
+        typeof wasm.hwpx_edit_control_insert_version === 'function' &&
+        wasm.hwpx_edit_control_insert_version() === 1
+      );
+    } catch {
+      return false;
+    }
+  }
+  return {
+    supportsControlInsertionAbi: available,
+    insertControl(input) {
+      check();
+      const { target, ...options } = record(
+        input,
+        ['target', 'kind'],
+        ['box', 'area', 'resources'],
+      );
+      const owned = checkedInlineObjectTarget(target);
+      if (!owned.owner) throw Error('InvalidControlInsertOwner');
+      const request = { target: owned, ...wire(checkedControlInsertOptions(options)) };
+      if (!available()) throw Error('ControlInsertionUnavailable');
+      requireInlineObjectPlacement(wasm, request);
+      const bytes = encoder.encode(JSON.stringify(request));
+      if (bytes.length > 8 * 1024 * 1024) throw Error('LimitExceeded');
+      return place(
+        applyNativeEdit(
+          memory,
+          bytes,
+          (ptr, size) => wasm.hwpx_edit_insert_control(ptr, size),
+          'InvalidControlInsertResult',
+        ),
+        memory,
+        {
+          pointer: wasm.hwpx_edit_output_ptr,
+          length: wasm.hwpx_edit_output_len,
+          free: wasm.hwpx_edit_output_free,
+        },
+        // Native counts paragraphs from one.
+        ({ caret }) => caret && { section: caret.section, paragraph: caret.paragraph - 1 },
+      );
+    },
+  };
+}
+
+export function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, encode }) {
+  function supported() {
+    check();
+    return (
+      available() &&
+      typeof wasm.hwp5_edit_insert_control === 'function' &&
+      typeof wasm.hwp5_edit_control_insert_version === 'function' &&
+      wasm.hwp5_edit_control_insert_version() === 1
+    );
+  }
+  return {
+    supportsControlInsertionAbi: supported,
+    insertControl(input) {
+      ready();
+      if (!supported()) throw Error('ControlInsertionUnavailable');
+      const { reference, start, ...options } = record(
+        input,
+        ['reference', 'start', 'kind'],
+        ['box', 'area', 'resources'],
+      );
+      const refBytes = encode(reference);
+      if (!['original', 'generated'].includes(reference.kind))
+        throw Error('UnsupportedControlInsertOwner');
+      const request = {
+        start: integer(start, 0, 0xffffffff),
+        ...wire(checkedControlInsertOptions(options)),
+      };
+      const bytes = encoder.encode(JSON.stringify(request));
+      let outcome;
+      try {
+        return memory.withBytes(refBytes, (refPtr, refSize) => {
+          outcome = place(
+            applyNativeEdit(
+              memory,
+              bytes,
+              (ptr, size) => wasm.hwp5_edit_insert_control(refPtr, refSize, ptr, size),
+              'InvalidControlInsertResult',
+            ),
+            memory,
+            {
+              pointer: wasm.hwp5_edit_output_ptr,
+              length: wasm.hwp5_edit_output_len,
+              free: wasm.hwp5_edit_output_free,
+            },
+            ({ section, paragraph }) => (paragraph === null ? null : { section, paragraph }),
+          );
+          return outcome;
+        });
+      } catch (error) {
+        if (!outcome) throw error;
+        return { ...outcome, cleanupError: error?.message || String(error), refreshRequired: true };
+      }
+    },
+  };
+}

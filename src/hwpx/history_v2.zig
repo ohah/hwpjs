@@ -571,7 +571,7 @@ pub const History = struct {
             if (commands[0].break_before != null or commands[0].deleted != 0) return error.InvalidInsertDocumentBatch;
             return self.insertDocumentThen(commands[0], commands[1..]);
         }
-        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .source_table_insert or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .equation_color or command.kind == .drawing_color or command.kind == .drawing_outline_width or command.kind == .drawing_outline_style or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .table_caption_side or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
+        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .control_insert or command.kind == .insert_document or command.kind == .source_table_insert or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .equation_color or command.kind == .drawing_color or command.kind == .drawing_outline_width or command.kind == .drawing_outline_style or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .table_caption_side or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0)
                 return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -589,7 +589,7 @@ pub const History = struct {
     }
     fn insertDocumentThen(self: *Self, command: commands_mod.Command, following: []const commands_mod.Command) !bool {
         const s = self.owner;
-        const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create;
+        const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create or command.kind == .control_insert;
         const confirmed_field = field_edit.needed(s, command);
         if (!inline_creation and !confirmed_field and command.kind != .object_ranges and command.kind != .source_table_insert and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_color and command.kind != .drawing_outline_width and command.kind != .drawing_outline_style and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
@@ -626,6 +626,12 @@ pub const History = struct {
         if (command.kind == .note_create) {
             const request = command.note_create orelse return error.InvalidNoteCreateRequest;
             if (command.inserted.len != 0 or command.deleted != 0 or request.target.section != command.section or request.target.paragraph != command.paragraph or request.target.unit != command.start) return error.SourceBindingMismatch;
+            try @import("note_create_owner.zig").validate(s, request.lease, request.target, self.stack.current.revision);
+        }
+        if (command.kind == .control_insert) {
+            const request = command.control_insert orelse return error.InvalidControlInsertRequest;
+            if (command.inserted.len != 0 or command.deleted != 0 or request.target.section != command.section or request.target.paragraph != command.paragraph or request.target.unit != command.start) return error.SourceBindingMismatch;
+            try @import("../model/control_insertion.zig").validate(request.value);
             try @import("note_create_owner.zig").validate(s, request.lease, request.target, self.stack.current.revision);
         }
         if (command.kind == .cell_vertical_alignment_block) {
@@ -680,6 +686,7 @@ pub const History = struct {
         defer if (owner_proof) |*proof| proof.deinit();
         var physical_target: ?struct { section: usize, paragraph: usize } = null;
         var note_receipt: ?@import("note_create_caret.zig").Receipt = null;
+        var control_receipt: ?@import("control_insert.zig").Receipt = null;
         var candidate = if (command.kind == .picture_crop) blk: {
             break :blk (try @import("picture_crop_edit.zig").prepare(s.allocator, s, before, command.picture_crop.?.*, try self.pictureCropTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .object_ranges) blk: {
@@ -705,6 +712,15 @@ pub const History = struct {
             var result = try @import("note_create.zig").prepare(s.allocator, before, placement.target, request.*, s.options);
             defer result.deinit(s.allocator);
             note_receipt = result.receipt;
+            break :blk try editor.open(s.allocator, result.bytes, s.options);
+        } else if (command.kind == .control_insert) blk: {
+            const request = command.control_insert.?;
+            var placement = try @import("inline_object_target_resolve.zig").resolve(s, &saved_owner.?, &owner_proof.?, request.target);
+            defer placement.deinit(s.allocator);
+            physical_target = .{ .section = placement.target.section, .paragraph = placement.target.paragraph };
+            var result = try @import("control_insert.zig").prepare(s.allocator, before, placement.target, request.*, s.options);
+            defer result.deinit(s.allocator);
+            control_receipt = result.receipt;
             break :blk try editor.open(s.allocator, result.bytes, s.options);
         } else if (command.kind == .equation_insert) blk: {
             const request = command.equation_insert orelse return error.InvalidEquationInsertRequest;
@@ -797,6 +813,9 @@ pub const History = struct {
                 defer view.deinit(s.allocator);
                 const node = view.paragraphs[prefix.paragraph - candidate.sections[target.section].first_paragraph].template_element;
                 try transfer.verifyNoteCandidate(&saved_owner.?, &candidate, &owner_proof.?, target.section, target.paragraph, node);
+            } else if (control_receipt) |receipt| {
+                const observed = try @import("control_insert.zig").observe(&candidate, receipt);
+                try transfer.verifyControlCandidate(&saved_owner.?, &candidate, &owner_proof.?, target.section, target.paragraph, if (observed.paragraph) |p| p.element else null);
             } else try transfer.verifyCandidate(&saved_owner.?, &candidate, &owner_proof.?, target.section, target.paragraph);
         }
         candidate.history_delta_managed = true;
@@ -824,6 +843,9 @@ pub const History = struct {
         resource_receipt.openOwned(&edge.parked);
         edge.exchange(s, &self.total_text_bytes);
         if (note_receipt) |receipt| if (command.note_create.?.receipt_out) |output| {
+            output.* = receipt;
+        };
+        if (control_receipt) |receipt| if (command.control_insert.?.receipt_out) |output| {
             output.* = receipt;
         };
         self.source = s.source.ptr;

@@ -1,0 +1,260 @@
+import {
+  INSERT_CONTROL_COMMAND,
+  createParagraphSelection,
+  getControlInsertAvailability,
+  type ControlInsertOptions,
+  type HeadlessEditor,
+  type InsertControlPayload,
+  type SelectionTarget,
+} from '@hwpjs/core';
+import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
+import { NEW_DRAWING_SIZE } from '../../../web/preview/new-drawing-placement.mjs';
+import type {
+  BodyPlace,
+  DrawingGestureEnd,
+  DrawnShape,
+  NewDrawingKind,
+  PageAreaKind,
+  PageAreaPlace,
+} from '../../../packages/vanilla/src/new-drawing.ts';
+import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
+import type { ActionAvailability } from './shell-contract.ts';
+import { createDialogLayer } from './dialog-layer.ts';
+import './shape-insert.css';
+
+export interface ControlInsertHost {
+  startDrawing?(kind: NewDrawingKind, done: (end: DrawingGestureEnd) => void): boolean;
+  cancelDrawing?(): void;
+  selectDrawnShape?(shape: DrawnShape): Promise<boolean>;
+  getPageArea?(kind: PageAreaKind): PageAreaPlace | null;
+}
+const shapes: readonly (readonly [NewDrawingKind, string, string])[] = [
+  ['rectangle', '사각형', 'M4 7h24v18H4z'],
+  ['ellipse', '타원', 'M4 16a12 9 0 1 0 24 0a12 9 0 1 0-24 0z'],
+  ['line', '선', 'M5 26 27 6'],
+  ['textbox', '글상자', 'M4 7h24v18H4zM10 13h12M16 13v8'],
+];
+const reasons: Record<string, string> = {
+  ControlInsertionUnavailable: '이 문서에는 도형, 머리말, 꼬리말을 새로 넣을 수 없습니다.',
+  ControlInsertRequiresFullDocument: '문서 전체가 열린 상태에서 사용할 수 있습니다.',
+  HistoryV2Required: '편집 이력 지원이 확인되지 않아 넣을 수 없습니다.',
+};
+const areaName = { header: '머리말', footer: '꼬리말' } as const;
+
+/** Drawings, headers and footers. The surface finds the place, Core makes one edit. */
+export function createControlInsertTool(options: {
+  root: HTMLElement;
+  editor: HeadlessEditor;
+  host(): ControlInsertHost | undefined;
+  captureCaret(): InlineObjectCaretCapture | null;
+  onStatus(text: string): void;
+  onClose(): void;
+  onPresentationChange(): void;
+}) {
+  const { editor } = options;
+  let dialog: ReturnType<typeof createDialogLayer> | undefined,
+    busy = false,
+    disposed = false;
+
+  function presentation(kind: 'shape' | PageAreaKind): ActionAvailability {
+    if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
+    const available = getControlInsertAvailability(editor.getEditorState());
+    if (!available.enabled)
+      return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
+    const host = options.host();
+    if (kind === 'shape')
+      return host?.startDrawing
+        ? { enabled: true, surfaceSelection: true }
+        : { enabled: false, reason: '문서 화면이 준비되면 사용할 수 있습니다.' };
+    const area = host?.getPageArea?.(kind);
+    if (area?.shown || area?.anchor) return { enabled: true, surfaceSelection: true };
+    return {
+      enabled: false,
+      reason: area
+        ? `${areaName[kind]}을 붙일 본문 문단이 이 쪽에 없습니다.`
+        : `이 쪽에는 ${areaName[kind]} 영역이 없습니다. 편집 용지에서 여백을 먼저 정하세요.`,
+    };
+  }
+
+  async function insert(
+    target: () => InsertControlPayload['target'] | Promise<InsertControlPayload['target']>,
+    value: ControlInsertOptions,
+    done: string,
+  ): Promise<boolean> {
+    busy = true;
+    options.onPresentationChange();
+    try {
+      const payload = {
+        target: await target(),
+        selectionVersion: editor.getEditorState().stateVersion,
+        options: value,
+      };
+      const result = await editor.dispatchCommand(INSERT_CONTROL_COMMAND, payload);
+      if (disposed) return false;
+      const committed = result.status === 'committed-with-snapshot';
+      options.onStatus(
+        committed
+          ? done
+          : result.status === 'committed-refresh-required'
+            ? '넣은 결과를 화면에서 확인해야 합니다. 다시 넣지 마세요.'
+            : '이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.',
+      );
+      return committed;
+    } catch {
+      if (!disposed)
+        options.onStatus('이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.');
+      return false;
+    } finally {
+      busy = false;
+      if (!disposed) options.onPresentationChange();
+    }
+  }
+  const hwp5 = () =>
+    (editor.getEditorState().content as { format?: string } | undefined)?.format === 'hwp5';
+  /** A body place that does not need to hold the caret. */
+  const at = (place: BodyPlace) => () => {
+    const state = editor.getEditorState();
+    if (!hwp5())
+      return editor.getInlineObjectInsertTarget(
+        { section: place.section, paragraph: place.paragraph + 1 },
+        place.unit,
+      );
+    const row = (
+      state.content as { paragraphs?: { section: number; paragraph: number }[] }
+    ).paragraphs?.find((p) => p.section === place.section && p.paragraph === place.paragraph);
+    return createParagraphSelection(state, {
+      section: place.section,
+      paragraph: place.paragraph,
+      startUnit: Math.max(place.unit, row ? hwp5StructuralEditableStart(row) : 0),
+    });
+  };
+
+  async function insertAtCaret(kind: NewDrawingKind) {
+    const caret = options.captureCaret();
+    if (!caret?.current()) {
+      options.onStatus('커서 자리에 넣으려면 본문에 커서를 먼저 놓으세요.');
+      return;
+    }
+    const name = shapes.find(([id]) => id === kind)![1];
+    await insert(
+      () =>
+        hwp5()
+          ? (editor.getEditorState().selection as SelectionTarget)
+          : editor.getInlineObjectInsertTarget(caret.selector, caret.unit, {
+              affinity: caret.affinity ?? 'forward',
+            }),
+      { kind, box: { ...NEW_DRAWING_SIZE, inLine: true } },
+      `${name}${kind === 'textbox' ? '를' : '을'} 커서 자리에 넣었습니다.`,
+    );
+  }
+  async function finish(end: DrawingGestureEnd, kind: NewDrawingKind) {
+    if (disposed) return;
+    if (end.kind === 'cancelled') options.onStatus('도형 그리기를 그만두었습니다.');
+    else if (end.kind === 'no-place')
+      options.onStatus('이 쪽에는 도형을 붙일 본문 문단이 없습니다.');
+    else if (end.kind === 'caret') await insertAtCaret(kind);
+    else {
+      const { shape } = end;
+      const text = kind === 'textbox';
+      const placed = await insert(
+        at(shape.place),
+        { kind, box: shape.box },
+        text ? '글상자를 넣었습니다. 바로 입력하세요.' : '도형을 넣었습니다.',
+      );
+      if (placed && !text && !disposed && (await options.host()?.selectDrawnShape?.(shape))) return;
+    }
+    if (!disposed) options.onClose();
+  }
+
+  function close() {
+    const open = dialog;
+    dialog = undefined;
+    open?.destroy();
+  }
+  function choose(kind: NewDrawingKind) {
+    close();
+    const started = options.host()?.startDrawing?.(kind, (end) => void finish(end, kind)) === true;
+    options.onStatus(
+      started
+        ? '쪽에서 끌어 그리세요. Enter 키는 커서 자리에 넣고, Esc 키는 그만둡니다.'
+        : '쪽 보기에서만 도형을 그릴 수 있습니다.',
+    );
+    if (!started) options.onClose();
+  }
+  function openShapes() {
+    if (dialog || !presentation('shape').enabled) return;
+    if (options.root.querySelector('dialog[open]')) {
+      options.onStatus('열린 창을 먼저 닫아주세요.');
+      return;
+    }
+    const doc = options.root.ownerDocument;
+    const view = createDialogLayer(options.root, {
+      role: 'shape-insert-dialog',
+      title: '도형 넣기',
+      mode: 'modal',
+      onDismiss: () => {
+        close();
+        options.onClose();
+      },
+    });
+    dialog = view;
+    const list = doc.createElement('div');
+    list.className = 'hwp-shape-choices';
+    const buttons = shapes.map(([kind, name, path]) => {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.shape = kind;
+      const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('viewBox', '0 0 32 32');
+      icon.setAttribute('aria-hidden', 'true');
+      const outline = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+      outline.setAttribute('d', path);
+      icon.append(outline);
+      const label = doc.createElement('span');
+      label.textContent = name;
+      button.append(icon, label);
+      button.onclick = () => choose(kind);
+      return button;
+    });
+    list.append(...buttons);
+    const help = doc.createElement('p');
+    help.textContent = '고른 뒤 쪽에서 끌어 그립니다. Shift 키를 누르면 가로와 세로가 같아집니다.';
+    view.body.append(list, help);
+    view.show(buttons[0]);
+  }
+
+  async function openPageArea(kind: PageAreaKind) {
+    if (!presentation(kind).enabled) return;
+    const area = options.host()?.getPageArea?.(kind);
+    const name = areaName[kind];
+    if (area?.shown) {
+      const state = editor.getEditorState();
+      try {
+        await editor.setSelection(
+          createParagraphSelection(state, { ...area.shown, startUnit: 0 }),
+          { stateVersion: state.stateVersion },
+        );
+        options.onStatus(`${name}로 커서를 옮겼습니다.`);
+      } catch {
+        options.onStatus(`이 ${name}은 편집할 수 없습니다.`);
+      }
+    } else if (area?.anchor)
+      await insert(
+        at(area.anchor),
+        { kind, area: { ...area.area } },
+        `${name}을 넣었습니다. 바로 입력하세요.`,
+      );
+    if (!disposed) options.onClose();
+  }
+
+  return {
+    presentation,
+    openShapes,
+    openPageArea,
+    dispose() {
+      disposed = true;
+      options.host()?.cancelDrawing?.();
+      close();
+    },
+  };
+}

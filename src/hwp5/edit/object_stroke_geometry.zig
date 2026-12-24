@@ -65,7 +65,7 @@ pub fn project(shape: Component, intrinsic: Bounds, frame: Frame) !Projection {
     for (pair.scale.bits, &scale) |bits, *value| value.* = @bitCast(bits);
     for (pair.rotation.bits, &rotation) |bits, *value| value.* = @bitCast(bits);
     if (translation[0] != 1 or translation[1] != 0 or translation[3] != 0 or translation[4] != 1 or
-        scale[0] <= 0 or scale[1] != 0 or scale[3] != 0 or scale[4] <= 0 or
+        scale[0] < 0 or scale[1] != 0 or scale[3] != 0 or scale[4] < 0 or
         !std.meta.eql(rotation, affine.Matrix{ 1, 0, 0, 0, 1, 0 })) return unsupported;
     const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
     const painted: Bounds = .{
@@ -73,8 +73,8 @@ pub fn project(shape: Component, intrinsic: Bounds, frame: Frame) !Projection {
         .size = .{ matrix[0] * intrinsic.size[0], matrix[4] * intrinsic.size[1] },
     };
     for (painted.lower, painted.size, [_]u32{ frame.width, frame.height }) |lower, size, nominal| {
-        if (!std.math.isFinite(lower) or !std.math.isFinite(size) or @abs(lower) > 0xffffffff or size <= 0 or
-            @abs(size - @as(f64, @floatFromInt(nominal))) > 1) return unsupported;
+        if (!std.math.isFinite(lower) or !std.math.isFinite(size) or @abs(lower) > 0xffffffff or
+            (size <= 0) != (nominal == 0) or size < 0 or @abs(size - @as(f64, @floatFromInt(nominal))) > 1) return unsupported;
     }
     return .{ .translation = translation, .scale = scale, .painted = painted };
 }

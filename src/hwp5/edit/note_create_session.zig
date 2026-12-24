@@ -1,4 +1,5 @@
-//! Prepare a note edit on owned section data before one history publication.
+//! Prepare a note edit, or a new drawing, header or footer, on owned section
+//! data before one history publication.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const note = @import("../body/note_control.zig");
@@ -10,6 +11,8 @@ const continuation = @import("note_continuation.zig");
 pub const Prepared = struct {
     target: shared.Prepared,
     following: continuation.Prepared,
+    /// Order number of the first new paragraph.
+    paragraph: ?usize = null,
 
     pub fn deinit(self: *Prepared, a: std.mem.Allocator) void {
         self.target.deinit(a);
@@ -39,7 +42,36 @@ pub const Request = struct {
 };
 
 pub const DeleteRequest = struct { section: usize, anchor: anchor.Anchor };
-const Edit = union(enum) { insert: Request, remove };
+const controls = @import("control_create_records.zig");
+pub const ControlRequest = struct {
+    section: usize,
+    anchor: anchor.Anchor,
+    value: @import("../../model/control_insertion.zig").Values,
+    /// Order number of the new paragraph, written after publication.
+    placed: ?*?usize = null,
+};
+const Edit = union(enum) { insert: Request, control: ControlRequest, remove };
+
+pub fn prepareControl(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: ControlRequest, resources: records.Resources, limits: records.Limits) !Prepared {
+    return prepareEdit(a, decoded, document, pending, backgrounds, version, .{ .section = req.section, .anchor = req.anchor }, .{ .control = req }, resources, limits);
+}
+
+/// The new drawing stands above every drawing that is already in the document.
+fn nextOrder(decoded: []const []u8) !i32 {
+    const common = @import("../body/object_common.zig");
+    var next: i32 = 0;
+    for (decoded) |raw| {
+        var it = @import("../record.zig").Iterator.init(raw, .{});
+        while (try it.next()) |record| {
+            if (record.tag != 71) continue;
+            const header = @import("../body/control_header.zig").Header.parse(record.payload) catch continue;
+            if (!common.supports(header.id)) continue;
+            const order = (common.parseControl(header) catch continue).z_order;
+            if (order >= next) next = order +| 1;
+        }
+    }
+    return next;
+}
 
 pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: Request, resources: records.Resources, limits: records.Limits) !Prepared {
     return prepareEdit(a, decoded, document, pending, backgrounds, version, .{ .section = req.section, .anchor = req.anchor }, .{ .insert = req }, resources, limits);
@@ -52,8 +84,12 @@ pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *con
 fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !Prepared {
     if (req.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
-    if (version.raw != 0x05010001)
+    if (edit != .control and version.raw != 0x05010001)
         return if (edit == .insert) error.UnsupportedNoteCreationProfile else error.UnsupportedNoteDeletionProfile;
+    if (edit == .control) if (edit.control.value.resources) |v| {
+        if (v.paragraph >= resources.paragraphs.para_shapes or v.character >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
+            return error.InvalidControlInsertResources;
+    };
     if (edit == .insert) {
         const v = edit.insert;
         if (v.paragraph_shape >= resources.paragraphs.para_shapes or v.character_shape >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
@@ -87,7 +123,8 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if ((selected != span.begin.paragraph or end >= span.begin.unit) and (selected != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedNoteFieldHost;
     }
     const char_count = resources.paragraphs.char_shapes;
-    const changed_note: @import("note_delete_section.zig").Numbered = switch (edit) {
+    const Changed = struct { section: @import("inline_create_section.zig").Result, numbered: ?struct { kind: note.Kind, next: @import("note_create_numbering.zig").Sequence } = null };
+    const changed_note: Changed = switch (edit) {
         .insert => |create| blk: {
             const scope = try continuation.scopeAt(a, decoded[0..req.section], emitted, version, create.kind);
             const inserted = try @import("note_create_section.zig").writeNumbered(a, emitted, version, normalized, selected, req.anchor.unit, .{
@@ -99,13 +136,29 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
                 .character_shape = create.character_shape,
                 .style = create.style,
             }, char_count, limits.max_bytes, scope);
-            break :blk .{ .section = inserted.section, .kind = create.kind, .next = inserted.next };
+            break :blk .{ .section = inserted.section, .numbered = .{ .kind = create.kind, .next = inserted.next } };
         },
-        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, decoded[0..req.section]),
+        .control => |create| blk: {
+            const id = try @import("equation_create_ids.zig").plan(a, decoded, document, pending);
+            var fragment = try controls.create(a, version, create.value, .{ .instance = id, .z_order = try nextOrder(decoded) }, 0, limits.max_bytes);
+            defer fragment.deinit();
+            break :blk .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
+                .anchor = fragment.anchor,
+                .records = fragment.records,
+                .record_count = fragment.record_count,
+            }, char_count, limits.max_bytes) };
+        },
+        .remove => blk: {
+            const removed = try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, decoded[0..req.section]);
+            break :blk .{ .section = removed.section, .numbered = .{ .kind = removed.kind, .next = removed.next } };
+        },
     };
     var changed = changed_note.section;
     defer changed.deinit(a);
-    var following = try continuation.prepare(a, decoded, document.sections, req.section + 1, version, changed_note.kind, changed_note.next, resources.paragraphs.styles);
+    var following: continuation.Prepared = if (changed_note.numbered) |numbered|
+        try continuation.prepare(a, decoded, document.sections, req.section + 1, version, numbered.kind, numbered.next, resources.paragraphs.styles)
+    else
+        .{};
     errdefer following.deinit(a);
     var result = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{changed.raw});
     defer result.deinit(a);
@@ -119,6 +172,10 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const rules = @import("../body/control_rules.zig");
             const id = if (create.kind == .footnote) rules.id("fn  ") else rules.id("en  ");
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(17, id));
+        },
+        .control => |create| blk: {
+            const id = controls.controlId(create.value.kind);
+            break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(@import("../body/control_rules.zig").expectedCode(id).?, id));
         },
         .remove => blk: {
             const raw_text = emitted_tree.nodes[parts.text_node orelse return error.MissingNoteAnchor].record.framing.payload;
@@ -141,10 +198,22 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             }
             break :blk .{ .insert = inserted orelse return error.InvalidCreatedNote };
         },
+        .control => |create| blk: {
+            // The paragraph of a text box belongs to the drawing component.
+            const added = projected.paragraphs.len - normalized.paragraphs.len;
+            if (added != @intFromBool(create.value.kind.text())) return error.InvalidCreatedControl;
+            if (added == 0) break :blk .none;
+            for (projected.paragraphs, 0..) |paragraph, i| {
+                const parent = paragraph.parent_node orelse continue;
+                if (parent == changed.control_node or (create.value.kind == .textbox and parent == changed.control_node + 1)) break :blk .{ .insert = .{ .first = i, .end = i + 1 } };
+            }
+            return error.InvalidCreatedControl;
+        },
         .remove => .{ .remove = try ownedRemoval(normalized, emitted_tree, changed.control_node) },
     };
-    if (movement.first() <= selected) return error.SourceBindingMismatch;
+    if (movement.first()) |first_moved| if (first_moved <= selected) return error.SourceBindingMismatch;
     var candidate = switch (movement) {
+        .none => try mapping.section(a, normalized, projected, changed.map),
         .insert => |index| try mapping.sectionWithInsertion(a, normalized, projected, changed.map, index),
         .remove => |removed| try mapping.sectionWithRemoval(a, normalized, projected, changed.map, removed),
     };
@@ -155,7 +224,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         const old_host = try anchor.resolve(a, &current, entry.anchor);
         const mapped = try movement.mapParagraph(old_host);
         entry.anchor.host = .{ .original_node = try candidate.paragraphs[mapped].originalNode() };
-        if (old_host == selected) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .insert) 8 else 0);
+        if (old_host == selected) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .remove) 0 else 8);
     }
     var cells = try backgrounds.clone(a);
     errdefer cells.deinit(a);
@@ -176,15 +245,17 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     };
     const verified = try @import("created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
-    return .{ .target = .{ .section = candidate, .tables = tables, .backgrounds = cells }, .following = following };
+    return .{ .target = .{ .section = candidate, .tables = tables, .backgrounds = cells }, .following = following, .paragraph = if (movement == .insert) movement.insert.first else null };
 }
 
 const Movement = union(enum) {
+    none,
     insert: mapping.ParagraphRange,
     remove: mapping.ParagraphRange,
 
-    fn first(self: Movement) usize {
+    fn first(self: Movement) ?usize {
         return switch (self) {
+            .none => null,
             .insert => |r| r.first,
             .remove => |r| r.first,
         };
@@ -192,6 +263,7 @@ const Movement = union(enum) {
 
     fn mapParagraph(self: Movement, index: usize) !usize {
         return switch (self) {
+            .none => index,
             .insert => |r| if (index < r.first) index else index + r.end - r.first,
             .remove => |r| if (index < r.first) index else if (index >= r.end) index - (r.end - r.first) else error.UnsupportedNoteDeletionBody,
         };

@@ -305,6 +305,16 @@ pub fn build(b: *std.Build) void {
             "HWPX N02 public note request rejects internal targets floating positions and duplicate keys",
             "HWPX N02 public note request allocation failures release parse ownership",
         }, .step = "test-hwpx-note-public-wire", .description = "Verify strict note creation transport ownership and allocation failures" },
+        .{ .path = "src/control_insert_probe.zig", .filters = &.{
+            "control insertion values keep each kind to its own fields",
+            "HWPX new drawings headers and footers keep one history step and reopen",
+            "HWPX new text box allocation failures publish no document or receipt",
+            "HWPX new control fragments keep the shape of saved files",
+            "HWPX new text takes the style Hancom Office gives it",
+            "new HWP5 drawing records match the sizes of saved files",
+            "HWP5 new drawings headers and footers save reopen and undo exactly",
+            "HWP5 new control records release partial output",
+        }, .step = "test-control-insert", .description = "도형·글상자·머리말·꼬리말 만들기와 이력을 검사합니다" },
     }) |entry| {
         const extension_tests = b.addTest(.{
             .use_llvm = true,

@@ -243,13 +243,22 @@ pub fn cell(live: *const editor.Session, saved: *const editor.Session, proof: *c
 /// A candidate may change only the selected physical paragraph. Other table
 /// bytes, and the target table bytes outside that paragraph, must be identical.
 pub fn verifyCandidate(before: *const editor.Session, after: *const editor.Session, proof: *const Proof, section: usize, paragraph: usize) !void {
-    return verifyCandidateWithNote(before, after, proof, section, paragraph, null);
+    return verifyCandidateWithParagraph(before, after, proof, section, paragraph, null, .note);
 }
 /// The only additional current paragraph is the independently issued note body.
 pub fn verifyNoteCandidate(before: *const editor.Session, after: *const editor.Session, proof: *const Proof, section: usize, paragraph: usize, new_paragraph: usize) !void {
-    return verifyCandidateWithNote(before, after, proof, section, paragraph, new_paragraph);
+    return verifyCandidateWithParagraph(before, after, proof, section, paragraph, new_paragraph, .note);
 }
-fn verifyCandidateWithNote(before: *const editor.Session, after: *const editor.Session, proof: *const Proof, section: usize, paragraph: usize, new_paragraph: ?usize) !void {
+/// A text box, header or footer brings one paragraph of its own. Other drawings bring none.
+pub fn verifyControlCandidate(before: *const editor.Session, after: *const editor.Session, proof: *const Proof, section: usize, paragraph: usize, new_paragraph: ?usize) !void {
+    return verifyCandidateWithParagraph(before, after, proof, section, paragraph, new_paragraph, .control);
+}
+fn enclosingParagraph(tree: *const @import("xml_part_tree.zig").Tree, node: usize) !usize {
+    var parent = tree.elements[node].parent;
+    while (parent) |index| : (parent = tree.elements[index].parent) if (fields.childIs(tree, index, "p")) return index;
+    return error.SourceBindingMismatch;
+}
+fn verifyCandidateWithParagraph(before: *const editor.Session, after: *const editor.Session, proof: *const Proof, section: usize, paragraph: usize, new_paragraph: ?usize, owner_kind: enum { note, control }) !void {
     if (before.sections.len != after.sections.len) return error.SourceBindingMismatch;
     if (proof.owners.count() == 0) return;
     if (section >= before.sections.len) return error.InvalidSectionIndex;
@@ -267,6 +276,11 @@ fn verifyCandidateWithNote(before: *const editor.Session, after: *const editor.S
     var inserted_host: ?usize = null;
     for (av.paragraphs) |p| {
         if (new_paragraph != null and p.template_element == new_paragraph.?) {
+            if (owner_kind == .control) {
+                inserted_host = try enclosingParagraph(&after.sections[section].tree, p.template_element);
+                inserted_count += 1;
+                continue;
+            }
             const context = (try @import("note_paragraph_context.zig").read(&after.sections[section].tree, p.template_element)) orelse return error.SourceBindingMismatch;
             const structural = try @import("note_mutation_owner.zig").read(&after.sections[section].tree, context.note_node);
             if (structural.direct_paragraphs != 1) return error.SourceBindingMismatch;

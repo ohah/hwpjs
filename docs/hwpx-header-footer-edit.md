@@ -22,4 +22,4 @@ ReleaseSafe 제품 빌드 5/5와 공개 실제 headerfooter.hwpx 검사 1/1이 �
 
 실제 외부 Chromium에서 포인터로 빈 바깥 문단에 `소유😀`, 머리말에 `머리😀`, 꼬리말에 `꼬리😀`를 순차 입력했습니다. 각 입력값·적용 상태와 `/private/tmp/hwpjs-header-footer-e2e.png`를 직접 관찰해 세 문단·머리말 번호 표식을 확인했습니다. agent-browser 입력이며 OS IME·원본 쪽 영역 배치 증명은 아닙니다. 문서 링크 3036개 누락 0·도구 반례 2/2·diff 검사도 통과했습니다.
 
-최신 전체 ReleaseSafe native 회귀는 종료 코드 0·2789/2789 테스트·빌드 7/7로 완료됐습니다. 머리말·꼬리말 생성/삭제·적용 쪽 속성 변경·실제 쪽 영역 배치와 RHWP 수준 UI·원본 조판은 미완료입니다. [일반 문단 계약](hwpx-plain-paragraph-edit.md)과 [개발·검증 명령](development-commands.md)을 함께 읽습니다.
+최신 전체 ReleaseSafe native 회귀는 종료 코드 0·2789/2789 테스트·빌드 7/7로 완료됐습니다. 머리말·꼬리말 만들기는 [도형과 머리말·꼬리말 넣기](control-insertion.md)에서 다룹니다. 삭제와 적용 쪽 속성 변경은 아직 없습니다. [일반 문단 계약](hwpx-plain-paragraph-edit.md)과 [개발·검증 명령](development-commands.md)을 함께 읽습니다.
