@@ -20,6 +20,13 @@ export function createHancomLineSymbol(content) {
     )
       return null;
     const code = paragraph.text.codePointAt(unit);
+    // One to nine in a square, which only the fonts of Hancom Office have.
+    if (code >= 0xf02b1 && code <= 0xf02b9) {
+      const size = canvasFontSize(resolveFont(paragraph, unit, kind));
+      return size && text === String.fromCodePoint(code)
+        ? { width: size.pixels, boxed: { digit: String(code - 0xf02b0), em: size.pixels } }
+        : null;
+    }
     const seal = code === 0xf012b;
     if ((!seal && code !== 0xf080f && code !== 0xf081c) || text !== String.fromCodePoint(code))
       return null;

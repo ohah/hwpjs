@@ -613,3 +613,35 @@ test('Hancom seal has its source one-em advance and a circle with a visible 인'
   p.tableCell.columnSpan = 2;
   assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
 });
+
+test('the squared digits of Hancom fonts take one em and need none of its fonts', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  for (const [code, digit] of [
+    [0xf02b1, '1'],
+    [0xf02b9, '9'],
+  ]) {
+    const { c, p } = hancomSymbolFixture(code);
+    c.characterShapes[0].bold = true;
+    const ctx = context(),
+      drawn = [];
+    for (const method of ['setLineDash', 'strokeRect', 'fillText'])
+      ctx[method] = (...values) => drawn.push([method, ...values]);
+    const geometry = canvasGlyphGeometry(
+      ctx,
+      createTextStyle(c, '10pt serif'),
+      p,
+      0,
+      'text',
+      p.text,
+    );
+    assert(Math.abs(geometry.width - 40 / 3) < 1e-12);
+    assert(paintCanvasGlyph(ctx, geometry, 10, 20, () => assert.fail('used fallback glyph')));
+    assert.equal(drawn.filter(([method]) => method === 'strokeRect').length, 1);
+    assert.equal(drawn.find(([method]) => method === 'fillText')[1], digit);
+  }
+  for (const code of [0xf02b0, 0xf02ba]) {
+    const { c, p } = hancomSymbolFixture(code);
+    assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
+  }
+});

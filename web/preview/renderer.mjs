@@ -1732,7 +1732,7 @@ export function createRenderer(
                 'text',
                 text,
               );
-              if (pictureCell && (geometry.seal || geometry.dots))
+              if (pictureCell && (geometry.seal || geometry.dots || geometry.boxed))
                 throw Error('PrintCellPictureGlyphUnverified');
               glyphMetrics = geometry.metrics;
               // Shading covers the advance box at glyphY. Only the ink origin

@@ -4,14 +4,17 @@ import { horizontalGlyphWidth, paintHorizontalGlyph } from './glyph-horizontal-s
 // Vertical metrics remain those of the actual Canvas font, not an outline claim.
 export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText) {
   const projection = fontAt.displayGlyph?.(paragraph, unit, kind, text) ?? null;
-  if (projection?.dots || projection?.seal) {
+  if (projection?.dots || projection?.seal || projection?.boxed) {
     const metrics = projection.dots
       ? dottedInkMetrics(projection)
-      : sealInkMetrics(projection.seal);
+      : projection.boxed
+        ? boxedInkMetrics(projection.boxed.em)
+        : sealInkMetrics(projection.seal);
     const scale = fontAt.horizontalScale(paragraph, unit, kind);
     return {
       dots: projection.dots,
       seal: projection.seal,
+      ...(projection.boxed ? { boxed: projection.boxed } : {}),
       metrics,
       horizontalScale: scale,
       calibration: 1,
@@ -73,6 +76,7 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
       return true;
     }
     if (geometry.seal) return paintSeal(ctx, px, py, geometry.seal);
+    if (geometry.boxed) return paintBoxed(ctx, px, py, geometry.boxed);
     if (geometry.calibration === 1) return paint(px, py, geometry.paintText);
     ctx.save();
     try {
@@ -93,6 +97,40 @@ function dottedInkMetrics({ width, dots: { count, left, top, size, step } }) {
     actualBoundingBoxAscent: -top,
     actualBoundingBoxDescent: top + size,
   };
+}
+
+function boxedInkMetrics(em) {
+  return {
+    width: em,
+    actualBoundingBoxLeft: -0.05 * em,
+    actualBoundingBoxRight: 0.95 * em,
+    actualBoundingBoxAscent: 0,
+    actualBoundingBoxDescent: 0.92 * em,
+  };
+}
+
+function paintBoxed(ctx, x, y, { digit, em }) {
+  const line = Math.max(0.5, 0.04 * em);
+  ctx.save();
+  try {
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineJoin = 'miter';
+    ctx.setLineDash([]);
+    ctx.lineWidth = line;
+    ctx.strokeRect(
+      x + 0.05 * em + line / 2,
+      y + 0.02 * em + line / 2,
+      0.9 * em - line,
+      0.9 * em - line,
+    );
+    ctx.font = `${0.82 * em}px "Times New Roman", serif`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'center';
+    ctx.fillText(digit, x + em / 2, y + 0.76 * em);
+    return true;
+  } finally {
+    ctx.restore();
+  }
 }
 
 function sealInkMetrics(em) {
