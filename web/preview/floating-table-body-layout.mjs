@@ -28,6 +28,7 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { inspectFloatingTablePlacement } from './floating-table-placement-conflicts.mjs';
 import { planFloatingTablePlacement } from './floating-table-placement-plan.mjs';
 import { tableHostProfile } from './table-host-profile.mjs';
+import { runsPastPage } from './page-row-extents.mjs';
 import { paragraphLineOpening } from './paragraph-line-opening.mjs';
 import {
   floatingTablePictureGroups,
@@ -195,6 +196,15 @@ export function layoutFloatingTableBody(
           },
         ]
       : [];
+    // Objects a caller places later still own their characters here.
+    overlays.push(
+      ...(content.floatingDrawingAnchors ?? []).filter(
+        (anchor) =>
+          anchor.section === paragraph.section &&
+          anchor.paragraph === paragraph.paragraph &&
+          !overlays.some((item) => item.node === anchor.node),
+      ),
+    );
     const anchors = inlineTableHostAnchors(paragraph, tableAnchors, overlays, [
       ...pictureAnchors,
       ...delegated,
@@ -468,7 +478,11 @@ export function layoutFloatingTableBody(
         result.endUnit <= table.anchorUnit
       )
         return unavailable('UnsupportedMultiLineFloatingTableAnchor');
-      if (result.height > current.page.height) return unavailable('UnsupportedPageRow');
+      if (
+        result.height > current.page.height &&
+        !runsPastPage({ kind: 'text', text: paragraph.text, height: result.height }, current)
+      )
+        return unavailable('UnsupportedPageRow');
       // Only what the line shows has to fit; the space below it may leave the page.
       const shown = documentMetrics
         ? Math.min(

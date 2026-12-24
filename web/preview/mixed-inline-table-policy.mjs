@@ -19,7 +19,7 @@ export function mixedInlineTablePolicy(
       reasons.push('TablePageBreak');
     if (table.pagination.cell_spacing !== 0) reasons.push('TableCellSpacing');
   }
-  if (table.cells?.some((cell) => cell.sourceMargin?.header !== false))
+  if (table.cells?.some((cell) => typeof cell.sourceMargin?.header !== 'boolean'))
     reasons.push('TableHeaderCell');
   return reasons.length
     ? {

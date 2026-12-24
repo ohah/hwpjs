@@ -53,8 +53,7 @@ export function alignTableCellFlow(flow, cellHeight, insets, alignment = 0) {
   if (
     flow.columns ||
     (flow.boxes?.length &&
-      (flow.inlineCaptions?.length ||
-        flow.rows.some((row) => row.pageClip || row.inlineGroupPlacements || row.transform) ||
+      (flow.rows.some((row) => row.pageClip || row.inlineGroupPlacements || row.transform) ||
         flow.boxes.some(
           (box) =>
             box.pageClip ||
@@ -73,6 +72,11 @@ export function alignTableCellFlow(flow, cellHeight, insets, alignment = 0) {
         )))
   )
     throw new Error('UnsupportedNestedCellVerticalAlignment');
+  const moveBound = (bound) => ({
+    ...bound,
+    rectangle: { ...bound.rectangle, y: bound.rectangle.y + shift },
+    bounds: { ...bound.bounds, y: bound.bounds.y + shift },
+  });
   const movePicture = (picture) => {
     const moved = translatePicturePlacement(picture, 0, shift);
     if (moved.state !== 'translated') throw new Error('InvalidCellVerticalAlignment');
@@ -97,6 +101,19 @@ export function alignTableCellFlow(flow, cellHeight, insets, alignment = 0) {
       : {}),
     ...(flow.boxes?.length
       ? { boxes: flow.boxes.map((box) => ({ ...box, y: box.y + shift })) }
+      : {}),
+    ...(flow.carriedCaptions ? { carriedCaptions: flow.carriedCaptions.map(moveBound) } : {}),
+    ...(flow.inlineCaptions
+      ? {
+          inlineCaptions: flow.inlineCaptions.map((entry) => ({
+            ...entry,
+            projection: {
+              ...entry.projection,
+              rows: entry.projection.rows.map((row) => ({ ...row, y: row.y + shift })),
+              tableCaptionBounds: entry.projection.tableCaptionBounds.map(moveBound),
+            },
+          })),
+        }
       : {}),
     ...(flow.flowPictures ? { flowPictures: flow.flowPictures.map(movePicture) } : {}),
     ...(flow.nestedPictures ? { nestedPictures: flow.nestedPictures.map(movePicture) } : {}),

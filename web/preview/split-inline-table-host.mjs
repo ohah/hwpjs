@@ -1,5 +1,5 @@
 import { prepareTablePageBands } from './table-page-bands.mjs';
-import { planMeasuredCellCuts } from './table-measured-cell-cuts.mjs';
+import { planPageableCellCuts } from './pageable-cell-cuts.mjs';
 import { pageRowFitHeight } from './page-row-extents.mjs';
 import { inlineTablePageFitHeight } from './inline-table-page-fit.mjs';
 
@@ -106,7 +106,7 @@ export function prepareSplitInlineTableHost(
   if (capacity !== undefined && prepared.rows.some((row) => pageRowFitHeight(row) > capacity)) {
     if (prepared.repeatedHeader) return unavailable('UnsupportedSplitInlineCellHeader');
     const available = capacity - prepared.margins.top - prepared.margins.bottom;
-    const cuts = planMeasuredCellCuts(entry.table, entry.measured, available, {
+    const cuts = planPageableCellCuts(entry.table, entry.measured, available, {
       origin: { x: 0, y: 0 },
       padding: 'source',
     });

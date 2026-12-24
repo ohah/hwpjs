@@ -607,6 +607,7 @@
 - [차트 데이터 편집 창](chart-data-table.md) — 항목과 계열의 표, 키보드, 스프레드시트 붙여넣기.
 - [문단 여백과 줄 간격의 단위](paragraph-measure-units.md) — 두 배 저장값, 글자 비율, HWPX의 두 분기.
 - [큰 문서의 읽기와 입력 비용](large-document-cost.md) — 문단마다 문서 전체를 훑지 않는 규칙과 측정.
+- [쪽 배치를 포기하지 않는 순서](page-layout-fallbacks.md) — 긴 표, 표 안의 표, 캡션, 글상자의 대신 배치.
 - [놓지 못한 개체가 있는 문서의 쪽 보기](page-object-placeholders.md) — 글 없는 개체의 자리 표시와 도형 배치 규칙.
 - [개체 위치·크기 편집](object-geometry-editing.md) — 현재 물리 소유자·형식별 원자적 저장과 조판 경계.
 

@@ -16,6 +16,8 @@ const inventories = [
   'hwp5NoteErrors',
   'hwp5NotePolicies',
   'hwp5NoteShapeErrors',
+  'floatingDrawingAnchors',
+  'inlineObjectAnchors',
 ];
 
 /** Keep object identities in their declared section; never infer from node IDs. */

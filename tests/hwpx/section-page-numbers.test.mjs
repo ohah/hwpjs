@@ -68,13 +68,21 @@ test('numbers the source does not decide stay undecided', () => {
     undefined,
   );
   assert.equal(hwpxSectionPageNumbers(content(0, undefined), body(0)), undefined);
-  // A control whose paragraph goes over two pages has no single page.
-  const spread = body(0);
-  spread.rows.push({ ...spread.rows[1], pageOrdinal: 2 });
-  assert.equal(
-    hwpxSectionPageNumbers(content(0, [section(0, { controls: [restart(11, 5)] })]), spread),
-    undefined,
+  const lost = body(0);
+  lost.rows = lost.rows.filter((row) => row !== lost.rows[1]);
+  const controls = [section(0, { controls: [restart(11, 5)] })];
+  lost.rows = lost.rows.filter(
+    (row) => row.paragraph < content(0, controls).paragraphs[1].paragraph,
   );
+  assert.equal(hwpxSectionPageNumbers(content(0, controls), lost), undefined);
+});
+
+test('a control in a paragraph over two pages acts on the first of them', () => {
+  const controls = [section(0, { controls: [restart(11, 5)] })],
+    plain = hwpxSectionPageNumbers(content(0, controls), body(0)),
+    spread = body(0);
+  spread.rows.push({ ...spread.rows[1], pageOrdinal: 2 });
+  assert.deepEqual(hwpxSectionPageNumbers(content(0, controls), spread), plain);
 });
 
 test('polygons in front of or behind the text own their place next to tables', () => {

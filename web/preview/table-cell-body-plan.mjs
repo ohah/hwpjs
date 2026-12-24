@@ -1,6 +1,6 @@
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
-import { planMeasuredCellCuts } from './table-measured-cell-cuts.mjs';
+import { planPageableCellCuts } from './pageable-cell-cuts.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { paragraphTableStart } from './paragraph-table-start.mjs';
 import { frameMeasuredCellTable } from './table-cell-outer-frame.mjs';
@@ -166,7 +166,7 @@ export function planCellTableBodyPages(
       );
       if (cellNotes.state !== 'ready') return cellNotes;
     }
-    return planMeasuredCellCuts(table, current.measured, capacity, {
+    return planPageableCellCuts(table, current.measured, capacity, {
       origin,
       padding,
       firstCapacity: first,
@@ -252,7 +252,7 @@ export function planCellTableBodyPages(
   return {
     state: 'planned',
     cuts,
-    measured: current.measured,
+    measured: cuts.measured ?? current.measured,
     frameInsets: current.frameInsets,
     leadingGap,
     pages: layout.pages,

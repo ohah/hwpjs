@@ -48,11 +48,11 @@ export function nestedFloatingCellCutScenes(parent, flow, insets) {
     });
     if (placement.state !== 'placed') return fail('UnsupportedCellFloatingPosition');
     const rectangle = placement.rectangle;
-    const start = Math.min(rectangle.y, ...hostRows.map((row) => row.y));
-    const end = Math.max(
-      rectangle.y + rectangle.height,
-      ...hostRows.map((row) => row.y + row.height),
-    );
+    // A table in front of or behind the text takes no room and follows the line that owns it.
+    const occupied = [2, 3].includes(source.text_wrap) ? [] : [rectangle];
+    const extents = [...occupied, ...hostRows];
+    const start = Math.min(...extents.map((item) => item.y));
+    const end = Math.max(...extents.map((item) => item.y + item.height));
     if (![start, end].every(Number.isFinite) || start < 0 || end <= start || end > height + 1e-8)
       return {
         ...fail('CellFloatingContentOverflow'),

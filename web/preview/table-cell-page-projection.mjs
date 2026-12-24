@@ -11,6 +11,7 @@ import { tableCellBand, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 import { cellFloatingDrawingBands } from './cell-floating-drawing-bands.mjs';
 import { alignCellFragmentFlow } from './cell-fragment-alignment.mjs';
 import { pictureAnchorRow } from './picture-anchor-row-index.mjs';
+import { nestedItemPageSlice } from './nested-item-page-slice.mjs';
 
 // Project explicit cuts and page placements; source pagination stays upstream.
 export function projectCellPageCuts(
@@ -69,6 +70,7 @@ export function projectCellPageCuts(
     end = fragment.end;
   }
   if (end !== measured.grid.height) return unavailable('InvalidCellPageProjection');
+  const tallest = plan.fragments.reduce((height, part) => Math.max(height, part.height), 0);
   for (const cut of validation.mandatoryCuts ?? [])
     if (cut > 0 && !plan.fragments.some((fragment) => fragment.start === cut))
       return unavailable('MissingTableCellPageBreak');
@@ -283,9 +285,15 @@ export function projectCellPageCuts(
           const itemTop = item.y - origin.y,
             itemBottom = itemTop + item.height;
           if (itemBottom <= fragment.start || itemTop >= fragment.end) continue;
-          if (item.kind !== 'gap' && (itemTop < fragment.start || itemBottom > fragment.end))
-            return unavailable('SplitNestedCellContent');
+          const crosses = itemTop < fragment.start || itemBottom > fragment.end;
+          let part = null;
+          if (item.kind !== 'gap' && crosses) {
+            if (item.height <= tallest) return unavailable('SplitNestedCellContent');
+            part = nestedItemPageSlice(item, itemTop, fragment.start, fragment.end);
+            if (!part) continue;
+          }
           const shifted = move(item);
+          if (part) Object.assign(shifted, part, { y: placement.y + part.y - fragment.start });
           if (item.kind === 'gap') {
             shifted.y = placement.y + Math.max(itemTop, fragment.start) - fragment.start;
             shifted.height = Math.min(itemBottom, fragment.end) - Math.max(itemTop, fragment.start);

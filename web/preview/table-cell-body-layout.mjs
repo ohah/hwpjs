@@ -15,14 +15,20 @@ export function layoutMeasuredCellBody(table, measured, setting, hostFlow, optio
       bodyRows: plan.bodyRows.length,
       maxRows: options.maxRows ?? 20000,
     };
-  const cells = projectCellPageCuts(table, measured, plan.cuts, plan.placements, {
-    origin: options.origin,
-    padding: options.padding,
-    frameInsets: options.frameInsets,
-    maxRows: remaining,
-    maxInspections: options.maxInspections,
-    maxFragments: options.maxPages,
-  });
+  const cells = projectCellPageCuts(
+    table,
+    plan.cuts.measured ?? measured,
+    plan.cuts,
+    plan.placements,
+    {
+      origin: options.origin,
+      padding: options.padding,
+      frameInsets: options.frameInsets,
+      maxRows: remaining,
+      maxInspections: options.maxInspections,
+      maxFragments: options.maxPages,
+    },
+  );
   if (cells.state !== 'placed') return cells;
   return {
     ...cells,

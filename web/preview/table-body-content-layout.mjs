@@ -58,6 +58,7 @@ import { projectFloatingPicturePage } from './picture-page-projection.mjs';
 import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
+import { blockTable } from './block-table-source.mjs';
 
 // Source-ordered block tables; inline, captions and nested flow are separate.
 export function layoutTableBodyContent(
@@ -113,22 +114,38 @@ export function layoutTableBodyContent(
     content.hwp5CaptionGeometryErrors?.length
   )
     return unavailable('UnsupportedTableCaption');
-  if (
-    content.tables?.some(
-      (table) =>
-        table.parentTableNode == null &&
-        ([0, 4].includes(table.sourceGeometry?.text_wrap) ||
-          table.sourceGeometry?.flow_with_text === false) &&
-        table.sourceGeometry.geometry?.treat_as_character === false,
-    )
-  )
-    return columnBottom !== undefined || paginateRows !== undefined
-      ? unavailable('UnsupportedPageColumnReservation')
-      : layoutFloatingTableBody(content, measure, maxRows, {
-          measureCellFlow,
-          completeLayout,
-          pictureReferences,
-        });
+  const standsBeside = (table) =>
+    table.parentTableNode == null &&
+    ([0, 4].includes(table.sourceGeometry?.text_wrap) ||
+      table.sourceGeometry?.flow_with_text === false) &&
+    table.sourceGeometry.geometry?.treat_as_character === false;
+  if (content.tables?.some(standsBeside)) {
+    // Text that cannot go around such a table goes below it: so where a page keeps room for its
+    // notes, and where the layout beside the table does not know something in the document.
+    const below = {
+      ...content,
+      tables: content.tables.map((table) => (standsBeside(table) ? blockTable(table) : table)),
+    };
+    if (columnBottom === undefined && paginateRows === undefined) {
+      const beside = layoutFloatingTableBody(content, measure, maxRows, {
+        measureCellFlow,
+        completeLayout,
+        pictureReferences,
+      });
+      if (beside.state === 'paginated') return beside;
+      const block = layoutTableBodyContent(below, measure, maxRows, {
+        minimumCellHeight,
+        measureBodyParagraph,
+        measureCellFlow,
+        completeLayout,
+        rowY,
+        minimumRowPage,
+        pictureReferences,
+      });
+      return block.state === 'paginated' ? block : beside;
+    }
+    content = below;
+  }
   if (
     !content.tables?.length ||
     content.pageSettings?.length !== 1 ||

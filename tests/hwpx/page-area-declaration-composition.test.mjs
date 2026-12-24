@@ -142,7 +142,10 @@ test('a native page hide affects only its bound page area', () => {
   hide.hideHeader = false;
   hide.hideFooter = true;
   assert.deepEqual(footers(run(f)), before.slice(0, 2));
+  // A paragraph that runs over two pages acts on the page it begins on.
   f.body.rows.push({ ...f.body.rows.at(-1), pageOrdinal: 1 });
+  assert.deepEqual(footers(run(f)), [before[0], before[2]]);
+  f.body.rows = f.body.rows.filter((row) => row.paragraph !== 3);
   assert.equal(run(f).error, 'AmbiguousHwpxPageControlPage');
 });
 

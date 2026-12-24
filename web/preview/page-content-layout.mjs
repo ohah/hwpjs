@@ -36,6 +36,19 @@ import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 
 /** Physical-page flow for the currently supported single-section body path. */
+// A section can carry the page settings of others that were merged into it. Its first ones count.
+function sectionPageSettings(content) {
+  const settings = content.pageSettings;
+  if (!Array.isArray(settings) || settings.length < 2) return content;
+  const sections = new Set();
+  const first = settings.filter((setting) => {
+    const known = sections.has(setting?.section_ordinal);
+    sections.add(setting?.section_ordinal);
+    return !known;
+  });
+  return first.length === settings.length ? content : { ...content, pageSettings: first };
+}
+
 export function layoutPageContent(content, measure, maxRows = 20000, options = {}) {
   const { wideTables = false, ...rest } = options;
   if (typeof wideTables !== 'boolean')
@@ -59,7 +72,7 @@ function layoutPageBody(
     chartDisplay,
   } = {},
 ) {
-  content = paragraphStylePageBreaks(content);
+  content = paragraphStylePageBreaks(sectionPageSettings(content));
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (columnBottom !== undefined && typeof columnBottom !== 'function')
     return unavailable('InvalidPageFlowBounds');

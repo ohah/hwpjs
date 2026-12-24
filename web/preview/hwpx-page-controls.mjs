@@ -20,26 +20,38 @@ export function hwpxPageControlOwners(content) {
   };
 }
 
-/** Resolve a source owner only when its text occupies a single physical sheet. */
+/** The page a control acts on: the one where the paragraph that holds it begins. */
 export function bindHwpxPageControls(sections, ownerFor, layout, include = () => true) {
   const spans = new Map();
+  // A paragraph that only carries a table has no line of its own; the page is that of the first
+  // line after it, which is in the table.
+  const following = (owner) => {
+    let next = null;
+    for (const row of layout.rows)
+      if (
+        row.kind === 'text' &&
+        !row.pageArea &&
+        row.section === owner.section &&
+        row.paragraph > owner.paragraph &&
+        (!next || row.paragraph < next.paragraph)
+      )
+        next = row;
+    return next && { first: next.pageOrdinal };
+  };
   for (const row of layout.rows) {
     if (row.kind !== 'text' || !Number.isInteger(row.pageOrdinal) || row.pageArea) continue;
     const id = key(row.section, row.paragraph);
     const span = spans.get(id);
-    if (!span) spans.set(id, { first: row.pageOrdinal, last: row.pageOrdinal });
-    else {
-      span.first = Math.min(span.first, row.pageOrdinal);
-      span.last = Math.max(span.last, row.pageOrdinal);
-    }
+    if (!span) spans.set(id, { first: row.pageOrdinal });
+    else span.first = Math.min(span.first, row.pageOrdinal);
   }
   const controlsByPage = new Map();
   for (const section of sections) {
     for (const control of section.controls) {
       if (!include(control)) continue;
       const owner = ownerFor(section.section, control);
-      const span = owner && spans.get(key(owner.section, owner.paragraph));
-      if (!span || span.first !== span.last || !layout.pages[span.first]) return null;
+      const span = owner && (spans.get(key(owner.section, owner.paragraph)) ?? following(owner));
+      if (!span || !layout.pages[span.first]) return null;
       const pageControls = controlsByPage.get(span.first) ?? {};
       pageControls[control.kind] = control.value;
       if (control.kind === 'hide') {

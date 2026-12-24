@@ -14,7 +14,7 @@ export function nestedFloatingDisplayHeight({ table, measured }) {
   )
     return null;
   if (measured.grid.height <= declared) return declared;
-  // Only the existing absolute-size, paragraph-top block flow can grow without
+  // Only an absolute size at the top of its paragraph can grow without
   // recomputing a relative-size or CENTER/BOTTOM reference frame.
   if (
     g.treat_as_character !== false ||
@@ -24,7 +24,7 @@ export function nestedFloatingDisplayHeight({ table, measured }) {
     g.width <= 0 ||
     g.width > 0xffffffff ||
     measured.grid.width > hwpUnitPixels(g.width) + 1e-8 ||
-    source.text_wrap !== 1 ||
+    ![0, 1, 2, 3].includes(source.text_wrap) ||
     source.vertical_relative !== 2 ||
     source.vertical_alignment !== 0 ||
     source.flow_with_text !== true ||

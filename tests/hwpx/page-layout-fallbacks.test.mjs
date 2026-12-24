@@ -1,0 +1,394 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
+import { planMeasuredCellCuts } from '../../web/preview/table-measured-cell-cuts.mjs';
+import { nestedItemPageSlice } from '../../web/preview/nested-item-page-slice.mjs';
+import { sourceTableRowHorizontals } from '../../web/preview/source-table-row-horizontals.mjs';
+import { captionedPictureFrames } from '../../web/preview/captioned-picture-frames.mjs';
+import { inlinePictureIndex } from '../../web/preview/picture-inline.mjs';
+import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
+import { layoutPlacedObjectText } from '../../web/preview/placeholder-text-layout.mjs';
+import {
+  alignCellsToObjects,
+  tablesWithObjectRoom,
+} from '../../web/preview/cell-object-alignment.mjs';
+import { runsPastPage } from '../../web/preview/page-row-extents.mjs';
+
+const options = { origin: { x: 0, y: 0 }, padding: { left: 0, right: 0, top: 0, bottom: 0 } };
+const line = (listNode, paragraph, y, height) => ({
+  kind: 'text',
+  section: 0,
+  tableNode: 1,
+  listNode,
+  paragraph,
+  text: '가',
+  startUnit: 0,
+  endUnit: 1,
+  y,
+  height,
+  textTop: 0,
+  textHeight: height,
+});
+// Two cells of one row whose lines never end at the same height.
+const staggered = () => {
+  const cells = [2, 3].map((listNode, column) => ({
+    listNode,
+    row: 0,
+    column,
+    rowSpan: 1,
+    columnSpan: 1,
+    paragraphs: [listNode * 10],
+  }));
+  const flow = (listNode, first) => {
+    const rows = [line(listNode, listNode * 10, 0, first)];
+    while (rows.at(-1).y + rows.at(-1).height < 200)
+      rows.push(line(listNode, listNode * 10, rows.at(-1).y + rows.at(-1).height, 20));
+    return { rows, height: rows.at(-1).y + rows.at(-1).height };
+  };
+  const flows = new Map([
+    [2, flow(2, 20)],
+    [3, flow(3, 30)],
+  ]);
+  const height = Math.max(...[...flows.values()].map((item) => item.height));
+  return {
+    table: { section: 0, tableNode: 1, rows: 1, columns: 2, cells },
+    measured: {
+      state: 'measured',
+      flows,
+      grid: {
+        width: 200,
+        height,
+        rows: [height],
+        cells: cells.map((cell, index) => ({
+          listNode: cell.listNode,
+          x: index * 100,
+          y: 0,
+          width: 100,
+          height,
+        })),
+      },
+    },
+  };
+};
+
+test('cells whose lines do not line up each move their own next line to the page', () => {
+  const { table, measured } = staggered();
+  assert.equal(planMeasuredCellCuts(table, measured, 100, options).error, 'TableCellLineTooTall');
+  const plan = planPageableCellCuts(table, measured, 100, options);
+  assert.equal(plan.state, 'planned');
+  assert.ok(plan.fragments.every((fragment) => fragment.height <= 100));
+  assert.ok(plan.measured.grid.height > measured.grid.height);
+  assert.equal(plan.measured.grid.rows[0], plan.measured.grid.height);
+  for (const { start } of plan.fragments)
+    for (const flow of plan.measured.flows.values())
+      for (const row of flow.rows) assert.ok(row.y >= start || row.y + row.height <= start + 1e-9);
+  // The measurement that came in stays as it was.
+  assert.equal(measured.flows.get(3).rows[4].y, 90);
+});
+
+test('a table that ordinary cuts divide keeps its measurement', () => {
+  const { table, measured } = staggered();
+  measured.flows.set(3, measured.flows.get(2) && { ...measured.flows.get(3), rows: [], height: 0 });
+  const plan = planPageableCellCuts(table, measured, 100, options);
+  assert.equal(plan.state, 'planned');
+  assert.equal(plan.measured, undefined);
+});
+
+test('a page shows its part of a nested box and a line appears once', () => {
+  const box = { y: 0, height: 300 };
+  assert.deepEqual(nestedItemPageSlice(box, 0, 100, 200), {
+    y: 100,
+    height: 100,
+    continuesBefore: true,
+    continuesAfter: true,
+  });
+  assert.equal(nestedItemPageSlice(box, 0, 300, 400), null);
+  const host = { ...line(2, 20, 0, 300), text: '\ufffc', textHeight: 300 };
+  assert.equal(nestedItemPageSlice(host, 0, 0, 100).height, 100);
+  assert.equal(nestedItemPageSlice(host, 0, 100, 200), null);
+  // Text beside the table stands at the end of the line, on the last page.
+  const mixed = { ...host, text: '글\ufffc', textTop: 280, textHeight: 20 };
+  assert.equal(nestedItemPageSlice(mixed, 0, 0, 100), null);
+  assert.equal(nestedItemPageSlice(mixed, 0, 200, 300).textTop, 80);
+});
+
+test('the first row of a spanning cell decides where it stands', () => {
+  const cell = (listNode, row, column, width, rowSpan = 1) => ({
+    listNode,
+    row,
+    column,
+    rowSpan,
+    columnSpan: 1,
+    width,
+  });
+  const table = {
+    rows: 2,
+    columns: 3,
+    cells: [
+      cell(1, 0, 0, 1000),
+      cell(2, 0, 1, 1000, 2),
+      cell(3, 0, 2, 1000),
+      cell(4, 1, 0, 900),
+      cell(5, 1, 2, 1100),
+    ],
+  };
+  assert.equal(sourceTableRowHorizontals(table).error, 'ConflictingSourceSpanningCellPosition');
+  const settled = sourceTableRowHorizontals(table, { settleSpans: true });
+  assert.deepEqual(
+    settled.cells.map((item) => item.x),
+    [0, 1000, 2000, 0, 2000],
+  );
+});
+
+const picture = (side) => ({
+  section: 0,
+  pictureNode: 9,
+  paragraph: 0,
+  anchorUnit: 0,
+  state: 'located',
+  owner: { paragraph: 0, anchorNode: 9, anchorUnit: 0 },
+  geometry: {
+    width: 7500,
+    height: 3750,
+    widthRelative: 4,
+    heightRelative: 2,
+    treatAsCharacter: true,
+    horizontalOffset: 0,
+    verticalOffset: 0,
+  },
+  flow: { textWrap: 1, textFlow: 0, zOrder: 0, outsideMargins: [0, 0, 0, 0] },
+  crop: { clip: [0, 0, 7500, 3750] },
+  transform: { identity: true },
+  caption: {
+    caption_node: 10,
+    list_node: 11,
+    side,
+    full_size: false,
+    width: 8504,
+    gap: 750,
+    last_width: 7500,
+    text_direction: 0,
+    line_wrap: 0,
+    vertical_alignment: 0,
+  },
+});
+const captioned = (side) => ({
+  format: 'hwpx',
+  paragraphs: [
+    { section: 0, paragraph: 0, text: '\ufffc' },
+    {
+      section: 0,
+      paragraph: 1,
+      text: '그림 1',
+      drawingCaption: { drawingNode: 9, captionNode: 10, listNode: 11 },
+    },
+  ],
+  paragraphFlows: [0, 1].map((paragraph) => ({ section: 0, paragraph })),
+  pictures: [picture(side)],
+});
+const measure = (text) => ({ width: text.length * 8, height: 16 });
+
+test('a picture on a line shares one box with the caption above or below it', () => {
+  for (const [side, offset] of [
+    [2, 26],
+    [3, undefined],
+  ]) {
+    const content = captioned(side),
+      frames = captionedPictureFrames(content, measure, 100);
+    assert.deepEqual(
+      frames.content.paragraphs.map((row) => row.paragraph),
+      [0],
+    );
+    assert.equal(frames.content.paragraphFlows.length, 1);
+    const [framed] = inlinePictureIndex(frames.content).values();
+    assert.equal(framed.height, 50 + 26);
+    const row = {
+      kind: 'text',
+      section: 0,
+      paragraph: 0,
+      text: '\ufffc',
+      startUnit: 0,
+      endUnit: 1,
+      x: 20,
+      y: 100,
+      height: 76,
+      textTop: 0,
+      textHeight: 76,
+      pageOrdinal: 0,
+      columnOrdinal: 0,
+      boundaries: [
+        { unit: 0, x: 0 },
+        { unit: 1, x: 100 },
+      ],
+    };
+    const done = frames.complete({ rows: [row] });
+    assert.equal(done.rows[0].inlineObjectOffsets?.[0], offset);
+    const [item] = inlinePictureIndex(content).values();
+    assert.equal(inlinePictureRowPlacement(item, done.rows[0], 0).origin.y, 100 + (offset ?? 0));
+    const caption = done.rows.find((entry) => entry.pictureNode === 9);
+    assert.equal(caption.text, '그림 1');
+    assert.equal(caption.y, side === 2 ? 100 : 160);
+  }
+  assert.equal(captionedPictureFrames({ ...captioned(2), pictures: [] }, measure, 100), null);
+});
+
+const boxed = (text) => ({
+  paragraphs: [
+    { section: 0, paragraph: 0, text: '\ufffc' },
+    {
+      section: 0,
+      paragraph: 1,
+      text,
+      drawingText: { drawingNode: 40, textNode: 41, listNode: 42 },
+    },
+  ],
+  paragraphFlows: [
+    {
+      section: 0,
+      paragraph: 1,
+      host: 'drawing',
+      top_level: false,
+      column_declaration: null,
+    },
+  ],
+});
+
+test('the text of an object goes into the place the page gave it', () => {
+  const shape = {
+    section: 0,
+    drawingNode: 40,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: {
+      group_context: null,
+      paint: {},
+      text: {
+        list_node: 42,
+        margin_present: true,
+        margins: [0, 0, 0, 0],
+        text_direction: 0,
+        line_wrap: 0,
+        vertical_alignment: 0,
+      },
+    },
+  };
+  const object = {
+    id: '0:40',
+    section: 0,
+    node: 40,
+    kind: 'drawings',
+    paragraph: 0,
+    anchorUnit: 0,
+    source: { geometry: { treat_as_character: false }, flow: { text_wrap: 3, z_order: 1 } },
+    texts: [shape],
+  };
+  const layout = {
+    rows: [
+      {
+        kind: 'text',
+        section: 0,
+        paragraph: 0,
+        startUnit: 0,
+        endUnit: 1,
+        text: '\ufffc',
+        referenceBoxes: { paper: {} },
+      },
+    ],
+  };
+  const place = {
+    object,
+    rectangle: { x: 50, y: 60, width: 100, height: 40 },
+    pageOrdinal: 2,
+  };
+  const done = layoutPlacedObjectText(boxed('글'), [place], layout, measure, 100);
+  assert.equal(done.missing.size, 0);
+  const row = done.layout.rows.find((item) => item.drawingNode === 40);
+  assert.deepEqual([row.text, row.x, row.y, row.pageOrdinal], ['글', 50, 60, 2]);
+  assert.deepEqual(done.layout.placedDrawings[0].rectangle, place.rectangle);
+  const lost = layoutPlacedObjectText(
+    boxed('글'),
+    [{ object, rectangle: null }],
+    layout,
+    measure,
+    100,
+  );
+  assert.deepEqual([...lost.missing], ['0:40']);
+});
+
+test('a centred cell makes room for an object and centres both together', () => {
+  const page = { x: 0, y: 0, width: 500, height: 700 };
+  const content = {
+    paragraphs: [
+      { section: 0, paragraph: 1, text: '\ufffc', tableCell: { tableNode: 1, listNode: 2 } },
+    ],
+    tables: [
+      {
+        section: 0,
+        tableNode: 1,
+        cells: [
+          {
+            listNode: 2,
+            height: 1500,
+            sourceVerticalAlignment: 1,
+            sourceMargin: { has_margin: true, margin: [0, 0, 150, 150] },
+          },
+        ],
+        sourceGeometry: { in_margin: [0, 0, 150, 150] },
+      },
+    ],
+  };
+  const object = {
+    section: 0,
+    node: 7,
+    paragraph: 1,
+    anchorUnit: 0,
+    inCell: true,
+    source: {
+      geometry: {
+        width: 3000,
+        height: 3000,
+        width_relative: 4,
+        height_relative: 2,
+        treat_as_character: false,
+        horizontal_offset: 0,
+        vertical_offset: 0,
+      },
+      position: { flags: [false, true, false, false], relations: [2, 3, 0, 0] },
+      flow: { text_wrap: 3, text_flow: 0, z_order: 0, outside_margins: [0, 0, 0, 0] },
+    },
+  };
+  const layout = (height) => ({
+    state: 'paginated',
+    pages: [{ ordinal: 0, section: 0, paper: page, page }],
+    boxes: [{ section: 0, tableNode: 1, listNode: 2, x: 10, y: 100, width: 200, height }],
+    rows: [
+      {
+        ...line(2, 1, 100 + (height - 10) / 2, 10),
+        text: '\ufffc',
+        x: 10,
+        width: 200,
+        pageOrdinal: 0,
+        columnOrdinal: 0,
+        boundaries: [
+          { unit: 0, x: 0 },
+          { unit: 1, x: 0 },
+        ],
+        referenceBoxes: { paper: page, page, column: page },
+      },
+    ],
+  });
+  const tables = tablesWithObjectRoom(content, [object], layout(20));
+  assert.equal(tables[0].cells[0].height, 3300);
+  assert.equal(tablesWithObjectRoom(content, [object], layout(44)), null);
+  const aligned = alignCellsToObjects(content, [object], layout(44));
+  assert.equal(aligned.rows[0].y, 102);
+  assert.equal(content.tables[0].cells[0].height, 1500);
+});
+
+test('a line with an object may run past a page that lets tables do so', () => {
+  const boxes = { page: { height: 100 }, paper: { wideTables: true } };
+  const row = { kind: 'text', height: 200, textHeight: 200, textTop: 0 };
+  assert.equal(runsPastPage({ ...row, text: '\ufffc' }, boxes), true);
+  assert.equal(runsPastPage({ ...row, text: '글' }, boxes), false);
+  assert.equal(runsPastPage({ ...row, text: '\ufffc' }, { ...boxes, paper: {} }), false);
+});

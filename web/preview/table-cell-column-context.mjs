@@ -31,21 +31,21 @@ export function tableCellColumnContext(table, cell, paragraphs, flows) {
     if (candidates[0].page_break != null && typeof candidates[0].page_break !== 'boolean')
       return unavailable('InvalidTableCellPageBreak');
     if (candidates[0].page_break === true) pageBreakParagraphs.push(id);
-    const current = JSON.stringify(candidates[0].column_declaration);
+    // Declarations of one column differ only in what one column does not use.
+    const column = candidates[0].column_declaration;
+    const current = column === null || column.count === 1 ? 'single' : JSON.stringify(column);
     if (signature !== undefined && signature !== current)
       return unavailable('UnsupportedTableCellColumnChange');
     signature = current;
     declaration = candidates[0].column_declaration;
   }
   if (declaration === undefined) return unavailable('MissingTableCellColumnContext');
-  if (
-    pageBreakParagraphs.length &&
-    (table.pagination?.page_break !== 'cell' || (declaration !== null && declaration.count !== 1))
-  )
-    return unavailable('UnsupportedTableCellPageBreakPolicy');
+  // Only a table that is divided within its cells can end a page inside one.
+  const breaks =
+    table.pagination?.page_break === 'cell' && (declaration === null || declaration.count === 1);
   return {
     state: 'selected',
-    ...(pageBreakParagraphs.length ? { pageBreakParagraphs } : {}),
+    ...(breaks && pageBreakParagraphs.length ? { pageBreakParagraphs } : {}),
     declaration:
       declaration === null
         ? {

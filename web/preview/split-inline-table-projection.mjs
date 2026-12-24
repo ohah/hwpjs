@@ -141,7 +141,7 @@ export function projectSplitInlineTables(tables, page, { maxRows = 20000 } = {})
     const result = split.cuts
       ? projectCellPageCuts(
           entry.table,
-          entry.measured,
+          split.cuts.measured ?? entry.measured,
           split.cuts,
           canonical.map((row) => ({
             ...row,

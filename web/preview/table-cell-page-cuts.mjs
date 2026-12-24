@@ -62,6 +62,8 @@ export function planCellPageCuts(
       band.end > height
     )
       return unavailable('InvalidTableCellCuts');
+    // A table inside the cell that no page can hold is cut between its own lines.
+    if (band.divisible && band.end - band.start > maximum) continue;
     if (band.end - band.start > maximum)
       return {
         ...unavailable('TableCellLineTooTall'),
@@ -168,7 +170,7 @@ export function planCellPageCuts(
         firstPageSkipped = true;
         continue;
       }
-      return unavailable('TableCellLineTooTall');
+      return { ...unavailable('TableCellLineTooTall'), stuckEnd: start + available };
     }
     fragments.push({ start, end, height: end - start });
     if (variable) pageOffsets.push(pageIndex++);

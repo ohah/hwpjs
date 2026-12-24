@@ -21,6 +21,8 @@ export function inlineObjectAnchorIndex(content) {
     const owners = content.paragraphs?.filter(
       (p) => p.section === anchor.section && p.paragraph === anchor.paragraph,
     );
+    // A caller that places the object later hands every part of the document the whole list.
+    if (anchor.placedLater && !owners?.length) continue;
     if (
       identities.has(id) ||
       index.has(key) ||

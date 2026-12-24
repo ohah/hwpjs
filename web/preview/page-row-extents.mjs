@@ -21,7 +21,9 @@ export const shownRowHeight = (row) => pageRowFitHeight(row) ?? row.height;
  */
 export const runsPastPage = (row, boxes) =>
   boxes?.paper?.wideTables === true &&
-  (row?.tableIndex !== undefined || row?.inlineTables?.length > 0) &&
+  (row?.tableIndex !== undefined ||
+    row?.inlineTables?.length > 0 ||
+    (row?.kind === 'text' && row.text?.includes('\ufffc') === true)) &&
   pageRowFitHeight(row) > boxes.page.height;
 
 export function pageRowRequiredHeight(row, keepNextHeight = 0) {

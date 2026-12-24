@@ -1,4 +1,5 @@
-// 쪽 배치에서 뺄 수 있는 개체를 고릅니다. 글이나 표가 든 개체는 빼면 내용이 사라지므로 고르지 않습니다.
+// 쪽 배치에서 뺄 수 있는 개체를 고릅니다. 표가 든 개체는 빼면 내용이 사라지므로 고르지 않습니다.
+// 글이 든 개체는 `texts`로 알려, 부르는 쪽이 자리를 정한 뒤 그 안의 글을 다시 놓게 합니다.
 const key = (section, node) => `${section}:${node}`;
 const isNode = (value) => Number.isSafeInteger(value) && value >= 0;
 
@@ -37,6 +38,16 @@ const members = (content) =>
 const ownerNode = (paragraph) =>
   paragraph.drawingText?.drawingNode ?? paragraph.drawingCaption?.drawingNode;
 
+function holdsParagraph(drawing, item, content) {
+  const paragraph = item.hostParagraph ?? item.paragraph;
+  return content.paragraphs.some(
+    (row) =>
+      row.section === drawing.section &&
+      row.paragraph === paragraph &&
+      row.drawingText?.drawingNode === drawing.drawingNode,
+  );
+}
+
 /** The placement every kind of object shares, in the names the drawing layout uses. */
 function placementSource(item) {
   if (item.source?.geometry && item.source.position && item.source.flow) return item.source;
@@ -62,7 +73,10 @@ function placementSource(item) {
   };
 }
 
-/** Root objects that own neither text nor a table, in document order. */
+/**
+ * Root objects that own no table, in document order. An object that owns text lists the shapes
+ * that hold it in `texts`.
+ */
 export function unplacedObjectCandidates(content) {
   if (!Array.isArray(content?.paragraphs)) return [];
   const roots = new Map();
@@ -71,9 +85,18 @@ export function unplacedObjectCandidates(content) {
     const node = rootNode[kind](item);
     if (!isNode(node)) continue;
     const id = key(item.section, node);
-    const root = roots.get(id) ?? { id, section: item.section, node, kinds: new Set(), nodes: [] };
+    const root = roots.get(id) ?? {
+      id,
+      section: item.section,
+      node,
+      kinds: new Set(),
+      nodes: [],
+      texts: new Map(),
+      shapes: new Map(),
+    };
     roots.set(id, root);
     root.kinds.add(kind);
+    if (kind === 'drawings') root.shapes.set(item.drawingNode, item);
     root.nodes.push(...ownNodes(item));
     // 차트는 차트 전용 경로가 그립니다.
     if (item.representation === 'chart-alternative') root.keep = true;
@@ -90,11 +113,20 @@ export function unplacedObjectCandidates(content) {
     const root = owned.get(key(paragraph.section, ownerNode(paragraph)));
     if (!root) continue;
     inside.set(key(paragraph.section, paragraph.paragraph), root);
-    if (paragraph.clipped || /[^\s\ufffc]/u.test(paragraph.text ?? '')) root.keep = true;
+    const shape = root.shapes.get(paragraph.drawingText?.drawingNode);
+    if (paragraph.clipped) root.keep = true;
+    else if (/[^\s\ufffc]/u.test(paragraph.text ?? ''))
+      if (shape) root.texts.set(shape.drawingNode, shape);
+      else root.keep = true;
   }
   for (const { kind, item } of members(content)) {
     const holder = inside.get(key(item?.section, item?.hostParagraph ?? item?.paragraph));
-    if (holder && holder.node !== rootNode[kind](item)) holder.keep = true;
+    if (!holder || holder.node === rootNode[kind](item)) continue;
+    // A picture on a line of the shape's text is laid out with that text.
+    const shape = [...holder.shapes.values()].find((row) => holdsParagraph(row, item, content));
+    if (kind === 'pictures' && item.geometry?.treatAsCharacter === true && shape)
+      holder.texts.set(shape.drawingNode, shape);
+    else holder.keep = true;
   }
   for (const table of content.tables ?? []) {
     const holder = inside.get(key(table.section, table.hostParagraph));
@@ -108,7 +140,7 @@ export function unplacedObjectCandidates(content) {
         root.anchorUnit !== undefined &&
         hosts.get(key(root.section, root.paragraph))?.text?.[root.anchorUnit] === '\ufffc',
     )
-    .map(({ id, section, node, nodes, paragraph, anchorUnit, kinds, source }) => ({
+    .map(({ id, section, node, nodes, paragraph, anchorUnit, kinds, source, texts }) => ({
       id,
       section,
       node,
@@ -119,7 +151,9 @@ export function unplacedObjectCandidates(content) {
         ['oles', 'containers', 'pictures', 'lines', 'connectors'].find((k) => kinds.has(k)) ??
         'drawings',
       source: source ?? null,
+      ...(texts.size ? { texts: [...texts.values()] } : {}),
       inCell: Boolean(hosts.get(key(section, paragraph)).tableCell),
+      ...(hosts.get(key(section, paragraph)).drawingText ? { inShape: true } : {}),
     }))
     .toSorted(
       (a, b) => a.section - b.section || a.paragraph - b.paragraph || a.anchorUnit - b.anchorUnit,
@@ -157,6 +191,12 @@ export function withoutObjects(content, objects) {
     paragraphs.add(key(paragraph.section, paragraph.paragraph));
     return false;
   });
+  if (paragraphs.size)
+    for (const kind of Object.keys(rootNode))
+      if (Array.isArray(result[kind]))
+        result[kind] = result[kind].filter(
+          (item) => !paragraphs.has(key(item?.section, item?.hostParagraph ?? item?.paragraph)),
+        );
   if (paragraphs.size && Array.isArray(content.paragraphFlows))
     result.paragraphFlows = content.paragraphFlows.filter(
       (flow) => !paragraphs.has(key(flow.section, flow.paragraph)),

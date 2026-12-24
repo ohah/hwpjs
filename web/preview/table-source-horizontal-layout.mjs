@@ -17,7 +17,7 @@ export function tableSourceHorizontalLayout(table) {
     )
   )
     return uniform;
-  const local = sourceTableRowHorizontals(table);
+  const local = sourceTableRowHorizontals(table, { settleSpans: true });
   if (local.state !== 'resolved') return local;
   return {
     state: 'resolved',

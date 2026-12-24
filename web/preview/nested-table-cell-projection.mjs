@@ -110,9 +110,33 @@ export function projectNestedTableCellContent(flow, parent, insets, fragment, ma
     rows.push(...caption.rows);
     tableCaptionBounds.push(...caption.tableCaptionBounds);
   }
+  const carried = new Map();
+  for (const bound of flow.carriedCaptions ?? []) {
+    const move = (box) => ({
+      ...box,
+      x: parent.x + insets.left + box.x,
+      y: parent.y + insets.top + box.y,
+    });
+    carried.set(`${bound.tableNode}:${bound.captionNode}:${bound.listNode}`, {
+      source: bound.rectangle,
+      placed: {
+        ...bound,
+        rectangle: move(bound.rectangle),
+        bounds: move(bound.bounds),
+        pageOrdinal: fragment.pageOrdinal,
+        columnOrdinal: fragment.columnOrdinal,
+        positionOwnerTableNode: parent.tableNode,
+      },
+    });
+  }
+  for (const { placed } of carried.values()) tableCaptionBounds.push(placed);
   for (const row of flow.rows) {
     const extent = tableCellRowExtent(row);
-    if (row?.captionNode !== undefined) {
+    const caption =
+      row?.captionNode === undefined
+        ? undefined
+        : carried.get(`${row.tableNode}:${row.captionNode}:${row.listNode}`);
+    if (row?.captionNode !== undefined && !caption) {
       if (!captionOwners.has(`${row.tableNode}:${row.captionNode}:${row.listNode}`))
         return unavailable('MissingNestedCaptionPlacement');
       continue;
@@ -129,14 +153,17 @@ export function projectNestedTableCellContent(flow, parent, insets, fragment, ma
       return unavailable('InvalidNestedCellProjection');
     const tableNode = row.tableNode ?? parent.tableNode,
       listNode = row.listNode ?? parent.listNode;
-    if (
+    if (caption) {
+      // The caption keeps the frame it was measured in; it belongs to no cell.
+    } else if (
       tableNode === parent.tableNode
         ? listNode !== parent.listNode
         : !owners.has(`${tableNode}:${listNode}`)
     )
       return unavailable('InvalidNestedCellOwner');
-    const owner =
-      tableNode === parent.tableNode
+    const owner = caption
+      ? caption.source
+      : tableNode === parent.tableNode
         ? { x: 0, y: 0, width, height }
         : owners.get(`${tableNode}:${listNode}`);
     const rowWidth = row.width ?? 0,
@@ -160,7 +187,9 @@ export function projectNestedTableCellContent(flow, parent, insets, fragment, ma
       y: parent.y + insets.top + row.y,
       pageOrdinal: fragment.pageOrdinal,
       columnOrdinal: fragment.columnOrdinal,
-      referenceBoxes: fragment.referenceBoxes,
+      referenceBoxes: caption
+        ? { ...fragment.referenceBoxes, column: caption.placed.rectangle }
+        : fragment.referenceBoxes,
     };
     if (flow.clipOverflow === true || row.pageClip !== undefined) {
       projected.pageClip = projectClip(row.pageClip);

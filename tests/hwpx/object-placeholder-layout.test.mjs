@@ -187,7 +187,7 @@ test('an object left out still owns its place beside a block table', () => {
   assert.equal(result.objectPlaceholders.length, 1);
 });
 
-test('objects that own text or a table are never left out', () => {
+test('an object that owns text names its shapes and one with a table is never left out', () => {
   const drawing = (node) => ({
     section: 0,
     drawingNode: node,
@@ -206,7 +206,11 @@ test('objects that own text or a table are never left out', () => {
     content.paragraphs.push(inner(text));
     return content;
   };
-  assert.deepEqual(unplacedObjectCandidates(boxed('글상자 글')), []);
+  const [written] = unplacedObjectCandidates(boxed('글상자 글'));
+  assert.deepEqual(
+    written.texts.map((shape) => shape.drawingNode),
+    [40],
+  );
   assert.deepEqual(
     unplacedObjectCandidates(boxed('\ufffc', [{ section: 0, tableNode: 50, hostParagraph: 1 }])),
     [],
@@ -214,6 +218,7 @@ test('objects that own text or a table are never left out', () => {
   const empty = boxed(' ');
   const [candidate] = unplacedObjectCandidates(empty);
   assert.equal(candidate.node, 40);
+  assert.equal(candidate.texts, undefined);
   const without = withoutObjects(empty, [candidate]);
   assert.deepEqual(without.drawings, []);
   assert.deepEqual(

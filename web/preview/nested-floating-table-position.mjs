@@ -58,8 +58,12 @@ export function positionNestedFloatingTable(
       ...unavailable('UnsupportedNestedFloatingTablePosition'),
       placementState: placement.state,
     };
-  const rectangle = placement.rectangle,
-    paper = references.paper;
+  const paper = references.paper;
+  let rectangle = placement.rectangle;
+  const beyond = rectangle.y + rectangle.height - (paper.y + paper.height);
+  // A table over the text that would run off the paper moves up until it is on it.
+  if ([2, 3].includes(source.text_wrap) && beyond > 0 && rectangle.height <= paper.height)
+    rectangle = { ...rectangle, y: rectangle.y - beyond };
   if (
     rectangle.x < paper.x ||
     rectangle.y < paper.y ||

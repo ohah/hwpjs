@@ -2,7 +2,7 @@ import { signedInt32 } from './signed-int32.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { pageSequenceReference } from './page-sequence-reference.mjs';
 import { frameMeasuredCellTable } from './table-cell-outer-frame.mjs';
-import { planMeasuredCellCuts } from './table-measured-cell-cuts.mjs';
+import { planPageableCellCuts } from './pageable-cell-cuts.mjs';
 import { projectCellPageCuts } from './table-cell-page-projection.mjs';
 import { placeTablePagesHorizontally } from './table-page-horizontal-placement.mjs';
 import { selectRepeatedTableHeader } from './table-repeated-header.mjs';
@@ -83,7 +83,7 @@ export function layoutFloatingCellPages(
     { top: top + leadingGap, bottom },
   );
   if (frame.state !== 'framed') return frame;
-  const cuts = planMeasuredCellCuts(cellTable, frame.measured, body.height - prefixHeight, {
+  const cuts = planPageableCellCuts(cellTable, frame.measured, body.height - prefixHeight, {
     origin: { x: 0, y: 0 },
     padding: 'source',
     frameInsets: frame.frameInsets,
@@ -113,7 +113,7 @@ export function layoutFloatingCellPages(
   }
   const projected = projectCellPageCuts(
     cellTable,
-    frame.measured,
+    cuts.measured ?? frame.measured,
     cuts,
     placements.map((row) => ({ ...row, y: row.y + prefixHeight })),
     { origin: { x: 0, y: 0 }, padding: 'source', frameInsets: frame.frameInsets, maxRows },

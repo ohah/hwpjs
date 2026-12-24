@@ -1,7 +1,7 @@
 // 논리 열 주소는 공유하되 행마다 다른 물리 셀 경계를 보존합니다. 단위는 원본 HU입니다.
 export function sourceTableRowHorizontals(
   table,
-  { maxCoveredCells = 1000000, orderedCells = false } = {},
+  { maxCoveredCells = 1000000, orderedCells = false, settleSpans = false } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
@@ -15,6 +15,7 @@ export function sourceTableRowHorizontals(
     !table.cells.length ||
     table.cells.length > 100000 ||
     typeof orderedCells !== 'boolean' ||
+    typeof settleSpans !== 'boolean' ||
     !Number.isSafeInteger(maxCoveredCells) ||
     maxCoveredCells < 1
   )
@@ -59,9 +60,11 @@ export function sourceTableRowHorizontals(
     for (const cell of cells) {
       if (cell.column !== column)
         return { ...fail('IncompleteSourceTableRowCoverage'), row, column };
+      const previous = boxes.get(cell.listNode);
+      // The first row of a spanning cell decides where it stands. Later rows go on from there.
+      if (previous && settleSpans) x = previous.x;
       const end = x + cell.width;
       if (!Number.isSafeInteger(end)) return fail('InvalidSourceTableRowHorizontals');
-      const previous = boxes.get(cell.listNode);
       if (previous && (previous.x !== x || previous.width !== cell.width))
         return { ...fail('ConflictingSourceSpanningCellPosition'), row, listNode: cell.listNode };
       boxes.set(cell.listNode, { listNode: cell.listNode, x, width: cell.width });

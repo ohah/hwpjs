@@ -49,6 +49,7 @@ export function planFloatingTablePlacement(
       anchorY = next.boxes.page.y;
       continue;
     }
+    const unconfined = placement.error === 'UnsupportedUnconfinedTableBodyOverflow';
     const leadingTable = tableHostProfile(host, table)?.leading === true;
     if (
       (placement.error === 'TableVerticalFlowHeightOverflow' ||
@@ -64,6 +65,19 @@ export function planFloatingTablePlacement(
         anchorY,
         maxRows,
       });
+    }
+    // A table that may leave the body still needs a page that can show it.
+    if (
+      unconfined &&
+      placement.state !== 'placed' &&
+      anchorY > page.y &&
+      hwpUnitPixels(source.geometry.vertical_offset) + measured.grid.height <= page.height
+    ) {
+      pageOrdinal++;
+      const next = pageSequenceReference(setting, pageOrdinal);
+      if (next.state !== 'placed') return next;
+      anchorY = next.boxes.page.y;
+      continue;
     }
     if (placement.state !== 'placed')
       return {

@@ -32,7 +32,8 @@ export function inlinePictureRowPlacement(item, row, index) {
     return fail('InvalidInlinePictureRow');
   const origin = {
     x: rowLeft(row) + boundary.x,
-    y: rowTop(row, index) + rowItemBox(row, unit).top,
+    // A caption above the picture shares its box.
+    y: rowTop(row, index) + rowItemBox(row, unit).top + (row.inlineObjectOffsets?.[unit] ?? 0),
   };
   const box = { ...origin, width: item.width, height: item.height };
   const rectangle = row.transform === undefined ? box : affineBox(row.transform, box);

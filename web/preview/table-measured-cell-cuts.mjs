@@ -192,14 +192,18 @@ export function planMeasuredCellCuts(
       if (nested.state !== 'placed') return nested;
       for (const nestedBox of nested.boxes) {
         const start = nestedBox.y - origin.y;
-        bands.push({ start, end: start + nestedBox.height });
+        bands.push({ start, end: start + nestedBox.height, divisible: true });
       }
       for (const row of nested.rows) {
         if (++rows > maxRows) return unavailable('TableCellMeasurementLimit');
         if (!['text', 'gap'].includes(row.kind)) return unavailable('InvalidMeasuredCellCuts');
         if (row.kind === 'text') {
           const start = row.y - origin.y;
-          bands.push({ start, end: start + row.height });
+          bands.push({
+            start,
+            end: start + row.height,
+            ...(row.inlineTables?.length ? { divisible: true } : {}),
+          });
         }
       }
       continue;

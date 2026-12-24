@@ -48,7 +48,8 @@ export function inlinePictureIndex(content) {
       picture,
       paintPlan,
       width: paintPlan.width ?? hwpUnitPixels(geometry.width),
-      height: paintPlan.height ?? hwpUnitPixels(geometry.height),
+      // A layout may give the picture one box together with its caption.
+      height: picture.frameHeight ?? paintPlan.height ?? hwpUnitPixels(geometry.height),
     });
   }
   return index;

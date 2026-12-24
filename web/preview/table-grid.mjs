@@ -43,7 +43,7 @@ export function tableGrid(
     (sourceRowHorizontals && columnWidths !== undefined)
   )
     throw new RangeError('InvalidTableGrid');
-  const sourceRows = sourceRowHorizontals ? resolveSourceRows(table) : null;
+  const sourceRows = sourceRowHorizontals ? resolveSourceRows(table, { settleSpans: true }) : null;
   if (sourceRows && sourceRows.state !== 'resolved') throw new RangeError(sourceRows.error);
   const columns = columnWidths?.slice() ?? Array(table.columns).fill(minColumn),
     rows = Array(table.rows).fill(minRow);

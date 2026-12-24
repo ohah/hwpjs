@@ -14,6 +14,41 @@ import {
 } from './nested-cell-picture-flow.mjs';
 import { measureNestedInlineTableObject } from './nested-inline-table-object-measurement.mjs';
 import { flowNestedBlockText } from './nested-block-text-flow.mjs';
+import { settleNestedFloats } from './settled-nested-floats.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+
+// Only the outermost table meets the page, so a page break further inside ends none.
+function withoutPageBreaks(measured) {
+  if (measured.state !== 'measured') return measured;
+  if (![...measured.flows.values()].some((flow) => flow.cellPageBreaks?.length)) return measured;
+  const flows = new Map();
+  for (const [node, { cellPageBreaks: _, ...flow }] of measured.flows) flows.set(node, flow);
+  return { ...measured, flows };
+}
+
+// A floating table with a caption takes its place on the line, where both share one box.
+function captionedNestedTable(table) {
+  const geometry = table.sourceGeometry?.geometry;
+  return table.sourceCaption && geometry?.treat_as_character === false
+    ? {
+        ...table,
+        sourceGeometry: {
+          ...table.sourceGeometry,
+          geometry: { ...geometry, treat_as_character: true },
+        },
+      }
+    : table;
+}
+
+// Text in a cell goes below a table it could stand beside, and a table over the text that no
+// paper can hold runs on like the text does. Every other table keeps its own wrapping.
+function blockNestedTable(table, measured, content) {
+  const { text_wrap: wrap } = table.sourceGeometry,
+    paper = content.pageSettings?.[0]?.height;
+  const block =
+    wrap === 0 || (wrap !== 1 && paper > 0 && measured.grid.height > hwpUnitPixels(paper));
+  return block ? { ...table, sourceGeometry: { ...table.sourceGeometry, text_wrap: 1 } } : table;
+}
 
 // 자식 표 크기를 선행 측정하고 현재 UTF-16 앵커에 부모 셀 흐름을 결합합니다.
 export const MAX_NESTED_TABLE_DEPTH = 64;
@@ -109,6 +144,7 @@ export function measureNestedTable(
           boxes = [],
           floatingTables = [],
           inlineCaptions = [],
+          carriedCaptions = [],
           columnEvidence = [],
           nestedPictures = [];
         let height = 0;
@@ -121,7 +157,8 @@ export function measureNestedTable(
             measured = new Map();
           const floatingUnits = new Set();
           const paragraphFloats = [];
-          for (const child of children) {
+          for (const source of children) {
+            const child = captionedNestedTable(source);
             if (!child.sourceGeometry?.geometry) {
               return {
                 ...unavailable('MissingTableGeometry'),
@@ -136,7 +173,7 @@ export function measureNestedTable(
             if (
               (floating && child.sourceCaption) ||
               (floating
-                ? ![1, 2, 3].includes(child.sourceGeometry.text_wrap) ||
+                ? ![0, 1, 2, 3].includes(child.sourceGeometry.text_wrap) ||
                   child.sourceGeometry.affect_line_spacing !== false
                 : child.sourceGeometry?.geometry?.treat_as_character !== true)
             )
@@ -147,7 +184,7 @@ export function measureNestedTable(
                 parentTableNode: table.tableNode,
                 nestedAnchorReason: child.sourceCaption
                   ? 'caption'
-                  : floating && ![1, 2, 3].includes(child.sourceGeometry.text_wrap)
+                  : floating && ![0, 1, 2, 3].includes(child.sourceGeometry.text_wrap)
                     ? 'wrap'
                     : floating
                       ? 'line-spacing'
@@ -162,10 +199,8 @@ export function measureNestedTable(
               return unavailable('MissingTableOuterInsets');
             const remaining = input.maxRows - rows.length;
             if (remaining < 1) return unavailable('TableCellMeasurementLimit');
-            const childFlow = measureTable(child, remaining, depth + 1);
+            const childFlow = withoutPageBreaks(measureTable(child, remaining, depth + 1));
             if (childFlow.state !== 'measured') return childFlow;
-            if ([...childFlow.flows.values()].some((flow) => flow.cellPageBreaks?.length))
-              return unavailable('UnsupportedNestedCellPageBreak');
             columnEvidence.push(...(childFlow.columnEvidence ?? []));
             if ([...childFlow.flows.values()].some((flow) => flow.floatingTables?.length))
               return unavailable('UnsupportedNestedFloatingDepth');
@@ -178,7 +213,11 @@ export function measureNestedTable(
               )
                 return unavailable('InvalidNestedFloatingTableOwner');
               floatingUnits.add(child.anchorUnit);
-              const descriptor = { table: child, paragraph, measured: childFlow };
+              const descriptor = {
+                table: blockNestedTable(child, childFlow, content),
+                paragraph,
+                measured: childFlow,
+              };
               floatingTables.push(descriptor);
               paragraphFloats.push(descriptor);
               continue;
@@ -363,8 +402,11 @@ export function measureNestedTable(
             });
             if (projected.state !== 'placed') return projected;
             if (captionReservation) inlineCaptions.push({ table: child, projection: projected });
-            if (projected.tableCaptionBounds?.some((bound) => bound.tableNode !== child.tableNode))
-              return unavailable('UnsupportedNestedCaptionDepth');
+            carriedCaptions.push(
+              ...(projected.tableCaptionBounds ?? []).filter(
+                (bound) => bound.tableNode !== child.tableNode,
+              ),
+            );
             rows.push(...projected.rows);
             boxes.push(...projected.boxes);
             nestedPictures.push(...(projected.flowPictures ?? []));
@@ -378,7 +420,7 @@ export function measureNestedTable(
               (picture.flowRectangle ?? picture.rectangle).y +
                 (picture.flowRectangle ?? picture.rectangle).height,
             );
-        return {
+        const flow = {
           rows,
           boxes,
           height,
@@ -390,9 +432,13 @@ export function measureNestedTable(
           ...(nestedPictures.length ? { nestedPictures } : {}),
           ...(columnEvidence.length ? { columnEvidence } : {}),
           ...(inlineCaptions.length ? { inlineCaptions } : {}),
+          ...(carriedCaptions.length ? { carriedCaptions } : {}),
           ...(overflow === 'visible' ? { visibleHorizontalOverflow: true } : {}),
           ...(floatingTables.length ? { floatingTables } : {}),
         };
+        return depth > 0 && floatingTables.length
+          ? (settleNestedFloats(table, input.cell, flow, { maxRows: input.maxRows }) ?? flow)
+          : flow;
       },
     });
     if (measuredTable.state !== 'measured') return measuredTable;

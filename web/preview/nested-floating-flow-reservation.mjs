@@ -65,7 +65,7 @@ export function reserveNestedFloatingFlow(paragraph, flow, entries, origin) {
           row.kind === 'text' &&
           row.section === paragraph.section &&
           row.paragraph === paragraph.paragraph &&
-          origin.y + row.y + rowTextTop(row) < y + outer &&
+          origin.y + row.y + rowTextTop(row) < y + outer - 1e-8 &&
           origin.y + row.y + rowTextTop(row) + row.textHeight > y,
       )
     )

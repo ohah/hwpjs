@@ -10,15 +10,27 @@ import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { unplacedObjectCandidates, withoutObjects } from './unplaced-objects.mjs';
+import { layoutPlacedObjectText } from './placeholder-text-layout.mjs';
+import { captionedPictureFrames } from './captioned-picture-frames.mjs';
+import { alignCellsToObjects, tablesWithObjectRoom } from './cell-object-alignment.mjs';
 
 const MAX_ATTEMPTS = 48;
 const PARAGRAPH_BUDGET = 16000;
 const paginated = (layout) => layout.state === 'paginated';
 const inlineItem = (object) => {
   const g = object.source?.geometry;
-  return g?.treat_as_character === true && g.width > 0 && g.height > 0
-    ? { picture: object, width: hwpUnitPixels(g.width), height: hwpUnitPixels(g.height) }
-    : null;
+  if (g?.treat_as_character !== true || !(g.width > 0) || !(g.height > 0)) return null;
+  const margins = object.source.flow?.outside_margins,
+    [left, right, top, bottom] =
+      Array.isArray(margins) && margins.length === 4 ? margins.map(hwpUnitPixels) : [0, 0, 0, 0];
+  const width = hwpUnitPixels(g.width),
+    height = hwpUnitPixels(g.height);
+  return {
+    picture: object,
+    width: width + left + right,
+    height: height + top + bottom,
+    inner: { x: left, y: top, width, height },
+  };
 };
 
 // 큰 문서는 배치 한 번이 비싸므로 시도 횟수를 문단 수에 맞춰 줄입니다.
@@ -39,12 +51,21 @@ const objectSignature = (content, objects) =>
 
 /**
  * Keeps the page view when some objects cannot be placed. The strict layout always decides
- * first. Only objects without text or tables are taken out, as few as possible, and the body
- * still leaves their stored size free. The returned function belongs to one view: while only
+ * first. Objects without text or tables are taken out next, as few as possible, and then those
+ * with text. The body leaves their stored size free, and the text goes back into that place once
+ * the pages are known. The returned function belongs to one view: while only
  * text changes it repeats the last choice instead of searching again.
  */
 export function createPlaceholderPageLayout() {
-  const layoutBody = createPlaceholderBodyLayout();
+  const layoutObjects = createPlaceholderBodyLayout();
+  const layoutBody = (content, measure, maxRows, options) => {
+    const frames = captionedPictureFrames(content, measure, maxRows);
+    if (!frames) return layoutObjects(content, measure, maxRows, options);
+    const layout = layoutPageContent(content, measure, maxRows, options);
+    if (paginated(layout) || layout.error?.startsWith('Pending')) return layout;
+    const framed = layoutObjects(frames.content, measure, maxRows, options);
+    return paginated(framed) ? frames.complete(framed) : layout;
+  };
   return (content, measure, maxRows, options) => {
     const memos = selectMemoPane(content);
     if (memos.state !== 'selected' || !memos.groups.length)
@@ -79,21 +100,36 @@ function createPlaceholderBodyLayout() {
       const layout = attempt(known.selected);
       if (paginated(layout) || !known.paginated) return layout;
     }
-    const result = searchLayout(objects, attempt, attemptBudget(content));
+    const bare = objects.filter((object) => !object.texts),
+      budget = attemptBudget(content);
+    let result = bare.length
+      ? searchLayout(bare, attempt, budget)
+      : { layout: attempt(new Set()), selected: new Set() };
+    if (!bare.length) result.paginated = paginated(result.layout);
+    if (!result.paginated && !result.pending && bare.length < objects.length)
+      result = searchLayout(objects, attempt, budget, result);
     known = result.pending ? undefined : { signature, ...result, layout: undefined };
     return result.layout;
   };
 }
 
-function searchLayout(objects, layoutWithout, budget) {
+function searchLayout(objects, layoutWithout, budget, previous) {
   const attempts = new Map();
+  let best = null;
   const attempt = (selected) => {
     const id = [...selected].join();
-    if (!attempts.has(id)) attempts.set(id, layoutWithout(selected));
+    if (!attempts.has(id)) {
+      const layout = layoutWithout(selected);
+      attempts.set(id, layout);
+      if (paginated(layout) && (!best || selected.size < best.selected.size))
+        best = { layout, selected: new Set(selected), paginated: true };
+    }
     return attempts.get(id);
   };
   // 순수 OLE은 그릴 자료가 없으므로 처음부터 자리만 둡니다.
   const initial = new Set(objects.filter((o) => o.kind === 'oles').map((o) => o.id));
+  if (previous && previous.selected.size === initial.size)
+    attempts.set([...initial].join(), previous.layout);
   const first = attempt(initial);
   const failed = { layout: first, selected: initial, paginated: paginated(first) };
   if (failed.paginated || initial.size === objects.length) return failed;
@@ -103,12 +139,14 @@ function searchLayout(objects, layoutWithout, budget) {
     const next =
       reportedObject(objects, selected, layout) ??
       searchObject(objects, selected, attempt, () => attempts.size < budget);
-    if (next === undefined) return failed;
+    if (next === undefined) break;
     selected.add(next);
     layout = attempt(selected);
     if (paginated(layout)) return { layout, selected, paginated: true };
   }
-  return failed;
+  // 시도 횟수를 다 쓰면 그때까지 성공한 것 중 개체를 가장 적게 뺀 배치를 씁니다.
+  if (!best) attempt(new Set(objects.map((object) => object.id)));
+  return best ?? failed;
 }
 
 function reportedObject(objects, selected, failure) {
@@ -117,9 +155,12 @@ function reportedObject(objects, selected, failure) {
     (object) =>
       !selected.has(object.id) &&
       (failure.section === undefined || failure.section === object.section) &&
-      nodes.some(
+      (nodes.some(
         (node) => node !== undefined && (node === object.node || object.nodes.includes(node)),
-      ),
+      ) ||
+        (failure.anchorUnit !== undefined &&
+          failure.anchorUnit === object.anchorUnit &&
+          failure.paragraph === object.paragraph)),
   )?.id;
 }
 
@@ -143,20 +184,41 @@ function searchObject(objects, selected, attempt, affordable) {
   return broken - kept > 1 ? undefined : order[kept].id;
 }
 
-function layoutAround(content, objects, measure, maxRows, options) {
+const anchorOf = ({ section, paragraph, anchorUnit, node }) => ({
+  section,
+  paragraph,
+  anchorUnit,
+  node,
+});
+
+function layoutAround(content, selected, measure, maxRows, options) {
+  // What stands on a line of another object's text goes with that text.
+  const inside = new Set(
+    selected.flatMap(({ section, texts = [] }) =>
+      texts.flatMap((shape) =>
+        content.paragraphs
+          .filter(
+            (row) => row.section === section && row.drawingText?.drawingNode === shape.drawingNode,
+          )
+          .map((row) => `${section}:${row.paragraph}`),
+      ),
+    ),
+  );
+  const objects = selected.filter(
+    ({ section, paragraph }) => !inside.has(`${section}:${paragraph}`),
+  );
   const inline = objects.filter(inlineItem),
     floating = objects.filter((object) => !inlineItem(object));
   const body = {
     ...withoutObjects(content, objects),
     // 뺀 개체의 자리 글자도 주인이 있어야 표가 든 문단을 배치할 수 있습니다.
-    floatingDrawingAnchors: [
-      ...(content.floatingDrawingAnchors ?? []),
-      ...floating.map(({ section, paragraph, anchorUnit, node }) => ({
-        section,
-        paragraph,
-        anchorUnit,
-        node,
-      })),
+    floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...floating.map(anchorOf)],
+    inlineObjectAnchors: [
+      ...(content.inlineObjectAnchors ?? []),
+      // These places are filled in below, once the pages are known.
+      ...inline
+        .filter((object) => !object.inCell && !object.inShape)
+        .map((object) => ({ ...anchorOf(object), placedLater: true })),
     ],
   };
   const bodyMeasure = pictureTextMeasure(
@@ -166,36 +228,53 @@ function layoutAround(content, objects, measure, maxRows, options) {
     floating,
     measure,
   );
-  const layoutBody = (flow) =>
-    layoutPageContent(body, bodyMeasure, maxRows, { ...options, ...flow });
+  const layoutBody = (flow, source = body) =>
+    layoutPageContent(source, bodyMeasure, maxRows, { ...options, ...flow });
   const reserved = floating.filter(
     (object) => !object.inCell && [0, 1].includes(object.source?.flow.text_wrap),
   );
-  let layout = reserved.length
-    ? layoutReserved(body, reserved, bodyMeasure, layoutBody)
-    : layoutBody({});
-  // 다른 개체의 배치와 겹쳐 자리를 비울 수 없으면 본문 위에 놓습니다.
-  if (reserved.length && !paginated(layout)) layout = layoutBody({});
+  const layoutAll = (source) => {
+    const layout = reserved.length
+      ? layoutReserved(source, reserved, bodyMeasure, (flow) => layoutBody(flow, source))
+      : layoutBody({}, source);
+    // 다른 개체의 배치와 겹쳐 자리를 비울 수 없으면 본문 위에 놓습니다.
+    return reserved.length && !paginated(layout) ? layoutBody({}, source) : layout;
+  };
+  let layout = layoutAll(body);
   if (!paginated(layout) || layout.limited) return layout;
+  const tables = tablesWithObjectRoom(body, floating, layout);
+  if (tables) {
+    const roomy = layoutAll({ ...body, tables });
+    if (paginated(roomy) && !roomy.limited) layout = roomy;
+  }
+  layout = alignCellsToObjects(content, floating, layout);
   const shifted = new Map(
     (layout.placeholderReservations ?? []).map((row) => [`${row.section}:${row.drawingNode}`, row]),
   );
-  const result = { ...layout };
+  const places = objects.map((object) => {
+    const place =
+      shifted.get(object.id) ??
+      (inlineItem(object)
+        ? inlineRectangle(object, layout.rows)
+        : projectFloatingObjectPage({ ...object, state: 'located' }, body.paragraphs, layout));
+    return place?.rectangle
+      ? { object, rectangle: place.rectangle, pageOrdinal: place.pageOrdinal }
+      : { object, rectangle: null };
+  });
+  const text = layoutPlacedObjectText(content, places, layout, measure, maxRows),
+    result = { ...text.layout };
   delete result.placeholderReservations;
   return {
     ...result,
     objectCoverage: 'incomplete',
     unrenderedObjects: [
       ...(result.unrenderedObjects ?? []),
-      ...objects.map(({ section, node, kind }) => ({ section, node, kind })),
+      ...objects
+        .filter((object) => !object.texts || text.missing.has(object.id))
+        .map(({ section, node, kind }) => ({ section, node, kind })),
     ],
-    objectPlaceholders: objects.map((object) => {
-      const { section, node, nodes, kind, paragraph, anchorUnit, inCell } = object;
-      const placed =
-        shifted.get(object.id) ??
-        (inlineItem(object)
-          ? inlineRectangle(object, layout.rows)
-          : projectFloatingObjectPage({ ...object, state: 'located' }, body.paragraphs, layout));
+    objectPlaceholders: places.map(({ object, rectangle, pageOrdinal }) => {
+      const { id, section, node, nodes, kind, paragraph, anchorUnit, inCell, texts } = object;
       return {
         section,
         node,
@@ -204,9 +283,8 @@ function layoutAround(content, objects, measure, maxRows, options) {
         paragraph,
         anchorUnit,
         inCell,
-        ...(placed?.rectangle
-          ? { rectangle: placed.rectangle, pageOrdinal: placed.pageOrdinal }
-          : { rectangle: null }),
+        ...(rectangle ? { rectangle, pageOrdinal } : { rectangle: null }),
+        ...(texts && !text.missing.has(id) ? { textPlaced: true } : {}),
       };
     }),
   };
@@ -267,9 +345,12 @@ function inlineRectangle(object, rows) {
       row.startUnit <= object.anchorUnit &&
       row.endUnit > object.anchorUnit,
   );
-  const placed =
-    index < 0 ? null : inlinePictureRowPlacement(inlineItem(object), rows[index], index);
-  return placed?.state === 'placed'
-    ? { rectangle: placed.rectangle, pageOrdinal: rows[index].pageOrdinal }
-    : null;
+  const item = inlineItem(object),
+    placed = index < 0 ? null : inlinePictureRowPlacement(item, rows[index], index);
+  if (placed?.state !== 'placed') return null;
+  const { x, y } = placed.rectangle;
+  return {
+    rectangle: { ...item.inner, x: x + item.inner.x, y: y + item.inner.y },
+    pageOrdinal: rows[index].pageOrdinal,
+  };
 }
