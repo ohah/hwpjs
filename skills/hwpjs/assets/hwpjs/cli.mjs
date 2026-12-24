@@ -26190,6 +26190,7 @@ var init_hwpx_page_number_display_wire = __esmMin((() => {
 function createHwpxReadScopeApi({ wasm, ready, uint, error }) {
 	const begin = wasm.hwpx_edit_read_scope_begin;
 	const end = wasm.hwpx_edit_read_scope_end;
+	const beginDocument = wasm.hwpx_edit_read_scope_begin_document;
 	if (typeof begin !== "function" && typeof end !== "function") return {};
 	if (typeof begin !== "function" || typeof end !== "function") throw new Error("InvalidHwpxReadScopeAbi");
 	const invoke = (callback) => {
@@ -26202,11 +26203,9 @@ function createHwpxReadScopeApi({ wasm, ready, uint, error }) {
 		}
 		return result;
 	};
-	return { withReadObservations(section, callback) {
-		ready();
-		uint(section);
+	const observe = (open, callback) => {
 		if (typeof callback !== "function") throw new TypeError("ExpectedReadObservationCallback");
-		const token = begin(section);
+		const token = open();
 		if (!token) return invoke(callback);
 		let failed = false;
 		let primary;
@@ -26235,7 +26234,19 @@ function createHwpxReadScopeApi({ wasm, ready, uint, error }) {
 		}
 		if (failed) throw primary;
 		return result;
-	} };
+	};
+	return {
+		withReadObservations(section, callback) {
+			ready();
+			uint(section);
+			return observe(() => begin(section), callback);
+		},
+		/** Every section at once; an engine without it still shares the first section. */
+		withDocumentReadObservations(callback) {
+			ready();
+			return observe(() => beginDocument ? beginDocument() : begin(0), callback);
+		}
+	};
 }
 var init_hwpx_read_scope = __esmMin((() => {}));
 // ../../js/hwpx-table-caption.mjs
