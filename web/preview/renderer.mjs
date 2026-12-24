@@ -191,7 +191,7 @@ import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { attachRowBaselines, lineItemDescriber } from './row-baseline.mjs';
-import { layoutHwp5MemoFallback } from './hwp5-memo-fallback-layout.mjs';
+import { layoutMemoFallback } from './memo-fallback-layout.mjs';
 import { paintMemoPane } from './memo-pane-paint.mjs';
 import { inlineChartIndex } from './chart-inline.mjs';
 import { pageLayoutFailureSummary } from './page-layout-failure-summary.mjs';
@@ -2581,8 +2581,9 @@ export function createRenderer(
           });
     const logicalWidth = Math.max(1, viewport.clientWidth / viewScale - 2 * TEXT_LEFT);
     const fallbackLayout =
-      pictureDisplay.format === 'hwp5' && pictureDisplay.hwp5Memos?.length
-        ? layoutHwp5MemoFallback
+      pictureDisplay.hwp5Memos?.length ||
+      pictureDisplay.paragraphFlows?.some((flow) => flow.memo_context)
+        ? layoutMemoFallback
         : layoutTableContent;
     layout =
       pageLayout.state === 'paginated'

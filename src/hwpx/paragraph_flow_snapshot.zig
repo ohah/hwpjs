@@ -17,6 +17,7 @@ pub const Row = struct {
     column_start_declaration: ?@import("column_context.zig").Context = null,
     column_changes: []@import("column_current_context.zig").Change = &.{},
     note_context: ?@import("note_paragraph_context.zig").Context = null,
+    memo_context: ?@import("memo_paragraph_context.zig").Context = null,
     empty_line_eligible: bool = false,
 };
 
@@ -114,6 +115,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         row.empty_line_eligible = row.top_level and @import("empty_paragraph_source.zig").eligible(&section.tree, paragraph);
         row.host = try host(&section.tree, node);
         row.note_context = try @import("note_paragraph_context.zig").read(&section.tree, node);
+        row.memo_context = try @import("memo_paragraph_context.zig").read(a, &section.tree, node);
         row.page_area = try @import("page_area_context.zig").read(a, &section.tree, node);
         row.page_number_source = page_number_source;
         row.column_declaration = current_columns[index].initial;

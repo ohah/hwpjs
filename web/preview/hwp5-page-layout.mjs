@@ -22,7 +22,7 @@ import { previewLineLayers } from './line-layers.mjs';
 import { projectHwp5MasterPages } from './hwp5-master-page-projection.mjs';
 import { layoutMasterPageRows } from './master-page-flow.mjs';
 import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
-import { attachHwp5MemoPane } from './hwp5-memo-pane-layout.mjs';
+import { attachMemoPane } from './memo-pane-layout.mjs';
 import { withHwp5LineOverlayAnchors } from './hwp5-line-overlay-anchors.mjs';
 import { hasObservedDrawingObjectExtension } from './hwp5-drawing-object-extension.mjs';
 import { withHwp5PageAreaDeclarations } from './hwp5-page-area-declarations.mjs';
@@ -293,7 +293,7 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
     }
     const annotated =
       layout.state === 'paginated'
-        ? attachHwp5MemoPane(layout, memoPane, measure, { maxRows })
+        ? attachMemoPane(layout, memoPane, measure, { maxRows })
         : layout;
     return annotated.state === 'paginated' && unrenderedObjects.length
       ? { ...annotated, objectCoverage: 'incomplete', unrenderedObjects }

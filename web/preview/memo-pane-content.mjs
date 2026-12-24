@@ -1,0 +1,65 @@
+import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
+
+const key = (section, paragraph) => `${section}:${paragraph}`;
+
+/** The memos of a document and the document without them. The body never flows around a memo. */
+export function selectMemoPane(content) {
+  return content.format === 'hwp5' ? selectHwp5MemoPane(content) : selectHwpxMemoPane(content);
+}
+
+function selectHwpxMemoPane(content) {
+  const fail = (error) => ({ state: 'unavailable', error });
+  const flows = content.paragraphFlows ?? [];
+  if (!flows.some((flow) => flow.memo_context)) return { state: 'selected', content, groups: [] };
+  const paragraphs = new Map(
+    content.paragraphs.map((row) => [key(row.section, row.paragraph), row]),
+  );
+  const groups = new Map(),
+    members = new Set();
+  for (const flow of flows) {
+    const memo = flow.memo_context;
+    if (!memo) continue;
+    const id = key(flow.section, flow.paragraph),
+      paragraph = paragraphs.get(id);
+    if (
+      !paragraph ||
+      members.has(id) ||
+      flow.top_level !== false ||
+      flow.host !== 'other' ||
+      paragraph.clipped ||
+      paragraph.tableCell ||
+      paragraph.drawingText ||
+      paragraph.text.includes('\ufffc')
+    )
+      return fail('UnsupportedMemoPaneContent');
+    members.add(id);
+    const node = key(flow.section, memo.field_node);
+    if (!groups.has(node)) {
+      const anchor = flows.find(
+        (row) => row.section === flow.section && row.source_node === memo.anchor_node,
+      );
+      groups.set(node, {
+        section: flow.section,
+        memoNode: memo.field_node,
+        listNode: memo.list_node,
+        memoIndex: groups.size + 1,
+        anchorParagraph: anchor?.paragraph,
+        paragraphs: [],
+      });
+    }
+    groups.get(node).paragraphs.push(paragraph);
+  }
+  const isMember = (row) => members.has(key(row.section, row.hostParagraph ?? row.paragraph));
+  // A picture or a table in a memo has no place in the pane yet.
+  for (const field of ['tables', 'drawings', 'pictures', 'lines', 'containers', 'equations'])
+    if (content[field]?.some(isMember)) return fail('UnsupportedMemoPaneObjects');
+  return {
+    state: 'selected',
+    groups: [...groups.values()],
+    content: {
+      ...content,
+      paragraphs: content.paragraphs.filter((row) => !isMember(row)),
+      paragraphFlows: flows.filter((row) => !isMember(row)),
+    },
+  };
+}

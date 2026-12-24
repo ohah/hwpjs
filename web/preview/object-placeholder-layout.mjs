@@ -1,4 +1,6 @@
 import { layoutPageContent } from './page-content-layout.mjs';
+import { selectMemoPane } from './memo-pane-content.mjs';
+import { attachMemoPane } from './memo-pane-layout.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { resolveComponentWrapReservations } from './component-wrap-reservations.mjs';
 import { drawingCollisionInventory } from './drawing-collision-inventory.mjs';
@@ -42,6 +44,17 @@ const objectSignature = (content, objects) =>
  * text changes it repeats the last choice instead of searching again.
  */
 export function createPlaceholderPageLayout() {
+  const layoutBody = createPlaceholderBodyLayout();
+  return (content, measure, maxRows, options) => {
+    const memos = selectMemoPane(content);
+    if (memos.state !== 'selected' || !memos.groups.length)
+      return layoutBody(content, measure, maxRows, options);
+    const layout = layoutBody(memos.content, measure, maxRows, options);
+    return paginated(layout) ? attachMemoPane(layout, memos, measure, { maxRows }) : layout;
+  };
+}
+
+function createPlaceholderBodyLayout() {
   let known;
   return (content, measure, maxRows, options) => {
     // 모든 개체를 놓을 수 있는 문서는 고르는 비용 없이 지나갑니다.

@@ -43,6 +43,18 @@ export function decodeParagraphFlow(bytes) {
       )
         throw new Error('InvalidParagraphFlow');
     }
+    if (row.memo_context !== undefined && row.memo_context !== null) {
+      const { field_node, list_node, anchor_node } = row.memo_context;
+      if (
+        ![field_node, list_node, anchor_node].every(
+          (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
+        ) ||
+        !(anchor_node < field_node && field_node < list_node && list_node < row.source_node) ||
+        row.host !== 'other' ||
+        row.top_level !== false
+      )
+        throw new Error('InvalidParagraphFlow');
+    }
     if (row.single_column !== undefined && typeof row.single_column !== 'boolean')
       throw new Error('InvalidParagraphFlow');
     if (

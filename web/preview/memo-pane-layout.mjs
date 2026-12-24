@@ -1,7 +1,8 @@
 import { layoutContent } from './layout.mjs';
 
-// These cards are editor UI, not printed pages or inferred memo anchor positions.
-export function attachHwp5MemoPane(
+// These cards are editor UI and no part of a printed page. A memo stands beside the line it is
+// attached to where that is known, and below the memo before it.
+export function attachMemoPane(
   layout,
   selection,
   measure,
@@ -37,6 +38,10 @@ export function attachHwp5MemoPane(
       ? Math.max(...papers.map((paper) => paper.x + paper.width))
       : bodyWidth;
     if (!Number.isFinite(right) || right <= 0) return fail('InvalidHwp5MemoPaneBounds');
+    const { format, sectionSources, pageSettings } = selection.content;
+    const sections =
+      sectionSources?.map((source) => source.section) ??
+      pageSettings?.map((setting) => setting.section_ordinal);
     const x = right + 24,
       rows = [],
       boxes = [];
@@ -45,16 +50,23 @@ export function attachHwp5MemoPane(
       const firstPage = layout.pages?.find(
         (page) =>
           page.section === group.section ||
-          (page.section === undefined &&
-            selection.content.sectionSources?.length === 1 &&
-            selection.content.sectionSources[0].section === group.section),
+          (page.section === undefined && sections?.length === 1 && sections[0] === group.section),
       );
+      const anchor =
+        group.anchorParagraph === undefined
+          ? undefined
+          : layout.rows.find(
+              (row) =>
+                row.kind === 'text' &&
+                row.section === group.section &&
+                row.paragraph === group.anchorParagraph,
+            );
       if (papers.length && !firstPage) return fail('MissingHwp5MemoPanePage');
-      const y = Math.max(bottom, firstPage?.paper.y ?? 20);
+      const y = Math.max(bottom, anchor?.y ?? firstPage?.paper.y ?? 20);
       const remaining = maxRows - layout.rows.length - rows.length - 1;
       if (remaining < 1) return fail('Hwp5MemoPaneRowLimit');
       const measured = layoutContent(
-        { format: 'hwp5', limited: false, paragraphs: group.paragraphs },
+        { format, limited: false, paragraphs: group.paragraphs },
         width - 24,
         measure,
         remaining,

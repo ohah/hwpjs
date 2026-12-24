@@ -632,6 +632,7 @@ jobs:
             ./tests/hwpx/wide-table-paper.test.mjs \
             ./tests/hwpx/page-overflow-objects.test.mjs \
             ./tests/hwpx/center-gradient.test.mjs \
+            ./tests/hwpx/memo-pane.test.mjs \
             ./packages/vanilla/tests/cell-properties-query.test.mjs \
             ./packages/vanilla/tests/cell-block-drag.test.mjs \
             ./apps/demo/tests/source-table-grid-port.test.mjs \

@@ -107,8 +107,9 @@ export function planCellTableBodyPages(
       },
     );
     if (reserved.state !== 'planned') return reserved;
-    pageCapacities = reserved.pageCapacities;
-    firstCapacity = reserved.firstCapacity;
+    // A later page has the same height, but its sum with the pages before rounds differently.
+    pageCapacities = reserved.pageCapacities.map((value) => Math.min(value, capacity));
+    firstCapacity = Math.min(reserved.firstCapacity, capacity);
   }
   const offset = paragraphCellOffset(table);
   const occupied = last && !forceBreak ? last.y + last.height : body.y;

@@ -314,6 +314,7 @@ test {
     _ = @import("hwpx/note_shapes_snapshot.zig");
     _ = @import("hwpx/grouped_shape_context.zig");
     _ = @import("hwpx/paragraph_flow_snapshot.zig");
+    _ = @import("hwpx/memo_paragraph_context.zig");
     _ = @import("hwpx/page_area_context.zig");
     _ = @import("hwpx/page_number_source.zig");
     _ = @import("hwpx/column_context.zig");
