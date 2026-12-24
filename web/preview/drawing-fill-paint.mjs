@@ -1,6 +1,38 @@
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingPattern } from './drawing-pattern-fill.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
+/** What to fill a shape with that is as large as the box on the canvas. Null when it cannot be made. */
+export function drawingFillStyle(ctx, fill, box, createPatternCanvas) {
+  if (fill.state === 'solid') return fill.color;
+  if (fill.state === 'pattern') return createDrawingPattern(ctx, fill, createPatternCanvas) || null;
+  const gradient =
+    fill.state === 'center_gradient'
+      ? centerGradient(ctx, fill, box)
+      : linearGradient(ctx, fill, box);
+  if (!gradient) return null;
+  for (const stop of fill.stops) gradient.addColorStop(stop.offset, stop.color);
+  return gradient;
+}
+
+function linearGradient(ctx, { angle: source }, { x, y, width, height }) {
+  const angle = ((source % 360) + 360) % 360;
+  const radians = (angle * Math.PI) / 180;
+  const dx = angle % 180 === 0 ? 0 : (Math.sin(radians) * width) / 2;
+  const dy = angle % 180 === 90 ? 0 : (Math.cos(radians) * height) / 2;
+  const cx = x + width / 2,
+    cy = y + height / 2;
+  return ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+}
+
+/** The first color is at the center, and the last one reaches the farthest corner. */
+function centerGradient(ctx, { center: [atX, atY] }, { x, y, width, height }) {
+  if (typeof ctx.createRadialGradient !== 'function') return null;
+  const cx = x + width * atX,
+    cy = y + height * atY;
+  const radius = Math.hypot(width * Math.max(atX, 1 - atX), height * Math.max(atY, 1 - atY));
+  return ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+}
+
 export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
   if (!validDrawingFill(drawing.fill)) return false;
   const r = drawing.rectangle;
@@ -25,24 +57,11 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
       traceDrawingPath(ctx, polygon);
       ctx.clip();
     }
-    if (drawing.fill.state === 'solid') ctx.fillStyle = drawing.fill.color;
-    else if (drawing.fill.state === 'pattern') {
-      const pattern = createDrawingPattern(ctx, drawing.fill, createPatternCanvas);
-      if (!pattern) return false;
-      ctx.fillStyle = pattern;
-    } else {
-      const angle = ((drawing.fill.angle % 360) + 360) % 360;
-      if (!Number.isFinite(angle) || !Array.isArray(drawing.fill.stops)) return false;
-      const radians = (angle * Math.PI) / 180;
-      const dx = angle % 180 === 0 ? 0 : (Math.sin(radians) * r.width) / 2;
-      const dy = angle % 180 === 90 ? 0 : (Math.cos(radians) * r.height) / 2;
-      const cx = r.x + r.width / 2,
-        cy = r.y - scrollTop + r.height / 2;
-      const gradient = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
-      for (const stop of drawing.fill.stops) gradient.addColorStop(stop.offset, stop.color);
-      ctx.fillStyle = gradient;
-    }
-    ctx.fillRect(r.x, r.y - scrollTop, r.width, r.height);
+    const box = { x: r.x, y: r.y - scrollTop, width: r.width, height: r.height };
+    const style = drawingFillStyle(ctx, drawing.fill, box, createPatternCanvas);
+    if (!style) return false;
+    ctx.fillStyle = style;
+    ctx.fillRect(box.x, box.y, box.width, box.height);
   } finally {
     ctx.restore();
   }

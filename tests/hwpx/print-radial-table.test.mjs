@@ -109,7 +109,11 @@ for (const format of ['hwp5', 'hwpx']) {
       ]);
     }
   });
-  test(name + ' refuses changed geometry, stops, alpha, or incomplete color ownership', () => {
+  const raw =
+    ([index, value]) =>
+    (s) =>
+      (s.fill_report.nodes[0].raw[index] = value);
+  test(name + ' gives other centers, steps and colors the common radial rule', () => {
     const changes = h5
       ? [
           (s) => (s.gradient.center_x = 90),
@@ -117,29 +121,49 @@ for (const format of ['hwp5', 'hwpx']) {
           (s) => (s.gradient.angle = 90),
           (s) => (s.gradient.blur = 51),
           (s) => (s.gradient.blur_center = 0),
-          (s) => (s.gradient.positions = [1]),
           (s) => (s.gradient.colors[1] = 0x7f7ffe),
           (s) => s.gradient.colors.reverse(),
-          (s) => (s.alpha.gradient = 1),
           (s) => (s.alpha = null),
+        ]
+      : [
+          [6, '90'],
+          [7, '10'],
+          [5, '90'],
+          [8, '51'],
+          [10, '0'],
+        ].map(raw);
+    for (const [index, change] of changes.entries()) {
+      const v = structuredClone(style);
+      change(v);
+      const { fill } = qualify(v);
+      assert.equal(fill?.state, 'center_gradient', String(change));
+      assert.deepEqual(fill.center, [index === 0 ? 0.9 : 1, index === 1 ? 0.1 : 0]);
+      const { ctx, commands } = observe();
+      assert.equal(paintTableBorder(ctx, box, { ...plan, fill }, box.y), true);
+      const [, x, y, , , , radius] = commands[0];
+      assert.deepEqual([x, y], [box.x + box.width * fill.center[0], box.height * fill.center[1]]);
+      // The last color reaches the corner that is farthest from the center.
+      const [atX, atY] = fill.center;
+      assert.equal(radius, Math.hypot(box.width * atX, box.height * (1 - atY)));
+    }
+  });
+  test(name + ' refuses alpha, unknown parts, or incomplete color ownership', () => {
+    const changes = h5
+      ? [
+          (s) => (s.gradient.positions = [1]),
+          (s) => (s.gradient.center_x = 101),
+          (s) => (s.alpha.gradient = 1),
           (s) => (s.additional_bytes = 2),
           (s) => (s.pattern = {}),
           (s) => (s.extra_bytes = 1),
         ]
       : [
           ...[
-            [6, '90'],
-            [7, '10'],
-            [5, '90'],
-            [8, '51'],
-            [10, '0'],
+            [6, '101'],
+            [7, null],
             [11, '1'],
             [9, '3'],
-          ].map(
-            ([i, v]) =>
-              (s) =>
-                (s.fill_report.nodes[0].raw[i] = v),
-          ),
+          ].map(raw),
           (s) => s.semantic_fill_colors.pop(),
           (s) => (s.fill_report.nodes[2].parent_node_index = 1),
         ];

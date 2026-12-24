@@ -74,9 +74,9 @@ export function hwp5TableBorderPaintPlan(style) {
         };
       }
     }
-  } else if (style.fill_flags === 4 && style.gradient?.kind === 2) {
+  } else if (hwp5RadialCellFill(style)) {
+    // This gray ramp is known band by band. Other radial fills follow the common rule.
     fill = hwp5RadialCellFill(style);
-    if (!fill) return fail('UnsupportedHwp5TableFill');
   } else if (baseFlags === 4) {
     const g = style.gradient;
     if (
@@ -84,7 +84,7 @@ export function hwp5TableBorderPaintPlan(style) {
       style.pattern !== null ||
       (!hasImage && style.image !== null) ||
       style.additional_bytes !== 1 ||
-      g.kind !== 1 ||
+      ![1, 2].includes(g.kind) ||
       !Array.isArray(g.positions) ||
       g.positions.length !== 0 ||
       !Array.isArray(g.colors) ||
@@ -103,7 +103,15 @@ export function hwp5TableBorderPaintPlan(style) {
     try {
       const stops = gradientStepStops(g.colors.map(colorrefCss), g.blur, g.blur_center);
       if (stops.length)
-        fill = { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
+        fill =
+          g.kind === 2
+            ? {
+                state: 'center_gradient',
+                center: [g.center_x / 100, g.center_y / 100],
+                stops,
+                rasterParity: 'unverified',
+              }
+            : { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
     } catch {
       return fail('UnsupportedHwp5TableFill');
     }

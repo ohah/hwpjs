@@ -45,9 +45,10 @@ export function tableBorderPaintPlan(style) {
       fill = projection;
       return fail();
     }
-    fill = selectedFillPlan(selected, projection.project);
-    if (fill.state === 'unavailable')
-      fill = hwpxRadialCellFill(selected, projection.project) ?? fill;
+    // The gray ramp is known band by band. Other radial fills follow the common rule.
+    fill =
+      hwpxRadialCellFill(selected, projection.project) ??
+      selectedFillPlan(selected, projection.project);
     if (fill.state === 'unavailable') {
       const image = selectedTableImageFill(selected);
       if (image.state === 'image') fill = image;
@@ -57,9 +58,15 @@ export function tableBorderPaintPlan(style) {
       }
     }
     if (
-      !['solid', 'linear_gradient', 'radial_gradient', 'pattern', 'image', 'none'].includes(
-        fill.state,
-      )
+      ![
+        'solid',
+        'linear_gradient',
+        'radial_gradient',
+        'center_gradient',
+        'pattern',
+        'image',
+        'none',
+      ].includes(fill.state)
     )
       return fail();
     if (fill.state === 'none') fill = undefined;

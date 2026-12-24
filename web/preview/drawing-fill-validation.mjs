@@ -4,13 +4,11 @@ export function validDrawingFill(fill) {
   if (fill?.state === 'solid') return color(fill.color);
   if (fill?.state === 'pattern')
     return DRAWING_PATTERN_KINDS.includes(fill.kind) && color(fill.background) && color(fill.color);
-  if (
-    fill?.state !== 'linear_gradient' ||
-    !Number.isFinite(fill.angle) ||
-    !Array.isArray(fill.stops) ||
-    fill.stops.length < 2
-  )
-    return false;
+  const placed =
+    fill?.state === 'center_gradient'
+      ? fill.center?.length === 2 && fill.center.every((value) => value >= 0 && value <= 1)
+      : fill?.state === 'linear_gradient' && Number.isFinite(fill.angle);
+  if (!placed || !Array.isArray(fill.stops) || fill.stops.length < 2) return false;
   let previous = -Infinity;
   for (const stop of fill.stops) {
     if (

@@ -296,9 +296,9 @@ test('unsupported source expressions and gradient variants are not upgraded by n
   const p = genericPattern();
   p.fill_report.nodes[0].raw[1] = '#FFFFFFFF';
   unavailable(p);
-  const radial = genericGradient();
-  radial.fill_report.nodes[0].raw[4] = 'RADIAL';
-  assert.equal(unavailable(radial).fill.error, 'UnsupportedDrawingGradientPlan');
+  const square = genericGradient();
+  square.fill_report.nodes[0].raw[4] = 'SQUARE';
+  assert.equal(unavailable(square).fill.error, 'UnsupportedDrawingGradientPlan');
   const mixed = genericGradient();
   mixed.fill_report.brushes[0].direct_children = 2;
   mixed.fill_report.nodes.push(node('img_brush', 15));
@@ -347,7 +347,16 @@ test('optional hook defaults preserve ordinary drawing plans and unsupported res
   });
   assert.deepEqual(selectedFillPlan({ state: 'none' }), { state: 'none' });
   const g = gradient();
+  const { stops } = selectedFillPlan(selected(g));
   g.fill_report.nodes[0].raw[4] = 'RADIAL';
+  Object.assign(g.fill_report.nodes[0].raw, { 6: '38', 7: '30' });
+  assert.deepEqual(selectedFillPlan(selected(g)), {
+    state: 'center_gradient',
+    center: [0.38, 0.3],
+    stops,
+    rasterParity: 'unverified',
+  });
+  g.fill_report.nodes[0].raw[4] = 'CONICAL';
   assert.deepEqual(selectedFillPlan(selected(g)), {
     state: 'unavailable',
     error: 'UnsupportedDrawingGradientPlan',
@@ -428,7 +437,7 @@ test('hatch and gradient sources keep their owner, count and color checks', () =
     [genericPattern, (s) => (s.fill_report.nodes[0].other_attributes = 1)],
     [genericPattern, (s) => (s.fill_report.nodes[0].raw[2] = 'OTHER')],
     [genericPattern, (s) => (s.semantic_fill_colors[1].rgb = null)],
-    [genericGradient, (s) => (s.fill_report.nodes[0].raw[4] = 'RADIAL')],
+    [genericGradient, (s) => (s.fill_report.nodes[0].raw[4] = 'CONICAL')],
     [genericGradient, (s) => (s.fill_report.nodes[0].raw[9] = '3')],
     [genericGradient, (s) => (s.fill_report.nodes[1].parent_node_index = null)],
     [genericGradient, (s) => (s.fill_report.nodes[2].other_attributes = 1)],

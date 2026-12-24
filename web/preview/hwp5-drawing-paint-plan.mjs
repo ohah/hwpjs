@@ -44,13 +44,27 @@ export function hwp5DrawingPaintPlan(style) {
     else return fail('UnsupportedHwp5DrawingHatch');
   } else if (style.fill_flags === 4 && style.additional_bytes === 1 && style.alpha.gradient === 0) {
     const g = style.gradient;
-    if (!g || g.kind !== 1 || g.positions.length !== 0 || g.blur_center === null)
+    const center = [g?.center_x, g?.center_y];
+    if (
+      !g ||
+      ![1, 2].includes(g.kind) ||
+      (g.kind === 2 && !center.every((v) => Number.isInteger(v) && v >= 0 && v <= 100)) ||
+      g.positions.length !== 0 ||
+      g.blur_center === null
+    )
       return fail('UnsupportedHwp5DrawingGradient');
     try {
       const stops = gradientStepStops(g.colors.map(color), g.blur, g.blur_center);
-      fill = stops.length
-        ? { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' }
-        : { state: 'none' };
+      fill = !stops.length
+        ? { state: 'none' }
+        : g.kind === 2
+          ? {
+              state: 'center_gradient',
+              center: center.map((v) => v / 100),
+              stops,
+              rasterParity: 'unverified',
+            }
+          : { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
     } catch (error) {
       return fail(error.message);
     }
