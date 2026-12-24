@@ -128,6 +128,12 @@ export function attachEquationRendering(
             );
           const values = measureEquationRequests(getContext(), plan.requests, family);
           const layoutOptions = { ...options };
+          if (plan.script_edges === true)
+            layoutOptions.script = {
+              ...options.script,
+              superscript_bottom: 0.377,
+              subscript_top: 0.3,
+            };
           if (plan.radical_layout === true) layoutOptions.radical = radical;
           if (plan.grid_layout === true) layoutOptions.grid = grid;
           if (plan.pile_layout === true) layoutOptions.grid = { ...grid, minimum_row_height: 1 };

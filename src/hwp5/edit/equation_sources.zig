@@ -143,6 +143,25 @@ pub fn floatingPrintSources(a: std.mem.Allocator, raw: []const u8, version: Vers
     return rows;
 }
 
+/// The size that the object of an equation keeps, where it is given in absolute units.
+pub const Box = struct { node: u32, width: u32, height: u32 };
+
+pub fn boxes(a: std.mem.Allocator, raw: []const u8, version: Version, options: Options) ![]Box {
+    var tree = try @import("source_tree.zig").parse(a, raw, version, options.records);
+    defer tree.deinit(a);
+    const records = try collect(a, tree, options);
+    defer a.free(records);
+    var out: std.ArrayList(Box) = .empty;
+    errdefer out.deinit(a);
+    for (records) |site| {
+        const object = @import("../body/object_common.zig").parseControl(tree.nodes[site.control_node].record.value.control_header) catch continue;
+        const absolute = (object.flags >> 15) & 7 == 4 and (object.flags >> 18) & 3 == 2;
+        if (!absolute or object.width == 0 or object.height == 0) continue;
+        try out.append(a, .{ .node = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded, .width = object.width, .height = object.height });
+    }
+    return out.toOwnedSlice(a);
+}
+
 const BindingScope = enum { all, inline_print, floating_print };
 
 fn standalonePrintObject(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) ?@import("../body/object_common.zig").Properties {

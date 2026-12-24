@@ -40,6 +40,19 @@ test "equation geometry scripts place both sides without changing the base basel
     const crowded = try scripts.place(base, sub, sup, .right, .{ .gap = 1, .superscript_shift = 0, .subscript_shift = 0, .clearance = 3 }, .{});
     try t.expectEqual(@as(f64, 3), (crowded.sub.?.baseline - sub.ascent) - (crowded.sup.?.baseline + sup.descent));
 }
+test "equation geometry moves a high script away from the line by its near edge" {
+    const near = scripts.Parameters{ .gap = 0, .superscript_shift = 4, .subscript_shift = 3, .clearance = 0, .superscript_bottom = 2, .subscript_top = 1 };
+    const low = m.Box{ .width = 3, .ascent = 4, .descent = 1 };
+    const plain = try scripts.place(base, low, low, .right, near, .{});
+    // The edges are already kept: 4 - 1 above the line, and 4 - 3 above it.
+    try t.expectEqual(@as(f64, -4), plain.sup.?.baseline);
+    try t.expectEqual(@as(f64, 3), plain.sub.?.baseline);
+    const high = m.Box{ .width = 3, .ascent = 9, .descent = 5 };
+    const moved = try scripts.place(base, high, high, .right, near, .{});
+    try t.expectEqual(@as(f64, -7), moved.sup.?.baseline);
+    try t.expectEqual(@as(f64, 8), moved.sub.?.baseline);
+    try t.expectError(error.InvalidEquationLayoutMetric, scripts.place(base, null, high, .right, .{ .gap = 0, .superscript_shift = 4, .subscript_shift = 3, .clearance = 0, .superscript_bottom = -1 }, .{}));
+}
 test "equation geometry row composition is baseline aligned and associative" {
     const ab = try rows.join(base, sub, .{});
     const abc = try rows.join(ab.box, sup, .{});

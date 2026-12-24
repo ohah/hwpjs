@@ -126,13 +126,32 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
       };
     },
     equationStyles(section) {
-      return snapshots.get(section).map((source) => ({
-        node: source.site.equationNode,
-        base_unit: String(source.fontSize),
-        text_color: colorrefCss(source.color),
-        // The opaque trailing font record is not inferred from its byte count.
-        font: null,
-      }));
+      let boxes = new Map();
+      try {
+        boxes = new Map((editor.equationBoxes?.(section) ?? []).map((row) => [row.node, row]));
+      } catch {
+        // Without its box an equation is as large as its letters make it.
+      }
+      return snapshots.get(section).map((source) => {
+        const box = boxes.get(source.site.equationNode);
+        return {
+          node: source.site.equationNode,
+          base_unit: String(source.fontSize),
+          base_line: String(source.baseline),
+          text_color: colorrefCss(source.color),
+          // The opaque trailing font record is not inferred from its byte count. Equations are set
+          // in this font unless they say otherwise.
+          font: 'HYhwpEQ',
+          source_size: box
+            ? {
+                width: String(box.width),
+                height: String(box.height),
+                width_relative_to: 'ABSOLUTE',
+                height_relative_to: 'ABSOLUTE',
+              }
+            : null,
+        };
+      });
     },
     measureEquation: (...args) => editor.measureEquation(...args),
     layoutEquation: (...args) => editor.layoutEquation(...args),

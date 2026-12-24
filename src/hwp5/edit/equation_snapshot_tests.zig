@@ -151,6 +151,9 @@ test "HWP5 floating equation print sources prove the observed frame and live mar
     const inline_nodes = try query.inlinePrintNodes(a, raw.items, version, &rows, .{});
     defer a.free(inline_nodes);
     try std.testing.expectEqual(@as(usize, 0), inline_nodes.len);
+    const boxes = try query.boxes(a, raw.items, version, .{});
+    defer a.free(boxes);
+    try std.testing.expectEqualSlices(query.Box, &.{.{ .node = 3, .width = 5910, .height = 5445 }}, boxes);
 
     const offset = 4 + 22 + 4 + anchor.len + 4;
     for ([_]usize{ 4, 12, 16, 28, 58 }) |index| {

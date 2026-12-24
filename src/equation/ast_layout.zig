@@ -243,7 +243,7 @@ const Builder = struct {
         const limit = if (atom) |command| ((command.family == .lower_limit or command.family == .upper_limit) and limits_geometry.resolve(command.token.value)) or (command.family == .big_operator and @import("big_operator.zig").resolve(command.token.value) != null) else false;
         const sup_shift = if (integral and sup != null) @max(0, base.ascent - sup.?.ascent) else p.superscript_shift * size;
         const sub_shift = if (integral and sub != null) @max(0, base.descent - sub.?.descent) else p.subscript_shift * size;
-        const placed = if (limit) try limits_geometry.place(base, sub, sup, .{ .gap = (self.options.limit orelse return error.UnsupportedEquationLayout).gap * size }, self.options.limits) else try script.place(base, sub, sup, side, .{ .gap = p.gap * size, .superscript_shift = sup_shift, .subscript_shift = sub_shift, .clearance = p.clearance * size }, self.options.limits);
+        const placed = if (limit) try limits_geometry.place(base, sub, sup, .{ .gap = (self.options.limit orelse return error.UnsupportedEquationLayout).gap * size }, self.options.limits) else try script.place(base, sub, sup, side, .{ .gap = p.gap * size, .superscript_shift = sup_shift, .subscript_shift = sub_shift, .clearance = p.clearance * size, .superscript_bottom = if (integral or p.superscript_bottom == null) null else p.superscript_bottom.? * size, .subscript_top = if (integral or p.subscript_top == null) null else p.subscript_top.? * size }, self.options.limits);
         try self.move(start, base_end, placed.base.x, placed.base.baseline);
         if (placed.sub) |value| try self.move(base_end, sub_end, value.x, value.baseline);
         if (placed.sup) |value| try self.move(sub_end, self.span(), value.x, value.baseline);

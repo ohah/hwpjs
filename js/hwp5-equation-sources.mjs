@@ -266,6 +266,31 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
         }),
       );
     },
+    /** The size that each equation keeps in the file. An engine that does not tell gives none. */
+    equationBoxes(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_equation_boxes !== 'function') return [];
+      const value = parse(output(() => wasm.hwp5_edit_equation_boxes(index)).bytes);
+      keys(value, ['schemaVersion', 'rows']);
+      if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 10000)
+        invalid();
+      return Object.freeze(
+        value.rows.map((row, i) => {
+          keys(row, ['node', 'width', 'height']);
+          if (
+            !uint(row.node) ||
+            !uint(row.width) ||
+            !uint(row.height) ||
+            !row.width ||
+            !row.height ||
+            (i > 0 && row.node <= value.rows[i - 1].node)
+          )
+            invalid();
+          return Object.freeze(row);
+        }),
+      );
+    },
     equationSites(section) {
       check();
       const index = u32(section, 'section');
