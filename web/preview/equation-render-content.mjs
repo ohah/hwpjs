@@ -1,19 +1,21 @@
 import { measureEquationRequests } from './equation-font-measure.mjs';
 import { equationDisplayStyle } from './equation-display-style.mjs';
+import { fitEquationFrame, storedEquationFrame } from './equation-frame.mjs';
 
-// Explicit preview policy, not original Hancom font metrics or layout constants.
+// In em, from the same boxes as the widths of the letters in equation-font-metrics.mjs. A fraction of
+// two digits is 2.3 high with its bar 0.37 above the baseline.
 const options = {
-  fraction: { padding: 0.1, gap: 0.1, rule_thickness: 0.05, axis: 0.25 },
-  script: { gap: 0.05, superscript_shift: 0.5, subscript_shift: 0.3, clearance: 0.1 },
+  fraction: { padding: 0.3, gap: 0.125, rule_thickness: 0.05, axis: 0.368 },
+  script: { gap: 0.04, superscript_shift: 0.468, subscript_shift: 0.259, clearance: 0 },
   normal_space: 0.25,
-  thin_space: 0.1,
+  thin_space: 0.125,
 };
-const radical = { hook_width: 0.5, gap: 0.1, padding: 0.1, thickness: 0.05 };
-const grid = { column_gap: 0.6, row_gap: 0.3, padding: 0.1, thickness: 0.05, axis: 0.25 };
-const delimiters = { width: 0.4, gap: 0.15, thickness: 0.05 };
-const decoration = { gap: 0.1, height: 0.25, thickness: 0.05 };
-const integral = { width: 0.5, height: 1.8, gap: 0.1, thickness: 0.05 };
-const limit = { gap: 0.1 };
+const radical = { hook_width: 0.77, gap: 0.07, padding: 0.24, thickness: 0.05 };
+const grid = { column_gap: 0.48, row_gap: 0.05, padding: 0.06, thickness: 0.05, axis: 0.368 };
+const delimiters = { width: 0.39, gap: 0.05, thickness: 0.05 };
+const decoration = { gap: 0.17, height: 0.25, thickness: 0.05 };
+const integral = { width: 0.75, height: 1.8, gap: 0.05, thickness: 0.05 };
+const limit = { gap: 0.2 };
 export const EQUATION_PREVIEW_MAX_PLANS = 4096;
 let context;
 function hostContext() {
@@ -133,7 +135,22 @@ export function attachEquationRendering(
           if (plan.decoration_layout === true) layoutOptions.decoration = decoration;
           if (plan.integral_layout === true) layoutOptions.integral = integral;
           if (plan.limit_layout === true) layoutOptions.limit = limit;
-          cached.layout = editor.layoutEquation(row.value, cached.settings, values, layoutOptions);
+          const measurements = values.map(({ request, box }) => ({ request, box }));
+          const layout = editor.layoutEquation(
+            row.value,
+            cached.settings,
+            measurements,
+            layoutOptions,
+          );
+          cached.layout = {
+            ...layout,
+            glyphs: layout.glyphs?.map((glyph) => {
+              const value = values[glyph.request];
+              return value?.space === undefined
+                ? glyph
+                : { ...glyph, width: value.box.width, space: value.space };
+            }),
+          };
         }
         paragraph.equationPaint.push({
           node,
@@ -142,7 +159,10 @@ export function attachEquationRendering(
           color,
           sourceStyle,
           plan,
-          layout: cached.layout,
+          // A floating equation is put into its frame where it is placed.
+          layout: paragraph.floatingEquationFrames?.some((frame) => frame.node === node)
+            ? cached.layout
+            : fitEquationFrame(cached.layout, storedEquationFrame(style)),
           ...(cached.measuredLabels ? { measuredLabels: cached.measuredLabels } : {}),
         });
         if (plan.recovered_open_groups > 0)

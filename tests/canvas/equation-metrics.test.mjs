@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { equationAdvance } from '../../web/preview/equation-font-metrics.mjs';
+import { measureEquationRequests } from '../../web/preview/equation-font-measure.mjs';
+import { fitEquationFrame, storedEquationFrame } from '../../web/preview/equation-frame.mjs';
+import { paintEquation } from '../../web/preview/equation-paint.mjs';
+
+const request = (text, { italic = false, size = 1, role = 'symbol' } = {}) => ({
+  text,
+  role,
+  size,
+  style: { italic, bold: false },
+});
+const width = (...parts) =>
+  parts.reduce((sum, part, index) => sum + equationAdvance(part, parts[index - 1]).width, 0);
+const near = (actual, expected, within = 0.03) =>
+  assert.ok(Math.abs(actual - expected) <= within, `${actual} is not ${expected}`);
+
+test('letters and signs are as wide as in the boxes that Hancom Office stored', () => {
+  near(width(request('10')), 0.955);
+  near(width(request('='), request('2')), 1.46);
+  // The minus belongs to the 9 and has no space around it.
+  near(width(request('='), request('-'), request('9')), 2.14);
+  near(width(request('ABC')), 2.102 - 0.125);
+  near(width(request('ADE')), 2.17 - 0.125);
+  near(width(request('k', { italic: true })), 0.602 - 0.125);
+  const spaced = equationAdvance(request('-'), request('2'));
+  assert.equal(spaced.space, 0.15);
+  near(spaced.width, 0.983);
+  // A script does not take the sign for one between two operands.
+  assert.equal(equationAdvance(request('-', { size: 0.65 }), request('2')).space, 0);
+});
+
+test('only the equation fonts of Hancom Office have these widths', () => {
+  const context = {
+    save() {},
+    restore() {},
+    measureText: () => ({ width: 5, actualBoundingBoxAscent: 7, actualBoundingBoxDescent: 1 }),
+  };
+  const [own] = measureEquationRequests(context, [request('2', { size: 10 })], 'HYhwpEQ');
+  assert.deepEqual([own.box.width, own.box.ascent], [4.77, 8.6]);
+  assert.equal(own.box.ascent + own.box.descent, 10);
+  const [other] = measureEquationRequests(context, [request('2', { size: 10 })], 'Cambria Math');
+  assert.deepEqual(other.box, { width: 5, ascent: 7, descent: 1 });
+});
+
+const layout = {
+  box: { width: 100, ascent: 80, descent: 20 },
+  glyphs: [{ request: 0, x: 50, baseline: 0, width: 40, space: 10 }],
+  rules: [{ x: 0, y: -80, width: 100, thickness: 2 }],
+  paths: [
+    {
+      thickness: 2,
+      points: [
+        { x: 1, y: -79 },
+        { x: 99, y: 19 },
+      ],
+    },
+  ],
+  rectangles: [{ x: 90, y: 10, width: 10, height: 10 }],
+};
+
+test('an equation fills the box of the file, and everything in it keeps its place', () => {
+  const style = {
+    base_line: '75',
+    source_size: {
+      width: '9000',
+      height: '6000',
+      width_relative_to: 'ABSOLUTE',
+      height_relative_to: 'ABSOLUTE',
+    },
+  };
+  const frame = storedEquationFrame(style);
+  assert.deepEqual(frame, { width: 120, ascent: 60, height: 80 });
+  const fitted = fitEquationFrame(layout, frame);
+  assert.deepEqual(fitted.box, { width: 120, ascent: 60, descent: 20 });
+  assert.deepEqual(fitted.glyphs, [{ request: 0, x: 60, baseline: 4, width: 48, space: 12 }]);
+  assert.deepEqual(fitted.rules, [{ x: 0, y: -60, width: 120, thickness: 2 }]);
+  assert.deepEqual(fitted.rectangles, [{ x: 108, y: 12, width: 12, height: 8 }]);
+  for (const { x, y } of fitted.paths[0].points)
+    assert.ok(x >= 1 && x <= 119 && y >= -59 && y <= 19, `${x} ${y}`);
+  assert.equal(storedEquationFrame({ ...style, base_line: null }), null);
+  assert.equal(
+    storedEquationFrame({
+      ...style,
+      source_size: { ...style.source_size, width_relative_to: 'PAGE' },
+    }),
+    null,
+  );
+});
+
+test('the box of another script is not used', () => {
+  assert.equal(fitEquationFrame(layout, { width: 200, ascent: 60, height: 80 }), layout);
+  assert.equal(fitEquationFrame(layout, { width: 100, ascent: 60, height: 200 }), layout);
+  assert.equal(fitEquationFrame(layout, null), layout);
+});
+
+test('a letter of another font is centred in the room of its own', () => {
+  const calls = [];
+  const context = {
+    save() {},
+    restore() {},
+    translate: (x, y) => calls.push(['translate', x, y]),
+    scale: (x) => calls.push(['scale', x]),
+    fillText: (text, x, y) => calls.push([text, x, y]),
+    measureText: () => ({ width: 20 }),
+  };
+  const plan = { ready: true, blockers: [], requests: [request('-', { size: 10 })] };
+  const one = (glyph) => {
+    calls.length = 0;
+    paintEquation(
+      context,
+      plan,
+      {
+        box: { width: 60, ascent: 8, descent: 2 },
+        glyphs: [{ request: 0, baseline: 0, ...glyph }],
+        rules: [],
+      },
+      'HYhwpEQ',
+      5,
+      50,
+    );
+    return calls;
+  };
+  assert.deepEqual(one({ x: 10, width: 40, space: 10 }), [['−', 25, 50]]);
+  assert.deepEqual(one({ x: 10, width: 22, space: 0 }), [
+    ['translate', 15, 50],
+    ['scale', 1.1],
+    ['−', 0, 0],
+  ]);
+  assert.deepEqual(one({ x: 10 }), [['−', 15, 50]]);
+});

@@ -45,7 +45,11 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
     seen.add(glyph.request);
     const request = plan.requests[glyph.request];
     if (typeof request?.text !== 'string' || !request.text.isWellFormed()) invalid();
-    return { ...glyph, text: request.text, font: equationFont(request, family) };
+    if (glyph.width !== undefined && (!dimension(glyph.width) || !dimension(glyph.space)))
+      invalid();
+    // A keyboard hyphen in an equation is a minus sign.
+    const text = request.text === '-' ? '−' : request.text;
+    return { ...glyph, text, font: equationFont(request, family) };
   });
   for (const rule of layout.rules) {
     if (
@@ -135,6 +139,14 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
           );
       }),
     );
+  // Another font stands in for that of the document. Its letters take the room that they would have.
+  const place = (glyph) => {
+    if (glyph.width === undefined) return { left: x + glyph.x, scale: 1 };
+    const natural = ctx.measureText(glyph.text).width,
+      room = Math.max(0, glyph.width - 2 * glyph.space);
+    const scale = natural > 0 ? Math.max(0.8, Math.min(1.2, room / natural)) : 1;
+    return { left: x + glyph.x + glyph.space + (room - natural * scale) / 2, scale };
+  };
   ctx.save();
   try {
     configureEquationText(ctx);
@@ -142,8 +154,9 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
       for (const glyph of glyphs) {
         ctx.font = glyph.font;
         const metrics = ctx.measureText(glyph.text);
-        const left = x + glyph.x - metrics.actualBoundingBoxLeft;
-        const right = x + glyph.x + metrics.actualBoundingBoxRight;
+        const at = place(glyph);
+        const left = at.left - metrics.actualBoundingBoxLeft * at.scale;
+        const right = at.left + metrics.actualBoundingBoxRight * at.scale;
         const top = baseline + glyph.baseline - metrics.actualBoundingBoxAscent;
         const bottom = baseline + glyph.baseline + metrics.actualBoundingBoxDescent;
         if (right <= left || bottom <= top || !containsInk(left, top, right, bottom)) invalid();
@@ -161,7 +174,15 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
     }
     for (const glyph of glyphs) {
       ctx.font = glyph.font;
-      ctx.fillText(glyph.text, x + glyph.x, baseline + glyph.baseline);
+      const { left, scale } = place(glyph);
+      if (scale === 1) ctx.fillText(glyph.text, left, baseline + glyph.baseline);
+      else {
+        ctx.save();
+        ctx.translate(left, baseline + glyph.baseline);
+        ctx.scale(scale, 1);
+        ctx.fillText(glyph.text, 0, 0);
+        ctx.restore();
+      }
     }
     for (const rule of layout.rules)
       ctx.fillRect(x + rule.x, baseline + rule.y - rule.thickness / 2, rule.width, rule.thickness);

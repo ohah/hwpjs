@@ -21,7 +21,7 @@ export function equationDisplayStyle(source = null) {
   const color =
     rawColor === null || rawColor === undefined ? null : `#${rawColor.replace(/^#/, '')}`;
   return {
-    settings: { size, script_scale: 0.7, fraction_scale: 0.9 },
+    settings: { size, script_scale: 0.65, fraction_scale: 1 },
     family,
     color,
     sourceStyle: source,
