@@ -4,7 +4,7 @@
 
 `createReaderRuntimeFactory`가 제공하는 선택적 `createDocumentBytes(format)`는 현재 편집 세션과 다른 WASM instance에서 Native 생성기를 호출한다. 함수가 반환한 전용 Uint8Array의 소유권은 편집기로 넘기며 후보 접수 종료 시 지운다. 생성 기능이 없는 runtime factory는 명시적으로 거부한다. 모듈 import 시 파일·네트워크·브라우저 I/O를 수행하지 않는다.
 
-`editor.createDocument({format?,history?,editable?,enableOptions?})`는 일반 load와 같은 후보·세대·취소·dispose 경계를 사용한다. 느린 생성 완료가 나중에 열린 파일을 덮어쓰지 않으며 생성·load 실패는 기존 문서/이력을 유지한다. 새 문서는 새 documentId/generation과 빈 이력으로 게시한다. 안정된 기본값은 A4·20mm 본문 여백·11pt·한국어 바탕글이고 공식 데모 한 문맥의 관측 기본값을 그대로 복사한 것은 아니다.
+`editor.createDocument({format?,history?,editable?,enableOptions?})`는 일반 load와 같은 후보·세대·취소·dispose 경계를 사용한다. 느린 생성 완료가 나중에 열린 파일을 덮어쓰지 않으며 생성·load 실패는 기존 문서/이력을 유지한다. 새 문서는 새 documentId/generation과 빈 이력으로 게시한다. 안정된 기본값은 세로 A4(HWPX의 `landscape`는 세로가 `WIDELY`, 가로가 `NARROWLY`)·20mm 본문 여백·11pt·한국어 바탕글이고 공식 데모 한 문맥의 관측 기본값을 그대로 복사한 것은 아니다.
 
 `createDocument`는 검증된 초기 선택을 문서의 ready 상태와 같은 한 번의 게시에 포함한다. HWPX의 빈 본문은 display0이다. HWP5의 작성된 빈 본문은 두 비도색 구역/단 제어 표식, 원본 본문 참조, 구조 앵커와 `sourceOffsets`의 대응이 모두 일치할 때만 display2/source16을 선택한다. 이 위치가 눈에 보이는 첫 입력 칸이다. 일반 load/unlock에는 이 초기화를 적용하지 않으며, 검증할 수 없는 사용자 runtime factory의 관측 형태에는 초기 선택을 추정하지 않는다. 데모는 반환된 선택을 사용하며 display0으로 다시 설정하지 않는다.
 

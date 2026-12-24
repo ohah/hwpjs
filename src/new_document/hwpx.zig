@@ -123,7 +123,7 @@ const section = declaration ++
     std.fmt.comptimePrint("<hp:startNum pageStartsOn=\"BOTH\" page=\"{0d}\" pic=\"{0d}\" tbl=\"{0d}\" equation=\"{0d}\"/>", .{defaults.first_number}) ++
     "<hp:grid lineGrid=\"0\" charGrid=\"0\" wonggojiFormat=\"0\"/>" ++
     "<hp:visibility hideFirstHeader=\"0\" hideFirstFooter=\"0\" hideFirstMasterPage=\"0\" border=\"SHOW_ALL\" fill=\"SHOW_ALL\" hideFirstPageNum=\"0\" hideFirstEmptyLine=\"0\" showLineNumber=\"0\"/>" ++
-    "<hp:pagePr landscape=\"NARROWLY\" width=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_width}) ++ "\" height=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_height}) ++ "\" gutterType=\"LEFT_ONLY\">" ++
+    "<hp:pagePr landscape=\"WIDELY\" width=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_width}) ++ "\" height=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_height}) ++ "\" gutterType=\"LEFT_ONLY\">" ++
     "<hp:margin left=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_margin}) ++ "\" right=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_margin}) ++ "\" top=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_margin}) ++ "\" bottom=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.page_margin}) ++ "\" header=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.header_footer_margin}) ++ "\" footer=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.header_footer_margin}) ++ "\" gutter=\"0\"/>" ++
     "</hp:pagePr>" ++
     "</hp:secPr>" ++
