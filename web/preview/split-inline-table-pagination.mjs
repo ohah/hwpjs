@@ -21,6 +21,8 @@ export function paginateSplitInlineTables(rows, setting, flows, tables, options 
     return fail('InvalidSplitInlineTablePagination');
   if (![...tables.values()].some(({ split }) => split.prepared.repeatedHeader))
     return paginateBodyRows(rows, setting, flows, options);
+  // The repeated headers move rows after the notes were given their place.
+  if (options.columnBottom !== undefined) return fail('UnsupportedPageColumnReservation');
   const reference = pageReferenceBoxes(setting, { x: options.x ?? 20, y: options.y ?? 20 });
   if (reference.state !== 'placed') return reference;
   const body = reference.boxes.page;

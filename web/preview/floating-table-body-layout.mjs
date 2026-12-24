@@ -46,7 +46,7 @@ export function layoutFloatingTableBody(
     return unavailable('InvalidTableLayoutCompletion');
   const inlineAnchors = inlineObjectAnchorIndex(content);
   if (inlineAnchors.state !== 'indexed') return inlineAnchors;
-  if (inlineAnchors.index.size && !completeLayout)
+  if ([...inlineAnchors.index.values()].some((anchor) => !anchor.placedLater) && !completeLayout)
     return unavailable('InvalidTableLayoutCompletion');
   if (
     content.structuralAnchorErrors?.length ||

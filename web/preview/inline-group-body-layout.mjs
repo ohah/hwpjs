@@ -51,6 +51,7 @@ export function layoutInlineGroupBody(
     rowY,
     minimumRowPage,
     paginateRows,
+    columnBottom,
   } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
@@ -58,8 +59,9 @@ export function layoutInlineGroupBody(
     (rowY !== undefined && typeof rowY !== 'function') ||
     (minimumRowPage !== undefined && typeof minimumRowPage !== 'function') ||
     (paginateRows !== undefined && typeof paginateRows !== 'function') ||
+    (columnBottom !== undefined && typeof columnBottom !== 'function') ||
     (paginateSourceBody &&
-      (rowY !== undefined || minimumRowPage !== undefined || paginateRows !== undefined))
+      [rowY, minimumRowPage, paginateRows, columnBottom].some((value) => value !== undefined))
   )
     return fail('InvalidInlineGroupCallbacks');
   if (
@@ -324,7 +326,7 @@ export function layoutInlineGroupBody(
           )?.tableCell,
         })),
     };
-  const paginationOptions = { columnZones: true, maxRows, rowY, minimumRowPage };
+  const paginationOptions = { columnZones: true, maxRows, rowY, minimumRowPage, columnBottom };
   let page = paginateSourceBody
     ? paginateSourceBody({
         rows,
@@ -486,7 +488,10 @@ export function layoutInlineGroupBody(
       hosts.length !== 1 ||
       text.rows.some(
         (row) =>
-          row.y < hosts[0].y - 1e-8 || row.y + row.height > hosts[0].y + hosts[0].height + 1e-8,
+          row.y < hosts[0].y - 1e-8 ||
+          // Text that is a little taller than its shape hangs out of it, as it does on the screen.
+          row.y + row.height >
+            hosts[0].referenceBoxes.paper.y + hosts[0].referenceBoxes.paper.height,
       )
     )
       return {

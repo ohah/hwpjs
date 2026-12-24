@@ -1,4 +1,4 @@
-import { projectEllipsePage } from './ellipse-page-projection.mjs';
+import { inlineEllipseBox, projectEllipsePage } from './ellipse-page-projection.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { ellipsePaintPlan, ellipsePaintGeometry } from './ellipse-paint.mjs';
 import { projectGroupedEllipse } from './grouped-ellipse-page-projection.mjs';
@@ -6,6 +6,8 @@ import { validGroupContext } from '../../js/hwpx-group-context.mjs';
 export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
   const fail = (error) => ({ state: 'unavailable', error });
   const anchors = [],
+    inlineAnchors = [],
+    inline = new Map(),
     nodes = new Set(),
     units = new Set();
   const groupOwners = new Map();
@@ -83,7 +85,11 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
       return fail('AmbiguousEllipseBodyAnchor');
     nodes.add(key);
     units.add(position);
-    anchors.push({ section, paragraph, anchorUnit: unit, node: row.node });
+    const box = inlineEllipseBox(row.common);
+    if (box) inline.set(position, box);
+    const anchor = { section, paragraph, anchorUnit: unit, node: row.node };
+    if (box) inlineAnchors.push({ ...anchor, placedLater: true });
+    else anchors.push(anchor);
   }
   const containers = content.containers?.map((root) => {
     const owner = groupOwners.get(`${root.section}:${root.containerNode}`);
@@ -94,11 +100,19 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
     containers,
     ellipses: [],
     floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...anchors],
+    ...(inlineAnchors.length
+      ? { inlineObjectAnchors: [...(content.inlineObjectAnchors ?? []), ...inlineAnchors] }
+      : {}),
   };
-  const measured = (text, p, unit, kind) =>
-    kind === 'text' && text === '\ufffc' && units.has(`${p.section}:${p.paragraph}:${unit}`)
-      ? { width: 0, height: textMeasurement(measure('', p, unit, kind)).height }
-      : measure(text, p, unit, kind);
+  const measured = (text, p, unit, kind) => {
+    const position = kind === 'text' && text !== '' && `${p.section}:${p.paragraph}:${unit}`;
+    if (!units.has(position)) return measure(text, p, unit, kind);
+    const { height } = textMeasurement(measure('', p, unit, kind));
+    const box = inline.get(position);
+    return box
+      ? { width: box.width, height: box.height, spacingBasisHeight: height }
+      : { width: 0, height };
+  };
   const result = layoutBody(body, measured, maxRows);
   if (result.state !== 'paginated') return result;
   const placements = [];

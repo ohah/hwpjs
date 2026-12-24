@@ -12,6 +12,15 @@ export function pageRowFitHeight(row) {
     : null;
 }
 
+/**
+ * A table or an object that no page can hold is not a reason to give up the pages. It starts a page
+ * and runs past its text area, and the paper hides the rest.
+ */
+export const runsPastPage = (row, boxes) =>
+  boxes?.paper?.wideTables === true &&
+  (row?.tableIndex !== undefined || row?.inlineTables?.length > 0) &&
+  pageRowFitHeight(row) > boxes.page.height;
+
 export function pageRowRequiredHeight(row, keepNextHeight = 0) {
   const fit = pageRowFitHeight(row);
   if (fit === null || !Number.isFinite(keepNextHeight) || keepNextHeight < 0) return null;

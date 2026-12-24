@@ -16,7 +16,9 @@ export function sourceTableCellInsetUnits(table, cell) {
     !values.every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 0xffffffff)
   )
     return null;
-  return values;
+  // A side that was never set is stored as -1 in 32 bits. The stored lines of such cells run up to
+  // that edge, so it is no margin and not the one of the table.
+  return values.map((v) => (v > 0x7fffffff ? 0 : v));
 }
 
 export function sourceTableCellInsets(table, cell) {

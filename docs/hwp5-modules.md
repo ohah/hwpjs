@@ -569,7 +569,9 @@
 
 - [Native 픽스처 사전 점검](native-fixture-preflight.md)
 
-- [종이보다 넓은 표](wide-table-paper.md)
+- [종이보다 넓거나 쪽보다 긴 표](wide-table-paper.md)
+- [표가 있는 본문의 글 속 개체](objects-beside-tables.md)
+- [도형과 셀의 원형 그라데이션](radial-gradients.md)
 - [마우스 드래그로 셀 블록 선택](cell-block-drag.md)
 
 - [표 삽입 대상 가용성과 기본 리소스 조회](table-insert-target-availability.md)

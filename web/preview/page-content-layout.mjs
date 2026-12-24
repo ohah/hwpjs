@@ -32,6 +32,7 @@ import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs'
 import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
 import { layeredPolygonAnchors } from './floating-polygon-anchor-units.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 
 /** Physical-page flow for the currently supported single-section body path. */
@@ -357,24 +358,38 @@ function layoutPageBody(
         row.source?.group_context === null && row.source.geometry?.treat_as_character === true,
     )
   ) {
-    if (content.drawings?.some((d) => d.source?.group_context === null))
-      return [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
-        ? unavailable('UnsupportedNestedGroupDrawingReservations')
-        : layoutGroupDrawingBody(content, measure, maxRows, layoutBody);
-    return columnBottom !== undefined
-      ? unavailable('UnsupportedPageColumnReservation')
-      : content.containers
-            .filter((row) => row.source?.group_context === null)
-            .every((root) =>
-              content.paragraphs.some(
-                (p) =>
-                  p.section === root.section && p.paragraph === root.hostParagraph && p.tableCell,
-              ),
-            )
-        ? rowY !== undefined || minimumRowPage !== undefined || paginateRows !== undefined
-          ? unavailable('UnsupportedCellGroupReservations')
-          : layoutInlineGroupTableCells(content, measure, maxRows)
-        : layoutInlineGroupBody(content, measure, maxRows, { rowY, minimumRowPage, paginateRows });
+    const options = { rowY, minimumRowPage, columnBottom, paginateRows };
+    const reserved = Object.values(options).some((value) => value !== undefined);
+    const hostedByCells = () =>
+      content.containers
+        .filter((row) => row.source?.group_context === null)
+        .every((root) =>
+          content.paragraphs.some(
+            (p) => p.section === root.section && p.paragraph === root.hostParagraph && p.tableCell,
+          ),
+        );
+    const groups = () => {
+      if (content.drawings?.some((d) => d.source?.group_context === null))
+        return reserved
+          ? unavailable('UnsupportedNestedGroupDrawingReservations')
+          : layoutGroupDrawingBody(content, measure, maxRows, layoutBody);
+      if (!hostedByCells()) return layoutInlineGroupBody(content, measure, maxRows, options);
+      return reserved
+        ? unavailable('UnsupportedCellGroupReservations')
+        : layoutInlineGroupTableCells(content, measure, maxRows);
+    };
+    const page = groups();
+    if (page.state === 'paginated' || !content.tables?.length) return page;
+    // Not every kind of table and object has a place beside groups there.
+    const delegated = layoutTableGroupBody(content, measure, maxRows, (body, bodyMeasure) =>
+      layoutPageContent(body, bodyMeasure, maxRows, {
+        ...options,
+        pageNumbers,
+        minimumCellHeight,
+        chartDisplay,
+      }),
+    );
+    return delegated.state === 'paginated' ? delegated : page;
   }
   const captionedHwp5Groups = content.containers?.some((row) =>
     isHwp5FloatingGroupCaption(content, row),
@@ -401,9 +416,7 @@ function layoutPageBody(
   if (content.drawings?.length && content.tables?.length)
     return content.drawings.every((d) => d.source?.geometry?.treat_as_character === false)
       ? layoutDrawingBodyContent(content, measure, maxRows, layoutBody)
-      : columnBottom !== undefined || paginateRows !== undefined
-        ? unavailable('UnsupportedPageColumnReservation')
-        : layoutMixedInlineBody(content, measure, maxRows);
+      : layoutMixedInlineBody(content, measure, maxRows, { columnBottom, paginateRows });
   if (content.drawings?.length && !content.tables?.length)
     return layoutDrawingBodyContent(content, measure, maxRows, layoutBody);
   if (content.tables?.length)

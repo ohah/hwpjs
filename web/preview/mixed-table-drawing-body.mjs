@@ -17,7 +17,12 @@ import { textMeasurement } from './text-measurement.mjs';
 
 // Keep block table/caption and floating drawing policies in their existing
 // owners; only inline drawings are measured into the delegated body text.
-export function layoutMixedTableDrawingBody(content, measure, maxRows = 20000) {
+export function layoutMixedTableDrawingBody(
+  content,
+  measure,
+  maxRows = 20000,
+  { columnBottom, paginateRows } = {},
+) {
   const fail = (error, details = {}) => ({ state: 'unavailable', error, ...details });
   if (
     !Number.isSafeInteger(maxRows) ||
@@ -165,14 +170,17 @@ export function layoutMixedTableDrawingBody(content, measure, maxRows = 20000) {
     paragraphFlows: content.paragraphFlows?.filter((p) =>
       paragraphIds.has(`${p.section}:${p.paragraph}`),
     ),
-    inlineObjectAnchors: inline
-      .filter((e) => !e.owner.tableCell)
-      .map(({ drawing }) => ({
-        section: drawing.section,
-        paragraph: drawing.hostParagraph,
-        anchorUnit: drawing.anchorUnit,
-        node: drawing.drawingNode,
-      })),
+    inlineObjectAnchors: [
+      ...(content.inlineObjectAnchors ?? []),
+      ...inline
+        .filter((e) => !e.owner.tableCell)
+        .map(({ drawing }) => ({
+          section: drawing.section,
+          paragraph: drawing.hostParagraph,
+          anchorUnit: drawing.anchorUnit,
+          node: drawing.drawingNode,
+        })),
+    ],
   };
   const bodyMeasure = (text, paragraph, unit, kind) => {
     const entry =
@@ -190,6 +198,8 @@ export function layoutMixedTableDrawingBody(content, measure, maxRows = 20000) {
   const layoutTables = (value, measured, limit, options = {}) =>
     layoutTableBodyContent(value, measured, limit, {
       ...options,
+      ...(columnBottom ? { columnBottom } : {}),
+      ...(paginateRows ? { paginateRows } : {}),
       measureCellFlow: (input) => measureInlineDrawingCellFlow(input, inline, content),
       completeLayout: (layout) => projectOwnedInlineDrawings(inline, layout, limit),
     });

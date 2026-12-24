@@ -7,7 +7,7 @@ import { pageFlowAnchorIdentity } from './page-flow-anchor-identity.mjs';
 import { positionedRowFragments, positionedRowOwnerMatches } from './positioned-row-fragments.mjs';
 import { isZeroAdvanceTextAnchor } from './row-geometry.mjs';
 import { hwp5ZeroAdvanceInkHeight } from './document-text-page-fit.mjs';
-import { pageRowFitHeight, pageRowRequiredHeight } from './page-row-extents.mjs';
+import { pageRowFitHeight, pageRowRequiredHeight, runsPastPage } from './page-row-extents.mjs';
 import { createPageRowSourceCursor } from './page-row-source-cursor.mjs';
 import { createExplicitPageBreakTerminalFit } from './explicit-page-break-terminal-fit.mjs';
 import { canHideOverflowEmptyLine } from './empty-line-page-policy.mjs';
@@ -148,9 +148,14 @@ export function paginateBodyRows(
   let currentSource;
   const sources = createPageRowSourceCursor(rows);
   const terminalFit = createExplicitPageBreakTerminalFit(flows, () => sources.peek());
-  const fitHeight = (row) => pageRowFitHeight(terminalFit(row, currentSource));
+  const fitHeight = (row) =>
+    runsPastPage(row, initial.boxes)
+      ? initial.boxes.page.height
+      : pageRowFitHeight(terminalFit(row, currentSource));
   const requiredRowHeight = (row, keepNextHeight) =>
-    pageRowRequiredHeight(terminalFit(row, currentSource), keepNextHeight);
+    runsPastPage(row, initial.boxes)
+      ? initial.boxes.page.height
+      : pageRowRequiredHeight(terminalFit(row, currentSource), keepNextHeight);
   const pages = [],
     result = [],
     flowAnchors = [],

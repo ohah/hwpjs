@@ -1,9 +1,9 @@
 import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
 import { rowLeft } from './row-geometry.mjs';
 
-// A table can be wider than the paper, for example after a column is added. The
-// page keeps its layout, the table keeps its stored size, and the paper edge
-// hides the rest. The paper box carries this rule to every width check.
+// A table can be wider than the paper, for example after a column is added, or taller than a page
+// that may not split it. The page keeps its layout, the table keeps its stored size, and the paper
+// edge hides the rest. The paper box carries this rule to every check of a size.
 
 /** Lets tables run past the paper edge on every page of this content. */
 export function allowWideTables(content) {
@@ -14,17 +14,18 @@ export function allowWideTables(content) {
   };
 }
 
-function crosses(paper, x, width) {
+function crosses(paper, { x, y, width, height }) {
   return (
     paper?.wideTables === true &&
-    [x, width].every(Number.isFinite) &&
-    (x < paper.x - 1e-8 || x + width > paper.x + paper.width + 1e-8)
+    (([x, width].every(Number.isFinite) &&
+      (x < paper.x - 1e-8 || x + width > paper.x + paper.width + 1e-8)) ||
+      ([y, height].every(Number.isFinite) && y + height > paper.y + paper.height + 1e-8))
   );
 }
 
-function hide(item, x, width) {
+function hide(item, box) {
   const paper = item.referenceBoxes?.paper;
-  if (item.transform !== undefined || !crosses(paper, x, width)) return item;
+  if (item.transform !== undefined || !crosses(paper, box)) return item;
   const visible = pageVisibleRectangle(item.pageClip ?? paper, paper);
   return {
     ...item,
@@ -36,19 +37,16 @@ function hide(item, x, width) {
 export function hideBeyondPaper(layout) {
   if (
     layout?.state !== 'paginated' ||
-    !layout.boxes?.some((box) => crosses(box.referenceBoxes?.paper, box.x, box.width))
+    !layout.boxes?.some((box) => crosses(box.referenceBoxes?.paper, box))
   )
     return layout;
   const result = { ...layout };
   const project = (name, clip) => {
     if (Array.isArray(layout[name])) result[name] = layout[name].map(clip);
   };
-  for (const name of ['boxes', 'repeatedTableHeaderBoxes'])
-    project(name, (box) => hide(box, box.x, box.width));
+  for (const name of ['boxes', 'repeatedTableHeaderBoxes']) project(name, (box) => hide(box, box));
   for (const name of ['rows', 'repeatedTableHeaderRows'])
-    project(name, (row) => hide(row, rowLeft(row), row.width));
-  project('flowPictures', (picture) =>
-    hide(picture, picture.rectangle?.x, picture.rectangle?.width),
-  );
+    project(name, (row) => hide(row, { ...row, x: rowLeft(row) }));
+  project('flowPictures', (picture) => hide(picture, picture.rectangle ?? {}));
   return result;
 }

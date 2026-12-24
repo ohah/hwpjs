@@ -1,5 +1,5 @@
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
-import { pageRowFitHeight } from './page-row-extents.mjs';
+import { pageRowFitHeight, runsPastPage } from './page-row-extents.mjs';
 import { inlineTablePageFitHeight } from './inline-table-page-fit.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
@@ -29,7 +29,12 @@ import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { layoutMixedTableDrawingBody } from './mixed-table-drawing-body.mjs';
 
 // 혼합 인라인 문서의 조립만 소유합니다. 측정·다단·셀·도형 배치는 공통 모듈에 위임합니다.
-export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
+export function layoutMixedInlineBody(
+  content,
+  measure,
+  maxRows = 20000,
+  { columnBottom, paginateRows } = {},
+) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
     !Number.isSafeInteger(maxRows) ||
@@ -58,9 +63,9 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
     content.drawings?.some((d) => cellHosts.has(`${d.section}:${d.hostParagraph}`)) ||
     content.tables?.some((t) => drawingHosts.has(`${t.section}:${t.hostParagraph}`))
   )
-    return layoutMixedTableDrawingBody(content, measure, maxRows);
-  if (content.drawings?.some((d) => d.source?.caption))
-    return layoutMixedTableDrawingBody(content, measure, maxRows);
+    return layoutMixedTableDrawingBody(content, measure, maxRows, { columnBottom, paginateRows });
+  if (content.inlineObjectAnchors?.length || content.drawings?.some((d) => d.source?.caption))
+    return layoutMixedTableDrawingBody(content, measure, maxRows, { columnBottom, paginateRows });
   const pictures = content.pictures ?? [];
   if (!Array.isArray(pictures)) return unavailable('UnsupportedMixedInlinePictures');
   const pictureScope = drawingPictureScope(
@@ -78,7 +83,7 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
       (p) => p.owner?.anchorNode === p.pictureNode && signedInt32(p.flow?.zOrder) !== null,
     )
   )
-    return layoutMixedTableDrawingBody(content, measure, maxRows);
+    return layoutMixedTableDrawingBody(content, measure, maxRows, { columnBottom, paginateRows });
   const unsupportedPicture = pictures.find(
     (picture) =>
       picture.owner?.anchorNode !== picture.pictureNode ||
@@ -99,6 +104,8 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
   // Local drawing pictures stay in their owned text rows. The renderer uses
   // the same inline index; do not also emit a second floating picture layer.
   if (pictures.length) measure = pictureTextMeasure(pictureScope.inlineIndex, [], measure);
+  // Only the paginator below knows the rows of this layout.
+  if (paginateRows !== undefined) return unavailable('UnsupportedPageColumnReservation');
   const setting = content.pageSettings[0],
     reference = pageReferenceBoxes(setting, { x: 20, y: 20 });
   if (reference.state !== 'placed') return reference;
@@ -312,7 +319,10 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
     }
   }
   if (seen.size !== groups.size) return unavailable('AmbiguousMixedInlineObjects');
-  const oversized = rows.find((row) => pageRowFitHeight(row) > reference.boxes.page.height);
+  const oversized = rows.find(
+    (row) =>
+      pageRowFitHeight(row) > reference.boxes.page.height && !runsPastPage(row, reference.boxes),
+  );
   if (oversized)
     return {
       ...unavailable('UnsupportedPageRow'),
@@ -334,6 +344,7 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
   const page = paginateSplitInlineTables(rows, setting, flows, splitTables, {
     columnZones: true,
     maxRows,
+    ...(columnBottom ? { columnBottom } : {}),
   });
   if (page.state !== 'paginated' || page.limited) return page;
   const placedDrawings = [];
