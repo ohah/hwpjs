@@ -69,12 +69,6 @@ export function projectPaperTablePage(table, measured, page, maxRows = 20000) {
   });
   if (vertical.state !== 'resolved') return vertical;
   const boxes = { paper: page.paper, page: page.page, column: page.columns[0] };
-  const name = ['paper', 'page', 'column'][source.horizontal_relative];
-  boxes[name] = {
-    ...boxes[name],
-    x: boxes[name].x + left,
-    width: boxes[name].width - left - right,
-  };
   const placed = placeFloatingTable(table, boxes);
   if (placed.state !== 'placed') return fail('UnsupportedPaperTableProjection');
   const footprint = {

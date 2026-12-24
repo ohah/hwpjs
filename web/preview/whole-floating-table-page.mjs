@@ -84,12 +84,6 @@ export function placeWholeFloatingTablePage(
   };
   if (!name || !boxes[name] || boxes[name].width <= left + right)
     return unavailable('UnsupportedTablePageAnchor');
-  if (relative !== 3)
-    boxes[name] = {
-      ...boxes[name],
-      x: boxes[name].x + left,
-      width: boxes[name].width - left - right,
-    };
   const placement = placeFloatingTable(table, boxes);
   if (placement.state !== 'placed') return unavailable('UnsupportedTablePageAnchor');
   const rectangle = {

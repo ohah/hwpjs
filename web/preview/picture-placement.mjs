@@ -16,8 +16,23 @@ export function alignedReferenceCoordinate(origin, extent, size, offset, alignme
   return null;
 }
 
+/**
+ * The outer margins of an object in pixels: left, right, top, bottom. An object without margins has
+ * none.
+ */
+export function outsideMarginPixels(margins) {
+  if (margins === undefined || margins === null) return [0, 0, 0, 0];
+  if (!Array.isArray(margins) || margins.length !== 4) return null;
+  const values = margins.map(signedInt32);
+  return values.includes(null) ? null : values.map(hwpUnitPixels);
+}
+
+// The offset of an object is that of the box its outer margins make. In 34 of 34 lines saved beside
+// such objects the text ends and begins at that box, and the first pages that Hancom Office drew
+// into its files show the object inside it.
 // 기준 사각형은 조판 호출자가 제공합니다. 화면 viewport를 페이지로 추정하지 않습니다.
-export function placeFloatingPicture(picture, boxes, { edgePolicy } = {}) {
+// `margins` in pixels stands for the stored ones where something else belongs to the box, a caption.
+export function placeFloatingPicture(picture, boxes, { edgePolicy, margins: given } = {}) {
   const geometry = picture.geometry,
     position = picture.position;
   if (geometry?.treatAsCharacter !== false) return { state: 'not_floating' };
@@ -53,9 +68,18 @@ export function placeFloatingPicture(picture, boxes, { edgePolicy } = {}) {
   const dx = signedInt32(geometry.horizontalOffset),
     dy = signedInt32(geometry.verticalOffset);
   if (dx === null || dy === null) return { state: 'missing_offset' };
+  const margins = given
+    ? [given.left, given.right, given.top, given.bottom]
+    : outsideMarginPixels(picture.flow?.outsideMargins);
+  if (!margins) return { state: 'missing_margins' };
+  const [left, right, top, bottom] = margins;
   const { width, height } = size;
-  const x = alignedReferenceCoordinate(hbox.x, hbox.width, width, hwpUnitPixels(dx), ha);
-  const y = alignedReferenceCoordinate(vbox.y, vbox.height, height, hwpUnitPixels(dy), va);
+  const x =
+    alignedReferenceCoordinate(hbox.x, hbox.width, left + width + right, hwpUnitPixels(dx), ha) +
+    left;
+  const y =
+    alignedReferenceCoordinate(vbox.y, vbox.height, top + height + bottom, hwpUnitPixels(dy), va) +
+    top;
   if (![x, y, width, height, x + width, y + height].every(Number.isFinite))
     return { state: 'invalid_bounds' };
   return { state: 'placed', rectangle: { x, y, width, height } };

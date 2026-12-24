@@ -41,19 +41,8 @@ export function placeTablePagesHorizontally(table, layout, outerInsets, paragrap
     }
     if (!horizontal || horizontal.width <= margins.left + margins.right)
       return unavailable('TablePageWidthOverflow');
-    const boxes = {
-      ...reference,
-      paragraph: reference.column,
-      [name]:
-        relative === 3
-          ? horizontal
-          : {
-              ...horizontal,
-              x: horizontal.x + margins.left,
-              width: horizontal.width - margins.left - margins.right,
-            },
-    };
-    const placement = placeFloatingTable(table, boxes);
+    const boxes = { ...reference, paragraph: reference.column, [name]: horizontal };
+    const placement = placeFloatingTable(table, boxes, { margins });
     if (placement.state !== 'placed') return unavailable('UnsupportedTablePageAnchor');
     const shift = placement.rectangle.x - (reference.column.x + margins.left);
     if (!Number.isFinite(shift)) return unavailable('UnsupportedTablePageAnchor');

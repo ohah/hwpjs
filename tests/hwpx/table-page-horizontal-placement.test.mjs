@@ -49,7 +49,10 @@ test('paragraph-relative measured width and outer margins expose sample right ov
   const before = structuredClone({ layout, table, margins, paragraph });
   const placed = placeTablePagesHorizontally(table, layout, margins, paragraph);
   assert.equal(placed.state, 'placed', placed.error);
-  assert.equal(placed.boxes[0].x, column.x + 20);
+  // On the first page that Hancom Office drew into this file the table starts at 125 of 724 pixels,
+  // which is the margin of the paragraph and that of the table.
+  assert.equal(placed.boxes[0].x, column.x + 20 + margins.left);
+  assert.equal(Math.floor((placed.boxes[0].x - paper.x) * (724 / paper.width)), 125);
   const right = column.x + 3000 / 150 + margins.left + 40454 / 75 + margins.right;
   assert.ok(Math.abs(right - (column.x + column.width) - 7.56) < 1e-8);
   assert.ok(right < paper.x + paper.width);
@@ -152,8 +155,8 @@ test('paragraph-relative floating tables use current margins and preserve other 
   const before = structuredClone(layout);
   const result = placeTablePagesHorizontally(table, layout, 5, paragraph);
   assert.equal(result.state, 'placed', result.error);
-  assert.equal(result.boxes[0].x, 40);
-  assert.equal(result.rows[0].x, 44);
+  assert.equal(result.boxes[0].x, 45);
+  assert.equal(result.rows[0].x, 49);
   assert.deepEqual(result.boxes[1], layout.boxes[1]);
   assert.deepEqual(result.rows[1], layout.rows[1]);
   assert.deepEqual(layout, before);
@@ -171,7 +174,7 @@ test('paragraph-relative floating tables use current margins and preserve other 
     paragraph,
   );
   assert.equal(pictures.state, 'placed', pictures.error);
-  assert.equal(pictures.flowPictures[0].rectangle.x, 45);
+  assert.equal(pictures.flowPictures[0].rectangle.x, 50);
   assert.deepEqual(pictures.flowPictures[1], other);
   assert.equal(picture.rectangle.x, 30);
   assert.equal(
@@ -186,7 +189,7 @@ test('paragraph-relative floating tables use current margins and preserve other 
   assert.equal(placeTablePagesHorizontally(table, layout, 5).error, 'UnsupportedTablePageAnchor');
   const changed = structuredClone(table);
   changed.sourceGeometry.horizontal_alignment = 2;
-  assert.equal(placeTablePagesHorizontally(changed, layout, 5, paragraph).boxes[0].x, 120);
+  assert.equal(placeTablePagesHorizontally(changed, layout, 5, paragraph).boxes[0].x, 115);
 });
 
 test('outer margins may extend into paper without allowing arbitrary offsets or oversized grids', () => {

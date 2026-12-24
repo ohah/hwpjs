@@ -1,4 +1,4 @@
-import { alignedReferenceCoordinate } from './picture-placement.mjs';
+import { alignedReferenceCoordinate, outsideMarginPixels } from './picture-placement.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { prepareTablePageBands } from './table-page-bands.mjs';
@@ -76,32 +76,31 @@ export function projectOverlayTablePage(
     )
   )
     return refuse('InvalidOverlayTableMeasurement');
-  // Nonzero outer-inset alignment needs a distinct source policy, not block reservation.
-  if (
-    !Array.isArray(source.out_margin) ||
-    source.out_margin.length !== 4 ||
-    !Array.from(source.out_margin).every((value) => value === 0)
-  )
-    return refuse('UnsupportedOverlayTableInsets');
+  if (!Array.isArray(source.out_margin)) return refuse('UnsupportedOverlayTableInsets');
+  const margins = outsideMarginPixels(source.out_margin);
+  if (!margins) return refuse('UnsupportedOverlayTableInsets');
+  const [left, right, top, bottom] = margins;
   const prepared = prepareTablePageBands(table, measured.grid.rows, 'whole', 0);
   if (prepared.state !== 'prepared') return prepared;
   const padding = resolveTablePadding(table, 'source');
   if (!padding) return refuse('MissingTableSourceInsets');
   const { width, height } = measured.grid;
-  const x = alignedReferenceCoordinate(
-    hbox.x,
-    hbox.width,
-    width,
-    hwpUnitPixels(dx),
-    source.horizontal_alignment,
-  );
-  const y = alignedReferenceCoordinate(
-    vbox.y,
-    vbox.height,
-    height,
-    hwpUnitPixels(dy),
-    source.vertical_alignment,
-  );
+  const x =
+    alignedReferenceCoordinate(
+      hbox.x,
+      hbox.width,
+      left + width + right,
+      hwpUnitPixels(dx),
+      source.horizontal_alignment,
+    ) + left;
+  const y =
+    alignedReferenceCoordinate(
+      vbox.y,
+      vbox.height,
+      top + height + bottom,
+      hwpUnitPixels(dy),
+      source.vertical_alignment,
+    ) + top;
   if (![x, y, x + width, y + height].every(Number.isFinite))
     return refuse('InvalidOverlayTablePosition');
   const fragment = {

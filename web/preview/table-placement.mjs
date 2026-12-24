@@ -25,6 +25,7 @@ export function placeFloatingTable(table, boxes, options) {
           source.horizontal_alignment,
         ],
       },
+      flow: { outsideMargins: source.out_margin },
     },
     boxes,
     options,

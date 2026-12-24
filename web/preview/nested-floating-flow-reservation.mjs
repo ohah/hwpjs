@@ -1,5 +1,5 @@
 import { nestedParagraphReference } from './nested-paragraph-reference.mjs';
-import { alignedReferenceCoordinate } from './picture-placement.mjs';
+import { alignedReferenceCoordinate, outsideMarginPixels } from './picture-placement.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { rowTextTop } from './row-geometry.mjs';
@@ -47,14 +47,17 @@ export function reserveNestedFloatingFlow(paragraph, flow, entries, origin) {
     if (offset === null) return unavailable('InvalidNestedFloatingFlow');
     const size = nestedFloatingDisplayHeight(entry);
     if (size === null) return unavailable('InvalidNestedFloatingFlow');
+    const margins = outsideMarginPixels(source.out_margin);
+    if (margins === null) return unavailable('InvalidNestedFloatingFlow');
+    const outer = margins[2] + size + margins[3];
     const y = alignedReferenceCoordinate(
       reference.rectangle.y,
       reference.rectangle.height,
-      size,
+      outer,
       hwpUnitPixels(offset),
       0,
     );
-    if (![y, y + size].every(Number.isFinite)) return unavailable('InvalidNestedFloatingFlow');
+    if (![y, y + outer].every(Number.isFinite)) return unavailable('InvalidNestedFloatingFlow');
     if (
       paragraph.text.replaceAll('\ufffc', '').trim() !== '' &&
       flow.rows.some(
@@ -62,12 +65,12 @@ export function reserveNestedFloatingFlow(paragraph, flow, entries, origin) {
           row.kind === 'text' &&
           row.section === paragraph.section &&
           row.paragraph === paragraph.paragraph &&
-          origin.y + row.y + rowTextTop(row) < y + size &&
+          origin.y + row.y + rowTextTop(row) < y + outer &&
           origin.y + row.y + rowTextTop(row) + row.textHeight > y,
       )
     )
       return unsupported('text-overlap');
-    bottom = Math.max(bottom, y + size);
+    bottom = Math.max(bottom, y + outer);
   }
   return Number.isFinite(bottom)
     ? { state: 'reserved', bottom }

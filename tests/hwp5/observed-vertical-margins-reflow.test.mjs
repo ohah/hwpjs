@@ -12,7 +12,7 @@ function fixture() {
     margin: { left: 0, right: 0, top: 0, bottom: 0, gutter: 0, header: 0, footer: 0 },
   };
   const paragraphs = [
-    { section: 0, paragraph: 0, text: '\ufffc' },
+    { section: 0, paragraph: 0, text: '\ufffc글' },
     { section: 0, paragraph: 1, text: '본문😀' },
   ];
   const flows = paragraphs.map((p) => ({
@@ -93,11 +93,17 @@ test('observed raw1 top bottom synthetic full reflow preserves anchor and source
   const undo = run([0, 0, 0, 0], retained);
   const redo = run([0, 0, 750, 750], retained);
   assert.deepEqual(baseline.rows, [20, 60]);
-  assert.deepEqual(top.rows, [60, 80]);
+  // The offset is that of the box with the margins: a margin above moves the object down inside the
+  // box and leaves the line above alone.
+  assert.deepEqual(top.rows, [20, 70]);
   assert.deepEqual(bottom.rows, [20, 70]);
-  assert.deepEqual(both.rows, [70, 90]);
+  assert.deepEqual(both.rows, [20, 80]);
+  assert.deepEqual(
+    [baseline, top, bottom, both].map((r) => r.rectangle.y),
+    [40, 50, 40, 50],
+  );
   assert.deepEqual(horizontalControl.rows, baseline.rows);
-  assert.deepEqual(nativePreparedVector.rows, [80, 100]);
+  assert.deepEqual(nativePreparedVector.rows, [20, 90]);
   assert.deepEqual(after, fresh);
   assert.deepEqual(undo, old);
   assert.deepEqual(redo, after);

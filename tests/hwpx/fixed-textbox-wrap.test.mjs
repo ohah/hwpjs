@@ -335,7 +335,8 @@ test('canonical HWP5 raw 3 uses the full line reservation and preserves the sour
   );
   const bodyRows = page.rows.filter((row) => row.kind === 'text' && row.drawingNode === undefined);
   for (const row of bodyRows.filter((row) => row.width > 0)) {
-    const line = { x: row.x, y: row.y, width: row.width, height: row.height };
+    // The space below the first line reaches into the margin above the textbox. Its text does not.
+    const line = { x: row.x, y: row.y, width: row.width, height: row.textHeight };
     assert.deepEqual(intersectPictureLineRegions(line, [reservation]).regions, [
       { x: line.x, width: line.width },
     ]);

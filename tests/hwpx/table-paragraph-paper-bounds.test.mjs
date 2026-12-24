@@ -54,9 +54,9 @@ test('paragraph-relative source tables preserve offsets into paper margins witho
     before = structuredClone(f);
   const placed = placeTablePagesHorizontally(f.table, f.layout, 5, f.paragraph);
   assert.equal(placed.state, 'placed', placed.error);
-  assert.equal(placed.boxes[0].x, 70);
+  assert.equal(placed.boxes[0].x, 75);
   assert.equal(placed.boxes[0].width, 90);
-  assert.equal(placed.rows[0].x, 75);
+  assert.equal(placed.rows[0].x, 80);
   assert.equal(placed.boxes[0].horizontalOverflowBoundary, 'paper');
   assert.deepEqual(f, before);
 });
@@ -112,7 +112,8 @@ test('paragraph-relative alignment and signed offsets obey independent physical 
       const table = structuredClone(f.table);
       table.sourceGeometry.horizontal_alignment = alignment;
       table.sourceGeometry.geometry.horizontal_offset = offset * 75;
-      const expected = alignment === 0 ? 50 + offset : alignment === 1 ? 55 + offset : 60 - offset;
+      // The table and its margins of 5 fill the column, so every alignment starts at one place.
+      const expected = alignment === 2 ? 55 - offset : 55 + offset;
       const fits = expected - 5 >= 0 && expected + 90 + 5 <= 200;
       const result = placeTablePagesHorizontally(table, f.layout, 5, f.paragraph);
       assert.equal(
@@ -186,7 +187,7 @@ print(json.dumps(dict(node=1497,width=int(sz.get("width")),offset=int(pos.get("h
   const measured = measureTableCells(
     table,
     content.paragraphs,
-    (text, p, unit, kind) => ({ width: text.length * 8, height: style.textHeight(p, unit, kind) }),
+    (text, p, unit, kind) => ({ width: text.length * 8, height: style.fontHeight(p, unit, kind) }),
     {
       origin: { x: 0, y: 0 },
       padding: 'source',

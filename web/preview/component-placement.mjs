@@ -16,6 +16,7 @@ export function placeFloatingComponentSource(source, boxes, options) {
         verticalOffset: geometry.vertical_offset,
       },
       position: source.position,
+      flow: { outsideMargins: source.flow?.outside_margins },
     },
     boxes,
     options,

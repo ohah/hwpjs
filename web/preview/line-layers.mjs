@@ -63,7 +63,7 @@ export function previewLineLayers(content, layout, columnWidth) {
     }
     const placed = grouped
       ? placeGroupedLine(line, content.containers, boxes, anchorRow.row)
-      : placeFloatingPicture({ geometry, position }, boxes);
+      : placeFloatingPicture({ geometry, position, flow }, boxes);
     if (placed.state !== 'placed') {
       reject(placed.error ?? placed.state);
       continue;

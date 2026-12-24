@@ -235,14 +235,6 @@ function projectTopAlignedTables(area, measured, page, measure, maxRows) {
           height: anchors[0].height,
         };
         const references = { paper: page.paper, page: page.page, column: box, paragraph };
-        const name = ['paper', 'page', 'column', 'paragraph'][source.horizontal_relative];
-        const horizontal = references[name];
-        if (source.horizontal_relative !== 3)
-          references[name] = {
-            ...horizontal,
-            x: horizontal.x + left,
-            width: horizontal.width - left - right,
-          };
         const placed = placeFloatingTable(table, references);
         if (placed.state !== 'placed') return fail('UnsupportedPageAreaTableAnchor');
         const vertical = [page.paper, page.page, paragraph][source.vertical_relative];
