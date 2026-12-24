@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeFootnoteArea } from '../../web/preview/footnote-area-placement.mjs';
+import { bodyPageOccupiedBottom } from '../../web/preview/body-footnote-projection.mjs';
 
 const policy = {
   state: 'selected',
@@ -51,6 +52,38 @@ test('footnote area translates generated boxes clips and prefixes once without m
   assert.equal(result.rows[0].y - result.boxes[0].y, 6);
   assert.equal(result.numberPrefixes[0].y, result.boxes[0].y);
   assert.deepEqual(input, before);
+});
+
+test('the space below the last line of the body gives way to the notes', () => {
+  const paragraphShape = {
+    spacingFormat: 'hwpx',
+    modernSpacing: { attributes: 0, value: 160 },
+  };
+  const line = (y) => ({
+    kind: 'text',
+    text: '글',
+    pageOrdinal: 0,
+    y,
+    height: 32,
+    textTop: 0,
+    textHeight: 20,
+    paragraphShape,
+  });
+  const page = { ordinal: 0, page: column };
+  const ends = (y) => bodyPageOccupiedBottom({ rows: [line(y)] }, page);
+  assert.deepEqual(ends(100), { state: 'measured', shown: 120, bottom: 132 });
+  // Nothing goes below the page, so a line at its end does not make the page longer.
+  assert.deepEqual(ends(195), { state: 'measured', shown: 215, bottom: 220 });
+  // The notes take 36 of the 200 units, from 184 on.
+  const place = (y, beneathText) => {
+    const { shown, bottom } = ends(y);
+    return placeFootnoteArea([note()], { ...policy, beneathText }, column, shown, 1, 100, bottom);
+  };
+  assert.equal(place(164, false).area.y, 184);
+  assert.equal(place(165, false).error, 'FootnoteAreaOverflow');
+  assert.equal(place(100, true).area.y, 132);
+  assert.equal(place(160, true).area.y, 184, 'only as much of the space as there is');
+  assert.equal(place(165, true).error, 'FootnoteAreaOverflow');
 });
 
 test('footnote projection budgets include earlier prefixes and reject invalid boxes', () => {

@@ -5,6 +5,7 @@ import { contentNotePagePolicy } from './content-note-page-policy.mjs';
 import { noteSeparatorGeometry } from './note-separator-geometry.mjs';
 import { createFootnoteColumnReservation } from './footnote-column-reservation.mjs';
 import { placeFootnoteArea } from './footnote-area-placement.mjs';
+import { bodyPageOccupiedBottom } from './body-footnote-projection.mjs';
 import { layoutContent } from './layout.mjs';
 import { curveLayoutDiagnostics } from './curve-layout-diagnostics.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
@@ -264,16 +265,16 @@ export function layoutNoteBodyPages(content, measure, maxRows = 20000) {
     for (const physical of page.pages) {
       const selected = reservation.notesFor(page.rows, physical.ordinal, 0);
       if (!selected.length) continue;
-      const occupied = page.rows
-        .filter((row) => row.pageOrdinal === physical.ordinal)
-        .reduce((bottom, row) => Math.max(bottom, row.y + row.height), physical.page.y);
+      const occupied = bodyPageOccupiedBottom({ rows: page.rows }, physical);
+      if (occupied.state !== 'measured') return occupied;
       const placed = placeFootnoteArea(
         selected,
         policies.get('footnote'),
         physical.page,
-        occupied,
+        occupied.shown,
         separators.get('footnote').height,
         maxRows - resultRows.length,
+        occupied.bottom,
       );
       if (placed.state !== 'placed') return placed;
       resultRows.push(

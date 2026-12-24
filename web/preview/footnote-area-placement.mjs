@@ -1,6 +1,8 @@
 import { projectNoteFlowPictures } from './note-picture-projection.mjs';
 const defineDataProperty = Object.defineProperty;
 // 측정된 각주 영역을 한 단에 배치합니다. 참조의 페이지 이동은 페이지 엔진 책임입니다.
+// `occupiedBottom`은 본문이 보이는 끝, `flowBottom`은 다음 줄이 놓일 자리입니다. 본문 바로 아래에 두는
+// 각주는 줄 간격만큼 띄우되, 자리가 모자라면 그 간격부터 줄입니다.
 export function placeFootnoteArea(
   notes,
   policy,
@@ -8,8 +10,18 @@ export function placeFootnoteArea(
   occupiedBottom,
   separatorHeight,
   maxRows = 20000,
+  flowBottom = occupiedBottom,
 ) {
-  return projectFootnoteArea(notes, policy, column, occupiedBottom, separatorHeight, maxRows, null);
+  return projectFootnoteArea(
+    notes,
+    policy,
+    column,
+    occupiedBottom,
+    separatorHeight,
+    maxRows,
+    null,
+    flowBottom,
+  );
 }
 
 // 내부 측정 fragment만 사용합니다. custom adapter는 기존 materialization 경로를 유지합니다.
@@ -56,6 +68,7 @@ function projectFootnoteArea(
   separatorHeight,
   maxRows,
   trial,
+  flowBottom = occupiedBottom,
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
@@ -105,7 +118,8 @@ function projectFootnoteArea(
     notes.reduce((sum, note) => sum + note.height, 0) +
     policy.betweenNotes * (notes.length - 1);
   if (!Number.isFinite(height)) return unavailable('InvalidFootnoteArea');
-  const top = policy.beneathText ? occupiedBottom : column.y + column.height - height;
+  const lowest = column.y + column.height - height;
+  const top = policy.beneathText ? Math.max(occupiedBottom, Math.min(flowBottom, lowest)) : lowest;
   if (top < occupiedBottom || top + height > column.y + column.height)
     return unavailable('FootnoteAreaOverflow');
   const rows = [],

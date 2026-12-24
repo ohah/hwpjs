@@ -12,6 +12,9 @@ export function pageRowFitHeight(row) {
     : null;
 }
 
+// What the row shows, without the space that only keeps the next row away.
+export const shownRowHeight = (row) => pageRowFitHeight(row) ?? row.height;
+
 /**
  * A table or an object that no page can hold is not a reason to give up the pages. It starts a page
  * and runs past its text area, and the paper hides the rest.

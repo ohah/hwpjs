@@ -2,12 +2,18 @@ import { createFootnoteColumnReservation } from './footnote-column-reservation.m
 import { placeFootnoteArea } from './footnote-area-placement.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { rowLeft } from './row-geometry.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
 
-export function bodyPageOccupiedBottom(body, page) {
-  let occupied = page?.page?.y;
+/**
+ * Where the body of a page ends: `shown` for what it shows, and `bottom` for where the next line
+ * would go. The space below the last line may run past the page, but nothing goes there.
+ */ export function bodyPageOccupiedBottom(body, page) {
+  let occupied = page?.page?.y,
+    shown = occupied;
+  const end = occupied + page?.page?.height;
   if (!Number.isFinite(occupied) || !Array.isArray(body?.rows))
     return { state: 'unavailable', error: 'InvalidFootnoteBodyGeometry' };
-  const include = (rectangle) => {
+  const include = (rectangle, shownHeight = rectangle?.height) => {
     if (
       !rectangle ||
       !Number.isFinite(rectangle.y) ||
@@ -17,20 +23,22 @@ export function bodyPageOccupiedBottom(body, page) {
     )
       throw Error('InvalidFootnoteBodyGeometry');
     occupied = Math.max(occupied, rectangle.y + rectangle.height);
+    shown = Math.max(shown, rectangle.y + shownHeight);
   };
   try {
     for (const row of body.rows)
-      if (row.pageOrdinal === page.ordinal)
-        include(
-          row.transform === undefined
-            ? row
-            : affineBox(row.transform, {
-                x: rowLeft(row),
-                y: row.y,
-                width: row.width,
-                height: row.height,
-              }),
-        );
+      if (row.pageOrdinal === page.ordinal) {
+        if (row.transform === undefined) include(row, shownRowHeight(row));
+        else
+          include(
+            affineBox(row.transform, {
+              x: rowLeft(row),
+              y: row.y,
+              width: row.width,
+              height: row.height,
+            }),
+          );
+      }
     for (const key of ['boxes', 'placedDrawings', 'flowPictures', 'noteAreas']) {
       if (body[key] !== undefined && !Array.isArray(body[key]))
         throw Error('InvalidFootnoteBodyGeometry');
@@ -40,7 +48,7 @@ export function bodyPageOccupiedBottom(body, page) {
   } catch (error) {
     return { state: 'unavailable', error: error.message };
   }
-  return { state: 'measured', bottom: occupied };
+  return { state: 'measured', shown, bottom: Math.max(shown, Math.min(occupied, end)) };
 }
 
 /** Project measured notes onto their proven body-reference page, never array order. */
@@ -94,9 +102,10 @@ export function projectBodyFootnotes(body, notes, policy, separator, maxRows) {
       selected,
       policy,
       page.page,
-      occupied.bottom,
+      occupied.shown,
       separator.height,
       maxRows - baseCount - rows.length - numberPrefixes.length,
+      occupied.bottom,
     );
     if (placed.state !== 'placed') return placed;
     const project = (item) => ({
