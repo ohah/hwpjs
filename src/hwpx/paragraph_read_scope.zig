@@ -65,6 +65,9 @@ pub const DocumentScope = struct {
     count: usize = 0,
 
     pub fn open(session: *editor.Session) !DocumentScope {
+        // Undo and edits that replace a section leave this out. Without it every paragraph below would
+        // go through all field markers of the document again.
+        if (session.source_fields == null) session.source_fields = @import("source_field_analysis.zig").buildForEditor(session.allocator, session.sections) catch null;
         var self: DocumentScope = .{ .allocator = session.allocator, .scopes = try session.allocator.alloc(Scope, session.sections.len) };
         for (0..session.sections.len) |section| {
             const scope = &self.scopes[self.count];

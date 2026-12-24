@@ -333,6 +333,26 @@ test "paragraph read scope different section attach preserves an already publish
     try checkDistinctForms(&session);
 }
 
+test "paragraph document read scope reads the field markers once after they were dropped" {
+    const DocumentScope = @import("paragraph_read_scope.zig").DocumentScope;
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/hyperlink.hwpx", a, .limited(4_000_000));
+    defer a.free(bytes);
+    var session = try editor.open(a, bytes, .{});
+    defer session.deinit();
+    const before = try session.fieldLabels(0, 1);
+    defer a.free(before);
+    // As undo and edits that replace a section leave the session.
+    session.invalidateSectionSourceCaches();
+    try std.testing.expect(session.source_fields == null);
+    var scope = try DocumentScope.open(&session);
+    defer scope.deinit();
+    const markers = session.source_fields.?.report.markers.ptr;
+    const after = try session.fieldLabels(0, 1);
+    defer a.free(after);
+    try std.testing.expectEqualSlices(@import("field_label_targets.zig").Target, before, after);
+    try std.testing.expect(session.source_fields.?.report.markers.ptr == markers);
+}
+
 test "paragraph document read scope lends every section and leaves none behind" {
     const DocumentScope = @import("paragraph_read_scope.zig").DocumentScope;
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/pagedefs.hwpx", a, .limited(4_000_000));
