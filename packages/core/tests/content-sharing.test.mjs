@@ -87,18 +87,18 @@ for (const [format, name] of [
         reference.request(structuredClone(message)),
       ]);
       assert.equal(reply.error, undefined);
-      const { currentReference: _, ...rest } = expected.content;
-      for (const key of Object.keys(rest))
-        if (!/Scope$/.test(key) && key !== 'paragraphs')
-          assert.deepEqual(plain(reply.content[key]), plain(rest[key]), key);
-      assert.deepEqual(
-        reply.content.paragraphs.map(visible),
-        expected.content.paragraphs.map(visible),
-      );
+      // References and scopes name one runtime, so two of them never agree on those.
+      for (const key of Object.keys(expected.content))
+        if (!key.endsWith('Scope') && key !== 'currentReference')
+          assert.deepEqual(plain(reply.content[key]), plain(expected.content[key]), key);
       return reply.content;
     };
-    const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
-    const visible = ({ currentReference: _, ...row }) => plain(row);
+    const plain = (value) =>
+      JSON.parse(
+        JSON.stringify(value ?? null, (key, item) =>
+          key === 'currentReference' ? undefined : item,
+        ),
+      );
     await send({ kind: 'load', format, bytes: new Uint8Array(bytes) });
     const type = (startUnit) =>
       send({ kind: 'splice', section: 0, paragraph: 1, startUnit, endUnit: startUnit, text: '가' });
