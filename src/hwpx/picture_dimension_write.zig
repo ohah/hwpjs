@@ -43,7 +43,7 @@ test "HWPX picture dimension writer preserves placement matrices and unknown XML
     const expected = prefix ++ "<p:pic><p:curSz width='9' height='6'/><!--keep--><p:orgSz width='12' height='8'/><p:sz opaque='keep' height = \"6\" width='9'/><p:pos allowOverlap='1'/><p:renderingInfo opaque='unchanged'/></p:pic></s:sec>";
     var tree = try @import("section_tree.zig").parse(a, input, 0, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const Tree, expected_xml: []const u8) !void {
             const result = try write(allocator, source, 1, .{ .display = .{ 9, 6 }, .current = .{ 9, 6 } }, 4096);
             defer allocator.free(result);

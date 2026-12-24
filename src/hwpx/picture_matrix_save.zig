@@ -48,7 +48,7 @@ test "picture matrix save composes shifted text and refuses duplicate edits with
     defer tree.deinit(a);
     const shifted = prefix ++ "<p:p><p:run><p:t>한😀B</p:t>" ++ picture ++ "</p:run></p:p></s:sec>";
     const entry: @import("picture_matrix_edit_values.zig").Entry = .{ .matrix_node = 6, .values = .{ 2, 0, 0, 0, 3, 0 } };
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const Tree, text: []const u8, value: @import("picture_matrix_edit_values.zig").Entry) !void {
             const output = try write(allocator, source, text, &.{value}, 4096);
             defer allocator.free(output);

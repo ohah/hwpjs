@@ -258,7 +258,7 @@ test "HWPX section fill source actual brush variants and allocation failures" {
     defer a.free(bytes);
     var session = try @import("editor_session.zig").open(a, bytes, .{});
     defer session.deinit();
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, tree: *const part_tree.Tree) !void {
             var report = try inspectSections(allocator, &.{tree.*}, .{});
             defer report.deinit(allocator);
