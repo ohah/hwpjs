@@ -12,8 +12,8 @@ const finite = (value) => Number.isFinite(value) && value >= 0;
 /**
  * Give each item of a mixed line the distance from the line's text top at which
  * it shares one baseline. The line height and the page flow stay as measured.
- * `describe(paragraph, unit)` returns { height, ascent?, fixed? } or null for an
- * anchor without advance. Fixed items were already placed at the line's top.
+ * `describe(paragraph, unit)` returns { height, ascent?, fixed?, text? } or null for an
+ * anchor without advance; `text` is the text size at an object. Fixed items were already placed at the line's top.
  */
 export function attachRowBaselines(layout, paragraphs, describe) {
   const owners = new Map(paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]));
@@ -35,10 +35,17 @@ export function attachRowBaselines(layout, paragraphs, describe) {
         items.length = 0;
         break;
       }
-      items.push({ unit, height: item.height, ascent, fixed: item.fixed === true });
+      const text = finite(item.text) ? item.text : 0;
+      items.push({ unit, height: item.height, ascent, text, fixed: item.fixed === true });
     }
-    const baseline = Math.max(...items.map((item) => item.ascent));
-    const limit = Math.max(row.textHeight, ...items.map((item) => item.height));
+    // The text size where an object stands keeps its place in the line without a letter to show it.
+    const baseline = Math.max(
+      ...items.map(({ ascent, text = 0 }) => Math.max(ascent, text * ASCENT)),
+    );
+    const limit = Math.max(
+      row.textHeight,
+      ...items.map(({ height, text = 0 }) => Math.max(height, text)),
+    );
     const placed = {};
     let moved = false;
     for (const { unit, height, ascent, fixed } of items) {
@@ -81,11 +88,11 @@ export function lineItemDescriber({ fontAt, pictures, forms, checkBoxes, charts,
     if (equation) {
       if (floatingEquationFrame(paragraph, equation)) return null;
       const { ascent, descent } = equation.layout.box;
-      return { height: ascent + descent, ascent };
+      return { height: ascent + descent, ascent, text: fontAt.fontHeight(paragraph, unit) };
     }
     const key = picturePositionKey(row.section, row.paragraph, unit);
     const item = pictures.get(key) ?? forms.get(key) ?? checkBoxes.get(key) ?? charts.get(key);
-    if (item) return { height: item.height };
+    if (item) return { height: item.height, text: fontAt.fontHeight(paragraph, unit) };
     // Shapes keep the frame that the page flow gave them.
     const shape = shapes.get(key)?.rectangle;
     const at = row.boundaries.findIndex((boundary) => boundary.unit === unit);

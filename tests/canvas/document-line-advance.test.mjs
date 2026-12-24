@@ -4,7 +4,10 @@ import { alignTextRow } from '../../web/preview/line-alignment.mjs';
 import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
 import { inlineObjectLineAdvance } from '../../web/preview/inline-object-line-advance.mjs';
 import { inlineTableHostLeading } from '../../web/preview/inline-table-host-leading.mjs';
+import { pictureFlowLine } from '../../web/preview/picture-flow-line.mjs';
+import { pictureTextMeasure } from '../../web/preview/picture-text-measurement.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
+import { attachRowBaselines, lineItemDescriber } from '../../web/preview/row-baseline.mjs';
 import { measureTableCaption } from '../../web/preview/table-caption-measurement.mjs';
 
 const shapes = (percent) => [
@@ -62,6 +65,69 @@ test('a form control raises its line, and the space below it only where it is sa
   assert.ok(Math.abs(advance * 75 - (1984 + 600)) < 1e-9);
   assert.equal(size({ ...button, affectLineSpacing: true }).spacingBasisHeight, undefined);
   assert.equal(size({ ...button, height: 5 }).height, 1000 / 75, 'lower than its text');
+});
+
+test('large text makes a high line even where only a picture stands in it', () => {
+  // tac-img-02.hwpx: a logo 5102 high in text of 19800 makes a line of 19800 and stands on its
+  // baseline, 12493 below the top.
+  const fontHeight = () => 19800 / 75;
+  const picture = { width: 28346 / 75, height: 5102 / 75 };
+  const paragraph = { section: 0, paragraph: 0, text: '\ufffc', characterRanges: [] };
+  const measure = pictureTextMeasure(new Map([['0:0:0', picture]]), [], () => ({
+    width: 0,
+    height: fontHeight(),
+  }));
+  assert.equal(measure('\ufffc', paragraph, 0, 'text').height, fontHeight());
+  const row = {
+    kind: 'text',
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc',
+    startUnit: 0,
+    endUnit: 1,
+    textHeight: fontHeight(),
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: picture.width },
+    ],
+  };
+  attachRowBaselines(
+    { rows: [row] },
+    [paragraph],
+    lineItemDescriber({
+      fontAt: { fontHeight },
+      pictures: new Map([['0:0:0', picture]]),
+      forms: new Map(),
+      checkBoxes: new Map(),
+      charts: new Map(),
+    }),
+  );
+  assert.equal(Math.round(row.lineItems[0].top * 75), 12493);
+});
+
+test('text beside an object only has to stay clear of it with what it shows', () => {
+  // 156555538: the second line shows 5751 to 7051 and its space goes on to 7831. The table with its
+  // margins starts at 7521, and the line stands above it.
+  const [paragraphShape] = shapes(160);
+  const measure = () => ({ width: 10, height: 1300 / 75 });
+  const line = (y) =>
+    pictureFlowLine(
+      '글',
+      0,
+      { x: 0, y: y / 75, width: 500, height: 1300 / 75 },
+      [
+        {
+          rectangle: { x: 0, y: 7521 / 75, width: 500, height: 100 },
+          flow: { textWrap: 0, textFlow: 0, outsideMargins: [0, 0, 0, 0] },
+        },
+      ],
+      measure,
+      paragraphShape,
+    );
+  const above = line(5751);
+  assert.equal(above.fragments.length, 1);
+  assert.equal(Math.round(above.height * 75), 2080);
+  assert.equal(line(6300).fragments.length, 0, 'its letters would reach into the table');
 });
 
 test('a caption ends with its last line, not with the space below it', () => {

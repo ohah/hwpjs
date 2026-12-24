@@ -12,12 +12,15 @@ export function pictureTextMeasure(inlineIndex, floatingPictures, measure) {
     (text, paragraph, unit, kind) => {
       const key = picturePositionKey(paragraph.section, paragraph.paragraph, unit);
       const item = kind === 'text' && text !== '' && inlineIndex.get(key);
-      if (item)
+      if (item) {
+        // Large text makes a high line even where only a picture stands in it.
+        const text = textMeasurement(measure('', paragraph, unit, kind)).height;
         return {
           width: item.width,
-          height: item.height,
-          spacingBasisHeight: textMeasurement(measure('', paragraph, unit, kind)).height,
+          height: Math.max(text, item.height),
+          spacingBasisHeight: text,
         };
+      }
       if (kind === 'text' && floating.has(key))
         return { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height };
       return measure(text, paragraph, unit, kind);

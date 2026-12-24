@@ -2,6 +2,7 @@ import { nestedParagraphReference } from './nested-paragraph-reference.mjs';
 import { placeMeasuredNestedFloatingTable } from './nested-floating-display-height.mjs';
 import { tableLineRegions } from './table-line-regions.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
 
 // TOP_AND_BOTTOM never changes available line width: retain the original line
 // breaks and advance each whole line past the occupied vertical interval.
@@ -50,7 +51,7 @@ export function flowNestedBlockText(paragraph, flow, entries, width) {
     previousY = row.y;
     let y = row.y + advance;
     const region = tableLineRegions(
-      { x: 0, y, width, height: row.height },
+      { x: 0, y, width, height: shownRowHeight(row) },
       placed.rectangle,
       table,
     );

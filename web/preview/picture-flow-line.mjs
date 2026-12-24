@@ -16,9 +16,10 @@ export function pictureFlowLine(
   lineRegions = intersectPictureLineRegions,
   { numberPrefix = null, allowFirstOverflow = false } = {},
 ) {
-  let height = line.height;
   const documentMetrics = usesDocumentFontMetrics(paragraphShape?.spacingFormat),
     minimum = documentMetrics ? 0 : 20;
+  // Only what a line shows keeps away from an object. The space below it may reach beside one.
+  let height = documentMetrics ? textMeasurement(measure('', unit)).height : line.height;
   for (let attempt = 0; attempt < 32; attempt++) {
     const regions = lineRegions({ ...line, height }, pictures, { includeNextEvent: true });
     if (regions.state !== 'available') return regions;
@@ -60,7 +61,7 @@ export function pictureFlowLine(
           textHeight,
           Math.max(line.height, textHeight + TEXT_TOP),
         );
-    const required = Math.max(height, advance);
+    const required = Math.max(height, documentMetrics ? textHeight : advance);
     if (!Number.isFinite(required) || required <= 0) return { state: 'invalid_line_height' };
     if (required === height)
       return {
@@ -77,12 +78,7 @@ export function pictureFlowLine(
                 textHeight: fragment.spacingBasisHeight,
               },
         ),
-        // 그림 충돌 탐색은 잉크 높이를 사용하지만, 100% 미만 원본 줄 간격의
-        // 다음 줄 원점까지 잉크 높이로 늘리지는 않습니다. 인라인 개체는 별도 정책입니다.
-        height:
-          documentMetrics && !inlineSpacing && advance > 0 && advance < textHeight
-            ? advance
-            : height,
+        height: documentMetrics && advance > 0 ? advance : height,
         textHeight: inlineSpacing ? basis : textHeight,
       };
     height = required;
