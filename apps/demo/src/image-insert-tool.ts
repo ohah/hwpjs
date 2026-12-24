@@ -89,7 +89,9 @@ export function createImageInsertTool(options: {
         readSerial = 0,
         lastEdited: 'width' | 'height' = 'width';
       const dirty = { width: false, height: false };
+      layer.body.className += ' hwp-dialog-fields';
       const fileLabel = doc.createElement('label');
+      fileLabel.dataset.wide = '';
       fileLabel.textContent = pasted ? '다른 그림 파일 선택 ' : '그림 파일 ';
       const file = doc.createElement('input');
       file.type = 'file';
@@ -115,6 +117,10 @@ export function createImageInsertTool(options: {
               ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${insertImageMillimeters(capture.cellBox.width)} × ${insertImageMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
               : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
       const fields = {} as Record<'width' | 'height', HTMLInputElement>;
+      const sizes = doc.createElement('fieldset'),
+        sizesTitle = doc.createElement('legend');
+      sizesTitle.textContent = '크기';
+      sizes.append(sizesTitle);
       for (const [name, labelText] of [
         ['width', '너비'],
         ['height', '높이'],
@@ -128,7 +134,7 @@ export function createImageInsertTool(options: {
         input.setAttribute('aria-label', labelText + ' (mm)');
         fields[name] = input;
         label.append(input);
-        layer.body.append(label);
+        sizes.append(label);
       }
       const lockLabel = doc.createElement('label'),
         lock = doc.createElement('input');
@@ -150,7 +156,8 @@ export function createImageInsertTool(options: {
       submit.dataset.role = 'image-insert-confirm';
       cancel.textContent = '취소';
       cancel.dataset.role = 'image-insert-cancel';
-      layer.body.append(fileLabel, hint, dimensions, lockLabel, status);
+      sizes.append(lockLabel);
+      layer.body.append(fileLabel, hint, dimensions, sizes, status);
       layer.footer.append(submit, cancel);
       layer.setDefaultButton(submit);
       const owned = () => !disposed && ticket === epoch && active?.layer === layer;
@@ -369,8 +376,19 @@ export function createImageInsertTool(options: {
     void open(image);
   }
   if (options.getDocumentInput) options.root.addEventListener('paste', paste, true);
+  function presentation(): { enabled: boolean; reason?: string } {
+    return disposed || pending || opening || active
+      ? { enabled: false, reason: '그림 삽입 창에서 진행하거나 취소하세요.' }
+      : port.presentation();
+  }
   return {
     open: () => open(),
+    /** Opens the window with a picture that was dropped on the screen. */
+    openWith(file: Blob) {
+      const { enabled, reason } = presentation();
+      if (enabled) void open(file);
+      else options.onStatus(reason ?? '그림을 넣을 위치에 커서를 놓은 뒤 다시 끌어다 놓으세요.');
+    },
     // A menu click takes focus away from the textarea. Keep the original
     // Canvas caret across the clipboard permission prompt and data transfer.
     capturePaste() {
@@ -398,11 +416,7 @@ export function createImageInsertTool(options: {
         await open(image);
       };
     },
-    presentation() {
-      return disposed || pending || opening || active
-        ? { enabled: false, reason: '그림 삽입 창에서 진행하거나 취소하세요.' }
-        : port.presentation();
-    },
+    presentation,
     dispose() {
       disposed = true;
       if (options.getDocumentInput) options.root.removeEventListener('paste', paste, true);

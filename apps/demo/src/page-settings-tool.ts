@@ -28,6 +28,18 @@ const labels: Record<(typeof numeric)[number], string> = {
   footer: '꼬리말',
   gutter: '제본 여백',
 };
+/** A choice in the list writes these units; what Hancom Office saves for A4 is not the rounded one. */
+const papers: Record<string, readonly [name: string, width: number, height: number]> = {
+  a4: ['A4 (210 × 297 mm)', 59528, 84188],
+  a3: ['A3 (297 × 420 mm)', 84188, 119055],
+  a5: ['A5 (148 × 210 mm)', 41953, 59528],
+  b4: ['B4 (257 × 364 mm)', 72850, 103181],
+  b5: ['B5 (182 × 257 mm)', 51591, 72850],
+  letter: ['레터 (215.9 × 279.4 mm)', 61200, 79200],
+  legal: ['리갈 (215.9 × 355.6 mm)', 61200, 100800],
+};
+const millimeters = (units: number) => ((units * 25.4) / 7200).toFixed(2);
+const hwpUnits = (text: string) => Math.round((Number(text) * 7200) / 25.4);
 const reason = (v: string | null) =>
   ({
     MissingPageSettings: '용지 설정이 없는 구역입니다.',
@@ -150,32 +162,33 @@ export function createPageSettingsTool(o: {
       const gutterLabel = d.createElement('label');
       gutterLabel.textContent = '제본 ';
       gutterLabel.append(gutter);
-      const form = d.createElement('div');
-      form.style.cssText =
-        'display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));gap:12px';
+      const group = (title: string, ...items: HTMLElement[]) => {
+        const box = d.createElement('fieldset'),
+          legend = d.createElement('legend');
+        legend.textContent = title;
+        box.append(legend, ...items);
+        return box;
+      };
+      const row = (key: (typeof numeric)[number]) => inputs.get(key)!.parentElement!;
       const inputs = new Map<(typeof numeric)[number], HTMLInputElement>();
       for (const key of numeric) {
         const label = d.createElement('label'),
           input = d.createElement('input');
         input.type = 'number';
         input.name = key;
-        input.min = key === 'width' || key === 'height' ? '0.0001' : '0';
-        input.step = '0.0001';
+        input.min = key === 'width' || key === 'height' ? '0.01' : '0';
+        input.step = '0.01';
         input.required = true;
-        input.style.width = '7em';
         label.textContent = labels[key] + ' (mm) ';
         label.append(input);
         inputs.set(key, input);
-        form.append(label);
       }
       const paper = d.createElement('select');
       paper.name = 'paperSize';
       paper.setAttribute('aria-label', '용지 종류');
       for (const [value, label] of [
         ['custom', '사용자 정의'],
-        ['a4', 'A4 (210 × 297 mm)'],
-        ['a3', 'A3 (297 × 420 mm)'],
-        ['a5', 'A5 (148 × 210 mm)'],
+        ...Object.entries(papers).map(([value, [name]]) => [value, name]),
       ]) {
         const p = d.createElement('option');
         p.value = value;
@@ -195,17 +208,41 @@ export function createPageSettingsTool(o: {
       cancel.textContent = '취소';
       apply.dataset.role = 'apply-page-settings';
       cancel.addEventListener('click', () => destroy());
-      layer.body.prepend(scopeLabel, paperLabel, directionLabel, gutterLabel, form, instruction);
+      scopeLabel.dataset.wide = paperLabel.dataset.wide = '';
+      layer.body.className += ' hwp-dialog-fields';
+      layer.body.prepend(
+        group('용지', paperLabel, row('width'), row('height'), directionLabel),
+        group(
+          '여백',
+          ...(['top', 'bottom', 'left', 'right', 'header', 'footer', 'gutter'] as const).map(row),
+          gutterLabel,
+        ),
+        scopeLabel,
+        instruction,
+      );
       layer.footer.append(apply, cancel);
       layer.setDefaultButton(apply);
       const source: PageSettingsSource | null =
         captured.sections.find((r) => r.section === captured.currentSection)?.source ?? null;
       const sourceValue = (key: (typeof numeric)[number]) =>
         key === 'width' || key === 'height' ? source?.[key] : source?.margin?.[key];
-      for (const [key, input] of inputs) {
-        const n = sourceValue(key);
-        input.value = n == null ? '' : ((n * 25.4) / 7200).toFixed(4);
+      // What is shown is rounded; a value the user leaves alone is written back as it was.
+      const shown = new Map<string, { text: string; units: number }>();
+      const show = (key: (typeof numeric)[number], units: number) => {
+        const text = millimeters(units);
+        shown.set(key, { text, units });
+        inputs.get(key)!.value = text;
+      };
+      for (const key of numeric) {
+        const units = sourceValue(key);
+        if (units != null) show(key, units);
       }
+      const near = (key: 'width' | 'height', units: number) =>
+        Math.abs((source?.[key] ?? 0) - units) <= 3;
+      paper.value =
+        Object.keys(papers).find(
+          (name) => near('width', papers[name][1]) && near('height', papers[name][2]),
+        ) ?? 'custom';
       orientation.value = source?.orientation ?? '';
       gutter.value = source?.gutter_type ?? '';
       for (const key of ['width', 'height'] as const)
@@ -213,13 +250,10 @@ export function createPageSettingsTool(o: {
           paper.value = 'custom';
         });
       paper.addEventListener('change', () => {
-        const size = { a4: [210, 297], a3: [297, 420], a5: [148, 210] }[
-          paper.value as 'a4' | 'a3' | 'a5'
-        ];
-        if (size) {
-          inputs.get('width')!.value = String(size[0]);
-          inputs.get('height')!.value = String(size[1]);
-        }
+        const size = papers[paper.value];
+        if (!size) return;
+        show('width', size[1]);
+        show('height', size[2]);
       });
       const refresh = () => {
         const stale = o.editor.getEditorState() !== state;
@@ -251,7 +285,8 @@ export function createPageSettingsTool(o: {
         const numbers: Record<string, number> = {};
         for (const [key, input] of inputs) {
           if (!input.reportValidity()) return;
-          numbers[key] = Math.round((Number(input.value) * 7200) / 25.4);
+          const before = shown.get(key);
+          numbers[key] = input.value === before?.text ? before.units : hwpUnits(input.value);
         }
         busy = true;
         refresh();
@@ -293,6 +328,7 @@ export function createPageSettingsTool(o: {
         }
       });
       refresh();
+      paper.focus();
     },
     dispose() {
       close?.(true);

@@ -546,6 +546,7 @@ jobs:
             ./apps/demo/tests/caret-font-name-tool.test.mjs \
             ./apps/demo/tests/caret-noop-focus.test.mjs \
             ./apps/demo/tests/typing-focus.test.mjs \
+            ./apps/demo/tests/document-drop.test.mjs \
             ./apps/demo/tests/core-single-terminal-focus.test.mjs \
             ./apps/demo/tests/presentation-refresh.test.mjs \
             ./packages/vanilla/tests/caret-formatting.test.mjs \

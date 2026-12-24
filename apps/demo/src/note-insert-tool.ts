@@ -9,6 +9,7 @@ import {
   type SelectionTarget,
 } from '@hwpjs/core';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
+import { createDialogLayer } from './dialog-layer.ts';
 export function createNoteInsertTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
@@ -19,7 +20,7 @@ export function createNoteInsertTool(options: {
 }) {
   const { editor } = options;
   let stopView: (() => void) | undefined;
-  let dialog: HTMLDialogElement | undefined,
+  let dialog: ReturnType<typeof createDialogLayer> | undefined,
     pending = false,
     opening = false,
     disposed = false,
@@ -52,14 +53,15 @@ export function createNoteInsertTool(options: {
     epoch++;
     stopView?.();
     stopView = undefined;
-    dialog?.remove();
+    const open = dialog;
     dialog = undefined;
+    open?.destroy();
     if (!disposed) options.onPresentationChange();
   }
   async function open(kind: NoteKind) {
     if (!presentation().enabled) return;
     if (dialog) {
-      dialog.focus();
+      dialog.element.focus();
       return;
     }
     if (options.root.querySelector('dialog[open]')) {
@@ -85,12 +87,20 @@ export function createNoteInsertTool(options: {
         resources = content.tableCreationResources,
         policies = content.noteShapes;
       const doc = options.root.ownerDocument;
-      const view = doc.createElement('dialog');
+      const view = createDialogLayer(options.root, {
+        role: 'note-insert-dialog',
+        title: kind === 'foot' ? '각주 넣기' : '미주 넣기',
+        mode: 'modal',
+        onDismiss: () => {
+          if (pending) return;
+          close();
+          options.onClose();
+        },
+      });
       dialog = view;
-      const title = doc.createElement('h2');
-      title.textContent = kind === 'foot' ? '각주 넣기' : '미주 넣기';
-      view.append(title);
       const form = doc.createElement('form');
+      form.id = 'hwp-note-insert-form';
+      form.className = 'hwp-dialog-fields';
       const body = doc.createElement('textarea');
       body.rows = 5;
       body.setAttribute('aria-label', '주석 본문');
@@ -117,17 +127,11 @@ export function createNoteInsertTool(options: {
       const submit = doc.createElement('button');
       submit.type = 'submit';
       submit.textContent = '넣기';
-      form.append(submit);
+      submit.setAttribute('form', form.id);
       const cancel = doc.createElement('button');
       cancel.type = 'button';
       cancel.textContent = '취소';
-      cancel.onclick = () => {
-        if (!pending) {
-          close();
-          options.onClose();
-        }
-      };
-      form.append(cancel);
+      view.footer.append(submit, cancel);
       const current = () => editor.getEditorState() === state && captured.current();
       const unsubscribe = editor.registerStateListener(() => {
         if (!pending && !current()) {
@@ -136,21 +140,10 @@ export function createNoteInsertTool(options: {
         }
       });
       stopView = unsubscribe;
-      const oldClose = close;
-      view.addEventListener('cancel', (event) => {
-        event.preventDefault();
-        if (!pending) {
-          unsubscribe();
-          oldClose();
-          options.onClose();
-        }
-      });
       cancel.onclick = () => {
-        if (!pending) {
-          unsubscribe();
-          oldClose();
-          options.onClose();
-        }
+        if (pending) return;
+        close();
+        options.onClose();
       };
       form.onsubmit = (event) => {
         event.preventDefault();
@@ -234,10 +227,8 @@ export function createNoteInsertTool(options: {
             if (!disposed) options.onClose();
           });
       };
-      view.append(form);
-      options.root.append(view);
-      view.showModal();
-      body.focus();
+      view.body.append(form);
+      view.show(body);
     } catch (error) {
       close();
       if (!disposed) options.onStatus('현재 위치에 주석을 넣을 수 없습니다. ' + String(error));

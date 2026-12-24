@@ -138,7 +138,9 @@ import {
   type ContextPicture,
 } from './context-menu.ts';
 import { createDemoShell } from './shell.ts';
+import { acceptDroppedFiles } from './document-drop.ts';
 import { keepTypingFocus } from './typing-focus.ts';
+import { askBeforeLeaving, isUnsaved } from './unsaved-document.ts';
 import type {
   DemoAction,
   DemoCommand,
@@ -1627,12 +1629,17 @@ export async function mountDemo(
     },
     fixtures,
     getState: presentation,
-    onOpenFile: (file) =>
-      admission.open(file.name, async () => new Uint8Array(await file.arrayBuffer())),
+    onOpenFile: openFile,
     onOpenFixture: openFixture,
     onAction: runAction,
-    onError: (error) => note(error instanceof Error ? error.message : '작업에 실패했습니다.'),
+    onError: reportError,
   });
+  function reportError(error: unknown) {
+    note(error instanceof Error ? error.message : '작업에 실패했습니다.');
+  }
+  function openFile(file: File) {
+    return admission.open(file.name, async () => new Uint8Array(await file.arrayBuffer()));
+  }
   async function refreshFixtures() {
     if (closed) return;
     fixtureAbort?.abort();
@@ -1652,12 +1659,23 @@ export async function mountDemo(
   }
   const savePolicy = mountSavePolicy(shell.saveOptionsMount, editor);
   const saveAbort = new AbortController();
-  const typingFocus = new AbortController();
+  const pageEvents = new AbortController();
   keepTypingFocus(root, {
-    signal: typingFocus.signal,
+    signal: pageEvents.signal,
     ready: () => !closed && editor.getEditorState().status === 'ready',
     focus: () => host?.focus?.(),
   });
+  acceptDroppedFiles(root, {
+    signal: pageEvents.signal,
+    ready: () => !closed && editor.getEditorState().status !== 'loading',
+    openDocument: (file) => void openFile(file).catch(reportError),
+    insertPicture: (file) => imageInsert.openWith(file),
+  });
+  askBeforeLeaving(
+    window,
+    () => isUnsaved(editor.getEditorState()) || host?.isInputSettling?.() === true,
+    pageEvents.signal,
+  );
   const confirmLayoutSave = () =>
     askConsent(root, saveAbort.signal, {
       role: 'confirm-layout-save',
@@ -1863,7 +1881,7 @@ export async function mountDemo(
   } catch (error) {
     closed = true;
     saveAbort.abort();
-    typingFocus.abort();
+    pageEvents.abort();
     cellSplit.dispose();
     inlineObjectInsert.dispose();
     hyperlink.dispose();
@@ -1934,7 +1952,7 @@ export async function mountDemo(
       if (closed) return;
       closed = true;
       saveAbort.abort();
-      typingFocus.abort();
+      pageEvents.abort();
       cellSplit.dispose();
       inlineObjectInsert.dispose();
       hyperlink.dispose();

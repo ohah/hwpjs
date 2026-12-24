@@ -363,6 +363,14 @@
   text-align: center;
   margin: 36px auto 20px;
 }
+[data-dropping] .hwp-demo-workspace {
+  outline: 2px dashed #2463c4;
+  outline-offset: -8px;
+}
+/* Before a document is open there is no page to show, only this line. */
+.hwp-demo-empty:not([hidden]) ~ .hwp-demo-surface {
+  visibility: hidden;
+}
 .hwp-demo-surface {
   min-height: 620px;
   width: 100%;

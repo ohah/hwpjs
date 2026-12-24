@@ -84,6 +84,77 @@
 .hwp-dialog-layer [hidden] {
   display: none !important;
 }
+
+/* Label and control pairs, in as many columns as fit. */
+.hwp-dialog-fields {
+  display: grid;
+  gap: 12px;
+}
+.hwp-dialog-fields fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 22px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid #d2d9e6;
+}
+.hwp-dialog-fields legend {
+  padding: 0 4px;
+  color: #28569a;
+  font-weight: 600;
+}
+.hwp-dialog-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 8px;
+}
+.hwp-dialog-fields label[data-wide] {
+  grid-column: 1 / -1;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.hwp-dialog-fields label:has(> input[type='checkbox']) {
+  grid-column: 1 / -1;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.hwp-dialog-fields input:not([type='checkbox']),
+.hwp-dialog-fields select,
+.hwp-dialog-fields textarea {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+}
+.hwp-dialog-fields input:not([type='checkbox'], [type='file']),
+.hwp-dialog-fields select,
+.hwp-dialog-fields textarea {
+  padding: 4px 6px;
+  border: 1px solid #acb9cb;
+  border-radius: 3px;
+  background: #fff;
+  color: inherit;
+}
+.hwp-dialog-fields textarea {
+  resize: vertical;
+}
+.hwp-dialog-fields input:disabled,
+.hwp-dialog-fields select:disabled {
+  background: #f1f3f8;
+  color: #7a8698;
+}
+.hwp-dialog-fields p {
+  margin: 0;
+  color: #596679;
+}
+.hwp-dialog-fields p:empty {
+  display: none;
+}
+.hwp-dialog-layer[data-role='new-document-dialog'] {
+  width: min(340px, calc(100vw - 24px));
+}
+.hwp-dialog-layer[data-role='page-settings-dialog'] {
+  width: min(500px, calc(100vw - 24px));
+}
 .hwp-dialog-layer,
 .hwp-dialog-layer *,
 .hwp-dialog-layer *::before,

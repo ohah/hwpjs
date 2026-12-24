@@ -373,6 +373,7 @@
 - [탭 자리](canvas-tab-stops.md)
 - [문단 번호·글머리표 Canvas 표시](canvas-paragraph-markers.md)
 - [Canvas 편집 키와 커서](canvas-editing-keys.md)
+- [데모의 창과 파일](demo-windows.md)
 - [Canvas 제어 표시와 원문 위치 연결](canvas-control-offsets.md)
 - [실험용 HWP5 편집 JS/WASM API](hwp5-editor-api.md)
 - [현재 필드 범위 조회](hwp5-field-span-query.md)

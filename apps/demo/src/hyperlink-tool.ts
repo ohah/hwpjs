@@ -5,6 +5,11 @@ import {
   type HyperlinkCapture,
   type HyperlinkOption,
 } from '@hwpjs/core';
+import { createDialogLayer } from './dialog-layer.ts';
+
+/** An address typed without its scheme, as people read it out, is a web address. */
+const withScheme = (value: string) =>
+  value.includes('://') || /^[a-z][a-z0-9+.-]*:\D/i.test(value) ? value : `https://${value}`;
 
 export interface HyperlinkCommands {
   /** Return the exact operation and physical owner admitted for this selection and revision. */
@@ -22,7 +27,7 @@ export function createHyperlinkTool(options: {
   onStatus(message: string): void;
   onClose(): void;
 }) {
-  let dialog: HTMLDialogElement | undefined;
+  let dialog: ReturnType<typeof createDialogLayer> | undefined;
   let disposed = false;
   let pending = false;
   let resolving = false;
@@ -38,9 +43,9 @@ export function createHyperlinkTool(options: {
   }
 
   function close() {
-    if (!dialog) return;
-    dialog.remove();
+    const open = dialog;
     dialog = undefined;
+    open?.destroy();
   }
 
   return {
@@ -74,42 +79,40 @@ export function createHyperlinkTool(options: {
       }
       const activeCapture = captured;
 
-      const view = options.root.ownerDocument.createElement('dialog');
-      const form = options.root.ownerDocument.createElement('form');
-      const title = options.root.ownerDocument.createElement('h2');
+      const dismiss = () => {
+        close();
+        options.onClose();
+      };
+      const editing = activeCapture.operation === 'retarget';
+      const view = createDialogLayer(options.root, {
+        role: 'hyperlink-dialog',
+        title: editing ? '하이퍼링크 주소 변경' : '하이퍼링크 삽입',
+        mode: 'modal',
+        onDismiss: dismiss,
+      });
       const label = options.root.ownerDocument.createElement('label');
       const input = options.root.ownerDocument.createElement('input');
       const apply = options.root.ownerDocument.createElement('button');
       const cancel = options.root.ownerDocument.createElement('button');
       const status = options.root.ownerDocument.createElement('p');
-      const editing = activeCapture.operation === 'retarget';
-      title.textContent = editing ? '하이퍼링크 주소 변경' : '하이퍼링크 삽입';
-      view.setAttribute('aria-label', title.textContent);
       label.textContent = '웹 주소 ';
-      input.type = 'url';
-      input.required = true;
+      label.dataset.wide = '';
+      input.type = 'text';
+      input.inputMode = 'url';
+      input.placeholder = 'https://';
       input.value = editing ? activeCapture.target.url : '';
       apply.textContent = '적용';
-      apply.type = 'submit';
-      cancel.textContent = '닫기';
-      cancel.type = 'button';
+      cancel.textContent = '취소';
+      apply.type = cancel.type = 'button';
       status.setAttribute('role', 'status');
       label.append(input);
-      form.append(title, label, apply, cancel, status);
-      view.append(form);
-      options.root.append(view);
+      view.body.className += ' hwp-dialog-fields';
+      view.body.append(label, status);
+      view.footer.append(apply, cancel);
+      view.setDefaultButton(apply);
       dialog = view;
-      const dismiss = () => {
-        close();
-        options.onClose();
-      };
       cancel.addEventListener('click', dismiss);
-      view.addEventListener('cancel', (event) => {
-        event.preventDefault();
-        dismiss();
-      });
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
+      apply.addEventListener('click', async () => {
         if (pending || dialog !== view || !options.commands) return;
         if (state !== options.state()) {
           apply.disabled = true;
@@ -118,7 +121,7 @@ export function createHyperlinkTool(options: {
         }
         let url: string;
         try {
-          url = checkedHyperlinkUrl(input.value);
+          url = checkedHyperlinkUrl(withScheme(input.value.trim()));
         } catch {
           status.textContent = '올바른 HTTP 또는 HTTPS 주소를 입력하세요.';
           return;
@@ -138,8 +141,8 @@ export function createHyperlinkTool(options: {
           pending = apply.disabled = false;
         }
       });
-      view.showModal();
-      input.focus();
+      view.show(input);
+      input.select();
     },
     dispose() {
       disposed = true;

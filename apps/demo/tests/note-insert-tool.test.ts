@@ -7,7 +7,8 @@ function setup({ available = true } = {}) {
   const original = doc.createElement.bind(doc);
   doc.createElement = (tag: string) => {
     const e = original(tag);
-    if (tag === 'dialog') (e as any).showModal = () => (e.open = true);
+    if (tag === 'dialog')
+      Object.assign(e, { showModal: () => (e.open = true), close: () => (e.open = false) });
     return e;
   };
   const root = doc.createElement('div');

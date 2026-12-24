@@ -1,4 +1,5 @@
 import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
+import { createDialogLayer } from './dialog-layer.ts';
 export type NewDocumentFormat = 'hwp5' | 'hwpx';
 export function newDocumentName(format: NewDocumentFormat): string {
   return format === 'hwp5' ? '새문서.hwp' : '새문서.hwpx';
@@ -10,16 +11,21 @@ export function askNewDocumentFormat(
 ): Promise<NewDocumentFormat | undefined> {
   if (signal.aborted) return Promise.resolve(undefined);
   const doc = root.ownerDocument,
-    dialog = doc.createElement('dialog');
-  dialog.dataset.role = 'new-document-dialog';
-  dialog.setAttribute('aria-label', DEMO_COMMAND_REGISTRY['new-document'].label);
+    layer = createDialogLayer(root, {
+      role: 'new-document-dialog',
+      title: DEMO_COMMAND_REGISTRY['new-document'].label,
+      mode: 'modal',
+      onDismiss: () => finish(),
+    });
+  let finish: (format?: NewDocumentFormat) => void = () => {};
   const label = doc.createElement('label'),
     select = doc.createElement('select');
+  layer.body.className += ' hwp-dialog-fields';
   label.textContent = '문서 형식';
   select.dataset.role = 'new-document-format';
   for (const [value, text] of [
-    ['hwpx', 'HWPX'],
-    ['hwp5', 'HWP5'],
+    ['hwpx', 'HWPX (.hwpx)'],
+    ['hwp5', 'HWP 5.0 (.hwp)'],
   ]) {
     const option = doc.createElement('option');
     option.value = value;
@@ -35,28 +41,28 @@ export function askNewDocumentFormat(
   cancel.dataset.role = 'cancel-new-document';
   accept.textContent = '만들기';
   cancel.textContent = '취소';
-  dialog.append(label, accept, cancel);
-  root.append(dialog);
+  layer.body.append(label);
+  layer.footer.append(accept, cancel);
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (format?: NewDocumentFormat) => {
+    finish = (format) => {
       if (settled) return;
       settled = true;
       signal.removeEventListener('abort', aborted);
-      dialog.close();
-      dialog.remove();
+      layer.destroy();
       resolve(format);
     };
     const aborted = () => finish();
     signal.addEventListener('abort', aborted, { once: true });
-    accept.addEventListener('click', () => finish(select.value === 'hwp5' ? 'hwp5' : 'hwpx'));
+    const create = () => finish(select.value === 'hwp5' ? 'hwp5' : 'hwpx');
+    accept.addEventListener('click', create);
     cancel.addEventListener('click', () => finish());
-    dialog.addEventListener('cancel', (event) => {
+    select.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.repeat) return;
       event.preventDefault();
-      finish();
+      create();
     });
-    dialog.addEventListener('close', () => finish());
-    dialog.showModal();
-    select.focus();
+    layer.element.addEventListener('close', () => finish());
+    layer.show(select);
   });
 }

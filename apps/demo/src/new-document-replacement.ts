@@ -1,6 +1,7 @@
 import type { HeadlessEditor } from '@hwpjs/core';
 import { requireOpenConsent } from './document-open-consent.ts';
-/** A reachable undo entry is not a dirty flag. Save revisions own replacement consent. */
+import { isUnsaved } from './unsaved-document.ts';
+
 export async function confirmDocumentReplacement(
   editor: Pick<HeadlessEditor, 'getEditorState' | 'update'>,
   signal: AbortSignal,
@@ -11,7 +12,7 @@ export async function confirmDocumentReplacement(
   await editor.update(() => {});
   if (signal.aborted) return false;
   const before = editor.getEditorState();
-  if (!before.documentId || before.operationRevision === before.savedOperationRevision) return true;
+  if (!isUnsaved(before)) return true;
   if (!(await requireOpenConsent(signal, prompt)) || signal.aborted) return false;
   await editor.update(() => {});
   if (signal.aborted) return false;

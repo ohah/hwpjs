@@ -149,6 +149,26 @@ export interface CommandSupportInput extends CommandSupportContext {
   readonly confirmedUnimplemented?: { readonly reason: string; readonly evidence: string };
 }
 export const UNCONNECTED_COMMAND_REASON = '데모 UI에 아직 연결되지 않았습니다';
+const codeReasons: Record<string, string> = {
+  AnotherModalOpen: '열린 창을 닫고 다시 사용하세요.',
+  FormattingDialogOpen: '열린 창을 닫고 다시 사용하세요.',
+  CharacterShapeOpen: '열린 창을 닫고 다시 사용하세요.',
+  EditorNotReady: '문서를 먼저 열어주세요.',
+  MissingSelection: '편집 위치나 대상을 먼저 선택해주세요.',
+  ReadOnlyDocument: '읽기 전용 문서입니다.',
+  HistoryRecoveryRequired: '문서를 다시 연 뒤 편집해주세요.',
+};
+/** Tools name some refusals by code. The user reads a sentence. */
+const reasonText = (reason: string | undefined) => {
+  const text = reason?.trim();
+  if (!text || !/^[A-Z][A-Za-z0-9]+$/.test(text)) return text;
+  return (
+    codeReasons[text] ??
+    (text.endsWith('Pending') || text.endsWith('Preparing')
+      ? '진행 중인 작업이 끝난 뒤 사용하세요.'
+      : '현재 선택이나 문서 상태에서 사용할 수 없습니다.')
+  );
+};
 export function resolveCommandSupport(
   command: DemoCommand,
   input: CommandSupportInput,
@@ -213,7 +233,7 @@ export function resolveCommandSupport(
   if (input.availability?.enabled === true) return { ...input.availability, kind: 'available' };
   return deny(
     'unavailable',
-    input.availability?.reason?.trim() || '명령의 실행 가능 상태가 아직 제공되지 않았습니다.',
+    reasonText(input.availability?.reason) || '명령의 실행 가능 상태가 아직 제공되지 않았습니다.',
   );
 }
 export interface CommandSupportActionsInput extends CommandSupportContext {
