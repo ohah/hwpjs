@@ -25,21 +25,25 @@ fn known(tree: *const Tree, node: usize, comptime names: anytype) bool {
     return false;
 }
 
-/// Audit literal data/text envelopes too: delegated numeric/text parsing must
-/// not turn an ignored extension/point override into false family coverage.
-/// References/multilevel data are conservatively unparsed in this v1 subset.
+/// Audit data and text envelopes too: delegated numeric/text parsing must not
+/// turn an ignored extension into false family coverage. A reference is read
+/// from its cache, as in every other chart. Multilevel data stay unparsed.
 fn dataUnparsed(tree: *const Tree, node: usize) bool {
     var child = tree.elements[node].first_child;
     while (child) |index| : (child = tree.elements[index].next_sibling) {
         const allowed = if (known(tree, node, .{"tx"}))
-            known(tree, index, .{"v"})
+            known(tree, index, .{ "v", "strRef" })
         else if (known(tree, node, .{"cat"}))
-            known(tree, index, .{ "strLit", "numLit" })
+            known(tree, index, .{ "strLit", "numLit", "strRef", "numRef" })
         else if (known(tree, node, .{ "val", "xVal", "yVal", "bubbleSize" }))
-            known(tree, index, .{"numLit"})
-        else if (known(tree, node, .{"strLit"}))
+            known(tree, index, .{ "numLit", "numRef" })
+        else if (known(tree, node, .{"strRef"}))
+            known(tree, index, .{ "f", "strCache" })
+        else if (known(tree, node, .{"numRef"}))
+            known(tree, index, .{ "f", "numCache" })
+        else if (known(tree, node, .{ "strLit", "strCache" }))
             known(tree, index, .{ "ptCount", "pt" })
-        else if (known(tree, node, .{"numLit"}))
+        else if (known(tree, node, .{ "numLit", "numCache" }))
             known(tree, index, .{ "formatCode", "ptCount", "pt" })
         else if (known(tree, node, .{"pt"}))
             known(tree, index, .{"v"})
@@ -50,15 +54,27 @@ fn dataUnparsed(tree: *const Tree, node: usize) bool {
     return false;
 }
 
-/// Marker source admitted by the current radar preview: explicit circle only.
-/// Other marker sizes/symbols/properties remain visible as unparsed coverage.
-fn circleMarker(a: std.mem.Allocator, tree: *const Tree, node: usize, limit: usize) !bool {
-    const child = tree.elements[node].first_child orelse return false;
-    if (!tree.elements[child].is(uri, "symbol") or tree.elements[child].next_sibling != null or tree.elements[child].first_child != null) return false;
-    const raw = try tree.attributeValue(a, child, "", "val") orelse return false;
-    const text = try raw.toUtf8(a, limit);
-    defer a.free(text);
-    return std.mem.eql(u8, text, "circle");
+/// True only when every child is one of the names.
+fn only(tree: *const Tree, node: usize, comptime names: anytype) bool {
+    var child = tree.elements[node].first_child;
+    while (child) |index| : (child = tree.elements[index].next_sibling)
+        if (!known(tree, index, names)) return false;
+    return true;
+}
+/// A bubble is flat unless the element says otherwise.
+fn flatBubble(a: std.mem.Allocator, tree: *const Tree, node: usize, limit: usize) !bool {
+    const value = try scalar.read(bool, a, tree, node, limit, error.InvalidChartFamilySetting);
+    return value.value != null and !value.value.?;
+}
+/// A point may have a look of its own, which appearance.zig reads.
+fn pointUnparsed(a: std.mem.Allocator, tree: *const Tree, node: usize, limit: usize) !bool {
+    var child = tree.elements[node].first_child;
+    while (child) |index| : (child = tree.elements[index].next_sibling) {
+        if (known(tree, index, .{ "idx", "spPr", "invertIfNegative", "extLst" })) continue;
+        if (known(tree, index, .{"bubble3D"}) and try flatBubble(a, tree, index, limit)) continue;
+        return true;
+    }
+    return false;
 }
 
 fn seriesUnparsed(a: std.mem.Allocator, tree: *const Tree, series: usize, kind: Kind, limit: usize) !bool {
@@ -76,12 +92,18 @@ fn seriesUnparsed(a: std.mem.Allocator, tree: *const Tree, series: usize, kind: 
             if (dataUnparsed(tree, node)) unparsed = true;
             continue;
         }
-        if (kind == .radarChart and tree.elements[node].is(uri, "marker")) {
-            if (!try circleMarker(a, tree, node, limit)) unparsed = true;
+        if (kind == .radarChart and known(tree, node, .{"marker"})) {
+            if (!only(tree, node, .{ "symbol", "size", "spPr" })) unparsed = true;
             continue;
         }
-        // Includes dPt (and bubble3D at point scope), series bubble3D,
-        // explosion/style overrides, invertIfNegative, extensions, labels, etc.
+        // Colors and labels are read by appearance.zig.
+        if (known(tree, node, .{ "spPr", "dLbls", "invertIfNegative", "extLst" })) continue;
+        if (known(tree, node, .{"dPt"})) {
+            if (try pointUnparsed(a, tree, node, limit)) unparsed = true;
+            continue;
+        }
+        if (kind == .bubbleChart and known(tree, node, .{"bubble3D"}) and try flatBubble(a, tree, node, limit)) continue;
+        // Explosion, error bars, trend lines and anything unknown.
         unparsed = true;
     }
     return unparsed;
@@ -128,6 +150,10 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, plot: usize, limit: usize, 
                 if (element.first_child != null) output.family_unparsed_children = true;
             } else if (element.is(uri, "firstSliceAng") and kind == .doughnutChart) {
                 // Parsed by the shared plot owner.
+            } else if (kind == .ofPieChart and known(tree, node, .{"serLines"})) {
+                // The connecting lines are always drawn.
+            } else if (known(tree, node, .{ "dLbls", "extLst" })) {
+                // Labels of the whole plot only repeat those of its series.
             } else output.family_unparsed_children = true;
         }
     }

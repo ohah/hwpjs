@@ -268,7 +268,8 @@ export function decodeChartDisplay(bytes, options = {}) {
       value.plots.length === 2 &&
         value.plots[0].kind === 'barChart' &&
         value.plots[1].kind === 'lineChart' &&
-        value.axes.length === (distinctAxes ? 3 : 2),
+        // The second value axis can bring a hidden category axis of its own.
+        (distinctAxes ? [3, 4] : [2]).includes(value.axes.length),
     );
   require(value.axis_links.length === references.size);
   const seenLinks = new Set();

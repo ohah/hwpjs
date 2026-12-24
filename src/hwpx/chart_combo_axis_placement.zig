@@ -15,9 +15,25 @@ fn matches(a: std.mem.Allocator, tree: *const Tree, node: usize, expected: Optio
     return field.value == expected;
 }
 
-pub fn read(a: std.mem.Allocator, tree: *const Tree, axes: []const Axis) !?Placement {
-    if (axes.len != 2 and axes.len != 3) return null;
-    const distinct = axes.len == 3;
+fn hidden(axis: Axis) bool {
+    return axis.kind == .catAx and axis.deleted != null and (axis.deleted.?.value orelse false);
+}
+
+/// A right value axis usually comes with a category axis of its own that is
+/// deleted. It takes no part in the picture.
+pub fn read(a: std.mem.Allocator, tree: *const Tree, all: []const Axis) !?Placement {
+    if (all.len < 2 or all.len > 4) return null;
+    var kept: [3]Axis = undefined;
+    var count: usize = 0;
+    for (all) |axis| {
+        if (all.len == 4 and hidden(axis)) continue;
+        if (count == kept.len) return null;
+        kept[count] = axis;
+        count += 1;
+    }
+    if (all.len == 4 and count != 3) return null;
+    const axes = kept[0..count];
+    const distinct = count == 3;
     const category = for (axes) |axis| {
         if (axis.kind == .catAx) break axis;
     } else return null;
@@ -51,4 +67,27 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, axes: []const Axis) !?Place
     }
     if (distinct and right_count != 1) return null;
     return if (distinct) .distinct else .shared;
+}
+
+test "a hidden category axis of the second value axis takes no part" {
+    const a = std.testing.allocator;
+    const head = "<c:chartSpace xmlns:c='http://schemas.openxmlformats.org/drawingml/2006/chart'><c:chart><c:plotArea>";
+    const tail = "</c:plotArea></c:chart></c:chartSpace>";
+    const left = "<c:catAx><c:axId val='1'/><c:axPos val='b'/><c:crossAx val='2'/><c:delete val='0'/><c:crosses val='autoZero'/></c:catAx>" ++
+        "<c:valAx><c:axId val='2'/><c:axPos val='l'/><c:crossAx val='1'/><c:crosses val='autoZero'/><c:crossBetween val='between'/></c:valAx>";
+    const right = "<c:valAx><c:axId val='4'/><c:axPos val='r'/><c:crossAx val='3'/><c:crosses val='max'/><c:crossBetween val='between'/></c:valAx>";
+    const own = "<c:catAx><c:axId val='3'/><c:axPos val='b'/><c:crossAx val='4'/><c:delete val='{s}'/><c:crosses val='autoZero'/></c:catAx>";
+    inline for (.{
+        .{ left, Placement.shared },
+        .{ left ++ right, Placement.distinct },
+        .{ left ++ right ++ std.fmt.comptimePrint(own, .{"1"}), Placement.distinct },
+        .{ left ++ right ++ std.fmt.comptimePrint(own, .{"0"}), null },
+        .{ left ++ right ++ right, null },
+    }) |case| {
+        var tree = try @import("chart_tree.zig").parse(a, head ++ case[0] ++ tail, 0, .{});
+        defer tree.deinit(a);
+        var axes = try @import("chart_axis_values.zig").collect(a, &tree, .{});
+        defer axes.deinit(a);
+        try std.testing.expectEqual(@as(?Placement, case[1]), try read(a, &tree, axes.items));
+    }
 }

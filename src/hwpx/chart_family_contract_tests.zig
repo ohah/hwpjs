@@ -55,8 +55,9 @@ fn coverageCase(allocator: std.mem.Allocator) !void {
         "<c:bubbleChart><c:bubble3D val='0'/><c:ser><c:bubble3D val='1'/></c:ser></c:bubbleChart>",
         "<c:bubbleChart><c:bubble3D val='0'/><c:ser><c:dPt><c:idx val='0'/><c:bubble3D val='1'/></c:dPt></c:ser></c:bubbleChart>",
         "<c:surfaceChart><c:wireframe val='0'/><c:bandFmts/></c:surfaceChart>",
-        "<c:radarChart><c:radarStyle val='marker'/><c:ser><c:marker><c:symbol val='square'/></c:marker></c:ser></c:radarChart>",
-        "<c:radarChart><c:radarStyle val='marker'/><c:ser><c:marker><c:symbol val='circle'/><c:size val='10'/></c:marker></c:ser></c:radarChart>",
+        "<c:radarChart><c:radarStyle val='marker'/><c:ser><c:marker><c:symbol val='circle'/><x:unknown/></c:marker></c:ser></c:radarChart>",
+        "<c:radarChart><c:radarStyle val='marker'/><c:ser><c:cat><c:multiLvlStrRef><c:f>A1</c:f></c:multiLvlStrRef></c:cat></c:ser></c:radarChart>",
+        "<c:bubbleChart><c:ser><c:trendline/></c:ser></c:bubbleChart>",
         "<c:doughnutChart><c:holeSize val='50'/><c:ser><c:dPt><c:idx val='0'/><c:explosion val='1'/></c:dPt></c:ser></c:doughnutChart>",
         "<c:surface3DChart><x:unknown/></c:surface3DChart>",
         "<c:bubbleChart><c:ser><c:xVal><c:numLit><c:extLst/></c:numLit></c:xVal></c:ser></c:bubbleChart>",
@@ -67,9 +68,19 @@ fn coverageCase(allocator: std.mem.Allocator) !void {
         try std.testing.expectEqual(true, value.family_unparsed_children.?);
         if (value.bubble_3d) |field| try std.testing.expectEqual(false, field.value.?);
     }
-    var clean = try read(allocator, "<c:radarChart><c:radarStyle val='marker'/><c:ser><c:marker><c:symbol val='circle'/></c:marker></c:ser></c:radarChart>");
-    defer clean.deinit(allocator);
-    try std.testing.expectEqual(false, clean.family_unparsed_children.?);
+    // References with a cache, colors, labels and markers, as programs save them.
+    const reference = "<c:ser><c:idx val='0'/><c:order val='0'/><c:tx><c:strRef><c:f>S!B1</c:f><c:strCache><c:ptCount val='1'/><c:pt idx='0'><c:v>N</c:v></c:pt></c:strCache></c:strRef></c:tx><c:spPr/>";
+    const values = "<c:cat><c:strRef><c:f>S!A2</c:f><c:strCache><c:ptCount val='1'/><c:pt idx='0'><c:v>C</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>S!B2</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val='1'/><c:pt idx='0'><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val><c:extLst/></c:ser>";
+    for ([_][]const u8{
+        "<c:radarChart><c:radarStyle val='marker'/><c:ser><c:marker><c:symbol val='circle'/></c:marker></c:ser></c:radarChart>",
+        "<c:radarChart><c:radarStyle val='marker'/><c:varyColors val='0'/>" ++ reference ++ "<c:marker><c:symbol val='none'/><c:size val='7'/><c:spPr/></c:marker>" ++ values ++ "<c:dLbls/></c:radarChart>",
+        "<c:doughnutChart><c:varyColors val='1'/>" ++ reference ++ "<c:dPt><c:idx val='0'/><c:bubble3D val='0'/><c:spPr/></c:dPt><c:dLbls/>" ++ values ++ "<c:firstSliceAng val='0'/><c:holeSize val='50'/><c:extLst/></c:doughnutChart>",
+        "<c:ofPieChart><c:ofPieType val='pie'/>" ++ reference ++ values ++ "<c:gapWidth val='100'/><c:secondPieSize val='75'/><c:serLines/></c:ofPieChart>",
+    }) |body| {
+        var clean = try read(allocator, body);
+        defer clean.deinit(allocator);
+        try std.testing.expectEqual(false, clean.family_unparsed_children.?);
+    }
 }
 test "HWPX chart family conservative override coverage and allocator failures retain source" {
     try coverageCase(a);
