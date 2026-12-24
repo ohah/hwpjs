@@ -85,6 +85,7 @@ import type {
   CanvasPrintAvailability,
   CanvasPrintPreview,
   CanvasPrintPreviewOptions,
+  TableCellPlace,
 } from '@hwpjs/vanilla';
 import { createViewOptionsBridge } from './view-options-bridge.ts';
 import { isMenuZoomPercent, stepViewZoom } from './view-zoom.ts';
@@ -251,6 +252,9 @@ export interface DemoHost
   requestBlockSelection?(): boolean;
   canRequestCellBlock?(requireFocus?: boolean): boolean;
   requestCellBlock?(extend?: boolean, fromContext?: boolean): boolean;
+  setTableExtension?(run: (() => Promise<boolean>) | undefined): void;
+  captureTableCell?(): TableCellPlace | null;
+  placeCaretInTableCell?(place: TableCellPlace): boolean;
   hasCellBlock?(): boolean;
   captureCellAppearanceSelection?(): import('./shape-copy-cell-port.ts').CellCopySelection | null;
   registerObjectContextMenu?(menu: HTMLElement, current: () => boolean): () => void;
@@ -487,6 +491,10 @@ export async function mountDemo(
   const generatedTableGrid = createGeneratedTableGridTool({
     root,
     port: createTableGridPort(editor, paragraphShapeCore, () => host),
+    caret: {
+      capture: () => host?.captureTableCell?.() ?? null,
+      place: (cell) => host?.placeCaretInTableCell?.(cell as TableCellPlace) === true,
+    },
     onStatus: note,
     onPresentationChange: () => shell.update(),
   });
@@ -1756,6 +1764,11 @@ export async function mountDemo(
   void refreshFixtures();
   try {
     if (shell.surfaceMount && mountHost) host = await mountHost(shell.surfaceMount, editor, note);
+    host?.setTableExtension?.(async () => {
+      if (closed || presentation().actions?.['generated-table-insert-row']?.enabled !== true)
+        return false;
+      return generatedTableGrid.execute('generated-table-insert-row', true);
+    });
     unsubscribeObjects = connectObjectActivation(
       host,
       editor,

@@ -1422,7 +1422,8 @@ jobs:
             ./tests/hwpx/history-paint-authority.test.mjs \
             ./tests/hwp5/history-selection-canvas.test.mjs \
             ./tests/hwp5/history-input-intent-queue.test.mjs \
-            ./tests/hwp5/history-input-intent-readiness.test.mjs
+            ./tests/hwp5/history-input-intent-readiness.test.mjs \
+            ./tests/hwpx/created-cell-navigation.test.mjs
           for path in "$@"; do test -f "$path" || exit 1; done
           bun test --no-install "$@"
       - name: Test Canvas history after external Native revisions

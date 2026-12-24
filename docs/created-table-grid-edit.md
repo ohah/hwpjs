@@ -45,7 +45,7 @@ CLI `apply`와 MCP `apply_document_changes`의 같은 patch 배열은 다음 항
 
 ## Worker·헤드리스·웹 표 메뉴 연결
 
-`EDIT_CREATED_TABLE_GRID_COMMAND`(`created-table-grid`)는 동일한 section/identity/action/index를 기존 Core 큐·토큰 검사와 Worker SDK 호출에 전달합니다. `createdTableGridAvailable`은 optional ABI의 실제 제공 여부로 관측하며 구형 엔진에서는 false입니다. Native 반영 직후 적용 사실을 기록하므로 이후 표시 갱신 실패를 미적용으로 보고 재시도하지 않습니다. 변경 뒤에는 셀을 다시 선택합니다.
+`EDIT_CREATED_TABLE_GRID_COMMAND`(`created-table-grid`)는 동일한 section/identity/action/index를 기존 Core 큐·토큰 검사와 Worker SDK 호출에 전달합니다. `createdTableGridAvailable`은 optional ABI의 실제 제공 여부로 관측하며 구형 엔진에서는 false입니다. Native 반영 직후 적용 사실을 기록하므로 이후 표시 갱신 실패를 미적용으로 보고 재시도하지 않습니다. 변경 뒤 커서가 가는 셀은 [Canvas 편집 키와 커서](canvas-editing-keys.md)가 정합니다.
 
 생성 셀은 Core의 원본 문단 목록에 가짜 번호로 넣지 않습니다. Canvas가 실제 선택한 `createdCell` 주소를 `captureGeneratedTableGridSelection()`으로 캡처하고 Vanilla Surface가 Core state·문서/보기 수명·권한과 결속합니다. React·Svelte 데모는 같은 Surface 메서드를 전달합니다. 선택 A→B→A, 조합 입력·대기 입력·이력, 모달·닫힘·권한 변경 뒤 이전 캡처를 거부합니다. 일반 문단/원본 표의 ID나 serialized instance를 생성 identity로 추측하지 않습니다.
 

@@ -139,6 +139,11 @@ export function createHistoryInputIntentQueue({
       if (epoch !== generation) return;
       if (!accepted) throw Error('OrderedInputRejected');
       operations++;
+      // An input that turned out to need a command holds back what was typed after it.
+      if (typeof accepted === 'function') {
+        runCommand(accepted);
+        return;
+      }
       // 새 옵션에서 active는 Native 대기만, paint 대기는 외부 barrier가 계속 소유합니다.
       active = !nativeSettled();
       if (canRun(entries.front())) wake();

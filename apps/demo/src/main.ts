@@ -14,14 +14,24 @@ import './shell.css';
 import './demo-viewport.css';
 import './editor-layout.css';
 
-type CellBlockMenuHost = Pick<ReturnType<typeof createCanvasSurface>, 'registerCellBlockMenu'>;
-function createCellBlockMenuRelay() {
+type TableSurface = Pick<
+  ReturnType<typeof createCanvasSurface>,
+  'registerCellBlockMenu' | 'setTableExtension'
+>;
+/** What the demo adds to tables, given again to each surface the framework creates. */
+function createTableRelay() {
   const menus = new Map<HTMLElement, (input: HTMLElement) => boolean>();
-  let surface: CellBlockMenuHost | undefined;
+  let surface: TableSurface | undefined;
+  let extend: (() => Promise<boolean>) | undefined;
   return {
-    connect(next: CellBlockMenuHost) {
+    connect(next: TableSurface) {
       surface = next;
       for (const [menu, ownsInput] of menus) next.registerCellBlockMenu(menu, ownsInput);
+      next.setTableExtension(extend);
+    },
+    setExtension(run: (() => Promise<boolean>) | undefined) {
+      extend = run;
+      surface?.setTableExtension(run);
     },
     register(menu: HTMLElement, ownsInput: (input: HTMLElement) => boolean = () => true) {
       menus.set(menu, ownsInput);
@@ -29,6 +39,7 @@ function createCellBlockMenuRelay() {
     },
     dispose() {
       surface = undefined;
+      extend = undefined;
       menus.clear();
     },
   };
@@ -44,7 +55,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
     createCanvasSurface({ root, editor, onStatus, environment: createDemoSurfaceEnvironment() }),
   react: (root, editor, onStatus) => {
     const pages = createPageStatusRelay(),
-      cellBlockMenus = createCellBlockMenuRelay(),
+      tables = createTableRelay(),
       objectActivations = createObjectActivationRelay(),
       documentSearch = createDocumentSearchRelay();
     const tree = createRoot(root),
@@ -59,7 +70,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
           onStatus,
           onReady: (surface) => {
             pages.connect(surface as DemoPageStatusHost);
-            cellBlockMenus.connect(surface);
+            tables.connect(surface);
             objectActivations.connect(surface);
             documentSearch.connect(surface);
           },
@@ -131,8 +142,12 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.canRequestCellBlock(requireFocus) ?? false,
       requestCellBlock: (extend, fromContext) =>
         ref.current?.surface?.requestCellBlock(extend, fromContext) ?? false,
+      setTableExtension: tables.setExtension,
+      captureTableCell: () => ref.current?.surface?.captureTableCell?.() ?? null,
+      placeCaretInTableCell: (place) =>
+        ref.current?.surface?.placeCaretInTableCell?.(place) ?? false,
       hasCellBlock: () => ref.current?.surface?.hasCellBlock() ?? false,
-      registerCellBlockMenu: cellBlockMenus.register,
+      registerCellBlockMenu: tables.register,
       registerObjectActivation: objectActivations.register,
       selectDocumentText: documentSearch.select,
       captureDocumentTextCaret: documentSearch.captureCaret,
@@ -188,7 +203,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       setScale: (value) => ref.current?.setScale(value) ?? false,
       dispose: () => {
         pages.dispose();
-        cellBlockMenus.dispose();
+        tables.dispose();
         objectActivations.dispose();
         documentSearch.dispose();
         tree.unmount();
@@ -197,7 +212,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
   },
   svelte: (root, editor, onStatus) => {
     const pages = createPageStatusRelay(),
-      cellBlockMenus = createCellBlockMenuRelay(),
+      tables = createTableRelay(),
       objectActivations = createObjectActivationRelay(),
       documentSearch = createDocumentSearchRelay();
     let surface: SvelteSurface | undefined;
@@ -211,7 +226,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         onReady: (value: SvelteSurface) => {
           surface = value;
           pages.connect(value as DemoPageStatusHost);
-          cellBlockMenus.connect(value);
+          tables.connect(value);
           objectActivations.connect(value);
           documentSearch.connect(value);
         },
@@ -273,8 +288,11 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       canRequestCellBlock: (requireFocus) => surface?.canRequestCellBlock(requireFocus) ?? false,
       requestCellBlock: (extend, fromContext) =>
         surface?.requestCellBlock(extend, fromContext) ?? false,
+      setTableExtension: tables.setExtension,
+      captureTableCell: () => surface?.captureTableCell?.() ?? null,
+      placeCaretInTableCell: (place) => surface?.placeCaretInTableCell?.(place) ?? false,
       hasCellBlock: () => surface?.hasCellBlock() ?? false,
-      registerCellBlockMenu: cellBlockMenus.register,
+      registerCellBlockMenu: tables.register,
       registerObjectActivation: objectActivations.register,
       selectDocumentText: documentSearch.select,
       captureDocumentTextCaret: documentSearch.captureCaret,
@@ -323,7 +341,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       setScale: (value) => surface?.setScale(value) ?? false,
       dispose: () => {
         pages.dispose();
-        cellBlockMenus.dispose();
+        tables.dispose();
         objectActivations.dispose();
         documentSearch.dispose();
         surface = undefined;

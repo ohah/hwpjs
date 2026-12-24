@@ -175,6 +175,7 @@ export function createCanvasEditor({
       (!documentReadSelection ||
         ['undo', 'redo', 'query-edit-range', 'query-split-range'].includes(message.kind)) &&
       hostControls.request(message),
+    extendTable: hostControls.extendTable,
   };
   const readPointMatches = (range, point) =>
     point?.section === range.section &&
@@ -1823,10 +1824,7 @@ export function createCanvasEditor({
         selectAll();
         return true;
       }
-      if (action.key === 'Tab') {
-        moveToCell(action.extend);
-        return true;
-      }
+      if (action.key === 'Tab') return moveToCell(action.extend);
       const next = extendedNavigation(action, action.extend);
       if (!next) return true;
       if (!action.extend && !sameParagraph(target, next.focus)) {
@@ -1891,8 +1889,12 @@ export function createCanvasEditor({
   const moveToCell = (backward) => {
     const next = renderer.adjacentCell?.(target, backward);
     if (!next) {
-      report(backward ? '표의 첫 셀입니다.' : '표의 마지막 셀입니다.');
-      return;
+      const atEnd = () => report('표의 마지막 셀입니다.');
+      if (backward) report('표의 첫 셀입니다.');
+      else if (!controls.extendTable) atEnd();
+      // The next cell is in a row that does not exist yet.
+      else return async () => (await controls.extendTable()) || atEnd();
+      return true;
     }
     target = paragraphTarget(next);
     committed = renderer.paragraph(target).text;
@@ -1901,6 +1903,7 @@ export function createCanvasEditor({
     resetTypingForUserSelection(next, next);
     setSelection(next, next);
     reveal();
+    return true;
   };
   const selectAll = () => {
     const range = ownerBlockRange(renderer.viewContent?.(), focus) ?? {
@@ -3344,7 +3347,10 @@ export function createCanvasEditor({
         controls.busy()
       )
         report('입력 반영이 끝난 뒤 셀을 이동하세요.');
-      else moveToCell(event.shiftKey);
+      else {
+        const extend = moveToCell(event.shiftKey);
+        if (extend !== true) historyIntents.command(extend);
+      }
       return;
     }
     if (
@@ -4673,6 +4679,14 @@ export function createCanvasEditor({
       );
       return Boolean(
         next && selectTextRangeInternal({ ...next, startUnit: next.unit, endUnit: next.unit }),
+      );
+    },
+    /** Where the caret is in its table. Null outside a table. */
+    tableCellPlace: () => (target && renderer.tableCellPlace?.(target)) || null,
+    placeCaretInCell(place) {
+      const point = renderer.tableCellPoint?.(place);
+      return Boolean(
+        point && selectTextRangeInternal({ ...point, startUnit: point.unit, endUnit: point.unit }),
       );
     },
     selectDocumentReadRange(range, token) {

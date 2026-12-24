@@ -260,6 +260,17 @@ export type CanvasPageTextResult =
         | 'scene-budget-exceeded';
     }>;
 
+/** A cell by its row and column, in a table of the file or in one made in this session. */
+export type TableCellPlace = Readonly<{
+  section: number;
+  /** Its order among the tables of the section. */
+  table?: number;
+  identity?: string;
+  row: number;
+  column: number;
+  rowSpan?: number;
+  columnSpan?: number;
+}>;
 export interface CanvasSurfaceOptions {
   root: HTMLElement;
   editor: HostEditor;
@@ -365,6 +376,7 @@ export function createCanvasSurface({
   let documentReadPermit: ReturnType<typeof createDocumentTextReadPermit> | undefined;
   let nonTextHistoryAdmissionReady = false;
   let nonTextHistoryPending: object | undefined;
+  let extendTable: (() => Promise<boolean>) | undefined;
   let nonTextSelectionProjection: ReturnType<HeadlessEditor['getEditorState']> | undefined;
   type ObjectSceneState = ReturnType<HeadlessEditor['getEditorState']>;
   const objectSelectionListeners = new Set<() => void>();
@@ -1435,6 +1447,7 @@ export function createCanvasSurface({
         busy: () => nonTextHistoryPending !== undefined || bridge!.busy(),
         request: (message: RuntimeMessage) =>
           nonTextHistoryPending === undefined && bridge!.request(message),
+        extendTable: async () => (await extendTable?.()) === true,
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
@@ -3686,6 +3699,15 @@ export function createCanvasSurface({
         direct.canRequestCellBlock(requireFocus)
       );
     },
+    /** Adds a row when Tab leaves the last cell. It resolves to whether the caret is in that row. */
+    setTableExtension(run: (() => Promise<boolean>) | undefined): void {
+      extendTable = run;
+    },
+    /** The place of the caret's cell in its table, for a command that changes rows or columns. */
+    captureTableCell: (): TableCellPlace | null =>
+      closed || lease?.isActive() !== true ? null : direct.tableCellPlace(),
+    placeCaretInTableCell: (place: TableCellPlace): boolean =>
+      !closed && lease?.isActive() === true && !modalOpen() && direct.placeCaretInCell(place),
     requestCellBlock(extend = false, fromContext = false): boolean {
       return (
         !closed &&

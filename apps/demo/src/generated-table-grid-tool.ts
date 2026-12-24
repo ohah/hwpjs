@@ -3,9 +3,23 @@ import type { ContextTarget } from './context-menu.ts';
 import {
   generatedTableGridCommands,
   generatedTableGridReason,
+  tableGridIntent,
   type GeneratedTableGridCommand,
   type GeneratedTableGridPort,
 } from './generated-table-grid-port.ts';
+
+type CellPlace = Readonly<{
+  row: number;
+  column: number;
+  rowSpan?: number;
+  columnSpan?: number;
+}>;
+const done = {
+  'insert-row': '행을 넣었습니다.',
+  'delete-row': '행을 지웠습니다.',
+  'insert-column': '열을 넣었습니다.',
+  'delete-column': '열을 지웠습니다.',
+} as const;
 
 export function createGeneratedTableGridTool<
   Capture extends { readonly state: EditorState },
@@ -21,6 +35,11 @@ export function createGeneratedTableGridTool<
     contextTarget(): ContextTarget | null;
     reason?(code: string): string;
     dispose(): void;
+  };
+  /** The cell with the caret. Without it the user chooses a cell again after each change. */
+  caret?: {
+    capture(): CellPlace | null;
+    place(cell: CellPlace): boolean;
   };
   onStatus: (message: string) => void;
   onPresentationChange: () => void;
@@ -53,9 +72,11 @@ export function createGeneratedTableGridTool<
     contextTarget: () => options.port.contextTarget(),
     handles: (command: string): command is GeneratedTableGridCommand =>
       generatedTableGridCommands.includes(command as GeneratedTableGridCommand),
-    async execute(command: GeneratedTableGridCommand) {
-      if (disposed || pending) return;
+    /** Resolves to whether the table changed and the caret is in the new or the nearest cell. */
+    async execute(command: GeneratedTableGridCommand, fromFirstColumn = false): Promise<boolean> {
+      if (disposed || pending) return false;
       const lease = options.port.capture();
+      const cell = options.caret?.capture() ?? null;
       pending = true;
       // apply synchronously admits and sets the port pending before shell refresh.
       const operation = options.port.apply(lease, command);
@@ -69,7 +90,17 @@ export function createGeneratedTableGridTool<
           now.documentId !== lease.state.documentId ||
           now.generation !== lease.state.generation
         )
-          return;
+          return false;
+        if (result.status === 'committed-with-snapshot' && cell) {
+          const { action, index } = tableGridIntent(command, cell);
+          const place = action.endsWith('row')
+            ? { ...cell, row: index, ...(fromFirstColumn ? { column: 0 } : {}) }
+            : { ...cell, column: index };
+          if (options.caret!.place(place)) {
+            options.onStatus(done[action]);
+            return true;
+          }
+        }
         options.onStatus(
           result.status === 'committed-with-snapshot'
             ? '표의 행·열을 변경했습니다. 셀을 다시 선택하세요.'
@@ -95,6 +126,7 @@ export function createGeneratedTableGridTool<
         pending = false;
         if (!disposed) options.onPresentationChange();
       }
+      return false;
     },
     dispose() {
       disposed = true;

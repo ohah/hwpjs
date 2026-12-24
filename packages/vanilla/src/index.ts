@@ -14,6 +14,7 @@ export type {
   CanvasPrintRasterJob,
   CanvasPrintRasterOptions,
   CanvasPrintRasterPage,
+  TableCellPlace,
 } from './surface.ts';
 export { createKeyboardShortcuts } from './shortcuts.ts';
 export type { KeyboardShortcutsOptions } from './shortcuts.ts';

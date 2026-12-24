@@ -180,6 +180,57 @@ test('Tab behind text being saved moves to the next cell and takes later typing 
     );
   }));
 
+test('Tab in the last cell asks for a row and holds what is typed until the caret is there', () =>
+  run(async (h) => {
+    const { f, surface, dispatch } = h;
+    const paragraph = f.renderer.paragraph;
+    f.renderer.paragraph = (at) => ({ ...paragraph(at), tableCell: true });
+    f.renderer.adjacentCell = () => null;
+    f.renderer.tableCellPoint = (place) => ({ section: 0, paragraph: place.row, unit: 0 });
+    let asked = 0,
+      added;
+    surface.setTableExtension(() => {
+      asked++;
+      return new Promise((resolve) => (added = resolve));
+    });
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) await tick();
+    };
+    const tab = (values) => dispatch('keydown', { key: 'Tab', keyCode: 9, ...values });
+    assert.equal((await tab({ shiftKey: true })).defaultPrevented, true);
+    assert.equal(asked, 0, 'going back from the first cell adds nothing');
+    assert.equal((await tab()).defaultPrevented, true);
+    assert.equal(asked, 1);
+    const sent = f.messages.length;
+    await dispatch('beforeinput', { inputType: 'insertText', data: 'Y' });
+    assert.equal(f.messages.length, sent, 'the row comes first');
+    assert.equal(surface.placeCaretInTableCell({ section: 0, table: 0, row: 1, column: 0 }), true);
+    added(true);
+    await settle();
+    assert.deepEqual(
+      [f.messages.at(-1).paragraph, f.messages.at(-1).startUnit, f.messages.at(-1).text],
+      [1, 0, 'Y'],
+      f.reports.join('\n'),
+    );
+  }));
+
+test('Tab in the last cell of a table that takes no row says so', () =>
+  run(async (h) => {
+    const { f, surface, dispatch } = h;
+    const paragraph = f.renderer.paragraph;
+    f.renderer.paragraph = (at) => ({ ...paragraph(at), tableCell: true });
+    f.renderer.adjacentCell = () => null;
+    const tab = async () => {
+      await dispatch('keydown', { key: 'Tab', keyCode: 9 });
+      for (let i = 0; i < 12; i++) await tick();
+      return f.reports.at(-1);
+    };
+    assert.equal(await tab(), '표의 마지막 셀입니다.');
+    surface.setTableExtension(async () => false);
+    f.reports.length = 0;
+    assert.equal(await tab(), '표의 마지막 셀입니다.');
+  }));
+
 test('text typed while a split is on its way takes the format too', () =>
   run(async (h) => {
     const { f, surface, answer, dispatch } = h;

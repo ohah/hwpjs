@@ -250,6 +250,45 @@ test('one lease dispatches once and does not retry uncertain/refresh-required co
     void lease;
   }
 });
+test('the caret goes to the new row or column, or to what took the place of the deleted one', async () => {
+  const places = [];
+  const run = async (command, { cell, placed = true, fromFirstColumn } = {}) => {
+    const h = fixture(),
+      messages = [];
+    const tool = createGeneratedTableGridTool({
+      port: h.port,
+      caret: {
+        capture: () => cell ?? { table: 0, row: 1, column: 2, rowSpan: 1, columnSpan: 1 },
+        place: (value) => places.push(value) > 0 && placed,
+      },
+      onStatus: (value) => messages.push(value),
+      onPresentationChange() {},
+    });
+    const done = await tool.execute(command, fromFirstColumn);
+    return [done, places.at(-1).row, places.at(-1).column, messages.at(-1)];
+  };
+  assert.deepEqual(await run('generated-table-insert-row'), [true, 2, 2, '행을 넣었습니다.']);
+  assert.deepEqual(await run('generated-table-insert-row', { fromFirstColumn: true }), [
+    true,
+    2,
+    0,
+    '행을 넣었습니다.',
+  ]);
+  assert.deepEqual(await run('generated-table-insert-row-before'), [
+    true,
+    1,
+    2,
+    '행을 넣었습니다.',
+  ]);
+  assert.deepEqual(await run('generated-table-insert-column'), [true, 1, 3, '열을 넣었습니다.']);
+  assert.deepEqual(await run('generated-table-delete-row'), [true, 1, 2, '행을 지웠습니다.']);
+  assert.deepEqual(await run('generated-table-delete-column'), [true, 1, 2, '열을 지웠습니다.']);
+  const merged = { table: 0, row: 0, column: 0, rowSpan: 2, columnSpan: 1 };
+  assert.equal((await run('generated-table-insert-row', { cell: merged }))[1], 2);
+  const refused = await run('generated-table-insert-row', { placed: false });
+  assert.equal(refused[0], false);
+  assert.match(refused[3], /셀을 다시 선택하세요/);
+});
 test('pending tool rejects double-click and clears availability after settlement', async () => {
   const h = fixture();
   let release;

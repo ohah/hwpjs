@@ -162,7 +162,7 @@ import { inlineCellShadeWidth, trailingSpaceStart } from './trailing-space-flow.
 import { layoutTableContent } from './table-flow.mjs';
 import { attachCreatedTableFlow, createdCellParagraph } from './created-table-flow.mjs';
 import { projectCreatedCellDraft } from './created-cell-draft.mjs';
-import { adjacentCell } from './table-navigation.mjs';
+import { adjacentCell, tableCellPlace, tableCellPoint } from './table-navigation.mjs';
 import {
   characterTogglePatch,
   characterPropertyResourceValue,
@@ -3869,6 +3869,11 @@ export function createRenderer(
     adjacentCell: (point, backward) => {
       flushProjection();
       return adjacentCell(content, layout, point, backward);
+    },
+    tableCellPlace: (point) => tableCellPlace(content, point),
+    tableCellPoint: (place) => {
+      flushProjection();
+      return tableCellPoint(content, layout, place);
     },
     adjacentParagraph: (point, forward) => {
       flushProjection();

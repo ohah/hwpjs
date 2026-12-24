@@ -37,6 +37,32 @@ test('보류 FIFO와 composition 객체 identity 및 clear 세대를 유지한�
   assert.equal(queue.size, 0);
 });
 
+test('입력이 돌려준 명령도 끝날 때까지 뒤 입력을 세운다', async () => {
+  let finish;
+  const seen = [];
+  const queue = createHistoryInputIntentQueue({
+    ready: () => true,
+    history: () => true,
+    input: (entry) => {
+      seen.push(entry.data);
+      return entry.data === 'Tab' ? () => new Promise((resolve) => (finish = resolve)) : true;
+    },
+    error: (cause) => {
+      throw cause;
+    },
+  });
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await tick();
+  };
+  queue.input('navigation', 'Tab');
+  queue.input('insertText', '가');
+  await settle();
+  assert.deepEqual([seen, queue.running, queue.size], [['Tab'], true, 1]);
+  finish();
+  await settle();
+  assert.deepEqual([seen, queue.running, queue.size], [['Tab', '가'], false, 0]);
+});
+
 test('명령은 앞뒤 입력 사이에서 실행하고 끝날 때까지 뒤 입력을 세운다', async () => {
   let ready = false,
     finish;
