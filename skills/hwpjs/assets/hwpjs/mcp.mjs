@@ -805,7 +805,7 @@ const $ZodError = /* @__PURE__ */ $constructor("$ZodError", initializer$1);
 /** Get-or-create `obj[key]` as an own data property. A path segment naming an inherited member
 * ("toString", "constructor") would otherwise read through to the prototype, and assigning
 * "__proto__" would hit the setter instead of creating a key. */
-function node$1(obj, key, make) {
+function node$2(obj, key, make) {
 	if (!Object.prototype.hasOwnProperty.call(obj, key)) {
 		if (key === "__proto__") Object.defineProperty(obj, key, {
 			value: make(),
@@ -820,7 +820,7 @@ function node$1(obj, key, make) {
 function flattenError(error, mapper = (issue) => issue.message) {
 	const fieldErrors = {};
 	const formErrors = [];
-	for (const sub of error.issues) if (sub.path.length > 0) node$1(fieldErrors, sub.path[0], () => []).push(mapper(sub));
+	for (const sub of error.issues) if (sub.path.length > 0) node$2(fieldErrors, sub.path[0], () => []).push(mapper(sub));
 	else formErrors.push(mapper(sub));
 	return {
 		formErrors,
@@ -5092,7 +5092,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
 		return this.check(/* @__PURE__ */ _overwrite(fn));
 	},
 	optional() {
-		return optional$3(this);
+		return optional$4(this);
 	},
 	exactOptional() {
 		return exactOptional(this);
@@ -5101,7 +5101,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
 		return nullable(this);
 	},
 	nullish() {
-		return optional$3(nullable(this));
+		return optional$4(nullable(this));
 	},
 	nonoptional(params) {
 		return nonoptional(this, params);
@@ -5664,7 +5664,7 @@ const ZodObject = /*@__PURE__*/ $constructor("ZodObject", (inst, def) => {
 		return required$2(ZodNonOptional, this, args[0]);
 	}
 });
-function object$13(shape, params) {
+function object$14(shape, params) {
 	const def = {
 		type: "object",
 		shape: shape ?? {},
@@ -5841,7 +5841,7 @@ const ZodOptional = /*@__PURE__*/ $constructor("ZodOptional", (inst, def) => {
 	inst._zod.processJSONSchema = (ctx, json, params) => optionalProcessor(inst, ctx, json, params);
 	inst.unwrap = () => inst._zod.def.innerType;
 });
-function optional$3(innerType) {
+function optional$4(innerType) {
 	return new ZodOptional({
 		type: "optional",
 		innerType
@@ -6101,14 +6101,14 @@ const ProgressTokenSchema = union([string$3(), number$4().int()]);
 */
 const CursorSchema = string$3();
 /** @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only. */
-const TaskMetadataSchema = object$13({ ttl: number$4().optional() });
+const TaskMetadataSchema = object$14({ ttl: number$4().optional() });
 /**
 * Metadata for associating messages with a task.
 * Include this in the `_meta` field under the key `io.modelcontextprotocol/related-task`.
 *
 * @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 */
-const RelatedTaskMetadataSchema = object$13({ taskId: string$3() });
+const RelatedTaskMetadataSchema = object$14({ taskId: string$3() });
 const RequestMetaSchema = looseObject({
 	progressToken: ProgressTokenSchema.optional(),
 	[RELATED_TASK_META_KEY]: RelatedTaskMetadataSchema.optional()
@@ -6116,19 +6116,19 @@ const RequestMetaSchema = looseObject({
 /**
 * Common params for any request.
 */
-const BaseRequestParamsSchema = object$13({ _meta: RequestMetaSchema.optional() });
+const BaseRequestParamsSchema = object$14({ _meta: RequestMetaSchema.optional() });
 /**
 * Common params for any task-augmented request.
 *
 * @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 */
 const TaskAugmentedRequestParamsSchema = BaseRequestParamsSchema.extend({ task: TaskMetadataSchema.optional() });
-const RequestSchema = object$13({
+const RequestSchema = object$14({
 	method: string$3(),
 	params: BaseRequestParamsSchema.loose().optional()
 });
-const NotificationsParamsSchema = object$13({ _meta: RequestMetaSchema.optional() });
-const NotificationSchema = object$13({
+const NotificationsParamsSchema = object$14({ _meta: RequestMetaSchema.optional() });
+const NotificationSchema = object$14({
 	method: string$3(),
 	params: NotificationsParamsSchema.loose().optional()
 });
@@ -6152,7 +6152,7 @@ const RequestIdSchema = union([string$3(), number$4().int()]);
 /**
 * A request that expects a response.
 */
-const JSONRPCRequestSchema = object$13({
+const JSONRPCRequestSchema = object$14({
 	jsonrpc: literal("2.0"),
 	id: RequestIdSchema,
 	...RequestSchema.shape
@@ -6160,14 +6160,14 @@ const JSONRPCRequestSchema = object$13({
 /**
 * A notification which does not expect a response.
 */
-const JSONRPCNotificationSchema = object$13({
+const JSONRPCNotificationSchema = object$14({
 	jsonrpc: literal("2.0"),
 	...NotificationSchema.shape
 }).strict();
 /**
 * A successful (non-error) response to a request.
 */
-const JSONRPCResultResponseSchema = object$13({
+const JSONRPCResultResponseSchema = object$14({
 	jsonrpc: literal("2.0"),
 	id: RequestIdSchema,
 	result: ResultSchema
@@ -6175,10 +6175,10 @@ const JSONRPCResultResponseSchema = object$13({
 /**
 * A response to a request that indicates an error occurred.
 */
-const JSONRPCErrorResponseSchema = object$13({
+const JSONRPCErrorResponseSchema = object$14({
 	jsonrpc: literal("2.0"),
 	id: RequestIdSchema.optional(),
-	error: object$13({
+	error: object$14({
 		code: number$4().int(),
 		message: string$3(),
 		data: unknown$2().optional()
@@ -6215,7 +6215,7 @@ const CancelledNotificationSchema = NotificationSchema.extend({
 /**
 * Icon schema for use in {@link Tool | tools}, {@link Prompt | prompts}, {@link Resource | resources}, and {@link Implementation | implementations}.
 */
-const IconSchema = object$13({
+const IconSchema = object$14({
 	src: string$3(),
 	mimeType: string$3().optional(),
 	sizes: array$2(string$3()).optional(),
@@ -6225,11 +6225,11 @@ const IconSchema = object$13({
 * Base schema to add `icons` property.
 *
 */
-const IconsSchema = object$13({ icons: array$2(IconSchema).optional() });
+const IconsSchema = object$14({ icons: array$2(IconSchema).optional() });
 /**
 * Base metadata interface for common properties across {@link Resource | resources}, {@link Tool | tools}, {@link Prompt | prompts}, and {@link Implementation | implementations}.
 */
-const BaseMetadataSchema = object$13({
+const BaseMetadataSchema = object$14({
 	name: string$3(),
 	title: string$3().optional()
 });
@@ -6246,8 +6246,8 @@ const ImplementationSchema = BaseMetadataSchema.extend({
 const ElicitationCapabilitySchema = preprocess((value) => {
 	if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) return { form: {} };
 	return value;
-}, intersection(object$13({
-	form: intersection(object$13({ applyDefaults: boolean$2().optional() }), JSONObjectSchema).optional(),
+}, intersection(object$14({
+	form: intersection(object$14({ applyDefaults: boolean$2().optional() }), JSONObjectSchema).optional(),
 	url: JSONObjectSchema.optional()
 }), JSONObjectSchema.optional()));
 /**
@@ -6276,14 +6276,14 @@ const ServerTasksCapabilitySchema = looseObject({
 /**
 * Capabilities a client may support. Known capabilities are defined here, in this schema, but this is not a closed set: any client can define its own, additional capabilities.
 */
-const ClientCapabilitiesSchema = object$13({
+const ClientCapabilitiesSchema = object$14({
 	experimental: record$25(string$3(), JSONObjectSchema).optional(),
-	sampling: object$13({
+	sampling: object$14({
 		context: JSONObjectSchema.optional(),
 		tools: JSONObjectSchema.optional()
 	}).optional(),
 	elicitation: ElicitationCapabilitySchema.optional(),
-	roots: object$13({ listChanged: boolean$2().optional() }).optional(),
+	roots: object$14({ listChanged: boolean$2().optional() }).optional(),
 	tasks: ClientTasksCapabilitySchema.optional(),
 	extensions: record$25(string$3(), JSONObjectSchema).optional()
 });
@@ -6302,16 +6302,16 @@ const InitializeRequestSchema = RequestSchema.extend({
 /**
 * Capabilities that a server may support. Known capabilities are defined here, in this schema, but this is not a closed set: any server can define its own, additional capabilities.
 */
-const ServerCapabilitiesSchema = object$13({
+const ServerCapabilitiesSchema = object$14({
 	experimental: record$25(string$3(), JSONObjectSchema).optional(),
 	logging: JSONObjectSchema.optional(),
 	completions: JSONObjectSchema.optional(),
-	prompts: object$13({ listChanged: boolean$2().optional() }).optional(),
-	resources: object$13({
+	prompts: object$14({ listChanged: boolean$2().optional() }).optional(),
+	resources: object$14({
 		subscribe: boolean$2().optional(),
 		listChanged: boolean$2().optional()
 	}).optional(),
-	tools: object$13({ listChanged: boolean$2().optional() }).optional(),
+	tools: object$14({ listChanged: boolean$2().optional() }).optional(),
 	tasks: ServerTasksCapabilitySchema.optional(),
 	extensions: record$25(string$3(), JSONObjectSchema).optional()
 });
@@ -6356,12 +6356,12 @@ const PingRequestSchema = RequestSchema.extend({
 	method: literal("ping"),
 	params: BaseRequestParamsSchema.optional()
 });
-const ProgressSchema = object$13({
+const ProgressSchema = object$14({
 	progress: number$4(),
-	total: optional$3(number$4()),
-	message: optional$3(string$3())
+	total: optional$4(number$4()),
+	message: optional$4(string$3())
 });
-const ProgressNotificationParamsSchema = object$13({
+const ProgressNotificationParamsSchema = object$14({
 	...NotificationsParamsSchema.shape,
 	...ProgressSchema.shape,
 	progressToken: ProgressTokenSchema
@@ -6381,9 +6381,9 @@ const PaginatedResultSchema = ResultSchema.extend({ nextCursor: CursorSchema.opt
 /**
 * The contents of a specific resource or sub-resource.
 */
-const ResourceContentsSchema = object$13({
+const ResourceContentsSchema = object$14({
 	uri: string$3(),
-	mimeType: optional$3(string$3()),
+	mimeType: optional$4(string$3()),
 	_meta: record$25(string$3(), unknown$2()).optional()
 });
 const TextResourceContentsSchema = ResourceContentsSchema.extend({ text: string$3() });
@@ -6408,7 +6408,7 @@ const RoleSchema = _enum(["user", "assistant"]);
 /**
 * Optional annotations providing clients additional context about a resource.
 */
-const AnnotationsSchema = object$13({
+const AnnotationsSchema = object$14({
 	audience: array$2(RoleSchema).optional(),
 	priority: number$4().min(0).max(1).optional(),
 	lastModified: datetime({ offset: true }).optional()
@@ -6416,27 +6416,27 @@ const AnnotationsSchema = object$13({
 /**
 * A known resource that the server is capable of reading.
 */
-const ResourceSchema = object$13({
+const ResourceSchema = object$14({
 	...BaseMetadataSchema.shape,
 	...IconsSchema.shape,
 	uri: string$3(),
-	description: optional$3(string$3()),
-	mimeType: optional$3(string$3()),
-	size: optional$3(number$4()),
+	description: optional$4(string$3()),
+	mimeType: optional$4(string$3()),
+	size: optional$4(number$4()),
 	annotations: AnnotationsSchema.optional(),
-	_meta: optional$3(looseObject({}))
+	_meta: optional$4(looseObject({}))
 });
 /**
 * A template description for resources available on the server.
 */
-const ResourceTemplateSchema = object$13({
+const ResourceTemplateSchema = object$14({
 	...BaseMetadataSchema.shape,
 	...IconsSchema.shape,
 	uriTemplate: string$3(),
-	description: optional$3(string$3()),
-	mimeType: optional$3(string$3()),
+	description: optional$4(string$3()),
+	mimeType: optional$4(string$3()),
 	annotations: AnnotationsSchema.optional(),
-	_meta: optional$3(looseObject({}))
+	_meta: optional$4(looseObject({}))
 });
 /**
 * Sent from the client to request a list of resources the server has.
@@ -6498,7 +6498,7 @@ const UnsubscribeRequestSchema = RequestSchema.extend({
 * request. Each type is opt-in; the server MUST NOT send a notification type
 * the client has not explicitly requested here.
 */
-const SubscriptionFilterSchema = object$13({
+const SubscriptionFilterSchema = object$14({
 	toolsListChanged: boolean$2().optional(),
 	promptsListChanged: boolean$2().optional(),
 	resourcesListChanged: boolean$2().optional(),
@@ -6554,20 +6554,20 @@ const ResourceUpdatedNotificationSchema = NotificationSchema.extend({
 /**
 * Describes an argument that a prompt can accept.
 */
-const PromptArgumentSchema = object$13({
+const PromptArgumentSchema = object$14({
 	name: string$3(),
-	description: optional$3(string$3()),
-	required: optional$3(boolean$2())
+	description: optional$4(string$3()),
+	required: optional$4(boolean$2())
 });
 /**
 * A prompt or prompt template that the server offers.
 */
-const PromptSchema = object$13({
+const PromptSchema = object$14({
 	...BaseMetadataSchema.shape,
 	...IconsSchema.shape,
-	description: optional$3(string$3()),
-	arguments: optional$3(array$2(PromptArgumentSchema)),
-	_meta: optional$3(looseObject({}))
+	description: optional$4(string$3()),
+	arguments: optional$4(array$2(PromptArgumentSchema)),
+	_meta: optional$4(looseObject({}))
 });
 /**
 * Sent from the client to request a list of prompts and prompt templates the server has.
@@ -6594,7 +6594,7 @@ const GetPromptRequestSchema = RequestSchema.extend({
 /**
 * Text provided to or from an LLM.
 */
-const TextContentSchema = object$13({
+const TextContentSchema = object$14({
 	type: literal("text"),
 	text: string$3(),
 	annotations: AnnotationsSchema.optional(),
@@ -6603,7 +6603,7 @@ const TextContentSchema = object$13({
 /**
 * An image provided to or from an LLM.
 */
-const ImageContentSchema = object$13({
+const ImageContentSchema = object$14({
 	type: literal("image"),
 	data: Base64Schema,
 	mimeType: string$3(),
@@ -6613,7 +6613,7 @@ const ImageContentSchema = object$13({
 /**
 * Audio content provided to or from an LLM.
 */
-const AudioContentSchema = object$13({
+const AudioContentSchema = object$14({
 	type: literal("audio"),
 	data: Base64Schema,
 	mimeType: string$3(),
@@ -6628,7 +6628,7 @@ const AudioContentSchema = object$13({
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const ToolUseContentSchema = object$13({
+const ToolUseContentSchema = object$14({
 	type: literal("tool_use"),
 	name: string$3(),
 	id: string$3(),
@@ -6638,7 +6638,7 @@ const ToolUseContentSchema = object$13({
 /**
 * The contents of a resource, embedded into a prompt or tool call result.
 */
-const EmbeddedResourceSchema = object$13({
+const EmbeddedResourceSchema = object$14({
 	type: literal("resource"),
 	resource: union([TextResourceContentsSchema, BlobResourceContentsSchema]),
 	annotations: AnnotationsSchema.optional(),
@@ -6663,7 +6663,7 @@ const ContentBlockSchema = union([
 /**
 * Describes a message returned as part of a prompt.
 */
-const PromptMessageSchema = object$13({
+const PromptMessageSchema = object$14({
 	role: RoleSchema,
 	content: ContentBlockSchema
 });
@@ -6691,7 +6691,7 @@ const PromptListChangedNotificationSchema = NotificationSchema.extend({
 * Clients should never make tool use decisions based on `ToolAnnotations`
 * received from untrusted servers.
 */
-const ToolAnnotationsSchema = object$13({
+const ToolAnnotationsSchema = object$14({
 	title: string$3().optional(),
 	readOnlyHint: boolean$2().optional(),
 	destructiveHint: boolean$2().optional(),
@@ -6701,7 +6701,7 @@ const ToolAnnotationsSchema = object$13({
 /**
 * Execution-related properties for a tool.
 */
-const ToolExecutionSchema = object$13({ taskSupport: _enum([
+const ToolExecutionSchema = object$14({ taskSupport: _enum([
 	"required",
 	"optional",
 	"forbidden"
@@ -6709,11 +6709,11 @@ const ToolExecutionSchema = object$13({ taskSupport: _enum([
 /**
 * Definition for a tool the client can call.
 */
-const ToolSchema = object$13({
+const ToolSchema = object$14({
 	...BaseMetadataSchema.shape,
 	...IconsSchema.shape,
 	description: string$3().optional(),
-	inputSchema: object$13({
+	inputSchema: object$14({
 		type: literal("object"),
 		properties: record$25(string$3(), JSONValueSchema).optional(),
 		required: array$2(string$3()).optional()
@@ -6768,7 +6768,7 @@ const ToolListChangedNotificationSchema = NotificationSchema.extend({
 * Base schema for list changed subscription options (without callback).
 * Used internally for Zod validation of `autoRefresh` and `debounceMs`.
 */
-const ListChangedOptionsBaseSchema = object$13({
+const ListChangedOptionsBaseSchema = object$14({
 	autoRefresh: boolean$2().default(true),
 	debounceMs: number$4().int().nonnegative().default(300)
 });
@@ -6838,7 +6838,7 @@ const LoggingMessageNotificationSchema = NotificationSchema.extend({
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const ModelHintSchema = object$13({ name: string$3().optional() });
+const ModelHintSchema = object$14({ name: string$3().optional() });
 /**
 * The server's preferences for model selection, requested of the client during sampling.
 *
@@ -6846,7 +6846,7 @@ const ModelHintSchema = object$13({ name: string$3().optional() });
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const ModelPreferencesSchema = object$13({
+const ModelPreferencesSchema = object$14({
 	hints: array$2(ModelHintSchema).optional(),
 	costPriority: number$4().min(0).max(1).optional(),
 	speedPriority: number$4().min(0).max(1).optional(),
@@ -6859,7 +6859,7 @@ const ModelPreferencesSchema = object$13({
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const ToolChoiceSchema = object$13({ mode: _enum([
+const ToolChoiceSchema = object$14({ mode: _enum([
 	"auto",
 	"required",
 	"none"
@@ -6872,7 +6872,7 @@ const ToolChoiceSchema = object$13({ mode: _enum([
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const ToolResultContentSchema = object$13({
+const ToolResultContentSchema = object$14({
 	type: literal("tool_result"),
 	toolUseId: string$3().describe("The unique identifier for the corresponding tool call."),
 	content: array$2(ContentBlockSchema),
@@ -6915,7 +6915,7 @@ const SamplingMessageContentBlockSchema = discriminatedUnion("type", [
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const SamplingMessageSchema = object$13({
+const SamplingMessageSchema = object$14({
 	role: RoleSchema,
 	content: union([SamplingMessageContentBlockSchema, array$2(SamplingMessageContentBlockSchema)]),
 	_meta: record$25(string$3(), unknown$2()).optional()
@@ -6965,7 +6965,7 @@ const CreateMessageRequestSchema = RequestSchema.extend({
 */
 const CreateMessageResultSchema = ResultSchema.extend({
 	model: string$3(),
-	stopReason: optional$3(_enum([
+	stopReason: optional$4(_enum([
 		"endTurn",
 		"stopSequence",
 		"maxTokens"
@@ -6983,7 +6983,7 @@ const CreateMessageResultSchema = ResultSchema.extend({
 */
 const CreateMessageResultWithToolsSchema = ResultSchema.extend({
 	model: string$3(),
-	stopReason: optional$3(_enum([
+	stopReason: optional$4(_enum([
 		"endTurn",
 		"stopSequence",
 		"maxTokens",
@@ -6995,7 +6995,7 @@ const CreateMessageResultWithToolsSchema = ResultSchema.extend({
 /**
 * Primitive schema definition for boolean fields.
 */
-const BooleanSchemaSchema = object$13({
+const BooleanSchemaSchema = object$14({
 	type: literal("boolean"),
 	title: string$3().optional(),
 	description: string$3().optional(),
@@ -7004,7 +7004,7 @@ const BooleanSchemaSchema = object$13({
 /**
 * Primitive schema definition for string fields.
 */
-const StringSchemaSchema = object$13({
+const StringSchemaSchema = object$14({
 	type: literal("string"),
 	title: string$3().optional(),
 	description: string$3().optional(),
@@ -7021,7 +7021,7 @@ const StringSchemaSchema = object$13({
 /**
 * Primitive schema definition for number fields.
 */
-const NumberSchemaSchema = object$13({
+const NumberSchemaSchema = object$14({
 	type: _enum(["number", "integer"]),
 	title: string$3().optional(),
 	description: string$3().optional(),
@@ -7032,7 +7032,7 @@ const NumberSchemaSchema = object$13({
 /**
 * Schema for single-selection enumeration without display titles for options.
 */
-const UntitledSingleSelectEnumSchemaSchema = object$13({
+const UntitledSingleSelectEnumSchemaSchema = object$14({
 	type: literal("string"),
 	title: string$3().optional(),
 	description: string$3().optional(),
@@ -7042,11 +7042,11 @@ const UntitledSingleSelectEnumSchemaSchema = object$13({
 /**
 * Schema for single-selection enumeration with display titles for each option.
 */
-const TitledSingleSelectEnumSchemaSchema = object$13({
+const TitledSingleSelectEnumSchemaSchema = object$14({
 	type: literal("string"),
 	title: string$3().optional(),
 	description: string$3().optional(),
-	oneOf: array$2(object$13({
+	oneOf: array$2(object$14({
 		const: string$3(),
 		title: string$3()
 	})),
@@ -7056,7 +7056,7 @@ const TitledSingleSelectEnumSchemaSchema = object$13({
 * Use {@linkcode TitledSingleSelectEnumSchema} instead.
 * This interface will be removed in a future version.
 */
-const LegacyTitledEnumSchemaSchema = object$13({
+const LegacyTitledEnumSchemaSchema = object$14({
 	type: literal("string"),
 	title: string$3().optional(),
 	description: string$3().optional(),
@@ -7068,13 +7068,13 @@ const SingleSelectEnumSchemaSchema = union([UntitledSingleSelectEnumSchemaSchema
 /**
 * Schema for multiple-selection enumeration without display titles for options.
 */
-const UntitledMultiSelectEnumSchemaSchema = object$13({
+const UntitledMultiSelectEnumSchemaSchema = object$14({
 	type: literal("array"),
 	title: string$3().optional(),
 	description: string$3().optional(),
 	minItems: number$4().optional(),
 	maxItems: number$4().optional(),
-	items: object$13({
+	items: object$14({
 		type: literal("string"),
 		enum: array$2(string$3())
 	}),
@@ -7083,13 +7083,13 @@ const UntitledMultiSelectEnumSchemaSchema = object$13({
 /**
 * Schema for multiple-selection enumeration with display titles for each option.
 */
-const TitledMultiSelectEnumSchemaSchema = object$13({
+const TitledMultiSelectEnumSchemaSchema = object$14({
 	type: literal("array"),
 	title: string$3().optional(),
 	description: string$3().optional(),
 	minItems: number$4().optional(),
 	maxItems: number$4().optional(),
-	items: object$13({ anyOf: array$2(object$13({
+	items: object$14({ anyOf: array$2(object$14({
 		const: string$3(),
 		title: string$3()
 	})) }),
@@ -7122,7 +7122,7 @@ const PrimitiveSchemaDefinitionSchema = union([
 const ElicitRequestFormParamsSchema = TaskAugmentedRequestParamsSchema.extend({
 	mode: literal("form").optional(),
 	message: string$3(),
-	requestedSchema: object$13({
+	requestedSchema: object$14({
 		type: literal("object"),
 		properties: record$25(string$3(), PrimitiveSchemaDefinitionSchema),
 		required: array$2(string$3()).optional()
@@ -7192,14 +7192,14 @@ const ElicitResultSchema = ResultSchema.extend({
 /**
 * A reference to a resource or resource template definition.
 */
-const ResourceTemplateReferenceSchema = object$13({
+const ResourceTemplateReferenceSchema = object$14({
 	type: literal("ref/resource"),
 	uri: string$3()
 });
 /**
 * Identifies a prompt.
 */
-const PromptReferenceSchema = object$13({
+const PromptReferenceSchema = object$14({
 	type: literal("ref/prompt"),
 	name: string$3()
 });
@@ -7208,11 +7208,11 @@ const PromptReferenceSchema = object$13({
 */
 const CompleteRequestParamsSchema = BaseRequestParamsSchema.extend({
 	ref: union([PromptReferenceSchema, ResourceTemplateReferenceSchema]),
-	argument: object$13({
+	argument: object$14({
 		name: string$3(),
 		value: string$3()
 	}),
-	context: object$13({ arguments: record$25(string$3(), string$3()).optional() }).optional()
+	context: object$14({ arguments: record$25(string$3(), string$3()).optional() }).optional()
 });
 /**
 * A request from the client to the server, to ask for completion options.
@@ -7226,8 +7226,8 @@ const CompleteRequestSchema = RequestSchema.extend({
 */
 const CompleteResultSchema = ResultSchema.extend({ completion: looseObject({
 	values: array$2(string$3()).max(100),
-	total: optional$3(number$4().int()),
-	hasMore: optional$3(boolean$2())
+	total: optional$4(number$4().int()),
+	hasMore: optional$4(boolean$2())
 }) });
 /**
 * Represents a root directory or file that the server can operate on.
@@ -7236,7 +7236,7 @@ const CompleteResultSchema = ResultSchema.extend({ completion: looseObject({
 * in the specification for at least twelve months. Migrate to passing paths via
 * tool parameters, resource URIs, or configuration.
 */
-const RootSchema = object$13({
+const RootSchema = object$14({
 	uri: string$3().startsWith("file://"),
 	name: string$3().optional(),
 	_meta: record$25(string$3(), unknown$2()).optional()
@@ -7297,14 +7297,14 @@ const TaskStatusSchema = _enum([
 *
 * @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 */
-const TaskSchema = object$13({
+const TaskSchema = object$14({
 	taskId: string$3(),
 	status: TaskStatusSchema,
 	ttl: union([number$4(), _null()]),
 	createdAt: string$3(),
 	lastUpdatedAt: string$3(),
-	pollInterval: optional$3(number$4()),
-	statusMessage: optional$3(string$3())
+	pollInterval: optional$4(number$4()),
+	statusMessage: optional$4(string$3())
 });
 /**
 * Result returned when a task is created, containing the task data wrapped in a `task` field.
@@ -7559,14 +7559,14 @@ const OpenIdProviderMetadataSchema = looseObject({
 * This schema represents the real-world scenario where OIDC providers
 * return a mix of OpenID Connect and OAuth 2.0 metadata fields
 */
-const OpenIdProviderDiscoveryMetadataSchema = object$13({
+const OpenIdProviderDiscoveryMetadataSchema = object$14({
 	...OpenIdProviderMetadataSchema.shape,
 	...OAuthMetadataSchema.pick({ code_challenge_methods_supported: true }).shape
 });
 /**
 * OAuth 2.1 token response
 */
-const OAuthTokensSchema = object$13({
+const OAuthTokensSchema = object$14({
 	access_token: string$3(),
 	id_token: string$3().optional(),
 	token_type: string$3(),
@@ -7582,7 +7582,7 @@ const OAuthTokensSchema = object$13({
 * the issued token is not an access token, and per RFC 6749 §5.1 it is case-insensitive,
 * so strict checking rejects conformant IdPs.
 */
-const IdJagTokenExchangeResponseSchema = object$13({
+const IdJagTokenExchangeResponseSchema = object$14({
 	issued_token_type: literal("urn:ietf:params:oauth:token-type:id-jag"),
 	access_token: string$3(),
 	token_type: string$3().optional(),
@@ -7592,7 +7592,7 @@ const IdJagTokenExchangeResponseSchema = object$13({
 /**
 * OAuth 2.1 error response
 */
-const OAuthErrorResponseSchema = object$13({
+const OAuthErrorResponseSchema = object$14({
 	error: string$3(),
 	error_description: string$3().optional(),
 	error_uri: string$3().optional()
@@ -7604,7 +7604,7 @@ const OptionalSafeUrlSchema = SafeUrlSchema.optional().or(literal("").transform(
 /**
 * RFC 7591 OAuth 2.0 Dynamic Client Registration metadata
 */
-const OAuthClientMetadataSchema = object$13({
+const OAuthClientMetadataSchema = object$14({
 	redirect_uris: array$2(SafeUrlSchema),
 	token_endpoint_auth_method: string$3().optional(),
 	grant_types: array$2(string$3()).optional(),
@@ -7626,7 +7626,7 @@ const OAuthClientMetadataSchema = object$13({
 /**
 * RFC 7591 OAuth 2.0 Dynamic Client Registration client information
 */
-const OAuthClientInformationSchema = object$13({
+const OAuthClientInformationSchema = object$14({
 	client_id: string$3(),
 	client_secret: string$3().optional(),
 	client_id_issued_at: number$4().optional(),
@@ -7640,14 +7640,14 @@ const OAuthClientInformationFullSchema = OAuthClientMetadataSchema.merge(OAuthCl
 /**
 * RFC 7591 OAuth 2.0 Dynamic Client Registration error response
 */
-const OAuthClientRegistrationErrorSchema = object$13({
+const OAuthClientRegistrationErrorSchema = object$14({
 	error: string$3(),
 	error_description: string$3().optional()
 }).strip();
 /**
 * RFC 7009 OAuth 2.0 Token Revocation request
 */
-const OAuthTokenRevocationRequestSchema = object$13({
+const OAuthTokenRevocationRequestSchema = object$14({
 	token: string$3(),
 	token_type_hint: string$3().optional()
 }).strip();
@@ -8162,14 +8162,14 @@ function build$1() {
 	*/
 	const CursorSchema$1 = string$3();
 	/** @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only. */
-	const TaskMetadataSchema$1 = object$13({ ttl: number$4().optional() });
+	const TaskMetadataSchema$1 = object$14({ ttl: number$4().optional() });
 	/**
 	* Metadata for associating messages with a task.
 	* Include this in the `_meta` field under the key `io.modelcontextprotocol/related-task`.
 	*
 	* @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 	*/
-	const RelatedTaskMetadataSchema$1 = object$13({ taskId: string$3() });
+	const RelatedTaskMetadataSchema$1 = object$14({ taskId: string$3() });
 	const RequestMetaSchema$1 = looseObject({
 		progressToken: ProgressTokenSchema$1.optional(),
 		"io.modelcontextprotocol/related-task": RelatedTaskMetadataSchema$1.optional()
@@ -8177,19 +8177,19 @@ function build$1() {
 	/**
 	* Common params for any request.
 	*/
-	const BaseRequestParamsSchema$1 = object$13({ _meta: RequestMetaSchema$1.optional() });
+	const BaseRequestParamsSchema$1 = object$14({ _meta: RequestMetaSchema$1.optional() });
 	/**
 	* Common params for any task-augmented request.
 	*
 	* @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 	*/
 	const TaskAugmentedRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ task: TaskMetadataSchema$1.optional() });
-	const RequestSchema$1 = object$13({
+	const RequestSchema$1 = object$14({
 		method: string$3(),
 		params: BaseRequestParamsSchema$1.loose().optional()
 	});
-	const NotificationsParamsSchema$1 = object$13({ _meta: RequestMetaSchema$1.optional() });
-	const NotificationSchema$1 = object$13({
+	const NotificationsParamsSchema$1 = object$14({ _meta: RequestMetaSchema$1.optional() });
+	const NotificationSchema$1 = object$14({
 		method: string$3(),
 		params: NotificationsParamsSchema$1.loose().optional()
 	});
@@ -8222,7 +8222,7 @@ function build$1() {
 	/**
 	* Icon schema for use in {@link Tool | tools}, {@link Prompt | prompts}, {@link Resource | resources}, and {@link Implementation | implementations}.
 	*/
-	const IconSchema$1 = object$13({
+	const IconSchema$1 = object$14({
 		src: string$3(),
 		mimeType: string$3().optional(),
 		sizes: array$2(string$3()).optional(),
@@ -8232,11 +8232,11 @@ function build$1() {
 	* Base schema to add `icons` property.
 	*
 	*/
-	const IconsSchema$1 = object$13({ icons: array$2(IconSchema$1).optional() });
+	const IconsSchema$1 = object$14({ icons: array$2(IconSchema$1).optional() });
 	/**
 	* Base metadata interface for common properties across {@link Resource | resources}, {@link Tool | tools}, {@link Prompt | prompts}, and {@link Implementation | implementations}.
 	*/
-	const BaseMetadataSchema$1 = object$13({
+	const BaseMetadataSchema$1 = object$14({
 		name: string$3(),
 		title: string$3().optional()
 	});
@@ -8253,8 +8253,8 @@ function build$1() {
 	const ElicitationCapabilitySchema = preprocess((value) => {
 		if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) return { form: {} };
 		return value;
-	}, intersection(object$13({
-		form: intersection(object$13({ applyDefaults: boolean$2().optional() }), JSONObjectSchema$1).optional(),
+	}, intersection(object$14({
+		form: intersection(object$14({ applyDefaults: boolean$2().optional() }), JSONObjectSchema$1).optional(),
 		url: JSONObjectSchema$1.optional()
 	}), JSONObjectSchema$1.optional()));
 	/**
@@ -8283,14 +8283,14 @@ function build$1() {
 	/**
 	* Capabilities a client may support. Known capabilities are defined here, in this schema, but this is not a closed set: any client can define its own, additional capabilities.
 	*/
-	const ClientCapabilitiesSchema$1 = object$13({
+	const ClientCapabilitiesSchema$1 = object$14({
 		experimental: record$25(string$3(), JSONObjectSchema$1).optional(),
-		sampling: object$13({
+		sampling: object$14({
 			context: JSONObjectSchema$1.optional(),
 			tools: JSONObjectSchema$1.optional()
 		}).optional(),
 		elicitation: ElicitationCapabilitySchema.optional(),
-		roots: object$13({ listChanged: boolean$2().optional() }).optional(),
+		roots: object$14({ listChanged: boolean$2().optional() }).optional(),
 		tasks: ClientTasksCapabilitySchema$1.optional(),
 		extensions: record$25(string$3(), JSONObjectSchema$1).optional()
 	});
@@ -8309,16 +8309,16 @@ function build$1() {
 	/**
 	* Capabilities that a server may support. Known capabilities are defined here, in this schema, but this is not a closed set: any server can define its own, additional capabilities.
 	*/
-	const ServerCapabilitiesSchema$1 = object$13({
+	const ServerCapabilitiesSchema$1 = object$14({
 		experimental: record$25(string$3(), JSONObjectSchema$1).optional(),
 		logging: JSONObjectSchema$1.optional(),
 		completions: JSONObjectSchema$1.optional(),
-		prompts: object$13({ listChanged: boolean$2().optional() }).optional(),
-		resources: object$13({
+		prompts: object$14({ listChanged: boolean$2().optional() }).optional(),
+		resources: object$14({
 			subscribe: boolean$2().optional(),
 			listChanged: boolean$2().optional()
 		}).optional(),
-		tools: object$13({ listChanged: boolean$2().optional() }).optional(),
+		tools: object$14({ listChanged: boolean$2().optional() }).optional(),
 		tasks: ServerTasksCapabilitySchema$1.optional(),
 		extensions: record$25(string$3(), JSONObjectSchema$1).optional()
 	});
@@ -8345,12 +8345,12 @@ function build$1() {
 		method: literal("ping"),
 		params: BaseRequestParamsSchema$1.optional()
 	});
-	const ProgressSchema$1 = object$13({
+	const ProgressSchema$1 = object$14({
 		progress: number$4(),
-		total: optional$3(number$4()),
-		message: optional$3(string$3())
+		total: optional$4(number$4()),
+		message: optional$4(string$3())
 	});
-	const ProgressNotificationParamsSchema$1 = object$13({
+	const ProgressNotificationParamsSchema$1 = object$14({
 		...NotificationsParamsSchema$1.shape,
 		...ProgressSchema$1.shape,
 		progressToken: ProgressTokenSchema$1
@@ -8370,9 +8370,9 @@ function build$1() {
 	/**
 	* The contents of a specific resource or sub-resource.
 	*/
-	const ResourceContentsSchema$1 = object$13({
+	const ResourceContentsSchema$1 = object$14({
 		uri: string$3(),
-		mimeType: optional$3(string$3()),
+		mimeType: optional$4(string$3()),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
 	const TextResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ text: string$3() });
@@ -8397,7 +8397,7 @@ function build$1() {
 	/**
 	* Optional annotations providing clients additional context about a resource.
 	*/
-	const AnnotationsSchema$1 = object$13({
+	const AnnotationsSchema$1 = object$14({
 		audience: array$2(RoleSchema$1).optional(),
 		priority: number$4().min(0).max(1).optional(),
 		lastModified: datetime({ offset: true }).optional()
@@ -8405,27 +8405,27 @@ function build$1() {
 	/**
 	* A known resource that the server is capable of reading.
 	*/
-	const ResourceSchema$1 = object$13({
+	const ResourceSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
 		uri: string$3(),
-		description: optional$3(string$3()),
-		mimeType: optional$3(string$3()),
-		size: optional$3(number$4()),
+		description: optional$4(string$3()),
+		mimeType: optional$4(string$3()),
+		size: optional$4(number$4()),
 		annotations: AnnotationsSchema$1.optional(),
-		_meta: optional$3(looseObject({}))
+		_meta: optional$4(looseObject({}))
 	});
 	/**
 	* A template description for resources available on the server.
 	*/
-	const ResourceTemplateSchema$1 = object$13({
+	const ResourceTemplateSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
 		uriTemplate: string$3(),
-		description: optional$3(string$3()),
-		mimeType: optional$3(string$3()),
+		description: optional$4(string$3()),
+		mimeType: optional$4(string$3()),
 		annotations: AnnotationsSchema$1.optional(),
-		_meta: optional$3(looseObject({}))
+		_meta: optional$4(looseObject({}))
 	});
 	/**
 	* Sent from the client to request a list of resources the server has.
@@ -8496,20 +8496,20 @@ function build$1() {
 	/**
 	* Describes an argument that a prompt can accept.
 	*/
-	const PromptArgumentSchema$1 = object$13({
+	const PromptArgumentSchema$1 = object$14({
 		name: string$3(),
-		description: optional$3(string$3()),
-		required: optional$3(boolean$2())
+		description: optional$4(string$3()),
+		required: optional$4(boolean$2())
 	});
 	/**
 	* A prompt or prompt template that the server offers.
 	*/
-	const PromptSchema$1 = object$13({
+	const PromptSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
-		description: optional$3(string$3()),
-		arguments: optional$3(array$2(PromptArgumentSchema$1)),
-		_meta: optional$3(looseObject({}))
+		description: optional$4(string$3()),
+		arguments: optional$4(array$2(PromptArgumentSchema$1)),
+		_meta: optional$4(looseObject({}))
 	});
 	/**
 	* Sent from the client to request a list of prompts and prompt templates the server has.
@@ -8536,7 +8536,7 @@ function build$1() {
 	/**
 	* Text provided to or from an LLM.
 	*/
-	const TextContentSchema$1 = object$13({
+	const TextContentSchema$1 = object$14({
 		type: literal("text"),
 		text: string$3(),
 		annotations: AnnotationsSchema$1.optional(),
@@ -8545,7 +8545,7 @@ function build$1() {
 	/**
 	* An image provided to or from an LLM.
 	*/
-	const ImageContentSchema$1 = object$13({
+	const ImageContentSchema$1 = object$14({
 		type: literal("image"),
 		data: Base64Schema,
 		mimeType: string$3(),
@@ -8555,7 +8555,7 @@ function build$1() {
 	/**
 	* Audio content provided to or from an LLM.
 	*/
-	const AudioContentSchema$1 = object$13({
+	const AudioContentSchema$1 = object$14({
 		type: literal("audio"),
 		data: Base64Schema,
 		mimeType: string$3(),
@@ -8570,7 +8570,7 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to calling LLM
 	* provider APIs directly.
 	*/
-	const ToolUseContentSchema$1 = object$13({
+	const ToolUseContentSchema$1 = object$14({
 		type: literal("tool_use"),
 		name: string$3(),
 		id: string$3(),
@@ -8580,7 +8580,7 @@ function build$1() {
 	/**
 	* The contents of a resource, embedded into a prompt or tool call result.
 	*/
-	const EmbeddedResourceSchema$1 = object$13({
+	const EmbeddedResourceSchema$1 = object$14({
 		type: literal("resource"),
 		resource: union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]),
 		annotations: AnnotationsSchema$1.optional(),
@@ -8605,7 +8605,7 @@ function build$1() {
 	/**
 	* Describes a message returned as part of a prompt.
 	*/
-	const PromptMessageSchema$1 = object$13({
+	const PromptMessageSchema$1 = object$14({
 		role: RoleSchema$1,
 		content: ContentBlockSchema$1
 	});
@@ -8633,7 +8633,7 @@ function build$1() {
 	* Clients should never make tool use decisions based on `ToolAnnotations`
 	* received from untrusted servers.
 	*/
-	const ToolAnnotationsSchema$1 = object$13({
+	const ToolAnnotationsSchema$1 = object$14({
 		title: string$3().optional(),
 		readOnlyHint: boolean$2().optional(),
 		destructiveHint: boolean$2().optional(),
@@ -8643,7 +8643,7 @@ function build$1() {
 	/**
 	* Execution-related properties for a tool.
 	*/
-	const ToolExecutionSchema$1 = object$13({ taskSupport: _enum([
+	const ToolExecutionSchema$1 = object$14({ taskSupport: _enum([
 		"required",
 		"optional",
 		"forbidden"
@@ -8651,16 +8651,16 @@ function build$1() {
 	/**
 	* Definition for a tool the client can call.
 	*/
-	const ToolSchema$1 = object$13({
+	const ToolSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
 		description: string$3().optional(),
-		inputSchema: object$13({
+		inputSchema: object$14({
 			type: literal("object"),
 			properties: record$25(string$3(), JSONValueSchema$1).optional(),
 			required: array$2(string$3()).optional()
 		}).catchall(unknown$2()),
-		outputSchema: object$13({
+		outputSchema: object$14({
 			type: literal("object"),
 			properties: record$25(string$3(), JSONValueSchema$1).optional(),
 			required: array$2(string$3()).optional()
@@ -8772,7 +8772,7 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to calling LLM
 	* provider APIs directly.
 	*/
-	const ModelHintSchema$1 = object$13({ name: string$3().optional() });
+	const ModelHintSchema$1 = object$14({ name: string$3().optional() });
 	/**
 	* The server's preferences for model selection, requested of the client during sampling.
 	*
@@ -8780,7 +8780,7 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to calling LLM
 	* provider APIs directly.
 	*/
-	const ModelPreferencesSchema$1 = object$13({
+	const ModelPreferencesSchema$1 = object$14({
 		hints: array$2(ModelHintSchema$1).optional(),
 		costPriority: number$4().min(0).max(1).optional(),
 		speedPriority: number$4().min(0).max(1).optional(),
@@ -8793,7 +8793,7 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to calling LLM
 	* provider APIs directly.
 	*/
-	const ToolChoiceSchema$1 = object$13({ mode: _enum([
+	const ToolChoiceSchema$1 = object$14({ mode: _enum([
 		"auto",
 		"required",
 		"none"
@@ -8806,11 +8806,11 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to calling LLM
 	* provider APIs directly.
 	*/
-	const ToolResultContentSchema$1 = object$13({
+	const ToolResultContentSchema$1 = object$14({
 		type: literal("tool_result"),
 		toolUseId: string$3().describe("The unique identifier for the corresponding tool call."),
 		content: array$2(ContentBlockSchema$1),
-		structuredContent: object$13({}).loose().optional(),
+		structuredContent: object$14({}).loose().optional(),
 		isError: boolean$2().optional(),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
@@ -8849,7 +8849,7 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to calling LLM
 	* provider APIs directly.
 	*/
-	const SamplingMessageSchema$1 = object$13({
+	const SamplingMessageSchema$1 = object$14({
 		role: RoleSchema$1,
 		content: union([SamplingMessageContentBlockSchema$1, array$2(SamplingMessageContentBlockSchema$1)]),
 		_meta: record$25(string$3(), unknown$2()).optional()
@@ -8899,7 +8899,7 @@ function build$1() {
 	*/
 	const CreateMessageResultSchema$1 = ResultSchema$1.extend({
 		model: string$3(),
-		stopReason: optional$3(_enum([
+		stopReason: optional$4(_enum([
 			"endTurn",
 			"stopSequence",
 			"maxTokens"
@@ -8917,7 +8917,7 @@ function build$1() {
 	*/
 	const CreateMessageResultWithToolsSchema$1 = ResultSchema$1.extend({
 		model: string$3(),
-		stopReason: optional$3(_enum([
+		stopReason: optional$4(_enum([
 			"endTurn",
 			"stopSequence",
 			"maxTokens",
@@ -8929,7 +8929,7 @@ function build$1() {
 	/**
 	* Primitive schema definition for boolean fields.
 	*/
-	const BooleanSchemaSchema$1 = object$13({
+	const BooleanSchemaSchema$1 = object$14({
 		type: literal("boolean"),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -8938,7 +8938,7 @@ function build$1() {
 	/**
 	* Primitive schema definition for string fields.
 	*/
-	const StringSchemaSchema$1 = object$13({
+	const StringSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -8955,7 +8955,7 @@ function build$1() {
 	/**
 	* Primitive schema definition for number fields.
 	*/
-	const NumberSchemaSchema$1 = object$13({
+	const NumberSchemaSchema$1 = object$14({
 		type: _enum(["number", "integer"]),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -8966,7 +8966,7 @@ function build$1() {
 	/**
 	* Schema for single-selection enumeration without display titles for options.
 	*/
-	const UntitledSingleSelectEnumSchemaSchema$1 = object$13({
+	const UntitledSingleSelectEnumSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -8976,11 +8976,11 @@ function build$1() {
 	/**
 	* Schema for single-selection enumeration with display titles for each option.
 	*/
-	const TitledSingleSelectEnumSchemaSchema$1 = object$13({
+	const TitledSingleSelectEnumSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
-		oneOf: array$2(object$13({
+		oneOf: array$2(object$14({
 			const: string$3(),
 			title: string$3()
 		})),
@@ -8990,7 +8990,7 @@ function build$1() {
 	* Use {@linkcode TitledSingleSelectEnumSchema} instead.
 	* This interface will be removed in a future version.
 	*/
-	const LegacyTitledEnumSchemaSchema$1 = object$13({
+	const LegacyTitledEnumSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -9002,13 +9002,13 @@ function build$1() {
 	/**
 	* Schema for multiple-selection enumeration without display titles for options.
 	*/
-	const UntitledMultiSelectEnumSchemaSchema$1 = object$13({
+	const UntitledMultiSelectEnumSchemaSchema$1 = object$14({
 		type: literal("array"),
 		title: string$3().optional(),
 		description: string$3().optional(),
 		minItems: number$4().optional(),
 		maxItems: number$4().optional(),
-		items: object$13({
+		items: object$14({
 			type: literal("string"),
 			enum: array$2(string$3())
 		}),
@@ -9017,13 +9017,13 @@ function build$1() {
 	/**
 	* Schema for multiple-selection enumeration with display titles for each option.
 	*/
-	const TitledMultiSelectEnumSchemaSchema$1 = object$13({
+	const TitledMultiSelectEnumSchemaSchema$1 = object$14({
 		type: literal("array"),
 		title: string$3().optional(),
 		description: string$3().optional(),
 		minItems: number$4().optional(),
 		maxItems: number$4().optional(),
-		items: object$13({ anyOf: array$2(object$13({
+		items: object$14({ anyOf: array$2(object$14({
 			const: string$3(),
 			title: string$3()
 		})) }),
@@ -9056,7 +9056,7 @@ function build$1() {
 	const ElicitRequestFormParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
 		mode: literal("form").optional(),
 		message: string$3(),
-		requestedSchema: object$13({
+		requestedSchema: object$14({
 			type: literal("object"),
 			properties: record$25(string$3(), PrimitiveSchemaDefinitionSchema$1),
 			required: array$2(string$3()).optional()
@@ -9118,14 +9118,14 @@ function build$1() {
 	/**
 	* A reference to a resource or resource template definition.
 	*/
-	const ResourceTemplateReferenceSchema$1 = object$13({
+	const ResourceTemplateReferenceSchema$1 = object$14({
 		type: literal("ref/resource"),
 		uri: string$3()
 	});
 	/**
 	* Identifies a prompt.
 	*/
-	const PromptReferenceSchema$1 = object$13({
+	const PromptReferenceSchema$1 = object$14({
 		type: literal("ref/prompt"),
 		name: string$3()
 	});
@@ -9134,11 +9134,11 @@ function build$1() {
 	*/
 	const CompleteRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({
 		ref: union([PromptReferenceSchema$1, ResourceTemplateReferenceSchema$1]),
-		argument: object$13({
+		argument: object$14({
 			name: string$3(),
 			value: string$3()
 		}),
-		context: object$13({ arguments: record$25(string$3(), string$3()).optional() }).optional()
+		context: object$14({ arguments: record$25(string$3(), string$3()).optional() }).optional()
 	});
 	/**
 	* A request from the client to the server, to ask for completion options.
@@ -9152,8 +9152,8 @@ function build$1() {
 	*/
 	const CompleteResultSchema$1 = ResultSchema$1.extend({ completion: looseObject({
 		values: array$2(string$3()).max(100),
-		total: optional$3(number$4().int()),
-		hasMore: optional$3(boolean$2())
+		total: optional$4(number$4().int()),
+		hasMore: optional$4(boolean$2())
 	}) });
 	/**
 	* Represents a root directory or file that the server can operate on.
@@ -9162,7 +9162,7 @@ function build$1() {
 	* in the specification for at least twelve months. Migrate to passing paths via
 	* tool parameters, resource URIs, or configuration.
 	*/
-	const RootSchema$1 = object$13({
+	const RootSchema$1 = object$14({
 		uri: string$3().startsWith("file://"),
 		name: string$3().optional(),
 		_meta: record$25(string$3(), unknown$2()).optional()
@@ -9223,14 +9223,14 @@ function build$1() {
 	*
 	* @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 	*/
-	const TaskSchema$1 = object$13({
+	const TaskSchema$1 = object$14({
 		taskId: string$3(),
 		status: TaskStatusSchema$1,
 		ttl: union([number$4(), _null()]),
 		createdAt: string$3(),
 		lastUpdatedAt: string$3(),
-		pollInterval: optional$3(number$4()),
-		statusMessage: optional$3(string$3())
+		pollInterval: optional$4(number$4()),
+		statusMessage: optional$4(string$3())
 	});
 	/**
 	* Result returned when a task is created, containing the task data wrapped in a `task` field.
@@ -9969,29 +9969,29 @@ function build() {
 		}
 	}, { message: "Invalid Base64 string" });
 	/** @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only. */
-	const TaskMetadataSchema$1 = object$13({ ttl: number$4().optional() });
+	const TaskMetadataSchema$1 = object$14({ ttl: number$4().optional() });
 	/** @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only. */
-	const RelatedTaskMetadataSchema$1 = object$13({ taskId: string$3() });
+	const RelatedTaskMetadataSchema$1 = object$14({ taskId: string$3() });
 	const RequestMetaSchema$1 = looseObject({
 		progressToken: ProgressTokenSchema$1.optional(),
 		"io.modelcontextprotocol/related-task": RelatedTaskMetadataSchema$1.optional()
 	});
-	const BaseRequestParamsSchema$1 = object$13({ _meta: RequestMetaSchema$1.optional() });
+	const BaseRequestParamsSchema$1 = object$14({ _meta: RequestMetaSchema$1.optional() });
 	/** @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only. */
 	const TaskAugmentedRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ task: TaskMetadataSchema$1.optional() });
-	const NotificationsParamsSchema$1 = object$13({ _meta: RequestMetaSchema$1.optional() });
-	const NotificationSchema$1 = object$13({
+	const NotificationsParamsSchema$1 = object$14({ _meta: RequestMetaSchema$1.optional() });
+	const NotificationSchema$1 = object$14({
 		method: string$3(),
 		params: NotificationsParamsSchema$1.loose().optional()
 	});
-	const IconSchema$1 = object$13({
+	const IconSchema$1 = object$14({
 		src: string$3(),
 		mimeType: string$3().optional(),
 		sizes: array$2(string$3()).optional(),
 		theme: _enum(["light", "dark"]).optional()
 	});
-	const IconsSchema$1 = object$13({ icons: array$2(IconSchema$1).optional() });
-	const BaseMetadataSchema$1 = object$13({
+	const IconsSchema$1 = object$14({ icons: array$2(IconSchema$1).optional() });
+	const BaseMetadataSchema$1 = object$14({
 		name: string$3(),
 		title: string$3().optional()
 	});
@@ -10005,8 +10005,8 @@ function build() {
 	const ElicitationCapabilitySchema = preprocess((value) => {
 		if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) return { form: {} };
 		return value;
-	}, intersection(object$13({
-		form: intersection(object$13({ applyDefaults: boolean$2().optional() }), JSONObjectSchema$1).optional(),
+	}, intersection(object$14({
+		form: intersection(object$14({ applyDefaults: boolean$2().optional() }), JSONObjectSchema$1).optional(),
 		url: JSONObjectSchema$1.optional()
 	}), JSONObjectSchema$1.optional()));
 	/** @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only. */
@@ -10024,36 +10024,36 @@ function build() {
 		cancel: JSONObjectSchema$1.optional(),
 		requests: looseObject({ tools: looseObject({ call: JSONObjectSchema$1.optional() }).optional() }).optional()
 	});
-	const ClientCapabilitiesSchema$1 = object$13({
+	const ClientCapabilitiesSchema$1 = object$14({
 		experimental: record$25(string$3(), JSONObjectSchema$1).optional(),
-		sampling: object$13({
+		sampling: object$14({
 			context: JSONObjectSchema$1.optional(),
 			tools: JSONObjectSchema$1.optional()
 		}).optional(),
 		elicitation: ElicitationCapabilitySchema.optional(),
-		roots: object$13({ listChanged: boolean$2().optional() }).optional(),
+		roots: object$14({ listChanged: boolean$2().optional() }).optional(),
 		tasks: ClientTasksCapabilitySchema$1.optional(),
 		extensions: record$25(string$3(), JSONObjectSchema$1).optional()
 	});
-	const ServerCapabilitiesSchema$1 = object$13({
+	const ServerCapabilitiesSchema$1 = object$14({
 		experimental: record$25(string$3(), JSONObjectSchema$1).optional(),
 		logging: JSONObjectSchema$1.optional(),
 		completions: JSONObjectSchema$1.optional(),
-		prompts: object$13({ listChanged: boolean$2().optional() }).optional(),
-		resources: object$13({
+		prompts: object$14({ listChanged: boolean$2().optional() }).optional(),
+		resources: object$14({
 			subscribe: boolean$2().optional(),
 			listChanged: boolean$2().optional()
 		}).optional(),
-		tools: object$13({ listChanged: boolean$2().optional() }).optional(),
+		tools: object$14({ listChanged: boolean$2().optional() }).optional(),
 		tasks: ServerTasksCapabilitySchema$1.optional(),
 		extensions: record$25(string$3(), JSONObjectSchema$1).optional()
 	});
-	const ProgressSchema$1 = object$13({
+	const ProgressSchema$1 = object$14({
 		progress: number$4(),
-		total: optional$3(number$4()),
-		message: optional$3(string$3())
+		total: optional$4(number$4()),
+		message: optional$4(string$3())
 	});
-	const ProgressNotificationParamsSchema$1 = object$13({
+	const ProgressNotificationParamsSchema$1 = object$14({
 		...NotificationsParamsSchema$1.shape,
 		...ProgressSchema$1.shape,
 		progressToken: ProgressTokenSchema$1
@@ -10071,36 +10071,36 @@ function build() {
 		method: literal("notifications/message"),
 		params: LoggingMessageNotificationParamsSchema$1
 	});
-	const ResourceContentsSchema$1 = object$13({
+	const ResourceContentsSchema$1 = object$14({
 		uri: string$3(),
-		mimeType: optional$3(string$3()),
+		mimeType: optional$4(string$3()),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
 	const TextResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ text: string$3() });
 	const BlobResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ blob: Base64Schema });
-	const AnnotationsSchema$1 = object$13({
+	const AnnotationsSchema$1 = object$14({
 		audience: array$2(RoleSchema$1).optional(),
 		priority: number$4().min(0).max(1).optional(),
 		lastModified: datetime({ offset: true }).optional()
 	});
-	const ResourceSchema$1 = object$13({
+	const ResourceSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
 		uri: string$3(),
-		description: optional$3(string$3()),
-		mimeType: optional$3(string$3()),
-		size: optional$3(number$4()),
+		description: optional$4(string$3()),
+		mimeType: optional$4(string$3()),
+		size: optional$4(number$4()),
 		annotations: AnnotationsSchema$1.optional(),
-		_meta: optional$3(looseObject({}))
+		_meta: optional$4(looseObject({}))
 	});
-	const ResourceTemplateSchema$1 = object$13({
+	const ResourceTemplateSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
 		uriTemplate: string$3(),
-		description: optional$3(string$3()),
-		mimeType: optional$3(string$3()),
+		description: optional$4(string$3()),
+		mimeType: optional$4(string$3()),
 		annotations: AnnotationsSchema$1.optional(),
-		_meta: optional$3(looseObject({}))
+		_meta: optional$4(looseObject({}))
 	});
 	const ResourceListChangedNotificationSchema$1 = NotificationSchema$1.extend({
 		method: literal("notifications/resources/list_changed"),
@@ -10111,50 +10111,50 @@ function build() {
 		method: literal("notifications/resources/updated"),
 		params: ResourceUpdatedNotificationParamsSchema$1
 	});
-	const PromptArgumentSchema$1 = object$13({
+	const PromptArgumentSchema$1 = object$14({
 		name: string$3(),
-		description: optional$3(string$3()),
-		required: optional$3(boolean$2())
+		description: optional$4(string$3()),
+		required: optional$4(boolean$2())
 	});
-	const PromptSchema$1 = object$13({
+	const PromptSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
-		description: optional$3(string$3()),
-		arguments: optional$3(array$2(PromptArgumentSchema$1)),
-		_meta: optional$3(looseObject({}))
+		description: optional$4(string$3()),
+		arguments: optional$4(array$2(PromptArgumentSchema$1)),
+		_meta: optional$4(looseObject({}))
 	});
 	const PromptListChangedNotificationSchema$1 = NotificationSchema$1.extend({
 		method: literal("notifications/prompts/list_changed"),
 		params: NotificationsParamsSchema$1.optional()
 	});
-	const TextContentSchema$1 = object$13({
+	const TextContentSchema$1 = object$14({
 		type: literal("text"),
 		text: string$3(),
 		annotations: AnnotationsSchema$1.optional(),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
-	const ImageContentSchema$1 = object$13({
+	const ImageContentSchema$1 = object$14({
 		type: literal("image"),
 		data: Base64Schema,
 		mimeType: string$3(),
 		annotations: AnnotationsSchema$1.optional(),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
-	const AudioContentSchema$1 = object$13({
+	const AudioContentSchema$1 = object$14({
 		type: literal("audio"),
 		data: Base64Schema,
 		mimeType: string$3(),
 		annotations: AnnotationsSchema$1.optional(),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
-	const ToolUseContentSchema$1 = object$13({
+	const ToolUseContentSchema$1 = object$14({
 		type: literal("tool_use"),
 		name: string$3(),
 		id: string$3(),
 		input: record$25(string$3(), unknown$2()),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
-	const EmbeddedResourceSchema$1 = object$13({
+	const EmbeddedResourceSchema$1 = object$14({
 		type: literal("resource"),
 		resource: union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]),
 		annotations: AnnotationsSchema$1.optional(),
@@ -10168,11 +10168,11 @@ function build() {
 		ResourceLinkSchema$1,
 		EmbeddedResourceSchema$1
 	]);
-	const PromptMessageSchema$1 = object$13({
+	const PromptMessageSchema$1 = object$14({
 		role: RoleSchema$1,
 		content: ContentBlockSchema$1
 	});
-	const ToolAnnotationsSchema$1 = object$13({
+	const ToolAnnotationsSchema$1 = object$14({
 		title: string$3().optional(),
 		readOnlyHint: boolean$2().optional(),
 		destructiveHint: boolean$2().optional(),
@@ -10183,25 +10183,25 @@ function build() {
 		method: literal("notifications/tools/list_changed"),
 		params: NotificationsParamsSchema$1.optional()
 	});
-	const ModelHintSchema$1 = object$13({ name: string$3().optional() });
-	const ModelPreferencesSchema$1 = object$13({
+	const ModelHintSchema$1 = object$14({ name: string$3().optional() });
+	const ModelPreferencesSchema$1 = object$14({
 		hints: array$2(ModelHintSchema$1).optional(),
 		costPriority: number$4().min(0).max(1).optional(),
 		speedPriority: number$4().min(0).max(1).optional(),
 		intelligencePriority: number$4().min(0).max(1).optional()
 	});
-	const ToolChoiceSchema$1 = object$13({ mode: _enum([
+	const ToolChoiceSchema$1 = object$14({ mode: _enum([
 		"auto",
 		"required",
 		"none"
 	]).optional() });
-	const BooleanSchemaSchema$1 = object$13({
+	const BooleanSchemaSchema$1 = object$14({
 		type: literal("boolean"),
 		title: string$3().optional(),
 		description: string$3().optional(),
 		default: boolean$2().optional()
 	});
-	const StringSchemaSchema$1 = object$13({
+	const StringSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -10215,7 +10215,7 @@ function build() {
 		]).optional(),
 		default: string$3().optional()
 	});
-	const NumberSchemaSchema$1 = object$13({
+	const NumberSchemaSchema$1 = object$14({
 		type: _enum(["number", "integer"]),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -10223,24 +10223,24 @@ function build() {
 		maximum: number$4().optional(),
 		default: number$4().optional()
 	});
-	const UntitledSingleSelectEnumSchemaSchema$1 = object$13({
+	const UntitledSingleSelectEnumSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
 		enum: array$2(string$3()),
 		default: string$3().optional()
 	});
-	const TitledSingleSelectEnumSchemaSchema$1 = object$13({
+	const TitledSingleSelectEnumSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
-		oneOf: array$2(object$13({
+		oneOf: array$2(object$14({
 			const: string$3(),
 			title: string$3()
 		})),
 		default: string$3().optional()
 	});
-	const LegacyTitledEnumSchemaSchema$1 = object$13({
+	const LegacyTitledEnumSchemaSchema$1 = object$14({
 		type: literal("string"),
 		title: string$3().optional(),
 		description: string$3().optional(),
@@ -10249,25 +10249,25 @@ function build() {
 		default: string$3().optional()
 	});
 	const SingleSelectEnumSchemaSchema$1 = union([UntitledSingleSelectEnumSchemaSchema$1, TitledSingleSelectEnumSchemaSchema$1]);
-	const UntitledMultiSelectEnumSchemaSchema$1 = object$13({
+	const UntitledMultiSelectEnumSchemaSchema$1 = object$14({
 		type: literal("array"),
 		title: string$3().optional(),
 		description: string$3().optional(),
 		minItems: number$4().optional(),
 		maxItems: number$4().optional(),
-		items: object$13({
+		items: object$14({
 			type: literal("string"),
 			enum: array$2(string$3())
 		}),
 		default: array$2(string$3()).optional()
 	});
-	const TitledMultiSelectEnumSchemaSchema$1 = object$13({
+	const TitledMultiSelectEnumSchemaSchema$1 = object$14({
 		type: literal("array"),
 		title: string$3().optional(),
 		description: string$3().optional(),
 		minItems: number$4().optional(),
 		maxItems: number$4().optional(),
-		items: object$13({ anyOf: array$2(object$13({
+		items: object$14({ anyOf: array$2(object$14({
 			const: string$3(),
 			title: string$3()
 		})) }),
@@ -10288,27 +10288,27 @@ function build() {
 	const ElicitRequestFormParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
 		mode: literal("form").optional(),
 		message: string$3(),
-		requestedSchema: object$13({
+		requestedSchema: object$14({
 			type: literal("object"),
 			properties: record$25(string$3(), PrimitiveSchemaDefinitionSchema$1),
 			required: array$2(string$3()).optional()
 		}).catchall(unknown$2())
 	});
-	const ResourceTemplateReferenceSchema$1 = object$13({
+	const ResourceTemplateReferenceSchema$1 = object$14({
 		type: literal("ref/resource"),
 		uri: string$3()
 	});
-	const PromptReferenceSchema$1 = object$13({
+	const PromptReferenceSchema$1 = object$14({
 		type: literal("ref/prompt"),
 		name: string$3()
 	});
-	const RootSchema$1 = object$13({
+	const RootSchema$1 = object$14({
 		uri: string$3().startsWith("file://"),
 		name: string$3().optional(),
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
 	const sharedClientCapabilityShape = ClientCapabilitiesSchema$1.shape;
-	const ClientCapabilities2026Schema = object$13({
+	const ClientCapabilities2026Schema = object$14({
 		experimental: sharedClientCapabilityShape.experimental,
 		sampling: sharedClientCapabilityShape.sampling,
 		elicitation: sharedClientCapabilityShape.elicitation,
@@ -10316,7 +10316,7 @@ function build() {
 		extensions: sharedClientCapabilityShape.extensions
 	});
 	const sharedServerCapabilityShape = ServerCapabilitiesSchema$1.shape;
-	const ServerCapabilities2026Schema = object$13({
+	const ServerCapabilities2026Schema = object$14({
 		experimental: sharedServerCapabilityShape.experimental,
 		logging: sharedServerCapabilityShape.logging,
 		completions: sharedServerCapabilityShape.completions,
@@ -10344,7 +10344,7 @@ function build() {
 		[LOG_LEVEL_META_KEY]: LoggingLevelSchema$1.optional()
 	});
 	/** 2026-era Tool: anchor-exact — no `execution` (deleted vocabulary). */
-	const ToolSchema$1 = object$13({
+	const ToolSchema$1 = object$14({
 		...BaseMetadataSchema$1.shape,
 		...IconsSchema$1.shape,
 		description: string$3().optional(),
@@ -10357,7 +10357,7 @@ function build() {
 		_meta: record$25(string$3(), unknown$2()).optional()
 	});
 	/** 2026-era ToolResultContent (anchor-exact: `structuredContent?: unknown`). */
-	const ToolResultContentSchema$1 = object$13({
+	const ToolResultContentSchema$1 = object$14({
 		type: literal("tool_result"),
 		toolUseId: string$3(),
 		content: array$2(ContentBlockSchema$1),
@@ -10374,7 +10374,7 @@ function build() {
 		ToolResultContentSchema$1
 	]);
 	/** 2026-era SamplingMessage (anchor-exact: single block or array). */
-	const SamplingMessageSchema$1 = object$13({
+	const SamplingMessageSchema$1 = object$14({
 		role: RoleSchema$1,
 		content: union([SamplingMessageContentBlockSchema$1, array$2(SamplingMessageContentBlockSchema$1)]),
 		_meta: record$25(string$3(), unknown$2()).optional()
@@ -10435,7 +10435,7 @@ function build() {
 		cacheScope: _enum(["public", "private"]),
 		contents: array$2(union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]))
 	});
-	const CompleteResultSchema$1 = wireResult({ completion: object$13({
+	const CompleteResultSchema$1 = wireResult({ completion: object$14({
 		values: array$2(string$3()).max(100),
 		total: number$4().int().optional(),
 		hasMore: boolean$2().optional()
@@ -10453,7 +10453,7 @@ function build() {
 		instructions: string$3().optional()
 	});
 	/** 2026-era CreateMessageRequestParams (anchor-exact: forked SamplingMessage/Tool, no task augmentation). */
-	const CreateMessageRequestParamsSchema$1 = object$13({
+	const CreateMessageRequestParamsSchema$1 = object$14({
 		messages: array$2(SamplingMessageSchema$1),
 		modelPreferences: ModelPreferencesSchema$1.optional(),
 		systemPrompt: string$3().optional(),
@@ -10470,7 +10470,7 @@ function build() {
 		toolChoice: ToolChoiceSchema$1.optional()
 	});
 	/** 2026-era embedded sampling request (de-JSON-RPC'd). */
-	const CreateMessageRequestSchema$1 = object$13({
+	const CreateMessageRequestSchema$1 = object$14({
 		method: literal("sampling/createMessage"),
 		params: CreateMessageRequestParamsSchema$1
 	});
@@ -10479,20 +10479,20 @@ function build() {
 	* requests do NOT carry the per-request `_meta` envelope on this revision —
 	* the anchor declares a bare optional `_meta` on `params`.
 	*/
-	const ListRootsRequestSchema$1 = object$13({
+	const ListRootsRequestSchema$1 = object$14({
 		method: literal("roots/list"),
-		params: object$13({ _meta: record$25(string$3(), unknown$2()).optional() }).optional()
+		params: object$14({ _meta: record$25(string$3(), unknown$2()).optional() }).optional()
 	});
 	/** 2026-era embedded sampling response (anchor-exact: extends the forked SamplingMessage). */
-	const CreateMessageResultSchema$1 = object$13({
+	const CreateMessageResultSchema$1 = object$14({
 		...SamplingMessageSchema$1.shape,
 		model: string$3(),
 		stopReason: string$3().optional()
 	});
 	/** 2026-era embedded roots listing response (anchor-exact: bare `roots` array). */
-	const ListRootsResultSchema$1 = object$13({ roots: array$2(RootSchema$1) });
+	const ListRootsResultSchema$1 = object$14({ roots: array$2(RootSchema$1) });
 	/** 2026-era embedded elicitation response (anchor-exact: bare result, restricted content value types). */
-	const ElicitResultSchema$1 = object$13({
+	const ElicitResultSchema$1 = object$14({
 		action: _enum([
 			"accept",
 			"decline",
@@ -10511,7 +10511,7 @@ function build() {
 	* keyed) — the shared schema keeps the field because it is required on the
 	* frozen 2025-11-25 revision.
 	*/
-	const ElicitRequestURLParamsSchema$1 = object$13({
+	const ElicitRequestURLParamsSchema$1 = object$14({
 		mode: literal("url"),
 		message: string$3(),
 		url: string$3().url()
@@ -10519,7 +10519,7 @@ function build() {
 	/** 2026-era elicitation params (form mode is revision-identical; URL mode is the fork above). */
 	const ElicitRequestParamsSchema$1 = union([ElicitRequestFormParamsSchema$1, ElicitRequestURLParamsSchema$1]);
 	/** 2026-era embedded elicitation request (de-JSON-RPC'd; see the URL-mode fork above). */
-	const ElicitRequestSchema$1 = object$13({
+	const ElicitRequestSchema$1 = object$14({
 		method: literal("elicitation/create"),
 		params: ElicitRequestParamsSchema$1
 	});
@@ -10554,25 +10554,25 @@ function build() {
 		requestState: string$3().optional()
 	};
 	/** Anchor InputResponseRequestParams: the retry channel on top of the required request `_meta` envelope. */
-	const InputResponseRequestParamsSchema = object$13({
+	const InputResponseRequestParamsSchema = object$14({
 		_meta: RequestMetaEnvelopeSchema,
 		...retryParamsShape
 	});
 	/** Post-lift request `_meta` (progressToken + extension keys; loose). */
 	const DispatchRequestMetaSchema = looseObject({ progressToken: ProgressTokenSchema$1.optional() });
 	function wireRequest(method, paramsShape) {
-		return object$13({
+		return object$14({
 			method: literal(method),
-			params: object$13({
+			params: object$14({
 				_meta: RequestMetaEnvelopeSchema,
 				...paramsShape
 			})
 		});
 	}
 	function dispatchRequest(method, paramsShape) {
-		return object$13({
+		return object$14({
 			method: literal(method),
-			params: object$13({
+			params: object$14({
 				_meta: DispatchRequestMetaSchema.optional(),
 				...paramsShape
 			}).optional()
@@ -10600,16 +10600,16 @@ function build() {
 	});
 	const completeParamsShape = {
 		ref: union([PromptReferenceSchema$1, ResourceTemplateReferenceSchema$1]),
-		argument: object$13({
+		argument: object$14({
 			name: string$3(),
 			value: string$3()
 		}),
-		context: object$13({ arguments: record$25(string$3(), string$3()).optional() }).optional()
+		context: object$14({ arguments: record$25(string$3(), string$3()).optional() }).optional()
 	};
 	const CompleteRequestSchema$1 = wireRequest("completion/complete", completeParamsShape);
 	const DiscoverRequestSchema$1 = wireRequest("server/discover", {});
 	/** Anchor SubscriptionFilter (2026-only). */
-	const SubscriptionFilterSchema$1 = object$13({
+	const SubscriptionFilterSchema$1 = object$14({
 		toolsListChanged: boolean$2().optional(),
 		promptsListChanged: boolean$2().optional(),
 		resourcesListChanged: boolean$2().optional(),
@@ -10696,7 +10696,7 @@ function build() {
 			cacheScope: _enum(["public", "private"]),
 			contents: array$2(union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]))
 		}),
-		"completion/complete": liftedResult({ completion: object$13({
+		"completion/complete": liftedResult({ completion: object$14({
 			values: array$2(string$3()).max(100),
 			total: number$4().int().optional(),
 			hasMore: boolean$2().optional()
@@ -10718,9 +10718,9 @@ function build() {
 	*/
 	const NotificationMetaSchema = looseObject({ "io.modelcontextprotocol/subscriptionId": RequestIdSchema$1.optional() });
 	/** Anchor SubscriptionsAcknowledgedNotification (2026-only). */
-	const SubscriptionsAcknowledgedNotificationSchema$1 = object$13({
+	const SubscriptionsAcknowledgedNotificationSchema$1 = object$14({
 		method: literal("notifications/subscriptions/acknowledged"),
-		params: object$13({
+		params: object$14({
 			_meta: NotificationMetaSchema.optional(),
 			notifications: SubscriptionFilterSchema$1
 		})
@@ -10732,13 +10732,13 @@ function build() {
 	* through `tasks/cancel` there). Requiredness is bare because no 2025-era
 	* traffic touches this module.
 	*/
-	const CancelledNotificationParamsSchema$1 = object$13({
+	const CancelledNotificationParamsSchema$1 = object$14({
 		_meta: NotificationMetaSchema.optional(),
 		requestId: RequestIdSchema$1,
 		reason: string$3().optional()
 	});
 	/** 2026-era `notifications/cancelled` (see the params fork above). */
-	const CancelledNotificationSchema$1 = object$13({
+	const CancelledNotificationSchema$1 = object$14({
 		method: literal("notifications/cancelled"),
 		params: CancelledNotificationParamsSchema$1
 	});
@@ -10752,7 +10752,7 @@ function build() {
 		"notifications/prompts/list_changed": PromptListChangedNotificationSchema$1,
 		"notifications/subscriptions/acknowledged": SubscriptionsAcknowledgedNotificationSchema$1
 	};
-	const wireResultResponse = (result) => object$13({
+	const wireResultResponse = (result) => object$14({
 		jsonrpc: literal("2.0"),
 		id: union([string$3(), number$4().int()]),
 		result
@@ -11331,15 +11331,15 @@ function inputSchemaMaps() {
 	const s = buildSchemas2026();
 	maps = {
 		request: {
-			"elicitation/create": object$13({
+			"elicitation/create": object$14({
 				method: literal("elicitation/create"),
 				params: s.ElicitRequestParamsSchema
 			}),
-			"sampling/createMessage": object$13({
+			"sampling/createMessage": object$14({
 				method: literal("sampling/createMessage"),
 				params: s.CreateMessageRequestParamsSchema
 			}),
-			"roots/list": object$13({
+			"roots/list": object$14({
 				method: literal("roots/list"),
 				params: looseObject({}).optional()
 			})
@@ -13957,7 +13957,7 @@ function isZodRawShape(obj) {
 */
 function normalizeRawShapeSchema(schema) {
 	if (schema === void 0) return void 0;
-	if (isZodRawShape(schema)) return object$13(schema);
+	if (isZodRawShape(schema)) return object$14(schema);
 	if (typeof schema === "object" && schema !== null && !isStandardSchema(schema) && Object.values(schema).some((v) => looksLikeZodV3(v))) throw new TypeError("Raw-shape inputSchema/outputSchema/argsSchema fields must be Zod v4 schemas. Got a Zod v3 field schema. Import from `zod/v4` (or upgrade your zod import), or wrap with `z.object({...})` yourself.");
 	if (!isStandardSchema(schema)) throw new TypeError("inputSchema/outputSchema/argsSchema must be a Standard Schema (e.g. z.object({...})) or a raw Zod shape ({ field: z.string() }).");
 	return schema;
@@ -24385,7 +24385,7 @@ async function readDocuments(options = {}) {
 }
 // ../document/src/object-reference.ts
 function buildObjectReference(value) {
-	if (!object$12(value)) throw new TypeError("InvalidObjectReferenceFields");
+	if (!object$13(value)) throw new TypeError("InvalidObjectReferenceFields");
 	const { sourceSha256, format: documentFormat, section, kind, node } = value;
 	if (!identity$1({
 		format: documentFormat,
@@ -24395,7 +24395,7 @@ function buildObjectReference(value) {
 	return `hwpjs-object:${sourceSha256}/${documentFormat}/s${section}/${kind}/${node}`;
 }
 function parseObjectReference(reference, expected = {}) {
-	if (typeof reference !== "string" || reference.length > 128 || !object$12(expected)) throw new TypeError("InvalidObjectReference");
+	if (typeof reference !== "string" || reference.length > 128 || !object$13(expected)) throw new TypeError("InvalidObjectReference");
 	const { sourceSha256: expectedSha256, format: expectedFormat } = expected;
 	if (expectedSha256 !== void 0 && (typeof expectedSha256 !== "string" || expectedSha256.length !== 64 || !SHA.test(expectedSha256)) || expectedFormat !== void 0 && !format$1(expectedFormat)) throw new TypeError("InvalidObjectReferenceExpectation");
 	const match = REFERENCE.exec(reference);
@@ -24413,7 +24413,7 @@ function parseObjectReference(reference, expected = {}) {
 	return result;
 }
 function canonicalImageId(value) {
-	if (!object$12(value)) throw new TypeError("InvalidImageIdentity");
+	if (!object$13(value)) throw new TypeError("InvalidImageIdentity");
 	const { format: documentFormat, section, node } = value;
 	if (!identity$1({
 		format: documentFormat,
@@ -24422,7 +24422,7 @@ function canonicalImageId(value) {
 	})) throw new TypeError("InvalidImageIdentity");
 	return `${documentFormat}:s${section}:i${node}`;
 }
-var KINDS, SHA, REFERENCE, object$12, uint$86, format$1, identity$1;
+var KINDS, SHA, REFERENCE, object$13, uint$86, format$1, identity$1;
 var init_object_reference$1 = __esmMin((() => {
 	KINDS = /* @__PURE__ */ new Set([
 		"image",
@@ -24436,10 +24436,10 @@ var init_object_reference$1 = __esmMin((() => {
 	]);
 	SHA = /^[a-f0-9]{64}$/u;
 	REFERENCE = /^hwpjs-object:([a-f0-9]{64})\/(hwp5|hwpx)\/s(0|[1-9]\d*)\/(image|table|chart|equation|drawing|ole|form|unknown)\/(0|[1-9]\d*)$/u;
-	object$12 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+	object$13 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 	uint$86 = (value) => typeof value === "number" && Number.isSafeInteger(value) && !Object.is(value, -0) && value >= 0 && value <= 4294967295;
 	format$1 = (value) => value === "hwp5" || value === "hwpx";
-	identity$1 = (value) => object$12(value) && format$1(value.format) && uint$86(value.section) && uint$86(value.node);
+	identity$1 = (value) => object$13(value) && format$1(value.format) && uint$86(value.section) && uint$86(value.node);
 }));
 // src/object-reference.ts
 var init_object_reference = __esmMin((() => {
@@ -27441,27 +27441,27 @@ function chartDisplayOwnerLimits(plots, axes) {
 var init_chart_display_owner_limits = __esmMin((() => {}));
 // ../../js/chart-display-fields.mjs
 function field$3(value, accepts, owner) {
-	return value === null || object$11(value) && uint$85(value.node) && value.node > owner && (value.value === null || accepts(value.value));
+	return value === null || object$12(value) && uint$85(value.node) && value.node > owner && (value.value === null || accepts(value.value));
 }
 function number$2(value) {
-	return object$11(value) && (value.kind === "finite" ? typeof value.value === "number" && Number.isFinite(value.value) : [
+	return object$12(value) && (value.kind === "finite" ? typeof value.value === "number" && Number.isFinite(value.value) : [
 		"positive_infinity",
 		"negative_infinity",
 		"not_a_number"
 	].includes(value.kind) && value.value === null);
 }
 function scaling(value, owner) {
-	return value === null || object$11(value) && uint$85(value.node) && value.node > owner && field$3(value.orientation, oneOf(["minMax", "maxMin"]), value.node) && [
+	return value === null || object$12(value) && uint$85(value.node) && value.node > owner && field$3(value.orientation, oneOf(["minMax", "maxMin"]), value.node) && [
 		value.minimum,
 		value.maximum,
 		value.log_base
 	].every((item) => field$3(item, number$2, value.node));
 }
-var object$11, uint$85, text$5, nullableUint, oneOf;
+var object$12, uint$85, text$6, nullableUint, oneOf;
 var init_chart_display_fields = __esmMin((() => {
-	object$11 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+	object$12 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 	uint$85 = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295;
-	text$5 = (value) => typeof value === "string" && value.isWellFormed();
+	text$6 = (value) => typeof value === "string" && value.isWellFormed();
 	nullableUint = (value) => value === null || uint$85(value);
 	oneOf = (values) => (value) => values.includes(value);
 }));
@@ -27521,7 +27521,7 @@ function validChartSeriesSettings(values, plots, series, occupied = null) {
 	let index = 0;
 	for (const [node, plotNode] of series) {
 		const row = values[index++], kind = plots.get(plotNode)?.kind;
-		if (!object$11(row) || row.series_node !== node || row.plot_node !== plotNode || !field$3(row.smooth, (v) => typeof v === "boolean", node)) return false;
+		if (!object$12(row) || row.series_node !== node || row.plot_node !== plotNode || !field$3(row.smooth, (v) => typeof v === "boolean", node)) return false;
 		if (!field$3(row.index, uint$85, node) || !field$3(row.order, uint$85, node)) return false;
 		const line = [
 			"lineChart",
@@ -27538,7 +27538,7 @@ function validChartSeriesSettings(values, plots, series, occupied = null) {
 			"doughnutChart"
 		].includes(kind)) return false;
 		const marker = row.marker;
-		if (marker !== null && (!line && kind !== "radarChart" || !object$11(marker) || !uint$85(marker.node) || marker.node <= node || !field$3(marker.symbol, oneOf(symbols), marker.node) || !field$3(marker.size, (v) => uint$85(v) && v >= 2 && v <= 72, marker.node))) return false;
+		if (marker !== null && (!line && kind !== "radarChart" || !object$12(marker) || !uint$85(marker.node) || marker.node <= node || !field$3(marker.symbol, oneOf(symbols), marker.node) || !field$3(marker.size, (v) => uint$85(v) && v >= 2 && v <= 72, marker.node))) return false;
 		const leaves = [
 			row.index,
 			row.order,
@@ -27552,7 +27552,7 @@ function validChartSeriesSettings(values, plots, series, occupied = null) {
 		].filter((value) => value !== null);
 		const stroke = row.stroke, strokeNodes = [];
 		if (stroke !== void 0 && stroke !== null) {
-			if (!object$11(stroke) || !uint$85(stroke.node) || stroke.node <= node || !(stroke.no_fill_node === null || uint$85(stroke.no_fill_node) && stroke.no_fill_node > stroke.node)) return false;
+			if (!object$12(stroke) || !uint$85(stroke.node) || stroke.node <= node || !(stroke.no_fill_node === null || uint$85(stroke.no_fill_node) && stroke.no_fill_node > stroke.node)) return false;
 			strokeNodes.push(stroke.node);
 			if (stroke.no_fill_node !== null) strokeNodes.push(stroke.no_fill_node);
 		}
@@ -27586,7 +27586,7 @@ function validChartPointSettings(values, series, occupied = null) {
 	if (!Array.isArray(values)) return false;
 	let previous = -1;
 	for (const row of values) {
-		if (!object$11(row) || !uint$85(row.node) || row.node <= previous || !series.has(row.series_node) || series.get(row.series_node) !== row.plot_node || row.node <= row.series_node || typeof row.unparsed_children !== "boolean" || !field$3(row.index, uint$85, row.node) || !field$3(row.explosion, uint$85, row.node)) return false;
+		if (!object$12(row) || !uint$85(row.node) || row.node <= previous || !series.has(row.series_node) || series.get(row.series_node) !== row.plot_node || row.node <= row.series_node || typeof row.unparsed_children !== "boolean" || !field$3(row.index, uint$85, row.node) || !field$3(row.explosion, uint$85, row.node)) return false;
 		if (row.index !== null && row.explosion !== null && row.index.node === row.explosion.node) return false;
 		occupied?.add(row.node);
 		if (row.index !== null) occupied?.add(row.index.node);
@@ -27601,7 +27601,7 @@ var init_chart_point_settings = __esmMin((() => {
 // ../../js/chart-stock-settings.mjs
 function validChartStockSettings(stock, kind, plotNode, usedNodes) {
 	if (kind !== "stockChart") return stock === null;
-	if (!object$11(stock)) return false;
+	if (!object$12(stock)) return false;
 	for (const key of [
 		"high_low_node",
 		"up_down_node",
@@ -27628,10 +27628,44 @@ function validChartStockSettings(stock, kind, plotNode, usedNodes) {
 var init_chart_stock_settings = __esmMin((() => {
 	init_chart_display_fields();
 }));
+// ../../js/chart-appearance.mjs
+function validChartAppearance(value) {
+	return value === void 0 || object$11(value) && optional$3(value.auto_title, node$1) && flag(value.line_markers) && optional$3(value.legend, (side) => sides$1.has(side)) && [value.frame, value.plot].every(shape$2) && [
+		value.text,
+		value.title_text,
+		value.legend_text
+	].every(text$5) && Array.isArray(value.axes) && value.axes.every(axis) && Array.isArray(value.series) && value.series.every((row) => object$11(row) && node$1(row.node) && shape$2(row.shape) && optional$3(row.labels, labels) && optional$3(row.number_format, name)) && Array.isArray(value.points) && value.points.every((row) => object$11(row) && node$1(row.series_node) && count(row.index) && shape$2(row.shape));
+}
+var object$11, optional$3, node$1, count, paint, name, flag, sides$1, shape$2, text$5, axis, labels;
+var init_chart_appearance = __esmMin((() => {
+	object$11 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+	optional$3 = (value, valid) => value === null || valid(value);
+	node$1 = (value) => Number.isSafeInteger(value) && value > 0 && value <= 4294967295;
+	count = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295;
+	paint = (value) => typeof value === "string" && /^(?:none|#[0-9A-F]{6})$/.test(value);
+	name = (value) => typeof value === "string" && value.length > 0 && value.length <= 96;
+	flag = (value) => typeof value === "boolean";
+	sides$1 = /* @__PURE__ */ new Set([
+		"b",
+		"l",
+		"r",
+		"t",
+		"tr"
+	]);
+	shape$2 = (value) => object$11(value) && optional$3(value.fill, paint) && optional$3(value.line, paint) && optional$3(value.line_width, count);
+	text$5 = (value) => object$11(value) && optional$3(value.size, count) && optional$3(value.font, name) && optional$3(value.color, paint) && optional$3(value.bold, flag);
+	axis = (value) => object$11(value) && node$1(value.node) && flag(value.gridlines) && shape$2(value.grid) && optional$3(value.major_unit, (unit) => Number.isFinite(unit) && unit > 0) && optional$3(value.number_format, name) && shape$2(value.shape) && text$5(value.text);
+	labels = (value) => object$11(value) && [
+		value.value,
+		value.percent,
+		value.category,
+		value.series
+	].every(flag) && optional$3(value.place, name) && optional$3(value.number_format, name) && text$5(value.text);
+}));
 // ../../js/chart-view-3d.mjs
 function validChartView3D(value, occupied = null) {
 	if (value === void 0 || value === null) return true;
-	if (!object$11(value) || !uint$85(value.node) || value.node === 0 || occupied?.has(value.node) || typeof value.unparsed_children !== "boolean") return false;
+	if (!object$12(value) || !uint$85(value.node) || value.node === 0 || occupied?.has(value.node) || typeof value.unparsed_children !== "boolean") return false;
 	const ranges = {
 		rotation_x: [-90, 90],
 		rotation_y: [0, 360],
@@ -27662,7 +27696,7 @@ function validChartSpatialSettings(value, kind, owner, leaves) {
 		"line3DChart",
 		"area3DChart"
 	].includes(kind)) return value === null;
-	if (!object$11(value) || !field$3(value.gap_depth, (v) => uint$85(v) && v <= 500, owner) || !field$3(value.shape, oneOf([
+	if (!object$12(value) || !field$3(value.gap_depth, (v) => uint$85(v) && v <= 500, owner) || !field$3(value.shape, oneOf([
 		"box",
 		"cone",
 		"coneToMax",
@@ -27749,7 +27783,7 @@ var init_chart_family_display_settings = __esmMin((() => {
 }));
 // ../../js/chart-display-data.mjs
 function validateChartDisplayData(value) {
-	require$1(object$11(value));
+	require$1(object$12(value));
 	for (const name of [
 		"plots",
 		"plot_settings",
@@ -27769,7 +27803,7 @@ function validateChartDisplayData(value) {
 	const occupied = value.view_3d == null && value.blank_policy == null && !hasStrokes && !hasMajorTicks && !hasFamilies ? null : /* @__PURE__ */ new Set();
 	let previousPlot = -1;
 	for (const [index, plot] of value.plots.entries()) {
-		require$1(object$11(plot) && uint$85(plot.node) && plot.node > previousPlot && uint$85(plot.area_node) && plot.area_node < plot.node && plotKinds$1.has(plot.kind) && Array.isArray(plot.series_nodes));
+		require$1(object$12(plot) && uint$85(plot.node) && plot.node > previousPlot && uint$85(plot.area_node) && plot.area_node < plot.node && plotKinds$1.has(plot.kind) && Array.isArray(plot.series_nodes));
 		plots.set(plot.node, plot);
 		previousPlot = plot.node;
 		occupied?.add(plot.node);
@@ -27782,7 +27816,7 @@ function validateChartDisplayData(value) {
 			occupied?.add(node);
 		}
 		const settings = value.plot_settings[index];
-		require$1(object$11(settings) && field$3(settings.direction, oneOf(["bar", "col"]), plot.node) && field$3(settings.grouping, oneOf([
+		require$1(object$12(settings) && field$3(settings.direction, oneOf(["bar", "col"]), plot.node) && field$3(settings.grouping, oneOf([
 			"standard",
 			"clustered",
 			"stacked",
@@ -27845,7 +27879,7 @@ function validateChartDisplayData(value) {
 			...settings.custom_split_node === null ? [] : [{ node: settings.custom_split_node }],
 			...settings.axis_references
 		]) if (leaf !== null) {
-			require$1(object$11(leaf) && uint$85(leaf.node) && !leaves.has(leaf.node));
+			require$1(object$12(leaf) && uint$85(leaf.node) && !leaves.has(leaf.node));
 			leaves.add(leaf.node);
 		}
 		require$1(validChartStockSettings(settings.stock, plot.kind, plot.node, leaves));
@@ -27869,7 +27903,7 @@ function validateChartDisplayData(value) {
 	require$1(validChartSeriesSettings(value.series_settings, plots, series, occupied));
 	require$1(validChartPointSettings(value.point_settings, series, occupied));
 	for (const axis of value.axes) {
-		require$1(object$11(axis) && uint$85(axis.node) && !axes.has(axis.node) && uint$85(axis.area_node) && axis.area_node < axis.node && [
+		require$1(object$12(axis) && uint$85(axis.node) && !axes.has(axis.node) && uint$85(axis.area_node) && axis.area_node < axis.node && [
 			"catAx",
 			"valAx",
 			"dateAx",
@@ -27911,7 +27945,7 @@ function validateChartDisplayData(value) {
 	require$1(value.axis_links.length === references.size);
 	const seenLinks = /* @__PURE__ */ new Set();
 	for (const link of value.axis_links) {
-		require$1(object$11(link) && uint$85(link.plot_node) && plots.has(link.plot_node) && uint$85(link.reference_node) && nullableUint(link.id) && object$11(link.target));
+		require$1(object$12(link) && uint$85(link.plot_node) && plots.has(link.plot_node) && uint$85(link.reference_node) && nullableUint(link.id) && object$12(link.target));
 		const key = link.plot_node + ":" + link.reference_node;
 		require$1(references.has(key) && !seenLinks.has(key) && references.get(key) === link.id);
 		seenLinks.add(key);
@@ -27923,12 +27957,12 @@ function validateChartDisplayData(value) {
 	let previousLeaf = -1;
 	const pointNodes = /* @__PURE__ */ new Set();
 	for (const [index, point] of value.points.entries()) {
-		require$1(object$11(point) && [
+		require$1(object$12(point) && [
 			point.cache_node,
 			point.point_node,
 			point.value_node,
 			point.index
-		].every(uint$85) && point.cache_node < point.point_node && point.point_node < point.value_node && point.value_node > previousLeaf && !pointNodes.has(point.point_node) && pointKinds$2.has(point.kind) && text$5(point.value) && nullableUint(point.level_node) && (point.level_node === null || point.cache_node < point.level_node && point.level_node < point.point_node) && point.kind === "multilevel_cache" === (point.level_node !== null));
+		].every(uint$85) && point.cache_node < point.point_node && point.point_node < point.value_node && point.value_node > previousLeaf && !pointNodes.has(point.point_node) && pointKinds$2.has(point.kind) && text$6(point.value) && nullableUint(point.level_node) && (point.level_node === null || point.cache_node < point.level_node && point.level_node < point.point_node) && point.kind === "multilevel_cache" === (point.level_node !== null));
 		previousLeaf = point.value_node;
 		pointNodes.add(point.point_node);
 		for (const node of [
@@ -27938,7 +27972,7 @@ function validateChartDisplayData(value) {
 			point.level_node
 		]) if (node !== null) occupied?.add(node);
 		const binding = value.bindings[index];
-		require$1(object$11(binding) && binding.point === index && [
+		require$1(object$12(binding) && binding.point === index && [
 			binding.series_node,
 			binding.plot_node,
 			binding.role_node
@@ -27997,6 +28031,7 @@ function validateChartDisplayData(value) {
 		]), 0) && !occupied.has(value.blank_policy.node));
 		occupied.add(value.blank_policy.node);
 	}
+	require$1(validChartAppearance(value.appearance));
 	require$1(validChartView3D(value.view_3d, occupied));
 	if (value.view_3d != null) {
 		occupied?.add(value.view_3d.node);
@@ -28026,6 +28061,7 @@ var init_chart_display_data = __esmMin((() => {
 	init_chart_series_settings();
 	init_chart_point_settings();
 	init_chart_stock_settings();
+	init_chart_appearance();
 	init_chart_view_3d();
 	init_chart_spatial_settings();
 	init_chart_family_display_settings();
@@ -31026,11 +31062,6 @@ function chartDisplayNumber(raw) {
 		value: null
 	};
 }
-function isChartValueZero(display, ordinal) {
-	const point = display.points[ordinal];
-	const binding = display.bindings[ordinal];
-	return Number.isSafeInteger(ordinal) && binding?.point === ordinal && binding.role === "value" && numericKinds.has(point?.kind) && typeof point.value === "string" && chartDisplayNumber(point.value).value === 0 && !/[1-9]/.test(point.value.split(/[eE]/, 1)[0]);
-}
 function projectChartSeries(display) {
 	const diagnostics = [], owners = /* @__PURE__ */ new Map(), directNames = /* @__PURE__ */ new Map();
 	for (const value of display.series_text) {
@@ -31445,7 +31476,7 @@ function chartOfPieIntervals(primaryFractions, secondaryValues, combinedFraction
 		secondaryIntervals: chartCircularIntervals(secondaryValues, origin)
 	};
 }
-/** Unit-square preview fit; not native wrapping, connector or plot layout. */
+/** Shares of the two groups. chart-of-pie-paint.mjs places them in the plot. */
 function chartOfPiePrimitives(display, plotNode) {
 	const data = chartOfPieData(display, plotNode);
 	if (data.state !== "ready") return data;
@@ -31499,14 +31530,11 @@ function chartOfPiePrimitives(display, plotNode) {
 	const legend = [...data.primary, ...data.secondary].sort((a, b) => a.color_index - b.color_index).map((point) => ({
 		series_node: data.series_node,
 		color_key: point.color_index,
+		point_index: point.index,
 		text: point.category
 	}));
-	legend.push({
-		series_node: data.series_node,
-		color_key: count,
-		text: "묶음",
-		generated: true
-	});
+	const gap = display.plot_settings[display.plots.findIndex((plot) => plot.node === plotNode)].gap_width;
+	if (gap?.value === null) return unavailable$13("MissingOfPieSettingValue");
 	return {
 		state: "ready",
 		exact: false,
@@ -31514,22 +31542,19 @@ function chartOfPiePrimitives(display, plotNode) {
 		warnings: [
 			...data.warnings,
 			"PreviewOfPieFit",
-			"PreviewCombinedCategory",
-			"SourceStylesNotApplied",
-			"SourcePieDataLabelsNotApplied",
-			"SourceChartConnectorsNotApplied",
-			"SourceChartGapNotApplied",
-			...data.point_settings.some((row) => row.unparsed_children) ? ["SourcePointOverridesNotApplied"] : []
+			"SourceStylesNotApplied"
 		],
 		of_pie: {
 			plot_type: data.plot_type,
+			second_pie_size: data.second_pie_size,
+			gap_width: gap?.value ?? DEFAULT_GAP,
 			groups,
 			bars,
 			membership: data
 		}
 	};
 }
-var unavailable$13;
+var unavailable$13, DEFAULT_GAP;
 var init_chart_of_pie_primitives = __esmMin((() => {
 	init_chart_of_pie_data();
 	init_chart_circular_intervals();
@@ -31537,6 +31562,7 @@ var init_chart_of_pie_primitives = __esmMin((() => {
 		state: "unavailable",
 		reason
 	});
+	DEFAULT_GAP = 150;
 }));
 // ../../js/hwp5-chart-pie-create.mjs
 function checkedCircularNumbers(values) {
@@ -32297,7 +32323,7 @@ var init_chart_area_3d_primitives = __esmMin((() => {
 function validChartMarker(marker) {
 	return marker && supportedSymbols.has(marker.symbol) && Number.isFinite(marker.radius) && marker.radius >= 0 && marker.radius <= 48;
 }
-function chartMarkerPolicy(setting, fallbackEnabled, { allowSmooth = false } = {}) {
+function chartMarkerPolicy(setting, fallbackEnabled, { allowSmooth = false, position = 0 } = {}) {
 	if (!allowSmooth && setting?.smooth && setting.smooth.value !== false) return {
 		state: "unavailable",
 		reason: "UnsupportedChartSeriesCurve"
@@ -32316,11 +32342,11 @@ function chartMarkerPolicy(setting, fallbackEnabled, { allowSmooth = false } = {
 		reason: "MissingChartMarkerValue"
 	};
 	const sourceSymbol = marker?.symbol?.value ?? "auto";
-	if (["picture", "star"].includes(sourceSymbol)) return {
+	if (sourceSymbol === "picture") return {
 		state: "unavailable",
 		reason: "UnsupportedChartMarkerSymbol"
 	};
-	const automatic = sourceSymbol === "auto", symbol = automatic ? "circle" : sourceSymbol;
+	const automatic = sourceSymbol === "auto", index = setting?.index?.value ?? position, symbol = automatic ? automaticSymbols[index % automaticSymbols.length] : sourceSymbol;
 	if (!supportedSymbols.has(symbol)) return {
 		state: "unavailable",
 		reason: "UnsupportedChartMarkerSymbol"
@@ -32331,18 +32357,17 @@ function chartMarkerPolicy(setting, fallbackEnabled, { allowSmooth = false } = {
 		reason: "InvalidChartMarkerSize"
 	};
 	if (automatic) warnings.push("PreviewAutoMarkerSymbol");
-	if (size === void 0 && symbol !== "none") warnings.push("PreviewDefaultMarkerSize");
 	if (!["none", "circle"].includes(symbol)) warnings.push("PreviewMarkerGeometry");
 	return {
 		state: "ready",
 		symbol,
-		radius: symbol === "none" ? 0 : size === void 0 ? 3 : size * 2 / 3,
+		radius: symbol === "none" ? 0 : (size ?? DEFAULT_POINTS) * 2 / 3,
 		source_size: size !== void 0,
 		automatic,
 		warnings
 	};
 }
-var supportedSymbols, chartMarkerSettings;
+var supportedSymbols, automaticSymbols, DEFAULT_POINTS, chartMarkerSettings;
 var init_chart_marker_policy = __esmMin((() => {
 	supportedSymbols = /* @__PURE__ */ new Set([
 		"none",
@@ -32353,8 +32378,21 @@ var init_chart_marker_policy = __esmMin((() => {
 		"plus",
 		"x",
 		"dash",
-		"dot"
+		"dot",
+		"star"
 	]);
+	automaticSymbols = [
+		"diamond",
+		"square",
+		"triangle",
+		"x",
+		"star",
+		"circle",
+		"plus",
+		"dot",
+		"dash"
+	];
+	DEFAULT_POINTS = 7;
 	chartMarkerSettings = (display) => new Map((display.series_settings ?? []).map((row) => [row.series_node, row]));
 }));
 // ../../web/preview/chart-line-primitives.mjs
@@ -32383,8 +32421,8 @@ function chartLinePrimitives(display, plotNode, sharedProjection) {
 	const slots = new Map(data.indices.map((index, ordinal) => [index, ordinal]));
 	const lines = [], markerWarnings = [];
 	const settingsBySeries = chartMarkerSettings(display);
-	for (const series of values.rows) {
-		const marker = chartMarkerPolicy(settingsBySeries.get(series.series_node), false);
+	for (const [position, series] of values.rows.entries()) {
+		const marker = chartMarkerPolicy(settingsBySeries.get(series.series_node), display.appearance?.line_markers === true, { position });
 		if (marker.state !== "ready") return marker;
 		markerWarnings.push(...marker.warnings);
 		const paths = [];
@@ -32501,12 +32539,12 @@ function chartDoughnutPrimitives(display, node) {
 	if (data.first_slice_angle?.value === null) return unavailable$11("MissingPieAngleValue");
 	const angle = data.first_slice_angle?.value ?? 0, g = familyGeometry("doughnutChart");
 	if (!Number.isInteger(angle) || angle < 0 || angle > 360) return unavailable$11("InvalidPieSettings");
-	const hole = .42 * (settings.hole_size ?? 10) / 100;
-	const width = (.42 - hole) / data.rows.length;
+	const hole = .5 * (settings.hole_size ?? 10) / 100;
+	const width = (.5 - hole) / data.rows.length;
 	const rings = [];
 	for (const [i, row] of data.rows.entries()) {
 		if (row.explosion?.value === null) return unavailable$11("MissingPieExplosionValue");
-		if ((row.explosion?.value ?? 0) !== 0 || row.point_settings.some((p) => (p.explosion?.value ?? 0) !== 0 || p.explosion?.value === null || p.unparsed_children)) return unavailable$11("UnsupportedDoughnutExplosionOrOverrides");
+		if ((row.explosion?.value ?? 0) !== 0 || row.point_settings.some((p) => (p.explosion?.value ?? 0) !== 0 || p.explosion?.value === null)) return unavailable$11("UnsupportedDoughnutExplosionOrOverrides");
 		if (row.points.some((p) => p.value === null || !Number.isFinite(p.value))) return unavailable$11("MissingDoughnutValue");
 		if (row.points.some((p) => p.value < 0)) return unavailable$11("UnsupportedNegativeDoughnutValue");
 		const intervals = chartCircularIntervals(row.points.map((p) => p.value), angle * Math.PI / 180 - Math.PI / 2);
@@ -32543,13 +32581,18 @@ function chartDoughnutPrimitives(display, node) {
 		state: "ready",
 		exact: false,
 		family_geometry: g,
+		legend: data.rows[0].points.map((point, j) => ({
+			series_node: data.rows[0].series_node,
+			color_key: j,
+			point_index: point.index,
+			text: point.category
+		})),
 		rings,
 		hole_size: settings.hole_size,
 		first_slice_angle: data.first_slice_angle?.value ?? null,
 		warnings: [
 			...familyWarnings,
 			"PreviewConcentricRings",
-			"SourcePieDataLabelsNotApplied",
 			...settings.hole_size === null ? ["PreviewDefaultDoughnutHoleSize"] : [],
 			...data.first_slice_angle === null ? ["PreviewDefaultPieAngle"] : []
 		]
@@ -32589,46 +32632,107 @@ function shortChartLabel(value) {
 	}
 	return result;
 }
-/** Shared preview budgets; source legend placement and typography remain separate. */
-function chartPreviewLegendLayout(rows, available, left, measure) {
-	if (![available, left].every(Number.isFinite) || available <= 0) return {
-		state: "unavailable",
-		reason: "ChartPreviewTextSpaceUnavailable"
-	};
-	const legend = [];
-	let cursor = 0, line = 0, shortened = 0;
-	for (const row of rows.slice(0, 64)) {
-		if (row.text === null) continue;
-		const text = shortChartLabel(row.text), measured = measure(text);
-		if (typeof measured !== "number" || !Number.isFinite(measured) || measured < 0) return {
-			state: "unavailable",
-			reason: "ChartPreviewTextSpaceUnavailable"
+var init_chart_preview_legend_layout = __esmMin((() => {}));
+// ../../web/preview/chart-nice-scale.mjs
+function unitAtLeast(size) {
+	const power = 10 ** Math.floor(Math.log10(size));
+	return power * [
+		1,
+		2,
+		5,
+		10
+	].find((step) => step * power >= size * .999999999);
+}
+/** Digits after the point that a number needs, up to twelve that count. */
+function digitsOf(value) {
+	const [digits, exponent] = value.toExponential(11).split("e");
+	return Math.max(0, digits.replace(/\.?0+$/, "").replace(/^-?\d\.?/, "").length - Number(exponent));
+}
+/**
+* minimum and maximum are the ends of the data, or of the axis when fixed.
+* spacing is the least distance between two ticks. Returns null when the
+* numbers are too close together to tell their ticks apart.
+*/
+function niceChartAxis({ minimum, maximum, fixedMinimum = false, fixedMaximum = false, unit = null, length, spacing, headroom = true }) {
+	if (![
+		minimum,
+		maximum,
+		length,
+		spacing
+	].every(Number.isFinite)) return null;
+	if (minimum >= maximum || length <= 0 || spacing <= 0) return null;
+	const span = maximum - minimum;
+	const room = headroom ? span * HEADROOM : 0;
+	const narrow = minimum > 0 && span / maximum <= NARROW_SHARE;
+	const low = fixedMinimum ? minimum : minimum < 0 ? minimum - room : narrow ? Math.max(0, minimum - span / 2) : 0;
+	const reach = maximum - Math.min(minimum, fixedMinimum || narrow ? minimum : 0);
+	const high = fixedMaximum ? maximum : maximum <= 0 ? 0 : maximum + (headroom ? reach * HEADROOM : 0);
+	if (!(high > low) || !Number.isFinite(high - low)) return null;
+	const ends = (step) => {
+		const first = fixedMinimum ? low : Math.floor(low / step + NEARLY) * step;
+		const last = fixedMaximum ? high : Math.ceil(high / step - NEARLY) * step;
+		return {
+			first,
+			last,
+			count: (last - first) / step
 		};
-		const size = Math.min(available, measured + 26);
-		if (cursor > 0 && cursor + size > available) {
-			line++;
-			cursor = 0;
+	};
+	let step = unit !== null && ends(unit).count <= MAX_TICKS$1 ? unit : 0;
+	if (!step) {
+		step = unitAtLeast((high - low) * spacing / length);
+		for (let i = 0; i < 12 && Math.ceil(ends(step).count - NEARLY) > 1; i++) {
+			if (ends(step).count * spacing <= length * 1.000000001) break;
+			step = unitAtLeast(step * (1 + 1e-6));
 		}
-		if (line >= 3) break;
-		if (text !== row.text) shortened++;
-		legend.push({
-			...row,
-			text,
-			x: left + cursor,
-			line,
-			maxWidth: Math.max(0, size - 20)
+	}
+	const { first, last, count } = ends(step);
+	if (!Number.isFinite(count) || first + step === first || !(last > first)) return null;
+	const digits = Math.min(20, Math.max(digitsOf(step), digitsOf(first)));
+	const ticks = [];
+	for (let i = 0; i <= Math.floor(count + NEARLY); i++) {
+		const value = first + i * step;
+		ticks.push({
+			value: (digits < 20 ? Number(value.toFixed(digits)) : value) + 0,
+			fraction: Math.min(1, (value - first) / (last - first))
 		});
-		cursor += size;
 	}
 	return {
-		state: "ready",
-		legend,
-		height: legend.length ? (line + 1) * 18 : 0,
-		omitted: rows.filter((row) => row.text !== null).length - legend.length,
-		shortened
+		minimum: first,
+		maximum: last,
+		unit: step,
+		ticks
 	};
 }
-var init_chart_preview_legend_layout = __esmMin((() => {}));
+var HEADROOM, MAX_TICKS$1, NARROW_SHARE, NEARLY;
+var init_chart_nice_scale = __esmMin((() => {
+	HEADROOM = .05;
+	MAX_TICKS$1 = 200;
+	NARROW_SHARE = 1 / 6;
+	NEARLY = 1e-9;
+}));
+// ../../web/preview/chart-number-text.mjs
+function chartNumberText(value, format, percent = false) {
+	if (!Number.isFinite(value)) return "";
+	if (!format || /^general$/i.test(format)) return percent ? `${general(value * 100)}%` : general(value);
+	const sections = format.split(";");
+	const own = value < 0 && sections.length > 1;
+	const parts = (own ? sections[1] : sections[0]).replace(/\[[^\]]*\]/g, "").replace(LITERAL, (_, quoted, escaped) => quoted ?? escaped ?? "").match(PATTERN);
+	if (!parts || !parts[2] && !parts[3]) return general(value);
+	const [, before, whole, decimals = "", sign, after] = parts;
+	const shown = (own ? -value : value) * (sign ? 100 : 1);
+	if (Math.abs(shown) >= 1e21) return general(value);
+	let text = shown.toFixed(Math.min(20, decimals.length));
+	const optional = decimals.length - decimals.replace(/[#?]+$/, "").length;
+	if (optional) text = text.replace(new RegExp(`\\.?0{1,${optional}}$`), "");
+	if (whole.includes(",")) text = text.replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ",");
+	return before + text + sign + after;
+}
+var PATTERN, LITERAL, general;
+var init_chart_number_text = __esmMin((() => {
+	PATTERN = /^([^#0?.,%]*)([#0?,]*)(?:\.([#0?]+))?(%?)([^#0?.,%]*)$/;
+	LITERAL = /"([^"]*)"|\\(.)|_.|\*./g;
+	general = (value) => String(Number(value.toPrecision(10)));
+}));
 // ../../web/preview/chart-radar-primitives.mjs
 function chartRadarPrimitives(display, node) {
 	if (display.plots.find((p) => p.node === node)?.kind !== "radarChart") return unavailable$11("UnsupportedRadarPlotKind");
@@ -32651,8 +32755,30 @@ function chartRadarPrimitives(display, node) {
 	if (blanks.value === "span") return unavailable$11("UnsupportedRadarSpanBlanks");
 	const fill = chartLineBlankSeries(data.series, data.indices, blanks.value);
 	if (fill.state !== "ready") return fill;
-	const scale = createChartValueScale(fill.series.flatMap((s) => s.points.filter((p) => p.value).map((p) => p.value.number?.kind === "finite" ? p.value.number.value : NaN)), data.valueAxis.scaling);
+	const values = fill.series.flatMap((s) => s.points.filter((p) => p.value).map((p) => p.value.number?.kind === "finite" ? p.value.number.value : NaN));
+	const { scaling } = data.valueAxis;
+	let scale = createChartValueScale(values, scaling);
 	if (scale.state !== "ready") return scale;
+	const nice = scaling?.log_base == null && niceChartAxis({
+		minimum: scale.minimum,
+		maximum: scale.maximum,
+		fixedMinimum: scaling?.minimum != null,
+		fixedMaximum: scaling?.maximum != null,
+		length: RINGS,
+		spacing: 1
+	});
+	if (nice) {
+		const at = (value) => ({ value: {
+			kind: "finite",
+			value
+		} });
+		scale = createChartValueScale([], {
+			...scaling,
+			minimum: at(nice.minimum),
+			maximum: at(nice.maximum)
+		});
+		if (scale.state !== "ready") return scale;
+	}
 	const directions = data.categories.map(({ text }, i) => {
 		const angle = (data.categoryReversed ? -1 : 1) * i * 2 * Math.PI / data.indices.length - Math.PI / 2;
 		return {
@@ -32661,7 +32787,11 @@ function chartRadarPrimitives(display, node) {
 			text: text === null ? null : shortChartLabel(text)
 		};
 	});
-	const ticks = data.axesHidden.value ? [] : chartPreviewTicks(scale.ticks());
+	const rings = nice ? nice.ticks.map((tick) => ({
+		fraction: scale.project(tick.value),
+		text: chartNumberText(tick.value)
+	})) : chartPreviewTicks(scale.ticks());
+	const ticks = data.axesHidden.value ? [] : rings;
 	if (!ticks) return unavailable$11("InvalidChartPreviewTicks");
 	const g = familyGeometry("radarChart"), rows = [];
 	g.radial_axes = {
@@ -32671,7 +32801,11 @@ function chartRadarPrimitives(display, node) {
 		tick_marks_visible: data.valueAxis.major_tick_mark?.value !== "none",
 		radius: .42
 	};
-	for (const series of fill.series) {
+	g.markers = [];
+	const settings = chartMarkerSettings(display);
+	for (const [position, series] of fill.series.entries()) {
+		const marker = chartMarkerPolicy(settings.get(series.node), style.radar_style === "marker" || data.indices.length === 1, { position });
+		if (marker.state !== "ready") return marker;
 		const byIndex = new Map(series.points.map((p) => [p.index, p]));
 		const points = data.indices.map((index, i) => {
 			const p = byIndex.get(index);
@@ -32699,11 +32833,10 @@ function chartRadarPrimitives(display, node) {
 		for (let i = 0; i < points.length; i++) {
 			const a = points[i], b = points[(i + 1) % points.length];
 			if ((points.length > 2 || points.length === 2 && i === 0) && a && b && !addFamilyStroke(g, a, b, series.node)) return unavailable$11("InvalidChartCoordinate");
-			if (a && (style.radar_style === "marker" || points.length === 1)) g.circles.push({
+			if (a && marker.symbol !== "none") g.markers.push({
 				...a,
 				series_node: series.node,
-				radius: .006,
-				sphere: false
+				marker
 			});
 		}
 		if (style.radar_style === "filled" && points.length >= 3 && points.every(Boolean)) addFamilyPolygon(g, points, series.node);
@@ -32736,19 +32869,23 @@ function chartRadarPrimitives(display, node) {
 			"PreviewRadarRadialScale",
 			"PreviewRadarRadialClipping",
 			"PreviewRadarAxisAndLabelLayout",
-			...data.categories.some(({ ambiguous }) => ambiguous) ? ["AmbiguousCategoryLabels"] : [],
-			...style.radar_style === "marker" || data.indices.length === 1 ? ["PreviewRadarMarkerDots"] : []
+			...data.categories.some(({ ambiguous }) => ambiguous) ? ["AmbiguousCategoryLabels"] : []
 		]
 	};
 }
+var RINGS;
 var init_chart_radar_primitives = __esmMin((() => {
 	init_chart_cartesian_data();
 	init_chart_blank_policy();
 	init_chart_preview_ticks();
 	init_chart_preview_legend_layout();
 	init_chart_value_scale();
+	init_chart_nice_scale();
+	init_chart_number_text();
+	init_chart_marker_policy();
 	init_chart_family_settings();
 	init_chart_family_geometry();
+	RINGS = 6;
 }));
 // ../../web/preview/chart-bubble-primitives.mjs
 function bubbleFrame(circles, key, autoStart, autoEnd) {
@@ -33259,7 +33396,7 @@ var init_chart_bar_primitives = __esmMin((() => {
 	init_chart_bar_layout();
 }));
 // ../../web/preview/chart-bar-3d-primitives.mjs
-/** Right-angle normalized shear preview; no camera or source-state mutation. */
+/** Flat bars and the view that gives them depth; chart-bar-3d-scene.mjs draws them. */
 function chartBar3DPrimitives(display, plotNode) {
 	const index = display.plots.findIndex((plot) => plot.node === plotNode);
 	if (index < 0) return unavailable$8("MissingChartPlot");
@@ -33286,149 +33423,19 @@ function chartBar3DPrimitives(display, plotNode) {
 		rotation_y: view.rotation_y.value,
 		gap_depth: gap
 	};
-	const geometry = projectRightAngleChartBarFaces(layout.bars, layout.direction, camera, layout.grouping === "standard" ? display.plots[index].series_nodes : null);
-	const zeroPlane = geometry.faces.length === 0 && layout.bars.length === display.plots[index].series_nodes.length * layout.categories.length && layout.bars.every((bar) => bar.value === 0 && isChartValueZero(display, bar.ordinal));
-	const { bars: _geometryBars, ...metadata } = layout;
+	const { bars, ...metadata } = layout;
 	return {
 		...metadata,
-		axes_hidden: zeroPlane ? layout.axes_hidden : {
-			value: true,
-			category: true
-		},
-		warnings: [
-			...layout.warnings,
-			"PreviewRightAngleShear",
-			"PreviewNormalized3DDepth",
-			"Preview3DFaceOrder",
-			zeroPlane ? "PreviewZeroBarAxes" : "Preview3DAxesOmitted"
-		],
+		warnings: [...layout.warnings, "PreviewRightAngleShear"],
 		bar_3d: {
-			...geometry,
 			camera,
-			base_bars: layout.bars
+			base_bars: bars,
+			series_layers: layout.grouping === "standard" ? display.plots[index].series_nodes : null
 		}
-	};
-}
-function projectRightAngleChartBarFaces(bars, direction, view, depthSeries = null) {
-	const gap = view.gap_depth;
-	const band = bars.reduce((maximum, bar) => Math.max(maximum, direction === "col" ? bar.rectangle.width : bar.rectangle.height), 0);
-	const layers = depthSeries && new Map(depthSeries.map((node, i) => [node, i]));
-	const count = depthSeries?.length ?? 1;
-	const pitch = 1 + gap / 100;
-	const extent = 1 + (count - 1) * pitch;
-	const depth = band * (view.depth_percent / 100) / pitch * (extent / count);
-	const height = view.height_percent / 100;
-	const dx = depth * Math.sin(view.rotation_y * Math.PI / 180);
-	const dy = -depth * Math.sin(view.rotation_x * Math.PI / 180);
-	const project = (x, y, z) => ({
-		x: (x + z * dx - Math.min(0, dx)) / (1 + Math.abs(dx)),
-		y: (y * height + z * dy - Math.min(0, dy)) / (height + Math.abs(dy))
-	});
-	const faces = [];
-	for (const bar of bars) {
-		const r = bar.rectangle;
-		if (r.width === 0 || r.height === 0) continue;
-		const start = layers ? layers.get(bar.series_node) * pitch : 0;
-		const front = start / extent, back = (start + 1) / extent;
-		const x0 = r.x, x1 = r.x + r.width, y0 = r.y, y1 = r.y + r.height;
-		const add = (kind, vertices) => faces.push({
-			kind,
-			series_node: bar.series_node,
-			ordinal: bar.ordinal,
-			index: bar.index,
-			points: vertices.map(([x, y, z]) => project(x, y, z)),
-			depth: vertices.reduce((sum, [x, y, z]) => sum + z - dx * x - dy * y * height, 0) / vertices.length
-		});
-		add("front", [
-			[
-				x0,
-				y0,
-				front
-			],
-			[
-				x1,
-				y0,
-				front
-			],
-			[
-				x1,
-				y1,
-				front
-			],
-			[
-				x0,
-				y1,
-				front
-			]
-		]);
-		if (dx !== 0) {
-			const x = dx > 0 ? x1 : x0;
-			add("side", [
-				[
-					x,
-					y0,
-					front
-				],
-				[
-					x,
-					y1,
-					front
-				],
-				[
-					x,
-					y1,
-					back
-				],
-				[
-					x,
-					y0,
-					back
-				]
-			]);
-		}
-		if (dy !== 0) {
-			const y = dy < 0 ? y0 : y1;
-			add("cap", [
-				[
-					x0,
-					y,
-					front
-				],
-				[
-					x0,
-					y,
-					back
-				],
-				[
-					x1,
-					y,
-					back
-				],
-				[
-					x1,
-					y,
-					front
-				]
-			]);
-		}
-	}
-	faces.sort((a, b) => {
-		if (layers && a.series_node !== b.series_node) return layers.get(b.series_node) - layers.get(a.series_node);
-		return b.depth - a.depth;
-	});
-	return {
-		faces,
-		offset: {
-			x: dx,
-			y: dy
-		},
-		depth,
-		height
 	};
 }
 var unavailable$8;
 var init_chart_bar_3d_primitives = __esmMin((() => {
-	init_chart_series_data();
 	init_chart_bar_layout();
 	init_chart_view_3d();
 	unavailable$8 = (reason) => ({
@@ -33611,7 +33618,7 @@ function chartScatterPrimitives(display, plotNode) {
 	if (data.state !== "ready") return data;
 	const warnings = [];
 	const settingsBySeries = chartMarkerSettings(display);
-	for (const row of data.rows) {
+	for (const [position, row] of data.rows.entries()) {
 		const setting = settingsBySeries.get(row.series_node), smooth = setting?.smooth;
 		if (smooth && smooth.value !== null && typeof smooth.value !== "boolean") return {
 			state: "unavailable",
@@ -33629,7 +33636,10 @@ function chartScatterPrimitives(display, plotNode) {
 			"lineMarker",
 			"marker",
 			"smoothMarker"
-		].includes(data.style), { allowSmooth: true });
+		].includes(data.style), {
+			allowSmooth: true,
+			position
+		});
 		if (marker.state !== "ready") return marker;
 		row.marker = marker;
 		warnings.push(...marker.warnings);
@@ -33658,8 +33668,7 @@ function chartScatterPrimitives(display, plotNode) {
 		warnings: [
 			"SourceStylesNotApplied",
 			...data.blank_policy_warnings,
-			...new Set(warnings),
-			...data.rows.some((row) => row.marker.automatic) ? ["PreviewScatterMarkerDots"] : []
+			...new Set(warnings)
 		]
 	};
 }
@@ -33702,7 +33711,7 @@ function chartPieLayout(display, plotNode) {
 	if (intervals.empty) return unavailable$5("EmptyPieMagnitude");
 	let largestExplosion = 0;
 	for (const point of row.points) if (point.value > 0) largestExplosion = Math.max(largestExplosion, overrides.get(point.index) ?? explosion);
-	const radius = .42 / (1 + largestExplosion / 100);
+	const radius = .5 / (1 + largestExplosion / 100);
 	const slices = [];
 	for (const [i, point] of row.points.entries()) {
 		const interval = intervals.intervals[i];
@@ -33724,10 +33733,8 @@ function chartPieLayout(display, plotNode) {
 	const warnings = [
 		...selection.warnings,
 		"PreviewPieFit",
-		"SourceStylesNotApplied",
-		"SourcePieDataLabelsNotApplied"
+		"SourceStylesNotApplied"
 	];
-	if (row.point_settings.some((setting) => setting.unparsed_children)) warnings.push("SourcePointOverridesNotApplied");
 	if (data.first_slice_angle === null) warnings.push("PreviewDefaultPieAngle");
 	if (row.explosion === null) warnings.push("PreviewDefaultPieExplosion");
 	return {
@@ -33961,7 +33968,7 @@ function chartStockPrimitives(display, plotNode) {
 	if (scale.state !== "ready") return scale;
 	const seriesSettings = chartMarkerSettings(display), markers = /* @__PURE__ */ new Map();
 	const sourceLines = /* @__PURE__ */ new Map();
-	for (const row of data.ordering.rows) {
+	for (const [position, row] of data.ordering.rows.entries()) {
 		const setting = seriesSettings.get(row.series_node);
 		if (setting?.stroke === void 0) {
 			if (data.series.length > 4) return unavailable$1("MissingStockStrokeSettings");
@@ -33969,13 +33976,14 @@ function chartStockPrimitives(display, plotNode) {
 		}
 		const visible = setting?.stroke !== void 0 && setting.stroke?.no_fill_node == null;
 		sourceLines.set(row.series_node, visible);
-		const marker = chartMarkerPolicy(seriesSettings.get(row.series_node), false);
+		const marker = chartMarkerPolicy(setting, false, { position });
 		if (marker.state !== "ready") return marker;
 		markers.set(row.series_node, marker);
 		warnings.push(...marker.warnings);
 		lines.push({
 			series_node: row.series_node,
 			marker,
+			stroke: visible,
 			paths: visible ? [[]] : []
 		});
 	}
@@ -34070,7 +34078,247 @@ var init_chart_stock_primitives = __esmMin((() => {
 		reason
 	});
 }));
+// ../../js/font-face-identity.mjs
+/** IDs are ordered within language partitions, never globally. */
+function validFontFaceOrder(rows) {
+	let previousLanguage = -1, previousId = -1;
+	for (const row of rows) {
+		const language = FONT_LANGUAGES.indexOf(row?.language);
+		if (language < 0 || language < previousLanguage || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || language === previousLanguage && row.id <= previousId) return false;
+		previousLanguage = language;
+		previousId = row.id;
+	}
+	return true;
+}
+var FONT_LANGUAGES;
+var init_font_face_identity = __esmMin((() => {
+	FONT_LANGUAGES = Object.freeze([
+		"hangul",
+		"latin",
+		"hanja",
+		"japanese",
+		"other",
+		"symbol",
+		"user"
+	]);
+}));
+// ../../js/font-faces.mjs
+function decodeFontFaces(bytes) {
+	const fail = () => {
+		throw new Error("InvalidFontFaces");
+	};
+	if (!(bytes instanceof Uint8Array)) return fail();
+	let rows;
+	try {
+		rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+	} catch {
+		return fail();
+	}
+	if (!Array.isArray(rows) || rows.length > 1e6) return fail();
+	for (const row of rows) {
+		if (!row || typeof row !== "object" || Array.isArray(row) || Object.keys(row).length !== 3 || ![
+			"language",
+			"id",
+			"name"
+		].every((key) => Object.hasOwn(row, key))) return fail();
+		if (row.name !== null && (typeof row.name !== "string" || !row.name.isWellFormed() || new TextEncoder().encode(row.name).length > 4096)) return fail();
+	}
+	if (!validFontFaceOrder(rows)) return fail();
+	return rows;
+}
+var init_font_faces = __esmMin((() => {
+	init_font_face_identity();
+}));
+// ../../web/preview/character-font-display.mjs
+function quoteCssFontFamily(name) {
+	return `"${name.replace(/["\\\x00-\x1f\x7f]/g, (character) => `\\${character.codePointAt(0).toString(16)} `)}"`;
+}
+var init_character_font_display = __esmMin((() => {
+	init_font_faces();
+}));
+// ../../web/preview/chart-look.mjs
+function textLook(row, points, base) {
+	return {
+		size: (row?.size ? row.size / 100 : points) * PIXELS_PER_POINT,
+		font: row?.font ?? base?.font ?? null,
+		color: (row?.color === "none" ? null : row?.color) ?? base?.color ?? "#000000",
+		bold: row?.bold ?? false
+	};
+}
+function axisRoles(display, primitives) {
+	const area = display.plots[0].area_node;
+	const axes = (display.axes ?? []).filter((axis) => axis.area_node === area);
+	const values = axes.filter((axis) => axis.kind === "valAx");
+	if (["scatterChart", "bubbleChart"].includes(display.plots[0].kind)) {
+		const category = values.find((axis) => ["b", "t"].includes(axis.position?.value)) ?? values[0];
+		return {
+			category,
+			value: values.find((axis) => axis !== category)
+		};
+	}
+	const right = primitives.right_value_axis ? values.find((axis) => axis.position?.value === "r") : void 0;
+	return {
+		category: axes.find((axis) => axis.kind === "catAx" || axis.kind === "dateAx"),
+		value: values.find((axis) => axis !== right),
+		right
+	};
+}
+function axisLook(display, axis, gridlines, base, sourceFormat = null) {
+	const row = display.appearance?.axes.find((item) => item.node === axis?.node);
+	const bound = (field) => field?.value?.kind === "finite";
+	return {
+		nice: !OWN_TICKS.has(display.plots[0].kind) && axis?.scaling?.log_base == null,
+		fixed_minimum: bound(axis?.scaling?.minimum),
+		fixed_maximum: bound(axis?.scaling?.maximum),
+		unit: row?.major_unit ?? null,
+		format: row?.number_format ?? sourceFormat ?? null,
+		gridlines: row ? row.gridlines : gridlines,
+		grid: shapeLook(row?.grid, "none", chartRuleColor),
+		line: shapeLook(row?.shape, "none", chartRuleColor),
+		text: textLook(row?.text, base.size / PIXELS_PER_POINT, base),
+		tick_mark: axis?.major_tick_mark ?? null,
+		position: axis?.position?.value ?? null
+	};
+}
+/** Hangul lists the legend beside the plot in the order the eye meets the
+* bars: from the top down for stacks, and for bars that lie on their side. */
+function legendReversed({ direction, grouping }) {
+	const stacked = grouping === "stacked" || grouping === "percentStacked";
+	return direction === "col" ? stacked : direction === "bar" && !stacked;
+}
+function chartLook(display, primitives) {
+	const { appearance } = display;
+	const label = textLook(appearance?.text, LABEL_POINTS);
+	const formats = new Map((appearance?.series ?? []).map((row) => [row.node, row.number_format]));
+	const formatOf = (plot) => formats.get(plot?.series_nodes[0]);
+	const roles = axisRoles(display, primitives);
+	const side = appearance ? appearance.legend : "r";
+	const look = {
+		label,
+		title: textLook(appearance?.title_text, TITLE_POINTS, label),
+		legend: side && {
+			side,
+			reversed: !primitives.lines && (!!primitives.bars || !!primitives.bar_3d) ? legendReversed(primitives) : false,
+			text: textLook(appearance?.legend_text, label.size / PIXELS_PER_POINT, label)
+		},
+		frame: shapeLook(appearance?.frame, "#FFFFFF", chartRuleColor),
+		plot: shapeLook(appearance?.plot, "none", "none"),
+		axes: {
+			category: axisLook(display, roles.category, false, label),
+			value: axisLook(display, roles.value, true, label, formatOf(display.plots[0])),
+			...roles.right ? { right: axisLook(display, roles.right, false, label, formatOf(display.plots.at(-1))) } : {}
+		},
+		series: [],
+		points: (appearance?.points ?? []).filter((row) => row.shape.fill).map((row) => ({
+			series_node: row.series_node,
+			index: row.index,
+			fill: row.shape.fill
+		}))
+	};
+	const settings = new Map((display.series_settings ?? []).map((row) => [row.series_node, row]));
+	const shapes = new Map((appearance?.series ?? []).map((row) => [row.node, row]));
+	let position = 0;
+	for (const plot of display.plots) for (const node of plot.series_nodes) {
+		const index = settings.get(node)?.index?.value;
+		const color = chartColors[(Number.isInteger(index) ? index : position) % chartColors.length];
+		const { shape, labels } = shapes.get(node) ?? {};
+		look.series.push({
+			node,
+			fill: shape?.fill ?? color,
+			outline: shape?.line ?? "none",
+			outline_width: lineWidth(shape?.line_width, 1),
+			line: shape?.line ?? color,
+			line_width: lineWidth(shape?.line_width, 3),
+			marker: color,
+			...labels && [
+				labels.value,
+				labels.percent,
+				labels.category,
+				labels.series
+			].some(Boolean) ? { labels: {
+				value: labels.value,
+				percent: labels.percent,
+				category: labels.category,
+				series: labels.series,
+				place: labels.place,
+				format: labels.number_format ?? formats.get(node) ?? null,
+				style: textLook(labels.text, label.size / PIXELS_PER_POINT, label)
+			} } : {}
+		});
+		position++;
+	}
+	return look;
+}
+/** Tests and older engines hand over primitives without a look. */
+function defaultChartLook(primitives) {
+	return chartLook({
+		plots: [{
+			kind: null,
+			area_node: null,
+			series_nodes: [...new Set((primitives.legend ?? []).map((row) => row.series_node))]
+		}],
+		axes: []
+	}, primitives);
+}
+/** A darker face of the same color, for the sides of a solid. */
+function shadeChartColor(color, share) {
+	const value = Number.parseInt(color.slice(1), 16);
+	return `#${[
+		16,
+		8,
+		0
+	].map((shift) => Math.round((value >> shift & 255) * share).toString(16).padStart(2, "0")).join("")}`;
+}
+var chartColors, chartRuleColor, PIXELS_PER_POINT, EMU_PER_PIXEL, LABEL_POINTS, TITLE_POINTS, CIRCULAR, OWN_TICKS, isCircularChart, lineWidth, shapeLook, chartFont;
+var init_chart_look = __esmMin((() => {
+	init_character_font_display();
+	chartColors = Object.freeze([
+		"#6182D6",
+		"#FF843A",
+		"#B2B2B2",
+		"#FFD700",
+		"#289B6E",
+		"#9D5CBB"
+	]);
+	chartRuleColor = "#868686";
+	PIXELS_PER_POINT = 96 / 72;
+	EMU_PER_PIXEL = 9525;
+	LABEL_POINTS = 10;
+	TITLE_POINTS = 14;
+	CIRCULAR = /* @__PURE__ */ new Set([
+		"pieChart",
+		"pie3DChart",
+		"ofPieChart"
+	]);
+	OWN_TICKS = /* @__PURE__ */ new Set([
+		"surfaceChart",
+		"surface3DChart",
+		"radarChart"
+	]);
+	isCircularChart = (kind) => CIRCULAR.has(kind);
+	lineWidth = (emu, fallback) => Number.isFinite(emu) && emu > 0 ? Math.max(.5, emu / EMU_PER_PIXEL) : fallback;
+	shapeLook = (row, fill, line) => ({
+		fill: row?.fill ?? fill,
+		line: row?.line ?? line,
+		width: lineWidth(row?.line_width, 1)
+	});
+	chartFont = ({ size, font, bold }) => `${bold ? "bold " : ""}${size}px ${font ? `${quoteCssFontFamily(font)}, ` : ""}sans-serif`;
+}));
 // ../../web/preview/chart-preview-title.mjs
+/** A title without text shows the name of the only series, or of the one series
+* that a pie shows. Other charts get the same words that Hangul uses. */
+function automaticTitle(display) {
+	const node = display.appearance?.auto_title;
+	if (!Number.isInteger(node)) return null;
+	const count = display.plots.reduce((sum, plot) => sum + plot.series_nodes.length, 0);
+	const name = count === 1 || count > 1 && isCircularChart(display.plots[0].kind) ? projectChartSeries(display).plots[0]?.series[0]?.name?.text : void 0;
+	return {
+		owner_node: node,
+		lines: [shortChartLabel(name?.trim() ? name.replace(/[\r\n]+/g, " ") : UNNAMED)],
+		shortened: false,
+		automatic: true
+	};
+}
 /** Bounded plain-title projection. Never infer ownership from run order. */
 function chartPreviewTitle(display) {
 	const rich = display.rich_text ?? [];
@@ -34078,6 +34326,11 @@ function chartPreviewTitle(display) {
 		title: null,
 		warnings: code ? [code] : []
 	});
+	const automatic = automaticTitle(display);
+	if (automatic) return {
+		title: automatic,
+		warnings: []
+	};
 	if (!rich.length) return absent();
 	if (rich.some((row) => row.owner_role === void 0)) return absent("SourceChartTitleMetadataUnavailable");
 	const rows = rich.filter((row) => row.owner_role === "chart_title");
@@ -34130,7 +34383,13 @@ function chartPreviewTitle(display) {
 		warnings: ["PreviewPlainChartTitle", ...shortened ? ["PreviewChartTitleShortened"] : []]
 	};
 }
-var init_chart_preview_title = __esmMin((() => {}));
+var UNNAMED;
+var init_chart_preview_title = __esmMin((() => {
+	init_chart_look();
+	init_chart_preview_legend_layout();
+	init_chart_series_data();
+	UNNAMED = "차트 제목";
+}));
 // ../../web/preview/chart-empty-circular.mjs
 function emptyCircularPreview(display, plotNode, rejected) {
 	if (!["MissingPieValue", "MissingOfPieValue"].includes(rejected?.reason)) return rejected;
@@ -34165,16 +34424,15 @@ var init_chart_empty_circular = __esmMin((() => {
 	init_chart_blank_policy();
 }));
 // ../../web/preview/chart-column-line-primitives.mjs
+/** Every value that is there is a finite number. A blank leaves a gap. */
 function comboDomain(data) {
 	const domain = [];
-	for (const series of data.series) {
-		if (series.points.length !== data.indices.length) return null;
-		for (const { value } of series.points) {
-			if (value?.number?.kind !== "finite" || !Number.isFinite(value.number.value)) return null;
-			domain.push(value.number.value);
-		}
+	for (const { value } of data.series.flatMap((series) => series.points)) {
+		if (!value) continue;
+		if (value.number?.kind !== "finite" || !Number.isFinite(value.number.value)) return null;
+		domain.push(value.number.value);
 	}
-	return domain;
+	return domain.length ? domain : null;
 }
 /** Shared normalized plot for an explicitly observed between-category column/line pair. */
 function chartColumnLinePrimitives(display) {
@@ -34182,19 +34440,26 @@ function chartColumnLinePrimitives(display) {
 	if (!distinct && display.combo_between_category_axes !== true || display.plots.length !== 2) return unavailable();
 	const [bar, line] = display.plots;
 	const [barSettings, lineSettings] = display.plot_settings;
-	if (bar.kind !== "barChart" || line.kind !== "lineChart" || bar.area_node !== line.area_node || barSettings.direction?.value !== "col" || barSettings.grouping?.value !== "clustered" || lineSettings.grouping?.value !== "standard") return unavailable();
+	if (bar.kind !== "barChart" || line.kind !== "lineChart" || bar.area_node !== line.area_node || barSettings.direction?.value !== "col" || ![
+		"clustered",
+		"stacked",
+		...distinct ? ["percentStacked"] : []
+	].includes(barSettings.grouping?.value) || lineSettings.grouping?.value !== "standard") return unavailable();
 	const columns = chartCartesianData(display, bar.node);
 	if (columns.state !== "ready") return columns;
 	const trend = chartCartesianData(display, line.node);
 	if (trend.state !== "ready") return trend;
 	const { categoryAxis, valueAxis } = columns;
 	const rightAxis = trend.valueAxis;
-	if (categoryAxis.node !== trend.categoryAxis.node || (distinct ? valueAxis.node === rightAxis.node : valueAxis.node !== rightAxis.node) || categoryAxis.area_node !== bar.area_node || valueAxis.area_node !== bar.area_node || categoryAxis.cross_axis?.value !== valueAxis.id?.value || valueAxis.cross_axis?.value !== categoryAxis.id?.value || categoryAxis.position?.value !== "b" || valueAxis.position?.value !== "l" || columns.axesHidden.category || columns.axesHidden.value || valueAxis.scaling?.log_base != null || valueAxis.scaling?.orientation?.value === "maxMin" || distinct && (rightAxis.area_node !== bar.area_node || rightAxis.cross_axis?.value !== categoryAxis.id?.value || rightAxis.position?.value !== "r" || trend.axesHidden.value || rightAxis.scaling?.log_base != null || rightAxis.scaling?.orientation?.value === "maxMin")) return unavailable("UnsupportedComboChartAxes");
+	const ownCategory = trend.categoryAxis;
+	if (!(categoryAxis.node === ownCategory.node || distinct && ownCategory.deleted?.value === true && ownCategory.scaling?.orientation?.value === categoryAxis.scaling?.orientation?.value) || (distinct ? valueAxis.node === rightAxis.node : valueAxis.node !== rightAxis.node) || categoryAxis.area_node !== bar.area_node || valueAxis.area_node !== bar.area_node || categoryAxis.cross_axis?.value !== valueAxis.id?.value || valueAxis.cross_axis?.value !== categoryAxis.id?.value || categoryAxis.position?.value !== "b" || valueAxis.position?.value !== "l" || columns.axesHidden.category || columns.axesHidden.value || valueAxis.scaling?.log_base != null || valueAxis.scaling?.orientation?.value === "maxMin" || distinct && (rightAxis.area_node !== bar.area_node || rightAxis.cross_axis?.value !== ownCategory.id?.value || rightAxis.position?.value !== "r" || trend.axesHidden.value || rightAxis.scaling?.log_base != null || rightAxis.scaling?.orientation?.value === "maxMin")) return unavailable("UnsupportedComboChartAxes");
 	if (columns.indices.length < 2 || columns.indices.length !== trend.indices.length || columns.categories.some(({ index, text }, i) => text === null || index !== trend.categories[i].index || text !== trend.categories[i].text)) return unavailable("UnsupportedComboChartCategories");
 	const barDomain = comboDomain(columns);
 	const lineDomain = comboDomain(trend);
 	if (!barDomain || !lineDomain) return unavailable("UnsupportedComboChartValues");
-	const scale = createChartValueScale(distinct ? barDomain : [...barDomain, ...lineDomain], valueAxis.scaling);
+	const segments = chartBarSegments(columns.series, barSettings.grouping.value);
+	if (segments.state !== "ready") return segments;
+	const scale = createChartValueScale(distinct ? segments.domain : [...segments.domain, ...lineDomain], valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
 	const lineScale = distinct ? createChartValueScale(lineDomain, rightAxis.scaling) : scale;
 	if (lineScale.state !== "ready") return lineScale;
@@ -34229,6 +34494,7 @@ function chartColumnLinePrimitives(display) {
 var unavailable;
 var init_chart_column_line_primitives = __esmMin((() => {
 	init_chart_bar_layout();
+	init_chart_bar_segments();
 	init_chart_cartesian_data();
 	init_chart_line_primitives();
 	init_chart_value_scale();
@@ -34238,8 +34504,8 @@ var init_chart_column_line_primitives = __esmMin((() => {
 	});
 }));
 // ../../web/preview/chart-preview-primitives.mjs
-/** The display path and coverage checks use the same explicit kind dispatch. */
-function chartPreviewPrimitives(display) {
+/** Geometry and title without the look, which print checks prove on their own. */
+function chartPlotPrimitives(display) {
 	if (!display || !Array.isArray(display.plots)) return {
 		state: "unavailable",
 		reason: "MissingChartPlots"
@@ -34272,6 +34538,14 @@ function chartPreviewPrimitives(display) {
 		warnings: [...result.warnings ?? [], ...title.warnings]
 	};
 }
+/** The display path and coverage checks use the same explicit kind dispatch. */
+function chartPreviewPrimitives(display) {
+	const result = chartPlotPrimitives(display);
+	return result.state === "ready" ? {
+		...result,
+		look: chartLook(display, result)
+	} : result;
+}
 var projectors;
 var init_chart_preview_primitives = __esmMin((() => {
 	init_chart_area_primitives();
@@ -34289,6 +34563,7 @@ var init_chart_preview_primitives = __esmMin((() => {
 	init_chart_pie_3d_primitives();
 	init_chart_of_pie_primitives();
 	init_chart_stock_primitives();
+	init_chart_look();
 	init_chart_preview_title();
 	init_chart_empty_circular();
 	init_chart_column_line_primitives();
@@ -34340,13 +34615,74 @@ function chartCellScale(width, height) {
 	return Math.max(.5, Math.min(1, width / 160, height / 112));
 }
 var init_chart_cell_scale = __esmMin((() => {}));
+// ../../web/preview/chart-marker-paint.mjs
+/** Basic source-selected marker geometry; fill/line styling remains preview policy. */
+function paintChartMarker(ctx, marker, x, y) {
+	if (!validChartMarker(marker)) throw Error("InvalidChartMarker");
+	if (![x, y].every(Number.isFinite)) throw Error("InvalidChartMarkerCoordinate");
+	const open = [
+		"plus",
+		"x",
+		"star",
+		"dash"
+	].includes(marker.symbol);
+	const r = open ? marker.radius * .9 : marker.radius;
+	if (marker.symbol === "none") return;
+	ctx.beginPath();
+	if (["circle", "dot"].includes(marker.symbol)) {
+		ctx.arc(x, y, marker.symbol === "dot" ? r / 2 : r, 0, 2 * Math.PI);
+		ctx.fill();
+		return;
+	}
+	if (marker.symbol === "square") {
+		ctx.rect(x - r, y - r, 2 * r, 2 * r);
+		ctx.fill();
+		return;
+	}
+	if (open) {
+		ctx.lineWidth = 1;
+		if (marker.symbol === "x" || marker.symbol === "star") {
+			ctx.moveTo(x - r, y - r);
+			ctx.lineTo(x + r, y + r);
+			ctx.moveTo(x - r, y + r);
+			ctx.lineTo(x + r, y - r);
+			if (marker.symbol === "star") {
+				ctx.moveTo(x, y - r);
+				ctx.lineTo(x, y + r);
+			}
+		} else {
+			ctx.moveTo(x - r, y);
+			ctx.lineTo(x + r, y);
+			if (marker.symbol === "plus") {
+				ctx.moveTo(x, y - r);
+				ctx.lineTo(x, y + r);
+			}
+		}
+		ctx.stroke();
+		return;
+	}
+	ctx.moveTo(x, y - r);
+	if (marker.symbol === "diamond") {
+		ctx.lineTo(x + r, y);
+		ctx.lineTo(x, y + r);
+		ctx.lineTo(x - r, y);
+	} else {
+		ctx.lineTo(x + r, y + r);
+		ctx.lineTo(x - r, y + r);
+	}
+	ctx.closePath();
+	ctx.fill();
+}
+var init_chart_marker_paint = __esmMin((() => {
+	init_chart_marker_policy();
+}));
 // ../../web/preview/chart-radar-axes-paint.mjs
 function validRadarAxes(axes) {
-	return !!axes && typeof axes.category_visible === "boolean" && typeof axes.tick_marks_visible === "boolean" && Number.isFinite(axes.radius) && axes.radius > 0 && axes.radius <= .5 && Array.isArray(axes.directions) && axes.directions.length > 0 && axes.directions.length <= 16384 && axes.directions.every((direction) => direction && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x, direction.y) - 1) < 1e-9 && (direction.text === null || typeof direction.text === "string" && direction.text.length <= 258 && direction.text.isWellFormed())) && Array.isArray(axes.ticks) && axes.ticks.length <= 5 && axes.ticks.every((tick) => tick && Number.isFinite(tick.fraction) && tick.fraction >= 0 && tick.fraction <= 1 && typeof tick.text === "string" && tick.text.length <= 32);
+	return !!axes && typeof axes.category_visible === "boolean" && typeof axes.tick_marks_visible === "boolean" && Number.isFinite(axes.radius) && axes.radius > 0 && axes.radius <= .5 && Array.isArray(axes.directions) && axes.directions.length > 0 && axes.directions.length <= 16384 && axes.directions.every((direction) => direction && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x, direction.y) - 1) < 1e-9 && (direction.text === null || typeof direction.text === "string" && direction.text.length <= 258 && direction.text.isWellFormed())) && Array.isArray(axes.ticks) && axes.ticks.length <= MAX_TICKS && axes.ticks.every((tick) => tick && Number.isFinite(tick.fraction) && tick.fraction >= 0 && tick.fraction <= 1 && typeof tick.text === "string" && tick.text.length <= 32);
 }
 function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 	ctx.lineWidth = 1;
-	ctx.strokeStyle = "#dbe4eb";
+	ctx.strokeStyle = chartRuleColor;
 	for (const { fraction } of axes.ticks) {
 		if (fraction === 0) continue;
 		const r = radius * fraction;
@@ -34360,7 +34696,7 @@ function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 		ctx.stroke();
 	}
 	if (axes.category_visible || axes.ticks.length) {
-		ctx.strokeStyle = "#94a3b8";
+		ctx.strokeStyle = chartRuleColor;
 		ctx.beginPath();
 		const spokes = axes.category_visible ? axes.directions : axes.directions.slice(0, 1);
 		for (const { x, y } of spokes) {
@@ -34370,12 +34706,12 @@ function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 		ctx.stroke();
 	}
 }
-function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
-	ctx.font = "11px sans-serif";
-	ctx.fillStyle = "#334155";
+function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
+	ctx.font = chartFont(label);
+	ctx.fillStyle = label.color;
 	ctx.textBaseline = "middle";
-	ctx.textAlign = "left";
-	ctx.strokeStyle = "#64748b";
+	ctx.textAlign = "right";
+	ctx.strokeStyle = chartRuleColor;
 	ctx.lineWidth = 1;
 	let lastTickY = -Infinity;
 	for (const { fraction, text } of [...axes.ticks].sort((a, b) => b.fraction - a.fraction)) {
@@ -34386,8 +34722,8 @@ function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
 			ctx.lineTo(cx + 3, y);
 			ctx.stroke();
 		}
-		if (y - lastTickY < 11) continue;
-		ctx.fillText(text, cx + 5, y, Math.max(1, plot.x + plot.width - cx - 5));
+		if (y - lastTickY < label.size) continue;
+		ctx.fillText(text, cx - 5, y, Math.max(1, cx - 5 - plot.x));
 		lastTickY = y;
 	}
 	if (!axes.category_visible) return;
@@ -34396,16 +34732,19 @@ function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
 	for (let i = 0; i < axes.directions.length; i += step) {
 		const { x, y, text } = axes.directions[i];
 		if (!text) continue;
-		const px = cx + x * (radius + 6);
-		const py = cy + y * (radius + 8);
+		const px = cx + x * (radius + label.size * .45);
+		const py = cy + y * (radius + label.size * .8);
 		const left = px - plot.x, right = plot.x + plot.width - px;
-		ctx.textAlign = x < -.35 ? "right" : x > .35 ? "left" : "center";
+		ctx.textAlign = x < -.1 ? "right" : x > .1 ? "left" : "center";
 		const available = ctx.textAlign === "right" ? left : ctx.textAlign === "left" ? right : 2 * Math.min(left, right);
 		if (available > 0) ctx.fillText(text, px, py, Math.min(available, plot.width * .35));
 	}
 }
+var MAX_TICKS;
 var init_chart_radar_axes_paint = __esmMin((() => {
 	init_chart_family_geometry();
+	init_chart_look();
+	MAX_TICKS = 12;
 }));
 // ../../web/preview/chart-family-paint.mjs
 function validFamilyPolygons(g) {
@@ -34426,7 +34765,7 @@ function validChartFamily(g) {
 		"strokes",
 		"circles",
 		"sectors"
-	].every((k) => Array.isArray(g[k]) && g[k].length <= (k === "strokes" && g.kind === "surfaceChart" ? surfaceContourStrokesPerCell * 16384 : 65536)) && validFamilyPolygons(g) && g.strokes.every((s) => colorIndex(s.color_index) && Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint)) && g.circles.every((c) => finitePoint(c) && Number.isFinite(c.radius) && c.radius >= 0 && c.radius <= .27 && typeof c.sphere === "boolean") && g.sectors.every((s) => colorIndex(s.color_index) && s.color_index !== void 0 && unitPoint(s) && [
+	].every((k) => Array.isArray(g[k]) && g[k].length <= (k === "strokes" && g.kind === "surfaceChart" ? surfaceContourStrokesPerCell * 16384 : 65536)) && validFamilyPolygons(g) && g.strokes.every((s) => colorIndex(s.color_index) && Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint)) && (g.markers === void 0 || Array.isArray(g.markers) && g.markers.length <= 65536 && g.markers.every((row) => unitPoint(row) && validChartMarker(row.marker))) && g.circles.every((c) => finitePoint(c) && Number.isFinite(c.radius) && c.radius >= 0 && c.radius <= .27 && typeof c.sphere === "boolean") && g.sectors.every((s) => colorIndex(s.color_index) && s.color_index !== void 0 && unitPoint(s) && [
 		s.inner_radius,
 		s.outer_radius,
 		s.start_angle,
@@ -34434,7 +34773,7 @@ function validChartFamily(g) {
 	].every(Number.isFinite) && s.inner_radius > 0 && s.inner_radius < s.outer_radius && s.outer_radius <= .5 && s.end_angle >= s.start_angle && s.end_angle - s.start_angle <= 2 * Math.PI + 1e-12);
 }
 /** Plot clipping and isotropic circles/rings; sphere highlights are a preview approximation. */
-function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
+function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label }) {
 	if (!validChartFamily(g) || ![
 		plot.width,
 		plot.height,
@@ -34444,7 +34783,8 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 	const radar = g.kind === "radarChart";
 	const axes = g.radial_axes;
 	const minimumDimension = Math.min(plot.width, plot.height);
-	const scale = axes?.category_visible && axes.directions.some(({ text }) => text) ? minimumDimension - Math.min(28, minimumDimension * .32) : minimumDimension;
+	const room = axes?.category_visible && axes.directions.some(({ text }) => text) ? Math.min(NAME_ROOM * label.size, minimumDimension * .2) : 0;
+	const scale = radar ? (minimumDimension - 2 * room) / (2 * axes.radius) : minimumDimension;
 	const width = radar ? scale : plot.width;
 	const height = radar ? scale : plot.height;
 	const left = x + (plot.width - width) / 2;
@@ -34462,26 +34802,33 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 		ctx.rect(x, y, plot.width, plot.height);
 		ctx.clip();
 		if (radial) paintRadarGrid(ctx, axes, radial);
-		ctx.lineWidth = 1.5;
 		for (const polygon of g.polygons) {
-			ctx.fillStyle = polygon.color_index === void 0 ? color(polygon.series_node) : indexColor(polygon.color_index);
+			ctx.fillStyle = polygon.color_index === void 0 ? fill(polygon.series_node) : slice(polygon.color_index);
 			ctx.beginPath();
 			polygon.points.forEach((p, i) => i ? ctx.lineTo(px(p), py(p)) : ctx.moveTo(px(p), py(p)));
 			ctx.closePath();
 			ctx.fill();
 		}
 		for (const stroke of g.strokes) {
-			ctx.strokeStyle = stroke.color_index === void 0 ? color(stroke.series_node) : indexColor(stroke.color_index);
+			const own = stroke.color_index === void 0 ? style(stroke.series_node) : null;
+			ctx.strokeStyle = own?.line ?? slice(stroke.color_index);
+			ctx.lineWidth = own?.line_width ?? 1.5;
 			ctx.beginPath();
 			ctx.moveTo(px(stroke.points[0]), py(stroke.points[0]));
 			ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));
 			ctx.stroke();
 		}
+		for (const row of g.markers ?? []) {
+			const { marker } = style(row.series_node);
+			ctx.fillStyle = marker;
+			ctx.strokeStyle = marker;
+			paintChartMarker(ctx, row.marker, px(row), py(row));
+		}
 		for (const c of g.circles) {
 			if (c.x < -.27 || c.x > 1.27 || c.y < -.27 || c.y > 1.27) continue;
 			const r = c.radius * scale, cx = px(c), cy = py(c);
 			if (cx + r < x || cx - r > x + plot.width || cy + r < y || cy - r > y + plot.height || r === 0) continue;
-			ctx.fillStyle = color(c.series_node);
+			ctx.fillStyle = fill(c.series_node);
 			ctx.strokeStyle = ctx.fillStyle;
 			ctx.beginPath();
 			ctx.arc(cx, cy, r, 0, 2 * Math.PI);
@@ -34497,7 +34844,7 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 			}
 		}
 		for (const s of g.sectors) {
-			ctx.fillStyle = indexColor(s.color_index);
+			ctx.fillStyle = slice(s.color_index, s.series_node, s.index);
 			ctx.beginPath();
 			ctx.arc(px(s), py(s), s.outer_radius * scale, s.start_angle, s.end_angle);
 			ctx.arc(px(s), py(s), s.inner_radius * scale, s.end_angle, s.start_angle, true);
@@ -34508,7 +34855,7 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 			...plot,
 			x,
 			y
-		});
+		}, label);
 		if (g.disclosure) {
 			ctx.fillStyle = "#334155";
 			ctx.font = "11px sans-serif";
@@ -34521,8 +34868,10 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 		ctx.restore();
 	}
 }
-var kinds$2, colorIndex, unitPoint;
+var kinds$2, NAME_ROOM, colorIndex, unitPoint;
 var init_chart_family_paint = __esmMin((() => {
+	init_chart_marker_paint();
+	init_chart_marker_policy();
 	init_chart_radar_axes_paint();
 	init_chart_surface_contours();
 	init_chart_family_geometry();
@@ -34536,6 +34885,7 @@ var init_chart_family_paint = __esmMin((() => {
 		"surfaceChart",
 		"surface3DChart"
 	]);
+	NAME_ROOM = 1.4;
 	colorIndex = (i) => i === void 0 || Number.isInteger(i) && i >= 0 && i <= 16384;
 	unitPoint = (p) => finitePoint(p) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 }));
@@ -34581,11 +34931,11 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 		category: false
 	};
 	const horizontal = primitives.direction === "bar";
-	const categoryAxisFraction = primitives.category_axis_fraction ?? 0;
+	const categoryAxisFraction = layout.category_axis_fraction ?? primitives.category_axis_fraction ?? 0;
 	if (!Number.isFinite(categoryAxisFraction) || categoryAxisFraction < 0 || categoryAxisFraction > 1) return unavailable("InvalidChartTickGeometry");
 	for (const [axis, points] of [
 		["value", layout.ticks],
-		["category", layout.categories],
+		["category", layout.category_boundaries ?? layout.categories],
 		...layout.right_ticks ? [["rightValue", layout.right_ticks]] : []
 	]) {
 		const policy = policies[axis];
@@ -34604,9 +34954,11 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 		if (!Array.isArray(points)) return unavailable("InvalidChartTickPositions");
 		const inside = policy.kind === "out" ? 0 : length;
 		const outside = policy.kind === "in" ? 0 : length;
+		const foot = axis === "value" ? (layout.value_axis_fraction ?? 0) * p.width : 0;
 		for (const point of points) {
 			const fraction = point?.fraction;
 			if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) return unavailable("InvalidChartTickPositions");
+			if (!bottom && layout.foot_ticks_only && fraction !== 0) continue;
 			const position = fraction * (bottom ? p.width : p.height);
 			const baseline = axis === "category" ? p.height * (1 - categoryAxisFraction) : p.height;
 			segments.push(bottom ? {
@@ -34617,9 +34969,9 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 				y2: baseline + outside
 			} : {
 				axis,
-				x1: right ? p.width - inside : outside === 0 ? 0 : -outside,
+				x1: right ? p.width - inside : outside === 0 ? foot : foot - outside,
 				y1: p.height - position,
-				x2: right ? p.width + outside : inside,
+				x2: right ? p.width + outside : foot + inside,
 				y2: p.height - position
 			});
 		}
@@ -34642,490 +34994,910 @@ var init_chart_major_ticks = __esmMin((() => {
 		"out"
 	]);
 }));
-// ../../web/preview/chart-pie-text-layout.mjs
-/** Categories are pie legend entries, never fake Cartesian axes. */
-function chartPieTextLayout(item, measure) {
-	const pie = item.primitives.pie ?? item.primitives.pie_3d?.pie;
-	const legend = chartPreviewLegendLayout(pie ? pie.slices.map((slice) => ({
-		series_node: pie.series_node,
-		color_key: slice.color_index,
-		text: slice.category
-	})) : item.primitives.legend, item.width - 16, 8, measure);
-	if (legend.state !== "ready") return legend;
-	const plot = {
-		x: 8,
-		y: 10,
-		width: item.width - 16,
-		height: item.height - 20 - legend.height
-	};
-	if (![plot.width, plot.height].every(Number.isFinite) || plot.width < 24 || plot.height < 24) return {
-		state: "unavailable",
-		reason: "ChartPreviewTextSpaceUnavailable"
-	};
-	for (const entry of legend.legend) entry.y = plot.y + plot.height + 4 + entry.line * 18;
-	return {
-		state: "ready",
-		plot,
-		ticks: [],
-		categories: [],
-		legend: legend.legend,
-		axes_hidden: {
-			value: true,
-			category: true
-		},
-		direction: "pie",
-		summary: {
-			categoryOmitted: 0,
-			legendOmitted: legend.omitted,
-			shortened: legend.shortened
-		}
-	};
-}
-var init_chart_pie_text_layout = __esmMin((() => {
-	init_chart_preview_legend_layout();
-}));
-// ../../web/preview/chart-preview-text-layout.mjs
-/** Preview text layout only; source font/number format/legend settings are pending. */
-function chartPreviewTextLayout(item, measure, { requireTitleFit = false } = {}) {
-	const title = item.primitives.title;
-	if (title == null) return chartPreviewBodyTextLayout(item, measure);
-	if (!Array.isArray(title.lines) || title.lines.length < 1 || title.lines.length > 3 || title.lines.some((line) => typeof line !== "string" || line.length > 258 || !line.isWellFormed() || /[\r\n]/.test(line) || [...line].length > 129)) return {
-		state: "unavailable",
-		reason: "InvalidChartPreviewTitle"
-	};
-	for (const line of title.lines) {
-		const width = measure(line);
-		if (typeof width !== "number" || !Number.isFinite(width) || width < 0 || requireTitleFit && width > item.width - 16) return {
-			state: "unavailable",
-			reason: "ChartPreviewTextSpaceUnavailable"
-		};
-	}
-	const height = title.lines.length * 16 + 8;
-	if (item.width < 40 || item.height - height < 24) return {
-		state: "unavailable",
-		reason: "ChartPreviewTextSpaceUnavailable"
-	};
-	const layout = chartPreviewBodyTextLayout({
-		...item,
-		height: item.height - height
-	}, measure);
-	if (layout.state !== "ready") return layout;
-	return {
-		...layout,
-		plot: {
-			...layout.plot,
-			y: layout.plot.y + height
-		},
-		legend: layout.legend.map((row) => ({
-			...row,
-			y: row.y + height
-		})),
-		summary: {
-			categoryOmitted: 0,
-			legendOmitted: 0,
-			shortened: 0,
-			...layout.summary,
-			titlePainted: 1,
-			titleShortened: title.shortened ? 1 : 0
-		},
-		title: {
-			...title,
-			x: item.width / 2,
-			y: 8,
-			lineHeight: 16,
-			maxWidth: item.width - 16
-		}
-	};
-}
-function cellTickLabels(ticks, plotHeight) {
-	if (ticks?.length !== 5 || plotHeight >= 48) return;
-	const reversed = ticks[0].fraction > ticks[4].fraction;
-	if (!ticks.every(({ fraction }, i) => Math.abs(fraction - (reversed ? 4 - i : i) / 4) < 1e-9)) return;
-	return [
-		ticks[0],
-		ticks[2],
-		ticks[4]
-	];
-}
-function chartPreviewBodyTextLayout(item, measure) {
-	const p = item.primitives;
-	if (p.pie || p.pie_3d || p.of_pie) return chartPieTextLayout(item, measure);
-	const axesHidden = p.axes_hidden ?? {
-		value: false,
-		category: false
-	};
-	if (!Array.isArray(p.categories) || !Array.isArray(p.legend)) return {
-		state: "ready",
-		plot: {
-			x: 0,
-			y: 0,
-			width: item.width,
-			height: item.height
-		},
-		ticks: [],
-		categories: [],
-		legend: []
-	};
-	if (![p.minimum, p.maximum].every(Number.isFinite) || p.minimum >= p.maximum) return {
-		state: "unavailable",
-		reason: "InvalidChartPreviewTextRange"
-	};
-	const width = (text) => {
-		const value = measure(text);
-		return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : NaN;
-	};
-	const valueTicks = chartPreviewTicks(p.value_ticks === void 0 ? createChartValueScale([p.minimum, p.maximum], { orientation: { value: p.value_reversed ? "maxMin" : "minMax" } }, { includeZero: false }).ticks?.() ?? null : p.value_ticks, p.grouping === "percentStacked");
-	const numericCategories = p.category_ticks === void 0 ? void 0 : chartPreviewTicks(p.category_ticks);
-	if (!valueTicks || numericCategories === null) return {
-		state: "unavailable",
-		reason: "InvalidChartPreviewTicks"
-	};
-	const ticks = axesHidden.value ? [] : valueTicks;
-	const rightTicks = p.right_value_axis === void 0 ? void 0 : chartPreviewTicks(p.right_value_axis?.ticks);
-	if (rightTicks === null || rightTicks && p.direction !== "col") return {
-		state: "unavailable",
-		reason: "InvalidChartPreviewTicks"
-	};
-	let shortened = 0;
-	const categories = axesHidden.category ? [] : numericCategories ?? p.categories.slice(0, 200).map((row, i) => {
-		const text = row.text === null ? null : shortChartLabel(row.text);
-		if (text !== row.text) shortened++;
-		return {
-			...row,
-			text,
-			fraction: p.category_reversed ? 1 - (i + .5) / p.categories.length : (i + .5) / p.categories.length
-		};
-	});
-	let widestTick = 0, widestCategory = 0;
-	for (const tick of ticks) widestTick = Math.max(widestTick, width(tick.text));
-	for (const category of categories) if (category.text !== null) widestCategory = Math.max(widestCategory, width(category.text));
-	const axisPositions = p.axis_positions;
-	const valueOnRight = axisPositions?.value === "r";
-	const categoryOnTop = axisPositions?.category === "t" && !axesHidden.category;
-	const verticalLabelSpace = Math.min(item.width * .35, p.direction === "bar" ? widestCategory : widestTick);
-	let left = 8 + (valueOnRight ? 0 : verticalLabelSpace);
-	let right = p.direction === "bar" ? Math.min(widestTick / 2 + 4, item.width * .15) : 8;
-	if (valueOnRight) right += verticalLabelSpace;
-	if (rightTicks) right += Math.min(item.width * .35, Math.max(...rightTicks.map((tick) => width(tick.text))));
-	if (axisPositions && !axesHidden.category) {
-		const inset = Math.min(widestCategory / 2, 8 + Math.max(0, item.width - left - right - 24) / 2);
-		left = Math.max(left, inset);
-		right = Math.max(right, inset);
-	}
-	const available = item.width - left - right;
-	const legendLayout = chartPreviewLegendLayout(p.legend, available, left, width);
-	if (legendLayout.state !== "ready") return legendLayout;
-	const legend = legendLayout.legend, legendHeight = legendLayout.height;
-	shortened += legendLayout.shortened;
-	const plotTop = categoryOnTop ? 25 : 10;
-	const bottom = categoryOnTop ? 9 : 24;
-	const plot = {
-		x: left,
-		y: plotTop,
-		width: available,
-		height: item.height - plotTop - bottom - legendHeight
-	};
-	if (![
-		plot.x,
-		plot.width,
-		plot.height,
-		widestTick,
-		widestCategory
-	].every(Number.isFinite) || plot.width < 24 || plot.height < 24) return {
-		state: "unavailable",
-		reason: "ChartPreviewTextSpaceUnavailable"
-	};
-	for (const entry of legend) entry.y = plot.y + plot.height + bottom + entry.line * 18;
-	const categoryOmitted = axesHidden.category || numericCategories ? 0 : Math.max(0, p.categories.length - categories.length);
-	const legendOmitted = legendLayout.omitted;
-	const verticalInCell = item.inCell === true && p.direction === "col";
-	const labels = verticalInCell && cellTickLabels(ticks, plot.height);
-	const rightLabels = verticalInCell && cellTickLabels(rightTicks, plot.height);
-	const tickLabelsOmitted = (labels ? ticks.length - labels.length : 0) + (rightLabels ? rightTicks.length - rightLabels.length : 0);
-	return {
-		state: "ready",
-		plot,
-		ticks,
-		...rightTicks ? { right_ticks: rightTicks } : {},
-		...labels && { tick_labels: labels },
-		...rightLabels && { right_tick_labels: rightLabels },
-		categories,
-		legend,
-		category_count: numericCategories?.length ?? p.categories.length,
-		axes_hidden: axesHidden,
-		...axisPositions ? { axis_positions: axisPositions } : {},
-		fontHeight,
-		direction: p.direction,
-		summary: {
-			categoryOmitted,
-			legendOmitted,
-			shortened,
-			...tickLabelsOmitted ? { tickLabelsOmitted } : {}
-		}
-	};
-}
-var fontHeight;
-var init_chart_preview_text_layout = __esmMin((() => {
-	init_chart_value_scale();
-	init_chart_preview_ticks();
-	init_chart_preview_legend_layout();
-	init_chart_pie_text_layout();
-	fontHeight = 12;
-}));
-// ../../web/preview/chart-preview-annotation-paint.mjs
-/** Basic preview axes/labels. No source font, crossing, tick-unit or legend-layout fidelity claim. */
-function paintChartPreviewGrid(ctx, layout, item, scrollTop) {
-	const plot = layout.plot, x = item.x + plot.x, y = item.y + plot.y - scrollTop;
-	ctx.strokeStyle = "#dbe4eb";
-	ctx.lineWidth = 1;
-	for (const tick of layout.ticks) {
-		ctx.beginPath();
-		if (layout.direction === "bar") {
-			const px = x + tick.fraction * plot.width;
-			ctx.moveTo(px, y);
-			ctx.lineTo(px, y + plot.height);
-		} else {
-			const py = y + (1 - tick.fraction) * plot.height;
-			ctx.moveTo(x, py);
-			ctx.lineTo(x + plot.width, py);
-		}
-		ctx.stroke();
-	}
-}
-function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
-	const plot = layout.plot, x = item.x + plot.x, y = item.y + plot.y - scrollTop;
-	const horizontal = layout.direction === "bar";
-	const valueOnRight = layout.axis_positions?.value === "r";
-	const categoryOnTop = layout.axis_positions?.category === "t";
-	const verticalAxis = valueOnRight ? x + plot.width : x;
-	const horizontalAxis = categoryOnTop ? y : y + plot.height;
-	const axisY = horizontalAxis - (item.primitives.category_axis_fraction ?? 0) * plot.height;
-	ctx.lineWidth = 1;
-	ctx.font = "12px sans-serif";
-	ctx.fillStyle = "#334155";
-	for (const tick of layout.tick_labels ?? layout.ticks) {
-		const px = x + tick.fraction * plot.width, py = y + (1 - tick.fraction) * plot.height;
-		ctx.textAlign = horizontal ? "center" : valueOnRight ? "left" : "right";
-		ctx.textBaseline = horizontal ? "top" : "middle";
-		ctx.fillText(tick.text, horizontal ? px : verticalAxis + (valueOnRight ? 6 : -6), horizontal ? y + plot.height + 5 : py, horizontal ? plot.width : Math.max(1, (valueOnRight ? item.width - plot.x - plot.width : plot.x) - 8));
-	}
-	if (layout.right_ticks) {
-		ctx.textAlign = "left";
-		ctx.textBaseline = "middle";
-		for (const tick of layout.right_tick_labels ?? layout.right_ticks) ctx.fillText(tick.text, x + plot.width + 6, y + (1 - tick.fraction) * plot.height, Math.max(1, item.width - plot.x - plot.width - 8));
-	}
-	for (const row of layout.categories) if (row.text !== null) {
-		ctx.textAlign = horizontal ? "right" : "center";
-		ctx.textBaseline = horizontal ? "middle" : categoryOnTop ? "bottom" : "top";
-		ctx.fillText(row.text, horizontal ? x - 6 : x + row.fraction * plot.width, horizontal ? y + (1 - row.fraction) * plot.height : horizontalAxis + (categoryOnTop ? -5 : 5), horizontal ? Math.max(1, plot.x - 8) : plot.width / Math.max(1, layout.category_count ?? item.primitives.categories.length));
-	}
-	const hidden = layout.axes_hidden ?? {
-		value: false,
-		category: false
-	};
-	ctx.strokeStyle = "#64748b";
-	if (!(horizontal ? hidden.category : hidden.value)) {
-		ctx.beginPath();
-		ctx.moveTo(verticalAxis, y);
-		ctx.lineTo(verticalAxis, y + plot.height);
-		ctx.stroke();
-	}
-	if (layout.right_ticks) {
-		ctx.beginPath();
-		ctx.moveTo(x + plot.width, y);
-		ctx.lineTo(x + plot.width, y + plot.height);
-		ctx.stroke();
-	}
-	if (!(horizontal ? hidden.value : hidden.category)) {
-		ctx.beginPath();
-		ctx.moveTo(x, axisY);
-		ctx.lineTo(x + plot.width, axisY);
-		ctx.stroke();
-	}
-	for (const segment of layout.major_tick_segments ?? []) {
-		ctx.beginPath();
-		ctx.moveTo(x + segment.x1, y + segment.y1);
-		ctx.lineTo(x + segment.x2, y + segment.y2);
-		ctx.stroke();
-	}
-	for (const entry of layout.legend) {
-		ctx.fillStyle = color(entry.color_key ?? entry.series_node);
-		ctx.beginPath();
-		ctx.rect(item.x + entry.x, item.y - scrollTop + entry.y + 2, 8, 8);
-		ctx.fill();
-		ctx.fillStyle = "#334155";
-		ctx.textAlign = "left";
-		ctx.textBaseline = "top";
-		ctx.fillText(entry.text, item.x + entry.x + 12, item.y - scrollTop + entry.y, entry.maxWidth);
-	}
-}
-function paintChartPreviewTitle(ctx, title, item, scrollTop) {
-	ctx.font = "12px sans-serif";
-	ctx.fillStyle = "#334155";
-	ctx.textAlign = "center";
-	ctx.textBaseline = "top";
-	for (const [index, text] of title.lines.entries()) ctx.fillText(text, item.x + title.x, item.y - scrollTop + title.y + index * title.lineHeight, title.maxWidth);
-}
-var init_chart_preview_annotation_paint = __esmMin((() => {}));
-// ../../web/preview/chart-marker-paint.mjs
-/** Basic source-selected marker geometry; fill/line styling remains preview policy. */
-function paintChartMarker(ctx, marker, x, y) {
-	if (!validChartMarker(marker)) throw Error("InvalidChartMarker");
-	if (![x, y].every(Number.isFinite)) throw Error("InvalidChartMarkerCoordinate");
-	const r = marker.radius;
-	if (marker.symbol === "none") return;
-	ctx.beginPath();
-	if (["circle", "dot"].includes(marker.symbol)) {
-		ctx.arc(x, y, marker.symbol === "dot" ? r / 2 : r, 0, 2 * Math.PI);
-		ctx.fill();
-		return;
-	}
-	if (marker.symbol === "square") {
-		ctx.rect(x - r, y - r, 2 * r, 2 * r);
-		ctx.fill();
-		return;
-	}
-	if ([
-		"plus",
-		"x",
-		"dash"
-	].includes(marker.symbol)) {
-		if (marker.symbol === "x") {
-			ctx.moveTo(x - r, y - r);
-			ctx.lineTo(x + r, y + r);
-			ctx.moveTo(x - r, y + r);
-			ctx.lineTo(x + r, y - r);
-		} else {
-			ctx.moveTo(x - r, y);
-			ctx.lineTo(x + r, y);
-			if (marker.symbol === "plus") {
-				ctx.moveTo(x, y - r);
-				ctx.lineTo(x, y + r);
-			}
-		}
-		ctx.stroke();
-		return;
-	}
-	ctx.moveTo(x, y - r);
-	if (marker.symbol === "diamond") {
-		ctx.lineTo(x + r, y);
-		ctx.lineTo(x, y + r);
-		ctx.lineTo(x - r, y);
+// ../../web/preview/chart-bar-3d-scene.mjs
+/**
+* The front plane and the way to the back plane, inside the area of a flat
+* chart. across is true for bars that lie on their side.
+*/
+function chartBar3DRoom({ camera, layers, categories, across }, area) {
+	const count = Math.max(1, layers ?? 1);
+	const share = FLOOR_DEPTH * count / Math.max(1, categories) * (camera.depth_percent / 100) * ((100 + camera.gap_depth) / 250);
+	const [turn, tilt] = [sine(camera.rotation_y), sine(camera.rotation_x)];
+	const ratio = FRONT_RATIO * 100 / camera.height_percent;
+	let width, height, depth;
+	if (across) {
+		height = area.height / (1 + share * Math.abs(tilt));
+		depth = share * height;
+		width = Math.min(area.width - depth * Math.abs(turn), ratio * height);
 	} else {
-		ctx.lineTo(x + r, y + r);
-		ctx.lineTo(x - r, y + r);
+		width = Math.min(area.width / (1 + share * Math.abs(turn)), ratio * area.height / (1 + ratio * share * Math.abs(tilt)));
+		depth = share * width;
+		height = area.height - depth * Math.abs(tilt);
 	}
-	ctx.closePath();
-	ctx.fill();
+	const offset = {
+		x: depth * turn,
+		y: -depth * tilt
+	};
+	const spare = area.width - width - Math.abs(offset.x);
+	return {
+		plot: {
+			x: area.x + Math.max(0, spare) * LEFT_SHARE + Math.max(0, -offset.x),
+			y: area.y + Math.max(0, -offset.y),
+			width,
+			height
+		},
+		depth: {
+			...offset,
+			length: depth / count,
+			turn,
+			tilt
+		}
+	};
 }
-var init_chart_marker_paint = __esmMin((() => {
-	init_chart_marker_policy();
-}));
-// ../../web/preview/chart-line-paint.mjs
-/** Plot-clipped straight preview strokes; never persists derived coordinates. */
-function paintChartLines(ctx, lines, plot, x, y, color) {
+function validChartBar3D(value) {
+	return !!value && Array.isArray(value.base_bars) && value.base_bars.every(({ rectangle: r }) => r && [
+		r.x,
+		r.y,
+		r.width,
+		r.height
+	].every(Number.isFinite)) && [
+		value.camera?.rotation_x,
+		value.camera?.rotation_y,
+		value.camera?.depth_percent,
+		value.camera?.height_percent,
+		value.camera?.gap_depth
+	].every(Number.isFinite) && value.camera.height_percent > 0 && (value.series_layers === null || Array.isArray(value.series_layers));
+}
+/** Visible faces from the back to the front, in the coordinates of data. */
+function chartBar3DFaces(value, direction, data, depth) {
+	const layers = value.series_layers && new Map(value.series_layers.map((node, i) => [node, i]));
+	const across = direction === "bar";
+	const boxes = [];
+	for (const bar of value.base_bars) {
+		const r = bar.rectangle;
+		if (r.width === 0 || r.height === 0) continue;
+		const x = data.x + r.x * data.width;
+		const y = data.y + r.y * data.height;
+		const width = r.width * data.width;
+		const height = r.height * data.height;
+		const thickness = Math.min(depth.length, (across ? height : width) * value.camera.depth_percent / 100);
+		const layer = layers?.get(bar.series_node) ?? 0;
+		const near = layer * depth.length + (depth.length - thickness) * BAR_SETBACK;
+		boxes.push({
+			bar,
+			layer,
+			x,
+			y,
+			width,
+			height,
+			near,
+			far: near + thickness
+		});
+	}
+	const eastward = depth.turn < 0 ? -1 : 1;
+	const upward = depth.tilt < 0 ? -1 : 1;
+	boxes.sort((a, b) => {
+		const sideways = (a.x - b.x) * eastward;
+		const rising = (b.y + b.height - a.y - a.height) * upward;
+		return b.layer - a.layer || (across ? rising || sideways : sideways || rising);
+	});
+	const faces = [];
+	for (const { bar, x, y, width, height, near, far } of boxes) {
+		const at = (px, py, z) => ({
+			x: px + z * depth.turn,
+			y: py - z * depth.tilt
+		});
+		const add = (kind, points) => faces.push({
+			kind,
+			series_node: bar.series_node,
+			index: bar.index,
+			points
+		});
+		const [right, bottom] = [x + width, y + height];
+		if (depth.tilt !== 0) {
+			const edge = depth.tilt > 0 ? y : bottom;
+			add("cap", [
+				at(x, edge, near),
+				at(x, edge, far),
+				at(right, edge, far),
+				at(right, edge, near)
+			]);
+		}
+		if (depth.turn !== 0) {
+			const edge = depth.turn > 0 ? right : x;
+			add("side", [
+				at(edge, y, near),
+				at(edge, bottom, near),
+				at(edge, bottom, far),
+				at(edge, y, far)
+			]);
+		}
+		add("front", [
+			at(x, y, near),
+			at(right, y, near),
+			at(right, bottom, near),
+			at(x, bottom, near)
+		]);
+	}
+	return faces;
+}
+/** x and y are where the coordinates of data and depth start on the canvas. */
+function paintChartBar3D(ctx, value, layout, x, y, color) {
+	if (!validChartBar3D(value) || !layout.depth) return false;
+	const faces = chartBar3DFaces(value, layout.direction, layout.data, layout.depth);
+	if (faces.some((face) => face.points.some((point) => !Number.isFinite(point.x + point.y)))) return false;
 	ctx.save();
 	try {
-		ctx.beginPath();
-		ctx.rect(x, y, plot.width, plot.height);
-		ctx.clip();
-		ctx.lineWidth = 2;
-		for (const line of lines) {
-			ctx.strokeStyle = color(line.series_node);
-			ctx.fillStyle = color(line.series_node);
-			for (const path of line.paths) {
-				if (path.length < 2) continue;
-				ctx.beginPath();
-				for (let i = 1; i < path.length; i++) {
-					const segment = clipChartLineSegment(path[i - 1], path[i]);
-					if (!segment) continue;
-					const [start, end] = segment;
-					ctx.moveTo(x + start.x * plot.width, y + start.y * plot.height);
-					ctx.lineTo(x + end.x * plot.width, y + end.y * plot.height);
-				}
-				ctx.stroke();
-			}
-			if (line.marker) for (const path of line.paths) for (const point of path) {
-				if (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) continue;
-				paintChartMarker(ctx, line.marker, x + point.x * plot.width, y + point.y * plot.height);
-			}
-		}
-	} finally {
-		ctx.restore();
-	}
-}
-var init_chart_line_paint = __esmMin((() => {
-	init_chart_line_clip();
-	init_chart_marker_paint();
-}));
-// ../../web/preview/chart-scatter-paint.mjs
-/** Plot-clipped XY straight/cubic paths and explicitly labelled preview markers. */
-function paintChartScatter(ctx, scatter, plot, x, y, color) {
-	const pixels = (segment) => [
-		segment.start.x * plot.width + x,
-		segment.start.y * plot.height + y,
-		segment.control1.x * plot.width + x,
-		segment.control1.y * plot.height + y,
-		segment.control2.x * plot.width + x,
-		segment.control2.y * plot.height + y,
-		segment.end.x * plot.width + x,
-		segment.end.y * plot.height + y
-	];
-	for (const row of scatter.rows) {
-		if (["smooth", "smoothMarker"].includes(scatter.style) && row.curves === void 0) return false;
-		if (row.curves !== null && row.curves !== void 0) {
-			if (!validChartCurvePaths(row.curves)) return false;
-			for (const path of row.curves) for (const segment of path) if (!pixels(segment).every(Number.isFinite)) return false;
-		}
-	}
-	ctx.save();
-	try {
-		ctx.beginPath();
-		ctx.rect(x, y, plot.width, plot.height);
-		ctx.clip();
-		ctx.lineWidth = 2;
-		for (const row of scatter.rows) {
-			ctx.strokeStyle = color(row.series_node);
-			ctx.fillStyle = color(row.series_node);
-			if (scatter.style !== "marker" && scatter.style !== "none") {
-				ctx.beginPath();
-				if (row.curves) for (const path of row.curves) for (const [index, segment] of path.entries()) {
-					const values = pixels(segment);
-					if (index === 0) ctx.moveTo(values[0], values[1]);
-					ctx.bezierCurveTo(...values.slice(2));
-				}
-				else for (let i = 1; i < row.points.length; i++) {
-					if (row.points[i].break_before) continue;
-					const segment = clipChartSegment(row.points[i - 1], row.points[i]);
-					if (!segment) continue;
-					const [a, b] = segment;
-					ctx.moveTo(x + a.x * plot.width, y + a.y * plot.height);
-					ctx.lineTo(x + b.x * plot.width, y + b.y * plot.height);
-				}
-				ctx.stroke();
-			}
-			const marker = row.marker ?? {
-				symbol: [
-					"none",
-					"line",
-					"smooth"
-				].includes(scatter.style) ? "none" : "circle",
-				radius: 3
-			};
-			for (const point of row.points) {
-				if (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) continue;
-				paintChartMarker(ctx, marker, x + point.x * plot.width, y + point.y * plot.height);
-			}
+		ctx.lineWidth = 1;
+		ctx.lineJoin = "round";
+		for (const face of faces) {
+			const base = color(face.series_node);
+			if (base === "none") continue;
+			ctx.fillStyle = face.kind === "front" ? base : shadeChartColor(base, face.kind === "cap" ? CAP_SHADE : SIDE_SHADE);
+			ctx.strokeStyle = base;
+			ctx.beginPath();
+			for (const [i, point] of face.points.entries()) ctx[i ? "lineTo" : "moveTo"](x + point.x, y + point.y);
+			ctx.closePath();
+			ctx.fill();
+			ctx.stroke();
 		}
 		return true;
 	} finally {
 		ctx.restore();
 	}
 }
-var init_chart_scatter_paint = __esmMin((() => {
-	init_chart_segment_clip();
+var FLOOR_DEPTH, FRONT_RATIO, LEFT_SHARE, BAR_SETBACK, CAP_SHADE, SIDE_SHADE, sine;
+var init_chart_bar_3d_scene = __esmMin((() => {
+	init_chart_look();
+	FLOOR_DEPTH = .8;
+	FRONT_RATIO = 1.86;
+	LEFT_SHARE = .41;
+	BAR_SETBACK = .42;
+	CAP_SHADE = .72;
+	SIDE_SHADE = .49;
+	sine = (degrees) => Math.sin(degrees * Math.PI / 180);
+}));
+// ../../web/preview/chart-axis-layout.mjs
+/** Ticks of the projection itself, used where no rounder axis applies. */
+function sourceAxis(ticks, axis, percent) {
+	const shown = chartPreviewTicks(ticks, percent);
+	return shown && {
+		ticks: shown,
+		start: 0,
+		end: 1,
+		line: null,
+		axis
+	};
+}
+/**
+* Ticks for an axis of this length. start and end tell where the ends of the
+* projected data lie on the axis, as shares of its length.
+*/
+function valueAxis({ source, look, length, spacing, percent, headroom }) {
+	const [first, last] = [source[0], source.at(-1)];
+	const inset = Math.min(first.fraction, last.fraction) > 0 || Math.max(first.fraction, last.fraction) < 1;
+	const slope = (last.value - first.value) / (last.fraction - first.fraction);
+	const ends = inset ? [0, 1].map((fraction) => first.value + (fraction - first.fraction) * slope) : first.fraction < last.fraction ? [first.value, last.value] : [last.value, first.value];
+	const fixed = look.fixed_minimum || look.fixed_maximum;
+	const nice = look.nice && first.value < last.value && !(inset && fixed) && niceChartAxis({
+		minimum: Math.min(...ends),
+		maximum: Math.max(...ends),
+		fixedMinimum: look.fixed_minimum || percent,
+		fixedMaximum: look.fixed_maximum || percent,
+		unit: look.unit,
+		length,
+		spacing,
+		headroom: headroom && !inset
+	});
+	if (!nice) return sourceAxis(source, look, percent);
+	const reversed = first.fraction > last.fraction;
+	const at = (value) => {
+		const share = (value - nice.minimum) / (nice.maximum - nice.minimum);
+		return reversed ? 1 - share : share;
+	};
+	return {
+		axis: look,
+		ticks: nice.ticks.map((tick) => ({
+			fraction: reversed ? 1 - tick.fraction : tick.fraction,
+			text: chartNumberText(tick.value, look.format, percent)
+		})),
+		start: at(ends[0]),
+		end: at(ends[1]),
+		line: at(Math.max(nice.minimum, Math.min(0, nice.maximum)))
+	};
+}
+/** Every nth label, so that neighbors do not run into each other. */
+function thinned(rows, length, room) {
+	if (rows.length < 2) return rows;
+	const step = Math.ceil((rows.length - 1) * room / length);
+	return step <= 1 ? rows : rows.filter((_, i) => i % step === 0);
+}
+/** Places the axes of a chart with a value axis inside the area left for it. */
+function chartAxisLayout({ item, look, scale, measure, area, labels }) {
+	const p = item.primitives;
+	const axesHidden = p.axes_hidden ?? {
+		value: false,
+		category: false
+	};
+	const hidden = labels ? axesHidden : {
+		value: true,
+		category: true
+	};
+	if (![p.minimum, p.maximum].every(Number.isFinite) || p.minimum >= p.maximum) return refuse$1("InvalidChartPreviewTextRange");
+	const percent = p.grouping === "percentStacked";
+	const across = p.direction === "bar";
+	const numeric = p.category_ticks !== void 0;
+	const valueSource = p.value_ticks === void 0 ? createChartValueScale([p.minimum, p.maximum], { orientation: { value: p.value_reversed ? "maxMin" : "minMax" } }, { includeZero: false }).ticks?.() : p.value_ticks;
+	if ([
+		valueSource,
+		...numeric ? [p.category_ticks] : [],
+		...p.right_value_axis ? [p.right_value_axis.ticks] : []
+	].some((ticks) => !chartPreviewTicks(ticks)) || p.right_value_axis && (across || numeric)) return refuse$1("InvalidChartPreviewTicks");
+	const valueStyle = sized(look.axes.value.text, scale);
+	const categoryStyle = sized(look.axes.category.text, scale);
+	const rightStyle = sized((look.axes.right ?? look.axes.value).text, scale);
+	const widest = (rows, style) => {
+		let width = 0;
+		for (const row of rows) if (row.text !== null) width = Math.max(width, measure(row.text, style));
+		return width;
+	};
+	let shortened = 0;
+	const names = numeric ? [] : p.categories.slice(0, MAX_CATEGORIES).map((row, i) => {
+		const text = row.text === null ? null : shortChartLabel(row.text);
+		if (text !== row.text) shortened++;
+		const fraction = (i + .5) / p.categories.length;
+		return {
+			...row,
+			text,
+			fraction: p.category_reversed ? 1 - fraction : fraction
+		};
+	});
+	const gap = LABEL_GAP * scale;
+	const sideRoom = (width) => Math.min(item.width * LABEL_SHARE, width) + gap - LABEL_EDGE * scale;
+	const vertical = across ? "category" : "value";
+	const level = across ? "value" : "category";
+	const levelStyle = across ? valueStyle : categoryStyle;
+	const levelNumbers = across || numeric;
+	const onTop = p.axis_positions?.category === "t";
+	const onRight = p.axis_positions?.value === "r";
+	const labelMiddle = gap + BELOW_MIDDLE * levelStyle.size;
+	const levelRoom = hidden[level] ? 0 : labelMiddle + (levelNumbers ? BELOW_NUMBERS : BELOW_NAMES) * levelStyle.size;
+	const top = area.top + (onTop ? levelRoom : 0) + (!across && !hidden.value && !onTop ? LABEL_HALF * valueStyle.size : 0);
+	const height = area.bottom - (onTop ? 0 : levelRoom) - top;
+	let left = area.left;
+	let right = area.right;
+	const headroom = !percent && !p.bar_3d;
+	let value = null;
+	if (!across && height > 0) value = valueAxis({
+		source: valueSource,
+		look: look.axes.value,
+		length: height,
+		spacing: TICK_SPACING * valueStyle.size,
+		percent,
+		headroom
+	});
+	let rightAxis = null;
+	if (p.right_value_axis && height > 0) {
+		rightAxis = valueAxis({
+			source: p.right_value_axis.ticks,
+			look: look.axes.right ?? look.axes.value,
+			length: height,
+			spacing: TICK_SPACING * rightStyle.size,
+			percent: false,
+			headroom: true
+		});
+		right -= sideRoom(widest(rightAxis.ticks, rightStyle));
+	}
+	if (!hidden[vertical]) {
+		const room = sideRoom(across ? widest(names, categoryStyle) : widest(value?.ticks ?? [], valueStyle));
+		if (onRight) right -= room;
+		else left += room;
+	}
+	let levelAxis = null;
+	if (levelNumbers && right > left) {
+		const source = across ? valueSource : p.category_ticks;
+		const axis = across ? look.axes.value : look.axes.category;
+		const at = (length, room) => valueAxis({
+			source,
+			look: axis,
+			length,
+			spacing: Math.max(TICK_SPACING * levelStyle.size, room),
+			percent: across && percent,
+			headroom
+		});
+		let width = 0;
+		let room = 0;
+		levelAxis = at(right - left, 0);
+		for (let i = 0; !hidden[level] && i < 3; i++) {
+			const next = widest(levelAxis.ticks, levelStyle);
+			if (next === width) break;
+			width = next;
+			room = onRight ? 0 : width / 2 + END_LABEL_ROOM * scale;
+			if (right - left - room <= 0) break;
+			levelAxis = at(right - left - room, width + levelStyle.size / 2);
+		}
+		right -= room;
+		if (across) value = levelAxis;
+	}
+	let plot = {
+		x: left,
+		y: top,
+		width: right - left,
+		height
+	};
+	if (!Object.values(plot).every(Number.isFinite) || plot.width < MINIMUM_PLOT || plot.height < MINIMUM_PLOT) return refuse$1("ChartPreviewTextSpaceUnavailable");
+	let depth = null;
+	if (validChartBar3D(p.bar_3d)) {
+		const { camera, series_layers: layers } = p.bar_3d;
+		const view = {
+			camera,
+			layers: layers?.length,
+			categories: p.categories.length,
+			across
+		};
+		({plot, depth} = chartBar3DRoom(view, plot));
+	}
+	const levelData = levelAxis ?? {
+		start: 0,
+		end: 1
+	};
+	const box = (upright) => ({
+		x: plot.x + plot.width * levelData.start,
+		y: plot.y + plot.height * (1 - upright.end),
+		width: plot.width * (levelData.end - levelData.start),
+		height: plot.height * (upright.end - upright.start)
+	});
+	const upright = across ? {
+		start: 0,
+		end: 1
+	} : value;
+	const categoryNames = numeric ? levelAxis.ticks : names;
+	const slot = (across ? plot.height : plot.width) / Math.max(1, p.categories.length || categoryNames.length);
+	const nameWidth = across ? 1.2 * categoryStyle.size : widest(names, categoryStyle);
+	const shown = numeric ? thinned(categoryNames, plot.width, nameWidth) : thinned(names, slot * (names.length - 1), nameWidth * (across ? 1 : LEAST_SQUEEZE));
+	const step = shown.length < names.length ? Math.ceil(names.length / shown.length) : 1;
+	const labelled = (axis, style) => thinned(axis.ticks, across ? plot.width : plot.height, across ? widest(axis.ticks, style) + style.size / 2 : 1.2 * style.size);
+	const tickLabels = hidden.value ? [] : labelled(value, valueStyle);
+	const rightLabels = rightAxis ? labelled(rightAxis, rightStyle) : null;
+	const crossing = value.line ?? p.category_axis_fraction ?? 0;
+	return {
+		state: "ready",
+		plot,
+		data: box(upright),
+		...rightAxis ? {
+			right_data: box(rightAxis),
+			right_ticks: rightAxis.ticks,
+			right_tick_labels: rightLabels
+		} : {},
+		ticks: axesHidden.value ? [] : value.ticks,
+		tick_labels: tickLabels,
+		grid: {
+			value: look.axes.value.gridlines ? value.ticks : [],
+			category: look.axes.category.gridlines && numeric ? levelAxis.ticks : []
+		},
+		categories: hidden.category ? [] : shown,
+		category_slot: across ? slot : slot * step,
+		category_boundaries: numeric ? levelAxis.ticks : Array.from({ length: p.categories.length + 1 }, (_, i) => ({ fraction: i / p.categories.length })),
+		category_axis_fraction: crossing,
+		value_axis_fraction: numeric ? levelAxis.line ?? 0 : 0,
+		axes_hidden: axesHidden,
+		...p.axis_positions ? { axis_positions: p.axis_positions } : {},
+		direction: p.direction,
+		...depth ? { depth } : {},
+		label_gap: gap,
+		label_middle: labelMiddle,
+		tick_length: TICK_LENGTH * scale,
+		foot_ticks_only: !depth,
+		styles: {
+			value: valueStyle,
+			category: categoryStyle,
+			right: rightStyle
+		},
+		shortened,
+		tick_labels_omitted: (axesHidden.value ? 0 : value.ticks.length - tickLabels.length) + (rightAxis ? rightAxis.ticks.length - rightLabels.length : 0),
+		category_omitted: axesHidden.category || numeric ? 0 : p.categories.length - (hidden.category ? 0 : shown.length)
+	};
+}
+var LABEL_GAP, LABEL_EDGE, TICK_LENGTH, LABEL_HALF, BELOW_MIDDLE, BELOW_NAMES, BELOW_NUMBERS, TICK_SPACING, END_LABEL_ROOM, LABEL_SHARE, MINIMUM_PLOT, MAX_CATEGORIES, LEAST_SQUEEZE, refuse$1, sized;
+var init_chart_axis_layout = __esmMin((() => {
+	init_chart_number_text();
+	init_chart_preview_ticks();
+	init_chart_preview_legend_layout();
+	init_chart_value_scale();
+	init_chart_nice_scale();
+	init_chart_bar_3d_scene();
+	LABEL_GAP = 14.1;
+	LABEL_EDGE = .8;
+	TICK_LENGTH = 5;
+	LABEL_HALF = .855;
+	BELOW_MIDDLE = .65;
+	BELOW_NAMES = .62;
+	BELOW_NUMBERS = .47;
+	TICK_SPACING = 2;
+	END_LABEL_ROOM = 3.6;
+	LABEL_SHARE = .35;
+	MINIMUM_PLOT = 24;
+	MAX_CATEGORIES = 200;
+	LEAST_SQUEEZE = .6;
+	refuse$1 = (reason) => ({
+		state: "unavailable",
+		reason
+	});
+	sized = (style, scale) => ({
+		...style,
+		size: style.size * scale
+	});
+}));
+// ../../web/preview/chart-frame-layout.mjs
+/** A line sample for a series drawn as a line, otherwise a filled square. */
+function legendKeys(primitives) {
+	const keys = /* @__PURE__ */ new Map();
+	for (const row of primitives.lines ?? []) keys.set(row.series_node, {
+		stroke: row.stroke !== false,
+		marker: row.marker
+	});
+	const { scatter } = primitives;
+	for (const row of scatter?.rows ?? []) keys.set(row.series_node, {
+		stroke: !["marker", "none"].includes(scatter.style),
+		marker: row.marker
+	});
+	return keys;
+}
+function titleLayout(item, style, scale, measure, requireFit) {
+	const { title } = item.primitives;
+	if (!Array.isArray(title.lines) || title.lines.length < 1 || title.lines.length > 3 || title.lines.some((line) => typeof line !== "string" || line.length > 258 || !line.isWellFormed() || /[\r\n]/.test(line) || [...line].length > 129)) return refuse("InvalidChartPreviewTitle");
+	const maxWidth = item.width - 16;
+	for (const line of title.lines) {
+		const width = measure(line, style);
+		if (!(width >= 0) || requireFit && width > maxWidth) return refuse("ChartPreviewTextSpaceUnavailable");
+	}
+	const lineHeight = style.size * LINE_HEIGHT;
+	return {
+		state: "ready",
+		title: {
+			...title,
+			x: item.width / 2,
+			y: MARGIN * scale + lineHeight / 2,
+			lineHeight,
+			maxWidth,
+			style
+		},
+		bottom: MARGIN * scale + lineHeight * title.lines.length
+	};
+}
+function legendRows(rows, style, measure, limit) {
+	const named = rows.filter((row) => row.text !== null);
+	const shown = [];
+	let shortened = 0;
+	for (const row of named.slice(0, LEGEND_ROWS)) {
+		const text = shortChartLabel(row.text);
+		const width = measure(text, style);
+		if (!(width >= 0)) return null;
+		if (text !== row.text) shortened++;
+		shown.push({
+			...row,
+			text,
+			width: Math.min(limit, width)
+		});
+	}
+	return {
+		named: named.length,
+		shown,
+		shortened
+	};
+}
+/**
+* Places the title and the legend. area is the space they leave for the plot.
+* rows are the legend entries in source order.
+*/
+function chartFrameLayout(item, look, scale, measure, rows, { requireTitleFit }) {
+	const sized = (style) => ({
+		...style,
+		size: style.size * scale
+	});
+	const margin = MARGIN * scale;
+	const area = {
+		left: margin,
+		top: margin,
+		right: item.width - margin,
+		bottom: item.height - margin
+	};
+	let title = null;
+	let titleBottom = 0;
+	if (item.primitives.title != null) {
+		const placed = titleLayout(item, sized(look.title), scale, measure, requireTitleFit);
+		if (placed.state !== "ready") return placed;
+		({title, bottom: titleBottom} = placed);
+		area.top = titleBottom + TITLE_GAP * scale;
+	}
+	const result = {
+		state: "ready",
+		title,
+		legend: [],
+		area,
+		omitted: 0,
+		shortened: 0
+	};
+	if (!look.legend || !rows.length) return result;
+	const { side } = look.legend;
+	const style = sized(look.legend.text);
+	const keyWidth = KEY_WIDTH * scale;
+	const beside = side !== "b" && side !== "t";
+	const entries = legendRows(rows, style, measure, Math.max(1, item.width * (beside ? LEGEND_SHARE : 1) - keyWidth - (beside ? 0 : 2 * margin)));
+	if (!entries) return refuse("ChartPreviewTextSpaceUnavailable");
+	const keys = legendKeys(item.primitives);
+	const pitch = style.size * (entries.shown.some((row) => keys.get(row.series_node)) ? LEGEND_LINE_HEIGHT : LINE_HEIGHT);
+	const place = (row, x, y) => ({
+		...row,
+		x,
+		y,
+		key: keys.get(row.series_node) ?? null,
+		keyWidth,
+		textX: x + keyWidth,
+		maxWidth: row.width + 1,
+		style
+	});
+	let shown = entries.shown;
+	if (beside) {
+		const middle = side === "tr" ? null : (titleBottom + item.height - LEGEND_FOOT * scale) / 2;
+		const space = item.height - titleBottom - LEGEND_FOOT * scale;
+		shown = shown.slice(0, Math.max(1, Math.floor(space / pitch)));
+		if (look.legend.reversed) shown = shown.toReversed();
+		const width = keyWidth + Math.max(0, ...shown.map((row) => row.width));
+		const x = side === "l" ? margin : item.width - margin - width;
+		const first = middle === null ? area.top + pitch / 2 : middle - (shown.length - 1) * pitch / 2;
+		result.legend = shown.map((row, i) => place(row, x, first + i * pitch));
+		if (side === "l") area.left = x + width + LEGEND_GAP * scale;
+		else area.right = x - LEGEND_GAP * scale;
+	} else {
+		const available = item.width - 2 * margin;
+		const gap = style.size;
+		const lines = [[]];
+		let used = 0;
+		let count = 0;
+		for (const row of shown) {
+			const width = keyWidth + row.width;
+			if (used > 0 && used + gap + width > available) {
+				if (lines.length === WRAPPED_LINES) break;
+				lines.push([]);
+				used = 0;
+			}
+			used += (used > 0 ? gap : 0) + width;
+			lines.at(-1).push(row);
+			count++;
+		}
+		const height = lines.length * pitch;
+		const top = side === "b" ? item.height - margin - height : area.top;
+		for (const [i, line] of lines.entries()) {
+			const width = line.reduce((sum, row) => sum + keyWidth + row.width, gap * (line.length - 1));
+			let x = (item.width - width) / 2;
+			for (const row of line) {
+				result.legend.push(place(row, x, top + (i + .5) * pitch));
+				x += keyWidth + row.width + gap;
+			}
+		}
+		if (side === "b") area.bottom = top - LEGEND_GAP * scale;
+		else area.top = top + height + LEGEND_GAP * scale;
+		shown = shown.slice(0, count);
+	}
+	result.omitted = entries.named - shown.length;
+	result.shortened = entries.shortened;
+	return result;
+}
+var MARGIN, LINE_HEIGHT, TITLE_GAP, KEY_WIDTH, LEGEND_GAP, LEGEND_LINE_HEIGHT, LEGEND_FOOT, LEGEND_SHARE, LEGEND_ROWS, WRAPPED_LINES, refuse;
+var init_chart_frame_layout = __esmMin((() => {
+	init_chart_preview_legend_layout();
+	MARGIN = 12;
+	LINE_HEIGHT = 1.365;
+	TITLE_GAP = 10.8;
+	KEY_WIDTH = 16.4;
+	LEGEND_GAP = 8.7;
+	LEGEND_LINE_HEIGHT = 1.44;
+	LEGEND_FOOT = 5;
+	LEGEND_SHARE = .4;
+	LEGEND_ROWS = 64;
+	WRAPPED_LINES = 3;
+	refuse = (reason) => ({
+		state: "unavailable",
+		reason
+	});
+}));
+// ../../web/preview/chart-pie-text-layout.mjs
+/** The slices of a pie are its legend entries. */
+function chartPieLegend(primitives) {
+	const pie = primitives.pie ?? primitives.pie_3d?.pie;
+	return pie ? pie.slices.map((slice) => ({
+		series_node: pie.series_node,
+		color_key: slice.color_index,
+		point_index: slice.index,
+		text: slice.category
+	})) : primitives.legend;
+}
+function chartPieArea(area, scale, look) {
+	const beside = look.legend && look.legend.side !== "b" && look.legend.side !== "t";
+	const right = area.right - (beside && look.legend.side !== "l" ? BESIDE * scale : 0);
+	return {
+		x: area.left,
+		y: area.top + ABOVE * scale,
+		width: right - area.left,
+		height: area.bottom - area.top - 6.5 * scale
+	};
+}
+var ABOVE, BESIDE;
+var init_chart_pie_text_layout = __esmMin((() => {
+	ABOVE = 4.3;
+	BESIDE = 5;
+}));
+// ../../web/preview/chart-preview-text-layout.mjs
+function layoutAt(item, look, { scale, legend: withLegend, labels }, measure, options) {
+	const p = item.primitives;
+	const pie = p.pie || p.pie_3d || p.of_pie;
+	const own = p.family_geometry && !FLAT_FAMILIES.has(p.family_geometry.kind);
+	const plain = !pie && (own || !Array.isArray(p.categories));
+	const rows = pie ? chartPieLegend(p) : p.legend ?? [];
+	const frame = chartFrameLayout(item, look, scale, measure, withLegend ? rows : [], options);
+	if (frame.state !== "ready") return frame;
+	const { area, title, legend } = frame;
+	const shared = {
+		legend,
+		...title ? { title } : {},
+		look
+	};
+	const summary = {
+		categoryOmitted: 0,
+		legendOmitted: withLegend ? frame.omitted : look.legend ? rows.filter((row) => row.text !== null).length : 0,
+		shortened: frame.shortened,
+		...title ? {
+			titlePainted: 1,
+			titleShortened: title.shortened ? 1 : 0
+		} : {}
+	};
+	if (pie || plain) {
+		const plot = pie || p.family_geometry?.kind === "doughnutChart" ? chartPieArea(area, scale, look) : {
+			x: area.left,
+			y: area.top,
+			width: area.right - area.left,
+			height: area.bottom - area.top
+		};
+		if (!(plot.width >= 24) || !(plot.height >= 24)) return {
+			state: "unavailable",
+			reason: "ChartPreviewTextSpaceUnavailable"
+		};
+		return {
+			state: "ready",
+			plot,
+			data: plot,
+			ticks: [],
+			categories: [],
+			...shared,
+			...pie ? {
+				axes_hidden: {
+					value: true,
+					category: true
+				},
+				direction: "pie"
+			} : {},
+			summary
+		};
+	}
+	const axes = chartAxisLayout({
+		item,
+		look,
+		scale,
+		measure,
+		area,
+		labels
+	});
+	if (axes.state !== "ready") return axes;
+	const { shortened, category_omitted: categoryOmitted, tick_labels_omitted: tickLabelsOmitted, ...body } = axes;
+	return {
+		...body,
+		...shared,
+		summary: {
+			...summary,
+			categoryOmitted,
+			shortened: summary.shortened + shortened,
+			...tickLabelsOmitted ? { tickLabelsOmitted } : {}
+		}
+	};
+}
+/** measure(text, style) returns the width of text in one of the look's text styles. */
+function chartPreviewTextLayout(item, measure, { requireTitleFit = false } = {}) {
+	const look = item.primitives.look ?? defaultChartLook(item.primitives);
+	let refused;
+	for (const attempt of ATTEMPTS) {
+		const layout = layoutAt(item, look, attempt, measure, { requireTitleFit });
+		if (layout.state === "ready") return layout;
+		refused ??= layout;
+	}
+	return refused;
+}
+var ATTEMPTS, FLAT_FAMILIES;
+var init_chart_preview_text_layout = __esmMin((() => {
+	init_chart_axis_layout();
+	init_chart_frame_layout();
+	init_chart_pie_text_layout();
+	init_chart_look();
+	ATTEMPTS = [
+		...[
+			1,
+			.85,
+			.7,
+			.6,
+			.5
+		].map((scale) => ({
+			scale,
+			legend: true,
+			labels: true
+		})),
+		{
+			scale: .5,
+			legend: false,
+			labels: true
+		},
+		{
+			scale: .5,
+			legend: false,
+			labels: false
+		}
+	];
+	FLAT_FAMILIES = /* @__PURE__ */ new Set(["areaChart", "bubbleChart"]);
+}));
+// ../../web/preview/chart-preview-annotation-paint.mjs
+function rule(ctx, shape) {
+	if (shape.line === "none") return false;
+	ctx.strokeStyle = shape.line;
+	ctx.lineWidth = shape.width;
+	return true;
+}
+function segment(ctx, ...points) {
+	ctx.beginPath();
+	for (const [i, [x, y]] of points.entries()) ctx[i ? "lineTo" : "moveTo"](x, y);
+	ctx.stroke();
+}
+function label(ctx, style, align, baseline) {
+	ctx.font = chartFont(style);
+	ctx.fillStyle = style.color;
+	ctx.textAlign = align;
+	ctx.textBaseline = baseline;
+}
+/** Background and border of the whole chart. */
+function paintChartFrame(ctx, look, item, scrollTop) {
+	const y = item.y - scrollTop;
+	if (look.frame.fill !== "none") {
+		ctx.fillStyle = look.frame.fill;
+		ctx.fillRect(item.x, y, item.width, item.height);
+	}
+	if (rule(ctx, look.frame)) {
+		const half = look.frame.width / 2;
+		ctx.strokeRect(item.x + half, y + half, item.width - 2 * half, item.height - 2 * half);
+	}
+}
+/** Plot background and grid lines, which the data covers. */
+function paintChartPreviewGrid(ctx, layout, item, scrollTop) {
+	const { plot, look, depth } = layout;
+	const x = item.x + plot.x;
+	const y = item.y + plot.y - scrollTop;
+	const back = depth ?? {
+		x: 0,
+		y: 0
+	};
+	if (look.plot.fill !== "none") {
+		ctx.fillStyle = look.plot.fill;
+		ctx.fillRect(x + back.x, y + back.y, plot.width, plot.height);
+	}
+	if (rule(ctx, look.plot)) ctx.strokeRect(x + back.x, y + back.y, plot.width, plot.height);
+	const across = layout.direction === "bar";
+	const upright = (fraction) => {
+		const px = x + fraction * plot.width;
+		const bottom = y + plot.height;
+		segment(ctx, ...depth ? [[px, bottom]] : [], [px + back.x, bottom + back.y], [px + back.x, y + back.y]);
+	};
+	const level = (fraction) => {
+		const py = y + (1 - fraction) * plot.height;
+		segment(ctx, ...depth ? [[x, py]] : [], [x + back.x, py + back.y], [x + plot.width + back.x, py + back.y]);
+	};
+	if (layout.grid.value.length && rule(ctx, look.axes.value.grid)) for (const { fraction } of layout.grid.value) (across ? upright : level)(fraction);
+	if (layout.grid.category.length && rule(ctx, look.axes.category.grid)) for (const { fraction } of layout.grid.category) (across ? level : upright)(fraction);
+}
+function paintAxisLabels(ctx, layout, x, y) {
+	const { plot, styles, label_gap: gap, label_middle: middle } = layout;
+	const across = layout.direction === "bar";
+	const onRight = layout.axis_positions?.value === "r";
+	const onTop = layout.axis_positions?.category === "t";
+	const beside = (rows, style, right) => {
+		label(ctx, style, right ? "left" : "right", "middle");
+		const at = right ? x + plot.width + gap : x - gap;
+		const room = Math.max(1, right ? plot.width : plot.x - gap);
+		for (const row of rows) if (row.text !== null) ctx.fillText(row.text, at, y + (1 - row.fraction) * plot.height, room);
+	};
+	const below = (rows, style, room) => {
+		label(ctx, style, "center", "middle");
+		const at = onTop ? y - middle : y + plot.height + middle;
+		for (const row of rows) if (row.text !== null) ctx.fillText(row.text, x + row.fraction * plot.width, at, room);
+	};
+	if (across) {
+		beside(layout.categories, styles.category, onRight);
+		below(layout.tick_labels, styles.value, plot.width);
+	} else {
+		beside(layout.tick_labels, styles.value, onRight);
+		below(layout.categories, styles.category, layout.category_slot);
+	}
+	if (layout.right_ticks) beside(layout.right_tick_labels, styles.right, true);
+}
+function paintAxisLines(ctx, layout, x, y) {
+	const { plot, look, depth } = layout;
+	const across = layout.direction === "bar";
+	const right = x + plot.width;
+	const bottom = y + plot.height;
+	const hidden = layout.axes_hidden;
+	const crossing = layout.category_axis_fraction;
+	const zeroX = x + crossing * plot.width;
+	const zeroY = bottom - crossing * plot.height;
+	const valueX = layout.axis_positions?.value === "r" ? right : x + layout.value_axis_fraction * plot.width;
+	const categoryY = layout.axis_positions?.category === "t" ? y : zeroY;
+	if (!hidden.value && rule(ctx, look.axes.value.line)) segment(ctx, ...across ? [[x, bottom], [right, bottom]] : [[valueX, y], [valueX, bottom]]);
+	if (layout.right_ticks && rule(ctx, (look.axes.right ?? look.axes.value).line)) segment(ctx, [right, y], [right, bottom]);
+	if (!hidden.category && rule(ctx, look.axes.category.line)) {
+		const end = across ? [zeroX, y] : [right, categoryY];
+		segment(ctx, across ? [zeroX, bottom] : [x, categoryY], end, ...depth ? [[end[0] + depth.x, end[1] + depth.y]] : []);
+	}
+	for (const tick of layout.major_tick_segments ?? []) if (rule(ctx, tick.axis === "category" ? look.axes.category.line : ((tick.axis === "rightValue" ? look.axes.right : null) ?? look.axes.value).line)) segment(ctx, [x + tick.x1, y + tick.y1], [x + tick.x2, y + tick.y2]);
+}
+function paintChartPreviewAxes(ctx, layout, item, scrollTop) {
+	const x = item.x + layout.plot.x;
+	const y = item.y + layout.plot.y - scrollTop;
+	paintAxisLines(ctx, layout, x, y);
+	paintAxisLabels(ctx, layout, x, y);
+}
+/** styleOf(row) gives the fill and the line of the entry's series or slice. */
+function paintChartPreviewLegend(ctx, legend, item, scrollTop, styleOf) {
+	for (const row of legend) {
+		const x = item.x + row.x;
+		const y = item.y + row.y - scrollTop;
+		const { size } = row.style;
+		const style = styleOf(row);
+		const center = x + row.keyWidth / 2 + KEY_CENTER;
+		if (!row.key) {
+			const side = size * KEY_SQUARE;
+			ctx.beginPath();
+			ctx.rect(center - side / 2, y + size * KEY_DROP - side / 2, side, side);
+			if (style.fill !== "none") {
+				ctx.fillStyle = style.fill;
+				ctx.fill();
+			}
+			if (style.outline !== "none") {
+				ctx.strokeStyle = style.outline;
+				ctx.lineWidth = 1;
+				ctx.stroke();
+			}
+		} else {
+			if (row.key.stroke && style.line !== "none") {
+				ctx.strokeStyle = style.line;
+				ctx.lineWidth = style.line_width;
+				const half = row.keyWidth * KEY_LINE / 2;
+				segment(ctx, [center - half, y], [center + half, y]);
+			}
+			ctx.strokeStyle = style.marker;
+			ctx.fillStyle = style.marker;
+			if (row.key.marker) paintChartMarker(ctx, row.key.marker, center, y);
+		}
+		label(ctx, row.style, "left", "middle");
+		ctx.fillText(row.text, item.x + row.textX, y, row.maxWidth);
+	}
+}
+function paintChartPreviewTitle(ctx, title, item, scrollTop) {
+	label(ctx, title.style, "center", "middle");
+	for (const [index, text] of title.lines.entries()) ctx.fillText(text, item.x + title.x, item.y - scrollTop + title.y + index * title.lineHeight, title.maxWidth);
+}
+var KEY_SQUARE, KEY_DROP, KEY_CENTER, KEY_LINE;
+var init_chart_preview_annotation_paint = __esmMin((() => {
+	init_chart_look();
 	init_chart_marker_paint();
-	init_chart_curve_paths();
+	KEY_SQUARE = .62;
+	KEY_DROP = .1;
+	KEY_CENTER = .55;
+	KEY_LINE = .98;
 }));
 // ../../web/preview/chart-pie-paint.mjs
 function validChartPie(pie) {
@@ -35149,7 +35921,8 @@ function paintChartPie(ctx, pie, plot, x, y, color) {
 	if (!validChartPie(pie)) return false;
 	return paintChartCircularGroup(ctx, pie, pie.first_slice_angle * Math.PI / 180 - Math.PI / 2, plot, x, y, color);
 }
-function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color) {
+/** circle moves the group to a center and a radius of its own. */
+function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color, circle = null) {
 	if (!validChartCircularGroup(pie, origin) || ![
 		x,
 		y,
@@ -35159,17 +35932,16 @@ function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color) {
 	const size = Math.min(plot.width, plot.height);
 	ctx.save();
 	try {
-		ctx.beginPath();
-		ctx.rect(x, y, plot.width, plot.height);
-		ctx.clip();
 		for (const slice of pie.slices) {
 			if (slice.end_angle === slice.start_angle) continue;
-			const cx = x + plot.width / 2 + (slice.center_x - .5) * size;
-			const cy = y + plot.height / 2 + (slice.center_y - .5) * size;
-			ctx.fillStyle = color(slice.color_index);
+			const cx = circle?.x ?? x + plot.width / 2 + (slice.center_x - .5) * size;
+			const cy = circle?.y ?? y + plot.height / 2 + (slice.center_y - .5) * size;
+			const fill = color(slice.color_index, slice.index);
+			if (fill === "none") continue;
+			ctx.fillStyle = fill;
 			ctx.beginPath();
 			ctx.moveTo(cx, cy);
-			ctx.arc(cx, cy, slice.radius * size, slice.start_angle, slice.end_angle);
+			ctx.arc(cx, cy, circle?.radius ?? slice.radius * size, slice.start_angle, slice.end_angle);
 			ctx.closePath();
 			ctx.fill();
 		}
@@ -35180,8 +35952,60 @@ function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color) {
 }
 var init_chart_pie_paint = __esmMin((() => {}));
 // ../../web/preview/chart-of-pie-paint.mjs
+/** The gap is a percentage of the radius of the first pie. */
+function placeOfPieGroups(value, plot, x, y) {
+	const ratio = value.second_pie_size / 100;
+	const shares = 1 + ratio + value.gap_width / 200;
+	const size = Math.min(plot.height, plot.width * FILL / shares);
+	const left = x + (plot.width - size * shares) / 2;
+	const middle = y + plot.height / 2;
+	const second = size * ratio / 2;
+	return {
+		primary: {
+			x: left + size / 2,
+			y: middle,
+			radius: size / 2
+		},
+		secondary: {
+			x: left + size * shares - second,
+			y: middle,
+			radius: second
+		}
+	};
+}
+/** Lines from the edges of the combined slice that touch the second group. */
+function paintConnectors(ctx, value, { primary, secondary }) {
+	const combined = value.groups[0].slices.at(-1);
+	if (combined?.kind !== "combined" || combined.end_angle <= combined.start_angle) return;
+	ctx.strokeStyle = CONNECTOR;
+	ctx.lineWidth = 1;
+	for (const [angle, side] of [[combined.start_angle, -1], [combined.end_angle, 1]]) {
+		const from = {
+			x: primary.x + Math.cos(angle) * primary.radius,
+			y: primary.y + Math.sin(angle) * primary.radius
+		};
+		let to = {
+			x: secondary.x - secondary.radius * BAR_WIDTH,
+			y: secondary.y + side * secondary.radius
+		};
+		if (value.plot_type === "pie") {
+			const distance = Math.hypot(secondary.x - from.x, secondary.y - from.y);
+			if (distance <= secondary.radius) continue;
+			const turn = Math.atan2(secondary.y - from.y, secondary.x - from.x) + side * Math.asin(secondary.radius / distance);
+			const length = Math.sqrt(distance ** 2 - secondary.radius ** 2);
+			to = {
+				x: from.x + Math.cos(turn) * length,
+				y: from.y + Math.sin(turn) * length
+			};
+		}
+		ctx.beginPath();
+		ctx.moveTo(from.x, from.y);
+		ctx.lineTo(to.x, to.y);
+		ctx.stroke();
+	}
+}
 function validChartOfPie(value) {
-	return value && ["pie", "bar"].includes(value.plot_type) && Array.isArray(value.groups) && value.groups.length === (value.plot_type === "pie" ? 2 : 1) && value.groups.every((group) => validChartCircularGroup(group, group.origin_angle)) && Array.isArray(value.bars) && (value.plot_type !== "pie" || value.bars.length === 0) && value.bars.every(({ rectangle: r, color_index: color }) => r && Number.isInteger(color) && color >= 0 && [
+	return value && ["pie", "bar"].includes(value.plot_type) && Number.isFinite(value.second_pie_size) && value.second_pie_size > 0 && Number.isFinite(value.gap_width) && value.gap_width >= 0 && Array.isArray(value.groups) && value.groups.length === (value.plot_type === "pie" ? 2 : 1) && value.groups.every((group) => validChartCircularGroup(group, group.origin_angle)) && Array.isArray(value.bars) && (value.plot_type !== "pie" || value.bars.length === 0) && value.bars.every(({ rectangle: r, color_index: color }) => r && Number.isInteger(color) && color >= 0 && [
 		r.x,
 		r.y,
 		r.width,
@@ -35195,25 +36019,324 @@ function paintChartOfPie(ctx, value, plot, x, y, color) {
 		plot?.width,
 		plot?.height
 	].every(Number.isFinite) || plot.width <= 0 || plot.height <= 0) return false;
-	const size = Math.min(plot.width, plot.height);
+	const places = placeOfPieGroups(value, plot, x, y);
 	ctx.save();
 	try {
-		ctx.beginPath();
-		ctx.rect(x, y, plot.width, plot.height);
-		ctx.clip();
-		for (const group of value.groups) if (!paintChartCircularGroup(ctx, group, group.origin_angle, plot, x, y, color)) return false;
+		paintConnectors(ctx, value, places);
+		for (const group of value.groups) if (!paintChartCircularGroup(ctx, group, group.origin_angle, plot, x, y, color, places[group.kind])) return false;
+		const { x: center, y: middle, radius } = places.secondary;
+		let top = middle - radius;
+		const total = value.bars.reduce((sum, bar) => sum + bar.rectangle.height, 0);
 		for (const bar of value.bars) {
-			const r = bar.rectangle;
-			ctx.fillStyle = color(bar.color_index);
-			ctx.fillRect(x + plot.width / 2 + (r.x - .5) * size, y + plot.height / 2 + (r.y - .5) * size, r.width * size, r.height * size);
+			const height = total > 0 ? bar.rectangle.height / total * 2 * radius : 0;
+			const fill = color(bar.color_index, bar.index);
+			if (fill !== "none") {
+				ctx.fillStyle = fill;
+				ctx.fillRect(center - radius * BAR_WIDTH, top, 2 * radius * BAR_WIDTH, height);
+			}
+			top += height;
 		}
 		return true;
 	} finally {
 		ctx.restore();
 	}
 }
+var FILL, BAR_WIDTH, CONNECTOR;
 var init_chart_of_pie_paint = __esmMin((() => {
 	init_chart_pie_paint();
+	FILL = .96;
+	BAR_WIDTH = .45;
+	CONNECTOR = "#000000";
+}));
+// ../../web/preview/chart-data-labels.mjs
+function labelText(labels, { value, share, category, series }) {
+	const parts = [];
+	if (labels.series && series) parts.push(series);
+	if (labels.category && category) parts.push(category);
+	if (labels.value && Number.isFinite(value)) parts.push(chartNumberText(value, labels.format));
+	if (labels.percent && Number.isFinite(share)) parts.push(chartNumberText(share, "0%"));
+	return parts.join(SEPARATOR);
+}
+/** The end of the bar is where its value is, also for a value below zero. */
+function barPlace(place, box, { across, backwards, stacked }, size) {
+	const wanted = place ?? (stacked ? "ctr" : "outEnd");
+	const at = stacked && wanted === "outEnd" ? "ctr" : wanted;
+	const middle = {
+		x: box.x + box.width / 2,
+		y: box.y + box.height / 2,
+		align: "center"
+	};
+	if (at === "ctr") return middle;
+	const forwards = !backwards;
+	const atEnd = at !== "inBase";
+	if (across) {
+		const right = atEnd === forwards;
+		const edge = right ? box.x + box.width : box.x;
+		const outward = at === "outEnd" === right;
+		return {
+			x: edge + (outward ? BAR_ROOM : -4),
+			y: middle.y,
+			align: outward ? "left" : "right"
+		};
+	}
+	const top = atEnd === forwards;
+	const edge = top ? box.y : box.y + box.height;
+	const upward = at === "outEnd" === top;
+	return {
+		x: middle.x,
+		y: edge + (upward ? -1 : 1) * size * .75,
+		align: "center"
+	};
+}
+function pointPlace(place, x, y, size) {
+	switch (place) {
+		case "t": return {
+			x,
+			y: y - size,
+			align: "center"
+		};
+		case "b": return {
+			x,
+			y: y + size,
+			align: "center"
+		};
+		case "l": return {
+			x: x - MARKER_ROOM,
+			y,
+			align: "right"
+		};
+		case "ctr": return {
+			x,
+			y,
+			align: "center"
+		};
+		default: return {
+			x: x + MARKER_ROOM,
+			y,
+			align: "left"
+		};
+	}
+}
+/** Positions are in the coordinates of the layout. */
+function chartDataLabels(primitives, layout) {
+	const labelled = new Map(layout.look.series.filter((row) => row.labels).map((row) => [row.node, row.labels]));
+	if (!labelled.size) return [];
+	const names = new Map((primitives.legend ?? []).map((row) => [row.series_node, row.text]));
+	const categories = new Map((primitives.categories ?? []).map((row) => [row.index, row.text]));
+	const result = [];
+	const add = (node, facts, placeOf) => {
+		const labels = labelled.get(node);
+		if (!labels) return;
+		const text = labelText(labels, {
+			series: names.get(node),
+			...facts
+		});
+		if (text) result.push({
+			text,
+			style: labels.style,
+			...placeOf(labels)
+		});
+	};
+	const stacked = ["stacked", "percentStacked"].includes(primitives.grouping);
+	const across = primitives.direction === "bar";
+	const { data } = layout;
+	for (const bar of [...primitives.bars ?? [], ...primitives.bar_3d?.base_bars ?? []]) {
+		const r = bar.rectangle;
+		const box = {
+			x: data.x + r.x * data.width,
+			y: data.y + r.y * data.height,
+			width: r.width * data.width,
+			height: r.height * data.height
+		};
+		const backwards = bar.value < 0 !== !!primitives.value_reversed;
+		add(bar.series_node, {
+			value: bar.value,
+			category: categories.get(bar.index)
+		}, (labels) => barPlace(labels.place, box, {
+			across,
+			backwards,
+			stacked
+		}, labels.style.size));
+	}
+	const own = layout.right_data ?? data;
+	const visible = ({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
+	for (const line of primitives.lines ?? []) for (const point of line.paths.flat().filter(visible)) add(line.series_node, {
+		value: point.value,
+		category: categories.get(point.index)
+	}, (labels) => pointPlace(labels.place, own.x + point.x * own.width, own.y + point.y * own.height, labels.style.size));
+	for (const row of primitives.scatter?.rows ?? []) for (const point of row.points.filter(visible)) add(row.series_node, { value: point.y_value }, (labels) => pointPlace(labels.place, data.x + point.x * data.width, data.y + point.y * data.height, labels.style.size));
+	const { plot } = layout;
+	const size = Math.min(plot.width, plot.height);
+	const slices = (node, group, circleOf, { flat = 1, turn = 0 } = {}) => {
+		for (const slice of group.slices) {
+			const share = slice.end_fraction - slice.start_fraction;
+			if (!(share > 0) || slice.kind === "combined") continue;
+			const middle = (slice.start_angle + slice.end_angle) / 2 + turn;
+			const circle = circleOf(slice);
+			const facts = {
+				value: slice.value,
+				share: slice.global_fraction ?? share,
+				category: slice.category
+			};
+			add(node, facts, (labels) => {
+				const reach = circle.radius * (SLICE_PLACES[labels.place] ?? SLICE_DEFAULT);
+				return {
+					x: circle.x + Math.cos(middle) * reach,
+					y: circle.y + Math.sin(middle) * reach * flat,
+					align: "center"
+				};
+			});
+		}
+	};
+	const pie = primitives.pie ?? primitives.pie_3d?.pie;
+	if (pie) {
+		const { ratio: flat = 1, rotation: turn = 0 } = primitives.pie_3d ?? {};
+		slices(pie.series_node, pie, (slice) => ({
+			x: plot.x + plot.width / 2 + (slice.center_x - .5) * size,
+			y: plot.y + plot.height / 2 + (slice.center_y - .5) * size * flat,
+			radius: slice.radius * size
+		}), {
+			flat,
+			turn
+		});
+	}
+	if (primitives.of_pie) {
+		const places = placeOfPieGroups(primitives.of_pie, plot, plot.x, plot.y);
+		for (const group of primitives.of_pie.groups) slices(primitives.of_pie.membership.series_node, group, () => places[group.kind]);
+	}
+	return result;
+}
+function paintChartDataLabels(ctx, labels, item, scrollTop) {
+	ctx.textBaseline = "middle";
+	for (const { text, x, y, align, style } of labels) {
+		ctx.font = chartFont(style);
+		ctx.fillStyle = style.color;
+		ctx.textAlign = align;
+		ctx.fillText(text, item.x + x, item.y - scrollTop + y);
+	}
+}
+var SEPARATOR, MARKER_ROOM, BAR_ROOM, SLICE_PLACES, SLICE_DEFAULT;
+var init_chart_data_labels = __esmMin((() => {
+	init_chart_look();
+	init_chart_number_text();
+	init_chart_of_pie_paint();
+	SEPARATOR = ", ";
+	MARKER_ROOM = 7;
+	BAR_ROOM = 4;
+	SLICE_PLACES = {
+		ctr: .5,
+		inEnd: .8,
+		outEnd: 1.12
+	};
+	SLICE_DEFAULT = .7;
+}));
+// ../../web/preview/chart-line-paint.mjs
+/** Straight strokes cut at the ends of the axis, then the markers on top.
+* style(node) gives the colors and the width of a series. */
+function paintChartLines(ctx, lines, plot, x, y, style) {
+	ctx.save();
+	try {
+		ctx.lineJoin = "round";
+		for (const line of lines) {
+			const { line: color, line_width: width, marker } = style(line.series_node);
+			ctx.strokeStyle = color;
+			ctx.lineWidth = width;
+			for (const path of color === "none" ? [] : line.paths) {
+				if (path.length < 2) continue;
+				ctx.beginPath();
+				for (let i = 1; i < path.length; i++) {
+					const segment = clipChartLineSegment(path[i - 1], path[i]);
+					if (!segment) continue;
+					const [start, end] = segment;
+					ctx.moveTo(x + start.x * plot.width, y + start.y * plot.height);
+					ctx.lineTo(x + end.x * plot.width, y + end.y * plot.height);
+				}
+				ctx.stroke();
+			}
+			ctx.strokeStyle = marker;
+			ctx.fillStyle = marker;
+			if (line.marker) for (const path of line.paths) for (const point of path) {
+				if (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) continue;
+				paintChartMarker(ctx, line.marker, x + point.x * plot.width, y + point.y * plot.height);
+			}
+		}
+	} finally {
+		ctx.restore();
+	}
+}
+var init_chart_line_paint = __esmMin((() => {
+	init_chart_line_clip();
+	init_chart_marker_paint();
+}));
+// ../../web/preview/chart-scatter-paint.mjs
+/** Straight or smooth XY paths and their markers. style(node) gives the color
+* and the width of a series. */
+function paintChartScatter(ctx, scatter, plot, x, y, style) {
+	const pixels = (segment) => [
+		segment.start.x * plot.width + x,
+		segment.start.y * plot.height + y,
+		segment.control1.x * plot.width + x,
+		segment.control1.y * plot.height + y,
+		segment.control2.x * plot.width + x,
+		segment.control2.y * plot.height + y,
+		segment.end.x * plot.width + x,
+		segment.end.y * plot.height + y
+	];
+	for (const row of scatter.rows) {
+		if (["smooth", "smoothMarker"].includes(scatter.style) && row.curves === void 0) return false;
+		if (row.curves !== null && row.curves !== void 0) {
+			if (!validChartCurvePaths(row.curves)) return false;
+			for (const path of row.curves) for (const segment of path) if (!pixels(segment).every(Number.isFinite)) return false;
+		}
+	}
+	ctx.save();
+	try {
+		ctx.lineJoin = "round";
+		for (const row of scatter.rows) {
+			const { line: color, line_width: width, marker: markerColor } = style(row.series_node);
+			ctx.strokeStyle = color;
+			ctx.lineWidth = width;
+			if (color !== "none" && scatter.style !== "marker" && scatter.style !== "none") {
+				ctx.beginPath();
+				if (row.curves) for (const path of row.curves) for (const [index, segment] of path.entries()) {
+					const values = pixels(segment);
+					if (index === 0) ctx.moveTo(values[0], values[1]);
+					ctx.bezierCurveTo(...values.slice(2));
+				}
+				else for (let i = 1; i < row.points.length; i++) {
+					if (row.points[i].break_before) continue;
+					const segment = clipChartSegment(row.points[i - 1], row.points[i]);
+					if (!segment) continue;
+					const [a, b] = segment;
+					ctx.moveTo(x + a.x * plot.width, y + a.y * plot.height);
+					ctx.lineTo(x + b.x * plot.width, y + b.y * plot.height);
+				}
+				ctx.stroke();
+			}
+			ctx.strokeStyle = markerColor;
+			ctx.fillStyle = markerColor;
+			const marker = row.marker ?? {
+				symbol: [
+					"none",
+					"line",
+					"smooth"
+				].includes(scatter.style) ? "none" : "circle",
+				radius: 3
+			};
+			for (const point of row.points) {
+				if (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) continue;
+				paintChartMarker(ctx, marker, x + point.x * plot.width, y + point.y * plot.height);
+			}
+		}
+		return true;
+	} finally {
+		ctx.restore();
+	}
+}
+var init_chart_scatter_paint = __esmMin((() => {
+	init_chart_segment_clip();
+	init_chart_marker_paint();
+	init_chart_curve_paths();
 }));
 // ../../web/preview/chart-stock-paint.mjs
 function validChartStock(stock) {
@@ -35232,7 +36355,7 @@ function validChartStock(stock) {
 		row.rectangle.height
 	].every(Number.isFinite) && row.rectangle.x >= 0 && row.rectangle.width >= 0 && row.rectangle.x + row.rectangle.width <= 1 && row.rectangle.height >= 0);
 }
-/** Plot-clipped preview strokes/fills; source drawing styles are not applied. */
+/** High-low lines and the bars between the first and the last price. */
 function paintChartStock(ctx, stock, plot, x, y) {
 	if (!validChartStock(stock) || ![
 		x,
@@ -35245,7 +36368,7 @@ function paintChartStock(ctx, stock, plot, x, y) {
 		ctx.beginPath();
 		ctx.rect(x, y, plot.width, plot.height);
 		ctx.clip();
-		ctx.strokeStyle = "#444444";
+		ctx.strokeStyle = STROKE;
 		ctx.lineWidth = 1;
 		for (const row of stock.high_low) {
 			const segment = clipChartLineSegment({
@@ -35267,7 +36390,7 @@ function paintChartStock(ctx, stock, plot, x, y) {
 			if (low > 1 || high < 0) continue;
 			const start = Math.max(0, low), end = Math.min(1, high);
 			const left = x + r.x * plot.width, top = y + start * plot.height, height = (end - start) * plot.height;
-			ctx.fillStyle = row.direction === "down" ? "#444444" : "#ffffff";
+			ctx.fillStyle = row.direction === "down" ? DOWN : UP;
 			ctx.fillRect(left, top, r.width * plot.width, height);
 			if (r.height === 0) {
 				ctx.beginPath();
@@ -35298,55 +36421,13 @@ function paintChartStock(ctx, stock, plot, x, y) {
 		ctx.restore();
 	}
 }
+var STROKE, UP, DOWN;
 var init_chart_stock_paint = __esmMin((() => {
 	init_chart_line_clip();
+	STROKE = "#000000";
+	UP = "#FFFFFF";
+	DOWN = "#3F3F3F";
 }));
-// ../../web/preview/chart-bar-3d-paint.mjs
-function validChartBar3D(value) {
-	if (!value || !Array.isArray(value.faces)) return false;
-	for (const face of value.faces) {
-		if (!face || ![
-			"front",
-			"side",
-			"cap"
-		].includes(face.kind) || !Number.isFinite(face.depth) || !Array.isArray(face.points) || face.points.length !== 4) return false;
-		for (const point of face.points) if (!point || ![point.x, point.y].every(Number.isFinite)) return false;
-	}
-	return true;
-}
-function paintChartBar3D(ctx, value, plot, x, y, color) {
-	if (!validChartBar3D(value)) return false;
-	const faces = value.faces.map((face) => ({
-		...face,
-		pixels: face.points.map((p) => ({
-			x: x + p.x * plot.width,
-			y: y + p.y * plot.height
-		}))
-	}));
-	if (faces.some((face) => face.pixels.some((point) => ![point.x, point.y].every(Number.isFinite)))) return false;
-	ctx.save();
-	try {
-		ctx.beginPath();
-		ctx.rect(x, y, plot.width, plot.height);
-		ctx.clip();
-		for (const face of faces) {
-			ctx.fillStyle = color(face.series_node);
-			ctx.beginPath();
-			ctx.moveTo(face.pixels[0].x, face.pixels[0].y);
-			for (const point of face.pixels.slice(1)) ctx.lineTo(point.x, point.y);
-			ctx.closePath();
-			ctx.fill();
-			if (face.kind !== "front") {
-				ctx.fillStyle = face.kind === "cap" ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)";
-				ctx.fill();
-			}
-		}
-		return true;
-	} finally {
-		ctx.restore();
-	}
-}
-var init_chart_bar_3d_paint = __esmMin((() => {}));
 // ../../web/preview/chart-pie-3d-paint.mjs
 function validChartPie3D(value) {
 	if (!value || !validChartPie(value.pie) || ![
@@ -35422,13 +36503,24 @@ var init_chart_pie_3d_paint = __esmMin((() => {
 	init_chart_pie_paint();
 }));
 // ../../web/preview/chart-preview-paint.mjs
+/** Every named entry is there, whole and unsqueezed. */
+function legendFits(ctx, rows, legend) {
+	const named = rows.filter((row) => row.text != null);
+	if (named.length !== legend.length) return false;
+	return named.every((row) => {
+		const entry = legend.find((item) => item.series_node === row.series_node && item.color_key === row.color_key);
+		if (!entry || entry.text !== row.text) return false;
+		ctx.font = chartFont(entry.style);
+		return ctx.measureText(entry.text).width <= entry.maxWidth;
+	});
+}
 function clipToCell(ctx, clip, scrollTop) {
 	if (!clip) return;
 	ctx.beginPath();
 	ctx.rect(clip.x, clip.y - scrollTop, clip.width, clip.height);
 	ctx.clip();
 }
-/** Preview colors only. Source chart style, axes and labels are not applied yet. */
+/** Draws the frame, the axes, the data, the legend and the title of a chart. */
 function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTitleFit = false, requireLegendFit = false } = {}) {
 	if (!item || ![
 		item.x,
@@ -35487,17 +36579,6 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 	if (bar3d && !validChartBar3D(bar3d)) return false;
 	const family = item.primitives.family_geometry;
 	if (family !== void 0 && !validChartFamily(family)) return false;
-	const series = /* @__PURE__ */ new Map();
-	for (const row of item.primitives.legend ?? []) if (!series.has(row.series_node)) series.set(row.series_node, series.size);
-	for (const row of [
-		...bars,
-		...lines,
-		...scatter?.rows ?? [],
-		...bar3d?.faces ?? [],
-		...family?.polygons ?? [],
-		...family?.strokes ?? [],
-		...family?.circles ?? []
-	]) if (!series.has(row.series_node)) series.set(row.series_node, series.size);
 	ctx.save();
 	try {
 		clipToCell(ctx, item.clip, scrollTop);
@@ -35516,48 +36597,106 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 				scrollTop = 0;
 			}
 		}
-		ctx.font = "12px sans-serif";
-		const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width, { requireTitleFit });
+		const presentation = chartPreviewTextLayout(item, (text, style) => {
+			ctx.font = chartFont(style);
+			return ctx.measureText(text).width;
+		}, { requireTitleFit });
 		if (presentation.state !== "ready") return false;
-		if (requireLegendFit) {
-			const named = item.primitives.legend.filter((row) => row.text != null);
-			if (named.length !== presentation.legend.length || presentation.legend.some((entry, index) => entry.series_node !== named[index].series_node || entry.text !== named[index].text || !(ctx.measureText(entry.text).width <= entry.maxWidth))) return false;
+		if (requireLegendFit && !legendFits(ctx, item.primitives.legend ?? [], presentation.legend)) return false;
+		const { look, plot, data } = presentation;
+		if (presentation.direction && presentation.direction !== "pie") {
+			const tickPlan = chartMajorTickSegments(presentation, {
+				...item.primitives,
+				major_tick_marks: item.primitives.major_tick_marks ?? {
+					value: look.axes.value.tick_mark,
+					category: look.axes.category.tick_mark
+				},
+				major_tick_positions: item.primitives.major_tick_positions ?? {
+					value: look.axes.value.position,
+					category: look.axes.category.position
+				}
+			}, presentation.tick_length);
+			if (tickPlan.state !== "ready") return false;
+			presentation.major_tick_segments = tickPlan.segments;
 		}
-		const tickPlan = chartMajorTickSegments(presentation, item.primitives);
-		if (tickPlan.state !== "ready") return false;
-		presentation.major_tick_segments = tickPlan.segments;
-		const plot = presentation.plot;
 		ctx.beginPath();
 		ctx.rect(item.x, item.y - scrollTop, item.width, item.height);
 		ctx.clip();
+		paintChartFrame(ctx, look, item, scrollTop);
+		const styles = new Map(look.series.map((row) => [row.node, row]));
+		const unnamed = {
+			fill: chartColors[0],
+			line: chartColors[0],
+			line_width: 3,
+			outline: "none",
+			marker: chartColors[0]
+		};
+		const style = (node) => styles.get(node) ?? unnamed;
+		const fill = (node) => style(node).fill;
+		const slices = new Map(look.points.map((row) => [`${row.series_node}:${row.index}`, row.fill]));
+		const own = (node, index) => slices.get(`${node}:${index}`);
+		const slice = (position, node, index) => own(node, index) ?? chartColors[position % chartColors.length];
+		const circular = pie ?? pie3d?.pie ?? ofPie?.membership;
+		const point = (position, index) => slice(position, circular?.series_node, index);
+		const left = item.x + data.x;
+		const top = item.y - scrollTop + data.y;
 		if (empty) {
+			ctx.font = chartFont(look.label);
 			ctx.fillStyle = "#666";
 			ctx.textAlign = "center";
 			ctx.fillText("표시 계열에 숫자 데이터 없음", item.x + item.width / 2, item.y - scrollTop + item.height / 2);
 		}
-		if (presentation.ticks.length) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
-		if (family && !paintChartFamily(ctx, family, plot, item.x + plot.x, item.y - scrollTop + plot.y, (node) => palette[series.get(node) % palette.length], (index) => palette[index % palette.length])) return false;
+		if (presentation.grid) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
+		const drawing = {
+			fill,
+			slice,
+			style,
+			label: look.label
+		};
+		if (family && !paintChartFamily(ctx, family, data, left, top, drawing)) return false;
 		for (const bar of bars) {
 			const r = bar.rectangle;
-			ctx.fillStyle = palette[series.get(bar.series_node) % palette.length];
-			ctx.fillRect(item.x + plot.x + r.x * plot.width, item.y - scrollTop + plot.y + r.y * plot.height, r.width * plot.width, r.height * plot.height);
+			const { fill: common, outline, outline_width: width } = style(bar.series_node);
+			const color = own(bar.series_node, bar.index) ?? common;
+			const box = [
+				left + r.x * data.width,
+				top + r.y * data.height,
+				r.width * data.width,
+				r.height * data.height
+			];
+			if (color !== "none") {
+				ctx.fillStyle = color;
+				ctx.fillRect(...box);
+			}
+			if (outline !== "none" && r.width > 0 && r.height > 0) {
+				ctx.strokeStyle = outline;
+				ctx.lineWidth = width;
+				ctx.strokeRect(...box);
+			}
 		}
-		if (stock && !paintChartStock(ctx, stock, plot, item.x + plot.x, item.y - scrollTop + plot.y)) return false;
-		if (bar3d && !paintChartBar3D(ctx, bar3d, plot, item.x + plot.x, item.y - scrollTop + plot.y, (node) => palette[series.get(node) % palette.length])) return false;
-		if (lines.length) paintChartLines(ctx, lines, plot, item.x + plot.x, item.y - scrollTop + plot.y, (node) => palette[series.get(node) % palette.length]);
-		if (scatter && !paintChartScatter(ctx, scatter, plot, item.x + plot.x, item.y - scrollTop + plot.y, (node) => palette[series.get(node) % palette.length])) return false;
-		if (pie && !paintChartPie(ctx, pie, plot, item.x + plot.x, item.y - scrollTop + plot.y, (index) => palette[index % palette.length])) return false;
-		if (pie3d && !paintChartPie3D(ctx, pie3d, plot, item.x + plot.x, item.y - scrollTop + plot.y, (index) => palette[index % palette.length])) return false;
-		if (ofPie && !paintChartOfPie(ctx, ofPie, plot, item.x + plot.x, item.y - scrollTop + plot.y, (index) => palette[index % palette.length])) return false;
+		if (bar3d && !paintChartBar3D(ctx, bar3d, presentation, item.x, item.y - scrollTop, fill)) return false;
+		if (lines.length) {
+			const area = presentation.right_data ?? data;
+			paintChartLines(ctx, lines, area, item.x + area.x, item.y - scrollTop + area.y, style);
+		}
+		if (stock && !paintChartStock(ctx, stock, data, left, top)) return false;
+		if (scatter && !paintChartScatter(ctx, scatter, data, left, top, style)) return false;
+		if (pie && !paintChartPie(ctx, pie, plot, left, top, point)) return false;
+		if (pie3d && !paintChartPie3D(ctx, pie3d, plot, left, top, point)) return false;
+		if (ofPie && !paintChartOfPie(ctx, ofPie, plot, left, top, point)) return false;
+		paintChartDataLabels(ctx, chartDataLabels(item.primitives, presentation), item, scrollTop);
 		if (presentation.title) paintChartPreviewTitle(ctx, presentation.title, item, scrollTop);
-		if (presentation.direction) paintChartPreviewAnnotations(ctx, presentation, item, scrollTop, (node) => palette[(pie || pie3d || ofPie ? node : series.get(node)) % palette.length]);
+		if (presentation.grid) paintChartPreviewAxes(ctx, presentation, item, scrollTop);
+		paintChartPreviewLegend(ctx, presentation.legend, item, scrollTop, (row) => row.color_key === void 0 ? style(row.series_node) : {
+			...unnamed,
+			fill: slice(row.color_key, row.series_node, row.point_index)
+		});
 		if (presentation.summary) report(presentation.summary);
 		return true;
 	} finally {
 		ctx.restore();
 	}
 }
-var palette;
 var init_chart_preview_paint = __esmMin((() => {
 	init_placeholder_box_paint();
 	init_chart_cell_scale();
@@ -35565,6 +36704,8 @@ var init_chart_preview_paint = __esmMin((() => {
 	init_chart_major_ticks();
 	init_chart_preview_text_layout();
 	init_chart_preview_annotation_paint();
+	init_chart_look();
+	init_chart_data_labels();
 	init_chart_line_paint();
 	init_chart_scatter_paint();
 	init_chart_marker_policy();
@@ -35572,17 +36713,9 @@ var init_chart_preview_paint = __esmMin((() => {
 	init_chart_of_pie_paint();
 	init_chart_stock_paint();
 	init_chart_curve_paths();
-	init_chart_bar_3d_paint();
+	init_chart_bar_3d_scene();
 	init_chart_pie_3d_paint();
 	init_chart_empty_circular();
-	palette = [
-		"#4472c4",
-		"#ed7d31",
-		"#a5a5a5",
-		"#ffc000",
-		"#5b9bd5",
-		"#70ad47"
-	];
 }));
 // ../../js/hwp5-chart-create-profiles.mjs
 function hwp5ChartCreateScatterStyle(profile) {
@@ -42943,30 +44076,6 @@ var init_cell_appearance_command = __esmMin((() => {
 	init_cell_border_batch();
 	init_cell_background_command();
 }));
-// ../../js/font-face-identity.mjs
-/** IDs are ordered within language partitions, never globally. */
-function validFontFaceOrder(rows) {
-	let previousLanguage = -1, previousId = -1;
-	for (const row of rows) {
-		const language = FONT_LANGUAGES.indexOf(row?.language);
-		if (language < 0 || language < previousLanguage || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || language === previousLanguage && row.id <= previousId) return false;
-		previousLanguage = language;
-		previousId = row.id;
-	}
-	return true;
-}
-var FONT_LANGUAGES;
-var init_font_face_identity = __esmMin((() => {
-	FONT_LANGUAGES = Object.freeze([
-		"hangul",
-		"latin",
-		"hanja",
-		"japanese",
-		"other",
-		"symbol",
-		"user"
-	]);
-}));
 // ../../js/font-metadata-wire.mjs
 function decodeMetadataWire(bytes, errorName) {
 	const fail = () => {
@@ -44463,33 +45572,6 @@ function decodeCharacterShades(bytes) {
 }
 var init_character_shades = __esmMin((() => {
 	init_character_snapshot_json();
-}));
-// ../../js/font-faces.mjs
-function decodeFontFaces(bytes) {
-	const fail = () => {
-		throw new Error("InvalidFontFaces");
-	};
-	if (!(bytes instanceof Uint8Array)) return fail();
-	let rows;
-	try {
-		rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-	} catch {
-		return fail();
-	}
-	if (!Array.isArray(rows) || rows.length > 1e6) return fail();
-	for (const row of rows) {
-		if (!row || typeof row !== "object" || Array.isArray(row) || Object.keys(row).length !== 3 || ![
-			"language",
-			"id",
-			"name"
-		].every((key) => Object.hasOwn(row, key))) return fail();
-		if (row.name !== null && (typeof row.name !== "string" || !row.name.isWellFormed() || new TextEncoder().encode(row.name).length > 4096)) return fail();
-	}
-	if (!validFontFaceOrder(rows)) return fail();
-	return rows;
-}
-var init_font_faces = __esmMin((() => {
-	init_font_face_identity();
 }));
 // ../../js/character-font-args.mjs
 function characterFontArgs(language, fontId) {
@@ -51269,9 +52351,9 @@ function encodeChartPointBatch(edits, { maxEdits, maxBytes }, encodeValue) {
 var init_chart_point_batch = __esmMin((() => {}));
 // ../../js/chart-display-host.mjs
 function chartDisplayHost(value, wrapper) {
-	if (!object$11(value) || value.wrapper_node !== wrapper || !uint$85(value.chart_node) || value.chart_node <= wrapper) return false;
+	if (!object$12(value) || value.wrapper_node !== wrapper || !uint$85(value.chart_node) || value.chart_node <= wrapper) return false;
 	const g = value.geometry, p = value.position;
-	return object$11(g) && object$11(p) && [g.width, g.height].every(optional(uint$85)) && optional(bounded(4))(g.width_relative) && optional(bounded(2))(g.height_relative) && optional(boolean$1)(g.treat_as_character) && [g.horizontal_offset, g.vertical_offset].every(optional(offset)) && Array.isArray(p.flags) && p.flags.length === 4 && p.flags.every(optional(boolean$1)) && Array.isArray(p.relations) && p.relations.length === 4 && p.relations.every((v, i) => optional(bounded([
+	return object$12(g) && object$12(p) && [g.width, g.height].every(optional(uint$85)) && optional(bounded(4))(g.width_relative) && optional(bounded(2))(g.height_relative) && optional(boolean$1)(g.treat_as_character) && [g.horizontal_offset, g.vertical_offset].every(optional(offset)) && Array.isArray(p.flags) && p.flags.length === 4 && p.flags.every(optional(boolean$1)) && Array.isArray(p.relations) && p.relations.length === 4 && p.relations.every((v, i) => optional(bounded([
 		2,
 		3,
 		4,
@@ -51289,7 +52371,7 @@ var init_chart_display_host = __esmMin((() => {
 // ../../js/hwpx-chart-display.mjs
 function decodeChartDisplay(bytes, options = {}) {
 	const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-	require(object$11(value) && value.kind === "chart_display");
+	require(object$12(value) && value.kind === "chart_display");
 	const sharedAxes = Object.hasOwn(value, "combo_between_category_axes");
 	const distinctAxes = Object.hasOwn(value, "combo_distinct_value_axes");
 	require(!sharedAxes || value.combo_between_category_axes === true);
@@ -51306,7 +52388,7 @@ function decodeChartDisplay(bytes, options = {}) {
 		"rich_text"
 	]) require(Array.isArray(value[name]));
 	const pair = value.pair;
-	require(object$11(pair) && text$5(pair.chart_path) && pair.chart_path.length > 0 && text$5(pair.ole_path) && pair.ole_path.length > 0 && uint$85(pair.wrapper_node) && uint$85(pair.section_ordinal) && typeof pair.declared_external === "boolean" && Array.isArray(pair.section_sha256) && pair.section_sha256.length === 32 && pair.section_sha256.every((n) => uint$85(n) && n <= 255));
+	require(object$12(pair) && text$6(pair.chart_path) && pair.chart_path.length > 0 && text$6(pair.ole_path) && pair.ole_path.length > 0 && uint$85(pair.wrapper_node) && uint$85(pair.section_ordinal) && typeof pair.declared_external === "boolean" && Array.isArray(pair.section_sha256) && pair.section_sha256.length === 32 && pair.section_sha256.every((n) => uint$85(n) && n <= 255));
 	require(chartDisplayHost(value.host, pair.wrapper_node));
 	require(value.plots.length === value.plot_settings.length);
 	const plots = /* @__PURE__ */ new Map(), series = /* @__PURE__ */ new Map(), references = /* @__PURE__ */ new Map();
@@ -51317,7 +52399,7 @@ function decodeChartDisplay(bytes, options = {}) {
 	const occupied = value.view_3d == null && value.blank_policy == null && !hasStrokes && !hasMajorTicks && !hasFamilies ? null : /* @__PURE__ */ new Set();
 	let previousPlot = -1;
 	for (const [index, plot] of value.plots.entries()) {
-		require(object$11(plot) && uint$85(plot.node) && plot.node > previousPlot && uint$85(plot.area_node) && plot.area_node < plot.node && plotKinds.has(plot.kind) && Array.isArray(plot.series_nodes));
+		require(object$12(plot) && uint$85(plot.node) && plot.node > previousPlot && uint$85(plot.area_node) && plot.area_node < plot.node && plotKinds.has(plot.kind) && Array.isArray(plot.series_nodes));
 		plots.set(plot.node, plot);
 		previousPlot = plot.node;
 		occupied?.add(plot.node);
@@ -51330,7 +52412,7 @@ function decodeChartDisplay(bytes, options = {}) {
 			occupied?.add(node);
 		}
 		const settings = value.plot_settings[index];
-		require(object$11(settings) && field$3(settings.direction, oneOf(["bar", "col"]), plot.node) && field$3(settings.grouping, oneOf([
+		require(object$12(settings) && field$3(settings.direction, oneOf(["bar", "col"]), plot.node) && field$3(settings.grouping, oneOf([
 			"standard",
 			"clustered",
 			"stacked",
@@ -51393,7 +52475,7 @@ function decodeChartDisplay(bytes, options = {}) {
 			...settings.custom_split_node === null ? [] : [{ node: settings.custom_split_node }],
 			...settings.axis_references
 		]) if (leaf !== null) {
-			require(object$11(leaf) && uint$85(leaf.node) && !leaves.has(leaf.node));
+			require(object$12(leaf) && uint$85(leaf.node) && !leaves.has(leaf.node));
 			leaves.add(leaf.node);
 		}
 		require(validChartStockSettings(settings.stock, plot.kind, plot.node, leaves));
@@ -51417,7 +52499,7 @@ function decodeChartDisplay(bytes, options = {}) {
 	require(validChartSeriesSettings(value.series_settings, plots, series, occupied));
 	require(validChartPointSettings(value.point_settings, series, occupied));
 	for (const axis of value.axes) {
-		require(object$11(axis) && uint$85(axis.node) && !axes.has(axis.node) && uint$85(axis.area_node) && axis.area_node < axis.node && [
+		require(object$12(axis) && uint$85(axis.node) && !axes.has(axis.node) && uint$85(axis.area_node) && axis.area_node < axis.node && [
 			"catAx",
 			"valAx",
 			"dateAx",
@@ -51456,11 +52538,11 @@ function decodeChartDisplay(bytes, options = {}) {
 			definitions.set(key, rows);
 		}
 	}
-	if (sharedAxes || distinctAxes) require(value.plots.length === 2 && value.plots[0].kind === "barChart" && value.plots[1].kind === "lineChart" && value.axes.length === (distinctAxes ? 3 : 2));
+	if (sharedAxes || distinctAxes) require(value.plots.length === 2 && value.plots[0].kind === "barChart" && value.plots[1].kind === "lineChart" && (distinctAxes ? [3, 4] : [2]).includes(value.axes.length));
 	require(value.axis_links.length === references.size);
 	const seenLinks = /* @__PURE__ */ new Set();
 	for (const link of value.axis_links) {
-		require(object$11(link) && uint$85(link.plot_node) && plots.has(link.plot_node) && uint$85(link.reference_node) && nullableUint(link.id) && object$11(link.target));
+		require(object$12(link) && uint$85(link.plot_node) && plots.has(link.plot_node) && uint$85(link.reference_node) && nullableUint(link.id) && object$12(link.target));
 		const key = link.plot_node + ":" + link.reference_node;
 		require(references.has(key) && !seenLinks.has(key) && references.get(key) === link.id);
 		seenLinks.add(key);
@@ -51472,12 +52554,12 @@ function decodeChartDisplay(bytes, options = {}) {
 	let previousLeaf = -1;
 	const pointNodes = /* @__PURE__ */ new Set();
 	for (const [index, point] of value.points.entries()) {
-		require(object$11(point) && [
+		require(object$12(point) && [
 			point.cache_node,
 			point.point_node,
 			point.value_node,
 			point.index
-		].every(uint$85) && point.cache_node < point.point_node && point.point_node < point.value_node && point.value_node > previousLeaf && !pointNodes.has(point.point_node) && pointKinds$1.has(point.kind) && text$5(point.value) && nullableUint(point.level_node) && (point.level_node === null || point.cache_node < point.level_node && point.level_node < point.point_node) && point.kind === "multilevel_cache" === (point.level_node !== null));
+		].every(uint$85) && point.cache_node < point.point_node && point.point_node < point.value_node && point.value_node > previousLeaf && !pointNodes.has(point.point_node) && pointKinds$1.has(point.kind) && text$6(point.value) && nullableUint(point.level_node) && (point.level_node === null || point.cache_node < point.level_node && point.level_node < point.point_node) && point.kind === "multilevel_cache" === (point.level_node !== null));
 		previousLeaf = point.value_node;
 		pointNodes.add(point.point_node);
 		for (const node of [
@@ -51487,7 +52569,7 @@ function decodeChartDisplay(bytes, options = {}) {
 			point.level_node
 		]) if (node !== null) occupied?.add(node);
 		const binding = value.bindings[index];
-		require(object$11(binding) && binding.point === index && [
+		require(object$12(binding) && binding.point === index && [
 			binding.series_node,
 			binding.plot_node,
 			binding.role_node
@@ -51546,6 +52628,7 @@ function decodeChartDisplay(bytes, options = {}) {
 		]), 0) && !occupied.has(value.blank_policy.node));
 		occupied.add(value.blank_policy.node);
 	}
+	require(validChartAppearance(value.appearance));
 	require(validChartView3D(value.view_3d, occupied));
 	if (value.view_3d != null) {
 		occupied?.add(value.view_3d.node);
@@ -51577,6 +52660,7 @@ var init_hwpx_chart_display = __esmMin((() => {
 	init_chart_series_settings();
 	init_chart_point_settings();
 	init_chart_stock_settings();
+	init_chart_appearance();
 	init_chart_view_3d();
 	init_chart_spatial_settings();
 	init_chart_family_display_settings();
