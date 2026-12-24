@@ -41,10 +41,24 @@ const families = [
   [/^KoPub(World)?돋움체/, 0.87],
 ];
 // Their Latin letters, digits and marks all take half a square.
-const typewriter = new Set(['명조', '고딕', '굴림체', 'GulimChe', '돋움체', 'DotumChe']);
+const typewriter = new Set([
+  '명조',
+  '고딕',
+  '굴림체',
+  'GulimChe',
+  '돋움체',
+  'DotumChe',
+  '바탕체',
+  'BatangChe',
+  '궁서체',
+  'GungsuhChe',
+]);
+// Digits, round brackets, and the comma and full stop.
 const latin = new Map([
   ['휴먼명조', [0.5, 0.33, 0.3]],
-  ['HCI Poppy', [0.49, 0.39, 0.29]],
+  ['HCI Poppy', [0.49, 0.39, 0.26]],
+  ['바탕', [0.6, 0.37, 0.3]],
+  ['Batang', [0.6, 0.37, 0.3]],
 ]);
 const symbols = new Map([
   ...[...'·․‧‘’'].map((character) => [character, 0.35]),
