@@ -8,9 +8,7 @@ export function installFormattingTestStyles() {
       'dialog-layer.css',
       'document-open-ui.css',
       'chart-data-grid.css',
-    ].map(
-      (name) => new URL('../src/' + name, import.meta.url).href,
-    ),
+    ].map((name) => new URL('../src/' + name, import.meta.url).href),
   );
   return registerHooks({
     load(url, context, next) {

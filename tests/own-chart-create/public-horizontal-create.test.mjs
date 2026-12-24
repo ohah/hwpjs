@@ -59,7 +59,11 @@ async function verifyCreate({
               };
             if (key === 'arc') return (...bounds) => arcs.push(bounds);
             if (key === 'ellipse') return (...bounds) => ellipses.push(bounds);
-            if (key === 'fillRect') return (...bounds) => filled.push(bounds);
+            if (key === 'fillRect')
+              return (...bounds) => {
+                // The background of the whole chart comes first.
+                if (bounds[0] !== 0 || bounds[1] !== 0) filled.push(bounds);
+              };
             return () => {};
           },
         },
@@ -349,7 +353,8 @@ test('public reader creates and edits a saved HWP5 XY scatter', () =>
       );
     },
     assertPaint({ arcs, polygons }) {
-      assert.equal(arcs.length, 5);
+      // Five points and two samples in the legend.
+      assert.equal(arcs.length, 7);
       assert.equal(polygons.length, 0);
     },
   }));
@@ -508,7 +513,8 @@ for (const [suffix, style] of [
         assert.equal(preview.plot_settings[0].scatter_style.value, style);
       },
       assertPaint({ arcs }) {
-        assert.equal(arcs.length, style.endsWith('Marker') ? 3 : 0);
+        // Three points and the sample in the legend.
+        assert.equal(arcs.length, style.endsWith('Marker') ? 4 : 0);
       },
       async verifyEdit({ editor, load, save }) {
         const original = await save(false);

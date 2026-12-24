@@ -292,7 +292,8 @@ async function verifyCellChart(editor, axis) {
   );
   const [, sx, sy] = calls.find((c) => c[0] === 'scale');
   assert.ok(sx === sy && sx >= 0.5 && sx < 1);
-  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 3);
+  // The background and three columns.
+  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 4);
   assert.deepEqual(calls.at(-1), ['restore']);
   assert.deepEqual(layers.unavailable, []);
   const pages = layout.pages.map((p) => ({ ...p, ...p.paper }));
