@@ -131,6 +131,55 @@ test('a command behind text that is being saved runs before what is typed next',
     assert.equal(next.insertion.character.underline.kind, 'bottom');
   }));
 
+test('a key for finished text ends a composition before it acts', () =>
+  run(async (h) => {
+    const { f, answer, dispatch } = h;
+    const input = f.input();
+    const blur = input.blur?.bind(input);
+    // Leaving the input is what makes a browser finish a composition.
+    input.blur = () => {
+      blur?.();
+      input.dispatchEvent(Object.assign(new Event('compositionend'), { data: '가' }));
+    };
+    await dispatch('compositionstart', { data: '' });
+    input.value = 'ABCD가';
+    input.setSelectionRange(5, 5);
+    await dispatch('input', { inputType: 'insertCompositionText', data: '가', isComposing: true });
+    const own = await dispatch('keydown', { key: 'Tab', keyCode: 229, isComposing: true });
+    assert.equal(own.defaultPrevented, false, 'the input method keeps its own keys');
+    const tab = await dispatch('keydown', { key: 'Tab', keyCode: 9, isComposing: true });
+    assert.equal(tab.defaultPrevented, true, 'Tab must not move the focus out of the document');
+    assert.equal(f.messages.at(-1).text, '가');
+    await answer(['ABCD가', 'EFGH']);
+    for (let i = 0; i < 8; i++) await tick();
+    assert.equal(f.messages.at(-1).text, '\t', f.reports.join('\n'));
+    assert.equal(f.messages.at(-1).startUnit, 5);
+  }));
+
+test('Tab behind text being saved moves to the next cell and takes later typing along', () =>
+  run(async (h) => {
+    const { f, answer, dispatch, type } = h;
+    const paragraph = f.renderer.paragraph;
+    f.renderer.paragraph = (at) => ({ ...paragraph(at), tableCell: true });
+    f.renderer.adjacentCell = (at, backward) => {
+      const next = at.paragraph + (backward ? -1 : 1);
+      return next === 0 || next === 1 ? { section: 0, paragraph: next, unit: 0 } : null;
+    };
+    await type('X');
+    const sent = f.messages.length;
+    const tab = await dispatch('keydown', { key: 'Tab', keyCode: 9 });
+    assert.equal(tab.defaultPrevented, true);
+    await dispatch('beforeinput', { inputType: 'insertText', data: 'Y' });
+    assert.equal(f.messages.length, sent, 'the move waits for the text before it');
+    await answer(['ABCDX', 'EFGH']);
+    for (let i = 0; i < 8; i++) await tick();
+    assert.deepEqual(
+      [f.messages.at(-1).paragraph, f.messages.at(-1).startUnit, f.messages.at(-1).text],
+      [1, 0, 'Y'],
+      f.reports.join('\n'),
+    );
+  }));
+
 test('text typed while a split is on its way takes the format too', () =>
   run(async (h) => {
     const { f, surface, answer, dispatch } = h;

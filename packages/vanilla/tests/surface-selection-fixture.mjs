@@ -1,6 +1,12 @@
 // Controlled surface edge only; no renderer/Native correctness claim.
+// The surface grows ports this fixture has no opinion about; those answer nothing.
+const quiet = (ports) =>
+  new Proxy(ports, {
+    get: (own, key) =>
+      key in own || typeof key !== 'string' || key === 'then' ? own[key] : () => undefined,
+  });
 export function createRenderer() {
-  return {
+  return quiet({
     layout: () => null,
     viewScale: () => 1,
     show() {},
@@ -12,8 +18,10 @@ export function createRenderer() {
     hwp5ChartReader() {},
     paragraph: () => ({ selectionOwner: 'section:0:body' }),
     setViewScale: () => true,
-  };
+  });
 }
+export const createSurfaceRenderer = createRenderer;
+export const createDocumentOutputRenderer = createRenderer;
 export function createCanvasEditor(options) {
   const w = globalThis.__surfaceOwnerWitness;
   w.emit = (value, meta = { origin: 'canvas' }) => options.onCommittedSelection(value, meta);
@@ -21,11 +29,15 @@ export function createCanvasEditor(options) {
     w.emit(null, { origin });
     w.frames.push(() => w.emit(null, { origin }));
   };
-  return {
+  return quiet({
     reset: (options) => clear(options?.selectionOrigin ?? 'canvas'),
-    external: (message) => clear(message.origin ?? 'canvas'),
+    external: (message) => {
+      w.outside?.push(message.kind);
+      clear(message.origin ?? 'canvas');
+    },
     initializeCapabilities() {},
-    selectTextRange() {
+    selectTextRange(selected) {
+      w.outside?.push(selected.endUnit);
       return true;
     },
     message() {},
@@ -47,5 +59,5 @@ export function createCanvasEditor(options) {
     requestHistory() {
       return false;
     },
-  };
+  });
 }

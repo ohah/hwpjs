@@ -1781,6 +1781,10 @@ export function createCanvasEditor({
         selectAll();
         return true;
       }
+      if (action.key === 'Tab') {
+        moveToCell(action.extend);
+        return true;
+      }
       const next = extendedNavigation(action, action.extend);
       if (!next) return true;
       if (!action.extend && !sameParagraph(target, next.focus)) {
@@ -1841,6 +1845,20 @@ export function createCanvasEditor({
   const typeCharacter = (character) => {
     if (orderedInputPending() || textAwaitingCommit()) queueOrderedInput('character', character);
     else if (!insertCharacter(character)) report('이 위치에는 입력할 수 없습니다.');
+  };
+  const moveToCell = (backward) => {
+    const next = renderer.adjacentCell?.(target, backward);
+    if (!next) {
+      report(backward ? '표의 첫 셀입니다.' : '표의 마지막 셀입니다.');
+      return;
+    }
+    target = paragraphTarget(next);
+    committed = renderer.paragraph(target).text;
+    input.value = committed;
+    updateReadOnly();
+    resetTypingForUserSelection(next, next);
+    setSelection(next, next);
+    reveal();
   };
   const selectAll = () => {
     const range = ownerBlockRange(renderer.viewContent?.(), focus) ?? {
@@ -3049,6 +3067,12 @@ export function createCanvasEditor({
     queueMicrotask(pump);
     historyIntents.wake();
   });
+  // Keys that act on finished text. Left to the browser, Tab after a Hangul syllable moves the focus
+  // out of the document. Letters, Enter, Backspace and Escape stay with the input method.
+  const leavesComposition = (event) =>
+    event.metaKey ||
+    event.ctrlKey ||
+    /^(Tab|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down)|F\d+)$/.test(event.key ?? '');
   listen(input, 'keydown', (event) => {
     if (
       !target &&
@@ -3064,9 +3088,12 @@ export function createCanvasEditor({
       !target ||
       event.defaultPrevented ||
       event.getModifierState?.('AltGraph') ||
-      composing ||
-      event.isComposing ||
       event.keyCode === 229
+    )
+      return;
+    if (
+      (composing || event.isComposing) &&
+      !(composing && leavesComposition(event) && controller.commitComposition())
     )
       return;
     if (event.code === 'F5' && !event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -3264,30 +3291,18 @@ export function createCanvasEditor({
       !event.altKey &&
       (target?.createdCell || renderer.paragraph(target)?.tableCell)
     ) {
-      if (
+      event.preventDefault();
+      if (orderedInputPending() || textAwaitingCommit())
+        queueOrderedInput('navigation', JSON.stringify({ key: 'Tab', extend: event.shiftKey }));
+      else if (
         pending ||
         historyPending ||
         input.value !== committed ||
         !controls.ready() ||
         controls.busy()
-      ) {
-        event.preventDefault();
+      )
         report('입력 반영이 끝난 뒤 셀을 이동하세요.');
-        return;
-      }
-      event.preventDefault();
-      const next = renderer.adjacentCell?.(target, event.shiftKey);
-      if (!next) {
-        report(event.shiftKey ? '표의 첫 셀입니다.' : '표의 마지막 셀입니다.');
-        return;
-      }
-      target = paragraphTarget(next);
-      committed = renderer.paragraph(target).text;
-      input.value = committed;
-      updateReadOnly();
-      resetTypingForUserSelection(next, next);
-      setSelection(next, next);
-      reveal();
+      else moveToCell(event.shiftKey);
       return;
     }
     if (

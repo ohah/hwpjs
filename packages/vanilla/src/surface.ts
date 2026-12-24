@@ -374,6 +374,7 @@ export function createCanvasSurface({
   let activeHistoryAcknowledgement: ReturnType<HeadlessEditor['getEditorState']> | undefined;
   let deferredTypingAcknowledgement: ReturnType<HeadlessEditor['getEditorState']> | undefined;
   let selectionPublication: Promise<unknown> = Promise.resolve();
+  const publishedSelections = new Set<string>();
   let historySelectionPublication:
     | { state: ReturnType<HeadlessEditor['getEditorState']>; target: SelectionTarget }
     | undefined;
@@ -634,6 +635,8 @@ export function createCanvasSurface({
         selectionKey = nextSelectionKey;
         return;
       }
+      // An earlier selection of this surface that arrives after a newer one is not a change from outside.
+      if (publishedSelections.has(nextSelectionKey) && nextSelectionKey !== selectionKey) return;
       if (!nonTextHistoryPending && !bridge?.busy() && nextSelectionKey !== selectionKey) {
         selectionKey = nextSelectionKey;
         if (selected) {
@@ -1605,12 +1608,14 @@ export function createCanvasSurface({
         if (projectedClear) return;
         const clearingState = explicitClear ? state : undefined;
         if (clearingState) explicitClearPending = clearingState;
+        publishedSelections.add(key);
         selectionPublication = lease
           .publishSelection(target)
           .catch((error) => {
             if (!closed) status(String(error));
           })
           .finally(() => {
+            publishedSelections.delete(key);
             if (clearingState && explicitClearPending === clearingState)
               explicitClearPending = undefined;
           });

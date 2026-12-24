@@ -20,16 +20,18 @@ function fixture(realEditor?: any, rejectFirst = false) {
     active = false,
     released = 0;
   const publications: any[] = [];
-  const doc: any = {
-    defaultView: {
+  const doc: any = Object.assign(new EventTarget(), {
+    defaultView: Object.assign(new EventTarget(), {
       navigator: { platform: 'MacIntel' },
       ResizeObserver: class {
         observe() {}
         disconnect() {}
       },
-    },
-  };
-  class Element {
+    }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
+  class Element extends EventTarget {
     ownerDocument = doc;
     children: any[] = [];
     style: any = {};
@@ -96,6 +98,7 @@ function fixture(realEditor?: any, rejectFirst = false) {
             isActive: () => active,
             publishSelection: async (value: any) => {
               publications.push(value);
+              if (witness.hold) await witness.hold;
               return install(value);
             },
             request: async () => {
@@ -141,6 +144,28 @@ test('own ACK projection echo does not add stateVersion, including delayed paint
     for (const frame of f.witness.frames.splice(0)) frame();
     assert.equal(f.state.stateVersion, expected);
     assert.equal(f.publications.length, count);
+  } finally {
+    await f.surface.dispose();
+  }
+});
+test('a late echo of an earlier own selection does not replace the newer one', async () => {
+  const f = fixture();
+  try {
+    let release: () => void = () => {};
+    f.witness.hold = new Promise<void>((resolve) => (release = resolve));
+    f.witness.outside = [];
+    // The caret after saved text, then a whole-document selection that Core cannot hold.
+    f.witness.emit(f.point);
+    f.witness.emit(null);
+    assert.equal(f.publications.length, 2);
+    release();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.state.selection, null);
+    assert.deepEqual(f.witness.outside, [], 'neither echo is a change from outside');
+    // The same selection set from outside later still reaches the surface.
+    f.witness.hold = undefined;
+    f.install(f.publications[0]);
+    assert.deepEqual(f.witness.outside, [1]);
   } finally {
     await f.surface.dispose();
   }
