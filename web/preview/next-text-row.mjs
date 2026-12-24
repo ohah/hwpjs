@@ -11,16 +11,16 @@ import { tabLineContext } from './tab-line-context.mjs';
 import { createTabRowState } from './tab-row-state.mjs';
 import { createTextLineWidth } from './text-line-width.mjs';
 import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
-import { trailingSpaceStart, hangsTrailingSpace } from './trailing-space-flow.mjs';
+import { createLineBreaker } from './line-break-rules.mjs';
 
 /** One measured line from a source UTF-16 boundary, independent of page state. */
-export function nextTextRow(
-  paragraph,
-  startUnit,
-  width,
-  measure,
-  { minimumTextHeight = DEFAULT_TEXT_HEIGHT, endUnit = paragraph.text.length, markerPlan } = {},
-) {
+export function nextTextRow(paragraph, startUnit, width, measure, options = {}) {
+  const {
+    minimumTextHeight = DEFAULT_TEXT_HEIGHT,
+    endUnit = paragraph.text.length,
+    markerPlan,
+    lineEnd = endUnit,
+  } = options;
   if (
     !Number.isFinite(width) ||
     width <= 0 ||
@@ -57,14 +57,13 @@ export function nextTextRow(
     textHeight = Math.max(emptyHeight, numberPrefix?.height ?? 0);
   let spacingBasisHeight = textHeight,
     hasInlineSpacing = false;
-  let hasContent = Boolean(numberPrefix?.text?.trim());
-  const trailingStart = trailingSpaceStart(paragraph.text);
+  const breaker = createLineBreaker(paragraph, paragraph.text);
   const boundaries = [{ unit: startUnit, x: numberPrefix?.width ?? 0 }];
   const lineWidth = createTextLineWidth(boundaries, numberPrefix?.width ?? 0);
   const tabs = createTabRowState();
   for (const part of segments) {
     if (part.index < startUnit) continue;
-    if (part.index >= endUnit) break;
+    if (part.index >= lineEnd) break;
     if (isHardLineBreak(part.segment)) {
       const breakHeight = textMeasurement(measure('', paragraph, part.index, 'text')).height;
       textHeight = Math.max(textHeight, breakHeight);
@@ -87,13 +86,13 @@ export function nextTextRow(
           })
         : undefined,
     );
-    const geometry = lineGeometry(lineWidth.width());
-    if (
-      text &&
-      lineWidth.probe(measurement) > geometry.width &&
-      !hangsTrailingSpace(part.segment, part.index, trailingStart, hasContent)
-    )
-      break;
+    const available = lineGeometry(lineWidth.width()).width;
+    const hangs = breaker.hangs(part.segment, lineWidth, measurement, available);
+    if (text && !hangs && breaker.overflows(lineWidth, measurement, available)) {
+      const end = breaker.end(boundaries, part.index);
+      if (end === part.index) break;
+      return nextTextRow(paragraph, startUnit, width, measure, { ...options, lineEnd: end });
+    }
     tabs.add(measurement, part.index, lineWidth.nextX());
     text += part.segment;
     textHeight = Math.max(textHeight, measurement.height);
@@ -102,8 +101,8 @@ export function nextTextRow(
       measurement.spacingBasisHeight ?? measurement.height,
     );
     hasInlineSpacing ||= measurement.spacingBasisHeight !== undefined;
-    hasContent ||= part.segment.trim().length > 0;
-    lineWidth.add(measurement, part.index + part.segment.length);
+    breaker.add(part.segment, measurement);
+    lineWidth.add(measurement, part.index + part.segment.length, hangs);
   }
   const geometry = lineGeometry(lineWidth.width());
   return alignTextRow(

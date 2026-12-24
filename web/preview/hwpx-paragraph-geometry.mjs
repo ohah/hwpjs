@@ -10,8 +10,19 @@ export function hwpxParagraphGeometry(shape) {
     ? spacingKinds[shape.spacing_type]
     : undefined;
   const spacing = kind === 0 ? shape.spacing?.value : unitValue(shape.spacing);
+  const breaks = shape.break_settings;
   return {
     spacingFormat: 'hwpx',
+    // For Hangul the names mean the opposite of what they say.
+    ...(breaks?.break_latin_word || breaks?.break_non_latin_word || shape.condense
+      ? {
+          lineBreak: {
+            latinWord: breaks?.break_latin_word !== 'BREAK_WORD',
+            hangulWord: breaks?.break_non_latin_word === 'BREAK_WORD',
+            condense: Math.min(75, shape.condense ?? 0),
+          },
+        }
+      : {}),
     ...(shape.heading ? { heading: { ...shape.heading } } : {}),
     ...(Object.hasOwn(shape, 'break_settings')
       ? { breakSettings: shape.break_settings === null ? null : { ...shape.break_settings } }

@@ -1,5 +1,6 @@
 import { graphemeUnits } from './text-input.mjs';
 import { lineVisibleEndUnit } from './line-visible-end.mjs';
+import { boundaryGlyphWidth } from './text-line-width.mjs';
 
 const tableFields = [
   'bandOrdinal',
@@ -109,7 +110,10 @@ export function positionedRowFragments(source, row, remaining) {
     let previousUnit = unit - 1,
       previousX = -Infinity;
     const visibleEnd = lineVisibleEndUnit(fragment.text, fragment.startUnit);
-    for (const boundary of fragment.boundaries) {
+    for (const [index, boundary] of fragment.boundaries.entries()) {
+      // The space after the last letter is not a part of the line.
+      const before = fragment.boundaries[index - 1];
+      const right = before ? before.x + boundaryGlyphWidth(before, boundary) : boundary?.x;
       if (
         !boundary ||
         !boundaries.has(boundary.unit) ||
@@ -119,7 +123,7 @@ export function positionedRowFragments(source, row, remaining) {
         !Number.isFinite(boundary.x) ||
         boundary.x < 0 ||
         boundary.x < previousX ||
-        (boundary.unit <= visibleEnd && boundary.x > fragment.width + 1e-8)
+        (boundary.unit <= visibleEnd && right > fragment.width + 1e-8)
       )
         return fail('InvalidPositionedRowFragments');
       previousUnit = boundary.unit;

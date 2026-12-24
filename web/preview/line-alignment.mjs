@@ -17,8 +17,42 @@ function slotsAfter(parts, visible, alignment, boundary) {
     : spaces;
 }
 
+/** A line that was filled by narrowing its spaces gives each of them the same share of the rest. */
+function narrowSpaces(row) {
+  const points = row.boundaries;
+  const visibleEnd = lineVisibleEndUnit(row.text, row.startUnit);
+  const spaces = new Map();
+  let total = 0,
+    right = 0;
+  for (let index = 1; index < points.length && points[index].unit <= visibleEnd; index++) {
+    const before = points[index - 1];
+    const text = row.text.slice(before.unit - row.startUnit, points[index].unit - row.startUnit);
+    if (text === ' ') {
+      spaces.set(index, points[index].x - before.x);
+      total += points[index].x - before.x;
+    } else if (text.trim())
+      right = Math.max(right, before.x + (boundaryGlyphWidth(before, points[index]) ?? 0));
+  }
+  const share = (right - row.width) / total;
+  if (!(share > 1e-9 && share < 1)) return row;
+  let removed = 0;
+  const boundaries = points.map((point, index) => {
+    removed += (spaces.get(index) ?? 0) * share;
+    return {
+      ...point,
+      x: point.x - removed,
+      ...(spaces.has(index) && Object.hasOwn(point, 'glyphWidth')
+        ? { glyphWidth: point.glyphWidth * (1 - share) }
+        : {}),
+    };
+  });
+  return { ...row, boundaries };
+}
+
 /** Display spacing only; the native document and source offsets stay untouched. */
 export function alignTextRow(row, { lastLine = false, paragraph } = {}) {
+  if (row.kind === 'text' && row.paragraphShape?.lineBreak?.condense > 0 && row.boundaries?.length)
+    row = narrowSpaces(row);
   const alignment = paragraphAlignmentKey(row.paragraphShape?.alignment);
   if (row.kind !== 'text' || !['JUSTIFY', 'DISTRIBUTE', 'DISTRIBUTE_SPACE'].includes(alignment))
     return row;

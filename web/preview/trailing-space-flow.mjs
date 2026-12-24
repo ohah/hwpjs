@@ -6,10 +6,6 @@ export function trailingSpaceStart(text, offset = 0) {
   return offset + start;
 }
 
-export function hangsTrailingSpace(segment, unit, suffixStart, hasContent) {
-  return segment === ' ' && unit >= suffixStart && hasContent;
-}
-
 export function inlineCellShadeWidth(row, suffixStart, start, end) {
   // A line-ending space can hang past a full-width picture. Paint only
   // the part inside the line without shortening the caret advance.

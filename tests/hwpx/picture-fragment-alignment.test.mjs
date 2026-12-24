@@ -13,8 +13,9 @@ test('remeasured picture text uses shared justification instead of natural width
     before = structuredClone(p);
   const result = measurePicturePageTextLine(p, 0, line, 0, [], () => 8);
   assert.equal(result.state, 'available');
-  assert.equal(result.rows[0].text, 'a b c');
-  assert.deepEqual(xs(result.rows[0]), [0, 8, 17, 25, 34, 42]);
+  // The space that no longer fits hangs past the end instead of beginning the next line.
+  assert.equal(result.rows[0].text, 'a b c ');
+  assert.deepEqual(xs(result.rows[0]), [0, 8, 17, 25, 34, 42, 50]);
   assert.deepEqual(p, before);
   const distributed = pictureParagraphFlow('가😀나', { ...line, width: 80 }, [], () => 8, {
     paragraphShape: { alignment: 4 },

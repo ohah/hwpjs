@@ -25,7 +25,7 @@ export function pictureFlowLine(
     const result = regionTextFragments(text, unit, regions.regions, measure, {
       numberPrefix,
       minimumTextHeight: minimum,
-      hangingRightEdge: line.x + line.width,
+      paragraphShape,
       allowFirstOverflow:
         allowFirstOverflow &&
         regions.regions.length === 1 &&

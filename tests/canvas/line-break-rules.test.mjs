@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { layoutContent } from '../../web/preview/layout.mjs';
+import { nextTextRow } from '../../web/preview/next-text-row.mjs';
+import { regionTextFragments } from '../../web/preview/region-text-fragments.mjs';
+import { mayBreakBetween } from '../../web/preview/line-break-rules.mjs';
+import { hwp5ParagraphGeometry } from '../../web/preview/hwp5-paragraph-geometry.mjs';
+import { hwpxParagraphGeometry } from '../../web/preview/hwpx-paragraph-geometry.mjs';
+
+const letters = { latinWord: true, hangulWord: false, condense: 0 };
+const words = { latinWord: true, hangulWord: true, condense: 0 };
+const measure = (text) => ({ width: [...text].length * 10, height: 20 });
+const paragraph = (text, lineBreak) => ({
+  section: 0,
+  paragraph: 0,
+  text,
+  label: '',
+  editable: true,
+  paragraphShape: { spacingFormat: 'hwpx', alignment: 1, ...(lineBreak ? { lineBreak } : {}) },
+});
+
+// The three places that break lines have to agree on every one of them.
+function lines(text, characters, lineBreak) {
+  const p = paragraph(text, lineBreak),
+    width = characters * 10;
+  const whole = layoutContent({ format: 'hwpx', paragraphs: [p] }, width, measure, 100, {
+    documentBody: true,
+  }).rows.map((row) => row.text);
+  const stepped = [],
+    regions = [];
+  for (let unit = 0; unit < text.length;) {
+    const row = nextTextRow(p, unit, width, measure, { minimumTextHeight: 0 });
+    stepped.push(row.text);
+    unit = row.endUnit;
+  }
+  for (let unit = 0; unit < text.length;) {
+    const line = regionTextFragments(text, unit, [{ x: 0, width }], measure, {
+      paragraphShape: p.paragraphShape,
+    });
+    regions.push(line.fragments.map((f) => f.text).join(''));
+    unit = line.endUnit;
+  }
+  assert.deepEqual(stepped, whole, text);
+  assert.deepEqual(regions, whole, text);
+  return whole;
+}
+
+test('a line ends at any syllable, or only between words, as the paragraph says', () => {
+  const text = '우리나라 최초로 발사체';
+  assert.deepEqual(lines(text, 7, letters), ['우리나라 최초', '로 발사체']);
+  assert.deepEqual(lines(text, 7, words), ['우리나라 ', '최초로 발사체']);
+  assert.deepEqual(lines(text, 7), lines(text, 7, letters), 'without a setting');
+  // A word that no line can hold is cut where the line is full.
+  assert.deepEqual(lines('가나다라마바사 아', 4, words), ['가나다라', '마바사 ', '아']);
+});
+
+test('a space never begins a line and takes no room at its end', () => {
+  assert.deepEqual(lines('가나다라 마바', 4, letters), ['가나다라 ', '마바']);
+  assert.deepEqual(lines('가나다라  마바', 4, letters), ['가나다라  ', '마바']);
+  assert.deepEqual(lines('          ', 4, letters), ['          '], 'nothing but spaces');
+  const [row] = layoutContent(
+    { format: 'hwpx', paragraphs: [paragraph('가나다라 마바', letters)] },
+    40,
+    measure,
+    100,
+    { documentBody: true },
+  ).rows;
+  assert.deepEqual([row.boundaries.at(-2).x, row.boundaries.at(-1).x], [40, 50]);
+});
+
+test('numbers and Latin words stay whole, and marks stay with what they belong to', () => {
+  assert.deepEqual(lines('대상자 4,033명', 6, letters), ['대상자 ', '4,033명']);
+  assert.deepEqual(lines('새 driver 시험', 6, letters), ['새 ', 'driver ', '시험']);
+  assert.deepEqual(lines('driver', 4, { ...letters, latinWord: false }), ['driv', 'er']);
+  assert.deepEqual(lines('하였습니다. 그', 5, letters), ['하였습니', '다. 그']);
+  assert.deepEqual(lines('과학기술(정부)', 5, letters), ['과학기술', '(정부)']);
+  assert.deepEqual(lines('사회 “정부”', 4, letters), ['사회 ', '“정부”']);
+  for (const [before, after, expected] of [
+    ['-', 'a', true],
+    ['a', '-', false],
+    ['가', 'a', true],
+    ['1', '%', false],
+    ['가', '·', true],
+    ['가', '‧', false],
+    ['가', '\ufffc', true],
+    ['가', ' ', false],
+  ])
+    assert.equal(mayBreakBetween(before, after, letters), expected, before + after);
+});
+
+test('spaces give way before a line breaks, each of them by the same share', () => {
+  const text = '가 나 다라 마';
+  assert.deepEqual(lines(text, 4.5, letters), ['가 나 ', '다라 마']);
+  const tight = { ...letters, condense: 50 };
+  assert.deepEqual(lines(text, 4.5, tight), ['가 나 다', '라 마']);
+  const row = nextTextRow(paragraph('가 나 다라', tight), 0, 45, measure, { minimumTextHeight: 0 });
+  assert.equal(row.text, '가 나 다');
+  assert.deepEqual(
+    row.boundaries.map((point) => point.x),
+    [0, 10, 17.5, 27.5, 35, 45],
+  );
+});
+
+test('both formats say the same, although HWPX names the Hangul setting the other way round', () => {
+  const hwp5 = (attributes) => hwp5ParagraphGeometry({ attributes }).lineBreak;
+  assert.deepEqual(hwp5(0x180), letters);
+  assert.deepEqual(hwp5(0x100), words);
+  assert.deepEqual(hwp5((2 << 5) | (1 << 7) | (25 << 9)), {
+    latinWord: false,
+    hangulWord: false,
+    condense: 25,
+  });
+  assert.equal(hwp5(undefined), undefined, 'an engine that does not tell');
+  const hwpx = (latin, hangul, condense) =>
+    hwpxParagraphGeometry({
+      margins: [],
+      condense,
+      break_settings: { break_latin_word: latin, break_non_latin_word: hangul },
+    }).lineBreak;
+  assert.deepEqual(hwpx('KEEP_WORD', 'KEEP_WORD', 0), letters);
+  assert.deepEqual(hwpx('KEEP_WORD', 'BREAK_WORD', 0), words);
+  assert.deepEqual(hwpx('BREAK_WORD', 'KEEP_WORD', 25), {
+    latinWord: false,
+    hangulWord: false,
+    condense: 25,
+  });
+  assert.equal(hwpx(null, null, null), undefined);
+});

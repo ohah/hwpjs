@@ -27,7 +27,8 @@ export function createTextLineWidth(boundaries, initialWidth = 0) {
     probe(measured) {
       return Math.max(width, nextX + values(measured).glyphWidth);
     },
-    add(measured, endUnit) {
+    /** What hangs past the end of the line takes no width from it. */
+    add(measured, endUnit, hangs = false) {
       const { glyphWidth, advance } = values(measured);
       boundaries.at(-1).x = nextX;
       boundaries.push({
@@ -35,7 +36,7 @@ export function createTextLineWidth(boundaries, initialWidth = 0) {
         x: nextX + glyphWidth,
         ...(advance !== glyphWidth ? { glyphWidth } : {}),
       });
-      width = Math.max(width, nextX + glyphWidth);
+      if (!hangs) width = Math.max(width, nextX + glyphWidth);
       nextX += advance;
     },
     hardBreak(endUnit) {

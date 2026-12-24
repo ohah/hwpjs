@@ -20,7 +20,7 @@ import { compactTerminalTextFlow } from './terminal-text-flow.mjs';
 import { createTextLineWidth } from './text-line-width.mjs';
 import { hwp5ParagraphBeforeGap } from './hwp5-paragraph-before-gap.mjs';
 import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
-import { trailingSpaceStart, hangsTrailingSpace } from './trailing-space-flow.mjs';
+import { createLineBreaker } from './line-break-rules.mjs';
 export { displayRunText } from './text-measurement.mjs';
 export const FONT = '16px system-ui, sans-serif';
 export const LINE_HEIGHT = DEFAULT_ROW_HEIGHT;
@@ -106,7 +106,6 @@ export function layoutContent(
     }
     const sourceStart = p.textStartUnit ?? 0;
     const opening = firstLineUnit(p);
-    const trailingStart = trailingSpaceStart(p.text, sourceStart);
     if (
       !Number.isSafeInteger(sourceStart) ||
       sourceStart < 0 ||
@@ -114,8 +113,6 @@ export function layoutContent(
     )
       throw new RangeError('InvalidLayoutBounds');
     let paragraphFlowed = false;
-    // Grapheme wrapping is deliberately approximate. Kerning/complex shaping
-    // and HWP-specific line-breaking rules are outside this prototype.
     for (const [value, kind] of [
       [p.memoLabel ?? p.label, 'label'],
       [p.text, 'text'],
@@ -186,15 +183,22 @@ export function layoutContent(
         : compactLines && kind === 'text'
           ? textMeasurement(measure('', p, firstUnit, kind)).height
           : DEFAULT_TEXT_HEIGHT;
-      let line = '',
-        textHeight = Math.max(initialHeight, numberPrefix?.height ?? 0),
-        startUnit = firstUnit,
-        boundaries = [{ unit: firstUnit, x: numberPrefix?.width ?? 0 }];
-      let spacingBasisHeight = textHeight,
+      let startUnit = firstUnit,
+        lineEnd = Infinity;
+      let line, textHeight, boundaries, spacingBasisHeight, hasInlineSpacing, lineWidth;
+      let tabs, breaker;
+      const beginLine = (prefix) => {
+        line = '';
+        numberPrefix = prefix;
+        textHeight = Math.max(initialHeight, prefix?.height ?? 0);
+        spacingBasisHeight = textHeight;
         hasInlineSpacing = false;
-      let hasContent = Boolean(numberPrefix?.text?.trim());
-      let lineWidth = createTextLineWidth(boundaries, numberPrefix?.width ?? 0);
-      let tabs = createTabRowState();
+        boundaries = [{ unit: startUnit, x: prefix?.width ?? 0 }];
+        lineWidth = createTextLineWidth(boundaries, prefix?.width ?? 0);
+        tabs = createTabRowState();
+        breaker = createLineBreaker(p, p.text, sourceStart);
+      };
+      beginLine(numberPrefix);
       const geometry = () =>
         kind === 'text'
           ? marker
@@ -236,64 +240,57 @@ export function layoutContent(
         ...(numberPrefix ? { numberPrefix } : {}),
         ...tabs.fields(),
       });
-      for (const { segment } of segments.segment(value)) {
+      const parts = [...segments.segment(value)].map(({ segment }) => segment);
+      const endLine = () => {
+        if (!push(row(), p)) return false;
+        startUnit += line.length;
+        lineEnd = Infinity;
+        beginLine(null);
+        return true;
+      };
+      for (let next = 0, first = 0; next < parts.length; next++) {
+        const segment = parts[next],
+          unit = startUnit + line.length;
         if (kind === 'text' && isHardLineBreak(segment)) {
           // Keep source units and selection boundaries, but no painted glyph.
-          const breakHeight = textMeasurement(measure('', p, startUnit + line.length, kind)).height;
+          const breakHeight = textMeasurement(measure('', p, unit, kind)).height;
           textHeight = Math.max(textHeight, breakHeight);
           spacingBasisHeight = Math.max(spacingBasisHeight, breakHeight);
           line += segment;
           lineWidth.hardBreak(startUnit + line.length);
-          if (!push(row(), p)) break outer;
-          startUnit += line.length;
-          line = '';
-          textHeight = initialHeight;
-          spacingBasisHeight = initialHeight;
-          hasInlineSpacing = false;
-          hasContent = false;
-          boundaries = [{ unit: startUnit, x: 0 }];
-          numberPrefix = null;
-          lineWidth = createTextLineWidth(boundaries);
-          tabs = createTabRowState();
+          if (!endLine()) break outer;
+          first = next + 1;
           continue;
         }
-        let measured = measureDisplayRun(
-          segment,
-          p,
-          startUnit + line.length,
-          kind,
-          measure,
-          segment === '\t'
-            ? tabLineContext(p, width, lineWidth.nextX(), startUnit, {
-                naturalX: tabs.naturalX(),
-                frame: markerFrame(),
-              })
-            : undefined,
-        );
-        const hanging =
-          kind === 'text' &&
-          hangsTrailingSpace(segment, startUnit + line.length, trailingStart, hasContent);
-        if (!noWrap && line && lineWidth.probe(measured) > geometry().width && !hanging) {
-          if (!push(row(), p)) break outer;
-          startUnit += line.length;
-          line = '';
-          textHeight = initialHeight;
-          spacingBasisHeight = initialHeight;
-          hasInlineSpacing = false;
-          hasContent = false;
-          boundaries = [{ unit: startUnit, x: 0 }];
-          lineWidth = createTextLineWidth(boundaries);
-          numberPrefix = null;
-          tabs = createTabRowState();
-          if (segment === '\t')
-            measured = measureDisplayRun(
-              segment,
-              p,
-              startUnit,
-              kind,
-              measure,
-              tabLineContext(p, width, lineWidth.nextX(), startUnit, { frame: markerFrame() }),
-            );
+        const measureSegment = (nextX, options) =>
+          measureDisplayRun(
+            segment,
+            p,
+            startUnit + line.length,
+            kind,
+            measure,
+            segment === '\t'
+              ? tabLineContext(p, width, nextX, startUnit, { ...options, frame: markerFrame() })
+              : undefined,
+          );
+        let measured = measureSegment(lineWidth.nextX(), { naturalX: tabs.naturalX() });
+        const available = geometry().width;
+        const hangs = kind === 'text' && breaker.hangs(segment, lineWidth, measured, available);
+        const ends =
+          unit >= lineEnd ||
+          (!noWrap && line && !hangs && breaker.overflows(lineWidth, measured, available));
+        if (ends) {
+          const end = unit >= lineEnd || kind !== 'text' ? unit : breaker.end(boundaries, unit);
+          if (end < unit) {
+            // The line ends before what was read last. Read it again up to there.
+            lineEnd = end;
+            beginLine(numberPrefix);
+            next = first - 1;
+            continue;
+          }
+          if (!endLine()) break outer;
+          first = next;
+          if (segment === '\t') measured = measureSegment(lineWidth.nextX());
         }
         tabs.add(measured, startUnit + line.length, lineWidth.nextX());
         line += segment;
@@ -303,8 +300,8 @@ export function layoutContent(
           measured.spacingBasisHeight ?? measured.height,
         );
         hasInlineSpacing ||= measured.spacingBasisHeight !== undefined;
-        hasContent ||= segment.trim().length > 0;
-        lineWidth.add(measured, startUnit + line.length);
+        breaker.add(segment, measured);
+        lineWidth.add(measured, startUnit + line.length, hangs);
       }
       if (kind === 'text' && !line.length)
         textHeight = Math.max(textHeight, textMeasurement(measure('', p, startUnit, kind)).height);
