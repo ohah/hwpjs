@@ -235,6 +235,8 @@ export function createReaderRuntime({
   loadWasmModule,
   allowReload = false,
   referenceScope,
+  // The caller copies each reply before the next request, and before anyone else sees it.
+  copiesReplies = false,
 } = {}) {
   if (
     referenceScope !== undefined &&
@@ -6005,7 +6007,7 @@ export function createReaderRuntime({
       if (nativeTextDelta && !response.error) response = { ...response, nativeTextDelta };
       // Match Worker structured-clone ownership for direct DOM-free callers too.
       try {
-        response = structuredClone(response);
+        if (!copiesReplies || !response.content) response = structuredClone(response);
       } catch (error) {
         response = minimalError(error);
       }

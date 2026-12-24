@@ -23,9 +23,17 @@ export function createWorkerReaderDataRuntime(options: {
   wasmModule: WebAssembly.Module;
   referenceScope?: string;
 }) {
-  const backend = createReaderRuntime(options);
+  const backend = createReaderRuntime({ ...options, copiesReplies: true });
   const shared = new WeakMap<object, SharedReplyContent>();
   let last: { id: number; content: unknown } | undefined;
+  const own = (value: object): RuntimeReply => {
+    try {
+      return ownObservation(value)() as RuntimeReply;
+    } catch {
+      // Such as an object with a getter, which a clone turns into a plain one.
+      return ownObservation(structuredClone(value))() as RuntimeReply;
+    }
+  };
   return {
     async request(
       message: RuntimeMessage,
@@ -33,7 +41,7 @@ export function createWorkerReaderDataRuntime(options: {
     ): Promise<RuntimeReply> {
       const raw = await backend.request(message, undefined, ownerWindowProjection);
       const meta = backend.outcome(raw);
-      if (!isSharedContent(raw.content)) return ownObservation({ ...raw, meta })() as RuntimeReply;
+      if (!isSharedContent(raw.content)) return own({ ...raw, meta });
       const base = last;
       const patch = base && diffContent(base.content, raw.content);
       const content = !base
@@ -41,7 +49,7 @@ export function createWorkerReaderDataRuntime(options: {
         : patch
           ? applyContentPatch(base.content, patch)
           : { ...(base.content as object) };
-      const reply = ownObservation({ ...raw, content, meta })() as RuntimeReply;
+      const reply = own({ ...raw, content, meta });
       last = { id: (base?.id ?? 0) + 1, content: reply.content };
       shared.set(reply, { id: last.id, ...(base ? { base: base.id, patch } : {}) });
       return reply;
