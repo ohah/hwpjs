@@ -805,6 +805,8 @@ test {
     _ = @import("xml/prolog_tests.zig");
     _ = @import("xml/reference_tests.zig");
     _ = @import("xml/tag_tests.zig");
+    _ = @import("xml/ascii_path_tests.zig");
+    _ = @import("xml/name_ascii.zig");
     _ = @import("xml/document_tests.zig");
     _ = @import("xml/text_content_tests.zig");
     _ = @import("xml/text_writer.zig");

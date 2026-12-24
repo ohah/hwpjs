@@ -18,6 +18,16 @@ pub const Input = struct {
     /// Failed reads leave both cursor and budget unchanged. A CRLF span owns both
     /// source characters; character references must NOT pass through this layer again.
     pub fn next(self: *Input) !?Character {
+        // Printable ASCII is a valid character of one byte that no line-end rule touches.
+        if (self.encoding == .utf8 and self.offset < self.bytes.len) {
+            const byte = self.bytes[self.offset];
+            if (byte >= 0x20 and byte < 0x80) {
+                if (self.remaining == 0) return error.LimitExceeded;
+                self.offset += 1;
+                self.remaining -= 1;
+                return .{ .value = byte, .start = self.offset - 1, .end = self.offset };
+            }
+        }
         var c = (try scalars.read(self.bytes, self.offset, self.encoding)) orelse return null;
         if (!@import("characters.zig").valid(c.value)) return error.InvalidXmlCharacter;
         if (self.remaining == 0) return error.LimitExceeded;

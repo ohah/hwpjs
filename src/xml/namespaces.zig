@@ -89,6 +89,7 @@ pub const State = struct {
         errdefer self.leave(a, marker);
         // Declarations apply to the whole start tag, regardless of attribute order.
         for (tag.attributes) |attribute| {
+            if (plain(attribute.name)) continue;
             const name = try qname.parse(attribute.name);
             if (declaration(name)) |prefix| try self.bind(a, prefix, attribute.value, options);
         }
@@ -102,9 +103,11 @@ pub const State = struct {
         var initial: [8]Expanded = undefined;
         var initial_count: usize = 0;
         for (tag.attributes) |attribute| {
-            const name = try qname.parse(attribute.name);
-            if (declaration(name) != null) continue;
-            const expanded = try self.resolve(name, true);
+            const expanded: Expanded = if (plain(attribute.name)) .{ .uri = "", .local = attribute.name.raw, .binding_id = 0 } else expanded: {
+                const name = try qname.parse(attribute.name);
+                if (declaration(name) != null) continue;
+                break :expanded try self.resolve(name, true);
+            };
             if (initial_count < initial.len) {
                 for (initial[0..initial_count]) |previous| if ((ExpandedContext{}).eql(previous, expanded)) return error.DuplicateXmlExpandedAttribute;
                 initial[initial_count] = expanded;
@@ -120,6 +123,12 @@ pub const State = struct {
         return marker;
     }
 };
+/// A valid name without a prefix that declares nothing, which is what most attributes have.
+fn plain(name: View) bool {
+    return name.encoding == .utf8 and name.raw.len != 0 and @import("characters.zig").nameStart(name.raw[0]) and
+        @import("name_ascii.zig").run(name.raw) == name.raw.len and
+        std.mem.indexOfScalar(u8, name.raw, ':') == null and !std.mem.eql(u8, name.raw, "xmlns");
+}
 fn declaration(name: qname.QName) ?View {
     if (name.prefix) |prefix| {
         return if (prefix.equals("xmlns", false)) name.local else null;

@@ -11,6 +11,11 @@ fn begins(input: Input, prefix: []const u8) !bool {
     return true;
 }
 pub fn classify(input: Input) !Kind {
+    // Only '!' and '?' after '<' start anything but a tag.
+    if (input.encoding == .utf8 and input.remaining >= 2 and input.bytes.len - input.offset >= 2 and input.bytes[input.offset] == '<') {
+        const second = input.bytes[input.offset + 1];
+        if (second >= 0x20 and second < 0x80 and second != '!' and second != '?') return .tag;
+    }
     if (try begins(input, "<!--")) return .comment;
     if (try begins(input, "<![CDATA[")) return .cdata;
     if (try begins(input, "<?")) return .pi;

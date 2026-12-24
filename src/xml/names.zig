@@ -6,6 +6,14 @@ pub const Name = @import("text.zig").View;
 pub fn parse(input: *Input, max_bytes: usize) !Name {
     var cursor = input.*;
     var first = true;
+    if (input.encoding == .utf8 and input.offset < input.bytes.len and input.bytes[input.offset] < 0x80 and chars.nameStart(input.bytes[input.offset])) {
+        // The loop below still reads what follows, so limits and errors stay the same.
+        const available = @min(input.bytes.len - input.offset, @min(input.remaining, max_bytes));
+        const count = @import("name_ascii.zig").run(input.bytes[input.offset..][0..available]);
+        cursor.offset += count;
+        cursor.remaining -= count;
+        first = count == 0;
+    }
     while (true) {
         var look = cursor;
         const c = (try look.next()) orelse break;

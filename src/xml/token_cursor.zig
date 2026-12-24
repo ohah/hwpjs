@@ -11,15 +11,19 @@ pub const Cursor = struct {
         return self.max_bytes - (self.input.offset - self.start);
     }
     pub fn next(self: *Cursor) !?u21 {
+        const after = (try self.ahead()) orelse return null;
+        self.input = after.input;
+        return after.value;
+    }
+    pub fn peek(self: *const Cursor) !?u21 {
+        return if (try self.ahead()) |after| after.value else null;
+    }
+    /// The next character and the input behind it, within the token's byte budget.
+    fn ahead(self: *const Cursor) !?struct { value: u21, input: Input } {
         var input = self.input;
         const c = (try input.next()) orelse return null;
         if (c.end - self.input.offset > try self.remainingBytes()) return error.LimitExceeded;
-        self.input = input;
-        return c.value;
-    }
-    pub fn peek(self: Cursor) !?u21 {
-        var copy = self;
-        return copy.next();
+        return .{ .value = c.value, .input = input };
     }
     pub fn require(self: *Cursor, expected: u21) !void {
         const c = (try self.next()) orelse return error.UnexpectedEnd;
@@ -27,9 +31,9 @@ pub const Cursor = struct {
     }
     pub fn whitespace(self: *Cursor) !bool {
         var any = false;
-        while (try self.peek()) |c| {
-            if (!@import("characters.zig").whitespace(c)) break;
-            _ = try self.next();
+        while (try self.ahead()) |after| {
+            if (!@import("characters.zig").whitespace(after.value)) break;
+            self.input = after.input;
             any = true;
         }
         return any;
