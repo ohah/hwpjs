@@ -1,5 +1,8 @@
+import { MAX_PRINT_ENCODED_BYTES, MAX_PRINT_PAGES } from './print-limits.mjs';
+
 const encoder = new TextEncoder();
-const MAX_BYTES = 50 * 1024 * 1024;
+// The pages themselves and what the PDF says about each of them.
+const MAX_BYTES = MAX_PRINT_ENCODED_BYTES + 2 * 1024 * 1024;
 
 // Canvas JPEGs are 8-bit, three-component images. Validate the header before
 // declaring the pixel geometry and color space in the PDF image dictionary.
@@ -47,7 +50,7 @@ export async function createPrintPdf(job, { signal } = {}) {
     job.encoding !== 'jpeg' ||
     !Array.isArray(job.pages) ||
     job.pages.length < 1 ||
-    job.pages.length > 200
+    job.pages.length > MAX_PRINT_PAGES
   )
     throw Error('InvalidPrintPdfJob');
   const check = () => signal?.throwIfAborted();

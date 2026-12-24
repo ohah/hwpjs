@@ -71,7 +71,9 @@ export function openPrintPreview(
     image.alt = `${ordinal + 1}쪽 미리보기`;
     image.hidden = false;
     image.style.display = 'block';
-    status.textContent = `${ordinal + 1} / ${job.pages.length}쪽`;
+    status.textContent = `${ordinal + 1} / ${job.pages.length}쪽${
+      job.undrawnObjects ? ` · 표시하지 못한 개체 ${job.undrawnObjects}개` : ''
+    }`;
     previous.disabled = ordinal === 0;
     next.disabled = ordinal === job.pages.length - 1;
   };

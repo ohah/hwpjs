@@ -1,0 +1,72 @@
+import { createSheetRenderer } from './renderer.mjs';
+import { printRasterPages } from './print-raster-plan.mjs';
+import { fitPrintScale } from './print-limits.mjs';
+
+const RESOURCE_WAIT_MS = 20000;
+const POLL_MS = 15;
+
+/**
+ * Pages exactly as the editor shows them, one sheet at a time. This is for documents with objects
+ * whose printed form no check covers: what is on the screen still belongs on paper. Table grids,
+ * marks, the caret and the memo pane are not drawn.
+ */
+export async function captureShownPages(
+  content,
+  { canvas, realm, scale, singleSection, connect, check, wait, page: keepPage },
+) {
+  const frames = [];
+  let ratio = 1;
+  const { renderer, viewport } = createSheetRenderer(canvas, {
+    devicePixelRatio: () => ratio,
+    requestFrame: (frame) => frames.push(frame),
+    cancelFrame: () => {},
+  });
+  const paint = () => {
+    viewport.dispatchEvent(new realm.Event('scroll'));
+    for (const frame of frames.splice(0)) frame();
+  };
+  const settled = () =>
+    ['paintPending', 'picturePending', 'chartPending'].every(
+      (name) => canvas.dataset[name] !== 'true',
+    );
+  const settle = async () => {
+    const started = Date.now();
+    paint();
+    while (!settled() && Date.now() - started < RESOURCE_WAIT_MS) {
+      await wait(new Promise((resolve) => realm.setTimeout(resolve, POLL_MS)));
+      paint();
+    }
+  };
+  try {
+    connect(renderer);
+    renderer.show(content);
+    await settle();
+    const layout = renderer.layout();
+    if (layout.state !== 'paginated' || layout.limited || layout.pageLayoutError)
+      throw Error(`IncompletePrintLayout:${layout.pageLayoutError ?? 'Unknown'}`);
+    const used = fitPrintScale(layout.pages, scale),
+      plan = printRasterPages(layout, used, singleSection);
+    ratio = used;
+    for (const page of plan.pages) {
+      check();
+      Object.assign(viewport, {
+        clientWidth: page.width,
+        clientHeight: page.height,
+        scrollLeft: page.x,
+        scrollTop: page.y,
+      });
+      await settle();
+      if (canvas.width !== page.pixelWidth || canvas.height !== page.pixelHeight)
+        throw Error('PrintCanvasContextUnavailable');
+      await keepPage(page, canvas);
+    }
+    return {
+      scale: used,
+      undrawnObjects: renderer.layout().undrawnObjectCount ?? 0,
+      totalPixels: plan.totalPixels,
+      maxPagePixels: plan.maxPagePixels,
+    };
+  } finally {
+    renderer.close();
+  }
+}

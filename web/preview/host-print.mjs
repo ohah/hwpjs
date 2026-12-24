@@ -3,6 +3,8 @@ import { createHostEpochReaders, HOST_EPOCH_KEYS } from './host-epoch-readers.mj
 import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
+import { captureShownPages } from './shown-page-capture.mjs';
+import { fitPrintScale, MAX_PRINT_ENCODED_BYTES, MAX_PRINT_PAGES } from './print-limits.mjs';
 import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
 import { printHwp5PictureSources } from './print-picture-pages.mjs';
 import { printEllipseSources } from './print-ellipses.mjs';
@@ -15,8 +17,19 @@ import { printTextboxSources } from './print-textboxes.mjs';
 import { printGroupSource } from './print-groups.mjs';
 import { selectFrontGroupPicture } from './front-group-picture.mjs';
 
-const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
+const PAGE_DEADLINE_MS = 1000;
+// These say that no page can be made at all, whichever way it is painted.
+const FINAL_ERRORS = new Set([
+  'StalePrintDocument',
+  'IncompletePrintSnapshot',
+  'InvalidPrintHostEpoch',
+  'InvalidPrintScale',
+  'PrintCanvasContextUnavailable',
+  'PrintRasterBudgetExceeded',
+  'PrintPageCountBudgetExceeded',
+  'PrintEncodedBudgetExceeded',
+]);
 const activeEditors = new WeakSet();
 
 function assertOutputContent(content) {
@@ -98,7 +111,12 @@ export async function capturePrintPages(
   const cancel = () => stop.abort(signal.reason);
   if (signal?.aborted) cancel();
   signal?.addEventListener('abort', cancel, { once: true });
-  const deadline = realm.setTimeout(() => stop.abort(Error('PrintDeadlineExceeded')), DEADLINE_MS);
+  let deadline;
+  const allow = (milliseconds) => {
+    realm.clearTimeout(deadline);
+    deadline = realm.setTimeout(() => stop.abort(Error('PrintDeadlineExceeded')), milliseconds);
+  };
+  allow(DEADLINE_MS);
   let renderer, pageCanvas, unsubscribe;
   let current = () => true;
   const check = () => {
@@ -159,24 +177,39 @@ export async function capturePrintPages(
     });
     const { token } = snapshot.state;
     const content = withPrintFormulaResults(snapshot.state.content);
-    const {
-      lines: unpaintedLines,
-      rectangles,
-      polygons,
-      ellipses: unpaintedEllipses,
-      charts,
-    } = assertOutputContent(content);
-    const unpaintedDrawingParts = new Set();
-    for (const [key, rectangle] of [...rectangles, ...polygons]) {
-      if (rectangle.fill.state !== 'none') unpaintedDrawingParts.add(`${key}:fill`);
-      if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
-    }
-    await wait(document.fonts.ready);
-    const measurement = document.createElement('canvas');
-    measurement.lang = language;
-    measurement.dir = direction === 'rtl' ? 'rtl' : 'ltr';
-    renderer = createDocumentOutputRenderer(measurement);
-    if (decodeImage) renderer.pictureDecoder(decodeImage.bind(environment));
+    const sections = new Set(content.paragraphs.map((paragraph) => paragraph.section));
+    const singleSection = sections.size === 1 ? sections.values().next().value : undefined;
+    const snapshotCurrent = current;
+    const pages = [];
+    let bytes = 0;
+    const keep = async (page, blob) => {
+      bytes += blob?.size ?? 0;
+      if (blob?.type !== type || !blob.size || bytes > MAX_PRINT_ENCODED_BYTES)
+        throw Error('PrintEncodedBudgetExceeded');
+      pages.push(
+        Object.freeze({
+          ordinal: page.ordinal,
+          section: page.section,
+          widthCssPx: page.width,
+          heightCssPx: page.height,
+          pixelWidth: page.pixelWidth,
+          pixelHeight: page.pixelHeight,
+          [encoding]: blob,
+        }),
+      );
+    };
+    const finish = async (used, statistics, extra = {}) => {
+      await wait(snapshot.confirmCurrent());
+      return Object.freeze({
+        kind: 'paginated-canvas-print-pages',
+        token,
+        scale: used,
+        encoding,
+        ...extra,
+        pages: Object.freeze(pages),
+        statistics: Object.freeze(statistics),
+      });
+    };
     const read = async (message, field = 'bytes') => {
       check();
       const reply = await editor.readResource(message, token);
@@ -184,110 +217,161 @@ export async function capturePrintPages(
       if (reply.error) throw Error(reply.error);
       return reply[field];
     };
-    renderer.pictureReader((section, pictureNode) =>
-      read({ kind: 'picture-bytes', section, pictureNode }),
-    );
-    renderer.tableBackgroundReader((section, listNode) =>
-      read({ kind: 'table-background-bytes', section, listNode }),
-    );
-    if (charts.length && content.format === 'hwp5')
-      renderer.hwp5ChartReader((section, controlNode) =>
-        read(
-          { kind: 'hwp5-chart-display', section, controlNode, includePrintTitleSource: true },
-          'chart',
-        ),
+    const connect = (renderer, chartOptions) => {
+      if (decodeImage) renderer.pictureDecoder(decodeImage.bind(environment));
+      renderer.pictureReader((section, pictureNode) =>
+        read({ kind: 'picture-bytes', section, pictureNode }),
       );
-    else if (charts.length)
-      renderer.chartReader((section, wrapper) =>
-        read({ kind: 'chart-display', section, wrapper, includePrintTitleSource: true }, 'chart'),
+      renderer.tableBackgroundReader((section, listNode) =>
+        read({ kind: 'table-background-bytes', section, listNode }),
       );
-    const output = renderer.documentOutputPort;
-    const sections = new Set(content.paragraphs.map((paragraph) => paragraph.section));
-    const singleSection = sections.size === 1 ? sections.values().next().value : undefined;
-    const initialLayout = renderer.show(content);
-    if (charts.length) await wait(output.settleChartResources());
-    planPrintRaster(charts.length ? output.reflow() : initialLayout, scale, singleSection, content);
-    await wait(output.settleResources());
-    await wait(document.fonts.ready);
-    const plan = planPrintRaster(output.reflow(), scale, singleSection, content);
-    const generations = output.generations();
-    await wait(output.settleResources());
-    await wait(document.fonts.ready);
-    const snapshotCurrent = current;
-    current = () =>
-      snapshotCurrent() &&
-      document.fonts.status === 'loaded' &&
-      output.generations().every((value, i) => value === generations[i]);
-    check();
-
-    const batch = output.preparePages(plan.pages, plan.headerTableOverhangs);
-    for (const part of batch.textboxParts) {
-      if (unpaintedDrawingParts.has(part)) throw Error(`PrintDrawingPaintIncomplete:${part}`);
-      unpaintedDrawingParts.add(part);
-    }
-    pageCanvas = new realm.OffscreenCanvas(1, 1);
-    const pages = [];
-    const painted = new Set();
-    let bytes = 0;
-    for (const page of plan.pages) {
+      if (!chartOptions) return;
+      if (content.format === 'hwp5')
+        renderer.hwp5ChartReader((section, controlNode) =>
+          read({ kind: 'hwp5-chart-display', section, controlNode, ...chartOptions }, 'chart'),
+        );
+      else
+        renderer.chartReader((section, wrapper) =>
+          read({ kind: 'chart-display', section, wrapper, ...chartOptions }, 'chart'),
+        );
+    };
+    const measurementCanvas = () => {
+      const canvas = document.createElement('canvas');
+      canvas.lang = language;
+      canvas.dir = direction === 'rtl' ? 'rtl' : 'ltr';
+      return canvas;
+    };
+    const verifiedPages = async () => {
+      const {
+        lines: unpaintedLines,
+        rectangles,
+        polygons,
+        ellipses: unpaintedEllipses,
+        charts,
+      } = assertOutputContent(content);
+      const unpaintedDrawingParts = new Set();
+      for (const [key, rectangle] of [...rectangles, ...polygons]) {
+        if (rectangle.fill.state !== 'none') unpaintedDrawingParts.add(`${key}:fill`);
+        if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
+      }
+      await wait(document.fonts.ready);
+      const measurement = measurementCanvas();
+      renderer = createDocumentOutputRenderer(measurement);
+      connect(renderer, charts.length ? { includePrintTitleSource: true } : null);
+      const output = renderer.documentOutputPort;
+      const initialLayout = renderer.show(content);
+      if (charts.length) await wait(output.settleChartResources());
+      const settledLayout = charts.length ? output.reflow() : initialLayout,
+        used = fitPrintScale(settledLayout.pages, scale);
+      planPrintRaster(settledLayout, used, singleSection, content);
+      allow(DEADLINE_MS + settledLayout.pages.length * PAGE_DEADLINE_MS);
+      await wait(output.settleResources());
+      await wait(document.fonts.ready);
+      const plan = planPrintRaster(output.reflow(), used, singleSection, content);
+      const generations = output.generations();
+      await wait(output.settleResources());
+      await wait(document.fonts.ready);
+      current = () =>
+        snapshotCurrent() &&
+        document.fonts.status === 'loaded' &&
+        output.generations().every((value, i) => value === generations[i]);
       check();
-      const { width, height, pixelWidth, pixelHeight } = page;
-      // Setting the backing dimensions clears state and pixels for every sheet.
-      pageCanvas.width = pixelWidth;
-      pageCanvas.height = pixelHeight;
-      const target = pageCanvas.getContext('2d', { alpha: false });
-      if (!target || target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
-      target.direction = measurement.dir;
-      const evidence = batch.paintPage(page, target);
-      assertTableCoverage(evidence.tableBorders);
-      for (const id of evidence.pictures) painted.add(id);
-      for (const id of evidence.lines ?? []) {
-        if (!unpaintedLines.delete(id)) throw Error(`PrintLinePaintIncomplete:${id}`);
+
+      const batch = output.preparePages(plan.pages, plan.headerTableOverhangs);
+      for (const part of batch.textboxParts) {
+        if (unpaintedDrawingParts.has(part)) throw Error(`PrintDrawingPaintIncomplete:${part}`);
+        unpaintedDrawingParts.add(part);
       }
-      for (const id of evidence.drawingParts) {
-        if (!unpaintedDrawingParts.delete(id)) throw Error(`PrintDrawingPaintIncomplete:${id}`);
+      pageCanvas = new realm.OffscreenCanvas(1, 1);
+      const painted = new Set();
+      for (const page of plan.pages) {
+        check();
+        const { pixelWidth, pixelHeight } = page;
+        // Setting the backing dimensions clears state and pixels for every sheet.
+        pageCanvas.width = pixelWidth;
+        pageCanvas.height = pixelHeight;
+        const target = pageCanvas.getContext('2d', { alpha: false });
+        if (!target || target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
+        target.direction = measurement.dir;
+        const evidence = batch.paintPage(page, target);
+        assertTableCoverage(evidence.tableBorders);
+        for (const id of evidence.pictures) painted.add(id);
+        for (const id of evidence.lines ?? []) {
+          if (!unpaintedLines.delete(id)) throw Error(`PrintLinePaintIncomplete:${id}`);
+        }
+        for (const id of evidence.drawingParts) {
+          if (!unpaintedDrawingParts.delete(id)) throw Error(`PrintDrawingPaintIncomplete:${id}`);
+        }
+        for (const id of evidence.ellipses) {
+          if (!unpaintedEllipses.delete(id)) throw Error(`PrintEllipsePaintIncomplete:${id}`);
+        }
+        if (target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
+        const blob = await wait(pageCanvas.convertToBlob({ type, quality: 0.96 }));
+        pageCanvas.width = pageCanvas.height = 0;
+        await keep(page, blob);
       }
-      for (const id of evidence.ellipses) {
-        if (!unpaintedEllipses.delete(id)) throw Error(`PrintEllipsePaintIncomplete:${id}`);
-      }
-      if (target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
-      const blob = await wait(pageCanvas.convertToBlob({ type, quality: 0.96 }));
-      pageCanvas.width = pageCanvas.height = 0;
-      bytes += blob.size;
-      if (blob.type !== type || !blob.size || bytes > MAX_ENCODED_BYTES)
-        throw Error('PrintEncodedBudgetExceeded');
-      pages.push(
-        Object.freeze({
-          ordinal: page.ordinal,
-          section: page.section,
-          widthCssPx: width,
-          heightCssPx: height,
-          pixelWidth,
-          pixelHeight,
-          [encoding]: blob,
-        }),
-      );
-    }
-    assertPaintCoverage(content, painted);
-    if (unpaintedLines.size)
-      throw Error(`PrintLinePaintIncomplete:${unpaintedLines.keys().next().value}`);
-    if (unpaintedDrawingParts.size)
-      throw Error(`PrintDrawingPaintIncomplete:${unpaintedDrawingParts.keys().next().value}`);
-    if (unpaintedEllipses.size)
-      throw Error(`PrintEllipsePaintIncomplete:${unpaintedEllipses.keys().next().value}`);
-    await wait(snapshot.confirmCurrent());
-    return Object.freeze({
-      kind: 'paginated-canvas-print-pages',
-      token,
-      scale,
-      encoding,
-      pages: Object.freeze(pages),
-      statistics: Object.freeze({
+      assertPaintCoverage(content, painted);
+      if (unpaintedLines.size)
+        throw Error(`PrintLinePaintIncomplete:${unpaintedLines.keys().next().value}`);
+      if (unpaintedDrawingParts.size)
+        throw Error(`PrintDrawingPaintIncomplete:${unpaintedDrawingParts.keys().next().value}`);
+      if (unpaintedEllipses.size)
+        throw Error(`PrintEllipsePaintIncomplete:${unpaintedEllipses.keys().next().value}`);
+      return finish(used, {
         totalPixels: plan.totalPixels,
         maxPagePixels: plan.maxPagePixels,
         sceneVisits: batch.visits,
-      }),
-    });
+      });
+    };
+    // Whatever the screen shows can be printed, also where no check covers an object's printed form.
+    const shownPages = async () => {
+      renderer?.close();
+      renderer = null;
+      current = snapshotCurrent;
+      pages.length = bytes = 0;
+      allow(DEADLINE_MS + MAX_PRINT_PAGES * PAGE_DEADLINE_MS);
+      await wait(document.fonts.ready);
+      const shown = await captureShownPages(content, {
+        canvas: measurementCanvas(),
+        realm,
+        scale,
+        singleSection,
+        check,
+        wait,
+        connect: (sheet) =>
+          connect(
+            sheet,
+            content.chartTargets?.length || content.hwp5ChartTargets?.length ? {} : null,
+          ),
+        async page(page, painted) {
+          // The painter leaves the last fraction of a pixel open, and paper is white there too.
+          pageCanvas ??= new realm.OffscreenCanvas(1, 1);
+          pageCanvas.width = page.pixelWidth;
+          pageCanvas.height = page.pixelHeight;
+          const target = pageCanvas.getContext('2d', { alpha: false });
+          if (!target || target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
+          target.fillStyle = '#ffffff';
+          target.fillRect(0, 0, page.pixelWidth, page.pixelHeight);
+          target.drawImage(painted, 0, 0);
+          await keep(page, await wait(pageCanvas.convertToBlob({ type, quality: 0.96 })));
+        },
+      });
+      const { scale: used, undrawnObjects, ...statistics } = shown;
+      return finish(used, statistics, { asShown: true, undrawnObjects });
+    };
+    try {
+      return await verifiedPages();
+    } catch (error) {
+      current = snapshotCurrent;
+      check();
+      if (FINAL_ERRORS.has(error.message)) throw error;
+      try {
+        return await shownPages();
+      } catch (shownError) {
+        check();
+        throw error.message.startsWith('IncompletePrintLayout') ? error : shownError;
+      }
+    }
   } catch (error) {
     check();
     throw error;

@@ -23,6 +23,7 @@ import {
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
+import { fitPrintScale } from '../../web/preview/print-limits.mjs';
 import { indexPrintLines, indexPrintPageScene } from '../../web/preview/print-page-scene.mjs';
 import { createPrintPdf } from '../../web/preview/print-pdf.mjs';
 
@@ -38,15 +39,20 @@ test('tall document fits independent page budgets while large sheets and total w
   assert.equal(result.maxPagePixels, 1588 * 2246);
   assert.equal(result.totalPixels, 11 * result.maxPagePixels);
   assert.throws(
-    () => planPrintRaster({ state: 'paginated', pages: pages(23) }, 2),
+    () => planPrintRaster({ state: 'paginated', pages: pages(130) }, 2),
     /PrintRasterBudgetExceeded/,
   );
+  // A longer document gets smaller pages instead of none.
+  assert.equal(fitPrintScale(pages(100), 2), 2);
+  const scale = fitPrintScale(pages(160), 2);
+  assert.ok(scale > 1.7 && scale < 2);
+  assert.equal(planPrintRaster({ state: 'paginated', pages: pages(160) }, scale).pages.length, 160);
   assert.throws(
     () => planPrintRaster({ state: 'paginated', pages: pages(1, 6000, 2000) }),
     /PrintRasterBudgetExceeded/,
   );
   assert.throws(
-    () => planPrintRaster({ state: 'paginated', pages: pages(201, 10, 10) }),
+    () => planPrintRaster({ state: 'paginated', pages: pages(501, 10, 10) }),
     /PrintPageCountBudgetExceeded/,
   );
 });

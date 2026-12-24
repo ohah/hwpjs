@@ -1,7 +1,11 @@
+import {
+  MAX_PRINT_ENCODED_BYTES,
+  MAX_PRINT_JOB_PIXELS,
+  MAX_PRINT_PAGE_PIXELS,
+  MAX_PRINT_PAGES,
+} from './print-limits.mjs';
+
 const PREPARE_TIMEOUT_MS = 15000;
-const MAX_PRINT_PAGES = 200;
-const MAX_PRINT_PIXELS = 80_000_000;
-const MAX_PRINT_BYTES = 48 * 1024 * 1024;
 
 function paperSize(cssPixels) {
   const points = (cssPixels * 72) / 96;
@@ -34,7 +38,11 @@ export function planBrowserPrint(job) {
     const area = page.pixelWidth * page.pixelHeight;
     pixels += area;
     bytes += page.jpeg.size;
-    if (area > 8_000_000 || pixels > MAX_PRINT_PIXELS || bytes > MAX_PRINT_BYTES)
+    if (
+      area > MAX_PRINT_PAGE_PIXELS ||
+      pixels > MAX_PRINT_JOB_PIXELS ||
+      bytes > MAX_PRINT_ENCODED_BYTES
+    )
       throw Error('BrowserPrintBudgetExceeded');
     const width = paperSize(page.widthCssPx);
     const height = paperSize(page.heightCssPx);

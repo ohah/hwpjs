@@ -767,7 +767,8 @@ export function createRenderer(
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
     ctx.translate(-metrics.logicalScrollLeft, 0);
-    if (!output) paintPagePaper(ctx, layout.pages, viewport.scrollTop, width, height);
+    if (!output && !environment.sheetOnly)
+      paintPagePaper(ctx, layout.pages, viewport.scrollTop, width, height);
     const pagePictures = output
       ? { behind: output.scene.behind, front: output.scene.front }
       : pictureLayers;
@@ -789,7 +790,8 @@ export function createRenderer(
         ctx.restore();
       }
     };
-    if (!output) paintMemoPane(ctx, layout.memoPaneBoxes, viewport.scrollTop, height);
+    if (!output && !environment.sheetOnly)
+      paintMemoPane(ctx, layout.memoPaneBoxes, viewport.scrollTop, height);
     paintPageNumberGlyphs(
       ctx,
       output?.scene.glyphs ?? layout.pageNumberGlyphs,
@@ -2669,6 +2671,9 @@ export function createRenderer(
         picturePositionKey(line.section, line.paragraph, line.anchorUnit),
       ),
     );
+    const shapes = layout.objectPlaceholders?.length
+      ? previewRectangleLayers(pictureDisplay, layout)
+      : null;
     objectPlaceholders = undrawnObjectPlaceholders(
       layout,
       new Set([
@@ -2676,7 +2681,12 @@ export function createRenderer(
         ...[...pictureLayers.behind, ...pictureLayers.front].map(({ picture }) =>
           picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit),
         ),
-        ...[...drawingOutlineLayers.behind, ...drawingOutlineLayers.front].map(({ drawing }) =>
+        ...[
+          ...drawingOutlineLayers.behind,
+          ...drawingOutlineLayers.front,
+          ...(shapes?.behind ?? []),
+          ...(shapes?.front ?? []),
+        ].map(({ drawing }) =>
           picturePositionKey(drawing.section, drawing.hostParagraph, drawing.anchorUnit),
         ),
       ]),
@@ -4110,27 +4120,42 @@ export function createSurfaceRenderer(canvas, viewport, spacer, onLayout, enviro
 }
 
 /** Own a detached measurement context. Output painting takes its own full-document context. */
-export function createDocumentOutputRenderer(canvas) {
-  const realm = canvas.ownerDocument.defaultView;
-  const viewport = Object.assign(new realm.EventTarget(), {
+const detachedViewport = (realm) =>
+  Object.assign(new realm.EventTarget(), {
     clientWidth: 1,
     clientHeight: 1,
     scrollLeft: 0,
     scrollTop: 0,
   });
+const detachedEnvironment = {
+  devicePixelRatio: () => 1,
+  ResizeObserver: class {
+    observe() {}
+    disconnect() {}
+  },
+};
+
+export function createDocumentOutputRenderer(canvas) {
   return createRenderer(
     canvas,
-    viewport,
+    detachedViewport(canvas.ownerDocument.defaultView),
     { style: {} },
     undefined,
-    {
-      devicePixelRatio: () => 1,
-      ResizeObserver: class {
-        observe() {}
-        disconnect() {}
-      },
-    },
+    detachedEnvironment,
     null,
     true,
   );
+}
+
+/** Paints like the editor, on bare sheets and only when the caller runs its frames. */
+export function createSheetRenderer(canvas, environment) {
+  const viewport = detachedViewport(canvas.ownerDocument.defaultView);
+  return {
+    viewport,
+    renderer: createRenderer(canvas, viewport, { style: {} }, undefined, {
+      ...detachedEnvironment,
+      ...environment,
+      sheetOnly: true,
+    }),
+  };
 }

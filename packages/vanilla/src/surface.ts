@@ -304,13 +304,18 @@ export interface CanvasPrintRasterPage {
 export interface CanvasPrintRasterJob {
   readonly kind: 'paginated-canvas-print-pages';
   readonly token: import('@hwpjs/core').StateToken;
+  /** The requested scale, or a smaller one when a long document needs it. */
   readonly scale: number;
   readonly encoding: 'png';
+  /** The pages come from the screen painter, because no print check covers some object. */
+  readonly asShown?: boolean;
+  /** Objects that appear as an empty box. Present together with `asShown`. */
+  readonly undrawnObjects?: number;
   readonly pages: readonly CanvasPrintRasterPage[];
   readonly statistics: Readonly<{
     totalPixels: number;
     maxPagePixels: number;
-    sceneVisits: number;
+    sceneVisits?: number;
   }>;
 }
 

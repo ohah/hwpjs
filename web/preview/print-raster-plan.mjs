@@ -1,9 +1,48 @@
 import { printHeaderTableOverhangs } from './print-header-table-overhang.mjs';
+import { MAX_PRINT_JOB_PIXELS, MAX_PRINT_PAGE_PIXELS, MAX_PRINT_PAGES } from './print-limits.mjs';
 
 const MAX_EDGE = 8192;
-const MAX_PAGE_PIXELS = 8_000_000;
-const MAX_JOB_PIXELS = 80_000_000;
-const MAX_PAGES = 200;
+
+/** The paper of every page in order, with the size of its picture. */
+export function printRasterPages(layout, scale, singleSection) {
+  if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 1 || scale > 3)
+    throw Error('InvalidPrintScale');
+  if (layout.pages.length > MAX_PRINT_PAGES) throw Error('PrintPageCountBudgetExceeded');
+  let bottom = 0;
+  let totalPixels = 0;
+  let maxPagePixels = 0;
+  const pages = layout.pages.map(
+    ({ paper, section = singleSection, ordinal: sourceOrdinal }, ordinal) => {
+      const { x, y, width, height } = paper ?? {};
+      if (
+        ![x, y, width, height, x + width, y + height].every(Number.isFinite) ||
+        (sourceOrdinal !== undefined && sourceOrdinal !== ordinal) ||
+        !Number.isSafeInteger(section) ||
+        section < 0 ||
+        x < 0 ||
+        y + 1e-8 < bottom ||
+        width <= 0 ||
+        height <= 0
+      )
+        throw Error('InvalidPrintPageOrderOrGeometry');
+      bottom = y + height;
+      const pixelWidth = Math.ceil(width * scale);
+      const pixelHeight = Math.ceil(height * scale);
+      const pixels = pixelWidth * pixelHeight;
+      totalPixels += pixels;
+      maxPagePixels = Math.max(maxPagePixels, pixels);
+      if (
+        pixelWidth > MAX_EDGE ||
+        pixelHeight > MAX_EDGE ||
+        pixels > MAX_PRINT_PAGE_PIXELS ||
+        totalPixels > MAX_PRINT_JOB_PIXELS
+      )
+        throw Error('PrintRasterBudgetExceeded');
+      return { ordinal, section, x, y, width, height, pixelWidth, pixelHeight };
+    },
+  );
+  return { pages, totalPixels, maxPagePixels };
+}
 
 export function planPrintRaster(layout, scale = 1, singleSection, content) {
   if (layout.pageNumberSourceUnavailable) throw Error('HwpxPageNumberDisplaySourceAbiUnavailable');
@@ -38,44 +77,8 @@ export function planPrintRaster(layout, scale = 1, singleSection, content) {
   // The screen shows a chart that is too large for its page or its cell.
   const tooLarge = layout.chartWrapReservations?.find((row) => row.overflow);
   if (tooLarge) throw Error(`IncompletePrintLayout:${tooLarge.overflow}`);
-  if (layout.pages.length > MAX_PAGES) throw Error('PrintPageCountBudgetExceeded');
-  let bottom = 0;
-  let totalPixels = 0;
-  let maxPagePixels = 0;
-  const pages = layout.pages.map(
-    ({ paper, section = singleSection, ordinal: sourceOrdinal }, ordinal) => {
-      const { x, y, width, height } = paper ?? {};
-      if (
-        ![x, y, width, height, x + width, y + height].every(Number.isFinite) ||
-        (sourceOrdinal !== undefined && sourceOrdinal !== ordinal) ||
-        !Number.isSafeInteger(section) ||
-        section < 0 ||
-        x < 0 ||
-        y + 1e-8 < bottom ||
-        width <= 0 ||
-        height <= 0
-      )
-        throw Error('InvalidPrintPageOrderOrGeometry');
-      bottom = y + height;
-      const pixelWidth = Math.ceil(width * scale);
-      const pixelHeight = Math.ceil(height * scale);
-      const pixels = pixelWidth * pixelHeight;
-      totalPixels += pixels;
-      maxPagePixels = Math.max(maxPagePixels, pixels);
-      if (
-        pixelWidth > MAX_EDGE ||
-        pixelHeight > MAX_EDGE ||
-        pixels > MAX_PAGE_PIXELS ||
-        totalPixels > MAX_JOB_PIXELS
-      )
-        throw Error('PrintRasterBudgetExceeded');
-      return { ordinal, section, x, y, width, height, pixelWidth, pixelHeight };
-    },
-  );
   return {
-    pages,
-    totalPixels,
-    maxPagePixels,
+    ...printRasterPages(layout, scale, singleSection),
     ...(headerTableOverhangs ? { headerTableOverhangs } : {}),
   };
 }

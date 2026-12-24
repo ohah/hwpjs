@@ -74,7 +74,7 @@ function dropPageBreak(table, measured, padding, originY, cut) {
 
 function pushLinesPast(table, measured, padding, originY, cut) {
   const flows = new Map(measured.flows),
-    growth = new Array(table.rows).fill(0);
+    growth = Array.from({ length: table.rows }, () => 0);
   let moved = false;
   for (const [index, cell] of table.cells.entries()) {
     const box = measured.grid.cells[index],
