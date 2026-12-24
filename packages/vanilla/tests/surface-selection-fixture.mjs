@@ -22,6 +22,7 @@ export function createRenderer() {
 }
 export const createSurfaceRenderer = createRenderer;
 export const createDocumentOutputRenderer = createRenderer;
+export const createSheetRenderer = createRenderer;
 export function createCanvasEditor(options) {
   const w = globalThis.__surfaceOwnerWitness;
   w.emit = (value, meta = { origin: 'canvas' }) => options.onCommittedSelection(value, meta);

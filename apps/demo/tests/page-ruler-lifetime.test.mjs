@@ -11,6 +11,7 @@ const shim =
   'data:text/javascript,' +
   encodeURIComponent(`
 export function createDocumentOutputRenderer(){throw Error('UnexpectedOutput');}
+export const createSheetRenderer = createDocumentOutputRenderer;
 export function createSurfaceRenderer(canvas,viewport,spacer,onLayout){
  const f=globalThis.__nonTextFixture;f.viewport=viewport;f.onLayout=onLayout;return f.renderer;
 }`);

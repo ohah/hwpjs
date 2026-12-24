@@ -17,6 +17,9 @@ mock.module('../../../web/preview/renderer.mjs', () => ({
   createDocumentOutputRenderer() {
     throw Error('UnexpectedPrintRenderer');
   },
+  createSheetRenderer() {
+    throw Error('UnexpectedPrintRenderer');
+  },
 }));
 const { createCanvasSurface } = await import('../../../packages/vanilla/src/surface.ts');
 // @ts-ignore Actual Surface/Canvas with controlled Core and renderer; no Native IO.

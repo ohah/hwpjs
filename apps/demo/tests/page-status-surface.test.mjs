@@ -7,6 +7,7 @@ const rendererURL = new URL('../../../web/preview/renderer.mjs', import.meta.url
 const shim =
   'data:text/javascript,' +
   encodeURIComponent(`export function createDocumentOutputRenderer() { throw Error('UnexpectedOutput'); }
+export const createSheetRenderer = createDocumentOutputRenderer;
 export function createSurfaceRenderer(canvas, viewport, spacer, onLayout) {
   const w = globalThis.__nonTextFixture;
   w.viewport = viewport; w.onLayout = onLayout;
