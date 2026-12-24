@@ -70,7 +70,7 @@ test('호출 사이의 같은 모델 교체는 새 관측에 반영되고 이전
   assert.equal(after.bold, true);
   assert.ok(Object.isFrozen(before));
 });
-test('기존 기본 helper는 옵션과 사용자 find를 추가로 관찰하지 않는다', () => {
+test('기본 helper는 옵션을 한 번 읽고 문단을 범위마다 처음부터 찾지 않는다', () => {
   const f = source(2);
   const trace = [];
   let finds = 0;
@@ -95,7 +95,7 @@ test('기존 기본 helper는 옵션과 사용자 find를 추가로 관찰하지
     [true, true],
   );
   assert.deepEqual(trace, ['isBoundary']);
-  assert.equal(finds, 2);
+  assert.equal(finds, 0);
 });
 test('기존 밑줄 값 조회의 getter 횟수는 한 번으로 유지한다', () => {
   let reads = 0;

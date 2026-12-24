@@ -39,16 +39,20 @@ test('editing direct-run guards precede the shared query-only shape facts', asyn
   assert(supported.includes('!tree.elements[run].is(uri, "run")'));
   assert(supported.includes('!tree.elements[paragraph].is(uri, "p")'));
 });
-test('streamed selection uses the current borrowed parser scope after source-index checks', async () => {
+test('selected branches come from the checked element index without another parse', async () => {
   const frames = await source('src/hwpx/xml_tree_selection.zig');
-  assert(frames.includes('tree.visitOrdered'));
-  assert(frames.includes('selection.choose(self.allocator, tag, scope'));
-  assert(!frames.includes('chooseTree('));
+  assert(frames.includes('selection.chooseTree(a, tree, index'));
+  assert(frames.includes('if (parent_index >= index) return error.InvalidSectionTreeDepth'));
+  assert(!frames.includes('visitOrdered'));
   const content = await source('src/hwpx/xml_part_content.zig');
-  const at = content.indexOf('if (self.visitor.on_open_tag)');
-  assert(at > content.indexOf('if (node.parent != parent)'));
-  assert(at > content.indexOf('if (!try matchesName(node, tag, scope))'));
-  assert(content.includes('on_open_tag: ?*const fn'));
+  // The replay checks the index against the source before it hands out an element.
+  const replay = content.slice(content.indexOf('pub fn visitOrdered('));
+  const check = replay.indexOf('if (node.parent != parent');
+  assert(check > 0);
+  assert(check < replay.indexOf('.start_element'));
+  // Encodings other than UTF-8 are parsed again, names included.
+  assert(replay.startsWith('pub fn visitOrdered(') && replay.includes('return visitParsed('));
+  assert(replay.includes('if (!try matchesName(node, tag, scope))'));
 });
 test('actual Native Context and registered Session regression consume the same checked owner fixture', async () => {
   const context = await source('src/hwpx/control_text_read_context.zig');
