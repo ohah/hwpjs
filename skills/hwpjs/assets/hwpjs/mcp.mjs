@@ -41086,6 +41086,24 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 				return Object.freeze(row);
 			}));
 		},
+		/** The size that each equation keeps in the file. An engine that does not tell gives none. */
+		equationBoxes(section) {
+			check();
+			const index = u32(section, "section");
+			if (typeof wasm.hwp5_edit_equation_boxes !== "function") return [];
+			const value = parse$5(output(() => wasm.hwp5_edit_equation_boxes(index)).bytes);
+			keys$5(value, ["schemaVersion", "rows"]);
+			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$8();
+			return Object.freeze(value.rows.map((row, i) => {
+				keys$5(row, [
+					"node",
+					"width",
+					"height"
+				]);
+				if (!uint$58(row.node) || !uint$58(row.width) || !uint$58(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$8();
+				return Object.freeze(row);
+			}));
+		},
 		equationSites(section) {
 			check();
 			const index = u32(section, "section");
@@ -43111,6 +43129,23 @@ function decodeCharacterOutlines(bytes) {
 	return rows;
 }
 var init_character_outlines = __esmMin((() => {
+	init_character_snapshot_json();
+}));
+// ../../js/character-shadows.mjs
+/** Only the letters with a shadow: how far it falls, in percent of the letter, and 0xRRGGBB. */
+function decodeCharacterShadows(bytes) {
+	const rows = decodeCharacterSnapshot(bytes, [
+		"id",
+		"kind",
+		"offsetX",
+		"offsetY",
+		"color"
+	], "InvalidCharacterShadows");
+	const offset = (value) => Number.isInteger(value) && Math.abs(value) <= 2147483647;
+	for (const row of rows) if (!["drop", "continuous"].includes(row.kind) || !offset(row.offsetX) || !offset(row.offsetY) || !Number.isInteger(row.color) || row.color < 0 || row.color > 16777215) throw new Error("InvalidCharacterShadows");
+	return rows;
+}
+var init_character_shadows = __esmMin((() => {
 	init_character_snapshot_json();
 }));
 // ../../js/hwp5-structural-anchors.mjs
@@ -47690,6 +47725,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (typeof wasm.hwp5_edit_character_outlines !== "function") throw new Error("Hwp5CharacterOutlinesAbiUnavailable");
 			return decodeCharacterOutlines(output(() => wasm.hwp5_edit_character_outlines()).bytes);
 		},
+		characterShadows() {
+			check();
+			if (typeof wasm.hwp5_edit_character_shadows !== "function") throw new Error("Hwp5CharacterShadowsAbiUnavailable");
+			return decodeCharacterShadows(output(() => wasm.hwp5_edit_character_shadows()).bytes);
+		},
 		characterStrikeStyles() {
 			check();
 			if (typeof wasm.hwp5_edit_character_strike_styles !== "function") throw new Error("Hwp5CharacterStrikeStylesAbiUnavailable");
@@ -48517,6 +48557,7 @@ var init_hwp5_editor = __esmMin((() => {
 	init_character_effect_args();
 	init_character_outline_args();
 	init_character_outlines();
+	init_character_shadows();
 	init_hwp5_structural_anchors();
 	init_hwp5_page_area_sources();
 	init_hwp5_master_page_sources();
@@ -54402,6 +54443,16 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
+		characterShadows() {
+			ready();
+			if (typeof wasm.hwpx_edit_character_shadows !== "function") throw new Error("HwpxCharacterShadowsAbiUnavailable");
+			try {
+				if (!wasm.hwpx_edit_character_shadows()) throw memory.error();
+				return decodeCharacterShadows(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+			} finally {
+				wasm.hwpx_edit_output_free();
+			}
+		},
 		characterStrikeStyles() {
 			ready();
 			if (typeof wasm.hwpx_edit_character_strike_styles !== "function") throw new Error("HwpxCharacterStrikeStylesAbiUnavailable");
@@ -56023,6 +56074,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_character_effect_args();
 	init_character_outline_args();
 	init_character_outlines();
+	init_character_shadows();
 	init_paragraph_spacing_args();
 	init_character_property_args();
 	init_character_range_batch();
