@@ -86,6 +86,17 @@ export function createTextToolsFixtureEditor(
                 supportsNewlines: false,
               },
             };
+          if (message.kind === 'splice') {
+            const { section, paragraph, startUnit, endUnit, text } = message;
+            content = {
+              ...content,
+              paragraphs: content.paragraphs.map((row: any) =>
+                row.section === section && row.paragraph === paragraph
+                  ? { ...row, text: row.text.slice(0, startUnit) + text + row.text.slice(endUnit) }
+                  : row,
+              ),
+            };
+          }
           return {
             ...base,
             content,

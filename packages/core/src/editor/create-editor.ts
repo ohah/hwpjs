@@ -626,6 +626,8 @@ export interface CommandResult {
   readonly state: EditorState;
   readonly error?: string;
   readonly changed: boolean | null;
+  /** How many matches a replace-all command found and replaced. */
+  readonly replacements?: number;
   readonly reply?: RuntimeReply;
 }
 export interface UpdateResult {
@@ -2650,7 +2652,7 @@ export function createEditor(options: CreateEditorOptions) {
           });
           // Native derives the complete match set again. A client edit subset,
           // logical read coordinate or read ref never becomes a write grant.
-          return await mutate(
+          const replaced = await mutate(
             {
               kind: 'replace-document-text',
               request: {
@@ -2665,6 +2667,7 @@ export function createEditor(options: CreateEditorOptions) {
             false,
             guard,
           );
+          return { ...replaced, replacements: plan.matchCount };
         }
         const plan = planReplaceAll(state, payload);
         const prepared = await readRequest(

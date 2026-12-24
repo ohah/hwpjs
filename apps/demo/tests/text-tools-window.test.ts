@@ -154,6 +154,31 @@ test('F3 sequential search excludes repeat and composition', async () => {
     await f.done();
   }
 });
+test('replacing goes on to the next match until there is none', async () => {
+  const f = await fixture();
+  try {
+    const seen = [];
+    for (let press = 0; press < 3; press++) {
+      fire(f.role('replace-selection'), 'click');
+      for (let turn = 0; turn < 20; turn++) await tick();
+      const { selection, content } = f.e.getEditorState() as any;
+      seen.push([
+        content.paragraphs[0].text,
+        selection.startUnit,
+        selection.endUnit,
+        f.role('search-status').textContent,
+      ]);
+    }
+    assert.deepEqual(seen, [
+      // Nothing is selected yet, so the first press shows what the next one replaces.
+      ['AB AB', 0, 2, '일치하는 내용을 선택했습니다.'],
+      ['Z AB', 2, 4, '바꿨습니다. 일치하는 내용을 선택했습니다.'],
+      ['Z Z', 3, 3, '바꿨습니다. 더 바꿀 내용이 없습니다.'],
+    ]);
+  } finally {
+    await f.done();
+  }
+});
 test('IME Enter does not start a search', async () => {
   const f = await fixture();
   try {

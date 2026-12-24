@@ -1364,20 +1364,56 @@ export function createCanvasEditor({
     if (activeElement() !== input) return;
     if (showCaret()) input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
-  const showCaret = (lead = 0) => {
+  const showCaret = () => {
     const caret = caretGeometry(renderer.layout(), focus);
     if (!caret) return false;
     const bounds = canvasDocumentBounds(caret.screenBounds ?? caret, viewScale());
     if (!bounds) return false;
     const left = canvasCaretScrollLeft(bounds.x, viewport.scrollLeft ?? 0, viewport.clientWidth);
     if (left !== null) viewport.scrollLeft = left;
-    const above = bounds.y < viewport.scrollTop,
-      below = bounds.y + bounds.height > viewport.scrollTop + viewport.clientHeight;
-    if (lead && (above || below)) viewport.scrollTop = Math.max(0, bounds.y - lead);
-    else if (above) viewport.scrollTop = bounds.y;
-    else if (below) viewport.scrollTop = bounds.y + bounds.height - viewport.clientHeight;
+    if (bounds.y < viewport.scrollTop) viewport.scrollTop = bounds.y;
+    else if (bounds.y + bounds.height > viewport.scrollTop + viewport.clientHeight)
+      viewport.scrollTop = bounds.y + bounds.height - viewport.clientHeight;
     place();
     return true;
+  };
+  /** Moves the selection out from under an open window, such as the one that found the text. */
+  const showBesideWindows = () => {
+    const caret = caretGeometry(renderer.layout(), focus);
+    const bounds = caret && canvasDocumentBounds(caret.screenBounds ?? caret, viewScale());
+    if (!bounds) return;
+    const view = viewport.getBoundingClientRect(),
+      height = viewport.clientHeight,
+      top = bounds.y - viewport.scrollTop,
+      left = bounds.x - (viewport.scrollLeft ?? 0);
+    const windows = [...(ownerDocument?.querySelectorAll?.('dialog[open]') ?? [])]
+      .map((element) => element.getBoundingClientRect())
+      .map((box) => ({
+        top: box.top - view.top,
+        bottom: box.bottom - view.top,
+        left: box.left - view.left,
+        right: box.right - view.left,
+      }))
+      .filter((box) => box.top < height && box.bottom > 0);
+    const covering = windows.find(
+      (box) =>
+        top < box.bottom && top + bounds.height > box.top && left >= box.left && left <= box.right,
+    );
+    if (covering || top < 0 || top + bounds.height > height) {
+      const window = covering ?? windows[0] ?? { top: 0, bottom: 0 };
+      // Above or below the window, whichever is larger and within reach of the view.
+      const last = Math.max(0, (viewport.scrollHeight ?? Infinity) - height);
+      const places = [
+        { room: window.top, middle: window.top / 2 },
+        { room: height - window.bottom, middle: (window.bottom + height) / 2 },
+      ]
+        .filter(({ room }) => window.bottom > 0 && room > bounds.height)
+        .toSorted((a, b) => b.room - a.room)
+        .map(({ middle }) => bounds.y + bounds.height / 2 - middle);
+      const place = places.find((scroll) => scroll >= 0 && scroll <= last) ?? places[0];
+      viewport.scrollTop = Math.min(last, Math.max(0, place ?? bounds.y - height / 4));
+    }
+    showCaret();
   };
   // 응답을 받은 뒤에는 새 본문이 이미 배치돼 있을 수 있습니다. 그때는 다시 배치하지 않습니다.
   const clearDraft = () => (renderer.clearDraft ? renderer.clearDraft() : renderer.preview(null));
@@ -4184,9 +4220,8 @@ export function createCanvasEditor({
     if (!selected) return false;
     if (focusInput) input.focus({ preventScroll: true });
     paint();
-    // A window that keeps the focus, such as the one to find text, still shows what it selected,
-    // and in the upper part of the view, where the window does not hide it.
-    if (show) showCaret(viewport.clientHeight / 4);
+    // A window that keeps the focus, such as the one to find text, still shows what it selected.
+    if (show) showBesideWindows();
     else reveal();
     return true;
   };

@@ -101,6 +101,7 @@ test('actual Core command admits one complete Native transaction despite a clipp
     assert.equal((await h.editor.getReplaceAllCapabilities()).documentScope, true);
     const result = await h.editor.dispatchCommand(REPLACE_ALL_COMMAND, h.request());
     assert.equal(result.status, 'committed-with-snapshot');
+    assert(Number.isSafeInteger(result.replacements) && result.replacements! > 0);
     const mutations = h.calls.filter((m) => m.kind === 'replace-document-text');
     assert.equal(mutations.length, 1);
     assert.equal(Object.getPrototypeOf(mutations[0].request.binding), null);

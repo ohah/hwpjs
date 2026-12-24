@@ -63,6 +63,27 @@ test('a range that another window selects is shown without taking the focus', as
   h.viewport.scrollTop += 5;
   assert(h.controller.selectTextRange(range, { focusInput: false, show: true }));
   assert.equal(h.viewport.scrollTop, caret().y - 5, 'what is in view already does not move');
+  // Beside a window over it, the text goes to the middle of the larger free part of the view.
+  const window = { top: 2, bottom: 20, left: 0, right: 400 };
+  globalThis.document.querySelectorAll = () => [{ getBoundingClientRect: () => window }];
+  const show = () => assert(h.controller.selectTextRange(range, { focusInput: false, show: true }));
+  const middle = () => caret().y + caret().height / 2 - h.viewport.scrollTop;
+  h.viewport.clientHeight = 200;
+  show();
+  assert.equal(middle(), (20 + 200) / 2);
+  Object.assign(window, { top: 100, bottom: 130 });
+  show();
+  assert.equal(middle(), 100 / 2);
+  // The document ends too soon for that, so the text goes below the window instead.
+  h.viewport.scrollTop = caret().y - 110;
+  h.viewport.scrollHeight = h.viewport.scrollTop + 200 + 10;
+  show();
+  assert.equal(middle(), (130 + 200) / 2);
+  delete h.viewport.scrollHeight;
+  h.viewport.scrollTop = caret().y - 110;
+  window.left = 390;
+  show();
+  assert.equal(h.viewport.scrollTop, caret().y - 110, 'a window beside the text hides nothing');
 });
 
 test('Canvas clears flow capability on document reset and refuses ambiguous modifiers', async (t) => {

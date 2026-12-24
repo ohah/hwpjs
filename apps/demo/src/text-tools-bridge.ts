@@ -174,58 +174,67 @@ export function createTextToolsBridge({
     if (view) view.setStatus(message);
     else onStatus(message);
   };
-  const find = (continuing = false, override?: SearchDirection) =>
-    run(async (active) => {
-      const values = current(),
-        text = values.query,
-        requestedMode = override ?? values.direction;
-      if (!text) {
-        status('찾을 내용을 입력하세요.');
-        return;
-      }
-      const captured = editor.getEditorState();
-      if (
-        continuing &&
-        (!continuation ||
-          continuation.version !== captured.stateVersion ||
-          continuation.query !== text ||
-          continuation.mode !== requestedMode)
-      ) {
-        clearContinuation();
-        status('선택이나 검색 조건이 바뀌었습니다. 다시 찾아주세요.');
-        return;
-      }
+  /** Selects the next match and tells what it did. `done` is what came before it. */
+  const findNext = async (
+    active: () => boolean,
+    continuing: boolean,
+    override?: SearchDirection,
+    done = '',
+  ) => {
+    const values = current(),
+      text = values.query,
+      requestedMode = override ?? values.direction;
+    if (!text) {
+      status('찾을 내용을 입력하세요.');
+      return;
+    }
+    const captured = editor.getEditorState();
+    if (
+      continuing &&
+      (!continuation ||
+        continuation.version !== captured.stateVersion ||
+        continuation.query !== text ||
+        continuation.mode !== requestedMode)
+    ) {
       clearContinuation();
-      status('찾는 중입니다…');
-      const result = await search.find({
-        query: text,
-        direction: requestedMode === 'up' ? 'backward' : 'forward',
-        wrap: requestedMode === 'all' || continuing,
-        current: () =>
-          active() && current().query === text && current().direction === values.direction,
-      });
-      if (!active()) return;
-      if (result.status === 'selected') status('일치하는 내용을 선택했습니다.');
-      else if (result.status === 'edge') {
-        continuation = {
-          version: editor.getEditorState().stateVersion,
-          query: text,
-          mode: requestedMode,
-        };
-        view?.continueFromEnd(requestedMode === 'up' ? '끝부터 계속 찾기' : '처음부터 계속 찾기');
-        status(
-          requestedMode === 'up'
-            ? '처음까지 찾았습니다. 끝부분에서 이어서 찾을까요?'
-            : '끝까지 찾았습니다. 앞부분에서 이어서 찾을까요?',
-        );
-      } else if (result.status === 'not-found') status('문서 전체에서 찾지 못했습니다.');
+      status('선택이나 검색 조건이 바뀌었습니다. 다시 찾아주세요.');
+      return;
+    }
+    clearContinuation();
+    status(`${done}찾는 중입니다…`);
+    const result = await search.find({
+      query: text,
+      direction: requestedMode === 'up' ? 'backward' : 'forward',
+      wrap: requestedMode === 'all' || continuing,
+      current: () =>
+        active() && current().query === text && current().direction === values.direction,
     });
+    if (!active()) return;
+    if (result.status === 'selected') status(`${done}일치하는 내용을 선택했습니다.`);
+    else if (result.status === 'edge') {
+      continuation = {
+        version: editor.getEditorState().stateVersion,
+        query: text,
+        mode: requestedMode,
+      };
+      view?.continueFromEnd(requestedMode === 'up' ? '끝부터 계속 찾기' : '처음부터 계속 찾기');
+      status(
+        requestedMode === 'up'
+          ? `${done}처음까지 찾았습니다. 끝부분에서 이어서 찾을까요?`
+          : `${done}끝까지 찾았습니다. 앞부분에서 이어서 찾을까요?`,
+      );
+    } else if (result.status === 'not-found')
+      status(done ? `${done}더 바꿀 내용이 없습니다.` : '문서 전체에서 찾지 못했습니다.');
+  };
+  const find = (continuing = false, override?: SearchDirection) =>
+    run((active) => findNext(active, continuing, override));
   const replaceSelection = () =>
     run(async (active) => {
       const values = current(),
         state = editor.getEditorState();
+      // Nothing to replace yet: show the match that the next press replaces.
       if (!selectionMatchesText(state, values.query)) {
-        status('먼저 다음 찾기로 바꿀 내용을 선택하세요.');
+        await findNext(active, false);
         return;
       }
       const text = values.replacement;
@@ -241,12 +250,15 @@ export function createTextToolsBridge({
       if (!active()) return;
       if (result.error) throw Error(result.error);
       if (!result.status.startsWith('committed')) throw Error('선택한 내용을 바꿀 수 없습니다.');
-      status(
-        result.state.selection
-          ? '선택한 내용을 바꿨습니다.'
-          : '내용을 바꿨습니다. 새 위치를 확인하지 못해 문서에서 다시 선택해주세요.',
-      );
       clearContinuation();
+      if (!result.state.selection) {
+        status('내용을 바꿨습니다. 새 위치를 확인하지 못해 문서에서 다시 선택해주세요.');
+        return;
+      }
+      // Upwards from the end of the new text, a match inside it would come first.
+      if (values.direction === 'up' && text.includes(values.query))
+        status('선택한 내용을 바꿨습니다.');
+      else await findNext(active, false, undefined, '바꿨습니다. ');
     });
   const replaceAll = () =>
     run(async (active) => {
@@ -271,7 +283,11 @@ export function createTextToolsBridge({
       if (result.error) throw Error(result.error);
       if (result.status === 'known-no-op') status('바뀐 내용이 없습니다.');
       else if (result.status === 'committed-with-snapshot')
-        status('문서 전체의 일치하는 내용을 바꿨습니다.');
+        status(
+          result.replacements === undefined
+            ? '문서 전체의 일치하는 내용을 바꿨습니다.'
+            : `문서 전체에서 ${result.replacements.toLocaleString('ko-KR')}곳을 바꿨습니다.`,
+        );
       else throw Error('내용 적용 상태를 확인해주세요. 문서를 새로고침해야 할 수 있습니다.');
       clearContinuation();
     });
