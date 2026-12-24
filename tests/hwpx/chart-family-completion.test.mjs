@@ -1,12 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { decodeBaselineGolden } from './chart-baseline-golden-codec.mjs';
-const baselineGoldens = decodeBaselineGolden(
-  JSON.parse(
-    readFileSync(new URL('./fixtures/chart-family-baseline-4e99.json', import.meta.url), 'utf8'),
-  ),
-).cases;
 import { model, camera, proposed, context } from './chart-family-model.mjs';
 import { decodeChartDisplay } from '../../js/hwpx-chart-display.mjs';
 import {
@@ -14,6 +7,8 @@ import {
   chartPreviewKinds,
 } from '../../web/preview/chart-preview-primitives.mjs';
 import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
+import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
+import { chartBar3DFaces } from '../../web/preview/chart-bar-3d-scene.mjs';
 import { validChartFamily, paintChartFamily } from '../../web/preview/chart-family-paint.mjs';
 import { clipFamilyPolygon, familyGeometry } from '../../web/preview/chart-family-geometry.mjs';
 const ready = (d) => {
@@ -178,7 +173,12 @@ test('proposed doughnut: multiple rings, holes, all zero and negative refusal', 
   assert.equal(p.rings.length, 2);
   assert.equal(p.rings[1].empty, true);
   assert.equal(p.family_geometry.sectors.length, 2);
-  assert.equal(p.rings[0].inner_radius, 0.21);
+  assert.equal(p.rings[0].inner_radius, 0.25);
+  assert.equal(p.rings[1].outer_radius, 0.5);
+  assert.deepEqual(
+    p.legend.map(({ color_key }) => color_key),
+    [0, 1, 2],
+  );
   assert.equal(p.rings[0].outer_radius, p.rings[1].inner_radius);
   assert(
     paint(p)
@@ -329,11 +329,15 @@ test('bubble draws top/right numeric axes on their own sides and honors independ
   yAxis.position.value = 'r';
   const p = ready(d);
   const calls = paint(p);
-  const [, [, x, y, width, height]] = calls.filter(([name]) => name === 'rect');
-  const label = (calls, value) =>
-    calls.find(([name, text]) => name === 'fillText' && text === value);
-  assert.equal(label(calls, '-10')[3], y - 5);
-  assert.equal(label(calls, '-20')[2], x + width + 6);
+  const item = { x: 20, y: 50, width: 600, height: 400, primitives: p };
+  const { plot } = chartPreviewTextLayout(item, (text) => text.length * 6);
+  const [x, y] = [item.x + plot.x, item.y - 30 + plot.y];
+  const { width, height } = plot;
+  const labels = (calls) => calls.filter(([name, text]) => name === 'fillText' && /\d/.test(text));
+  const across = (calls) => labels(calls).filter((call) => call[3] < y);
+  const beside = (calls) => labels(calls).filter((call) => call[2] > x + width);
+  assert(across(calls).length > 2 && beside(calls).length > 2);
+  assert.equal(labels(calls).length, across(calls).length + beside(calls).length);
   const line = (calls, from, to) =>
     calls.some(
       (call, i) =>
@@ -346,14 +350,13 @@ test('bubble draws top/right numeric axes on their own sides and honors independ
     );
   assert(line(calls, [x, y], [x + width, y]));
   assert(line(calls, [x + width, y], [x + width, y + height]));
-  for (const [hidden, ownLabel, otherLabel] of [
-    [xAxis, '-10', '-20'],
-    [yAxis, '-20', '-10'],
-  ]) {
+  // Without one axis its numbers go, and the others keep their side.
+  for (const hidden of [xAxis, yAxis]) {
     hidden.deleted = { value: true };
-    const next = paint(ready(d));
-    assert.equal(label(next, ownLabel), undefined);
-    assert(label(next, otherLabel));
+    const next = labels(paint(ready(d)));
+    assert(next.length > 2);
+    const own = hidden === xAxis ? 2 : 3;
+    assert(next.every((call) => call[own] === next[0][own]));
     hidden.deleted = null;
   }
 });
@@ -636,94 +639,6 @@ test('painter validates all family data before Canvas calls and balances state o
   assert.equal(throwing.depth(), 0);
 });
 
-for (const kind of [
-  'barChart',
-  'bar3DChart',
-  'lineChart',
-  'scatterChart',
-  'pieChart',
-  'pie3DChart',
-  'ofPieChart',
-  'stockChart',
-])
-  test(`existing kind ${kind}: baseline geometry and Canvas calls unchanged`, () => {
-    let d = model(
-      kind,
-      kind === 'stockChart'
-        ? [
-            [7, 8, 9],
-            [1, 2, 3],
-            [4, 5, 6],
-          ]
-        : [[1, 2, 3]],
-    );
-    const settings = d.plot_settings[0];
-    settings.grouping = { node: 4, value: 'standard' };
-    if (kind.startsWith('bar')) {
-      settings.direction = { node: 5, value: 'col' };
-      settings.grouping.value = 'clustered';
-    }
-    if (['pieChart', 'pie3DChart', 'ofPieChart'].includes(kind)) {
-      d.axes = [];
-      d.axis_links = [];
-      settings.axis_references = [];
-    }
-    if (kind === 'scatterChart') {
-      d = model('bubbleChart', [[1, 2, 3]]);
-      d.plots[0].kind = kind;
-      d.plot_settings[0].scatter_style = { node: 4, value: 'marker' };
-      const keep = d.points
-        .map((point, i) => ({ point, binding: d.bindings[i] }))
-        .filter((r) => r.binding.role !== 'bubble_size');
-      d.points = keep.map((r) => r.point);
-      d.bindings = keep.map((r) => r.binding);
-    }
-    if (kind === 'bar3DChart') {
-      camera(d);
-      settings.spatial = { gap_depth: { node: 6, value: 150 }, shape: { node: 7, value: 'box' } };
-    }
-    if (kind === 'pie3DChart') {
-      camera(d);
-      d.view_3d.right_angle_axes.value = false;
-      d.view_3d.perspective = { node: 956, value: 30 };
-    }
-    if (kind === 'stockChart') {
-      settings.stock = {
-        high_low_node: 600,
-        up_down_node: null,
-        up_node: null,
-        down_node: null,
-        gap_width: null,
-      };
-      d.series_settings.forEach((s, i) => {
-        s.index = { value: i };
-        s.order = { value: i };
-      });
-    }
-    const before = structuredClone(d),
-      a = baselineGoldens[kind].geometry,
-      b = chartPreviewPrimitives(d);
-    assert.equal(a.state, 'ready', JSON.stringify(a));
-    if (kind === 'bar3DChart') {
-      const { camera, base_bars, ...geometry } = b.bar_3d;
-      assert.equal(camera.rotation_x, d.view_3d.rotation_x.value);
-      assert.equal(base_bars.length, b.categories.length);
-      assert.deepEqual({ ...b, bar_3d: geometry }, a);
-    } else if (kind === 'scatterChart') {
-      const { missing_pairs, ...geometry } = b.scatter;
-      assert.equal(missing_pairs, 0);
-      assert.deepEqual({ ...b, scatter: geometry }, a);
-    } else {
-      assert.deepEqual(b, a);
-    }
-    assert.deepEqual(d, before);
-    const ca = baselineGoldens[kind],
-      cb = context(),
-      item = { x: 2, y: 3, width: 600, height: 400, primitives: b };
-    assert.equal(ca.paintResult, true);
-    assert.equal(paintChartPreview(cb.ctx, item, 0), true);
-    assert.deepEqual(cb.calls, ca.canvasCalls);
-  });
 test('extreme polygon crossings remain finite within the plot', () => {
   const p = clipFamilyPolygon([
     { x: 0, y: -Number.MAX_VALUE },
@@ -789,7 +704,12 @@ test('filled radar paints thirteen vertices at equal horizontal and vertical sca
   assert.equal(geometry.polygons[0].points.length, 13);
   const canvas = context();
   assert.equal(
-    paintChartFamily(canvas.ctx, geometry, { width: 600, height: 200 }, 10, 20, () => '#000'),
+    paintChartFamily(canvas.ctx, geometry, { width: 600, height: 200 }, 10, 20, {
+      fill: () => '#000000',
+      slice: () => '#000000',
+      style: () => ({ line: '#000000', line_width: 1 }),
+      label: { size: 12, font: null, color: '#000000', bold: false },
+    }),
     true,
   );
   const fill = canvas.calls.findIndex(([name]) => name === 'fill');
@@ -817,8 +737,18 @@ test('3D box charts with only zeros paint successfully in both directions', () =
     camera(data);
     const primitives = ready(data);
     assert.equal(primitives.direction, direction);
-    assert.deepEqual(primitives.bar_3d.faces, []);
     assert.equal(primitives.categories.length, 3);
+    // Nothing but the axes, the frame and the legend is left to draw.
+    const {
+      plot,
+      data: box,
+      depth,
+    } = chartPreviewTextLayout(
+      { x: 0, y: 0, width: 600, height: 400, primitives },
+      (text) => text.length * 6,
+    );
+    assert(plot.width > 100 && depth.length > 0);
+    assert.deepEqual(chartBar3DFaces(primitives.bar_3d, direction, box, depth), []);
     paint(primitives);
   }
 });

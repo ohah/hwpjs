@@ -1,8 +1,9 @@
 import { clipChartSegment } from './chart-segment-clip.mjs';
 import { paintChartMarker } from './chart-marker-paint.mjs';
 import { validChartCurvePaths } from './chart-curve-paths.mjs';
-/** Plot-clipped XY straight/cubic paths and explicitly labelled preview markers. */
-export function paintChartScatter(ctx, scatter, plot, x, y, color) {
+/** Straight or smooth XY paths and their markers. style(node) gives the color
+ * and the width of a series. */
+export function paintChartScatter(ctx, scatter, plot, x, y, style) {
   const pixels = (segment) => [
     segment.start.x * plot.width + x,
     segment.start.y * plot.height + y,
@@ -24,14 +25,12 @@ export function paintChartScatter(ctx, scatter, plot, x, y, color) {
   }
   ctx.save();
   try {
-    ctx.beginPath();
-    ctx.rect(x, y, plot.width, plot.height);
-    ctx.clip();
-    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
     for (const row of scatter.rows) {
-      ctx.strokeStyle = color(row.series_node);
-      ctx.fillStyle = color(row.series_node);
-      if (scatter.style !== 'marker' && scatter.style !== 'none') {
+      const { line: color, line_width: width, marker: markerColor } = style(row.series_node);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      if (color !== 'none' && scatter.style !== 'marker' && scatter.style !== 'none') {
         ctx.beginPath();
         if (row.curves)
           for (const path of row.curves) {
@@ -52,6 +51,8 @@ export function paintChartScatter(ctx, scatter, plot, x, y, color) {
           }
         ctx.stroke();
       }
+      ctx.strokeStyle = markerColor;
+      ctx.fillStyle = markerColor;
       const marker = row.marker ?? {
         symbol: ['none', 'line', 'smooth'].includes(scatter.style) ? 'none' : 'circle',
         radius: 3,

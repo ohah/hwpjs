@@ -1,17 +1,13 @@
 import { isChartValueZero } from './chart-series-data.mjs';
 import { validChartOfPie } from './chart-of-pie-paint.mjs';
-import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
+import { chartPlotPrimitives } from './chart-preview-primitives.mjs';
 
 const warnings = new Set([
   'PreviewAutoSplitLastTwo',
   'PreviewEmptyOfPieSecondary',
   'PreviewDefaultSecondPieSize',
   'PreviewOfPieFit',
-  'PreviewCombinedCategory',
   'SourceStylesNotApplied',
-  'SourcePieDataLabelsNotApplied',
-  'SourceChartConnectorsNotApplied',
-  'SourceChartGapNotApplied',
 ]);
 
 function qualifiedOfPie(display) {
@@ -21,12 +17,11 @@ function qualifiedOfPie(display) {
     display.plots[0].kind !== 'ofPieChart' ||
     settings?.family_unparsed_children !== false ||
     !['bar', 'pie'].includes(settings.of_pie_type?.value) ||
-    settings.split_type?.value !== 'auto' ||
-    settings.gap_width !== null
+    (settings.split_type !== null && settings.split_type?.value !== 'auto')
   )
     return null;
 
-  const expected = chartPreviewPrimitives(display);
+  const expected = chartPlotPrimitives(display);
   const geometry = expected.of_pie;
   if (
     expected.state !== 'ready' ||

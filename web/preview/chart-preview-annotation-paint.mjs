@@ -1,120 +1,199 @@
-/** Basic preview axes/labels. No source font, crossing, tick-unit or legend-layout fidelity claim. */
-export function paintChartPreviewGrid(ctx, layout, item, scrollTop) {
-  const plot = layout.plot,
-    x = item.x + plot.x,
-    y = item.y + plot.y - scrollTop;
-  ctx.strokeStyle = '#dbe4eb';
-  ctx.lineWidth = 1;
-  for (const tick of layout.ticks) {
-    ctx.beginPath();
-    if (layout.direction === 'bar') {
-      const px = x + tick.fraction * plot.width;
-      ctx.moveTo(px, y);
-      ctx.lineTo(px, y + plot.height);
-    } else {
-      const py = y + (1 - tick.fraction) * plot.height;
-      ctx.moveTo(x, py);
-      ctx.lineTo(x + plot.width, py);
-    }
-    ctx.stroke();
+import { chartFont } from './chart-look.mjs';
+import { paintChartMarker } from './chart-marker-paint.mjs';
+
+/** Side of a legend square and its drop below the middle of the text. */
+const KEY_SQUARE = 0.62;
+const KEY_DROP = 0.1;
+const KEY_CENTER = 0.55;
+const KEY_LINE = 0.98;
+
+function rule(ctx, shape) {
+  if (shape.line === 'none') return false;
+  ctx.strokeStyle = shape.line;
+  ctx.lineWidth = shape.width;
+  return true;
+}
+function segment(ctx, ...points) {
+  ctx.beginPath();
+  for (const [i, [x, y]] of points.entries()) ctx[i ? 'lineTo' : 'moveTo'](x, y);
+  ctx.stroke();
+}
+function label(ctx, style, align, baseline) {
+  ctx.font = chartFont(style);
+  ctx.fillStyle = style.color;
+  ctx.textAlign = align;
+  ctx.textBaseline = baseline;
+}
+
+/** Background and border of the whole chart. */
+export function paintChartFrame(ctx, look, item, scrollTop) {
+  const y = item.y - scrollTop;
+  if (look.frame.fill !== 'none') {
+    ctx.fillStyle = look.frame.fill;
+    ctx.fillRect(item.x, y, item.width, item.height);
+  }
+  if (rule(ctx, look.frame)) {
+    const half = look.frame.width / 2;
+    ctx.strokeRect(item.x + half, y + half, item.width - 2 * half, item.height - 2 * half);
   }
 }
-export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
-  const plot = layout.plot,
-    x = item.x + plot.x,
-    y = item.y + plot.y - scrollTop;
-  const horizontal = layout.direction === 'bar';
-  const valueOnRight = layout.axis_positions?.value === 'r';
-  const categoryOnTop = layout.axis_positions?.category === 't';
-  const verticalAxis = valueOnRight ? x + plot.width : x;
-  const horizontalAxis = categoryOnTop ? y : y + plot.height;
-  const axisY = horizontalAxis - (item.primitives.category_axis_fraction ?? 0) * plot.height;
-  ctx.lineWidth = 1;
-  ctx.font = '12px sans-serif';
-  ctx.fillStyle = '#334155';
-  for (const tick of layout.tick_labels ?? layout.ticks) {
-    const px = x + tick.fraction * plot.width,
-      py = y + (1 - tick.fraction) * plot.height;
-    ctx.textAlign = horizontal ? 'center' : valueOnRight ? 'left' : 'right';
-    ctx.textBaseline = horizontal ? 'top' : 'middle';
-    ctx.fillText(
-      tick.text,
-      horizontal ? px : verticalAxis + (valueOnRight ? 6 : -6),
-      horizontal ? y + plot.height + 5 : py,
-      horizontal
-        ? plot.width
-        : Math.max(1, (valueOnRight ? item.width - plot.x - plot.width : plot.x) - 8),
+
+/** Plot background and grid lines, which the data covers. */
+export function paintChartPreviewGrid(ctx, layout, item, scrollTop) {
+  const { plot, look, depth } = layout;
+  const x = item.x + plot.x;
+  const y = item.y + plot.y - scrollTop;
+  const back = depth ?? { x: 0, y: 0 };
+  if (look.plot.fill !== 'none') {
+    ctx.fillStyle = look.plot.fill;
+    ctx.fillRect(x + back.x, y + back.y, plot.width, plot.height);
+  }
+  if (rule(ctx, look.plot)) ctx.strokeRect(x + back.x, y + back.y, plot.width, plot.height);
+  const across = layout.direction === 'bar';
+  const upright = (fraction) => {
+    const px = x + fraction * plot.width;
+    const bottom = y + plot.height;
+    segment(
+      ctx,
+      ...(depth ? [[px, bottom]] : []),
+      [px + back.x, bottom + back.y],
+      [px + back.x, y + back.y],
+    );
+  };
+  const level = (fraction) => {
+    const py = y + (1 - fraction) * plot.height;
+    segment(
+      ctx,
+      ...(depth ? [[x, py]] : []),
+      [x + back.x, py + back.y],
+      [x + plot.width + back.x, py + back.y],
+    );
+  };
+  if (layout.grid.value.length && rule(ctx, look.axes.value.grid))
+    for (const { fraction } of layout.grid.value) (across ? upright : level)(fraction);
+  if (layout.grid.category.length && rule(ctx, look.axes.category.grid))
+    for (const { fraction } of layout.grid.category) (across ? level : upright)(fraction);
+}
+
+function paintAxisLabels(ctx, layout, x, y) {
+  const { plot, styles, label_gap: gap, label_middle: middle } = layout;
+  const across = layout.direction === 'bar';
+  const onRight = layout.axis_positions?.value === 'r';
+  const onTop = layout.axis_positions?.category === 't';
+  const beside = (rows, style, right) => {
+    label(ctx, style, right ? 'left' : 'right', 'middle');
+    const at = right ? x + plot.width + gap : x - gap;
+    const room = Math.max(1, right ? plot.width : plot.x - gap);
+    for (const row of rows)
+      if (row.text !== null) ctx.fillText(row.text, at, y + (1 - row.fraction) * plot.height, room);
+  };
+  const below = (rows, style, room) => {
+    label(ctx, style, 'center', 'middle');
+    const at = onTop ? y - middle : y + plot.height + middle;
+    for (const row of rows)
+      if (row.text !== null) ctx.fillText(row.text, x + row.fraction * plot.width, at, room);
+  };
+  if (across) {
+    beside(layout.categories, styles.category, onRight);
+    below(layout.tick_labels, styles.value, plot.width);
+  } else {
+    beside(layout.tick_labels, styles.value, onRight);
+    below(layout.categories, styles.category, layout.category_slot);
+  }
+  if (layout.right_ticks) beside(layout.right_tick_labels, styles.right, true);
+}
+
+function paintAxisLines(ctx, layout, x, y) {
+  const { plot, look, depth } = layout;
+  const across = layout.direction === 'bar';
+  const right = x + plot.width;
+  const bottom = y + plot.height;
+  const hidden = layout.axes_hidden;
+  const crossing = layout.category_axis_fraction;
+  const zeroX = x + crossing * plot.width;
+  const zeroY = bottom - crossing * plot.height;
+  const valueX =
+    layout.axis_positions?.value === 'r' ? right : x + layout.value_axis_fraction * plot.width;
+  const categoryY = layout.axis_positions?.category === 't' ? y : zeroY;
+  if (!hidden.value && rule(ctx, look.axes.value.line))
+    segment(
+      ctx,
+      ...(across
+        ? [
+            [x, bottom],
+            [right, bottom],
+          ]
+        : [
+            [valueX, y],
+            [valueX, bottom],
+          ]),
+    );
+  if (layout.right_ticks && rule(ctx, (look.axes.right ?? look.axes.value).line))
+    segment(ctx, [right, y], [right, bottom]);
+  if (!hidden.category && rule(ctx, look.axes.category.line)) {
+    const end = across ? [zeroX, y] : [right, categoryY];
+    segment(
+      ctx,
+      across ? [zeroX, bottom] : [x, categoryY],
+      end,
+      ...(depth ? [[end[0] + depth.x, end[1] + depth.y]] : []),
     );
   }
-  if (layout.right_ticks) {
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    for (const tick of layout.right_tick_labels ?? layout.right_ticks)
-      ctx.fillText(
-        tick.text,
-        x + plot.width + 6,
-        y + (1 - tick.fraction) * plot.height,
-        Math.max(1, item.width - plot.x - plot.width - 8),
-      );
+  for (const tick of layout.major_tick_segments ?? []) {
+    const shape =
+      tick.axis === 'category'
+        ? look.axes.category.line
+        : ((tick.axis === 'rightValue' ? look.axes.right : null) ?? look.axes.value).line;
+    if (rule(ctx, shape)) segment(ctx, [x + tick.x1, y + tick.y1], [x + tick.x2, y + tick.y2]);
   }
-  for (const row of layout.categories)
-    if (row.text !== null) {
-      ctx.textAlign = horizontal ? 'right' : 'center';
-      ctx.textBaseline = horizontal ? 'middle' : categoryOnTop ? 'bottom' : 'top';
-      ctx.fillText(
-        row.text,
-        horizontal ? x - 6 : x + row.fraction * plot.width,
-        horizontal
-          ? y + (1 - row.fraction) * plot.height
-          : horizontalAxis + (categoryOnTop ? -5 : 5),
-        horizontal
-          ? Math.max(1, plot.x - 8)
-          : plot.width / Math.max(1, layout.category_count ?? item.primitives.categories.length),
-      );
+}
+
+export function paintChartPreviewAxes(ctx, layout, item, scrollTop) {
+  const x = item.x + layout.plot.x;
+  const y = item.y + layout.plot.y - scrollTop;
+  paintAxisLines(ctx, layout, x, y);
+  paintAxisLabels(ctx, layout, x, y);
+}
+
+/** styleOf(row) gives the fill and the line of the entry's series or slice. */
+export function paintChartPreviewLegend(ctx, legend, item, scrollTop, styleOf) {
+  for (const row of legend) {
+    const x = item.x + row.x;
+    const y = item.y + row.y - scrollTop;
+    const { size } = row.style;
+    const style = styleOf(row);
+    const center = x + row.keyWidth / 2 + KEY_CENTER;
+    if (!row.key) {
+      const side = size * KEY_SQUARE;
+      ctx.beginPath();
+      ctx.rect(center - side / 2, y + size * KEY_DROP - side / 2, side, side);
+      if (style.fill !== 'none') {
+        ctx.fillStyle = style.fill;
+        ctx.fill();
+      }
+      if (style.outline !== 'none') {
+        ctx.strokeStyle = style.outline;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    } else {
+      if (row.key.stroke && style.line !== 'none') {
+        ctx.strokeStyle = style.line;
+        ctx.lineWidth = style.line_width;
+        const half = (row.keyWidth * KEY_LINE) / 2;
+        segment(ctx, [center - half, y], [center + half, y]);
+      }
+      ctx.strokeStyle = style.marker;
+      ctx.fillStyle = style.marker;
+      if (row.key.marker) paintChartMarker(ctx, row.key.marker, center, y);
     }
-  const hidden = layout.axes_hidden ?? { value: false, category: false };
-  ctx.strokeStyle = '#64748b';
-  if (!(horizontal ? hidden.category : hidden.value)) {
-    ctx.beginPath();
-    ctx.moveTo(verticalAxis, y);
-    ctx.lineTo(verticalAxis, y + plot.height);
-    ctx.stroke();
-  }
-  if (layout.right_ticks) {
-    ctx.beginPath();
-    ctx.moveTo(x + plot.width, y);
-    ctx.lineTo(x + plot.width, y + plot.height);
-    ctx.stroke();
-  }
-  if (!(horizontal ? hidden.value : hidden.category)) {
-    ctx.beginPath();
-    ctx.moveTo(x, axisY);
-    ctx.lineTo(x + plot.width, axisY);
-    ctx.stroke();
-  }
-  for (const segment of layout.major_tick_segments ?? []) {
-    ctx.beginPath();
-    ctx.moveTo(x + segment.x1, y + segment.y1);
-    ctx.lineTo(x + segment.x2, y + segment.y2);
-    ctx.stroke();
-  }
-  for (const entry of layout.legend) {
-    ctx.fillStyle = color(entry.color_key ?? entry.series_node);
-    ctx.beginPath();
-    ctx.rect(item.x + entry.x, item.y - scrollTop + entry.y + 2, 8, 8);
-    ctx.fill();
-    ctx.fillStyle = '#334155';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(entry.text, item.x + entry.x + 12, item.y - scrollTop + entry.y, entry.maxWidth);
+    label(ctx, row.style, 'left', 'middle');
+    ctx.fillText(row.text, item.x + row.textX, y, row.maxWidth);
   }
 }
 
 export function paintChartPreviewTitle(ctx, title, item, scrollTop) {
-  ctx.font = '12px sans-serif';
-  ctx.fillStyle = '#334155';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
+  label(ctx, title.style, 'center', 'middle');
   for (const [index, text] of title.lines.entries())
     ctx.fillText(
       text,

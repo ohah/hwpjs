@@ -1048,7 +1048,8 @@ test('scatter capability seven transports independent X/Y addresses with uneven 
     assert.equal((await commit(changes)).application, 'applied');
     assert.deepEqual(f.stats().finalBody.edits, changes);
     assert.equal(f.stats().commits, 1);
-    assert.equal(f.drawing.calls.filter(([name]) => name === 'arc').length, 3);
+    // Two diamonds and one square. The chart is too small for a legend.
+    assert.equal(f.drawing.calls.filter(([name]) => name === 'fill').length, 3);
     await assert.rejects(commit(changes), /Stale/);
   });
 });

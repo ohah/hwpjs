@@ -58,7 +58,8 @@ export function paintChartPie(ctx, pie, plot, x, y, color) {
   );
 }
 
-export function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color) {
+/** circle moves the group to a center and a radius of its own. */
+export function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color, circle = null) {
   if (
     !validChartCircularGroup(pie, origin) ||
     ![x, y, plot?.width, plot?.height].every(Number.isFinite) ||
@@ -69,17 +70,16 @@ export function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color) {
   const size = Math.min(plot.width, plot.height);
   ctx.save();
   try {
-    ctx.beginPath();
-    ctx.rect(x, y, plot.width, plot.height);
-    ctx.clip();
     for (const slice of pie.slices) {
       if (slice.end_angle === slice.start_angle) continue;
-      const cx = x + plot.width / 2 + (slice.center_x - 0.5) * size;
-      const cy = y + plot.height / 2 + (slice.center_y - 0.5) * size;
-      ctx.fillStyle = color(slice.color_index);
+      const cx = circle?.x ?? x + plot.width / 2 + (slice.center_x - 0.5) * size;
+      const cy = circle?.y ?? y + plot.height / 2 + (slice.center_y - 0.5) * size;
+      const fill = color(slice.color_index, slice.index);
+      if (fill === 'none') continue;
+      ctx.fillStyle = fill;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, slice.radius * size, slice.start_angle, slice.end_angle);
+      ctx.arc(cx, cy, circle?.radius ?? slice.radius * size, slice.start_angle, slice.end_angle);
       ctx.closePath();
       ctx.fill();
     }

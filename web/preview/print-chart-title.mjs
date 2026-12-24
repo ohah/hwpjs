@@ -1,3 +1,4 @@
+import { chartLook } from './chart-look.mjs';
 import { chartPreviewTitle } from './chart-preview-title.mjs';
 
 // The preview can join and shorten rich text. For output, require one
@@ -5,6 +6,15 @@ import { chartPreviewTitle } from './chart-preview-title.mjs';
 export function matchesPrintChartTitle(display, expected) {
   const rows = (display.rich_text ?? []).filter((row) => row.owner_role === 'chart_title');
   const title = expected.title;
+  // The chart supplies these words itself, from the name of a series or its own.
+  if (title?.automatic)
+    return (
+      rows.length === 0 &&
+      title.shortened === false &&
+      title.lines.length === 1 &&
+      title.lines[0].isWellFormed() &&
+      !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(title.lines[0])
+    );
   const painted = expected.warnings.includes('PreviewPlainChartTitle');
   if (!rows.length) return title == null && !painted;
   const [run] = rows;
@@ -39,22 +49,30 @@ export function printChartPlot(display, primitives) {
     expected.warnings.some((warning) => warning !== 'PreviewPlainChartTitle')
   )
     return null;
-  if (!expected.title) {
-    if (primitives?.title != null || primitives?.warnings?.includes('PreviewPlainChartTitle'))
-      return null;
-    return { display, primitives };
+  // The colors, text and axis lines come from the same source as the plot.
+  let drawn = primitives;
+  if (primitives) {
+    const { look, ...body } = primitives;
+    if (JSON.stringify(look) !== JSON.stringify(chartLook(display, body))) return null;
+    drawn = body;
   }
+  if (!expected.title) {
+    if (drawn?.title != null || drawn?.warnings?.includes('PreviewPlainChartTitle')) return null;
+    return { display, primitives: drawn };
+  }
+  const { automatic } = expected.title;
   const plot = {
     ...display,
     rich_text: display.rich_text.filter((row) => row.owner_role !== 'chart_title'),
+    ...(automatic ? { appearance: { ...display.appearance, auto_title: null } } : {}),
   };
-  if (!primitives) return { display: plot };
-  const { title, ...body } = primitives;
+  if (!drawn) return { display: plot };
+  const { title, ...body } = drawn;
   if (
     JSON.stringify(title) !== JSON.stringify(expected.title) ||
-    body.warnings?.at(-1) !== 'PreviewPlainChartTitle'
+    (!automatic && body.warnings?.at(-1) !== 'PreviewPlainChartTitle')
   )
     return null;
-  body.warnings = body.warnings.slice(0, -1);
+  if (!automatic) body.warnings = body.warnings.slice(0, -1);
   return { display: plot, primitives: body };
 }

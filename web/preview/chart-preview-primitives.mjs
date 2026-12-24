@@ -13,6 +13,7 @@ import { chartPiePrimitives } from './chart-pie-primitives.mjs';
 import { chartPie3DPrimitives } from './chart-pie-3d-primitives.mjs';
 import { chartOfPiePrimitives } from './chart-of-pie-primitives.mjs';
 import { chartStockPrimitives } from './chart-stock-primitives.mjs';
+import { chartLook } from './chart-look.mjs';
 import { chartPreviewTitle } from './chart-preview-title.mjs';
 import { emptyCircularPreview } from './chart-empty-circular.mjs';
 import { chartColumnLinePrimitives } from './chart-column-line-primitives.mjs';
@@ -38,8 +39,8 @@ const projectors = new Map([
 
 export const chartPreviewKinds = Object.freeze([...projectors.keys()]);
 
-/** The display path and coverage checks use the same explicit kind dispatch. */
-export function chartPreviewPrimitives(display) {
+/** Geometry and title without the look, which print checks prove on their own. */
+export function chartPlotPrimitives(display) {
   if (!display || !Array.isArray(display.plots))
     return { state: 'unavailable', reason: 'MissingChartPlots' };
   const plot = display.plots[0];
@@ -72,4 +73,10 @@ export function chartPreviewPrimitives(display) {
     title: title.title,
     warnings: [...(result.warnings ?? []), ...title.warnings],
   };
+}
+
+/** The display path and coverage checks use the same explicit kind dispatch. */
+export function chartPreviewPrimitives(display) {
+  const result = chartPlotPrimitives(display);
+  return result.state === 'ready' ? { ...result, look: chartLook(display, result) } : result;
 }

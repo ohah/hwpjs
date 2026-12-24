@@ -3,6 +3,8 @@ import { chartBlankPolicy, chartLineBlankSeries } from './chart-blank-policy.mjs
 import { chartPreviewTicks } from './chart-preview-ticks.mjs';
 import { shortChartLabel } from './chart-preview-legend-layout.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
+import { niceChartAxis } from './chart-nice-scale.mjs';
+import { chartNumberText } from './chart-number-text.mjs';
 import { chartFamilySettings } from './chart-family-settings.mjs';
 import {
   unavailable,
@@ -12,6 +14,9 @@ import {
   addFamilyStroke,
   addFamilyPolygon,
 } from './chart-family-geometry.mjs';
+/** The most rings a radar chart gets between its ends. */
+const RINGS = 6;
+
 export function chartRadarPrimitives(display, node) {
   if (display.plots.find((p) => p.node === node)?.kind !== 'radarChart')
     return unavailable('UnsupportedRadarPlotKind');
@@ -34,8 +39,28 @@ export function chartRadarPrimitives(display, node) {
       .filter((p) => p.value)
       .map((p) => (p.value.number?.kind === 'finite' ? p.value.number.value : NaN)),
   );
-  const scale = createChartValueScale(values, data.valueAxis.scaling);
+  const { scaling } = data.valueAxis;
+  let scale = createChartValueScale(values, scaling);
   if (scale.state !== 'ready') return scale;
+  const nice =
+    scaling?.log_base == null &&
+    niceChartAxis({
+      minimum: scale.minimum,
+      maximum: scale.maximum,
+      fixedMinimum: scaling?.minimum != null,
+      fixedMaximum: scaling?.maximum != null,
+      length: RINGS,
+      spacing: 1,
+    });
+  if (nice) {
+    const at = (value) => ({ value: { kind: 'finite', value } });
+    scale = createChartValueScale([], {
+      ...scaling,
+      minimum: at(nice.minimum),
+      maximum: at(nice.maximum),
+    });
+    if (scale.state !== 'ready') return scale;
+  }
   const directions = data.categories.map(({ text }, i) => {
     const angle =
       ((data.categoryReversed ? -1 : 1) * i * 2 * Math.PI) / data.indices.length - Math.PI / 2;
@@ -45,7 +70,13 @@ export function chartRadarPrimitives(display, node) {
       text: text === null ? null : shortChartLabel(text),
     };
   });
-  const ticks = data.axesHidden.value ? [] : chartPreviewTicks(scale.ticks());
+  const rings = nice
+    ? nice.ticks.map((tick) => ({
+        fraction: scale.project(tick.value),
+        text: chartNumberText(tick.value),
+      }))
+    : chartPreviewTicks(scale.ticks());
+  const ticks = data.axesHidden.value ? [] : rings;
   if (!ticks) return unavailable('InvalidChartPreviewTicks');
   const g = familyGeometry('radarChart'),
     rows = [];

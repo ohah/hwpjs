@@ -8,15 +8,13 @@
 
 기존 chart display wire의 axes 배열에 additive 필드가 포함됩니다. JS decoder는 구 Native의 필드 생략·null·val-null과 명시 값을 구분하고 전체 chart graph의 node alias를 검사합니다. 기존 응답 한도와 raw 원본 보존은 유지합니다. 새 export나 setter는 없습니다.
 
-2D barChart의 기존 projection만 값을 Canvas에 전달합니다. 기하는 현재 preview 축의 아래/왼쪽 모서리에 원본 axPos b/l가 일치할 때만 추가합니다. 불확실/다른 위치는 `unsupported_position` 진단과 함께 추가 눈금선을 생략하고 기존 막대는 보존합니다. 3D·선·원형의 paint 경로를 확대하지 않습니다.
+Canvas에는 축이 있는 모든 평면 차트와 3차원 막대가 이 값을 전달합니다. 기하는 원본 axPos가 아래/왼쪽 모서리와 일치할 때만 추가합니다. 불확실/다른 위치는 `unsupported_position` 진단과 함께 눈금선을 생략하고 자료는 보존합니다.
 
-안쪽·바깥쪽 길이는 각4 CSS px이며 cross의 양쪽 합계는8px인 명시적 preview 스타일입니다. 원본 눈금 길이를 읽은 값이 아닙니다. 축 교차점·majorUnit/skip·글꼴·범례·데이터 레이블의 원본 조판은 여전히 미완료이며 exact=false를 유지합니다. [전체 지원 경계](hwpx-chart-layout-coverage.md)를 따릅니다.
+눈금선의 길이는 5 CSS px이고 cross는 양쪽으로 그립니다. 항목 축의 눈금선은 항목 사이에 있고, 평면 차트의 세로축에는 맨 아래 것만 그립니다. 근거는 [한컴 차트 모양](hancom-chart-layout.md)에 있습니다. 축 교차점과 tick skip의 원본 조판은 미완료이며 exact=false를 유지합니다. [전체 지원 경계](hwpx-chart-layout-coverage.md)를 따릅니다.
 
-## 표 셀 안의 짧은 세로축
+## 짧은 축
 
-HWP5와 HWPX가 공유하는 화면과 PDF 표시 코드에서 세로 값 축의 숫자만 줄인다. 차트가 셀 안에 있고 그리기 영역의 높이가 레이아웃 기준 24px 이상 48px 미만이면 양 끝을 포함한 등간격 눈금 다섯 개에서 첫째·셋째·다섯째 숫자를 표시한다. 글자 높이가 12px이므로 세 숫자 사이에 적어도 12px을 확보한다. 역순 축과 오른쪽 보조축에도 각 축의 원래 숫자와 부호를 사용한다. 생략한 숫자 수는 미리보기 상태에 합산한다.
-
-격자와 명시 주 눈금선에는 다섯 위치를 모두 전달한다. 가로 값 축, 불균등한 눈금, 표 밖의 차트와 원문 저장에는 영향을 주지 않는다. 이 경계는 `tests/hwpx/print-chart-cell-ticks.test.mjs`에서 확인한다.
+눈금의 수는 축의 길이가 정하므로 이웃한 숫자는 겹치지 않습니다. 로그 축처럼 눈금을 고를 수 없는 축은 숫자를 일정한 간격으로 솎습니다. 격자와 눈금선은 모두 그리고, 생략한 숫자 수는 미리보기 상태에 합산합니다. 이 경계는 `tests/hwpx/print-chart-cell-ticks.test.mjs`에서 확인합니다.
 
 ## 비용
 

@@ -44,9 +44,9 @@ test('real HWP5 and HWPX radar observations paint numeric graduations, spokes an
       'hwp5',
       await hwp5(),
       Array.from({ length: 13 }, (_, i) => `항목 ${i + 1}`),
-      ['0', '3.5', '7', '10.5', '14'],
+      ['0', '5', '10', '15'],
     ],
-    ['hwpx', await hwpx(), ['한<&', '😀', '_x0041_'], ['0', '5', '10', '15', '20']],
+    ['hwpx', await hwpx(), ['한<&', '😀', '_x0041_'], ['0', '5', '10', '15', '20', '25']],
   ]) {
     const document = await openDocument({ bytes, wasm: binary });
     try {
@@ -71,14 +71,15 @@ test('real HWP5 and HWPX radar observations paint numeric graduations, spokes an
         if (call[0] === 'beginPath') path = [];
         else if (call[0] === 'stroke') gridPaths.push(path);
         else path.push(call);
-        if (gridPaths.length === 5) break;
+        if (gridPaths.length === ticks.length) break;
       }
-      assert.equal(gridPaths.length, 5);
-      for (const ring of gridPaths.slice(0, 4)) {
+      // One ring for every number but the first, then the spokes.
+      assert.equal(gridPaths.length, ticks.length);
+      for (const ring of gridPaths.slice(0, -1)) {
         assert.equal(ring.filter(([name]) => name === 'lineTo').length, axes.directions.length - 1);
         assert.equal(ring.at(-1)[0], 'closePath');
       }
-      const spokes = gridPaths[4];
+      const spokes = gridPaths.at(-1);
       const starts = spokes.filter(([name]) => name === 'moveTo');
       assert.equal(starts.length, axes.directions.length);
       assert.ok(starts.every(([, x, y]) => x === starts[0][1] && y === starts[0][2]));
@@ -110,8 +111,8 @@ test('radar axis visibility and orientation share the plotted coordinates', asyn
     const axes = reversed.family_geometry.radial_axes;
     assert.ok(axes.directions[1].x < 0 && normal.family_geometry.radial_axes.directions[1].x > 0);
     assert.deepEqual(
-      axes.ticks.map(({ fraction }) => fraction),
-      [1, 0.75, 0.5, 0.25, 0],
+      axes.ticks.map(({ fraction }) => Math.round(fraction * 1e9) / 1e9),
+      [1, 0.8, 0.6, 0.4, 0.2, 0],
     );
     const point = reversed.radar_rows[0].points[1];
     const direction = axes.directions[1];
@@ -197,7 +198,7 @@ test('HWP5 creation and literal edit paint radar labels into real PNGs accepted 
     );
     assert.equal(created.application, 'applied', created.error);
     assert.ok(painted.includes('방사 범주'));
-    assert.ok(painted.includes('6'));
+    assert.ok(painted.includes('8'));
     assert.deepEqual(raster.subarray(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     const saved = fresh.save({ allowStaleLayout: true });
     const restored = await openDocument({ bytes: saved.bytes, wasm: binary });
@@ -229,7 +230,7 @@ test('HWP5 creation and literal edit paint radar labels into real PNGs accepted 
     assert.equal(outcome.application, 'applied', outcome.error);
     assert.equal(outcome.changed, true);
     assert.ok(painted.includes('방사축 새 범주'));
-    assert.ok(painted.includes('14'));
+    assert.ok(painted.includes('15'));
     assert.deepEqual(raster.subarray(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     result = document.save({ allowStaleLayout: true });
   } finally {

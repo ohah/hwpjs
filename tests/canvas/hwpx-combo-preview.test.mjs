@@ -55,10 +55,17 @@ async function render(t, variant) {
   return { chart: h.renderer.chartPreviews()[0], calls, observed };
 }
 
+// The data comes before every label. The legend has a line sample of its own.
+const dataCalls = (calls) => {
+  const labels = calls.findIndex(({ name }) => name === 'fillText');
+  return labels < 0 ? calls : calls.slice(0, labels);
+};
+
 function geometryCalls(calls) {
+  const data = dataCalls(calls);
   return {
-    columns: calls.filter(({ name, color }) => name === 'fillRect' && color === '#4472c4'),
-    line: calls.filter(({ name, stroke }) => name === 'lineTo' && stroke === '#ed7d31'),
+    columns: data.filter(({ name, color }) => name === 'fillRect' && color === '#6182D6'),
+    line: data.filter(({ name, stroke }) => name === 'lineTo' && stroke === '#FF843A'),
   };
 }
 
@@ -99,17 +106,22 @@ for (const variant of ['same', 'reversed', 'bounded'])
     close(line[1].args[0], center(columns[2].args));
     close(line[1].args[1], zero - 5 * unit);
     close(columns[0].args[3], 1.5 * unit);
-    const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+    const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#FF843A');
     close(start.args[0], center(columns[0].args));
     close(start.args[1], zero - 10 * unit);
     assert.equal(start.args[0] > line[1].args[0], variant === 'reversed');
 
-    const tickLabels = calls.filter(({ name }) => name === 'fillText').map(({ args }) => args[0]);
-    const expectedTicks = [0, 1, 2, 3, 4].map((n) => String((n * maximum) / 4));
+    // Round numbers at equal distances, each at the height of its own value.
+    const ticks = calls.filter(({ name, args }) => name === 'fillText' && /^\d+$/.test(args[0]));
+    const values = ticks.map(({ args }) => Number(args[0]));
+    const step = values[1];
+    assert.ok([10, 20, 50].includes(step), String(step));
     assert.deepEqual(
-      tickLabels.filter((label) => expectedTicks.includes(label)),
-      expectedTicks,
+      values,
+      values.map((_, i) => i * step),
     );
+    assert.ok(variant === 'bounded' ? values.at(-1) <= maximum : values.at(-1) > maximum);
+    for (const [i, { args }] of ticks.entries()) close(args[2], zero - values[i] * unit);
   });
 
 for (const [variant, reason] of [
@@ -128,7 +140,7 @@ for (const [variant, reason] of [
   });
 }
 
-const colors = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000'];
+const colors = ['#6182D6', '#FF843A', '#B2B2B2', '#FFD700'];
 const center = ([left, , width]) => left + width / 2;
 const close = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
@@ -167,10 +179,10 @@ for (const [variant, range, barValues, lineValues] of [
     assert.deepEqual([chart.primitives.minimum, chart.primitives.maximum], range);
 
     const barCalls = barValues.map((_, i) =>
-      calls.filter(({ name, color }) => name === 'fillRect' && color === colors[i]),
+      dataCalls(calls).filter(({ name, color }) => name === 'fillRect' && color === colors[i]),
     );
     const lineCalls = lineValues.map((_, i) =>
-      calls.filter(
+      dataCalls(calls).filter(
         ({ name, stroke }) =>
           ['moveTo', 'lineTo'].includes(name) && stroke === colors[barValues.length + i],
       ),
@@ -188,8 +200,10 @@ for (const [variant, range, barValues, lineValues] of [
     );
     for (const [i, label] of labels.entries()) {
       const swatch = calls[calls.indexOf(label) - 1];
-      assert.equal(swatch.name, 'fill');
-      assert.equal(swatch.color, colors[i]);
+      // A square for a column and a line sample for a line.
+      const line = i >= barValues.length;
+      assert.equal(swatch.name, line ? 'stroke' : 'fill');
+      assert.equal(line ? swatch.stroke : swatch.color, colors[i]);
     }
 
     const [first, second] = barCalls[0];
@@ -229,7 +243,7 @@ for (const [variant, range, barValues, lineValues] of [
     const zeroAxis = calls.some(
       ({ name, args, stroke }, i) =>
         name === 'moveTo' &&
-        stroke === '#64748b' &&
+        stroke === '#868686' &&
         Math.abs(args[1] - zero) < 1e-8 &&
         calls[i + 1]?.name === 'lineTo' &&
         Math.abs(calls[i + 1].args[1] - zero) < 1e-8,
@@ -238,14 +252,18 @@ for (const [variant, range, barValues, lineValues] of [
     const crossingTicks = calls.filter(
       ({ name, args, stroke }, i) =>
         name === 'moveTo' &&
-        stroke === '#64748b' &&
-        Math.abs(args[1] - (zero - 4)) < 1e-8 &&
+        stroke === '#868686' &&
+        Math.abs(args[1] - (zero - 5)) < 1e-8 &&
         calls[i + 1]?.name === 'lineTo' &&
-        Math.abs(calls[i + 1].args[1] - (zero + 4)) < 1e-8,
+        Math.abs(calls[i + 1].args[1] - (zero + 5)) < 1e-8,
     );
-    assert.equal(crossingTicks.length, 3);
-    for (const [i, tick] of crossingTicks.entries())
-      close(tick.args[0], lineCalls[0][[0, 1, 3][i]].args[0]);
+    // Marks stand between the categories, halfway from one center to the next.
+    const centers = [0, 1, 3].map((i) => lineCalls[0][i].args[0]).sort((a, b) => a - b);
+    const slot = centers[1] - centers[0];
+    assert.deepEqual(
+      crossingTicks.map(({ args }) => Math.round(((args[0] - centers[0]) / slot) * 1e6) / 1e6),
+      [-0.5, 0.5, 1.5, 2.5],
+    );
   });
 }
 
@@ -299,40 +317,47 @@ for (const variant of ['dual', 'dual-reversed']) {
     const top = columns[1].args[1];
     const height = columns[1].args[3];
     assert.ok(height > 0);
-    const rightY = (value) => top + ((1700 - value) / 800) * height;
+    const labels = calls.filter(({ name }) => name === 'fillText').map(({ args }) => args);
+    // Each scale has ends of its own: the left one goes on to the next round number.
+    const upper = Math.min(...labels.filter(([text]) => /^\d+$/.test(text)).map(([, , y]) => y));
+    const rightY = (value) => {
+      const plotHeight = top + height - upper;
+      return upper + ((1700 - value) / 800) * plotHeight;
+    };
     const leftY = (value) => top + ((20 - value) / 20) * height;
     close(columns[0].args[1], leftY(1.5));
     close(line[0].args[1], rightY(1500));
     close(line[1].args[1], rightY(1300));
     close(line[0].args[0], center(columns[1].args));
     close(line[1].args[0], center(columns[2].args));
-    const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+    const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#FF843A');
     close(start.args[0], center(columns[0].args));
     close(start.args[1], rightY(1000));
     assert.equal(start.args[0] > line[1].args[0], variant === 'dual-reversed');
 
-    const labels = calls.filter(({ name }) => name === 'fillText').map(({ args }) => args);
     const left = labels.find(([text]) => text === '20');
-    const right = labels.find(([text]) => text === '1700');
+    const right = labels.find(([text]) => text === '900');
     close(left[2], top);
-    close(right[2], top);
-    const rightEdge = right[1] - 6;
+    close(right[2], rightY(900));
+    const rightEdge = right[1] - 14.1;
     assert.ok(rightEdge > Math.max(...columns.map(({ args }) => args[0] + args[2])));
-    for (const value of [900, 1100, 1300, 1500, 1700]) {
-      const label = labels.find(([text]) => text === String(value));
-      close(label[1], right[1]);
-      close(label[2], rightY(value));
+    const rightLabels = labels.filter(([, x]) => x === right[1]);
+    assert.ok(rightLabels.length > 2);
+    for (const [text, , y] of rightLabels) {
+      const value = Number(text);
+      close(y, rightY(value));
       const mark = calls.findIndex(
         ({ name, stroke, args }, i) =>
           name === 'moveTo' &&
-          stroke === '#64748b' &&
+          stroke === '#868686' &&
           Math.abs(args[0] - rightEdge) < 1e-8 &&
           Math.abs(args[1] - rightY(value)) < 1e-8 &&
           calls[i + 1]?.name === 'lineTo' &&
-          Math.abs(calls[i + 1].args[0] - (rightEdge + 4)) < 1e-8 &&
+          Math.abs(calls[i + 1].args[0] - (rightEdge + 5)) < 1e-8 &&
           Math.abs(calls[i + 1].args[1] - rightY(value)) < 1e-8,
       );
-      assert.notEqual(mark, -1, `missing outward right tick at ${value}`);
+      // An upright axis is marked at its foot only.
+      assert.equal(mark >= 0, value === 900, `right tick at ${value}`);
     }
   });
 }
@@ -368,7 +393,7 @@ test('shared bounds crop bars and intersect line segments at both plot edges', a
     chart.primitives.bars.map(({ value }) => value),
     [-8, 20, 0],
   );
-  const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+  const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#FF843A');
   close(start.args[0], x0 + (x1 - x0) * (10 / 70));
   close(start.args[1], bottom);
   close(line[0].args[0], x0 + (x1 - x0) * (40 / 70));
@@ -384,7 +409,7 @@ test('right bounds intersect a segment without moving the out-of-range point ont
   assert.equal(supportedPrintCombo(chart.primitives, observed), true);
   const { columns, line } = geometryCalls(calls);
   const [first, second] = columns.map(({ args }) => args);
-  const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+  const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#FF843A');
   close(start.args[0], center(first) + (center(second) - center(first)) * (100 / 500));
   close(start.args[1], second[1] + second[3]);
   assert.equal(line.length, 2);

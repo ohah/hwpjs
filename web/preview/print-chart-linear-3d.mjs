@@ -1,4 +1,4 @@
-import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
+import { chartPlotPrimitives } from './chart-preview-primitives.mjs';
 import { validChartFamily } from './chart-family-paint.mjs';
 
 export const isLinear3DPrintKind = (kind) => kind === 'area3DChart' || kind === 'line3DChart';
@@ -38,7 +38,7 @@ function qualifiedLinear3D(display) {
     display.series_settings?.some(({ marker }) => marker && marker.symbol?.value !== 'none')
   )
     return null;
-  const expected = chartPreviewPrimitives(display);
+  const expected = chartPlotPrimitives(display);
   const g = expected.family_geometry;
   if (
     expected.state !== 'ready' ||

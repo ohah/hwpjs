@@ -30,8 +30,12 @@ export function chartLinePrimitives(display, plotNode, sharedProjection) {
   const lines = [],
     markerWarnings = [];
   const settingsBySeries = chartMarkerSettings(display);
-  for (const series of values.rows) {
-    const marker = chartMarkerPolicy(settingsBySeries.get(series.series_node), false);
+  for (const [position, series] of values.rows.entries()) {
+    const marker = chartMarkerPolicy(
+      settingsBySeries.get(series.series_node),
+      display.appearance?.line_markers === true,
+      { position },
+    );
     if (marker.state !== 'ready') return marker;
     markerWarnings.push(...marker.warnings);
     const paths = [];

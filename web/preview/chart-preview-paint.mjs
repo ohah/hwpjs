@@ -4,10 +4,14 @@ import { validChartFamily, paintChartFamily } from './chart-family-paint.mjs';
 import { chartMajorTickSegments } from './chart-major-ticks.mjs';
 import { chartPreviewTextLayout } from './chart-preview-text-layout.mjs';
 import {
-  paintChartPreviewAnnotations,
+  paintChartFrame,
+  paintChartPreviewAxes,
   paintChartPreviewGrid,
+  paintChartPreviewLegend,
   paintChartPreviewTitle,
 } from './chart-preview-annotation-paint.mjs';
+import { chartColors, chartFont } from './chart-look.mjs';
+import { chartDataLabels, paintChartDataLabels } from './chart-data-labels.mjs';
 import { paintChartLines } from './chart-line-paint.mjs';
 import { paintChartScatter } from './chart-scatter-paint.mjs';
 import { validChartMarker } from './chart-marker-policy.mjs';
@@ -15,17 +19,29 @@ import { validChartPie, paintChartPie } from './chart-pie-paint.mjs';
 import { validChartOfPie, paintChartOfPie } from './chart-of-pie-paint.mjs';
 import { validChartStock, paintChartStock } from './chart-stock-paint.mjs';
 import { validChartCurvePaths } from './chart-curve-paths.mjs';
-import { validChartBar3D, paintChartBar3D } from './chart-bar-3d-paint.mjs';
+import { validChartBar3D, paintChartBar3D } from './chart-bar-3d-scene.mjs';
 import { validChartPie3D, paintChartPie3D } from './chart-pie-3d-paint.mjs';
 import { validEmptyCircularPreview } from './chart-empty-circular.mjs';
-const palette = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
+/** Every named entry is there, whole and unsqueezed. */
+function legendFits(ctx, rows, legend) {
+  const named = rows.filter((row) => row.text != null);
+  if (named.length !== legend.length) return false;
+  return named.every((row) => {
+    const entry = legend.find(
+      (item) => item.series_node === row.series_node && item.color_key === row.color_key,
+    );
+    if (!entry || entry.text !== row.text) return false;
+    ctx.font = chartFont(entry.style);
+    return ctx.measureText(entry.text).width <= entry.maxWidth;
+  });
+}
 function clipToCell(ctx, clip, scrollTop) {
   if (!clip) return;
   ctx.beginPath();
   ctx.rect(clip.x, clip.y - scrollTop, clip.width, clip.height);
   ctx.clip();
 }
-/** Preview colors only. Source chart style, axes and labels are not applied yet. */
+/** Draws the frame, the axes, the data, the legend and the title of a chart. */
 export function paintChartPreview(
   ctx,
   item,
@@ -124,25 +140,12 @@ export function paintChartPreview(
   if (bar3d && !validChartBar3D(bar3d)) return false;
   const family = item.primitives.family_geometry;
   if (family !== undefined && !validChartFamily(family)) return false;
-  const series = new Map();
-  for (const row of item.primitives.legend ?? [])
-    if (!series.has(row.series_node)) series.set(row.series_node, series.size);
-  for (const row of [
-    ...bars,
-    ...lines,
-    ...(scatter?.rows ?? []),
-    ...(bar3d?.faces ?? []),
-    ...(family?.polygons ?? []),
-    ...(family?.strokes ?? []),
-    ...(family?.circles ?? []),
-  ])
-    if (!series.has(row.series_node)) series.set(row.series_node, series.size);
   ctx.save();
   try {
     clipToCell(ctx, item.clip, scrollTop);
     // Size the axes, legend and data together in a narrow cell. The outer
     // frame and its hit target stay in document pixels. Limit downscaling
-    // to 2x so a 12px label is still at least 6px at the default zoom.
+    // to 2x so that a label stays readable at the default zoom.
     if (item.inCell) {
       const scale = chartCellScale(item.width, item.height);
       if (scale < 1) {
@@ -152,32 +155,63 @@ export function paintChartPreview(
         scrollTop = 0;
       }
     }
-    ctx.font = '12px sans-serif';
-    const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width, {
-      requireTitleFit,
-    });
+    const presentation = chartPreviewTextLayout(
+      item,
+      (text, style) => {
+        ctx.font = chartFont(style);
+        return ctx.measureText(text).width;
+      },
+      { requireTitleFit },
+    );
     if (presentation.state !== 'ready') return false;
-    if (requireLegendFit) {
-      const named = item.primitives.legend.filter((row) => row.text != null);
-      if (
-        named.length !== presentation.legend.length ||
-        presentation.legend.some(
-          (entry, index) =>
-            entry.series_node !== named[index].series_node ||
-            entry.text !== named[index].text ||
-            !(ctx.measureText(entry.text).width <= entry.maxWidth),
-        )
-      )
-        return false;
+    if (requireLegendFit && !legendFits(ctx, item.primitives.legend ?? [], presentation.legend))
+      return false;
+    const { look, plot, data } = presentation;
+    if (presentation.direction && presentation.direction !== 'pie') {
+      const tickPlan = chartMajorTickSegments(
+        presentation,
+        {
+          ...item.primitives,
+          major_tick_marks: item.primitives.major_tick_marks ?? {
+            value: look.axes.value.tick_mark,
+            category: look.axes.category.tick_mark,
+          },
+          major_tick_positions: item.primitives.major_tick_positions ?? {
+            value: look.axes.value.position,
+            category: look.axes.category.position,
+          },
+        },
+        presentation.tick_length,
+      );
+      if (tickPlan.state !== 'ready') return false;
+      presentation.major_tick_segments = tickPlan.segments;
     }
-    const tickPlan = chartMajorTickSegments(presentation, item.primitives);
-    if (tickPlan.state !== 'ready') return false;
-    presentation.major_tick_segments = tickPlan.segments;
-    const plot = presentation.plot;
     ctx.beginPath();
     ctx.rect(item.x, item.y - scrollTop, item.width, item.height);
     ctx.clip();
+    paintChartFrame(ctx, look, item, scrollTop);
+
+    const styles = new Map(look.series.map((row) => [row.node, row]));
+    const unnamed = {
+      fill: chartColors[0],
+      line: chartColors[0],
+      line_width: 3,
+      outline: 'none',
+      marker: chartColors[0],
+    };
+    const style = (node) => styles.get(node) ?? unnamed;
+    const fill = (node) => style(node).fill;
+    const slices = new Map(look.points.map((row) => [`${row.series_node}:${row.index}`, row.fill]));
+    const slice = (index) => chartColors[index % chartColors.length];
+    const circular = pie ?? pie3d?.pie ?? ofPie?.membership;
+    const point = (index, source) =>
+      slices.get(`${circular?.series_node}:${source}`) ?? slice(index);
+    // Data drawn between the ends of its own axis, which can lie inside the plot.
+    const left = item.x + data.x;
+    const top = item.y - scrollTop + data.y;
+
     if (empty) {
+      ctx.font = chartFont(look.label);
       ctx.fillStyle = '#666';
       ctx.textAlign = 'center';
       ctx.fillText(
@@ -186,111 +220,48 @@ export function paintChartPreview(
         item.y - scrollTop + item.height / 2,
       );
     }
-    if (presentation.ticks.length) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
-    if (
-      family &&
-      !paintChartFamily(
-        ctx,
-        family,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (node) => palette[series.get(node) % palette.length],
-        (index) => palette[index % palette.length],
-      )
-    )
-      return false;
+    if (presentation.grid) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
+    const drawing = { fill, slice, style, label: look.label };
+    if (family && !paintChartFamily(ctx, family, data, left, top, drawing)) return false;
     for (const bar of bars) {
       const r = bar.rectangle;
-      ctx.fillStyle = palette[series.get(bar.series_node) % palette.length];
-      ctx.fillRect(
-        item.x + plot.x + r.x * plot.width,
-        item.y - scrollTop + plot.y + r.y * plot.height,
-        r.width * plot.width,
-        r.height * plot.height,
-      );
+      const { fill: color, outline, outline_width: width } = style(bar.series_node);
+      const box = [
+        left + r.x * data.width,
+        top + r.y * data.height,
+        r.width * data.width,
+        r.height * data.height,
+      ];
+      if (color !== 'none') {
+        ctx.fillStyle = color;
+        ctx.fillRect(...box);
+      }
+      if (outline !== 'none' && r.width > 0 && r.height > 0) {
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = width;
+        ctx.strokeRect(...box);
+      }
     }
-    if (stock && !paintChartStock(ctx, stock, plot, item.x + plot.x, item.y - scrollTop + plot.y))
+    if (bar3d && !paintChartBar3D(ctx, bar3d, presentation, item.x, item.y - scrollTop, fill))
       return false;
-    if (
-      bar3d &&
-      !paintChartBar3D(
-        ctx,
-        bar3d,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (node) => palette[series.get(node) % palette.length],
-      )
-    )
-      return false;
-    if (lines.length)
-      paintChartLines(
-        ctx,
-        lines,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (node) => palette[series.get(node) % palette.length],
-      );
-    if (
-      scatter &&
-      !paintChartScatter(
-        ctx,
-        scatter,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (node) => palette[series.get(node) % palette.length],
-      )
-    )
-      return false;
-    if (
-      pie &&
-      !paintChartPie(
-        ctx,
-        pie,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (index) => palette[index % palette.length],
-      )
-    )
-      return false;
-    if (
-      pie3d &&
-      !paintChartPie3D(
-        ctx,
-        pie3d,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (index) => palette[index % palette.length],
-      )
-    )
-      return false;
-    if (
-      ofPie &&
-      !paintChartOfPie(
-        ctx,
-        ofPie,
-        plot,
-        item.x + plot.x,
-        item.y - scrollTop + plot.y,
-        (index) => palette[index % palette.length],
-      )
-    )
-      return false;
+    if (lines.length) {
+      const own = presentation.right_data ?? data;
+      paintChartLines(ctx, lines, own, item.x + own.x, item.y - scrollTop + own.y, style);
+    }
+    if (stock && !paintChartStock(ctx, stock, data, left, top)) return false;
+    if (scatter && !paintChartScatter(ctx, scatter, data, left, top, style)) return false;
+    if (pie && !paintChartPie(ctx, pie, plot, left, top, point)) return false;
+    if (pie3d && !paintChartPie3D(ctx, pie3d, plot, left, top, point)) return false;
+    if (ofPie && !paintChartOfPie(ctx, ofPie, plot, left, top, point)) return false;
+    paintChartDataLabels(ctx, chartDataLabels(item.primitives, presentation), item, scrollTop);
     // A title belongs to the chart, including a chart without axes or a legend.
     if (presentation.title) paintChartPreviewTitle(ctx, presentation.title, item, scrollTop);
-    if (presentation.direction)
-      paintChartPreviewAnnotations(
-        ctx,
-        presentation,
-        item,
-        scrollTop,
-        (node) => palette[(pie || pie3d || ofPie ? node : series.get(node)) % palette.length],
-      );
+    if (presentation.grid) paintChartPreviewAxes(ctx, presentation, item, scrollTop);
+    paintChartPreviewLegend(ctx, presentation.legend, item, scrollTop, (row) =>
+      row.color_key === undefined
+        ? style(row.series_node)
+        : { ...unnamed, fill: point(row.color_key, row.point_index) },
+    );
     if (presentation.summary) report(presentation.summary);
     return true;
   } finally {

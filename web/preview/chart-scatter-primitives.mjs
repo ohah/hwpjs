@@ -6,7 +6,7 @@ export function chartScatterPrimitives(display, plotNode) {
   if (data.state !== 'ready') return data;
   const warnings = [];
   const settingsBySeries = chartMarkerSettings(display);
-  for (const row of data.rows) {
+  for (const [position, row] of data.rows.entries()) {
     const setting = settingsBySeries.get(row.series_node),
       smooth = setting?.smooth;
     if (smooth && smooth.value !== null && typeof smooth.value !== 'boolean')
@@ -24,7 +24,7 @@ export function chartScatterPrimitives(display, plotNode) {
     const marker = chartMarkerPolicy(
       setting,
       ['lineMarker', 'marker', 'smoothMarker'].includes(data.style),
-      { allowSmooth: true },
+      { allowSmooth: true, position },
     );
     if (marker.state !== 'ready') return marker;
     row.marker = marker;
@@ -44,11 +44,6 @@ export function chartScatterPrimitives(display, plotNode) {
     axes_hidden: { value: data.y_axis.hidden, category: data.x_axis.hidden },
     scatter: { style: data.style, rows: data.rows, missing_pairs: data.missing_pairs },
     blank_policy: data.blank_policy,
-    warnings: [
-      'SourceStylesNotApplied',
-      ...data.blank_policy_warnings,
-      ...new Set(warnings),
-      ...(data.rows.some((row) => row.marker.automatic) ? ['PreviewScatterMarkerDots'] : []),
-    ],
+    warnings: ['SourceStylesNotApplied', ...data.blank_policy_warnings, ...new Set(warnings)],
   };
 }

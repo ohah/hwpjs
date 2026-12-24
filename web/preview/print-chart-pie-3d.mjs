@@ -1,10 +1,9 @@
-import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
+import { chartPlotPrimitives } from './chart-preview-primitives.mjs';
 import { validChartPie3D } from './chart-pie-3d-paint.mjs';
 
 const warnings = new Set([
   'PreviewPieFit',
   'SourceStylesNotApplied',
-  'SourcePieDataLabelsNotApplied',
   'PreviewDefaultPieAngle',
   'PreviewDefaultPieExplosion',
   'PreviewPie3DEllipse',
@@ -19,7 +18,7 @@ function qualifiedPie3D(display) {
     display.view_3d?.depth_percent?.value !== 100
   )
     return null;
-  const expected = chartPreviewPrimitives(display);
+  const expected = chartPlotPrimitives(display);
   const geometry = expected.pie_3d;
   if (
     expected.state !== 'ready' ||

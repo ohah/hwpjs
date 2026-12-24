@@ -46,7 +46,8 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
   const segments = [],
     hidden = layout.axes_hidden ?? { value: false, category: false };
   const horizontal = primitives.direction === 'bar';
-  const categoryAxisFraction = primitives.category_axis_fraction ?? 0;
+  const categoryAxisFraction =
+    layout.category_axis_fraction ?? primitives.category_axis_fraction ?? 0;
   if (
     !Number.isFinite(categoryAxisFraction) ||
     categoryAxisFraction < 0 ||
@@ -55,7 +56,7 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
     return unavailable('InvalidChartTickGeometry');
   for (const [axis, points] of [
     ['value', layout.ticks],
-    ['category', layout.categories],
+    ['category', layout.category_boundaries ?? layout.categories],
     ...(layout.right_ticks ? [['rightValue', layout.right_ticks]] : []),
   ]) {
     const policy = policies[axis];
@@ -70,10 +71,12 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
     if (!Array.isArray(points)) return unavailable('InvalidChartTickPositions');
     const inside = policy.kind === 'out' ? 0 : length;
     const outside = policy.kind === 'in' ? 0 : length;
+    const foot = axis === 'value' ? (layout.value_axis_fraction ?? 0) * p.width : 0;
     for (const point of points) {
       const fraction = point?.fraction;
       if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1)
         return unavailable('InvalidChartTickPositions');
+      if (!bottom && layout.foot_ticks_only && fraction !== 0) continue;
       const position = fraction * (bottom ? p.width : p.height);
       const baseline = axis === 'category' ? p.height * (1 - categoryAxisFraction) : p.height;
       segments.push(
@@ -81,9 +84,9 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
           ? { axis, x1: position, y1: baseline - inside, x2: position, y2: baseline + outside }
           : {
               axis,
-              x1: right ? p.width - inside : outside === 0 ? 0 : -outside,
+              x1: right ? p.width - inside : outside === 0 ? foot : foot - outside,
               y1: p.height - position,
-              x2: right ? p.width + outside : inside,
+              x2: right ? p.width + outside : foot + inside,
               y2: p.height - position,
             },
       );

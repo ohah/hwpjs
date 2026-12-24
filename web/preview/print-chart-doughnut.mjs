@@ -5,7 +5,6 @@ import { validChartFamily } from './chart-family-paint.mjs';
 const warnings = new Set([
   ...familyWarnings,
   'PreviewConcentricRings',
-  'SourcePieDataLabelsNotApplied',
 ]);
 const angleFields = ['start_fraction', 'end_fraction', 'start_angle', 'end_angle'];
 
@@ -27,8 +26,8 @@ export function supportedPrintDoughnut(primitives) {
     new Set(rings.map(({ series_node }) => series_node)).size !== rings.length
   )
     return false;
-  const hole = (0.42 * primitives.hole_size) / 100;
-  const width = (0.42 - hole) / rings.length;
+  const hole = (0.5 * primitives.hole_size) / 100;
+  const width = (0.5 - hole) / rings.length;
   let nextSector = 0;
   let remaining = chartFamilyCellBudget;
   for (const [i, ring] of rings.entries()) {

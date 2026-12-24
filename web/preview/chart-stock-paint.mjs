@@ -1,5 +1,9 @@
 import { clipChartLineSegment } from './chart-line-clip.mjs';
 
+const STROKE = '#000000';
+const UP = '#FFFFFF';
+const DOWN = '#3F3F3F';
+
 export function validChartStock(stock) {
   return (
     stock &&
@@ -26,7 +30,7 @@ export function validChartStock(stock) {
   );
 }
 
-/** Plot-clipped preview strokes/fills; source drawing styles are not applied. */
+/** High-low lines and the bars between the first and the last price. */
 export function paintChartStock(ctx, stock, plot, x, y) {
   if (
     !validChartStock(stock) ||
@@ -40,7 +44,7 @@ export function paintChartStock(ctx, stock, plot, x, y) {
     ctx.beginPath();
     ctx.rect(x, y, plot.width, plot.height);
     ctx.clip();
-    ctx.strokeStyle = '#444444';
+    ctx.strokeStyle = STROKE;
     ctx.lineWidth = 1;
     for (const row of stock.high_low) {
       const segment = clipChartLineSegment({ x: row.x, y: row.y1 }, { x: row.x, y: row.y2 });
@@ -60,7 +64,7 @@ export function paintChartStock(ctx, stock, plot, x, y) {
       const left = x + r.x * plot.width,
         top = y + start * plot.height,
         height = (end - start) * plot.height;
-      ctx.fillStyle = row.direction === 'down' ? '#444444' : '#ffffff';
+      ctx.fillStyle = row.direction === 'down' ? DOWN : UP;
       ctx.fillRect(left, top, r.width * plot.width, height);
       if (r.height === 0) {
         ctx.beginPath();

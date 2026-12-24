@@ -25,11 +25,22 @@ import { chartStockPrimitives } from '../../web/preview/chart-stock-primitives.m
 import { paintChartStock } from '../../web/preview/chart-stock-paint.mjs';
 import { supportedPrintStock } from '../../web/preview/print-chart-stock.mjs';
 import { supportedPrintLinear3D } from '../../web/preview/print-chart-linear-3d.mjs';
-import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
+import {
+  chartPlotPrimitives,
+  chartPreviewPrimitives,
+} from '../../web/preview/chart-preview-primitives.mjs';
 import { supportedPrintPie3D } from '../../web/preview/print-chart-pie-3d.mjs';
 import { supportedPrintOfPie } from '../../web/preview/print-chart-of-pie.mjs';
 import { supportedPrintSurface } from '../../web/preview/print-chart-surface.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
+import { chartBar3DFaces } from '../../web/preview/chart-bar-3d-scene.mjs';
+
+/** The faces that the painter draws, on a chart of 600 by 400 pixels. */
+function drawnBoxes(primitives) {
+  const frame = { x: 0, y: 0, width: 600, height: 400, primitives };
+  const { data, depth } = chartPreviewTextLayout(frame, (text) => text.length * 6);
+  return { depth, faces: chartBar3DFaces(primitives.bar_3d, primitives.direction, data, depth) };
+}
 
 test('print joins a direct HWP5 chart to one exact inline or floating paper position', () => {
   const target = {
@@ -377,10 +388,10 @@ test('right-angle 3D bar print verifies signed source bars and every box face', 
     const preview = chartBar3DPrimitives(display, 3);
     assert.equal(printChartResourceSupported(display), true);
     assert.equal(supportedPrintBar3D(preview, display), true);
-    assert.equal(preview.bar_3d.faces.length, 6);
-    const reversed = structuredClone(preview);
-    reversed.bar_3d.faces.reverse();
-    assert.equal(supportedPrintBar3D(reversed, display), false);
+    assert.equal(drawnBoxes(preview).faces.length, 6);
+    const turned = structuredClone(preview);
+    turned.bar_3d.camera.rotation_y += 1;
+    assert.equal(supportedPrintBar3D(turned, display), false);
     const phantom = structuredClone(preview);
     phantom.bar_3d.base_bars[2].value = 1;
     assert.equal(supportedPrintBar3D(phantom, display), false);
@@ -536,7 +547,7 @@ test('print right-angle area and line geometry is bound to the settled camera an
     const source = camera(model(kind, [values]));
     source.plot_settings[0].spatial = { shape: null, gap_depth: { node: 705, value: 150 } };
     for (const series of source.series_settings) series.marker = null;
-    const primitives = chartPreviewPrimitives(source);
+    const primitives = chartPlotPrimitives(source);
     assert.equal(printChartResourceSupported(source), true, kind);
     assert.equal(supportedPrintLinear3D(primitives, source), true, kind);
     assert.equal(primitives.family_geometry[field].length, count);
@@ -560,7 +571,7 @@ test('print 3D pie keeps genuine zero slices and draws only source front walls',
   source.view_3d.rotation_y.value = 0;
   source.view_3d.right_angle_axes.value = false;
   source.view_3d.perspective = { node: 956, value: 30 };
-  const primitives = chartPreviewPrimitives(source);
+  const primitives = chartPlotPrimitives(source);
   assert.equal(printChartResourceSupported(source), true);
   assert.equal(supportedPrintPie3D(primitives, source), true);
   assert.deepEqual(primitives.pie_3d.walls, [
@@ -597,7 +608,7 @@ function splitPieSource(type, values) {
 
 test('split pie print binds both panels to the source including zero slots', () => {
   const source = splitPieSource('bar', [2, 0, 6]);
-  const expected = chartPreviewPrimitives(source);
+  const expected = chartPlotPrimitives(source);
   assert.equal(printChartResourceSupported(source), true);
   assert.equal(supportedPrintOfPie(expected, source), true);
   assert.deepEqual(expected.of_pie.membership.combined.member_indices, [1, 2]);
@@ -615,7 +626,7 @@ test('split pie print binds both panels to the source including zero slots', () 
     [2, 6, 0],
   ]) {
     const pie = splitPieSource('pie', values);
-    const preview = chartPreviewPrimitives(pie);
+    const preview = chartPlotPrimitives(pie);
     assert.equal(printChartResourceSupported(pie), true);
     assert.equal(supportedPrintOfPie(preview, pie), true);
     const [primary, secondary] = preview.of_pie.groups;
@@ -634,7 +645,7 @@ test('split pie print binds both panels to the source including zero slots', () 
 
   for (const type of ['bar', 'pie']) {
     const zero = splitPieSource(type, [1, '-0.00', '0e7']);
-    const projected = chartPreviewPrimitives(zero);
+    const projected = chartPlotPrimitives(zero);
     assert.equal(printChartResourceSupported(zero), true);
     assert.equal(supportedPrintOfPie(projected, zero), true);
     assert.equal(projected.of_pie.membership.combined.global_fraction, 0);
@@ -670,13 +681,19 @@ test('split pie print binds both panels to the source including zero slots', () 
     for (const settings of [
       { family_unparsed_children: true },
       { family_unparsed_children: null },
-      { gap_width: { node: 6, value: 150 } },
+      { gap_width: { node: 6, value: null } },
       { split_type: { node: 5, value: 'pos' } },
       { split_position: { node: 7, value: { kind: 'finite', value: 1 } } },
     ]) {
       const altered = splitPieSource(type, [2, 1, 3]);
       Object.assign(altered.plot_settings[0], settings);
       assert.equal(printChartResourceSupported(altered), false);
+    }
+    // A gap of its own, and no split type at all, as Hangul saves it.
+    for (const settings of [{ gap_width: { node: 6, value: 100 } }, { split_type: null }]) {
+      const altered = splitPieSource(type, [2, 1, 3]);
+      Object.assign(altered.plot_settings[0], settings);
+      assert.equal(printChartResourceSupported(altered), true);
     }
   }
 });
@@ -692,7 +709,7 @@ test('surface print binds filled cells, mesh edges and contours to ordered sourc
       );
       source.plot_settings[0].wireframe.value = wireframe;
       if (kind === 'surface3DChart') camera(source);
-      const expected = chartPreviewPrimitives(source);
+      const expected = chartPlotPrimitives(source);
       assert.equal(printChartResourceSupported(source), true);
       assert.equal(supportedPrintSurface(expected, source), true);
       assert.equal(expected.surface_cells.length, 2);
@@ -756,9 +773,9 @@ for (const direction of ['bar', 'col']) {
     const p = chartPreviewPrimitives(display);
     assert.equal(p.state, 'ready', p.reason);
     assert.equal(supportedPrintBar3D(p, display), true);
-    const { base_bars: bars, faces, offset, depth } = p.bar_3d;
+    const { base_bars: bars } = p.bar_3d;
+    const { faces, depth } = drawnBoxes(p);
     const width = 1 / 3 / 2.5;
-    assert.ok(Math.abs(depth - ((width / 2.5) * 3.5) / 2) < 1e-14);
     const [first, second] = display.plots[0].series_nodes;
     assert.deepEqual(
       faces.map((f) => f.series_node),
@@ -774,14 +791,15 @@ for (const direction of ['bar', 'col']) {
     }
     const front = (id) =>
       faces.find((f) => f.series_node === id && f.index === bars[0].index && f.kind === 'front');
-    const shift = front(second).points[0][slot] - front(first).points[0][slot];
-    const expected = ((2.5 / 3.5) * offset[slot]) / (1 + Math.abs(offset[slot]));
-    assert.ok(Math.abs(shift - expected) < 1e-14);
+    // Each series stands one layer behind the one before it.
+    const shift = front(second).points[0].x - front(first).points[0].x;
+    assert.ok(Math.abs(shift - depth.length * depth.turn) < 1e-9);
+    assert.ok(Math.abs(depth.x - 2 * depth.length * depth.turn) < 1e-9);
     const swapped = structuredClone(p);
-    swapped.bar_3d.faces[0].series_node = first;
+    swapped.bar_3d.series_layers.reverse();
     assert.equal(supportedPrintBar3D(swapped, display), false);
     const merged = structuredClone(p);
-    merged.bar_3d.faces[0].points[0][slot] -= shift;
+    merged.bar_3d.series_layers = null;
     assert.equal(supportedPrintBar3D(merged, display), false);
     display.plot_settings[0].grouping.value = 'stacked';
     assert.equal(supportedPrintBar3D(p, display), false);
@@ -791,25 +809,22 @@ for (const direction of ['bar', 'col']) {
     const single = [[1, 0, -2]];
     const one = chartPreviewPrimitives(boxChart(direction, 'standard', single));
     const clustered = chartPreviewPrimitives(boxChart(direction, 'clustered', single));
-    assert.deepEqual(one.bar_3d, clustered.bar_3d);
+    assert.deepEqual(drawnBoxes(one).faces, drawnBoxes(clustered).faces);
     const display = boxChart(direction, 'standard', [single[0], [0, 0, 0], single[0]]);
     const p = chartPreviewPrimitives(display);
     assert.equal(supportedPrintBar3D(p, display), true);
-    const { faces, depth, offset } = p.bar_3d;
+    const { faces, depth } = drawnBoxes(p);
     const [first, middle, last] = display.plots[0].series_nodes;
     assert.equal(faces.length, 12);
     assert.equal(
       faces.some((f) => f.series_node === middle),
       false,
     );
-    assert.ok(Math.abs(depth - ((1 / 3 / 2.5 / 2.5) * 6) / 3) < 1e-14);
     const front = (node) =>
       faces.find((f) => f.kind === 'front' && f.series_node === node && f.index === 0);
-    assert.ok(
-      Math.abs(
-        front(last).points[0].x - front(first).points[0].x - ((5 / 6) * offset.x) / (1 + offset.x),
-      ) < 1e-14,
-    );
+    // The empty series in between keeps its layer.
+    const shift = front(last).points[0].x - front(first).points[0].x;
+    assert.ok(Math.abs(shift - 2 * depth.length * depth.turn) < 1e-9);
     display.plot_settings[0].overlap = { value: 0 };
     assert.equal(chartPreviewPrimitives(display).reason, 'UnsupportedBar3DOverlap');
   });
@@ -824,11 +839,12 @@ for (const direction of ['bar', 'col']) {
       const p = chartPreviewPrimitives(display);
       assert.equal(supportedPrintBar3D(p, display), true);
       assert.deepEqual([p.minimum, p.maximum], domain);
-      const { base_bars: bars, faces } = p.bar_3d;
+      const { base_bars: bars } = p.bar_3d;
+      const { faces } = drawnBoxes(p);
       assert.equal(bars.length, 6);
       assert.equal(faces.length, 15);
       assert.equal(
-        faces.some((f) => f.ordinal === bars[2].ordinal),
+        faces.some((f) => f.series_node === bars[2].series_node && f.index === bars[2].index),
         false,
       );
       for (const [i, bar] of bars.slice(3).entries()) {
@@ -838,10 +854,11 @@ for (const direction of ['bar', 'col']) {
         assert.equal(bar.rectangle[axis] === bars[i].rectangle[axis], grouping !== 'clustered');
       }
       for (const edit of [
-        (g) => g.faces.reverse(),
-        (g) => g.faces.pop(),
         (g) => {
-          g.faces[1].points[0].x += 0.01;
+          g.camera.gap_depth++;
+        },
+        (g) => {
+          g.series_layers = [];
         },
         (g) => {
           g.base_bars[4].start_value++;
@@ -916,7 +933,7 @@ test('3D bars keep distinct series, physical point order and visible axes for ze
       const zero = chartPreviewPrimitives(source);
       assert.equal(supportedPrintBar3D(zero, source), true);
       assert.deepEqual(zero.axes_hidden, { value: false, category: false });
-      assert.deepEqual(zero.bar_3d.faces, []);
+      assert.deepEqual(drawnBoxes(zero).faces, []);
       assert.equal(zero.bar_3d.base_bars.length, 4);
       assert.equal(zero.value_ticks[0].value, 0);
       for (const change of [
@@ -925,7 +942,6 @@ test('3D bars keep distinct series, physical point order and visible axes for ze
         (p) => p.bar_3d.base_bars.pop(),
         (p) => (p.bar_3d.base_bars[0].ordinal = 1),
         (p) => (p.bar_3d.base_bars[0].rectangle.width = 1),
-        (p) => p.bar_3d.faces.push({}),
       ]) {
         const forged = structuredClone(zero);
         change(forged);

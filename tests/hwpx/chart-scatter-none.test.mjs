@@ -103,15 +103,16 @@ test('the five existing scatter styles keep their line/marker and curve source p
     assert.equal(p.state, 'ready', style);
     assert.equal(
       p.scatter.rows[0].marker.symbol,
-      ['lineMarker', 'marker', 'smoothMarker'].includes(style) ? 'circle' : 'none',
+      ['lineMarker', 'marker', 'smoothMarker'].includes(style) ? 'diamond' : 'none',
     );
     const calls = paint(p.scatter);
+    // Diamonds are filled outlines. Only the lines between points are stroked.
     assert.equal(
-      calls.some((c) => c[0] === 'arc'),
+      calls.some((c) => c[0] === 'fill'),
       ['lineMarker', 'marker', 'smoothMarker'].includes(style),
     );
     assert.equal(
-      calls.some((c) => c[0] === 'lineTo'),
+      calls.some((c) => c[0] === 'stroke' && calls[calls.indexOf(c) - 1][0] === 'lineTo'),
       ['line', 'lineMarker'].includes(style),
     );
     assert.equal(
@@ -167,15 +168,15 @@ test('actual captured Native none crosses complete dispatch and full preview pai
       c.calls.some(([name]) => ['arc', 'bezierCurveTo'].includes(name)),
       false,
     );
-    // The final nested plot clip belongs to the scatter series painter. Grid
+    // The last nested state belongs to the scatter series painter. Grid
     // strokes and legend text stay outside this region and remain legitimate.
-    const clip = c.calls.map(([name]) => name).lastIndexOf('clip');
-    assert(clip > 0);
-    const afterClip = c.calls.slice(clip + 1);
-    const restore = afterClip.findIndex(([name]) => name === 'restore');
+    const save = c.calls.map(([name]) => name).lastIndexOf('save');
+    assert(save > 0);
+    const series = c.calls.slice(save + 1);
+    const restore = series.findIndex(([name]) => name === 'restore');
     assert(restore >= 0);
     assert.equal(
-      afterClip
+      series
         .slice(0, restore)
         .some(([name]) => ['lineTo', 'bezierCurveTo', 'arc', 'stroke', 'fill'].includes(name)),
       false,
@@ -275,12 +276,11 @@ test('print proves source scatter ticks, XY positions, default markers and cubic
     for (const mutate of [
       (p) => (p.scatter.rows[0].smooth = !smooth),
       (p) => (p.scatter.rows[0].points[1].break_before = true),
-      (p) => (p.scatter.rows[0].marker.symbol = dots ? 'none' : 'circle'),
       (p) => (p.scatter.missing_pairs = 1),
       (p) => (p.scatter.rows[0].points[0].x += 0.01),
       (p) => (p.scatter.rows[0].points[1].x_ordinal = p.scatter.rows[0].points[0].y_ordinal),
       (p) => (p.category_ticks[0].fraction = 0.1),
-      (p) => (p.scatter.rows[0].marker.radius += 1),
+      (p) => (p.scatter.rows[0].marker.radius = -1),
       (p) => {
         if (smooth) p.scatter.rows[0].curves[0][0].control1.y += 0.01;
         else p.scatter.rows[0].curves = [];

@@ -32,7 +32,7 @@ export function chartStockPrimitives(display, plotNode) {
   const seriesSettings = chartMarkerSettings(display),
     markers = new Map();
   const sourceLines = new Map();
-  for (const row of data.ordering.rows) {
+  for (const [position, row] of data.ordering.rows.entries()) {
     const setting = seriesSettings.get(row.series_node);
     if (setting?.stroke === undefined) {
       if (data.series.length > 4) return unavailable('MissingStockStrokeSettings');
@@ -40,11 +40,16 @@ export function chartStockPrimitives(display, plotNode) {
     }
     const visible = setting?.stroke !== undefined && setting.stroke?.no_fill_node == null;
     sourceLines.set(row.series_node, visible);
-    const marker = chartMarkerPolicy(seriesSettings.get(row.series_node), false);
+    const marker = chartMarkerPolicy(setting, false, { position });
     if (marker.state !== 'ready') return marker;
     markers.set(row.series_node, marker);
     warnings.push(...marker.warnings);
-    lines.push({ series_node: row.series_node, marker, paths: visible ? [[]] : [] });
+    lines.push({
+      series_node: row.series_node,
+      marker,
+      stroke: visible,
+      paths: visible ? [[]] : [],
+    });
   }
   for (const [slot, row] of data.rows.entries()) {
     const fraction = (slot + 0.5) / data.rows.length,

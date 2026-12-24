@@ -53,7 +53,7 @@ export function chartPieLayout(display, plotNode) {
   for (const point of row.points)
     if (point.value > 0)
       largestExplosion = Math.max(largestExplosion, overrides.get(point.index) ?? explosion);
-  const radius = 0.42 / (1 + largestExplosion / 100);
+  const radius = 0.5 / (1 + largestExplosion / 100);
   const slices = [];
   for (const [i, point] of row.points.entries()) {
     const interval = intervals.intervals[i],
@@ -75,12 +75,7 @@ export function chartPieLayout(display, plotNode) {
       radius,
     });
   }
-  const warnings = [
-    ...selection.warnings,
-    'PreviewPieFit',
-    'SourceStylesNotApplied',
-    'SourcePieDataLabelsNotApplied',
-  ];
+  const warnings = [...selection.warnings, 'PreviewPieFit', 'SourceStylesNotApplied'];
   if (row.point_settings.some((setting) => setting.unparsed_children))
     warnings.push('SourcePointOverridesNotApplied');
   if (data.first_slice_angle === null) warnings.push('PreviewDefaultPieAngle');

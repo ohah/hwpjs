@@ -1,9 +1,66 @@
 import { validChartCircularGroup, paintChartCircularGroup } from './chart-pie-paint.mjs';
 
+/** Share of the plot width that both groups and the gap take up. */
+const FILL = 0.96;
+const BAR_WIDTH = 0.45;
+const CONNECTOR = '#000000';
+
+/** The gap is a percentage of the radius of the first pie. */
+export function placeOfPieGroups(value, plot, x, y) {
+  const ratio = value.second_pie_size / 100;
+  const shares = 1 + ratio + value.gap_width / 200;
+  const size = Math.min(plot.height, (plot.width * FILL) / shares);
+  const left = x + (plot.width - size * shares) / 2;
+  const middle = y + plot.height / 2;
+  const second = (size * ratio) / 2;
+  return {
+    primary: { x: left + size / 2, y: middle, radius: size / 2 },
+    secondary: { x: left + size * shares - second, y: middle, radius: second },
+  };
+}
+
+/** Lines from the edges of the combined slice that touch the second group. */
+function paintConnectors(ctx, value, { primary, secondary }) {
+  const combined = value.groups[0].slices.at(-1);
+  if (combined?.kind !== 'combined' || combined.end_angle <= combined.start_angle) return;
+  ctx.strokeStyle = CONNECTOR;
+  ctx.lineWidth = 1;
+  for (const [angle, side] of [
+    [combined.start_angle, -1],
+    [combined.end_angle, 1],
+  ]) {
+    const from = {
+      x: primary.x + Math.cos(angle) * primary.radius,
+      y: primary.y + Math.sin(angle) * primary.radius,
+    };
+    let to = {
+      x: secondary.x - secondary.radius * BAR_WIDTH,
+      y: secondary.y + side * secondary.radius,
+    };
+    if (value.plot_type === 'pie') {
+      const distance = Math.hypot(secondary.x - from.x, secondary.y - from.y);
+      if (distance <= secondary.radius) continue;
+      const turn =
+        Math.atan2(secondary.y - from.y, secondary.x - from.x) +
+        side * Math.asin(secondary.radius / distance);
+      const length = Math.sqrt(distance ** 2 - secondary.radius ** 2);
+      to = { x: from.x + Math.cos(turn) * length, y: from.y + Math.sin(turn) * length };
+    }
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  }
+}
+
 export function validChartOfPie(value) {
   return (
     value &&
     ['pie', 'bar'].includes(value.plot_type) &&
+    Number.isFinite(value.second_pie_size) &&
+    value.second_pie_size > 0 &&
+    Number.isFinite(value.gap_width) &&
+    value.gap_width >= 0 &&
     Array.isArray(value.groups) &&
     value.groups.length === (value.plot_type === 'pie' ? 2 : 1) &&
     value.groups.every((group) => validChartCircularGroup(group, group.origin_angle)) &&
@@ -33,23 +90,35 @@ export function paintChartOfPie(ctx, value, plot, x, y, color) {
     plot.height <= 0
   )
     return false;
-  const size = Math.min(plot.width, plot.height);
+  const places = placeOfPieGroups(value, plot, x, y);
   ctx.save();
   try {
-    ctx.beginPath();
-    ctx.rect(x, y, plot.width, plot.height);
-    ctx.clip();
+    paintConnectors(ctx, value, places);
     for (const group of value.groups)
-      if (!paintChartCircularGroup(ctx, group, group.origin_angle, plot, x, y, color)) return false;
+      if (
+        !paintChartCircularGroup(
+          ctx,
+          group,
+          group.origin_angle,
+          plot,
+          x,
+          y,
+          color,
+          places[group.kind],
+        )
+      )
+        return false;
+    const { x: center, y: middle, radius } = places.secondary;
+    let top = middle - radius;
+    const total = value.bars.reduce((sum, bar) => sum + bar.rectangle.height, 0);
     for (const bar of value.bars) {
-      const r = bar.rectangle;
-      ctx.fillStyle = color(bar.color_index);
-      ctx.fillRect(
-        x + plot.width / 2 + (r.x - 0.5) * size,
-        y + plot.height / 2 + (r.y - 0.5) * size,
-        r.width * size,
-        r.height * size,
-      );
+      const height = total > 0 ? (bar.rectangle.height / total) * 2 * radius : 0;
+      const fill = color(bar.color_index, bar.index);
+      if (fill !== 'none') {
+        ctx.fillStyle = fill;
+        ctx.fillRect(center - radius * BAR_WIDTH, top, 2 * radius * BAR_WIDTH, height);
+      }
+      top += height;
     }
     return true;
   } finally {

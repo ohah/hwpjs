@@ -707,7 +707,8 @@ test('HWP5 scatter preserves explicit signed X/Y across both Native requests and
   }
   const good = harness({ ...options, version: 7 });
   assert.equal((await good.api.createChart(good.request(), good.renderer)).application, 'applied');
-  assert.equal(good.record.calls.filter(([name]) => name === 'arc').length, 3);
+  // One marker for each point. The chart is too small for a legend.
+  assert.equal(good.record.calls.filter(([name]) => name === 'fill').length, 3);
   assert.equal(good.calls(), 1);
   assert.equal(good.allocated.size, 0);
 });
@@ -845,7 +846,7 @@ test('HWP5 styled scatter profiles require exact Native style and preserve the o
     );
     const calls = good.record.calls.map(([name]) => name);
     assert.equal(
-      calls.filter((name) => name === 'arc').length,
+      calls.filter((name) => name === 'closePath').length,
       scatterStyle.endsWith('Marker') ? 3 : 0,
     );
     assert.equal(calls.includes('bezierCurveTo'), scatterStyle.startsWith('smooth'));

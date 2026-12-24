@@ -22,8 +22,8 @@ export function chartDoughnutPrimitives(display, node) {
   if (!Number.isInteger(angle) || angle < 0 || angle > 360)
     return unavailable('InvalidPieSettings');
   // ECMA-376 Part 4, CT_HoleSize: a present element defaults its val to 10%.
-  const hole = (0.42 * (settings.hole_size ?? 10)) / 100;
-  const width = (0.42 - hole) / data.rows.length;
+  const hole = (0.5 * (settings.hole_size ?? 10)) / 100;
+  const width = (0.5 - hole) / data.rows.length;
   const rings = [];
   for (const [i, row] of data.rows.entries()) {
     if (row.explosion?.value === null) return unavailable('MissingPieExplosionValue');
@@ -77,13 +77,18 @@ export function chartDoughnutPrimitives(display, node) {
     state: 'ready',
     exact: false,
     family_geometry: g,
+    // Every ring lists the same categories.
+    legend: data.rows[0].points.map((point, j) => ({
+      series_node: data.rows[0].series_node,
+      color_key: j,
+      text: point.category,
+    })),
     rings,
     hole_size: settings.hole_size,
     first_slice_angle: data.first_slice_angle?.value ?? null,
     warnings: [
       ...familyWarnings,
       'PreviewConcentricRings',
-      'SourcePieDataLabelsNotApplied',
       ...(settings.hole_size === null ? ['PreviewDefaultDoughnutHoleSize'] : []),
       ...(data.first_slice_angle === null ? ['PreviewDefaultPieAngle'] : []),
     ],

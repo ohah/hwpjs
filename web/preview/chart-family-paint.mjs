@@ -73,7 +73,7 @@ export function validChartFamily(g) {
   );
 }
 /** Plot clipping and isotropic circles/rings; sphere highlights are a preview approximation. */
-export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
+export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label }) {
   if (
     !validChartFamily(g) ||
     ![plot.width, plot.height, x, y].every(Number.isFinite) ||
@@ -105,22 +105,18 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
     ctx.rect(x, y, plot.width, plot.height);
     ctx.clip();
     if (radial) paintRadarGrid(ctx, axes, radial);
-    ctx.lineWidth = 1.5;
     for (const polygon of g.polygons) {
       ctx.fillStyle =
-        polygon.color_index === undefined
-          ? color(polygon.series_node)
-          : indexColor(polygon.color_index);
+        polygon.color_index === undefined ? fill(polygon.series_node) : slice(polygon.color_index);
       ctx.beginPath();
       polygon.points.forEach((p, i) => (i ? ctx.lineTo(px(p), py(p)) : ctx.moveTo(px(p), py(p))));
       ctx.closePath();
       ctx.fill();
     }
     for (const stroke of g.strokes) {
-      ctx.strokeStyle =
-        stroke.color_index === undefined
-          ? color(stroke.series_node)
-          : indexColor(stroke.color_index);
+      const own = stroke.color_index === undefined ? style(stroke.series_node) : null;
+      ctx.strokeStyle = own?.line ?? slice(stroke.color_index);
+      ctx.lineWidth = own?.line_width ?? 1.5;
       ctx.beginPath();
       ctx.moveTo(px(stroke.points[0]), py(stroke.points[0]));
       ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));
@@ -139,7 +135,7 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
         r === 0
       )
         continue;
-      ctx.fillStyle = color(c.series_node);
+      ctx.fillStyle = fill(c.series_node);
       ctx.strokeStyle = ctx.fillStyle;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, 2 * Math.PI);
@@ -155,14 +151,14 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
       }
     }
     for (const s of g.sectors) {
-      ctx.fillStyle = indexColor(s.color_index);
+      ctx.fillStyle = slice(s.color_index);
       ctx.beginPath();
       ctx.arc(px(s), py(s), s.outer_radius * scale, s.start_angle, s.end_angle);
       ctx.arc(px(s), py(s), s.inner_radius * scale, s.end_angle, s.start_angle, true);
       ctx.closePath();
       ctx.fill();
     }
-    if (radial) paintRadarLabels(ctx, axes, radial, { ...plot, x, y });
+    if (radial) paintRadarLabels(ctx, axes, radial, { ...plot, x, y }, label);
     if (g.disclosure) {
       ctx.fillStyle = '#334155';
       ctx.font = '11px sans-serif';

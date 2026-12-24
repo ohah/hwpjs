@@ -1,17 +1,16 @@
 import { clipChartLineSegment } from './chart-line-clip.mjs';
 import { paintChartMarker } from './chart-marker-paint.mjs';
-/** Plot-clipped straight preview strokes; never persists derived coordinates. */
-export function paintChartLines(ctx, lines, plot, x, y, color) {
+/** Straight strokes cut at the ends of the axis, then the markers on top.
+ * style(node) gives the colors and the width of a series. */
+export function paintChartLines(ctx, lines, plot, x, y, style) {
   ctx.save();
   try {
-    ctx.beginPath();
-    ctx.rect(x, y, plot.width, plot.height);
-    ctx.clip();
-    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
     for (const line of lines) {
-      ctx.strokeStyle = color(line.series_node);
-      ctx.fillStyle = color(line.series_node);
-      for (const path of line.paths) {
+      const { line: color, line_width: width, marker } = style(line.series_node);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      for (const path of color === 'none' ? [] : line.paths) {
         if (path.length < 2) continue;
         ctx.beginPath();
         for (let i = 1; i < path.length; i++) {
@@ -23,6 +22,8 @@ export function paintChartLines(ctx, lines, plot, x, y, color) {
         }
         ctx.stroke();
       }
+      ctx.strokeStyle = marker;
+      ctx.fillStyle = marker;
       if (line.marker)
         for (const path of line.paths)
           for (const point of path) {

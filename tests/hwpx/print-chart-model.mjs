@@ -1,7 +1,7 @@
 import { camera, model } from './chart-family-model.mjs';
 
-export function basicChart(kind, rows = [[1, 0]], direction = 'col') {
-  const display = model(kind, rows);
+export function basicChart(kind, rows = [[1, 0]], direction = 'col', categories = null) {
+  const display = model(kind, rows, categories);
   const [settings] = display.plot_settings;
   if (kind === 'pieChart') {
     display.axes = [];
@@ -34,8 +34,9 @@ export function boxChart(
     [3, -2, 0],
     [4, -5, 6],
   ],
+  categories = null,
 ) {
-  const display = camera(basicChart('bar3DChart', rows, direction));
+  const display = camera(basicChart('bar3DChart', rows, direction, categories));
   display.view_3d.rotation_x.value = 15;
   display.view_3d.rotation_y.value = 20;
   const [settings] = display.plot_settings;

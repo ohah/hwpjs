@@ -6,7 +6,8 @@ const paths = new Set(['line', 'lineMarker', 'smooth', 'smoothMarker']);
 const styles = new Set(['none', 'marker', ...paths]);
 const warnings = new Set([
   'SourceStylesNotApplied',
-  'PreviewDefaultMarkerSize',
+  'PreviewAutoMarkerSymbol',
+  'PreviewMarkerGeometry',
   'PreviewUniformCatmullRom',
   'PreviewClampedCurveEndpoints',
 ]);
@@ -73,7 +74,6 @@ export function supportedPrintScatter(primitives) {
   const { style, rows, missing_pairs } = primitives.scatter;
   const smooth = style === 'smooth' || style === 'smoothMarker';
   const connected = paths.has(style);
-  const markers = style === 'marker' || style === 'lineMarker' || style === 'smoothMarker';
   if (
     !styles.has(style) ||
     missing_pairs !== 0 ||
@@ -101,13 +101,10 @@ export function supportedPrintScatter(primitives) {
       !Array.isArray(row.points) ||
       row.points.length < (connected ? 2 : 1) ||
       row.smooth !== smooth ||
-      !validChartMarker(row.marker) ||
-      row.marker.symbol !== (markers ? 'circle' : 'none') ||
-      row.marker.radius !== (markers ? 3 : 0) ||
-      row.marker.source_size !== false ||
-      row.marker.automatic !== false
+      !validChartMarker(row.marker)
     )
       return false;
+    const markers = row.marker.symbol !== 'none';
     series.add(row.series_node);
     let spansDistance = false;
     for (const [index, point] of row.points.entries()) {
@@ -128,7 +125,7 @@ export function supportedPrintScatter(primitives) {
       xValues.push(point.x_value);
       yValues.push(point.y_value);
     }
-    // A line-only series of coincident points would leave the plot empty.
+    // Coincident points without markers would leave the plot empty.
     if (connected && !markers && !spansDistance) return false;
   }
   const x = createChartValueScale(xValues),

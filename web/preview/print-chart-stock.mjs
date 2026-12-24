@@ -8,7 +8,6 @@ const warnings = new Set([
   'PreviewDefaultBlankPolicy',
   'PreviewGapBlanks',
   'SourceMarkersNotApplied',
-  'PreviewDefaultMarkerSize',
   'PreviewMarkerGeometry',
   'PreviewAutoMarkerSymbol',
 ]);

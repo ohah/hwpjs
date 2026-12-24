@@ -3,13 +3,13 @@ import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { supportedPrintBars } from './print-chart-bars.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
+import { validChartMarker } from './chart-marker-policy.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { matchesPrintChartTitle } from './print-chart-title.mjs';
 
 const piePrintWarnings = new Set([
   'PreviewPieFit',
   'SourceStylesNotApplied',
-  'SourcePieDataLabelsNotApplied',
   'PreviewDefaultPieExplosion',
 ]);
 
@@ -63,6 +63,8 @@ export function supportedPrintBasicChart(primitives, display, isHwp5) {
 const linePrintWarnings = new Set([
   'PreviewStraightLines',
   'SourceMarkersNotApplied',
+  'PreviewAutoMarkerSymbol',
+  'PreviewMarkerGeometry',
   'SourceStylesNotApplied',
 ]);
 
@@ -116,7 +118,7 @@ function supportedPrintLine(primitives, display) {
       row.points.length === categories.length &&
       node === line.series_node &&
       node === legend[ordinal].series_node &&
-      line.marker?.symbol === 'none' &&
+      validChartMarker(line.marker) &&
       line.paths.length === 1 &&
       path.length === categories.length &&
       path.every((point, index) => {

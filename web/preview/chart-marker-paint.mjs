@@ -3,7 +3,9 @@ import { validChartMarker } from './chart-marker-policy.mjs';
 export function paintChartMarker(ctx, marker, x, y) {
   if (!validChartMarker(marker)) throw Error('InvalidChartMarker');
   if (![x, y].every(Number.isFinite)) throw Error('InvalidChartMarkerCoordinate');
-  const r = marker.radius;
+  // Open shapes are drawn a little smaller, as their strokes add to them.
+  const open = ['plus', 'x', 'star', 'dash'].includes(marker.symbol);
+  const r = open ? marker.radius * 0.9 : marker.radius;
   if (marker.symbol === 'none') return;
   ctx.beginPath();
   if (['circle', 'dot'].includes(marker.symbol)) {
@@ -16,12 +18,17 @@ export function paintChartMarker(ctx, marker, x, y) {
     ctx.fill();
     return;
   }
-  if (['plus', 'x', 'dash'].includes(marker.symbol)) {
-    if (marker.symbol === 'x') {
+  if (open) {
+    ctx.lineWidth = 1;
+    if (marker.symbol === 'x' || marker.symbol === 'star') {
       ctx.moveTo(x - r, y - r);
       ctx.lineTo(x + r, y + r);
       ctx.moveTo(x - r, y + r);
       ctx.lineTo(x + r, y - r);
+      if (marker.symbol === 'star') {
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x, y + r);
+      }
     } else {
       ctx.moveTo(x - r, y);
       ctx.lineTo(x + r, y);

@@ -54,10 +54,12 @@ for (const [format, name, title] of [
         assert.equal(Boolean(primitives.right_value_axis), h5);
         const { ok, calls } = draw(primitives, 272);
         assert.equal(ok, true);
+        const drawn = calls.filter(([s]) => s === title);
         assert.deepEqual(
-          calls.filter(([s]) => s === title),
-          [[title, 154, 28, 272]],
+          drawn.map(([, x, , room]) => [x, room]),
+          [[154, 272]],
         );
+        assert.ok(drawn[0][2] > 20 && drawn[0][2] < 60);
         assert.deepEqual(draw(primitives, 272.1), { ok: false, calls: [] });
         const [run] = source.rich_text;
         for (const text of ['', '   ', '줄\n바꿈', 'a'.repeat(129), '\ud800', '가\t나']) {

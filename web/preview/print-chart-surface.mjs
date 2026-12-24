@@ -1,4 +1,4 @@
-import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
+import { chartPlotPrimitives } from './chart-preview-primitives.mjs';
 import { validChartFamily } from './chart-family-paint.mjs';
 
 export const isSurfacePrintKind = (kind) => kind === 'surfaceChart' || kind === 'surface3DChart';
@@ -29,7 +29,7 @@ function hasArea({ points }) {
 function qualifiedSurface(display) {
   const plot = display?.plots?.length === 1 ? display.plots[0] : null;
   if (!isSurfacePrintKind(plot?.kind)) return null;
-  const expected = chartPreviewPrimitives(display);
+  const expected = chartPlotPrimitives(display);
   const geometry = expected.family_geometry;
   if (
     expected.state !== 'ready' ||

@@ -11,7 +11,9 @@ export function chartOfPieIntervals(primaryFractions, secondaryValues, combinedF
   };
 }
 
-/** Unit-square preview fit; not native wrapping, connector or plot layout. */
+const DEFAULT_GAP = 150;
+
+/** Shares of the two groups. chart-of-pie-paint.mjs places them in the plot. */
 export function chartOfPiePrimitives(display, plotNode) {
   const data = chartOfPieData(display, plotNode);
   if (data.state !== 'ready') return data;
@@ -82,7 +84,9 @@ export function chartOfPiePrimitives(display, plotNode) {
       color_key: point.color_index,
       text: point.category,
     }));
-  legend.push({ series_node: data.series_node, color_key: count, text: '묶음', generated: true });
+  const gap =
+    display.plot_settings[display.plots.findIndex((plot) => plot.node === plotNode)].gap_width;
+  if (gap?.value === null) return unavailable('MissingOfPieSettingValue');
   return {
     state: 'ready',
     exact: false,
@@ -90,15 +94,18 @@ export function chartOfPiePrimitives(display, plotNode) {
     warnings: [
       ...data.warnings,
       'PreviewOfPieFit',
-      'PreviewCombinedCategory',
       'SourceStylesNotApplied',
-      'SourcePieDataLabelsNotApplied',
-      'SourceChartConnectorsNotApplied',
-      'SourceChartGapNotApplied',
       ...(data.point_settings.some((row) => row.unparsed_children)
         ? ['SourcePointOverridesNotApplied']
         : []),
     ],
-    of_pie: { plot_type: data.plot_type, groups, bars, membership: data },
+    of_pie: {
+      plot_type: data.plot_type,
+      second_pie_size: data.second_pie_size,
+      gap_width: gap?.value ?? DEFAULT_GAP,
+      groups,
+      bars,
+      membership: data,
+    },
   };
 }

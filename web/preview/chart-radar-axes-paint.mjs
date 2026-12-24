@@ -1,4 +1,7 @@
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
+import { chartFont, chartRuleColor } from './chart-look.mjs';
+
+const MAX_TICKS = 12;
 
 export function validRadarAxes(axes) {
   return (
@@ -23,7 +26,7 @@ export function validRadarAxes(axes) {
             direction.text.isWellFormed())),
     ) &&
     Array.isArray(axes.ticks) &&
-    axes.ticks.length <= 5 &&
+    axes.ticks.length <= MAX_TICKS &&
     axes.ticks.every(
       (tick) =>
         tick &&
@@ -38,7 +41,7 @@ export function validRadarAxes(axes) {
 
 export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
   ctx.lineWidth = 1;
-  ctx.strokeStyle = '#dbe4eb';
+  ctx.strokeStyle = chartRuleColor;
   // Rings use the same fractions and vectors as the plotted values.
   for (const { fraction } of axes.ticks) {
     if (fraction === 0) continue;
@@ -55,7 +58,7 @@ export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
     ctx.stroke();
   }
   if (axes.category_visible || axes.ticks.length) {
-    ctx.strokeStyle = '#94a3b8';
+    ctx.strokeStyle = chartRuleColor;
     ctx.beginPath();
     const spokes = axes.category_visible ? axes.directions : axes.directions.slice(0, 1);
     for (const { x, y } of spokes) {
@@ -66,12 +69,12 @@ export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
   }
 }
 
-export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
-  ctx.font = '11px sans-serif';
-  ctx.fillStyle = '#334155';
+export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
+  ctx.font = chartFont(label);
+  ctx.fillStyle = label.color;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.strokeStyle = '#64748b';
+  ctx.strokeStyle = chartRuleColor;
   ctx.lineWidth = 1;
   let lastTickY = -Infinity;
   for (const { fraction, text } of [...axes.ticks].sort((a, b) => b.fraction - a.fraction)) {
@@ -82,7 +85,7 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
       ctx.lineTo(cx + 3, y);
       ctx.stroke();
     }
-    if (y - lastTickY < 11) continue;
+    if (y - lastTickY < label.size) continue;
     ctx.fillText(text, cx + 5, y, Math.max(1, plot.x + plot.width - cx - 5));
     lastTickY = y;
   }
@@ -97,7 +100,7 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
     const py = cy + y * (radius + 8);
     const left = px - plot.x,
       right = plot.x + plot.width - px;
-    ctx.textAlign = x < -0.35 ? 'right' : x > 0.35 ? 'left' : 'center';
+    ctx.textAlign = x < -0.1 ? 'right' : x > 0.1 ? 'left' : 'center';
     const available =
       ctx.textAlign === 'right'
         ? left

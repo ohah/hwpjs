@@ -1,29 +1,28 @@
-import { chartPreviewLegendLayout } from './chart-preview-legend-layout.mjs';
+/** Room around a pie in CSS pixels at the default text size. */
+const ABOVE = 4.3;
+const BELOW = 2.2;
+const BESIDE = 5;
 
-/** Categories are pie legend entries, never fake Cartesian axes. */
-export function chartPieTextLayout(item, measure) {
-  const pie = item.primitives.pie ?? item.primitives.pie_3d?.pie;
-  const rows = pie
+/** The slices of a pie are its legend entries. */
+export function chartPieLegend(primitives) {
+  const pie = primitives.pie ?? primitives.pie_3d?.pie;
+  return pie
     ? pie.slices.map((slice) => ({
         series_node: pie.series_node,
         color_key: slice.color_index,
+        point_index: slice.index,
         text: slice.category,
       }))
-    : item.primitives.legend;
-  const legend = chartPreviewLegendLayout(rows, item.width - 16, 8, measure);
-  if (legend.state !== 'ready') return legend;
-  const plot = { x: 8, y: 10, width: item.width - 16, height: item.height - 20 - legend.height };
-  if (![plot.width, plot.height].every(Number.isFinite) || plot.width < 24 || plot.height < 24)
-    return { state: 'unavailable', reason: 'ChartPreviewTextSpaceUnavailable' };
-  for (const entry of legend.legend) entry.y = plot.y + plot.height + 4 + entry.line * 18;
+    : primitives.legend;
+}
+
+export function chartPieArea(area, scale, look) {
+  const beside = look.legend && look.legend.side !== 'b' && look.legend.side !== 't';
+  const right = area.right - (beside && look.legend.side !== 'l' ? BESIDE * scale : 0);
   return {
-    state: 'ready',
-    plot,
-    ticks: [],
-    categories: [],
-    legend: legend.legend,
-    axes_hidden: { value: true, category: true },
-    direction: 'pie',
-    summary: { categoryOmitted: 0, legendOmitted: legend.omitted, shortened: legend.shortened },
+    x: area.left,
+    y: area.top + ABOVE * scale,
+    width: right - area.left,
+    height: area.bottom - area.top - (ABOVE + BELOW) * scale,
   };
 }

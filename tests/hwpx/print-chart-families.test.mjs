@@ -4,7 +4,10 @@ import test from 'node:test';
 import { context, model, proposed } from './chart-family-model.mjs';
 import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
 import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
-import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
+import {
+  chartPlotPrimitives,
+  chartPreviewPrimitives,
+} from '../../web/preview/chart-preview-primitives.mjs';
 import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
 import { supportedPrintDoughnut } from '../../web/preview/print-chart-doughnut.mjs';
 import { printChartPlot } from '../../web/preview/print-chart-title.mjs';
@@ -45,9 +48,11 @@ for (const kind of ['doughnutChart', 'areaChart']) {
       true,
     );
     assert.equal(reports[0].titlePainted, 1);
+    // Centered on a line of 14 points that starts 12 pixels below the edge.
+    const titles = calls.filter(([op, text]) => op === 'fillText' && text === literal);
     assert.deepEqual(
-      calls.filter(([op, text]) => op === 'fillText' && text === literal),
-      [['fillText', literal, 164, 48, 272]],
+      titles.map(([, , x, y, room]) => [x, Math.round(y), room]),
+      [[164, 65, 272]],
     );
     calls.length = 0;
     ctx.measureText = (s) => ({ width: s === literal ? 272.01 : 10 });
@@ -66,7 +71,7 @@ for (const kind of ['doughnutChart', 'areaChart']) {
     const p = chartPreviewPrimitives(source);
     const before = structuredClone(p);
     const { display, primitives } = printChartPlot(source, p);
-    assert.deepEqual(primitives, chartPreviewPrimitives(display));
+    assert.deepEqual(primitives, chartPlotPrimitives(display));
     assert.deepEqual(p, before);
     const rows = p.area_rows ?? p.rings;
     assert.equal(completeSeriesGrid(source, rows), true);
@@ -87,6 +92,8 @@ for (const kind of ['doughnutChart', 'areaChart']) {
       (item) => item.title.owner_node++,
       (item) => (item.title = null),
       (item) => item.warnings.pop(),
+      (item) => (item.look.series[0].fill = '#000000'),
+      (item) => (item.look.legend = null),
     ]) {
       const fake = structuredClone(p);
       alter(fake);
@@ -175,7 +182,7 @@ test('doughnut orders three rings, retaining color positions across zero values'
   );
   assert.deepEqual(
     p.rings.map((r) => Math.round(r.outer_radius * 100)),
-    [28, 35, 42],
+    [33, 42, 50],
   );
   const wrong = structuredClone(p);
   wrong.rings[1].inner_radius -= 0.001;

@@ -2,7 +2,7 @@ import { hwp5ChartCellReference } from './hwp5-chart-cell.mjs';
 import { chartPageHost, chartCellClip } from './chart-cell-placement.mjs';
 import { printChartPlot } from './print-chart-title.mjs';
 import { completeSeriesGrid } from './print-chart-series.mjs';
-import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
+import { chartPlotPrimitives } from './chart-preview-primitives.mjs';
 import { supportedPrintBasicChart } from './print-chart-basic.mjs';
 import { chartPreviewOwners } from './chart-preview-resource-reader.mjs';
 import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
@@ -243,7 +243,7 @@ function supportedPrintFamily(primitives, display, kind) {
   // These four validators only check geometry. Bind that geometry to the
   // current resource before checking the family-specific paint constraints.
   if (!['scatterChart', 'bar3DChart', 'doughnutChart', 'areaChart'].includes(kind)) return false;
-  if (JSON.stringify(primitives) !== JSON.stringify(chartPreviewPrimitives(display))) return false;
+  if (JSON.stringify(primitives) !== JSON.stringify(chartPlotPrimitives(display))) return false;
   if (kind === 'scatterChart')
     return supportedPrintScatterResource(display) && supportedPrintScatter(primitives);
   if (kind === 'bar3DChart') return supportedPrintBar3D(primitives, display);
