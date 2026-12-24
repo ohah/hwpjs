@@ -465,10 +465,11 @@ test('historical137 adds exactly the two own existing PAGE examples to immutable
     assert.equal(sha(parentBytes), addition.parentSHA256);
   }
   // The recipe records the producer that made the example. The HWPX blank
-  // producer later stopped writing a white character shade, so its current
-  // bytes are fixed here instead of rewriting that record.
+  // producer later stopped writing a white character shade and turned its
+  // sheet upright, so its current bytes are fixed here instead of rewriting
+  // that record.
   const laterProducers = {
-    'src/new_document/hwpx.zig': '68e134a7d82d010a01071dce507a1ebf1e7baeb1940b7d8485e7b769fdec4efc',
+    'src/new_document/hwpx.zig': 'b261d76f3ba3067146b9cd498cf3d9b198ac567c7d6bc2df0483ab6ab46b9ed5',
   };
   for (const format of ['HWP5', 'HWPX']) {
     for (const key of format === 'HWP5'
