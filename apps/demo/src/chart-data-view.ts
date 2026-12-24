@@ -8,6 +8,7 @@ import type {
 import type { HwpxChartSeriesPlotDiscovery } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 import { editableChartPoint, type ChartCapture } from './chart-data-port.ts';
+import { createChartDataTable } from './chart-data-grid.ts';
 import type { ChartDataViewFactory } from './chart-data-controller.ts';
 import {
   chartSeriesAddBudgetError,
@@ -77,7 +78,8 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
     const hint = doc.createElement('p'),
       rows = doc.createElement('div'),
       status = doc.createElement('p');
-    hint.textContent = '기존 차트의 값과 범주를 수정합니다.';
+    hint.textContent =
+      '값과 이름을 고친 뒤 한 번에 적용합니다. 위아래 화살표로 칸을 옮기고, 스프레드시트에서 복사한 칸을 붙여 넣을 수 있습니다.';
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     rows.style.maxHeight = '45vh';
@@ -259,8 +261,13 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         valid =
           current !== null &&
           (callbacks.onSeriesDraft !== undefined || current.points.some(editableChartPoint));
+        const table = current && createChartDataTable(doc, current.points, editableChartPoint);
+        if (table) {
+          fields = table.fields;
+          rows.append(table.element);
+        }
         const counts = { number: 0, text: 0, other: 0 };
-        current?.points.forEach((point) => {
+        (table ? [] : (current?.points ?? [])).forEach((point) => {
           const row = doc.createElement('label'),
             input = doc.createElement('input');
           row.style.display = 'block';

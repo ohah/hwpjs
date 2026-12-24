@@ -283,20 +283,19 @@ test('a series draft whose adapter capture expired cannot fall through to value 
   const apply = f.button('변경 일괄 적용');
   fire(apply, 'click');
   await tick();
-  assert.equal(apply.disabled, true);
+  // The values can still be edited, but nothing was written for the lost draft.
+  assert.equal(apply.disabled, false);
   assert.equal(f.writes.length, 0);
   assert.equal(f.calls.filter(([kind]) => kind === 'write').length, 0);
+  assert.ok(all(f.root).some((node) => node.textContent?.includes('적용하지 않았습니다')));
 });
 
-test('eligible single plots are 2D bar, line and doughnut; unsupported or ambiguous captures leave point editing available', async (t) => {
+test('a pie shows one series and takes no other; ambiguous captures leave point editing available', async (t) => {
   for (const kind of ['barChart', 'lineChart', 'doughnutChart', 'bar3DChart', 'pieChart']) {
     const f = setup({ kind });
     t.after(() => f.controller.dispose());
     await f.open();
-    assert.equal(
-      Boolean(f.button('계열 추가')),
-      ['barChart', 'lineChart', 'doughnutChart'].includes(kind),
-    );
+    assert.equal(Boolean(f.button('계열 추가')), kind !== 'pieChart', kind);
     assert.equal(f.button('변경 일괄 적용').disabled, false);
   }
   for (const editPlots of [

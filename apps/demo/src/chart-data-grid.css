@@ -1,0 +1,62 @@
+.hwp-chart-data-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.hwp-chart-data-grid th,
+.hwp-chart-data-grid td {
+  border: solid #c9d3dc;
+  border-width: 0 1px 1px 0;
+  padding: 0;
+  background: #fff;
+}
+.hwp-chart-data-grid tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-left-width: 1px;
+  background: #f3f6f9;
+}
+.hwp-chart-data-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-top-width: 1px;
+  background: #f3f6f9;
+  font-weight: 600;
+}
+.hwp-chart-data-grid thead tr > :first-child {
+  z-index: 3;
+}
+.hwp-chart-data-grid thead tr + tr th {
+  top: 29px;
+  border-top-width: 0;
+}
+.hwp-chart-data-grid .hwp-chart-data-label {
+  display: block;
+  padding: 5px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+.hwp-chart-data-grid input {
+  display: block;
+  box-sizing: border-box;
+  width: 96px;
+  height: 28px;
+  border: 0;
+  padding: 4px 8px;
+  background: transparent;
+  font: inherit;
+  text-align: right;
+}
+.hwp-chart-data-grid th input {
+  text-align: center;
+}
+.hwp-chart-data-grid tbody th input {
+  width: 112px;
+  text-align: left;
+}
+.hwp-chart-data-grid input:focus-visible {
+  outline: 2px solid #2563c9;
+  outline-offset: -2px;
+}

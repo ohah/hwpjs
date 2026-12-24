@@ -71,6 +71,12 @@ import {
   type ChartSeriesCapture,
   type ChartSeriesEditDraft,
 } from './chart-series-draft.ts';
+
+/** Engine errors are names for developers. Only sentences reach the user. */
+const readable = (error: unknown, fallback: string) => {
+  const message = (error as Error)?.message ?? '';
+  return /[가-힣]/.test(message) ? message : fallback;
+};
 export interface ChartSeriesPort {
   capture(chart: ChartCapture): Promise<ChartSeriesCapture | null>;
   current(capture: ChartSeriesCapture): boolean;
@@ -910,7 +916,14 @@ export function createChartDataController(options: {
       }
     } catch (error) {
       if (!disposed && current === session && ticket === epoch)
-        current.view.setStatus((error as Error).message);
+        current.view.setStatus(
+          readable(
+            error,
+            current.capture
+              ? '이 차트에는 계열을 추가하거나 지울 수 없습니다. 값과 이름은 고칠 수 있습니다.'
+              : '차트의 값을 읽지 못했습니다.',
+          ),
+        );
     } finally {
       pending = false;
       if (!disposed && current === session) {
@@ -970,7 +983,7 @@ export function createChartDataController(options: {
           current.view.showSeriesDraft?.(series, null);
           current.view.setStatus('수정한 값을 한 번에 적용합니다.');
         } catch (error) {
-          if (live()) current.view.setStatus((error as Error).message);
+          if (live()) current.view.setStatus(readable(error, '선택한 계열을 바꿀 수 없습니다.'));
         }
       })
       .catch(() => {});
@@ -1281,6 +1294,7 @@ export function createChartDataController(options: {
       }
       if (!seriesPort || !series || !seriesPort.current(series)) {
         clearSeries(current);
+        current.view.setStatus('차트의 계열이 바뀌어 적용하지 않았습니다. 창을 다시 열어주세요.');
         return;
       }
       if (changedPoints()) {

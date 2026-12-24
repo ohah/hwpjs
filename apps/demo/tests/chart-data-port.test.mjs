@@ -50,6 +50,28 @@ test('query captures source values; one batch carries token/revision/pair/before
   assert.equal(c.points[0].value, '1');
   assert.equal(state.nativeHistoryRevision, 4);
 });
+test('points carry their role and the position of their series only from complete bindings', async () => {
+  const f = fixture();
+  const read = async () => (await f.port.capture({ section: 0, wrapper: 7 })).points;
+  assert.deepEqual(
+    (await read()).map(({ role, series }) => [role, series]),
+    Array(3).fill([undefined, undefined]),
+  );
+  const row = (point, role, series_node) => ({ point, role, plot_node: 2, series_node });
+  f.reply.chart.bindings = [row(0, 'value', 30), row(1, 'category', 20), row(2, 'value', 20)];
+  assert.deepEqual(
+    (await read()).map(({ role, series }) => [role, series]),
+    [
+      ['value', 0],
+      ['category', 1],
+      ['value', 1],
+    ],
+  );
+  for (const broken of [row(1, 'category', null), row(0, 'category', 20), null]) {
+    f.reply.chart.bindings[1] = broken;
+    assert.ok((await read()).every(({ role }) => role === undefined));
+  }
+});
 test('stale document, operation, view and state observations reject before dispatch', async () => {
   for (const token of [
     { documentId: 'new' },

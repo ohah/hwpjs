@@ -10,6 +10,9 @@ export interface ChartPoint {
   readonly kind: string;
   readonly value: string;
   readonly index?: number;
+  /** What the value stands for and the position of its series, when both are known. */
+  readonly role?: string;
+  readonly series?: number;
 }
 export interface ChartCapture {
   readonly state: EditorState;
@@ -32,6 +35,20 @@ export const editableChartPoint = (point: ChartPoint) =>
     'multilevel_cache',
   ].includes(point.kind);
 const stale = () => Error('차트 또는 문서 상태가 바뀌었습니다. 창을 다시 열어주세요.');
+
+/** Role and series of every point, or nothing when a binding is not complete. */
+function chartPointMeanings(bindings: unknown, count: number) {
+  const none: { role?: string; series?: number }[] = Array.from({ length: count }, () => ({}));
+  if (!Array.isArray(bindings) || bindings.length !== count) return none;
+  const order = new Map<string, number>();
+  const result = bindings.map((row, point) => {
+    if (row?.point !== point || typeof row.role !== 'string' || !uint(row.series_node)) return null;
+    const key = `${row.plot_node}:${row.series_node}`;
+    if (!order.has(key)) order.set(key, order.size);
+    return { role: row.role as string, series: order.get(key)! };
+  });
+  return result.every((row) => row !== null) ? result : none;
+}
 
 /** Only existing, source-owned HWPX charts. No chart creation or synthetic targets. */
 export function createChartDataPort(editor: Editor) {
@@ -157,7 +174,11 @@ export function createChartDataPort(editor: Editor) {
         )
           throw stale();
         const chart = reply.chart as
-          | { pair?: Record<string, any>; values?: { points?: ChartPoint[] } }
+          | {
+              pair?: Record<string, any>;
+              values?: { points?: ChartPoint[] };
+              bindings?: unknown;
+            }
           | undefined;
         const pair = chart?.pair;
         if (
@@ -176,12 +197,13 @@ export function createChartDataPort(editor: Editor) {
           )
         )
           throw Error('현재 차트 데이터와 소유 정보를 확인할 수 없습니다.');
+        const meanings = chartPointMeanings(chart.bindings, chart.values.points.length);
         const capture = Object.freeze({
           state: initial.state,
           target: owned,
           points: Object.freeze(
-            chart.values.points.map((p) =>
-              Object.freeze({ kind: p.kind, value: p.value, index: p.index }),
+            chart.values.points.map((p, i) =>
+              Object.freeze({ kind: p.kind, value: p.value, index: p.index, ...meanings[i] }),
             ),
           ),
         });

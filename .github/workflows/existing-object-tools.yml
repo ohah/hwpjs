@@ -43,6 +43,8 @@ jobs:
             apps/demo/tests/chart-data-port.test.mjs \
             apps/demo/tests/chart-data-controller.test.mjs \
             apps/demo/tests/chart-data-view.test.mjs \
+            apps/demo/tests/chart-data-grid.test.mjs \
+            apps/demo/tests/chart-series-draft-ui.test.mjs \
             apps/demo/tests/equation-port.test.mjs \
             apps/demo/tests/equation-tool.test.mjs \
             apps/demo/tests/existing-object-tools-shell.test.mjs \

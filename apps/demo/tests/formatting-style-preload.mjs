@@ -2,7 +2,13 @@
 import { registerHooks } from 'node:module';
 export function installFormattingTestStyles() {
   const styles = new Set(
-    ['text-color.css', 'font-name.css', 'dialog-layer.css', 'document-open-ui.css'].map(
+    [
+      'text-color.css',
+      'font-name.css',
+      'dialog-layer.css',
+      'document-open-ui.css',
+      'chart-data-grid.css',
+    ].map(
       (name) => new URL('../src/' + name, import.meta.url).href,
     ),
   );

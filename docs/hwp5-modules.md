@@ -604,6 +604,7 @@
 - [문단 테두리와 배경](paragraph-borders.md) — 읽는 값, 상자의 범위, 이어진 문단.
 - [한컴 조판 규칙과 그 근거](hancom-line-layout.md) — 줄 나눔, 글자 폭, 줄 높이와 간격, 떠 있는 개체의 자리.
 - [한컴 차트 모양과 그 근거](hancom-chart-layout.md) — 색, 제목과 범례의 자리, 축 눈금, 표식, 데이터 이름표.
+- [차트 데이터 편집 창](chart-data-table.md) — 항목과 계열의 표, 키보드, 스프레드시트 붙여넣기.
 - [문단 여백과 줄 간격의 단위](paragraph-measure-units.md) — 두 배 저장값, 글자 비율, HWPX의 두 분기.
 - [큰 문서의 읽기와 입력 비용](large-document-cost.md) — 문단마다 문서 전체를 훑지 않는 규칙과 측정.
 - [놓지 못한 개체가 있는 문서의 쪽 보기](page-object-placeholders.md) — 글 없는 개체의 자리 표시와 도형 배치 규칙.
