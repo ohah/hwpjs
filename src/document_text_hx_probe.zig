@@ -9,6 +9,7 @@ test {
     _ = @import("hwpx/page_area_text_batch_tests.zig");
     _ = @import("hwpx/created_table_read_placements_tests.zig");
     _ = @import("hwpx/document_text_snapshot_tests.zig");
+    _ = @import("hwpx/document_text_reading_tests.zig");
     _ = @import("hwpx/document_text_read_projection.zig");
     _ = @import("hwpx/document_text_source_axis.zig");
     _ = @import("hwpx/document_replace_all_tests.zig");

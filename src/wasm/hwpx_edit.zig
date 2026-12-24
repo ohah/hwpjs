@@ -194,6 +194,7 @@ export fn hwpx_edit_close() void {
     clearOriginalCellLease();
     clearOriginalCellBlockLease();
     document_text_generation.invalidate();
+    dropDocumentTextReading();
     closeReadScope();
     formatting_lifetime.close();
     hwpx_edit_output_free();
@@ -2805,6 +2806,21 @@ export fn hwpx_edit_apply_formatting_patch(ptr: [*]const u8, size: usize) u32 {
 }
 
 const TextTransaction = @import("../hwpx/text_transaction.zig").Service;
+const DocumentTextReading = @import("../hwpx/document_text_reading.zig").Reading;
+/// The last reading of the text, used again while the document, its history and its generation stay.
+var document_text_reading: ?DocumentTextReading = null;
+fn dropDocumentTextReading() void {
+    if (document_text_reading) |*reading| reading.deinit();
+    document_text_reading = null;
+}
+fn documentTextReading(live: *const editor.Session, revision: ?u32, serial: u64) !*DocumentTextReading {
+    const stamp: @import("../model/document_text_read_binding.zig").Stamp = .{ .epoch = formatting_lifetime.epoch, .serial = serial };
+    if (document_text_reading) |*reading|
+        if (reading.isCurrent(live, formatting_lifetime, revision, stamp)) return reading;
+    dropDocumentTextReading();
+    document_text_reading = try DocumentTextReading.open(a, live, formatting_lifetime, revision, stamp);
+    return &document_text_reading.?;
+}
 export fn hwpx_edit_document_text_read_binding() u32 {
     hwpx_edit_output_free();
     _ = if (active) |*value| value else return fail(error.EditorNotOpen);
@@ -2824,7 +2840,10 @@ export fn hwpx_edit_document_text_anchor(ptr: [*]const u8, size: usize) u32 {
         break :revision service.currentRevision() catch |err| return fail(err);
     } else null;
     @import("../model/document_text_read_binding.zig").assertCurrent(request.read_binding, formatting_lifetime, observed_read_generation, revision) catch |err| return fail(err);
-    var response = @import("../hwpx/document_text_anchor.zig").query(a, current, formatting_lifetime, revision, request.value) catch |err| return fail(err);
+    var response = (if (request.value.read_stamp != null)
+        @import("../hwpx/document_text_anchor.zig").queryReading(a, current, documentTextReading(current, revision, observed_read_generation) catch |err| return fail(err), request.value)
+    else
+        @import("../hwpx/document_text_anchor.zig").query(a, current, formatting_lifetime, revision, request.value)) catch |err| return fail(err);
     defer response.deinit();
     document_text_generation.assertCurrent(observed_read_generation) catch |err| return fail(err);
     output = response.encode(a) catch |err| return fail(err);
@@ -2842,7 +2861,10 @@ export fn hwpx_edit_document_text_selection(ptr: [*]const u8, size: usize) u32 {
         break :revision service.currentRevision() catch |err| return fail(err);
     } else null;
     @import("../model/document_text_read_binding.zig").assertCurrent(request.read_binding, formatting_lifetime, observed_read_generation, revision) catch |err| return fail(err);
-    var response = @import("../hwpx/document_text_selection.zig").query(a, current, formatting_lifetime, revision, request.value) catch |err| return fail(err);
+    var response = (if (request.value.read_stamp != null)
+        @import("../hwpx/document_text_selection.zig").queryReading(a, current, documentTextReading(current, revision, observed_read_generation) catch |err| return fail(err), request.value)
+    else
+        @import("../hwpx/document_text_selection.zig").query(a, current, formatting_lifetime, revision, request.value)) catch |err| return fail(err);
     defer response.deinit();
     document_text_generation.assertCurrent(observed_read_generation) catch |err| return fail(err);
     output = response.encode(a) catch |err| return fail(err);
@@ -2856,11 +2878,9 @@ export fn hwpx_edit_document_text_snapshot() u32 {
         const service: TextTransaction = .{ .session = current, .history = h, .lifetime = &formatting_lifetime };
         break :revision service.currentRevision() catch |err| return fail(err);
     } else null;
-    var snapshot = current.documentTextSnapshot(a, formatting_lifetime, revision) catch |err| return fail(err);
-    defer snapshot.deinit();
+    const reading = documentTextReading(current, revision, observed_read_generation) catch |err| return fail(err);
     document_text_generation.assertCurrent(observed_read_generation) catch |err| return fail(err);
-    snapshot.bindReadStamp(.{ .epoch = formatting_lifetime.epoch, .serial = observed_read_generation }) catch |err| return fail(err);
-    output = snapshot.encode(a) catch |err| return fail(err);
+    output = reading.observation.snapshot.encode(a) catch |err| return fail(err);
     return 1;
 }
 fn textTransactionService() !TextTransaction {

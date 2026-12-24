@@ -97,7 +97,7 @@ pub fn build(b: *std.Build) void {
     for ([_]struct { path: []const u8, filter: []const u8, step: []const u8, named: usize }{
         .{ .path = "src/document_text_search_probe.zig", .filter = "document text search", .step = "test-document-search-read", .named = 6 },
         .{ .path = "src/document_text_transaction_probe.zig", .filter = "document text", .step = "test-document-search-transaction", .named = 13 },
-        .{ .path = "src/document_text_hx_probe.zig", .filter = "document text HX", .step = "test-document-search-hx", .named = 25 },
+        .{ .path = "src/document_text_hx_probe.zig", .filter = "document text HX", .step = "test-document-search-hx", .named = 27 },
         .{ .path = "src/document_text_selection_probe.zig", .filter = "document text selection", .step = "test-document-search-selection", .named = 10 },
         .{ .path = "src/document_text_title_probe.zig", .filter = "document text title diagnostic", .step = "test-document-search-title-diagnostic", .named = 3 },
         .{ .path = "src/document_text_title_emission_probe.zig", .filter = "document text title emission", .step = "test-document-search-title-emission", .named = 10 },
