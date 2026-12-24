@@ -9,7 +9,8 @@ export function placeFloatingTable(table, boxes, options) {
     {
       geometry: {
         width: geometry.width,
-        height: geometry.height,
+        // A table grows to its cells. Files that leave that to the reader store no height.
+        height: geometry.height || 1,
         widthRelative: geometry.width_relative,
         heightRelative: geometry.height_relative,
         treatAsCharacter: geometry.treat_as_character,

@@ -70,7 +70,9 @@ export function projectTablePageCaption(table, reservation, layout, { maxRows = 
       (bounds.x < horizontal.x - 1e-8 ||
         bounds.x + bounds.width > horizontal.x + horizontal.width + 1e-8)) ||
     bounds.y < column.y - 1e-8 ||
-    bounds.y + bounds.height > column.y + column.height + 1e-8
+    (bounds.y + bounds.height > column.y + column.height + 1e-8 &&
+      // A table that no page can hold takes its caption along.
+      !(reference.paper?.wideTables && bounds.height > column.height))
   )
     return unavailable('TableCaptionPageOverflow');
   if (layout.rows.length + caption.rows.length > maxRows)

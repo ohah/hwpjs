@@ -29,8 +29,9 @@ export function projectOverlayTablePage(
     geometry.width_relative !== 4 ||
     geometry.height_relative !== 2 ||
     source.text_flow !== 0 ||
-    table.pagination?.page_break !== 'none' ||
-    source.allow_overlap !== false ||
+    // What lies over or under the text is in one piece, whatever is stored for a table in it.
+    !['none', 'table', 'cell'].includes(table.pagination?.page_break) ||
+    typeof source.allow_overlap !== 'boolean' ||
     table.sourceCaption ||
     ![geometry.width, geometry.height].every(
       (value) => Number.isInteger(value) && value > 0 && value <= 0xffffffff,

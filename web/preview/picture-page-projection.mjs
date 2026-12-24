@@ -51,6 +51,8 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
     const fragment = split ? pictureParagraphPageFragment(picture, owners[0], members, host) : null;
     if (fragment && fragment.state !== 'selected') return fragment;
     let end = 0;
+    // A table of the same paragraph stands between its lines and leaves no line for its anchor.
+    const anchorsOnly = (from, to) => /^\ufffc*$/.test(owners[0].text.slice(from, to));
     for (const row of members) {
       if ((!split && row.pageOrdinal !== host.pageOrdinal) || row.transform !== undefined)
         return {
@@ -62,7 +64,12 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
           conflictingPage: row.pageOrdinal,
           transformed: row.transform !== undefined,
         };
-      if (row.startUnit !== end || !Number.isSafeInteger(row.endUnit) || row.endUnit <= end)
+      if (
+        row.startUnit < end ||
+        !anchorsOnly(end, row.startUnit) ||
+        !Number.isSafeInteger(row.endUnit) ||
+        row.endUnit <= end
+      )
         return unavailable('IncompletePictureParagraphRows');
       end = row.endUnit;
       if (
@@ -72,7 +79,8 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
       )
         return invalidBounds('row-geometry');
     }
-    if (end !== owners[0].text.length) return unavailable('IncompletePictureParagraphRows');
+    if (!anchorsOnly(end, owners[0].text.length))
+      return unavailable('IncompletePictureParagraphRows');
     const pageMembers = fragment?.members ?? members;
     const originalBox = fragment?.box ?? host.flowParagraphBox;
     if (

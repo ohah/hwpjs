@@ -58,6 +58,48 @@ for (const inline of [true, false])
       assert.equal(lines(layout, 2)[0].y, page.y);
     });
 
+test('a floating table may allow others over it and may store no height', () => {
+  const content = fixture({ inline: false });
+  const expected = run(content);
+  assert.equal(expected.state, 'paginated', expected.error);
+  const { sourceGeometry } = content.tables[0];
+  sourceGeometry.allow_overlap = true;
+  assert.deepEqual(run(content).boxes, expected.boxes);
+  sourceGeometry.allow_overlap = undefined;
+  assert.equal(run(content).error, 'UnsupportedTablePageAnchor');
+  sourceGeometry.allow_overlap = false;
+  sourceGeometry.geometry.height = 0;
+  assert.deepEqual(run(content).boxes, expected.boxes);
+});
+
+test('the next column of a page with one column is the next page', () => {
+  const content = fixture();
+  const before = run(content);
+  flowOf(content, 4).column_break = true;
+  const layout = run(content);
+  assert.equal(layout.state, 'paginated', layout.error);
+  assert.equal(lines(before, 4)[0].pageOrdinal, 0);
+  assert.equal(lines(layout, 4)[0].pageOrdinal, 1);
+  assert.equal(lines(layout, 4)[0].y, lines(layout, 4)[0].referenceBoxes.page.y);
+});
+
+test('a table over the text stands where it is anchored, whatever its cells may split', () => {
+  const content = fixture({ inline: false });
+  const { sourceGeometry, pagination } = content.tables[0];
+  Object.assign(sourceGeometry, { text_wrap: 3, z_order: 1 });
+  const expected = run(content);
+  assert.equal(expected.state, 'paginated', expected.error);
+  assert.equal(lines(expected, 4)[0].pageOrdinal, 0);
+  for (const [page_break, allow_overlap] of [
+    ['cell', false],
+    ['table', true],
+  ]) {
+    Object.assign(pagination, { page_break });
+    Object.assign(sourceGeometry, { allow_overlap });
+    assert.deepEqual(run(content).boxes, expected.boxes);
+  }
+});
+
 test('a side of a cell without a margin of its own counts as none', () => {
   const [table] = fixture().tables;
   table.sourceGeometry.in_margin = [28, 56, 141, 141];

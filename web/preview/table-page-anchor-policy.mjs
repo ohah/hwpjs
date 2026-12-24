@@ -14,7 +14,8 @@ export function tablePageAnchorError(source) {
   if (source.text_wrap !== 1) return 'UnsupportedTableTextWrap';
   if (source.text_flow !== 0) return 'UnsupportedTableTextFlow';
   if (source.flow_with_text !== true) return 'UnsupportedTableFlowWithText';
-  if (source.allow_overlap !== false) return 'UnsupportedTableOverlap';
+  // The body never places a table over another one, whether the table would allow it or not.
+  if (typeof source.allow_overlap !== 'boolean') return 'UnsupportedTableOverlap';
   if (![0, 1, 2].includes(source.vertical_relative)) return 'UnsupportedTableVerticalReference';
   if (![0, 1, 2, 3].includes(source.horizontal_relative))
     return 'UnsupportedTableHorizontalReference';

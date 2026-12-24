@@ -15,7 +15,7 @@ export function reserveTableVerticalFlow(source, bounds) {
     geometry?.treat_as_character !== false ||
     (!pageRelative && (source.vertical_relative !== 2 || source.vertical_alignment !== 0)) ||
     ![true, false].includes(source.flow_with_text) ||
-    source.allow_overlap !== false
+    typeof source.allow_overlap !== 'boolean'
   )
     return { state: 'unavailable', error: 'UnsupportedTableVerticalFlow' };
   const offset = signedInt32(geometry.vertical_offset);
