@@ -13,6 +13,7 @@ pub fn project(source: Shape, id: u32, patch: Patch) !Shape {
     inline for (.{ "emboss", "engrave", "superscript", "subscript" }) |name| {
         if (@field(patch, name)) |value| @field(result.effects, name) = value;
     }
+    if (patch.shadow) |value| result.shadow = @import("../model/character_shadow.zig").merge(source.shadow, value);
     result.id = id;
     if (patch.size) |value| result.height = value;
     if (patch.bold) |value| result.bold = value;
@@ -37,6 +38,14 @@ test "character shape intent keeps absence and explicit zero without serialized 
     try std.testing.expect(source.bold);
     try std.testing.expectError(error.InvalidCharacterSize, project(source, 9, .{ .size = -1 }));
     try std.testing.expectError(error.InvalidCharacterColor, project(source, 9, .{ .text_color = 0x1000000 }));
+}
+
+test "character shape intent changes a shadow and keeps the rest of it" {
+    const std = @import("std");
+    const source: Shape = .{ .id = 7, .height = 1200, .shadow = .{ .kind = .drop, .offset_x = 10, .offset_y = 12, .color = 0xb2b2b2 } };
+    const moved = try project(source, 8, .{ .shadow = .{ .offset_x = -5 } });
+    try std.testing.expectEqualDeep(@import("../model/character_shadow.zig").Patch{ .kind = .drop, .offset_x = -5, .offset_y = 12, .color = 0xb2b2b2 }, moved.shadow);
+    try std.testing.expectEqualDeep(source.shadow, (try project(source, 8, .{ .bold = true })).shadow);
 }
 
 test "character shape intent preserves source effects through unrelated current edits" {

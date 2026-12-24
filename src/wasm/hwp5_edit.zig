@@ -906,6 +906,26 @@ export fn hwp5_edit_character_outlines() u32 {
     output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwp5_edit_character_shadows() u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const shapes = s.characterShapes(a) catch |err| return fail(err);
+    defer a.free(shapes);
+    const shadow = @import("../model/character_shadow.zig");
+    var rows: std.ArrayList(shadow.Row) = .empty;
+    defer rows.deinit(a);
+    for (shapes) |shape| if (shadow.shown(shape.shadow)) |value| rows.append(a, shadow.row(shape.id, value)) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, rows.items, .{}) catch |err| return fail(err);
+    return 1;
+}
+export fn hwp5_edit_equation_boxes(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const rows = s.equationBoxes(a, section) catch |err| return fail(err);
+    defer a.free(rows);
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = 1, .rows = rows }, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_character_font_references() u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

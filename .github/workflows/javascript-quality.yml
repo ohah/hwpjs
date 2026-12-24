@@ -129,6 +129,11 @@ jobs:
           tests/hwpx/table-page-horizontal-placement.test.mjs
           tests/hwp5/paragraph-shapes-wire.test.mjs
 
+      - name: 글자 그림자와 HWP5 수식 상자
+        env:
+          HWPJS_TEST_WASM: apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+        run: node --test tests/wasm/character-shadows.test.mjs
+
       - name: Existing PAGE restart SDK issuer source tests
         run: node --test tools/tests/page-restart-api.test.mjs
       - name: Test headless generated-cell source authority and public Core types

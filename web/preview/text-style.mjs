@@ -11,6 +11,7 @@ import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { characterScriptStyle } from './character-script-style.mjs';
 import { characterReliefStyle } from './character-relief-style.mjs';
+import { characterShadowStyle } from './character-shadow-style.mjs';
 import { automaticNumberSource, storedAutomaticNumberText } from './automatic-number-text.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
@@ -37,6 +38,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const shades = new Map((content.characterShades ?? []).map((row) => [row.id, row]));
   const effects = new Map((content.characterEffects ?? []).map((row) => [row.id, row]));
   const outlines = new Map((content.characterOutlines ?? []).map((row) => [row.id, row]));
+  const shadows = new Map((content.characterShadows ?? []).map((row) => [row.id, row]));
   const underlines = new Map((content.characterUnderlines ?? []).map((row) => [row.id, row.kind]));
   const underlineStyles = new Map(
     (content.characterUnderlineStyles ?? []).map((row) => [row.id, row]),
@@ -128,6 +130,13 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       ? null
       : characterReliefStyle(
           effects.get(shapeAt(paragraph, unit, kind)?.id),
+          resolve(paragraph, unit, kind),
+        );
+  resolve.shadow = (paragraph, unit, kind = 'text') =>
+    !shadows.size || kind !== 'text' || paragraph?.text?.[unit] === '\ufffc'
+      ? null
+      : characterShadowStyle(
+          shadows.get(shapeAt(paragraph, unit, kind)?.id),
           resolve(paragraph, unit, kind),
         );
   resolve.outlineStyle = (paragraph, unit, kind = 'text') =>

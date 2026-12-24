@@ -225,11 +225,12 @@ fn normalizeColors(session: *const @import("editor_session.zig").Session, shapes
     errdefer session.allocator.free(shapes);
     const policy = @import("source_color_profile.zig");
     if (for (shapes) |shape| {
-        if (shape.text_color != null or (if (shape.shade) |shade| shade == .color else false)) break false;
+        if (shape.text_color != null or shape.shadow.color != null or (if (shape.shade) |shade| shade == .color else false)) break false;
     } else true) return shapes;
     const selected_profile = try @import("document_provenance.zig").profile(session);
     for (shapes) |*shape| {
         if (shape.text_color) |*color| color.* = try policy.decodeNumber(selected_profile, .character_text_color, color.*);
+        if (shape.shadow.color) |*color| color.* = try policy.decodeNumber(selected_profile, .character_decoration_color, color.*);
         if (shape.shade) |*shade| switch (shade.*) {
             .color => |*color| color.* = try policy.decodeNumber(selected_profile, .character_decoration_color, color.*),
             else => {},

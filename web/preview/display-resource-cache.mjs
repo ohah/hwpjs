@@ -9,6 +9,7 @@ const HEADER_READS = new Set([
   'characterShades',
   'characterEffects',
   'characterOutlines',
+  'characterShadows',
   'fontFaces',
   'fontFaceMetadata',
   'characterFontReferences',

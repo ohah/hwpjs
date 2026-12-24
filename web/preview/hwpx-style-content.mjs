@@ -4,6 +4,7 @@ import { attachCharacterTextColors } from './character-text-color-content.mjs';
 import { attachCharacterShades } from './character-shade-content.mjs';
 import { attachCharacterEffects } from './character-effect-content.mjs';
 import { attachCharacterOutlines } from './character-outline-content.mjs';
+import { attachCharacterShadows } from './character-shadow-content.mjs';
 import { attachCharacterFonts } from './character-font-content.mjs';
 import { attachCharacterStrikes } from './character-strike-content.mjs';
 import { attachTabSources } from './tab-source-content.mjs';
@@ -44,7 +45,10 @@ export function attachHwpxStyles(editor, content, available) {
             editor,
             attachCharacterFonts(
               editor,
-              attachCharacterTextColors(editor, attachCharacterUnderlines(editor, content)),
+              attachCharacterTextColors(
+                editor,
+                attachCharacterUnderlines(editor, attachCharacterShadows(editor, content)),
+              ),
             ),
           ),
         ),

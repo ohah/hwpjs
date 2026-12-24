@@ -3,7 +3,7 @@ const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const uri = @import("document_xml.zig").head_uri;
 
-pub const Shape = struct { id: ?u32, height: ?i32, bold: bool = false, italic: bool = false, effects: @import("character_effect_flags.zig").Flags = .{}, outline: ?@import("character_outline_display.zig").Value = null, text_color: ?u32 = null, shade: ?@import("../model/shade_color.zig").Value = null, font_ids: ?@import("character_font_references.zig").Values = null };
+pub const Shape = struct { id: ?u32, height: ?i32, bold: bool = false, italic: bool = false, effects: @import("character_effect_flags.zig").Flags = .{}, outline: ?@import("character_outline_display.zig").Value = null, text_color: ?u32 = null, shade: ?@import("../model/shade_color.zig").Value = null, font_ids: ?@import("character_font_references.zig").Values = null, shadow: @import("../model/character_shadow.zig").Patch = .{} };
 
 pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_limit: usize) !Shape {
     if (tree.part_kind != .header) return error.InvalidPartKind;
@@ -13,6 +13,10 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_lim
     var result: Shape = .{ .id = null, .height = null };
     result.effects = try @import("character_effect_flags.zig").read(tree, index);
     result.outline = try @import("character_outline_display.zig").read(a, tree, index, attribute_limit);
+    // A shadow that cannot be read is not shown. It does not keep the letters from being shown.
+    if (@import("character_shadow_patch.zig").read(a, tree, index)) |value| {
+        if (!value.@"opaque") result.shadow = .{ .kind = value.kind, .offset_x = value.offset_x, .offset_y = value.offset_y, .color = value.color };
+    } else |err| if (err == error.OutOfMemory) return err;
     result.font_ids = try @import("character_font_references.zig").read(a, tree, index, attribute_limit);
     if (try tree.attributeValue(a, index, "", "id")) |raw| {
         const decoded = try raw.toUtf8(a, attribute_limit);
@@ -103,6 +107,19 @@ test "HWPX character display values reject overflow duplicate flags and wrong pa
         try std.testing.expectError(case.expected, read(a, &tree, 1, 64));
         tree.part_kind = .section;
         try std.testing.expectError(error.InvalidPartKind, read(a, &tree, 1, 64));
+    }
+}
+
+test "HWPX character display reads a complete shadow and passes over one it cannot read" {
+    const a = std.testing.allocator;
+    var tree = try @import("xml_part_tree.zig").parse(a, "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:charPr id='1' height='1000'><h:shadow type='DROP' color='#B2B2B2' offsetX='10' offsetY='-10'/></h:charPr><h:charPr id='2' height='1000'/><h:charPr id='3' height='1000'><h:shadow type='LATER' color='#B2B2B2' offsetX='10' offsetY='10'/></h:charPr><h:charPr id='4' height='1000'><h:shadow type='DROP'/><h:shadow type='DROP'/></h:charPr></h:head>", .header, null, 0, .{});
+    defer tree.deinit(a);
+    const shadow = @import("../model/character_shadow.zig");
+    const shapes = [_]Shape{ try read(a, &tree, 1, 64), try read(a, &tree, 3, 64), try read(a, &tree, 4, 64), try read(a, &tree, 6, 64) };
+    try std.testing.expectEqual(@as(?shadow.Shown, .{ .kind = .drop, .offset_x = 10, .offset_y = -10, .color = 0xb2b2b2 }), shadow.shownPatch(shapes[0].shadow));
+    for (shapes, 1..) |shape, id| {
+        try std.testing.expectEqual(@as(?u32, @intCast(id)), shape.id);
+        if (id > 1) try std.testing.expect(shadow.shownPatch(shape.shadow) == null);
     }
 }
 

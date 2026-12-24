@@ -5,6 +5,7 @@ import { attachCharacterTextColors } from './character-text-color-content.mjs';
 import { attachCharacterShades } from './character-shade-content.mjs';
 import { attachCharacterEffects } from './character-effect-content.mjs';
 import { attachCharacterOutlines } from './character-outline-content.mjs';
+import { attachCharacterShadows } from './character-shadow-content.mjs';
 import { attachCharacterFonts } from './character-font-content.mjs';
 import { attachCharacterStrikes } from './character-strike-content.mjs';
 export function projectHwp5Ranges(ranges, source, text) {
@@ -93,7 +94,10 @@ export function attachHwp5Styles(editor, preview, content, openError = null) {
           editor,
           attachCharacterFonts(
             editor,
-            attachCharacterTextColors(editor, attachCharacterUnderlines(editor, content)),
+            attachCharacterTextColors(
+              editor,
+              attachCharacterUnderlines(editor, attachCharacterShadows(editor, content)),
+            ),
           ),
         ),
       ),

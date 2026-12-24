@@ -118,6 +118,7 @@ import { decodeCharacterEffects } from './character-effects.mjs';
 import { characterEffectArgs, characterEffectMode } from './character-effect-args.mjs';
 import { characterOutlineArg } from './character-outline-args.mjs';
 import { decodeCharacterOutlines } from './character-outlines.mjs';
+import { decodeCharacterShadows } from './character-shadows.mjs';
 import { paragraphSpacingArgs } from './paragraph-spacing-args.mjs';
 import { characterPropertyArgs } from './character-property-args.mjs';
 import { encodeCharacterRanges } from './character-range-batch.mjs';
@@ -1383,6 +1384,19 @@ export async function createHwpxEditor(source) {
       try {
         if (!wasm.hwpx_edit_character_outlines()) throw memory.error();
         return decodeCharacterOutlines(
+          memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+        );
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
+    characterShadows() {
+      ready();
+      if (typeof wasm.hwpx_edit_character_shadows !== 'function')
+        throw new Error('HwpxCharacterShadowsAbiUnavailable');
+      try {
+        if (!wasm.hwpx_edit_character_shadows()) throw memory.error();
+        return decodeCharacterShadows(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
         );
       } finally {

@@ -135,6 +135,7 @@ import {
   characterOutlineRangesKind,
 } from './character-outline-selection.mjs';
 import { paintCharacterRelief } from './character-relief-style.mjs';
+import { paintCharacterShadow } from './character-shadow-style.mjs';
 import { paintCharacterOutline } from './character-outline-paint.mjs';
 import { selectedFontIds } from './character-font-selection.mjs';
 import {
@@ -1705,6 +1706,7 @@ export function createRenderer(
               }
               const relief = fontAt.relief(paragraph, start.unit);
               const outlineStyle = fontAt.outlineStyle(paragraph, start.unit);
+              const shadow = text.trim() ? fontAt.shadow(paragraph, start.unit) : null;
               if (pictureCell && (relief || outlineStyle))
                 throw Error('PrintCellPictureTextEffectsUnverified');
               if (boundedCell && (relief || outlineStyle))
@@ -1751,6 +1753,7 @@ export function createRenderer(
                     )
                   : glyphY;
               paintCanvasGlyph(ctx, geometry, x, inkY, (paintX, paintY, glyphText = text) => {
+                if (shadow) paintCharacterShadow(ctx, shadow, glyphText, paintX, paintY);
                 if (relief) paintCharacterRelief(ctx, relief, glyphText, paintX, paintY);
                 else if (!paintCharacterOutline(ctx, outlineStyle, glyphText, paintX, paintY)) {
                   if (textbox) {

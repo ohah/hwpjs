@@ -2117,6 +2117,18 @@ export fn hwpx_edit_character_outlines() u32 {
     output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwpx_edit_character_shadows() u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const shapes = @import("../hwpx/character_style_resources.zig").displayShapes(session) catch |err| return fail(err);
+    defer a.free(shapes);
+    const shadow = @import("../model/character_shadow.zig");
+    var rows: std.ArrayList(shadow.Row) = .empty;
+    defer rows.deinit(a);
+    for (shapes) |shape| if (shadow.shownPatch(shape.shadow)) |value| rows.append(a, shadow.row(shape.id.?, value)) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, rows.items, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_character_font_references() u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
