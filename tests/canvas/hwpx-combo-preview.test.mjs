@@ -9,12 +9,12 @@ import {
 } from '../../web/preview/print-chart-combo.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 
-async function render(t, variant) {
+async function render(t, variant, harness = null) {
   const bytes = execFileSync('python3', [
     fileURLToPath(new URL('./hwpx-combo-fixture.py', import.meta.url)),
     variant,
   ]);
-  const h = await workerCanvasHarness(t, { paintFrames: true });
+  const h = harness ?? (await workerCanvasHarness(t, { paintFrames: true }));
   const ctx = h.canvas.getContext();
   const calls = [];
   for (const name of ['beginPath', 'fillRect', 'moveTo', 'lineTo', 'stroke', 'fill', 'fillText'])
@@ -42,7 +42,7 @@ async function render(t, variant) {
   assert.deepEqual(
     observed.axes.map(({ kind }) => kind),
     variant.startsWith('dual')
-      ? ['valAx', 'valAx', 'catAx']
+      ? ['valAx', 'valAx', 'catAx', ...(variant === 'dual-own' ? ['catAx'] : [])]
       : variant === 'other-axis'
         ? ['valAx', 'catAx', 'valAx']
         : ['valAx', 'catAx'],
@@ -50,7 +50,11 @@ async function render(t, variant) {
   assert.ok(observed.axis_links.every(({ target }) => target.status === 'resolved'));
   assert.deepEqual(
     observed.axis_links.map(({ id }) => id),
-    variant.startsWith('dual') ? [1, 2, 3, 1] : [1, 2, 2, variant === 'other-axis' ? 3 : 1],
+    variant === 'dual-own'
+      ? [1, 2, 3, 4]
+      : variant.startsWith('dual')
+        ? [1, 2, 3, 1]
+        : [1, 2, 2, variant === 'other-axis' ? 3 : 1],
   );
   return { chart: h.renderer.chartPreviews()[0], calls, observed };
 }
@@ -267,14 +271,51 @@ for (const [variant, range, barValues, lineValues] of [
   });
 }
 
-for (const [variant, reason] of [['multi-missing', 'UnsupportedComboChartValues']]) {
-  test(`signed/multi combo refuses ${variant}`, async (t) => {
-    const { chart, observed } = await render(t, variant);
-    assert.equal(chart?.placeholder, true);
-    assert.deepEqual(chart.primitives, { state: 'unavailable', reason });
-    assert.equal(chartPreviewPrimitives(observed).reason, reason);
-  });
-}
+test('a combo leaves out the column of a missing value and is not printed', async (t) => {
+  const { chart, calls, observed } = await render(t, 'multi-missing');
+  assert.equal(chart.placeholder, false);
+  const count = (color) =>
+    dataCalls(calls).filter((call) => call.name === 'fillRect' && call.color === color).length;
+  assert.equal(count(colors[0]), 3);
+  assert.equal(count(colors[1]), 2);
+  assert.equal(chart.primitives.lines.length, 2);
+  assert.ok(chartPreviewPrimitives(observed).state === 'ready');
+});
+
+test('stacked columns share their axis with a line', async (t) => {
+  const { chart, calls, observed } = await render(t, 'multi-stacked');
+  assert.equal(supportedPrintCombo(chart.primitives, observed), true);
+  // -8 and -10 make -18, 20 stands alone, 0 and 5 make 5. The lines reach further.
+  assert.deepEqual([chart.primitives.minimum, chart.primitives.maximum], [-50, 50]);
+  const [first, second] = [0, 1].map((i) =>
+    dataCalls(calls).filter((call) => call.name === 'fillRect' && call.color === colors[i]),
+  );
+  assert.equal(first[0].args[0], second[0].args[0]);
+  const zero = first[0].args[1];
+  const unit = first[1].args[3] / 20;
+  // The second series starts where the first one with the same sign ends.
+  close(second[0].args[1] + second[0].args[3], zero);
+  close(second[1].args[1], zero);
+  close(second[2].args[3], 5 * unit);
+  const labels = calls.filter(
+    ({ name, args }) => name === 'fillText' && /^(Bar|Line)/.test(args[0]),
+  );
+  assert.deepEqual(
+    labels.map(({ args }) => args[0]),
+    ['Bar A', 'Bar B', 'Line A', 'Line B'],
+  );
+});
+
+test('a hidden category axis of the second value axis changes nothing', async (t) => {
+  const h = await workerCanvasHarness(t, { paintFrames: true });
+  const plain = await render(t, 'dual', h);
+  const own = await render(t, 'dual-own', h);
+  assert.equal(own.observed.axes.length, 4);
+  assert.equal(own.observed.combo_distinct_value_axes, true);
+  assert.equal(supportedPrintCombo(own.chart.primitives, own.observed), true);
+  const shape = ({ calls }) => geometryCalls(calls);
+  assert.deepEqual(shape(own), shape(plain));
+});
 
 for (const variant of ['dual', 'dual-reversed']) {
   test(`distinct value axes align independent scales on Canvas (${variant})`, async (t) => {

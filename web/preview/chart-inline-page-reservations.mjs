@@ -1,4 +1,4 @@
-import { fitsChartCell } from './chart-cell-placement.mjs';
+import { chartCellClip } from './chart-cell-placement.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
 const tolerance = 1e-7;
@@ -57,21 +57,30 @@ export function reserveInlineChartPages(charts, content, body) {
       textHeight < item.height
     )
       return fail('IncompleteInlineChartMeasurement');
-    const box = row.referenceBoxes?.column ?? row.referenceBoxes?.page,
-      r = placement.rectangle;
+    const box = row.referenceBoxes?.column ?? row.referenceBoxes?.page;
     if (
       !box ||
       ![box.x, box.y, box.width, box.height].every(Number.isFinite) ||
       box.width <= 0 ||
-      box.height <= 0 ||
+      box.height <= 0
+    )
+      return fail('IncompleteInlineChartMeasurement');
+    const outer = placement.rectangle;
+    const [marginLeft, marginRight, marginTop, marginBottom] = item.margins;
+    const r = {
+      x: outer.x + marginLeft,
+      y: outer.y + marginTop,
+      width: outer.width - marginLeft - marginRight,
+      height: outer.height - marginTop - marginBottom,
+    };
+    // A chart that is too large stays where it is. Only a printout refuses it.
+    const beyondPage =
       r.x < box.x - tolerance ||
       r.y < box.y - tolerance ||
       r.x + r.width > box.x + box.width + tolerance ||
-      r.y + r.height > box.y + box.height + tolerance
-    )
-      return fail('InlineChartPageOverflow');
-    if (chart.cell && !fitsChartCell(chart.cell, row, body.boxes, r))
-      return fail('InlineChartCellOverflow');
+      r.y + r.height > box.y + box.height + tolerance;
+    const inside = chart.cell ? chartCellClip(chart.cell, row, body.boxes, r) : {};
+    if (!inside) return fail('InlineChartCellOverflow');
     reservations.push({
       ...(chart.cell ? { tableNode: chart.cell.tableNode, listNode: chart.cell.listNode } : {}),
       section: chart.section,
@@ -82,6 +91,9 @@ export function reserveInlineChartPages(charts, content, body) {
       pageOrdinal: row.pageOrdinal,
       columnOrdinal: row.columnOrdinal,
       rectangle: r,
+      ...inside,
+      ...(beyondPage ? { overflow: 'InlineChartPageOverflow' } : {}),
+      ...(inside.clip ? { overflow: 'InlineChartCellOverflow' } : {}),
       inline: true,
       paintable: true,
     });

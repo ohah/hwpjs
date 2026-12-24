@@ -1,3 +1,5 @@
+import { paintChartMarker } from './chart-marker-paint.mjs';
+import { validChartMarker } from './chart-marker-policy.mjs';
 import { validRadarAxes, paintRadarGrid, paintRadarLabels } from './chart-radar-axes-paint.mjs';
 import { surfaceContourStrokesPerCell } from './chart-surface-contours.mjs';
 import { chartFamilyCellBudget, finitePoint } from './chart-family-geometry.mjs';
@@ -11,6 +13,8 @@ const kinds = new Set([
   'surfaceChart',
   'surface3DChart',
 ]);
+/** In ems of the label. */
+const NAME_ROOM = 1.4;
 const colorIndex = (i) => i === undefined || (Number.isInteger(i) && i >= 0 && i <= 16384);
 const unitPoint = (p) => finitePoint(p) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 function validFamilyPolygons(g) {
@@ -50,6 +54,10 @@ export function validChartFamily(g) {
         s.points.length === 2 &&
         s.points.every(unitPoint),
     ) &&
+    (g.markers === undefined ||
+      (Array.isArray(g.markers) &&
+        g.markers.length <= 65536 &&
+        g.markers.every((row) => unitPoint(row) && validChartMarker(row.marker)))) &&
     g.circles.every(
       (c) =>
         finitePoint(c) &&
@@ -84,10 +92,10 @@ export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label
   const radar = g.kind === 'radarChart';
   const axes = g.radial_axes;
   const minimumDimension = Math.min(plot.width, plot.height);
-  const scale =
-    axes?.category_visible && axes.directions.some(({ text }) => text)
-      ? minimumDimension - Math.min(28, minimumDimension * 0.32)
-      : minimumDimension;
+  // The names around a radar chart stand outside its last ring.
+  const names = axes?.category_visible && axes.directions.some(({ text }) => text);
+  const room = names ? Math.min(NAME_ROOM * label.size, minimumDimension * 0.2) : 0;
+  const scale = radar ? (minimumDimension - 2 * room) / (2 * axes.radius) : minimumDimension;
   const width = radar ? scale : plot.width;
   const height = radar ? scale : plot.height;
   const left = x + (plot.width - width) / 2;
@@ -122,6 +130,12 @@ export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label
       ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));
       ctx.stroke();
     }
+    for (const row of g.markers ?? []) {
+      const { marker } = style(row.series_node);
+      ctx.fillStyle = marker;
+      ctx.strokeStyle = marker;
+      paintChartMarker(ctx, row.marker, px(row), py(row));
+    }
     for (const c of g.circles) {
       if (c.x < -0.27 || c.x > 1.27 || c.y < -0.27 || c.y > 1.27) continue;
       const r = c.radius * scale,
@@ -151,7 +165,7 @@ export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label
       }
     }
     for (const s of g.sectors) {
-      ctx.fillStyle = slice(s.color_index);
+      ctx.fillStyle = slice(s.color_index, s.series_node, s.index);
       ctx.beginPath();
       ctx.arc(px(s), py(s), s.outer_radius * scale, s.start_angle, s.end_angle);
       ctx.arc(px(s), py(s), s.inner_radius * scale, s.end_angle, s.start_angle, true);

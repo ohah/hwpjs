@@ -35,6 +35,9 @@ export function planPrintRaster(layout, scale = 1, singleSection, content) {
     throw Error(
       `IncompletePrintLayout:${layout.pageLayoutError ?? layout.pageLayoutMode ?? 'Unknown'}`,
     );
+  // The screen shows a chart that is too large for its page or its cell.
+  const tooLarge = layout.chartWrapReservations?.find((row) => row.overflow);
+  if (tooLarge) throw Error(`IncompletePrintLayout:${tooLarge.overflow}`);
   if (layout.pages.length > MAX_PAGES) throw Error('PrintPageCountBudgetExceeded');
   let bottom = 0;
   let totalPixels = 0;

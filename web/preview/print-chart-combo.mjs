@@ -1,11 +1,14 @@
 import { matchesPrintChartTitle } from './print-chart-title.mjs';
 import { clipChartLineSegment } from './chart-line-clip.mjs';
+import { validChartMarker } from './chart-marker-policy.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 
 const warnings = new Set([
   'SourceStylesNotApplied',
   'PreviewStraightLines',
   'SourceMarkersNotApplied',
+  'PreviewAutoMarkerSymbol',
+  'PreviewMarkerGeometry',
   'PreviewPlainChartTitle',
 ]);
 
@@ -35,7 +38,7 @@ function qualifiedCombo(display) {
   for (const line of expected.lines) {
     const path = line.paths?.[0];
     if (
-      line.marker?.symbol !== 'none' ||
+      !validChartMarker(line.marker) ||
       line.paths?.length !== 1 ||
       path?.length !== expected.categories.length ||
       !path.every(

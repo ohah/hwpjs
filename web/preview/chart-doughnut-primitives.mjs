@@ -30,10 +30,7 @@ export function chartDoughnutPrimitives(display, node) {
     // Explosion geometry across concentric rings is not yet established.
     if (
       (row.explosion?.value ?? 0) !== 0 ||
-      row.point_settings.some(
-        (p) =>
-          (p.explosion?.value ?? 0) !== 0 || p.explosion?.value === null || p.unparsed_children,
-      )
+      row.point_settings.some((p) => (p.explosion?.value ?? 0) !== 0 || p.explosion?.value === null)
     )
       return unavailable('UnsupportedDoughnutExplosionOrOverrides');
     if (row.points.some((p) => p.value === null || !Number.isFinite(p.value)))
@@ -81,6 +78,7 @@ export function chartDoughnutPrimitives(display, node) {
     legend: data.rows[0].points.map((point, j) => ({
       series_node: data.rows[0].series_node,
       color_key: j,
+      point_index: point.index,
       text: point.category,
     })),
     rings,

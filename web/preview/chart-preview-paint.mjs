@@ -202,10 +202,11 @@ export function paintChartPreview(
     const style = (node) => styles.get(node) ?? unnamed;
     const fill = (node) => style(node).fill;
     const slices = new Map(look.points.map((row) => [`${row.series_node}:${row.index}`, row.fill]));
-    const slice = (index) => chartColors[index % chartColors.length];
+    const own = (node, index) => slices.get(`${node}:${index}`);
+    const slice = (position, node, index) =>
+      own(node, index) ?? chartColors[position % chartColors.length];
     const circular = pie ?? pie3d?.pie ?? ofPie?.membership;
-    const point = (index, source) =>
-      slices.get(`${circular?.series_node}:${source}`) ?? slice(index);
+    const point = (position, index) => slice(position, circular?.series_node, index);
     // Data drawn between the ends of its own axis, which can lie inside the plot.
     const left = item.x + data.x;
     const top = item.y - scrollTop + data.y;
@@ -225,7 +226,8 @@ export function paintChartPreview(
     if (family && !paintChartFamily(ctx, family, data, left, top, drawing)) return false;
     for (const bar of bars) {
       const r = bar.rectangle;
-      const { fill: color, outline, outline_width: width } = style(bar.series_node);
+      const { fill: common, outline, outline_width: width } = style(bar.series_node);
+      const color = own(bar.series_node, bar.index) ?? common;
       const box = [
         left + r.x * data.width,
         top + r.y * data.height,
@@ -245,8 +247,8 @@ export function paintChartPreview(
     if (bar3d && !paintChartBar3D(ctx, bar3d, presentation, item.x, item.y - scrollTop, fill))
       return false;
     if (lines.length) {
-      const own = presentation.right_data ?? data;
-      paintChartLines(ctx, lines, own, item.x + own.x, item.y - scrollTop + own.y, style);
+      const area = presentation.right_data ?? data;
+      paintChartLines(ctx, lines, area, item.x + area.x, item.y - scrollTop + area.y, style);
     }
     if (stock && !paintChartStock(ctx, stock, data, left, top)) return false;
     if (scatter && !paintChartScatter(ctx, scatter, data, left, top, style)) return false;
@@ -260,7 +262,7 @@ export function paintChartPreview(
     paintChartPreviewLegend(ctx, presentation.legend, item, scrollTop, (row) =>
       row.color_key === undefined
         ? style(row.series_node)
-        : { ...unnamed, fill: point(row.color_key, row.point_index) },
+        : { ...unnamed, fill: slice(row.color_key, row.series_node, row.point_index) },
     );
     if (presentation.summary) report(presentation.summary);
     return true;

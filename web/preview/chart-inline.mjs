@@ -1,8 +1,9 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 
-/** Source size for inline chart reservation; no virtual picture or image cache. */
-export function chartInlineItem(target, value) {
+/** Size of the box that a chart takes up in its line, with its outer margins.
+ * margins are left, right, top and bottom in pixels. */
+export function chartInlineItem(target, value, margins = [0, 0, 0, 0]) {
   const g = value?.host?.geometry;
   if (
     g?.treat_as_character !== true ||
@@ -11,7 +12,13 @@ export function chartInlineItem(target, value) {
     ![g.width, g.height].every((n) => Number.isInteger(n) && n > 0 && n <= 0xffffffff)
   )
     return null;
-  return { picture: target, width: hwpUnitPixels(g.width), height: hwpUnitPixels(g.height) };
+  const [left, right, top, bottom] = margins;
+  return {
+    picture: target,
+    width: hwpUnitPixels(g.width) + left + right,
+    height: hwpUnitPixels(g.height) + top + bottom,
+    margins,
+  };
 }
 export function inlineChartIndex(content, read) {
   const result = new Map();

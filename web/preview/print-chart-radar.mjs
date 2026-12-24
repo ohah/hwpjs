@@ -49,8 +49,7 @@ function qualifiedRadar(display) {
     ) ||
     geometry.strokes.length !== data.series.length * data.indices.length ||
     !geometry.strokes.some(({ points: [a, b] }) => a.x !== b.x || a.y !== b.y) ||
-    (expected.radar_style === 'filled' && geometry.polygons.length !== data.series.length) ||
-    (expected.radar_style === 'marker' && geometry.circles.length !== geometry.strokes.length)
+    (expected.radar_style === 'filled' && geometry.polygons.length !== data.series.length)
   )
     return null;
   return expected;

@@ -2,10 +2,7 @@ import { chartCircularIntervals } from './chart-circular-intervals.mjs';
 import { chartFamilyCellBudget, familyWarnings } from './chart-family-geometry.mjs';
 import { validChartFamily } from './chart-family-paint.mjs';
 
-const warnings = new Set([
-  ...familyWarnings,
-  'PreviewConcentricRings',
-]);
+const warnings = new Set([...familyWarnings, 'PreviewConcentricRings']);
 const angleFields = ['start_fraction', 'end_fraction', 'start_angle', 'end_angle'];
 
 export function supportedPrintDoughnut(primitives) {

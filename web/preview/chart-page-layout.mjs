@@ -12,10 +12,12 @@ export function layoutChartPageContent(content, measure, maxRows, read, layoutBo
   const fail = (error) => ({ state: 'unavailable', error });
   const selected = selectChartPageSources(content, read);
   if (selected.state !== 'selected') return selected;
-  const inline = selected.charts.filter((chart) => chart.inlineItem),
-    charts = selected.charts.filter((chart) => !chart.inlineItem);
-  if (charts.some((chart) => ![0, 1].includes(chart.source.flow?.text_wrap)))
-    return fail('UnsupportedChartPageWrap');
+  const wraps = (chart) => [0, 1].includes(chart.source.flow?.text_wrap);
+  const inline = selected.charts.filter((chart) => chart.inlineItem);
+  const floating = selected.charts.filter((chart) => !chart.inlineItem);
+  const charts = floating.filter(wraps);
+  // The text does not give way to a chart behind it or in front of it.
+  const loose = floating.filter((chart) => !wraps(chart));
   const anchors = charts.map((chart) => ({
     section: chart.section,
     drawingNode: chart.node,
@@ -72,6 +74,23 @@ export function layoutChartPageContent(content, measure, maxRows, read, layoutBo
   if (inlinePages.state !== 'reserved') return inlinePages;
   const { drawingWrapReservations, drawingWrapIterations, ...withoutDrawingWrap } = result;
   const body = charts.length ? withoutDrawingWrap : result;
+  const placed = loose.flatMap((chart) => {
+    const place = projectFloatingOlePage(chart, content.paragraphs, result);
+    return place.state === 'placed'
+      ? [
+          {
+            section: chart.section,
+            oleNode: chart.node,
+            wrapper: chart.wrapper,
+            paragraph: chart.paragraph,
+            anchorUnit: chart.anchorUnit,
+            pageOrdinal: place.pageOrdinal,
+            rectangle: place.rectangle,
+            paintable: true,
+          },
+        ]
+      : [];
+  });
   return {
     ...body,
     pageLayoutMode: 'measured-chart-body',
@@ -89,6 +108,7 @@ export function layoutChartPageContent(content, measure, maxRows, read, layoutBo
         };
       }),
       ...inlinePages.reservations,
+      ...placed,
     ],
   };
 }

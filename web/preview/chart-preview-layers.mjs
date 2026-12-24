@@ -32,28 +32,24 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       continue;
     }
     const resource = read(target.section, target.wrapper);
-    if (!resource) {
-      output.pending++;
-      continue;
-    }
-    if (resource.error) {
-      refuse(resource.error);
-      continue;
-    }
-    if (!resource.value) {
+    if (!resource || (!resource.value && !resource.error)) {
       output.pending++;
       continue;
     }
     if (resource.provisional === true) output.pending++;
-    const value = resource.value;
-    const primitives = chartPreviewPrimitives(value);
+    let { value } = resource;
+    const primitives = resource.error
+      ? { state: 'unavailable', reason: resource.error }
+      : chartPreviewPrimitives(value);
     const placeholder = primitives.state !== 'ready';
     if (placeholder) {
       refuse(primitives.reason);
-      if (resource.provisional || primitives.reason === 'MissingChartPlots') continue;
+      if (resource.provisional) continue;
       physicalOwners ??= chartPreviewOwners(content);
       const ole = physicalOwners.get(`${target.section}:${target.wrapper}`);
-      if (!chartDisplayMatchesOle(value, ole)) continue;
+      // Its frame still shows the place of a chart that cannot be read.
+      if (resource.error && ole) value = { host: ole.source };
+      else if (!chartDisplayMatchesOle(value, ole)) continue;
     }
     const owners = content.paragraphs.filter(
       (p) => p.section === target.section && p.paragraph === target.paragraph,
@@ -83,6 +79,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       position: value.host.position,
     };
     let placement;
+    let clip = {};
     let movePlacement = chartMovePlacement(picture);
     if (layout.chartWrapReservations) {
       const reserved = layout.chartWrapReservations.filter(
@@ -106,6 +103,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       }
       // A collision shift is not controlled by the stored offsets.
       if (reserved[0].offsetShifted) movePlacement = null;
+      if (reserved[0].clip) clip = { clip: reserved[0].clip };
       placement = { state: 'placed', rectangle: reserved[0].rectangle };
     } else if (g.treat_as_character === true) {
       const key = picturePositionKey(target.section, target.paragraph, target.anchorUnit);
@@ -183,6 +181,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       ...(movePlacement && { movePlacement }),
       ...(owners[0].tableCell ? { inCell: true } : {}),
       provisional: resource.provisional === true,
+      ...clip,
       ...placement.rectangle,
     });
     output.height = Math.max(output.height, placement.rectangle.y + placement.rectangle.height);

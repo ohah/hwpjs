@@ -67,7 +67,7 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
         val.find(tag("crossBetween")).set("val", "midCat")
     elif variant == "mismatch":
         next(line_series.find(tag("cat")).iter(tag("v"))).text = "Different"
-    elif variant in ("dual", "dual-bad-cross", "dual-clipped", "dual-reversed"):
+    elif variant in ("dual", "dual-bad-cross", "dual-clipped", "dual-reversed", "dual-own"):
         refs[1].set("val", "3")
         right = copy.deepcopy(val)
         right.find(tag("axId")).set("val", "3")
@@ -82,6 +82,19 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
         set_series(line_series, 1, "Trend", (1000, 1500, 1300))
         if variant == "dual-bad-cross":
             right.find(tag("crosses")).set("val", "autoZero")
+        if variant == "dual-own":
+            # Office programs save a hidden category axis for the second value axis.
+            own = copy.deepcopy(cat)
+            own.find(tag("axId")).set("val", "4")
+            own.find(tag("crossAx")).set("val", "3")
+            hidden = own.find(tag("delete"))
+            if hidden is None:
+                hidden = ET.Element(tag("delete"))
+                own.insert(list(own).index(own.find(tag("crossAx"))) + 1, hidden)
+            hidden.set("val", "1")
+            area.append(own)
+            right.find(tag("crossAx")).set("val", "4")
+            refs[0].set("val", "4")
         if variant == "dual-reversed":
             cat.find(f"{tag('scaling')}/{tag('orientation')}").set("val", "maxMin")
             right.find(tag("crosses")).set("val", "min")
@@ -98,7 +111,7 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
     elif variant == "bounded":
         ET.SubElement(val.find(tag("scaling")), tag("max"), {"val": "50"})
     elif variant in ("signed", "negative", "multi", "multi-reversed", "multi-missing",
-                     "signed-clipped", "positive-bounds", "negative-bounds"):
+                     "signed-clipped", "positive-bounds", "negative-bounds", "multi-stacked"):
         cat.insert(list(cat).index(cat.find(tag("tickLblPos"))),
                    ET.Element(tag("majorTickMark"), {"val": "cross"}))
         bar_series = bar.find(tag("ser"))
@@ -117,6 +130,9 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
                 cache = next(extra.find(tag("val")).iter(tag("numLit")))
                 cache.remove(cache.findall(tag("pt"))[-1])
                 cache.find(tag("ptCount")).set("val", "2")
+            if variant == "multi-stacked":
+                bar.find(tag("grouping")).set("val", "stacked")
+                bar.find(tag("overlap")).set("val", "100")
         if variant == "multi-reversed":
             cat.find(f"{tag('scaling')}/{tag('orientation')}").set("val", "maxMin")
         if variant == "signed-clipped":

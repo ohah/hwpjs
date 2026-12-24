@@ -1,20 +1,20 @@
 import { chartBarLayout } from './chart-bar-layout.mjs';
+import { chartBarSegments } from './chart-bar-segments.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { chartLinePrimitives } from './chart-line-primitives.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 
 const unavailable = (reason = 'UnsupportedComboChartPaint') => ({ state: 'unavailable', reason });
 
+/** Every value that is there is a finite number. A blank leaves a gap. */
 function comboDomain(data) {
   const domain = [];
-  for (const series of data.series) {
-    if (series.points.length !== data.indices.length) return null;
-    for (const { value } of series.points) {
-      if (value?.number?.kind !== 'finite' || !Number.isFinite(value.number.value)) return null;
-      domain.push(value.number.value);
-    }
+  for (const { value } of data.series.flatMap((series) => series.points)) {
+    if (!value) continue;
+    if (value.number?.kind !== 'finite' || !Number.isFinite(value.number.value)) return null;
+    domain.push(value.number.value);
   }
-  return domain;
+  return domain.length ? domain : null;
 }
 
 /** Shared normalized plot for an explicitly observed between-category column/line pair. */
@@ -29,7 +29,10 @@ export function chartColumnLinePrimitives(display) {
     line.kind !== 'lineChart' ||
     bar.area_node !== line.area_node ||
     barSettings.direction?.value !== 'col' ||
-    barSettings.grouping?.value !== 'clustered' ||
+    // Shares of a whole and plain values have no axis in common.
+    !['clustered', 'stacked', ...(distinct ? ['percentStacked'] : [])].includes(
+      barSettings.grouping?.value,
+    ) ||
     lineSettings.grouping?.value !== 'standard'
   )
     return unavailable();
@@ -40,8 +43,15 @@ export function chartColumnLinePrimitives(display) {
   if (trend.state !== 'ready') return trend;
   const { categoryAxis, valueAxis } = columns;
   const rightAxis = trend.valueAxis;
+  // A second value axis can bring a category axis of its own, which is hidden.
+  const ownCategory = trend.categoryAxis;
+  const sameCategories =
+    categoryAxis.node === ownCategory.node ||
+    (distinct &&
+      ownCategory.deleted?.value === true &&
+      ownCategory.scaling?.orientation?.value === categoryAxis.scaling?.orientation?.value);
   if (
-    categoryAxis.node !== trend.categoryAxis.node ||
+    !sameCategories ||
     (distinct ? valueAxis.node === rightAxis.node : valueAxis.node !== rightAxis.node) ||
     categoryAxis.area_node !== bar.area_node ||
     valueAxis.area_node !== bar.area_node ||
@@ -55,7 +65,7 @@ export function chartColumnLinePrimitives(display) {
     valueAxis.scaling?.orientation?.value === 'maxMin' ||
     (distinct &&
       (rightAxis.area_node !== bar.area_node ||
-        rightAxis.cross_axis?.value !== categoryAxis.id?.value ||
+        rightAxis.cross_axis?.value !== ownCategory.id?.value ||
         rightAxis.position?.value !== 'r' ||
         trend.axesHidden.value ||
         rightAxis.scaling?.log_base != null ||
@@ -76,7 +86,9 @@ export function chartColumnLinePrimitives(display) {
   const barDomain = comboDomain(columns);
   const lineDomain = comboDomain(trend);
   if (!barDomain || !lineDomain) return unavailable('UnsupportedComboChartValues');
-  const leftDomain = distinct ? barDomain : [...barDomain, ...lineDomain];
+  const segments = chartBarSegments(columns.series, barSettings.grouping.value);
+  if (segments.state !== 'ready') return segments;
+  const leftDomain = distinct ? segments.domain : [...segments.domain, ...lineDomain];
   const scale = createChartValueScale(leftDomain, valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
 

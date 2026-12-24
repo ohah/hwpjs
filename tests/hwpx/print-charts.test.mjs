@@ -456,13 +456,13 @@ test('print radar retains closed series, exact labels and a zero-value marker', 
   const primitives = chartRadarPrimitives(source, 3);
   assert.equal(printChartResourceSupported(source), true);
   assert.equal(supportedPrintRadar(primitives, source), true);
-  const { circles, strokes } = primitives.family_geometry;
+  const { markers, strokes } = primitives.family_geometry;
   assert.equal(strokes.length, 3);
-  assert.equal(circles.length, 3);
-  assert.deepEqual([circles[2].value, circles[2].x, circles[2].y], [0, 0.5, 0.5]);
+  assert.equal(markers.length, 3);
+  assert.deepEqual([markers[2].value, markers[2].x, markers[2].y], [0, 0.5, 0.5]);
   for (const change of [
     (p) => p.family_geometry.strokes.pop(),
-    (p) => p.family_geometry.circles.pop(),
+    (p) => p.family_geometry.markers.pop(),
     (p) => (p.family_geometry.radial_axes.directions[1].text = 'shortened'),
     (p) => (p.family_geometry.radial_axes.ticks[0].fraction = 0.1),
   ]) {
@@ -878,6 +878,17 @@ for (const direction of ['bar', 'col']) {
     });
   }
 }
+
+test('a 3D bar chart without a series axis is printed, as Hangul saves it', () => {
+  const display = boxChart('col', 'clustered');
+  display.axes.pop();
+  display.axis_links.pop();
+  display.plot_settings[0].axis_references.pop();
+  assert.equal(printChartResourceSupported(display), true);
+  assert.equal(supportedPrintBar3D(chartPreviewPrimitives(display), display), true);
+  display.axes.pop();
+  assert.equal(printChartResourceSupported(display), false);
+});
 
 test('3D bar resource rejects dangling or mismatched axes even when the picture is unchanged', () => {
   for (const change of [

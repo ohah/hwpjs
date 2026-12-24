@@ -97,7 +97,11 @@ export function chartLook(display, primitives) {
     title: textLook(appearance?.title_text, TITLE_POINTS, label),
     legend: side && {
       side,
-      reversed: !!primitives.bars || !!primitives.bar_3d ? legendReversed(primitives) : false,
+      // Lines beside the columns keep the order of the file.
+      reversed:
+        !primitives.lines && (!!primitives.bars || !!primitives.bar_3d)
+          ? legendReversed(primitives)
+          : false,
       text: textLook(appearance?.legend_text, label.size / PIXELS_PER_POINT, label),
     },
     frame: shapeLook(appearance?.frame, '#FFFFFF', chartRuleColor),

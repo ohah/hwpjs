@@ -5,6 +5,7 @@ import { shortChartLabel } from './chart-preview-legend-layout.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { niceChartAxis } from './chart-nice-scale.mjs';
 import { chartNumberText } from './chart-number-text.mjs';
+import { chartMarkerPolicy, chartMarkerSettings } from './chart-marker-policy.mjs';
 import { chartFamilySettings } from './chart-family-settings.mjs';
 import {
   unavailable,
@@ -87,7 +88,16 @@ export function chartRadarPrimitives(display, node) {
     tick_marks_visible: data.valueAxis.major_tick_mark?.value !== 'none',
     radius: 0.42,
   };
-  for (const series of fill.series) {
+  g.markers = [];
+  const settings = chartMarkerSettings(display);
+  for (const [position, series] of fill.series.entries()) {
+    // A single point has nothing but its marker to show.
+    const marker = chartMarkerPolicy(
+      settings.get(series.node),
+      style.radar_style === 'marker' || data.indices.length === 1,
+      { position },
+    );
+    if (marker.state !== 'ready') return marker;
     const byIndex = new Map(series.points.map((p) => [p.index, p]));
     const points = data.indices.map((index, i) => {
       const p = byIndex.get(index);
@@ -113,8 +123,7 @@ export function chartRadarPrimitives(display, node) {
       const hasDistinctEdge = points.length > 2 || (points.length === 2 && i === 0);
       if (hasDistinctEdge && a && b && !addFamilyStroke(g, a, b, series.node))
         return unavailable('InvalidChartCoordinate');
-      if (a && (style.radar_style === 'marker' || points.length === 1))
-        g.circles.push({ ...a, series_node: series.node, radius: 0.006, sphere: false });
+      if (a && marker.symbol !== 'none') g.markers.push({ ...a, series_node: series.node, marker });
     }
     if (style.radar_style === 'filled' && points.length >= 3 && points.every(Boolean))
       addFamilyPolygon(g, points, series.node);
@@ -142,9 +151,6 @@ export function chartRadarPrimitives(display, node) {
       'PreviewRadarRadialClipping',
       'PreviewRadarAxisAndLabelLayout',
       ...(data.categories.some(({ ambiguous }) => ambiguous) ? ['AmbiguousCategoryLabels'] : []),
-      ...(style.radar_style === 'marker' || data.indices.length === 1
-        ? ['PreviewRadarMarkerDots']
-        : []),
     ],
   };
 }

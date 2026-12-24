@@ -82,6 +82,7 @@ export function chartOfPiePrimitives(display, plotNode) {
     .map((point) => ({
       series_node: data.series_node,
       color_key: point.color_index,
+      point_index: point.index,
       text: point.category,
     }));
   const gap =
@@ -91,14 +92,7 @@ export function chartOfPiePrimitives(display, plotNode) {
     state: 'ready',
     exact: false,
     legend,
-    warnings: [
-      ...data.warnings,
-      'PreviewOfPieFit',
-      'SourceStylesNotApplied',
-      ...(data.point_settings.some((row) => row.unparsed_children)
-        ? ['SourcePointOverridesNotApplied']
-        : []),
-    ],
+    warnings: [...data.warnings, 'PreviewOfPieFit', 'SourceStylesNotApplied'],
     of_pie: {
       plot_type: data.plot_type,
       second_pie_size: data.second_pie_size,

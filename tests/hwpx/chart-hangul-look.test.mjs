@@ -300,6 +300,33 @@ test('labels carry the value, the share or the names in the format of their sour
     assert.equal(chartNumberText(value, format), expected);
 });
 
+test('a point with a color of its own keeps it in the chart and in the legend', () => {
+  const pie = hangul(basicChart('pieChart', [[10, 3.5, 1.5, 1]], 'col', QUARTERS), ['판매']);
+  const [node] = pie.plots[0].series_nodes;
+  const point = { series_node: node, index: 1, shape: { ...shape, fill: '#AA3377' } };
+  pie.appearance.points = [point];
+  const { ctx, calls } = context();
+  const fills = [];
+  const observed = new Proxy(ctx, {
+    get: (target, key) =>
+      key === 'fill'
+        ? () => fills.push(target.fillStyle)
+        : key === 'measureText'
+          ? () => ({ width: 20 })
+          : target[key],
+    set: (target, key, value) => Reflect.set(target, key, value),
+  });
+  const primitives = chartPreviewPrimitives(pie);
+  assert.equal(paintChartPreview(observed, { ...FRAME, primitives }, 0), true);
+  const expected = ['#6182D6', '#AA3377', '#B2B2B2', '#FFD700'];
+  assert.deepEqual(fills, [...expected, ...expected]);
+  assert.ok(calls.length > 0);
+  const bars = column();
+  bars.appearance.points = [{ ...point, series_node: bars.plots[0].series_nodes[0] }];
+  assert.equal(validChartAppearance(bars.appearance), true);
+  assert.equal(chartPreviewPrimitives(bars).look.points[0].fill, '#AA3377');
+});
+
 test('colors of the file win over the palette, and an unknown look is refused', () => {
   const display = column();
   display.appearance.series[1].shape = { fill: '#123456', line: '#000000', line_width: 9525 };

@@ -222,8 +222,15 @@ test('proposed radar: gaps never close filled polygons; zero fills only derived 
   assert.equal(p.radar_rows[0].points[1].ordinal, null);
   d.plot_settings[0].radar_style.value = 'marker';
   p = ready(d);
-  assert.equal(p.family_geometry.circles.length, 6);
+  assert.equal(p.family_geometry.markers.length, 6);
+  // Without a marker of its own, each series gets the next automatic one.
+  assert.deepEqual(
+    [...new Set(p.family_geometry.markers.map((row) => row.marker.symbol))],
+    ['diamond', 'square'],
+  );
   paint(p);
+  d.series_settings[0].marker = { node: 990, symbol: { node: 991, value: 'none' }, size: null };
+  assert.equal(ready(d).family_geometry.markers.length, 3);
 });
 test('proposed bubble: explicit X/size join, area/width scale, zero and negative size', () => {
   const d = proposed(model('bubbleChart', [[1, 2, 3]]));
@@ -682,7 +689,7 @@ test('radar with fewer than three categories renders markers or a single edge wi
     const one = proposed(model('radarChart', [[2]]));
     one.plot_settings[0].radar_style.value = style;
     const point = ready(one);
-    assert.equal(point.family_geometry.circles.length, 1);
+    assert.equal(point.family_geometry.markers.length, 1);
     assert.equal(point.family_geometry.strokes.length, 0);
     assert.equal(point.family_geometry.polygons.length, 0);
     paint(point);
@@ -690,7 +697,7 @@ test('radar with fewer than three categories renders markers or a single edge wi
     const two = proposed(model('radarChart', [[2, 3]]));
     two.plot_settings[0].radar_style.value = style;
     const edge = ready(two);
-    assert.equal(edge.family_geometry.circles.length, style === 'marker' ? 2 : 0);
+    assert.equal(edge.family_geometry.markers.length, style === 'marker' ? 2 : 0);
     assert.equal(edge.family_geometry.strokes.length, 1);
     assert.equal(edge.family_geometry.polygons.length, 0);
     paint(edge);
@@ -719,7 +726,11 @@ test('filled radar paints thirteen vertices at equal horizontal and vertical sca
     .filter(([name]) => name === 'moveTo' || name === 'lineTo');
   assert.equal(vertices.length, 13);
   for (const [index, point] of geometry.polygons[0].points.entries()) {
-    assert.deepEqual(vertices[index].slice(1), [210 + 200 * point.x, 20 + 200 * point.y]);
+    // Without names around it the last ring touches the edges of the plot.
+    const scale = 200 / (2 * geometry.radial_axes.radius);
+    const [, x, y] = vertices[index];
+    assert(Math.abs(x - (310 + scale * (point.x - 0.5))) < 1e-9);
+    assert(Math.abs(y - (120 + scale * (point.y - 0.5))) < 1e-9);
   }
   assert.equal(canvas.depth(), 0);
   assert.equal(validChartFamily({ ...geometry, kind: 'areaChart' }), false);

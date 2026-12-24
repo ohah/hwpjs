@@ -76,8 +76,6 @@ export function chartPieLayout(display, plotNode) {
     });
   }
   const warnings = [...selection.warnings, 'PreviewPieFit', 'SourceStylesNotApplied'];
-  if (row.point_settings.some((setting) => setting.unparsed_children))
-    warnings.push('SourcePointOverridesNotApplied');
   if (data.first_slice_angle === null) warnings.push('PreviewDefaultPieAngle');
   if (row.explosion === null) warnings.push('PreviewDefaultPieExplosion');
   return {

@@ -47,7 +47,6 @@ export function chartPreviewStatus(coverage) {
     ['PreviewAutoSplitLastTwo', '보조 항목 마지막 2개 선택 초안'],
     ['PreviewPositionTailSplit', '원본 순서 뒤쪽 항목 선택 초안'],
     ['PreviewPieFit', '원형 크기 맞춤 초안'],
-    ['SourcePointOverridesNotApplied', '개별 포인트 설정 미적용'],
     ['PreviewDefaultPieAngle', '기본 원형 시작 각도'],
     ['PreviewDefaultPieExplosion', '기본 원형 분리값'],
     ['PreviewStraightLines', '직선 꺾은선'],

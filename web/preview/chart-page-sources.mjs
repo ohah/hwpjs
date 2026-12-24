@@ -1,12 +1,13 @@
 import { chartPageHost } from './chart-cell-placement.mjs';
 import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
 import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
-import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { chartInlineItem } from './chart-inline.mjs';
+import { outsideMarginPixels } from './picture-placement.mjs';
 
-// Select the chart branch only with one native-owned alternative and renderable data.
+// Select the chart branch only with one native-owned alternative. The place of
+// a chart comes from its frame, whether or not its data can be drawn.
 export function selectChartPageSources(content, read) {
-  const fail = (error, detail = {}) => ({ state: 'unavailable', error, ...detail });
+  const fail = (error) => ({ state: 'unavailable', error });
   if (
     typeof read !== 'function' ||
     content?.chartDisplayAvailable !== true ||
@@ -69,34 +70,24 @@ export function selectChartPageSources(content, read) {
     wrappers.add(key);
     anchors.add(anchor);
     const resource = read(ole.section, ole.chartWrapper);
-    if (resource?.error) return fail('UnavailableChartPageSource');
-    if (!resource?.value)
-      return fail(resource?.error ? 'UnavailableChartPageSource' : 'PendingChartPageSource');
-    const display = resource.value,
-      source = ole.source;
-    if (!chartDisplayMatchesOle(display, ole)) return fail('ChartOleGeometryMismatch');
+    if (!resource?.value && !resource?.error) return fail('PendingChartPageSource');
+    const { source } = ole;
+    const display = resource.error ? { host: source } : resource.value;
+    if (!resource.error && !chartDisplayMatchesOle(display, ole))
+      return fail('ChartOleGeometryMismatch');
     if (![true, false].includes(source.geometry?.treat_as_character))
       return fail('UnsupportedInlineChartPage');
-    const inlineItem = source.geometry.treat_as_character
-      ? chartInlineItem(targets[0], display)
-      : null;
-    if (
-      source.geometry.treat_as_character &&
-      (!inlineItem ||
-        !Array.isArray(source.flow?.outside_margins) ||
-        source.flow.outside_margins.length !== 4 ||
-        source.flow.outside_margins.some((value) => value !== 0))
-    )
-      return fail('UnsupportedInlineChartPage');
-    if (!Array.isArray(display.plots)) return fail('UnavailableChartPageSource');
-    const primitives = chartPreviewPrimitives(display);
-    if (primitives.state !== 'ready')
-      return fail('UnsupportedChartPagePaint', { sourceError: primitives.reason });
+    let inlineItem = null;
+    if (source.geometry.treat_as_character) {
+      const margins =
+        source.flow?.outside_margins && outsideMarginPixels(source.flow.outside_margins);
+      inlineItem = margins ? chartInlineItem(targets[0], display, margins) : null;
+      if (!inlineItem) return fail('UnsupportedInlineChartPage');
+    }
     selected.push({
       ...ole,
       node: ole.oleNode,
       wrapper: ole.chartWrapper,
-      primitives,
       inlineItem,
       cell: host.cell,
     });

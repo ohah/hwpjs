@@ -21,19 +21,20 @@ export function supportedPrintBar3DResource(display) {
     view.perspective != null ||
     settings?.spatial?.shape?.value !== 'box' ||
     settings.overlap != null ||
-    axes?.length !== 3 ||
-    links?.length !== 3 ||
-    refs?.length !== 3 ||
-    new Set(axes.map((axis) => axis.node)).size !== 3 ||
-    new Set(axes.map((axis) => axis.id?.value)).size !== 3 ||
-    new Set(refs.map((ref) => ref.node)).size !== 3
+    // The series axis is optional. Hangul leaves it out.
+    ![2, 3].includes(axes?.length) ||
+    links?.length !== axes.length ||
+    refs?.length !== axes.length ||
+    new Set(axes.map((axis) => axis.node)).size !== axes.length ||
+    new Set(axes.map((axis) => axis.id?.value)).size !== axes.length ||
+    new Set(refs.map((ref) => ref.node)).size !== axes.length
   )
     return false;
   const horizontal = settings.direction?.value === 'bar';
   const category = axes.find((axis) => axis.kind === 'catAx');
   const value = axes.find((axis) => axis.kind === 'valAx');
   const series = axes.find((axis) => axis.kind === 'serAx');
-  if (!category || !value || !series) return false;
+  if (!category || !value || (axes.length === 3 && !series)) return false;
   return axes.every((axis) => {
     const id = axis.id?.value;
     const ref = refs.find((row) => row.value === id);

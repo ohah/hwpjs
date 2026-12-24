@@ -73,7 +73,7 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
   ctx.font = chartFont(label);
   ctx.fillStyle = label.color;
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'right';
   ctx.strokeStyle = chartRuleColor;
   ctx.lineWidth = 1;
   let lastTickY = -Infinity;
@@ -86,7 +86,7 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
       ctx.stroke();
     }
     if (y - lastTickY < label.size) continue;
-    ctx.fillText(text, cx + 5, y, Math.max(1, plot.x + plot.width - cx - 5));
+    ctx.fillText(text, cx - 5, y, Math.max(1, cx - 5 - plot.x));
     lastTickY = y;
   }
   if (!axes.category_visible) return;
@@ -96,8 +96,8 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
   for (let i = 0; i < axes.directions.length; i += step) {
     const { x, y, text } = axes.directions[i];
     if (!text) continue;
-    const px = cx + x * (radius + 6);
-    const py = cy + y * (radius + 8);
+    const px = cx + x * (radius + label.size * 0.45);
+    const py = cy + y * (radius + label.size * 0.8);
     const left = px - plot.x,
       right = plot.x + plot.width - px;
     ctx.textAlign = x < -0.1 ? 'right' : x > 0.1 ? 'left' : 'center';
