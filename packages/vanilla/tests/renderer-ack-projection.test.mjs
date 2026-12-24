@@ -343,11 +343,11 @@ test('Map 부적격 frozen outer는 반복 전량 검증 없이 mutable row를 �
     assert.equal(lookup.find(rows, { section: 0, paragraph: n - 1 }).text, '변경');
   }
 });
-test('현재 snapshot 인덱스는4096문단상한을넘으면검증없이기존검색으로돌아감', () => {
+test('현재 snapshot 인덱스는 큰 문서에서도 한 번만 만들고 다시 훑지 않음', () => {
   let checks = 0;
   const rows = Object.freeze(
       Array.from(
-        { length: 4097 },
+        { length: 12000 },
         (_, paragraph) =>
           new Proxy(Object.freeze({ section: 0, paragraph, text: String(paragraph) }), {
             getOwnPropertyDescriptor(o, k) {
@@ -358,10 +358,12 @@ test('현재 snapshot 인덱스는4096문단상한을넘으면검증없이기존
       ),
     ),
     lookup = createParagraphLookup();
-  assert.equal(lookup.find(rows, { section: 0, paragraph: 4096 }).text, '4096');
-  assert.equal(checks, 0);
+  assert.equal(lookup.find(rows, { section: 0, paragraph: 11999 }).text, '11999');
+  const built = checks;
+  assert(built > 0);
   assert.equal(lookup.find(rows, { section: 0, paragraph: 0 }).text, '0');
-  assert.equal(checks, 0);
+  assert.equal(lookup.find(rows, { section: 0, paragraph: 4096 }).text, '4096');
+  assert.equal(checks, built);
 });
 for (const boundary of ['geometry', 'paint', 'ack-finally'])
   test('대기 splice와 다른 ready 투영도 최신 권위·' + boundary + ' 경계를 보존', async (t) => {

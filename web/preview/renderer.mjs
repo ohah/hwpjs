@@ -76,7 +76,7 @@ import {
   createStatePaintParagraphLookup,
 } from './owned-body-draft-paragraph-index.mjs';
 import { createDecodedResourceGeometryEpoch } from './decoded-resource-geometry-epoch.mjs';
-import { createCanvasMeasurementPolicy } from './canvas-measurement-policy.mjs';
+import { createCanvasMeasurementPolicy, measuresNatively } from './canvas-measurement-policy.mjs';
 import { createNativeGeometryDeps } from './native-geometry-deps.mjs';
 import { currentTextBoundaryIdentity } from './text-boundary-platform.mjs';
 import { createParagraphFlowReuse } from './paragraph-flow-reuse.mjs';
@@ -207,6 +207,7 @@ import { paintObjectPlaceholders, undrawnObjectPlaceholders } from './object-pla
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
 import { draftParagraph, projectDraftObjects } from './draft-content.mjs';
+import { changedParagraph, patchDraftRows } from './draft-row-patch.mjs';
 import {
   compatibleChartPreviewKeys,
   createChartPreviewResourceReader,
@@ -312,6 +313,7 @@ export function createRenderer(
     interaction.active === true,
     ...historySelectionStamp(interaction.composition),
   ];
+  const paintedSize = { width: canvas.width, height: canvas.height };
   let geometryEvidence,
     measurementEpoch = 0;
   let draft = null,
@@ -481,6 +483,8 @@ export function createRenderer(
   };
   let sourceObservationState = null;
   let ownedBodyDraftProjection = null;
+  // What the current layout was measured with, for a change of text that keeps its lines.
+  let draftMeasurement = null;
   let display = content,
     pictureDisplay = content,
     fontAt = createTextStyle(content, FONT);
@@ -748,8 +752,8 @@ export function createRenderer(
       canvas.style.height = `${metrics.height}px`;
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight)
         rendererGlyphMetrics.clear();
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
+      canvas.width = paintedSize.width = pixelWidth;
+      canvas.height = paintedSize.height = pixelHeight;
     }
     ctx.setTransform(
       output?.scaleX ?? ratio * metrics.scale,
@@ -2451,6 +2455,32 @@ export function createRenderer(
         paint();
       });
   };
+  // A layout does not depend on what was painted before it.
+  const prepareMeasuring = () => {
+    ctx.font = FONT;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+  };
+  const readMeasuredEnvironment = (measurementPolicy) => [
+    canvas.ownerDocument,
+    canvas.ownerDocument?.defaultView,
+    canvas.ownerDocument?.fonts,
+    // The size that painting gives the canvas says nothing about its letters. Another one does.
+    canvas.width === paintedSize.width ? null : canvas.width,
+    canvas.height === paintedSize.height ? null : canvas.height,
+    viewport.clientWidth,
+    viewport.clientHeight,
+    viewScale,
+    environment.devicePixelRatio?.() ?? realm.devicePixelRatio ?? 1,
+    canvas.lang,
+    canvas.dir,
+    canvas.ownerDocument?.documentElement?.lang,
+    canvas.ownerDocument?.documentElement?.dir,
+    realm.getComputedStyle?.(canvas)?.direction,
+    measurementPolicy,
+    ctx.measureText,
+    measurementEpoch,
+  ];
   const reflow = ({ scrollOrigin = null, scheduleFrame = true } = {}) => {
     cellHeightMeasurement = cellHeightCapture = null;
     queuedTypingHold = null;
@@ -2461,7 +2491,7 @@ export function createRenderer(
     checkBoxPaintScrollTop = null;
     paintedPictures = { behind: [], front: [] };
     picturePaintOrder = [];
-    ctx.font = FONT;
+    prepareMeasuring();
     ownedBodyDraftProjection = null;
     display = draft?.createdCell
       ? projectCreatedCellDraft(content, draft)
@@ -2507,23 +2537,7 @@ export function createRenderer(
     for (const form of inlineForms.values())
       if (form?.autoSizeContext) currentFormDraftContexts.set(form, form.autoSizeContext);
     const measurementPolicy = readMeasurementPolicy();
-    const measuredEnvironment = [
-      canvas.ownerDocument,
-      canvas.ownerDocument?.defaultView,
-      canvas.ownerDocument?.fonts,
-      canvas.width,
-      canvas.height,
-      viewport.clientWidth,
-      viewport.clientHeight,
-      viewScale,
-      environment.devicePixelRatio?.() ?? realm.devicePixelRatio ?? 1,
-      canvas.lang,
-      canvas.dir,
-      canvas.ownerDocument?.documentElement?.lang,
-      canvas.ownerDocument?.documentElement?.dir,
-      realm.getComputedStyle?.(canvas)?.direction,
-      measurementPolicy,
-    ];
+    const measuredEnvironment = readMeasuredEnvironment(measurementPolicy);
     // 외부 측정 세대가 주어진 경우 기존 정책 검증 실패를 재사용 허가로 바꾸지 않습니다.
     const rawCanvasMetrics =
       !measurementPolicy || (resourceDocument === undefined && resourceEpoch === undefined)
@@ -2582,45 +2596,50 @@ export function createRenderer(
             pageLayoutPolicyReason: pageLayout.policyReason,
           };
     layout = attachCreatedTableFlow(pictureDisplay, layout, measure);
-    if (
-      !draft &&
+    const cellHeights =
       ['hwp5', 'hwpx'].includes(pictureDisplay.format) &&
       pageLayout.state === 'paginated' &&
       (pictureDisplay.chartTargets ?? []).every((target) =>
         Boolean(chartResources.get(target.section, target.wrapper)?.value),
       )
-    )
-      cellHeightMeasurement = {
-        source: content,
-        content: pictureDisplay,
-        createMeasure: () =>
-          createPreviewTextMeasure(ctx, fontAt, {
-            pictures,
-            charts: inlineChartIndex(pictureDisplay, (section, wrapper) =>
-              chartResources.status(section, wrapper),
-            ),
-            checkBoxes: inlineCheckBoxes,
-            forms: inlineForms,
-            projectionMemo: true,
-            stableContext: true,
-          }),
-      };
+        ? () => ({
+            source: content,
+            content: pictureDisplay,
+            createMeasure: () =>
+              createPreviewTextMeasure(ctx, fontAt, {
+                pictures,
+                charts: inlineChartIndex(pictureDisplay, (section, wrapper) =>
+                  chartResources.status(section, wrapper),
+                ),
+                checkBoxes: inlineCheckBoxes,
+                forms: inlineForms,
+                projectionMemo: true,
+                stableContext: true,
+              }),
+          })
+        : null;
+    if (!draft && cellHeights) cellHeightMeasurement = cellHeights();
     if (pictureDisplay.format === 'hwpx') {
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
       layout = projectHwpxInheritedHeaders(pictureDisplay, layout, measure);
     }
-    attachRowBaselines(
+    const describe = lineItemDescriber({
+      fontAt,
+      pictures,
+      forms: inlineForms,
+      checkBoxes: inlineCheckBoxes,
+      charts: inlineCharts,
+      drawings: layout.placedDrawings,
+    });
+    attachRowBaselines(layout, pictureDisplay.paragraphs, describe);
+    draftMeasurement = {
       layout,
-      pictureDisplay.paragraphs,
-      lineItemDescriber({
-        fontAt,
-        pictures,
-        forms: inlineForms,
-        checkBoxes: inlineCheckBoxes,
-        charts: inlineCharts,
-        drawings: layout.placedDrawings,
-      }),
-    );
+      content,
+      measure,
+      describe,
+      cellHeights,
+      environment: measuredEnvironment,
+    };
     pictureLayers = previewPictureLayers(pictureDisplay, layout, logicalWidth);
     chartLayers = previewChartLayers(pictureDisplay, layout, logicalWidth, chartPreviewRead);
     const hwp5Layers = previewHwp5ChartLayers(pictureDisplay, layout, logicalWidth, (target) =>
@@ -2689,6 +2708,116 @@ export function createRenderer(
     projectionDeferred = false;
     onLayout(layout, content);
     if (scheduleFrame) schedule();
+  };
+  // Most typing keeps the lines of its paragraph: then only their text is new, and a page with ten
+  // thousand paragraphs does not have to be laid out for a letter.
+  const measuresAsLaidOut = (source) => {
+    if (closed || draftMeasurement?.layout !== layout || draftMeasurement.content !== source)
+      return false;
+    refreshFontWatch();
+    prepareMeasuring();
+    const policy = readMeasurementPolicy();
+    return (
+      Boolean(policy || measuresNatively(ctx)) &&
+      readMeasuredEnvironment(policy).every(
+        (part, index) => part === draftMeasurement.environment[index],
+      )
+    );
+  };
+  const patchDraft = (value) => {
+    if (
+      projectionDeferred ||
+      value.createdCell ||
+      typeof value.text !== 'string' ||
+      !measuresAsLaidOut(content) ||
+      (draft &&
+        (draft.createdCell ||
+          draft.section !== value.section ||
+          draft.paragraph !== value.paragraph))
+    )
+      return false;
+    const at = content.paragraphs.findIndex(
+      (row) => row.section === value.section && row.paragraph === value.paragraph,
+    );
+    if (at < 0) return false;
+    const moved = projectDraftObjects(content, value);
+    for (const [field, rows] of Object.entries(moved)) {
+      if (field !== 'paragraphFlows' && field !== 'currentParagraphFlows') return false;
+      if (rows.some((row, index) => row !== content[field][index])) return false;
+    }
+    const paragraph = draftParagraph(content.paragraphs[at], value);
+    const rows = patchDraftRows(
+      layout,
+      display.paragraphs[at],
+      paragraph,
+      draftMeasurement.measure,
+      content.format,
+    );
+    if (!rows) return false;
+    adoptRows(rows, [paragraph]);
+    draft = value;
+    ownedBodyDraftProjection = createOwnedBodyDraftProjection(
+      content.paragraphs,
+      (row) => (row === content.paragraphs[at] ? paragraph : row),
+      sourceObservationState,
+      content,
+    );
+    display = { ...content, paragraphs: ownedBodyDraftProjection.paragraphs };
+    pictureDisplay = { ...display, ...moved };
+    onLayout(layout, content);
+    schedule();
+    return true;
+  };
+  // The saved text usually is the text shown already. Then the pages stay as they are.
+  const patchContent = (laidOut) => {
+    if (
+      !laidOut ||
+      content.format !== 'hwpx' ||
+      !measuresAsLaidOut(laidOut.content) ||
+      ['checkBoxes', 'formTexts'].some((field) => content[field]?.length)
+    )
+      return false;
+    const at = changedParagraph(laidOut.content, content);
+    if (at === null) return false;
+    const paragraph = content.paragraphs[at];
+    const drafted = laidOut.draft;
+    if (
+      drafted &&
+      (drafted.createdCell ||
+        !paragraph ||
+        drafted.section !== paragraph.section ||
+        drafted.paragraph !== paragraph.paragraph)
+    )
+      return false;
+    const rows =
+      at < 0
+        ? layout.rows
+        : patchDraftRows(
+            layout,
+            laidOut.display.paragraphs[at],
+            paragraph,
+            draftMeasurement.measure,
+            content.format,
+          );
+    if (!rows) return false;
+    adoptRows(rows, paragraph ? [paragraph] : []);
+    ownedBodyDraftProjection = null;
+    display = pictureDisplay = content;
+    draftMeasurement.content = content;
+    cellHeightMeasurement = draftMeasurement.cellHeights?.() ?? null;
+    if (!documentOutput) prepareVisibleResources();
+    onLayout(layout, content);
+    schedule();
+    return true;
+  };
+  const adoptRows = (rows, paragraphs) => {
+    cellHeightMeasurement = cellHeightCapture = null;
+    queuedTypingHold = null;
+    layoutGeneration++;
+    const changed = rows.filter((row, index) => row !== layout.rows[index]);
+    layout = { ...layout, rows };
+    draftMeasurement.layout = layout;
+    attachRowBaselines({ rows: changed }, paragraphs, draftMeasurement.describe);
   };
   const flushProjection = (scheduleFrame = true) => {
     queuedTypingHold = null;
@@ -3201,6 +3330,7 @@ export function createRenderer(
       ownedBodyDraftProjection = null;
       if (value !== content || nextResourceEpoch !== selectedObjectEpoch)
         selectedObject = selectedObjectSource = selectedObjectEpoch = null;
+      const laidOut = projectionDeferred ? null : { content, display, draft };
       content = value;
       geometryEvidence = nextGeometryEvidence;
       // Source version continuity must survive skipped intermediate layouts.
@@ -3216,6 +3346,7 @@ export function createRenderer(
         viewport.scrollTop = 0;
         viewport.scrollLeft = 0;
       }
+      if (preserveScroll && !changedResourceDocument && patchContent(laidOut)) return layout;
       if (deferLayout === true && !changedResourceDocument) {
         // ACK 모델과 자원 세대는 이미 갱신했지만 중간 geometry는 게시하지 않습니다.
         projectionDeferred = true;
@@ -3877,6 +4008,7 @@ export function createRenderer(
     },
     formula: (point) => formulaAtParagraph(content, point),
     preview(value) {
+      if (value && patchDraft(value)) return;
       draft = value;
       reflow();
     },

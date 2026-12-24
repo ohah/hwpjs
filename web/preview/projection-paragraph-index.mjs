@@ -52,9 +52,10 @@ function indexableFind(rows) {
   );
 }
 
-// 기존 모델 조회의 4096개 한도와 fallback 계약은 그대로 유지한다.
+// 색인은 한 번 훑는 값의 열 배쯤이고, 한 번의 편집은 같은 문단을 수백 번 찾는다. 그래서 큰 문서일수록
+// 색인이 필요하다. 얼리지 않은 입력을 원래 find로 찾는 계약은 그대로다.
 export function createParagraphLookup() {
-  return paragraphLookup(4096, false);
+  return paragraphLookup(Infinity, false);
 }
 
 // 매 paint 호출 안에서만 소유한다. mutable draft는 원래 find로 검색한다.

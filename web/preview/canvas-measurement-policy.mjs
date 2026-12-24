@@ -12,6 +12,8 @@ function descriptor(value, key) {
 const nativeFunction = (fn, name) =>
   typeof fn === 'function' &&
   Function.prototype.toString.call(fn) === `function ${name}() { [native code] }`;
+/** The browser's own measuring, whose results change with the fonts and the state of the canvas only. */
+export const measuresNatively = (ctx) => nativeFunction(ctx.measureText, 'measureText');
 const epochToken = (v) =>
   v && typeof v === 'object' && Object.isFrozen(v) && Reflect.ownKeys(v).length === 0;
 const sameDescriptor = (a, b) =>
