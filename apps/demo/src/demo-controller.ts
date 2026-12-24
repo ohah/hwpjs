@@ -137,6 +137,7 @@ import {
   type ContextPicture,
 } from './context-menu.ts';
 import { createDemoShell } from './shell.ts';
+import { keepTypingFocus } from './typing-focus.ts';
 import type {
   DemoAction,
   DemoCommand,
@@ -1643,6 +1644,12 @@ export async function mountDemo(
   }
   const savePolicy = mountSavePolicy(shell.saveOptionsMount, editor);
   const saveAbort = new AbortController();
+  const typingFocus = new AbortController();
+  keepTypingFocus(root, {
+    signal: typingFocus.signal,
+    ready: () => !closed && editor.getEditorState().status === 'ready',
+    focus: () => host?.focus?.(),
+  });
   const confirmLayoutSave = () =>
     askConsent(root, saveAbort.signal, {
       role: 'confirm-layout-save',
@@ -1843,6 +1850,7 @@ export async function mountDemo(
   } catch (error) {
     closed = true;
     saveAbort.abort();
+    typingFocus.abort();
     cellSplit.dispose();
     inlineObjectInsert.dispose();
     hyperlink.dispose();
@@ -1913,6 +1921,7 @@ export async function mountDemo(
       if (closed) return;
       closed = true;
       saveAbort.abort();
+      typingFocus.abort();
       cellSplit.dispose();
       inlineObjectInsert.dispose();
       hyperlink.dispose();
