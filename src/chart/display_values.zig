@@ -23,6 +23,7 @@ pub const Values = struct {
     bindings: []@import("../hwpx/chart_point_roles.zig").Binding,
     series_text: Series.Values,
     rich_text: Rich.Values,
+    appearance: @import("appearance.zig").Appearance = .{},
     pub fn deinit(self: *Values, a: std.mem.Allocator) void {
         deinitFields(self, a);
     }
@@ -50,6 +51,7 @@ pub fn deinitFields(self: anytype, a: std.mem.Allocator) void {
     a.free(self.bindings);
     self.series_text.deinit(a);
     self.rich_text.deinit(a);
+    self.appearance.deinit(a);
     self.* = undefined;
 }
 fn textValues(comptime M: type, a: std.mem.Allocator, tree: *const Tree, current: ?*const M.Values) !M.Values {
@@ -93,6 +95,8 @@ pub fn collectBody(a: std.mem.Allocator, tree: *const Tree, headers: Headers, ov
     errdefer a.free(bindings);
     var series = try textValues(Series, a, tree, overrides.series_text);
     errdefer series.deinit(a);
-    const rich = try textValues(Rich, a, tree, overrides.rich_text);
-    return .{ .view_3d = headers.view_3d, .blank_policy = headers.blank_policy, .plots = plots, .plot_settings = plot_settings, .series_settings = series_settings, .point_settings = point_settings, .axes = axes, .axis_links = axis_links, .points = points, .bindings = bindings, .series_text = series, .rich_text = rich };
+    var rich = try textValues(Rich, a, tree, overrides.rich_text);
+    errdefer rich.deinit(a);
+    const appearance = try @import("appearance.zig").read(a, tree, axes.items, plots.plots);
+    return .{ .view_3d = headers.view_3d, .blank_policy = headers.blank_policy, .plots = plots, .plot_settings = plot_settings, .series_settings = series_settings, .point_settings = point_settings, .axes = axes, .axis_links = axis_links, .points = points, .bindings = bindings, .series_text = series, .rich_text = rich, .appearance = appearance };
 }

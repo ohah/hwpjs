@@ -19,6 +19,7 @@ pub fn encode(a: std.mem.Allocator, snapshot: *const @import("chart_display_snap
         .bindings = snapshot.bindings,
         .series_text = snapshot.series_text.items,
         .rich_text = snapshot.rich_text.items,
+        .appearance = snapshot.appearance,
         .print_title_source = snapshot.print_title_source,
     };
     const json = @import("../json/bounded_stringify.zig");

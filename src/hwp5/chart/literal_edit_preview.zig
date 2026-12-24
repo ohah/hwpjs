@@ -28,6 +28,7 @@ pub fn writeWithScope(a: std.mem.Allocator, prepared: *const @import("literal_ed
             .bindings = v.bindings,
             .series_text = v.series_text.items,
             .rich_text = v.rich_text.items,
+            .appearance = v.appearance,
         }, prepared.combo_placement),
     }, limit);
 }

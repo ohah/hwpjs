@@ -28,6 +28,7 @@ pub const Snapshot = struct {
     bindings: []@import("chart_point_roles.zig").Binding,
     series_text: Series.Values,
     rich_text: Rich.Values,
+    appearance: @import("../chart/appearance.zig").Appearance = .{},
     pub fn deinit(self: *Snapshot, a: std.mem.Allocator) void {
         self.pair.deinit(a);
         @import("../chart/display_values.zig").deinitFields(self, a);
@@ -53,5 +54,5 @@ pub fn read(a: std.mem.Allocator, session: *@import("editor_session.zig").Sessio
         try ComboAxisPlacement.read(a, &source.tree, values.axes.items)
     else
         null;
-    return .{ .print_title_source = title_source.read(&source.tree, &values), .combo_axis_placement = combo_axis_placement, .pair = source.pair, .host = host, .view_3d = values.view_3d, .blank_policy = values.blank_policy, .plots = values.plots, .plot_settings = values.plot_settings, .series_settings = values.series_settings, .point_settings = values.point_settings, .axes = values.axes, .axis_links = values.axis_links, .points = values.points, .bindings = values.bindings, .series_text = values.series_text, .rich_text = values.rich_text };
+    return .{ .print_title_source = title_source.read(&source.tree, &values), .combo_axis_placement = combo_axis_placement, .pair = source.pair, .host = host, .view_3d = values.view_3d, .blank_policy = values.blank_policy, .plots = values.plots, .plot_settings = values.plot_settings, .series_settings = values.series_settings, .point_settings = values.point_settings, .axes = values.axes, .axis_links = values.axis_links, .points = values.points, .bindings = values.bindings, .series_text = values.series_text, .rich_text = values.rich_text, .appearance = values.appearance };
 }

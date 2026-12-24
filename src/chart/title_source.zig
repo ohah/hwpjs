@@ -8,6 +8,7 @@ const unsupported = error.UnsupportedChartTitle;
 
 /// No source means unsupported. A source with no owner proves title absence.
 /// A field or reference can have a title element but no collected text runs.
+/// A title element without c:tx is an owner whose text the chart supplies.
 pub const Source = struct { owner_node: ?usize };
 
 pub fn read(tree: *const Tree, values: *const @import("display_values.zig").Values) ?Source {
@@ -25,13 +26,25 @@ fn inspect(tree: *const Tree, area: usize, rich: model.Values) ?Source {
         if (owner != null or element.parent != chart or !element.is(chart_uri, "title")) return null;
         owner = node;
     }
-    if (owner != null) {
+    if (owner) |title| {
+        if (automatic(tree, title)) {
+            for (rich.items) |row| if (row.owner_role == .chart_title) return null;
+            return .{ .owner_node = title };
+        }
         const ordinal = site(tree, rich) catch return null;
-        if (rich.items[ordinal].owner_node != owner) return null;
+        if (rich.items[ordinal].owner_node != title) return null;
     } else {
         for (rich.items) |row| if (row.owner_role == .chart_title) return null;
     }
     return .{ .owner_node = owner };
+}
+
+/// A title without c:tx is named by the chart itself.
+fn automatic(tree: *const Tree, title: usize) bool {
+    var child = tree.elements[title].first_child;
+    while (child) |node| : (child = tree.elements[node].next_sibling)
+        if (tree.elements[node].is(chart_uri, "tx")) return false;
+    return true;
 }
 
 fn uniqueChild(tree: *const Tree, parent: usize, ns: []const u8, name: []const u8, allowed: ?[]const []const u8) !usize {
@@ -94,7 +107,7 @@ test "chart print distinguishes no title from uncollected title fields" {
         opening ++ area ++ field ++ end,
         opening ++ title ++ title ++ area ++ end,
         opening ++ "<a:title/>" ++ area ++ end,
-        opening ++ area ++ "<c:title/>" ++ end,
+        opening ++ "<c:title/>" ++ area ++ end,
     }, 0..) |bytes, i| {
         var tree = try @import("../hwpx/chart_tree.zig").parse(a, bytes, 0, .{});
         defer tree.deinit(a);
@@ -104,7 +117,7 @@ test "chart print distinguishes no title from uncollected title fields" {
         const result = inspect(&tree, at, values);
         switch (i) {
             0 => try std.testing.expect(result.?.owner_node == null),
-            1 => try std.testing.expect(result.?.owner_node == 2),
+            1, 6 => try std.testing.expect(result.?.owner_node == 2),
             else => try std.testing.expect(result == null),
         }
     }

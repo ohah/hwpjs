@@ -72,6 +72,8 @@ export interface ChartDisplayData {
   readonly rich_text: readonly Readonly<Record<string, unknown>>[];
   readonly view_3d: Readonly<Record<string, unknown>> | null;
   readonly blank_policy: Readonly<Record<string, unknown>> | null;
+  /** Display only: the automatic title, the legend side, axis lines, text and colors. */
+  readonly appearance?: Readonly<Record<string, unknown>>;
 }
 export type Hwp5ChartResource =
   | {

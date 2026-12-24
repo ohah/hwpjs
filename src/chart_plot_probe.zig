@@ -1,5 +1,6 @@
 test {
     _ = @import("chart/title_source.zig");
+    _ = @import("chart/appearance.zig");
     _ = @import("hwpx/chart_title_edit.zig");
     _ = @import("hwpx/chart_spatial_settings_tests.zig");
     _ = @import("hwpx/chart_view_3d_tests.zig");

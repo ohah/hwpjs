@@ -31,6 +31,7 @@ pub fn writeForTitle(a: std.mem.Allocator, data: @import("../../hwpx/chart_creat
         .bindings = values.bindings,
         .series_text = values.series_text.items,
         .rich_text = values.rich_text.items,
+        .appearance = values.appearance,
     };
     if (data.combo == null) return encode(a, digest, payload, limit);
     const placement = try @import("../../hwpx/chart_combo_axis_placement.zig").read(a, &tree, values.axes.items) orelse return error.InvalidChartCombination;

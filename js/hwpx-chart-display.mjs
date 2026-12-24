@@ -15,6 +15,7 @@ import { chartDisplayHost } from './chart-display-host.mjs';
 import { validChartSeriesSettings } from './chart-series-settings.mjs';
 import { validChartPointSettings } from './chart-point-settings.mjs';
 import { validChartStockSettings } from './chart-stock-settings.mjs';
+import { validChartAppearance } from './chart-appearance.mjs';
 import { validChartView3D } from './chart-view-3d.mjs';
 import { validChartSpatialSettings } from './chart-spatial-settings.mjs';
 import { hasChartFamilyFields, chartFamilyDisplayNodes } from './chart-family-display-settings.mjs';
@@ -383,6 +384,7 @@ export function decodeChartDisplay(bytes, options = {}) {
     );
     occupied.add(value.blank_policy.node);
   }
+  require(validChartAppearance(value.appearance));
   require(validChartView3D(value.view_3d, occupied));
   if (value.view_3d != null) {
     occupied?.add(value.view_3d.node);
