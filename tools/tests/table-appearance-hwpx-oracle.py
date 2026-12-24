@@ -130,7 +130,7 @@ def new_document(req):
     need(texts==req.get('expectedTexts',['']),'visible paragraph text/count')
     chars=list(head.iter('{'+H+'}charPr')); need(len(chars)==1 and chars[0].attrib['height']=='1100','11pt')
     page=single.one(list(sec.iter('{'+P+'}pagePr')),'one page policy')
-    need(page.attrib['width']=='59528' and page.attrib['height']=='84189' and page.attrib['landscape']=='NARROWLY','A4 portrait')
+    need(page.attrib['width']=='59528' and page.attrib['height']=='84189' and page.attrib['landscape']=='WIDELY','A4 portrait')
     margins=single.one(list(page),'page margin'); need(all(margins.attrib[k]=='5669' for k in ('left','right','top','bottom')),'20mm margins')
     meta=single.one(list(opf.iter('{http://www.idpf.org/2007/opf/}metadata')),'metadata')
     need({n.tag for n in meta}=={'{http://purl.org/dc/elements/1.1/}identifier','{http://purl.org/dc/elements/1.1/}language'},'no default author/date/title')
