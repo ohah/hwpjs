@@ -13,6 +13,20 @@ pub const Value = struct {
     }
 };
 
+/// Whether text with this shape is struck out; null for an unknown shape. Hancom writes "3D" as well
+/// as "NONE" for text without a strike-out: it is on a quarter of all character shapes in ordinary
+/// documents, and never drawn.
+pub fn enabled(shape: []const u8) ?bool {
+    const names = @import("line_style_values.zig");
+    const kind = names.typeIndex(shape) orelse return null;
+    return kind != 0 and kind != names.typeIndex("3D").?;
+}
+
+test "HWPX strike shapes that Hancom writes for unstruck text are not enabled" {
+    for ([_]struct { []const u8, ?bool }{ .{ "NONE", false }, .{ "3D", false }, .{ " 3D ", false }, .{ "SOLID", true }, .{ "DOT", true }, .{ "REV3D", true }, .{ "FUTURE", null } }) |case|
+        try std.testing.expectEqual(case[1], enabled(case[0]));
+}
+
 pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, limit: usize) !?Value {
     if (tree.part_kind != .header) return error.InvalidPartKind;
     if (node >= tree.elements.len) return error.InvalidElementIndex;

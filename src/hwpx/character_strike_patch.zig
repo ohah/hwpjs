@@ -8,8 +8,8 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, enabled: bool
     if (fragment.len > limit) return error.LimitExceeded;
     if (current) |value| {
         if (value.shape) |shape| {
-            const kind = @import("line_style_values.zig").typeIndex(shape) orelse return error.UnsupportedCharacterStrikeShape;
-            if (enabled == (kind != 0)) return a.dupe(u8, fragment);
+            const struck = @import("character_strike_values.zig").enabled(shape) orelse return error.UnsupportedCharacterStrikeShape;
+            if (enabled == struck) return a.dupe(u8, fragment);
         }
         return @import("character_child_attribute_patch.zig").write(a, tree, node, "strikeout", "shape", if (enabled) "SOLID" else "NONE", limit);
     }
@@ -40,4 +40,17 @@ test "HWPX strike patch preserves color quotes opaque children and allocation fa
         }
     }.run, .{&tree});
     try std.testing.expectEqualStrings(source, tree.source);
+}
+
+test "HWPX strike patch turns on text stored with the unset 3D shape and leaves it alone when off" {
+    const a = std.testing.allocator;
+    const source = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:charPr><h:strikeout shape='3D' color='#000000'/></h:charPr></h:head>";
+    var tree = try @import("xml_part_tree.zig").parse(a, source, .header, null, 0, .{});
+    defer tree.deinit(a);
+    const on = try write(a, &tree, 1, true, 4096);
+    defer a.free(on);
+    try std.testing.expectEqualStrings("<h:charPr><h:strikeout shape='SOLID' color='#000000'/></h:charPr>", on);
+    const off = try write(a, &tree, 1, false, 4096);
+    defer a.free(off);
+    try std.testing.expectEqualStrings(tree.sourceOf(1), off);
 }

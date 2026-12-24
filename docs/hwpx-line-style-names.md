@@ -17,6 +17,10 @@
 
 [line_style_values.zig](../src/hwpx/line_style_values.zig)의 `exchanged`가 파일의 이름과 뜻을 서로 바꿉니다. Native가 읽을 때와 쓸 때 한 번씩만 거치므로 조회 결과, API, 화면은 뜻 그대로의 이름(`DASH`는 파선, `DOT`은 점선)을 씁니다.
 
+## 취소선의 `3D`
+
+한글은 취소선이 없는 글자를 `<hh:strikeout shape="NONE">` 또는 `shape="3D"`로 저장합니다. 표본 HWPX의 글자 모양 29,866개 가운데 7,853개가 `3D`이고, 모두 평범한 글자입니다. 그래서 `3D`는 취소선이 꺼진 것으로 읽습니다. 켜면 `SOLID`로 바꾸고, 끈 채로 두면 원래 값을 그대로 둡니다. 판정은 `character_strike_values.zig`의 `enabled` 하나가 합니다.
+
 ## HWP5 셀 테두리의 번호
 
 셀 테두리와 대각선의 종류는 명세 표 25의 값에 1을 더한 번호이고 0은 선 없음입니다. [border-fill-values.mjs](../js/border-fill-values.mjs)의 `HWP5_BORDER_LINES`와 [border_fill_patch.zig](../src/model/border_fill_patch.zig)의 `hwp5_styles`가 같은 순서입니다.

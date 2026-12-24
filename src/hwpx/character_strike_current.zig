@@ -28,6 +28,5 @@ pub fn readNode(a: @import("std").mem.Allocator, tree: *const Tree, index: usize
     var values = (try @import("character_strike_values.zig").read(a, tree, index, 4096)) orelse return false;
     defer values.deinit(a);
     const raw = values.shape orelse return error.UnsupportedCharacterStrikeShape;
-    const kind = @import("line_style_values.zig").typeIndex(raw) orelse return error.UnsupportedCharacterStrikeShape;
-    return kind != 0;
+    return @import("character_strike_values.zig").enabled(raw) orelse error.UnsupportedCharacterStrikeShape;
 }

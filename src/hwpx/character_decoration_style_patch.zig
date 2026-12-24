@@ -7,8 +7,8 @@ const line_style = @import("line_style_values.zig");
 pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, strike: bool, style: Kind, limit: usize) ![]u8 {
     const name = if (strike) "strikeout" else "underline";
     const source = try current(a, tree, node, strike);
-    // NONE은 HWPX 취소선 활성 상태 자체입니다. style-only로 활성화하지 않습니다.
-    if (strike and std.mem.eql(u8, source, "NONE")) {
+    // HWPX에서는 모양이 곧 취소선의 켜짐 여부입니다. 꺼진 글자를 모양만으로 켜지 않습니다.
+    if (strike and @import("character_strike_values.zig").enabled(source) == false) {
         a.free(source);
         return error.InactiveCharacterStrikeStyle;
     }
