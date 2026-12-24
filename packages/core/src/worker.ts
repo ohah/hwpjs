@@ -11,7 +11,7 @@ const scope = globalThis as unknown as {
 let runtime: ReturnType<typeof createWorkerReaderDataRuntime> | undefined;
 let queue = Promise.resolve();
 scope.onmessage = (event) => {
-  const { id, message, viewProjection } = event.data ?? {};
+  const { id, message, viewProjection, contentBase } = event.data ?? {};
   queue = queue.then(async () => {
     try {
       if (!Number.isSafeInteger(id) || !message || typeof message.kind !== 'string')
@@ -30,18 +30,26 @@ scope.onmessage = (event) => {
         scope.postMessage({ id, reply: { kind: message.kind } });
       } else {
         if (!runtime) throw Error('RuntimeNotInitialized');
-        const outgoing = workerResourceReply(
-          id,
-          message.kind,
-          await runtime.request(
-            message as RuntimeMessage,
-            viewProjection === 'owner-window-v1'
-              ? true
-              : typeof viewProjection === 'object' && viewProjection?.kind === 'history-window-v1'
-                ? (viewProjection as RuntimeProjectionPreference)
-                : false,
-          ),
+        const reply = await runtime.request(
+          message as RuntimeMessage,
+          viewProjection === 'owner-window-v1'
+            ? true
+            : typeof viewProjection === 'object' && viewProjection?.kind === 'history-window-v1'
+              ? (viewProjection as RuntimeProjectionPreference)
+              : false,
         );
+        const shared = runtime.sharedContent(reply);
+        if (shared) {
+          // Only the content the other side still holds can be completed there.
+          const { content, ...rest } = reply;
+          scope.postMessage(
+            shared.patch !== undefined && contentBase === shared.base
+              ? { id, reply: rest, contentId: shared.id, contentBase, contentPatch: shared.patch }
+              : { id, reply: { ...rest, content }, contentId: shared.id },
+          );
+          return;
+        }
+        const outgoing = workerResourceReply(id, message.kind, reply);
         if (outgoing.transfer) scope.postMessage(outgoing.envelope, outgoing.transfer);
         else scope.postMessage(outgoing.envelope);
       }

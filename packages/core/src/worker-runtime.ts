@@ -23,6 +23,7 @@ import type {
 } from './contracts.ts';
 import { createWasmModuleLoader, readKnownNativeModule } from './wasm-module-loader.ts';
 import { copyOwned, ownObservation } from './state/owned.ts';
+import { applyContentPatch } from './internal/content-sharing.ts';
 import {
   bindNativeRuntimeOrigin,
   canonicalRuntimeDescriptors,
@@ -85,6 +86,9 @@ export function createWorkerEditorRuntime(options: WorkerRuntimeOptions = {}): E
     contract: NativeModuleContract | undefined,
     verticalModule: WebAssembly.Module | undefined;
   const trustedReplies = new WeakSet<object>();
+  // The last whole content of the worker, as this side owns it.
+  let sharedContent: { id: number; content: unknown } | undefined;
+  const contentIds = new WeakMap<object, number>();
   const transportWitness = createNativeWorkerWitness();
   const pending = new Map<
       number,
@@ -123,6 +127,23 @@ export function createWorkerEditorRuntime(options: WorkerRuntimeOptions = {}): E
       item.reject(Error('MalformedWorkerReply'));
     else {
       if (transportWitness.accepts(event, value)) trustedReplies.add(value.reply);
+      if (value.contentPatch !== undefined) {
+        // The unchanged parts are the objects of the content before, which nobody copies again.
+        if (!sharedContent || sharedContent.id !== value.contentBase) {
+          item.reject(Error('MalformedWorkerReply'));
+          return;
+        }
+        try {
+          value.reply.content =
+            value.contentPatch === null
+              ? { ...(sharedContent.content as object) }
+              : applyContentPatch(sharedContent.content, value.contentPatch);
+        } catch (error) {
+          item.reject(error instanceof Error ? error : Error(String(error)));
+          return;
+        }
+      }
+      if (Number.isSafeInteger(value.contentId)) contentIds.set(value.reply, value.contentId);
       item.resolve(value.reply);
     }
   };
@@ -193,6 +214,7 @@ export function createWorkerEditorRuntime(options: WorkerRuntimeOptions = {}): E
         const envelope = {
           id,
           message,
+          ...(sharedContent ? { contentBase: sharedContent.id } : {}),
           ...(projection === true
             ? { viewProjection: 'owner-window-v1' }
             : projection && typeof projection === 'object'
@@ -267,6 +289,8 @@ export function createWorkerEditorRuntime(options: WorkerRuntimeOptions = {}): E
       ...raw,
       meta: { ...raw.meta, ...(captured ? { context: captured } : {}) },
     })() as RuntimeReply;
+    const contentId = contentIds.get(raw);
+    if (contentId !== undefined) sharedContent = { id: contentId, content: reply.content };
     if (/MutationUncertain|HistoryMutationUncertain/.test(String(reply.error ?? '')))
       poisoned = true;
     if (
