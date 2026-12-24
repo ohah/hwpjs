@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
+import { waitsForInput } from '../src/command-support.ts';
 // Execute the exact controller function, without mounting the controller/browser.
 // Dependencies below are controlled callbacks, not a Native or GUI test.
 const filename =
@@ -11,9 +12,10 @@ const start = source.indexOf('  async function runAction('),
   end = source.indexOf('\n  const shell = createDemoShell', start);
 assert(start >= 0 && end > start);
 const functionSource = stripTypeScriptTypes(source.slice(start, end));
-function route(log, historyHost = true) {
+function route(log, historyHost = true, typing = {}) {
   const deps = {
     closed: false,
+    waitsForInput,
     presentation: () => ({ actions: new Proxy({}, { get: () => ({ enabled: true }) }) }),
     note: () => {},
     generatedTableGrid: { handles: () => false },
@@ -42,6 +44,7 @@ function route(log, historyHost = true) {
             log.push('host:' + command);
             return true;
           },
+          ...typing,
         }
       : {},
     editor: {
@@ -71,6 +74,23 @@ for (const command of ['text-color', 'page-settings', 'undo', 'redo'])
       assert(!log.some((s) => s.startsWith('shape:')));
     },
   );
+test('exact controller routing: a command behind text being saved runs in its turn, history does not wait', async () => {
+  const log = [];
+  let turn;
+  const run = route(log, true, {
+    commitComposition: () => log.push('commit'),
+    whenInputSettled: (next) => {
+      turn = next;
+      return true;
+    },
+  });
+  await run({ command: 'text-color' });
+  assert.deepEqual(log, ['commit']);
+  await turn();
+  assert.deepEqual(log, ['commit', 'text-color']);
+  await run({ command: 'undo' });
+  assert.deepEqual(log, ['commit', 'text-color', 'host:undo']);
+});
 test('exact controller routing: direct Core undo call starts before existing undo promise await', async () => {
   const log = [],
     run = route(log, false);
