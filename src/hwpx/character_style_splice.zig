@@ -48,13 +48,13 @@ pub fn splice(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tr
 }
 
 pub fn splicePositions(a: std.mem.Allocator, paragraph: *model.Paragraph, positions: []const @import("paragraph_text_positions.zig").Segment, start: u32, deleted: u32, inserted: []const u8, limit: usize) !bool {
-    const target = @import("text_splice_transaction.zig").insertionSite(&paragraph.sites, positions, start) orelse return error.InvalidTextPosition;
+    const target = @import("text_splice_transaction.zig").rowInsertionSite(&paragraph.sites, positions, start, paragraph.generated_id != null) orelse return error.InvalidTextPosition;
     return splicePositionsAtSite(a, paragraph, positions, start, deleted, inserted, limit, target);
 }
 
 /// 기존 source binding을 소유한 tree를 명시하는 내부 경로입니다.
 pub fn splicePositionsWithTree(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, paragraph: *model.Paragraph, positions: []const @import("paragraph_text_positions.zig").Segment, start: u32, deleted: u32, inserted: []const u8, limit: usize) !bool {
-    const target = @import("text_splice_transaction.zig").insertionSite(&paragraph.sites, positions, start) orelse return error.InvalidTextPosition;
+    const target = @import("text_splice_transaction.zig").rowInsertionSite(&paragraph.sites, positions, start, paragraph.generated_id != null) orelse return error.InvalidTextPosition;
     return splicePositionsAtSiteWithTree(a, tree, paragraph, positions, start, deleted, inserted, limit, target);
 }
 

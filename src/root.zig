@@ -1532,6 +1532,7 @@ test {
     _ = @import("hwpx/paragraph_break_settings.zig");
     _ = @import("hwpx/paragraph_break_patch.zig");
     _ = @import("hwpx/paragraph_split_protection_tests.zig");
+    _ = @import("hwpx/split_typing_tests.zig");
     _ = @import("hwpx/inherited_field_row_tests.zig");
     _ = @import("hwpx/inherited_field_continuation_tests.zig");
     _ = @import("hwpx/field_label_content_policy_tests.zig");

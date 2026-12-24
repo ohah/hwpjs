@@ -23,6 +23,8 @@ pub fn splice(session: *editor.Session, section_index: usize, paragraph: usize, 
     var transferred = false;
     defer if (!transferred) candidate.deinit(a);
     const owned = &candidate.paragraphs[index];
+    // A split wrote down which objects and tabs this row holds. Its text goes on that path too.
+    if (owned.protected_positions != null and owned.column_boundaries == null) return null;
     if (anchored and owned.column_boundaries == null) {
         // Keep protected anchors on their established ownership-aware path.
         // Column-only paragraphs still use the column transaction below.

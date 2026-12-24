@@ -15,6 +15,8 @@ pub fn hasSourceField(tree: *const Tree, owner: usize) !bool {
 pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, current: *const Values, index: usize, start: u32, end: u32, id: u32, limit: usize, max_markers: usize) !?Values {
     if (current.paragraphs[index].field_positions != null and current.paragraphs[index].pieces != null)
         return try @import("field_joined_split_values.zig").prepare(a, trees, section, current, index, start, end, id, limit);
+    // Without a list, the markers of a split paragraph all stayed in its first row.
+    if (current.paragraphs[index].generated_id != null and current.paragraphs[index].field_positions == null) return null;
     if (!try hasSourceField(&trees[section], current.paragraphs[index].template_element)) return null;
     var report = try @import("field_markers.zig").inspect(a, trees, .{});
     defer report.deinit();
@@ -26,6 +28,7 @@ pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
         const kind = begin.begin.?.type_raw orelse return null;
         if (!@import("field_text_kind.zig").supported(kind)) return null;
     }
+    if (try @import("field_head_split.zig").prepare(a, trees, section, current, index, start, end, id, &report, limit, max_markers)) |values| return values;
     if (current.paragraphs[index].character_styles != null) {
         var materialized = try current.clone(a);
         defer materialized.deinit(a);

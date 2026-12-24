@@ -19,6 +19,16 @@ pub fn validateEdit(range: ranges.Range, section: usize, segments: []const posit
 pub fn insertionSite(range: ranges.Range, section: usize, segments: []const positions.Segment, unit: usize) !usize {
     const span = project(range, section, segments) orelse return error.MissingFieldTextSite;
     if (unit < span.start_unit or unit > span.end_unit) return error.InvalidTextPosition;
+    // The field start has no character of its own before it, so it takes the run of its first one.
+    // An empty field, or the empty line split off its end, goes on in its last run.
+    var last: ?usize = null;
+    if (unit == span.start_unit) for (segments) |segment| {
+        if (segment.kind != .text or segment.source_start < range.content_start or segment.source_start >= range.content_end) continue;
+        if (segment.start_unit != unit) break;
+        last = segment.index;
+        if (segment.end_unit > unit) return last.?;
+    };
+    if (span.start_unit == span.end_unit) if (last) |index| return index;
     for (segments) |segment| {
         if (segment.kind != .text or segment.source_start < range.content_start or segment.source_start >= range.content_end) continue;
         if (unit >= segment.start_unit and unit <= segment.end_unit) return segment.index;

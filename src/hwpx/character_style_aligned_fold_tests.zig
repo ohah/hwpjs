@@ -33,11 +33,11 @@ test "HWPX character style aligned fold restores authoritative partition on allo
         }.run, .{ &tree, &split });
         if (at == 0) {
             split.paragraphs[0].character_styles.?[0].char_shape_id = 9;
-            var retained = try @import("paragraph_structure_merge.zig").prepare(a, &tree, &split, 0, 10000);
-            defer retained.deinit(a);
-            try std.testing.expect(retained.paragraphs[0].pieces != null);
-            try std.testing.expectEqual(@as(?u32, 9), retained.paragraphs[0].character_styles.?[0].char_shape_id);
-            try std.testing.expectEqual(@as(?u32, 7), retained.paragraphs[0].character_styles.?[1].char_shape_id);
+            // The shape of an empty line goes with the line. The text behind it keeps its own.
+            var joined = try @import("paragraph_structure_merge.zig").prepare(a, &tree, &split, 0, 10000);
+            defer joined.deinit(a);
+            try std.testing.expect(joined.paragraphs[0].pieces == null);
+            try std.testing.expectEqualSlices(@import("character_style_paint.zig").Span, values.paragraphs[0].character_styles.?, joined.paragraphs[0].character_styles.?);
         }
     }
 }

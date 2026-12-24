@@ -19,7 +19,7 @@ pub fn buildInherited(a: std.mem.Allocator, trees: []const Tree, section: usize,
 
 fn buildMode(a: std.mem.Allocator, trees: []const Tree, section: usize, paragraph: *const Paragraph, report: *const fields.Report, limit: usize, anchored: bool) ![]Position {
     if (section >= trees.len) return error.InvalidPartOrdinal;
-    if (paragraph.pieces != null or paragraph.protected_positions != null or paragraph.field_positions != null or paragraph.generated_id != null) return error.UnsupportedStructuralFieldEdit;
+    if (paragraph.pieces != null or (paragraph.protected_positions != null and !anchored) or paragraph.field_positions != null or paragraph.generated_id != null) return error.UnsupportedStructuralFieldEdit;
     const tree = &trees[section];
     const ranges = try @import("field_text_ranges.zig").build(a, trees, report);
     defer a.free(ranges);
@@ -31,7 +31,9 @@ fn buildMode(a: std.mem.Allocator, trees: []const Tree, section: usize, paragrap
         else => return err,
     };
     if (!plain) try policy.validateForFieldText(tree, &paragraph.sites, locations, 1);
-    const positions = if (plain)
+    const positions = if (paragraph.protected_positions != null)
+        try @import("paragraph_protected_positions.zig").build(a, tree, paragraph)
+    else if (plain)
         try @import("paragraph_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1)
     else
         try @import("anchor_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1);

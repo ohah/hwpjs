@@ -29,8 +29,9 @@ pub fn spliceMode(a: std.mem.Allocator, tree: *const Tree, current: *model.Value
         if (paragraph.pieces != null) return @import("column_boundary_joined_splice.zig").spliceGroup(a, tree, current.paragraphs[group.start..group.end], index - group.start, start, deleted, inserted, limit - other);
         return @import("column_boundary_splice.zig").spliceGroup(a, tree, current.paragraphs[group.start..group.end], index - group.start, start, deleted, inserted, limit - other, anchored);
     }
-    if (paragraph.protected_positions != null) {
-        if (!anchored and paragraph.pieces == null) return error.UnsupportedAnchoredStructure;
+    if (paragraph.protected_positions) |items| {
+        // A tab or a line break is one unit of plain text too. Only an object needs the anchored call.
+        if (!anchored and paragraph.pieces == null) for (items) |item| if (item.kind == .anchor) return error.UnsupportedAnchoredStructure;
         return @import("paragraph_protected_splice.zig").splice(a, tree, paragraph, start, deleted, inserted, limit - other);
     }
     if (paragraph.character_styles != null and paragraph.pieces == null) {
@@ -52,6 +53,7 @@ pub fn spliceMode(a: std.mem.Allocator, tree: *const Tree, current: *model.Value
     const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);
     defer a.free(locations);
     if (anchored) return @import("anchor_paragraph_edit.zig").splice(a, tree, &paragraph.sites, locations, 1, start, deleted, inserted, limit - other);
+    if (paragraph.generated_id != null) return @import("plain_paragraph_edit.zig").spliceContinuation(a, tree, &paragraph.sites, locations, start, deleted, inserted, limit - other);
     return @import("plain_paragraph_edit.zig").spliceWithTabs(a, tree, &paragraph.sites, locations, 1, start, deleted, inserted, limit - other, true);
 }
 

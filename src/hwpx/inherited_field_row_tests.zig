@@ -208,10 +208,11 @@ test "inherited candidate narrow fallback and generic label controls" {
     try std.testing.expectEqual(@as(usize, 2), before.len);
     try std.testing.expectError(error.ProtectedFieldRange, s.spliceFieldLabel(0, 2, before[0].begin_element, 2, 0, "NO"));
     try installCurrent(&s);
-    try std.testing.expectError(error.UnsupportedNestedFieldLabel, s.spliceFieldLabel(0, 2, before[0].begin_element, 2, 0, "NO"));
+    // An edit elsewhere changes neither the labels nor what they protect.
+    try std.testing.expectError(error.ProtectedFieldRange, s.spliceFieldLabel(0, 2, before[0].begin_element, 2, 0, "NO"));
     const current = try s.fieldLabels(0, 2);
     defer a.free(current);
-    try std.testing.expectEqual(@as(usize, 0), current.len);
+    try std.testing.expectEqualSlices(@import("field_label_targets.zig").Target, before, current);
 }
 
 test "a field beside an object keeps every label after another paragraph is formatted" {
@@ -325,7 +326,8 @@ test "inherited candidate actual topology current positions and source tampering
         copies[n].field_positions = &.{};
         try rejectQueryAndMutation(&proxy, p, begin);
         copies[n] = old;
-        copies[n].column_boundaries = &.{};
+        var foreign = [_]@import("column_boundary_position.zig").Position{.{ .source_element = 1, .unit = 0, .affinity = .right }};
+        copies[n].column_boundaries = &foreign;
         try rejectQueryAndMutation(&proxy, p, begin);
         copies[n] = old;
         copies[n].template_element = 0;

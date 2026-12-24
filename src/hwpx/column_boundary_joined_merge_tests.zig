@@ -210,7 +210,8 @@ test "joined column remerge preserves authority and crossing text through source
         }
     }.run, .{ &tree, &three });
     try std.testing.expect(try @import("text_site_edit.zig").splice(a, &three.paragraphs[1].sites, 1, 0, 0, "X", 10000));
-    try std.testing.expect(try @import("paragraph_structure_splice.zig").splice(a, &tree, &three, 2, 0, 0, "R", 10000));
+    // In the site before the text on its left, so the parts cannot simply fold.
+    try std.testing.expect(try @import("text_site_edit.zig").splice(a, &three.paragraphs[2].sites, 0, 0, 0, "R", 10000));
     var generated_merge = try @import("paragraph_structure_merge.zig").prepare(a, &tree, &three, 1, 10000);
     defer generated_merge.deinit(a);
     try std.testing.expectEqual(@as(usize, 4), generated_merge.paragraphs[1].pieces.?.len);

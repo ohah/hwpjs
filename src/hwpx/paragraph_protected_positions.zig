@@ -45,7 +45,9 @@ pub fn buildSingle(a: std.mem.Allocator, tree: *const Tree, paragraph: *const mo
     if (paragraph.pieces != null) return error.SourceBindingMismatch;
     const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);
     defer a.free(locations);
-    const original = try @import("anchor_paragraph_edit.zig").segments(a, tree, &paragraph.sites, locations, 1);
+    const edit = @import("anchor_paragraph_edit.zig");
+    // A part of a split paragraph can stand beside field markers. They take no place in the text.
+    const original = if (paragraph.generated_id != null or paragraph.protected_positions != null) try edit.styledSegments(a, tree, &paragraph.sites, locations, 1) else try edit.segments(a, tree, &paragraph.sites, locations, 1);
     defer a.free(original);
     const protected = paragraph.protected_positions orelse return a.dupe(Segment, original);
     var owned: std.AutoHashMapUnmanaged(usize, model.ProtectedPosition) = .empty;

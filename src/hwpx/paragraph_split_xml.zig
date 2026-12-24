@@ -156,7 +156,7 @@ fn writeModePolicyTitles(a: std.mem.Allocator, tree: *const Tree, paragraph_elem
         } else ordinal = location.paragraph_ordinal;
     }
     const selected_ordinal = ordinal orelse return error.MissingTextSite;
-    if (field_moves != null) try @import("plain_paragraph_policy.zig").validateForCharacterFormat(tree, original, locations, selected_ordinal) else if (moves != null) try @import("plain_paragraph_policy.zig").validateWithAnchors(tree, original, locations, selected_ordinal) else try @import("plain_paragraph_policy.zig").validate(tree, original, locations, selected_ordinal);
+    if (field_moves != null) try @import("plain_paragraph_policy.zig").validateForCharacterFormat(tree, original, locations, selected_ordinal) else if (moves != null and continuation) try @import("plain_paragraph_policy.zig").validateForFieldText(tree, original, locations, selected_ordinal) else if (moves != null) try @import("plain_paragraph_policy.zig").validateWithAnchors(tree, original, locations, selected_ordinal) else try @import("plain_paragraph_policy.zig").validate(tree, original, locations, selected_ordinal);
     if (try @import("paragraph_site_owner.zig").resolve(tree, original, locations, selected_ordinal) != paragraph_element) return error.SourceBindingMismatch;
     var selected_count: usize = 0;
     for (original.items, locations) |before, location| {

@@ -60,7 +60,7 @@ pub fn apply(a: std.mem.Allocator, tree: *const Tree, before: *const P, right: *
     if (selected) |numeric| if (std.mem.indexOfScalar(u32, resource_ids, numeric) == null) return error.InvalidResourceReference;
     const right_positions = try positions(a, tree, right);
     defer a.free(right_positions);
-    const target = @import("text_splice_transaction.zig").insertionSite(&right.sites, right_positions, 0) orelse return error.InvalidTextSites;
+    const target = @import("text_splice_transaction.zig").rowInsertionSite(&right.sites, right_positions, 0, true) orelse return error.InvalidTextSites;
     const current = try spans(a, tree, right, right_positions, resource_ids, max_spans);
     errdefer a.free(current);
     var selected_index: ?usize = null;

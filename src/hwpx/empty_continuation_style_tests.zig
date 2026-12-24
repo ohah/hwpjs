@@ -3,7 +3,7 @@ const t = std.testing;
 const Tree = @import("xml_part_tree.zig").Tree;
 const V = @import("paragraph_structure_values.zig");
 const helper = @import("empty_continuation_style.zig");
-const source = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p id='1' paraPrIDRef='0'><p:run charPrIDRef='6'><p:t>AB</p:t></p:run><p:run charPrIDRef='5'><p:t>CD</p:t></p:run></p:p></s:sec>";
+const source = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p id='1' paraPrIDRef='0'><p:run charPrIDRef='6'><p:t>AB</p:t></p:run><p:run charPrIDRef='5'><p:t>CD</p:t></p:run><p:run charPrIDRef='3'><p:t></p:t></p:run></p:p></s:sec>";
 fn values(a: std.mem.Allocator, tree: *const Tree) !V.Values {
     var sites = try @import("text_sites.zig").collect(a, tree, .{});
     defer sites.deinit(a);
@@ -23,12 +23,13 @@ fn run(a: std.mem.Allocator, tree: *const Tree, before: *const V.Values) !void {
         for (right.sites.items) |site| try t.expectEqual(@as(usize, 0), site.text.len);
         return err;
     };
-    try t.expectEqual(@as(usize, 2), right.sites.items.len);
-    try t.expectEqual(@as(?u32, 5), right.character_styles.?[0].char_shape_id);
-    try t.expectEqual(@as(?u32, 5), right.character_styles.?[1].char_shape_id);
+    // The new line goes on in the last run, which has another shape than the caret had.
+    try t.expectEqual(@as(usize, 3), right.sites.items.len);
+    try t.expectEqual(@as(?u32, 6), right.character_styles.?[0].char_shape_id);
+    try t.expectEqual(@as(?u32, 5), right.character_styles.?[2].char_shape_id);
     var cloned = try right.clone(a);
     defer cloned.deinit(a);
-    try t.expectEqual(@as(?u32, 5), cloned.character_styles.?[0].char_shape_id);
+    try t.expectEqual(@as(?u32, 5), cloned.character_styles.?[2].char_shape_id);
 }
 test "continuation helper OOM keeps all source sites and uncommitted style atomic" {
     const a = t.allocator;
@@ -123,19 +124,18 @@ fn contextSession(first: []const u8, last: []const u8, parent_style: bool, with_
     }
     try t.expect(try session.splitParagraph(0, 1, 4, 0));
     const right = &session.sections[0].structure_values.?.paragraphs[1];
-    if (expected) |id| {
-        // 선택한 carrier는 두 source site를 모두 보존하면서 numeric intent를 소유합니다.
-        try t.expectEqual(@as(?u32, id), right.character_styles.?[0].char_shape_id);
-    } else if (parent_style) {
-        // The raw absent tail is now owned on the insertion carrier, not resolved to 0/5.
-        try t.expect(right.character_styles != null);
-        for (right.character_styles.?) |span| try t.expect(span.char_shape_id == null);
-    } else try t.expect(right.character_styles == null);
     try t.expectEqual(@as(usize, 2), right.sites.items.len);
+    // What is typed in the new line has the reference at the caret, also when that is none at all.
+    try t.expect(try session.splice(0, 2, 0, 0, "새"));
     const saved = try session.save();
     defer a.free(saved);
     var reopened = try @import("editor_session.zig").open(a, saved, .{});
     defer reopened.deinit();
+    const tree = &reopened.sections[0].tree;
+    const typed = for (reopened.sections[0].sites.items) |site| {
+        if (std.mem.eql(u8, site.text, "새")) break site;
+    } else return error.TestExpectedEqual;
+    try t.expectEqual(expected, try @import("character_style_projection.zig").runId(a, tree, tree.elements[typed.element_index].parent.?));
     const roundtrip = try reopened.save();
     defer a.free(roundtrip);
     try t.expectEqualSlices(u8, saved, roundtrip);

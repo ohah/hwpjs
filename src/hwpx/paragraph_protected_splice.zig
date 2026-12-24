@@ -12,7 +12,7 @@ pub fn splice(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tr
     const changed = if (candidate.character_styles != null)
         try @import("character_style_splice.zig").splicePositionsWithTree(a, tree, &candidate, segments, start, deleted, inserted, limit)
     else
-        try @import("text_splice_transaction.zig").spliceProjected(a, &candidate.sites, segments, start, deleted, inserted, limit, null);
+        try @import("text_splice_transaction.zig").spliceProjected(a, &candidate.sites, segments, start, deleted, inserted, limit, @import("text_splice_transaction.zig").rowInsertionSite(&candidate.sites, segments, start, candidate.generated_id != null));
     if (!changed) return false;
     const end = std.math.add(u32, start, deleted) catch return error.InvalidTextPosition;
     const inserted_units = try @import("text_site_edit.zig").utf16Length(inserted);

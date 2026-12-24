@@ -46,7 +46,9 @@ pub fn linkedSegments(self: anytype, section_index: usize, paragraph: usize) ![]
     const index = paragraph - selected.first_paragraph;
     if (index >= values.paragraphs.len) return error.InvalidParagraphIndex;
     const owned = &values.paragraphs[index];
-    if (owned.generated_id != null or owned.pieces != null) return error.UnsupportedFieldLabel;
+    if (owned.pieces != null) return error.UnsupportedFieldLabel;
+    // A part of a split paragraph has only the tabs and objects that stayed in it.
+    if (owned.protected_positions != null) return @import("paragraph_protected_positions.zig").build(a, &selected.tree, owned);
     const locations = try @import("paragraph_structure_locations.zig").build(a, &selected.tree, owned);
     defer a.free(locations);
     // The same units as before the other edit: a picture keeps its place.
@@ -63,7 +65,13 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
         if (selected.structure_values) |values| {
             const index = paragraph - selected.first_paragraph;
             if (index >= values.paragraphs.len) return error.InvalidParagraphIndex;
-            if (values.paragraphs[index].field_positions != null) return error.UnsupportedStructuralFieldEdit;
+            const row = &values.paragraphs[index];
+            if (row.field_positions != null) return error.UnsupportedStructuralFieldEdit;
+            // Source offsets tell which field the text of a split row is in, unless one ends in the
+            // paragraph itself. Then the rows have recorded their markers.
+            if (row.generated_id != null) for (report.markers) |marker| {
+                if (marker.section_ordinal == section_index and marker.kind == .end and try @import("paragraph_site_owner.zig").ancestor(&selected.tree, marker.element_index) == row.template_element) return error.UnsupportedFieldLabel;
+            };
         }
         for (ranges) |range| {
             if (range.section == section_index and report.markers[range.begin_marker].element_index == begin_element) break :find_field range;
@@ -86,7 +94,7 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
 pub fn validateRow(self: anytype, section_index: usize, paragraph: usize, field: @import("field_text_ranges.zig").Range, report: *const @import("field_markers.zig").Report, ranges: []const @import("field_text_ranges.zig").Range, frames: []const @import("xml_tree_selection.zig").Frame, local_owner: ?usize) !void {
     const selected = &self.sections[section_index];
     validateLinkedMode(&selected.tree, field, report, ranges, frames, selected.structure_values == null, local_owner) catch |err| {
-        if (err != error.UnsupportedFieldLabelContent) return err;
+        if (err != error.UnsupportedFieldLabelContent and err != error.UnsupportedNestedFieldLabel) return err;
         const owner = try @import("inherited_field_row.zig").validate(self, section_index, paragraph, field, report, ranges, frames) orelse return err;
         try validateLinkedMode(&selected.tree, field, report, ranges, frames, true, owner);
     };
@@ -166,6 +174,7 @@ pub fn splice(self: anytype, section_index: usize, paragraph: usize, begin_eleme
     // Prepare metadata capacity before committing strings: no fallible
     // operation may follow a successful splice.
     try selected.field_dirty.ensureUnusedCapacity(a, prepared.dirty_elements.len);
+    const inserted_units = try @import("text_site_edit.zig").utf16Length(inserted);
     const styled = if (selected.structure_values) |*values| &values.paragraphs[paragraph - selected.first_paragraph] else null;
     const changed = if (styled != null and styled.?.character_styles != null) block: {
         const end = std.math.add(u32, start, deleted) catch return error.InvalidTextPosition;
@@ -173,6 +182,11 @@ pub fn splice(self: anytype, section_index: usize, paragraph: usize, begin_eleme
         break :block try @import("character_style_splice.zig").splicePositionsAtSiteWithTree(a, &selected.tree, styled.?, segments, start, deleted, inserted, self.options.max_text_bytes - other_bytes, target);
     } else try @import("field_label_splice.zig").splice(a, sites, segments, field, section_index, start, deleted, inserted, self.options.max_text_bytes - other_bytes);
     if (changed) {
+        if (styled) |row| if (row.protected_positions) |items| {
+            for (items) |*item| if (item.unit >= start + deleted) {
+                item.unit = item.unit - deleted + inserted_units;
+            };
+        };
         for (prepared.dirty_elements) |element_index| {
             var existing = false;
             for (selected.field_dirty.items) |*value| {

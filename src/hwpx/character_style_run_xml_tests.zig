@@ -22,7 +22,7 @@ test "HWPX styled field control-only runs preserve ownership and dirty through a
     defer a.free(removed);
     try std.testing.expect(std.mem.indexOf(u8, removed, "fieldBegin") == null);
     row.field_positions = &markers;
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const @import("xml_part_tree.zig").Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, marker: usize) !void {
             const xml = try @import("character_style_paragraph_xml.zig").writeFieldsDirty(allocator, parsed, paragraph, &.{.{ .element_index = marker, .dirty = true }}, 4000);
             defer allocator.free(xml);
@@ -255,7 +255,7 @@ test "HWPX character style run XML saves complete partition and reopens without 
     invalid[1] = spans[1];
     invalid[1].run_element = 1;
     try std.testing.expectError(error.SourceBindingMismatch, @import("character_style_run_xml.zig").write(a, &tree, &sites, &invalid, 1000));
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, t: *const @import("xml_part_tree.zig").Tree, s: *const @import("text_sites.zig").Sites, partition: []const Span) !void {
             const result = try @import("character_style_run_xml.zig").write(allocator, t, s, partition, 1000);
             defer allocator.free(result);

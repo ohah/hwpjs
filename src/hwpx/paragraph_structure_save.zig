@@ -151,7 +151,6 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
     try inventory.finish();
     const flat = try a.dupe(sites_mod.Site, original.items);
     defer a.free(flat);
-    const SiteKey = struct { element: usize, start: usize };
     var site_indices: std.AutoHashMapUnmanaged(SiteKey, usize) = .empty;
     defer site_indices.deinit(a);
     for (flat, 0..) |site, index| {
@@ -281,6 +280,36 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
             i = end;
             continue;
         }
+        if (paragraph.character_styles == null and try @import("field_head_split.zig").isGroup(tree, current.paragraphs[i..end])) {
+            // The first row stays in place with its objects and field starts. The others follow it.
+            try keepInPlace(a, tree, paragraph, &site_indices, flat, &changes, limit);
+            var child = tree.elements[paragraph.template_element].first_child;
+            while (child) |node| : (child = tree.elements[node].next_sibling) {
+                const element = tree.elements[node];
+                if (element.is(@import("document_xml.zig").paragraph_uri, "linesegarray")) try changes.append(a, .{ .start = element.start_tag.start, .end = element.end, .text = "", .serialized_xml = &.{} });
+            }
+            const close = tree.elements[paragraph.template_element].end_tag orelse return error.InvalidParagraphElement;
+            var bytes: std.ArrayList(u8) = .empty;
+            defer bytes.deinit(a);
+            try bytes.appendSlice(a, tree.source[close.start..close.end]);
+            for (current.paragraphs[i + 1 .. end]) |*part| {
+                const xml = if (part.character_styles != null)
+                    try @import("character_style_paragraph_xml.zig").writeFieldsDirtyOptions(a, tree, part, &.{}, options, limit -| bytes.items.len)
+                else
+                    try @import("paragraph_split_xml.zig").writeCurrent(a, tree, part, source, options, limit -| bytes.items.len);
+                defer a.free(xml);
+                const formatted = if (part.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, part.template_element, xml, id, limit -| bytes.items.len) else null;
+                defer if (formatted) |value| a.free(value);
+                const output = formatted orelse xml;
+                if (output.len > limit -| bytes.items.len) return error.LimitExceeded;
+                try bytes.appendSlice(a, output);
+            }
+            const replacement = try bytes.toOwnedSlice(a);
+            errdefer a.free(replacement);
+            try changes.append(a, .{ .start = close.start, .end = close.end, .text = "", .serialized_xml = replacement });
+            i = end;
+            continue;
+        }
         var protected_group = false;
         for (current.paragraphs[i..end]) |part| if (part.protected_positions != null) {
             protected_group = true;
@@ -295,16 +324,7 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
             } else try @import("paragraph_protected_partition.zig").validate(a, tree, current.paragraphs[i..end]);
         }
         if (!protected_group and paragraph.pieces == null and paragraph.character_styles == null and paragraph.title_positions == null and end == i + 1 and !try @import("page_area_current_xml.zig").requiresRelocation(a, tree, paragraph) and !try @import("column_boundary_current_xml.zig").requiresRelocation(a, tree, paragraph)) {
-            if (paragraph.paragraph_shape_id) |id| {
-                const opening = try @import("paragraph_format_write.zig").write(a, tree, paragraph.template_element, id, limit);
-                errdefer a.free(opening);
-                const span = tree.elements[paragraph.template_element].start_tag;
-                try changes.append(a, .{ .start = span.start, .end = span.end, .text = "", .serialized_xml = opening });
-            }
-            for (paragraph.sites.items) |site| {
-                const index = site_indices.get(.{ .element = site.element_index, .start = site.start }) orelse return error.InvalidTextSites;
-                flat[index] = site;
-            }
+            try keepInPlace(a, tree, paragraph, &site_indices, flat, &changes, limit);
         } else {
             var bytes: std.ArrayList(u8) = .empty;
             defer bytes.deinit(a);
@@ -368,6 +388,22 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
         }
     }
     return save.writeWithChanges(a, tree, &projected, options, remaining_fields.items, changes.items, limit);
+}
+
+const SiteKey = struct { element: usize, start: usize };
+
+/// Only the texts and the paragraph shape of this row change; everything else stays as it is written.
+fn keepInPlace(a: std.mem.Allocator, tree: *const Tree, paragraph: *const model.Paragraph, indices: *const std.AutoHashMapUnmanaged(SiteKey, usize), flat: []sites_mod.Site, changes: *std.ArrayList(writer.Change), limit: usize) !void {
+    if (paragraph.paragraph_shape_id) |id| {
+        const opening = try @import("paragraph_format_write.zig").write(a, tree, paragraph.template_element, id, limit);
+        errdefer a.free(opening);
+        const span = tree.elements[paragraph.template_element].start_tag;
+        try changes.append(a, .{ .start = span.start, .end = span.end, .text = "", .serialized_xml = opening });
+    }
+    for (paragraph.sites.items) |site| {
+        const index = indices.get(.{ .element = site.element_index, .start = site.start }) orelse return error.InvalidTextSites;
+        flat[index] = site;
+    }
 }
 
 /// Takes over `xml`, also when it fails.

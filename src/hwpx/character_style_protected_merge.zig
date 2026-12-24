@@ -70,6 +70,10 @@ pub fn preparePositions(a: std.mem.Allocator, tree: *const Tree, output: *const 
                 const base = std.math.add(usize, segment.start_unit, move.target_offset) catch return error.LimitExceeded;
                 span.start_unit = std.math.add(usize, base, source.start_unit - move.source_start) catch return error.LimitExceeded;
                 span.end_unit = std.math.add(usize, base, source.end_unit - move.source_start) catch return error.LimitExceeded;
+                if (move.other_run and span.run_element != fallback.run_element) {
+                    if (span.char_shape_id == null) span.char_shape_id = try @import("character_style_projection.zig").runId(a, tree, span.run_element);
+                    span.run_element = fallback.run_element;
+                }
                 if (span.start_unit != cursor or span.end_unit > segment.end_unit or span.run_element != fallback.run_element) return error.InvalidTextSites;
                 try paint.append(a, &result, span, limit);
                 cursor = span.end_unit;

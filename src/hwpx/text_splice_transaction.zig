@@ -59,6 +59,27 @@ pub fn replacementIsNoOp(a: std.mem.Allocator, sites: *const sites_module.Sites,
     return std.mem.eql(u8, current.items[start_byte..end_byte], inserted);
 }
 
+/// The site for typed text in a row. A row that a split made begins with the emptied sites of the text
+/// before it. Those have no say in its first character, which continues the run of the text behind it.
+/// Without text behind it, the row was split off at the end and goes on in the last site.
+pub fn rowInsertionSite(sites: *const sites_module.Sites, positions: []const @import("paragraph_text_positions.zig").Segment, start: u32, continuation: bool) ?usize {
+    const leading = insertionSite(sites, positions, start);
+    if (!continuation or start != 0) return leading;
+    var last = leading;
+    for (positions) |position| {
+        if (position.kind != .text) return leading;
+        if (sites.items[position.index].anchor_boundary) {
+            if (position.end_unit != 0) return leading;
+            continue;
+        }
+        last = position.index;
+        if (position.end_unit != 0) break;
+    }
+    // Parts of one text element share its run, so a mark between them keeps its place.
+    if (leading) |index| if (last) |other| if (sites.items[index].element_index == sites.items[other].element_index) return leading;
+    return last;
+}
+
 /// Shared left-affinity choice for text and style transactions.
 pub fn insertionSite(sites: *const sites_module.Sites, positions: []const @import("paragraph_text_positions.zig").Segment, start: u32) ?usize {
     var fallback: ?usize = null;

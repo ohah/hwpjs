@@ -30,7 +30,8 @@ test "page area ordered pieces preserve alternating source run styles and single
     defer values.deinit(a);
     var split = try @import("paragraph_structure_split.zig").prepare(a, &tree, &values, 0, 4, 4, 999, 4000000);
     defer split.deinit(a);
-    _ = try @import("paragraph_structure_splice.zig").splice(a, &tree, &split, 3, 0, 0, "서식<&", 4000000);
+    // In the first site, before the text on its left, so the parts keep their order as pieces.
+    _ = try @import("text_site_edit.zig").splice(a, &split.paragraphs[3].sites, 0, 0, 0, "서식<&", 4000000);
     var left = try @import("paragraph_joined_values.zig").Joined.fromParagraph(a, &split.paragraphs[0]);
     defer left.deinit(a);
     var right = try @import("paragraph_joined_values.zig").Joined.fromParagraph(a, &split.paragraphs[3]);

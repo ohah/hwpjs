@@ -1398,13 +1398,6 @@ export function createReaderRuntime({
         paragraph.plainEditable = false;
         paragraph.anchorEditable = false;
       }
-      paragraph.anchoredSplitAvailable =
-        !paragraph.clipped &&
-        (paragraph.anchorEditable ||
-          (paragraph.plainEditable && /[\t\r\n]/.test(paragraph.text))) &&
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwpx_edit_split_anchored' && entry.kind === 'function',
-        );
       if (!paragraph.clipped && !paragraph.plainEditable && !paragraph.anchorEditable) {
         try {
           paragraph.fieldLabels = fieldLinkGuard.read(
@@ -1438,6 +1431,15 @@ export function createReaderRuntime({
           editor,
           paragraph,
           HWPX_DISPLAY_BOUNDS.maxUnits - units + paragraph.text.length,
+        );
+      // Text of a form field, shown with its objects by now, is no different: they go with their side.
+      paragraph.anchoredSplitAvailable =
+        !paragraph.clipped &&
+        (paragraph.anchorEditable ||
+          ((paragraph.plainEditable || paragraph.fieldLabels.length > 0) &&
+            /[\t\r\n\ufffc]/.test(paragraph.text))) &&
+        WebAssembly.Module.exports(module).some(
+          (entry) => entry.name === 'hwpx_edit_split_anchored' && entry.kind === 'function',
         );
       units += fieldLinkGuard.read(
         paragraph.section,

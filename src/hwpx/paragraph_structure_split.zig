@@ -16,7 +16,7 @@ pub fn prepareAnchored(a: std.mem.Allocator, tree: *const Tree, current: *const 
     return prepareMode(a, tree, current, index, at, end, id, limit, true);
 }
 
-fn prepareMode(a: std.mem.Allocator, tree: *const Tree, current: *const model.Values, index: usize, at: u32, end: u32, id: u32, limit: usize, anchored: bool) !model.Values {
+fn prepareMode(a: std.mem.Allocator, tree: *const Tree, current: *const model.Values, index: usize, at: u32, end: u32, id: u32, limit: usize, requested: bool) !model.Values {
     if (index >= current.paragraphs.len) return error.InvalidParagraphIndex;
     if (id == 0) return error.InvalidParagraphId;
     for (current.paragraphs) |paragraph| if (paragraph.generated_id == id) return error.DuplicateParagraphId;
@@ -27,9 +27,11 @@ fn prepareMode(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
     const selected = &selected_value;
     if (selected.column_boundaries != null and selected.pieces != null and selected.protected_positions != null)
         return @import("column_boundary_joined_tab_split_values.zig").prepare(a, tree, current, index, at, end, id, limit);
-    if (selected.column_boundaries != null) return @import("column_boundary_split.zig").prepare(a, tree, current, index, at, end, id, limit, anchored);
+    if (selected.column_boundaries != null) return @import("column_boundary_split.zig").prepare(a, tree, current, index, at, end, id, limit, requested);
     if (selected.pieces != null and selected.protected_positions != null)
         return @import("paragraph_structure_joined_tab_split.zig").prepare(a, tree, current, index, at, end, id, limit);
+    // A part of a split paragraph lists the tabs that stayed in it. Only an object needs the anchored call.
+    const anchored = requested or (selected.pieces == null and (onlyTabs(selected.protected_positions) or try hasOnlyTabs(a, tree, selected)));
     if ((!anchored and selected.protected_positions != null) or (anchored and selected.pieces != null)) return error.UnsupportedAnchoredStructure;
     if (selected.pieces != null) return @import("paragraph_structure_joined_split.zig").prepare(a, tree, current, index, at, end, id, limit);
     var continuation_sites: ?@import("text_sites.zig").Sites = null;
@@ -71,10 +73,32 @@ fn prepareMode(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
             initialized += 1;
         }
     }
-    if (!anchored) @import("paragraph_page_area_order.zig").afterSplit(tree, paragraphs, index);
+    if (!requested) @import("paragraph_page_area_order.zig").afterSplit(tree, paragraphs, index);
     const output: model.Values = .{ .paragraphs = paragraphs };
     _ = try output.byteSize(limit);
     return output;
+}
+
+/// Fixed-width spaces and the like are inline elements as tabs are. The plain split knows none of them.
+fn hasOnlyTabs(a: std.mem.Allocator, tree: *const Tree, row: *const model.Paragraph) !bool {
+    if (row.protected_positions != null) return false;
+    const segments = @import("paragraph_protected_positions.zig").build(a, tree, row) catch |err| switch (err) {
+        error.OutOfMemory, error.LimitExceeded => return err,
+        else => return false,
+    };
+    defer a.free(segments);
+    var tabs = false;
+    for (segments) |segment| switch (segment.kind) {
+        .text => {},
+        .anchor => return false,
+        else => tabs = true,
+    };
+    return tabs;
+}
+
+fn onlyTabs(positions: ?[]const model.ProtectedPosition) bool {
+    for (positions orelse return false) |item| if (item.kind == .anchor) return false;
+    return true;
 }
 
 test "HWPX structure split owns repeated generated values and preserves source on failure" {

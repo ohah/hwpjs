@@ -31,7 +31,10 @@ pub fn prepare(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").T
     if (candidate.title_positions) |items| a.free(items);
     candidate.title_positions = titles;
     for (candidate.sites.items, right.sites.items) |site, other| _ = try @import("text_sites_save.zig").siteChange(tree, site, other);
-    const moves = try @import("paragraph_protected_merge_text.zig").fillMapped(a, tree, &candidate, left, right, left_segments, right_segments, limit);
+    const text = @import("paragraph_protected_merge_text.zig");
+    // Joined rows have no character shapes of their own to write a move down in.
+    const fill = if (left.pieces == null) &text.fillRestyled else &text.fillMapped;
+    const moves = try fill(a, tree, &candidate, left, right, left_segments, right_segments, limit);
     defer a.free(moves);
     const count = std.math.add(usize, left.protected_positions.?.len, right.protected_positions.?.len) catch return error.LimitExceeded;
     const owned = try a.alloc(model.ProtectedPosition, count);
@@ -45,7 +48,11 @@ pub fn prepare(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").T
     a.free(candidate.protected_positions.?);
     candidate.protected_positions = owned;
     installed = true;
-    if (left.character_styles != null or right.character_styles != null) {
+    var restyled = false;
+    for (moves) |move| if (move.other_run) {
+        restyled = true;
+    };
+    if (restyled or left.character_styles != null or right.character_styles != null) {
         if (candidate.character_styles) |styles| a.free(styles);
         candidate.character_styles = null;
         candidate.character_styles = try @import("character_style_protected_merge.zig").prepare(a, tree, &candidate, left, right, left_segments, right_segments, moves, limit);

@@ -57,7 +57,7 @@ fn exercise(a: std.mem.Allocator, count: usize, check_oom: bool) !void {
     defer a.free(bytes);
     try std.testing.expectEqualStrings(expected.items, bytes);
     try std.testing.expectError(error.LimitExceeded, writer.tryWrite(a, &tree, &paragraph, spans, &dirty, bytes.len - 1));
-    if (check_oom) try std.testing.checkAllAllocationFailures(a, struct {
+    if (check_oom) try @import("../testing/allocation_failures.zig").check(struct {
         fn invokeWriter(allocator: std.mem.Allocator, t: *const Tree, p: *const Paragraph, styles: []const Span, fields: []const @import("text_sites_save.zig").FieldDirty) !void {
             const output = (try writer.tryWrite(allocator, t, p, styles, fields, 16 * 1024 * 1024)) orelse return error.ExpectedTitleRun;
             defer allocator.free(output);

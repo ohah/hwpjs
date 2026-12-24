@@ -90,6 +90,8 @@ fn projectMode(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
     for (current.paragraphs, 0..) |*row, ordinal| {
         var inherited: ?[]@import("field_position.zig").Position = null;
         defer if (inherited) |items| a.free(items);
+        // A later part of a split paragraph without a list holds no marker.
+        if (row.field_positions == null and row.generated_id != null and row.pieces == null) continue;
         const owned = if (row.field_positions) |items| items else inherited_source: {
             var has_marker = false;
             for (report.markers) |marker| {

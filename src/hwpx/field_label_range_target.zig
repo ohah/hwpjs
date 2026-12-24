@@ -44,6 +44,12 @@ pub fn select(session: anytype, section: usize, paragraph: usize, start: u32, en
                     else => return err,
                 };
                 a.free(segments);
+                const inside = try @import("field_owned_label_session.zig").insideSpans(a, &source.source.report, source.source.fields, section, field, targets);
+                defer a.free(inside);
+                @import("field_outside_range.zig").validate(inside, 0, start, end - start) catch |err| switch (err) {
+                    error.ProtectedFieldRange => continue,
+                    else => return err,
+                };
                 if (selected != null) return error.UnsupportedFieldLabelRange;
                 selected = target;
                 continue;

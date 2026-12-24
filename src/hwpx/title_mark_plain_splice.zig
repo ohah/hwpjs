@@ -9,6 +9,8 @@ pub fn splice(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tr
     defer a.free(locations);
     const changed = if (anchored)
         try @import("anchor_paragraph_edit.zig").splice(a, tree, &candidate.sites, locations, 1, start, deleted, inserted, limit)
+    else if (candidate.generated_id != null)
+        try @import("plain_paragraph_edit.zig").spliceContinuation(a, tree, &candidate.sites, locations, start, deleted, inserted, limit)
     else
         try @import("plain_paragraph_edit.zig").spliceWithTabs(a, tree, &candidate.sites, locations, 1, start, deleted, inserted, limit, true);
     if (!changed) return false;

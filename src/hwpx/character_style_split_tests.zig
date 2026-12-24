@@ -30,7 +30,9 @@ test "HWPX character style split clips selected deletion and rebases generated p
     try std.testing.expect(std.mem.indexOf(u8, xml, "charPrIDRef='9'><p:t>😀</p:t>") != null);
     try std.testing.expect(std.mem.indexOf(u8, xml, "<p:p id='2'") != null);
     try std.testing.expect(try @import("paragraph_structure_splice.zig").splice(a, &tree, &result, 1, 0, 0, "생성", 10000));
-    try std.testing.expectEqualStrings("생성", result.paragraphs[1].sites.items[0].text);
+    // The empty first run stays empty: new text continues the run of the text behind it.
+    try std.testing.expectEqualStrings("", result.paragraphs[1].sites.items[0].text);
+    try std.testing.expectEqualStrings("생성C", result.paragraphs[1].sites.items[1].text);
     try std.testing.expectError(error.SplitSurrogatePair, split(a, &tree, &values, 0, 2, 2, 2, 10000));
     try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, t: *const @import("xml_part_tree.zig").Tree, v: *const @import("paragraph_structure_values.zig").Values) !void {

@@ -7,6 +7,8 @@ pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
     const tree = &trees[section];
     const left = current.paragraphs[index].template_element;
     const right = current.paragraphs[right_index].template_element;
+    // Parts of one paragraph without lists: the first holds every marker, before and after.
+    if (left == right and current.paragraphs[index].field_positions == null and current.paragraphs[right_index].field_positions == null) return null;
     if (!try @import("field_split_session_candidate.zig").hasSourceField(tree, left) and !try @import("field_split_session_candidate.zig").hasSourceField(tree, right)) return null;
     var report = try @import("field_markers.zig").inspect(a, trees, .{});
     defer report.deinit();

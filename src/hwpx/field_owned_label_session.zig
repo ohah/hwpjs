@@ -1,6 +1,20 @@
 //! 현재 필드 문단 입력과 dirty 상태를 원자적으로 게시합니다.
 const std = @import("std");
 
+/// The other labels of this row inside the field. Their text is theirs alone, as in an untouched row.
+pub fn insideSpans(a: std.mem.Allocator, report: *const @import("field_markers.zig").Report, ranges: []const @import("field_text_ranges.zig").Range, section: usize, field: @import("field_text_ranges.zig").Range, labels: []const @import("field_label_targets.zig").Target) ![]@import("field_current_spans.zig").Span {
+    var spans: std.ArrayList(@import("field_current_spans.zig").Span) = .empty;
+    defer spans.deinit(a);
+    for (labels) |label| {
+        const other = for (ranges) |range| {
+            if (range.section == section and report.markers[range.begin_marker].element_index == label.begin_element) break range;
+        } else return error.InvalidFieldElement;
+        if (try @import("field_nested_ownership.zig").relation(field, other) != .ancestor) continue;
+        try spans.append(a, .{ .begin_element = label.begin_element, .paragraph_index = 0, .start = label.start, .end = label.end });
+    }
+    return spans.toOwnedSlice(a);
+}
+
 pub fn splice(self: anytype, section_index: usize, paragraph: usize, begin_element: usize, start: u32, deleted: u32, inserted: []const u8) !bool {
     const a = self.allocator;
     const selected = &self.sections[section_index];
@@ -21,6 +35,9 @@ pub fn splice(self: anytype, section_index: usize, paragraph: usize, begin_eleme
         for (ranges) |range| if (range.section == section_index and report.markers[range.begin_marker].element_index == begin_element) break :find_field range;
         return error.InvalidFieldElement;
     };
+    const inside = try insideSpans(a, &report, ranges, section_index, field, descriptors);
+    defer a.free(inside);
+    try @import("field_outside_range.zig").validate(inside, 0, start, deleted);
     const current = &selected.structure_values.?;
     const index = paragraph - selected.first_paragraph;
     var other_bytes: usize = 0;

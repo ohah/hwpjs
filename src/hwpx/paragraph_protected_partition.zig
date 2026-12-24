@@ -7,7 +7,7 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, paragraphs: []const mod
     if (paragraphs.len == 0) return error.SourceBindingMismatch;
     var inherited = paragraphs[0];
     inherited.protected_positions = null;
-    const original = try @import("paragraph_protected_positions.zig").build(a, tree, &inherited);
+    const original = try @import("field_head_split.zig").items(a, tree, &inherited) orelse return error.UnsupportedAnchoredStructure;
     defer a.free(original);
     var expected: std.AutoHashMapUnmanaged(usize, void) = .empty;
     defer expected.deinit(a);

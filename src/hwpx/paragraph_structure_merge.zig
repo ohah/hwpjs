@@ -22,6 +22,27 @@ pub fn preparePair(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig
     if (selected.page_area_positions != null or next.page_area_positions != null) return @import("page_area_structure_merge.zig").prepare(a, tree, current, index, right_index, limit);
     if (right_index == index + 1 and selected.template_element == next.template_element and selected.pieces != null and next.pieces != null and selected.column_boundaries != null and next.column_boundaries != null and selected.protected_positions != null and next.protected_positions != null)
         return @import("column_boundary_joined_tab_merge.zig").prepare(a, tree, current, index, limit);
+    if (right_index == index + 1) if (try @import("paragraph_same_source_merge.zig").prepare(a, tree, selected, next, right_index + 1 == current.paragraphs.len or current.paragraphs[right_index + 1].generated_id == null)) |whole| {
+        var row: ?model.Paragraph = whole;
+        defer if (row) |*value| value.deinit(a);
+        const paragraphs = try a.alloc(model.Paragraph, current.paragraphs.len - 1);
+        var initialized: usize = 0;
+        errdefer {
+            for (paragraphs[0..initialized]) |*paragraph| paragraph.deinit(a);
+            a.free(paragraphs);
+        }
+        for (current.paragraphs, 0..) |*paragraph, ordinal| {
+            if (ordinal == right_index) continue;
+            if (ordinal == index) {
+                paragraphs[initialized] = row.?;
+                row = null;
+            } else paragraphs[initialized] = try paragraph.clone(a);
+            initialized += 1;
+        }
+        const output: model.Values = .{ .paragraphs = paragraphs };
+        _ = try output.byteSize(limit);
+        return output;
+    };
     for ([_]*const model.Paragraph{ selected, next }) |part| {
         if (part.column_boundaries != null and part.protected_positions != null) return error.UnsupportedColumnBoundaryEdit;
     }

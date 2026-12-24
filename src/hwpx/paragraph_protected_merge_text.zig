@@ -3,9 +3,26 @@ const std = @import("std");
 const model = @import("paragraph_structure_values.zig");
 const Segment = @import("paragraph_text_positions.zig").Segment;
 const Tree = @import("xml_part_tree.zig").Tree;
-pub const Move = struct { side: usize, source_site: usize, target_site: usize, source_start: usize, target_offset: usize };
+pub const Move = struct {
+    side: usize,
+    source_site: usize,
+    target_site: usize,
+    source_start: usize,
+    target_offset: usize,
+    /// The text went to a site of another run. Its character shape has to be written down.
+    other_run: bool = false,
+};
 
 pub fn fillMapped(a: std.mem.Allocator, tree: *const Tree, output: *model.Paragraph, left: *const model.Paragraph, right: *const model.Paragraph, left_segments: []const Segment, right_segments: []const Segment, limit: usize) ![]Move {
+    return fill(a, tree, output, left, right, left_segments, right_segments, limit, false);
+}
+
+/// For a caller that writes down the character shape of every move into another run.
+pub fn fillRestyled(a: std.mem.Allocator, tree: *const Tree, output: *model.Paragraph, left: *const model.Paragraph, right: *const model.Paragraph, left_segments: []const Segment, right_segments: []const Segment, limit: usize) ![]Move {
+    return fill(a, tree, output, left, right, left_segments, right_segments, limit, true);
+}
+
+fn fill(a: std.mem.Allocator, tree: *const Tree, output: *model.Paragraph, left: *const model.Paragraph, right: *const model.Paragraph, left_segments: []const Segment, right_segments: []const Segment, limit: usize, restyle: bool) ![]Move {
     var moves: std.ArrayList(Move) = .empty;
     defer moves.deinit(a);
     var inherited = left.*;
@@ -51,12 +68,19 @@ pub fn fillMapped(a: std.mem.Allocator, tree: *const Tree, output: *model.Paragr
                     }
                 }
             }
+            var other_run = false;
+            if (target == null and input.text.len != 0 and restyle) for (output.sites.items, 0..) |site, index| {
+                if (index < last_target or previous[index] != last) continue;
+                target = index;
+                other_run = run(tree, site.element_index) != run(tree, input.element_index);
+                break;
+            };
             const index = target orelse {
                 if (input.text.len == 0) continue;
                 return error.UnsupportedAnchoredStructure;
             };
             if (input.text.len != 0) last_target = index;
-            try moves.append(a, .{ .side = side, .source_site = segment.index, .target_site = index, .source_start = segment.start_unit, .target_offset = try @import("text_site_edit.zig").utf16Length(output.sites.items[index].text) });
+            try moves.append(a, .{ .side = side, .source_site = segment.index, .target_site = index, .source_start = segment.start_unit, .target_offset = try @import("text_site_edit.zig").utf16Length(output.sites.items[index].text), .other_run = other_run });
             bytes = std.math.add(usize, bytes, input.text.len) catch return error.LimitExceeded;
             if (bytes > limit) return error.LimitExceeded;
             const joined = try std.mem.concat(a, u8, &.{ output.sites.items[index].text, input.text });

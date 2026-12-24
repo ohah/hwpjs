@@ -644,10 +644,11 @@ pub const Session = struct {
                 }
                 return text.toOwnedSlice(self.allocator);
             }
-            if (owned.protected_positions != null) return @import("paragraph_protected_positions.zig").text(self.allocator, &section.tree, owned, self.options.max_text_bytes);
-            const locations = try @import("paragraph_structure_locations.zig").build(self.allocator, &section.tree, owned);
-            defer self.allocator.free(locations);
-            const text = try @import("current_anchor_text.zig").read(self.allocator, &section.tree, owned, locations, self.options.max_text_bytes);
+            const text = if (owned.protected_positions != null) try @import("paragraph_protected_positions.zig").text(self.allocator, &section.tree, owned, self.options.max_text_bytes) else block: {
+                const locations = try @import("paragraph_structure_locations.zig").build(self.allocator, &section.tree, owned);
+                defer self.allocator.free(locations);
+                break :block try @import("current_anchor_text.zig").read(self.allocator, &section.tree, owned, locations, self.options.max_text_bytes);
+            };
             errdefer self.allocator.free(text);
             const guard = @import("field_source_outside_positions.zig").prepareAction(self, section_index, paragraph, 0, 0, .whole_anchored) catch |err| switch (err) {
                 error.ProtectedFieldRange => return error.UnsupportedStructuralFieldEdit,

@@ -86,13 +86,14 @@ test "character style site union adds empty provenance without replacing edited 
             var merged = try @import("column_boundary_merge.zig").prepare(allocator, parsed, &split, 0, 100000);
             defer merged.deinit(allocator);
             const paragraph = &merged.paragraphs[0];
-            try std.testing.expectEqual(@as(usize, if (different) 4 else 2), paragraph.sites.items.len);
-            try std.testing.expectEqualStrings(if (others) "A😀" else "A😀B", paragraph.sites.items[if (different) 3 else 1].text);
-            try std.testing.expectEqual(different, paragraph.pieces != null);
+            // The shape of the emptied run in front of the text goes with the split.
+            try std.testing.expectEqual(@as(usize, 2), paragraph.sites.items.len);
+            try std.testing.expectEqualStrings(if (others) "A😀" else "A😀B", paragraph.sites.items[1].text);
+            try std.testing.expect(paragraph.pieces == null);
             const spans = paragraph.character_styles.?;
-            try std.testing.expectEqual(@as(?u32, 1), spans[0].char_shape_id);
+            try std.testing.expectEqual(@as(?u32, if (different) 7 else 1), spans[0].char_shape_id);
             try std.testing.expectEqual(@as(?u32, 7), spans[1].char_shape_id);
-            const xml = if (others) try @import("column_boundary_group_xml.zig").write(allocator, parsed, merged.paragraphs, .{}, 100000) else if (different) try @import("column_boundary_joined_xml.zig").write(allocator, parsed, paragraph, .{}, 100000) else try @import("column_boundary_current_xml.zig").write(allocator, parsed, paragraph, .{}, 100000);
+            const xml = if (others) try @import("column_boundary_group_xml.zig").write(allocator, parsed, merged.paragraphs, .{}, 100000) else try @import("column_boundary_current_xml.zig").write(allocator, parsed, paragraph, .{}, 100000);
             defer allocator.free(xml);
             try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "colCount="));
             try std.testing.expect(std.mem.indexOf(u8, xml, "charPrIDRef='7'") != null);
