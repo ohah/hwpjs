@@ -1,3 +1,4 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { objectCollisionBox } from './object-collision-box.mjs';
 import { previewLineLayers } from './line-layers.mjs';
 import { lineCollisionFootprint } from './line-collision-footprint.mjs';
@@ -47,7 +48,9 @@ export function drawingCollisionInventory(content, layout) {
   if (content.lineErrors?.length) return fail('IncompleteLineCollisionInventory');
   const footprints = [...groups.footprints],
     expected = new Set(groups.covered);
-  const localPictureBindings = [];
+  const localPictureBindings = [],
+    paragraphs = content.paragraphs ?? [],
+    rows = layout.rows ?? [];
   let inlinePictures;
   let diagnostic;
   const add = (section, node, placed, margins, kind) => {
@@ -163,27 +166,20 @@ export function drawingCollisionInventory(content, layout) {
         const item = inlinePictures.get(
           picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit),
         );
-        const hosts = (layout.rows ?? [])
-          .map((row, index) => ({ row, index }))
-          .filter(
-            ({ row }) =>
-              row.kind === 'text' &&
-              row.section === picture.section &&
-              row.paragraph === picture.paragraph &&
-              row.startUnit <= picture.anchorUnit &&
-              picture.anchorUnit < row.endUnit,
-          );
+        const hosts = rowsOfParagraph(rows, picture.section, picture.paragraph).filter(
+          (row) =>
+            row.kind === 'text' &&
+            row.startUnit <= picture.anchorUnit &&
+            picture.anchorUnit < row.endUnit,
+        );
         // 글상자 안의 그림은 글상자가 차지하는 영역에 포함됩니다. 글상자의 줄이 아직 없을 때도 같습니다.
         if (
           !hosts.length &&
-          (content.paragraphs ?? []).some(
-            (p) =>
-              p.section === picture.section && p.paragraph === picture.paragraph && p.drawingText,
-          )
+          rowsOfParagraph(paragraphs, picture.section, picture.paragraph).some((p) => p.drawingText)
         )
           continue;
         if (!item || hosts.length !== 1) throw new Error('IncompleteDrawingCollisionGeometry');
-        const placed = inlinePictureRowPlacement(item, hosts[0].row, hosts[0].index);
+        const placed = inlinePictureRowPlacement(item, hosts[0], rows.indexOf(hosts[0]));
         if (placed.state !== 'placed') throw new Error(placed.error);
         placements = [placed];
       }
@@ -195,9 +191,7 @@ export function drawingCollisionInventory(content, layout) {
         picture.flow?.outsideMargins,
         'picture',
       );
-      const owners = (content.paragraphs ?? []).filter(
-        (p) => p.section === picture.section && p.paragraph === picture.paragraph,
-      );
+      const owners = rowsOfParagraph(paragraphs, picture.section, picture.paragraph);
       if (owners.some((p) => p.drawingText)) {
         const owner = owners[0]?.drawingText;
         const drawings = (content.drawings ?? []).filter(

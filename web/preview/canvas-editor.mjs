@@ -1370,6 +1370,8 @@ export function createCanvasEditor({
     place();
     input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
+  // 응답을 받은 뒤에는 새 본문이 이미 배치돼 있을 수 있습니다. 그때는 다시 배치하지 않습니다.
+  const clearDraft = () => (renderer.clearDraft ? renderer.clearDraft() : renderer.preview(null));
   const draftPreview = () => {
     const change =
       pending && textPending()
@@ -5716,8 +5718,7 @@ export function createCanvasEditor({
             target = paragraphTarget(restored.focus);
             committed = renderer.paragraph(target).text;
             input.value = committed;
-            if (renderer.clearDraft) renderer.clearDraft();
-            else renderer.preview(null);
+            clearDraft();
             setSelection(restored.anchor, restored.focus);
             reveal();
             report('실행 취소/다시 실행 적용 · 재조판 필요');
@@ -5750,8 +5751,7 @@ export function createCanvasEditor({
             // 복원 권한이 없으면 대기 입력을 보존하며 임의 위치로 보내지 않습니다.
             target = anchor = focus = null;
             input.disabled = true;
-            if (renderer.clearDraft) renderer.clearDraft();
-            else renderer.preview(null);
+            clearDraft();
             paint();
             report('이력은 적용됐지만 복원 위치를 확인할 수 없어 대기 입력을 보존했습니다.');
             return;
@@ -5776,8 +5776,7 @@ export function createCanvasEditor({
             : null;
           committed = paragraph.text;
           input.value = committed;
-          if (renderer.clearDraft) renderer.clearDraft();
-          else renderer.preview(null);
+          clearDraft();
           if (multi && renderer.selectionRanges?.(multi.anchor, multi.focus))
             setSelection(multi.anchor, multi.focus);
           else
@@ -5827,7 +5826,7 @@ export function createCanvasEditor({
           target = next;
           committed = paragraph.text;
           input.value = committed;
-          renderer.preview(null);
+          clearDraft();
           const unit = snapUnit(committed, Math.max(0, committed.length - previous.kept));
           setSelection({ ...target, unit }, { ...target, unit });
           reveal();
@@ -6063,7 +6062,7 @@ export function createCanvasEditor({
           historyRevision = revision;
           if (revisionChanged && !travelMessage)
             historySelections.remember(revision, anchor && focus ? { anchor, focus } : null);
-          renderer.preview(null);
+          clearDraft();
           if (!acknowledgedPlainDraftCurrent()) return;
           sync();
           if (!acknowledgedPlainDraftCurrent()) return;
@@ -6073,7 +6072,7 @@ export function createCanvasEditor({
           return;
         }
         if (previous.kind === 'splice-rich-character' && input.value === committed) {
-          renderer.preview(null);
+          clearDraft();
           sync();
           reveal();
         } else preview();

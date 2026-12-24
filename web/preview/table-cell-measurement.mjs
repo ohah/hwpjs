@@ -1,3 +1,4 @@
+import { repeatsParagraph, rowsOfParagraph } from './paragraph-row-index.mjs';
 import { cellFlowLineCount } from './cell-row-split-policy.mjs';
 import { layoutContent } from './layout.mjs';
 import { tableGrid } from './table-grid.mjs';
@@ -66,12 +67,7 @@ export function measureTableCells(
     maxRows < 1
   )
     return unavailable('InvalidTableCellMeasurement');
-  const members = new Map();
-  for (const paragraph of paragraphs) {
-    const key = `${paragraph.section}:${paragraph.paragraph}`;
-    if (members.has(key)) return unavailable('AmbiguousTableCellParagraph');
-    members.set(key, paragraph);
-  }
+  if (repeatsParagraph(paragraphs)) return unavailable('AmbiguousTableCellParagraph');
   const minima = new Map();
   for (const cell of table.cells) {
     const height = minimumCellHeight
@@ -101,7 +97,8 @@ export function measureTableCells(
     const selected = [];
     for (const id of cell.paragraphs) {
       const key = `${table.section}:${id}`,
-        paragraph = members.get(key);
+        rows = rowsOfParagraph(paragraphs, table.section, id),
+        paragraph = rows.length === 1 ? rows[0] : undefined;
       if (!paragraph || owned.has(key)) return unavailable('AmbiguousTableCellParagraph');
       if (
         paragraph.clipped ||

@@ -1,4 +1,4 @@
-// Header display values only. The owning native session remains authoritative.
+// Header and table attribute values only. The owning native session remains authoritative.
 const HEADER_READS = new Set([
   'characterShapes',
   'characterUnderlines',
@@ -18,6 +18,13 @@ const HEADER_READS = new Set([
   'paragraphShapes',
   'tabDefinitions',
   'tableCreationResources',
+]);
+// 원본 표의 속성입니다. 본문 글자를 고쳐도 바뀌지 않습니다.
+const TABLE_READS = new Set([
+  'tableCellMargin',
+  'tableGeometry',
+  'tableCaption',
+  'tablePagination',
 ]);
 const READ_ONLY_REQUESTS = new Set([
   'picture-bytes',
@@ -97,6 +104,14 @@ export function createDisplayResourceCache() {
           get(_, key) {
             const method = Reflect.get(editor, key, editor);
             if (typeof method !== 'function') return method;
+            if (TABLE_READS.has(key))
+              return (...args) => {
+                if (owner !== editor) throw new Error('StaleDisplayResourceOwner');
+                // 읽지 못하는 표는 매번 같은 오류를 냅니다. 다른 값까지 버릴 이유는 아닙니다.
+                const id = `${key}:${args.join(':')}`;
+                if (!values.has(id)) values.set(id, structuredClone(method.apply(editor, args)));
+                return structuredClone(values.get(id));
+              };
             if (!HEADER_READS.has(key)) return method.bind(editor);
             return (...args) => {
               if (owner !== editor) throw new Error('StaleDisplayResourceOwner');

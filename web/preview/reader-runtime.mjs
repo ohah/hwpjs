@@ -1561,7 +1561,7 @@ export function createReaderRuntime({
       ),
     );
     const tableContent = attachHwpxTables(
-      editor,
+      resources,
       attachHwpxStyles(resources, content, styleAvailable),
     );
     attachHwpxTableBorders(
@@ -5783,11 +5783,11 @@ export function createReaderRuntime({
             throw new Error('InvalidTextPosition');
           const plainTextSplice =
             message.kind === 'splice' && editor.canEdit(message.section, message.paragraph + 1);
-          if (!plainTextSplice) displayResources.invalidate();
           if (message.kind === 'format') {
+            displayResources.invalidate();
             editor.setCharacterFormat({ ...message, paragraph: message.paragraph + 1 });
-          } else
-            editOrReplace(message, () => {
+          } else {
+            const replaced = editOrReplace(message, () => {
               if (plainTextSplice) {
                 editor.splice(
                   message.section,
@@ -5857,6 +5857,9 @@ export function createReaderRuntime({
                 }
               }
             });
+            // 글자만 바꾼 편집은 머리 자료와 표 속성을 건드리지 않습니다.
+            if (replaced) displayResources.invalidate();
+          }
           applied = true;
           reader = await createHwpxReader(module);
           preview = reader.readTextEvents(editor.saveForDisplay());

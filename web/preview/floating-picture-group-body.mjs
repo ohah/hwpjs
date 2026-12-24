@@ -1,3 +1,4 @@
+import { measureWithoutAnchors } from './anchor-unit-lookup.mjs';
 import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { lineCollisionFootprint } from './line-collision-footprint.mjs';
@@ -27,7 +28,6 @@ import { projectNestedGroupCaptions } from './nested-group-caption-projection.mj
 import { projectFloatingGroupCaption } from './floating-group-caption-projection.mjs';
 import { groupRootCollisionFootprint } from './group-root-collision-footprint.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
-import { textMeasurement } from './text-measurement.mjs';
 import { inlinePictureIndex } from './picture-inline.mjs';
 import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
@@ -312,13 +312,7 @@ export function layoutFloatingPictureGroupBody(
   if (pictureIndex.size !== view.pictures.length || [...pictureIndex.values()].some((p) => !p))
     return fail('AmbiguousFloatingGroupBodyPictures');
   const sourceMeasure = pictureTextMeasure(pictureIndex, [], measure);
-  const bodyMeasure = (text, p, unit, kind) =>
-    kind === 'text' &&
-    anchors.some(
-      (a) => a.section === p.section && a.paragraph === p.paragraph && a.anchorUnit === unit,
-    )
-      ? { width: 0, height: textMeasurement(measure('', p, unit, kind)).height }
-      : sourceMeasure(text, p, unit, kind);
+  const bodyMeasure = measureWithoutAnchors(measure, anchors, sourceMeasure);
   const drawings = roots.map((root) => ({
     section: root.section,
     drawingNode: root.containerNode,

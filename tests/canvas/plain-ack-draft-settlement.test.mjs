@@ -9,7 +9,7 @@ import { createRenderer } from '../../web/preview/renderer.mjs';
 const original = JSON.parse(
   readFileSync(new URL('./fixtures/textbox-h5-public-observation.json', import.meta.url)),
 );
-function harness(t, { coreSelection = null } = {}) {
+function harness(t, { coreSelection = null, observeDrafts = true } = {}) {
   const doc = {
     activeElement: null,
     visibilityState: 'visible',
@@ -100,8 +100,11 @@ function harness(t, { coreSelection = null } = {}) {
     setInterval: () => 1,
     clearInterval() {},
   };
-  const renderer = createRenderer(canvas, viewport, { style: {} }, () => {}, environment);
+  let layouts = 0;
+  const renderer = createRenderer(canvas, viewport, { style: {} }, () => layouts++, environment);
   const preview = renderer.preview;
+  // Clearing a draft is observed at the same place as setting one.
+  if (observeDrafts) renderer.clearDraft = () => renderer.preview(null);
   renderer.preview = (value) => {
     drafts.push(value);
     return preview(value);
@@ -260,6 +263,9 @@ function harness(t, { coreSelection = null } = {}) {
     ack,
     edit,
     paint,
+    get layouts() {
+      return layouts;
+    },
     get content() {
       return content;
     },
@@ -286,6 +292,17 @@ test('ordinary acknowledged textbox splice retires its no-op draft and restores 
   // object-hit authority; ready Native hit is verified in the combined UI cohort.
   assert.equal(h.renderer.objectAtLogicalPoint(149.81333333333333 + 156.84 / 2, 169.84), null);
   assert.notEqual(h.renderer.getPageText(h.state, 0).reason, 'scene-not-current');
+});
+
+test('an acknowledged splice lays the new document out once', (t) => {
+  const h = harness(t, { observeDrafts: false });
+  h.type('p');
+  const before = h.layouts;
+  h.ack();
+  assert.equal(h.layouts - before, 1, 'the reply is laid out when it is shown, not again');
+  h.paint();
+  assert.equal(h.renderer.isPaintedFrameCurrent(), true);
+  assert.equal(h.renderer.layout().rows.filter((row) => row.text === '글상자p').length, 1);
 });
 
 test('queued local text keeps its draft until the final corresponding ACK', (t) => {

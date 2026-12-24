@@ -1,3 +1,4 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 export function drawingPageAnchor(drawing, paragraphs, pageRows) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
@@ -8,20 +9,16 @@ export function drawingPageAnchor(drawing, paragraphs, pageRows) {
     !Array.isArray(paragraphs)
   )
     return unavailable('InvalidDrawingPageAnchor');
-  const owners = paragraphs.filter(
-    (p) => p.section === drawing.section && p.paragraph === drawing.hostParagraph,
-  );
+  const owners = rowsOfParagraph(paragraphs, drawing.section, drawing.hostParagraph);
   if (
     owners.length !== 1 ||
     typeof owners[0].text !== 'string' ||
     owners[0].text[drawing.anchorUnit] !== '\ufffc'
   )
     return unavailable('InvalidDrawingPageAnchor');
-  const hosts = pageRows.filter(
+  const hosts = rowsOfParagraph(pageRows, drawing.section, drawing.hostParagraph).filter(
     (row) =>
       row.kind === 'text' &&
-      row.section === drawing.section &&
-      row.paragraph === drawing.hostParagraph &&
       row.startUnit <= drawing.anchorUnit &&
       drawing.anchorUnit < row.endUnit,
   );

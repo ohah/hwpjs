@@ -1,3 +1,4 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { withParagraphFlowReuse } from './paragraph-flow-reuse.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { pageRowFitHeight } from './page-row-extents.mjs';
@@ -185,8 +186,9 @@ export function layoutInlineGroupBody(
     groupCaptionParagraphKeys(roots, content.paragraphs) === null
   )
     return fail('UnsupportedInlineGroupOwnership');
+  const bodyKeys = new Set(body.map((p) => `${p.section}:${p.paragraph}`));
   const flows = (content.paragraphFlows ?? []).filter((row) =>
-    body.some((p) => p.section === row.section && p.paragraph === row.paragraph),
+    bodyKeys.has(`${row.section}:${row.paragraph}`),
   );
   if (
     flows.length !== body.length ||
@@ -198,9 +200,7 @@ export function layoutInlineGroupBody(
     seen = new Set(),
     splitTables = new Map();
   for (const paragraph of body) {
-    const matches = flows.filter(
-      (row) => row.section === paragraph.section && row.paragraph === paragraph.paragraph,
-    );
+    const matches = rowsOfParagraph(flows, paragraph.section, paragraph.paragraph);
     if (
       matches.length !== 1 ||
       paragraph.section !== setting.section_ordinal ||

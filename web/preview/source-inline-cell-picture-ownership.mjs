@@ -1,14 +1,31 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { hasFinitePictureCrop, hasPictureSourceErrors } from './picture-source-validation.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { inlinePictureIndex, picturePositionKey } from './picture-inline.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+
+function sectionCells(source, section) {
+  const cells = new Map();
+  for (const entry of source.tables.values()) {
+    if (entry.table?.section !== section) continue;
+    for (const cell of entry.table.cells ?? [])
+      for (const paragraph of new Set(cell.paragraphs)) {
+        const found = cells.get(paragraph);
+        if (found) found.push({ entry, cell });
+        else cells.set(paragraph, [{ entry, cell }]);
+      }
+  }
+  return cells;
+}
 
 // Cell pictures belong to their measured cell, never to body reservation.
 export function sourceInlineCellPictureOwnership(content, pictures, section, source) {
   const byNode = new Map(),
     remaining = [],
     ids = new Set(),
-    anchors = new Set();
+    anchors = new Set(),
+    paragraphs = content.paragraphs ?? [];
+  let cellsByParagraph;
   const fail = (picture) => ({
     state: 'unavailable',
     error: 'InvalidSourceInlineCellPictureOwner',
@@ -22,23 +39,16 @@ export function sourceInlineCellPictureOwnership(content, pictures, section, sou
     if (!picture || ids.has(id) || anchors.has(anchor)) return fail(picture);
     ids.add(id);
     anchors.add(anchor);
-    const owners = (content.paragraphs ?? []).filter(
-      (p) => p.section === picture.section && p.paragraph === picture.paragraph,
-    );
+    const owners = rowsOfParagraph(paragraphs, picture.section, picture.paragraph);
     if (!owners.some((p) => p.tableCell)) {
       remaining.push(picture);
       continue;
     }
     if (source?.state !== 'measured' || !(source.tables instanceof Map) || owners.length !== 1)
       return fail(picture);
-    const owner = owners[0],
-      matches = [];
-    for (const entry of source.tables.values()) {
-      if (entry.table?.section !== section) continue;
-      for (const cell of entry.table.cells ?? []) {
-        if (cell.paragraphs?.includes(picture.paragraph)) matches.push({ entry, cell });
-      }
-    }
+    const owner = owners[0];
+    cellsByParagraph ??= sectionCells(source, section);
+    const matches = cellsByParagraph.get(picture.paragraph) ?? [];
     if (matches.length !== 1) return fail(picture);
     const { entry, cell } = matches[0];
     if (entry.measured?.state !== 'measured') return fail(picture);

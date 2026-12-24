@@ -164,6 +164,48 @@ test('표 생성 리소스만 순수 텍스트 이력 편집 사이에 소유 �
   view.tableCreationResources();
   assert.equal(calls, 4);
 });
+test('표 속성은 글자 편집 사이에 인자별로 유지하고 읽지 못한 표는 다시 묻는다', () => {
+  const calls = [];
+  const cache = createDisplayResourceCache();
+  const editor = {
+    tableCellMargin(section, node) {
+      calls.push(`margin ${section} ${node}`);
+      return { margin: [node, 0, 0, 0] };
+    },
+    tableCaption(section, node) {
+      calls.push(`caption ${section} ${node}`);
+      throw new Error('DuplicateTableCaptionChild');
+    },
+    tablePlacements: () => calls.push('placements'),
+    characterShapes: () => [calls.push('shapes')],
+  };
+  const view = cache.view(editor);
+  for (let edit = 0; edit < 2; edit++) {
+    plain(cache, editor);
+    const first = view.tableCellMargin(0, 5);
+    first.margin[0] = 99;
+    assert.deepEqual(view.tableCellMargin(0, 5), { margin: [5, 0, 0, 0] });
+    assert.deepEqual(view.tableCellMargin(1, 5), { margin: [5, 0, 0, 0] });
+    assert.throws(() => view.tableCaption(0, 5), /DuplicateTableCaptionChild/);
+    view.characterShapes();
+    view.tablePlacements(0);
+    cache.finishRequest();
+  }
+  assert.deepEqual(calls, [
+    'margin 0 5',
+    'margin 1 5',
+    'caption 0 5',
+    'shapes',
+    'placements',
+    'caption 0 5',
+    'placements',
+  ]);
+  cache.beginRequest({ kind: 'split' }, { format: 'hwpx', editor, historyEnabled: true });
+  view.tableCellMargin(0, 5);
+  assert.equal(calls.at(-1), 'margin 0 5');
+  cache.view({});
+  assert.throws(() => view.tableCellMargin(0, 5), /StaleDisplayResourceOwner/);
+});
 test('표 생성 리소스의 형식 구조 이력 오류 문서 경계는 재조회한다', () => {
   for (const kind of [
     'format',

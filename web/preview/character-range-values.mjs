@@ -1,4 +1,5 @@
-import { uint, observationSpans } from './observation-structure.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
+import { isObjectList, uint, observationSpans } from './observation-structure.mjs';
 import { snapUnit } from './text-input.mjs';
 
 const graphemeBoundary = (text, unit, end = false) => snapUnit(text, unit, end) === unit;
@@ -10,22 +11,14 @@ export function characterRangeValues(
   { isBoundary = graphemeBoundary } = {},
   paragraphAt = undefined,
 ) {
-  if (
-    !Array.isArray(content?.paragraphs) ||
-    content.paragraphs.some((row) => !row || typeof row !== 'object') ||
-    !Array.isArray(ranges) ||
-    !ranges.length
-  )
-    return null;
+  if (!isObjectList(content?.paragraphs) || !Array.isArray(ranges) || !ranges.length) return null;
   const values = [];
   for (const range of ranges) {
     if (!range) return null;
     const paragraph =
       typeof paragraphAt === 'function'
         ? paragraphAt(range.section, range.paragraph)
-        : content.paragraphs.find(
-            (row) => row.section === range.section && row.paragraph === range.paragraph,
-          );
+        : rowsOfParagraph(content.paragraphs, range.section, range.paragraph)[0];
     const { startUnit: start, endUnit: end } = range;
     if (
       !paragraph ||

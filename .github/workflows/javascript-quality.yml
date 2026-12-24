@@ -351,8 +351,8 @@ jobs:
           set -euo pipefail
           export HWPJS_TEST_CORE_DIST="$PWD/packages/core/dist"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/plain-ack-draft-settlement.test.mjs 2>&1 | tee "$RUNNER_TEMP/plain-ack-settlement.tap"
-          grep -Eq '^# tests 17$' "$RUNNER_TEMP/plain-ack-settlement.tap"
-          grep -Eq '^# pass 17$' "$RUNNER_TEMP/plain-ack-settlement.tap"
+          grep -Eq '^# tests 18$' "$RUNNER_TEMP/plain-ack-settlement.tap"
+          grep -Eq '^# pass 18$' "$RUNNER_TEMP/plain-ack-settlement.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/plain-ack-settlement.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/plain-ack-settlement.tap"
       - name: Test chart family JS source regressions
@@ -786,6 +786,8 @@ jobs:
             ./tests/hwpx/object-placeholder-layout.test.mjs \
             ./tests/hwpx/object-body-restriction.test.mjs \
             ./tests/hwpx/paragraph-row-index.test.mjs \
+            ./tests/hwpx/observation-structure.test.mjs \
+            ./tests/hwpx/display-resource-cache.test.mjs \
             ./tests/hwpx/paragraph-borders.test.mjs \
             ./tests/hwpx/section-page-numbers.test.mjs \
             ./tests/hwpx/table-border-paint.test.mjs \

@@ -1,6 +1,7 @@
+import { measureWithoutAnchors } from './anchor-unit-lookup.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { drawingColumnContext } from './drawing-column-context.mjs';
 import { drawingRootSource, projectDrawingTextPage } from './drawing-text-page-projection.mjs';
-import { textMeasurement } from './text-measurement.mjs';
 import { drawingPagePolicyError } from './drawing-page-policy.mjs';
 import { drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { signedInt32 } from './signed-int32.mjs';
@@ -152,24 +153,18 @@ function layoutDrawingBodyAttempt(
         bodyPictureIds.has(`${p.section}:${p.drawingCaption.drawingNode}`)),
   );
   const bodyIds = new Set(bodySourceParagraphs.map((p) => `${p.section}:${p.paragraph}`));
-  const bodyMeasure = (text, paragraph, unit, kind) =>
-    kind === 'text' &&
-    (drawings.some(
-      (d) =>
-        d.section === paragraph.section &&
-        d.hostParagraph === paragraph.paragraph &&
-        d.anchorUnit === unit,
-    ) ||
-      (content.pictures ?? []).some(
-        (p) =>
-          !bodyPictureIds.has(`${p.section}:${p.pictureNode}`) &&
-          p.owner.anchorNode === p.pictureNode &&
-          p.section === paragraph.section &&
-          p.paragraph === paragraph.paragraph &&
-          p.anchorUnit === unit,
-      ))
-      ? { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height }
-      : measure(text, paragraph, unit, kind);
+  const bodyMeasure = measureWithoutAnchors(measure, [
+    ...drawings.map(({ section, hostParagraph, anchorUnit }) => ({
+      section,
+      paragraph: hostParagraph,
+      anchorUnit,
+    })),
+    ...(content.pictures ?? []).filter(
+      (p) =>
+        !bodyPictureIds.has(`${p.section}:${p.pictureNode}`) &&
+        p.owner.anchorNode === p.pictureNode,
+    ),
+  ]);
   const flowAnchors = new Map();
   for (const drawing of [...drawings, ...wrappedPolygons]) {
     const root = roots.get(drawing);
@@ -189,9 +184,7 @@ function layoutDrawingBodyAttempt(
     });
   }
   const cellDrawings = drawings.filter((d) =>
-    bodySourceParagraphs.some(
-      (p) => p.section === d.section && p.paragraph === d.hostParagraph && p.tableCell,
-    ),
+    rowsOfParagraph(bodySourceParagraphs, d.section, d.hostParagraph).some((p) => p.tableCell),
   );
   const bodyDrawings = [...drawings.filter((d) => !cellDrawings.includes(d)), ...wrappedPolygons];
   const collisionSource = wrappedPolygons.length

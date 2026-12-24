@@ -1,4 +1,5 @@
-import { uint, observationRows, observationSpans } from './observation-structure.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
+import { isObjectList, uint, observationRows, observationSpans } from './observation-structure.mjs';
 // 정규화된 원본 리소스 값의 공통 판정. 범위·권한은 호출자가 기존 검사로 확인한다.
 export function characterPropertyResourceValue(property, shape, underline, strike) {
   if (property === 'strike') return strike?.enabled;
@@ -65,17 +66,14 @@ export function characterRangesState(content, ranges, property) {
   if (
     !Array.isArray(ranges) ||
     !ranges.length ||
-    !Array.isArray(content?.paragraphs) ||
-    content.paragraphs.some((row) => !row || typeof row !== 'object') ||
+    !isObjectList(content?.paragraphs) ||
     ranges.some((range) => !range)
   )
     return null;
   const states = ranges.map((range) =>
     characterSelectionState(
       content,
-      content.paragraphs.find(
-        (row) => row.section === range.section && row.paragraph === range.paragraph,
-      ),
+      rowsOfParagraph(content.paragraphs, range.section, range.paragraph)[0],
       range.startUnit,
       range.endUnit,
       property,

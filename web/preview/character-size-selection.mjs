@@ -1,4 +1,5 @@
-import { uint, observationRows, observationSpans } from './observation-structure.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
+import { isObjectList, uint, observationRows, observationSpans } from './observation-structure.mjs';
 import { snapUnit } from './text-input.mjs';
 
 export const isSourceCharacterSize = (value) =>
@@ -49,16 +50,13 @@ export function characterSizeRangesState(content, ranges) {
   if (
     !Array.isArray(ranges) ||
     !ranges.length ||
-    !Array.isArray(content?.paragraphs) ||
-    content.paragraphs.some((row) => !row || typeof row !== 'object') ||
+    !isObjectList(content?.paragraphs) ||
     ranges.some((range) => !range)
   )
     return null;
   let size;
   for (const range of ranges) {
-    const row = content.paragraphs.find(
-      (paragraph) => paragraph.section === range.section && paragraph.paragraph === range.paragraph,
-    );
+    const [row] = rowsOfParagraph(content.paragraphs, range.section, range.paragraph);
     const state = characterSizeState(content, row, range.startUnit, range.endUnit);
     if (state === null) return null;
     if (size === undefined) size = state;

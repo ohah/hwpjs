@@ -2,6 +2,8 @@
 import { isUtf16Boundary } from '../../../../web/preview/utf16-boundary.mjs';
 // @ts-ignore Shared display coverage; no second range model.
 import { characterRangeValues } from '../../../../web/preview/character-range-values.mjs';
+// @ts-ignore Shared list check; no values are read here.
+import { isObjectList } from '../../../../web/preview/observation-structure.mjs';
 export interface CharacterTextColorObservation {
   readonly value: string | 'mixed' | null;
   readonly bindingValid: boolean;
@@ -28,8 +30,7 @@ export function characterTextColorObservation(
   )
     return unavailable();
   const paragraphs = (content as { paragraphs?: unknown }).paragraphs;
-  if (!Array.isArray(paragraphs) || paragraphs.some((row) => !row || typeof row !== 'object'))
-    return unavailable();
+  if (!isObjectList(paragraphs)) return unavailable();
   const colors = new Map<number, { color: number | null }>();
   for (const item of c.characterTextColors) {
     if (!item || typeof item !== 'object') return unavailable();

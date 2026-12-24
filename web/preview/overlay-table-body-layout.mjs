@@ -1,8 +1,8 @@
+import { measureWithoutAnchors } from './anchor-unit-lookup.mjs';
 import { tableSourceFailure } from './table-source-failure.mjs';
 import { measureNestedTable } from './nested-table-measurement.mjs';
 import { projectOverlayTablePage } from './overlay-table-page.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
-import { textMeasurement } from './text-measurement.mjs';
 import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
 
@@ -82,16 +82,7 @@ export function layoutOverlayTableBody(
     pictures: content.pictures?.filter((p) => !local.has(`${p.section}:${p.paragraph}`)),
     floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...anchors],
   };
-  const bodyMeasure = (text, paragraph, unit, kind) =>
-    kind === 'text' &&
-    anchors.some(
-      (a) =>
-        a.section === paragraph.section &&
-        a.paragraph === paragraph.paragraph &&
-        a.anchorUnit === unit,
-    )
-      ? { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height }
-      : measure(text, paragraph, unit, kind);
+  const bodyMeasure = measureWithoutAnchors(measure, anchors);
   const base = layoutBody(body, bodyMeasure, maxRows);
   if (base?.state !== 'paginated') return base;
   if (base.limited || !Array.isArray(base.rows) || !Array.isArray(base.pages))

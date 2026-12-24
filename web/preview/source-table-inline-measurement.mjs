@@ -1,3 +1,4 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { hwp5InlineChartFlow } from './hwp5-inline-chart-flow.mjs';
 import { tableSourceFailure } from './table-source-failure.mjs';
 import { mixedInlineTablePolicy } from './mixed-inline-table-policy.mjs';
@@ -47,8 +48,8 @@ export function measureSourceInlineTables(content, measure, maxRows) {
     if (tables.has(table.tableNode)) return unavailable('AmbiguousTablePageHost');
     const anchorReason = tablePageAnchorError(table.sourceGeometry);
     if (anchorReason) return { ...unavailable('UnsupportedTablePageAnchor'), anchorReason };
-    const host = content.paragraphs.find(
-      (p) => p.section === table.section && p.paragraph === table.hostParagraph && !p.tableCell,
+    const host = rowsOfParagraph(content.paragraphs, table.section, table.hostParagraph).find(
+      (p) => !p.tableCell,
     );
     if (
       !host ||

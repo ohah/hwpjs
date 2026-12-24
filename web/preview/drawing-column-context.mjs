@@ -1,3 +1,4 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 // 내부 목록의 현재 흐름만 선택합니다. section-wide single_column은 사용하지 않습니다.
 export function drawingColumnContext(drawing, paragraphs, flows) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -16,9 +17,7 @@ export function drawingColumnContext(drawing, paragraphs, flows) {
   for (const member of members) {
     if (member.drawingText.listNode !== drawing.source.text.list_node)
       return unavailable('DrawingTextDisplayBindingMismatch');
-    const candidates = flows.filter(
-      (f) => f.section === member.section && f.paragraph === member.paragraph,
-    );
+    const candidates = rowsOfParagraph(flows, member.section, member.paragraph);
     if (
       candidates.length !== 1 ||
       candidates[0].host !== 'drawing' ||

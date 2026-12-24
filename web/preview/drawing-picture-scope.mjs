@@ -1,3 +1,4 @@
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { inlinePictureIndex } from './picture-inline.mjs';
 import { hasPictureSourceErrors, hasFinitePictureCrop } from './picture-source-validation.mjs';
 
@@ -6,7 +7,8 @@ export function drawingPictureScope(content, bodyParagraphs, { retainedAnchors =
   const fail = (error) => ({ state: 'unavailable', error });
   const bodyPictures = [],
     localPictures = [],
-    localIds = new Set();
+    localIds = new Set(),
+    body = new Set(bodyParagraphs);
   for (const picture of content.pictures ?? []) {
     if (
       picture.owner?.anchorNode !== picture.pictureNode &&
@@ -16,9 +18,7 @@ export function drawingPictureScope(content, bodyParagraphs, { retainedAnchors =
       continue;
     }
     if (picture.owner?.anchorNode !== picture.pictureNode) continue;
-    const owners = content.paragraphs.filter(
-      (p) => p.section === picture.section && p.paragraph === picture.paragraph,
-    );
+    const owners = rowsOfParagraph(content.paragraphs, picture.section, picture.paragraph);
     if (owners.length !== 1) return fail('AmbiguousDrawingPictureOwner');
     const paragraph = owners[0];
     if (paragraph.drawingText || paragraph.drawingCaption) {
@@ -37,7 +37,7 @@ export function drawingPictureScope(content, bodyParagraphs, { retainedAnchors =
       localIds.add(key);
       localPictures.push(picture);
     } else if (
-      bodyParagraphs.includes(paragraph) &&
+      body.has(paragraph) &&
       (picture.geometry?.treatAsCharacter === true ||
         paragraph.tableCell ||
         (picture.geometry?.treatAsCharacter === false && [0, 1].includes(picture.flow?.textWrap)))
