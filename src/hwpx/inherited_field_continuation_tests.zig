@@ -144,7 +144,7 @@ test "continuation v3 source current exterior boundaries and explicit label dirt
     }
 }
 
-test "continuation v3 styled target remains unsupported and altered owner never grants generic path" {
+test "continuation v3 styled target stays a label and altered owner never grants generic path" {
     const bytes = try load(2);
     defer a.free(bytes);
     var s = try editor.open(a, bytes, .{});
@@ -152,6 +152,33 @@ test "continuation v3 styled target remains unsupported and altered owner never 
     try std.testing.expect(try s.splice(0, 1, 0, 0, "検証"));
     const labels = try s.fieldLabels(0, 3);
     defer a.free(labels);
+    {
+        // Formatting the label's own text leaves it a label, and later typing keeps the format.
+        var history = try @import("editor_history.zig").History.init(&s, 8, 64_000_000);
+        defer history.deinit();
+        const ids = try @import("character_style_resources.zig").ids(&s);
+        defer a.free(ids);
+        const before = try s.save();
+        defer a.free(before);
+        try std.testing.expect(try history.apply(&s, .{ .kind = .format, .paragraph = 3, .start = labels[0].start, .deleted = 2, .inserted = "", .char_shape_id = ids[ids.len - 1] }));
+        const styled = try s.fieldLabels(0, 3);
+        defer a.free(styled);
+        try std.testing.expectEqualSlices(@import("field_label_targets.zig").Target, labels, styled);
+        try std.testing.expect(try s.spliceFieldLabel(0, 3, labels[0].begin_element, labels[0].start + 1, 0, "새"));
+        const ranges = try @import("character_style_snapshot.zig").read(&s, 0, 3);
+        defer a.free(ranges);
+        try std.testing.expectEqual(ids[ids.len - 1], ranges[0].char_shape_id);
+        try std.testing.expectEqual(@as(usize, labels[0].start + 3), ranges[0].end_unit);
+        const saved = try s.save();
+        defer a.free(saved);
+        var reopened = try editor.open(a, saved, .{});
+        defer reopened.deinit();
+        const again = try reopened.fieldLabels(0, 3);
+        defer a.free(again);
+        try std.testing.expectEqual(labels[0].end + 1, again[0].end);
+        try std.testing.expect(try history.undo(&s));
+        try savedEqual(&s, before);
+    }
     var values = try s.sections[0].structure_values.?.clone(a);
     defer values.deinit(a);
     var sections = [_]editor.Section{s.sections[0]};
@@ -159,13 +186,8 @@ test "continuation v3 styled target remains unsupported and altered owner never 
     var proxy = s;
     proxy.sections = &sections;
     const row = &sections[0].structure_values.?.paragraphs[2];
-    row.character_styles = &.{};
-    try std.testing.expectError(error.UnsupportedStructuralFieldEdit, proxy.fieldLabels(0, 3));
-    try std.testing.expectError(error.UnsupportedStructuralFieldEdit, proxy.spliceFieldLabel(0, 3, labels[0].begin_element, 0, 0, "NO"));
-    // Exterior guards protect styled fields too, but never grant styled label support.
     try std.testing.expect(!try proxy.canEdit(0, 3));
     try std.testing.expectError(error.ProtectedFieldRange, proxy.splice(0, 3, 0, 0, "NO"));
-    row.character_styles = null;
     row.source_ordinal = 999999;
     // Whole-row capability can deny without proving a malformed owner.
     // Mutating paths below must still diagnose the invalid source binding.

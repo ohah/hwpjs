@@ -16,11 +16,16 @@ pub fn list(self: anytype, section_index: usize, paragraph: usize, max_targets: 
     const report = analysis.source.report;
     const ranges = analysis.source.fields;
     if (section.structure_values) |*current| {
+        const index = paragraph - section.first_paragraph;
+        if (index >= current.paragraphs.len) return error.InvalidParagraphIndex;
+        const own = &current.paragraphs[index];
         var materialized = false;
         for (current.paragraphs) |row| if (row.field_positions != null) {
             materialized = true;
         };
-        if (materialized) {
+        // A row that still is its source paragraph reads its labels from the source, whatever
+        // another row went through. Only a split, merged or formatted row carries its own markers.
+        if (materialized and (own.field_positions != null or own.generated_id != null or own.pieces != null)) {
             if (section.sites.items.len != 0) return error.DuplicateCurrentTextOwner;
             const trees = try a.alloc(@import("xml_part_tree.zig").Tree, self.sections.len);
             defer a.free(trees);
@@ -35,9 +40,13 @@ pub fn list(self: anytype, section_index: usize, paragraph: usize, max_targets: 
                     for (ranges) |range| if (range.section == section_index and report.markers[range.begin_marker].element_index == span.begin_element) break :chosen range;
                     return error.InvalidFieldLinks;
                 };
-                @import("field_label_session.zig").validateLinked(&section.tree, field, &report, ranges, frames.rows) catch |err| switch (err) {
-                    error.UnsupportedFieldLabel => continue,
-                    else => return err,
+                @import("field_label_session.zig").validateRow(self, section_index, paragraph, field, &report, ranges, frames.rows, null) catch |err| switch (err) {
+                    // The rows of this section were split or merged, so the proof does not apply.
+                    error.UnsupportedStructuralFieldEdit, error.SourceBindingMismatch => continue,
+                    else => {
+                        if (skipped(err)) continue;
+                        return err;
+                    },
                 };
                 if (targets.items.len >= max_targets) return error.LimitExceeded;
                 try targets.append(a, .{ .begin_element = std.math.cast(u32, span.begin_element) orelse return error.LimitExceeded, .start = std.math.cast(u32, span.start) orelse return error.LimitExceeded, .end = std.math.cast(u32, span.end) orelse return error.LimitExceeded });

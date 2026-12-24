@@ -26,7 +26,9 @@ pub fn prepare(session: *const editor.Session, section_index: usize, paragraph: 
     errdefer plan.deinit(a);
     // Global projection indices are converted to the authoritative local owner.
     for (plan.segments) |*segment| {
-        if (segment.kind != .text or segment.index >= flat.sites.items.len) return error.SourceBindingMismatch;
+        // Objects and inline units belong to the paths that project them; this one only maps text.
+        if (segment.kind != .text) return error.UnsupportedInlineControl;
+        if (segment.index >= flat.sites.items.len) return error.SourceBindingMismatch;
         const source = flat.sites.items[segment.index];
         var found: ?usize = null;
         for (row.sites.items, 0..) |site, index| if (site.element_index == source.element_index and site.start == source.start and site.end == source.end) {

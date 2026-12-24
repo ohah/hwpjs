@@ -171,7 +171,8 @@ test "inherited candidate narrow fallback and generic label controls" {
         .{ .kind = "HYPERLINK", .anchor = "", .allow = true },
         .{ .kind = "BOOKMARK", .anchor = "<p:tbl/>", .allow = false },
         .{ .kind = "HYPERLINK", .anchor = "<p:tbl/>", .allow = false },
-        .{ .kind = "CLICK_HERE", .anchor = "<p:pic/>", .allow = false },
+        .{ .kind = "CLICK_HERE", .anchor = "<p:pic/>", .allow = true },
+        .{ .kind = "CLICK_HERE", .anchor = "<p:unknown/>", .allow = false },
         .{ .kind = "UNKNOWN", .anchor = "<p:tbl/>", .allow = false },
     }) |c| {
         const bytes = try fixture(c.kind, c.anchor, false);
@@ -211,6 +212,66 @@ test "inherited candidate narrow fallback and generic label controls" {
     const current = try s.fieldLabels(0, 2);
     defer a.free(current);
     try std.testing.expectEqual(@as(usize, 0), current.len);
+}
+
+test "a field beside an object keeps every label after another paragraph is formatted" {
+    // The first field starts beside a table and holds a page setting; the link gets recorded markers.
+    const xml = ns ++ outside ++
+        "<p:p><p:run><p:tbl/><p:ctrl><p:fieldBegin id='1' type='CLICK_HERE'/></p:ctrl><p:t>A</p:t></p:run></p:p>" ++
+        "<p:p><p:run><p:t>middle</p:t><p:ctrl><p:pageHiding hidePageNum='1'/></p:ctrl></p:run></p:p>" ++
+        "<p:p><p:run><p:t>B</p:t><p:ctrl><p:fieldEnd beginIDRef='1'/></p:ctrl></p:run></p:p>" ++
+        "<p:p><p:run><p:t>x</p:t><p:ctrl><p:fieldBegin id='2' type='HYPERLINK'/></p:ctrl><p:t>link</p:t><p:ctrl><p:fieldEnd beginIDRef='2'/></p:ctrl></p:run></p:p>" ++
+        "<p:p><p:run><p:t>plain</p:t></p:run></p:p></s:sec>";
+    const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, xml);
+    defer a.free(bytes);
+    const Target = @import("field_label_targets.zig").Target;
+    var source = try editor.open(a, bytes, .{});
+    defer source.deinit();
+    var formatted = try editor.open(a, bytes, .{});
+    defer formatted.deinit();
+    try installCurrent(&formatted);
+    // What formatting any paragraph does to the whole section.
+    try @import("character_style_field_positions.zig").retain(&formatted, 0, &formatted.sections[0].structure_values.?);
+    const rows = formatted.sections[0].structure_values.?.paragraphs;
+    try std.testing.expect(rows[1].field_positions == null and rows[4].field_positions != null);
+    var labelled: usize = 0;
+    for (2..7) |paragraph| {
+        const expected = try source.fieldLabels(0, paragraph);
+        defer a.free(expected);
+        const actual = try formatted.fieldLabels(0, paragraph);
+        defer a.free(actual);
+        try std.testing.expectEqualSlices(Target, expected, actual);
+        try std.testing.expectEqual(try source.canEdit(0, paragraph), try formatted.canEdit(0, paragraph));
+        const text = try label_display.read(&source, 0, paragraph);
+        defer a.free(text);
+        const same = try label_display.read(&formatted, 0, paragraph);
+        defer a.free(same);
+        try std.testing.expectEqualStrings(text, same);
+        for (expected) |target| {
+            labelled += 1;
+            try std.testing.expect(try source.spliceFieldLabel(0, paragraph, target.begin_element, target.end, 0, "끝"));
+            try std.testing.expect(try formatted.spliceFieldLabel(0, paragraph, target.begin_element, target.end, 0, "끝"));
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 4), labelled);
+    // In front of the object is outside every field, whatever that paragraph holds behind it.
+    try std.testing.expect(try source.splice(0, 2, 0, 0, "앞"));
+    try std.testing.expect(try formatted.splice(0, 2, 0, 0, "앞"));
+    try std.testing.expect(try source.splice(0, 6, 0, 0, "앞"));
+    try std.testing.expect(try formatted.splice(0, 6, 0, 0, "앞"));
+    const expected = try source.save();
+    defer a.free(expected);
+    try savedEqual(&formatted, expected);
+    // A marker that is not where its source paragraph has it was moved by a structural edit.
+    const row = &formatted.sections[0].structure_values.?.paragraphs[4];
+    const recorded = row.field_positions.?;
+    row.field_positions = recorded[0..1];
+    defer row.field_positions = recorded;
+    const moved = formatted.fieldLabels(0, 2);
+    if (moved) |labels| {
+        defer a.free(labels);
+        try std.testing.expectEqual(@as(usize, 0), labels.len);
+    } else |err| try std.testing.expect(err == error.SourceBindingMismatch or err == error.UnsupportedStructuralFieldEdit);
 }
 
 fn rejectQueryAndMutation(s: *editor.Session, p: usize, begin: u32) !void {

@@ -71,13 +71,7 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
         return error.InvalidFieldElement;
     };
     const local_owner = if (selected.structure_values == null) try @import("paragraph_site_owner.zig").resolve(&selected.tree, &selected.sites, selected.locations, try selected.sourceParagraph(paragraph)) else null;
-    var inherited_owner: ?usize = null;
-    validateLinkedMode(&selected.tree, field, report, ranges, frames, selected.structure_values == null, local_owner) catch |err| {
-        if (err != error.UnsupportedFieldLabelContent) return err;
-        inherited_owner = try @import("inherited_field_row.zig").validate(self, section_index, paragraph, field, report, ranges, frames);
-        if (inherited_owner == null) return err;
-        try validateLinkedMode(&selected.tree, field, report, ranges, frames, true, inherited_owner);
-    };
+    try validateRow(self, section_index, paragraph, field, report, ranges, frames, local_owner);
     const segments = try linkedSegments(self, section_index, paragraph);
     errdefer a.free(segments);
     const dirty_elements = try @import("field_nested_ownership.zig").dirtyOwners(a, field, ranges, report, 4096);
@@ -87,10 +81,18 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
     return .{ .field = field, .segments = segments, .dirty_elements = dirty_elements, .protected_spans = protected_spans, .sites = sites };
 }
 
-/// 조회와 입력이 공유하는 필드 종류/원문 내용/선택 소유자 정책입니다.
-pub fn validateLinked(tree: *const tree_module.Tree, field: @import("field_text_ranges.zig").Range, report: *const @import("field_markers.zig").Report, ranges: []const @import("field_text_ranges.zig").Range, frames: []const @import("xml_tree_selection.zig").Frame) !void {
-    return validateLinkedMode(tree, field, report, ranges, frames, false, null);
+/// The label policy for one row. An edited section has no source owner to narrow the field's content
+/// to; the proof that it kept its source rows and markers stands in for that.
+pub fn validateRow(self: anytype, section_index: usize, paragraph: usize, field: @import("field_text_ranges.zig").Range, report: *const @import("field_markers.zig").Report, ranges: []const @import("field_text_ranges.zig").Range, frames: []const @import("xml_tree_selection.zig").Frame, local_owner: ?usize) !void {
+    const selected = &self.sections[section_index];
+    validateLinkedMode(&selected.tree, field, report, ranges, frames, selected.structure_values == null, local_owner) catch |err| {
+        if (err != error.UnsupportedFieldLabelContent) return err;
+        const owner = try @import("inherited_field_row.zig").validate(self, section_index, paragraph, field, report, ranges, frames) orelse return err;
+        try validateLinkedMode(&selected.tree, field, report, ranges, frames, true, owner);
+    };
 }
+
+/// 조회와 입력이 공유하는 필드 종류/원문 내용/선택 소유자 정책입니다.
 fn validateLinkedMode(tree: *const tree_module.Tree, field: @import("field_text_ranges.zig").Range, report: *const @import("field_markers.zig").Report, ranges: []const @import("field_text_ranges.zig").Range, frames: []const @import("xml_tree_selection.zig").Frame, allow_nested: bool, local_owner: ?usize) !void {
     const begin = report.markers[field.begin_marker];
     for (report.markers) |marker| {

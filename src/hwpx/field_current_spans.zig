@@ -100,7 +100,7 @@ fn projectMode(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
                 if (row.pieces != null or row.generated_id != null or row.source_ordinal == null) return error.SourceBindingMismatch;
                 try inventory.validateRow(a, row);
             }
-            inherited = try @import("field_source_positions.zig").build(a, trees, section, row, report, limit);
+            inherited = try @import("field_source_positions.zig").buildInherited(a, trees, section, row, report, limit);
             break :inherited_source inherited.?;
         };
         for (owned) |position| {
@@ -140,7 +140,22 @@ fn length(a: std.mem.Allocator, tree: *const Tree, row: *const @import("paragrap
     }
     const locations = try @import("paragraph_structure_locations.zig").build(a, tree, row);
     defer a.free(locations);
-    const positions = try @import("paragraph_text_positions.zig").build(a, tree, &row.sites, locations, 1);
+    // Objects take a unit in the row's own coordinates, as everywhere else it is shown or edited.
+    const positions = if (row.field_positions == null and hasAnchor(tree, row.template_element))
+        try @import("anchor_text_positions.zig").buildForFieldText(a, tree, &row.sites, locations, 1)
+    else
+        try @import("paragraph_text_positions.zig").build(a, tree, &row.sites, locations, 1);
     defer a.free(positions);
     return if (positions.len == 0) 0 else positions[positions.len - 1].end_unit;
+}
+
+fn hasAnchor(tree: *const Tree, paragraph: usize) bool {
+    var run = tree.elements[paragraph].first_child;
+    while (run) |index| : (run = tree.elements[index].next_sibling) {
+        var child = tree.elements[index].first_child;
+        while (child) |node| : (child = tree.elements[node].next_sibling) {
+            if (@import("run_anchor.zig").kind(tree, node) != null) return true;
+        }
+    }
+    return false;
 }

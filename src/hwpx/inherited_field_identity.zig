@@ -56,7 +56,7 @@ fn validateSection(session: anytype, section: usize, report: *const fields.Repor
             const row = &self.rows[self.index];
             self.index += 1;
             if (row.template_element != element or row.source_ordinal != location.paragraph_ordinal) return error.SourceBindingMismatch;
-            if (row.generated_id != null or row.pieces != null or row.field_positions != null or row.protected_positions != null or row.title_positions != null or row.page_area_positions != null) return error.UnsupportedStructuralFieldEdit;
+            if (row.generated_id != null or row.pieces != null or row.protected_positions != null or row.title_positions != null or row.page_area_positions != null) return error.UnsupportedStructuralFieldEdit;
         }
     };
     var ctx = Context{ .tree = &part.tree, .rows = current.paragraphs };
@@ -66,6 +66,7 @@ fn validateSection(session: anytype, section: usize, report: *const fields.Repor
     if (!try @import("section_text.zig").scanTree(a, &part.tree, scan, &counter, .{ .context = &ctx, .on_paragraph = Context.paragraph }))
         try @import("section_text.zig").scanSource(a, part.tree.source, section, part.tree.item_index, scan, &counter, .{ .context = &ctx, .on_event = Context.visit });
     if (ctx.index != current.paragraphs.len) return error.SourceBindingMismatch;
+    try validateRecordedMarkers(a, &part.tree, section, current.paragraphs, report);
     // Rebuild only original binding metadata. Original strings are discarded;
     // current strings remain authoritative. Counted keys reject forged spans,
     // flags, missing/duplicate sites and foreign paragraph ownership.
@@ -102,6 +103,35 @@ fn validateSection(session: anytype, section: usize, report: *const fields.Repor
             if (count != 1) return error.SourceBindingMismatch;
         }
     }
+}
+/// Formatting writes down where a row's markers are. That moves nothing: the row must hold exactly
+/// the markers its source paragraph holds, in source order. Anything else was a structural edit.
+fn validateRecordedMarkers(a: std.mem.Allocator, tree: *const Tree, section: usize, rows: []const @import("paragraph_structure_values.zig").Paragraph, report: *const fields.Report) !void {
+    for (rows) |row| {
+        if (row.field_positions != null) break;
+    } else return;
+    var owned: std.AutoHashMapUnmanaged(usize, std.ArrayList(usize)) = .empty;
+    defer {
+        var values = owned.valueIterator();
+        while (values.next()) |markers| markers.deinit(a);
+        owned.deinit(a);
+    }
+    for (rows) |row| if (row.field_positions != null) {
+        const entry = try owned.getOrPut(a, row.template_element);
+        if (entry.found_existing) return error.SourceBindingMismatch;
+        entry.value_ptr.* = .empty;
+    };
+    for (report.markers) |marker| {
+        if (marker.section_ordinal != section) continue;
+        const owner = try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index);
+        if (owned.getPtr(owner)) |markers| try markers.append(a, marker.element_index);
+    }
+    for (rows) |row| if (row.field_positions) |positions| {
+        const markers = owned.getPtr(row.template_element).?.items;
+        if (positions.len != markers.len) return error.UnsupportedStructuralFieldEdit;
+        std.mem.sort(usize, markers, {}, std.sort.asc(usize));
+        for (positions, markers) |position, marker| if (position.element_index != marker) return error.UnsupportedStructuralFieldEdit;
+    };
 }
 // Compare decoded metadata by value, not fresh allocator addresses. The cache
 // cannot impersonate CLICK_HERE or override child/link diagnostics.

@@ -8,6 +8,16 @@ const fields = @import("field_markers.zig");
 pub const Position = @import("field_position.zig").Position;
 
 pub fn build(a: std.mem.Allocator, trees: []const Tree, section: usize, paragraph: *const Paragraph, report: *const fields.Report, limit: usize) ![]Position {
+    return buildMode(a, trees, section, paragraph, report, limit, false);
+}
+
+/// 자기 자리를 기록하지 않은 문단의 마커를 화면과 같은 좌표로 읽습니다. 개체도 한 자리를 차지합니다.
+/// 다른 문단을 고칠 때 필드 연결을 확인하는 용도이며, 이 문단의 편집 권한이 아닙니다.
+pub fn buildInherited(a: std.mem.Allocator, trees: []const Tree, section: usize, paragraph: *const Paragraph, report: *const fields.Report, limit: usize) ![]Position {
+    return buildMode(a, trees, section, paragraph, report, limit, true);
+}
+
+fn buildMode(a: std.mem.Allocator, trees: []const Tree, section: usize, paragraph: *const Paragraph, report: *const fields.Report, limit: usize, anchored: bool) ![]Position {
     if (section >= trees.len) return error.InvalidPartOrdinal;
     if (paragraph.pieces != null or paragraph.protected_positions != null or paragraph.field_positions != null or paragraph.generated_id != null) return error.UnsupportedStructuralFieldEdit;
     const tree = &trees[section];
@@ -15,8 +25,16 @@ pub fn build(a: std.mem.Allocator, trees: []const Tree, section: usize, paragrap
     defer a.free(ranges);
     const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);
     defer a.free(locations);
-    try @import("plain_paragraph_policy.zig").validateForCharacterFormat(tree, &paragraph.sites, locations, 1);
-    const positions = try @import("paragraph_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1);
+    const policy = @import("plain_paragraph_policy.zig");
+    const plain = if (policy.validateForCharacterFormat(tree, &paragraph.sites, locations, 1)) true else |err| switch (err) {
+        error.UnsupportedParagraphControl, error.UnsupportedInlineControl => if (anchored) false else return err,
+        else => return err,
+    };
+    if (!plain) try policy.validateForFieldText(tree, &paragraph.sites, locations, 1);
+    const positions = if (plain)
+        try @import("paragraph_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1)
+    else
+        try @import("anchor_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1);
     defer a.free(positions);
     var output: std.ArrayList(Position) = .empty;
     defer output.deinit(a);

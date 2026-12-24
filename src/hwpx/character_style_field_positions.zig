@@ -27,6 +27,13 @@ pub fn retain(session: *const @import("editor_session.zig").Session, section: us
             error.UnsupportedParagraphControl, error.UnsupportedInlineControl => continue,
             else => return err,
         };
+        // Recorded markers belong to plain text. A tab or a line break keeps the paragraph on its source path.
+        const segments = try @import("paragraph_text_positions.zig").buildForFieldText(a, tree, &paragraph.sites, locations, 1);
+        defer a.free(segments);
+        const text_only = for (segments) |segment| {
+            if (segment.kind != .text) break false;
+        } else true;
+        if (!text_only) continue;
         paragraph.field_positions = try @import("field_source_positions.zig").build(a, trees, section, paragraph, &source.source.report, session.options.max_sites);
     }
 }
