@@ -686,6 +686,26 @@ pub const Document = struct {
     /// Copies the existing section text event stream into an owned, bounded
     /// snapshot. It retains boundaries and source tags, not edit semantics.
     pub fn readSectionTextSnapshot(self: *const Document, a: std.mem.Allocator, options: SectionTextSnapshotOptions) !SectionTextSnapshot {
+        if (try self.readSectionTextAlongside(a, options)) |snapshot| return snapshot;
+        return self.readSectionTextSeparately(a, options);
+    }
+
+    /// One pass over each section for its structure and its text. Null when that cannot answer.
+    fn readSectionTextAlongside(self: *const Document, a: std.mem.Allocator, options: SectionTextSnapshotOptions) !?SectionTextSnapshot {
+        if (!std.meta.eql(options.scan.structure.xml, options.scan.text.xml)) return null;
+        var builder = section_text_snapshot.Builder.init(a, options.storage);
+        errdefer builder.deinit();
+        var scan = section_text.Alongside.init(a, options.scan.text, builder.visitor());
+        var structure = try document_structure.inspectAlongside(a, self.archive, self.manifest, options.scan.structure, scan.companion());
+        defer structure.deinit(a);
+        const report = try scan.finish(structure.sections) orelse {
+            builder.deinit();
+            return null;
+        };
+        return try builder.finish(report);
+    }
+
+    fn readSectionTextSeparately(self: *const Document, a: std.mem.Allocator, options: SectionTextSnapshotOptions) !SectionTextSnapshot {
         var builder = section_text_snapshot.Builder.init(a, options.storage);
         errdefer builder.deinit();
         const report = try self.inspectSectionText(a, options.scan, builder.visitor());

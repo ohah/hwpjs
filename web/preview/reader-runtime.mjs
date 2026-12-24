@@ -1139,8 +1139,8 @@ export function createReaderRuntime({
     }
   }
   function hwpxDisplay(projected) {
-    if (typeof editor?.withReadObservations === 'function')
-      return editor.withReadObservations(0, () => hwpxDisplayCurrent(projected));
+    if (typeof editor?.withDocumentReadObservations === 'function')
+      return editor.withDocumentReadObservations(() => hwpxDisplayCurrent(projected));
     return hwpxDisplayCurrent(projected);
   }
   function hwpxDisplayCurrent(projected) {

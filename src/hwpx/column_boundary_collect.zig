@@ -11,28 +11,76 @@ pub fn collect(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, segmen
     try @import("source_metadata_coordinates.zig").validate(tree, paragraph, segments);
     var output: std.ArrayList(Position) = .empty;
     defer output.deinit(a);
-    for (tree.elements, 0..) |element, index| {
-        if (!element.is(uri, "colPr")) continue;
-        if (!belongsTo(tree, index, paragraph)) continue;
+    var owned: Owned = .init(tree, paragraph);
+    while (owned.next()) |index| {
         if (output.items.len >= limit) return error.LimitExceeded;
-        const unit = @import("source_metadata_coordinates.zig").before(segments, element.start_tag.start);
+        const unit = @import("source_metadata_coordinates.zig").before(segments, tree.elements[index].start_tag.start);
         try output.append(a, .{ .source_element = index, .unit = std.math.cast(u32, unit) orelse return error.LimitExceeded, .affinity = affinity });
     }
     return output.toOwnedSlice(a);
 }
 
 pub fn hasForParagraph(tree: *const Tree, paragraph: usize) bool {
-    for (tree.elements, 0..) |_, index| if (belongsTo(tree, index, paragraph)) return true;
-    return false;
+    var owned: Owned = .init(tree, paragraph);
+    return owned.next() != null;
 }
 
-fn belongsTo(tree: *const Tree, index: usize, paragraph: usize) bool {
-    const element = tree.elements[index];
-    if (!element.is(uri, "colPr")) return false;
-    const control = element.parent orelse return false;
-    if (!tree.elements[control].is(uri, "ctrl")) return false;
-    const run = tree.elements[control].parent orelse return false;
-    return tree.elements[run].is(uri, "run") and tree.elements[run].parent == paragraph;
+/// The paragraph's own `run/ctrl/colPr` elements in source order. Asking every element of the
+/// section instead made one display cost paragraphs times elements.
+const Owned = struct {
+    tree: *const Tree,
+    at: [3]?usize,
+
+    const names = [3][]const u8{ "run", "ctrl", "colPr" };
+
+    fn init(tree: *const Tree, paragraph: usize) Owned {
+        return .{ .tree = tree, .at = .{ if (paragraph < tree.elements.len) tree.elements[paragraph].first_child else null, null, null } };
+    }
+    fn next(self: *Owned) ?usize {
+        while (true) {
+            if (self.step(2)) |index| return index;
+            if (self.step(1)) |control| {
+                self.at[2] = self.tree.elements[control].first_child;
+            } else if (self.step(0)) |run| {
+                self.at[1] = self.tree.elements[run].first_child;
+            } else return null;
+        }
+    }
+    /// The next sibling of that name at one level.
+    fn step(self: *Owned, level: usize) ?usize {
+        while (self.at[level]) |index| {
+            self.at[level] = self.tree.elements[index].next_sibling;
+            if (self.tree.elements[index].is(uri, names[level])) return index;
+        }
+        return null;
+    }
+};
+
+test "column boundary walk finds exactly the declarations that belong to each paragraph" {
+    const a = std.testing.allocator;
+    const belongs = struct {
+        fn to(tree: *const Tree, index: usize, paragraph: usize) bool {
+            const element = tree.elements[index];
+            if (!element.is(uri, "colPr")) return false;
+            const control = element.parent orelse return false;
+            if (!tree.elements[control].is(uri, "ctrl")) return false;
+            const run = tree.elements[control].parent orelse return false;
+            return tree.elements[run].is(uri, "run") and tree.elements[run].parent == paragraph;
+        }
+    }.to;
+    const xml = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:x='urn:x'><p:p><p:colPr/><p:run/><p:run><p:colPr/><p:ctrl/><p:ctrl><x:colPr/><p:colPr/><p:pageNum/><p:colPr/></p:ctrl><p:t><p:ctrl><p:colPr/></p:ctrl></p:t></p:run><x:run><p:ctrl><p:colPr/></p:ctrl></x:run><p:run><p:ctrl><p:header><p:subList><p:p><p:run><p:ctrl><p:colPr/></p:ctrl></p:run></p:p></p:subList></p:header></p:ctrl><p:ctrl><p:colPr/></p:ctrl></p:run></p:p><p:p/></s:sec>";
+    var tree = try @import("xml_part_tree.zig").parse(a, xml, .section, 0, 0, .{});
+    defer tree.deinit(a);
+    var found: usize = 0;
+    for (0..tree.elements.len + 1) |paragraph| {
+        var owned: Owned = .init(&tree, paragraph);
+        for (0..tree.elements.len) |index| if (belongs(&tree, index, paragraph)) {
+            try std.testing.expectEqual(@as(?usize, index), owned.next());
+            found += 1;
+        };
+        try std.testing.expectEqual(@as(?usize, null), owned.next());
+    }
+    try std.testing.expectEqual(@as(usize, 4), found);
 }
 
 test "column boundary presence excludes a nested-only declaration from its host" {

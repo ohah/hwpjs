@@ -333,6 +333,49 @@ test "paragraph read scope different section attach preserves an already publish
     try checkDistinctForms(&session);
 }
 
+test "paragraph document read scope lends every section and leaves none behind" {
+    const DocumentScope = @import("paragraph_read_scope.zig").DocumentScope;
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/pagedefs.hwpx", a, .limited(4_000_000));
+    defer a.free(bytes);
+    var session = try editor.open(a, bytes, .{});
+    defer session.deinit();
+    try std.testing.expect(session.sections.len > 1);
+    var scope = try DocumentScope.open(&session);
+    try std.testing.expectEqual(session.sections.len, scope.count);
+    for (session.sections) |*section| {
+        const view = try display.read(a, section, session.options);
+        try std.testing.expect(view.owned == null);
+        try std.testing.expect(section.paragraph_query_cache.?.owner == section);
+    }
+    try std.testing.expect(session.form_read_context != null and session.header_read_context != null);
+    scope.deinit();
+    for (session.sections) |section| try std.testing.expect(section.paragraph_query_cache == null);
+    try std.testing.expect(session.form_read_context == null and session.header_read_context == null);
+    // A section that is already lent keeps its owner; the others are still prepared.
+    var first = try Scope.init(&session, 0);
+    defer first.deinit();
+    try first.attach();
+    var rest = try DocumentScope.open(&session);
+    try std.testing.expectEqual(session.sections.len - 1, rest.count);
+    rest.deinit();
+    try std.testing.expect(session.sections[0].paragraph_query_cache == &first.cache);
+    // Running out of memory skips sections instead of failing, and never leaks.
+    first.deinit();
+    first = try Scope.init(&session, 0);
+    for (0..64) |index| {
+        var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = index });
+        const allocator = session.allocator;
+        session.allocator = failing.allocator();
+        defer session.allocator = allocator;
+        var partial = DocumentScope.open(&session) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        partial.deinit();
+        for (session.sections) |section| try std.testing.expect(section.paragraph_query_cache == null);
+    }
+}
+
 test "paragraph read scope answers every paragraph query as the whole section does" {
     const a = std.testing.allocator;
     for ([_][]const u8{ "table-bug", "issue144-fields-crossing-lineseg-boundary", "footnote-endnote", "tabdef" }) |name| {
@@ -342,17 +385,23 @@ test "paragraph read scope answers every paragraph query as the whole section do
         defer a.free(bytes);
         var session = try @import("editor_session.zig").open(a, bytes, .{});
         defer session.deinit();
-        const Answer = struct { editable: bool, text: ?[]u8, failure: ?anyerror };
+        const Range = @import("character_style_display_ranges.zig").Range;
+        const styles = @import("character_style_snapshot.zig");
+        const Answer = struct { editable: bool, text: ?[]u8, failure: ?anyerror, ranges: ?[]Range = null, range_failure: ?anyerror = null };
         for (session.sections, 0..) |*section, index| {
             const count = section.last_paragraph + 1 - section.first_paragraph;
             const whole = try a.alloc(Answer, count);
             defer {
-                for (whole) |answer| if (answer.text) |text| a.free(text);
+                for (whole) |answer| {
+                    if (answer.text) |text| a.free(text);
+                    if (answer.ranges) |ranges| a.free(ranges);
+                }
                 a.free(whole);
             }
             for (whole, section.first_paragraph..) |*answer, paragraph| {
                 answer.* = .{ .editable = try session.canEdit(index, paragraph), .text = null, .failure = null };
                 if (session.anchorText(index, paragraph)) |text| answer.text = text else |err| answer.failure = err;
+                if (styles.read(&session, index, paragraph)) |ranges| answer.ranges = ranges else |err| answer.range_failure = err;
             }
             var scope = try Scope.init(&session, index);
             defer scope.deinit();
@@ -363,6 +412,10 @@ test "paragraph read scope answers every paragraph query as the whole section do
                     defer a.free(text);
                     try std.testing.expectEqualStrings(answer.text orelse return error.ExpectedFailure, text);
                 } else |err| try std.testing.expectEqual(answer.failure, err);
+                if (styles.read(&session, index, paragraph)) |ranges| {
+                    defer a.free(ranges);
+                    try std.testing.expectEqualSlices(Range, answer.ranges orelse return error.ExpectedFailure, ranges);
+                } else |err| try std.testing.expectEqual(answer.range_failure, err);
             }
         }
     }

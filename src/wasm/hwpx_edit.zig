@@ -4,7 +4,16 @@ const a = @import("memory.zig").allocator;
 const errors = @import("cfb.zig");
 const editor = @import("../hwpx/editor_session.zig");
 const histories = @import("../hwpx/editor_history.zig");
-const ReadScope = @import("../hwpx/paragraph_read_scope.zig").Scope;
+const read_scopes = @import("../hwpx/paragraph_read_scope.zig");
+const ReadScope = union(enum) {
+    section: read_scopes.Scope,
+    document: read_scopes.DocumentScope,
+    fn deinit(self: *ReadScope) void {
+        switch (self.*) {
+            inline else => |*scope| scope.deinit(),
+        }
+    }
+};
 var read_scope: ?ReadScope = null;
 var read_scope_token: u32 = 0;
 var last_read_scope_token: u32 = 0;
@@ -21,11 +30,21 @@ export fn hwpx_edit_read_scope_begin(section: u32) u32 {
     requireNoReadScope() catch |err| return fail(err);
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     if (last_read_scope_token == std.math.maxInt(u32)) return fail(error.ReadScopeTokenExhausted);
-    read_scope = ReadScope.init(session, section) catch |err| return fail(err);
-    read_scope.?.attach() catch |err| {
+    read_scope = .{ .section = read_scopes.Scope.init(session, section) catch |err| return fail(err) };
+    read_scope.?.section.attach() catch |err| {
         closeReadScope();
         return fail(err);
     };
+    return issueReadScopeToken();
+}
+export fn hwpx_edit_read_scope_begin_document() u32 {
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (last_read_scope_token == std.math.maxInt(u32)) return fail(error.ReadScopeTokenExhausted);
+    read_scope = .{ .document = read_scopes.DocumentScope.open(session) catch |err| return fail(err) };
+    return issueReadScopeToken();
+}
+fn issueReadScopeToken() u32 {
     last_read_scope_token += 1;
     read_scope_token = last_read_scope_token;
     return read_scope_token;

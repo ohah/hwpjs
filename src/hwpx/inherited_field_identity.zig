@@ -4,9 +4,27 @@ const Tree = @import("xml_part_tree.zig").Tree;
 const Range = @import("field_text_ranges.zig").Range;
 const fields = @import("field_markers.zig");
 pub fn validate(session: anytype, section: usize, paragraph: usize, report: *const fields.Report, ranges: []const Range, frames: []const @import("xml_tree_selection.zig").Frame) !usize {
-    const a = session.allocator;
     const part = &session.sections[section];
     const current = if (part.structure_values) |*v| v else return error.UnsupportedStructuralFieldEdit;
+    // Nothing below depends on the paragraph. A display asks once per field and paragraph, and a
+    // read scope blocks edits, so the first acceptance answers for the rest of the scope.
+    const leases = @import("field_frame_lease.zig");
+    const evidence = leases.Evidence.of(report.markers, ranges, frames);
+    const scope = leases.scoped(part);
+    const known = if (scope) |value| if (value.verified) |verified| std.meta.eql(verified, evidence) else false else false;
+    if (!known) {
+        try validateSection(session, section, report, ranges, frames);
+        if (scope) |value| value.verified = evidence;
+    }
+    const index = paragraph - part.first_paragraph;
+    if (index >= current.paragraphs.len) return error.InvalidParagraphIndex;
+    return current.paragraphs[index].template_element;
+}
+
+fn validateSection(session: anytype, section: usize, report: *const fields.Report, ranges: []const Range, frames: []const @import("xml_tree_selection.zig").Frame) !void {
+    const a = session.allocator;
+    const part = &session.sections[section];
+    const current = &part.structure_values.?;
     var bound = try @import("source_field_analysis.zig").lease(session);
     defer bound.deinit(a);
     // Cache is provenance only: fresh strict source analysis detects stale or
@@ -30,17 +48,23 @@ pub fn validate(session: anytype, section: usize, paragraph: usize, report: *con
                 .paragraph_start => |v| v,
                 else => return,
             };
+            try paragraph(raw, try self.tree.startTagIndex(item.tag.raw), item.location);
+        }
+        fn paragraph(raw: *anyopaque, element: usize, location: @import("section_text.zig").Location) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
             if (self.index >= self.rows.len) return error.SourceBindingMismatch;
             const row = &self.rows[self.index];
             self.index += 1;
-            if (row.template_element != try self.tree.startTagIndex(item.tag.raw) or row.source_ordinal != item.location.paragraph_ordinal) return error.SourceBindingMismatch;
+            if (row.template_element != element or row.source_ordinal != location.paragraph_ordinal) return error.SourceBindingMismatch;
             if (row.generated_id != null or row.pieces != null or row.field_positions != null or row.protected_positions != null or row.title_positions != null or row.page_area_positions != null) return error.UnsupportedStructuralFieldEdit;
         }
     };
     var ctx = Context{ .tree = &part.tree, .rows = current.paragraphs };
     var counter = @import("section_text.zig").Report{ .paragraphs = (part.source_first_paragraph orelse part.first_paragraph) - 1 };
     const options = @import("editor_session.zig").siteOptions(session.options);
-    try @import("section_text.zig").scanSource(a, part.tree.source, section, part.tree.item_index, .{ .branch_policy = options.branch_policy, .max_attribute_bytes = options.max_attribute_bytes, .max_text_bytes = options.max_text_bytes }, &counter, .{ .context = &ctx, .on_event = Context.visit });
+    const scan: @import("section_text.zig").Options = .{ .branch_policy = options.branch_policy, .max_attribute_bytes = options.max_attribute_bytes, .max_text_bytes = options.max_text_bytes };
+    if (!try @import("section_text.zig").scanTree(a, &part.tree, scan, &counter, .{ .context = &ctx, .on_paragraph = Context.paragraph }))
+        try @import("section_text.zig").scanSource(a, part.tree.source, section, part.tree.item_index, scan, &counter, .{ .context = &ctx, .on_event = Context.visit });
     if (ctx.index != current.paragraphs.len) return error.SourceBindingMismatch;
     // Rebuild only original binding metadata. Original strings are discarded;
     // current strings remain authoritative. Counted keys reject forged spans,
@@ -67,9 +91,6 @@ pub fn validate(session: anytype, section: usize, paragraph: usize, report: *con
     };
     var entries = bindings.valueIterator();
     while (entries.next()) |binding| if (binding.remaining != 0) return error.SourceBindingMismatch;
-    const index = paragraph - part.first_paragraph;
-    if (index >= current.paragraphs.len) return error.InvalidParagraphIndex;
-    const row = &current.paragraphs[index];
     for (ranges) |field| {
         if (field.section != section) continue;
         for ([_]usize{ report.markers[field.begin_marker].element_index, report.markers[field.end_marker].element_index }) |marker| {
@@ -81,7 +102,6 @@ pub fn validate(session: anytype, section: usize, paragraph: usize, report: *con
             if (count != 1) return error.SourceBindingMismatch;
         }
     }
-    return row.template_element;
 }
 // Compare decoded metadata by value, not fresh allocator addresses. The cache
 // cannot impersonate CLICK_HERE or override child/link diagnostics.

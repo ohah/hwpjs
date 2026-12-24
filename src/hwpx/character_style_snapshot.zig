@@ -100,6 +100,17 @@ pub fn readScoped(session: *const editor.Session, section_index: usize, paragrap
 fn readOriginal(session: *const editor.Session, section: *const editor.Section, section_index: usize, paragraph: usize, context: ?*SourceIndex) ![]Span {
     const a = session.allocator;
     if (section.locations.len != section.sites.items.len) return error.InvalidTextSites;
+    if (context == null) {
+        var own = try section.ownText(a, paragraph);
+        defer own.deinit(a);
+        if (own.buffer != null) {
+            const template = try @import("paragraph_site_owner.zig").resolve(&section.tree, own.sites, own.locations, own.paragraph);
+            if (try @import("character_style_formula_snapshot.zig").readForTemplate(session, section.tree.section_ordinal orelse return error.InvalidSectionIndex, paragraph, template)) |ranges| return ranges;
+            const positions = try displayPositions(a, &section.tree, own.sites, own.locations, own.paragraph);
+            defer a.free(positions);
+            return display.build(a, &section.tree, own.sites, positions, session.options.max_sites);
+        }
+    }
     const selected = if (context) |index| try index.selectedIndices(section, section_index, paragraph) else null;
     var count: usize = if (selected) |indices| indices.len else 0;
     if (selected == null) for (section.locations) |location| {

@@ -405,6 +405,71 @@ pub fn inspect(a: std.mem.Allocator, archive: zip.Archive, manifest: content_man
     return report;
 }
 
+/// The same events and report as inspect, taken from the pass that inspects the structure, so a
+/// reader of both does not parse every section twice. Keep it in place once companion() is lent.
+pub const Alongside = struct {
+    allocator: std.mem.Allocator,
+    options: Options,
+    visitor: Visitor,
+    report: Report = .{},
+    scanner: Scanner = undefined,
+    remaining: usize,
+    sections: usize = 0,
+    failure: ?anyerror = null,
+
+    pub fn init(a: std.mem.Allocator, options: Options, visitor: Visitor) Alongside {
+        var self: Alongside = .{ .allocator = a, .options = options, .visitor = visitor, .remaining = options.max_total_section_xml_bytes };
+        selection.validate(options.branch_policy) catch |err| {
+            self.failure = err;
+        };
+        return self;
+    }
+
+    pub fn companion(self: *Alongside) document_xml.Companion {
+        return .{ .context = self, .accepts = accepts, .on_tag = onTag, .on_content = onContent };
+    }
+
+    fn accepts(raw: *anyopaque, kind: document_xml.Kind, item_index: usize, bytes: usize) bool {
+        const self: *Alongside = @ptrCast(@alignCast(raw));
+        if (self.failure != null or kind != .section) return false;
+        if (bytes > @min(self.options.max_section_xml_bytes, self.remaining)) {
+            self.failure = error.LimitExceeded;
+            return false;
+        }
+        self.remaining -= bytes;
+        self.scanner = .{ .allocator = self.allocator, .options = self.options, .report = &self.report, .visitor = self.visitor, .section_ordinal = self.sections, .item_index = item_index };
+        self.sections += 1;
+        return true;
+    }
+
+    fn onTag(raw: *anyopaque, tag: xml.tags.Tag, scope: *const xml.namespaces.State, depth: usize) void {
+        const self: *Alongside = @ptrCast(@alignCast(raw));
+        if (self.failure == null) Scanner.onTag(&self.scanner, tag, scope, depth) catch |err| {
+            self.failure = err;
+        };
+    }
+
+    fn onContent(raw: *anyopaque, value: xml.text_content.View, depth: usize) void {
+        const self: *Alongside = @ptrCast(@alignCast(raw));
+        if (self.failure == null) Scanner.onContent(&self.scanner, value, depth) catch |err| {
+            self.failure = err;
+        };
+    }
+
+    /// Null asks for inspect, which then reports its own error in its own order.
+    pub fn finish(self: *Alongside, sections: []const document_structure.Section) error{OutOfMemory}!?Report {
+        if (self.failure) |err| return if (err == error.OutOfMemory) error.OutOfMemory else null;
+        if (sections.len != self.sections) return null;
+        self.report.sections = sections.len;
+        for (sections) |section| {
+            self.report.direct_paragraphs += section.direct_paragraphs;
+            if (section.direct_paragraphs == 0) self.report.sections_without_direct_paragraph += 1;
+        }
+        self.report.decoded_xml_bytes = self.options.max_total_section_xml_bytes - self.remaining;
+        return self.report;
+    }
+};
+
 /// Common section event scanner over borrowed decoded XML. Report counters may
 /// accumulate across sections; package metadata and decode budgets stay with
 /// the caller. Tags borrow these exact bytes, enabling source bindings without

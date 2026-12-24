@@ -26,7 +26,8 @@ pub const Element = struct {
     last_child: ?usize = null,
 
     pub fn is(self: Element, uri: []const u8, local: []const u8) bool {
-        return std.mem.eql(u8, self.name.uri, uri) and self.name.local.equals(local, false);
+        // The local name tells most elements apart; the long URI is nearly always the same.
+        return self.name.local.equals(local, false) and std.mem.eql(u8, self.name.uri, uri);
     }
 };
 

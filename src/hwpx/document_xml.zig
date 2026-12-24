@@ -66,11 +66,48 @@ pub const Inspector = struct {
 };
 
 pub fn read(a: std.mem.Allocator, archive: zip.Archive, entry: zip.Entry, max_xml_bytes: usize, options: Options) !Report {
+    return readAlongside(a, archive, entry, max_xml_bytes, options, null);
+}
+
+/// A second reader of the same XML. It is told the kind, manifest item and size before its first
+/// tag, then sees every tag and text of a part it accepted. It cannot fail the pass: this inspection
+/// alone decides whether the XML is valid, so the companion keeps its own failure.
+pub const Companion = struct {
+    context: *anyopaque,
+    item_index: usize = 0,
+    accepts: *const fn (*anyopaque, Kind, usize, usize) bool,
+    on_tag: *const fn (*anyopaque, xml.tags.Tag, *const xml.namespaces.State, usize) void,
+    on_content: *const fn (*anyopaque, xml.text_content.View, usize) void,
+};
+
+pub fn readAlongside(a: std.mem.Allocator, archive: zip.Archive, entry: zip.Entry, max_xml_bytes: usize, options: Options, companion: ?Companion) !Report {
     const bytes = try archive.decode(entry, max_xml_bytes);
     defer archive.allocator.free(bytes);
     var context: Inspector = .{ .allocator = a, .max_attribute_bytes = options.max_attribute_bytes };
     errdefer if (context.header_version) |value| a.free(value);
-    const parsed = try visitBytes(a, bytes, max_xml_bytes, options, .{ .context = &context, .on_tag = Inspector.onTag });
+    const Both = struct {
+        inspector: *Inspector,
+        companion: Companion,
+        bytes: usize,
+        accepted: bool = false,
+
+        fn onTag(raw: *anyopaque, tag: xml.tags.Tag, scope: *const xml.namespaces.State, depth: usize) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            try Inspector.onTag(self.inspector, tag, scope, depth);
+            if (depth == 1 and tag.kind != .end) self.accepted = self.companion.accepts(self.companion.context, self.inspector.kind, self.companion.item_index, self.bytes);
+            if (self.accepted) self.companion.on_tag(self.companion.context, tag, scope, depth);
+        }
+        fn onContent(raw: *anyopaque, value: xml.text_content.View, depth: usize) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            if (self.accepted) self.companion.on_content(self.companion.context, value, depth);
+        }
+    };
+    var both: Both = .{ .inspector = &context, .companion = undefined, .bytes = bytes.len };
+    const visitor: xml.document.Visitor = if (companion) |value| block: {
+        both.companion = value;
+        break :block .{ .context = &both, .on_tag = Both.onTag, .on_content = Both.onContent };
+    } else .{ .context = &context, .on_tag = Inspector.onTag };
+    const parsed = try visitBytes(a, bytes, max_xml_bytes, options, visitor);
     return .{
         .kind = context.kind,
         .xml_bytes = bytes.len,

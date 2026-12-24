@@ -8,13 +8,13 @@ CLI·MCP의 반복 컴파일과 입력 복사 비용은 [WASM 준비 계약](was
 
 ## 소유권과 수명
 
-원본 XML 트리, 현재 텍스트 사이트와 구조 편집값이 계속 SSOT입니다. 새 `paragraph_read_scope.Scope`는 한 Section을 읽는 동기 구간에서만 문단 뷰를 공유합니다. 현재 문서 모델이나 편집 원문의 별도 영구 복사본을 보관하지 않습니다.
+원본 XML 트리, 현재 텍스트 사이트와 구조 편집값이 계속 SSOT입니다. `paragraph_read_scope.Scope`는 한 Section을 읽는 동기 구간에서만 문단 뷰를 공유합니다. 문서 전체를 읽는 화면 자료 수집은 `DocumentScope`로 모든 Section에 Scope를 엽니다. 준비하지 못한 Section은 Scope 없이 원래 조회를 실행합니다. 현재 문서 모델이나 편집 원문의 별도 영구 복사본을 보관하지 않습니다.
 
 Section의 `paragraph_query_cache`는 Scope 내부의 임시 Cache를 빌립니다. 정확한 원본 Section 주소가 일치해야 재사용하며, Session/Section 복사 투영은 원래의 uncached 경로로 계산합니다. 관리되는 변경의 serial이 달라지면 빌린 문단에 접근하기 전에 `StaleParagraphReadScope`로 거부합니다. 구조 편집값이 이미 있으면 그 값을 빌리고, 해제할 때 canonical 값을 해제하지 않습니다. Scope 초기화·연결은 선택 Section만 O(1)로 검사합니다.
 
 원본 태그 연결도 source 순서의 cursor를 사용합니다. 무작위 조회용 기존 `startTagIndex`는 유지하고, 문단·텍스트 위치를 스캔할 때는 각 indexed element를 최대 한 번 지나는 `startTagIndexForward`로 연결합니다. 동일한 span·소유권 검사를 공유하고, 실패 시 cursor를 갱신하지 않습니다. 선택 분기·중첩·빈 문단의 기존 scanner ordinal을 바꾸지 않습니다.
 
-Native의 선택 ABI `hwpx_edit_read_scope_begin(section)`은 0이 아닌 토큰을 반환합니다. 토큰은 재사용하지 않으며 한 인스턴스의 중첩 Scope는 거부합니다. `end(token)`은 정확한 활성 토큰만 종료하고 오래된 토큰으로 새 Scope를 종료하지 않습니다. close와 성공한 문서 교체는 Session 해제 전에 Scope를 끝냅니다. 실패한 open은 기존 Scope를 유지합니다.
+Native의 선택 ABI `hwpx_edit_read_scope_begin(section)`은 0이 아닌 토큰을 반환합니다. `hwpx_edit_read_scope_begin_document()`는 모든 Section을 한 토큰으로 엽니다. 토큰은 재사용하지 않으며 한 인스턴스의 중첩 Scope는 거부합니다. `end(token)`은 정확한 활성 토큰만 종료하고 오래된 토큰으로 새 Scope를 종료하지 않습니다. close와 성공한 문서 교체는 Session 해제 전에 Scope를 끝냅니다. 실패한 open은 기존 Scope를 유지합니다.
 
 WASM Scope 안에서는 중앙 편집·배치·이력 이동 및 이력 설정 가드가 변경을 거부합니다. raw Zig 내부 Scope는 호출자가 읽기 수명을 지켜야 합니다. 기본 Session의 직접 변경과 임의 필드 쓰기까지 serial이 자동으로 추적한다고 주장하지 않습니다. 관리되지 않은 변경을 한 뒤 기존 뷰를 계속 사용하는 것은 이 내부 수명 계약 밖입니다.
 
@@ -22,7 +22,7 @@ WASM Scope 안에서는 중앙 편집·배치·이력 이동 및 이력 설정 �
 
 ## JS와 모델 연결
 
-`hwpx-read-scope.mjs`는 선택 ABI가 둘 다 있는 경우에만 동기 `withReadObservations`를 제공합니다. 구형 WASM에는 capability가 없습니다. 준비 실패는 재사용만 생략하고 기존 getter를 그대로 실행하므로 데이터·오류 검사를 생략하지 않습니다. callback은 한 번만 실행하며 원래 getter와 codec을 재사용합니다. 별도 집계 wire나 중복 관측 파서는 없습니다.
+`hwpx-read-scope.mjs`는 선택 ABI가 둘 다 있는 경우에만 동기 `withReadObservations`를 제공합니다. `withDocumentReadObservations`는 모든 Section을 열고, 해당 ABI가 없는 엔진에서는 첫 Section만 엽니다. 구형 WASM에는 capability가 없습니다. 준비 실패는 재사용만 생략하고 기존 getter를 그대로 실행하므로 데이터·오류 검사를 생략하지 않습니다. callback은 한 번만 실행하며 원래 getter와 codec을 재사용합니다. 별도 집계 wire나 중복 관측 파서는 없습니다.
 
 모델 수집기는 Section별로 Scope를 열고 기존 결과를 조립합니다. callback 생략·중복·결과 대체는 거부하며 prototype에서 주입된 capability를 채택하지 않습니다. callback 오류에도 토큰을 해제하고, 해제도 실패하면 두 원인을 보존합니다. Promise/thenable 반환은 거부합니다. 이 검사는 이미 예약된 비동기 continuation의 취소를 보장하지 않습니다.
 

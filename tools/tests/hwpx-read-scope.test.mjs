@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHwpxReadScopeApi } from '../../js/hwpx-read-scope.mjs';
 import { readDocumentModel } from '../../packages/document/src/document-model.ts';
 
-function scope({ beginResult = 17, endResult = 1 } = {}) {
+function scope({ beginResult = 17, endResult = 1, document = false } = {}) {
   const calls = [];
   let active = false;
   const cleanupError = new Error('NativeScopeCleanupFailure');
@@ -14,6 +14,13 @@ function scope({ beginResult = 17, endResult = 1 } = {}) {
         active = beginResult !== 0;
         return beginResult;
       },
+      ...(document && {
+        hwpx_edit_read_scope_begin_document() {
+          calls.push(['begin document']);
+          active = beginResult !== 0;
+          return beginResult;
+        },
+      }),
       hwpx_edit_read_scope_end(token) {
         calls.push(['end', token]);
         active = false;
@@ -56,6 +63,33 @@ test('successful synchronous scope forwards section, return value and exact toke
   );
   assert.deepEqual(f.calls, [['ready'], ['begin', 3], ['end', 17]]);
   assert.equal(f.active(), false);
+});
+
+test('a document scope opens every section and falls back to the first on an older engine', () => {
+  for (const document of [true, false]) {
+    const f = scope({ document });
+    assert.equal(
+      f.api.withDocumentReadObservations(() => (assert(f.active()), 5)),
+      5,
+    );
+    assert.deepEqual(f.calls, [
+      ['ready'],
+      document ? ['begin document'] : ['begin', 0],
+      ['end', 17],
+    ]);
+    assert.throws(
+      () => f.api.withDocumentReadObservations(null),
+      /ExpectedReadObservationCallback/,
+    );
+    assert.throws(
+      () =>
+        f.api.withDocumentReadObservations(() => {
+          throw new Error('QueryFailure');
+        }),
+      /QueryFailure/,
+    );
+    assert.equal(f.active(), false);
+  }
 });
 
 test('preparation failure uses original queries once without ending another scope', () => {

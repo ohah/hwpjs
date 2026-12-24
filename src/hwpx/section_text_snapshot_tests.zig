@@ -81,6 +81,65 @@ test "HWPX section text snapshot preserves unsupported nested inline boundaries"
     try std.testing.expectEqual(@as(usize, 3), total_content);
 }
 
+fn expectSamePass(a: std.mem.Allocator, bytes: []const u8, options: package.SectionTextSnapshotOptions) !usize {
+    var document = try package.inspectDocument(a, bytes, .{});
+    defer document.deinit(a);
+    // Two passes, as any other caller reads the structure and then the text.
+    var builder = @import("section_text_snapshot.zig").Builder.init(a, options.storage);
+    if (document.inspectSectionText(a, options.scan, builder.visitor())) |report| {
+        var expected = try builder.finish(report);
+        defer expected.deinit();
+        var actual = try document.readSectionTextSnapshot(a, options);
+        defer actual.deinit();
+        try std.testing.expectEqualDeep(expected.events, actual.events);
+        try std.testing.expectEqualDeep(expected.report, actual.report);
+        try std.testing.expectEqual(expected.owned_bytes, actual.owned_bytes);
+        return actual.report.sections;
+    } else |failure| {
+        builder.deinit();
+        try std.testing.expectError(failure, document.readSectionTextSnapshot(a, options));
+        return 0;
+    }
+}
+
+test "HWPX section text snapshot from one pass equals the structure pass and the text pass" {
+    const a = std.testing.allocator;
+    var sections: usize = 0;
+    for ([_][]const u8{ "lists", "pagedefs", "table-bug", "footnote-endnote", "charshape", "multicolumns" }) |name| {
+        const path = try std.fmt.allocPrint(a, "legacy/rust/crates/hwp-core/tests/fixtures/{s}.hwpx", .{name});
+        defer a.free(path);
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(4_000_000));
+        defer a.free(bytes);
+        sections += try expectSamePass(a, bytes, .{});
+        sections += try expectSamePass(a, bytes, .{ .scan = .{ .text = .{ .branch_policy = .{ .mode = .selected } } } });
+        for ([_]usize{ 0, 1, 2000, 200_000 }) |limit| {
+            _ = try expectSamePass(a, bytes, .{ .scan = .{ .text = .{ .max_section_xml_bytes = limit } } });
+            _ = try expectSamePass(a, bytes, .{ .scan = .{ .text = .{ .max_total_section_xml_bytes = limit } } });
+            _ = try expectSamePass(a, bytes, .{ .scan = .{ .text = .{ .max_text_elements = limit, .xml = .{ .max_elements = limit } } } });
+            _ = try expectSamePass(a, bytes, .{ .scan = .{ .structure = .{ .max_total_xml_bytes = limit } } });
+        }
+    }
+    try std.testing.expect(sections > 12);
+}
+
+test "HWPX section text snapshot reports structure errors before text errors" {
+    const a = std.testing.allocator;
+    const long = prefix ++ "<p:p><p:run><p:t>AB</p:t></p:run></p:p>";
+    // The text limit breaks first in reading order, but the structure is broken too.
+    for ([_][]const u8{ long, long ++ "</s:other>", "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2016/section'/>", "<p:p xmlns:p='urn:x'/>" }) |xml| {
+        const sources = [_]fixture.Source{
+            .{ .name = "mimetype", .data = package.mime },
+            .{ .name = "META-INF/container.xml", .data = fixture.package_container },
+            .{ .name = "Contents/content.hpf", .data = manifest },
+            .{ .name = "Contents/header.xml", .data = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' secCnt='1'/>" },
+            .{ .name = "Contents/section0.xml", .data = xml },
+        };
+        const bytes = try fixture.storedZip(a, &sources);
+        defer a.free(bytes);
+        try std.testing.expectEqual(@as(usize, 0), try expectSamePass(a, bytes, .{ .scan = .{ .text = .{ .max_text_bytes = 1 } } }));
+    }
+}
+
 test "HWPX section text snapshot releases partial allocations" {
     try @import("../testing/allocation_failures.zig").check(struct {
         fn run(a: std.mem.Allocator) !void {

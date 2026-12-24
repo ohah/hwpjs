@@ -55,3 +55,33 @@ pub const Scope = struct {
         self.* = undefined;
     }
 };
+
+/// Every section at once, for a display that goes through the whole document. A section that cannot
+/// be prepared stays without a view, so its queries compute their own values and report their errors.
+pub const DocumentScope = struct {
+    allocator: std.mem.Allocator,
+    // Attached scopes are borrowed by address, which a moved DocumentScope must not change.
+    scopes: []Scope,
+    count: usize = 0,
+
+    pub fn open(session: *editor.Session) !DocumentScope {
+        var self: DocumentScope = .{ .allocator = session.allocator, .scopes = try session.allocator.alloc(Scope, session.sections.len) };
+        for (0..session.sections.len) |section| {
+            const scope = &self.scopes[self.count];
+            scope.* = Scope.init(session, section) catch continue;
+            scope.attach() catch {
+                scope.deinit();
+                continue;
+            };
+            self.count += 1;
+        }
+        return self;
+    }
+
+    /// Session and its Sections must outlive this call, as for one Scope.
+    pub fn deinit(self: *DocumentScope) void {
+        for (self.scopes[0..self.count]) |*scope| scope.deinit();
+        self.allocator.free(self.scopes);
+        self.* = undefined;
+    }
+};

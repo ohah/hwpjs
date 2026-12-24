@@ -58,7 +58,12 @@ fn sectionNumber(path: []const u8) ?u32 {
 }
 
 pub fn inspect(a: std.mem.Allocator, archive: zip.Archive, manifest: content_manifest.Manifest, options: Options) !Report {
-    return inspectInternal(a, archive, manifest, options, null);
+    return inspectInternal(a, archive, manifest, options, null, null);
+}
+
+/// The companion reads the spine parts during the same pass over their XML.
+pub fn inspectAlongside(a: std.mem.Allocator, archive: zip.Archive, manifest: content_manifest.Manifest, options: Options, companion: document_xml.Companion) !Report {
+    return inspectInternal(a, archive, manifest, options, null, companion);
 }
 
 pub const WithHeader = struct { report: Report, header: tree_module.Tree };
@@ -66,11 +71,11 @@ pub const WithHeader = struct { report: Report, header: tree_module.Tree };
 pub fn inspectWithHeader(a: std.mem.Allocator, archive: zip.Archive, manifest: content_manifest.Manifest, options: Options) !WithHeader {
     var header: ?tree_module.Tree = null;
     errdefer if (header) |*value| value.deinit(a);
-    const report = try inspectInternal(a, archive, manifest, options, &header);
+    const report = try inspectInternal(a, archive, manifest, options, &header, null);
     return .{ .report = report, .header = header.? };
 }
 
-fn inspectInternal(a: std.mem.Allocator, archive: zip.Archive, manifest: content_manifest.Manifest, options: Options, header_out: ?*?tree_module.Tree) !Report {
+fn inspectInternal(a: std.mem.Allocator, archive: zip.Archive, manifest: content_manifest.Manifest, options: Options, header_out: ?*?tree_module.Tree, companion: ?document_xml.Companion) !Report {
     const selected_header = try plainHeaderEntry(a, archive, manifest, options.protection);
     const limit = @min(options.max_header_xml_bytes, options.max_total_xml_bytes);
     var header = if (header_out) |output| block: {
@@ -106,7 +111,9 @@ fn inspectInternal(a: std.mem.Allocator, archive: zip.Archive, manifest: content
             continue;
         }
         const entry_index = item.entry_index orelse return error.ExternalSpineXml;
-        var scanned = try document_xml.read(a, archive, archive.entries[entry_index], @min(options.max_spine_xml_bytes, remaining), options.xml);
+        var part = companion;
+        if (part) |*value| value.item_index = reference.item_index;
+        var scanned = try document_xml.readAlongside(a, archive, archive.entries[entry_index], @min(options.max_spine_xml_bytes, remaining), options.xml, part);
         defer scanned.deinit(a);
         remaining -= scanned.xml_bytes;
         switch (scanned.kind) {

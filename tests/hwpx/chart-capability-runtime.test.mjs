@@ -91,7 +91,7 @@ function setup(version = 1) {
     get: (o, key) =>
       key in o
         ? o[key]
-        : key === 'withReadObservations' || key === 'then'
+        : key === 'withDocumentReadObservations' || key === 'then'
           ? undefined
           : String(key).startsWith('supports')
             ? () => false
