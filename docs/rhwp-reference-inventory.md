@@ -15,10 +15,9 @@
 | 배포용 ViewText 키 유도 | `src/hwp5/distribution/key.zig` | `parser/crypto.rs`의 MSVC LCG/XOR 키 유도 재구현. AES는 Zig 표준 라이브러리. envelope·한도·검사 전체를 이식한 것은 아님. 루트 `THIRD_PARTY_NOTICES.md`와 `licenses/rhwp-MIT.txt`에 고지 |
 | 구형 암호 키 유도 | `src/hwp5/password_legacy_key.zig`, `tools/hwp5-legacy-password-probe.mjs` | `rhwp-password-crypto`의 UTF-16LE rolling/packing 방식. revision `e8800c8def63449808a4092798442652ed460552`, 소스와 `docs/third-party-notices.md`에 MIT 고지 |
 | HFT ASCII 글자 폭 | `web/preview/hft-ascii-metrics.mjs` | 같은 revision의 `font_metrics_overlays.rs` 측정/보간 폭 190개. 글꼴 파일·윤곽·전체 shaping은 가져오지 않음 |
-| HFT 한글 글자 폭 | `web/preview/hft-hangul-metrics.mjs` | 같은 revision의 `FONT_276_HANGUL`과 두 글꼴 overlay 연결. 제한된 보통체 완성형 한글 advance 프로필 |
 | 화살표 크기 계산 | `web/preview/arrow-reference-dimensions.mjs` | 같은 revision의 `web_canvas.rs::calc_arrow_dims` 정책을 적용. 선 두께·크기 단계·선 길이 비율. 공식 한글 치수라는 주장 아님 |
 
-HFT 두 파일은 `measured-font-width.mjs`, 화살표 계산은 `decorated-line-plan.mjs`, 키 유도는 각각 배포용/암호 스트림 처리에서 실제 참조됩니다. 고지는 루트와 `docs/third-party-notices.md`에 나뉘어 있습니다. 정규 공개 패키지 builder는 후자를 포함해 라이선스 고지를 조립합니다. 이 원장은 법적 적합성 전수 감사를 대신하지 않습니다.
+HFT 한글 폭 프로필(`hft-hangul-metrics.mjs`)은 저장된 줄에서 얻은 값으로 바꾸어 지웠습니다. 공개 고지의 해당 문단은 이미 배포한 묶음과 맞추기 위해 남겨 둡니다. HFT 파일은 `measured-font-width.mjs`, 화살표 계산은 `decorated-line-plan.mjs`, 키 유도는 각각 배포용/암호 스트림 처리에서 실제 참조됩니다. 고지는 루트와 `docs/third-party-notices.md`에 나뉘어 있습니다. 정규 공개 패키지 builder는 후자를 포함해 라이선스 고지를 조립합니다. 이 원장은 법적 적합성 전수 감사를 대신하지 않습니다.
 
 ## 동작·정책을 참고해 별도로 구현하거나 비교한 항목
 

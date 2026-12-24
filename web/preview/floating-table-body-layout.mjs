@@ -10,6 +10,9 @@ import { measureNestedTable } from './nested-table-measurement.mjs';
 import { validateNestedTableOwnership } from './nested-table-ownership.mjs';
 import { nestedTablePaperBounds } from './nested-table-paper-bounds.mjs';
 import { layoutInlineTablePageContent } from './inline-table-page-content.mjs';
+import { DEFAULT_ROW_HEIGHT } from './row-geometry.mjs';
+import { paragraphLineProbeHeight } from './paragraph-line-probe-height.mjs';
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { tableSourceHorizontalLayout } from './table-source-horizontal-layout.mjs';
 import { mixedInlineTablePolicy } from './mixed-inline-table-policy.mjs';
@@ -421,6 +424,7 @@ export function layoutFloatingTableBody(
         continue;
       }
     }
+    const documentMetrics = usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat);
     let unit = 0,
       empty = paragraph.text.length === 0;
     while (unit < paragraph.text.length || empty) {
@@ -428,8 +432,14 @@ export function layoutFloatingTableBody(
         return unavailable('TablePageProjectionLimit');
       const exclusions = floatingTableBodyExclusions(placements, current);
       const geometry = paragraphLineOpening(paragraph, unit, current.page.width, measure);
+      const height = paragraphLineProbeHeight(
+        paragraph.paragraphShape,
+        (text, at) => measure(text, paragraph, at, 'text'),
+        unit,
+        DEFAULT_ROW_HEIGHT,
+      );
       const line = floatingInlineTableLine(
-        { x: current.page.x + geometry.x, y: cursor, width: geometry.width, height: 28 },
+        { x: current.page.x + geometry.x, y: cursor, width: geometry.width, height },
         group,
         paragraph,
         unit,
@@ -459,7 +469,17 @@ export function layoutFloatingTableBody(
       )
         return unavailable('UnsupportedMultiLineFloatingTableAnchor');
       if (result.height > current.page.height) return unavailable('UnsupportedPageRow');
-      if (cursor + result.height > current.page.y + current.page.height) {
+      // Only what the line shows has to fit; the space below it may leave the page.
+      const shown = documentMetrics
+        ? Math.min(
+            result.height,
+            Math.max(
+              result.textHeight,
+              ...result.fragments.map((item) => item.inlineObjectInkHeight ?? item.textHeight),
+            ),
+          )
+        : result.height;
+      if (cursor + shown > current.page.y + current.page.height) {
         if (!nextPage()) return unavailable('PageFlowLimit');
         continue;
       }
@@ -497,7 +517,7 @@ export function layoutFloatingTableBody(
                 startUnit: unit,
                 endUnit: unit,
                 boundaries: [{ unit, x: 0 }],
-                textHeight: 20,
+                textHeight: result.textHeight,
               },
             ]
           : [];
@@ -518,6 +538,7 @@ export function layoutFloatingTableBody(
             kind: 'text',
             y: cursor,
             height: result.height,
+            ...(documentMetrics ? { textTop: 0 } : {}),
             section: paragraph.section,
             paragraph: paragraph.paragraph,
             editable: paragraph.editable,

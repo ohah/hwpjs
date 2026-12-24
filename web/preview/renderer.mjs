@@ -1560,7 +1560,7 @@ export function createRenderer(
                 dutmalPaintPlan(
                   dutmal,
                   ctx.font,
-                  fontAt.textHeight(paragraph, start.unit),
+                  fontAt.fontHeight(paragraph, start.unit),
                   (value, font) => {
                     ctx.save();
                     try {

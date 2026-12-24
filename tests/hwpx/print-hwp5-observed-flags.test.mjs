@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
-import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 import { withPrintFormulaResults } from '../../web/preview/print-hwp5-formula-results.mjs';
@@ -25,10 +24,8 @@ async function withDocument(name, run) {
 }
 function printed(source, documentOutput = true) {
   const content = withPrintFormulaResults(source);
-  const measure = createPreviewTextMeasure(
-    { measureText: (text) => ({ width: text.length * 7 }) },
-    createTextStyle(content, '20px sans-serif'),
-  );
+  const style = createTextStyle(content, '20px sans-serif');
+  const measure = (text, ...at) => ({ width: text.length * 6, height: style.fontHeight(...at) });
   return layoutHwp5PageContent(content, measure, 20000, { documentOutput });
 }
 

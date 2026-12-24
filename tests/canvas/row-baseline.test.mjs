@@ -105,6 +105,23 @@ test('fixed frames stay at the top and no item leaves the line', () => {
   assert.equal(hidden.lineItems, undefined);
 });
 
+test('text beside a table keeps its place on whichever line of the paragraph the table is', () => {
+  const describe = lineItemDescriber({
+    fontAt: { fontHeight: () => 14 },
+    pictures: new Map(),
+    forms: new Map(),
+    checkBoxes: new Map(),
+    charts: new Map(),
+  });
+  for (const y of [0, 47]) {
+    const row = line('가\ufffc', { textHeight: 14, height: 120 });
+    row.inlineTableAnchor = { unit: 1, x: 10, y, width: 200, height: 120 };
+    attachRowBaselines({ rows: [row] }, [{ section: 0, paragraph: 0, text: '가\ufffc' }], describe);
+    near(rowItemBox(row, 0).top, 0.85 * 106);
+    assert.deepEqual(rowItemsBox(row), { top: 0, height: 120 }, 'within its own line');
+  }
+});
+
 test('the caret and the selection use the size of the text next to an object', () => {
   const row = attach(line('가\ufffc나'), {
     0: { height: 20 },

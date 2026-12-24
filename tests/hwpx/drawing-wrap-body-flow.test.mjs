@@ -15,7 +15,7 @@ function fixture() {
     margin: { left: 0, right: 0, top: 0, bottom: 0, gutter: 0, header: 0, footer: 0 },
   };
   const paragraphs = [
-    { section: 0, paragraph: 0, text: '\ufffc' },
+    { section: 0, paragraph: 0, text: '\ufffc글' },
     { section: 0, paragraph: 1, text: '본문😀' },
   ];
   const flows = paragraphs.map((p) => ({
@@ -88,6 +88,22 @@ test('drawing top-bottom flow excludes the full line without moving the source a
     f.paragraphs.map((p) => p.text),
   );
   assert.deepEqual(f, before);
+});
+
+test('the empty line of an object stays under it, and only what follows goes below', () => {
+  const f = fixture();
+  const run = () =>
+    layoutDrawingWrapBody(f.drawings, f.paragraphs, (options) =>
+      paginateBodyRows(f.rows, f.setting, f.flows, options),
+    ).rows.map((row) => row.y);
+  for (const [text, expected] of [
+    ['\ufffc', [20, 40]],
+    ['\ufffc ', [40, 60]],
+  ]) {
+    f.paragraphs[0].text = f.rows[0].text = text;
+    f.rows[0].endUnit = text.length;
+    assert.deepEqual(run(), expected, JSON.stringify(text));
+  }
 });
 
 test('drawing wrapping bounds a changing anchor and rejects nonfinite pre-flow coordinates', () => {

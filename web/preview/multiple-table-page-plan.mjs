@@ -50,15 +50,15 @@ export function planMultipleTablePages(entries, sequence, setting, flows, option
     );
     if (bands.state !== 'prepared') return bands;
     const leading = entry.inlineFlow ? 0 : (entry.inlineHostLeading ?? 0);
-    if (!Number.isFinite(leading) || leading < 0 || (leading > 0 && entry.inline !== true))
+    if (!Number.isFinite(leading) || (leading !== 0 && entry.inline !== true))
       return unavailable('InvalidInlineTableHostLeading');
-    if (leading > 0) {
+    if (leading !== 0) {
       const last = bands.rows.at(-1),
         fit = pageRowFitHeight(last);
-      if (fit === null || fit <= 0 || !Number.isFinite(last.height + leading))
+      if (fit === null || fit <= 0 || !(last.height + leading > 0))
         return unavailable('InvalidInlineTableHostLeading');
       last.height += leading;
-      last.pageFitHeight = fit;
+      last.pageFitHeight = Math.min(fit, last.height);
     }
 
     if (entry.inlineFlow) {

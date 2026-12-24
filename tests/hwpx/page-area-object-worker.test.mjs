@@ -37,7 +37,7 @@ test('real declaration pages select complete text without leaking inactive foote
   const style = createTextStyle(content, '16px sans-serif');
   const result = layoutPageContent(content, (text, p, u, k) => ({
     width: text.length * 8,
-    height: style.textHeight(p, u, k),
+    height: style.fontHeight(p, u, k),
   }));
   assert.equal(result.state, 'paginated', result.error);
   assert.equal(result.pageAreaSelectionPolicy, 'rhwp-declaration-start');

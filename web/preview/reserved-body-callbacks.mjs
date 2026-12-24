@@ -1,3 +1,4 @@
+import { sharesOwnLine } from './object-own-line.mjs';
 import { measureReservedBodyRow } from './reserved-body-row.mjs';
 
 /** One request's row advancement and remeasurement share the same reservations. */
@@ -15,6 +16,7 @@ export function createReservedBodyCallbacks(
     maxIterations > 1000
   )
     return { state: 'unavailable', error: 'InvalidReservedBodyCallbacks' };
+  const around = (row) => reservations.filter((item) => !sharesOwnLine(row, item));
   let failure, diagnostic;
   const record = (error, row, context, stage, measuredY) => {
     failure = error;
@@ -38,7 +40,7 @@ export function createReservedBodyCallbacks(
       }
       if (!row.paragraphSource) return y;
       for (let attempt = 0; attempt < maxIterations; attempt++) {
-        const measured = measureReservedBodyRow(row, { ...context, y }, reservations, measure);
+        const measured = measureReservedBodyRow(row, { ...context, y }, around(row), measure);
         if (measured.state !== 'measured') {
           record(measured.error, row, context, 'reserved-row-advance');
           return NaN;
@@ -56,7 +58,7 @@ export function createReservedBodyCallbacks(
     },
     measurePositionedRow(source, row, context) {
       if (!source.paragraphSource) return row;
-      const measured = measureReservedBodyRow(source, context, reservations, measure);
+      const measured = measureReservedBodyRow(source, context, around(source), measure);
       if (measured.state !== 'measured' || measured.y !== context.y) {
         record(
           measured.error ?? 'UnresolvedReservedPictureAdvance',

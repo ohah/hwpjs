@@ -753,10 +753,10 @@ test('native hundredth-point size uses CSS points and shared variable row metric
   assert.equal(fontAt(p, 1), 'bold 48pt sans-serif');
   assert.equal(fontAt(p, 3), '16px sans-serif');
   assert.equal(fontAt(p, 1, 'label'), '16px sans-serif');
-  assert.equal(fontAt.textHeight(p, 1), 80);
+  assert.equal(fontAt.fontHeight(p, 1), 80);
   const layout = layoutContent(content, 10, (_text, owner, unit, kind) => ({
     width: 10,
-    height: fontAt.textHeight(owner, unit, kind),
+    height: fontAt.fontHeight(owner, unit, kind),
   }));
   assert.deepEqual(
     layout.rows.map((row) => [row.y, row.height]),
@@ -772,7 +772,7 @@ test('native hundredth-point size uses CSS points and shared variable row metric
   for (const height of [null, undefined, 0, -1, NaN, Infinity, 1.5]) {
     const resolve = createTextStyle({ characterShapes: [{ id: 7, height }] }, '16px sans-serif');
     assert.equal(resolve(p, 1), '16px sans-serif');
-    assert.equal(resolve.textHeight(p, 1), 20);
+    assert.equal(resolve.fontHeight(p, 1), 20);
   }
   assert.equal(fontAt(withDraftText(p, 'new'), 1), '16px sans-serif');
   assert.equal(content.characterShapes[1].height, 4800);

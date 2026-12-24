@@ -75,7 +75,8 @@ export function lineItemDescriber({ fontAt, pictures, forms, checkBoxes, charts,
       row.inlineTableAnchor,
       ...(row.inlineTableAnchors ?? []).map((entry) => entry.anchor),
     ].find((anchor) => anchor?.unit === unit);
-    if (table) return { height: (table.y ?? 0) + table.height, fixed: true };
+    // Its own y counts from the top of the paragraph. The page puts it at the top of the line.
+    if (table) return { height: table.height, fixed: true };
     const equation = equationPaintAt(paragraph, unit);
     if (equation) {
       if (floatingEquationFrame(paragraph, equation)) return null;
@@ -84,7 +85,7 @@ export function lineItemDescriber({ fontAt, pictures, forms, checkBoxes, charts,
     }
     const key = picturePositionKey(row.section, row.paragraph, unit);
     const item = pictures.get(key) ?? forms.get(key) ?? checkBoxes.get(key) ?? charts.get(key);
-    if (item) return item.affectLineSpacing === false ? null : { height: item.height };
+    if (item) return { height: item.height };
     // Shapes keep the frame that the page flow gave them.
     const shape = shapes.get(key)?.rectangle;
     const at = row.boundaries.findIndex((boundary) => boundary.unit === unit);

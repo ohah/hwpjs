@@ -115,6 +115,18 @@ jobs:
 
       - name: Test Canvas print page ownership and PDF packaging
         run: node --test tests/hwpx/print-host.test.mjs tests/hwpx/print-hwp5-pictures.test.mjs tests/hwpx/print-hwp5-inline-grid.test.mjs tests/hwpx/print-chart-titles.test.mjs tests/hwpx/print-chart-basic.test.mjs tests/hwpx/print-chart-families.test.mjs tests/hwpx/print-charts.test.mjs tests/hwpx/print-multiple-charts.test.mjs tests/hwpx/print-document-notes.test.mjs tests/hwpx/print-captioned-tables.test.mjs tests/hwpx/print-empty-textbox.test.mjs tests/hwpx/print-column-textbox.test.mjs tests/hwpx/print-column-separators.test.mjs tests/hwpx/print-nested-table.test.mjs tests/hwpx/print-radial-table.test.mjs tests/hwpx/print-hwp5-unsplit-grid.test.mjs tests/hwpx/print-hwp5-observed-flags.test.mjs tests/canvas/row-baseline.test.mjs tests/hwpx/print-picture-raster.test.mjs tests/hwpx/print-hwp5-centered-pictures.test.mjs tests/hwpx/print-hwp5-body-inline-quad.test.mjs tests/hwpx/print-inline-equation-ink.test.mjs tests/hwpx/print-inserted-equation.test.mjs tests/hwpx/print-hwp5-mixed-grid.test.mjs tests/hwpx/browser-print-target.test.mjs
+      - name: 한컴 조판 규칙
+        run: >-
+          node --test
+          tests/canvas/line-break-rules.test.mjs
+          tests/canvas/document-character-advance.test.mjs
+          tests/canvas/document-line-advance.test.mjs
+          tests/canvas/outer-margin-placement.test.mjs
+          tests/canvas/row-baseline.test.mjs
+          tests/hwpx/drawing-wrap-body-flow.test.mjs
+          tests/hwpx/created-note-area-projection.test.mjs
+          tests/hwpx/table-page-horizontal-placement.test.mjs
+          tests/hwp5/paragraph-shapes-wire.test.mjs
 
       - name: Existing PAGE restart SDK issuer source tests
         run: node --test tools/tests/page-restart-api.test.mjs

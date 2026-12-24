@@ -1,5 +1,7 @@
 # 글자 자간 산술 경계
 
+화면의 자간은 이 함수를 쓰지 않습니다. 저장된 줄에서 자간이 글자 폭이 아니라 글자 크기의 백분율로 확인되어 `character-font-metric-display.mjs`가 크기로 계산합니다. [근거](hancom-line-layout.md#글자-폭과-자간)
+
 `character-spacing-arithmetic.mjs`는 조판 단위의 정수 glyph advance와 signed %에서 간격 delta만 계산합니다. 명목 font height나 CSS em을 advance 대신 사용하지 않습니다. 1000/-5는 -50, 500/-5는 -25이고 10/-5의 -0.5는 -1입니다.
 
 반올림·곱셈/나눗셈·int32 overflow 검사는 `integer-mul-div.mjs`가 소유합니다. 기존 HWP5 행간 모듈도 같은 함수를 import/re-export하므로 API를 깨지 않고 별도 구현을 제거합니다. 음수 절반값을 Math.round로 처리하거나 중간 곱을 32비트 bitwise로 자르지 않습니다. 자간 함수는 음수/비정수 advance·signed byte 밖의 percent·overflow를 null로 거부합니다. 명세 권장 범위 밖의 원래 signed byte도 산술적으로는 보존하며 표시 적용 정책과 구분합니다.

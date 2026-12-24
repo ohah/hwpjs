@@ -18,7 +18,7 @@ R은 signed64 곱과 가까운 정수 반올림이며 동점은0에서 멀어집
 
 `paragraph-geometry.mjs`는 px와 정수 단위 경계입니다. 현재 일반 Canvas는 상대 단위의 문서/호환 기준을 공급하지 않으므로 해당 값·미확정 입력에는 기존 미리보기 높이를 유지합니다. 브라우저 측정의 양자화가 한글 글꼴 측정 동치라는 뜻은 아닙니다. HWPX 표시 projection의 `spacingFormat: "hwpx"`는 HWP5 전용 단위/반올림을 차단합니다.
 
-`row.height`는 이동량, `rowVisualHeight`는 글자·입력 영역입니다. 화면 culling·hit 검사는 후자를 사용합니다. 도형은 이동0에서도 문자 진행·행 예산과 ink overflow를 검사합니다. compact 도형은 후행 간격을 ink에 포함하지 않습니다. 인라인 HWP5 개체는 H/B를 분리하고 음수 간격을 개체 높이로 다시 clamp하지 않습니다. HWPX의 기존 인라인 정책은 유지합니다.
+`row.height`는 이동량, `rowVisualHeight`는 글자·입력 영역입니다. 화면 culling·hit 검사는 후자를 사용합니다. 도형은 이동0에서도 문자 진행·행 예산과 ink overflow를 검사합니다. compact 도형은 후행 간격을 ink에 포함하지 않습니다. 인라인 개체는 두 형식 모두 H/B를 분리하고 음수 간격을 개체 높이로 다시 clamp하지 않습니다. [근거](hancom-line-layout.md#줄-높이와-줄-간격)
 
 ## 적대적 검증 5회
 

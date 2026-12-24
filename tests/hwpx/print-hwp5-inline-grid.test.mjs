@@ -154,7 +154,7 @@ test('paper diagonal paint rejects changed attributes, nonidentity, scale and st
   }
 });
 
-test('plain Malgun cell label keeps the measured square spacing only for the proven style', () => {
+test('a label in plain Malgun Gothic takes the squares that Hancom Office gives it', () => {
   const labelWidth = (c) => {
     const p = c.paragraphs.find((p) => p.text.includes('전공동아리'));
     const shape = c.characterShapes.find((s) => s.id === p.characterRanges[0].charShapeId);
@@ -166,15 +166,4 @@ test('plain Malgun cell label keeps the measured square spacing only for the pro
   const span = (a, b) => widths.slice(a, b).reduce((sum, w) => sum + w, 0) / em;
   assert.ok(Math.abs(span(1, 10) - 7.5) < 1e-9);
   assert.ok(Math.abs(span(10, 16) - 4) < 1e-9);
-  for (const mutate of [
-    (c) => (c.paragraphs[4].tableCell = null),
-    (c) => c.paragraphs[4].characterRanges[0].end--,
-    (c) => c.characterFontMetrics.find((s) => s.id === 13).values.ratio[0]--,
-    (c) => (c.characterShapes.find((s) => s.id === 13).bold = true),
-    (c) => c.characterFontReferences.find((s) => s.id === 13).fontIds[5]++,
-  ]) {
-    const altered = structuredClone(content);
-    mutate(altered);
-    assert.equal(labelWidth(altered)[1], null, String(mutate));
-  }
 });

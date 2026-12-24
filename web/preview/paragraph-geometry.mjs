@@ -20,7 +20,7 @@ export function paragraphLineAdvance(
   if (!Number.isInteger(value) || value < 0) return baselineHeight;
   if (!Number.isFinite(textHeight) || textHeight < 0) return baselineHeight;
   if (shape.spacingFormat === 'hwpx') {
-    if (kind === 0) return (textHeight * value) / 100;
+    if (kind === 0) return textHeight - spacingBasisHeight + (spacingBasisHeight * value) / 100;
     // 거리로 정한 줄 간격은 문단 여백처럼 두 배로 저장된다. 홀수는 글자 비율이라 거리로 쓰지 않는다.
     if (kind > 3 || value % 2) return baselineHeight;
     const distance = hwpUnitPixels(value) / 2;

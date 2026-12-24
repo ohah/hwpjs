@@ -8,8 +8,6 @@ import { positionedRowFragments, positionedRowOwnerMatches } from './positioned-
 import { isZeroAdvanceTextAnchor } from './row-geometry.mjs';
 import { hwp5ZeroAdvanceInkHeight } from './document-text-page-fit.mjs';
 import { pageRowFitHeight, pageRowRequiredHeight, runsPastPage } from './page-row-extents.mjs';
-import { createPageRowSourceCursor } from './page-row-source-cursor.mjs';
-import { createExplicitPageBreakTerminalFit } from './explicit-page-break-terminal-fit.mjs';
 import { canHideOverflowEmptyLine } from './empty-line-page-policy.mjs';
 
 /** Paginate measured body rows. Caller owns shaping, columns and section selection. */
@@ -145,17 +143,12 @@ export function paginateBodyRows(
     }
     flows.set(key, flow);
   }
-  let currentSource;
-  const sources = createPageRowSourceCursor(rows);
-  const terminalFit = createExplicitPageBreakTerminalFit(flows, () => sources.peek());
   const fitHeight = (row) =>
-    runsPastPage(row, initial.boxes)
-      ? initial.boxes.page.height
-      : pageRowFitHeight(terminalFit(row, currentSource));
+    runsPastPage(row, initial.boxes) ? initial.boxes.page.height : pageRowFitHeight(row);
   const requiredRowHeight = (row, keepNextHeight) =>
     runsPastPage(row, initial.boxes)
       ? initial.boxes.page.height
-      : pageRowRequiredHeight(terminalFit(row, currentSource), keepNextHeight);
+      : pageRowRequiredHeight(row, keepNextHeight);
   const pages = [],
     result = [],
     flowAnchors = [],
@@ -190,7 +183,7 @@ export function paginateBodyRows(
     cursor = current.columns[columnOrdinal].y;
     return true;
   };
-  const input = sources;
+  const input = rows[Symbol.iterator]();
   let pending,
     limited = false,
     positioned = false;
@@ -198,7 +191,6 @@ export function paginateBodyRows(
     const source = pending ?? input.next().value;
     pending = undefined;
     if (source === undefined) break;
-    currentSource = source;
     if (result.length + flowAnchors.length >= maxRows) {
       limited = true;
       if (source.kind === 'text')

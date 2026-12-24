@@ -83,7 +83,7 @@ test(
       scene,
       (text, p, unit, kind) => ({
         width: text.length * 8,
-        height: style.textHeight(p, unit, kind),
+        height: style.fontHeight(p, unit, kind),
       }),
       100,
     );
@@ -103,7 +103,7 @@ test(
     const completeStyle = createTextStyle(reply.content, '16px sans-serif');
     const complete = layoutPageContent(reply.content, (text, p, unit, kind) => ({
       width: text.length * 8,
-      height: completeStyle.textHeight(p, unit, kind),
+      height: completeStyle.fontHeight(p, unit, kind),
     }));
     assert.equal(complete.state, 'paginated', JSON.stringify(complete));
     assert.equal(complete.limited, false);

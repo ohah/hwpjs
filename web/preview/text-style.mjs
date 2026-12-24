@@ -101,10 +101,27 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const glyph = glyphSource(paragraph, unit, kind);
     return metrics.horizontalScale(shapeAt(paragraph, unit, kind)?.id, glyph.text, glyph.unit);
   };
+  // 상대 크기와 장평을 적용한 전각 글자 하나의 폭.
+  const letterSize = (paragraph, unit, kind = 'text') => {
+    const shape = shapeAt(paragraph, unit, kind);
+    if (points(shape) === null) return null;
+    const glyph = glyphSource(paragraph, unit, kind);
+    return (
+      (metrics.relativeHeight(shape.id, glyph.text, glyph.unit, shape.height) / 100) *
+      (96 / 72) *
+      metrics.horizontalScale(shape.id, glyph.text, glyph.unit)
+    );
+  };
   resolve.characterAdvance = (paragraph, unit, kind, width) =>
     kind !== 'text'
       ? width
-      : metrics.characterAdvance(shapeAt(paragraph, unit, kind)?.id, paragraph?.text, unit, width);
+      : metrics.characterAdvance(
+          shapeAt(paragraph, unit, kind)?.id,
+          paragraph?.text,
+          unit,
+          width,
+          letterSize(paragraph, unit),
+        );
   resolve.script = script;
   resolve.relief = (paragraph, unit, kind = 'text') =>
     kind !== 'text' || paragraph?.text?.[unit] === '\ufffc'
@@ -122,6 +139,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
         );
   resolve.outline = (paragraph, unit, kind = 'text') =>
     resolve.outlineStyle(paragraph, unit, kind)?.kind ?? null;
+  resolve.documentMetrics = usesDocumentFontMetrics(content.format);
   resolve.fontHeight = (paragraph, unit, kind = 'text') => {
     const size = points(shapeAt(paragraph, unit, kind));
     return size === null
@@ -130,21 +148,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
         ? size * (96 / 72)
         : Math.max(20, size * (96 / 72) * 1.25);
   };
-  resolve.markerEm = (paragraph, unit) => {
-    const shape = shapeAt(paragraph, unit, 'paragraph-marker');
-    const size = points(shape);
-    if (size === null) return null;
-    const glyph = glyphSource(paragraph, unit, 'paragraph-marker');
-    // 상대 크기와 장평을 적용한 전각 글자 하나의 폭.
-    return (
-      (metrics.relativeHeight(shape.id, glyph.text, glyph.unit, shape.height) / 100) *
-      (96 / 72) *
-      metrics.horizontalScale(shape.id, glyph.text, glyph.unit)
-    );
-  };
-  resolve.textHeight = (paragraph, unit, kind = 'text') =>
-    resolve.fontHeight(paragraph, unit, kind) +
-    (kind === 'text' && resolve.underline(paragraph, unit)?.kind === 'bottom' ? 9 : 0);
+  resolve.markerEm = (paragraph, unit) => letterSize(paragraph, unit, 'paragraph-marker');
   resolve.color = (paragraph, unit, kind = 'text') => {
     const color = colors.get(shapeAt(paragraph, unit, kind)?.id);
     return Number.isInteger(color) && color >= 0 && color <= 0xffffff

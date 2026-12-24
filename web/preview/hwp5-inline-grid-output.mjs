@@ -82,7 +82,7 @@ export function matchesHwp5InlineGridOutput(content, layout, evidence) {
     return false;
   const [left, right, top, bottom] = s.outer_margins;
   const x = row.x + a.x + hwpUnitPixels(left),
-    y = row.y + a.y + hwpUnitPixels(top);
+    y = row.y + hwpUnitPixels(top);
   const paper = first.paper;
   if (
     !near(a.width, hwpUnitPixels(left + s.width + right)) ||

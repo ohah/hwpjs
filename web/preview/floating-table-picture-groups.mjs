@@ -2,7 +2,9 @@ import { groupShapeChildren } from './group-shape-children.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
-import { paragraphReferenceGeometry, paragraphLineAdvance } from './paragraph-geometry.mjs';
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
+import { paragraphReferenceGeometry } from './paragraph-geometry.mjs';
+import { paragraphLineProbeHeight } from './paragraph-line-probe-height.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { rectanglesOverlap } from './rectangles-overlap.mjs';
@@ -108,13 +110,11 @@ export function placeFloatingTablePictureGroup(
     fail = (error) => ({ state: 'unavailable', error });
   const geometry = paragraphReferenceGeometry(host.paragraphShape, page.page.width);
   const font = textMeasurement(measure('', host, 0, 'text')),
-    height = Math.max(
-      DEFAULT_ROW_HEIGHT,
-      paragraphLineAdvance(
-        host.paragraphShape,
-        font.height,
-        Math.max(DEFAULT_ROW_HEIGHT, font.height + TEXT_TOP),
-      ),
+    height = paragraphLineProbeHeight(
+      host.paragraphShape,
+      () => font,
+      0,
+      Math.max(DEFAULT_ROW_HEIGHT, font.height + TEXT_TOP),
     );
   if (!Number.isFinite(height) || height <= 0 || height > page.page.height)
     return fail('UnsupportedFloatingGroupAnchorRow');
@@ -131,6 +131,7 @@ export function placeFloatingTablePictureGroup(
     width: geometry.width,
     height,
     textHeight: font.height,
+    ...(usesDocumentFontMetrics(host.paragraphShape?.spacingFormat) ? { textTop: 0 } : {}),
     boundaries: [
       { unit: 0, x: 0 },
       { unit: 1, x: 0 },

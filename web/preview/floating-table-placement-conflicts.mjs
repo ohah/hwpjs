@@ -1,6 +1,10 @@
 import { tableCollisionFootprints } from './table-collision-footprints.mjs';
 import { rectanglesOverlap } from './rectangles-overlap.mjs';
 
+// Tables that sit in lines follow the lines. Spacing below 100% lets one line reach into the outer
+// margin of the table above it, and Hancom Office leaves it there.
+const inLine = (table) => table.sourceGeometry?.geometry?.treat_as_character === true;
+
 // Validate every fragment before the caller publishes any placement or rows.
 export function inspectFloatingTablePlacement(
   table,
@@ -18,6 +22,7 @@ export function inspectFloatingTablePlacement(
     const conflict = placements.find(
       (previous) =>
         previous.pageOrdinal === entry.pageOrdinal &&
+        !(inLine(table) && inLine(previous.table)) &&
         rectanglesOverlap(entry.rectangle, previous.footprint),
     );
     if (conflict)

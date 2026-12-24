@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
-import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 import { projectOpaqueHwp5Tables } from '../../web/preview/hwp5-opaque-table-preview.mjs';
@@ -23,13 +22,14 @@ const original = await (async () => {
   }
 })();
 const { content, unverified } = projectOpaqueHwp5Tables(original);
-// Actual style and mixed-flow projection, controlled glyph widths. Running
+// Actual heights and mixed-flow projection, controlled glyph widths. Running
 // on the projected content keeps this test independent of dispatcher wiring.
-function layoutFor(c, width = 7) {
-  const measure = createPreviewTextMeasure(
-    { measureText: (text) => ({ width: text.length * width }) },
-    createTextStyle(c, '20px sans-serif'),
-  );
+function layoutFor(c, width = 6) {
+  const style = createTextStyle(c, '20px sans-serif');
+  const measure = (text, ...at) => ({
+    width: text.length * width,
+    height: style.fontHeight(...at),
+  });
   return layoutHwp5PageContent(c, measure, 20000, { documentOutput: true });
 }
 test('only document output can consume a complete measured grid proof', () => {

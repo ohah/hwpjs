@@ -59,7 +59,7 @@ test(
       const style = createTextStyle(content, '16px sans-serif');
       const result = layoutPageContent(content, (text, p, unit, kind) => ({
         width: text.length * 8,
-        height: style.textHeight(p, unit, kind),
+        height: style.fontHeight(p, unit, kind),
       }));
       assert.equal(result.state, 'paginated', JSON.stringify(result));
       assert.equal(result.limited, false);

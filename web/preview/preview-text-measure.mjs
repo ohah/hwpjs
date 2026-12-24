@@ -24,6 +24,14 @@ export function createPreviewTextMeasure(
     ? createProjectionCanvasMetrics(ctx, undefined, { stableContext, rawCanvasMetrics })
     : null;
   const measureText = projection ? (text) => projection.measureText(text) : undefined;
+  // A line grows to its objects, but the space below it stays that of its text: so do over 2,000
+  // lines with a table, a picture, an equation or a form control. Only an object that is said to
+  // affect the line spacing widens that space too.
+  const objectSize = (item, width, height, paragraph, unit) => {
+    const text = fontAt.fontHeight(paragraph, unit, 'text');
+    const size = { width, height: Math.max(text, height) };
+    return item?.affectLineSpacing === true ? size : { ...size, spacingBasisHeight: text };
+  };
   return (text, paragraph, unit, kind) => {
     const font = fontAt(paragraph, unit, kind);
     if (projection) projection.setFont(font);
@@ -31,21 +39,21 @@ export function createPreviewTextMeasure(
     const atom = kind === 'text' && text !== '';
     const equation = atom ? equationPaintAt(paragraph, unit) : null;
     if (equation && floatingEquationFrame(paragraph, equation))
-      return { width: 0, height: fontAt.textHeight(paragraph, unit, kind) };
+      return { width: 0, height: fontAt.fontHeight(paragraph, unit, kind) };
     if (equation)
-      return {
-        width: equation.layout.box.width,
-        height: Math.max(
-          fontAt.textHeight(paragraph, unit, kind),
-          equation.layout.box.ascent + equation.layout.box.descent,
-        ),
-      };
+      return objectSize(
+        equation,
+        equation.layout.box.width,
+        equation.layout.box.ascent + equation.layout.box.descent,
+        paragraph,
+        unit,
+      );
     const dutmal = atom ? dutmalAt(paragraph, unit) : null;
     if (dutmal) {
       const plan = dutmalPaintPlan(
         dutmal,
         ctx.font,
-        fontAt.textHeight(paragraph, unit, kind),
+        fontAt.fontHeight(paragraph, unit, kind),
         (value, font) => {
           ctx.save();
           try {
@@ -61,29 +69,15 @@ export function createPreviewTextMeasure(
     }
     const key = paragraph ? picturePositionKey(paragraph.section, paragraph.paragraph, unit) : null;
     const picture = atom ? pictures.get(key) : null;
-    if (picture) return { width: picture.width, height: picture.height };
+    if (picture) return objectSize(picture, picture.width, picture.height, paragraph, unit);
     const chart = atom ? charts.get(key) : null;
-    if (chart) return { width: chart.width, height: chart.height };
-    const checkBox =
+    if (chart) return objectSize(chart, chart.width, chart.height, paragraph, unit);
+    const position =
       atom && paragraph
-        ? checkBoxes.get(checkBoxPositionKey(paragraph.section, paragraph.paragraph, unit))
-        : null;
-    if (checkBox)
-      return {
-        width: checkBox.width,
-        height: checkBox.affectLineSpacing
-          ? checkBox.height
-          : fontAt.textHeight(paragraph, unit, kind),
-      };
-    const form =
-      atom && paragraph
-        ? forms.get(checkBoxPositionKey(paragraph.section, paragraph.paragraph, unit))
-        : null;
-    if (form)
-      return {
-        width: form.width,
-        height: form.affectLineSpacing ? form.height : fontAt.textHeight(paragraph, unit, kind),
-      };
+        ? checkBoxPositionKey(paragraph.section, paragraph.paragraph, unit)
+        : undefined;
+    const control = checkBoxes.get(position) ?? forms.get(position);
+    if (control) return objectSize(control, control.width, control.height, paragraph, unit);
     const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText),
       { metrics, width } = geometry;
     const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
@@ -111,10 +105,13 @@ export function createPreviewTextMeasure(
       width,
       ...(advance !== width ? { advance } : {}),
       ...(kind === 'paragraph-marker' ? { em: fontAt.markerEm?.(paragraph, unit) } : {}),
-      height: Math.max(
-        fontAt.textHeight(paragraph, unit, kind),
-        Number.isFinite(inkHeight) ? inkHeight : 0,
-      ),
+      // A document sets its lines by the size of the letters, whatever the font draws.
+      height: fontAt.documentMetrics
+        ? fontAt.fontHeight(paragraph, unit, kind)
+        : Math.max(
+            fontAt.fontHeight(paragraph, unit, kind),
+            Number.isFinite(inkHeight) ? inkHeight : 0,
+          ),
     };
   };
 }

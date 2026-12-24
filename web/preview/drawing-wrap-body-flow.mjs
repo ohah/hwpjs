@@ -4,6 +4,8 @@ import { intersectPictureLineRegions } from './picture-line-intersections.mjs';
 import { paginateReservedBodyRows } from './reserved-body-pagination.mjs';
 import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
 import { rowLeft, isZeroAdvanceTextAnchor } from './row-geometry.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
+import { sharesOwnLine } from './object-own-line.mjs';
 
 // 반복마다 원본 본문을 재조판합니다. 이전 출력 행을 직접 이동하지 않습니다.
 export function layoutDrawingWrapBody(
@@ -37,6 +39,7 @@ export function layoutDrawingWrapBody(
       result.push({
         section: drawing.section,
         drawingNode: drawing.drawingNode,
+        hostParagraph: drawing.hostParagraph,
         pageOrdinal: reference.host.pageOrdinal,
         rectangle: placed.rectangle,
         flow: {
@@ -158,7 +161,10 @@ export function layoutDrawingWrapBody(
         let y = context.y;
         const local = reserved.reservations
           .filter(
-            (item) => item.section === row.section && item.pageOrdinal === context.pageOrdinal,
+            (item) =>
+              item.section === row.section &&
+              item.pageOrdinal === context.pageOrdinal &&
+              !sharesOwnLine(row, item),
           )
           .map((item) =>
             row.kind === 'gap' && item.flow?.textWrap === 0
@@ -167,7 +173,7 @@ export function layoutDrawingWrapBody(
           );
         for (let attempt = 0; attempt <= local.length; attempt++) {
           const region = intersectPictureLineRegions(
-            { x: context.column.x, y, width: context.column.width, height: row.height },
+            { x: context.column.x, y, width: context.column.width, height: shownRowHeight(row) },
             local,
           );
           if (region.state !== 'available') {
@@ -202,6 +208,7 @@ export function layoutDrawingWrapBody(
         ),
         ...(body.tableCollisionFootprints ?? []).map((item) => ({
           ...item.rectangle,
+          height: item.rectangle.height - (item.sharedBelow ?? 0),
           section: item.section,
           pageOrdinal: item.pageOrdinal,
         })),
@@ -209,7 +216,10 @@ export function layoutDrawingWrapBody(
       for (const row of occupied) {
         if (row.transform !== undefined) return unavailable('UnsupportedDrawingWrapBodyTransform');
         const local = next.reservations.filter(
-          (item) => item.section === row.section && item.pageOrdinal === row.pageOrdinal,
+          (item) =>
+            item.section === row.section &&
+            item.pageOrdinal === row.pageOrdinal &&
+            !sharesOwnLine(row, item),
         );
         // 문단 간격 행은 잉크 폭이 없지만 배치된 단 전체를 예약합니다.
         const bounds =
@@ -218,9 +228,14 @@ export function layoutDrawingWrapBody(
                 x: row.referenceBoxes?.column?.x,
                 y: row.y,
                 width: row.referenceBoxes?.column?.width,
-                height: row.height,
+                height: shownRowHeight(row),
               }
-            : { x: rowLeft(row), y: row.y, width: row.width, height: row.height };
+            : {
+                x: rowLeft(row),
+                y: row.y,
+                width: row.width,
+                height: shownRowHeight(row),
+              };
         const region = intersectPictureLineRegions(bounds, local);
         if (
           region.state !== 'available' ||

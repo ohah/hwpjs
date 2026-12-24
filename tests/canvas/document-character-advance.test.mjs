@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { documentCharacterAdvance } from '../../web/preview/document-character-advance.mjs';
+import { createTextStyle } from '../../web/preview/text-style.mjs';
+import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
+
+const font = (name, metadata) => ({ name, metadata });
+
+test('Hangul fills the square of its font and a space takes half of it', () => {
+  for (const [name, expected] of [
+    ['바탕', 1],
+    ['휴먼명조', 1],
+    ['HY견명조', 1],
+    ['함초롬바탕', 0.97],
+    ['KoPub돋움체 Light', 0.87],
+    ['나눔고딕', null],
+  ])
+    assert.equal(documentCharacterAdvance('가', font(name)), expected, name);
+  assert.equal(
+    documentCharacterAdvance('가', font('신명 태고딕', { format: 'hwpx', font: { type: 'HFT' } })),
+    1,
+  );
+  assert.equal(documentCharacterAdvance('가', font('신명 태고딕', { attributes: 2 })), 1);
+  assert.equal(documentCharacterAdvance('가', font('신명 태고딕', { attributes: 1 })), null);
+  for (const space of [' ', '\u00a0', '\u2007'])
+    assert.equal(documentCharacterAdvance(space, font('나눔고딕')), 0.5);
+  assert.equal(documentCharacterAdvance('가', null), null);
+});
+
+test('marks and Latin letters are known only for some fonts', () => {
+  const batang = font('바탕');
+  for (const [character, expected] of [
+    ['ㆍ', 1],
+    ['□', 1],
+    ['「', 1],
+    ['①', 1],
+    ['｢', 0.5],
+    ['·', 0.35],
+    ['“', 0.45],
+    ['0', null],
+    ['…', null],
+  ])
+    assert.equal(documentCharacterAdvance(character, batang), expected, character);
+  assert.equal(documentCharacterAdvance('□', font('함초롬바탕')), null);
+  assert.equal(documentCharacterAdvance('W', font('굴림체')), 0.5);
+  assert.deepEqual(
+    [...'0(.a'].map((character) => documentCharacterAdvance(character, font('휴먼명조'))),
+    [0.5, 0.33, 0.3, null],
+  );
+});
+
+test('letter spacing is a part of the letter size, for a narrow space as for a syllable', () => {
+  const content = {
+    format: 'hwpx',
+    characterShapes: [{ id: 0, height: 1500, bold: false, italic: false }],
+    characterFontReferences: [{ id: 0, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+    fontFaces: ['HANGUL', 'LATIN', 'HANJA', 'JAPANESE', 'OTHER', 'SYMBOL', 'USER'].flatMap(
+      (language) => [
+        { language, id: 0, name: '바탕' },
+        { language: language.toLowerCase(), id: 0, name: '바탕' },
+      ],
+    ),
+    characterFontMetrics: [
+      {
+        id: 0,
+        values: {
+          ratio: Array(7).fill(90),
+          spacing: Array(7).fill(-10),
+          relativeSize: Array(7).fill(100),
+          offset: Array(7).fill(0),
+        },
+      },
+    ],
+  };
+  const p = { text: '가 나', characterRanges: [{ start: 0, end: 3, charShapeId: 0 }] };
+  const context = {
+    measureText: () => ({
+      width: 7,
+      actualBoundingBoxAscent: 30,
+      actualBoundingBoxDescent: 9,
+    }),
+  };
+  const measure = createPreviewTextMeasure(context, createTextStyle(content, '16px serif'));
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, String(actual));
+  const syllable = measure('가', p, 0, 'text'),
+    space = measure(' ', p, 1, 'text');
+  // 15pt is 20 pixels, 18 of them after narrowing the letters to 90%.
+  near(syllable.width, 18);
+  near(syllable.advance, 18 - 1.8);
+  near(space.width, 9);
+  near(space.advance, 9 - 1.8);
+  assert.equal(syllable.height, 20, 'a tall glyph of another font does not raise the line');
+});

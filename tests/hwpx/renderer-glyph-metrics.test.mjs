@@ -132,7 +132,7 @@ test('변경된 스타일·단위·객체는 원시 키를 공유해도 레이�
     layoutContent(next, 80, measure(next, context())),
   );
   const font = Object.assign(() => '12px serif', {
-    textHeight: () => 10,
+    fontHeight: () => 10,
     horizontalScale: () => 1,
   });
   const atom = { section: 0, paragraph: 0, text: '\ufffc' };
@@ -143,7 +143,7 @@ test('변경된 스타일·단위·객체는 원시 키를 공유해도 레이�
       rawCanvasMetrics: store.begin(0),
       pictures: new Map([['0:0:0', { width, height: 20 }]]),
     });
-    assert.deepEqual(m('\ufffc', atom, 0, 'text'), { width, height: 20 });
+    assert.deepEqual(m('\ufffc', atom, 0, 'text'), { width, height: 20, spacingBasisHeight: 10 });
   }
 });
 

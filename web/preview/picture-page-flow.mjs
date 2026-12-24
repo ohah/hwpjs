@@ -1,4 +1,5 @@
 import { paginateBodyRows } from './page-row-flow.mjs';
+import { sharesOwnLine } from './object-own-line.mjs';
 import { picturePageReservations, picturePageLineRegions } from './picture-page-reservations.mjs';
 
 // 매 반복은 원본 측정 행에서 시작합니다. 이전 출력 행을 누적 이동하지 않습니다.
@@ -62,11 +63,12 @@ export function paginatePictureRows(
       },
       rowY(row, context) {
         let y = context.y;
+        const around = reserved.reservations.filter((item) => !sharesOwnLine(row, item));
         for (let attempt = 0; attempt <= reserved.reservations.length; attempt++) {
           const region = picturePageLineRegions(
             { x: context.column.x, y, width: context.column.width, height: row.height },
             context.pageOrdinal,
-            reserved.reservations,
+            around,
           );
           if (region.state !== 'available') {
             failure = region.state;

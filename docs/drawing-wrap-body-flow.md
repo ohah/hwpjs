@@ -4,6 +4,8 @@
 
 [혼합 표 앵커](inline-table-host-anchors.md)는 같은 문단의 표·도형·그림 표시 문자를 구분하는 계약을 소유합니다.
 
+개체의 자리와 비어 있는 자기 줄의 규칙은 [한컴 조판 규칙](hancom-line-layout.md#떠-있는-개체의-자리)이 소유합니다.
+
 ## 책임
 
 `drawing-page-reference.mjs`는 현재 UTF-16 앵커와 완전한 문단 행을 확인해 기준 영역을 선택합니다. 실제 도형 projection과 예약이 같은 함수를 사용합니다. 문단 기준 TOP_AND_BOTTOM·상단 정렬에서는 `flowAnchorY`를 사용해 예약 때문에 이동한 행을 다시 도형의 시작점으로 삼지 않습니다. 좌표 산술은 기존 `placeFloatingDrawing`을 재사용합니다.

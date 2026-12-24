@@ -56,7 +56,7 @@ test('real Worker row-local table cells match independent XML through both measu
   const result = measureTableCells(
     table,
     content.paragraphs,
-    (text, p, unit, kind) => ({ width: text.length * 8, height: style.textHeight(p, unit, kind) }),
+    (text, p, unit, kind) => ({ width: text.length * 8, height: style.fontHeight(p, unit, kind) }),
     {
       origin: { x: 0, y: 0 },
       padding: 'source',

@@ -382,7 +382,7 @@ test('reserve the scaled ink edge only before a registered inline picture in a c
   const cell = { section: 0, paragraph: 2, tableCell: { listNode: 11 }, text: '😀&\ufffc' };
   const pictures = new Map([['0:2:3', { width: 16, height: 12 }]]);
   const font = Object.assign(() => '16px serif', {
-    textHeight: () => 16,
+    fontHeight: () => 16,
     horizontalScale: () => 1.5,
     measuredWidth: () => 8,
     characterAdvance: () => 12,
@@ -399,7 +399,12 @@ test('reserve the scaled ink edge only before a registered inline picture in a c
     const m = measure('&', cell, 2, 'text');
     assert.equal(m.width, 12);
     assert.ok(Math.abs(m.advance - 12.6) < 1e-10);
-    assert.deepEqual(measure('◇', cell, 3, 'text'), { width: 16, height: 12 });
+    // The picture is lower than the text of its line.
+    assert.deepEqual(measure('◇', cell, 3, 'text'), {
+      width: 16,
+      height: 16,
+      spacingBasisHeight: 16,
+    });
     assert.equal(measure('😀', cell, 0, 'text').advance, undefined);
     assert.equal(measure('&', { ...cell, tableCell: null }, 2, 'text').advance, undefined);
     assert.equal(measure('&', { ...cell, text: '😀&A' }, 2, 'text').advance, undefined);

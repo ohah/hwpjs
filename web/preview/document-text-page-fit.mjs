@@ -1,7 +1,8 @@
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { currentParagraphSpacing } from './paragraph-spacing-source.mjs';
 
-// Document-metric text advances include trailing line spacing. At a page edge
-// only its measured ink must fit; placement still consumes the full advance.
+// Document-metric text advances include trailing line spacing. At a page edge only what the line
+// shows must fit, text or an object in it; placement still consumes the full advance.
 function hasOnlyHwp5SectionPrefix(row) {
   if (
     row.paragraph !== 0 ||
@@ -22,11 +23,17 @@ function hasOnlyHwp5SectionPrefix(row) {
 }
 
 function textInkHeight(row, allowZeroAdvance) {
+  // A line with objects keeps their height apart from the height of its text.
+  const objects =
+    row?.inlineObjectInkHeight ?? (row?.spacingBasisHeight === undefined ? null : row.textHeight);
+  const ink = Math.max(row?.textHeight, objects ?? 0);
   if (
     row?.kind !== 'text' ||
     row.textTop !== 0 ||
     typeof row.text !== 'string' ||
-    (row.text.includes('\ufffc') && !(allowZeroAdvance && hasOnlyHwp5SectionPrefix(row))) ||
+    (row.text.includes('\ufffc') &&
+      objects === null &&
+      !(allowZeroAdvance && hasOnlyHwp5SectionPrefix(row))) ||
     row.inlineTables ||
     row.sourceObjectAnchor ||
     row.positionedFragments ||
@@ -35,13 +42,13 @@ function textInkHeight(row, allowZeroAdvance) {
     row.tableNode !== undefined ||
     row.splitInlineTableNode !== undefined ||
     row.atomicInlineTable !== undefined ||
-    !Number.isFinite(row.textHeight) ||
-    row.textHeight <= 0 ||
+    !Number.isFinite(ink) ||
+    !(row.textHeight > 0) ||
     !Number.isFinite(row.height) ||
-    (row.height < row.textHeight && !(allowZeroAdvance && row.height === 0))
+    (row.height < ink && !(allowZeroAdvance && row.height === 0))
   )
     return null;
-  return row.textHeight;
+  return ink;
 }
 
 export function plainDocumentTextInkHeight(row) {
@@ -54,10 +61,8 @@ export function hwp5ZeroAdvanceInkHeight(row) {
   return spacing?.kind === 0 && spacing.value === 0 ? textInkHeight(row, true) : null;
 }
 
-// HWPX's general policy keeps the full advance. Explicit break context is
-// derived separately by the body paginator.
 export function documentTextPageFitHeight(row) {
-  return row?.paragraphShape?.spacingFormat === 'hwp5'
+  return usesDocumentFontMetrics(row?.paragraphShape?.spacingFormat)
     ? (hwp5ZeroAdvanceInkHeight(row) ?? plainDocumentTextInkHeight(row))
     : null;
 }

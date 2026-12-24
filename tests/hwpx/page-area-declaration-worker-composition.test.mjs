@@ -129,7 +129,7 @@ sys.stdout.buffer.write(output.getvalue())
         const style = createTextStyle(reply.content, '16px sans-serif');
         const layout = layoutPageContent(reply.content, (text, p, u, k) => ({
           width: text.length * 8,
-          height: style.textHeight(p, u, k),
+          height: style.fontHeight(p, u, k),
         }));
         assert.equal(layout.state, 'paginated', path + ':' + layout.error);
         loaded++;

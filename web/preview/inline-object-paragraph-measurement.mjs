@@ -180,20 +180,9 @@ export function measureInlineObjectParagraph(
       const rowObjects = [...byUnit]
         .filter(([unit]) => row.startUnit <= unit && row.endUnit > unit)
         .map(([, entry]) => entry);
-      if (
-        paragraph.paragraphShape?.spacingFormat === 'hwp5' ||
-        rowObjects.some((entry) => Object.hasOwn(entry, 'pageFitHeight'))
-      ) {
-        const fitInk = Math.max(glyphHeight, ...rowObjects.map(pageRowFitHeight));
-        // HWP5 trailing line spacing moves the cursor, not the object ink.
-        const fitPitch =
-          paragraph.paragraphShape?.spacingFormat === 'hwp5'
-            ? fitInk
-            : inlineObjectLineAdvance(paragraph.paragraphShape, fitInk, glyphHeight, minimum, {
-                terminal,
-              });
-        if (fitPitch < pitch) current.pageFitHeight = fitPitch;
-      }
+      // The space below the line moves what follows, and may run past the page.
+      const fitInk = Math.max(glyphHeight, ...rowObjects.map(pageRowFitHeight));
+      if (fitInk < pitch) current.pageFitHeight = fitInk;
     }
     y += current.height;
     return current;

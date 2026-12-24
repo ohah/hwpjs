@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
-import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 import { projectOpaqueHwp5Tables } from '../../web/preview/hwp5-opaque-table-preview.mjs';
@@ -24,10 +23,11 @@ const original = await (async () => {
 })();
 const { content, unverified } = projectOpaqueHwp5Tables(original);
 function layoutFor(c, width = 7, documentOutput = true) {
-  const measure = createPreviewTextMeasure(
-    { measureText: (t) => ({ width: t.length * width }) },
-    createTextStyle(c, '20px sans-serif'),
-  );
+  const style = createTextStyle(c, '20px sans-serif');
+  const measure = (text, ...at) => ({
+    width: text.length * width,
+    height: style.fontHeight(...at),
+  });
   return layoutHwp5PageContent(c, measure, 20000, { documentOutput });
 }
 const layout = layoutFor(content);
@@ -108,8 +108,8 @@ test('opaque paired tables qualify only for output with exact measured source ex
     assert.equal(hu(text(out, 12).y - a.y - a.height), 1120);
     assert.equal(hu(out.rows.find((r) => r.paragraph === 18).y - b.y - b.height), 1052);
   }
-  const grown = layoutFor(original, 9);
-  assert.equal(hu(footprint(grown, 20).rectangle.height), 7435);
+  const grown = layoutFor(original, 12);
+  assert.equal(hu(footprint(grown, 20).rectangle.height), 8146);
   // The exact proof no longer applies, but the observed flags stay neutral.
   assert.equal(grown.observedInlineGridSources, undefined);
   assert.deepEqual(grown.observedTableFlagSources, unverified);

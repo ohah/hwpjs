@@ -1,6 +1,6 @@
 import { paragraphLineAdvance } from './paragraph-geometry.mjs';
 
-// Inline ink and the font's spacing basis have independent ownership.
+// A line with an object is as high as the object, and the space below it is that of its text.
 export function inlineObjectLineAdvance(
   shape,
   inkHeight,
@@ -8,14 +8,9 @@ export function inlineObjectLineAdvance(
   minimum,
   { terminal = false } = {},
 ) {
-  return shape?.spacingFormat === 'hwpx'
-    ? Math.max(
-        inkHeight,
-        terminal ? glyphHeight : paragraphLineAdvance(shape, glyphHeight, minimum),
-      )
-    : terminal
-      ? inkHeight
-      : paragraphLineAdvance(shape, inkHeight, Math.max(inkHeight, minimum), {
-          spacingBasisHeight: glyphHeight,
-        });
+  return terminal
+    ? inkHeight
+    : paragraphLineAdvance(shape, inkHeight, Math.max(inkHeight, minimum), {
+        spacingBasisHeight: glyphHeight,
+      });
 }

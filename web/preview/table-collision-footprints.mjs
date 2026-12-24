@@ -115,6 +115,16 @@ export function tableCollisionFootprints(table, layout, outerInsets, content = n
       right = Math.max(right, box.x + box.width);
       bottom = Math.max(bottom, box.y + box.height);
     }
+    // The margins lie outside the caption. One above or below may be as wide as they are.
+    const own = caption?.pageOrdinal === pageOrdinal ? caption.bounds : null;
+    if (own) {
+      top = Math.min(top, own.y);
+      bottom = Math.max(bottom, own.y + own.height);
+      if ([0, 1].includes(table.sourceCaption.side)) {
+        left = Math.min(left, own.x);
+        right = Math.max(right, own.x + own.width);
+      }
+    }
     left -= margins.left;
     top -= index === 0 ? margins.top : 0;
     right += margins.right;
@@ -125,15 +135,24 @@ export function tableCollisionFootprints(table, layout, outerInsets, content = n
       right = Math.max(right, child.x + child.width);
       bottom = Math.max(bottom, child.y + child.height);
     }
-    if (caption?.pageOrdinal === pageOrdinal) {
-      left = Math.min(left, caption.bounds.x);
-      top = Math.min(top, caption.bounds.y);
-      right = Math.max(right, caption.bounds.x + caption.bounds.width);
-      bottom = Math.max(bottom, caption.bounds.y + caption.bounds.height);
+    if (own) {
+      left = Math.min(left, own.x);
+      right = Math.max(right, own.x + own.width);
     }
     const rectangle = { x: left, y: top, width: right - left, height: bottom - top };
     if (!boxValid(rectangle)) return fail('InvalidTableCollisionFootprint');
-    footprints.push({ section: table.section, tableNode: table.tableNode, pageOrdinal, rectangle });
+    footprints.push({
+      section: table.section,
+      tableNode: table.tableNode,
+      pageOrdinal,
+      rectangle,
+      // The line after a table in a line may reach into the margin below the table.
+      ...(table.sourceGeometry?.geometry?.treat_as_character === true &&
+      index === fragments.length - 1 &&
+      margins.bottom > 0
+        ? { sharedBelow: margins.bottom }
+        : {}),
+    });
   }
   return { state: 'collected', footprints };
 }

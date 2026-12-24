@@ -28,7 +28,8 @@ export function createCharacterFontMetricDisplay(content) {
       const ratio = value('ratio', id, text, unit);
       return Number.isInteger(ratio) && ratio >= 50 && ratio <= 200 ? ratio / 100 : 1;
     },
-    characterAdvance(id, text, unit, width) {
+    /** `em` is the size of the letters as they are set. The space between them is a part of it. */
+    characterAdvance(id, text, unit, width, em) {
       if (!Number.isFinite(width) || width < 0) throw new RangeError('InvalidTextMeasurement');
       const percent = value('spacing', id, text, unit);
       if (
@@ -38,10 +39,9 @@ export function createCharacterFontMetricDisplay(content) {
         /[\t\r\n\ufffc]/u.test(text?.[unit] ?? '')
       )
         return width;
-      // This is the current Canvas advance, not a recovered native font metric.
-      const advance = width * (1 + percent / 100);
+      const advance = width + (em * percent) / 100;
       if (!Number.isFinite(advance)) throw new RangeError('InvalidTextMeasurement');
-      return advance;
+      return Math.max(0, advance);
     },
   };
 }
