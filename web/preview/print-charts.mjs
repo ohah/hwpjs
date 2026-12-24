@@ -11,6 +11,7 @@ import { rowTextHeight } from './row-geometry.mjs';
 import { floatingHwp5ChartPicture } from './hwp5-chart-layers.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { outsideMarginPixels } from './picture-placement.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { supportedPrintBar3D, supportedPrintBar3DResource } from './print-chart-bar-3d.mjs';
@@ -104,13 +105,10 @@ export function printChartSources(content) {
       );
     // chartPreviewOwners verifies the exact located OLE alternative, paragraph
     // marker and source frame, and rejects duplicate wrapper bindings.
-    if (
-      ole.source.geometry?.treat_as_character !== true ||
-      ole.source.flow?.outside_margins?.length !== 4 ||
-      !ole.source.flow.outside_margins.every((value) => value === 0)
-    )
-      throw fail();
-    return { target, ole, cell: owner.cell };
+    const margins =
+      ole.source.flow?.outside_margins && outsideMarginPixels(ole.source.flow.outside_margins);
+    if (![true, false].includes(ole.source.geometry?.treat_as_character) || !margins) throw fail();
+    return { target, ole, cell: owner.cell, margins };
   });
 }
 const validOrdinal = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -169,7 +167,7 @@ export function indexPrintCharts(pages, content, layout, layers, readChartSource
     if (item?.target !== target || item.placeholder || item.provisional) throw error(source);
     const reservation = isHwp5
       ? hwp5PrintPlacement(target, content, layout, source.cell)
-      : hwpxInlinePrintPlacement(source, layout, reservations.find(target.section, target.wrapper));
+      : hwpxPrintPlacement(source, layout, reservations.find(target.section, target.wrapper));
     if (!reservation) throw error(source);
     const display = readChartSource?.(target);
     const { x, y, width, height } = item;
@@ -318,12 +316,31 @@ function hwp5PrintPlacement(target, content, layout, cell) {
   return placement.state === 'placed' ? placement : null;
 }
 
-function hwpxInlinePrintPlacement({ target, ole, cell }, layout, match) {
+function hwpxPrintPlacement({ target, ole, cell, margins }, layout, match) {
   if (match.count !== 1) return null;
   const reservation = match.first;
-  if (cell && (reservation.tableNode !== cell.tableNode || reservation.listNode !== cell.listNode))
+  if (
+    reservation.section !== target.section ||
+    reservation.wrapper !== target.wrapper ||
+    reservation.oleNode !== ole.oleNode ||
+    reservation.paragraph !== target.paragraph ||
+    reservation.anchorUnit !== target.anchorUnit ||
+    reservation.paintable !== true ||
+    reservation.overflow !== undefined ||
+    (cell && (reservation.tableNode !== cell.tableNode || reservation.listNode !== cell.listNode))
+  )
     return null;
-  const placement = inlinePrintPlacement(target, ole.source.geometry, layout, cell);
+  const { geometry } = ole.source;
+  // The page layout found the place of a floating chart among the text and the
+  // other objects. Its size still comes from the source.
+  if (geometry.treat_as_character === false)
+    return reservation.inline === undefined &&
+      !cell &&
+      reservation.rectangle?.width === hwpUnitPixels(geometry.width) &&
+      reservation.rectangle.height === hwpUnitPixels(geometry.height)
+      ? reservation
+      : null;
+  const placement = inlinePrintPlacement(target, geometry, layout, cell, margins);
   // Page layout refuses a chart that leaves its HWPX cell.
   return placement &&
     !placement.clip &&
@@ -331,18 +348,12 @@ function hwpxInlinePrintPlacement({ target, ole, cell }, layout, match) {
     ['x', 'y', 'width', 'height'].every(
       (key) => placement.rectangle[key] === reservation.rectangle?.[key],
     ) &&
-    reservation.section === target.section &&
-    reservation.wrapper === target.wrapper &&
-    reservation.oleNode === ole.oleNode &&
-    reservation.paragraph === target.paragraph &&
-    reservation.anchorUnit === target.anchorUnit &&
-    reservation.paintable === true &&
     reservation.inline === true
     ? reservation
     : null;
 }
 
-function inlinePrintPlacement(target, geometry, layout, cell) {
+function inlinePrintPlacement(target, geometry, layout, cell, margins = [0, 0, 0, 0]) {
   const hosts = layout.rows
     .map((row, index) => ({ row, index }))
     .filter(
@@ -361,8 +372,9 @@ function inlinePrintPlacement(target, geometry, layout, cell) {
     row.text?.[target.anchorUnit - row.startUnit] !== '\ufffc'
   )
     return null;
-  const width = hwpUnitPixels(geometry.width);
-  const height = hwpUnitPixels(geometry.height);
+  const [left, right, top, bottom] = margins;
+  const width = hwpUnitPixels(geometry.width) + left + right;
+  const height = hwpUnitPixels(geometry.height) + top + bottom;
   const at = row.boundaries?.findIndex((boundary) => boundary.unit === target.anchorUnit);
   const advance = row.boundaries?.[at + 1]?.x - row.boundaries?.[at]?.x;
   if (
@@ -374,6 +386,13 @@ function inlinePrintPlacement(target, geometry, layout, cell) {
     return null;
   const placement = inlinePictureRowPlacement({ picture: target, width, height }, row, index);
   if (placement.state !== 'placed') return null;
-  const inside = cell ? chartCellClip(cell, row, layout.boxes, placement.rectangle) : {};
-  return inside && { ...placement, ...inside };
+  const outer = placement.rectangle;
+  const rectangle = {
+    x: outer.x + left,
+    y: outer.y + top,
+    width: outer.width - left - right,
+    height: outer.height - top - bottom,
+  };
+  const inside = cell ? chartCellClip(cell, row, layout.boxes, rectangle) : {};
+  return inside && { ...placement, rectangle, ...inside };
 }

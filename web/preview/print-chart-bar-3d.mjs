@@ -18,7 +18,7 @@ export function supportedPrintBar3DResource(display) {
   if (
     plot?.kind !== 'bar3DChart' ||
     view?.right_angle_axes?.value !== true ||
-    view.perspective != null ||
+    // Right-angle axes have no perspective, whatever its stored value.
     settings?.spatial?.shape?.value !== 'box' ||
     settings.overlap != null ||
     // The series axis is optional. Hangul leaves it out.
@@ -66,6 +66,7 @@ export function supportedPrintBar3D(primitives, display) {
     return false;
   const { camera, base_bars: bars, series_layers: layers } = geometry;
   const grouping = display.plot_settings[0].grouping?.value;
+  const view = display.view_3d;
   return (
     bars.length > 0 &&
     !primitives.warnings?.some((warning) => !warnings.has(warning)) &&
@@ -73,13 +74,12 @@ export function supportedPrintBar3D(primitives, display) {
     primitives.axes_hidden.category === false &&
     primitives.title == null &&
     spacing?.gap_width_defaulted === false &&
-    spacing.gap_width === 150 &&
     spacing.overlap_defaulted === true &&
-    camera.rotation_x === 15 &&
-    camera.rotation_y === 20 &&
-    camera.height_percent === 100 &&
-    camera.depth_percent === 100 &&
-    camera.gap_depth === 150 &&
+    camera.rotation_x === view.rotation_x?.value &&
+    camera.rotation_y === view.rotation_y?.value &&
+    camera.height_percent === view.height_percent?.value &&
+    camera.depth_percent === view.depth_percent?.value &&
+    camera.gap_depth === display.plot_settings[0].spatial.gap_depth?.value &&
     primitives.grouping === grouping &&
     direction === display.plot_settings[0].direction?.value &&
     verifiedBarGeometry(primitives, bars, 'bar3DChart') &&

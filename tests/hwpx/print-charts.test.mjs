@@ -910,14 +910,17 @@ test('3D bar resource rejects dangling or mismatched axes even when the picture 
     (d) => {
       d.axes[2].scaling.orientation.value = 'maxMin';
     },
-    (d) => {
-      d.view_3d.perspective = { value: 30 };
-    },
   ]) {
     const d = boxChart('col', 'stacked');
     change(d);
     assert.equal(printChartResourceSupported(d), false);
   }
+  // Hangul stores a perspective beside right-angle axes, which do without one.
+  const d = boxChart('col', 'stacked');
+  d.view_3d.perspective = { value: 30 };
+  assert.equal(printChartResourceSupported(d), true);
+  d.view_3d.right_angle_axes.value = false;
+  assert.equal(printChartResourceSupported(d), false);
 });
 
 test('3D bars keep distinct series, physical point order and visible axes for zero data', () => {
