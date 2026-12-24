@@ -44944,7 +44944,7 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 }
 var init_table_placements_wire = __esmMin((() => {}));
 // ../../js/paragraph-shapes-wire.mjs
-/** HPS1 to HPS6 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1 to HPS7 resources; raw absence and effective heading levels stay distinct. */
 function decodeParagraphShapes(bytes) {
 	const fail = () => {
 		throw new Error("InvalidParagraphShapes");
@@ -44953,7 +44953,7 @@ function decodeParagraphShapes(bytes) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const count = view.getUint32(4, true);
 	const magic = view.getUint32(0, true);
-	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : 0;
+	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : magic === 928206920 ? 104 : 0;
 	if (!stride || count > 1e5 || bytes.length !== 8 + count * stride) return fail();
 	return Array.from({ length: count }, (_, index) => {
 		const at = 8 + index * stride, uint = (offset) => view.getUint32(at + offset, true), int = (offset) => view.getInt32(at + offset, true);
@@ -45003,10 +45003,11 @@ function decodeParagraphShapes(bytes) {
 			if (pageBreakBefore > 1) return fail();
 			shape.page_break_before = pageBreakBefore === 1;
 		}
-		if (stride === 100) {
+		if (stride >= 100) {
 			if (uint(96) > 65535) return fail();
 			shape.tabDefinitionId = uint(96);
 		}
+		if (stride === 104) shape.attributes = uint(100);
 		return shape;
 	});
 }
@@ -47624,7 +47625,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		paragraphShapes() {
 			check();
 			if (typeof wasm.hwp5_edit_paragraph_shapes !== "function") throw new Error("Hwp5ParagraphShapesAbiUnavailable");
-			const query = wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
+			const query = wasm.hwp5_edit_paragraph_shapes_with_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
 			return decodeParagraphShapes(output(query).bytes);
 		},
 		...typeof wasm.hwp5_edit_paragraph_border_sources === "function" && { paragraphBorderSources() {
@@ -52355,7 +52356,11 @@ function decodeHwpxParagraphShapes(bytes) {
 		"keep_with_next",
 		"keep_lines",
 		"page_break_before"
-	].every((key) => value[key] === null || typeof value[key] === "boolean");
+	].every((key) => value[key] === null || typeof value[key] === "boolean") && ["break_latin_word", "break_non_latin_word"].every((key) => value[key] == null || [
+		"KEEP_WORD",
+		"HYPHENATION",
+		"BREAK_WORD"
+	].includes(value[key]));
 	const heading = (value) => value === null || value && [
 		"none",
 		"outline",
@@ -52365,7 +52370,7 @@ function decodeHwpxParagraphShapes(bytes) {
 	if (!Array.isArray(result)) invalid();
 	const ids = /* @__PURE__ */ new Set();
 	for (const row of result) {
-		if (!row || typeof row !== "object" || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || ids.has(row.id) || Object.hasOwn(row, "tab_pr_id") && row.tab_pr_id !== null && (!Number.isInteger(row.tab_pr_id) || row.tab_pr_id < 0 || row.tab_pr_id > 4294967295) || Object.hasOwn(row, "heading") && !heading(row.heading) || Object.hasOwn(row, "break_settings") && !breaks(row.break_settings) || !text(row.horizontal) || !text(row.spacing_type) || !measure(row.spacing) || !Array.isArray(row.margins) || row.margins.length !== 5 || !row.margins.every(measure)) invalid();
+		if (!row || typeof row !== "object" || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || ids.has(row.id) || Object.hasOwn(row, "tab_pr_id") && row.tab_pr_id !== null && (!Number.isInteger(row.tab_pr_id) || row.tab_pr_id < 0 || row.tab_pr_id > 4294967295) || row.condense != null && (!Number.isInteger(row.condense) || row.condense < 0 || row.condense > 4294967295) || Object.hasOwn(row, "heading") && !heading(row.heading) || Object.hasOwn(row, "break_settings") && !breaks(row.break_settings) || !text(row.horizontal) || !text(row.spacing_type) || !measure(row.spacing) || !Array.isArray(row.margins) || row.margins.length !== 5 || !row.margins.every(measure)) invalid();
 		ids.add(row.id);
 	}
 	return result;
