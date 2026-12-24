@@ -168,6 +168,9 @@ test('real controller refreshes caret availability after a Surface observer regi
     setScale: () => true,
     dispose() {},
   };
+  // The page asks before it is left with unsaved work.
+  const page = globalThis.window;
+  globalThis.window = doc.defaultView;
   let demo,
     unsubscribe = () => {};
   try {
@@ -223,5 +226,7 @@ test('real controller refreshes caret availability after a Surface observer regi
     await demo?.dispose();
     await f.dispose();
     delete globalThis[Symbol.for('presentation-review-editor')];
+    if (page === undefined) delete globalThis.window;
+    else globalThis.window = page;
   }
 });

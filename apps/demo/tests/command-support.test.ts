@@ -63,7 +63,8 @@ test('a bridge and an explicit positive capability are both required', () => {
     connected: true,
     availability: { enabled: false, reason: 'RefreshRequired', pressed: 'mixed' },
   });
-  assert.equal(denied.reason, 'RefreshRequired');
+  // A code of the program is not a reason for its user.
+  assert.equal(denied.reason, '현재 선택이나 문서 상태에서 사용할 수 없습니다.');
   assert.equal(denied.pressed, 'mixed');
 });
 test('document print needs a ready host and no busy work, without requiring a selection', () => {
@@ -140,12 +141,12 @@ test('registry-derived categories describe static wiring, not 25 document denial
     document: 'ready',
     hasSelection: true,
     availability: {
-      save: { enabled: false, reason: 'SaveDenied' },
+      save: { enabled: false, reason: '저장할 수 없는 문서입니다.' },
       bold: { enabled: true },
       strike: { enabled: true },
     },
   });
-  assert.equal(actions.save.reason, 'SaveDenied');
+  assert.equal(actions.save.reason, '저장할 수 없는 문서입니다.');
   assert.equal(actions.bold.enabled, true);
   assert.equal(actions.strike.enabled, false);
   assert.equal(actions.strike.kind, 'unconnected');

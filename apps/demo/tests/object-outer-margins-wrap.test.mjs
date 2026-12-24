@@ -82,7 +82,12 @@ test('drawing reservation carries the new outside_margins through the existing p
   const after = resolveDrawingWrapReservations([drawing], paragraphs, body, {});
   assert.equal(before.state, 'reserved');
   assert.equal(after.state, 'reserved');
-  assert.deepEqual(after.reservations[0].rectangle, before.reservations[0].rectangle);
+  // The offset is that of the box with the margins, so the object moves by the one on its left and
+  // the text on its left stays where it was.
+  assert.deepEqual(after.reservations[0].rectangle, {
+    ...before.reservations[0].rectangle,
+    x: before.reservations[0].rectangle.x + 10,
+  });
   assert.deepEqual(after.reservations[0].flow, {
     textWrap: 0,
     textFlow: 0,

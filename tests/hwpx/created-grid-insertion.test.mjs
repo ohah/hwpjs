@@ -387,7 +387,7 @@ async function verifyCellEquation(content, bytes, axis) {
 
   const measure = createPreviewTextMeasure(
     new CellMetrics(),
-    Object.assign(() => '14px sans-serif', { textHeight: () => 20, horizontalScale: () => 1 }),
+    Object.assign(() => '14px sans-serif', { fontHeight: () => 20, horizontalScale: () => 1 }),
   );
   const layout = layoutPageContent(content, measure, 2000);
   assert.equal(layout.state, 'paginated', layout.error);
