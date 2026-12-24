@@ -205,9 +205,9 @@ for (const [name, change] of invalid)
   });
 for (const [name, change] of [
   [
-    'radial',
+    'conical',
     (s) => {
-      s.gradient.kind = 2;
+      s.gradient.kind = 3;
     },
   ],
   [
@@ -272,6 +272,18 @@ for (const [name, change] of [
     assert.equal(plan.state, 'unavailable');
     assert.equal(plan.fill, undefined);
   });
+
+test('a radial fill keeps its center and the steps of a linear one', () => {
+  const source = linear();
+  const { stops } = hwp5TableBorderPaintPlan(source).fill;
+  Object.assign(source.gradient, { kind: 2, center_x: 38, center_y: 30 });
+  assert.deepEqual(hwp5TableBorderPaintPlan(source).fill, {
+    state: 'center_gradient',
+    center: [0.38, 0.3],
+    stops,
+    rasterParity: 'unverified',
+  });
+});
 
 test('verified pattern/gradient fills survive independent unsupported border diagnostics', () => {
   for (const source of [
