@@ -17278,6 +17278,14 @@ function decodeParagraphFlow(bytes) {
 			const note = row.note_context;
 			if (![note.note_node, note.list_node].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295) || !["footnote", "endnote"].includes(note.kind) || row.host !== note.kind || row.top_level !== false) throw new Error("InvalidParagraphFlow");
 		}
+		if (row.memo_context !== void 0 && row.memo_context !== null) {
+			const { field_node, list_node, anchor_node } = row.memo_context;
+			if (![
+				field_node,
+				list_node,
+				anchor_node
+			].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295) || !(anchor_node < field_node && field_node < list_node && list_node < row.source_node) || row.host !== "other" || row.top_level !== false) throw new Error("InvalidParagraphFlow");
+		}
 		if (row.single_column !== void 0 && typeof row.single_column !== "boolean") throw new Error("InvalidParagraphFlow");
 		if (row.host !== void 0 && ![
 			"body",
