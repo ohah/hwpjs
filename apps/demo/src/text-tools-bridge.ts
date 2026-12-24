@@ -196,6 +196,7 @@ export function createTextToolsBridge({
         return;
       }
       clearContinuation();
+      status('찾는 중입니다…');
       const result = await search.find({
         query: text,
         direction: requestedMode === 'up' ? 'backward' : 'forward',

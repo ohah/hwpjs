@@ -2722,7 +2722,11 @@ export function createCanvasSurface({
             (editor.getEditorState().capabilities as any)?.readOnly !== true &&
             row?.editable === true;
           return editing
-            ? direct.selectTextRange(range, { focusInput: false, selectionOrigin: 'canvas' })
+            ? direct.selectTextRange(range, {
+                focusInput: false,
+                selectionOrigin: 'canvas',
+                show: true,
+              })
             : Boolean(readToken && direct.selectDocumentReadRange(range, readToken));
         },
         published(range, state) {

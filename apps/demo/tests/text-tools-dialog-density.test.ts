@@ -231,10 +231,15 @@ test('빈 검색·busy·복구 상태가 입력과 버튼을 올바르게 제한
     f.role('search-query').value = '가';
     fire(f.role('search-query'), 'input');
     assert.equal(f.role('find-next').disabled, false);
+    f.role('search-query').focus();
     f.view.setBusy(true);
+    // Enter finds the next match as soon as this one is found, so the field keeps the focus.
+    for (const role of ['search-query', 'search-replacement']) {
+      assert.equal(f.role(role).readOnly, true);
+      assert.notEqual(f.role(role).disabled, true);
+    }
+    assert.equal(f.doc.activeElement, f.role('search-query'));
     for (const role of [
-      'search-query',
-      'search-replacement',
       'search-direction-down',
       'search-direction-up',
       'search-direction-all',
@@ -246,7 +251,14 @@ test('빈 검색·busy·복구 상태가 입력과 버튼을 올바르게 제한
     assert.equal(f.role('close-text-tool').disabled, false);
     f.view.setBusy(false);
     assert.equal(f.role('find-next').disabled, false);
+    assert.equal(f.role('search-query').readOnly, false);
     assert.equal(f.changed, 1);
+    // A button that is disabled loses the focus, and gets it back.
+    f.role('find-next').focus();
+    f.view.setBusy(true);
+    f.doc.activeElement = null;
+    f.view.setBusy(false);
+    assert.equal(f.doc.activeElement, f.role('find-next'));
   } finally {
     f.view.destroy();
   }

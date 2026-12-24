@@ -29,6 +29,7 @@ export function createTextToolsDialog(
     });
   let replace = options.replace,
     busy = false,
+    held: HTMLElement | null = null,
     destroyed = false,
     replaceAllAvailable = false;
   const listen = <K extends keyof HTMLElementEventMap>(
@@ -144,8 +145,9 @@ export function createTextToolsDialog(
     apply.hidden = !replace;
     replaceAll.hidden = !replace;
     layer.setTitle(replace ? '찾아 바꾸기' : '찾기');
-    for (const node of [query.input, replacement.input, ...radios, next, apply, continuation])
-      node.disabled = busy;
+    // The fields keep the focus while a search runs, so that Enter finds the next match after it.
+    for (const node of [query.input, replacement.input]) node.readOnly = busy;
+    for (const node of [...radios, next, apply, continuation]) node.disabled = busy;
     next.disabled = busy || !query.input.value;
     apply.disabled = busy || !query.input.value;
     replaceAll.disabled =
@@ -169,8 +171,13 @@ export function createTextToolsDialog(
       return { query: query.input.value, replacement: replacement.input.value, direction };
     },
     setBusy(value: boolean) {
+      const focused = doc.activeElement as HTMLElement | null;
+      if (value && !busy) held = focused && layer.element.contains(focused) ? focused : null;
       busy = value;
       refresh();
+      // A disabled button gives its focus to the page.
+      if (!value && held && (!focused || focused === doc.body)) held.focus();
+      if (!value) held = null;
     },
     setReplaceAllAvailable(value: boolean) {
       replaceAllAvailable = value;

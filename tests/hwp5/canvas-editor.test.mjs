@@ -48,6 +48,23 @@ test(
   },
 );
 
+test('a range that another window selects is shown without taking the focus', async (t) => {
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
+  const caret = () => caretGeometry(h.renderer.layout(), { ...h.paragraph, unit: 1 });
+  h.viewport.clientHeight = 40;
+  h.input.blur();
+  const range = { ...h.paragraph, startUnit: 0, endUnit: 1 };
+  assert(h.controller.selectTextRange(range, { focusInput: false }));
+  assert.equal(h.viewport.scrollTop, 0, 'an ordinary selection leaves the view alone');
+  assert(h.controller.selectTextRange(range, { focusInput: false, show: true }));
+  assert.equal(globalThis.document.activeElement, null);
+  // Not at the edge of the view: the upper quarter stays free of the window in its middle.
+  assert.equal(h.viewport.scrollTop, caret().y - 10);
+  h.viewport.scrollTop += 5;
+  assert(h.controller.selectTextRange(range, { focusInput: false, show: true }));
+  assert.equal(h.viewport.scrollTop, caret().y - 5, 'what is in view already does not move');
+});
+
 test('Canvas clears flow capability on document reset and refuses ambiguous modifiers', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
   h.controller.message({

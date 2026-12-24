@@ -1361,17 +1361,23 @@ export function createCanvasEditor({
     input.setAttribute('aria-busy', String(Boolean(pending)));
   };
   const reveal = () => {
+    if (activeElement() !== input) return;
+    if (showCaret()) input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  const showCaret = (lead = 0) => {
     const caret = caretGeometry(renderer.layout(), focus);
-    if (!caret || activeElement() !== input) return;
+    if (!caret) return false;
     const bounds = canvasDocumentBounds(caret.screenBounds ?? caret, viewScale());
-    if (!bounds) return;
+    if (!bounds) return false;
     const left = canvasCaretScrollLeft(bounds.x, viewport.scrollLeft ?? 0, viewport.clientWidth);
     if (left !== null) viewport.scrollLeft = left;
-    if (bounds.y < viewport.scrollTop) viewport.scrollTop = bounds.y;
-    else if (bounds.y + bounds.height > viewport.scrollTop + viewport.clientHeight)
-      viewport.scrollTop = bounds.y + bounds.height - viewport.clientHeight;
+    const above = bounds.y < viewport.scrollTop,
+      below = bounds.y + bounds.height > viewport.scrollTop + viewport.clientHeight;
+    if (lead && (above || below)) viewport.scrollTop = Math.max(0, bounds.y - lead);
+    else if (above) viewport.scrollTop = bounds.y;
+    else if (below) viewport.scrollTop = bounds.y + bounds.height - viewport.clientHeight;
     place();
-    input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return true;
   };
   // 응답을 받은 뒤에는 새 본문이 이미 배치돼 있을 수 있습니다. 그때는 다시 배치하지 않습니다.
   const clearDraft = () => (renderer.clearDraft ? renderer.clearDraft() : renderer.preview(null));
@@ -4120,7 +4126,7 @@ export function createCanvasEditor({
   const canDeleteSelection = () => settledSelection() !== null && selectionTextEditAvailable();
   const selectTextRangeInternal = (
     range,
-    { focusInput = true, selectionOrigin: origin = 'canvas' } = {},
+    { focusInput = true, selectionOrigin: origin = 'canvas', show = false } = {},
     readToken = null,
   ) => {
     if (!range || events.signal.aborted) return false;
@@ -4178,7 +4184,10 @@ export function createCanvasEditor({
     if (!selected) return false;
     if (focusInput) input.focus({ preventScroll: true });
     paint();
-    reveal();
+    // A window that keeps the focus, such as the one to find text, still shows what it selected,
+    // and in the upper part of the view, where the window does not hide it.
+    if (show) showCaret(viewport.clientHeight / 4);
+    else reveal();
     return true;
   };
   const controller = {
@@ -4634,7 +4643,7 @@ export function createCanvasEditor({
     selectDocumentReadRange(range, token) {
       return selectTextRangeInternal(
         range,
-        { focusInput: false, selectionOrigin: 'document-read' },
+        { focusInput: false, selectionOrigin: 'document-read', show: true },
         token,
       );
     },

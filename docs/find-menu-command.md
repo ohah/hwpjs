@@ -10,6 +10,14 @@ RHWP 참조의 `rhwp-studio/src/command/commands/edit.ts`는 찾기 명령으로
 
 검색은 기존 현재 표시 문서 범위입니다. 전체 문서·표시되지 않은 구간 검색이나 RHWP 전체 명령 지원으로 확대하지 않습니다. 결과 선택/교체의 기존 capability·보호·조합/대기 입력 정책은 [Canvas 검색 계약](canvas-text-search.md)이 계속 소유합니다.
 
+## 찾은 자리와 이어 찾기
+
+찾기 창은 계속 초점을 갖고 있으므로, 본문 선택만으로는 화면이 움직이지 않습니다. 찾기는 `selectTextRange`에 `show: true`를 넘겨 선택한 자리로 화면을 옮깁니다. 이미 보이는 자리면 그대로 두고, 화면 밖이면 위에서 1/4 자리에 놓아 가운데 뜬 창에 가리지 않게 합니다.
+
+찾는 동안 입력칸은 잠그지 않고 읽기 전용으로 둡니다. 그래서 Enter를 거듭 누르면 다음 결과로 넘어갑니다. 잠긴 단추에 있던 초점은 찾기가 끝나면 돌려줍니다.
+
+엔진은 찾기 한 번에 본문 전체, 커서 자리, 선택할 자리를 차례로 묻습니다. 문서가 그대로면 `document_text_reading.zig`가 한 번 읽은 글을 다시 씁니다. 편집하거나 문서를 닫으면 버립니다.
+
 ## 2026-10-11 검증
 
 `node --test tests/hwp5/text-search.test.mjs tests/hwpx/document-menu-wiring.test.mjs tests/hwpx/document-menu-controls.test.mjs tests/hwpx/document-menu-disclosures.test.mjs`는13/13, fail/skip0입니다. 포커스 요청의 검색/편집 호출 금지·초안 보존·close 후 거부와 기존 단축키/검색/교체·메뉴 authority/잘못된 연결 반례를 검사했습니다.
