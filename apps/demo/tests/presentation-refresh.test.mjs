@@ -93,7 +93,7 @@ const coreStub =
 const runtimeStub =
   'data:text/javascript,' +
   encodeURIComponent(
-    'export function createWorkerRuntimeFactory(){ const factory=()=>{throw Error("UnexpectedNativeRuntime")}; factory.preload=async()=>{}; return factory; }',
+    'export function createWorkerRuntimeFactory(){ const factory=()=>{throw Error("UnexpectedNativeRuntime")}; factory.preload=async()=>{}; return factory; } export const createMeasuredPlainLayoutSaver=()=>({available:()=>false,clearFont(){},dispose(){}});',
   );
 const sourceRoot = new URL('../src/', import.meta.url).href;
 const hook = registerHooks({
@@ -150,15 +150,21 @@ test('real controller refreshes caret availability after a Surface observer regi
     innerHeight: 600,
   });
   let observed = -1,
-    deniedBeforeObserver = 0;
+    deniedBeforeObserver = 0,
+    settling = false;
+  const queued = [];
   const host = {
     captureCaretFormatting() {
       if (observed !== f.core.getEditorState().stateVersion) {
         deniedBeforeObserver++;
         return null;
       }
-      return f.getHost().captureCaretFormatting();
+      return settling ? null : f.getHost().captureCaretFormatting();
     },
+    isInputSettling: () => settling,
+    whenInputSettled: (run) => settling && queued.push(run) > 0,
+    captureInlineObjectInsertCaret: () => null,
+    canEditCellProperties: () => false,
     setScale: () => true,
     dispose() {},
   };
@@ -194,6 +200,21 @@ test('real controller refreshes caret availability after a Surface observer regi
       )[0].disabled,
       false,
     );
+    const bold = all(
+      root,
+      (node) => node.dataset.command === 'bold' && node.className === 'hwp-demo-format-tool',
+    )[0];
+    // Text on its way to the document keeps the toolbar as it was, and a command waits for it.
+    settling = true;
+    await f.select(0, 0);
+    await f.select(1, 1);
+    assert.equal(bold.disabled, false, 'the toolbar must not go grey with every typed letter');
+    assert.equal(size.value, '15');
+    bold.dispatchEvent(new Event('click'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(queued.length, 1);
+    settling = false;
+    await f.select(0, 0);
     assert.equal(f.requests.length, 0, 'presentation never requests typing or Native mutations');
     assert.equal(f.core.getEditorState().selection.startUnit, 0);
     assert.equal(f.core.getEditorState().selection.endUnit, 0);

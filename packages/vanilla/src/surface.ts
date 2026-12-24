@@ -373,6 +373,7 @@ export function createCanvasSurface({
   let nonTextHistoryTask: Promise<void> = Promise.resolve();
   let activeHistoryAcknowledgement: ReturnType<HeadlessEditor['getEditorState']> | undefined;
   let deferredTypingAcknowledgement: ReturnType<HeadlessEditor['getEditorState']> | undefined;
+  let selectionPublication: Promise<unknown> = Promise.resolve();
   let historySelectionPublication:
     | { state: ReturnType<HeadlessEditor['getEditorState']>; target: SelectionTarget }
     | undefined;
@@ -1604,7 +1605,7 @@ export function createCanvasSurface({
         if (projectedClear) return;
         const clearingState = explicitClear ? state : undefined;
         if (clearingState) explicitClearPending = clearingState;
-        void lease
+        selectionPublication = lease
           .publishSelection(target)
           .catch((error) => {
             if (!closed) status(String(error));
@@ -2770,6 +2771,21 @@ export function createCanvasSurface({
         )
       );
     },
+    /** Ends an active composition with the text it shows. True when none is left. */
+    commitComposition: (): boolean => !closed && direct.commitComposition() === true,
+    /** Typed text has not reached the document yet; what a toolbar shows can stay as it was. */
+    isInputSettling: (): boolean => !closed && direct.inputSettling() === true,
+    /**
+     * Runs a command in its place among the typing: after the text that is still being saved and
+     * before what is typed next. False when nothing is pending; the caller then runs it at once.
+     */
+    whenInputSettled: (run: () => void | Promise<void>): boolean =>
+      !closed &&
+      direct.whenInputSettled(async () => {
+        // The saved text is shown before the editor state says where its caret is.
+        await selectionPublication;
+        if (!closed) await run();
+      }) === true,
     canRequestHistory(kind: 'undo' | 'redo'): boolean {
       if (!historyKind(kind) || closed || nonTextHistoryPending) return false;
       const route = direct.historyRoute();

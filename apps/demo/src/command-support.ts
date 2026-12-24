@@ -103,6 +103,25 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'set-zoom': entry('확대·축소', '보기', false, false),
 } satisfies Record<DemoCommand, ReturnType<typeof entry>>);
 export const DEMO_COMMANDS = Object.freeze(Object.keys(DEMO_COMMAND_REGISTRY) as DemoCommand[]);
+// 문서의 글을 읽거나 고치지 않는 명령과, 입력 대기열을 스스로 갖는 명령(실행 취소·붙여넣기)이다.
+const immediate: ReadonlySet<string> = new Set([
+  'new-document',
+  'undo',
+  'redo',
+  'paste',
+  'find',
+  'replace',
+  'set-zoom',
+  'zoom-in',
+  'zoom-out',
+  'toggle-marks',
+  'toggle-grid',
+  'toggle-transparent-lines',
+  'toggle-paragraph-marks',
+]);
+/** 방금 친 글자에 작용하므로 그 글자가 저장된 뒤에 실행해야 하는 명령인지. */
+export const waitsForInput = (command: string): boolean =>
+  Object.hasOwn(DEMO_COMMAND_REGISTRY, command) && !immediate.has(command);
 export type CommandSupportKind =
   | 'available'
   | 'disposed'

@@ -16,6 +16,11 @@ export interface KeyboardShortcutsOptions {
   readonly execute: (command: string) => void | Promise<void>;
   /** Focus a ready document input for the browser's trusted primary+V action. */
   readonly nativePaste?: () => boolean;
+  /**
+   * Ends the active composition with the text it shows. The last Hangul syllable is still being
+   * composed when a shortcut follows it, so without this the shortcut would be lost.
+   */
+  readonly commitComposition?: () => boolean;
   readonly onUnavailable?: (command: string) => void;
   readonly onError?: (error: unknown) => void;
 }
@@ -34,7 +39,7 @@ export function createKeyboardShortcuts(options: KeyboardShortcutsOptions) {
       !target.closest('[data-hwpjs-document-input]')
     )
       return;
-    const input = {
+    let input = {
       code: event.code,
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,
@@ -45,6 +50,16 @@ export function createKeyboardShortcuts(options: KeyboardShortcutsOptions) {
       repeat: event.repeat,
       altGraph: event.getModifierState?.('AltGraph') === true,
     };
+    // Key code 229 is the input method's own key; it keeps those.
+    if (
+      input.isComposing &&
+      input.keyCode !== 229 &&
+      (input.ctrlKey || input.metaKey || input.altKey || /^F\d+$/.test(input.code))
+    ) {
+      const pressed = { ...input, isComposing: false };
+      if (resolveKeyboardShortcut(compiled, pressed) && options.commitComposition?.() === true)
+        input = pressed;
+    }
     const binding = resolveKeyboardShortcut(compiled, input);
     if (!binding) {
       // 반복을 허용하지 않는 명령과 해제된 기본 키는 기존 핸들러로 새지 않는다.

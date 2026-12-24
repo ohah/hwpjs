@@ -121,7 +121,12 @@ import type { CreatedCellPropertiesHost } from './created-cell-properties-port.t
 import { createCreatedCellPropertiesTool } from './created-cell-properties-tool.ts';
 import { createTableCellAppearanceTool } from './table-cell-appearance-tool.ts';
 import { createClipboardBridge } from './clipboard-bridge.ts';
-import { commandSupportActions, DEMO_COMMANDS, DEMO_COMMAND_REGISTRY } from './command-support.ts';
+import {
+  commandSupportActions,
+  DEMO_COMMANDS,
+  DEMO_COMMAND_REGISTRY,
+  waitsForInput,
+} from './command-support.ts';
 import {
   mountDemoContextMenu,
   contextTarget,
@@ -235,6 +240,9 @@ export interface DemoHost
     'kind'
   > | null;
   requestHistory?(kind: 'undo' | 'redo'): boolean;
+  commitComposition?(): boolean;
+  isInputSettling?(): boolean;
+  whenInputSettled?(run: () => void | Promise<void>): boolean;
   focus?(): boolean;
   canPasteInput?(): boolean;
   focusForPaste?(): boolean;
@@ -820,7 +828,25 @@ export async function mountDemo(
     )
       return selection;
   }
+  // 친 글자가 저장되는 동안에는 직전 표시를 유지한다. 단추가 글자마다 꺼졌다 켜지지 않게 한다.
+  let settledPresentation: { documentId: unknown; value: DemoShellState } | null = null;
   const presentation = (): DemoShellState => {
+    const documentId = editor.getEditorState().documentId;
+    const kept = settledPresentation;
+    if (kept && kept.documentId === documentId && !closed && !busy && host?.isInputSettling?.())
+      return {
+        ...kept.value,
+        status,
+        actions: {
+          ...kept.value.actions,
+          undo: { enabled: host.canRequestHistory?.('undo') ?? false },
+        },
+      };
+    const value = currentPresentation();
+    settledPresentation = { documentId, value };
+    return value;
+  };
+  const currentPresentation = (): DemoShellState => {
     const widthAvailability = host?.getSourceTableCellWidthAvailability?.();
     const sharedFormatting = captureFormattingPresentation(editor, () => host);
     const state = sharedFormatting.state,
@@ -1205,8 +1231,20 @@ export async function mountDemo(
     widthTarget?: SourceTableCellWidthTarget,
     heightTarget?: SourceTableCellHeightTarget,
     tableDeletion?: TableDeletionCapture,
+    inOrder = false,
   ) {
     if (closed) return;
+    // A toolbar button that leaves the focus in the document does not end a composition by itself.
+    if (!inOrder && waitsForInput(action.command)) host?.commitComposition?.();
+    if (
+      !inOrder &&
+      !fromContext &&
+      waitsForInput(action.command) &&
+      host?.whenInputSettled?.(() =>
+        runAction(action, false, undefined, undefined, undefined, undefined, undefined, true),
+      )
+    )
+      return;
     const available = presentation().actions?.[action.command];
     if (!available?.enabled) {
       note(available?.reason ?? '현재 사용할 수 없습니다.');
@@ -1788,13 +1826,16 @@ export async function mountDemo(
           !closed &&
           !busy &&
           (command === 'new-document' || editor.getEditorState().status === 'ready') &&
-          (command === 'table-cell-block' || command === 'table-cell-block-extend'
-            ? host?.canRequestCellBlock?.(true) === true
-            : (command === 'paste' && host?.canPasteInput?.() === true) ||
-              presentation().actions?.[command]?.enabled === true),
+          // While text is being saved the command queues behind it and is checked when it runs.
+          ((host?.isInputSettling?.() === true && waitsForInput(command)) ||
+            (command === 'table-cell-block' || command === 'table-cell-block-extend'
+              ? host?.canRequestCellBlock?.(true) === true
+              : (command === 'paste' && host?.canPasteInput?.() === true) ||
+                presentation().actions?.[command]?.enabled === true)),
         unavailableReason: (command) => presentation().actions?.[command]?.reason,
         execute: runAction,
         nativePaste: () => host?.focusForPaste?.() ?? false,
+        commitComposition: () => host?.commitComposition?.() ?? false,
         onStatus: note,
       });
     if (shell.headlessMount) headless = mountHeadlessPanel(shell.headlessMount, editor, note);

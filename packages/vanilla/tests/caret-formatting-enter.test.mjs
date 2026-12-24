@@ -97,6 +97,40 @@ for (const typed of ['', 'Z'])
       assert.equal(next.insertion.character.underline.kind, 'bottom');
     }));
 
+test('a command behind text that is being saved runs before what is typed next', () =>
+  run(async (h) => {
+    const { f, surface, answer, type, dispatch } = h;
+    assert.equal(surface.isInputSettling(), false);
+    assert.equal(
+      surface.whenInputSettled(() => assert.fail('nothing to wait for')),
+      false,
+    );
+    await type('Z');
+    assert.equal(f.messages.at(-1).kind, 'splice');
+    assert.equal(surface.isInputSettling(), true);
+    assert.equal(surface.captureCaretFormatting(), null);
+    const texts = [];
+    assert.equal(
+      surface.whenInputSettled(() => {
+        texts.push(f.state().content.paragraphs[0].text);
+        assert.equal(surface.isInputSettling(), false);
+        assert.equal(surface.captureCaretFormatting().request(underline), true);
+      }),
+      true,
+    );
+    const typed = await dispatch('beforeinput', { inputType: 'insertText', data: 'N' });
+    assert.equal(typed.defaultPrevented, true, 'text behind the command waits for it');
+    assert.deepEqual(texts, []);
+    assert.equal(f.messages.length, 1);
+    await answer(['ABCDZ', 'EFGH']);
+    for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(texts, ['ABCDZ']);
+    const next = f.messages.at(-1);
+    assert.equal(next.kind, 'splice-rich-character', f.reports.join('\n'));
+    assert.equal(next.text, 'N');
+    assert.equal(next.insertion.character.underline.kind, 'bottom');
+  }));
+
 test('text typed while a split is on its way takes the format too', () =>
   run(async (h) => {
     const { f, surface, answer, dispatch } = h;

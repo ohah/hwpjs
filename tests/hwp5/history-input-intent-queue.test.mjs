@@ -37,6 +37,70 @@ test('보류 FIFO와 composition 객체 identity 및 clear 세대를 유지한�
   assert.equal(queue.size, 0);
 });
 
+test('명령은 앞뒤 입력 사이에서 실행하고 끝날 때까지 뒤 입력을 세운다', async () => {
+  let ready = false,
+    finish;
+  const seen = [],
+    errors = [];
+  const queue = createHistoryInputIntentQueue({
+    ready: () => ready,
+    history: (operation) => seen.push(operation) > 0,
+    input: (entry) => seen.push(entry.data) > 0,
+    error: (cause) => errors.push(cause.message),
+  });
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await tick();
+  };
+  queue.input('insertText', '가');
+  assert.equal(
+    queue.command(() => {
+      seen.push('굵게');
+      return new Promise((resolve) => (finish = resolve));
+    }),
+    true,
+  );
+  queue.input('insertText', '나');
+  assert.equal(queue.command(null), false);
+  assert.deepEqual(seen, []);
+  ready = true;
+  queue.wake();
+  await settle();
+  assert.deepEqual(seen, ['가', '굵게']);
+  assert.equal(queue.running, true);
+  finish();
+  await settle();
+  assert.deepEqual(seen, ['가', '굵게', '나']);
+  assert.equal(queue.running, false);
+  assert.equal(queue.size, 0);
+  // 실패한 명령은 알리기만 하고, 이미 친 글자는 남긴다.
+  ready = false;
+  for (const run of [
+    () => {
+      throw Error('동기 실패');
+    },
+    () => Promise.reject(Error('비동기 실패')),
+  ])
+    queue.command(run);
+  queue.input('insertText', '다');
+  ready = true;
+  queue.wake();
+  await settle();
+  assert.deepEqual(errors, ['동기 실패', '비동기 실패']);
+  assert.equal(seen.at(-1), '다');
+  // 지운 대기열의 명령이 늦게 끝나도 새 세대를 깨우지 않는다.
+  let late;
+  queue.command(() => new Promise((resolve) => (late = resolve)));
+  await settle();
+  queue.clear();
+  assert.equal(queue.running, false);
+  ready = false;
+  queue.input('insertText', '라');
+  late();
+  await settle();
+  assert.equal(seen.at(-1), '다');
+  assert.equal(queue.size, 1);
+});
+
 test('active는 size에만 포함하고 capacity 및 단위 예산은 기존 규칙을 유지한다', () => {
   let ready = true;
   const queue = createHistoryInputIntentQueue({

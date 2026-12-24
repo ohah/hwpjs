@@ -327,10 +327,13 @@ export function createCanvasEditor({
     input: (intent) => applyOrderedInput(intent),
     error: (error) => report(`대기 명령을 적용할 수 없습니다: ${error.message}`),
   });
+  // A running command reads the settled document, whatever was typed behind it meanwhile.
   const historyInputPending = () =>
-    historyIntents.size > 0 ||
+    (historyIntents.size > 0 && !historyIntents.running) ||
     historyPaintBarrier?.pending === true ||
     RANGE_FORMATTING_KINDS.includes(pending?.kind);
+  // What is typed now has to wait for a queued or running command.
+  const orderedInputPending = () => historyIntents.running || historyInputPending();
   historyPaintBarrier = createHistoryPaintBarrier({
     isPainted(selection) {
       if (historyModelPreparation) return false;
@@ -1836,7 +1839,7 @@ export function createCanvasEditor({
       ? replaceSelection('\n')
       : spliceSelection(character);
   const typeCharacter = (character) => {
-    if (historyInputPending() || textAwaitingCommit()) queueOrderedInput('character', character);
+    if (orderedInputPending() || textAwaitingCommit()) queueOrderedInput('character', character);
     else if (!insertCharacter(character)) report('이 위치에는 입력할 수 없습니다.');
   };
   const selectAll = () => {
@@ -1850,7 +1853,7 @@ export function createCanvasEditor({
   // Command and Backspace or Delete: the rest of the line, or the paragraph end itself.
   const deleteToLineEdge = (backward) => {
     const key = backward ? 'Home' : 'End';
-    if (historyInputPending() || textAwaitingCommit())
+    if (orderedInputPending() || textAwaitingCommit())
       return (
         queueOrderedInput('navigation', JSON.stringify({ key, extend: true })) &&
         queueOrderedInput(`deleteContent${backward ? 'Backward' : 'Forward'}`)
@@ -2729,7 +2732,7 @@ export function createCanvasEditor({
       return;
     }
     if (deferredComposition) return;
-    if (historyInputPending() && !composing && !event.isComposing) {
+    if (orderedInputPending() && !composing && !event.isComposing) {
       event.preventDefault();
       if (!queueOrderedInput(event.inputType, event.data))
         report('현재 대기 명령 뒤에 이 입력을 적용할 수 없습니다.');
@@ -2908,7 +2911,7 @@ export function createCanvasEditor({
     blockSelection = null;
     if (!target || !controls.ready()) return;
     compositionInvalidated = false;
-    if (historyInputPending()) {
+    if (orderedInputPending()) {
       const token = historyIntents.composition();
       if (!token) {
         report('조합 입력을 위한 대기 공간이 없습니다.');
@@ -3109,7 +3112,7 @@ export function createCanvasEditor({
         return;
       }
     }
-    if ((historyInputPending() || textAwaitingCommit()) && navigation) {
+    if ((orderedInputPending() || textAwaitingCommit()) && navigation) {
       event.preventDefault();
       queueOrderedInput(
         'navigation',
@@ -3118,7 +3121,7 @@ export function createCanvasEditor({
       return;
     }
     if (
-      historyInputPending() &&
+      orderedInputPending() &&
       !event.altKey &&
       !event.metaKey &&
       !event.ctrlKey &&
@@ -3130,7 +3133,7 @@ export function createCanvasEditor({
       return;
     }
     if (
-      (historyInputPending() || textAwaitingCommit()) &&
+      (orderedInputPending() || textAwaitingCommit()) &&
       !event.altKey &&
       !event.metaKey &&
       !event.ctrlKey &&
@@ -3142,7 +3145,7 @@ export function createCanvasEditor({
       return;
     }
     if (
-      historyInputPending() &&
+      orderedInputPending() &&
       !event.metaKey &&
       !event.ctrlKey &&
       !event.altKey &&
@@ -3294,7 +3297,7 @@ export function createCanvasEditor({
       key.toLowerCase() === 'a'
     ) {
       event.preventDefault();
-      if (historyInputPending() || textAwaitingCommit()) {
+      if (orderedInputPending() || textAwaitingCommit()) {
         queueOrderedInput('navigation', JSON.stringify({ key: 'SelectAll' }));
         return;
       }
@@ -3413,7 +3416,11 @@ export function createCanvasEditor({
       return;
     }
     const text = event.clipboardData?.getData('text/plain');
-    if (historyInputPending() && typeof text === 'string' && !composing) {
+    // Several paragraphs replace a selection, which waits for the text before it.
+    const waits =
+      orderedInputPending() ||
+      (textAwaitingCommit() && (multipleParagraphs() || /[\r\n]/.test(text ?? '')));
+    if (waits && typeof text === 'string' && !composing) {
       event.preventDefault();
       queueOrderedInput('insertFromPaste', text);
       return;
@@ -5174,6 +5181,24 @@ export function createCanvasEditor({
       this.message({ ...value, kind: 'enable', origin: 'surface-init' });
     },
     compositionActive: () => composing,
+    /** Ends an active composition with the text it shows, as leaving the input does. */
+    commitComposition() {
+      if (!composing) return true;
+      if (activeElement() !== input) return false;
+      input.blur();
+      input.focus({ preventScroll: true });
+      return !composing;
+    },
+    /** Typed text has not reached the document yet. A running command already works on a settled one. */
+    inputSettling: () => Boolean(composing || historyInputPending() || textAwaitingCommit()),
+    /**
+     * Gives a command its place among the typing: after what is still being saved, before what is
+     * typed next. False when there is nothing to wait for, and the caller runs it at once.
+     */
+    whenInputSettled(run) {
+      if (composing || !(orderedInputPending() || textAwaitingCommit())) return false;
+      return historyIntents.command(run);
+    },
     flushComposition() {
       if (composing || pending || historyPending || inputIntents.size || historyInputPending())
         return 'blocked';

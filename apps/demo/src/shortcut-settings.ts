@@ -39,6 +39,7 @@ export function mountShortcutSettings(options: {
   unavailableReason?: (command: DemoCommand) => string | undefined;
   execute: (action: DemoAction) => void | Promise<void>;
   nativePaste?: () => boolean;
+  commitComposition?: () => boolean;
   onStatus: (message: string) => void;
   config?: unknown;
   locale?: string;
@@ -235,11 +236,24 @@ export function mountShortcutSettings(options: {
   const keyboard = createKeyboardShortcuts({
     root: shell ?? options.surface,
     shouldHandle: (event) => {
-      if (composing || objectKeyboard.claims(event)) return false;
+      // A real key pressed during a composition ends it first; the input method keeps its own keys.
+      if (composing && !(event.isComposing && event.keyCode !== 229)) return false;
+      if (objectKeyboard.claims(event)) return false;
       const target = event.target as Element | null;
       if (target?.closest?.('dialog,[role=dialog],iframe')) return false;
       if (shell?.querySelector('dialog[open][aria-modal=true]')) return false;
-      const binding = resolveKeyboardShortcut(globalCompiled, event);
+      const { code, ctrlKey, metaKey, altKey, shiftKey, repeat } = event;
+      const binding = resolveKeyboardShortcut(globalCompiled, {
+        code,
+        ctrlKey,
+        metaKey,
+        altKey,
+        shiftKey,
+        repeat,
+        keyCode: event.keyCode,
+        isComposing: false,
+        altGraph: event.getModifierState?.('AltGraph') === true,
+      });
       if (binding?.command === 'insert-page-break' || binding?.command === 'insert-column-break')
         return (
           !!target?.closest('[data-hwpjs-document-input]') &&
@@ -251,6 +265,7 @@ export function mountShortcutSettings(options: {
     platform,
     fallback: DEFAULT_KEYMAP,
     nativePaste: options.nativePaste,
+    commitComposition: options.commitComposition,
     isAvailable: (command) => {
       if (command === 'open-document') return available(command);
       const action = demoCommandAction(command);

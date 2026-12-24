@@ -176,6 +176,29 @@ test('composing, AltGraph, unrelated modifiers and ordinary inputs preserve brow
   assert.deepEqual(f.calls, ['undo']);
   f.adapter.dispose();
 });
+test('a shortcut pressed during a composition ends it first and then runs', () => {
+  let composed = 0,
+    ends = true;
+  const f = fixture(true, {
+    commitComposition() {
+      composed++;
+      return ends;
+    },
+  });
+  const event = f.key({ isComposing: true });
+  assert.equal(composed, 1);
+  assert.deepEqual(f.calls, ['undo']);
+  assert.equal(event.defaultPrevented, true, 'the browser must not act on the key as well');
+  // The input method's own key, plain typing and unbound keys leave the composition alone.
+  f.key({ isComposing: true, keyCode: 229 });
+  f.key({ isComposing: true, metaKey: false });
+  f.key({ isComposing: true, code: 'KeyQ' });
+  assert.equal(composed, 1);
+  // A composition that cannot be ended keeps the key.
+  ends = false;
+  assert.equal(f.key({ isComposing: true }).defaultPrevented, false);
+  assert.deepEqual(f.calls, ['undo']);
+});
 test('history repeat executes once per event and disabled defaults cannot reach legacy handlers', () => {
   const f = fixture();
   const repeated = f.key({ repeat: true });

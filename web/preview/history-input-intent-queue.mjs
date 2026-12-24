@@ -36,7 +36,8 @@ export function createHistoryInputIntentQueue({
     processing = false,
     units = 0,
     operations = 0,
-    yieldTicket = null;
+    yieldTicket = null,
+    running = null;
   const entries = createTransientIntentDeque();
   const compositions = new Map();
   const nativeSettled = () => (nativeReady ? nativeReady() === true : Boolean(ready()));
@@ -59,6 +60,7 @@ export function createHistoryInputIntentQueue({
     scheduled = false;
     operations = 0;
     yieldTicket = null;
+    running = null;
   };
   const requestYield = () => {
     if (yieldTicket) return;
@@ -87,8 +89,32 @@ export function createHistoryInputIntentQueue({
       }
     }
   };
+  // 명령은 비동기일 수 있습니다. 끝날 때까지 뒤에 쌓인 입력을 세워 두고, 실패해도 입력은 버리지 않습니다.
+  const runCommand = (run) => {
+    const ticket = {};
+    running = ticket;
+    const finish = (cause) => {
+      if (running !== ticket) return;
+      running = null;
+      if (cause !== undefined) error(cause);
+      wake();
+    };
+    let result;
+    try {
+      result = run();
+    } catch (cause) {
+      finish(cause);
+      return;
+    }
+    if (typeof result?.then === 'function')
+      result.then(
+        () => finish(),
+        (cause) => finish(cause ?? Error('OrderedCommandFailed')),
+      );
+    else finish();
+  };
   const drain = () => {
-    if (processing || yieldTicket) return;
+    if (processing || yieldTicket || running) return;
     if (active && nativeSettled()) active = false;
     const entry = entries.front();
     if (!entry || entry.compositionPending) return;
@@ -104,6 +130,11 @@ export function createHistoryInputIntentQueue({
     units -= entry.data?.length ?? 0;
     processing = true;
     try {
+      if (entry.kind === 'command') {
+        operations++;
+        runCommand(entry.run);
+        return;
+      }
       const accepted = entry.kind === 'history' ? history(entry.operation) : input(entry);
       if (epoch !== generation) return;
       if (!accepted) throw Error('OrderedInputRejected');
@@ -146,6 +177,13 @@ export function createHistoryInputIntentQueue({
     },
     get hasCapacity() {
       return entries.length < maxOperations;
+    },
+    /** A command taken from the queue has not finished yet. */
+    get running() {
+      return running !== null;
+    },
+    command(run) {
+      return typeof run === 'function' && append({ kind: 'command', run });
     },
     history(operation) {
       return ['undo', 'redo'].includes(operation) && append({ kind: 'history', operation });
