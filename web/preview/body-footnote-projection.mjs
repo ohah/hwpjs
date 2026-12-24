@@ -25,9 +25,16 @@ import { shownRowHeight } from './page-row-extents.mjs';
     occupied = Math.max(occupied, rectangle.y + rectangle.height);
     shown = Math.max(shown, rectangle.y + shownHeight);
   };
+  // What lies over the text takes no room from what follows it.
+  const over = new Set(
+    (Array.isArray(body.placedDrawings) ? body.placedDrawings : [])
+      .filter((item) => item.overText)
+      .map((item) => `${item.section}:${item.drawingNode}`),
+  );
+  const isOver = (item) => over.has(`${item.section}:${item.drawingNode}`);
   try {
     for (const row of body.rows)
-      if (row.pageOrdinal === page.ordinal) {
+      if (row.pageOrdinal === page.ordinal && !isOver(row)) {
         if (row.transform === undefined) include(row, shownRowHeight(row));
         else
           include(
@@ -43,7 +50,8 @@ import { shownRowHeight } from './page-row-extents.mjs';
       if (body[key] !== undefined && !Array.isArray(body[key]))
         throw Error('InvalidFootnoteBodyGeometry');
       for (const item of body[key] ?? [])
-        if (item.pageOrdinal === page.ordinal) include(key === 'boxes' ? item : item.rectangle);
+        if (item.pageOrdinal === page.ordinal && !(key === 'placedDrawings' && isOver(item)))
+          include(key === 'boxes' ? item : item.rectangle);
     }
   } catch (error) {
     return { state: 'unavailable', error: error.message };

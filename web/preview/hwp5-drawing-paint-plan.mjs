@@ -27,7 +27,7 @@ export function hwp5DrawingPaintPlan(style) {
     return fail('UnsupportedHwp5DrawingStroke');
   let fill;
   if (style.fill_flags === 0 && style.additional_bytes === 0) fill = { state: 'none' };
-  else if (style.fill_flags === 1 && style.additional_bytes === 0 && style.alpha.pattern === 0) {
+  else if (style.fill_flags === 1 && style.additional_bytes === 0 && !style.alpha?.pattern) {
     const pattern = style.pattern,
       background = color(pattern.background),
       foreground = color(pattern.foreground);

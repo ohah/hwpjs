@@ -45,6 +45,9 @@ export function createTextLineWidth(boundaries, initialWidth = 0) {
   };
 }
 
+/** The marks of floating objects take no width, so what follows them still starts the line. */
+export const holdsWidth = (boundaries) => boundaries.at(-1).x > boundaries[0].x;
+
 export function boundaryGlyphWidth(start, end) {
   if (!start || !end || !Number.isFinite(start.x) || !Number.isFinite(end.x) || end.x < start.x)
     return null;

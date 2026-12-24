@@ -5,6 +5,8 @@ import { signedInt32 } from './signed-int32.mjs';
 import { linePaintPoints } from './line-paint.mjs';
 import { decoratedLineBounds } from './decorated-line-bounds.mjs';
 import { placeGroupedLine } from './grouped-line-placement.mjs';
+import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
+import { lineShapeSource } from './textless-shape-anchors.mjs';
 
 export function previewLineLayers(content, layout, columnWidth) {
   const result = { behind: [], front: [], unavailable: [], height: layout.height };
@@ -18,10 +20,13 @@ export function previewLineLayers(content, layout, columnWidth) {
     const paragraph = content.paragraphs.find(
       (p) => p.section === line.section && p.paragraph === line.paragraph,
     );
+    const grouped =
+      line.groupContext || (content.format === 'hwpx' && line.anchorNode !== line.lineNode);
+    const inline = grouped ? null : inlineShapeBox(lineShapeSource(line.placement));
     if (
       !paragraph ||
       paragraph.clipped ||
-      paragraph.tableCell ||
+      (paragraph.tableCell && !inline) ||
       paragraph.text?.[line.anchorUnit] !== '\ufffc'
     ) {
       reject('UnsupportedLineHost');
@@ -54,21 +59,33 @@ export function previewLineLayers(content, layout, columnWidth) {
       },
     };
     const { geometry, position, flow } = line.placement;
-    const grouped =
-      line.groupContext || (content.format === 'hwpx' && line.anchorNode !== line.lineNode);
     const zOrder = signedInt32(flow.zOrder);
-    if (zOrder === null || (!grouped && ![2, 3].includes(flow.textWrap))) {
+    if (zOrder === null || (!grouped && !inline && ![2, 3].includes(flow.textWrap))) {
       reject('UnsupportedLineFlow');
       continue;
     }
     const placed = grouped
       ? placeGroupedLine(line, content.containers, boxes, anchorRow.row)
-      : placeFloatingPicture({ geometry, position, flow }, boxes);
+      : inline
+        ? placeInlineShape({ ...line, hostParagraph: line.paragraph }, inline, layout.rows)
+        : // A level or upright line takes the place of one that is a single unit thick.
+          placeFloatingPicture(
+            {
+              geometry: {
+                ...geometry,
+                width: geometry.width || Number(geometry.height > 0),
+                height: geometry.height || Number(geometry.width > 0),
+              },
+              position,
+              flow,
+            },
+            boxes,
+          );
     if (placed.state !== 'placed') {
       reject(placed.error ?? placed.state);
       continue;
     }
-    const layer = grouped ? placed.paintLayer : flow.textWrap === 2 ? 'behind' : 'front';
+    const layer = grouped ? placed.paintLayer : !inline && flow.textWrap === 2 ? 'behind' : 'front';
     if (layer == null) {
       reject('UnsupportedLineFlow');
       continue;

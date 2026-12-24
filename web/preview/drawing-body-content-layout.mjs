@@ -27,6 +27,10 @@ import { retainedGroupDrawingOwnership } from './retained-group-drawing-ownershi
 import { drawingNeedsCollision } from './drawing-collision-policy.mjs';
 import { behindTextboxScopeError } from './behind-textbox-scene.mjs';
 
+// In front of or behind the text, where it takes no room from the flow.
+const overTheText = (source) =>
+  source.geometry?.treat_as_character === false && [2, 3].includes(source.flow?.text_wrap);
+
 // 본문 페이지 계산은 기존 경로에 위임하고 도형 내부 목록은 별도로 조판합니다.
 export function layoutDrawingBodyContent(
   content,
@@ -65,7 +69,7 @@ function layoutDrawingBodyAttempt(
   const retainedText = (p) => retainedOwners.has(`${p.section}:${p.drawingText?.drawingNode}`);
   const retainedCaption = (p) =>
     retainedOwners.has(`${p.section}:${p.drawingCaption?.drawingNode}`);
-  if (content.pictures?.some((p) => !p.owner) || content.pageSettings?.length !== 1)
+  if (content.pictures?.some((p) => !p.owner) || !content.pageSettings?.length)
     return unavailable('UnsupportedDrawingPageObjects');
   if (content.drawingTextBindingErrors?.length || content.drawingTextSnapshotErrors?.length)
     return unavailable('AmbiguousDrawingPageContent');
@@ -113,7 +117,21 @@ function layoutDrawingBodyAttempt(
   const bodyParagraphs = content.paragraphs.filter(
     (p) => (!p.drawingText || retainedText(p)) && (!p.drawingCaption || retainedCaption(p)),
   );
-  const pictureScope = drawingPictureScope(content, bodyParagraphs, { retainedAnchors });
+  // The body makes room for a group beside the text, with the pictures in it.
+  const bodyAnchors = new Set(retainedAnchors);
+  for (const { section, containerNode, source } of content.containers ?? [])
+    if (
+      source?.group_context === null &&
+      source.geometry?.treat_as_character === false &&
+      [0, 1].includes(source.flow?.text_wrap) &&
+      !drawings.some(
+        (d) => d.section === section && d.source.group_context?.root_anchor === containerNode,
+      )
+    )
+      bodyAnchors.add(`${section}:${containerNode}`);
+  const pictureScope = drawingPictureScope(content, bodyParagraphs, {
+    retainedAnchors: bodyAnchors,
+  });
   if (pictureScope.state !== 'scoped') return pictureScope;
   const { bodyPictures } = pictureScope;
   const localMeasure = pictureTextMeasure(pictureScope.inlineIndex, [], measure);
@@ -153,17 +171,17 @@ function layoutDrawingBodyAttempt(
         bodyPictureIds.has(`${p.section}:${p.drawingCaption.drawingNode}`)),
   );
   const bodyIds = new Set(bodySourceParagraphs.map((p) => `${p.section}:${p.paragraph}`));
+  const rootPictures = (content.pictures ?? []).filter(
+    (p) =>
+      !bodyPictureIds.has(`${p.section}:${p.pictureNode}`) && p.owner.anchorNode === p.pictureNode,
+  );
   const bodyMeasure = measureWithoutAnchors(measure, [
     ...drawings.map(({ section, hostParagraph, anchorUnit }) => ({
       section,
       paragraph: hostParagraph,
       anchorUnit,
     })),
-    ...(content.pictures ?? []).filter(
-      (p) =>
-        !bodyPictureIds.has(`${p.section}:${p.pictureNode}`) &&
-        p.owner.anchorNode === p.pictureNode,
-    ),
+    ...rootPictures,
   ]);
   const flowAnchors = new Map();
   for (const drawing of [...drawings, ...wrappedPolygons]) {
@@ -199,7 +217,18 @@ function layoutDrawingBodyAttempt(
     cellFloatingDrawingSources: cellDrawings.filter((d) =>
       [0, 1].includes(d.source.flow.text_wrap),
     ),
-    floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...flowAnchors.values()],
+    floatingDrawingAnchors: [
+      ...(content.floatingDrawingAnchors ?? []),
+      ...flowAnchors.values(),
+      ...rootPictures
+        .filter((p) => !pictureScope.localIds.has(`${p.section}:${p.pictureNode}`))
+        .map((p) => ({
+          section: p.section,
+          paragraph: p.paragraph,
+          anchorUnit: p.anchorUnit,
+          node: p.pictureNode,
+        })),
+    ],
     drawings: retainedDrawings,
     pictures: bodyPictures,
     paragraphs: bodySourceParagraphs,
@@ -325,6 +354,7 @@ function layoutDrawingBodyAttempt(
       rectangle: result.rectangle,
       ...(result.captionRectangle ? { captionRectangle: result.captionRectangle } : {}),
       pageOrdinal: result.pageOrdinal,
+      ...(overTheText(root.source) ? { overText: true } : {}),
       fill: drawingFillPlan(content, drawing),
       ...(root.source.flow.text_wrap === 2
         ? {

@@ -34,12 +34,9 @@ export function withHwp5LineOverlayAnchors(content) {
     if (line.source?.kind_id !== 0x246c696e || !hosts.has(`${line.section}:${line.hostParagraph}`))
       continue;
     const source = hwp5DrawingGeometry(line.source);
-    if (
-      source.geometry.treat_as_character ||
-      source.affect_line_spacing ||
-      source.has_caption ||
-      ![2, 3].includes(source.text_wrap)
-    )
+    // A line treated as a character takes its place in the text itself.
+    if (source.geometry.treat_as_character) continue;
+    if (source.affect_line_spacing || source.has_caption || ![2, 3].includes(source.text_wrap))
       throw new Error('UnsupportedHwp5TableLineAnchor');
     const owners = content.paragraphs.filter(
       (p) => p.section === line.section && p.paragraph === line.hostParagraph,

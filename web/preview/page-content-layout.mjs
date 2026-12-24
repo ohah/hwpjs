@@ -12,6 +12,7 @@ import { layoutDrawingBodyContent } from './drawing-body-content-layout.mjs';
 import { layoutPictureBodyContent } from './picture-body-content-layout.mjs';
 import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { layoutMixedInlineBody } from './mixed-inline-body-layout.mjs';
+import { layoutMixedTableDrawingBody } from './mixed-table-drawing-body.mjs';
 import { layoutDocumentEndnoteSections } from './document-endnote-sections.mjs';
 import { layoutNoteBodyPages } from './note-body-page-layout.mjs';
 import { layoutObjectFootnoteContent } from './object-footnote-content-layout.mjs';
@@ -31,9 +32,20 @@ import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
 import { layeredPolygonAnchors } from './floating-polygon-anchor-units.mjs';
+import { withoutTextlessShapes } from './textless-shape-anchors.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
+
+// The exact inline path knows no marks of controls beside the objects, nor every kind of table and
+// picture. What it refuses is laid out around the boxes of the drawings instead.
+function layoutMixedDrawings(content, measure, maxRows, options) {
+  const { columnBottom, paginateRows } = options;
+  const page = layoutMixedInlineBody(content, measure, maxRows, { columnBottom, paginateRows });
+  if (page.state === 'paginated') return page;
+  const composed = layoutMixedTableDrawingBody(content, measure, maxRows, options);
+  return composed.state === 'paginated' ? composed : page;
+}
 
 /** Physical-page flow for the currently supported single-section body path. */
 // A section can carry the page settings of others that were merged into it. Its first ones count.
@@ -73,6 +85,11 @@ function layoutPageBody(
   } = {},
 ) {
   content = paragraphStylePageBreaks(sectionPageSettings(content));
+  const shapes = withoutTextlessShapes(content);
+  if (shapes) {
+    content = shapes.content;
+    measure = shapes.measure(measure);
+  }
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (columnBottom !== undefined && typeof columnBottom !== 'function')
     return unavailable('InvalidPageFlowBounds');
@@ -310,12 +327,27 @@ function layoutPageBody(
       content.lines?.length ||
       content.containers?.length ||
       content.curveTextSources?.length;
-    if (!objects && content.pageSettings.length > 1 && content.format === 'hwp5') {
+    const drawingsOnly =
+      content.drawings?.length &&
+      !['tables', 'pictures', 'lines', 'containers', 'curveTextSources'].some(
+        (key) => content[key]?.length,
+      );
+    if (
+      (!objects || drawingsOnly) &&
+      content.pageSettings.length > 1 &&
+      content.format === 'hwp5'
+    ) {
       if (pageNumbers !== undefined) return unavailable('UnsupportedSectionPageNumbers');
-      return layoutDocumentEndnoteSections(content, measure, maxRows);
+      return drawingsOnly
+        ? layoutDrawingBodyContent(content, measure, maxRows, layoutDocumentEndnoteSections)
+        : layoutDocumentEndnoteSections(content, measure, maxRows);
     }
-    if (!objects) return layoutNoteBodyPages(content, measure, maxRows);
-    if (content.paragraphFlows.some((flow) => ['header', 'footer'].includes(flow.host)))
+    // The body and its notes make the pages that repeat a header or footer.
+    const areas =
+      content.pageSettings.length === 1 &&
+      content.paragraphFlows.some((flow) => ['header', 'footer'].includes(flow.host));
+    if (!objects && !areas) return layoutNoteBodyPages(content, measure, maxRows);
+    if (areas)
       return composePageAreaBody(content, measure, maxRows, layoutPageContent, {
         pageNumbers,
         minimumCellHeight,
@@ -324,6 +356,8 @@ function layoutPageBody(
       });
     if (
       content.tables?.length &&
+      !content.floatingDrawingAnchors?.length &&
+      !content.inlineObjectAnchors?.length &&
       !content.drawings?.length &&
       !content.pictures?.length &&
       !content.lines?.length &&
@@ -353,6 +387,16 @@ function layoutPageBody(
       columnBottom,
       ...(paginateRows ? { paginateRows } : {}),
     });
+  // Drawings that take their place in a line of the text.
+  const inLine = (content.drawings ?? []).filter(
+    (d) => d.source?.group_context === null && d.source.geometry?.treat_as_character === true,
+  );
+  const inlineOptions = {
+    columnBottom,
+    paginateRows,
+    layoutPlainBody: (body, bodyMeasure, budget, options) =>
+      layoutBody(body, bodyMeasure, budget, { rowY, minimumRowPage, ...options }),
+  };
   if (content.tables?.some(isOverlayTable))
     return layoutOverlayTableBody(content, measure, maxRows, (body, bodyMeasure, budget) =>
       layoutPageContent(body, bodyMeasure, budget, {
@@ -392,7 +436,12 @@ function layoutPageBody(
         : layoutInlineGroupTableCells(content, measure, maxRows);
     };
     const page = groups();
-    if (page.state === 'paginated' || !content.tables?.length) return page;
+    if (page.state === 'paginated') return page;
+    if (inLine.length) {
+      const composed = layoutMixedTableDrawingBody(content, measure, maxRows, inlineOptions);
+      if (composed.state === 'paginated') return composed;
+    }
+    if (!content.tables?.length) return page;
     // Not every kind of table and object has a place beside groups there.
     const delegated = layoutTableGroupBody(content, measure, maxRows, (body, bodyMeasure) =>
       layoutPageContent(body, bodyMeasure, maxRows, {
@@ -426,12 +475,22 @@ function layoutPageBody(
     return [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
       ? unavailable('UnsupportedFloatingGroupReservations')
       : layoutFloatingPictureGroupBody(content, measure, maxRows, layoutBody);
-  if (content.drawings?.length && content.tables?.length)
-    return content.drawings.every((d) => d.source?.geometry?.treat_as_character === false)
-      ? layoutDrawingBodyContent(content, measure, maxRows, layoutBody)
-      : layoutMixedInlineBody(content, measure, maxRows, { columnBottom, paginateRows });
-  if (content.drawings?.length && !content.tables?.length)
-    return layoutDrawingBodyContent(content, measure, maxRows, layoutBody);
+  if (content.drawings?.length) {
+    if (!inLine.length) return layoutDrawingBodyContent(content, measure, maxRows, layoutBody);
+    if (!content.tables?.length)
+      return layoutMixedTableDrawingBody(content, measure, maxRows, inlineOptions);
+    const floating = content.drawings.filter((d) => !inLine.includes(d));
+    if (!floating.length || content.drawings.some((d) => d.source?.group_context !== null))
+      return layoutMixedDrawings(content, measure, maxRows, inlineOptions);
+    // Drawings in the text line stay in the body, and the others take their place around it.
+    return layoutDrawingBodyContent(
+      { ...content, drawings: floating },
+      measure,
+      maxRows,
+      layoutBody,
+      { retainedDrawings: inLine },
+    );
+  }
   if (content.tables?.length)
     return layoutTableBodyContent(content, measure, maxRows, {
       minimumCellHeight,

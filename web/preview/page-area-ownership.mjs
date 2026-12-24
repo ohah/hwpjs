@@ -25,6 +25,7 @@ export function partitionPageAreaOwnership(content) {
       drawings = index(content.drawings, 'drawingNode'),
       pictures = index(content.pictures, 'pictureNode');
     const curves = index(content.curveTextSources, 'curveNode');
+    const containers = index(content.containers, 'containerNode');
     const drawingRoots = index(content.hwp5Drawings, 'componentNode');
     for (const id of curves.keys())
       if (drawings.has(id) || pictures.has(id)) throw new Error('AmbiguousPageAreaOwnership');
@@ -95,7 +96,10 @@ export function partitionPageAreaOwnership(content) {
         const object =
           link.tableNode !== undefined
             ? tables.get(key(paragraph.section, link.tableNode))
-            : (drawings.get(objectId) ?? pictures.get(objectId) ?? curves.get(objectId));
+            : (drawings.get(objectId) ??
+              pictures.get(objectId) ??
+              curves.get(objectId) ??
+              (paragraph.drawingCaption && containers.get(objectId)));
         if (!object) {
           const error = new Error('MissingPageAreaObjectOwner');
           error.section = paragraph.section;

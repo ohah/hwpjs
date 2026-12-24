@@ -9,7 +9,7 @@ import { isHardLineBreak } from './hard-line-break.mjs';
 import { alignTextRow } from './line-alignment.mjs';
 import { tabLineContext } from './tab-line-context.mjs';
 import { createTabRowState } from './tab-row-state.mjs';
-import { createTextLineWidth } from './text-line-width.mjs';
+import { createTextLineWidth, holdsWidth } from './text-line-width.mjs';
 import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
 import { createLineBreaker } from './line-break-rules.mjs';
 
@@ -88,7 +88,7 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
     );
     const available = lineGeometry(lineWidth.width()).width;
     const hangs = breaker.hangs(part.segment, lineWidth, measurement, available);
-    if (text && !hangs && breaker.overflows(lineWidth, measurement, available)) {
+    if (holdsWidth(boundaries) && !hangs && breaker.overflows(lineWidth, measurement, available)) {
       const end = breaker.end(boundaries, part.index);
       if (end === part.index) break;
       return nextTextRow(paragraph, startUnit, width, measure, { ...options, lineEnd: end });

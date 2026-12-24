@@ -1,5 +1,6 @@
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
+import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
@@ -9,6 +10,7 @@ import { signedInt32 } from './signed-int32.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
 
 export function previewRectangleLayers(content, layout) {
   const result = { behind: [], front: [], unavailable: [] };
@@ -35,16 +37,24 @@ export function previewRectangleLayers(content, layout) {
     }
     const root = roots[0]?.source;
     const flow = grouped ? root.flow : source.flow;
-    const selected = drawingPageReference(drawing, content.paragraphs, layout.rows);
+    // A shape in the text line needs no boxes around it.
+    const inline = grouped ? null : inlineShapeBox(source);
+    const selected = (inline ? drawingPageAnchor : drawingPageReference)(
+      drawing,
+      content.paragraphs,
+      layout.rows,
+    );
     if (selected.state !== 'selected') {
       reject(selected.error);
       continue;
     }
     const layer = grouped
       ? groupedPaintLayer(root, selected.host.reservedGroupRoot === roots[0].containerNode)
-      : flow.text_wrap === 2
+      : !inline && flow.text_wrap === 2
         ? 'behind'
-        : flow.text_wrap === 3 || (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap))
+        : inline ||
+            flow.text_wrap === 3 ||
+            (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap))
           ? 'front'
           : null;
     if (
@@ -71,7 +81,9 @@ export function previewRectangleLayers(content, layout) {
             unit: drawing.anchorUnit,
           })
         : projectGroupedRectangle(drawing, root, content.paragraphs, layout.rows)
-      : placeFloatingDrawing(drawing, selected.boxes, drawingPagePlacementOptions);
+      : inline
+        ? placeInlineShape(drawing, inline, layout.rows)
+        : placeFloatingDrawing(drawing, selected.boxes, drawingPagePlacementOptions);
     if (placement.state !== 'placed') {
       reject(placement.state);
       continue;

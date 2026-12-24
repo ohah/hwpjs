@@ -62,13 +62,18 @@ export function measureInlineDrawingContent(
     compactLines: true,
     overflow: 'extend-last-column',
   };
-  const text = layoutDrawingText(drawing, members, declaration, rectangle, currentMeasure, options);
+  if (source.text === null && members.length)
+    return unavailable('DrawingTextDisplayBindingMismatch');
+  const text =
+    source.text === null
+      ? { state: 'placed', rows: [], body: rectangle, columns: [], textBounds: rectangle }
+      : layoutDrawingText(drawing, members, declaration, rectangle, currentMeasure, options);
   if (text.state !== 'placed') return text;
   const bounds = text.textBounds;
   if (!bounds) return unavailable('InvalidInlineDrawingMeasurement');
   const height = Math.max(
     rectangle.height,
-    bounds.y + bounds.height + hwpUnitPixels(source.text.margins[3]),
+    bounds.y + bounds.height + hwpUnitPixels(source.text?.margins[3] ?? 0),
   );
   if (!Number.isFinite(height) || height <= 0)
     return unavailable('InvalidInlineDrawingMeasurement');

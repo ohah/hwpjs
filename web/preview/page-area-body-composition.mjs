@@ -84,7 +84,7 @@ export function composePageAreaBody(
       x: page.page.x,
       y: page.page.y + page.page.height,
       width: page.page.width,
-      height: hwpUnitPixels(setting.margin.bottom),
+      height: hwpUnitPixels(setting.margin.footer),
     },
   }));
   const declared =

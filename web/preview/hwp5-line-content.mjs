@@ -88,13 +88,11 @@ export function attachHwp5Lines(editor, content) {
             ? group.component.attributes !== 0 || group.component.rotation_angle !== 0
             : root.source.component_attributes !== 0 &&
               !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
-          ![0x05000300, 0x05010001, 0x05010100].includes(style.fileVersion) ||
-          style.tailLayout !== 'alpha_shadow_metadata' ||
           style.borderLayout !== 'observed13' ||
           tail.state !== 'selected' ||
           style.fill_flags !== 0 ||
           style.additional_bytes !== 0 ||
-          style.metadata?.shadow_alpha !== 0 ||
+          style.metadata?.shadow_alpha ||
           !stroke ||
           !drawingStrokeParts(stroke.style) ||
           ((attributes >>> 6) & 15) !== 1 ||

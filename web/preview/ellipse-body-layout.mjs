@@ -1,4 +1,5 @@
-import { inlineEllipseBox, projectEllipsePage } from './ellipse-page-projection.mjs';
+import { projectEllipsePage } from './ellipse-page-projection.mjs';
+import { inlineShapeBox } from './inline-shape-box.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 import { ellipsePaintPlan, ellipsePaintGeometry } from './ellipse-paint.mjs';
 import { projectGroupedEllipse } from './grouped-ellipse-page-projection.mjs';
@@ -57,7 +58,7 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
       row.sourceOnly !== true ||
       row.owner.anchor_node !== row.node ||
       !owner ||
-      owner.tableCell ||
+      (owner.tableCell && !inlineShapeBox(row.common)) ||
       owner.drawingText ||
       owner.drawingCaption ||
       !Number.isSafeInteger(unit) ||
@@ -85,9 +86,11 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
       return fail('AmbiguousEllipseBodyAnchor');
     nodes.add(key);
     units.add(position);
-    const box = inlineEllipseBox(row.common);
+    const box = inlineShapeBox(row.common);
     if (box) inline.set(position, box);
     const anchor = { section, paragraph, anchorUnit: unit, node: row.node };
+    // A cell measures its own lines, and only the box counts there.
+    if (box && owner.tableCell) continue;
     if (box) inlineAnchors.push({ ...anchor, placedLater: true });
     else anchors.push(anchor);
   }
@@ -99,6 +102,11 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
     ...content,
     containers,
     ellipses: [],
+    ...(content.hwp5Drawings && {
+      hwp5Drawings: content.hwp5Drawings.filter(
+        (row) => !nodes.has(`${row.section}:${row.componentNode}`),
+      ),
+    }),
     floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...anchors],
     ...(inlineAnchors.length
       ? { inlineObjectAnchors: [...(content.inlineObjectAnchors ?? []), ...inlineAnchors] }

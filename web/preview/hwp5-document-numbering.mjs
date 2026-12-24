@@ -108,6 +108,15 @@ export function hwp5EffectiveSectionPageNumberSource(content) {
   };
 }
 
+/** Equations, combined and annotated characters stand in the line as letters do. */
+function letterUnits(paragraph) {
+  return new Set(
+    [paragraph.equations, paragraph.compositions, paragraph.dutmal].flatMap((rows) =>
+      (rows ?? []).map((row) => row.unit),
+    ),
+  );
+}
+
 function validateControlAnchors(content, controls) {
   for (const flow of content.currentParagraphFlows ?? []) {
     if (flow.host !== 'body') continue;
@@ -119,9 +128,12 @@ function validateControlAnchors(content, controls) {
     const objects = hwp5NumberingObjectUnits(content, paragraph);
     if ([...objects].some((unit) => declarations.has(unit)))
       throw new Error('AmbiguousHwp5NumberingObjectAnchor');
-    const numberUnits = new Map();
+    const numberUnits = new Map(),
+      letters = letterUnits(paragraph);
     for (const number of paragraph.automaticNumbers ?? []) {
       const unit = number.unit;
+      // The reference of a note is the note itself.
+      if (number.kind === 'hwp5-note-reference' && objects.has(unit)) continue;
       if (
         !Number.isInteger(unit) ||
         paragraph.text[unit] !== '\ufffc' ||
@@ -152,6 +164,7 @@ function validateControlAnchors(content, controls) {
         paragraph.text[unit] === '\ufffc' &&
         !declarations.has(unit) &&
         !objects.has(unit) &&
+        !letters.has(unit) &&
         numberUnits.get(unit) == null &&
         !pageUnits.has(unit)
       )

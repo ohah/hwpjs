@@ -81,7 +81,7 @@ export function layoutHwp5ControlledPages(content, measure, maxRows, layoutBody)
         x: page.page.x,
         y: page.page.y + page.page.height,
         width: page.page.width,
-        height: hwpUnitPixels(current.margin.bottom),
+        height: hwpUnitPixels(current.margin.footer),
       },
     });
   }

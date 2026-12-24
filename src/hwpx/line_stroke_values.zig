@@ -8,25 +8,25 @@ pub const max_drawn_style: u32 = 11;
 
 pub fn read(a: std.mem.Allocator, tree: *const Tree, line: usize) !Values {
     if (line >= tree.elements.len or !fields.childIs(tree, line, "line")) return error.InvalidLineGeometryNode;
-    return readStyled(a, tree, line, false);
+    return readStyled(a, tree, line, .{});
 }
 
 pub fn readRectangle(a: std.mem.Allocator, tree: *const Tree, rectangle: usize) !Values {
     if (rectangle >= tree.elements.len or !fields.childIs(tree, rectangle, "rect")) return error.InvalidDrawingTextNode;
-    return readStyled(a, tree, rectangle, false);
+    return readStyled(a, tree, rectangle, .{ .closed = true });
 }
 pub fn readEllipse(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     if (node >= tree.elements.len or !fields.childIs(tree, node, "ellipse")) return error.InvalidEllipseGeometryNode;
-    return readStyled(a, tree, node, false);
+    return readStyled(a, tree, node, .{});
 }
 pub fn readCurve(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     if (node >= tree.elements.len or !fields.childIs(tree, node, "curve")) return error.InvalidCurveGeometryNode;
-    return readStyled(a, tree, node, false);
+    return readStyled(a, tree, node, .{});
 }
 
 pub fn readPolygon(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     if (node >= tree.elements.len or !fields.childIs(tree, node, "polygon")) return error.InvalidPolygonGeometryNode;
-    return readStyled(a, tree, node, true);
+    return readStyled(a, tree, node, .{ .shape_caps = true });
 }
 
 // Independent style intent survives an unsupported color; it is not an RGB fallback.
@@ -37,21 +37,24 @@ pub fn ellipseStyle(a: std.mem.Allocator, tree: *const Tree, node: usize) !?u32 
     return @import("line_style_values.zig").typeIndex(source.attributes.style orelse return null);
 }
 
-fn readStyled(a: std.mem.Allocator, tree: *const Tree, line: usize, allow_shape_caps: bool) !Values {
+/// A closed outline has no ends for the arrows and caps that its stroke may name.
+const Shape = struct { shape_caps: bool = false, closed: bool = false };
+
+fn readStyled(a: std.mem.Allocator, tree: *const Tree, line: usize, shape: Shape) !Values {
     var source = try @import("line_shape_values.zig").collect(a, tree, line, 4096);
     defer source.deinit();
     if (source.node == null) return .{};
     const attr = source.attributes;
     // Do not silently paint unsupported decorations as a plain butt stroke.
     if (attr.endCap) |cap| {
-        if (!std.mem.eql(u8, cap, "FLAT") and !(allow_shape_caps and
+        if (!std.mem.eql(u8, cap, "FLAT") and !((shape.shape_caps or shape.closed) and
             (std.mem.eql(u8, cap, "ROUND") or std.mem.eql(u8, cap, "SQUARE"))))
             return error.UnsupportedLineStrokeDecoration;
     }
-    inline for (.{ .{ "headStyle", "NORMAL" }, .{ "tailStyle", "NORMAL" }, .{ "outlineStyle", "NORMAL" } }) |attribute| {
-        if (@field(attr, attribute[0])) |value| {
+    inline for (.{ .{ "headStyle", "NORMAL", true }, .{ "tailStyle", "NORMAL", true }, .{ "outlineStyle", "NORMAL", false } }) |attribute| {
+        if (!(attribute[2] and shape.closed)) if (@field(attr, attribute[0])) |value| {
             if (!std.mem.eql(u8, value, attribute[1])) return error.UnsupportedLineStrokeDecoration;
-        }
+        };
     }
     if (attr.alpha) |raw| {
         const alpha = try @import("xml_values.zig").unsigned32(raw);
@@ -59,10 +62,12 @@ fn readStyled(a: std.mem.Allocator, tree: *const Tree, line: usize, allow_shape_
     }
     var result: Values = .{};
     if (attr.width) |value| result.width = try @import("xml_values.zig").unsigned32(value);
-    if (attr.color) |value| {
+    // An outline that is not drawn needs no color. Files name `none` or an extended value there.
+    const hidden = shape.closed and attr.style != null and std.mem.eql(u8, attr.style.?, "NONE");
+    if (attr.color) |value| if (!hidden or @import("xml_values.zig").sixHexColor(value)) {
         if (!@import("xml_values.zig").sixHexColor(value)) return error.UnsupportedLineStrokeColor;
         result.color = try std.fmt.parseInt(u32, value[1..], 16);
-    }
+    };
     if (attr.style) |value| {
         const style = @import("line_style_values.zig").typeIndex(value) orelse return error.UnsupportedLineStrokeStyle;
         if (style > max_drawn_style) return error.UnsupportedLineStrokeStyle;
@@ -117,4 +122,25 @@ test "HWPX line stroke preserves zero absence namespace and allocation failures"
             try std.testing.expectEqualDeep(Values{}, try read(allocator, source, 4));
         }
     }.run, .{&tree});
+}
+
+test "HWPX rectangle stroke has no ends and needs no color when it is not drawn" {
+    const a = std.testing.allocator;
+    const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:rect><p:lineShape ";
+    const cases = .{
+        .{ "color='#787878' width='34' style='SOLID' headStyle='ARROW' tailStyle='ARROW' endCap='ROUND'", Values{ .color = 0x787878, .width = 34, .style = 1 } },
+        .{ "color='none' width='0' style='NONE'", Values{ .width = 0, .style = 0 } },
+        .{ "color='#10000000' width='300' style='NONE'", Values{ .width = 300, .style = 0 } },
+        .{ "color='#123456' width='300' style='NONE'", Values{ .color = 0x123456, .width = 300, .style = 0 } },
+    };
+    inline for (cases) |case| {
+        var tree = try @import("section_tree.zig").parse(a, prefix ++ case[0] ++ "/></p:rect></s:sec>", 0, 0, .{});
+        defer tree.deinit(a);
+        try std.testing.expectEqualDeep(case[1], try readRectangle(a, &tree, 1));
+    }
+    inline for (.{ .{ "color='none' style='SOLID'", error.UnsupportedLineStrokeColor }, .{ "outlineStyle='OUTER'", error.UnsupportedLineStrokeDecoration } }) |case| {
+        var tree = try @import("section_tree.zig").parse(a, prefix ++ case[0] ++ "/></p:rect></s:sec>", 0, 0, .{});
+        defer tree.deinit(a);
+        try std.testing.expectError(case[1], readRectangle(a, &tree, 1));
+    }
 }

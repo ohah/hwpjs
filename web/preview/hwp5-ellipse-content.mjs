@@ -1,5 +1,4 @@
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
-import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
@@ -14,57 +13,21 @@ function isObservedHairlineBase(style) {
   return (
     style?.fileVersion === observedHairlineVersion &&
     style.borderLayout === 'observed13' &&
-    style.tailLayout === 'fill_only' &&
+    style.tailLayout === 'alpha_shadow_metadata' &&
     style.fill_known &&
     style.fill_flags === 0 &&
     style.additional_bytes === 0 &&
-    style.extra_bytes === 22 &&
     style.border.width === 0 &&
     style.border.outline === 0 &&
     style.border.attributes.raw === 0xc0000041
   );
 }
 
-function observedHairlineStyles(editor, content, section, roots) {
+function observedHairlinePaint(style) {
   if (
-    typeof editor.fileVersion !== 'function' ||
-    editor.fileVersion() !== observedHairlineVersion ||
-    typeof editor.drawingStyleSources !== 'function' ||
-    !(content.hwp5DrawingStyles ?? []).some(
-      (style) =>
-        style.section === section &&
-        isObservedHairlineBase(style) &&
-        roots.some(
-          (root) =>
-            root.componentNode === style.component_node && root.controlNode === style.owner_node,
-        ),
-    )
-  )
-    return [];
-  try {
-    return validateHwp5DrawingStyleSources(
-      editor.drawingStyleSources(section, { border: 'observed13', tail: 'alpha_shadow_metadata' }),
-    );
-  } catch {
-    return [];
-  }
-}
-
-function observedHairlinePaint(style, selectedStyles) {
-  if (!isObservedHairlineBase(style)) return null;
-  const matched = selectedStyles.filter((row) => row.component_node === style.component_node);
-  if (matched.length !== 1) return null;
-  const [selected] = matched;
-  if (
-    selected.owner_node !== style.owner_node ||
-    selected.border.width !== style.border.width ||
-    selected.border.attributes.raw !== style.border.attributes.raw ||
-    selected.border.outline !== style.border.outline ||
-    selected.border.color !== style.border.color ||
-    selected.fill_flags !== style.fill_flags ||
-    selected.additional_bytes !== style.additional_bytes ||
-    selected.metadata?.shadow_alpha !== 0 ||
-    hwp5DrawingPaintTail(selected).state !== 'selected'
+    !isObservedHairlineBase(style) ||
+    style.metadata?.shadow_alpha !== 0 ||
+    hwp5DrawingPaintTail(style).state !== 'selected'
   )
     return null;
   const strokeColor = colorrefCss(style.border.color);
@@ -99,11 +62,8 @@ export function attachHwp5Ellipses(editor, content) {
       continue;
     }
     const direct = standalone.filter((row) => row.section === section);
-    const selectedStyles = direct.length
-      ? observedHairlineStyles(editor, content, section, direct)
-      : [];
     for (const root of direct) {
-      const source = projectHwp5Ellipse(content, root, points, null, selectedStyles);
+      const source = projectHwp5Ellipse(content, root, points);
       if (source) content.ellipses.push({ section, source });
     }
     for (const group of (groups ?? []).filter((row) => row.section === section)) {
@@ -119,7 +79,7 @@ export function attachHwp5Ellipses(editor, content) {
   return content;
 }
 
-function projectHwp5Ellipse(content, root, points, group = null, selectedStyles = []) {
+function projectHwp5Ellipse(content, root, points, group = null) {
   const { section, controlNode, hostParagraph, anchorUnit, anchor, source } = root;
   const componentNode = group?.ellipseNode ?? root.componentNode,
     ownerNode = group?.parentContainer ?? controlNode;
@@ -191,10 +151,9 @@ function projectHwp5Ellipse(content, root, points, group = null, selectedStyles 
     return null;
   }
   if (
-    common.geometry.treat_as_character ||
+    (common.geometry.treat_as_character ? group : ![2, 3].includes(common.flow.text_wrap)) ||
     common.affect_line_spacing ||
     common.has_caption ||
-    ![2, 3].includes(common.flow.text_wrap) ||
     (content.hwp5DrawingBodies ?? []).some(
       (body) =>
         body.section === section &&
@@ -204,9 +163,7 @@ function projectHwp5Ellipse(content, root, points, group = null, selectedStyles 
   )
     return null;
   const hairline =
-    !group && raw.ellipse_node === componentNode + 1
-      ? observedHairlinePaint(style, selectedStyles)
-      : null;
+    !group && raw.ellipse_node === componentNode + 1 ? observedHairlinePaint(style) : null;
   const paintPlan = hairline ?? ellipsePaintPlan(style);
   if (!paintPlan) return null;
   return {

@@ -35,7 +35,7 @@ function fixture() {
         page_number_source: numbering,
       })),
     ],
-    pageSettings: [{ section_ordinal: 0, margin: { top: 750, bottom: 2250, header: 2250 } }],
+    pageSettings: [{ section_ordinal: 0, margin: { top: 750, header: 2250, footer: 2250 } }],
     pageAreaDeclarations: [
       { section: 0, sourceElement: 10, paragraph: 0, unit: 0 },
       { section: 0, sourceElement: 20, paragraph: 0, unit: 3 },

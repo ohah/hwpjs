@@ -21,7 +21,7 @@ export function layoutMixedTableDrawingBody(
   content,
   measure,
   maxRows = 20000,
-  { columnBottom, paginateRows } = {},
+  { columnBottom, paginateRows, layoutPlainBody } = {},
 ) {
   const fail = (error, details = {}) => ({ state: 'unavailable', error, ...details });
   if (
@@ -50,16 +50,20 @@ export function layoutMixedTableDrawingBody(
     const key = `${drawing.section}:${drawing.drawingNode}`;
     if (nodes.has(key)) return fail('AmbiguousMixedInlineObjects');
     nodes.add(key);
-    if (drawing.source?.geometry?.treat_as_character === false) {
+    if (
+      drawing.source?.geometry?.treat_as_character === false ||
+      (layoutPlainBody && drawing.source?.group_context)
+    ) {
       floats.push(drawing);
       continue;
     }
+    const fill = drawingFillPlan(content, drawing);
     if (
       inlineDrawingGeometry(drawing.source).state !== 'selected' ||
       drawing.source.group_context !== null ||
       !drawingHasNoShadow(drawing.source.paint) ||
       signedInt32(drawing.source.flow?.z_order) === null ||
-      drawingFillPlan(content, drawing).state === 'unavailable'
+      fill.state === 'unavailable'
     )
       return fail('UnsupportedMixedInlineDrawing', {
         section: drawing.section,
@@ -125,6 +129,7 @@ export function layoutMixedTableDrawingBody(
     );
     const entry = {
       drawing,
+      fill,
       context,
       measured,
       owner,
@@ -163,7 +168,7 @@ export function layoutMixedTableDrawingBody(
     ...content,
     drawings: floats,
     paragraphs,
-    tables: content.tables.filter((t) => !localTables.has(`${t.section}:${t.tableNode}`)),
+    tables: (content.tables ?? []).filter((t) => !localTables.has(`${t.section}:${t.tableNode}`)),
     pictures: (content.pictures ?? []).filter((p) =>
       paragraphIds.has(`${p.section}:${p.paragraph}`),
     ),
@@ -195,14 +200,33 @@ export function layoutMixedTableDrawingBody(
   };
   if (measuredRows >= maxRows) return fail('MixedInlineLayoutLimit');
   const budget = maxRows;
-  const layoutTables = (value, measured, limit, options = {}) =>
-    layoutTableBodyContent(value, measured, limit, {
+  const layoutTables = (value, measured, limit, options = {}) => {
+    const flow = {
       ...options,
       ...(columnBottom ? { columnBottom } : {}),
       ...(paginateRows ? { paginateRows } : {}),
+    };
+    // The boxes of the drawings alone make room in any body, also in one with cells.
+    const plain = () => {
+      const page = layoutPlainBody(value, measured, limit, flow);
+      if (page.state !== 'paginated') return page;
+      const placed = projectOwnedInlineDrawings(
+        inline,
+        { ...page, state: 'placed', boxes: page.boxes ?? [] },
+        limit,
+      );
+      return placed.state === 'placed' ? { ...placed, state: 'paginated' } : placed;
+    };
+    if (layoutPlainBody && !inline.some(({ owner }) => owner.tableCell)) return plain();
+    const page = layoutTableBodyContent(value, measured, limit, {
+      ...flow,
       measureCellFlow: (input) => measureInlineDrawingCellFlow(input, inline, content),
       completeLayout: (layout) => projectOwnedInlineDrawings(inline, layout, limit),
     });
+    if (page.state === 'paginated' || !layoutPlainBody) return page;
+    const composed = plain();
+    return composed.state === 'paginated' ? composed : page;
+  };
   const body = floats.length
     ? layoutDrawingBodyContent(delegated, bodyMeasure, budget, layoutTables)
     : layoutTables(delegated, bodyMeasure, budget);

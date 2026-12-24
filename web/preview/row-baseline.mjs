@@ -4,7 +4,7 @@ import { picturePositionKey } from './picture-inline.mjs';
 
 // Hancom stores a line's baseline at 85% of its height for text, pictures,
 // tables and shapes. An equation brings its own ascent.
-const ASCENT = 0.85;
+export const LINE_ASCENT = 0.85;
 const EPSILON = 1e-6;
 
 const finite = (value) => Number.isFinite(value) && value >= 0;
@@ -25,12 +25,12 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     const items = [];
     if (row.numberPrefix) {
       const { height } = row.numberPrefix;
-      if (finite(height)) items.push({ unit: 'prefix', height, ascent: height * ASCENT });
+      if (finite(height)) items.push({ unit: 'prefix', height, ascent: height * LINE_ASCENT });
     }
     for (const { unit } of row.boundaries.slice(0, -1)) {
       const item = describe(paragraph, unit, row);
       if (!item) continue;
-      const ascent = item.ascent ?? item.height * ASCENT;
+      const ascent = item.ascent ?? item.height * LINE_ASCENT;
       if (!finite(item.height) || !finite(ascent)) {
         items.length = 0;
         break;
@@ -40,7 +40,7 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     }
     // The text size where an object stands keeps its place in the line without a letter to show it.
     const baseline = Math.max(
-      ...items.map(({ ascent, text = 0 }) => Math.max(ascent, text * ASCENT)),
+      ...items.map(({ ascent, text = 0 }) => Math.max(ascent, text * LINE_ASCENT)),
     );
     const limit = Math.max(
       row.textHeight,
@@ -71,7 +71,15 @@ function isMixed(row, paragraph) {
 }
 
 /** Read the current size of each item from the same projections that paint it. */
-export function lineItemDescriber({ fontAt, pictures, forms, checkBoxes, charts, drawings = [] }) {
+export function lineItemDescriber({
+  fontAt,
+  pictures,
+  forms,
+  checkBoxes,
+  charts,
+  drawings = [],
+  textlessShapes = new Map(),
+}) {
   const shapes = new Map(
     drawings.map((d) => [picturePositionKey(d.section, d.hostParagraph, d.anchorUnit), d]),
   );
@@ -93,6 +101,13 @@ export function lineItemDescriber({ fontAt, pictures, forms, checkBoxes, charts,
     const key = picturePositionKey(row.section, row.paragraph, unit);
     const item = pictures.get(key) ?? forms.get(key) ?? checkBoxes.get(key) ?? charts.get(key);
     if (item) return { height: item.height, text: fontAt.fontHeight(paragraph, unit) };
+    const textless = textlessShapes.get(key);
+    if (textless)
+      return {
+        height: textless.height,
+        fixed: textless.fixed === true,
+        text: fontAt.fontHeight(paragraph, unit),
+      };
     // Shapes keep the frame that the page flow gave them.
     const shape = shapes.get(key)?.rectangle;
     const at = row.boundaries.findIndex((boundary) => boundary.unit === unit);

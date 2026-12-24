@@ -50,7 +50,8 @@ export function measureBlockTableHost(
     textAnchors,
   );
   if (ownership.state !== 'resolved') return unavailable('InvalidBlockTableAnchorPosition');
-  const zeroWidth = new Set(ownership.zeroWidthUnits);
+  const zeroWidth = new Set(ownership.zeroWidthUnits),
+    floating = new Set(overlays.map((anchor) => anchor.anchorUnit));
   anchors.sort((a, b) => a.unit - b.unit);
   const sequence = [];
   let rows = 0,
@@ -79,9 +80,13 @@ export function measureBlockTableHost(
       }
     if (onlyStructural) return true;
     if (rows >= maxRows) return false;
+    // Floating objects beside a table are tied to this place but open no line.
+    let onlyObjects = true;
+    for (let unit = cursor; unit < end && onlyObjects; unit++)
+      onlyObjects = structural.has(unit) || floating.has(unit);
     // 처음 놓는 글이 문단의 첫 줄이다. 앞에 표만 있어도 들여쓰기와 머리표는 여기서 시작한다.
-    opening ??= cursor;
-    const slice = paragraphSlice(paragraph, cursor, end, opening);
+    if (!onlyObjects) opening ??= cursor;
+    const slice = paragraphSlice(paragraph, cursor, end, opening ?? cursor);
     const measured = layoutContent(
       { paragraphs: [slice], limited: false },
       width,
@@ -94,7 +99,19 @@ export function measureBlockTableHost(
     );
     if (measured.limited) return false;
     rows += measured.rows.length;
-    sequence.push(...measured.rows);
+    sequence.push(
+      ...(onlyObjects
+        ? measured.rows.map((row) => ({
+            ...row,
+            height: 0,
+            textHeight: 0,
+            textTop: 0,
+            editable: false,
+            selectable: false,
+            sourceObjectAnchor: true,
+          }))
+        : measured.rows),
+    );
     return true;
   };
   gap(paragraph.paragraphShape?.before);

@@ -41,6 +41,8 @@ export function createLineBreaker(paragraph, text, offset = 0) {
      */
     end(boundaries, limit) {
       for (let index = boundaries.length - 1; index > 0; index--) {
+        // Marks without width at the start of the line do not make one by themselves.
+        if (boundaries[index].x <= boundaries[0].x) break;
         const unit = boundaries[index].unit;
         if (
           unit <= limit &&

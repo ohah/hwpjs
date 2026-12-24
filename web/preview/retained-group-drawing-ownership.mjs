@@ -20,8 +20,11 @@ export function retainedGroupDrawingOwnership(content, drawings, containers) {
     anchors.add(`${c.section}:${c.containerNode}`);
   }
   for (const d of drawings) {
-    const root = d?.source?.group_context?.root_anchor,
-      id = `${d?.section}:${d?.drawingNode}`;
+    const id = `${d?.section}:${d?.drawingNode}`,
+      alone = d?.source?.group_context === null && d.source.geometry?.treat_as_character === true,
+      root = alone ? d.drawingNode : d?.source?.group_context?.root_anchor;
+    // A drawing of its own that stands in the text line is its own anchor.
+    if (alone) anchors.add(id);
     if (
       ![root, d?.section, d?.drawingNode].every((n) => Number.isSafeInteger(n) && n >= 0) ||
       ids.has(id) ||

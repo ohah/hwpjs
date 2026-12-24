@@ -126,6 +126,7 @@ export function projectOwnedInlineDrawings(entries, layout, maxRows) {
       anchorUnit: drawing.anchorUnit,
       rectangle: projected.rectangle,
       pageOrdinal: row.pageOrdinal,
+      ...(entry.fill && entry.fill.state !== 'none' ? { fill: entry.fill } : {}),
       ...(owner.tableCell
         ? {
             positionOwnerTableNode: owner.tableCell.tableNode,

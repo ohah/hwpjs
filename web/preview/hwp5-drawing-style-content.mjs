@@ -1,6 +1,7 @@
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 
-// Exact observed profiles, not a range cutoff or fallback after a failed parse.
+// Drawings saved by 5.0.3.0, 5.0.4.0, 5.0.5.0, 5.1.0.1 and 5.1.1.0 end with the opacity, the shadow
+// and the instance id. Drawings saved by 5.0.1.7 end with the fill.
 export function attachHwp5DrawingStyles(editor, content) {
   content.hwp5DrawingStyles = [];
   content.hwp5DrawingStyleErrors = [];
@@ -15,9 +16,7 @@ export function attachHwp5DrawingStyles(editor, content) {
       const owners = new Map(components.map((row) => [row.component_node, row.owner_node]));
       if (owners.size !== components.length) throw new Error('AmbiguousHwp5DrawingStyleOwner');
       const version = typeof editor.fileVersion === 'function' ? editor.fileVersion() : null;
-      const tail = [0x05000300, 0x05000500, 0x05010001, 0x05010100].includes(version)
-        ? 'alpha_shadow_metadata'
-        : 'fill_only';
+      const tail = version >= 0x05000300 ? 'alpha_shadow_metadata' : 'fill_only';
       const rows = validateHwp5DrawingStyleSources(
         editor.drawingStyleSources(section, { border: 'observed13', tail }),
       );

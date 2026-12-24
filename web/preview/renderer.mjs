@@ -192,6 +192,8 @@ import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { attachRowBaselines, lineItemDescriber } from './row-baseline.mjs';
+import { inlineTextlessShapes } from './textless-shape-anchors.mjs';
+import { withRoundedSources } from './rounded-rectangle.mjs';
 import { layoutMemoFallback } from './memo-fallback-layout.mjs';
 import { paintMemoPane } from './memo-pane-paint.mjs';
 import { inlineChartIndex } from './chart-inline.mjs';
@@ -2632,6 +2634,8 @@ export function createRenderer(
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
       layout = projectHwpxInheritedHeaders(pictureDisplay, layout, measure);
     }
+    if (layout.placedDrawings?.length)
+      layout.placedDrawings = withRoundedSources(layout.placedDrawings, pictureDisplay.drawings);
     const describe = lineItemDescriber({
       fontAt,
       pictures,
@@ -2639,6 +2643,7 @@ export function createRenderer(
       checkBoxes: inlineCheckBoxes,
       charts: inlineCharts,
       drawings: layout.placedDrawings,
+      textlessShapes: inlineTextlessShapes(pictureDisplay),
     });
     attachRowBaselines(layout, pictureDisplay.paragraphs, describe);
     draftMeasurement = {

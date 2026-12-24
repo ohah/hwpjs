@@ -1,6 +1,10 @@
 import { formatNumber } from './number-format.mjs';
 import { placePageNumberGlyph, spacesPageNumbers } from './page-number-glyphs.mjs';
-import { bindHwpxPageControls, hwpxPageControlOwners } from './hwpx-page-controls.mjs';
+import {
+  bindHwpxPageControls,
+  hwpxPageControlOwners,
+  startsOnParity,
+} from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 const positions = [
@@ -40,8 +44,6 @@ export function attachHwpxPageNumbers(content, layout, measure) {
     return fail('IncompleteHwpxPageNumberScene');
   const sections = new Map(source.sections.map((row) => [row.section, row]));
   const settings = new Map(content.pageSettings.map((row) => [row.section_ordinal, row]));
-  if (source.sections.some((section) => section.parity !== 'BOTH'))
-    return fail('UnsupportedHwpxSectionPageParity');
   const ownerFor = hwpxPageControlOwners(content);
   const controlsByPage = bindHwpxPageControls(source.sections, ownerFor, layout);
   if (!controlsByPage) return fail('AmbiguousHwpxPageControlPage');
@@ -76,6 +78,9 @@ export function attachHwpxPageNumbers(content, layout, measure) {
     const { restart, hide, hideHeader, hideFooter } = controlsByPage.get(ordinal) ?? {};
     if (restart !== undefined) counter = restart;
     if (counter > 0xffffffff) return fail('HwpxPageNumberOverflow');
+    // A number that has to skip one first would leave an empty page behind.
+    if (first && !startsOnParity(declaration.parity, counter))
+      return fail('UnsupportedHwpxSectionPageParity');
     const hidden = Boolean(hide || (first && declaration.hideFirst));
     const page = {
       ...paperPage,

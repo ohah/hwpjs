@@ -144,15 +144,14 @@ export function previewDrawingOutlineLayers(content, layout) {
     const zOrder = signedInt32(source.flow?.z_order),
       wrap = source.flow?.text_wrap;
     const fixedWrap = isFixedNoOverlapTextboxWrap(source);
-    const inlineFrontText =
-      content.format === 'hwp5' &&
-      wrap === 3 &&
-      source.text != null &&
-      !source.caption &&
-      source.group_context === null;
+    // The page flow gives a place to a drawing in the text line and to one that the text goes
+    // around. The wrap of the former has no meaning.
+    const placed = (layout.placedDrawings ?? []).some(
+      (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
+    );
     if (
       zOrder === null ||
-      !(inline ? wrap === 0 || inlineFrontText : [2, 3].includes(wrap) || fixedWrap)
+      !(inline || [2, 3].includes(wrap) || fixedWrap || (placed && [0, 1].includes(wrap)))
     ) {
       reject('UnsupportedDrawingOutlineFlow');
       continue;
@@ -243,7 +242,11 @@ export function previewDrawingOutlineLayers(content, layout) {
       reject('UnsupportedDrawingOutlineStroke');
       continue;
     }
-    result[wrap === 2 ? 'behind' : 'front'].push({ drawing, origin: placement.rectangle, zOrder });
+    result[wrap === 2 && !inline ? 'behind' : 'front'].push({
+      drawing,
+      origin: placement.rectangle,
+      zOrder,
+    });
     result.height = Math.max(result.height, ...points.map((p) => p[1]));
   }
   for (const list of [result.behind, result.front]) list.sort((a, b) => a.zOrder - b.zOrder);

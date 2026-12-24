@@ -69,11 +69,16 @@ export function bindHwpxPageControls(sections, ownerFor, layout, include = () =>
  * `pageSettings[0].nextPageNumber` unless it sets a number of its own. Returns undefined
  * when the source does not decide the numbers.
  */
+/** A section that must start on an odd or even page does so already with this number. */
+export const startsOnParity = (parity, number) =>
+  parity === 'BOTH' ||
+  (parity === 'ODD' ? number % 2 === 1 : parity === 'EVEN' && number % 2 === 0);
+
 export function hwpxSectionPageNumbers(content, body) {
   const source = content.hwpxPageNumberSource,
     [setting] = content.pageSettings;
   const declaration = source?.sections?.find((row) => row.section === setting.section_ordinal);
-  if (!declaration || declaration.parity !== 'BOTH') return undefined;
+  if (!declaration) return undefined;
   const controls = bindHwpxPageControls([declaration], hwpxPageControlOwners(content), body);
   if (!controls) return undefined;
   let number =
@@ -84,6 +89,7 @@ export function hwpxSectionPageNumbers(content, body) {
   for (const ordinal of body.pages.keys()) {
     number = controls.get(ordinal)?.restart ?? number;
     if (!Number.isInteger(number) || number < 1 || number > 0xffffffff) return undefined;
+    if (!numbers.length && !startsOnParity(declaration.parity, number)) return undefined;
     numbers.push(number++);
   }
   return numbers;

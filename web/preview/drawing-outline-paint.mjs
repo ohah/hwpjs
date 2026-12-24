@@ -1,35 +1,7 @@
-import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
-
-function roundedTextboxOutline(source) {
-  return (
-    Number.isInteger(source.rectangle_ratio) &&
-    source.rectangle_ratio > 0 &&
-    source.rectangle_ratio <= 50 &&
-    source.group_context === null &&
-    source.caption == null &&
-    source.geometry?.treat_as_character === false &&
-    source.flow?.text_wrap === 3 &&
-    source.stroke.style === 1 &&
-    source.paint?.fill_node === null &&
-    drawingAxisGeometry(source)
-  );
-}
-
-/** The ratio is the corner radius in percent of the shorter side; 50 makes a half circle. */
-function traceRoundedRectangle(ctx, points, ratio) {
-  const [[left, top], , [right, bottom]] = points;
-  const radius = (Math.min(right - left, bottom - top) * ratio) / 100;
-  ctx.beginPath();
-  ctx.moveTo(left + radius, top);
-  ctx.arcTo(right, top, right, bottom, radius);
-  ctx.arcTo(right, bottom, left, bottom, radius);
-  ctx.arcTo(left, bottom, left, top, radius);
-  ctx.arcTo(left, top, right, top, radius);
-  ctx.closePath();
-}
+import { cornerRatio, traceRoundedRectangle, uprightCorners } from './rounded-rectangle.mjs';
 
 /** Moves every side of a closed convex path outwards, or an open path to its right. */
 function offsetPath(points, distance, closed) {
@@ -68,16 +40,12 @@ export function drawingOutlinePoints(source, origin, scrollTop = 0) {
     width > 0xffffffff
   )
     return null;
-  if (
-    source.rectangle_ratio_invalid ||
-    (source.rectangle_ratio != null &&
-      source.rectangle_ratio !== 0 &&
-      !roundedTextboxOutline(source))
-  )
-    return null;
+  const ratio = cornerRatio(source);
+  if (ratio === null) return null;
   if (source.rendering_polygon !== undefined && typeof source.polygon_closed !== 'boolean')
     return null;
-  return drawingPathPoints(source, origin, scrollTop);
+  const points = drawingPathPoints(source, origin, scrollTop);
+  return ratio && !uprightCorners(points) ? null : points;
 }
 
 export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
@@ -88,6 +56,7 @@ export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
     ctx.strokeStyle = `#${source.stroke.color.toString(16).padStart(6, '0')}`;
     const width = source.stroke.width === 0 ? 0.5 : hwpUnitPixels(source.stroke.width);
     const closed = source.rendering_polygon === undefined || source.polygon_closed;
+    const ratio = cornerRatio(source);
     ctx.lineJoin = 'miter';
     ctx.lineDashOffset = 0;
     for (const part of drawingStrokeParts(source.stroke.style, width)) {
@@ -99,7 +68,7 @@ export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
           ? source.polygon_line_cap
           : 'butt';
       ctx.setLineDash(part.dash);
-      if (source.rectangle_ratio > 0) traceRoundedRectangle(ctx, path, source.rectangle_ratio);
+      if (ratio) traceRoundedRectangle(ctx, path, ratio);
       else traceDrawingPath(ctx, path, closed);
       ctx.stroke();
     }

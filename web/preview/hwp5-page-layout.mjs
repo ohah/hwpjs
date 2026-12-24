@@ -75,10 +75,15 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
           kindId: row.source.kind_id,
         }));
     } else {
-      // Retain the existing body/table preview, but never claim the omitted objects.
+      // Retain the existing body/table preview, but never claim the omitted objects. The chart
+      // layers report on charts themselves.
+      const charts = new Set(
+        (content.hwp5ChartTargets ?? []).map((row) => `${row.section}:${row.componentNode}`),
+      );
       unrenderedObjects = content.hwp5Drawings
         .filter(
           (row) =>
+            !charts.has(`${row.section}:${row.componentNode}`) &&
             !(content.pictures ?? []).some(
               (picture) =>
                 picture.section === row.section &&

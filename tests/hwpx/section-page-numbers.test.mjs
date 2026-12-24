@@ -63,9 +63,14 @@ test('a later section goes on from the one before it unless it sets a number', (
 });
 
 test('numbers the source does not decide stay undecided', () => {
+  // An even first number would leave an empty page before it.
   assert.equal(
-    hwpxSectionPageNumbers(content(0, [section(0, { parity: 'ODD' })]), body(0)),
+    hwpxSectionPageNumbers(content(0, [section(0, { parity: 'EVEN' })]), body(0)),
     undefined,
+  );
+  assert.deepEqual(
+    hwpxSectionPageNumbers(content(0, [section(0, { parity: 'ODD' })]), body(0)),
+    [1, 2, 3],
   );
   assert.equal(hwpxSectionPageNumbers(content(0, undefined), body(0)), undefined);
   const lost = body(0);

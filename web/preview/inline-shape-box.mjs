@@ -1,0 +1,55 @@
+import { hwpUnitPixels } from './hwp-units.mjs';
+import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { rowItemBox } from './row-geometry.mjs';
+import { LINE_ASCENT } from './row-baseline.mjs';
+
+/**
+ * The place a shape takes in a line of text, with the space around it. A level or upright line is a
+ * single unit thick there. Null for a shape beside, behind or in front of the text.
+ */
+export function inlineShapeBox(source) {
+  const { geometry, flow } = source ?? {};
+  const margins = flow?.outside_margins;
+  if (
+    geometry?.treat_as_character !== true ||
+    geometry.width_relative !== 4 ||
+    geometry.height_relative !== 2 ||
+    ![geometry.width, geometry.height].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    ) ||
+    !(geometry.width || geometry.height) ||
+    margins?.length !== 4 ||
+    !margins.every((value) => Number.isSafeInteger(value) && value >= 0)
+  )
+    return null;
+  const [left, right, top, bottom] = margins.map(hwpUnitPixels);
+  return {
+    left,
+    top,
+    width: hwpUnitPixels(geometry.width || 1) + left + right,
+    height: hwpUnitPixels(geometry.height || 1) + top + bottom,
+  };
+}
+
+/** Where the shape itself begins in the laid out line that holds its mark. */
+export function placeInlineShape({ section, hostParagraph: paragraph, anchorUnit }, box, rows) {
+  const hosts = rows.filter(
+    (row) =>
+      row.kind === 'text' &&
+      row.section === section &&
+      row.paragraph === paragraph &&
+      row.startUnit <= anchorUnit &&
+      anchorUnit < row.endUnit,
+  );
+  if (hosts.length !== 1) return { state: 'unavailable', error: 'AmbiguousInlineShapeHost' };
+  const placed = inlinePictureRowPlacement(
+    { picture: { section, paragraph, anchorUnit }, width: box.width, height: box.height },
+    hosts[0],
+    rows.indexOf(hosts[0]),
+  );
+  if (placed.state !== 'placed') return placed;
+  const { x, y } = placed.rectangle;
+  // A shape lower than its place keeps the base line of the text.
+  const free = Math.max(0, rowItemBox(hosts[0], anchorUnit).height - box.height);
+  return { ...placed, rectangle: { x: x + box.left, y: y + free * LINE_ASCENT + box.top } };
+}

@@ -44,15 +44,20 @@ export const rowVisualHeight = (row) => {
 };
 export const rowLeft = (row) => (row.x ?? TEXT_LEFT) + (row.paragraphX ?? 0);
 
+/** An empty place, or a place that holds only the marks of floating objects. */
 export function isZeroAdvanceTextAnchor(row) {
+  const marks =
+    /^\ufffc+$/.test(row?.text) &&
+    (row.sourceObjectAnchor === true ||
+      row.boundaries?.every((point) => point.x === row.boundaries[0].x) === true);
   return (
     row?.kind === 'text' &&
-    row.text === '' &&
+    (row.text === '' || marks) &&
     !row.numberPrefix &&
     row.height === 0 &&
     Number.isSafeInteger(row.startUnit) &&
     row.startUnit >= 0 &&
-    row.endUnit === row.startUnit &&
+    row.endUnit === row.startUnit + row.text.length &&
     (row.textHeight === undefined || (Number.isFinite(row.textHeight) && row.textHeight >= 0)) &&
     (row.textTop === undefined || (Number.isFinite(row.textTop) && row.textTop >= 0))
   );

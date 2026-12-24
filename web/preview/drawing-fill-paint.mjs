@@ -1,6 +1,7 @@
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingPattern } from './drawing-pattern-fill.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
+import { cornerRatio, traceRoundedRectangle } from './rounded-rectangle.mjs';
 /** What to fill a shape with that is as large as the box on the canvas. Null when it cannot be made. */
 export function drawingFillStyle(ctx, fill, box, createPatternCanvas) {
   if (fill.state === 'solid') return fill.color;
@@ -45,7 +46,8 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
     return false;
   const source = drawing.drawing?.source;
   const shape = source ?? drawing.source;
-  if (shape?.rectangle_ratio_invalid || (shape?.rectangle_ratio ?? 0) !== 0) return false;
+  const ratio = cornerRatio(shape);
+  if (ratio === null) return false;
   const polygon =
     source?.rendering_polygon === undefined
       ? null
@@ -58,6 +60,20 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
       ctx.clip();
     }
     const box = { x: r.x, y: r.y - scrollTop, width: r.width, height: r.height };
+    if (ratio) {
+      const right = box.x + box.width,
+        bottom = box.y + box.height;
+      traceRoundedRectangle(
+        ctx,
+        [
+          [box.x, box.y],
+          [right, box.y],
+          [right, bottom],
+        ],
+        ratio,
+      );
+      ctx.clip();
+    }
     const style = drawingFillStyle(ctx, drawing.fill, box, createPatternCanvas);
     if (!style) return false;
     ctx.fillStyle = style;

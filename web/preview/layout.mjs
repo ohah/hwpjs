@@ -17,7 +17,7 @@ import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { tabLineContext } from './tab-line-context.mjs';
 import { createTabRowState } from './tab-row-state.mjs';
 import { compactTerminalTextFlow } from './terminal-text-flow.mjs';
-import { createTextLineWidth } from './text-line-width.mjs';
+import { createTextLineWidth, holdsWidth } from './text-line-width.mjs';
 import { hwp5ParagraphBeforeGap } from './hwp5-paragraph-before-gap.mjs';
 import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
 import { createLineBreaker } from './line-break-rules.mjs';
@@ -278,7 +278,10 @@ export function layoutContent(
         const hangs = kind === 'text' && breaker.hangs(segment, lineWidth, measured, available);
         const ends =
           unit >= lineEnd ||
-          (!noWrap && line && !hangs && breaker.overflows(lineWidth, measured, available));
+          (!noWrap &&
+            holdsWidth(boundaries) &&
+            !hangs &&
+            breaker.overflows(lineWidth, measured, available));
         if (ends) {
           const end = unit >= lineEnd || kind !== 'text' ? unit : breaker.end(boundaries, unit);
           if (end < unit) {

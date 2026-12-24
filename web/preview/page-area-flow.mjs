@@ -1,6 +1,7 @@
 import { layoutContent } from './layout.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { selectPageAreaInstances } from './page-area-instance-selection.mjs';
+import { rowTextTop } from './row-geometry.mjs';
 
 /** Repeat source paragraphs in explicit page areas; caller owns effective page numbering. */
 export function layoutPageAreas(content, pages, measure, maxRows = 20000) {
@@ -91,7 +92,13 @@ export function layoutPageAreas(content, pages, measure, maxRows = 20000) {
               sourceObjectAnchor: true,
             }))
         : measured.rows;
-      const measuredHeight = emptyZeroArea ? 0 : measured.height;
+      // The space below the last line does not take part in the alignment.
+      const last = measured.rows.at(-1);
+      const below =
+        last?.kind === 'text' && last.textHeight > 0
+          ? Math.max(0, last.height - rowTextTop(last) - last.textHeight)
+          : 0;
+      const measuredHeight = emptyZeroArea ? 0 : measured.height - below;
       if (measured.limited || result.length + areaRows.length > maxRows)
         return unavailable('PageAreaOverflow');
       const band = height === 0 ? box.height : Math.min(height, box.height);
