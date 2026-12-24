@@ -20,12 +20,24 @@ function assertDelegate(source, loop) {
   }
 }
 test('actual snapshot caret selection and transaction verification callers delegate to the section kernel', async () => {
-  for (const name of ['snapshot', 'anchor', 'selection', 'session']) {
+  // The caret and the selection answer from one reading of the text.
+  for (const name of ['anchor', 'selection']) {
     const source = await readFile(
       new URL(`../../src/hwpx/document_text_${name}.zig`, import.meta.url),
       'utf8',
     );
-    assertDelegate(source, ['snapshot', 'session'].includes(name));
+    assert(source.includes('const Reading = @import("document_text_reading.zig").Reading;'));
+    assert(source.includes('reading.paragraph(live, '));
+    assert(source.includes('try observation.assertCurrent(live);'));
+    for (const own of ['editor.open(', 'copyVisibleText', '.observe('])
+      assert(!source.includes(own));
+  }
+  for (const name of ['snapshot', 'reading', 'session']) {
+    const source = await readFile(
+      new URL(`../../src/hwpx/document_text_${name}.zig`, import.meta.url),
+      'utf8',
+    );
+    assertDelegate(source, name !== 'reading');
     assert.throws(() =>
       assertDelegate(source.replace('read_context.copyVisibleText(', 'legacyText('), false),
     );
@@ -63,13 +75,22 @@ test('published source snapshots use the captured external generation and never 
       assert(body.includes('const observed_read_generation = document_text_generation.current()'));
       assert(body.includes('document_text_generation.assertCurrent(observed_read_generation)'));
       assert(!body.includes('mutation_serial'));
-      if (kind === 'snapshot') assert(body.includes('.serial = observed_read_generation'));
+      // The reading that is kept between calls belongs to the same generation.
+      if (format === 'hwpx')
+        assert(body.includes('documentTextReading(current, revision, observed_read_generation)'));
+      else if (kind === 'snapshot') assert(body.includes('.serial = observed_read_generation'));
+    }
+    if (format === 'hwpx') {
+      const start = source.indexOf('fn documentTextReading(');
+      const body = source.slice(start, source.indexOf('\n}', start));
+      assert(body.includes('.epoch = formatting_lifetime.epoch, .serial = serial'));
+      assert(body.includes('reading.isCurrent(live, formatting_lifetime, revision, stamp)'));
     }
   }
 });
 
 // Fails if any actual caller stops deriving the policy from its Session options.
-test('all four actual callers preserve the Session branch policy through one shared options boundary', async () => {
+test('all actual readers preserve the Session branch policy through one shared options boundary', async () => {
   const options = await readFile(
     new URL('../../src/hwpx/document_text_read_options.zig', import.meta.url),
     'utf8',
@@ -82,12 +103,12 @@ test('all four actual callers preserve the Session branch policy through one sha
   assert.throws(() =>
     checkOptions(options.replace('editor.siteOptions(options).branch_policy', '.{}')),
   );
-  for (const name of ['snapshot', 'anchor', 'selection', 'session']) {
+  for (const name of ['snapshot', 'reading', 'session']) {
     const source = await readFile(
       new URL(`../../src/hwpx/document_text_${name}.zig`, import.meta.url),
       'utf8',
     );
-    assertDelegate(source, ['snapshot', 'session'].includes(name));
+    assertDelegate(source, name !== 'reading');
     assert.throws(() =>
       assertDelegate(source.replace(/fromSession\((?:saved|display)\.options\)/, '.{}'), false),
     );

@@ -70,11 +70,11 @@ fn readDisplay(a: std.mem.Allocator, live: *const editor.Session, observation: *
         var physical = try @import("display_current_paragraphs.zig").read(a, section, display.options);
         defer physical.deinit(a);
         if (physical.paragraphs.len != pending.len) return error.SourceBindingMismatch;
-        var context = try @import("control_text_read_context.zig").Context.init(a, &section.tree, physical.paragraphs, read_limits);
-        defer context.deinit();
+        var read_context = try @import("control_text_read_context.zig").Context.init(a, &section.tree, physical.paragraphs, read_limits);
+        defer read_context.deinit();
         const copies = try owned.alloc([]const u8, physical.paragraphs.len);
         for (physical.paragraphs, copies, 0..) |row, *copy, index| {
-            const text = try context.copyVisibleText(a, index, row.template_element, read_limits.max_bytes);
+            const text = try read_context.copyVisibleText(a, index, row.template_element, read_limits.max_bytes);
             defer a.free(text);
             copy.* = try owned.dupe(u8, text);
         }
