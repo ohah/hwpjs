@@ -89,18 +89,6 @@ for (const mode of ['saved', 'live'])
           assert.doesNotThrow(() =>
             currentDocumentInsertCaret(s, s.selection as any, s.stateVersion),
           );
-          // An empty line takes a whole document as well, and gives it back on undo.
-          const strictBefore = (await editor.save()).bytes,
-            current = editor.getEditorState();
-          const strictResult = await editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
-            target: current.selection as any,
-            selectionVersion: current.stateVersion,
-            bytes: new Uint8Array(await readFile(new URL('caret-after-split.hwpx', here))),
-          });
-          assert.equal(strictResult.status, 'committed-with-snapshot', strictResult.error);
-          assert.equal((await editor.undo()).status, 'committed-with-snapshot');
-          assert.deepEqual((await editor.save()).bytes, strictBefore);
-          await select(editor);
         }
         const before = (await editor.save()).bytes,
           previous = editor.getEditorState();
@@ -143,6 +131,21 @@ for (const mode of ['saved', 'live'])
             ),
           ),
         );
+        if (mode === 'live') {
+          await editor.undo();
+          await select(editor);
+          // An empty line takes a whole document as well, and gives it back on undo.
+          const strictBefore = (await editor.save()).bytes,
+            current = editor.getEditorState();
+          const strictResult = await editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
+            target: current.selection as any,
+            selectionVersion: current.stateVersion,
+            bytes: new Uint8Array(await readFile(new URL('caret-after-split.hwpx', here))),
+          });
+          assert.equal(strictResult.status, 'committed-with-snapshot', strictResult.error);
+          assert.equal((await editor.undo()).status, 'committed-with-snapshot');
+          assert.deepEqual((await editor.save()).bytes, strictBefore);
+        }
       } finally {
         await reopened.dispose();
         await editor.dispose();
