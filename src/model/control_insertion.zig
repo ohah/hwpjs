@@ -1,4 +1,4 @@
-//! Values shared by both formats when a drawing, a header or a footer is created.
+//! Values shared by both formats when a drawing, a header, a footer or a memo is created.
 //! Ownership, ids and history belong to each format.
 const std = @import("std");
 
@@ -9,17 +9,18 @@ pub const Kind = enum {
     textbox,
     header,
     footer,
+    memo,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .textbox => true,
-            .header, .footer => false,
+            .header, .footer, .memo => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
-            .textbox, .header, .footer => true,
+            .textbox, .header, .footer, .memo => true,
             .rectangle, .ellipse, .line => false,
         };
     }
@@ -28,6 +29,7 @@ pub const Kind = enum {
     pub fn styleNames(self: Kind) [2][]const u8 {
         return switch (self) {
             .header, .footer => .{ "머리말", "Header" },
+            .memo => .{ "메모", "Memo" },
             else => .{ "바탕글", "Normal" },
         };
     }
@@ -50,12 +52,44 @@ pub const Area = struct {
     height: u32,
     pages: enum { both, even, odd } = .both,
 };
+/// A memo belongs to the text after its place.
+pub const Memo = struct {
+    /// UTF-16 units of the paragraph text that the memo is about.
+    length: u32,
+    author: []const u8 = "",
+    /// Milliseconds since 1970 in UTC.
+    created: u64,
+    /// How far the clock of the author is ahead of UTC.
+    offset_minutes: i32 = 0,
+
+    /// The number that files keep: 100 nanoseconds since 1601.
+    pub fn fileTime(self: Memo) u64 {
+        return (self.created + 11644473600000) * 10000;
+    }
+
+    /// What both formats write as the command of the field.
+    pub fn command(self: Memo, a: std.mem.Allocator, number: u32) ![]u8 {
+        const time = self.fileTime();
+        return std.fmt.allocPrint(a, "MEMO/65535/{d}/{d}/{d}/{s}/\\;;", .{ number, @as(u32, @truncate(time)), @as(u32, @truncate(time >> 32)), self.author });
+    }
+
+    /// Year, month, day, hour, minute and second on the clock of the author.
+    pub fn calendar(self: Memo) [6]u32 {
+        const local = @as(i64, @intCast(self.created / 1000)) + @as(i64, self.offset_minutes) * 60;
+        const seconds: std.time.epoch.EpochSeconds = .{ .secs = @intCast(@max(local, 0)) };
+        const year = seconds.getEpochDay().calculateYearDay();
+        const month = year.calculateMonthDay();
+        const day = seconds.getDaySeconds();
+        return .{ year.year, month.month.numeric(), month.day_index + 1, day.getHoursIntoDay(), day.getMinutesIntoHour(), day.getSecondsIntoMinute() };
+    }
+};
 /// Without them the text takes the paragraph and character shape of its style.
 pub const Resources = struct { paragraph: u32, character: u32, style: u32 };
 pub const Values = struct {
     kind: Kind,
     box: ?Box = null,
     area: ?Area = null,
+    memo: ?Memo = null,
     resources: ?Resources = null,
 };
 
@@ -69,9 +103,13 @@ pub fn stored(box: Box) struct { width: u32, height: u32, scale: [2]f64 } {
 pub const line_width = 33;
 pub const text_margin = 283;
 const max_size = std.math.maxInt(i32);
+const max_author_bytes = 256;
+/// The end of the year 9999.
+const max_created = 253402300799999;
 
 pub fn validate(value: Values) !void {
-    if (value.kind.drawing() != (value.box != null) or value.kind.drawing() == (value.area != null)) return error.InvalidControlInsertRequest;
+    const page_area = value.kind == .header or value.kind == .footer;
+    if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null)) return error.InvalidControlInsertRequest;
     if (value.resources != null and !value.kind.text()) return error.InvalidControlInsertRequest;
     if (value.box) |box| {
         if (box.width > max_size or box.height > max_size) return error.InvalidControlInsertSize;
@@ -85,6 +123,34 @@ pub fn validate(value: Values) !void {
     if (value.area) |area| {
         if (area.width == 0 or area.height == 0 or area.width > max_size or area.height > max_size) return error.InvalidControlInsertSize;
     }
+    if (value.memo) |memo| {
+        if (memo.length == 0 or memo.length > max_size) return error.InvalidControlInsertSize;
+        if (memo.created > max_created or @abs(memo.offset_minutes) > 24 * 60 or memo.author.len > max_author_bytes) return error.InvalidControlInsertRequest;
+        // These signs divide the command that holds the name.
+        if (!std.unicode.utf8ValidateSlice(memo.author)) return error.InvalidControlInsertRequest;
+        for (memo.author) |byte| if (byte < ' ' or std.mem.indexOfScalar(u8, "/;\\", byte) != null) return error.InvalidControlInsertRequest;
+    }
+}
+
+test "a memo names its time the way saved files do" {
+    const t = std.testing;
+    // A file saved by Hancom Office in Korea. Its command holds the time in UTC.
+    const memo: Memo = .{ .length = 1, .author = "user", .created = 1776170204841, .offset_minutes = 540 };
+    try t.expectEqual([6]u32{ 2026, 4, 14, 21, 36, 44 }, memo.calendar());
+    const command = try memo.command(t.allocator, 1);
+    defer t.allocator.free(command);
+    // The very number of that file.
+    try t.expectEqualStrings("MEMO/65535/1/1517431184/31247371/user/\\;;", command);
+    try validate(.{ .kind = .memo, .memo = memo });
+    for ([_]Values{
+        .{ .kind = .memo },
+        .{ .kind = .header, .memo = memo },
+        .{ .kind = .memo, .memo = memo, .area = .{ .width = 1, .height = 1 } },
+        .{ .kind = .memo, .memo = .{ .length = 1, .author = "a/b", .created = 0 } },
+        .{ .kind = .memo, .memo = .{ .length = 1, .author = "a\n", .created = 0 } },
+        .{ .kind = .memo, .memo = .{ .length = 1, .created = max_created + 1 } },
+    }) |bad| try t.expectError(error.InvalidControlInsertRequest, validate(bad));
+    try t.expectError(error.InvalidControlInsertSize, validate(.{ .kind = .memo, .memo = .{ .length = 0, .created = 0 } }));
 }
 
 test "control insertion values keep each kind to its own fields" {

@@ -48,7 +48,12 @@ const formats = {
           ...options,
         });
       },
-      type: (paragraph, text) => editor.splice(0, paragraph + 1, 0, 0, text),
+      type(paragraph, text, unit = 0) {
+        // Text inside a field is the label of that field.
+        const field = editor.fieldRangeTarget(0, paragraph + 1, unit, unit);
+        if (field) editor.spliceFieldLabel(0, paragraph + 1, field.beginElement, unit, 0, text);
+        else editor.splice(0, paragraph + 1, unit, 0, text);
+      },
     };
   },
   async hwp5(bytes) {
@@ -65,11 +70,11 @@ const formats = {
       // The section and column definitions come before the first paragraph's text.
       insert: (options, unit = 16) =>
         editor.insertControl({ reference: references()[0], start: unit, ...options }),
-      type: (paragraph, text) =>
+      type: (paragraph, text, unit = 0) =>
         editor.spliceCurrent({
           reference: references()[paragraph],
-          startUnit: 0,
-          endUnit: 0,
+          startUnit: unit,
+          endUnit: unit,
           text,
         }),
     };
@@ -158,6 +163,61 @@ for (const [format, open] of Object.entries(formats)) {
   });
 }
 
+// The section and column definitions come before the text of an HWP5 paragraph,
+// and each mark of a field takes eight units there.
+const memoPlaces = { hwpx: { start: 0, inside: 1 }, hwp5: { start: 16, inside: 25 } };
+
+for (const [format, open] of Object.entries(formats)) {
+  test(`${format}: a memo stays with its text through new lines, saving and undo`, async () => {
+    const { start, inside } = memoPlaces[format];
+    const memo = { length: 2, author: '검토자', created: 1776170204841, offsetMinutes: 540 };
+    const letters = (text) => text.replace(/[^가-힣]/g, '');
+    const document = await open();
+    document.type(0, '가나다라', start);
+    const before = document.save(),
+      rows = document.rows();
+    const result = document.insert({ kind: 'memo', memo }, start);
+    assert.equal(result.application, 'applied', result.error);
+    const { section, paragraph } = result.controlCaret;
+    assert.equal(section, 0);
+    document.type(paragraph, '메모 글');
+    document.type(0, '안', inside);
+
+    const saved = await open(document.save());
+    assert.equal(saved.rows().length, rows.length + 1);
+    assert.equal(letters(saved.rows()[paragraph]), '메모글');
+    assert.match(letters(saved.rows()[0]), /^가안나다라/);
+    const second = saved.insert({ kind: 'memo', memo: { length: 1 } }, inside);
+    assert.equal(second.application, 'unapplied', 'a memo inside a memo');
+
+    // A new line at the end of the text leaves the memo where it is.
+    const end = inside + 4 + (format === 'hwp5' ? 8 : 0);
+    document.editor.splitParagraph({
+      section: 0,
+      paragraph: format === 'hwpx' ? 1 : 0,
+      atUnit: end,
+    });
+    const split = (await open(document.save())).rows();
+    assert.equal(split.length, rows.length + 2);
+    assert.equal(letters(split[0]), '가안나다라');
+    assert.ok(split.some((text) => letters(text) === '메모글'));
+
+    // The end of the memo's own text is the same place as the outside of it.
+    document.editor.undo();
+    document.editor.splitParagraph({
+      section: 0,
+      paragraph: format === 'hwpx' ? 1 : 0,
+      atUnit: inside + 2,
+    });
+    const between = (await open(document.save())).rows().map(letters);
+    assert.equal(between[0], '가안나');
+    assert.ok(between.some((text) => text.startsWith('다라')));
+
+    for (let step = 0; step < 4; step++) document.editor.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
+  });
+}
+
 test('options keep each kind to its own fields', () => {
   const checked = checkedControlInsertOptions({
     kind: 'textbox',
@@ -180,6 +240,10 @@ test('options keep each kind to its own fields', () => {
     { kind: 'header', box: floating },
     { kind: 'header', area: { ...area, pages: 'first' } },
     { kind: 'textbox', box: floating, resources: { ...resources, extra: 1 } },
+    { kind: 'memo' },
+    { kind: 'memo', memo: { length: 0 } },
+    { kind: 'memo', memo: { length: 1, author: 'a/b' } },
+    { kind: 'memo', box: floating },
   ])
     assert.throws(() => checkedControlInsertOptions(bad));
   assert.equal(checkedControlCaret(null), null);

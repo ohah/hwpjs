@@ -1,5 +1,5 @@
-//! Prepare a note edit, or a new drawing, header or footer, on owned section
-//! data before one history publication.
+//! Prepare a note edit, or a new drawing, header, footer or memo, on owned
+//! section data before one history publication.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const note = @import("../body/note_control.zig");
@@ -124,6 +124,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     }
     const char_count = resources.paragraphs.char_shapes;
     const Changed = struct { section: @import("inline_create_section.zig").Result, numbered: ?struct { kind: note.Kind, next: @import("note_create_numbering.zig").Sequence } = null };
+    var memo_marks: ?[2][16]u8 = null;
     const changed_note: Changed = switch (edit) {
         .insert => |create| blk: {
             const scope = try continuation.scopeAt(a, decoded[0..req.section], emitted, version, create.kind);
@@ -138,7 +139,26 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             }, char_count, limits.max_bytes, scope);
             break :blk .{ .section = inserted.section, .numbered = .{ .kind = create.kind, .next = inserted.next } };
         },
-        .control => |create| blk: {
+        .control => |create| if (create.value.memo) |memo| blk: {
+            const end = std.math.add(u32, req.anchor.unit, memo.length) catch return error.InvalidTextPosition;
+            var fragment = try @import("memo_create_records.zig").create(a, version, create.value, try @import("memo_create_records.zig").nextIdentity(decoded), limits.max_bytes);
+            defer fragment.deinit();
+            memo_marks = .{ fragment.begin, fragment.end };
+            var section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
+                .anchor = fragment.begin,
+                .records = fragment.field,
+                .record_count = 1,
+                .field_end = end,
+                .end_marker = fragment.end,
+            }, char_count, limits.max_bytes);
+            errdefer section.deinit(a);
+            // The list of memos follows everything in the last paragraph.
+            const raw_with_list = try std.mem.concat(a, u8, &.{ section.raw, fragment.list });
+            a.free(section.raw);
+            section.raw = raw_with_list;
+            if (section.raw.len > limits.max_bytes) return error.LimitExceeded;
+            break :blk .{ .section = section };
+        } else blk: {
             const id = try @import("equation_create_ids.zig").plan(a, decoded, document, pending);
             var fragment = try controls.create(a, version, create.value, .{ .instance = id, .z_order = try nextOrder(decoded) }, 0, limits.max_bytes);
             defer fragment.deinit();
@@ -173,7 +193,9 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const id = if (create.kind == .footnote) rules.id("fn  ") else rules.id("en  ");
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(17, id));
         },
-        .control => |create| blk: {
+        .control => |create| if (memo_marks) |marks|
+            try draft_mod.wrapField(a, host, unit, unit + create.value.memo.?.length, parts.metadata.ranges, char_count, limits.max_bytes, marks[0], marks[1])
+        else blk: {
             const id = controls.controlId(create.value.kind);
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(@import("../body/control_rules.zig").expectedCode(id).?, id));
         },
@@ -203,6 +225,8 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const added = projected.paragraphs.len - normalized.paragraphs.len;
             if (added != @intFromBool(create.value.kind.text())) return error.InvalidCreatedControl;
             if (added == 0) break :blk .none;
+            // A memo is the last paragraph of its section.
+            if (create.value.kind == .memo) break :blk .{ .insert = .{ .first = projected.paragraphs.len - 1, .end = projected.paragraphs.len } };
             for (projected.paragraphs, 0..) |paragraph, i| {
                 const parent = paragraph.parent_node orelse continue;
                 if (parent == changed.control_node or (create.value.kind == .textbox and parent == changed.control_node + 1)) break :blk .{ .insert = .{ .first = i, .end = i + 1 } };
@@ -224,7 +248,13 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         const old_host = try anchor.resolve(a, &current, entry.anchor);
         const mapped = try movement.mapParagraph(old_host);
         entry.anchor.host = .{ .original_node = try candidate.paragraphs[mapped].originalNode() };
-        if (old_host == selected) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .remove) 0 else 8);
+        if (old_host == selected) {
+            const splice = @import("../../model/protected_point_splice.zig").unit;
+            if (edit == .control) if (edit.control.value.memo) |memo| {
+                entry.anchor.unit = try splice(entry.anchor.unit, unit + memo.length, 0, 8);
+            };
+            entry.anchor.unit = try splice(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .remove) 0 else 8);
+        }
     }
     var cells = try backgrounds.clone(a);
     errdefer cells.deinit(a);

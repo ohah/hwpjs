@@ -36,7 +36,10 @@ fn saveReopenUndo(name: []const u8) !void {
         .{ .kind = .textbox, .box = .{ .width = 8504, .height = 5669, .in_line = true } },
         .{ .kind = .header, .area = area },
         .{ .kind = .footer, .area = area },
+        .{ .kind = .memo, .memo = .{ .length = 1, .author = "검토자", .created = 1776170204841 } },
     }) |value| {
+        // The first paragraph of this sample holds no text.
+        if (value.kind == .memo and std.mem.eql(u8, name, "aligns")) continue;
         const session = try edit.Session.open(a, input);
         defer session.close();
         var history = try History.initV2(a, session, .{});
@@ -48,6 +51,15 @@ fn saveReopenUndo(name: []const u8) !void {
         try t.expect(try history.apply(session, insert));
         try t.expectEqual(value.kind.text(), placed != null);
         try t.expectEqual(paragraphs + @intFromBool(value.kind.text()), try session.paragraphCount(0));
+
+        if (value.kind == .memo) {
+            // The text inside and behind a memo is still text, and its marks stay.
+            const references = try session.paragraphCount(0);
+            for ([_]u32{ 24, 25, 35 }) |unit| try t.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = unit, .end_unit = unit, .utf8 = "글" } }));
+            try t.expectError(error.UnsupportedControlDeletion, history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = 24, .end_unit = 36, .utf8 = "" } }));
+            try t.expectEqual(references, try session.paragraphCount(0));
+            for (0..3) |_| try t.expect(try history.undo(session));
+        }
 
         const saved = try save(session);
         defer a.free(saved);

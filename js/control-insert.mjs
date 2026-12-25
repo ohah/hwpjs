@@ -10,7 +10,9 @@ const encoder = new TextEncoder();
 const maxSize = 0x7fffffff;
 const drawings = ['rectangle', 'ellipse', 'line', 'textbox'];
 const pageAreas = ['header', 'footer'];
-export const CONTROL_INSERT_KINDS = Object.freeze([...drawings, ...pageAreas]);
+export const CONTROL_INSERT_KINDS = Object.freeze([...drawings, ...pageAreas, 'memo']);
+// The end of the year 9999.
+const maxTime = 253402300799999;
 
 function integer(value, min, max) {
   if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0))
@@ -53,17 +55,45 @@ function checkedArea(input) {
   return { width: integer(p.width, 1, maxSize), height: integer(p.height, 1, maxSize), pages };
 }
 
+/** A memo names its author and time. Without them it has no author and is made now. */
+function checkedMemo(input) {
+  const p = record(input, ['length'], ['author', 'created', 'offsetMinutes']);
+  const author = p.author ?? '';
+  // These signs divide the field command that keeps the name.
+  // oxlint-disable-next-line no-control-regex
+  if (typeof author !== 'string' || author.length > 80 || /[\u0000-\u001f/;\\]/.test(author))
+    throw Error('InvalidMemoAuthor');
+  const created = integer(p.created ?? Date.now(), 0, maxTime);
+  return {
+    length: integer(p.length, 1, maxSize),
+    author,
+    created,
+    offsetMinutes: integer(
+      p.offsetMinutes ?? (-new Date(created).getTimezoneOffset() || 0),
+      -1440,
+      1440,
+    ),
+  };
+}
+
+const fieldOf = (kind) => (drawings.includes(kind) ? 'box' : kind === 'memo' ? 'memo' : 'area');
+
 /**
- * A drawing takes a box, and a header or footer takes its text area.
+ * A drawing takes a box, a header or footer its text area, and a memo the text it is about.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
   const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
   if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
-  const drawing = drawings.includes(kind);
-  const text = kind === 'textbox' || !drawing;
-  const p = record(input, ['kind', drawing ? 'box' : 'area'], text ? ['resources'] : []);
-  const values = drawing ? { box: checkedBox(p.box, kind) } : { area: checkedArea(p.area) };
+  const field = fieldOf(kind);
+  const text = kind === 'textbox' || field !== 'box';
+  const p = record(input, ['kind', field], text ? ['resources'] : []);
+  const values =
+    field === 'box'
+      ? { box: checkedBox(p.box, kind) }
+      : field === 'memo'
+        ? { memo: checkedMemo(p.memo) }
+        : { area: checkedArea(p.area) };
   if (p.resources === undefined) return { kind, ...values };
   const r = inlineInsertRecord(p.resources, ['paragraph', 'character', 'style']);
   return {
@@ -76,7 +106,11 @@ export function checkedControlInsertOptions(input) {
     },
   };
 }
-function wire({ box, ...rest }) {
+function wire({ box, memo, ...rest }) {
+  if (memo) {
+    const { offsetMinutes, ...values } = memo;
+    return { ...rest, memo: { ...values, offset_minutes: offsetMinutes } };
+  }
   if (!box) return rest;
   const { inLine, ...values } = box;
   return { ...rest, box: { ...values, in_line: inLine } };
@@ -136,7 +170,7 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       const { target, ...options } = record(
         input,
         ['target', 'kind'],
-        ['box', 'area', 'resources'],
+        ['box', 'area', 'memo', 'resources'],
       );
       const owned = checkedInlineObjectTarget(target);
       if (!owned.owner) throw Error('InvalidControlInsertOwner');
@@ -183,7 +217,7 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
       const { reference, start, ...options } = record(
         input,
         ['reference', 'start', 'kind'],
-        ['box', 'area', 'resources'],
+        ['box', 'area', 'memo', 'resources'],
       );
       const refBytes = encode(reference);
       if (!['original', 'generated'].includes(reference.kind))

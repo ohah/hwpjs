@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attachHwp5ListSelectionOwners as attach } from '../web/preview/list-selection-owner.mjs';
+import {
+  attachHwp5ListSelectionOwners as attach,
+  attachHwpxListSelectionOwners,
+} from '../web/preview/list-selection-owner.mjs';
 import { createControl } from './hwp5/helpers/note-selection-owner-control.mjs';
 
 const owners = (content) => content.paragraphs.map((row) => row.selectionOwner);
@@ -54,6 +57,27 @@ test('headers and footers are named like notes', () => {
     input.currentParagraphFlows[1].host = host;
     assert.equal(attach(input).paragraphs[1].selectionOwner, `section:0:${host}:12:list:13`);
   }
+});
+
+test('the paragraphs of an HWPX memo are named after the memo', () => {
+  const memo_context = { anchor_node: 3, field_node: 6, list_node: 9 };
+  const row = (paragraph) => ({ section: 0, paragraph, selectionOwner: null });
+  const flow = (paragraph, more) => ({
+    section: 0,
+    paragraph,
+    top_level: false,
+    host: 'other',
+    source_node: 10 + paragraph,
+    ...more,
+  });
+  const content = {
+    paragraphs: [row(0), row(1), row(2)],
+    paragraphFlowErrors: [],
+    paragraphFlows: [flow(0, { memo_context }), flow(1, { memo_context }), flow(2)],
+  };
+  attachHwpxListSelectionOwners(content);
+  const owner = 'section:0:memo:6:list:9';
+  assert.deepEqual(owners(content), [owner, owner, null]);
 });
 
 for (const [name, change] of Object.entries({

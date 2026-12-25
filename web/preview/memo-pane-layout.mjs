@@ -85,7 +85,7 @@ export function attachMemoPane(
       boxes.push({ ...memoPane, x, y, width, height });
       rows.push({
         kind: 'label',
-        text: `메모 ${group.memoIndex} · 구역 ${group.section + 1}`,
+        text: `메모 ${boxes.length} · 구역 ${group.section + 1}`,
         x: x + 12,
         y: y + 8,
         width: width - 24,

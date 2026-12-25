@@ -27,12 +27,15 @@ pub fn controlId(kind: values.Kind) u32 {
         .rectangle, .ellipse, .line, .textbox => rules.drawing_id,
         .header => rules.id("head"),
         .footer => rules.id("foot"),
+        .memo => @import("memo_create_records.zig").field_id,
     };
 }
 
 pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: Identity, host_level: u10, limit: usize) !Fragment {
     try version.requireSupported();
     try values.validate(value);
+    // A memo stands in two places and has a writer of its own.
+    if (value.kind == .memo) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
@@ -66,6 +69,11 @@ fn put(comptime T: type, bytes: []u8, at: *usize, value: T) void {
 }
 
 /// An empty paragraph keeps only its header and character run, without text.
+pub fn appendParagraph(a: std.mem.Allocator, bytes: *std.ArrayList(u8), version: Version, resources: values.Resources, level: u10, limit: usize) !void {
+    var out: Records = .{ .a = a, .limit = limit, .version = version, .bytes = bytes.* };
+    defer bytes.* = out.bytes;
+    try paragraph(&out, resources, level);
+}
 fn paragraph(out: *Records, resources: values.Resources, level: u10) !void {
     var header: [24]u8 = @splat(0);
     std.mem.writeInt(u32, header[Header.character_count_offset..][0..4], 0x80000000, .little);
@@ -149,7 +157,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at = 20;
             break :blk 78;
         },
-        .header, .footer => unreachable,
+        .header, .footer, .memo => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -159,7 +167,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
-        .header, .footer => unreachable,
+        .header, .footer, .memo => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

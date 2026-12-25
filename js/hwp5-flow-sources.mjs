@@ -24,6 +24,14 @@ export function decodeHwp5ParagraphFlow(bytes) {
       )
         throw new Error('InvalidHwp5ParagraphFlow');
     }
+    if (
+      row?.memo_anchor != null &&
+      (!uint(row.memo_index) ||
+        !uint(row.memo_anchor) ||
+        row.memo_anchor >= rows.length ||
+        !uint(row.memo_order))
+    )
+      throw new Error('InvalidHwp5ParagraphFlow');
     if (row?.host !== undefined) {
       if (
         ![

@@ -42,7 +42,6 @@ function selectHwpxMemoPane(content) {
         section: flow.section,
         memoNode: memo.field_node,
         listNode: memo.list_node,
-        memoIndex: groups.size + 1,
         anchorParagraph: anchor?.paragraph,
         paragraphs: [],
       });

@@ -19,7 +19,9 @@ export function validateHwp5TextSourceProtection(value, count) {
   if (value.mode === 'strict') {
     if (value.retained_headers !== null || any) fail();
   } else if (value.mode === 'retained_click' || value.mode === 'retained_memo') {
-    if (!uint(value.retained_headers) || value.retained_headers === 0 || !any) fail();
+    if (!uint(value.retained_headers) || value.retained_headers === 0) fail();
+    // A memo inside one paragraph protects none.
+    if (value.mode === 'retained_click' && !any) fail();
   } else fail();
   return {
     mode: value.mode,

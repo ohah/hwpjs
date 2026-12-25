@@ -8,6 +8,7 @@ const values = @import("../model/control_insertion.zig");
 const t = std.testing;
 const box: values.Box = .{ .width = 8504, .height = 5669, .x = 12000, .y = -40 };
 const area: values.Area = .{ .width = 42520, .height = 4252, .pages = .even };
+const memo: values.Memo = .{ .length = 1, .author = "검토자", .created = 1776170204841, .offset_minutes = 540 };
 
 fn text(session: *const editor.Session, section: usize, paragraph: usize) ![]u8 {
     return @import("note_body_plain_text.zig").read(session.allocator, session, section, paragraph);
@@ -22,6 +23,8 @@ fn lifecycle(a: std.mem.Allocator, value: values.Values, section: usize) !void {
     var history = try histories.History.initV2(&session, .{});
     defer history.deinit();
     const host = session.sections[section].first_paragraph;
+    // A memo is about some text.
+    if (value.kind == .memo) try t.expect(try history.apply(&session, .{ .kind = .plain, .section = section, .paragraph = host, .start = 0, .deleted = 0, .inserted = "가나다" }));
     var observed = try owner.observe(&session, .{ .section = section, .paragraph = host }, 0, history.revision());
     defer observed.deinit(a);
     const before = try session.save();
@@ -72,7 +75,125 @@ test "HWPX new drawings headers and footers keep one history step and reopen" {
         .{ .kind = .textbox, .box = .{ .width = 8504, .height = 5669, .in_line = true } },
         .{ .kind = .header, .area = area },
         .{ .kind = .footer, .area = area, .resources = .{ .paragraph = 0, .character = 0, .style = 0 } },
+        .{ .kind = .memo, .memo = memo },
     }) |value| for (0..2) |section| try lifecycle(t.allocator, value, section);
+}
+
+/// One edit at the paragraph of a memo, and the text that its paragraphs hold afterwards.
+const Around = struct { object: bool = false, edits: []const histories.Command, text: []const []const u8 };
+
+/// A paragraph keeps its memo, with what was just written there, while it changes.
+fn aroundMemo(a: std.mem.Allocator, case: Around) !void {
+    const input = try @import("inline_object_placement_fixture.zig").create(a);
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const host = session.sections[0].first_paragraph;
+    try t.expect(try history.apply(&session, .{ .kind = .plain, .paragraph = host, .start = 0, .deleted = 0, .inserted = "가나다라" }));
+    const shape: values.Values = .{ .kind = .rectangle, .box = .{ .width = 900, .height = 900, .in_line = true } };
+    const about: values.Values = .{ .kind = .memo, .memo = .{ .length = 2, .created = memo.created } };
+    var receipt: api.Receipt = undefined;
+    // The drawing comes before the text, so everything behind it moves by one.
+    for ([_]values.Values{ shape, about }, [_]u32{ 0, 1 + @as(u32, @intFromBool(case.object)) }, [_]bool{ case.object, true }) |value, unit, wanted| {
+        if (!wanted) continue;
+        var observed = try owner.observe(&session, .{ .section = 0, .paragraph = host }, unit, history.revision());
+        defer observed.deinit(a);
+        const request: api.Request = .{ .lease = observed.lease, .target = observed.target(), .value = value, .receipt_out = &receipt };
+        try t.expect(try history.apply(&session, .{ .kind = .control_insert, .paragraph = request.target.paragraph, .start = unit, .deleted = 0, .inserted = "", .control_insert = &request }));
+    }
+    try t.expect(try history.apply(&session, .{ .kind = .plain, .paragraph = (try api.observe(&session, receipt)).paragraph.?.index, .start = 0, .deleted = 0, .inserted = "메모" }));
+    const before = try session.save();
+    defer a.free(before);
+    for (case.edits) |edit| {
+        var wanted = edit;
+        // Text inside a memo is the label of its field.
+        if (edit.kind == .field) wanted.begin_element = (try @import("field_label_range_target.zig").select(&session, 0, edit.paragraph, edit.start, edit.start) orelse return error.MissingLabel).begin_element;
+        // Text beside an object has a command of its own.
+        if (case.object and edit.kind == .plain and edit.paragraph != host and !try session.canEdit(0, edit.paragraph)) {
+            a.free(try session.anchorText(0, edit.paragraph));
+            wanted.kind = .anchored;
+        }
+        try t.expect(try history.apply(&session, wanted));
+    }
+    const saved = try session.save();
+    defer a.free(saved);
+    var fresh = try editor.open(a, saved, .{});
+    defer fresh.deinit();
+    const placed = (try api.observe(&fresh, receipt)).paragraph.?.index;
+    const kept = try text(&fresh, 0, placed);
+    defer a.free(kept);
+    try t.expectEqualStrings("메모", kept);
+    var paragraph = host;
+    for (case.text) |expected| {
+        if (paragraph == placed) paragraph += 1;
+        const value = try text(&fresh, 0, paragraph);
+        defer a.free(value);
+        try t.expectEqualStrings(expected, value);
+        paragraph += 1;
+    }
+    for (case.edits) |_| try t.expect(try history.undo(&session));
+    const undone = try session.save();
+    defer a.free(undone);
+    try t.expectEqualSlices(u8, before, undone);
+}
+
+test "HWPX paragraphs keep a memo while lines and shapes change" {
+    const bold: histories.Command = .{ .kind = .character_properties, .paragraph = 1, .start = 0, .deleted = 2, .inserted = "", .character_properties = .{ .bold = true } };
+    const italic: histories.Command = .{ .kind = .character_properties, .paragraph = 1, .start = 2, .deleted = 2, .inserted = "", .character_properties = .{ .italic = true } };
+    const Split = struct {
+        fn at(unit: u32) histories.Command {
+            return .{ .kind = .split, .paragraph = 1, .start = unit, .deleted = 0, .inserted = "" };
+        }
+    };
+    const below: histories.Command = .{ .kind = .plain, .paragraph = 2, .start = 0, .deleted = 0, .inserted = "끝" };
+    const more: histories.Command = .{ .kind = .plain, .paragraph = 1, .start = 5, .deleted = 0, .inserted = "더" };
+    const Inside = struct {
+        fn at(paragraph: usize, unit: u32) histories.Command {
+            return .{ .kind = .field, .paragraph = paragraph, .start = unit, .deleted = 0, .inserted = "속" };
+        }
+    };
+    const join: histories.Command = .{ .kind = .merge, .paragraph = 1, .right_paragraph = 2, .start = 0, .deleted = 0, .inserted = "" };
+    for ([_]Around{
+        .{ .edits = &.{Split.at(0)}, .text = &.{ "", "가나다라" } },
+        .{ .edits = &.{Split.at(1)}, .text = &.{ "가", "나다라" } },
+        .{ .edits = &.{Split.at(2)}, .text = &.{ "가나", "다라" } },
+        .{ .edits = &.{Split.at(3)}, .text = &.{ "가나다", "라" } },
+        .{ .edits = &.{Split.at(4)}, .text = &.{ "가나다라", "" } },
+        .{ .edits = &.{bold}, .text = &.{"가나다라"} },
+        .{ .edits = &.{ bold, Split.at(4) }, .text = &.{ "가나다라", "" } },
+        .{ .edits = &.{ Split.at(4), join }, .text = &.{"가나다라"} },
+        .{ .edits = &.{ Split.at(3), join }, .text = &.{"가나다라"} },
+        .{ .edits = &.{ Split.at(3), below, join }, .text = &.{"가나다끝라"} },
+        .{ .edits = &.{ Split.at(4), below, join }, .text = &.{"가나다라끝"} },
+        .{ .edits = &.{ Split.at(0), below, join }, .text = &.{"끝가나다라"} },
+        .{ .object = true, .edits = &.{ Split.at(5), below, join }, .text = &.{"가나다라끝"} },
+        .{ .object = true, .edits = &.{ Split.at(5), below, join, more }, .text = &.{"가나다라더끝"} },
+        .{ .object = true, .edits = &.{ Split.at(5), more }, .text = &.{ "가나다라더", "" } },
+        .{ .edits = &.{ Split.at(4), bold }, .text = &.{ "가나다라", "" } },
+        .{ .edits = &.{ Split.at(4), bold, join, italic }, .text = &.{"가나다라"} },
+        .{ .object = true, .edits = &.{Split.at(5)}, .text = &.{ "가나다라", "" } },
+        .{ .object = true, .edits = &.{Split.at(4)}, .text = &.{ "가나다", "라" } },
+        .{ .object = true, .edits = &.{ Split.at(5), below }, .text = &.{ "가나다라", "끝" } },
+        .{ .edits = &.{ Split.at(4), below }, .text = &.{ "가나다라", "끝" } },
+        .{ .object = true, .edits = &.{ Split.at(5), join }, .text = &.{"가나다라"} },
+        .{ .object = true, .edits = &.{ Split.at(4), italic }, .text = &.{ "가나다", "라" } },
+        .{ .object = true, .edits = &.{italic}, .text = &.{"가나다라"} },
+        .{ .edits = &.{Inside.at(1, 2)}, .text = &.{"가나속다라"} },
+        .{ .edits = &.{ Split.at(4), Inside.at(1, 2) }, .text = &.{ "가나속다라", "" } },
+        .{ .edits = &.{ Split.at(0), Inside.at(2, 1) }, .text = &.{ "", "가속나다라" } },
+        .{ .edits = &.{ Split.at(2), Inside.at(2, 0) }, .text = &.{ "가나", "속다라" } },
+        .{ .edits = &.{ Split.at(2), Inside.at(1, 2) }, .text = &.{ "가나속", "다라" } },
+        .{ .edits = &.{ Split.at(2), Inside.at(2, 0), join }, .text = &.{"가나속다라"} },
+        .{ .edits = &.{ bold, Inside.at(1, 2) }, .text = &.{"가나속다라"} },
+        .{ .edits = &.{ bold, Split.at(4), Inside.at(1, 2), italic }, .text = &.{ "가나속다라", "" } },
+        .{ .object = true, .edits = &.{ Split.at(5), Inside.at(1, 3) }, .text = &.{ "가나속다라", "" } },
+    }, 0..) |case, index| aroundMemo(t.allocator, case) catch |err| {
+        std.debug.print("case {d}\n", .{index});
+        return err;
+    };
 }
 
 test "HWPX new text box allocation failures publish no document or receipt" {

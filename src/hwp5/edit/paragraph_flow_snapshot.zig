@@ -18,6 +18,10 @@ pub const Flow = struct {
     list_node: ?usize = null,
     memo_index: ?u32 = null,
     memo_node: ?usize = null,
+    /// The paragraph whose text this memo is about.
+    memo_anchor: ?usize = null,
+    /// Where this memo comes among the memos of the text; the lists keep the order of creation.
+    memo_order: ?usize = null,
     empty_line_eligible: bool = false,
 };
 pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section: model.Section) ![]Flow {
@@ -57,7 +61,22 @@ pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section
             row.memo_index = tree.nodes[memo.node].record.value.memo_list.memo_index;
         };
     }
+    if (memos.count() != 0) try anchorMemos(section, rows);
     return rows;
+}
+
+/// The end mark of a memo field carries the number of its memo.
+fn anchorMemos(section: model.Section, rows: []Flow) !void {
+    var order: usize = 0;
+    for (section.paragraphs, 0..) |p, index| for (p.tokens) |token| {
+        if (token.kind != .control or token.raw.len != 16 or std.mem.readInt(u16, token.raw[0..2], .little) != 4) continue;
+        const end = try @import("../body/memo_end.zig").parse(token.raw[2..14]) orelse continue;
+        for (rows) |*row| if (row.memo_index == end.memo_index) {
+            row.memo_anchor = index;
+            row.memo_order = order;
+        };
+        order += 1;
+    };
 }
 
 test "HWP5 current empty flow follows generated paragraph edits" {

@@ -59,7 +59,8 @@ fn prepareWith(a: std.mem.Allocator, source: []const u8, version: Version, p: mo
             field.attributes = old.attributes;
         }
     }
-    const Open = struct { index: usize, begin: usize };
+    // A memo says that it changed from the start, so its attributes stay.
+    const Open = struct { index: ?usize, begin: usize };
     var stack: [32]Open = undefined;
     var depth: usize = 0;
     var next: usize = 0;
@@ -67,14 +68,17 @@ fn prepareWith(a: std.mem.Allocator, source: []const u8, version: Version, p: mo
     while (try tokens.next()) |token| {
         if (token.value != .control) continue;
         if (token.value.control.code == 3) {
-            if (next >= fields.items.len or depth == stack.len) return error.SourceBindingMismatch;
-            stack[depth] = .{ .index = next, .begin = token.start_unit + token.raw.len / 2 };
+            if (depth == stack.len) return error.SourceBindingMismatch;
+            const memo = std.mem.readInt(u32, token.value.control.data[0..4], .little) == @import("memo_create_records.zig").field_id;
+            if (!memo and next >= fields.items.len) return error.SourceBindingMismatch;
+            stack[depth] = .{ .index = if (memo) null else next, .begin = token.start_unit + token.raw.len / 2 };
             depth += 1;
-            next += 1;
+            if (!memo) next += 1;
         } else if (token.value.control.code == 4) {
             if (depth == 0) return error.SourceBindingMismatch;
             depth -= 1;
             const opened = stack[depth];
+            const index = opened.index orelse continue;
             const modified = switch (modification) {
                 .single => |edit| if (edit.start == edit.end)
                     edit.start >= opened.begin and edit.start <= token.start_unit
@@ -82,7 +86,7 @@ fn prepareWith(a: std.mem.Allocator, source: []const u8, version: Version, p: mo
                     edit.start < token.start_unit and edit.end > opened.begin,
                 .starts => |prefix| prefix[token.start_unit + 1] != prefix[opened.begin],
             };
-            if (modified) fields.items[opened.index].attributes |= @import("../body/field_start.zig").modified_mask;
+            if (modified) fields.items[index].attributes |= @import("../body/field_start.zig").modified_mask;
         }
     }
     if (depth != 0 or next != fields.items.len) return error.SourceBindingMismatch;

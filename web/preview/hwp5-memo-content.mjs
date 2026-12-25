@@ -1,4 +1,4 @@
-// Native memo identity owns grouping. This is not a body anchor or page layout.
+// Native memo identity owns grouping and names the paragraph that a memo is about.
 export function attachHwp5Memos(content) {
   content.hwp5Memos = [];
   content.hwp5MemoErrors = [];
@@ -52,6 +52,9 @@ export function attachHwp5Memos(content) {
             memoIndex: row.memo_index,
             listNode: row.list_node,
             parentNode: row.parent_node,
+            ...(row.memo_anchor == null
+              ? {}
+              : { anchorParagraph: row.memo_anchor, order: row.memo_order }),
             paragraphs: [],
           };
           groups.set(row.memo_node, group);
@@ -75,7 +78,11 @@ export function attachHwp5Memos(content) {
           paragraph.selectionOwner = `section:${section}:memo:${group.memoNode}:list:${group.listNode}`;
           paragraph.memoLabel = `구역 ${section + 1} · 메모 ${group.memoIndex} · 문단 ${index + 1}`;
         }
-      content.hwp5Memos.push(...groups.values());
+      // The lists keep the order of creation. Readers expect the order of the text.
+      const last = Number.MAX_SAFE_INTEGER;
+      content.hwp5Memos.push(
+        ...[...groups.values()].sort((a, b) => (a.order ?? last) - (b.order ?? last)),
+      );
     } catch (error) {
       content.hwp5MemoErrors.push({ section, error: error.message });
     }

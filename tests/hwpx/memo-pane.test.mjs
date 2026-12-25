@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeParagraphFlow } from '../../js/hwpx-page-settings.mjs';
+import { attachHwp5Memos } from '../../web/preview/hwp5-memo-content.mjs';
 import { layoutMemoFallback } from '../../web/preview/memo-fallback-layout.mjs';
 import { selectMemoPane } from '../../web/preview/memo-pane-content.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
@@ -74,6 +75,35 @@ test('a memo stands at the height of its paragraph and below the memo before it'
   assert.deepEqual(
     layout.rows.filter((row) => row.kind === 'label').map((row) => row.text),
     ['메모 1 · 구역 1', '메모 2 · 구역 1'],
+  );
+});
+
+test('HWP5 memos follow the text, not the order of their lists', () => {
+  const flow = (paragraph, memo_index, memo_anchor, memo_order) => ({
+    section: 0,
+    paragraph,
+    host: 'other',
+    top_level: false,
+    parent_node: 1,
+    memo_node: 20 + memo_index * 10,
+    list_node: 21 + memo_index * 10,
+    memo_index,
+    ...(memo_anchor === undefined ? {} : { memo_anchor, memo_order }),
+  });
+  const memos = [flow(2, 1, 1, 1), flow(3, 2, 0, 0), flow(4, 3)];
+  const content = attachHwp5Memos({
+    paragraphs: [0, 1, 2, 3, 4].map((paragraph) => ({ section: 0, paragraph, text: '' })),
+    currentParagraphFlows: memos,
+  });
+  assert.deepEqual(content.hwp5MemoErrors, []);
+  assert.deepEqual(
+    content.hwp5Memos.map((memo) => [memo.memoIndex, memo.anchorParagraph]),
+    [
+      [2, 0],
+      [1, 1],
+      // Its text is not known.
+      [3, undefined],
+    ],
   );
 });
 

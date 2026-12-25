@@ -37,7 +37,7 @@ export function createMemoNavigationControls({ panel, form, list, button, note, 
       const paragraphs = new Map(
         content.paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row]),
       );
-      for (const memo of content.hwp5Memos) {
+      for (const [order, memo] of content.hwp5Memos.entries()) {
         const paragraph = memo.paragraphs[0],
           row = paragraphs.get(`${memo.section}:${paragraph}`);
         if (!row || row.clipped || (row.editable !== true && row.selectable !== true)) continue;
@@ -49,7 +49,7 @@ export function createMemoNavigationControls({ panel, form, list, button, note, 
         entries.set(key, { section: memo.section, paragraph });
         const option = list.ownerDocument.createElement('option');
         option.value = key;
-        option.textContent = `구역 ${memo.section + 1} · 메모 ${memo.memoIndex} · ${row.text.slice(0, 60)}`;
+        option.textContent = `구역 ${memo.section + 1} · 메모 ${order + 1} · ${row.text.slice(0, 60)}`;
         list.append(option);
       }
       if (!entries.size) return;

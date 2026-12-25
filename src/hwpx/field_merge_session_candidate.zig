@@ -17,8 +17,7 @@ pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
         const owner = try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index);
         if (owner != left and owner != right) continue;
         const begin = if (marker.kind == .begin) marker else report.markers[marker.matched_marker_index orelse return null];
-        const kind = begin.begin.?.type_raw orelse return null;
-        if (!@import("field_text_kind.zig").supported(kind)) return null;
+        if (!@import("field_label_marker_policy.zig").supported(begin, true)) return null;
     }
     return try @import("field_source_merge_values.zig").prepare(a, trees, section, current, index, right_index, limit);
 }

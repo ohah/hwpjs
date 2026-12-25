@@ -1,6 +1,6 @@
-// Names the note, header or footer a paragraph belongs to, so that a selection stays in it.
+// Names the note, header, footer or memo a paragraph belongs to, so that a selection stays in it.
 // The name does not change while text and formatting change. Native references own edits.
-const HOSTS = new Set(['footnote', 'endnote', 'header', 'footer']);
+const HOSTS = new Set(['footnote', 'endnote', 'header', 'footer', 'memo']);
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 
 const named = (row, host, control, list) =>
@@ -53,9 +53,12 @@ export function attachHwpxListSelectionOwners(content) {
     const flow = flows.get(`${row.section}:${row.paragraph}`);
     if (flow?.top_level !== false) continue;
     const note = flow.note_context?.kind === flow.host ? flow.note_context : null;
-    const list = note?.list_node ?? flow.page_area?.list_node;
+    const memo = flow.memo_context;
+    const list = memo?.list_node ?? note?.list_node ?? flow.page_area?.list_node;
     if (!(list < flow.source_node)) continue;
-    const owner = named(row, flow.host, note?.note_node ?? flow.page_area?.owner_node, list);
+    const owner = memo
+      ? named(row, 'memo', memo.field_node, list)
+      : named(row, flow.host, note?.note_node ?? flow.page_area?.owner_node, list);
     if (owner) row.selectionOwner = owner;
   }
 }

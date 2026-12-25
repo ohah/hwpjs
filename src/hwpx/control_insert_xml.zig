@@ -1,4 +1,4 @@
-//! New drawing, header and footer fragments. Attribute order and fixed values
+//! New drawing, header, footer and memo fragments. Attribute order and fixed values
 //! follow files saved by Hancom Office; no template bytes are kept.
 const std = @import("std");
 const values = @import("../model/control_insertion.zig");
@@ -15,7 +15,15 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
     defer out.deinit();
     const w = &out.writer;
     // The writer only fails when its buffer cannot grow.
-    (if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
+    if (value.memo) |memo| {
+        const command = try memo.command(a, id.z_order);
+        defer a.free(command);
+        const author = try @import("../xml/text_writer.zig").encode(a, memo.author, limit);
+        defer a.free(author);
+        const command_xml = try @import("../xml/text_writer.zig").encode(a, command, limit);
+        defer a.free(command_xml);
+        memoBegin(w, value, id, author, command_xml) catch return error.OutOfMemory;
+    } else (if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
     if (out.written().len > limit) return error.LimitExceeded;
     return out.toOwnedSlice();
 }
@@ -35,6 +43,44 @@ fn pageArea(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
     try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:{s} id=\"{d}\" applyPageType=\"{s}\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"{s}\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"{d}\" textHeight=\"{d}\" hasTextRef=\"0\" hasNumRef=\"0\">", .{ uri, tag, id.object, pages, if (value.kind == .header) "TOP" else "BOTTOM", area.width, area.height });
     try paragraph(w, id.paragraph, value.resources.?);
     try w.print("</hp:subList></hp:{s}></hp:ctrl>", .{tag});
+}
+
+/// Saved files give every memo the same field number.
+const memo_field = 623209829;
+
+fn memoBegin(w: *std.Io.Writer, value: values.Values, id: Identity, author: []const u8, command: []const u8) !void {
+    const time = value.memo.?.calendar();
+    try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldBegin id=\"{d}\" type=\"MEMO\" name=\"\" editable=\"1\" dirty=\"1\" zorder=\"{d}\" fieldid=\"{d}\">", .{ uri, id.object, id.z_order, memo_field });
+    try w.print("<hp:parameters cnt=\"7\" name=\"\"><hp:integerParam name=\"Prop\">0</hp:integerParam><hp:stringParam name=\"Command\">{s}</hp:stringParam><hp:stringParam name=\"ID\">memo{d}</hp:stringParam><hp:integerParam name=\"Number\">{d}</hp:integerParam><hp:stringParam name=\"Author\">{s}</hp:stringParam><hp:stringParam name=\"MemoShapeIDRef\">65535</hp:stringParam>", .{ command, id.z_order, id.z_order, author });
+    try w.print("<hp:stringParam name=\"CreateDateTime\">{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z</hp:stringParam></hp:parameters>", .{ time[0], time[1], time[2], time[3], time[4], time[5] });
+    try w.writeAll("<hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"TOP\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\">");
+    try paragraph(w, id.paragraph, value.resources.?);
+    try w.writeAll("</hp:subList></hp:fieldBegin></hp:ctrl>");
+}
+
+pub const MemoEnd = struct {
+    /// Only this text names the placeholder.
+    name: []const u8,
+    placeholder: []const u8,
+    end: []const u8,
+    pub fn deinit(self: MemoEnd, a: std.mem.Allocator) void {
+        a.free(self.name);
+        a.free(self.placeholder);
+        a.free(self.end);
+    }
+};
+
+/// The end of the memo field, and a bookmark that keeps its place.
+pub fn memoEnd(a: std.mem.Allocator, id: u32) !MemoEnd {
+    const name = try std.fmt.allocPrint(a, "hwpjs-memo-end-{d}", .{id});
+    errdefer a.free(name);
+    const placeholder = try std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:bookmark name=\"{s}\"/></hp:ctrl>", .{ uri, name });
+    errdefer a.free(placeholder);
+    return .{
+        .name = name,
+        .placeholder = placeholder,
+        .end = try std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></hp:ctrl>", .{ uri, id, memo_field }),
+    };
 }
 
 fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {

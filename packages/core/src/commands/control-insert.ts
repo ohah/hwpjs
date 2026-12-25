@@ -16,6 +16,7 @@ export type {
   PageAreaInsertKind,
   ControlInsertKind,
   DrawingInsertBox,
+  MemoInsertValues,
   PageAreaInsertArea,
   ControlInsertResources,
   ControlInsertOptions,
@@ -28,7 +29,7 @@ export interface InsertControlPayload {
   readonly selectionVersion: number;
   readonly options: ControlInsertOptions;
 }
-/** Insert a rectangle, ellipse, line, text box, header or footer. */
+/** Insert a rectangle, ellipse, line, text box, header, footer or memo. */
 export const INSERT_CONTROL_COMMAND = createCommand<InsertControlPayload>('insert-control');
 
 export function captureControlInsertPayload(input: unknown): InsertControlPayload {
@@ -118,7 +119,11 @@ export function controlInsertMessage(
     throw Error('UnsupportedControlInsertOwner');
   if (p.selectionVersion !== state.stateVersion) throw Error('StaleControlInsertSelection');
   if (target.startUnit !== target.endUnit) throw Error('ControlInsertionRequiresCaret');
-  const row = validateSelection(target, state, true);
+  // The engine counts a tab or a control in this text as eight units.
+  const about = options.memo
+    ? { ...target, endUnit: target.startUnit + options.memo.length }
+    : target;
+  const row = validateSelection(about, state, true);
   if (
     target.owner !== `section:${target.section}:body` ||
     row.createdCell ||
@@ -127,7 +132,15 @@ export function controlInsertMessage(
     row.drawingCaption
   )
     throw Error('UnsupportedControlInsertOwner');
-  const { reference, startUnit } = selectionMessage(target, state);
+  const { reference, startUnit, endUnit } = selectionMessage(
+    about,
+    state,
+    options.memo !== undefined,
+  );
   if (!reference) throw Error('UnsupportedControlInsertOwner');
-  return { kind: 'insert-control', request: { reference, start: startUnit, ...options } };
+  const memo = options.memo && { memo: { ...options.memo, length: endUnit - startUnit } };
+  return {
+    kind: 'insert-control',
+    request: { reference, start: startUnit, ...options, ...memo },
+  };
 }

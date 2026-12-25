@@ -9,6 +9,7 @@ import {
 } from '@hwpjs/core';
 import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
 import { NEW_DRAWING_SIZE } from '../../../web/preview/new-drawing-placement.mjs';
+import { wordSelectionRange } from '../../../web/preview/text-input.mjs';
 import type {
   BodyPlace,
   DrawingGestureEnd,
@@ -41,7 +42,7 @@ const reasons: Record<string, string> = {
 };
 const areaName = { header: '머리말', footer: '꼬리말' } as const;
 
-/** Drawings, headers and footers. The surface finds the place, Core makes one edit. */
+/** Drawings, headers, footers and memos. The surface finds the place, Core makes one edit. */
 export function createControlInsertTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
@@ -56,11 +57,12 @@ export function createControlInsertTool(options: {
     busy = false,
     disposed = false;
 
-  function presentation(kind: 'shape' | PageAreaKind): ActionAvailability {
+  function presentation(kind: 'shape' | 'memo' | PageAreaKind): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
+    if (kind === 'memo') return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
       return host?.startDrawing
@@ -223,6 +225,33 @@ export function createControlInsertTool(options: {
     view.show(buttons[0]);
   }
 
+  /** A memo is about the selected text, or about the word at the caret. */
+  async function insertMemo() {
+    if (!presentation('memo').enabled) return;
+    const { selection, content } = editor.getEditorState() as {
+      selection?: SelectionTarget | null;
+      content?: { paragraphs?: { section: number; paragraph: number; text: string }[] };
+    };
+    const row =
+      selection &&
+      content?.paragraphs?.find(
+        (p) => p.section === selection.section && p.paragraph === selection.paragraph,
+      );
+    const [start, end] = !row
+      ? [0, 0]
+      : selection.startUnit === selection.endUnit
+        ? (wordSelectionRange(row.text, selection.startUnit) ?? [0, 0])
+        : [selection.startUnit, selection.endUnit];
+    if (!row || start === end) options.onStatus('메모를 달 글을 먼저 고르세요.');
+    else
+      await insert(
+        at({ section: row.section, paragraph: row.paragraph, unit: start }),
+        { kind: 'memo', memo: { length: end - start, author: '사용자' } },
+        '메모를 넣었습니다. 바로 입력하세요.',
+      );
+    if (!disposed) options.onClose();
+  }
+
   async function openPageArea(kind: PageAreaKind) {
     if (!presentation(kind).enabled) return;
     const area = options.host()?.getPageArea?.(kind);
@@ -251,6 +280,7 @@ export function createControlInsertTool(options: {
     presentation,
     openShapes,
     openPageArea,
+    insertMemo,
     dispose() {
       disposed = true;
       options.host()?.cancelDrawing?.();

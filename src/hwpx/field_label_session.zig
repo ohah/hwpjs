@@ -131,7 +131,7 @@ fn validateLinkedMode(tree: *const tree_module.Tree, field: @import("field_text_
         if (try @import("field_label_content_policy.zig").firstUnsupportedNode(tree, field, ranges, report, allow_nested) != null)
             return error.UnsupportedFieldLabelContent;
     }
-    if (!@import("field_label_marker_policy.zig").supported(begin, local_owner != null)) return error.UnsupportedFieldLabel;
+    if (!@import("field_label_marker_policy.zig").supported(begin, true)) return error.UnsupportedFieldLabel;
     _ = try @import("field_marker_ownership.zig").paragraph(tree, frames, begin.element_index);
     _ = try @import("field_marker_ownership.zig").paragraph(tree, frames, report.markers[field.end_marker].element_index);
 }

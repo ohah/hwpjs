@@ -314,6 +314,9 @@ pub fn build(b: *std.Build) void {
             "new HWP5 drawing records match the sizes of saved files",
             "HWP5 new drawings headers and footers save reopen and undo exactly",
             "HWP5 new control records release partial output",
+            "a memo names its time the way saved files do",
+            "a new memo repeats the records of a saved one",
+            "a new memo releases partial output",
         }, .step = "test-control-insert", .description = "도형·글상자·머리말·꼬리말 만들기와 이력을 검사합니다" },
     }) |entry| {
         const extension_tests = b.addTest(.{

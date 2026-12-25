@@ -34,7 +34,9 @@ fn validateMode(a: std.mem.Allocator, trees: []const Tree, section: usize, rows:
         const begin_marker = if (marker.kind == .begin) marker else report.markers[marker.matched_marker_index.?];
         const kind = begin_marker.begin.?.type_raw orelse return error.UnsupportedStructuralFieldEdit;
         const formula = allow_formula and std.mem.eql(u8, kind, "FORMULA");
-        if ((!@import("field_text_kind.zig").supported(kind) and !formula) or begin_marker.sub_list_children != 0 or begin_marker.unexpected_children != 0) return error.UnsupportedStructuralFieldEdit;
+        // A memo keeps its own list in the mark, which stays in one paragraph.
+        if (!formula and !@import("field_label_marker_policy.zig").supported(begin_marker, true)) return error.UnsupportedStructuralFieldEdit;
+        if (formula and (begin_marker.sub_list_children != 0 or begin_marker.unexpected_children != 0)) return error.UnsupportedStructuralFieldEdit;
         if (formula) try formula_owners.put(a, begin_marker.element_index, std.math.maxInt(usize));
         if (remaining.count() >= limit) return error.LimitExceeded;
         const begin = if (marker.kind == .begin) marker.element_index else report.markers[marker.matched_marker_index.?].element_index;

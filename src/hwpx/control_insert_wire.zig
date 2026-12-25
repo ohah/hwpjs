@@ -7,10 +7,11 @@ pub const Request = struct {
     kind: values.Kind,
     box: ?values.Box = null,
     area: ?values.Area = null,
+    memo: ?values.Memo = null,
     resources: ?values.Resources = null,
 
     pub fn value(self: Request) values.Values {
-        return .{ .kind = self.kind, .box = self.box, .area = self.area, .resources = self.resources };
+        return .{ .kind = self.kind, .box = self.box, .area = self.area, .memo = self.memo, .resources = self.resources };
     }
 };
 

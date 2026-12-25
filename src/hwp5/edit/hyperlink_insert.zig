@@ -110,7 +110,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, current: model.Secti
     return result;
 }
 
-fn nextInstance(decoded: []const []u8) !u32 {
+pub fn nextInstance(decoded: []const []u8) !u32 {
     var maximum: u32 = 0;
     for (decoded) |raw| {
         var records = @import("../record.zig").Iterator.init(raw, .{});

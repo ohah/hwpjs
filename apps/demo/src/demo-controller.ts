@@ -922,6 +922,7 @@ export async function mountDemo(
       'insert-shape': controlInsert.presentation('shape'),
       'insert-header': controlInsert.presentation('header'),
       'insert-footer': controlInsert.presentation('footer'),
+      'insert-comment': controlInsert.presentation('memo'),
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
@@ -1494,6 +1495,10 @@ export async function mountDemo(
     }
     if (action.command === 'insert-shape') {
       controlInsert.openShapes();
+      return;
+    }
+    if (action.command === 'insert-comment') {
+      void controlInsert.insertMemo();
       return;
     }
     if (action.command === 'insert-header' || action.command === 'insert-footer') {

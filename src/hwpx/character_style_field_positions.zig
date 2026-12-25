@@ -17,8 +17,7 @@ pub fn retain(session: *const @import("editor_session.zig").Session, section: us
             if (marker.section_ordinal != section or try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index) != paragraph.template_element) continue;
             contains_marker = true;
             const begin = if (marker.kind == .begin) marker else source.source.report.markers[marker.matched_marker_index orelse return error.InvalidFieldLinks];
-            const kind = begin.begin.?.type_raw orelse "";
-            if (!@import("field_text_kind.zig").supported(kind) or begin.unexpected_children != 0 or begin.sub_list_children != 0) supported = false;
+            if (!@import("field_label_marker_policy.zig").supported(begin, true)) supported = false;
         }
         if (!contains_marker or !supported) continue;
         const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);

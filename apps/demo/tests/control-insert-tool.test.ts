@@ -72,6 +72,7 @@ function setup({ area = null as any, available = true, status = 'committed-with-
   });
   return {
     tool,
+    state,
     calls,
     targets,
     statuses,
@@ -118,6 +119,32 @@ test('a drawn shape is selected, and a text box takes the caret instead', async 
   await h.draw('textbox', { kind: 'drawn', shape: { page: 0, box, place } });
   assert.deepEqual(h.calls[1].payload.options, { kind: 'textbox', box });
   assert.equal(h.selected.length, 1);
+});
+
+test('a memo is about the selected text, or about the word at the caret', async () => {
+  const h = setup();
+  const paragraphs = [{ section: 0, paragraph: 3, text: '첫째 둘째 셋째' }];
+  const at = (startUnit: number, endUnit: number) => {
+    Object.assign(h.state, { selection: { section: 0, paragraph: 3, startUnit, endUnit } });
+    return h.tool.insertMemo();
+  };
+  Object.assign(h.state.content, { paragraphs });
+  assert.equal(h.tool.presentation('memo').enabled, true);
+  await at(1, 5);
+  await at(4, 4);
+  assert.deepEqual(h.targets, [
+    [{ section: 0, paragraph: 4 }, 1],
+    [{ section: 0, paragraph: 4 }, 3],
+  ]);
+  assert.deepEqual(
+    h.calls.map(({ payload }) => payload.options),
+    [4, 2].map((length) => ({ kind: 'memo', memo: { length, author: '사용자' } })),
+  );
+  assert.match(h.statuses.at(-1)!, /메모를 넣었습니다/);
+  paragraphs[0].text = '';
+  await at(0, 0);
+  assert.equal(h.calls.length, 2);
+  assert.match(h.statuses.at(-1)!, /글을 먼저 고르세요/);
 });
 
 test('Enter puts the shape into the text line at the caret', async () => {

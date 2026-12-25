@@ -25,8 +25,7 @@ pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
     for (report.markers) |marker| {
         if (marker.section_ordinal != section or try @import("paragraph_site_owner.zig").ancestor(&trees[section], marker.element_index) != current.paragraphs[index].template_element) continue;
         const begin = if (marker.kind == .begin) marker else report.markers[marker.matched_marker_index orelse return null];
-        const kind = begin.begin.?.type_raw orelse return null;
-        if (!@import("field_text_kind.zig").supported(kind)) return null;
+        if (!@import("field_label_marker_policy.zig").supported(begin, true)) return null;
     }
     if (try @import("field_head_split.zig").prepare(a, trees, section, current, index, start, end, id, &report, limit, max_markers)) |values| return values;
     if (current.paragraphs[index].character_styles != null) {

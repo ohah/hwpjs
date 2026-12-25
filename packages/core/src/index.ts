@@ -371,6 +371,7 @@ export type {
   ControlInsertResources,
   DrawingInsertBox,
   DrawingInsertKind,
+  MemoInsertValues,
   PageAreaInsertArea,
   PageAreaInsertKind,
 } from './commands/control-insert.ts';

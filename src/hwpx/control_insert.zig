@@ -1,4 +1,4 @@
-//! Detached package creation of one drawing, header or footer. History
+//! Detached package creation of one drawing, header, footer or memo. History
 //! publishes the prepared candidate; a refused request changes nothing.
 const std = @import("std");
 const editor = @import("editor_session.zig");
@@ -35,6 +35,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .line => "line",
         .header => "header",
         .footer => "footer",
+        .memo => "fieldBegin",
     };
 }
 
@@ -48,8 +49,8 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     const p = view.paragraphs[target.paragraph - section.first_paragraph];
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
-    // Only a drawing in the text line may stand in a table cell.
-    if (value.box == null or !value.box.?.in_line) {
+    // Only a memo or a drawing in the text line may stand in a table cell.
+    if (value.kind != .memo and (value.box == null or !value.box.?.in_line)) {
         const parent = section.tree.elements[p.template_element].parent orelse return error.UnsupportedControlInsertOwner;
         if (section.tree.elements[parent].parent != null) return error.UnsupportedControlInsertOwner;
     }
@@ -68,6 +69,25 @@ const GuardContext = struct {
     }
 };
 
+/// Memos count from one through the whole document.
+fn nextMemo(session: *const editor.Session) !u32 {
+    var last: u32 = 0;
+    for (session.sections) |*section| for (section.tree.elements, 0..) |element, node| {
+        if (!element.is(uri, "fieldBegin")) continue;
+        const kind = try section.tree.attributeValue(session.allocator, node, "", "type") orelse continue;
+        const name = try kind.toUtf8(session.allocator, 4096);
+        defer session.allocator.free(name);
+        if (!std.mem.eql(u8, name, "MEMO")) continue;
+        last += 1;
+        const order = fields.optionalUnsigned(session.allocator, &section.tree, node, "zorder", 4096) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => continue,
+        } orelse continue;
+        if (order <= std.math.maxInt(i32)) last = @max(last, order);
+    };
+    return last + 1;
+}
+
 /// The new drawing stands above every drawing that is already in the document.
 fn nextOrder(session: *const editor.Session) !u32 {
     var next: u32 = 0;
@@ -79,6 +99,42 @@ fn nextOrder(session: *const editor.Session) !u32 {
         if (order >= next) next = @as(u32, @intCast(order)) + 1;
     };
     return @min(next, std.math.maxInt(i32));
+}
+
+const Place = struct {
+    paragraph: usize,
+    witness: []const u8,
+    limit: usize,
+    guard: @import("inline_object_anchor_insert.zig").Guard,
+
+    fn write(self: Place, a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, unit: u32, fragment: []const u8) ![]u8 {
+        return @import("inline_object_anchor_insert.zig").writeChecked(a, tree, self.paragraph, unit, self.witness, fragment, self.limit, self.guard);
+    }
+};
+
+/// A memo begins and ends as a field around its text. The end goes in first
+/// under a name of its own, because half a field is not a document.
+fn around(current: *editor.Session, target: inline_insert.Target, tree: *const @import("xml_part_tree.zig").Tree, place: Place, begin: []const u8, memo: values.Memo, id: u32) ![]u8 {
+    const a = current.allocator;
+    const end_unit = std.math.add(u32, target.unit, memo.length) catch return error.InvalidTextPosition;
+    if (end_unit > try @import("text_site_edit.zig").utf16Length(target.expected_text)) return error.InvalidTextPosition;
+    const exterior = try @import("field_source_outside_positions.zig").prepareAction(current, target.section, target.paragraph, end_unit, end_unit, .splice);
+    if (exterior) |positions| a.free(positions);
+    const create = @import("control_insert_xml.zig");
+    const pair = try create.memoEnd(a, id);
+    defer pair.deinit(a);
+    if (std.mem.indexOf(u8, tree.source, pair.name) != null) return error.InvalidControlInsertIdentity;
+    const ended = try place.write(a, tree, end_unit, pair.placeholder);
+    defer a.free(ended);
+    var next = try @import("section_tree.zig").parse(a, ended, 0, 0, .{ .max_xml_bytes = place.limit });
+    defer next.deinit(a);
+    const begun = try place.write(a, &next, target.unit, begin);
+    defer a.free(begun);
+    const at = std.mem.indexOf(u8, begun, pair.placeholder) orelse return error.InvalidControlInsertResult;
+    const result = try std.mem.concat(a, u8, &.{ begun[0..at], pair.end, begun[at + pair.placeholder.len ..] });
+    errdefer a.free(result);
+    if (std.mem.indexOf(u8, result, pair.name) != null) return error.InvalidControlInsertResult;
+    return result;
 }
 
 /// `target` is the internal resolver's saved physical target, not public wire.
@@ -107,10 +163,16 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     try @import("file_transform_security.zig").validate(a, &doc, options.max_xml_bytes);
     const ids = try inline_insert.nextPackageIds(a, &doc, 3, options.max_xml_bytes, options.max_output_bytes);
     defer a.free(ids);
-    const fragment = try @import("control_insert_xml.zig").create(a, value, .{ .object = ids[0], .instance = ids[1], .paragraph = ids[2], .z_order = try nextOrder(&current) }, options.max_xml_bytes);
+    const create = @import("control_insert_xml.zig");
+    const order = if (value.kind == .memo) try nextMemo(&current) else try nextOrder(&current);
+    const fragment = try create.create(a, value, .{ .object = ids[0], .instance = ids[1], .paragraph = ids[2], .z_order = order }, options.max_xml_bytes);
     defer a.free(fragment);
     var guard: GuardContext = .{ .protection = &protection, .section = target.section };
-    const changed = try @import("inline_object_anchor_insert.zig").writeChecked(a, tree, node, target.unit, target.expected_text, fragment, options.max_xml_bytes, .{ .context = &guard, .check = GuardContext.check });
+    const place: Place = .{ .paragraph = node, .witness = target.expected_text, .limit = options.max_xml_bytes, .guard = .{ .context = &guard, .check = GuardContext.check } };
+    const changed = if (value.memo) |memo|
+        try around(&current, target, tree, place, fragment, memo, ids[0])
+    else
+        try place.write(a, tree, target.unit, fragment);
     defer a.free(changed);
     const bytes = try @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = current.sections[target.section].entry_index, .bytes = changed }}, .{ .max_output_bytes = options.max_output_bytes });
     errdefer a.free(bytes);
