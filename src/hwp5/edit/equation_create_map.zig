@@ -161,6 +161,8 @@ fn sectionIntents(result: *model.Section, projected: model.Section, map: Map) !v
 pub fn paragraph(p: *model.Paragraph, actual: model.Paragraph, map: Map) !void {
     p.source_node = actual.source_node;
     p.header_template = null;
+    // The record of a new paragraph holds its page or column break now.
+    p.break_before = null;
     p.parent_node = actual.parent_node;
     p.deferred_direct_records = actual.deferred_direct_records;
     if (p.restart_control_source) |old| p.restart_control_source = try map.get(old);
