@@ -86,6 +86,7 @@ export function attachHwpxPolygons(editor, content) {
     content.rectangles = content.rectangles.filter((row) => row.source?.hwpxPolygon !== true);
   const sections = new Map();
   for (const paragraph of content.paragraphs) {
+    delete paragraph.floatingPolygonUnits;
     if (!sections.has(paragraph.section)) sections.set(paragraph.section, new Map());
     const table = sections.get(paragraph.section);
     table.set(paragraph.paragraph, table.has(paragraph.paragraph) ? null : paragraph);
@@ -105,6 +106,13 @@ export function attachHwpxPolygons(editor, content) {
           });
           continue;
         }
+        // One in front of the text or behind it takes no room in the line of its anchor.
+        if (
+          source.group_context === null &&
+          source.geometry.treat_as_character === false &&
+          [2, 3].includes(source.text_wrap)
+        )
+          (paragraph.floatingPolygonUnits ??= []).push(value.owner.anchor_unit);
         const rows = source.geometry.treat_as_character
           ? (content.rectangles ??= [])
           : content.polygons;
