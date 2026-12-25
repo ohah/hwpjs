@@ -119,7 +119,7 @@ export function hasOnlyHwp5TableLineOverlays(content) {
       anchor.paragraph === paragraph &&
       anchor.anchorUnit === anchorUnit &&
       !line.groupContext &&
-      line.state === 'located' &&
+      ['located', 'reference_located'].includes(line.state) &&
       !line.placementError &&
       placement?.geometry?.treatAsCharacter === false &&
       placement.flow?.textWrap === 3 &&

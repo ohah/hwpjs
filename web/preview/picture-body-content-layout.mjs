@@ -22,7 +22,7 @@ function hasUnsupportedLines(content) {
   );
   return content.lines.some(
     (line) =>
-      line.state !== 'located' ||
+      !['located', 'reference_located'].includes(line.state) ||
       line.groupContext ||
       !anchors.has(`${line.section}:${line.paragraph}:${line.anchorUnit}:${line.anchorNode}`),
   );

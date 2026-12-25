@@ -89,7 +89,8 @@ export function previewRectangleLayers(content, layout) {
       continue;
     }
     let shiftY = 0;
-    if (!grouped && source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap)) {
+    // One in a line of the text has its room there and pushes no text away.
+    if (!grouped && !inline && source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap)) {
       const reservations = (layout.drawingWrapReservations ?? []).filter(
         (item) =>
           item.section === drawing.section &&

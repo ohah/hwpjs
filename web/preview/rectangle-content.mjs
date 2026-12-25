@@ -1,6 +1,7 @@
 /** Complete section rectangle inventory, including nontext and grouped members. */
 export function attachRectangleSources(editor, content) {
-  content.rectangles = [];
+  // Polygons in a line of the text are here already.
+  content.rectangles = (content.rectangles ?? []).filter((row) => row.source?.hwpxPolygon === true);
   content.rectangleSourceErrors = [];
   const paragraphs = new Set(content.paragraphs.map((p) => `${p.section}:${p.paragraph}`));
   for (const section of new Set(content.paragraphs.map((p) => p.section))) {

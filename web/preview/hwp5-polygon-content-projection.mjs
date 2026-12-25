@@ -10,6 +10,9 @@ export function projectHwp5PolygonRoots(content, roots) {
     const polygons = (content.polygons ?? []).filter(
       (row) => !rootKeys.has(`${row.section}:${row.drawingNode}`),
     );
+    const rectangles = (content.rectangles ?? []).filter(
+      (row) => !rootKeys.has(`${row.section}:${row.drawingNode}`),
+    );
     const anchors = new Map();
     for (const root of roots) {
       const hosts = content.paragraphs.filter(
@@ -66,12 +69,12 @@ export function projectHwp5PolygonRoots(content, roots) {
       )
         return fail('UnsupportedHwp5GroupedPolygonTransform');
       const source = hwp5DrawingGeometry(root.source),
-        { width, height } = source.geometry;
+        { width, height } = source.geometry,
+        inline = source.geometry.treat_as_character === true;
       if (
         source.has_caption ||
         source.affect_line_spacing ||
-        source.geometry.treat_as_character ||
-        ![2, 3].includes(source.text_wrap) ||
+        (!inline && ![2, 3].includes(source.text_wrap)) ||
         rows[0].points.some(([x, y]) => x < -1 || y < -1 || x > width + 1 || y > height + 1)
       )
         return fail('UnsupportedHwp5GroupedPolygonFlow');
@@ -101,11 +104,14 @@ export function projectHwp5PolygonRoots(content, roots) {
         paint: { shadow_type: paint.shadowType },
       });
       const host = hosts[0];
-      let units = anchors.get(host);
-      if (!units) anchors.set(host, (units = new Set()));
-      if (units.has(root.anchorUnit)) return fail('AmbiguousHwp5PolygonAnchor');
-      units.add(root.anchorUnit);
-      polygons.push({
+      if (!inline) {
+        let units = anchors.get(host);
+        if (!units) anchors.set(host, (units = new Set()));
+        if (units.has(root.anchorUnit)) return fail('AmbiguousHwp5PolygonAnchor');
+        units.add(root.anchorUnit);
+      }
+      // One in a line of the text takes the room of its box there, like a rectangle.
+      (inline ? rectangles : polygons).push({
         section: root.section,
         drawingNode: root.componentNode,
         controlNode: root.controlNode,
@@ -120,7 +126,15 @@ export function projectHwp5PolygonRoots(content, roots) {
       const units = anchors.get(paragraph);
       return units ? { ...paragraph, floatingPolygonUnits: [...units] } : paragraph;
     });
-    return { state: 'projected', content: { ...content, paragraphs, polygons } };
+    return {
+      state: 'projected',
+      content: {
+        ...content,
+        paragraphs,
+        polygons,
+        ...((rectangles.length > 0 || content.rectangles) && { rectangles }),
+      },
+    };
   } catch (error) {
     return fail(error.message);
   }

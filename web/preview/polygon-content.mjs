@@ -5,6 +5,7 @@ function projectedPolygon(paragraph, value) {
   const rendering = source.rendering;
   const wrap = source.flow.text_wrap;
   const group = source.group_context;
+  const inline = group === null && source.geometry.treat_as_character === true;
   const wrapped = group === null && (wrap === 0 || wrap === 1);
   if (
     wrapped &&
@@ -27,7 +28,7 @@ function projectedPolygon(paragraph, value) {
     (group === null
       ? value.owner.anchor_node !== value.node ||
         source.position.flags[0] !== false ||
-        source.geometry.treat_as_character !== false
+        typeof source.geometry.treat_as_character !== 'boolean'
       : value.owner.anchor_node !== group?.root_anchor) ||
     ![0, 1, 2, 3].includes(wrap) ||
     rendering.matrix_error !== null ||
@@ -58,6 +59,7 @@ function projectedPolygon(paragraph, value) {
     ...source,
     stroke: source.stroke_style === 0 ? { style: 0 } : source.stroke,
     rendering_polygon: points,
+    ...(inline && { rendering_corners: boxCorners(source.geometry) }),
     polygon_closed: closed,
     text_wrap: source.flow.text_wrap,
     affect_line_spacing: false,
@@ -66,10 +68,22 @@ function projectedPolygon(paragraph, value) {
   };
 }
 
-/** Attach polygons with an exact current non-text-bearing floating anchor. */
+const boxCorners = ({ width, height }) => [
+  [0, 0],
+  [width, 0],
+  [width, height],
+  [0, height],
+];
+
+/**
+ * Attach polygons with an exact current non-text-bearing anchor. One that stands in a line of the
+ * text takes the room of its box there like a rectangle, so it joins the rectangles.
+ */
 export function attachHwpxPolygons(editor, content) {
   content.polygons = [];
   content.polygonSourceErrors = [];
+  if (content.rectangles)
+    content.rectangles = content.rectangles.filter((row) => row.source?.hwpxPolygon !== true);
   const sections = new Map();
   for (const paragraph of content.paragraphs) {
     if (!sections.has(paragraph.section)) sections.set(paragraph.section, new Map());
@@ -91,7 +105,10 @@ export function attachHwpxPolygons(editor, content) {
           });
           continue;
         }
-        content.polygons.push({
+        const rows = source.geometry.treat_as_character
+          ? (content.rectangles ??= [])
+          : content.polygons;
+        rows.push({
           section,
           drawingNode: value.node,
           hostParagraph,

@@ -5,6 +5,39 @@ import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
+import { decoratedLinePlan } from './decorated-line-plan.mjs';
+
+const arrowStyles = ['NORMAL', 'ARROW', 'SPEAR'];
+const arrowLevels = ['SMALL', 'MEDIUM', 'LARGE'];
+
+/** Arrow heads as the bits of the line name them. Null without any, or for a line with another look. */
+function arrowPlan(endpoint, attributes, stroke) {
+  const heads = [
+    ['head', attributes >>> 10, attributes >>> 22, attributes >>> 30],
+    ['tail', attributes >>> 16, attributes >>> 26, attributes >>> 31],
+  ];
+  if (heads.every(([, style]) => (style & 63) === 0)) return undefined;
+  const source = {
+    sourceOnly: true,
+    node: endpoint.line_node,
+    attributes: {
+      style: stroke.style === 1 ? 'SOLID' : null,
+      endCap: 'FLAT',
+      outlineStyle: 'NORMAL',
+      alpha: '0',
+      color: `#${stroke.color.toString(16).padStart(6, '0')}`,
+      width: String(stroke.width),
+    },
+  };
+  for (const [side, style, size, fill] of heads)
+    Object.assign(source.attributes, {
+      [`${side}Style`]: arrowStyles[style & 63] ?? null,
+      [`${side}Sz`]: `${arrowLevels[Math.trunc((size & 15) / 3)]}_${arrowLevels[(size & 15) % 3]}`,
+      [`${side}fill`]: String(fill & 1),
+    });
+  const plan = decoratedLinePlan({ node: source.node, endpoints: endpoint.points }, source);
+  return plan.state === 'planned' ? plan : null;
+}
 
 // 원본 좌표 해석은 native에 유지하고 현재 표시 앵커와 공통 선 모델만 조립합니다.
 export function attachHwp5Lines(editor, content) {
@@ -79,7 +112,8 @@ export function attachHwp5Lines(editor, content) {
         validateHwp5DrawingStyleSources([style]);
         const tail = hwp5DrawingPaintTail(style),
           attributes = style.border.attributes.raw,
-          stroke = hwp5StrokeDisplay(style.border);
+          stroke = hwp5StrokeDisplay(style.border),
+          referencePlan = stroke && arrowPlan(endpoint, attributes, stroke);
         if (
           endpoint.attributes !== 0 ||
           endpoint.extra_nonzero ||
@@ -96,8 +130,7 @@ export function attachHwp5Lines(editor, content) {
           !stroke ||
           !drawingStrokeParts(stroke.style) ||
           ((attributes >>> 6) & 15) !== 1 ||
-          ((attributes >>> 10) & 63) !== 0 ||
-          ((attributes >>> 16) & 63) !== 0 ||
+          referencePlan === null ||
           style.border.outline !== 0
         )
           throw new Error('UnsupportedHwp5LinePaint');
@@ -127,7 +160,8 @@ export function attachHwp5Lines(editor, content) {
               }
             : {}),
           anchorUnit: root.anchorUnit,
-          state: 'located',
+          state: referencePlan ? 'reference_located' : 'located',
+          ...(referencePlan && { referencePlan }),
           error: null,
           placementError: null,
           endpoints: endpoint.points.map((point) => [...point]),
