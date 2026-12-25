@@ -202,6 +202,27 @@ function inCellColumn(object) {
   return { ...object, source: { ...object.source, position } };
 }
 
+/**
+ * A line below a table of its own paragraph begins behind the anchor of that table, and has no
+ * height when it holds nothing else. An object of the paragraph still hangs from it.
+ */
+function withTableAnchors(paragraphs, layout) {
+  const texts = new Map(paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row.text]));
+  const seen = new Set();
+  let changed = false;
+  const rows = layout.rows.map((row) => {
+    const id = `${row.section}:${row.paragraph}`;
+    if (row.kind !== 'text' || seen.has(id)) return row;
+    seen.add(id);
+    const before = texts.get(id)?.slice(0, row.startUnit);
+    if (!before || /[^\ufffc]/.test(before)) return row;
+    changed = true;
+    const textHeight = row.textHeight || 1;
+    return { ...row, startUnit: 0, text: before + row.text, textHeight };
+  });
+  return changed ? { ...layout, rows } : layout;
+}
+
 function layoutAround(content, selected, measure, maxRows, options) {
   // What stands on a line of another object's text goes with that text.
   const inside = new Set(
@@ -262,12 +283,13 @@ function layoutAround(content, selected, measure, maxRows, options) {
   const shifted = new Map(
     (layout.placeholderReservations ?? []).map((row) => [`${row.section}:${row.drawingNode}`, row]),
   );
+  const anchored = withTableAnchors(body.paragraphs, layout);
   const places = objects.map((object) => {
     const place =
       shifted.get(object.id) ??
       (inlineItem(object)
         ? inlineRectangle(object, layout.rows)
-        : projectFloatingObjectPage({ ...object, state: 'located' }, body.paragraphs, layout));
+        : projectFloatingObjectPage({ ...object, state: 'located' }, body.paragraphs, anchored));
     return place?.rectangle
       ? { object, rectangle: place.rectangle, pageOrdinal: place.pageOrdinal }
       : { object, rectangle: null };

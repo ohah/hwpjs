@@ -188,6 +188,15 @@ test('an object left out still owns its place beside a block table', () => {
   assert.equal(result.error, undefined);
   assert.equal(result.state, 'paginated');
   assert.equal(result.objectPlaceholders.length, 1);
+  // Behind the table the object hangs from a line that has no text of its own.
+  const behind = layout({
+    ...content,
+    oles: [ole(placement(3, { horizontal_offset: 750 }), { anchorUnit: 1 })],
+    tables: [{ ...content.tables[0], anchorUnit: 0 }],
+  });
+  const line = textRow(behind, 0);
+  assert.equal(behind.objectPlaceholders[0].rectangle.y, line.y);
+  assert.ok(line.y >= 100);
 });
 
 test('an object that owns text names its shapes and one with a table is never left out', () => {
