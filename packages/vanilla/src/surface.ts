@@ -16,7 +16,11 @@ import type {
   BodyPlace,
   PageAreaPlace,
 } from './new-drawing.ts';
-import { drawingCenter, pageAreaPlace, pageOpening } from '../../../web/preview/new-drawing-placement.mjs';
+import {
+  drawingCenter,
+  pageAreaPlace,
+  pageOpening,
+} from '../../../web/preview/new-drawing-placement.mjs';
 import { listenToDesk } from './desk-pointer.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
