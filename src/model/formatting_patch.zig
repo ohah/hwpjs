@@ -17,7 +17,21 @@ pub const Font = union(enum) { id: u32, name: []const u8 };
 pub const Alignment = enum { LEFT, RIGHT, CENTER, JUSTIFY, DISTRIBUTE, DISTRIBUTE_SPACE };
 pub const ResetScope = enum { character, paragraph, all };
 pub const ResetResources = struct { style_id: u32, character: ?u32 = null, paragraph: ?u32 = null };
-pub const Bullet = struct { id: ?u32 };
+/// What stands before a paragraph: nothing, a bullet or a number of a numbering definition.
+/// An outline number comes from the section and is only read.
+pub const Bullet = struct {
+    id: ?u32,
+    kind: enum { bullet, number, outline } = .bullet,
+    level: u8 = 0,
+
+    /// The levels that every numbering definition describes.
+    pub const levels = 7;
+    /// How a reply names it.
+    pub fn name(self: Bullet) []const u8 {
+        if (self.id == null) return "none";
+        return if (self.kind == .bullet) "existing" else @tagName(self.kind);
+    }
+};
 pub const Paragraph = struct {
     /// The whole paragraph takes the style, so no other field comes with it.
     style: ?u32 = null,

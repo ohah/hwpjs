@@ -2825,7 +2825,7 @@ pub const Session = opaque {
             };
             const id = try self.paragraphShapeId(owner.section, owner.paragraph);
             _ = try @import("bullet_apply.zig").reference(a, source.bytes, source.version, id);
-            if (value.id) |identity| try @import("bullet_apply.zig").eligible(a, source.bytes, source.version, identity);
+            try @import("bullet_apply.zig").eligible(a, source.bytes, source.version, value);
         }
         if (patch.paragraph.spacing) |value| {
             const shapes = try self.paragraphShapes(a);

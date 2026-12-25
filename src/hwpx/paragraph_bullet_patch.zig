@@ -18,9 +18,9 @@ fn readWithDefinitions(a: std.mem.Allocator, tree: *const Tree, node: usize, def
     if (tree.elements[selected].parent != node) return error.UnsupportedConditionalHeading;
     const id = (try fields.optionalUnsigned(a, tree, selected, "idRef", 64)) orelse return error.UnobservedBulletReference;
     const level = (try fields.optionalUnsigned(a, tree, selected, "level", 64)) orelse return error.UnobservedBulletLevel;
+    if (heading.kind == .number or heading.kind == .outline) return .{ .id = id, .kind = if (heading.kind == .number) .number else .outline, .level = std.math.cast(u8, level) orelse return error.UnsupportedBulletLevel };
     if (level != 0) return error.UnsupportedBulletLevel;
     if (heading.kind == .none) return .{ .id = null };
-    if (heading.kind != .bullet) return error.UnsupportedParagraphHeadingKind;
     // Keep image/checkable/duplicate/unresolved declarations out of this writer.
     if (heading.marker == null) return error.UnsupportedBulletDeclaration;
     return .{ .id = id };
@@ -30,9 +30,29 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bul
     var definitions = try @import("paragraph_heading_display.zig").bullets(a, tree);
     defer definitions.deinit(a);
     _ = try readWithDefinitions(a, tree, node, definitions);
-    if (value.id) |id| {
-        if ((definitions.get(id) orelse null) == null) return error.UnsupportedBulletDeclaration;
+    if (value.id) |id| switch (value.kind) {
+        .bullet => if ((definitions.get(id) orelse null) == null) return error.UnsupportedBulletDeclaration,
+        .number => {
+            if (value.level >= Bullet.levels) return error.UnsupportedBulletLevel;
+            const known = try numberings(a, tree);
+            defer a.free(known);
+            if (std.mem.indexOfScalar(u32, known, id) == null) return error.UnknownNumberingDefinition;
+        },
+        .outline => return error.UnsupportedParagraphHeadingKind,
+    };
+}
+
+/// The numbering definitions of the header, in its order.
+pub fn numberings(a: std.mem.Allocator, tree: *const Tree) ![]u32 {
+    var output: std.ArrayList(u32) = .empty;
+    errdefer output.deinit(a);
+    for (tree.elements, 0..) |element, index| {
+        if (!element.is(head, "numbering")) continue;
+        const parent = element.parent orelse continue;
+        if (!tree.elements[parent].is(head, "numberings")) continue;
+        try output.append(a, (try fields.optionalUnsigned(a, tree, index, "id", 64)) orelse continue);
     }
+    return output.toOwnedSlice(a);
 }
 
 pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bullet, limit: usize) ![]u8 {
@@ -48,7 +68,9 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, node: usize, valu
     const names = [_][]const u8{ "type", "idRef", "level" };
     const id = try std.fmt.allocPrint(a, "{d}", .{value.id orelse 0});
     defer a.free(id);
-    const values = [_][]const u8{ if (value.id != null) "BULLET" else "NONE", id, "0" };
+    const level = try std.fmt.allocPrint(a, "{d}", .{if (value.id == null) 0 else value.level});
+    defer a.free(level);
+    const values = [_][]const u8{ if (value.id == null) "NONE" else if (value.kind == .number) "NUMBER" else "BULLET", id, level };
     var replacements: [3]?[]u8 = @splat(null);
     defer for (replacements) |bytes| if (bytes) |owned| a.free(owned);
     for (names, values, 0..) |name, text, index| {
@@ -93,7 +115,6 @@ test "paragraph bullet writer rejects missing duplicate and nonbullet source" {
     const a = std.testing.allocator;
     const cases = [_][]const u8{
         "<h:heading type='NONE'/>",
-        "<h:heading type='NUMBER' idRef='1' level='0'/>",
         "<h:heading type='BULLET' idRef='7' level='1'/>",
         "<h:heading type='BULLET' idRef='999' level='0'/>",
         "<h:heading type='NONE' idRef='0' level='0'/><h:heading type='NONE' idRef='0' level='0'/>",

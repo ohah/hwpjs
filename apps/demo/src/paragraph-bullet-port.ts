@@ -15,7 +15,8 @@ const uint = (value: unknown): value is number =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 0xffffffff;
 function value(raw: unknown): ParagraphBullet | null {
   const selected = raw as Partial<ParagraphBullet> | null;
-  if (selected?.kind === 'none') return { kind: 'none' };
+  // 번호와 개요는 글머리표가 아니며, 글머리표를 적용하면 바뀐다.
+  if (['none', 'number', 'outline'].includes(selected?.kind as string)) return { kind: 'none' };
   if (selected?.kind === 'existing' && uint(selected.id))
     return { kind: 'existing', id: selected.id };
   return null;

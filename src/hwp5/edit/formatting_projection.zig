@@ -105,6 +105,14 @@ pub const Backend = struct {
     pub fn styleResources(self: Backend, style: u32, a: std.mem.Allocator) !m.ResetResources {
         return @import("formatting_style_reset.zig").readStyle(self.session, a, style);
     }
+    /// The numbering definitions that a paragraph can take a number from.
+    pub fn numberings(self: Backend, a: std.mem.Allocator) ![]const u32 {
+        var source = try self.session.formattingSource(a);
+        defer source.deinit();
+        const ids = try a.alloc(u32, try @import("bullet_apply.zig").numberings(source.bytes));
+        for (ids, 1..) |*id, number| id.* = @intCast(number);
+        return ids;
+    }
     pub fn paragraphStyles(self: Backend, a: std.mem.Allocator) ![]const common.Style {
         return @import("formatting_style_reset.zig").paragraphStyles(self.session, a);
     }
@@ -340,8 +348,9 @@ pub const Backend = struct {
             const id = try self.session.paragraphShapeId(selected.section, selected.paragraph);
             const bullet = @import("bullet_apply.zig").reference(a, source.bytes, source.version, id) catch |err| return if (err == error.OutOfMemory) err else p.unknown(@errorName(err), @errorName(err));
             var value = p.map(a);
-            try p.put(a, &value, "kind", try p.text(a, if (bullet.id != null) "existing" else "none"));
+            try p.put(a, &value, "kind", try p.text(a, bullet.name()));
             if (bullet.id) |identity| try p.put(a, &value, "id", p.integer(identity));
+            if (bullet.id != null and bullet.kind != .bullet) try p.put(a, &value, "level", p.integer(bullet.level));
             return p.known(value, true, null, null);
         }
         if (eq(field, "paragraph.style")) return p.known(p.integer((try self.session.paragraph(selected.section, selected.paragraph)).style_id), true, null, null);

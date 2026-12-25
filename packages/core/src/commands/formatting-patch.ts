@@ -1,10 +1,12 @@
 import type { CharacterFormattingPatch, FormattingReset } from './character-formatting-patch.ts';
 import type { SelectionTarget } from './commands.ts';
 import type { BorderPatch, BackgroundPatch } from './formatting-resource-intent.ts';
-/** Existing HWPX character-bullet declaration. No declaration creation or list continuation. */
+/** What stands before a paragraph. A reply can also name an `outline`, which a patch only replaces. */
 export type ParagraphBullet =
   | { readonly kind: 'none' }
-  | { readonly kind: 'existing'; readonly id: number };
+  | { readonly kind: 'existing'; readonly id: number }
+  /** A number of a definition from `numberings` of the capabilities. The level is 0 to 6. */
+  | { readonly kind: 'number'; readonly id: number; readonly level?: number };
 export interface ParagraphFormattingPatch {
   /** A paragraph style of the document, from `styles` of the capabilities. It replaces the shape of
    * the paragraph and of all its letters, so no other field can come with it. */
@@ -105,6 +107,8 @@ export type FormattingCapabilities =
       readonly binding: FormattingBinding;
       /** The styles that a paragraph can take, in the order of the document. */
       readonly styles?: readonly { readonly id: number; readonly name: string }[];
+      /** The numbering definitions of the document. */
+      readonly numberings?: readonly number[];
       readonly fields: Readonly<
         Record<
           string,

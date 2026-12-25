@@ -187,6 +187,9 @@ pub fn Service(comptime format: @import("../model/document.zig").Format) type {
                 try styles.array.append(row);
             }
             try p.put(aa, &root, "styles", styles);
+            var numberings = p.V{ .array = std.json.Array.init(aa) };
+            for (try self.backend.numberings(aa)) |id| try numberings.array.append(p.integer(id));
+            try p.put(aa, &root, "numberings", numberings);
             return encode(a, root);
         }
         fn encode(a: std.mem.Allocator, root: p.V) ![]u8 {

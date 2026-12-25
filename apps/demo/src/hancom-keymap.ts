@@ -24,6 +24,14 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
   ],
   'paragraph-properties': ['문단 모양', 'Paragraph shape', ['KeyT', ['Alt']]],
   'paragraph-style': ['스타일', 'Styles', ['F6', []]],
+  'paragraph-number': [
+    '문단 번호 적용/해제',
+    'Toggle paragraph number',
+    ['Insert', ['Control', 'Shift'], pc],
+    ['KeyI', ['Control', 'Shift'], mac],
+  ],
+  'deepen-number': ['번호 한 수준 아래로', 'Deeper number level', ['NumpadAdd', ['Control']]],
+  'raise-number': ['번호 한 수준 위로', 'Higher number level', ['NumpadSubtract', ['Control']]],
   'format-copy': [
     '모양 복사',
     'Copy format',

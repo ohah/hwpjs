@@ -11,7 +11,7 @@ pub fn read(bytes: []const u8, version: Version, id: u16) !Bullet {
             const p = try @import("../docinfo/para_shape.zig").ParaShape.parse(r.payload, version);
             const kind = (p.attributes >> 23) & 3;
             if (kind == 0) return .{ .id = null };
-            if (kind != 3) return error.UnsupportedParagraphHeadingKind;
+            if (kind != 3) return .{ .id = p.head_id, .kind = if (kind == 1) .outline else .number, .level = std.math.cast(u8, p.effectiveLevel()) orelse return error.UnsupportedBulletLevel };
             if (p.effectiveLevel() != 0) return error.UnsupportedBulletLevel;
             if (p.head_id == 0) return error.InvalidBulletId;
             return .{ .id = p.head_id };
@@ -22,6 +22,8 @@ pub fn read(bytes: []const u8, version: Version, id: u16) !Bullet {
 }
 pub fn write(a: std.mem.Allocator, input: []const u8, version: Version, id: u16, value: Bullet) ![]u8 {
     if (value.id) |v| if (v == 0 or v > std.math.maxInt(u16)) return error.InvalidBulletId;
+    if (value.level >= Bullet.levels or value.kind == .outline) return error.UnsupportedBulletLevel;
+    const heading: u32 = if (value.id == null) 0 else @as(u32, if (value.kind == .number) 2 else 3) << 23 | @as(u32, value.level) << 25;
     var it = @import("../record.zig").Iterator.init(input, .{});
     var n: usize = 0;
     while (try it.next()) |r| {
@@ -31,9 +33,9 @@ pub fn write(a: std.mem.Allocator, input: []const u8, version: Version, id: u16,
             const bytes = try a.dupe(u8, input);
             const offset = r.offset + r.raw.len - r.payload.len;
             const payload = bytes[offset..][0..r.payload.len];
-            std.mem.writeInt(u32, payload[0..4], (p.attributes & ~(@as(u32, 31) << 23)) | (if (value.id != null) @as(u32, 3) << 23 else 0), .little);
+            std.mem.writeInt(u32, payload[0..4], (p.attributes & ~(@as(u32, 31) << 23)) | heading, .little);
             std.mem.writeInt(u16, payload[30..32], @intCast(value.id orelse 0), .little);
-            if (p.level != null) std.mem.writeInt(u32, payload[54..58], 0, .little);
+            if (p.level != null) std.mem.writeInt(u32, payload[54..58], if (value.id == null) 0 else value.level, .little);
             return bytes;
         }
         n += 1;

@@ -1,4 +1,4 @@
-# 문단 스타일 적용
+# 문단 스타일과 문단 번호 적용
 
 문서에 있는 문단 스타일을 고른 문단에 적용합니다. HWPX와 HWP5가 같은 명령을 씁니다.
 
@@ -20,3 +20,9 @@
 - **HWP5**: 문단 머리의 스타일·문단 모양 번호와 글자 모양 구간을 바꿉니다. 글자 모양은 문단 끝까지 한 구간으로 만듭니다(`character_format.zig`의 `applyWhole`).
 
 데모의 스타일 창은 `apps/demo/src/paragraph-style-tool.ts`이고 웹한글처럼 F6으로 엽니다. 스타일을 새로 만들거나 고치는 기능은 없습니다.
+
+## 문단 번호
+
+문단 앞의 번호는 `paragraph.bullet`에 `{ kind: 'number', id, level }`로 붙이고 `{ kind: 'none' }`으로 뗍니다. `id`는 문서에 있는 번호 정의이며 `getFormattingCapabilities()`의 `numberings`에서 읽습니다. 수준은 0에서 6까지입니다. 개요 번호(`outline`)는 읽기만 하고, 번호나 글머리표로 바꿀 수는 있습니다. 개요 번호를 붙이려면 개요 스타일을 적용합니다.
+
+HWPX는 `heading`의 `type`·`idRef`·`level`, HWP5는 문단 모양 속성의 머리 종류·수준 비트와 번호 정의 번호를 바꿉니다(`paragraph_bullet_patch.zig`, `paragraph_bullet_payload.zig`). 데모는 문서의 첫 번호 정의를 씁니다. 번호 정의를 새로 만들거나 고치는 기능과 번호를 새로 시작하는 기능은 없습니다.

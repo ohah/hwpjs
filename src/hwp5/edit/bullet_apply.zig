@@ -13,10 +13,24 @@ pub fn authorize(document: *const model.Document, section: usize, paragraph: usi
 }
 pub fn reference(a: std.mem.Allocator, bytes: []const u8, version: Version, shape: u16) !Bullet {
     const current = try @import("paragraph_bullet_payload.zig").read(bytes, version, shape);
-    if (current.id) |id| try eligible(a, bytes, version, id);
+    if (current.id != null and current.kind == .bullet) try eligible(a, bytes, version, current);
     return current;
 }
-pub fn eligible(a: std.mem.Allocator, bytes: []const u8, version: Version, id: u32) !void {
+/// Numbering definitions count from one in the order of DocInfo.
+pub fn numberings(bytes: []const u8) !u32 {
+    var it = @import("../record.zig").Iterator.init(bytes, .{});
+    var count: u32 = 0;
+    while (try it.next()) |record| count += @intFromBool(record.tag == 23);
+    return count;
+}
+pub fn eligible(a: std.mem.Allocator, bytes: []const u8, version: Version, value: Bullet) !void {
+    const id = value.id orelse return;
+    if (value.kind != .bullet) {
+        if (value.kind == .outline) return error.UnsupportedParagraphHeadingKind;
+        if (value.level >= Bullet.levels) return error.UnsupportedBulletLevel;
+        if (id == 0 or id > try numberings(bytes)) return error.UnknownNumberingDefinition;
+        return;
+    }
     const info = try declarations.inspect(a, bytes, version);
     defer info.deinit(a);
     if (id == 0 or id > info.count) return error.InvalidBulletId;
@@ -27,7 +41,7 @@ pub fn applyReference(a: std.mem.Allocator, document: *model.Document, original:
     const current = try @import("resource_docinfo.zig").write(a, original, version, document, para_count, char_count, limit);
     defer a.free(current);
     _ = try reference(a, current, version, document.sections[section].paragraphs[paragraph].para_shape_id);
-    if (value.id) |id| try eligible(a, current, version, id);
+    try eligible(a, current, version, value);
     try @import("paragraph_alignment_apply.zig").applyWithBullet(a, document, original, version, para_count, section, paragraph, null, .{}, null, .{}, .{}, value, limit);
 }
 pub fn definition(a: std.mem.Allocator, document: *model.Document, original: []const u8, version: Version, para_count: usize, char_count: usize, request: dto.Request, limit: usize) !void {

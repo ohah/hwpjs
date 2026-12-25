@@ -83,6 +83,11 @@ import { decorateParagraphAlignmentFallback } from './paragraph-shape-fallback-v
 import * as paragraphShapeCore from '@hwpjs/core';
 import { createParagraphBulletTool } from './paragraph-bullet-tool.ts';
 import { isMarginCommand, marginCommands } from './margin-commands.ts';
+import {
+  createParagraphNumberTool,
+  isParagraphNumberCommand,
+  paragraphNumberCommands,
+} from './paragraph-number-tool.ts';
 import { createParagraphShapeTool } from './paragraph-shape-tool.ts';
 import { createParagraphStyleTool } from './paragraph-style-tool.ts';
 import type {
@@ -465,6 +470,12 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
     onStatus: note,
     onPresentationChange: () => shell.update(),
+  });
+  const paragraphNumber = createParagraphNumberTool({
+    editor,
+    core: paragraphShapeCore,
+    getHost: () => host,
+    onStatus: note,
   });
   const paragraphBullet = createParagraphBulletTool({
     root,
@@ -1069,6 +1080,7 @@ export async function mountDemo(
             'narrow-line-spacing': lineSpacing,
             'widen-line-spacing': lineSpacing,
             'paragraph-style': lineSpacing,
+            ...Object.fromEntries(paragraphNumberCommands.map((command) => [command, lineSpacing])),
             ...Object.fromEntries(marginCommands.map((command) => [command, lineSpacing])),
             'paragraph-properties': {
               ...lineSpacing,
@@ -1600,6 +1612,10 @@ export async function mountDemo(
       void paragraphStyle.open();
       return;
     }
+    if (isParagraphNumberCommand(action.command)) {
+      await paragraphNumber.run(action.command);
+      return;
+    }
     if (action.command === 'paragraph-bullets') {
       paragraphBullet.open();
       return;
@@ -2023,6 +2039,7 @@ export async function mountDemo(
     pageRestartTool.dispose();
     paragraphBullet.dispose();
     paragraphStyle.dispose();
+    paragraphNumber.dispose();
     paragraphShape.dispose();
     formatDialogs.dispose();
     characterQuick.dispose();
@@ -2100,6 +2117,7 @@ export async function mountDemo(
       pageRestartTool.dispose();
       paragraphBullet.dispose();
       paragraphStyle.dispose();
+      paragraphNumber.dispose();
       paragraphShape.dispose();
       formatDialogs.dispose();
       characterQuick.dispose();

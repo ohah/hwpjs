@@ -137,6 +137,13 @@ pub const Backend = struct {
         if (found.paragraph == null) return error.MissingResetStyleParagraph;
         return found;
     }
+    /// The numbering definitions that a paragraph can take a number from.
+    pub fn numberings(self: Backend, a: std.mem.Allocator) ![]const u32 {
+        var local: ?@import("formatting_preflight.zig").Context = null;
+        defer if (local) |*value| value.deinit();
+        const context = try self.currentContext(self.session.allocator, &local);
+        return @import("paragraph_bullet_patch.zig").numberings(a, &context.tree);
+    }
     pub fn paragraphStyles(self: Backend, a: std.mem.Allocator) ![]const common.Style {
         var local: ?@import("formatting_preflight.zig").Context = null;
         defer if (local) |*value| value.deinit();
@@ -436,8 +443,9 @@ pub const Backend = struct {
             const node = try @import("formatting_preflight.zig").node(a, &context.tree, "paraPr", id);
             const bullet = @import("paragraph_bullet_patch.zig").read(a, &context.tree, node) catch |err| return if (err == error.OutOfMemory) err else p.unknown(@errorName(err), @errorName(err));
             var value = p.map(a);
-            try p.put(a, &value, "kind", try p.text(a, if (bullet.id != null) "existing" else "none"));
+            try p.put(a, &value, "kind", try p.text(a, bullet.name()));
             if (bullet.id) |identity| try p.put(a, &value, "id", p.integer(identity));
+            if (bullet.id != null and bullet.kind != .bullet) try p.put(a, &value, "level", p.integer(bullet.level));
             return p.known(value, true, null, null);
         }
         if (eq(field, "paragraph.grid") or eq(field, "paragraph.borderConnect")) {

@@ -45,11 +45,17 @@ export function validateParagraphFormattingPatch(value: unknown): void {
       throw Error('ConflictingParagraphStyle');
   }
   if (p.bullet !== undefined) {
-    const bullet = object(p.bullet, ['kind', 'id']);
+    const bullet = object(p.bullet, ['kind', 'id', 'level']);
+    const level = bullet.level ?? 0;
     if (bullet.kind === 'none') {
-      if (Object.hasOwn(bullet, 'id')) throw Error('InvalidParagraphBullet');
+      if (Object.hasOwn(bullet, 'id') || Object.hasOwn(bullet, 'level'))
+        throw Error('InvalidParagraphBullet');
     } else if (
-      bullet.kind !== 'existing' ||
+      !['existing', 'number'].includes(bullet.kind as string) ||
+      (bullet.kind === 'existing' && Object.hasOwn(bullet, 'level')) ||
+      !Number.isInteger(level) ||
+      (level as number) < 0 ||
+      (level as number) > 6 ||
       !Number.isInteger(bullet.id) ||
       (bullet.id as number) < 0 ||
       (bullet.id as number) > 0xffffffff

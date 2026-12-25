@@ -166,9 +166,17 @@ fn decodePatch(root: V) !m.Patch {
             result.paragraph.style = @intCast(try uint(style, 0xffffffff));
         }
         if (get(p, "bullet")) |bullet| {
-            const kind = try enumeration(enum { none, existing }, try required(bullet, "kind"));
-            try keys(bullet, if (kind == .none) &.{"kind"} else &.{ "kind", "id" });
-            result.paragraph.bullet = .{ .id = if (kind == .existing) @intCast(try uint(try required(bullet, "id"), 0xffffffff)) else null };
+            const kind = try enumeration(enum { none, existing, number }, try required(bullet, "kind"));
+            try keys(bullet, switch (kind) {
+                .none => &.{"kind"},
+                .existing => &.{ "kind", "id" },
+                .number => &.{ "kind", "id", "level" },
+            });
+            result.paragraph.bullet = .{
+                .id = if (kind != .none) @intCast(try uint(try required(bullet, "id"), 0xffffffff)) else null,
+                .kind = if (kind == .number) .number else .bullet,
+                .level = if (get(bullet, "level")) |level| @intCast(try uint(level, m.Bullet.levels - 1)) else 0,
+            };
         }
         if (get(p, "grid")) |v| result.paragraph.flags.grid = try boolean(v);
         if (get(p, "borderConnect")) |v| result.paragraph.flags.border_connect = try boolean(v);
