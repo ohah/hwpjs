@@ -633,6 +633,7 @@ export type {
 
 export {
   captureHyperlinkOption,
+  checkedHyperlinkLabel,
   checkedHyperlinkUrl,
   type HyperlinkCapture,
   type HyperlinkOption,

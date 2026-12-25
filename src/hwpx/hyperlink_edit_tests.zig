@@ -153,6 +153,29 @@ test "HWPX hyperlink edit inserts around actual exterior text and reopens the pa
     try writeEvidence("inserted.hwpx", after);
 }
 
+test "HWPX hyperlink edit writes the text of a link at a caret in one history unit" {
+    const bytes = try readFixture();
+    defer a.free(bytes);
+    var session = try editor.open(a, bytes, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const id = try @import("named_fields.zig").nextLinkId(&session);
+    var command: histories.Command = .{ .kind = .hyperlink_insert, .section = 0, .paragraph = 1, .start = 10, .deleted = 0, .inserted = new_url };
+    try std.testing.expectError(error.InvalidHyperlinkLabel, history.apply(&session, command));
+    command.expected_field_creation_text = "누리집 <1>";
+    try std.testing.expect(try history.apply(&session, command));
+    try std.testing.expectEqual(@as(usize, 1), history.stats().undoCount);
+    const after = try session.save();
+    defer a.free(after);
+    try checkUndoRedo(&session, &history, bytes, after);
+    var reopened = try editor.open(a, after, .{});
+    defer reopened.deinit();
+    _ = try sourceTarget(&reopened, id, new_url);
+    try std.testing.expect(std.mem.indexOf(u8, reopened.sections[0].tree.source, "<hp:t>누리집 &lt;1&gt;</hp:t>") != null);
+}
+
 test "HWPX hyperlink edit validates the shared URL lexical profile without normalization" {
     const validate = @import("hyperlink_edit.zig").validateUrl;
     for ([_][]const u8{

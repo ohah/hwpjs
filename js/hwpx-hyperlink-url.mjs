@@ -1,3 +1,17 @@
+/** The text of a link stands on one line. */
+export function checkedHyperlinkLabel(value) {
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    value.length > 1000 ||
+    !value.isWellFormed() ||
+    // oxlint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u2028\u2029\ufffc]/.test(value)
+  )
+    throw Error('InvalidHyperlinkLabel');
+  return value;
+}
+
 export function checkedHyperlinkUrl(value) {
   const match = /^https?:\/\/([^/?#]+)(.*)$/.exec(value);
   if (!match || value.length > 4096) throw Error('InvalidHyperlinkUrl');

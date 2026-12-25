@@ -1,6 +1,6 @@
 import { ownObjectGeometryRecord as record } from './object-geometry-edit.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
-import { checkedHyperlinkUrl } from './hwpx-hyperlink-url.mjs';
+import { checkedHyperlinkLabel, checkedHyperlinkUrl } from './hwpx-hyperlink-url.mjs';
 
 const version = 'hwpx_edit_hyperlink_version';
 const read = 'hwpx_edit_hyperlink_options';
@@ -23,7 +23,8 @@ function checkedSelector(value) {
   const basis = { operation, section, paragraph };
   if (operation === 'insert' && target == null) {
     const { start, end } = record(range, ['start', 'end']);
-    if (!uint(start) || !uint(end) || end <= start) invalid();
+    // An empty range is a caret, where the edit writes the text of the link.
+    if (!uint(start) || !uint(end) || end < start) invalid();
     return { ...basis, range: { start, end }, target: null };
   }
   if (operation === 'retarget' && range == null) {
@@ -66,7 +67,7 @@ function checkedWitness(value, scope = '') {
     if (
       !uint(witness.textElement) ||
       typeof witness.expectedText !== 'string' ||
-      witness.expectedText.length === 0 ||
+      (witness.expectedText === '') !== (selector.range.start === selector.range.end) ||
       encoder.encode(witness.expectedText).length > 4096 ||
       witness.expectedUrl !== null
     )
@@ -158,11 +159,22 @@ export function createHwpxHyperlinkApi({ wasm, memory, check }) {
     },
     applyHyperlink(value) {
       requireSupported();
-      const { witness, url } = record(value, ['witness', 'url']);
+      const { witness, url, label } = record(
+        value,
+        ['witness', 'url', 'label'],
+        ['witness', 'url'],
+      );
       if (typeof url !== 'string') throw Error('InvalidHyperlinkUrl');
       checkedHyperlinkUrl(url);
+      const checked = checkedWitness(witness, scope);
+      const atCaret = checked.expectedText === '';
+      if (atCaret !== (label !== undefined)) invalid();
       const bytes = encoder.encode(
-        JSON.stringify({ witness: checkedWitness(witness, scope), url }),
+        JSON.stringify({
+          witness: checked,
+          url,
+          ...(atCaret && { label: checkedHyperlinkLabel(label) }),
+        }),
       );
       if (bytes.length > maxBytes) invalid();
       return applyNativeEdit(

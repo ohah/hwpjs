@@ -71,7 +71,8 @@ pub const Witness = struct {
     historyRevision: u32,
     binding: Binding,
 };
-pub const Request = struct { witness: Witness, url: []const u8 };
+/// The label is the text of a link at a caret. A link at a selection goes around its text.
+pub const Request = struct { witness: Witness, url: []const u8, label: ?[]const u8 = null };
 
 /// Results are owned by `scratch` and `binding`.
 pub fn observe(scratch: std.mem.Allocator, session: *const editor.Session, selector: Selector, revision: u32, binding: Binding) !Witness {
@@ -97,10 +98,17 @@ fn observeSource(scratch: std.mem.Allocator, session: *const editor.Session, sel
         .insert => {
             if (selector.target != null) return error.InvalidHyperlinkSelector;
             const range = selector.range orelse return error.InvalidHyperlinkSelector;
-            if (range.start >= range.end) return error.InvalidTextPosition;
+            if (range.start > range.end) return error.InvalidTextPosition;
+            _ = try @import("../hwpx/named_fields.zig").nextLinkId(session);
+            if (range.start == range.end) {
+                // The edit writes the text of the link here and checks the place as typing does.
+                witness.ownerElement = 0;
+                witness.textElement = 0;
+                witness.expectedText = "";
+                return witness;
+            }
             const found = try create.inspectSelection(session, selector.section, selector.paragraph, range.start, range.end);
             if (found.label.len > max_label_bytes) return error.LimitExceeded;
-            _ = try @import("../hwpx/named_fields.zig").nextLinkId(session);
             witness.ownerElement = std.math.cast(u32, found.owner) orelse return error.LimitExceeded;
             witness.textElement = std.math.cast(u32, found.element) orelse return error.LimitExceeded;
             witness.expectedText = try scratch.dupe(u8, found.label);
@@ -145,6 +153,12 @@ pub fn command(scratch: std.mem.Allocator, session: *const editor.Session, reque
             result.start = range.start;
             result.deleted = range.end - range.start;
             result.expected_field_creation_text = before.expectedText.?;
+            if (range.start == range.end) {
+                const label = request.label orelse return error.InvalidHyperlinkLabel;
+                if (label.len == 0 or label.len > max_label_bytes or !std.unicode.utf8ValidateSlice(label)) return error.InvalidHyperlinkLabel;
+                for (label) |byte| if (byte < 0x20) return error.InvalidHyperlinkLabel;
+                result.expected_field_creation_text = label;
+            } else if (request.label != null) return error.InvalidHyperlinkLabel;
         },
         .retarget => {
             const target = selector.target.?;

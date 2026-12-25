@@ -27,7 +27,9 @@ pub fn parametersPending(session: *const editor.Session, section: usize) bool {
 
 pub fn needed(session: *const editor.Session, command: history.Command) bool {
     return switch (command.kind) {
-        .named_field_create, .named_field_rename, .hyperlink_insert, .hyperlink_retarget => pending(session, command.section),
+        .named_field_create, .named_field_rename, .hyperlink_retarget => pending(session, command.section),
+        // At a caret the text of the link is written first, and the link then goes around it.
+        .hyperlink_insert => pending(session, command.section) or (command.deleted == 0 and writable(session, command.section)),
         .named_field_parameters => parametersPending(session, command.section),
         // The mark leaves the source, so this edit always starts from the written document.
         .field_remove, .paragraph_move => true,
@@ -107,6 +109,18 @@ pub fn prepare(session: *const editor.Session, before: []const u8, command: hist
         .named_field_rename, .named_field_parameters => request.begin_element = try writtenField(session, &written, command.section, command.begin_element),
         else => {},
     }
+    if (command.kind == .hyperlink_insert and command.deleted == 0) {
+        const label = command.expected_field_creation_text;
+        if (label.len == 0) return error.InvalidHyperlinkLabel;
+        const labelled = typed(session, before, command, .plain, limit) catch |err| switch (err) {
+            error.OutOfMemory, error.LimitExceeded => return err,
+            // A paragraph with objects takes its text another way.
+            else => try typed(session, before, command, .anchored, limit),
+        };
+        written.deinit();
+        written = labelled;
+        request.deleted = @intCast(try @import("text_site_edit.zig").utf16Length(label));
+    }
     written.history_transaction_active = true;
     const changed = if (command.kind == .document_text)
         try @import("document_text_direct.zig").apply(&written, command.document_text_intent.?)
@@ -117,6 +131,25 @@ pub fn prepare(session: *const editor.Session, before: []const u8, command: hist
     const bytes = try written.save();
     defer session.allocator.free(bytes);
     return try reopen(session, bytes);
+}
+
+/// The document with the text of a new link at its caret.
+fn typed(session: *const editor.Session, before: []const u8, command: history.Command, kind: @FieldType(history.Command, "kind"), limit: usize) !editor.Session {
+    var written = try reopen(session, before);
+    defer written.deinit();
+    written.history_transaction_active = true;
+    if (!try history.History.applyCommandsUnchecked(&written, &.{.{
+        .kind = kind,
+        .section = command.section,
+        .paragraph = command.paragraph,
+        .start = command.start,
+        .deleted = 0,
+        .inserted = command.expected_field_creation_text,
+    }}, limit)) return error.SourceBindingMismatch;
+    written.history_transaction_active = false;
+    const bytes = try written.save();
+    defer session.allocator.free(bytes);
+    return reopen(session, bytes);
 }
 
 fn writtenField(session: *const editor.Session, written: *const editor.Session, section: usize, element: usize) !usize {

@@ -77,6 +77,29 @@ for (const [format, name, caret] of [
       expect(changed.status).toBe('committed-with-snapshot');
       expect(units()).toEqual([first, first + label.length]);
       expect((await editor.discoverHyperlink())!.url).toBe('https://example.org/');
+
+      // At a caret a link brings its own text, and one undo takes both away.
+      const before = (editor.getEditorState().content as any).paragraphs.find(
+        (paragraph: any) => paragraph.paragraph === row.paragraph,
+      ).text;
+      await select(before.length, before.length);
+      expect(editor.canInsertHyperlinkText()).toBe(true);
+      expect(() => editor.insertHyperlinkText({ text: '두\n줄', url: 'https://a.kr/' })).toThrow(
+        'InvalidHyperlinkLabel',
+      );
+      const added = await editor.insertHyperlinkText({ text: '누리집', url: 'https://a.kr/' });
+      expect(added.status).toBe('committed-with-snapshot');
+      const behind = before.length + 3 + (caret - label.length);
+      expect(units()).toEqual([behind, behind]);
+      await select(before.length + first, before.length + first + 3);
+      expect((await editor.discoverHyperlink())!.url).toBe('https://a.kr/');
+      expect(editor.canInsertHyperlinkText()).toBe(false);
+      await editor.undo();
+      expect(
+        (editor.getEditorState().content as any).paragraphs.find(
+          (paragraph: any) => paragraph.paragraph === row.paragraph,
+        ).text,
+      ).toBe(before);
     } finally {
       lease.release();
       await editor.dispose();

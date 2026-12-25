@@ -144,6 +144,7 @@ import {
 import {
   captureHyperlinkOption,
   captureHyperlinkSelection,
+  checkedHyperlinkLabel,
   checkedHyperlinkUrl,
   hyperlinkSelector,
   type HyperlinkEditTarget,
@@ -4839,7 +4840,7 @@ export function createEditor(options: CreateEditorOptions) {
     }
   }
 
-  function hwp5HyperlinkInsertBasis(snapshot: EditorState) {
+  function hwp5HyperlinkInsertBasis(snapshot: EditorState, place: 'text' | 'caret' = 'text') {
     const content = snapshot.content as
       | { format?: string; hwp5HyperlinkInsertAvailable?: boolean }
       | undefined;
@@ -4850,7 +4851,7 @@ export function createEditor(options: CreateEditorOptions) {
       !hasRuntimeAdmission(active, 'hwp5-hyperlink-insert')
     )
       throw Error('HyperlinkAbiUnavailable');
-    const { basis, text, editReason } = captureHyperlinkSelection(snapshot);
+    const { basis, text, editReason } = captureHyperlinkSelection(snapshot, place);
     if (editReason) throw Error('UnsupportedHyperlinkInsertionSelection');
     const selected = selectionMessage(basis.selection, snapshot);
     const reference = selected.reference as { kind?: string } | undefined;
@@ -4866,6 +4867,107 @@ export function createEditor(options: CreateEditorOptions) {
     } catch {
       return false;
     }
+  }
+
+  function hwpxHyperlinkCaretBasis(snapshot: EditorState) {
+    const content = snapshot.content as
+      | { format?: string; hwpxHyperlinkEditVersion?: number }
+      | undefined;
+    if (
+      !active ||
+      content?.format !== 'hwpx' ||
+      content.hwpxHyperlinkEditVersion !== 1 ||
+      !hasRuntimeAdmission(active, 'hwpx-hyperlink-options') ||
+      !hasRuntimeAdmission(active, 'hwpx-hyperlink-apply')
+    )
+      throw Error('HyperlinkAbiUnavailable');
+    const { basis, editReason } = captureHyperlinkSelection(snapshot, 'caret');
+    if (editReason) throw Error('UnsupportedHyperlinkInsertionSelection');
+    const { section, paragraph, startUnit } = basis.selection;
+    return {
+      revision: basis.revision,
+      selector: {
+        operation: 'insert',
+        section,
+        paragraph: paragraph + 1,
+        range: { start: startUnit, end: startUnit },
+        target: null,
+      },
+    };
+  }
+
+  /** A link at a caret brings its own text. */
+  function canInsertHyperlinkText(): boolean {
+    try {
+      if ((state.content as { format?: string } | undefined)?.format === 'hwp5')
+        hwp5HyperlinkInsertBasis(state, 'caret');
+      else hwpxHyperlinkCaretBasis(state);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function insertHyperlinkText(request: { text: string; url: string }): Promise<CommandResult> {
+    assertPublicMutation();
+    const { text, url } = copyOwned(request);
+    const label = checkedHyperlinkLabel(text);
+    const address = checkedHyperlinkUrl(url);
+    const snapshot = state;
+    const runtime = active;
+    const guard = () => {
+      requireReady(snapshot.token, true);
+      if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
+    };
+    const { section, paragraph, startUnit } = captureHyperlinkSelection(snapshot, 'caret').basis
+      .selection;
+    const behind = (marks: number) => ({
+      section,
+      paragraph,
+      startUnit: startUnit + label.length + marks,
+    });
+    if ((snapshot.content as { format?: string }).format === 'hwp5') {
+      const offer = hwp5HyperlinkInsertBasis(snapshot, 'caret');
+      return enqueue(async () => {
+        guard();
+        return mutate(
+          { ...offer, label, kind: 'hwp5-hyperlink-insert', address },
+          snapshot.token,
+          false,
+          guard,
+          undefined,
+          // The two field marks of HWP take a unit each.
+          behind(2),
+        );
+      });
+    }
+    const { selector, revision } = hwpxHyperlinkCaretBasis(snapshot);
+    return enqueue(async () => {
+      guard();
+      const reply = await readRequest(
+        { kind: 'hwpx-hyperlink-options', selector },
+        snapshot.token,
+        guard,
+        true,
+      );
+      guard();
+      const witness = copyOwned(reply.hyperlinkWitness) as
+        | { selector?: unknown; historyRevision?: number }
+        | undefined;
+      if (
+        witness?.historyRevision !== revision ||
+        JSON.stringify(witness.selector) !== JSON.stringify(selector)
+      )
+        throw Error('HyperlinkBindingMismatch');
+      return mutate(
+        { kind: 'hwpx-hyperlink-apply', request: { witness, url: address, label } },
+        snapshot.token,
+        false,
+        guard,
+        undefined,
+        behind(0),
+      );
+    });
   }
 
   /**
@@ -8174,6 +8276,8 @@ export function createEditor(options: CreateEditorOptions) {
     canEditHyperlink: geometryGuard(canEditHyperlink),
     canInsertHwp5Hyperlink: geometryGuard(canInsertHwp5Hyperlink),
     insertHwp5Hyperlink: geometryGuard(insertHwp5Hyperlink),
+    canInsertHyperlinkText: geometryGuard(canInsertHyperlinkText),
+    insertHyperlinkText: geometryGuard(insertHyperlinkText),
     retargetHwp5Hyperlink: geometryGuard(retargetHwp5Hyperlink),
     canDiscoverHyperlink: geometryGuard(canDiscoverHyperlink),
     discoverHyperlink: geometryGuard(discoverHyperlink),

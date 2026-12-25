@@ -822,6 +822,11 @@ export async function mountDemo(
       remove: async () => {
         if (!(await fieldRemove.remove('hyperlink'))) throw Error('HyperlinkRemoveFailed');
       },
+      canInsertText: () => editor.canInsertHyperlinkText(),
+      insertText: async (text, url) => {
+        const result = await editor.insertHyperlinkText({ text, url });
+        if (result.status !== 'committed-with-snapshot') throw Error('HyperlinkApplyFailed');
+      },
     },
     onStatus: note,
     onClose: () => host?.focus?.(),

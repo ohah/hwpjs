@@ -1,4 +1,7 @@
-import { checkedHyperlinkUrl as validateHyperlinkUrl } from '../../../../js/hwpx-hyperlink-url.mjs';
+import {
+  checkedHyperlinkLabel as validateHyperlinkLabel,
+  checkedHyperlinkUrl as validateHyperlinkUrl,
+} from '../../../../js/hwpx-hyperlink-url.mjs';
 import type { EditorState } from '../state/editor-state.ts';
 import { getSelectionClipboard } from '../state/clipboard-state.ts';
 import { takesLink } from './text-owner.ts';
@@ -24,9 +27,13 @@ export type HyperlinkOption =
   | { readonly operation: 'retarget'; readonly target: HyperlinkTarget };
 
 export const checkedHyperlinkUrl: (value: string) => string = validateHyperlinkUrl;
+export const checkedHyperlinkLabel: (value: string) => string = validateHyperlinkLabel;
 
-/** Admission must be supplied by the format-specific runtime. Recheck after any awaited read. */
-export function captureHyperlinkSelection(state: EditorState) {
+/**
+ * Admission must be supplied by the format-specific runtime. Recheck after any awaited read.
+ * A link goes around selected text, or at a caret brings its own.
+ */
+export function captureHyperlinkSelection(state: EditorState, place: 'text' | 'caret' = 'text') {
   const content = state.content as
     | {
         format?: string;
@@ -55,7 +62,9 @@ export function captureHyperlinkSelection(state: EditorState) {
     throw Error('HyperlinkRequiresEditableDocument');
 
   const { target, text, editReason } = getSelectionClipboard(state);
-  if (!target || !text || !takesLink(target)) throw Error('HyperlinkRequiresSelection');
+  const fits = place === 'caret' ? target?.startUnit === target?.endUnit : Boolean(text);
+  if (!target || text === null || !fits || !takesLink(target))
+    throw Error(place === 'caret' ? 'HyperlinkRequiresCaret' : 'HyperlinkRequiresSelection');
   return {
     content,
     text,
