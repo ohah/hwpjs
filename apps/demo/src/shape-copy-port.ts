@@ -50,8 +50,8 @@ export function createShapeCopyPort(
     const row = (state.content as any).paragraphs.find(
       (r: any) => r.section === t.section && r.paragraph === t.paragraph,
     );
-    if (!row || row.tableCell || row.drawingText || row.drawingCaption)
-      throw Error('ShapeCopyBodyOnly');
+    // A cell has a shape of its own to copy.
+    if (!row || row.tableCell) throw Error('ShapeCopyBodyOnly');
     return { target: t, row };
   }
   function guard(state: State, active: () => boolean) {
