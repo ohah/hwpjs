@@ -27,12 +27,13 @@ pub const Snapshot = struct {
     caption: ?@import("table_caption_values.zig").Values,
     group_context: ?@import("grouped_shape_context.zig").Context = null,
     plain_unlinked_group_text: bool = false,
+    size_protected: bool = false,
 
     pub fn jsonStringify(self: Snapshot, writer: anytype) !void {
         try writer.beginObject();
         inline for (@import("../reflection.zig").fields(Snapshot)) |field| {
-            if (comptime std.mem.eql(u8, field.name, "plain_unlinked_group_text")) {
-                if (self.plain_unlinked_group_text) {
+            if (comptime field.type == bool) {
+                if (@field(self, field.name)) {
                     try writer.objectField(field.name);
                     try writer.write(true);
                 }
@@ -88,6 +89,7 @@ pub fn readWithHost(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zi
         .text = text,
         .caption = caption,
         .plain_unlinked_group_text = plain_group_text,
+        .size_protected = (try @import("object_geometry_owner.zig").protection(a, tree, node)).size,
     };
 }
 

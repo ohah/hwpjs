@@ -28,6 +28,8 @@ pub const Flow = struct {
     memo_order: ?usize = null,
     memo_writer: ?@import("../../model/memo_writer.zig").Writer = null,
     empty_line_eligible: bool = false,
+    /// False in the text of a drawing that has no lines in the file, as after an edit.
+    stored_lines: bool = true,
 };
 pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section: model.Section) ![]Flow {
     var tree = try @import("../body/tree.zig").Tree.parseTextPreview(a, decoded, version, .{});
@@ -60,6 +62,7 @@ pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section
         row.* = .{ .paragraph = index, .source_node = p.source_node, .template_node = template, .parent_node = parent, .generated = generated, .top_level = parent == null, .break_flags = flags, .section_break = flags & 1 != 0, .multicolumn_break = flags & 2 != 0, .page_break = flags & 4 != 0, .column_break = flags & 8 != 0 };
         row.host = context.host;
         row.list_node = context.list_node;
+        row.stored_lines = context.host != .drawing or (!generated and node.record.value.header.line_segment_count != 0);
         row.empty_line_eligible = @import("empty_paragraph_source.zig").eligible(tree, template, p);
         if (context.list_node) |list| if (memos.get(list)) |memo| {
             row.memo_node = memo.node;
