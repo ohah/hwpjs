@@ -33,8 +33,8 @@ pub fn controlId(kind: values.Kind) u32 {
         .page_hiding => rules.id("pghd"),
         .columns => rules.column_id,
         .page_border, .page_area_pages => rules.section_id,
-        // These two change no record of a section.
-        .paragraph_style, .numbering => 0,
+        // These add no record to a section.
+        .paragraph_style, .numbering, .cell_picture => 0,
         .caption => rules.id("atno"),
         .click_field => @import("click_field_records.zig").id,
         .bookmark => rules.id("bokm"),
@@ -46,7 +46,7 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     try values.validate(value);
     // Fields stand in two places, and a caption or columns change what is already there. They have
     // writers of their own.
-    if (value.kind == .memo or value.kind == .click_field or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages or value.kind == .paragraph_style or value.kind == .numbering) return error.InvalidControlInsertRequest;
+    if (value.kind == .memo or value.kind == .click_field or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
@@ -228,7 +228,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at += 4;
             break :blk 82;
         },
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -240,7 +240,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .line => rules.id("$lin"),
         .triangle, .diamond, .polygon => rules.id("$pol"),
         .arc => rules.id("$arc"),
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

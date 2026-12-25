@@ -46,7 +46,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .page_border => "pageBorderFill",
         // The section keeps its definition whatever pages show an area.
         .page_area_pages => "secPr",
-        .paragraph_style, .numbering => "p",
+        .paragraph_style, .numbering, .cell_picture => "p",
         .click_field => "fieldBegin",
         .bookmark => "bookmark",
         .columns => "colPr",
@@ -69,7 +69,7 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     }
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
-        .memo, .click_field, .bookmark, .caption, .paragraph_style, .numbering => true,
+        .memo, .click_field, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
         else => value.box != null and value.box.?.in_line,
     };
     if (!in_text) {
@@ -276,8 +276,10 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         _ = try observe(&reopened, receipt);
         return .{ .bytes = bytes, .receipt = receipt };
     }
-    if (request.value.paragraph_style != null or request.value.numbering != null) {
-        const bytes = if (request.value.paragraph_style) |style|
+    if (request.value.paragraph_style != null or request.value.numbering != null or request.value.cell_picture != null) {
+        const bytes = if (request.value.cell_picture) |image|
+            try @import("cell_picture.zig").write(a, before, &current, target.section, node, image, options)
+        else if (request.value.paragraph_style) |style|
             try @import("paragraph_style_definition.zig").write(a, before, &current, target.section, node, style, options)
         else
             try @import("numbering_definition.zig").write(a, before, &current, target.section, target.paragraph, node, request.value.numbering.?, options);

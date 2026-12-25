@@ -32,24 +32,26 @@ pub const Kind = enum {
     /// Makes or changes a definition of the document and gives it to the paragraph of the place.
     paragraph_style,
     numbering,
+    /// Puts a picture behind the cell that holds the paragraph of the place, or takes it away.
+    cell_picture,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => true,
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
@@ -215,6 +217,7 @@ pub const Values = struct {
     bookmark: ?Bookmark = null,
     columns: ?Columns = null,
     page_border: ?@import("page_border.zig").Values = null,
+    cell_picture: ?@import("page_border.zig").ImageChange = null,
     page_area_pages: ?PageAreaPages = null,
     paragraph_style: ?@import("paragraph_style_definition.zig").Values = null,
     numbering: ?@import("numbering_definition.zig").Values = null,
@@ -272,6 +275,8 @@ pub fn validate(value: Values) !void {
     if ((value.kind == .page_border) != (value.page_border != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .page_area_pages) != (value.page_area_pages != null)) return error.InvalidControlInsertRequest;
     if (value.page_border) |border| try @import("page_border.zig").validate(border);
+    if ((value.kind == .cell_picture) != (value.cell_picture != null)) return error.InvalidControlInsertRequest;
+    if (value.cell_picture) |image| if (image == .keep) return error.InvalidControlInsertRequest;
     if ((value.kind == .paragraph_style) != (value.paragraph_style != null) or (value.kind == .numbering) != (value.numbering != null)) return error.InvalidControlInsertRequest;
     if (value.paragraph_style) |style| try @import("paragraph_style_definition.zig").validate(style);
     if (value.numbering) |numbering| try @import("numbering_definition.zig").validate(numbering);

@@ -1,6 +1,7 @@
 //! Experimental proof: one editable model with an immutable HWP5 sidecar.
 //! Controlled style references and plain-text splices; no layout engine.
 const std = @import("std");
+const page_border = @import("../../model/page_border.zig");
 const Source = @import("../text_source.zig").Source;
 const projection = @import("../model_projection.zig");
 const model = @import("../../model/document.zig");
@@ -2887,30 +2888,51 @@ pub const Session = opaque {
         }
         std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
     }
-    fn applyPageBorder(self: *Session, section: usize, value: @import("../../model/page_border.zig").Values) !void {
+    fn applyPageBorder(self: *Session, section: usize, value: page_border.Values) !void {
+        if (section >= self.getState().document.sections.len) return error.InvalidSection;
+        return self.applyFill(section, .{ .pages = value }, value.image);
+    }
+    /// The picture behind the cell that holds the paragraph.
+    fn applyCellPicture(self: *Session, section: usize, anchor: @import("created_table_anchor.zig").Anchor, image: page_border.ImageChange) !void {
         const state = self.getState();
         if (section >= state.document.sections.len) return error.InvalidSection;
+        const host = try @import("created_table_anchor.zig").resolve(state.allocator, &state.document.sections[section], anchor);
+        // Unsaved looks of the cell become records first, and the picture goes on top of them.
+        var settled = try self.settledSection(state.allocator, section);
+        defer if (settled) |*value| value.deinit(state.allocator);
+        if (settled) |*value| value.exchange(state, section);
+        errdefer if (settled) |*value| value.exchange(state, section);
+        if (state.cell_backgrounds.hasSection(section)) return error.UnsupportedControlInsertOwner;
+        return self.applyFill(section, .{ .cell = host }, image);
+    }
+    /// A new border resource, the record that names it and the file of a new picture move together.
+    fn applyFill(self: *Session, section: usize, target: union(enum) { pages: page_border.Values, cell: usize }, image: page_border.ImageChange) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
         const info = try self.originalInfo();
-        defer if (info.owned) state.allocator.free(info.bytes);
-        if (value.image == .file) {
-            const file = try @import("../../model/page_border.zig").decodeFile(state.allocator, value.image.file.data);
-            defer state.allocator.free(file);
-            var assets = try @import("image_create_asset.zig").prepareImage(state.allocator, &state.source.file, state.chart_resources, info.bytes, state.source.header.version(), file, max_bytes);
-            defer assets.deinit(state.allocator);
-            const written = try @import("page_border_section.zig").write(state.allocator, assets.values.docinfo.?, state.decoded[section], state.source.header.version(), value, assets.ordinal, max_stream);
-            errdefer state.allocator.free(written.raw);
-            state.allocator.free(assets.values.docinfo.?);
-            assets.values.docinfo = written.docinfo;
-            // The file, the resource and the record that names it move together.
-            std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
-            errdefer std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
+        defer if (info.owned) a.free(info.bytes);
+        const file = if (image == .file) try page_border.decodeFile(a, image.file.data) else null;
+        defer if (file) |bytes| a.free(bytes);
+        var assets = if (file) |bytes| try @import("image_create_asset.zig").prepareImage(a, &state.source.file, state.chart_resources, info.bytes, version, bytes, max_bytes) else null;
+        defer if (assets) |*made| made.deinit(a);
+        const base = if (assets) |made| made.values.docinfo.? else info.bytes;
+        const data = if (assets) |made| made.ordinal else null;
+        const written = switch (target) {
+            .pages => |value| try @import("page_border_section.zig").write(a, base, state.decoded[section], version, value, data, max_stream),
+            .cell => |host| try @import("cell_picture_section.zig").write(a, base, state.decoded[section], version, state.document.sections[section].paragraphs, host, image, data, max_stream),
+        };
+        errdefer a.free(written.raw);
+        if (assets) |*made| {
+            a.free(made.values.docinfo.?);
+            made.values.docinfo = written.docinfo;
+            const Values = @import("../chart/created_resources.zig").Values;
+            std.mem.swap(Values, &state.chart_resources, &made.values);
+            errdefer std.mem.swap(Values, &state.chart_resources, &made.values);
             return self.publishFixedSection(section, written.raw, .keep);
         }
-        const written = try @import("page_border_section.zig").write(state.allocator, info.bytes, state.decoded[section], state.source.header.version(), value, null, max_stream);
         var docinfo = written.docinfo;
-        defer if (docinfo) |bytes| state.allocator.free(bytes);
-        errdefer state.allocator.free(written.raw);
-        // The resource and the record that names it move together.
+        defer if (docinfo) |bytes| a.free(bytes);
         const adds_resource = docinfo != null;
         if (adds_resource) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
         errdefer if (adds_resource) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
@@ -3871,6 +3893,7 @@ pub const Session = opaque {
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
                 if (request.value.page_border) |border| return self.applyPageBorder(request.section, border);
+                if (request.value.cell_picture) |image| return self.applyCellPicture(request.section, request.anchor, image);
                 if (request.value.paragraph_style != null or request.value.numbering != null) return self.applyDefinition(request);
                 if (request.value.bookmark) |bookmark| {
                     var arena: std.heap.ArenaAllocator = .init(state.allocator);

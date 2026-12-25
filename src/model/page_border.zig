@@ -35,7 +35,7 @@ pub const Values = struct {
         const picture: Picture = switch (self.image) {
             .keep => if (now.picture) .kept else .none,
             .none => .none,
-            .mode => if (now.picture) .kept else return error.MissingPageBackgroundImage,
+            .mode => if (now.picture) .kept else return error.MissingBackgroundImage,
             .file => .new,
         };
         const removes = self.image == .none and now.picture;
@@ -70,6 +70,12 @@ pub const ImageChange = union(enum) {
     /// A PNG or JPEG file in base64.
     file: struct { mode: ImageMode = .TOTAL, data: []const u8 },
 
+    /// The change to a fill that has nothing else, such as that of a cell. A new picture takes the
+    /// place of the color.
+    pub fn alone(self: ImageChange) Values {
+        return .{ .background = if (self == .file) .none else .keep, .offsets = .{ .left = 0, .right = 0, .top = 0, .bottom = 0 }, .image = self };
+    }
+
     pub fn way(self: ImageChange) ?ImageMode {
         return switch (self) {
             .keep, .none => null,
@@ -82,11 +88,11 @@ pub const ImageChange = union(enum) {
 /// The bytes of the file. The caller owns them.
 pub fn decodeFile(a: std.mem.Allocator, text: []const u8) ![]u8 {
     const decoder = std.base64.standard.Decoder;
-    const size = decoder.calcSizeForSlice(text) catch return error.InvalidPageBackgroundImage;
+    const size = decoder.calcSizeForSlice(text) catch return error.InvalidBackgroundImage;
     if (size == 0 or size > @import("../image/picture_input.zig").max_image_bytes) return error.LimitExceeded;
     const bytes = try a.alloc(u8, size);
     errdefer a.free(bytes);
-    decoder.decode(bytes, text) catch return error.InvalidPageBackgroundImage;
+    decoder.decode(bytes, text) catch return error.InvalidBackgroundImage;
     return bytes;
 }
 /// How a picture lies in its area, in the order of the numbers in HWP5.
