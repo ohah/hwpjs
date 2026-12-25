@@ -113,10 +113,13 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
 
 fn requireCell(a: std.mem.Allocator, decoded: []const []u8, part: model.Section, tree: @import("../body/tree.zig").Tree, member: usize, protected: []const bool) !void {
     const unsupported = error.UnsupportedPictureDeletionOwner;
-    _ = @import("cell_object_host.zig").requireMember(a, tree, part, member, protected) catch |err| switch (err) {
+    const host = @import("cell_object_host.zig").requireMember(a, tree, part, member, protected) catch |err| switch (err) {
         error.UnsupportedPictureInsertionHost => return unsupported,
         else => return err,
     };
+    // A picture without a caption has no number. Outside a table it leaves the
+    // text like a picture of the body.
+    if (host.table_node == tree.nodes.len) return;
     try @import("drawing_delete_session.zig").refuseUnprovedConnectorDependencies(decoded);
     // Do not delete a numbered or cross-referenced figure without a
     // dependency update plan. The full picture resource stays in BinData.

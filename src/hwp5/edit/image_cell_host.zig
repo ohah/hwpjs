@@ -26,7 +26,7 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
     const divided = before.nodes.len != emitted.nodes.len;
     const added = if (divided) try split.verify(a, before, emitted, current, index, owner) else 0;
     if (!divided and try paragraph.originalNode() != owner) return mismatch;
-    const host = try cells.find(a, before, owner);
+    const host = try cells.findText(a, before, owner);
     if (host.slots > max_cells) return error.LimitExceeded;
     const target = before.nodes[owner];
     _ = try @import("../body/paragraphs.zig").inspect(emitted, resources.paragraphs);
@@ -66,7 +66,7 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, _: Version, p:
     const member = try p.originalNode();
     try requireSelected(tree, p, request.target.anchor);
     if (!std.mem.eql(u8, request.expected_text_utf16le, try cells.textOf(tree, member))) return mismatch;
-    try cells.requireSpace(tree, try cells.find(a, tree, member), member, request.target.anchor.unit, request.box);
+    try cells.requireSpace(tree, try cells.findText(a, tree, member), member, request.target.anchor.unit, request.box);
 }
 
 fn requireSelected(tree: Tree, p: model.Paragraph, anchor: @import("created_table_anchor.zig").Anchor) !void {
@@ -82,7 +82,7 @@ fn inspectCurrent(a: std.mem.Allocator, tree: Tree, raw: []const u8, current: mo
     try requireSelected(tree, p, anchor);
     const member = try p.originalNode();
     try cells.requireText(a, tree, member, p);
-    try cells.requireSpace(tree, try cells.find(a, tree, member), member, anchor.unit, box);
+    try cells.requireSpace(tree, try cells.findText(a, tree, member), member, anchor.unit, box);
 }
 
 pub fn inspectPicture(a: std.mem.Allocator, tree: Tree, raw: []const u8, current: model.Section, index: usize, request: @import("image_create_request.zig").Request, limit: usize) !void {

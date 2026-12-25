@@ -68,6 +68,73 @@ pub fn cells(scratch: std.mem.Allocator, tree: Tree, groups: []const lists.Group
 }
 
 pub fn find(a: std.mem.Allocator, tree: Tree, member: usize) !Host {
+    return findCell(a, tree, member, false);
+}
+
+/// The text of a box, a header, a footer or a note takes inline objects too, and
+/// so does a table that stands in such text.
+pub fn findText(a: std.mem.Allocator, tree: Tree, member: usize) !Host {
+    if (member >= tree.nodes.len or tree.nodes[member].record.value != .header) return mismatch;
+    const control = tree.nodes[member].parent orelse return unsupported;
+    if (tableNode(tree, control) != null) return findCell(a, tree, member, true);
+    if (!ownsText(tree, control)) return unsupported;
+    try requireOwners(tree, control);
+    var groups = try lists.Groups.build(a, tree);
+    defer groups.deinit(a);
+    for (groups.items) |group| {
+        if (group.parent_node != control or member < group.begin or member >= group.end) continue;
+        const list = tree.nodes[group.header_node].record.value.list_header;
+        if (group.memo != null or group.paragraph_count == 0 or list.signedCount() <= 0) return unsupported;
+        // The outline of a box follows its text.
+        var text = group;
+        text.end = group.begin;
+        for (0..group.paragraph_count) |_| {
+            if (text.end >= group.end or tree.nodes[text.end].record.value != .header) return unsupported;
+            text.end = tree.nodes[text.end].subtree_end;
+        }
+        if (group.intervening_records != 0 and tree.nodes[control].record.value == .control_header) return unsupported;
+        return .{
+            .control = control,
+            // No record of a table belongs to this owner.
+            .table_node = tree.nodes.len,
+            .slots = 1,
+            .cell = .{ .group = text, .value = std.mem.zeroes(body.Cell), .attributes = 0 },
+            // Such text clips or overflows an object that is wider than its frame.
+            .width = std.math.maxInt(u32),
+        };
+    }
+    return unsupported;
+}
+
+/// A box keeps its text below its shape. Areas and notes keep it below their control.
+fn ownsText(tree: Tree, node: usize) bool {
+    if (node >= tree.nodes.len) return false;
+    if (tree.nodes[node].record.framing.tag == @import("../body/shape_component.zig").tag) return true;
+    if (tree.nodes[node].record.value != .control_header) return false;
+    const id = tree.nodes[node].record.value.control_header.id;
+    return id == rules.id("fn  ") or id == rules.id("en  ") or id == rules.id("head") or id == rules.id("foot");
+}
+
+/// The paragraph that the owner of a list stands in.
+fn hostParagraph(tree: Tree, owner: usize) ?usize {
+    var node = tree.nodes[owner].parent;
+    while (node) |index| : (node = tree.nodes[index].parent) if (tree.nodes[index].record.value == .header) return index;
+    return null;
+}
+
+/// Every list up to the body text belongs to a table cell or to text of its own.
+fn requireOwners(tree: Tree, first: usize) !void {
+    var control = first;
+    var depth: usize = 0;
+    while (true) : (depth += 1) {
+        if (depth == 64) return error.LimitExceeded;
+        if (tableNode(tree, control) == null and !ownsText(tree, control)) return unsupported;
+        const host = hostParagraph(tree, control) orelse return unsupported;
+        control = tree.nodes[host].parent orelse return;
+    }
+}
+
+fn findCell(a: std.mem.Allocator, tree: Tree, member: usize, in_text: bool) !Host {
     if (member >= tree.nodes.len or tree.nodes[member].record.value != .header) return mismatch;
     const control = tree.nodes[member].parent orelse return unsupported;
     var arena = std.heap.ArenaAllocator.init(a);
@@ -75,7 +142,7 @@ pub fn find(a: std.mem.Allocator, tree: Tree, member: usize) !Host {
     const scratch = arena.allocator();
     const groups = try lists.Groups.build(scratch, tree);
     const list = try cells(scratch, tree, groups.items, control);
-    try requireBody(tree, control);
+    try if (in_text) requireOwners(tree, control) else requireBody(tree, control);
     const table_node = tableNode(tree, control).?;
     const table = tree.nodes[table_node].record.value.table;
     for (list) |cell| {
@@ -171,7 +238,7 @@ pub fn requireObject(a: std.mem.Allocator, tree: Tree, member: usize, control: u
     var links = try Links.build(a, tree);
     defer links.deinit(a);
     for (links.items) |link| if (link.control_node == control and link.paragraph_node == member)
-        return requireSpace(tree, try find(a, tree, member), member, @intCast(link.start_unit), .{ .width = 0, .height = 0 });
+        return requireSpace(tree, try findText(a, tree, member), member, @intCast(link.start_unit), .{ .width = 0, .height = 0 });
     return mismatch;
 }
 
@@ -273,7 +340,7 @@ fn rewritten(tree: Tree, node: usize, member: usize) bool {
 /// table to be free of protected fields.
 pub fn requireMember(a: std.mem.Allocator, tree: Tree, part: model.Section, member: usize, protected: []const bool) !Host {
     if (part.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
-    const host = try find(a, tree, member);
+    const host = try findText(a, tree, member);
     var owners = try @import("current_paragraph_sources.zig").build(a, part.paragraphs);
     defer owners.deinit(a);
     const index = owners.get(@intCast(member)) orelse return unsupported;
@@ -283,6 +350,6 @@ pub fn requireMember(a: std.mem.Allocator, tree: Tree, part: model.Section, memb
         const row = owners.get(@intCast(node)) orelse return unsupported;
         if (row >= protected.len or protected[row]) return error.UnsupportedPictureProtectedHost;
         const control = tree.nodes[node].parent orelse return host;
-        node = tree.nodes[control].parent orelse return unsupported;
+        node = hostParagraph(tree, control) orelse return unsupported;
     }
 }

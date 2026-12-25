@@ -67,7 +67,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         const cells = @import("cell_object_host.zig");
         try cells.requireText(a, tree, owner, p);
         const link = edit == .insert and edit.insert.field_end != null and holdsLink(tree, owner);
-        if (!link) _ = cells.find(a, tree, owner) catch |err| switch (err) {
+        if (!link) _ = (if (removing) cells.findText(a, tree, owner) else cells.find(a, tree, owner)) catch |err| switch (err) {
             error.UnsupportedPictureInsertionHost => return if (cell_text) error.UnsupportedInlineHost else switch (edit.remove_drawing.kind) {
                 .chart => error.UnsupportedChartDeletionOwner,
                 .picture => error.UnsupportedPictureDeletionOwner,

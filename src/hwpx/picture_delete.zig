@@ -59,6 +59,8 @@ fn validateOwner(a: std.mem.Allocator, document: *const package.Document, tree: 
     const parent = tree.elements[paragraph].parent orelse return unsupported;
     const cell: ?owners.Cell = if (tree.elements[parent].is(xml.section_uri, "sec") and tree.elements[parent].parent == null)
         null
+    else if (group == null and owners.standsApart(tree, paragraph))
+        null
     else cell: {
         if (group != null or !tree.elements[parent].is(xml.paragraph_uri, "subList")) return unsupported;
         const owner = try owners.changeCell(a, tree, paragraph);
@@ -108,7 +110,7 @@ fn validateOwner(a: std.mem.Allocator, document: *const package.Document, tree: 
         if (identity.object_id == identity.instance_id) return ambiguous;
         try @import("drawing_delete.zig").validateConnectorSubjects(a, tree, node, id);
     }
-    if (group == null) try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
+    if (group == null) try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
     return .{ .paragraph = paragraph, .anchor = anchor, .id = id, .cell = cell };
 }
 

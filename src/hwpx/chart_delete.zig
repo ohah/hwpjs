@@ -54,8 +54,9 @@ fn location(a: std.mem.Allocator, tree: *const Tree, wrapper: usize) !Location {
     for ([_]usize{ wrapper, run, paragraph, parent }) |node| {
         if ((try @import("object_geometry_owner.zig").protection(a, tree, node)).locked) return error.ProtectedChartDeleteOwner;
     }
-    try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
-    if (tree.elements[parent].parent == null and tree.elements[parent].is(@import("document_xml.zig").section_uri, "sec"))
+    try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
+    if (owners.standsApart(tree, paragraph) or
+        (tree.elements[parent].parent == null and tree.elements[parent].is(@import("document_xml.zig").section_uri, "sec")))
         return .{ .paragraph = paragraph, .cell = null };
     return .{ .paragraph = paragraph, .cell = try owners.changeCell(a, tree, paragraph) };
 }

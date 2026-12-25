@@ -1,5 +1,6 @@
-//! A cell edit can append a BinData stream. A reference beyond the current
-//! streams would then point to it, so such a table is refused.
+//! An edit in a cell or in text of its own can append a BinData stream. A
+//! reference beyond the current streams would then point to it, so such an
+//! owner is refused.
 const std = @import("std");
 const picture = @import("../body/shape_picture.zig");
 const ole = @import("../body/ole.zig");
@@ -12,8 +13,8 @@ pub fn require(a: std.mem.Allocator, session: anytype, state: anytype, section: 
     var tree = try @import("source_tree.zig").parse(a, state.decoded[section], state.source.header.version(), .{});
     defer tree.deinit(a);
     if (parent >= tree.nodes.len) return error.SourceBindingMismatch;
+    // A table, or the shape or control that owns text of its own.
     const control = tree.nodes[parent];
-    if (control.record.value != .control_header or control.record.value.control_header.id != @import("../body/control_rules.zig").table_id) return error.SourceBindingMismatch;
     // The highest reference of a picture and of a chart.
     var last: [2]u16 = @splat(0);
     for (tree.nodes[parent + 1 .. control.subtree_end]) |member| {

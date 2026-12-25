@@ -138,10 +138,10 @@ pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, tar
     if (tree.part_kind != .section or tree.section_ordinal != target.section) return error.InvalidSectionIndex;
     if (tree.elements.len == 0 or tree.elements[0].name.local.encoding != .utf8) return error.UnsupportedEditEncoding;
     if (paragraph >= tree.elements.len or !tree.elements[paragraph].is(names.paragraph_uri, "p")) return error.InvalidParagraphIndex;
-    try @import("inline_object_owner.zig").validate(a, tree, paragraph);
+    try @import("inline_object_owner.zig").validateText(a, tree, paragraph);
     // Validate only the target's physical cache before choosing its deletion
     // span. The shared whole-section cache writer is deliberately not used.
-    try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
+    try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
     if (target.expected_text.len > picture.max_text_bytes or fragment.len > limit) return error.LimitExceeded;
     _ = try picture.byteOffset(target.expected_text, target.unit);
     // The locator and caller-provided source node must agree.

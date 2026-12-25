@@ -28,6 +28,13 @@ pub fn validateText(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !
     };
 }
 
+/// A note, a header, a footer or a text box lays out this text by itself. No
+/// table of the body grows with it.
+pub fn standsApart(tree: *const Tree, paragraph: usize) bool {
+    const paths = @import("source_table_grid_owner_path.zig");
+    return !paths.holdsText(tree, paragraph) and paths.holdsField(tree, paragraph);
+}
+
 const fields = @import("table_xml_fields.zig");
 const unsupported = error.UnsupportedInlineObjectOwner;
 const protected = error.ProtectedInlineObjectOwner;

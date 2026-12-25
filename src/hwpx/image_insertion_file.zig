@@ -60,7 +60,8 @@ fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, reque
                 if (cell) |plan| {
                     if (binding.element != plan.paragraph or parent != plan.owner.list_node or !std.mem.eql(u8, tree.source, plan.source))
                         return error.SourceBindingMismatch;
-                } else if (!tree.elements[parent].is(document_xml.section_uri, "sec")) return error.UnsupportedPictureInsertionHost;
+                } else if (!tree.elements[parent].is(document_xml.section_uri, "sec") and
+                    !@import("inline_object_owner.zig").standsApart(tree, binding.element)) return error.UnsupportedPictureInsertionHost;
                 paragraph = binding.element;
                 live_binding = binding;
             }

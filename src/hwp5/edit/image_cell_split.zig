@@ -13,7 +13,7 @@ fn validateContent(tree: Tree, node: usize, parent: usize, last: bool) !void {
     if (node >= tree.nodes.len or tree.nodes.len - node < record_count) return mismatch;
     const header = tree.nodes[node];
     if (header.parent != parent or header.record.value != .header or
-        header.record.framing.level != 2 or header.subtree_end != node + record_count or
+        header.record.framing.level != tree.nodes[parent].record.framing.level + 1 or header.subtree_end != node + record_count or
         header.record.value.header.countHighBit() != last or
         tree.nodes[node + 1].record.value != .text or tree.nodes[node + 2].record.value != .char_runs) return unsupported;
     _ = try @import("source_grid_paragraph.zig").inspect(tree, node, header.subtree_end, false, .strict_no_cache);

@@ -65,5 +65,27 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
     const proof = try rows(a, raw, version, part);
     defer a.free(proof);
     for (proof) |item| if (item.node == leaf) return true;
-    return false;
+    return inText(a, raw, version, part, leaf);
+}
+
+/// The text of a box, a header, a footer or a note has no table to walk.
+fn inText(a: std.mem.Allocator, raw: []const u8, version: Version, part: model.Section, leaf: usize) !bool {
+    if (part.table_cell_sizes) |sizes| if (sizes.len != 0) return false;
+    const sites = try query.sites(a, raw, version, part.paragraphs, .{});
+    defer a.free(sites);
+    const site = for (sites) |row| {
+        if (row.equation_node == leaf) break row;
+    } else return false;
+    if (site.current_unit != site.source_unit) return false;
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    cells.requireText(a, tree, site.paragraph_node, part.paragraphs[site.paragraph]) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return false,
+    };
+    _ = cells.findText(a, tree, site.paragraph_node) catch |err| switch (err) {
+        error.UnsupportedPictureInsertionHost => return false,
+        else => return err,
+    };
+    return true;
 }

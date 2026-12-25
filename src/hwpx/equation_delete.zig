@@ -78,6 +78,8 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
     const parent = tree.elements[paragraph].parent orelse return unsupported;
     const cell = if (tree.elements[parent].is(xml.section_uri, "sec") and tree.elements[parent].parent == null)
         null
+    else if (owners.standsApart(tree, paragraph))
+        null
     else
         try cellOwner(a, tree, node, paragraph);
     const gaps = @import("element_whitespace_gaps.zig");
@@ -118,7 +120,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
         error.ReferencedDrawingDeleteOwner => return error.ReferencedEquationDeleteOwner,
         else => return err,
     };
-    try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
+    try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
     return .{ .paragraph = paragraph, .id = id, .cell = cell };
 }
 
