@@ -1102,7 +1102,7 @@ const ipv4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:2
 const ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
 const cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
 const cidrv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/;
-const base64$1 = /^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$/;
+const base64$2 = /^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$/;
 const base64url = /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$/;
 const httpProtocol = /^https?$/;
 const e164 = /^\+[1-9]\d{6,14}$/;
@@ -4420,7 +4420,7 @@ const formatMap = {
 	json_string: "json-string",
 	regex: ""
 };
-const exactPatterns = /* @__PURE__ */ new Map([[base64Charset, base64$1], [base64urlCharset, base64url]]);
+const exactPatterns = /* @__PURE__ */ new Map([[base64Charset, base64$2], [base64urlCharset, base64url]]);
 const exactPattern = (p) => exactPatterns.get(p) ?? p;
 const stringProcessor = (schema, ctx, _json, _params) => {
 	const json = _json;
@@ -29441,6 +29441,36 @@ var init_border_fill_values = __esmMin((() => {
 		500
 	]);
 }));
+// ../../js/file-transform-input.mjs
+function copyFileTransformInput(value, limit, name) {
+	let length, buffer, offset = 0;
+	try {
+		if (ArrayBuffer.isView(value) && tag.call(value) === "Uint8Array") {
+			length = lengthOf.call(value);
+			offset = offsetOf.call(value);
+			buffer = bufferOf.call(value);
+			bufferLength$1.call(buffer);
+		} else {
+			length = bufferLength$1.call(value);
+			buffer = value;
+		}
+	} catch {
+		throw new TypeError(`Invalid${name}Bytes`);
+	}
+	if (length < 1 || length > limit) throw new RangeError(`${name}ByteLimitExceeded`);
+	const result = new Uint8Array(length);
+	result.set(new Uint8Array(buffer, offset, length));
+	return result;
+}
+var typed, tag, lengthOf, offsetOf, bufferOf, bufferLength$1;
+var init_file_transform_input = __esmMin((() => {
+	typed = Object.getPrototypeOf(Uint8Array.prototype);
+	tag = Object.getOwnPropertyDescriptor(typed, Symbol.toStringTag).get;
+	lengthOf = Object.getOwnPropertyDescriptor(typed, "byteLength").get;
+	offsetOf = Object.getOwnPropertyDescriptor(typed, "byteOffset").get;
+	bufferOf = Object.getOwnPropertyDescriptor(typed, "buffer").get;
+	bufferLength$1 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+}));
 // ../../js/page-border.mjs
 /** What the engine reads. A line or a background that it does not know is null. */
 function decodePageBorder(bytes) {
@@ -29488,11 +29518,22 @@ function readPageBorder(wasm, memory, name, section) {
 		wasm[`${name}_output_free`]();
 	}
 }
+/** Checks a picture behind the pages or a cell. Null takes the present one away. */
+function checkedBackgroundImage(input, { record }) {
+	if (input === null) return null;
+	const { mode, data } = record(input, ["mode"], ["data"]);
+	if (!BACKGROUND_IMAGE_MODES.includes(mode)) throw Error("InvalidControlInsertRequest");
+	return {
+		mode,
+		...data !== void 0 && { data: copyFileTransformInput(data, maxImageBytes$1, "BackgroundImage") }
+	};
+}
 /** Checks the values of a change with the helpers of the insertion transport. */
 function checkedPageBorder(input, { record, integer, flag }) {
 	const p = record(input, [], [
 		"lines",
 		"background",
+		"image",
 		"basis",
 		"offsets",
 		"header",
@@ -29523,6 +29564,7 @@ function checkedPageBorder(input, { record, integer, flag }) {
 	return {
 		lines: checked,
 		...p.background !== void 0 && { background: p.background === null ? null : integer(p.background, 0, 16777215) },
+		...p.image !== void 0 && { image: checkedBackgroundImage(p.image, { record }) },
 		basis: one(["page", "paper"], p.basis ?? "page"),
 		offsets: Object.fromEntries(PAGE_BORDER_SIDES.map((side) => [side, integer(offsets[side] ?? 1417, 0, 32767)])),
 		header: flag(p.header),
@@ -29539,9 +29581,24 @@ function checkedPageBorder(input, { record, integer, flag }) {
 		], p.pages ?? "all")
 	};
 }
-function pageBorderWire({ lines, background, fillArea, pages, ...rest }) {
+function base64$1(bytes) {
+	const parts = [];
+	for (let at = 0; at < bytes.length; at += 32768) parts.push(String.fromCharCode(...bytes.subarray(at, at + 32768)));
+	return btoa(parts.join(""));
+}
+function backgroundImageWire(image) {
+	if (image === void 0) return { keep: {} };
+	if (image === null) return { none: {} };
+	const { mode, data } = image;
+	return data ? { file: {
+		mode,
+		data: base64$1(data)
+	} } : { mode };
+}
+function pageBorderWire({ lines, background, image, fillArea, pages, ...rest }) {
 	return {
 		...rest,
+		image: backgroundImageWire(image),
 		edges: PAGE_BORDER_SIDES.map((side) => {
 			if (!lines[side]) return null;
 			const { width, ...line } = lines[side];
@@ -29555,9 +29612,10 @@ function pageBorderWire({ lines, background, fillArea, pages, ...rest }) {
 		pages: pages.replace("-", "_")
 	};
 }
-var PAGE_BORDER_SIDES, PAGES;
+var PAGE_BORDER_SIDES, PAGES, BACKGROUND_IMAGE_MODES, maxImageBytes$1;
 var init_page_border = __esmMin((() => {
 	init_border_fill_values();
+	init_file_transform_input();
 	PAGE_BORDER_SIDES = Object.freeze([
 		"left",
 		"right",
@@ -29569,6 +29627,25 @@ var init_page_border = __esmMin((() => {
 		"not_first",
 		"first_only"
 	];
+	BACKGROUND_IMAGE_MODES = Object.freeze([
+		"TOTAL",
+		"ZOOM",
+		"TILE",
+		"TILE_HORZ_TOP",
+		"TILE_HORZ_BOTTOM",
+		"TILE_VERT_LEFT",
+		"TILE_VERT_RIGHT",
+		"CENTER",
+		"CENTER_TOP",
+		"CENTER_BOTTOM",
+		"LEFT_CENTER",
+		"LEFT_TOP",
+		"LEFT_BOTTOM",
+		"RIGHT_CENTER",
+		"RIGHT_TOP",
+		"RIGHT_BOTTOM"
+	]);
+	maxImageBytes$1 = 8388608;
 }));
 // ../../js/hwpx-equation-deletion.mjs
 function checkedHwpxEquationDeletionTarget(input) {
@@ -45975,7 +46052,7 @@ function inputBytes(data) {
 	if (ArrayBuffer.isView(data) && typedArrayName.call(data) === "Uint8Array") return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 	let isBuffer = false;
 	try {
-		bufferLength$1.call(data);
+		bufferLength.call(data);
 		isBuffer = true;
 	} catch {}
 	if (isBuffer) return new Uint8Array(data);
@@ -45988,10 +46065,10 @@ function inputBytes(data) {
 	}
 	return bytes;
 }
-var bufferLength$1, typedArrayName;
+var bufferLength, typedArrayName;
 var init_input = __esmMin((() => {
 	init_output_bytes();
-	bufferLength$1 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+	bufferLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
 	typedArrayName = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
 }));
 // ../../js/editor-history.mjs
@@ -46961,36 +47038,6 @@ var init_hwp5_web_hyperlink = __esmMin((() => {
 		throw Error("InvalidHwp5WebHyperlink");
 	};
 }));
-// ../../js/file-transform-input.mjs
-function copyFileTransformInput(value, limit, name) {
-	let length, buffer, offset = 0;
-	try {
-		if (ArrayBuffer.isView(value) && tag.call(value) === "Uint8Array") {
-			length = lengthOf.call(value);
-			offset = offsetOf.call(value);
-			buffer = bufferOf.call(value);
-			bufferLength.call(buffer);
-		} else {
-			length = bufferLength.call(value);
-			buffer = value;
-		}
-	} catch {
-		throw new TypeError(`Invalid${name}Bytes`);
-	}
-	if (length < 1 || length > limit) throw new RangeError(`${name}ByteLimitExceeded`);
-	const result = new Uint8Array(length);
-	result.set(new Uint8Array(buffer, offset, length));
-	return result;
-}
-var typed, tag, lengthOf, offsetOf, bufferOf, bufferLength;
-var init_file_transform_input = __esmMin((() => {
-	typed = Object.getPrototypeOf(Uint8Array.prototype);
-	tag = Object.getOwnPropertyDescriptor(typed, Symbol.toStringTag).get;
-	lengthOf = Object.getOwnPropertyDescriptor(typed, "byteLength").get;
-	offsetOf = Object.getOwnPropertyDescriptor(typed, "byteOffset").get;
-	bufferOf = Object.getOwnPropertyDescriptor(typed, "buffer").get;
-	bufferLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
-}));
 // ../../js/picture-replacement-input.mjs
 var PICTURE_REPLACEMENT_LIMITS;
 var init_picture_replacement_input = __esmMin((() => {
@@ -47876,7 +47923,8 @@ function checkedColumns(input) {
 * page number its place on this page and the pages after it. A new number and hidden parts are
 * about the page of the place. A caption goes into the object at the place, and a click field around
 * text or, with length 0, around its guide. Columns change the definition that holds at the place.
-* A style and a numbering are definitions that the paragraph of the place takes.
+* A style and a numbering are definitions that the paragraph of the place takes. A cell picture
+* goes behind the cell that holds it.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
@@ -47909,7 +47957,12 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, cellPicture, ...rest }) {
+	if (cellPicture !== void 0) return {
+		...rest,
+		kind: name(rest.kind),
+		cell_picture: backgroundImageWire(cellPicture)
+	};
 	if (pageAreaPages) return {
 		...rest,
 		kind: name(rest.kind),
@@ -48050,7 +48103,7 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 			if (!available()) throw Error("ControlInsertionUnavailable");
 			requireInlineObjectPlacement(wasm, request);
 			const bytes = encoder$17.encode(JSON.stringify(request));
-			if (bytes.length > 8388608) throw Error("LimitExceeded");
+			if (bytes.length > 12582912) throw Error("LimitExceeded");
 			return place(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwpx_edit_insert_control(ptr, size), "InvalidControlInsertResult"), memory, {
 				pointer: wasm.hwpx_edit_output_ptr,
 				length: wasm.hwpx_edit_output_len,
@@ -48149,7 +48202,8 @@ var init_control_insert = __esmMin((() => {
 		"page-border",
 		"page-area-pages",
 		"paragraph-style",
-		"numbering"
+		"numbering",
+		"cell-picture"
 	]);
 	PAGE_NUMBER_POSITIONS = Object.freeze([
 		"none",
@@ -48205,7 +48259,8 @@ var init_control_insert = __esmMin((() => {
 		numbering: ["numbering", (input) => checkedNumbering(input, {
 			record: record$21,
 			integer: integer$2
-		})]
+		})],
+		"cell-picture": ["cellPicture", (input) => checkedBackgroundImage(input, { record: record$21 })]
 	};
 	fieldOf = (kind) => drawings.includes(kind) ? ["box", checkedBox] : ownFields[kind] ?? ["area", checkedArea];
 	valueFields = [
