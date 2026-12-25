@@ -36,6 +36,7 @@ import {
   canvasDocumentBounds,
   canvasCaretScrollLeft,
 } from './canvas-pointer-coordinates.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
 import { structureErrorMessage } from './structure-error-message.mjs';
 import { replacementRefusal } from './object-range-edit.mjs';
 import {
@@ -179,6 +180,7 @@ export function createCanvasEditor({
         ['undo', 'redo', 'query-edit-range', 'query-split-range'].includes(message.kind)) &&
       hostControls.request(message),
     extendTable: hostControls.extendTable,
+    hangParagraph: hostControls.hangParagraph,
   };
   const readPointMatches = (range, point) =>
     point?.section === range.section &&
@@ -1933,6 +1935,28 @@ export function createCanvasEditor({
     reveal();
     return true;
   };
+  /** Lines after the first begin under the caret. The host owns the paragraph's margins. */
+  const hangAtCaret = () => {
+    const layout = renderer.layout();
+    const caret = caretGeometry(layout, focus);
+    const first = caretGeometry(layout, { ...focus, unit: 0, affinity: 'forward' });
+    if (
+      orderedInputPending() ||
+      textAwaitingCommit() ||
+      pending ||
+      historyPending ||
+      !controls.ready() ||
+      controls.busy()
+    )
+      return void report('입력 반영이 끝난 뒤 내어쓰기를 바꾸세요.');
+    const offset = caret && first ? (caret.x - first.x) / hwpUnitPixels(1) : -1;
+    if (offset < 0) return void report('이 위치에 맞춰 내어쓰기를 할 수 없습니다.');
+    const firstLine = Math.abs(caret.y - first.y) < 1;
+    historyIntents.command(async () => {
+      if (!(await controls.hangParagraph(Math.round(offset), firstLine)))
+        report('이 문단의 내어쓰기를 바꿀 수 없습니다.');
+    });
+  };
   const selectAll = () => {
     const range = ownerBlockRange(renderer.viewContent?.(), focus) ?? {
       anchor: { ...target, unit: 0 },
@@ -3421,6 +3445,17 @@ export function createCanvasEditor({
         return;
       }
       selectAll();
+      return;
+    }
+    // Shift+Tab, or the key that also works in a table, where Shift+Tab moves to another cell.
+    const hangs =
+      event.shiftKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      (event.ctrlKey ? event.code === 'Backquote' : key === 'Tab');
+    if (hangs && controls.hangParagraph && !multipleParagraphs()) {
+      event.preventDefault();
+      hangAtCaret();
       return;
     }
     if (key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {

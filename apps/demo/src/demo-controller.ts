@@ -82,7 +82,7 @@ import { createCharacterShapePort } from './character-shape-port.ts';
 import { decorateParagraphAlignmentFallback } from './paragraph-shape-fallback-view.ts';
 import * as paragraphShapeCore from '@hwpjs/core';
 import { createParagraphBulletTool } from './paragraph-bullet-tool.ts';
-import { createParagraphShapeTool } from './paragraph-shape-tool.ts';
+import { createParagraphShapeTool, marginCommands } from './paragraph-shape-tool.ts';
 import type {
   CanvasDisplayOptions,
   CanvasPrintAvailability,
@@ -259,6 +259,9 @@ export interface DemoHost
   canRequestCellBlock?(requireFocus?: boolean): boolean;
   requestCellBlock?(extend?: boolean, fromContext?: boolean): boolean;
   setTableExtension?(run: (() => Promise<boolean>) | undefined): void;
+  setParagraphHanging?(
+    run: ((offset: number, firstLine: boolean) => Promise<boolean>) | undefined,
+  ): void;
   captureTableCell?(): TableCellPlace | null;
   placeCaretInTableCell?(place: TableCellPlace): boolean;
   hasCellBlock?(): boolean;
@@ -1053,6 +1056,7 @@ export async function mountDemo(
         ? {
             'narrow-line-spacing': lineSpacing,
             'widen-line-spacing': lineSpacing,
+            ...Object.fromEntries(marginCommands.map((command) => [command, lineSpacing])),
             'paragraph-properties': {
               ...lineSpacing,
               reason: paragraphShapeState.reason ?? undefined,
@@ -1591,6 +1595,12 @@ export async function mountDemo(
       }
       return;
     }
+    try {
+      if (await paragraphShape.stepMargins(action.command)) return;
+    } catch {
+      note('현재 문단의 여백을 바꿀 수 없습니다.');
+      return;
+    }
     if (paragraphShape.action(action.command)) return;
     if (formatDialogs.action(action)) return;
     if (await characterQuick.action(action.command)) return;
@@ -1843,6 +1853,9 @@ export async function mountDemo(
         return false;
       return generatedTableGrid.execute('generated-table-insert-row', true);
     });
+    host?.setParagraphHanging?.(async (offset, firstLine) =>
+      closed ? false : paragraphShape.hang(offset, firstLine).catch(() => false),
+    );
     unsubscribeObjects = connectObjectActivation(
       host,
       editor,

@@ -71,6 +71,38 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
     'Tighter line spacing',
     ['KeyQ', ['Control', 'Shift'], mac],
   ],
+  'narrow-left-margin': ['왼쪽 여백 줄이기', 'Narrower left margin', ['F5', ['Control', 'Alt']]],
+  'widen-left-margin': ['왼쪽 여백 늘이기', 'Wider left margin', ['F6', ['Control', 'Alt']]],
+  'widen-right-margin': ['오른쪽 여백 늘이기', 'Wider right margin', ['F7', ['Control', 'Alt']]],
+  'narrow-right-margin': [
+    '오른쪽 여백 줄이기',
+    'Narrower right margin',
+    ['F8', ['Control', 'Alt']],
+  ],
+  'outdent-first-line': [
+    '첫 줄 내어쓰기',
+    'Outdent first line',
+    ['F5', ['Control'], pc],
+    ['F5', ['Meta', 'Control'], mac],
+  ],
+  'indent-first-line': [
+    '첫 줄 들여쓰기',
+    'Indent first line',
+    ['F6', ['Control'], pc],
+    ['F6', ['Meta', 'Control'], mac],
+  ],
+  'narrow-side-margins': [
+    '양쪽 여백 줄이기',
+    'Narrower side margins',
+    ['F7', ['Control'], pc],
+    ['F7', ['Meta', 'Control'], mac],
+  ],
+  'widen-side-margins': [
+    '양쪽 여백 늘이기',
+    'Wider side margins',
+    ['F8', ['Control'], pc],
+    ['F8', ['Meta', 'Control'], mac],
+  ],
   'align-distribute': [
     '배분 정렬',
     'Distribute',

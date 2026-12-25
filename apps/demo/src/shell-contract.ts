@@ -1,5 +1,6 @@
 import type { CharacterFontLanguage, SelectionFormatting } from '@hwpjs/core';
 import type { CharacterQuickCommand } from './character-quick-tool.ts';
+import type { MarginCommand } from './paragraph-shape-tool.ts';
 /** UI boundary only: the app bridges these intents to PUBLIC editor/host APIs.
  * No snapshot is a command target. The bridge must capture/revalidate the core
  * selection token at dispatch, including pending composition and revision gates.
@@ -99,7 +100,8 @@ export type DemoCommand =
   | 'zoom-reset'
   | 'grow-font-size'
   | 'shrink-font-size'
-  | CharacterQuickCommand;
+  | CharacterQuickCommand
+  | MarginCommand;
 export type DemoAction =
   | { readonly command: Exclude<DemoCommand, 'set-font-size' | 'set-zoom' | 'font-name'> }
   | { readonly command: 'font-name'; readonly language?: CharacterFontLanguage | 'representative' }
