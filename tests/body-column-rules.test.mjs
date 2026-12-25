@@ -129,6 +129,76 @@ test('a picture on a line stays in the layout when the text is in columns', asyn
   assert.ok(row.height >= (picture.geometry.height / 7200) * 96);
 });
 
+test('pictures that float keep their place and room when the text is in columns', async () => {
+  const load = {
+    kind: 'load',
+    format: 'hwpx',
+    bytes: new Uint8Array(fixture('sample-5017-pics.hwpx')),
+  };
+  const { content } = await createReaderRuntime({ wasmModule }).request(load);
+  const declaration = {
+    ambiguous: false,
+    count: 2,
+    same_size: true,
+    gap: 2268,
+    kind: 'newspaper',
+    direction: 'left',
+  };
+  const first = content.paragraphFlows.find((flow) => flow.top_level);
+  const paragraphFlows = content.paragraphFlows.map((flow) => ({
+    ...flow,
+    single_column: false,
+    column_changes: flow === first ? [{ unit: 0, declaration }] : [],
+  }));
+  const measure = () => ({ width: 10, height: 13 });
+  const layout = layoutPageContent({ ...content, paragraphFlows }, measure, 20000, {});
+  assert.equal(layout.state, 'paginated', layout.error);
+  const floating = content.pictures.filter((picture) => !picture.geometry.treatAsCharacter);
+  assert.deepEqual(
+    layout.flowPictures.map((picture) => picture.pictureNode).toSorted((a, b) => a - b),
+    floating.map((picture) => picture.pictureNode).toSorted((a, b) => a - b),
+  );
+});
+
+test('a table that breaks at its cells may stand before a paragraph with a floating picture', async () => {
+  const open = async (name) =>
+    (
+      await createReaderRuntime({ wasmModule }).request({
+        kind: 'load',
+        format: 'hwpx',
+        bytes: new Uint8Array(fixture(name)),
+      })
+    ).content;
+  const [content, other] = [await open('table.hwpx'), await open('sample-5017-pics.hwpx')];
+  const picture = other.pictures.find((item) => item.flow.textWrap === 1);
+  const host = other.paragraphs.find((row) => row.paragraph === picture.paragraph);
+  const flow = other.paragraphFlows.find((row) => row.paragraph === picture.paragraph);
+  const paragraph = Math.max(...content.paragraphs.map((row) => row.paragraph)) + 1;
+  const place = { section: 0, paragraph };
+  const joined = {
+    ...content,
+    tables: content.tables.map((table) => ({
+      ...table,
+      pagination: { ...table.pagination, page_break: 'cell' },
+      sourceGeometry: {
+        ...table.sourceGeometry,
+        geometry: { ...table.sourceGeometry.geometry, treat_as_character: false },
+      },
+    })),
+    paragraphs: [...content.paragraphs, { ...host, ...place }],
+    paragraphFlows: [...content.paragraphFlows, { ...flow, ...place }],
+    pictures: [{ ...picture, ...place, owner: { ...picture.owner, paragraph } }],
+  };
+  // Lines this high do not share a page, so the table is planned before the text behind it.
+  const measure = (_text, row) => ({ width: 10, height: row.tableCell ? 700 : 13 });
+  const layout = layoutPageContent(joined, measure, 20000, {});
+  assert.equal(layout.state, 'paginated', layout.error);
+  assert.deepEqual(
+    layout.flowPictures.map((item) => [item.pictureNode, item.paragraph]),
+    [[picture.pictureNode, paragraph]],
+  );
+});
+
 test('widths that add up to 32768 are parts of the text width', () => {
   const of = (sizes) =>
     columnReferenceBoxes(page, {
