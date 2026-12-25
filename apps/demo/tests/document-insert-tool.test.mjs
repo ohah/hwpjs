@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createParagraphSelection, EditorState, INSERT_DOCUMENT_COMMAND } from '@hwpjs/core';
+import {
+  createParagraphSelection,
+  EditorState,
+  INSERT_DOCUMENT_COMMAND,
+  UNDO_COMMAND,
+} from '@hwpjs/core';
 import { createDocumentInsertTool } from '../src/document-insert-tool.ts';
 import { all, Document, fire } from './fake-dom.mjs';
 
 const tick = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
-function fixture(t, { capability, result } = {}) {
+function fixture(t, { capability, result, owner = 'section:0:body', pageView } = {}) {
   const doc = new Document();
   const create = doc.createElement.bind(doc);
   doc.createElement = (tag) => {
@@ -38,7 +43,7 @@ function fixture(t, { capability, result } = {}) {
           section: 0,
           paragraph: 0,
           text: 'A😀BZ',
-          selectionOwner: 'section:0:body',
+          selectionOwner: owner,
           editable: true,
         },
       ],
@@ -79,6 +84,7 @@ function fixture(t, { capability, result } = {}) {
     },
     onStatus: (value) => statuses.push(value),
     onPresentationChange() {},
+    pageView,
   });
   t.after(() => tool.dispose());
   const find = (predicate) => all(root, predicate)[0];
@@ -148,6 +154,32 @@ test('a caret change during the asynchronous file read never retargets or dispat
   assert.equal(f.dispatches.length, 0);
   assert.match(f.status(), /위치가 바뀌었습니다/);
   assert.equal(f.source().disabled, true);
+});
+
+test('a document that takes the pages away from a cell goes out again', async (t) => {
+  for (const [after, commands, message] of [
+    ['pages', [INSERT_DOCUMENT_COMMAND], /끼워 넣었습니다/],
+    ['lost', [INSERT_DOCUMENT_COMMAND, UNDO_COMMAND], /되돌렸습니다/],
+  ]) {
+    const views = ['pages', after];
+    const f = fixture(t, {
+      owner: 'section:0:table:2:list:3',
+      capability: { available: true, sourceProfile: 'hwpx-body', maxSourceBytes: 8 },
+      pageView: () => views.shift(),
+    });
+    f.tool.open();
+    await tick();
+    assert.match(f.hint().textContent, /글과 표, 그림/);
+    f.select(source());
+    fire(f.submit(), 'click');
+    await tick();
+    await tick();
+    assert.deepEqual(
+      f.dispatches.map(({ command }) => command),
+      commands,
+    );
+    assert.match(f.statuses.join(), message);
+  }
 });
 
 test('denied capability and invalid file names or sizes do not read or dispatch bytes', async (t) => {

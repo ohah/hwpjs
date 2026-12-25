@@ -758,6 +758,13 @@ export async function mountDemo(
     editor,
     onStatus: note,
     onPresentationChange: () => shell.update(),
+    pageView: () =>
+      host?.getPageStatus?.()
+        ? 'pages'
+        : shell.surfaceMount?.querySelector<HTMLCanvasElement>('canvas[data-selection-authority]')
+              ?.dataset.pageLayoutError
+          ? 'lost'
+          : 'pending',
     onClose: () => host?.focus?.(),
   });
   const imageInsert = createImageInsertTool({

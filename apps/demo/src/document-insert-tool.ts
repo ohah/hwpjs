@@ -1,4 +1,4 @@
-import { getSelectionFormatting, INSERT_DOCUMENT_COMMAND } from '@hwpjs/core';
+import { getSelectionFormatting, INSERT_DOCUMENT_COMMAND, UNDO_COMMAND } from '@hwpjs/core';
 import type { DocumentInsertionCapabilities, HeadlessEditor, SelectionTarget } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 import type { ActionAvailability } from './shell-contract.ts';
@@ -8,6 +8,8 @@ type SourceProfile = Extract<DocumentInsertionCapabilities, { available: true }>
 const helpByProfile: Record<SourceProfile, string> = {
   'hwp5-body':
     'HWP 문서의 글과 표, 그림을 커서 위치에 끼워 넣습니다. 쪽 설정과 머리말·꼬리말, 메모는 가져오지 않습니다. 양식 개체가 있는 문서는 넣을 수 없습니다.',
+  'hwpx-body':
+    'HWPX 문서의 글과 표, 그림을 커서 위치에 끼워 넣습니다. 쪽 설정과 머리말·꼬리말, 메모는 가져오지 않습니다. 동영상이나 변경 추적이 있는 문서는 넣을 수 없습니다.',
   'single-section-ordinary-body':
     '한 구역의 일반 본문 HWPX를 끼워 넣을 수 있습니다. 표·그림 등 지원 범위 밖의 내용이 있으면 파일 전체가 거부됩니다.',
   'single-section-body-with-inline-static-tables':
@@ -24,17 +26,24 @@ function targetReason(state: State, target: SelectionTarget | null) {
   if (content.readOnly) return '읽기 전용 문서에는 끼워 넣을 수 없습니다.';
   if (!target || target.startUnit !== target.endUnit)
     return '본문에서 끼워 넣을 커서 위치를 선택하세요.';
-  if (content.format === 'hwp5')
-    return target.owner === `section:${target.section}:body`
-      ? undefined
-      : '표와 글상자 밖의 본문에 커서를 놓으세요.';
-  if (target.owner !== 'section:0:body') return '첫 구역의 일반 본문 커서에서 사용할 수 있습니다.';
+  if (/^section:\d+:(?:footnote|endnote):|:caption:/.test(target.owner))
+    return '각주와 캡션 밖의 글에 커서를 놓으세요.';
 }
 
 function rejection(reason: string, help?: string) {
   switch (reason) {
     case 'UnsupportedInsertForm':
       return '양식 개체가 있는 문서는 끼워 넣을 수 없습니다.';
+    case 'UnsupportedInsertObject':
+      return '동영상이 있는 문서는 끼워 넣을 수 없습니다.';
+    case 'UnsupportedInsertTrackChange':
+      return '변경 추적이 남아 있는 문서는 끼워 넣을 수 없습니다. 변경 내용을 모두 적용한 뒤 다시 시도하세요.';
+    case 'UnsupportedInsertNote':
+      return '각주나 미주가 있는 문서는 본문이나 표 셀에만 끼워 넣을 수 있습니다.';
+    case 'EncryptedDocument':
+      return '암호가 걸린 문서는 끼워 넣을 수 없습니다.';
+    case 'ProtectedInlineObjectOwner':
+      return '보호된 셀에는 끼워 넣을 수 없습니다.';
     case 'UnsupportedInsertVersion':
       return '너무 오래된 HWP 문서라 끼워 넣을 수 없습니다.';
     case 'InvalidSignature':
@@ -55,7 +64,7 @@ function rejection(reason: string, help?: string) {
     case 'UnsupportedDocumentInsertOwner':
     case 'UnsupportedInsertCaretOwner':
     case 'DocumentInsertionRequiresCaret':
-      return '끼워 넣을 수 있는 일반 본문 커서 위치를 선택하세요.';
+      return '끼워 넣을 수 있는 커서 위치를 선택하세요.';
     case 'DocumentInsertSourceLimitExceeded':
       return '파일 크기가 끼워 넣기 한도를 초과했습니다.';
     default:
@@ -73,6 +82,8 @@ export function createDocumentInsertTool(options: {
   >;
   onStatus(message: string): void;
   onPresentationChange(): void;
+  /** Whether the document shows as pages, or cannot be laid out that way. */
+  pageView?(): 'pages' | 'lost' | 'pending';
   /** The window is gone, and typing goes on in the document. */
   onClose?(): void;
 }) {
@@ -94,6 +105,15 @@ export function createDocumentInsertTool(options: {
     if (disposed) return;
     options.onPresentationChange();
     options.onClose?.();
+  };
+  /** Some tables and pictures find no place in a cell or a box. The pages matter more then. */
+  const keepsPages = async () => {
+    for (let round = 0; round < 200 && !disposed; round++) {
+      const view = options.pageView!();
+      if (view !== 'pending') return view === 'pages';
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return true;
   };
   const open = () => {
     const state = editor.getEditorState();
@@ -185,6 +205,8 @@ export function createDocumentInsertTool(options: {
           status.textContent = stale;
           return;
         }
+        const inList =
+          target.owner !== `section:${target.section}:body` && options.pageView?.() === 'pages';
         const result = await editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
           target,
           selectionVersion,
@@ -192,6 +214,17 @@ export function createDocumentInsertTool(options: {
         });
         if (!owned()) return;
         if (result.status === 'committed-with-snapshot') {
+          if (inList && !(await keepsPages())) {
+            const { token } = editor.getEditorState();
+            const undone = await editor.dispatchCommand(UNDO_COMMAND, { token });
+            close();
+            options.onStatus(
+              undone.status === 'committed-with-snapshot'
+                ? '이 문서의 표나 그림은 여기에 배치할 수 없어 되돌렸습니다. 본문에 끼워 넣으세요.'
+                : `${formatName} 문서를 끼워 넣었습니다. 쪽 모양으로는 보여 줄 수 없습니다.`,
+            );
+            return;
+          }
           close();
           options.onStatus(`${formatName} 문서를 끼워 넣었습니다.`);
         } else if (result.status === 'committed-refresh-required') {
