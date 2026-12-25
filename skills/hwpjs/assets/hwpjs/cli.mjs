@@ -23393,6 +23393,36 @@ function checkedPageHiding(input) {
 	if (!Object.values(hidden).includes(true)) throw Error("InvalidControlInsertRequest");
 	return hidden;
 }
+function checkedCaption(input) {
+	const side = record$21(input, [], ["side"]).side ?? "bottom";
+	if (![
+		"left",
+		"right",
+		"top",
+		"bottom"
+	].includes(side)) throw Error("InvalidControlInsertRequest");
+	return { side };
+}
+function checkedClickField(input) {
+	const p = record$21(input, ["guide"], [
+		"length",
+		"help",
+		"name"
+	]);
+	const text = (value = "") => {
+		if (typeof value !== "string" || !value.isWellFormed() || /[\u0000-\u001f]/.test(value)) throw Error("InvalidControlInsertRequest");
+		if (value.length > 1e3) throw Error("LimitExceeded");
+		return value;
+	};
+	const guide = text(p.guide);
+	if (!guide) throw Error("InvalidControlInsertRequest");
+	return {
+		length: integer$2(p.length ?? 0, 0, maxSize),
+		guide,
+		help: text(p.help),
+		name: text(p.name)
+	};
+}
 function checkedColumns(input) {
 	const p = record$21(input, ["count"], ["gap", "line"]);
 	const line = p.line ?? "none";
@@ -23406,14 +23436,20 @@ function checkedColumns(input) {
 /**
 * A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
 * page number its place on this page and the pages after it. A new number and hidden parts are
-* about the page of the place. Columns change the definition that holds at the place.
+* about the page of the place. A caption goes into the object at the place, and a click field around
+* text or, with length 0, around its guide. Columns change the definition that holds at the place.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
 	const kind = Object.getOwnPropertyDescriptor(input ?? {}, "kind")?.value;
 	if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error("InvalidControlInsertKind");
 	const [field, checked] = fieldOf(kind);
-	const p = record$21(input, ["kind", field], kind === "textbox" || field === "area" || field === "memo" ? ["resources"] : []);
+	const text = kind === "textbox" || [
+		"area",
+		"memo",
+		"caption"
+	].includes(field);
+	const p = record$21(input, ["kind", field], text ? ["resources"] : []);
 	const values = { [field]: checked(p[field], kind) };
 	if (p.resources === void 0) return {
 		kind,
@@ -23434,7 +23470,12 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, pageNumber, newNumber, pageHiding, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, ...rest }) {
+	if (clickField) return {
+		...rest,
+		kind: name(rest.kind),
+		click_field: clickField
+	};
 	if (newNumber) return {
 		...rest,
 		kind: name(rest.kind),
@@ -23622,6 +23663,8 @@ var init_control_insert = __esmMin((() => {
 		"page-number",
 		"new-number",
 		"page-hiding",
+		"caption",
+		"click-field",
 		"columns"
 	]);
 	PAGE_NUMBER_POSITIONS = Object.freeze([
@@ -23661,6 +23704,8 @@ var init_control_insert = __esmMin((() => {
 		"page-number": ["pageNumber", checkedPageNumber],
 		"new-number": ["newNumber", checkedNewNumber],
 		"page-hiding": ["pageHiding", checkedPageHiding],
+		caption: ["caption", checkedCaption],
+		"click-field": ["clickField", checkedClickField],
 		columns: ["columns", checkedColumns]
 	};
 	fieldOf = (kind) => drawings.includes(kind) ? ["box", checkedBox] : ownFields[kind] ?? ["area", checkedArea];
