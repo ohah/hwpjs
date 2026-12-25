@@ -4,7 +4,7 @@
     "../apps/demo/src/assets.d.ts",
     "../apps/demo/src/shortcut-settings.ts",
     "../apps/demo/src/shortcut-presentation.ts",
-    "../apps/demo/src/formatting-marks-shortcut.ts",
+    "../apps/demo/src/sequence-shortcut.ts",
     "../packages/vanilla/src/shortcuts.ts"
   ],
   "include": []

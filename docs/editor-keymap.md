@@ -66,7 +66,9 @@ adapter는 editor root 안에서만 동작하며 일반 입력창/선택 상자/
 
 데모의 ‘단축키 설정’에서 JSON 가져오기/내보내기, 기본값 복원, 한국어/English 안내를 제공합니다. 설정은 이 브라우저의 localStorage에 저장하며, 브라우저 간 동기화는 하지 않습니다. 파일 입력은 256KiB로 제한하고 최신 가져오기만 적용합니다. 문서/선택에서 실행할 수 없는 명령은 단축키를 등록해도 실행 가능해지지 않습니다.
 
-기본 조합은 [공식 WebHwpCtrl 단축키 표](https://webhwpctrl.cloud.hancom.com/webhwpctrl/js/rights/shortcut/shortcut.htm)의 되돌리기/다시 실행/찾기/바꾸기/서식을 참고합니다. 저장 Mod+S 및 기존 Mod+Y redo 호환 별칭도 기본 JSON에 명시했습니다. 후자는 공식 표의 Ctrl+Y 한 줄 지우기와 다른 기존 호환 동작이며 JSON에서 해제할 수 있습니다. OS/브라우저가 선점해 페이지에 전달하지 않는 조합은 웹 앱이 보장할 수 없습니다. JSON 버전1은 단일 조합만 표현합니다. 기존 Ctrl+G → C/T 조판 부호 순차 키는 별도 모듈이 처리하며 명령 인자와 전역 OS hotkey는 지원하지 않습니다.
+기본 조합은 [공식 WebHwpCtrl 단축키 표](https://webhwpctrl.cloud.hancom.com/webhwpctrl/js/rights/shortcut/shortcut.htm)의 되돌리기/다시 실행/찾기/바꾸기/서식을 참고합니다. 저장 Mod+S 및 기존 Mod+Y redo 호환 별칭도 기본 JSON에 명시했습니다. 후자는 공식 표의 Ctrl+Y 한 줄 지우기와 다른 기존 호환 동작이며 JSON에서 해제할 수 있습니다. OS/브라우저가 선점해 페이지에 전달하지 않는 조합은 웹 앱이 보장할 수 없습니다. JSON 버전1은 단일 조합만 표현합니다. Ctrl+G·K·M·N으로 시작하는 순차 키는 `apps/demo/src/sequence-shortcut.ts`가 처리하며 명령 인자와 전역 OS hotkey는 지원하지 않습니다.
+
+데모의 웹한글 기본 조합은 `apps/demo/src/hancom-keymap.ts` 한 곳에 있습니다. 저장된 사용자 설정이 같은 키를 다른 명령에 쓰면 새 기본값을 끄고 사용자 설정을 유지합니다. 표의 칸 추가·지우기 키는 표 안에서만 동작하고, 셀 블록에서는 F7을 편집 용지 대신 칸 전체 선택에 씁니다.
 
 ## 실행 검증
 

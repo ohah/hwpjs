@@ -77,6 +77,7 @@ import { pageStatusLabel, type DemoPageStatusHost } from './page-status.ts';
 import { captureFormattingPresentation } from './surface-formatting-capture.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 import type { SurfaceClipboardPort } from './clipboard-bridge.ts';
+import { createCharacterQuickTool } from './character-quick-tool.ts';
 import { createCharacterShapePort } from './character-shape-port.ts';
 import { decorateParagraphAlignmentFallback } from './paragraph-shape-fallback-view.ts';
 import * as paragraphShapeCore from '@hwpjs/core';
@@ -389,6 +390,7 @@ export async function mountDemo(
     getSurfaceFormattingHost: () => host,
   });
   const characterShapePort = createCharacterShapePort(editor, () => host);
+  const characterQuick = createCharacterQuickTool({ port: characterShapePort, onStatus: note });
   const shapeCopy = createShapeCopyTool({
     getCellSelection: () => host?.captureCellAppearanceSelection?.() ?? null,
     hasCellBlock: () => host?.hasCellBlock?.() ?? false,
@@ -880,6 +882,7 @@ export async function mountDemo(
   const currentPresentation = (): DemoShellState => {
     const widthAvailability = host?.getSourceTableCellWidthAvailability?.();
     const sharedFormatting = captureFormattingPresentation(editor, () => host);
+    const dialogAvailability = formatDialogs.presentation(sharedFormatting);
     const state = sharedFormatting.state,
       ready = state.status === 'ready';
     const paragraphBreakAvailability = {
@@ -1039,7 +1042,8 @@ export async function mountDemo(
             ? '문서에서 넣을 위치를 선택하세요.'
             : undefined,
       },
-      ...formatDialogs.presentation(sharedFormatting),
+      ...dialogAvailability,
+      ...characterQuick.presentation(dialogAvailability['character-properties']),
       'paragraph-bullets': paragraphBullet.presentation(),
       'page-settings': pageSettingsTool.presentation(),
       'insert-page-break': paragraphBreakAvailability,
@@ -1096,6 +1100,7 @@ export async function mountDemo(
             : '편집 이력 상태를 확인할 수 없습니다.',
       },
       'set-zoom': { enabled: !!host },
+      'zoom-reset': { enabled: !!host },
       'zoom-in': {
         enabled: !!host && stepViewZoom(zoom, 'in') !== null,
         reason: !host ? 'Canvas 표시 기능이 연결되지 않았습니다.' : '최대 배율입니다.',
@@ -1588,6 +1593,7 @@ export async function mountDemo(
     }
     if (paragraphShape.action(action.command)) return;
     if (formatDialogs.action(action)) return;
+    if (await characterQuick.action(action.command)) return;
     if (viewOptions.action(action)) {
       shell.update();
       return;
@@ -1595,12 +1601,15 @@ export async function mountDemo(
     if (
       action.command === 'set-zoom' ||
       action.command === 'zoom-in' ||
-      action.command === 'zoom-out'
+      action.command === 'zoom-out' ||
+      action.command === 'zoom-reset'
     ) {
       const percent =
         action.command === 'set-zoom'
           ? action.percent
-          : stepViewZoom(zoom, action.command === 'zoom-in' ? 'in' : 'out');
+          : action.command === 'zoom-reset'
+            ? 100
+            : stepViewZoom(zoom, action.command === 'zoom-in' ? 'in' : 'out');
       if (!isMenuZoomPercent(percent)) {
         note('지원되는 표시 배율을 선택해주세요.');
         return;
@@ -1887,6 +1896,7 @@ export async function mountDemo(
         root: shell.saveOptionsMount,
         surface: shell.surfaceMount,
         hasSelectedObject: () => !closed && host?.getSelectedObject?.() != null,
+        hasCellBlock: () => !closed && host?.hasCellBlock?.() === true,
         tableRowContext: () => {
           if (closed || busy || host?.hasCellBlock?.()) return 'blocked';
           const table = generatedTableGrid.contextTarget();
@@ -1974,6 +1984,7 @@ export async function mountDemo(
     paragraphBullet.dispose();
     paragraphShape.dispose();
     formatDialogs.dispose();
+    characterQuick.dispose();
     shapeCopy.dispose();
     textColor.dispose();
     fontName.dispose();
@@ -2049,6 +2060,7 @@ export async function mountDemo(
       paragraphBullet.dispose();
       paragraphShape.dispose();
       formatDialogs.dispose();
+      characterQuick.dispose();
       shapeCopy.dispose();
       textColor.dispose();
       fontName.dispose();

@@ -94,6 +94,8 @@ export function createFormattingBridge({
     command === 'underline' ||
     command === 'strike' ||
     command === 'set-font-size' ||
+    command === 'grow-font-size' ||
+    command === 'shrink-font-size' ||
     Object.hasOwn(alignments, command);
   let pending = false;
   let disposed = false;
@@ -166,6 +168,8 @@ export function createFormattingBridge({
       ),
       strike: availability(state.strikeAvailableReason, state.strike ?? undefined),
       'set-font-size': availability(state.characterAvailableReason),
+      'grow-font-size': availability(state.characterAvailableReason),
+      'shrink-font-size': availability(state.characterAvailableReason),
     };
     for (const [command, alignment] of Object.entries(alignments))
       actions[command as DemoCommand] = availability(
@@ -179,7 +183,7 @@ export function createFormattingBridge({
     });
   }
   /** Returns false only for commands belonging to another bridge. */
-  async function action(action: DemoAction): Promise<boolean> {
+  async function bridgeAction(action: DemoAction): Promise<boolean> {
     if (!supported(action.command)) return false;
     if (disposed) return true;
     // Fresh selection/target at invocation; never retain the presentation's token.
@@ -191,6 +195,18 @@ export function createFormattingBridge({
       state,
       formatting,
     );
+    if (action.command === 'grow-font-size' || action.command === 'shrink-font-size') {
+      const { size } = rangeCapture?.observation ?? formatting;
+      if (typeof size !== 'number') {
+        onStatus('선택한 글자의 크기가 서로 달라 한 단계씩 바꿀 수 없습니다.');
+        return true;
+      }
+      const points = size / 100 + (action.command === 'grow-font-size' ? 1 : -1);
+      return bridgeAction({
+        command: 'set-font-size',
+        points: Math.min(4096, Math.max(1, points)),
+      });
+    }
     if (
       rangeCapture &&
       (rangeCapture.mode !== 'typing' || !Object.hasOwn(alignments, action.command))
@@ -562,7 +578,7 @@ export function createFormattingBridge({
     return Object.freeze({ ...base, actions: Object.freeze(actions) });
   };
   return Object.freeze({
-    action,
+    action: bridgeAction,
     getPresentation,
     captureDialog,
     applyDialog,

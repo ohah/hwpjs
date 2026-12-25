@@ -66,6 +66,12 @@ export function adjacentBlockCell(table, cell, key) {
   );
 }
 
+/** The last cell that an arrow key reaches from a cell. */
+export function edgeBlockCell(table, cell, key) {
+  for (let next = cell; next; next = adjacentBlockCell(table, cell, key)) cell = next;
+  return cell;
+}
+
 /** The table's cell painted under a point, or the nearest one when the point is outside. */
 export function tableCellAtPoint(layout, { table, created }, x, y) {
   let nearest = null,

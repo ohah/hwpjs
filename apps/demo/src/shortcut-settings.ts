@@ -10,7 +10,8 @@ import {
   objectPropertiesShortcutConfig,
   mountContextualObjectPropertiesShortcut,
 } from './contextual-object-properties-shortcut.ts';
-import { mountFormattingMarksShortcut } from './formatting-marks-shortcut.ts';
+import { HANCOM_KEYMAP, TABLE_ONLY_SHORTCUTS, hancomKeymapBeside } from './hancom-keymap.ts';
+import { mountSequenceShortcuts } from './sequence-shortcut.ts';
 import {
   TABLE_ROW_COMMAND,
   TABLE_ROW_KEYMAP,
@@ -45,6 +46,7 @@ export function mountShortcutSettings(options: {
   locale?: string;
   tableRowContext?: () => TableRowShortcutContext;
   hasSelectedObject?: () => boolean;
+  hasCellBlock?: () => boolean;
 }) {
   const doc = options.root.ownerDocument,
     nav = doc.defaultView?.navigator;
@@ -86,37 +88,7 @@ export function mountShortcutSettings(options: {
   };
   const defaults = mergeKeymap(
     mergeKeymap(mergeKeymap(DEFAULT_KEYMAP, TABLE_ROW_KEYMAP), OBJECT_PROPERTIES_KEYMAP),
-    {
-      version: 1,
-      bindings: [
-        {
-          id: 'insert-page-break',
-          command: 'insert-page-break',
-          code: 'Enter',
-          modifiers: ['Meta'],
-          platform: 'mac',
-          labelKey: 'command.insert-page-break',
-        },
-        {
-          id: 'insert-column-break',
-          command: 'insert-column-break',
-          code: 'Enter',
-          modifiers: ['Mod', 'Shift'],
-          platform: 'all',
-          labelKey: 'command.insert-column-break',
-        },
-      ],
-      messages: {
-        ko: {
-          'command.insert-page-break': '쪽 나누기',
-          'command.insert-column-break': '단 나누기',
-        },
-        en: {
-          'command.insert-page-break': 'Insert page break',
-          'command.insert-column-break': 'Insert column break',
-        },
-      },
-    },
+    HANCOM_KEYMAP,
   );
   const mergeConfig = (input: KeymapConfig) => {
     // Preserve valid older user settings that already assigned bare P elsewhere.
@@ -135,7 +107,7 @@ export function mountShortcutSettings(options: {
             bindings: OBJECT_PROPERTIES_KEYMAP.bindings.map((b) => ({ ...b, enabled: false })),
           })
         : defaults;
-    return mergeKeymap(base, input);
+    return mergeKeymap(mergeKeymap(base, hancomKeymapBeside(input)), input);
   };
   const partitionConfig = (value: KeymapConfig) => {
     const table = tableRowShortcutConfig(value);
@@ -163,11 +135,15 @@ export function mountShortcutSettings(options: {
   options.surface.addEventListener('compositionstart', compositionStart, true);
   options.surface.addEventListener('compositionend', compositionEnd, true);
   options.surface.addEventListener('focusout', focusOut);
-  const marksKeyboard = mountFormattingMarksShortcut({
+  const marksKeyboard = mountSequenceShortcuts({
     root: options.surface,
+    altPrefix: platform !== 'mac',
     available,
     onUnavailable: (command) => reportUnavailable(command),
-    execute: (command) => options.execute({ command }),
+    execute: (command) => {
+      const action = demoCommandAction(command);
+      if (action) return options.execute(action);
+    },
     claimed: (event) =>
       Boolean(
         resolveKeyboardShortcut(compiled, {
@@ -259,6 +235,11 @@ export function mountShortcutSettings(options: {
           !!target?.closest('[data-hwpjs-document-input]') &&
           (options.tableRowContext?.() ?? 'body') === 'body'
         );
+      if (binding && TABLE_ONLY_SHORTCUTS.has(binding.command))
+        return options.tableRowContext?.() === 'table';
+      // 셀 블록에서 F7은 칸 전체를 고른다.
+      if (binding?.command === 'page-settings' && binding.code === 'F7')
+        return options.hasCellBlock?.() !== true;
       return true;
     },
     config: initialShortcuts.global,
@@ -287,7 +268,14 @@ export function mountShortcutSettings(options: {
   const summary = doc.createElement('summary');
   summary.textContent = '단축키 설정';
   const marksHint = doc.createElement('p');
-  marksHint.textContent = '조판 부호: Ctrl+G 다음 C · 문단 부호: Ctrl+G 다음 T (문서 입력 영역)';
+  const alternative = platform === 'mac' ? '' : ' (또는 Alt+N)';
+  marksHint.textContent = [
+    '문서 입력 영역에서 이어 누르는 키',
+    'Ctrl+G 다음 C 조판 부호, T 문단 부호, Q 100% 보기',
+    `Ctrl+N${alternative} 다음 N 각주, E 미주, I 그림, T 표`,
+    'Ctrl+K 다음 H 링크',
+    'Ctrl+M 다음 K 검정, R 빨강, B 파랑, D 자주, G 초록, Y 노랑, C 청록, W 흰색',
+  ].join(' · ');
   const locale = doc.createElement('select');
   locale.dataset.role = 'shortcut-locale';
   locale.setAttribute('aria-label', '단축키 표시 언어');

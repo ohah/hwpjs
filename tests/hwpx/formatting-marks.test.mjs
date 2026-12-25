@@ -8,7 +8,7 @@ import {
 } from '../../web/preview/canvas-display-options.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { createViewOptionsBridge } from '../../apps/demo/src/view-options-bridge.ts';
-import { mountFormattingMarksShortcut } from '../../apps/demo/src/formatting-marks-shortcut.ts';
+import { mountSequenceShortcuts } from '../../apps/demo/src/sequence-shortcut.ts';
 const paragraph = (text = 'A \t\nB') => ({
   section: 0,
   paragraph: 0,
@@ -290,7 +290,7 @@ function keyboard(config = {}) {
     addEventListener: (k, fn) => listeners.set(k, fn),
     removeEventListener: (k) => listeners.delete(k),
   };
-  const mounted = mountFormattingMarksShortcut({
+  const mounted = mountSequenceShortcuts({
     root,
     available: () => true,
     claimed: () => false,

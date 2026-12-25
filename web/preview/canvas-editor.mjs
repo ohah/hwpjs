@@ -2,6 +2,7 @@ import { allowsCellBlockMenuFocus, bindCellBlockMenuFocus } from './cell-block-m
 import { textRangeTarget } from './text-range-target.mjs';
 import {
   adjacentBlockCell,
+  edgeBlockCell,
   tableCellAtPoint,
   tableCellBlockContext,
   tableCellBlockPaint,
@@ -1047,6 +1048,19 @@ export function createCanvasEditor({
         point,
       );
   };
+  /** The whole row or column of the current cell, from one edge of the table to the other. */
+  const fillCellBlock = (row) => {
+    const current = cellBlock;
+    const context = currentCellBlockContext();
+    if (!context || current.table !== context.table) return;
+    const [start, end] = row
+      ? [edgeBlockCell(current.table, current.cell, 'ArrowLeft'), 'ArrowRight']
+      : [edgeBlockCell(current.table, current.cell, 'ArrowUp'), 'ArrowDown'];
+    const cell = edgeBlockCell(current.table, current.cell, end);
+    const point = cellBlockPoint(current, cell);
+    if (point && applyCellBlock(context, 'extend', start, cell, point))
+      report(row ? '줄 전체를 셀 블록으로 선택했습니다.' : '칸 전체를 셀 블록으로 선택했습니다.');
+  };
   const dragText = (event) => {
     const free =
       !pending && !composing && !historyPending && input.value === committed ? point(event) : null;
@@ -1944,6 +1958,23 @@ export function createCanvasEditor({
     // Only a hidden mark lay between the caret and the edge.
     if (next && next.anchor.unit === next.focus.unit) return mergeBoundary(backward);
     return replaceSelectedText('');
+  };
+  /** Hangul's keys that erase without a selection: the next word, the line, or the rest of it. */
+  const erasure = (event) => {
+    if (event.shiftKey || event.metaKey || event.ctrlKey === event.altKey) return null;
+    if (event.altKey) return event.code === 'KeyY' ? 'line-end' : null;
+    if (event.code === 'KeyT') return 'word';
+    // Ctrl+Y is redo where Ctrl is the command key.
+    return event.code === 'KeyY' && wordEnd ? 'line' : null;
+  };
+  const erase = (kind) => {
+    const run = (inputType, data = '') =>
+      orderedInputPending() || textAwaitingCommit()
+        ? queueOrderedInput(inputType, data)
+        : applyOrderedInput({ inputType, data });
+    if (kind === 'word') return run('deleteWordForward');
+    if (kind === 'line') run('navigation', JSON.stringify({ key: 'Home', extend: false }));
+    return deleteToLineEdge(false);
   };
   const queueOrderedInput = (inputType, data = '') => {
     if (
@@ -3166,11 +3197,22 @@ export function createCanvasEditor({
         applyBlockSelection(focus, focus, null);
         return;
       }
+      if (!event.shiftKey && ['F7', 'F8'].includes(event.key)) {
+        event.preventDefault();
+        if (!event.repeat) fillCellBlock(event.key === 'F8');
+        return;
+      }
       if (event.key?.startsWith('Arrow') || ['Backspace', 'Delete'].includes(event.key)) {
         event.preventDefault();
         if (!event.shiftKey && event.key.startsWith('Arrow')) moveCellBlock(event.key);
         return;
       }
+    }
+    const erased = cellBlock ? null : erasure(event);
+    if (erased) {
+      event.preventDefault();
+      erase(erased);
+      return;
     }
     const navigation = navigationIntent(event, platform);
     const key = navigation?.key ?? event.key;

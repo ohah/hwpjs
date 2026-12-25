@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { mountFormattingMarksShortcut } from '../src/formatting-marks-shortcut.ts';
+import { mountSequenceShortcuts } from '../src/sequence-shortcut.ts';
 function fixture() {
   const handlers = new Map<string, Function>();
   const calls: string[] = [],
@@ -12,7 +12,7 @@ function fixture() {
     addEventListener: (type: string, fn: Function) => handlers.set(type, fn),
     removeEventListener: (type: string) => handlers.delete(type),
   };
-  const mounted = mountFormattingMarksShortcut({
+  const mounted = mountSequenceShortcuts({
     root: root as any,
     available: (c) => allowed.has(c),
     execute: (c) => {
