@@ -3,8 +3,27 @@ import { selectedGradientSource } from './drawing-gradient-source.mjs';
 import { selectedPatternFill } from './drawing-pattern-fill.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 
+/**
+ * Files converted from HWP 3 keep a plain color beside a gradation. The gradation is what the shape
+ * was given, and the color stands in for a kind that is not drawn yet.
+ */
+function eachBrushOf(selected) {
+  const { state, brush, nodes } = selected;
+  if (state !== 'selected' || brush.direct_children !== 2 || brush.other_attributes !== 0)
+    return null;
+  const [plain, gradation, ...rest] = nodes.filter((node) => node.parent_node_index === null);
+  if (plain?.kind !== 'win_brush' || gradation?.kind !== 'gradation' || rest.length) return null;
+  const only = (kept) => ({ ...selected, brush: { ...brush, direct_children: 1 }, nodes: kept });
+  return [only(nodes.filter((node) => node !== plain)), only([plain])];
+}
+
 // Consume verified source selection from either a drawing or a table resource.
 export function selectedFillPlan(selected, projectSource = (source) => source) {
+  const brushes = eachBrushOf(selected);
+  if (brushes) {
+    const [gradation, plain] = brushes.map((brush) => selectedFillPlan(brush, projectSource));
+    return gradation.state === 'unavailable' ? plain : gradation;
+  }
   const solid = selectedSolidFill(selected);
   if (solid.error === 'UnsupportedDrawingSolidFill')
     return projectSource(selectedPatternFill(selected));

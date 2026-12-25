@@ -447,3 +447,22 @@ test('hatch and gradient sources keep their owner, count and color checks', () =
     unavailable(style);
   }
 });
+
+test('a gradation beside a plain color is what is drawn, and the color stands in for it', () => {
+  const plain = node('win_brush', 0);
+  plain.raw[0] = '#112233';
+  plain.raw[3] = '0';
+  const gradation = node('gradation', 1, null, 2);
+  gradation.raw.splice(4, 8, 'LINEAR', '0', '0', '0', '50', '2', '50', '0');
+  const colors = ['#ffffff', '#202020'].map((value, index) => {
+    const color = node('color', index + 2, 1);
+    color.raw[13] = value;
+    return color;
+  });
+  const nodes = [plain, gradation, ...colors];
+  const brush = { direct_children: 2, other_attributes: 0 };
+  const selected = { state: 'selected', brush, nodes, report: { nodes } };
+  assert.equal(selectedFillPlan(selected).state, 'linear_gradient');
+  gradation.raw[4] = 'SQUARE';
+  assert.deepEqual(selectedFillPlan(selected), { state: 'solid', color: '#112233' });
+});
