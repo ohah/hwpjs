@@ -193,6 +193,15 @@ const anchorOf = ({ section, paragraph, anchorUnit, node }) => ({
   node,
 });
 
+/** The column of an object in a table cell is the cell, which its paragraph fills. */
+function inCellColumn(object) {
+  const relations = object.source?.position?.relations;
+  if (!object.inCell || relations?.[1] !== 2) return object;
+  const [vertical, , ...alignments] = relations;
+  const position = { ...object.source.position, relations: [vertical, 3, ...alignments] };
+  return { ...object, source: { ...object.source, position } };
+}
+
 function layoutAround(content, selected, measure, maxRows, options) {
   // What stands on a line of another object's text goes with that text.
   const inside = new Set(
@@ -208,7 +217,7 @@ function layoutAround(content, selected, measure, maxRows, options) {
   );
   const objects = selected
     .filter(({ section, paragraph }) => !inside.has(`${section}:${paragraph}`))
-    .map((object) => withCaptionRoom(content, object, measure, maxRows));
+    .map((object) => withCaptionRoom(content, inCellColumn(object), measure, maxRows));
   const inline = objects.filter(inlineItem),
     floating = objects.filter((object) => !inlineItem(object));
   const body = {

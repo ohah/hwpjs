@@ -7,6 +7,36 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 const unitsOf = (pixels) => Math.ceil(pixels / hwpUnitPixels(1));
 const cellKey = (section, tableNode, listNode) => `${section}:${tableNode}:${listNode}`;
 
+/** How far the lines of a cell go down for the objects that take their lines away. */
+function rowsBelowBlocks(rows, blocks) {
+  const shifts = new Map(),
+    known = [];
+  let shift = 0,
+    bottom = -Infinity;
+  for (const row of rows.toSorted((a, b) => a.y - b.y)) {
+    const hanging = blocks.filter(
+      ({ object }) =>
+        object.paragraph === row.paragraph &&
+        row.startUnit <= object.anchorUnit &&
+        object.anchorUnit < row.endUnit,
+    );
+    for (const { object, y, height } of hanging) {
+      const [, , above = 0, below = 0] = object.source.flow.outside_margins ?? [];
+      const top = y + shift;
+      known.push({ top: top - hwpUnitPixels(above), bottom: top + height + hwpUnitPixels(below) });
+    }
+    // A line that only holds the anchors stays where the objects hang from it.
+    if (/[^\s\ufffc]/u.test(row.text ?? '') || !hanging.length)
+      for (const block of known) {
+        const y = row.y + shift;
+        if (y < block.bottom && y + shownRowHeight(row) > block.top) shift += block.bottom - y;
+      }
+    if (shift) shifts.set(row, shift);
+    bottom = Math.max(bottom, row.y + shift + shownRowHeight(row), ...known.map((b) => b.bottom));
+  }
+  return { shifts, bottom: known.length ? bottom : -Infinity };
+}
+
 /**
  * Cells whose text shares its place with objects that were taken out of the layout. A cell grows
  * to hold what hangs from its lines, and it centres or lowers both together. Seen in the first
@@ -26,12 +56,18 @@ function cellsWithObjects(content, objects, layout) {
       projectFloatingObjectPage({ ...object, state: 'located' }, content.paragraphs, layout);
     if (!placed?.rectangle) continue;
     const id = cellKey(object.section, owner.tableNode, owner.listNode),
-      known = cells.get(id) ?? { section: object.section, ...owner, bottom: -Infinity };
+      known = cells.get(id) ?? {
+        section: object.section,
+        ...owner,
+        bottom: -Infinity,
+        blocks: [],
+      };
     known.bottom = Math.max(known.bottom, placed.rectangle.y + placed.rectangle.height);
+    if (object.source.flow?.text_wrap === 1) known.blocks.push({ object, ...placed.rectangle });
     cells.set(id, known);
   }
   const result = [];
-  for (const [id, { section, tableNode, listNode, bottom }] of cells) {
+  for (const [id, { section, tableNode, listNode, bottom, blocks }] of cells) {
     const table = content.tables?.find(
         (item) => item.section === section && item.tableNode === tableNode,
       ),
@@ -44,13 +80,15 @@ function cellsWithObjects(content, objects, layout) {
       rows = layout.rows.filter((row) => owns(row) && row.captionNode === undefined);
     if (!insets || boxes.length !== 1 || !rows.length) continue;
     const top = Math.min(...rows.map((row) => row.y));
+    const pushed = rowsBelowBlocks(rows, blocks);
     result.push({
+      shifts: pushed.shifts,
       id,
       insets,
       box: boxes[0],
       top,
       text: Math.max(...rows.map((row) => row.y + shownRowHeight(row))) - top,
-      whole: bottom - top,
+      whole: Math.max(bottom, pushed.bottom) - top,
       alignment: cell.sourceVerticalAlignment ?? 0,
     });
   }
@@ -75,22 +113,25 @@ export function tablesWithObjectRoom(content, objects, layout) {
 }
 
 export function alignCellsToObjects(content, objects, layout) {
-  const moves = new Map();
+  const moves = new Map(),
+    shifts = new Map();
   for (const cell of cellsWithObjects(content, objects, layout)) {
     const move = Math.min(
       (Math.max(0, cell.whole - cell.text) * cell.alignment) / 2,
       Math.max(0, cell.top - cell.box.y - cell.insets.top),
     );
     if (move > 0) moves.set(cell.id, move);
+    for (const [row, shift] of cell.shifts) shifts.set(row, shift);
   }
-  if (!moves.size) return layout;
+  if (!moves.size && !shifts.size) return layout;
   return {
     ...layout,
     rows: layout.rows.map((row) => {
       const move =
         row.captionNode === undefined &&
         moves.get(cellKey(row.section, row.tableNode, row.listNode));
-      return move ? { ...row, y: row.y - move } : row;
+      const shift = shifts.get(row) ?? 0;
+      return move || shift ? { ...row, y: row.y + shift - (move || 0) } : row;
     }),
   };
 }

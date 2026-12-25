@@ -383,6 +383,17 @@ test('a centred cell makes room for an object and centres both together', () => 
   const aligned = alignCellsToObjects(content, [object], layout(44));
   assert.equal(aligned.rows[0].y, 102);
   assert.equal(content.tables[0].cells[0].height, 1500);
+  // One that keeps the text off its lines pushes what follows below it and its margin.
+  content.paragraphs.push({ ...content.paragraphs[0], paragraph: 2, text: '글' });
+  const flow = { ...object.source.flow, text_wrap: 1, outside_margins: [0, 0, 0, 75] };
+  const block = { ...object, source: { ...object.source, flow } };
+  const two = layout(54);
+  two.rows.push({ ...two.rows[0], paragraph: 2, text: '글', y: two.rows[0].y + 10 });
+  const pushed = alignCellsToObjects(content, [block], two);
+  assert.deepEqual(
+    pushed.rows.map((row) => row.y),
+    [106.5, 147.5],
+  );
 });
 
 test('a line with an object may run past a page that lets tables do so', () => {
