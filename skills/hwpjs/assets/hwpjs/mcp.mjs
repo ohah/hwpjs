@@ -47471,16 +47471,27 @@ function checkedMemo(input) {
 		offsetMinutes: integer$2(p.offsetMinutes ?? (-new Date(created).getTimezoneOffset() || 0), -1440, 1440)
 	};
 }
+function checkedPageNumber(input) {
+	const p = record$21(input, ["position"], ["format", "dashes"]);
+	const format = p.format ?? "digit";
+	if (!PAGE_NUMBER_POSITIONS.includes(p.position) || !PAGE_NUMBER_FORMATS.includes(format)) throw Error("InvalidControlInsertRequest");
+	return {
+		position: p.position,
+		format,
+		dashes: flag(p.dashes ?? true)
+	};
+}
 /**
-* A drawing takes a box, a header or footer its text area, and a memo the text it is about.
+* A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
+* page number its place on this page and the pages after it.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
 	const kind = Object.getOwnPropertyDescriptor(input ?? {}, "kind")?.value;
 	if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error("InvalidControlInsertKind");
 	const field = fieldOf(kind);
-	const p = record$21(input, ["kind", field], kind === "textbox" || field !== "box" ? ["resources"] : []);
-	const values = field === "box" ? { box: checkedBox(p.box, kind) } : field === "memo" ? { memo: checkedMemo(p.memo) } : { area: checkedArea(p.area) };
+	const p = record$21(input, ["kind", field], kind === "textbox" || field === "area" || field === "memo" ? ["resources"] : []);
+	const values = field === "box" ? { box: checkedBox(p.box, kind) } : field === "memo" ? { memo: checkedMemo(p.memo) } : field === "pageNumber" ? { pageNumber: checkedPageNumber(p.pageNumber) } : { area: checkedArea(p.area) };
 	if (p.resources === void 0) return {
 		kind,
 		...values
@@ -47500,7 +47511,19 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, ...rest }) {
+function wire({ box, memo, pageNumber, ...rest }) {
+	if (pageNumber) {
+		const name = (value) => value.replaceAll("-", "_");
+		return {
+			...rest,
+			kind: name(rest.kind),
+			page_number: {
+				position: name(pageNumber.position),
+				format: name(pageNumber.format),
+				dashes: pageNumber.dashes
+			}
+		};
+	}
 	if (memo) {
 		const { offsetMinutes, ...values } = memo;
 		return {
@@ -47577,6 +47600,7 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 				"box",
 				"area",
 				"memo",
+				"pageNumber",
 				"resources"
 			]);
 			const owned = checkedInlineObjectTarget(target);
@@ -47618,6 +47642,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 				"box",
 				"area",
 				"memo",
+				"pageNumber",
 				"resources"
 			]);
 			const refBytes = encode(reference);
@@ -47651,7 +47676,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 		}
 	};
 }
-var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS, maxTime, fieldOf;
+var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, fieldOf;
 var init_control_insert = __esmMin((() => {
 	init_hwpx_inline_object_record();
 	init_hwpx_inline_object_placement();
@@ -47668,10 +47693,34 @@ var init_control_insert = __esmMin((() => {
 	CONTROL_INSERT_KINDS = Object.freeze([
 		...drawings,
 		...pageAreas,
-		"memo"
+		"memo",
+		"page-number"
+	]);
+	PAGE_NUMBER_POSITIONS = Object.freeze([
+		"none",
+		"top-left",
+		"top-center",
+		"top-right",
+		"bottom-left",
+		"bottom-center",
+		"bottom-right",
+		"outside-top",
+		"outside-bottom",
+		"inside-top",
+		"inside-bottom"
+	]);
+	PAGE_NUMBER_FORMATS = Object.freeze([
+		"digit",
+		"circled-digit",
+		"roman-capital",
+		"roman-small",
+		"latin-capital",
+		"latin-small",
+		"hangul-syllable",
+		"ideograph"
 	]);
 	maxTime = 0xe677d21fdbff;
-	fieldOf = (kind) => drawings.includes(kind) ? "box" : kind === "memo" ? "memo" : "area";
+	fieldOf = (kind) => drawings.includes(kind) ? "box" : kind === "memo" ? "memo" : kind === "page-number" ? "pageNumber" : "area";
 }));
 // ../../js/field-remove.mjs
 function unit(value) {
@@ -51898,9 +51947,9 @@ function decodeHwpxPageNumberDisplaySource(bytes) {
 	if (packet?.version !== 1 || !u32(packet.initialPage) || packet.initialPage === 0 || packet.charShapeId !== null && !u32(packet.charShapeId) || packet.applicationMajor != null && !u32(packet.applicationMajor) || !Array.isArray(packet.sections) || packet.sections.length > 4096) invalid();
 	let count = 0;
 	for (const [index, section] of packet.sections.entries()) {
-		const position = section?.position;
-		if (section?.section !== index || !u32(section.startPage) || !string$1(section.parity, 16) || typeof section.hideFirst !== "boolean" || !Array.isArray(section.controls) || position !== null && (!owner$1(position) || !string$1(position.position, 32) || !string$1(position.format, 32) || !string$1(position.sideChar, 32))) invalid();
-		count += section.controls.length;
+		const positions = [...section?.position ? [section.position] : [], ...section?.laterPositions ?? []];
+		if (section?.section !== index || !u32(section.startPage) || !string$1(section.parity, 16) || typeof section.hideFirst !== "boolean" || !Array.isArray(section.controls) || section.position === void 0 || positions.some((position) => !owner$1(position) || !string$1(position.position, 32) || !string$1(position.format, 32) || !string$1(position.sideChar, 32))) invalid();
+		count += section.controls.length + positions.length;
 		if (count > 2e4) invalid();
 		for (const control of section.controls) {
 			if (!owner$1(control)) invalid();
