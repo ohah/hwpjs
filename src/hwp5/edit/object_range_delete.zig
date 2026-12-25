@@ -159,11 +159,30 @@ pub fn replace(a: std.mem.Allocator, source: []const u8, version: Version, spans
         .mask = mask | try structure.codes(text.items),
         .last = try section.following(scratch, last, version) == null,
         .controls = controls.items,
+        .memos = parts[parts.len - 1].memos,
     }).append(scratch, &out, section, limits.max_bytes);
-    return .{
-        .bytes = try structure.finish(a, scratch, section, version, &out, last, list, .{ 0, @intCast(spans.len - 1) }, limits.max_bytes),
-        .drawings = drawings,
+    const written = try structure.finish(a, scratch, section, version, &out, last, list, .{ 0, @intCast(spans.len - 1) }, limits.max_bytes);
+    const memos = removedMemos(scratch, parts, cuts) catch |err| {
+        a.free(written);
+        return err;
     };
+    if (memos.len == 0) return .{ .bytes = written, .drawings = drawings };
+    defer a.free(written);
+    return .{ .bytes = try @import("field_remove_section.zig").withoutMemos(a, written, version, memos), .drawings = drawings };
+}
+
+/// The numbers of the memos whose text goes. Their own text stands at the end of the section.
+fn removedMemos(a: std.mem.Allocator, parts: []const structure.Part, cuts: []const []const Cut) ![]const u32 {
+    var found: std.ArrayList(u32) = .empty;
+    for (parts, cuts) |part, cut| {
+        var tokens = try body.text.Iterator.init(part.text);
+        while (try tokens.next()) |token| {
+            if (token.value != .control or token.value.control.code != 4 or !removes(cut, token.start_unit)) continue;
+            const end = try @import("../body/memo_end.zig").parse(token.value.control.data) orelse continue;
+            try found.append(a, end.memo_index);
+        }
+    }
+    return found.items;
 }
 
 /// Continue the numbers of an earlier section. Null: this section keeps its numbers.

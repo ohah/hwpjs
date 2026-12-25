@@ -69,6 +69,8 @@ pub const Part = struct {
     /// Raw line cache. Only a side that keeps every unit may keep it.
     lines: ?[]const u8,
     controls: []const Link,
+    /// The memos of the section, which hang below its last paragraph and stay behind its controls.
+    memos: []const u8 = "",
 
     pub fn end(self: Part) u32 {
         return @intCast(self.text.len / 2 - 1);
@@ -86,9 +88,16 @@ pub fn read(a: std.mem.Allocator, section: Section, node: usize, version: Versio
     const framing = tree.nodes[node].record.framing;
     const parsed = try Header.parse(framing.payload, version);
     if (parsed.extra.len != 0 or (parsed.merge_tracking orelse 0) != 0) return error.UnsupportedParagraphExtension;
+    const last = tree.nodes[node].subtree_end;
+    var memos: []const u8 = "";
     var child = node + 1;
-    while (child < tree.nodes[node].subtree_end) : (child = tree.nodes[child].subtree_end) switch (tree.nodes[child].record.framing.tag) {
-        67, 68, 69, 70, 71 => {},
+    while (child < last) : (child = tree.nodes[child].subtree_end) switch (tree.nodes[child].record.framing.tag) {
+        67, 68, 69, 70, 71 => if (memos.len != 0) return error.UnsupportedStructuralControl,
+        // A number, a list header and the paragraphs of each memo.
+        66, 72, 93 => |tag| if (memos.len == 0) {
+            if (tag != 93) return error.UnsupportedStructuralControl;
+            memos = section.source[section.offset(child)..section.offset(last)];
+        },
         else => return error.UnsupportedStructuralControl,
     };
     var parts = try @import("../body/paragraph_children.zig").collect(tree, node);
@@ -133,6 +142,7 @@ pub fn read(a: std.mem.Allocator, section: Section, node: usize, version: Versio
         .ranges = ranges.items,
         .lines = line_bytes,
         .controls = controls.items,
+        .memos = memos,
     };
 }
 
@@ -199,6 +209,7 @@ pub const Output = struct {
     mask: u32,
     last: bool,
     controls: []const Link,
+    memos: []const u8 = "",
 
     pub fn append(self: Output, a: std.mem.Allocator, out: *std.ArrayList(u8), section: Section, limit: usize) !void {
         if (self.ranges.len > std.math.maxInt(u16) or self.runs.len > std.math.maxInt(u16)) return error.LimitExceeded;
@@ -223,6 +234,7 @@ pub const Output = struct {
         for (self.controls) |link| {
             try appendBounded(a, out, section.source[section.offset(link.control_node)..section.offset(section.tree.nodes[link.control_node].subtree_end)], limit);
         }
+        try appendBounded(a, out, self.memos, limit);
     }
 };
 
@@ -304,6 +316,7 @@ pub fn split(a: std.mem.Allocator, source: []const u8, version: Version, request
         .mask = part.mask() & try codes(right_text),
         .last = try section.following(scratch, node, version) == null,
         .controls = part.controls[kept..],
+        .memos = part.memos,
     }).append(scratch, &out, section, limits.max_bytes);
     return finish(a, scratch, section, version, &out, node, list, .{ 1, 0 }, limits.max_bytes);
 }
@@ -344,6 +357,7 @@ pub fn join(a: std.mem.Allocator, source: []const u8, version: Version, paragrap
         .mask = left.mask() | right.mask(),
         .last = try section.following(scratch, next, version) == null,
         .controls = try std.mem.concat(scratch, Link, &.{ left.controls, right.controls }),
+        .memos = right.memos,
     }).append(scratch, &out, section, limits.max_bytes);
     return finish(a, scratch, section, version, &out, next, list, .{ 0, 1 }, limits.max_bytes);
 }

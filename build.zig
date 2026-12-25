@@ -325,6 +325,8 @@ pub fn build(b: *std.Build) void {
             "HWPX removing a link keeps its text and the other links",
             "HWP5 removing a memo gives back the document without it",
             "HWP5 removing a link happens once",
+            "HWP5 a memo goes with the text it is about and stays with the rest",
+            "the command of a memo tells who wrote it and when",
         }, .step = "test-control-insert", .description = "도형·글상자·머리말·꼬리말·메모 만들기, 메모·링크 지우기와 이력을 검사합니다" },
     }) |entry| {
         const extension_tests = b.addTest(.{

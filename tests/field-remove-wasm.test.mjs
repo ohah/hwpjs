@@ -109,6 +109,35 @@ for (const [format, open] of Object.entries(formats)) {
   });
 }
 
+// The memos of a section hang below its last paragraph.
+test('hwp5: the last paragraph splits and joins while the section holds a memo', async () => {
+  const document = await formats.hwp5('charshape');
+  const { editor } = document;
+  const { controlCaret } = document.insert({ kind: 'memo', memo: { ...memo, length: 1 } });
+  document.type(controlCaret.paragraph, '메모 글');
+  const rows = document.rows();
+  const last = editor.paragraphFlow(0).findLast((flow) => flow.host === 'body').paragraph;
+  const text = letters(rows[last]);
+  const before = document.save();
+  for (const atUnit of [0, 1, rows[last].length - 1]) {
+    editor.splitParagraph({ section: 0, paragraph: last, atUnit });
+    document.type(last + 1, '새');
+    const made = document.rows();
+    assert.equal(made.length, rows.length + 1);
+    assert.equal(made.at(-1), rows.at(-1));
+    editor.mergeParagraph({ section: 0, paragraph: last });
+    const joined = letters(document.rows()[last]);
+    assert.equal(joined.replace('새', ''), text);
+    const memos = editor.paragraphFlow(0).filter((flow) => flow.memo_index !== null);
+    assert.deepEqual(
+      memos.map((flow) => [flow.memo_anchor, flow.memo_writer.name]),
+      [[0, '검토자']],
+    );
+    for (let step = 0; step < 3; step++) editor.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
+  }
+});
+
 test('the place of a removed field is three plain numbers', () => {
   const place = { section: 0, paragraph: 3, unit: 7 };
   assert.deepEqual(checkedFieldPlace(place), place);

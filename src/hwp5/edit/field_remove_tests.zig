@@ -28,7 +28,7 @@ test "HWP5 removing a memo gives back the document without it" {
     var placed: [2]?usize = .{ null, null };
     for ([_][2]u32{ .{ 0, 16 }, .{ 4, 0 } }, &placed) |at, *own| {
         const host = try session.currentSourceParagraphReference(0, at[0]);
-        try t.expect(try history.apply(session, .{ .insert_control = .{ .section = 0, .anchor = .{ .host = host.source.host, .unit = at[1] }, .value = .{ .kind = .memo, .memo = .{ .length = 1, .created = 1 } }, .placed = own } }));
+        try t.expect(try history.apply(session, .{ .insert_control = .{ .section = 0, .anchor = .{ .host = host.source.host, .unit = at[1] }, .value = .{ .kind = .memo, .memo = .{ .length = 1, .author = if (at[0] == 0) "김 검토" else "", .created = 1 + at[0] } }, .placed = own } }));
     }
     const both = try save(session);
     defer a.free(both);
@@ -40,6 +40,8 @@ test "HWP5 removing a memo gives back the document without it" {
             const flow = flows[own.?];
             try t.expectEqual(host, flow.memo_anchor.?);
             try t.expectEqual(order, flow.memo_order.?);
+            try t.expectEqualStrings(if (order == 0) "김 검토" else "", flow.memo_writer.?.name());
+            try t.expectEqual(@as(?u64, 1 + host), flow.memo_writer.?.created);
             try t.expectEqual(@TypeOf(flow.memo_text.?){ .start = .{ .paragraph = host, .unit = unit }, .end = .{ .paragraph = host, .unit = unit + 1 } }, flow.memo_text.?);
         }
     }
@@ -89,4 +91,54 @@ test "HWP5 removing a link happens once" {
     const undone = try save(session);
     defer a.free(undone);
     try t.expectEqualSlices(u8, input, undone);
+}
+
+test "HWP5 a memo goes with the text it is about and stays with the rest" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/charshape.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    var history = try History.initV2(a, session, .{});
+    defer history.deinit();
+    const paragraphs = try session.paragraphCount(0);
+    for ([_]usize{ 4, 2 }) |paragraph| {
+        const host = try session.currentSourceParagraphReference(0, paragraph);
+        var own: ?usize = null;
+        try t.expect(try history.apply(session, .{ .insert_control = .{ .section = 0, .anchor = .{ .host = host.source.host, .unit = 0 }, .value = .{ .kind = .memo, .memo = .{ .length = 1, .created = 1 } }, .placed = &own } }));
+        try t.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = own.?, .start_unit = 0, .end_unit = 0, .utf8 = if (paragraph == 4) "넷" else "둘" } }));
+    }
+    const both = try save(session);
+    defer a.free(both);
+    // From the first memo to the end of the body: the last paragraph goes with the list below it.
+    for ([_]struct { first: usize, last: usize, memos: usize }{
+        .{ .first = 2, .last = 2, .memos = 1 },
+        .{ .first = 4, .last = 4, .memos = 1 },
+        .{ .first = 1, .last = paragraphs - 1, .memos = 0 },
+        .{ .first = paragraphs - 2, .last = paragraphs - 1, .memos = 2 },
+    }) |case| {
+        errdefer std.debug.print("paragraphs {d} to {d}\n", .{ case.first, case.last });
+        var ranges: std.ArrayList(@import("object_range_delete.zig").Range) = .empty;
+        defer ranges.deinit(a);
+        for (case.first..case.last + 1) |paragraph| try ranges.append(a, .{ .section = 0, .paragraph = paragraph, .start = 0, .end = @intCast(try session.editableTextLength(a, 0, paragraph)) });
+        const at = try session.objectRangeCaret(a, ranges.items);
+        try t.expect(try history.applyBatch(session, &.{.{ .replace_object_ranges = .{ .ranges = ranges.items, .utf8 = "", .at = at } }}));
+        try t.expectEqual(paragraphs - (case.last - case.first) + case.memos, try session.paragraphCount(0));
+        const saved = try save(session);
+        defer a.free(saved);
+        const reopened = try edit.Session.open(a, saved);
+        defer reopened.close();
+        const flows = try reopened.paragraphFlow(a, 0);
+        defer a.free(flows);
+        var memos: usize = 0;
+        for (flows) |flow| if (flow.memo_index != null) {
+            memos += 1;
+            try t.expect(flow.memo_anchor != null);
+        };
+        try t.expectEqual(case.memos, memos);
+        try t.expect(try history.undo(session));
+        const restored = try save(session);
+        defer a.free(restored);
+        try t.expectEqualSlices(u8, both, restored);
+    }
 }

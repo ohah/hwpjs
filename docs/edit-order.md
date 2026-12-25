@@ -18,6 +18,7 @@ Enter로 새로 생긴 문단은 저장하지 않은 상태에서도 원래 있�
 - 이웃한 두 조각을 합치면 원본 문단 하나로 되돌립니다(`paragraph_same_source_merge.zig`). 글 순서를 맞추느라 다른 요소로 옮긴 글은 원래 글자 모양을 적어 둡니다. 나누고 바로 합치면 저장 결과가 처음과 같습니다. 링크나 메모 앞에서 나눈 빈 줄에 글을 치면 그 글을 적을 자리가 표식 앞에 없습니다. 이때는 두 문단을 쓴 문서에서 합쳐, 친 글이 링크나 메모 안으로 들어가지 않게 합니다(`field_edit_confirmed.zig`의 `outOfOrder`).
 - 표와 누름틀 시작이 글 앞에 있는 문단(결재 문서의 본문 첫 줄)은 표와 표식을 앞 문단에 그대로 두고 글만 뒤 문단으로 보냅니다(`field_head_split.zig`). 나누는 자리 뒤에 개체·탭·필드 표식이 있으면 이 경로를 쓰지 않습니다.
 - `tests/split-paragraph-typing.test.mjs`와 `src/hwpx/split_typing_tests.zig`가 나누기 → 양쪽 입력 → 다시 나누기 → 합치기 → 저장·재열기를 검사합니다.
+- HWP5의 메모 목록은 구역의 마지막 문단 아래에 저장됩니다. 그 문단을 나누거나 합치면 목록은 마지막 조각을 따라갑니다(`object_paragraph_structure.zig`의 `memos`). 새 문단에 친 글이 표 계산식에 영향을 주는지는 원래 문단의 자리로 판단합니다(`formula_recalculate.zig`).
 - HWP5는 새 문단이 속한 목록을 원래 문단의 기록에서 확인합니다. 기록과 현재 상태가 다르면 `SourceBindingMismatch`로 거부합니다.
 - `tests/split-paragraph-format.test.mjs`가 두 형식의 여덟 위치에서 나누기 → 입력 → 서식 → 저장·재열기 → 실행 취소를 검사합니다.
 

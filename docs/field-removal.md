@@ -13,6 +13,8 @@ Core의 `REMOVE_FIELD_COMMAND`는 `kind`와 선택을 받습니다. `memo`는 �
 - **HWPX**(`src/hwpx/field_remove.zig`): `fieldBegin`과 `fieldEnd`가 든 `ctrl`을 뺍니다. 메모의 문단은 `fieldBegin` 안에 있어 함께 없어집니다. 저장하지 않은 편집을 먼저 모두 쓴 문서에서 필드 id로 같은 표식을 찾아 지웁니다(`field_edit_confirmed.zig`).
 - **HWP5**(`src/hwp5/edit/field_remove_section.zig`): 글의 시작·끝 표식과 필드 컨트롤 레코드를 뺍니다. 메모는 구역 끝 메모 목록에서 그 번호의 항목과 문단도 뺍니다. 다른 메모의 번호는 바꾸지 않습니다.
 
+메모가 달린 글을 통째로 골라 지우면 두 형식 모두 메모도 함께 지웁니다. HWP5는 지운 끝 표식에 적힌 번호로 메모 목록의 항목을 찾습니다(`object_range_delete.zig`의 `removedMemos`). 글의 일부만 지우면 메모는 남은 글에 그대로 달려 있습니다.
+
 두 형식 모두 표식이 있던 문단의 저장된 줄 정보를 버립니다. 줄 정보의 글자 자리가 표식을 세기 때문입니다. 링크 글의 글자 모양은 그대로 둡니다.
 
 ```sh

@@ -58,6 +58,25 @@ pub fn find(a: std.mem.Allocator, raw: []const u8, version: Version, section: do
 
 const Nodes = struct { first: usize, end: usize };
 
+/// Take the lists of some memos out of a section whose text no longer holds their fields.
+pub fn withoutMemos(a: std.mem.Allocator, raw: []const u8, version: Version, numbers: []const u32) ![]u8 {
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    var gone = try std.DynamicBitSetUnmanaged.initEmpty(a, tree.nodes.len);
+    defer gone.deinit(a);
+    for (numbers) |number| {
+        const nodes = memoNodes(tree, number) catch |err| switch (err) {
+            // The text named a memo that the section does not hold.
+            error.SourceBindingMismatch => continue,
+        };
+        gone.setRangeValue(.{ .start = nodes.first, .end = nodes.end }, true);
+    }
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    for (tree.nodes, 0..) |node, index| if (!gone.isSet(index)) try out.appendSlice(a, node.record.framing.raw);
+    return out.toOwnedSlice(a);
+}
+
 /// A memo is a number, a list header and paragraphs, side by side below the last paragraph.
 fn memoNodes(tree: Tree, number: u32) !Nodes {
     var found: ?usize = null;
