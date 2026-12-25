@@ -21,7 +21,7 @@ export function decoratedLinePlan(geometry, source) {
   )
     return fail('InvalidDecoratedLineStroke');
   const rawWidth = Number(attr.width);
-  if (!Number.isSafeInteger(rawWidth) || rawWidth <= 0 || rawWidth > 0xffffffff)
+  if (!Number.isSafeInteger(rawWidth) || rawWidth > 0xffffffff)
     return fail('UnsupportedDecoratedLineWidth');
   if (
     !Array.isArray(geometry.endpoints) ||
@@ -32,7 +32,8 @@ export function decoratedLinePlan(geometry, source) {
   const endpoints = geometry.endpoints.map((p) => p.map(hwpUnitPixels));
   const length = Math.hypot(endpoints[1][0] - endpoints[0][0], endpoints[1][1] - endpoints[0][1]);
   if (!Number.isFinite(length) || length <= 0) return fail('DegenerateDecoratedLine');
-  const width = hwpUnitPixels(rawWidth),
+  // A line without a width is still drawn, as thin as the outline of a shape without one.
+  const width = rawWidth === 0 ? 0.5 : hwpUnitPixels(rawWidth),
     arrows = [];
   for (const [side, index] of [
     ['head', 0],
@@ -40,7 +41,7 @@ export function decoratedLinePlan(geometry, source) {
   ]) {
     const style = attr[`${side}Style`];
     if (style === 'NORMAL') continue;
-    if (!['ARROW', 'SPEAR'].includes(style)) return fail('UnsupportedArrowStyle');
+    if (!['ARROW', 'SPEAR', 'EMPTY_BOX'].includes(style)) return fail('UnsupportedArrowStyle');
     const rawFill = attr[`${side}fill`];
     if (!['0', '1', 'false', 'true'].includes(rawFill)) return fail('UnsupportedArrowFill');
     const dimensions = arrowReferenceDimensions(width, length, attr[`${side}Sz`]);

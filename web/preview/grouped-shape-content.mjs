@@ -85,6 +85,14 @@ export function attachGroupedShapeSources(editor, content) {
       );
     }
   }
+  // A group may hold nothing but lines.
+  for (const line of content.lines ?? []) {
+    const root = line.groupContext?.rootAnchor ?? line.anchorNode;
+    if (line.lineNode === undefined || !Number.isSafeInteger(root) || root === line.lineNode)
+      continue;
+    pending.push({ section: line.section, node: root });
+    addOwner(line.section, root, line.paragraph, line.anchorUnit);
+  }
   while (pending.length) {
     const { section, node } = pending.pop();
     const key = `${section}:${node}`;

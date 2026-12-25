@@ -211,6 +211,12 @@ function inCellColumn(object) {
   return { ...object, source: { ...object.source, position } };
 }
 
+/** Rows cut at the edge of the paper stand where they stood, so an object can hang from them. */
+const withoutPaperClip = (layout) =>
+  layout.rows.some((row) => row.pageClip !== undefined)
+    ? { ...layout, rows: layout.rows.map((row) => ({ ...row, pageClip: undefined })) }
+    : layout;
+
 /**
  * A line below a table of its own paragraph begins behind the anchor of that table and has no
  * height when it holds nothing else. An object of the paragraph still hangs from it.
@@ -299,7 +305,7 @@ function layoutAround(content, selected, measure, maxRows, options) {
   const shifted = new Map(
     (layout.placeholderReservations ?? []).map((row) => [`${row.section}:${row.drawingNode}`, row]),
   );
-  const anchored = withTableAnchors(body.paragraphs, layout);
+  const anchored = withTableAnchors(body.paragraphs, withoutPaperClip(layout));
   const places = objects.map((object) => {
     const place =
       shifted.get(object.id) ??

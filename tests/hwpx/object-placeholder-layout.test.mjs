@@ -8,6 +8,9 @@ import {
   undrawnObjectPlaceholders,
 } from '../../web/preview/object-placeholder-paint.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
+import { arrowHeadGeometry } from '../../web/preview/arrow-head-geometry.mjs';
+import { decoratedLinePlan } from '../../web/preview/decorated-line-plan.mjs';
+import { attachGroupedShapeSources } from '../../web/preview/grouped-shape-content.mjs';
 
 const setting = {
   section_ordinal: 0,
@@ -379,6 +382,57 @@ test('a picture that the strict layout refuses keeps its image, its caption and 
   const member = { section: 0, anchorUnit: null, owner: picture.owner };
   layers.front = [{ picture: member }];
   assert.equal(undrawnObjectPlaceholders(result, painted(layers)).length, 0);
+});
+
+test('a group that holds nothing but lines brings its own place', () => {
+  const source = { container_node: 40, group_context: null, children: [] };
+  const line = { section: 0, lineNode: 42, anchorNode: 40, paragraph: 3, anchorUnit: 1 };
+  const alone = { ...line, lineNode: 50, anchorNode: 50 };
+  const content = { lines: [line, alone] };
+  attachGroupedShapeSources({ containerSourceSnapshot: () => source }, content);
+  assert.deepEqual(content.containers, [
+    { section: 0, containerNode: 40, source, hostParagraph: 3, anchorUnit: 1 },
+  ]);
+});
+
+test('a line without a width is drawn as thin as an outline without one', () => {
+  const plan = decoratedLinePlan(
+    {
+      node: 7,
+      endpoints: [
+        [0, 0],
+        [7200, 0],
+      ],
+    },
+    {
+      node: 7,
+      sourceOnly: true,
+      attributes: {
+        color: '#000000',
+        width: '0',
+        style: 'SOLID',
+        endCap: 'FLAT',
+        outlineStyle: 'NORMAL',
+        alpha: '0',
+        headStyle: 'EMPTY_BOX',
+        tailStyle: 'NORMAL',
+        headfill: '1',
+        headSz: 'SMALL_SMALL',
+      },
+    },
+  );
+  assert.deepEqual([plan.state, plan.strokeWidth, plan.arrows.length], ['planned', 0.5, 1]);
+  const { points, closed } = arrowHeadGeometry(plan.arrows[0]);
+  assert.ok(closed && points.length === 4);
+  assert.deepEqual(
+    points.map(([x, y]) => [Math.abs(x), Math.abs(y)]),
+    [
+      [3, 1.5],
+      [0, 1.5],
+      [0, 1.5],
+      [3, 1.5],
+    ],
+  );
 });
 
 test('placeholders are painted only for objects nothing else draws, and never printed', () => {
