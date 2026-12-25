@@ -1,3 +1,4 @@
+import { captionedPictureFrames } from './captioned-picture-frames.mjs';
 import { matchesHwp5InlineGridOutput } from './hwp5-inline-grid-output.mjs';
 import { hasOnlyObservedNeutralTableFlags } from './hwp5-observed-table-flags.mjs';
 import { projectGroupedCurve } from './grouped-curve-page-projection.mjs';
@@ -193,12 +194,14 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
       throw new Error('MissingHwp5PageSources');
     content = withHwp5LineOverlayAnchors(content);
     content = withHwp5PageAreaDeclarations(content);
-    const layout = layoutPageContent(
-      { ...content, pageSettings, paragraphFlows },
-      measure,
-      maxRows,
-      options,
-    );
+    const pageContent = { ...content, pageSettings, paragraphFlows };
+    let layout = layoutPageContent(pageContent, measure, maxRows, options);
+    if (layout.state !== 'paginated' && !layout.error?.startsWith('Pending')) {
+      // A picture on a line takes the room of its caption along.
+      const frames = captionedPictureFrames(pageContent, measure, maxRows);
+      const framed = frames && layoutPageContent(frames.content, measure, maxRows, options);
+      if (framed?.state === 'paginated') layout = frames.complete(framed);
+    }
     if (layout.state === 'paginated' && masterProjection.groups.length) {
       for (const group of masterProjection.groups) {
         const sectionPages = layout.pages.filter(
