@@ -2722,6 +2722,19 @@ export fn hwpx_edit_named_fields() u32 {
     output = @import("../hwpx/named_fields.zig").encode(session) catch |err| return fail(err);
     return 1;
 }
+/// The bookmarks of the document in the order of its text.
+export fn hwpx_edit_bookmarks() u32 {
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (session.history_transaction_active) return fail(error.MutationInProgress);
+    if (history) |*h| if (h.stats().poisoned) return fail(error.HistoryReloadRequired);
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const rows = @import("../hwpx/bookmarks.zig").read(arena.allocator(), session) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_field_labels(section: u32, paragraph: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

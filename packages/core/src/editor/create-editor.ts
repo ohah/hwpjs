@@ -465,6 +465,9 @@ import {
 import { checkedBulletDefinitionEdit } from '../../../../js/paragraph-bullet-definition-write.mjs';
 import type { EditParagraphBulletDefinitionPayload } from '../commands/paragraph-bullet-definition.ts';
 import { checkedParagraphBulletDefinitions } from '../../../../js/paragraph-bullet-definitions.mjs';
+// @ts-ignore Shared validation of the native rows.
+import { checkedBookmarks } from '../../../../js/bookmarks.mjs';
+import type { Bookmark } from './bookmarks.ts';
 import type {
   ParagraphBulletDefinitions,
   ParagraphBulletDefinitionsOptions,
@@ -6892,6 +6895,17 @@ export function createEditor(options: CreateEditorOptions) {
       ) as ParagraphBulletDefinitions;
     });
   }
+  /** The bookmarks of the document in the order of its text. */
+  function listBookmarks(): Promise<readonly Bookmark[]> {
+    assertPublicMutation();
+    const { token } = state;
+    return enqueue(async () => {
+      const guard = () => requireReady(token, true);
+      guard();
+      const reply = await readRequest({ kind: 'bookmarks' }, token, guard);
+      return freezeDTO(checkedBookmarks(reply.bookmarks)) as readonly Bookmark[];
+    });
+  }
   function listNamedFields(options: NamedFieldOptions = {}): Promise<NamedFieldInventory> {
     assertPublicMutation();
     const token = namedFieldToken(options);
@@ -8598,6 +8612,7 @@ export function createEditor(options: CreateEditorOptions) {
     queryFormatting: geometryGuard(queryFormatting),
     setSelection: geometryGuard(setSelection),
     listParagraphBulletDefinitions: geometryGuard(listParagraphBulletDefinitions),
+    listBookmarks: geometryGuard(listBookmarks),
     listNamedFields: geometryGuard(listNamedFields),
     readNamedField: geometryGuard(readNamedField),
     readNamedFieldParameters: geometryGuard(readNamedFieldParameters),

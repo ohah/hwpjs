@@ -16,26 +16,27 @@ pub const Kind = enum {
     /// Goes into the object that stands at the place.
     caption,
     click_field,
+    bookmark,
     /// Changes the column definition around the place instead of adding one.
     columns,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .columns => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .page_number, .new_number, .page_hiding, .click_field, .columns => false,
+            .rectangle, .ellipse, .line, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .columns => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns => true,
             .rectangle, .ellipse, .line, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
@@ -142,6 +143,8 @@ pub const ClickField = struct {
     help: []const u8 = "",
     name: []const u8 = "",
 };
+/// A name for the place. No other bookmark of the document has it.
+pub const Bookmark = struct { name: []const u8 };
 /// Columns of one width for the text that shares a column definition with the place.
 pub const Columns = struct {
     count: u8,
@@ -163,6 +166,7 @@ pub const Values = struct {
     page_hiding: ?PageHiding = null,
     caption: ?Caption = null,
     click_field: ?ClickField = null,
+    bookmark: ?Bookmark = null,
     columns: ?Columns = null,
     resources: ?Resources = null,
 };
@@ -187,6 +191,11 @@ pub fn validate(value: Values) !void {
     if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null) or (value.kind == .columns) != (value.columns != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .new_number) != (value.new_number != null) or (value.kind == .page_hiding) != (value.page_hiding != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .caption) != (value.caption != null) or (value.kind == .click_field) != (value.click_field != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .bookmark) != (value.bookmark != null)) return error.InvalidControlInsertRequest;
+    if (value.bookmark) |bookmark| {
+        if (bookmark.name.len == 0 or bookmark.name.len > max_field_bytes or !std.unicode.utf8ValidateSlice(bookmark.name)) return error.InvalidControlInsertRequest;
+        for (bookmark.name) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;
+    }
     if (value.click_field) |field| {
         if (field.length > max_size) return error.InvalidControlInsertSize;
         if (field.guide.len == 0) return error.InvalidControlInsertRequest;

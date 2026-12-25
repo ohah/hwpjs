@@ -58,6 +58,7 @@ import { attachParagraphNumbering } from './paragraph-numbering.mjs';
 import { copyDocumentInsertRuntimeMessage } from '../../js/hwpx-document-insert.mjs';
 import { renameHwpxNamedField, setHwpxNamedFieldValue } from './hwpx-named-field-value.mjs';
 import { projectHwp5NamedFields } from './hwp5-named-fields.mjs';
+import { displayBookmarks } from './bookmark-content.mjs';
 import { hwp5MergeNeighbors } from './hwp5-merge-neighbors.mjs';
 import { prepareRichTypingTarget, richTypingProjectionOwners } from './rich-typing-admission.mjs';
 import {
@@ -2780,6 +2781,15 @@ export function createReaderRuntime({
       if (message.kind === 'paragraph-bullet-definitions') {
         if (!editor) throw Error('EditorNotOpen');
         reply({ kind: message.kind, bulletDefinitions: editor.paragraphBulletDefinitions() });
+        return;
+      }
+      if (message.kind === 'bookmarks') {
+        if (!editor?.bookmarks) throw Error('BookmarksUnavailable');
+        const rows = editor.bookmarks();
+        reply({
+          kind: message.kind,
+          bookmarks: format === 'hwp5' ? displayBookmarks(rows, hwp5DisplayProjection()) : rows,
+        });
         return;
       }
       if (message.kind === 'named-fields') {

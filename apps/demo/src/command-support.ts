@@ -98,6 +98,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'insert-comment': entry('메모', '삽입', true),
   'insert-caption': entry('캡션 넣기', '삽입'),
   'insert-click-field': entry('누름틀 넣기', '삽입', true),
+  'insert-bookmark': entry('책갈피', '삽입'),
   'insert-band': entry('문단 띠', '삽입', true),
   'delete-comment': entry('메모 지우기', '삽입', true),
   'delete-page-area': entry('머리말/꼬리말 지우기', '삽입', true),

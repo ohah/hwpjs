@@ -24,6 +24,7 @@ export type {
   PageHidingInsertValues,
   CaptionInsertValues,
   ClickFieldInsertValues,
+  BookmarkInsertValues,
   PageAreaInsertArea,
   ControlInsertResources,
   ControlInsertOptions,

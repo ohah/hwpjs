@@ -105,6 +105,7 @@ import { decodeEquationSources } from './hwpx-equation-sources.mjs';
 import { decodeEquationScripts } from './hwpx-equation-scripts.mjs';
 import { decodeEquationSites } from './hwpx-equation-sites.mjs';
 import { decodeHwpxNamedFields } from './hwpx-named-fields.mjs';
+import { decodeBookmarks } from './bookmarks.mjs';
 import { decodeFieldTargets } from './hwpx-field-target-wire.mjs';
 import { decodeFormulaResultParagraphs } from './formula-result-paragraphs.mjs';
 import { decodeFormulaResultDisplaySnapshot } from './formula-result-display-snapshot.mjs';
@@ -3225,6 +3226,19 @@ export async function createHwpxEditor(source) {
         if (!wasm.hwpx_edit_named_fields()) throw memory.error();
         return decodeHwpxNamedFields(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+        );
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
+    bookmarks() {
+      ready();
+      if (typeof wasm.hwpx_edit_bookmarks !== 'function') throw new Error('BookmarksUnavailable');
+      try {
+        if (!wasm.hwpx_edit_bookmarks()) throw memory.error();
+        return decodeBookmarks(
+          memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          1,
         );
       } finally {
         wasm.hwpx_edit_output_free();

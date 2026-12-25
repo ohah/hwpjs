@@ -42,6 +42,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .page_hiding => "pageHiding",
         .caption => "caption",
         .click_field => "fieldBegin",
+        .bookmark => "bookmark",
         .columns => "colPr",
     };
 }
@@ -242,6 +243,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     const node = try host(&current, target, request.value);
     if (node != target.physical_paragraph.?) return error.SourceBindingMismatch;
     const tree = &current.sections[target.section].tree;
+    if (request.value.bookmark) |bookmark| if (try @import("bookmarks.zig").exists(a, &current, bookmark.name)) return error.BookmarkNameExists;
     if (request.value.columns) |columns| return prepareColumns(a, before, &current, request.target.section, node, columns, options);
     try @import("source_grid_line_cache.zig").validate(a, tree, node);
     // Text that the new field goes around. Without any it stands at the place like a drawing.

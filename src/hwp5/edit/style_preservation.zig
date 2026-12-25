@@ -2722,6 +2722,14 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("automatic_number_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
     }
+    /// Rows and names belong to `owned`, an arena.
+    pub fn bookmarks(self: *const Session, owned: std.mem.Allocator) ![]@import("bookmarks.zig").Row {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        var rows: std.ArrayList(@import("bookmarks.zig").Row) = .empty;
+        for (state.decoded, state.document.sections, 0..) |raw, section, index| try @import("bookmarks.zig").read(state.allocator, owned, &rows, index, raw, state.source.header.version(), section.paragraphs);
+        return rows.toOwnedSlice(owned);
+    }
     pub fn pageControlSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("page_control_sources.zig").Source {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -3716,6 +3724,11 @@ pub const Session = opaque {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
+                if (request.value.bookmark) |bookmark| {
+                    var arena: std.heap.ArenaAllocator = .init(state.allocator);
+                    defer arena.deinit();
+                    for (try self.bookmarks(arena.allocator())) |row| if (std.mem.eql(u8, row.name, bookmark.name)) return error.BookmarkNameExists;
+                }
                 var resolved = request;
                 if (request.value.kind.text() and request.value.resources == null) resolved.value.resources = try @import("control_style_resources.zig").read(self, state.allocator, request.value.kind);
                 var prepared = try @import("note_create_session.zig").prepareControl(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), resolved, self.createdTableResources(), created_table_limits);

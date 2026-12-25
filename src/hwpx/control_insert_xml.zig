@@ -25,6 +25,10 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
         const command_xml = try @import("../xml/text_writer.zig").encode(a, command, limit);
         defer a.free(command_xml);
         memoBegin(w, value, id, author, command_xml) catch return error.OutOfMemory;
+    } else if (value.bookmark) |bookmark| {
+        const name = try @import("../xml/attribute_writer.zig").encode(a, bookmark.name, limit);
+        defer a.free(name);
+        w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:bookmark name=\"{s}\"/></hp:ctrl>", .{ uri, name }) catch return error.OutOfMemory;
     } else if (value.click_field) |field| {
         const begin = try clickBegin(a, field, id.object, limit);
         defer a.free(begin);

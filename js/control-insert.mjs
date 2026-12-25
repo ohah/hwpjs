@@ -19,6 +19,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'page-hiding',
   'caption',
   'click-field',
+  'bookmark',
   'columns',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
@@ -157,6 +158,15 @@ function checkedClickField(input) {
   };
 }
 
+function checkedBookmark(input) {
+  const { name } = record(input, ['name']);
+  const named = typeof name === 'string' && name.isWellFormed() && name.trim() !== '';
+  // oxlint-disable-next-line no-control-regex
+  if (!named || /[\u0000-\u001f]/.test(name)) throw Error('InvalidBookmarkName');
+  if (name.length > 1000) throw Error('LimitExceeded');
+  return { name };
+}
+
 function checkedColumns(input) {
   const p = record(input, ['count'], ['gap', 'line']);
   const line = p.line ?? 'none';
@@ -171,6 +181,7 @@ const ownFields = {
   'page-hiding': ['pageHiding', checkedPageHiding],
   caption: ['caption', checkedCaption],
   'click-field': ['clickField', checkedClickField],
+  bookmark: ['bookmark', checkedBookmark],
   columns: ['columns', checkedColumns],
 };
 const fieldOf = (kind) =>

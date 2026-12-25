@@ -13,11 +13,12 @@ pub const Request = struct {
     page_hiding: ?values.PageHiding = null,
     caption: ?values.Caption = null,
     click_field: ?values.ClickField = null,
+    bookmark: ?values.Bookmark = null,
     columns: ?values.Columns = null,
     resources: ?values.Resources = null,
 
     pub fn value(self: Request) values.Values {
-        return .{ .kind = self.kind, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .new_number = self.new_number, .page_hiding = self.page_hiding, .caption = self.caption, .click_field = self.click_field, .columns = self.columns, .resources = self.resources };
+        return .{ .kind = self.kind, .bookmark = self.bookmark, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .new_number = self.new_number, .page_hiding = self.page_hiding, .caption = self.caption, .click_field = self.click_field, .columns = self.columns, .resources = self.resources };
     }
 };
 

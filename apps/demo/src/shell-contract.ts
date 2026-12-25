@@ -90,6 +90,7 @@ export type DemoCommand =
   | 'insert-comment'
   | 'insert-caption'
   | 'insert-click-field'
+  | 'insert-bookmark'
   | 'insert-band'
   | 'delete-comment'
   | 'delete-page-area'

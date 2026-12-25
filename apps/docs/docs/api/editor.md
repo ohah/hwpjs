@@ -181,6 +181,8 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 개체에 캡션을 달려면 개체가 놓인 자리에 `{ kind: 'caption', caption: { side: 'bottom' } }`를 넣습니다. 커서는 번호 뒤로 옮겨집니다. 입력할 자리를 만들려면 `{ kind: 'click-field', clickField: { guide: '이름을 입력하세요', name: '성명' } }`를 넣습니다. `length`를 주면 대상 뒤의 글을 그만큼 감쌉니다. 웹 화면에서는 `surface.getObjectPlace()`가 고른 개체나 커서를 둘러싼 표의 자리를 알려 줍니다.
 
+책갈피는 `{ kind: 'bookmark', bookmark: { name: '결론' } }`로 넣습니다. `await editor.listBookmarks()`는 문서의 책갈피를 `{ name, section, paragraph, unit }`으로 알려 주며, 이 자리를 `createParagraphSelection`에 넘기면 그곳으로 커서를 옮길 수 있습니다.
+
 단은 `{ kind: 'columns', columns: { count: 2, gap: 2268, line: 'solid' } }`로 바꿉니다. 새로 넣는 것이 아니라 대상 문단에 걸려 있는 단 정의를 바꾸므로, 다음 단 정의가 나올 때까지의 글이 함께 바뀝니다. 단 너비는 모두 같습니다.
 
 문단의 순서를 바꾸려면 `MOVE_PARAGRAPHS_COMMAND`에 `{ direction: 'up', target, lastParagraph, selectionVersion }`을 보냅니다. `target` 문단부터 `lastParagraph`까지를 같은 글의 이웃 문단과 바꿉니다. 가능 여부는 `getParagraphMoveAvailability(state)`로 확인합니다.

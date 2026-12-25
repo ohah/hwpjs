@@ -24,6 +24,16 @@ pub const Fragment = struct {
     }
 };
 
+/// The name of a control: a parameter set with one text in it.
+pub fn nameData(a: std.mem.Allocator, text: []const u8) ![]u8 {
+    const name = try std.unicode.utf8ToUtf16LeAlloc(a, text);
+    defer a.free(name);
+    const data = try a.alloc(u8, 12 + name.len * 2);
+    for ([_]u16{ 0x021b, 1, 0, 0x4000, 1, @intCast(name.len) }, 0..) |word, index| std.mem.writeInt(u16, data[index * 2 ..][0..2], word, .little);
+    @memcpy(data[12..], std.mem.sliceAsBytes(name));
+    return data;
+}
+
 /// `level` is where the controls of the paragraph stand.
 pub fn create(a: std.mem.Allocator, field: values.ClickField, instance: u32, level: u10, limit: usize) !Fragment {
     const text = try @import("../../hwpx/named_field_create.zig").commandValue(a, .{ .direction = field.guide, .memo = field.help });
@@ -42,13 +52,8 @@ pub fn create(a: std.mem.Allocator, field: values.ClickField, instance: u32, lev
     errdefer out.deinit(a);
     try append(a, &out, 71, level, payload, limit);
     if (field.name.len != 0) {
-        const name = try std.unicode.utf8ToUtf16LeAlloc(a, field.name);
-        defer a.free(name);
-        // A parameter set with one text in it.
-        const data = try a.alloc(u8, 12 + name.len * 2);
+        const data = try nameData(a, field.name);
         defer a.free(data);
-        for ([_]u16{ 0x021b, 1, 0, 0x4000, 1, @intCast(name.len) }, 0..) |word, index| std.mem.writeInt(u16, data[index * 2 ..][0..2], word, .little);
-        @memcpy(data[12..], std.mem.sliceAsBytes(name));
         try append(a, &out, 87, level + 1, data, limit);
     }
     return .{ .allocator = a, .records = try out.toOwnedSlice(a), .count = if (field.name.len == 0) 1 else 2 };

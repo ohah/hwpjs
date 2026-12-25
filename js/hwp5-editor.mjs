@@ -47,6 +47,7 @@ import { createObjectGeometryApi } from './object-geometry-api.mjs';
 import { createPageSettingsEditApi } from './page-settings-edit.mjs';
 import { createHwp5SourceTableCellSplitApi } from './hwp5-source-table-cell-split.mjs';
 import { decodeHwp5NamedFields } from './hwp5-named-fields.mjs';
+import { decodeBookmarks } from './bookmarks.mjs';
 import { encodeCellDiagonals } from './cell-diagonal-command.mjs';
 import { encodeCellBorderPatches } from './cell-border-patch-command.mjs';
 import { validateCellStyles } from './cell-style-command.mjs';
@@ -1299,6 +1300,11 @@ export async function createExperimentalHwp5Editor(
       if (typeof wasm.hwp5_edit_named_fields !== 'function')
         throw new Error('NamedFieldsUnavailable');
       return decodeHwp5NamedFields(output(() => wasm.hwp5_edit_named_fields()).bytes);
+    },
+    bookmarks() {
+      check();
+      if (typeof wasm.hwp5_edit_bookmarks !== 'function') throw new Error('BookmarksUnavailable');
+      return decodeBookmarks(output(() => wasm.hwp5_edit_bookmarks()).bytes, 0);
     },
     supportsFieldTopology() {
       check();

@@ -1,6 +1,7 @@
 import { surfaceOperation } from '../commands/surface-protocol.ts';
 // Typed editor requests that the generic surface protocol does not carry.
 const reads = new Set([
+  'bookmarks',
   'created-cell-text-target',
   'document-insert-capabilities',
   'hwp5-equation-script-capture',

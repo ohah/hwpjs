@@ -60,6 +60,7 @@ import { createMeasuredPlainLayoutSaver } from '@hwpjs/core/runtime';
 import { createHwp5ChartPropertiesTool } from './hwp5-chart-properties-tool.ts';
 import { createNoteDeleteTool } from './note-delete-tool.ts';
 import { createNoteInsertTool } from './note-insert-tool.ts';
+import { createBookmarkTool } from './bookmark-tool.ts';
 import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
 import { createChartPropertiesTool } from './chart-properties-tool.ts';
 import { connectObjectActivation } from './object-activation-bridge.ts';
@@ -838,6 +839,12 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
     onPresentationChange: () => shell.update(),
   });
+  const bookmark = createBookmarkTool({
+    root,
+    editor,
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const controlInsert = createControlInsertTool({
     root,
     editor,
@@ -969,6 +976,7 @@ export async function mountDemo(
       'insert-comment': controlInsert.presentation('memo'),
       'insert-caption': controlInsert.presentation('caption'),
       'insert-click-field': controlInsert.presentation('text'),
+      'insert-bookmark': bookmark.presentation(),
       'insert-band': controlInsert.presentation('text'),
       'delete-comment': fieldRemove.presentation(),
       'delete-page-area': fieldRemove.presentation('page-area'),
@@ -1577,6 +1585,10 @@ export async function mountDemo(
       void controlInsert.insertBand();
       return;
     }
+    if (action.command === 'insert-bookmark') {
+      await bookmark.open();
+      return;
+    }
     if (action.command === 'insert-click-field') {
       controlInsert.openClickField();
       return;
@@ -2054,6 +2066,7 @@ export async function mountDemo(
     imageInsert.dispose();
     noteInsert.dispose();
     controlInsert.dispose();
+    bookmark.dispose();
     noteDelete.dispose();
     chartData.dispose();
     equation.dispose();
@@ -2130,6 +2143,7 @@ export async function mountDemo(
       imageInsert.dispose();
       noteInsert.dispose();
       controlInsert.dispose();
+      bookmark.dispose();
       noteDelete.dispose();
       chartData.dispose();
       equation.dispose();

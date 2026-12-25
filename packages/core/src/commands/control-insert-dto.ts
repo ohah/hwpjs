@@ -11,6 +11,7 @@ export type ControlInsertKind =
   | 'page-hiding'
   | 'caption'
   | 'click-field'
+  | 'bookmark'
   | 'columns';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
@@ -101,6 +102,10 @@ export interface ClickFieldInsertValues {
   /** The name that programs find the field by. */
   readonly name?: string;
 }
+/** A name for the place. The document has no other bookmark with it. */
+export interface BookmarkInsertValues {
+  readonly name: string;
+}
 /** Columns of one width. They replace the definition that holds at the target, up to the next one. */
 export interface ColumnsInsertValues {
   /** 1 to 255. */
@@ -142,6 +147,7 @@ export type ControlInsertOptions =
       readonly resources?: ControlInsertResources;
     }
   | { readonly kind: 'click-field'; readonly clickField: ClickFieldInsertValues }
+  | { readonly kind: 'bookmark'; readonly bookmark: BookmarkInsertValues }
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
@@ -153,6 +159,7 @@ export interface CheckedControlInsertOptions {
   readonly pageHiding?: Required<PageHidingInsertValues>;
   readonly caption?: Required<CaptionInsertValues>;
   readonly clickField?: Required<ClickFieldInsertValues>;
+  readonly bookmark?: BookmarkInsertValues;
   readonly columns?: Required<ColumnsInsertValues>;
   readonly resources?: ControlInsertResources;
 }

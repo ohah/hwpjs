@@ -207,6 +207,7 @@ export type {
   ReplaceAllCapabilities,
 } from './commands/replace-all.ts';
 
+export type { Bookmark } from './editor/bookmarks.ts';
 export { resolveNamedField } from './editor/named-fields.ts';
 export type {
   NamedField,
@@ -390,6 +391,7 @@ export type {
   PageHidingInsertValues,
   CaptionInsertValues,
   ClickFieldInsertValues,
+  BookmarkInsertValues,
   PageAreaInsertArea,
   PageAreaInsertKind,
 } from './commands/control-insert.ts';
