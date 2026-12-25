@@ -46,9 +46,9 @@ const formats = {
 };
 const looks = ['paragraph.margins.left', 'paragraph.margins.indent', 'character.size'];
 
-async function setUp(format) {
+async function setUp(format, name = 'noori') {
   const { first, open, save, insert } = formats[format];
-  const source = fixture(`noori.${format === 'hwp5' ? 'hwp' : 'hwpx'}`);
+  const source = fixture(`${name}.${format === 'hwp5' ? 'hwp' : 'hwpx'}`);
   const editor = await open(source);
   editor.enableHistoryDefault();
   const load = async (bytes) =>
@@ -77,7 +77,14 @@ async function setUp(format) {
     return fields.map((field) => observations.aggregate[field]?.value);
   };
   const body = paragraphs.filter((row) => !row.tableCell && !row.drawingText);
+  const numbers = async () =>
+    Object.fromEntries(
+      (await load(save(editor))).paragraphs
+        .filter((row) => row.section === 0 && row.numberingLabel)
+        .map((row) => [row.paragraph, row.numberingLabel.text]),
+    );
   return {
+    numbers,
     editor,
     source,
     load,
@@ -85,8 +92,8 @@ async function setUp(format) {
     save: () => save(editor),
     reopen: () => open(save(editor)),
     insert: (paragraph, options) => insert(editor, paragraph, options),
-    heading: body.find((row) => row.text.startsWith('□ 과학기술')).paragraph,
-    item: body.find((row) => /^\s*o /.test(row.text)).paragraph,
+    heading: body.find((row) => row.text.startsWith('□ 과학기술'))?.paragraph,
+    item: body.find((row) => /^\s*o /.test(row.text))?.paragraph,
   };
 }
 
@@ -117,6 +124,116 @@ for (const format of Object.keys(formats)) {
     editor.undo();
     editor.undo();
     assert.deepEqual(named(), before);
+    assert.deepEqual(Buffer.from(save()), Buffer.from(source));
+  });
+
+  test(`${format}: a style takes another name or goes away`, async () => {
+    const { editor, source, read, save, reopen, insert, heading, item } = await setUp(format);
+    const named = (target) => target.atomicFormattingCapabilities().styles;
+    const style = (target, paragraph) => {
+      const [id] = read(target, paragraph, ['paragraph.style']);
+      return named(target).find((row) => row.id === id).name;
+    };
+    const [base] = named(editor);
+    for (const [paragraph, name] of [
+      [heading, '가'],
+      [item, '나'],
+    ])
+      assert.equal(
+        insert(paragraph, { kind: 'paragraph-style', paragraphStyle: { name } }).error,
+        undefined,
+      );
+    const two = named(editor);
+    const { id } = two.find((row) => row.name === '가');
+    const taken = insert(item, { kind: 'paragraph-style', paragraphStyle: { id, name: '나' } });
+    assert.deepEqual([taken.application, taken.error], ['unapplied', 'StyleNameExists']);
+    const renamed = insert(item, {
+      kind: 'paragraph-style',
+      paragraphStyle: { id, name: '<다> & 라' },
+    });
+    assert.equal(renamed.application, 'applied', renamed.error);
+    assert.equal(style(editor, heading), '<다> & 라');
+    assert.equal(style(await reopen(), heading), '<다> & 라');
+
+    const first = insert(item, {
+      kind: 'paragraph-style',
+      paragraphStyle: { id: base.id, remove: true },
+    });
+    assert.deepEqual([first.application, first.error], ['unapplied', 'StyleNotRemovable']);
+    const kept = read(editor, item, looks);
+    const removed = insert(item, { kind: 'paragraph-style', paragraphStyle: { id, remove: true } });
+    assert.equal(removed.application, 'applied', removed.error);
+    for (const target of [editor, await reopen()]) {
+      assert.deepEqual(
+        named(target).map((row) => row.name),
+        two.map((row) => row.name).filter((name) => name !== '가'),
+      );
+      assert.deepEqual([style(target, heading), style(target, item)], [base.name, '나']);
+      assert.deepEqual(read(target, item, looks), kept);
+    }
+    // The paragraph looks like one that was given the first style.
+    const after = read(editor, heading, looks);
+    editor.undo();
+    editor.undo();
+    editor.undo();
+    editor.undo();
+    assert.deepEqual(Buffer.from(save()), Buffer.from(source));
+    insert(heading, { kind: 'paragraph-style', paragraphStyle: { name: '가' } });
+    assert.notDeepEqual(read(editor, heading, looks), after);
+  });
+
+  test(`${format}: a numbering changes and numbers begin again`, async () => {
+    const { editor, source, load, save, insert, numbers } = await setUp(format, 'lists');
+    const before = await numbers();
+    const [first, second, , , inner, next] = Object.keys(before).map(Number);
+    assert.deepEqual(
+      [first, second, inner, next].map((at) => before[at]),
+      ['1.', '2.', '가.', '나.'],
+    );
+    const restart = (paragraph, value) =>
+      insert(paragraph, { kind: 'numbering', numbering: { restart: value } });
+    assert.equal(restart(inner, 9).application, 'applied');
+    // The level above and the other lists go on.
+    assert.deepEqual(await numbers(), { ...before, [inner]: '자.', [next]: '차.' });
+    editor.undo();
+    assert.equal(restart(second, 7).application, 'applied');
+    const again = await numbers();
+    const own = Object.keys(before)
+      .filter((at) => /^\d\.$/.test(before[at]))
+      .slice(0, 5);
+    assert.deepEqual(
+      own.map((at) => again[at]),
+      ['1.', '7.', '8.', '9.', '10.'],
+    );
+    editor.undo();
+    const plain = restart(0, 1);
+    assert.deepEqual([plain.application, plain.error], ['unapplied', 'ParagraphNotNumbered']);
+
+    const { numberingDefinitions, paragraphs } = await load(source);
+    const { paragraphShape } = paragraphs.find((row) => row.paragraph === first);
+    const id = paragraphShape.heading?.id ?? paragraphShape.headingId;
+    const saved = numberingDefinitions.find((row) => row.id === id).levels.slice(0, 3);
+    assert.deepEqual(
+      saved.map((level) => Object.values(level)),
+      [
+        ['DIGIT', '^1.', 1],
+        ['HANGUL_SYLLABLE', '^2.', 1],
+        ['DIGIT', '^3)', 1],
+      ],
+    );
+    const levels = Array.from({ length: 7 }, (_, index) => ({
+      format: index ? 'hangul-jamo' : 'roman-capital',
+      text: `<^${index + 1}>`,
+      start: index ? 1 : 3,
+    }));
+    const changed = insert(first, { kind: 'numbering', numbering: { id, levels } });
+    assert.equal(changed.application, 'applied', changed.error);
+    const now = await numbers();
+    assert.deepEqual(
+      [first, second, inner, next].map((at) => now[at]),
+      ['<III>', '<IV>', '<ㄱ>', '<ㄴ>'],
+    );
+    editor.undo();
     assert.deepEqual(Buffer.from(save()), Buffer.from(source));
   });
 
@@ -174,7 +291,10 @@ test('definitions that make no sense are refused before the engine sees them', (
   for (const options of [
     { kind: 'paragraph-style', paragraphStyle: {} },
     { kind: 'paragraph-style', paragraphStyle: { name: ' ' } },
-    { kind: 'paragraph-style', paragraphStyle: { name: 'a', id: 1 } },
+    { kind: 'paragraph-style', paragraphStyle: { id: 1, remove: false } },
+    { kind: 'paragraph-style', paragraphStyle: { id: 1, name: 'a', remove: true } },
+    { kind: 'numbering', numbering: { restart: 0 } },
+    { kind: 'numbering', numbering: { restart: 1, id: 1 } },
     { kind: 'numbering', numbering: { levels: [level] } },
     { kind: 'numbering', numbering: { levels: Array(7).fill(level) } },
     { kind: 'columns', columns: { count: 3, widths: [{ width: 1 }, { width: 1 }] } },

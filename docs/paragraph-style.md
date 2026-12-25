@@ -29,6 +29,9 @@
 - `paragraphStyle: { id }`는 있는 스타일의 문단 모양과 글자 모양을 대상 문단의 것으로 바꿉니다. 그 스타일을 쓰는 다른 문단 가운데 스타일과 모양이 같던 것은 새 모양을 따라가고, 따로 고친 모양은 그대로 둡니다.
 - 글자 모양은 첫 글자의 것을 씁니다. 대상은 본문 문단과 저장된 표 셀의 문단입니다.
 
+- `paragraphStyle: { id, name }`은 이름만 바꿉니다. 영문 이름은 그대로 둡니다.
+- `paragraphStyle: { id, remove: true }`는 스타일을 지웁니다. 쓰던 문단은 문서의 첫 스타일(바탕글)이 되고, 스타일과 같던 모양만 첫 스타일의 모양으로 바뀝니다. 첫 스타일은 `StyleNotRemovable`로 거부합니다. 뒤 스타일의 번호는 하나씩 당겨지므로 본문·표·주석·바탕쪽 문단과 다음 스타일 번호를 함께 고칩니다. HWP5는 새로 만든 표를 저장하기 전에는 `StyleRemovalNeedsSavedTables`로 거부합니다.
+
 HWPX는 `header.xml`의 `hh:styles`와 문단의 `styleIDRef`를 고치고(`src/hwpx/paragraph_style_definition.zig`), HWP5는 DocInfo의 `STYLE` 레코드와 개수를 고칩니다(`src/hwp5/edit/paragraph_style_definition.zig`). HWP5의 스타일 번호는 한 바이트라 256개가 끝입니다.
 
 ## 문단 번호
@@ -37,4 +40,11 @@ HWPX는 `header.xml`의 `hh:styles`와 문단의 `styleIDRef`를 고치고(`src/
 
 HWPX는 `heading`의 `type`·`idRef`·`level`, HWP5는 문단 모양 속성의 머리 종류·수준 비트와 번호 정의 번호를 바꿉니다(`paragraph_bullet_patch.zig`, `paragraph_bullet_payload.zig`). 데모는 마지막에 고른 번호 모양을 쓰고, 고른 적이 없으면 문서의 첫 번호 정의를 씁니다.
 
-문서에 없는 번호 모양은 넣기 명령의 `numbering`으로 더합니다. `levels`는 일곱 수준의 번호 형식과 글이고 `^1`은 첫 수준의 번호 자리입니다. 정의를 더하면서 대상 문단부터 `paragraphs`개에 첫 수준 번호를 붙이며 실행 취소는 한 번입니다(`src/hwpx/numbering_definition.zig`, `src/hwp5/edit/numbering_definition.zig`). 정의의 정렬·간격 값은 저장된 문서의 기본 번호와 같습니다. 있는 번호 정의를 고치는 기능과 번호를 새로 시작하는 기능은 없습니다.
+문서에 없는 번호 모양은 넣기 명령의 `numbering`으로 더합니다. `levels`는 일곱 수준의 번호 형식과 글이고 `^1`은 첫 수준의 번호 자리입니다. 정의를 더하면서 대상 문단부터 `paragraphs`개에 첫 수준 번호를 붙이며 실행 취소는 한 번입니다(`src/hwpx/numbering_definition.zig`, `src/hwp5/edit/numbering_definition.zig`). 정의의 정렬·간격 값은 저장된 문서의 기본 번호와 같습니다. 수준마다 `start`로 첫 번호를 정할 수 있습니다. 번호 자리(`^1`)가 없는 글은 번호 없이 그대로 나옵니다.
+
+- **있는 정의 고치기**: `numbering: { levels, id }`는 그 정의를 고칩니다. 같은 정의를 쓰는 문단이 모두 바뀌고, 정렬·간격·글자 모양은 남습니다.
+- **번호 새로 시작**: `numbering: { restart: 5 }`는 대상 문단의 번호를 5로 정하고 뒤 문단이 이어 셉니다. 번호는 정의마다 세므로, 지금 정의의 복사본에 첫 번호를 적고 대상 문단부터 그 복사본을 씁니다. 한글이 저장한 문서도 "새 번호 목록"마다 모양이 같은 정의를 하나씩 둡니다(`tac-img-02.hwpx`의 정의 36~43번). 아래 수준에서 시작하면 위 수준 번호가 다시 나올 때까지만 바꿉니다. 본문과 표 셀은 함께, 머리말·주석·글상자는 저마다 셉니다. 번호가 없는 문단은 `ParagraphNotNumbered`로 거부합니다.
+
+HWP5는 5.0.2.5부터 수준별 첫 번호를 저장합니다. 그 전 문서에서는 첫 수준만 정할 수 있고, 다른 수준은 `UnsupportedNumberingStart`로 거부합니다.
+
+화면은 문서의 번호 정의를 `content.numberingDefinitions`로 받습니다(`web/preview/paragraph-numbering.mjs`). 데모의 번호 모양 창(`apps/demo/src/numbering-dialog.ts`)이 이 값으로 지금 문단의 모양을 채웁니다.

@@ -244,7 +244,22 @@ export function attachParagraphNumbering(editor, content) {
   )
     return content;
   try {
-    const labels = paragraphNumberingLabels(content, query.call(editor));
+    const source = query.call(editor);
+    const definitions = definitionsFor(
+      content.format,
+      content.format === 'hwp5' ? source : source?.definitions,
+    );
+    // What the numbers of this document look like, for a view that changes them.
+    if (definitions)
+      content.numberingDefinitions = Array.from(definitions, ([id, { start, levels }]) => ({
+        id,
+        levels: levels.map((level, depth) => ({
+          format: level.format,
+          text: level.template,
+          start: seed({ start, levels }, depth) ?? 1,
+        })),
+      }));
+    const labels = paragraphNumberingLabels(content, source);
     for (const paragraph of content.paragraphs) {
       const label = labels.get(keyOf(paragraph));
       if (label) paragraph.numberingLabel = label;

@@ -392,6 +392,8 @@ export type {
   PageAreaPagesInsertValues,
   ParagraphStyleInsertValues,
   NumberingInsertValues,
+  NumberingFormat,
+  NumberingLevel,
   PageBorderLine,
   NewNumberInsertValues,
   PageHidingInsertValues,

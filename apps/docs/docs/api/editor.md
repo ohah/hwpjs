@@ -189,7 +189,7 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 단은 `{ kind: 'columns', columns: { count: 2, gap: 2268, line: 'solid' } }`로 바꿉니다. 새로 넣는 것이 아니라 대상 문단에 걸려 있는 단 정의를 바꾸므로, 다음 단 정의가 나올 때까지의 글이 함께 바뀝니다. 단마다 너비를 다르게 하려면 `widths: [{ width: 60, gap: 8 }, { width: 100 }]`처럼 단 수만큼 적습니다. 본문 너비를 그 비율로 나누므로 단위는 무엇이든 됩니다.
 
-스타일은 `{ kind: 'paragraph-style', paragraphStyle: { name: '인용' } }`로 대상 문단의 모양에서 만들고, `paragraphStyle: { id }`로 있는 스타일을 그 모양으로 바꿉니다. 번호 모양은 `{ kind: 'numbering', numbering: { levels, paragraphs: 3 } }`로 더합니다. `levels`는 일곱 수준의 `{ format: 'digit', text: '^1.' }`이고 `^1`은 첫 수준의 번호 자리입니다. 대상 문단부터 `paragraphs`개가 첫 수준 번호를 받습니다.
+스타일은 `{ kind: 'paragraph-style', paragraphStyle: { name: '인용' } }`로 대상 문단의 모양에서 만들고, `paragraphStyle: { id }`로 있는 스타일을 그 모양으로 바꿉니다. 번호 모양은 `{ kind: 'numbering', numbering: { levels, paragraphs: 3 } }`로 더합니다. `levels`는 일곱 수준의 `{ format: 'digit', text: '^1.' }`이고 `^1`은 첫 수준의 번호 자리입니다. 대상 문단부터 `paragraphs`개가 첫 수준 번호를 받습니다. `levels`의 `start`로 첫 번호를 정하고, `id`를 함께 주면 새로 더하지 않고 그 정의를 고칩니다. `numbering: { restart: 1 }`은 대상 문단부터 번호를 새로 셉니다. 스타일은 `paragraphStyle: { id, name }`으로 이름을 바꾸고 `{ id, remove: true }`로 지웁니다. 지우면 뒤 스타일의 번호가 하나씩 당겨지므로 목록을 다시 읽으세요.
 
 문단의 순서를 바꾸려면 `MOVE_PARAGRAPHS_COMMAND`에 `{ direction: 'up', target, lastParagraph, selectionVersion }`을 보냅니다. `target` 문단부터 `lastParagraph`까지를 같은 글의 이웃 문단과 바꿉니다. 가능 여부는 `getParagraphMoveAvailability(state)`로 확인합니다.
 

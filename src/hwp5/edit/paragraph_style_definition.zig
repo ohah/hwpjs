@@ -1,6 +1,6 @@
 //! Adds a style with the shapes of a paragraph, or gives those shapes to a style that is there.
 //! Paragraphs that look like a changed style go on looking like it, and what was formatted by hand
-//! stays.
+//! stays. A style can also get another name or go away.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const Values = @import("../../model/paragraph_style_definition.zig").Values;
@@ -96,6 +96,92 @@ pub fn write(a: std.mem.Allocator, info: []const u8, version: Version, value: Va
     std.mem.writeInt(u16, rest[4..6], shapes.paragraph, .little);
     std.mem.writeInt(u16, rest[6..8], shapes.character, .little);
     return .{ .bytes = try @import("docinfo_resource_append.zig").write(a, info, insertion, mapping, declared.?, 26, payload, limit), .id = id };
+}
+
+fn paragraphStyleAt(info: []const u8, id: u32) !struct { style: Style, record: @import("../record.zig").Record } {
+    var it = Iterator.init(info, .{});
+    var ordinal: u32 = 0;
+    while (try it.next()) |record| if (record.tag == 26) {
+        defer ordinal += 1;
+        if (ordinal != id) continue;
+        const style = try Style.parseWithCharacterPolicy(record.payload, .observed_absent);
+        if (style.attributes & 7 != 0 or !style.char_shape_present) return error.InvalidStyleReference;
+        return .{ .style = style, .record = record };
+    };
+    return error.InvalidStyleReference;
+}
+
+pub fn rename(a: std.mem.Allocator, info: []const u8, id: u32, text: []const u8, limit: usize) ![]u8 {
+    const name = try std.unicode.utf8ToUtf16LeAlloc(a, text);
+    defer a.free(name);
+    const local = std.mem.sliceAsBytes(name);
+    var it = Iterator.init(info, .{});
+    var ordinal: u32 = 0;
+    while (try it.next()) |record| if (record.tag == 26) {
+        defer ordinal += 1;
+        const style = try Style.parseWithCharacterPolicy(record.payload, .observed_absent);
+        if (ordinal != id and std.mem.eql(u8, style.local_utf16, local)) return error.StyleNameExists;
+    };
+    const found = try paragraphStyleAt(info, id);
+    const rest = found.record.payload[2 + found.style.local_utf16.len ..];
+    const payload = try a.alloc(u8, 2 + local.len + rest.len);
+    defer a.free(payload);
+    std.mem.writeInt(u16, payload[0..2], @intCast(name.len), .little);
+    @memcpy(payload[2..][0..local.len], local);
+    @memcpy(payload[2 + local.len ..], rest);
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    try out.appendSlice(a, info[0..found.record.offset]);
+    try @import("../record_writer.zig").append(a, &out, 26, found.record.level, payload, limit);
+    try out.appendSlice(a, info[found.record.offset + found.record.raw.len ..]);
+    if (out.items.len > limit) return error.LimitExceeded;
+    return out.toOwnedSlice(a);
+}
+
+pub const Removed = struct { bytes: []u8, id: u8, old: Shapes, new: Shapes };
+
+/// The number that a style has once another one is gone. The first style takes over.
+pub fn moved(style: u8, removed: u8) u8 {
+    return if (style == removed) 0 else if (style > removed) style - 1 else style;
+}
+
+pub fn remove(a: std.mem.Allocator, info: []const u8, version: Version, id: u32) !Removed {
+    // The first style is what every text without another one has.
+    if (id == 0) return error.StyleNotRemovable;
+    const base = (try paragraphStyleAt(info, 0)).style;
+    const gone = try paragraphStyleAt(info, id);
+    const number: u8 = @intCast(id);
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    var it = Iterator.init(info, .{});
+    var ordinal: u32 = 0;
+    var mapping: ?usize = null;
+    var declared: i32 = 0;
+    while (try it.next()) |record| {
+        const payload_at = out.items.len + record.raw.len - record.payload.len;
+        if (record.tag == 17) {
+            declared = (try mappings.IdMappings.parse(record.payload, version)).get(.style) orelse return error.MissingIdMappings;
+            mapping = payload_at + @backingInt(mappings.Field.style) * 4;
+        }
+        if (record.tag != 26) {
+            try out.appendSlice(a, record.raw);
+            continue;
+        }
+        defer ordinal += 1;
+        if (ordinal == id) continue;
+        try out.appendSlice(a, record.raw);
+        const style = try Style.parseWithCharacterPolicy(record.payload, .observed_absent);
+        const next = payload_at + 2 + style.local_utf16.len + 2 + style.english_utf16.len + 1;
+        out.items[next] = moved(style.next_style_id, number);
+    }
+    if (mapping == null or declared != ordinal) return error.ResourceCountMismatch;
+    std.mem.writeInt(i32, out.items[mapping.?..][0..4], declared - 1, .little);
+    return .{
+        .bytes = try out.toOwnedSlice(a),
+        .id = number,
+        .old = .{ .paragraph = gone.style.para_shape_id, .character = gone.style.char_shape_id },
+        .new = .{ .paragraph = base.para_shape_id, .character = base.char_shape_id },
+    };
 }
 
 /// A paragraph of a changed style. Text that this editor cannot format keeps its letters.

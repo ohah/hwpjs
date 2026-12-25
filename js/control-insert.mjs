@@ -9,6 +9,8 @@ import {
   checkedColumnWidths,
   checkedNumbering,
   checkedParagraphStyle,
+  numberingWire,
+  paragraphStyleWire,
 } from './definition-insert.mjs';
 
 // Transport validation only. Native owns the document, its resources and history.
@@ -222,10 +224,7 @@ const ownFields = {
     'paragraphStyle',
     (input) => checkedParagraphStyle(input, { record, integer }),
   ],
-  numbering: [
-    'numbering',
-    (input) => checkedNumbering(input, { record, integer }, PAGE_NUMBER_FORMATS),
-  ],
+  numbering: ['numbering', (input) => checkedNumbering(input, { record, integer })],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -273,16 +272,13 @@ function wire({
   if (pageAreaPages) return { ...rest, kind: name(rest.kind), page_area_pages: pageAreaPages };
   if (rest.paragraphStyle) {
     const { paragraphStyle, ...others } = rest;
-    return { ...others, kind: name(rest.kind), paragraph_style: paragraphStyle };
-  }
-  if (rest.numbering)
     return {
-      ...rest,
-      numbering: {
-        ...rest.numbering,
-        levels: rest.numbering.levels.map(({ format, text }) => ({ format: name(format), text })),
-      },
+      ...others,
+      kind: name(rest.kind),
+      paragraph_style: paragraphStyleWire(paragraphStyle),
     };
+  }
+  if (rest.numbering) return { ...rest, numbering: numberingWire(rest.numbering) };
   if (pageBorder)
     return { ...rest, kind: name(rest.kind), page_border: pageBorderWire(pageBorder) };
   if (clickField) return { ...rest, kind: name(rest.kind), click_field: clickField };

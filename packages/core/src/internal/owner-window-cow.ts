@@ -227,6 +227,7 @@ const ROOT_KEYS = new Set([
   'columnDisplayErrors',
   'automaticNumberErrors',
   'pageControlSources',
+  'numberingDefinitions',
   'pageControlSourceErrors',
   'documentPropertySource',
   'documentPropertySourceError',

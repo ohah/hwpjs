@@ -12,27 +12,84 @@ function plainText(value, limit) {
   return value;
 }
 
-/** A name makes a style. An id gives the shape of the paragraph to that style. */
+/** The names of HWPX in the order that HWP5 numbers them. */
+export const NUMBERING_FORMATS = Object.freeze([
+  'digit',
+  'circled-digit',
+  'roman-capital',
+  'roman-small',
+  'latin-capital',
+  'latin-small',
+  'circled-latin-capital',
+  'circled-latin-small',
+  'hangul-syllable',
+  'circled-hangul-syllable',
+  'hangul-jamo',
+  'circled-hangul-jamo',
+  'hangul-phonetic',
+  'ideograph',
+  'circled-ideograph',
+  'decagon-circle',
+]);
+
+/**
+ * A name alone makes a style, and an id alone gives the shape of the paragraph to that style. Both
+ * give the style another name, and `remove` takes it away.
+ */
 export function checkedParagraphStyle(input, { record, integer }) {
-  const { id, name } = record(input, [], ['id', 'name']);
-  if ((id === undefined) === (name === undefined)) throw Error('InvalidControlInsertRequest');
-  if (id !== undefined) return { id: integer(id, 0, 0xffff) };
-  if (!plainText(name, 80).trim()) throw Error('InvalidStyleName');
-  return { name };
+  const { id, name, remove } = record(input, [], ['id', 'name', 'remove']);
+  if (id === undefined && name === undefined) throw Error('InvalidControlInsertRequest');
+  if (remove !== undefined && (remove !== true || id === undefined || name !== undefined))
+    throw Error('InvalidControlInsertRequest');
+  if (name !== undefined && !plainText(name, 80).trim()) throw Error('InvalidStyleName');
+  return {
+    ...(id !== undefined && { id: integer(id, 0, 0xffff) }),
+    ...(name !== undefined && { name }),
+    ...(remove && { remove }),
+  };
 }
 
-export function checkedNumbering(input, { record, integer }, formats) {
-  const { levels: given, paragraphs } = record(input, ['levels'], ['paragraphs']);
-  if (!Array.isArray(given) || given.length !== levels) throw Error('InvalidControlInsertRequest');
+export function paragraphStyleWire({ remove, ...style }) {
+  if (remove) return { ...style, action: 'remove' };
+  return style.id !== undefined && style.name !== undefined ? { ...style, action: 'name' } : style;
+}
+
+/** Text with a number has that of its own level. `^n` is the numbers of all levels down to it. */
+const showsLevel = (text, level) =>
+  !text.includes('^') || [level, 'n', 'N'].some((sign) => text.includes(`^${sign}`));
+
+export function checkedNumbering(input, { record, integer }) {
+  const p = record(input, [], ['levels', 'paragraphs', 'id', 'restart']);
+  if (p.restart !== undefined) {
+    if (p.levels !== undefined || p.id !== undefined || p.paragraphs !== undefined)
+      throw Error('InvalidControlInsertRequest');
+    return { restart: integer(p.restart, 1, 0xffff) };
+  }
+  if (!Array.isArray(p.levels) || p.levels.length !== levels)
+    throw Error('InvalidControlInsertRequest');
   return {
-    levels: given.map((level, index) => {
-      const { format, text } = record(level, ['format', 'text']);
-      if (!formats.includes(format) || !plainText(text, 10).includes(`^${index + 1}`))
+    levels: p.levels.map((level, index) => {
+      const { format, text, start } = record(level, ['format', 'text'], ['start']);
+      if (!NUMBERING_FORMATS.includes(format) || !showsLevel(plainText(text, 32), index + 1))
         throw Error('InvalidControlInsertRequest');
-      return { format, text };
+      return { format, text, start: integer(start ?? 1, 1, 0xffff) };
     }),
-    paragraphs: integer(paragraphs ?? 1, 1, 0xffff),
+    ...(p.id === undefined
+      ? { paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff) }
+      : { id: integer(p.id, 1, 0xffff) }),
   };
+}
+
+export function numberingWire({ levels: given, ...rest }) {
+  return given
+    ? {
+        ...rest,
+        levels: given.map(({ format, ...level }) => ({
+          ...level,
+          format: format.replaceAll('-', '_'),
+        })),
+      }
+    : rest;
 }
 
 /** Any unit will do: the widths and gaps share out the width of the text. */

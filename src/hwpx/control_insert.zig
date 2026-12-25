@@ -275,7 +275,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         const bytes = if (request.value.paragraph_style) |style|
             try @import("paragraph_style_definition.zig").write(a, before, &current, target.section, node, style, options)
         else
-            try @import("numbering_definition.zig").write(a, before, target.section, target.paragraph, request.value.numbering.?, options);
+            try @import("numbering_definition.zig").write(a, before, &current, target.section, target.paragraph, node, request.value.numbering.?, options);
         errdefer a.free(bytes);
         var order: u32 = 0;
         for (tree.elements[0..node]) |element| order += @intFromBool(element.is(uri, "p"));

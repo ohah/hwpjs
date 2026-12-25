@@ -181,28 +181,70 @@ export interface ColumnWidth {
 /**
  * A style with the paragraph and character shape that the target paragraph has. The paragraph takes
  * the style. A changed style goes on to its other paragraphs that were not formatted by hand.
+ * Another name and the removal of a style do not depend on the target.
  */
 export type ParagraphStyleInsertValues =
   | {
       /** Makes a style. No other style of the document has this name. */
       readonly name: string;
       readonly id?: undefined;
+      readonly remove?: undefined;
     }
   | {
-      /** Changes the style with this number in `getFormattingCapabilities().styles`. */
+      /**
+       * Changes the style with this number in `getFormattingCapabilities().styles`. With a name it
+       * only gets that name.
+       */
       readonly id: number;
+      readonly name?: string;
+      readonly remove?: undefined;
+    }
+  | {
+      /**
+       * Takes the style away. Its paragraphs take the first style of the document, which stays. The
+       * numbers of the styles behind it go down by one.
+       */
+      readonly id: number;
+      readonly remove: true;
       readonly name?: undefined;
     };
-/** A numbering for the target paragraph and those behind it. */
-export interface NumberingInsertValues {
-  /** Seven levels. `^1` in the text of the first one is its number, `^2` that of the second. */
-  readonly levels: readonly {
-    readonly format: NonNullable<PageNumberInsertValues['format']>;
-    readonly text: string;
-  }[];
-  /** How many paragraphs take a number of the first level. One by default. */
-  readonly paragraphs?: number;
+export type NumberingFormat =
+  | NonNullable<PageNumberInsertValues['format']>
+  | 'circled-latin-capital'
+  | 'circled-latin-small'
+  | 'circled-hangul-syllable'
+  | 'hangul-jamo'
+  | 'circled-hangul-jamo'
+  | 'hangul-phonetic'
+  | 'circled-ideograph'
+  | 'decagon-circle';
+export interface NumberingLevel {
+  readonly format: NumberingFormat;
+  /** `^1` in the text of the first level is its number, `^2` that of the second. */
+  readonly text: string;
+  /** The first number. One by default. */
+  readonly start?: number;
 }
+export type NumberingInsertValues =
+  | {
+      /** A numbering of seven levels for the target paragraph and those behind it. */
+      readonly levels: readonly NumberingLevel[];
+      /** How many paragraphs take a number of the first level. One by default. */
+      readonly paragraphs?: number;
+      /**
+       * Changes this numbering for every paragraph that has it, instead of adding one. The numbers
+       * are those of `getFormattingCapabilities().numberings`.
+       */
+      readonly id?: number;
+      readonly restart?: undefined;
+    }
+  | {
+      /** The number that the target paragraph takes. Those behind it count on. */
+      readonly restart: number;
+      readonly levels?: undefined;
+      readonly paragraphs?: undefined;
+      readonly id?: undefined;
+    };
 /** Without them, new text takes the style Hancom Office gives it. */
 export interface ControlInsertResources {
   readonly paragraph: number;

@@ -2794,7 +2794,15 @@ pub const Session = opaque {
         const info = try self.originalInfo();
         defer if (info.owned) a.free(info.bytes);
         if (request.value.numbering) |numbering| {
-            const written = try @import("numbering_definition.zig").write(a, info.bytes, version, numbering, max_stream);
+            const definitions = @import("numbering_definition.zig");
+            if (numbering.restart) |first| return self.restartNumbers(info.bytes, request.section, index, first);
+            if (numbering.id != null) {
+                var changed: ?[]u8 = try definitions.change(a, info.bytes, version, numbering, max_stream);
+                defer if (changed) |bytes| a.free(bytes);
+                std.mem.swap(?[]u8, &state.chart_resources.docinfo, &changed);
+                return;
+            }
+            const written = try definitions.write(a, info.bytes, version, numbering, max_stream);
             var docinfo: ?[]u8 = written.bytes;
             defer if (docinfo) |bytes| a.free(bytes);
             for (0..numbering.paragraphs) |next| try @import("bullet_apply.zig").applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, request.section, index + next, .{ .id = written.id, .kind = .number, .level = 0 }, max_stream);
@@ -2802,6 +2810,14 @@ pub const Session = opaque {
             return;
         }
         const definitions = @import("paragraph_style_definition.zig");
+        const style = request.value.paragraph_style.?;
+        if (style.action == .name) {
+            var renamed: ?[]u8 = try definitions.rename(a, info.bytes, style.id.?, style.name, max_stream);
+            defer if (renamed) |bytes| a.free(bytes);
+            std.mem.swap(?[]u8, &state.chart_resources.docinfo, &renamed);
+            return;
+        }
+        if (style.action == .remove) return self.removeStyle(try definitions.remove(a, info.bytes, version, style.id.?));
         const shapes = try definitions.shapesOf(a, section.paragraphs[index]);
         const written = try definitions.write(a, info.bytes, version, request.value.paragraph_style.?, shapes, max_stream);
         var docinfo: ?[]u8 = written.bytes;
@@ -2812,6 +2828,63 @@ pub const Session = opaque {
             try definitions.follow(a, state.decoded[ordinal], version, p, old, shapes, count);
         };
         section.paragraphs[index].style_id = written.id;
+        std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+    }
+    /// Numbers of a definition count together, so the paragraphs from here on take a twin of it.
+    fn restartNumbers(self: *Session, info: []const u8, section: usize, index: usize, first: u32) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        const definitions = @import("numbering_definition.zig");
+        const bullets = @import("bullet_apply.zig");
+        const current = try @import("resource_docinfo.zig").write(a, info, version, &state.document, state.para_count, state.char_count, max_stream);
+        defer a.free(current);
+        const behind = try definitions.followers(a, &state.document, state.decoded, current, version, section, index);
+        defer a.free(behind.items);
+        const written = try definitions.restart(a, info, version, behind.id, behind.items[0].level, first, max_stream);
+        var docinfo: ?[]u8 = written.bytes;
+        defer if (docinfo) |bytes| a.free(bytes);
+        // Paragraphs of one shape share its twin.
+        var twins: std.AutoHashMapUnmanaged(u16, u16) = .empty;
+        defer twins.deinit(a);
+        for (behind.items) |follower| {
+            const p = &state.document.sections[follower.section].paragraphs[follower.paragraph];
+            const old = p.para_shape_id;
+            if (twins.get(old)) |shape| {
+                p.para_shape_id = shape;
+                continue;
+            }
+            try bullets.applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, follower.section, follower.paragraph, .{ .id = written.id, .kind = .number, .level = follower.level }, max_stream);
+            try twins.put(a, old, state.document.sections[follower.section].paragraphs[follower.paragraph].para_shape_id);
+        }
+        std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+    }
+    /// The styles behind it move up in the DocInfo, in the paragraphs and in their records.
+    fn removeStyle(self: *Session, removed: @import("paragraph_style_definition.zig").Removed) !void {
+        const definitions = @import("paragraph_style_definition.zig");
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        var docinfo: ?[]u8 = removed.bytes;
+        defer if (docinfo) |bytes| a.free(bytes);
+        // Cells that were not saved yet keep style numbers of their own.
+        for (state.created_tables) |tables| if (tables.entries.len != 0) return error.StyleRemovalNeedsSavedTables;
+        const count = self.characterShapeCount();
+        for (state.document.sections, 0..) |*part, ordinal| {
+            for (part.paragraphs) |*p| {
+                if (p.style_id == removed.id) try definitions.follow(a, state.decoded[ordinal], version, p, removed.old, removed.new, count);
+                p.style_id = definitions.moved(p.style_id, removed.id);
+            }
+            var raw: ?[]u8 = null;
+            errdefer if (raw) |bytes| a.free(bytes);
+            for (state.style_offsets[ordinal]) |at| {
+                const old = state.decoded[ordinal][at];
+                if (old < removed.id) continue;
+                if (raw == null) raw = try a.dupe(u8, state.decoded[ordinal]);
+                raw.?[at] = definitions.moved(old, removed.id);
+            }
+            if (raw) |bytes| try self.publishFixedSection(ordinal, bytes, .keep);
+        }
         std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
     }
     fn applyPageBorder(self: *Session, section: usize, value: @import("../../model/page_border.zig").Values) !void {
