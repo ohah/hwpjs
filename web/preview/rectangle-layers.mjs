@@ -11,11 +11,13 @@ import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs
 import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
+import { drawingPlace, eachPageInstance } from './repeated-shapes.mjs';
 
 export function previewRectangleLayers(content, layout) {
   const result = { behind: [], front: [], unavailable: [] };
   const textNodes = new Set((content.drawings ?? []).map((d) => `${d.section}:${d.drawingNode}`));
-  for (const drawing of [...(content.rectangles ?? []), ...(content.polygons ?? [])]) {
+  const shapes = [...(content.rectangles ?? []), ...(content.polygons ?? [])];
+  for (const [drawing, view] of eachPageInstance(shapes, layout, drawingPlace)) {
     if (textNodes.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
     const reject = (error) =>
       result.unavailable.push({
@@ -42,7 +44,7 @@ export function previewRectangleLayers(content, layout) {
     const selected = (inline ? drawingPageAnchor : drawingPageReference)(
       drawing,
       content.paragraphs,
-      layout.rows,
+      view.rows,
     );
     if (selected.state !== 'selected') {
       reject(selected.error);
@@ -80,9 +82,9 @@ export function previewRectangleLayers(content, layout) {
             paragraph: drawing.hostParagraph,
             unit: drawing.anchorUnit,
           })
-        : projectGroupedRectangle(drawing, root, content.paragraphs, layout.rows)
+        : projectGroupedRectangle(drawing, root, content.paragraphs, view.rows)
       : inline
-        ? placeInlineShape(drawing, inline, layout.rows)
+        ? placeInlineShape(drawing, inline, view.rows)
         : placeFloatingDrawing(drawing, selected.boxes, drawingPagePlacementOptions);
     if (placement.state !== 'placed') {
       reject(placement.state);

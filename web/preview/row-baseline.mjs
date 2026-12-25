@@ -81,8 +81,9 @@ export function lineItemDescriber({
   drawings = [],
   textlessShapes = new Map(),
 }) {
-  const shapes = new Map(
-    drawings.map((d) => [picturePositionKey(d.section, d.hostParagraph, d.anchorUnit), d]),
+  // A drawing in a header has a place on each of its pages.
+  const shapes = Map.groupBy(drawings, (d) =>
+    picturePositionKey(d.section, d.hostParagraph, d.anchorUnit),
   );
   return (paragraph, unit, row) => {
     if (row.text[unit - row.startUnit] !== '\ufffc')
@@ -113,7 +114,9 @@ export function lineItemDescriber({
     if (automaticNumberSource(paragraph, unit))
       return { height: fontAt.fontHeight(paragraph, unit) };
     // Shapes keep the frame that the page flow gave them.
-    const shape = shapes.get(key)?.rectangle;
+    const places = shapes.get(key);
+    const shape = (places?.find((d) => d.pageOrdinal === row.pageOrdinal) ?? places?.at(-1))
+      ?.rectangle;
     const at = row.boundaries.findIndex((boundary) => boundary.unit === unit);
     const advance = row.boundaries[at + 1]?.x - row.boundaries[at]?.x;
     return shape && advance > 0 && advance + EPSILON >= shape.width

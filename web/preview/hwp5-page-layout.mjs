@@ -25,6 +25,7 @@ import { projectHwp5MasterPages } from './hwp5-master-page-projection.mjs';
 import { layoutMasterPageRows } from './master-page-flow.mjs';
 import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
 import { attachMemoPane } from './memo-pane-layout.mjs';
+import { withListDrawings } from './list-drawings.mjs';
 import { withHwp5LineOverlayAnchors } from './hwp5-line-overlay-anchors.mjs';
 import { hasObservedDrawingObjectExtension } from './hwp5-drawing-object-extension.mjs';
 import { withHwp5PageAreaDeclarations } from './hwp5-page-area-declarations.mjs';
@@ -201,7 +202,7 @@ export function layoutHwp5PageContent(
     content = withHwp5LineOverlayAnchors(content);
     content = withHwp5PageAreaDeclarations(content);
     const pageContent = { ...content, pageSettings, paragraphFlows };
-    let layout = layoutPageContent(pageContent, measure, maxRows, options);
+    let layout = withListDrawings(layoutPageContent)(pageContent, measure, maxRows, options);
     if (layout.state !== 'paginated' && !layout.error?.startsWith('Pending')) {
       // A picture on a line takes the room of its caption along.
       const frames = captionedPictureFrames(pageContent, measure, maxRows);

@@ -6,6 +6,7 @@ import { drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
 import { drawingRootSource } from './drawing-text-page-projection.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
+import { drawingPlace, eachPageInstance } from './repeated-shapes.mjs';
 
 function headerOutlinePlacements(drawing, owner, hosts, layout) {
   const cell = owner.tableCell;
@@ -57,7 +58,7 @@ function headerOutlinePlacements(drawing, owner, hosts, layout) {
 // 테두리 계층만 조합합니다. 내부 텍스트·채우기 완료 여부와 분리합니다.
 export function previewDrawingOutlineLayers(content, layout) {
   const result = { behind: [], front: [], unavailable: [], height: layout.height };
-  for (const drawing of content.drawings ?? []) {
+  for (const [drawing, view] of eachPageInstance(content.drawings ?? [], layout, drawingPlace)) {
     const reject = (error) =>
       result.unavailable.push({
         section: drawing.section,
@@ -114,7 +115,7 @@ export function previewDrawingOutlineLayers(content, layout) {
       reject('InvalidDrawingPageAnchor');
       continue;
     }
-    const hosts = layout.rows.filter(
+    const hosts = view.rows.filter(
       (row) =>
         row.kind === 'text' &&
         row.section === drawing.section &&
@@ -246,6 +247,7 @@ export function previewDrawingOutlineLayers(content, layout) {
       drawing,
       origin: placement.rectangle,
       zOrder,
+      ...(view.repeated && { pageOrdinal: hosts[0].pageOrdinal }),
     });
     result.height = Math.max(result.height, ...points.map((p) => p[1]));
   }

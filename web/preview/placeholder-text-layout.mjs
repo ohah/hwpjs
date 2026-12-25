@@ -98,6 +98,12 @@ export function layoutPlacedObjectText(content, placed, layout, measure, maxRows
   };
 }
 
+/** The same for one drawing outside of any group, whose place on the line `host` is known. */
+export function layoutPlacedShape(content, drawing, place, rows, options) {
+  const { section, drawingNode: node, source } = drawing;
+  return layoutShape(content, drawing, { section, node, source }, place, rows, options);
+}
+
 function layoutShape(content, drawing, object, place, rows, { measure, maxRows }) {
   const columns = drawingColumnContext(drawing, content.paragraphs, content.paragraphFlows),
     fill = drawingFillPlan(content, drawing),

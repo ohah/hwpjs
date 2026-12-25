@@ -131,8 +131,6 @@ function projectHwp5Ellipse(content, root, points, group = null) {
     anchor.component_node !== root.componentNode ||
     anchor.paragraph !== hostParagraph ||
     flow.source_node !== source.paragraph_node ||
-    flow.top_level !== true ||
-    flow.host !== 'body' ||
     host.clipped ||
     host.text?.[anchorUnit] !== '\ufffc'
   )
@@ -151,6 +149,8 @@ function projectHwp5Ellipse(content, root, points, group = null) {
     return null;
   }
   if (
+    // Only a line of the text gives a place in other text than that of the body.
+    (!common.geometry.treat_as_character && !(flow.top_level === true && flow.host === 'body')) ||
     (common.geometry.treat_as_character ? group : ![2, 3].includes(common.flow.text_wrap)) ||
     common.affect_line_spacing ||
     common.has_caption ||

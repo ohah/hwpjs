@@ -6,11 +6,12 @@ import { linePaintPoints } from './line-paint.mjs';
 import { decoratedLineBounds } from './decorated-line-bounds.mjs';
 import { placeGroupedLine } from './grouped-line-placement.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
+import { eachPageInstance } from './repeated-shapes.mjs';
 import { lineShapeSource } from './textless-shape-anchors.mjs';
 
 export function previewLineLayers(content, layout, columnWidth) {
   const result = { behind: [], front: [], unavailable: [], height: layout.height };
-  for (const line of content.lines ?? []) {
+  for (const [line, view] of eachPageInstance(content.lines ?? [], layout)) {
     const reject = (error) =>
       result.unavailable.push({ section: line.section, lineNode: line.lineNode, error });
     if (!['located', 'reference_located'].includes(line.state) || !line.placement) {
@@ -32,7 +33,7 @@ export function previewLineLayers(content, layout, columnWidth) {
       reject('UnsupportedLineHost');
       continue;
     }
-    const rows = layout.rows
+    const rows = view.rows
       .map((row, index) => ({ row, index }))
       .filter(
         ({ row }) =>
@@ -73,7 +74,7 @@ export function previewLineLayers(content, layout, columnWidth) {
       : grouped
         ? placeGroupedLine(line, content.containers, boxes, anchorRow.row)
         : inline
-          ? placeInlineShape({ ...line, hostParagraph: line.paragraph }, inline, layout.rows)
+          ? placeInlineShape({ ...line, hostParagraph: line.paragraph }, inline, view.rows)
           : // A level or upright line takes the place of one that is a single unit thick.
             placeFloatingPicture(
               {

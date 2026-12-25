@@ -4630,13 +4630,7 @@ export function createCanvasEditor({
       )
         return null;
       const paragraph = renderer.paragraph(saved.target);
-      if (
-        !paragraph ||
-        paragraph.clipped ||
-        paragraph.editable !== true ||
-        paragraph.drawingCaption
-      )
-        return null;
+      if (!paragraph || paragraph.clipped || paragraph.editable !== true) return null;
       const created = saved.target.createdCell;
       const selector = Object.freeze(
         created

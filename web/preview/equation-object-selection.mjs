@@ -74,9 +74,7 @@ export function currentEquationObjectOwner(content, target) {
       if (
         observed ||
         paragraph.clipped ||
-        paragraph.drawingCaption ||
         (paragraph.pageArea && !standsApart(paragraph)) ||
-        paragraph.tableCaption ||
         !uint(anchor.unit) ||
         paragraph.text?.[anchor.unit] !== '\ufffc'
       )

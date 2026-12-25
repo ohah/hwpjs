@@ -4,6 +4,7 @@ import { textMeasurement } from './text-measurement.mjs';
 import { ellipsePaintPlan, ellipsePaintGeometry } from './ellipse-paint.mjs';
 import { projectGroupedEllipse } from './grouped-ellipse-page-projection.mjs';
 import { validGroupContext } from '../../js/hwpx-group-context.mjs';
+import { eachPageInstance } from './repeated-shapes.mjs';
 
 export function withPaint(content, item, placed) {
   const paintPlan = ellipsePaintGeometry(placed)
@@ -66,9 +67,8 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
       row.sourceOnly !== true ||
       row.owner.anchor_node !== row.node ||
       !owner ||
-      (owner.tableCell && !inlineShapeBox(row.common)) ||
-      owner.drawingText ||
-      owner.drawingCaption ||
+      ((owner.tableCell || owner.drawingText || owner.drawingCaption) &&
+        !inlineShapeBox(row.common)) ||
       !Number.isSafeInteger(unit) ||
       unit < 0 ||
       owner.text[unit] !== '\ufffc'
@@ -98,7 +98,7 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
     if (box) inline.set(position, box);
     const anchor = { section, paragraph, anchorUnit: unit, node: row.node };
     // A cell measures its own lines, and only the box counts there.
-    if (box && owner.tableCell) continue;
+    if (box && (owner.tableCell || owner.drawingText || owner.drawingCaption)) continue;
     if (box) inlineAnchors.push({ ...anchor, placedLater: true });
     else anchors.push(anchor);
   }
@@ -132,7 +132,12 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
   const result = layoutBody(body, measured, maxRows);
   if (result.state !== 'paginated') return result;
   const placements = [];
-  for (const item of content.ellipses) {
+  const place = ({ section, source: { owner } }) => ({
+    section,
+    paragraph: owner.paragraph - 1,
+    anchorUnit: owner.anchor_unit,
+  });
+  for (const [item, view] of eachPageInstance(content.ellipses, result, place)) {
     const group = item.source.common.group_context;
     const placed = group
       ? projectGroupedEllipse(
@@ -142,9 +147,9 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
             (c) => c.section === item.section && c.containerNode === group.root_anchor,
           )?.source,
           content.paragraphs,
-          result.rows,
+          view.rows,
         )
-      : projectEllipsePage(item.section, item.source, content.paragraphs, result.rows);
+      : projectEllipsePage(item.section, item.source, content.paragraphs, view.rows);
     if (placed.state !== 'placed') return placed;
     placements.push({
       ...withPaint(content, item, placed),

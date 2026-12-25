@@ -1,3 +1,4 @@
+import { withListDrawings } from './list-drawings.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
 import { captionTablesInFlow } from './caption-table-flow.mjs';
 import { chartCaptionsInFlow } from './chart-caption-flow.mjs';
@@ -18,6 +19,7 @@ import { layoutPlacedObjectText } from './placeholder-text-layout.mjs';
 import { captionedPictureFrames } from './captioned-picture-frames.mjs';
 import { alignCellsToObjects, tablesWithObjectRoom } from './cell-object-alignment.mjs';
 
+const layoutStrict = withListDrawings(layoutPageContent);
 const MAX_ATTEMPTS = 48;
 const PARAGRAPH_BUDGET = 16000;
 const paginated = (layout) => layout.state === 'paginated';
@@ -85,7 +87,7 @@ function createPlaceholderBodyLayout() {
   return (content, measure, maxRows, options) => {
     // 모든 개체를 놓을 수 있는 문서는 고르는 비용 없이 지나갑니다.
     if (known?.paginated && !known.selected.size) {
-      const layout = layoutPageContent(content, measure, maxRows, options);
+      const layout = layoutStrict(content, measure, maxRows, options);
       if (paginated(layout)) return layout;
     }
     const objects = unplacedObjectCandidates(content);
@@ -98,7 +100,7 @@ function createPlaceholderBodyLayout() {
             maxRows,
             options,
           )
-        : layoutPageContent(content, measure, maxRows, options);
+        : layoutStrict(content, measure, maxRows, options);
     if (!objects.length) return attempt(new Set());
     const signature = objectSignature(content, objects);
     if (known?.signature === signature) {

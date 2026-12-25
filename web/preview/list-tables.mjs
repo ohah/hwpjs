@@ -12,7 +12,12 @@ const at = (section, number) => `${section}:${number}`;
 const mark = ({ section, hostParagraph, anchorUnit }) =>
   `${section}:${hostParagraph}:${anchorUnit}`;
 
-/** Text of drawings and of headers and footers. A header with nothing but one table has its own path. */
+const NOTE = /^section:\d+:(?:footnote|endnote):/;
+
+/**
+ * Text of drawings, of notes and of headers and footers. A header with nothing but one table has
+ * its own path.
+ */
 function listHosts(content) {
   const hosts = new Map(),
     areas = new Set(
@@ -25,7 +30,7 @@ function listHosts(content) {
     const key = at(row.section, row.paragraph),
       area = areas.has(key) && (row.selectionOwner ?? 'area');
     if (row.tableCell || row.tableCaption || row.drawingCaption) continue;
-    if (row.drawingText) hosts.set(key, { row });
+    if (row.drawingText || NOTE.test(row.selectionOwner ?? '')) hosts.set(key, { row });
     else if (area) {
       hosts.set(key, { row, area });
       roots.set(area, (roots.get(area) ?? 0) + 1);
@@ -35,8 +40,8 @@ function listHosts(content) {
 }
 
 /**
- * Tables that stand like a character in the text of a text box, a header or a footer. The layout
- * of that text keeps the room of each table in its line. Its cells are placed from the line
+ * Tables that stand like a character in the text of a text box, a note, a header or a footer. The
+ * layout of that text keeps the room of each table in its line. Its cells are placed from the line
  * afterwards. Null when there is no such table.
  */
 export function liftListTables(content, measure, maxRows) {

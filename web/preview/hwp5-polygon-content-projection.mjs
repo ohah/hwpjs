@@ -1,6 +1,7 @@
 import { hwp5PolygonPathSource } from './hwp5-polygon-path-source.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
+import { inlineShapeBox } from './inline-shape-box.mjs';
 
 export function projectHwp5PolygonRoots(content, roots) {
   const fail = (error) => ({ state: 'unavailable', error });
@@ -21,8 +22,9 @@ export function projectHwp5PolygonRoots(content, roots) {
       if (
         hosts.length !== 1 ||
         hosts[0].clipped ||
-        hosts[0].tableCell ||
-        hosts[0].drawingText ||
+        // Only a line of the text gives a place in a cell or in a box.
+        ((hosts[0].tableCell || hosts[0].drawingText) &&
+          !inlineShapeBox(hwp5DrawingGeometry(root.source))) ||
         root.source.control_node !== root.controlNode ||
         root.source.component_node !== root.componentNode ||
         root.anchor?.control_node !== root.controlNode ||
