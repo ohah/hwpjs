@@ -1,7 +1,8 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { layoutContent } from './layout.mjs';
 
 const PROBE_WIDTH = 10000;
-const MAX_ROWS = 20000;
+const MAX_ROWS = DISPLAY_BOUNDS.maxRows;
 const EPSILON = 1e-6;
 // How pages, cells and the plain flow of a document that cannot be paginated build their lines.
 const calculations = [

@@ -1,9 +1,10 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { layoutCreatedTable } from './created-table-layout.mjs';
 import { rowHeight } from './row-geometry.mjs';
 import { sameCreatedCell } from './created-cell-address.mjs';
 
 // Experimental block flow, not source-equivalent inline pagination.
-export function attachCreatedTableFlow(content, base, measure, maxRows = 20000) {
+export function attachCreatedTableFlow(content, base, measure, maxRows = DISPLAY_BOUNDS.maxRows) {
   if (!content.createdTables?.length || base.createdTablesPaginated === true) return base;
   const rows = base.rows.map((row) => ({ ...row }));
   const boxes = (base.boxes ?? []).map((box) => ({ ...box }));

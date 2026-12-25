@@ -23,7 +23,7 @@ const wasmModule = await WebAssembly.compile(readFileSync(path));
 const blank = await createNewDocumentBytes(wasmModule, 'hwpx');
 const zip = `
 import copy, io, sys, zipfile
-body = sys.argv[1].replace('LONG_SENTINEL', 'Z' * 200001).encode()
+body = sys.argv[1].replace('LONG_SENTINEL', 'Z' * 2000001).encode()
 mode = sys.argv[2]
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src:
     result = io.BytesIO()

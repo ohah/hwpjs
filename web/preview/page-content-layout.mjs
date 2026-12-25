@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { paragraphKeepRows } from './paragraph-keep-rows.mjs';
 import { paragraphStylePageBreaks } from './paragraph-style-page-break.mjs';
@@ -61,7 +62,12 @@ function sectionPageSettings(content) {
   return first.length === settings.length ? content : { ...content, pageSettings: first };
 }
 
-export function layoutPageContent(content, measure, maxRows = 20000, options = {}) {
+export function layoutPageContent(
+  content,
+  measure,
+  maxRows = DISPLAY_BOUNDS.maxRows,
+  options = {},
+) {
   const { wideTables = false, ...rest } = options;
   if (typeof wideTables !== 'boolean')
     return { state: 'unavailable', error: 'InvalidWideTablePolicy' };
@@ -73,7 +79,7 @@ export function layoutPageContent(content, measure, maxRows = 20000, options = {
 function layoutPageBody(
   content,
   measure,
-  maxRows = 20000,
+  maxRows = DISPLAY_BOUNDS.maxRows,
   {
     pageNumbers,
     minimumCellHeight,

@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { displayDocumentParagraph } from '../../js/document-text-coordinates.mjs';
 // Read-only presentation of native events. Never an edit model or save input.
 import { clipText } from './content.mjs';
@@ -9,7 +10,7 @@ const inlineText = {
   hypen: '\u00ad',
   unknown: '\ufffc',
 };
-export const HWPX_DISPLAY_BOUNDS = Object.freeze({ maxUnits: 200000, maxParagraphs: 20000 });
+export const HWPX_DISPLAY_BOUNDS = DISPLAY_BOUNDS;
 
 export function displayHwpxContent(
   result,

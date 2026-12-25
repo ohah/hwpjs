@@ -1,4 +1,5 @@
 // A bounded display projection, never a mutable document or save input.
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { retainedTextView } from './text-offsets.mjs';
 export function clipText(text, maxUnits) {
   let end = Math.min(text.length, maxUnits);
@@ -13,7 +14,12 @@ export function clipText(text, maxUnits) {
 }
 export function displayContent(
   result,
-  { maxUnits = 200000, maxParagraphs = 20000, paragraphOffset = 0, paragraphOrdinals = null } = {},
+  {
+    maxUnits = DISPLAY_BOUNDS.maxUnits,
+    maxParagraphs = DISPLAY_BOUNDS.maxParagraphs,
+    paragraphOffset = 0,
+    paragraphOrdinals = null,
+  } = {},
 ) {
   if (
     ![maxUnits, maxParagraphs, paragraphOffset].every(

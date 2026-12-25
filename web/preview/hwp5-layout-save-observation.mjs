@@ -1,9 +1,15 @@
 // Observation of the existing engine, never a save authorization or fallback.
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { layoutContent } from './layout.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 
-export function observeHwp5LayoutForSave(content, width, measure, maxRows = 20000) {
+export function observeHwp5LayoutForSave(
+  content,
+  width,
+  measure,
+  maxRows = DISPLAY_BOUNDS.maxRows,
+) {
   if (content.format !== 'hwp5') throw Error('ExpectedHwp5Layout');
   const flow = layoutContent(content, width, measure, maxRows, { documentBody: true });
   const paragraphs = new Map();
@@ -56,7 +62,7 @@ export function observeHwp5PageLayoutForSave(
   measure,
   setting,
   paragraphFlows,
-  maxRows = 20000,
+  maxRows = DISPLAY_BOUNDS.maxRows,
 ) {
   if (content.format !== 'hwp5') throw Error('ExpectedHwp5Layout');
   if (content.paragraphs.some((p) => p.clipped || (p.textStartUnit ?? 0) !== 0))

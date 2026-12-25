@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
 // Logical grapheme flow consumed by page layout; not full Hancom text shaping.
 import { DEFAULT_ROW_HEIGHT, DEFAULT_TEXT_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
@@ -32,7 +33,7 @@ export function layoutContent(
   content,
   width,
   measure,
-  maxRows = 20000,
+  maxRows = DISPLAY_BOUNDS.maxRows,
   {
     documentBody = false,
     noWrap = false,

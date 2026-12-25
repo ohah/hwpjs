@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { captionedPictureFrames } from './captioned-picture-frames.mjs';
 import { matchesHwp5InlineGridOutput } from './hwp5-inline-grid-output.mjs';
 import { hasOnlyObservedNeutralTableFlags } from './hwp5-observed-table-flags.mjs';
@@ -28,7 +29,12 @@ import { withHwp5LineOverlayAnchors } from './hwp5-line-overlay-anchors.mjs';
 import { hasObservedDrawingObjectExtension } from './hwp5-drawing-object-extension.mjs';
 import { withHwp5PageAreaDeclarations } from './hwp5-page-area-declarations.mjs';
 /** Measured preview under observed default section settings; not Hancom pagination. */
-export function layoutHwp5PageContent(content, measure, maxRows = 20000, options = {}) {
+export function layoutHwp5PageContent(
+  content,
+  measure,
+  maxRows = DISPLAY_BOUNDS.maxRows,
+  options = {},
+) {
   try {
     if (
       options.observedDrawingPreview !== undefined &&

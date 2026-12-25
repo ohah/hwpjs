@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { reserveTableVerticalFlow } from './table-vertical-flow-reservation.mjs';
@@ -25,7 +26,7 @@ export function paginateBodyRows(
     columnZones = false,
     measureRow,
     measurePositionedRow,
-    maxRows = 20000,
+    maxRows = DISPLAY_BOUNDS.maxRows,
     rowY,
     columnBottom,
     minimumRowPage,

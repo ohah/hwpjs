@@ -13,8 +13,8 @@ import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selec
 import { sourceTextChanges } from '../../../../web/preview/text-offsets.mjs';
 
 export const REPLACE_ALL_PLAN_LIMITS = Object.freeze({
-  paragraphs: 20000,
-  snapshotUnits: 200000,
+  paragraphs: 100000,
+  snapshotUnits: 2000000,
   queryUnits: 200000,
   replacementUnits: 4 * 1024 * 1024,
   matches: 4096,

@@ -12,7 +12,7 @@
 
 `anchor_paragraph_edit.zig`는 기존 구조 정책의 opt-in 앵커 허용과 위치 조립·공유 거래를 연결합니다. 계산 필드가 있는 구역은 기존 formula 거래의 같은 초안·재계산·swap 경로를 사용합니다. 앵커 분류를 reason 없는 무제한 ctrl 허용으로 바꾸지 않으며 숨은 wrapper 문자·혼합 필드·외부 namespace는 거부합니다.
 
-Worker는 일반 편집 불가 문단에서 native anchorText를 조회해 U+FFFC가 포함된 파생 표시와 anchored 명령을 연결합니다. native가 offset의 SSOT이며 JS는 XML이나 원문 길이를 추정하지 않습니다. 표시 200000 단위 한도에서 잘리면 편집을 비활성화하고 일반 필드 경로도 유지합니다. U+FFFC는 보호 위치 표식이지 실제 개체 렌더링이 아닙니다.
+Worker는 일반 편집 불가 문단에서 native anchorText를 조회해 U+FFFC가 포함된 파생 표시와 anchored 명령을 연결합니다. native가 offset의 SSOT이며 JS는 XML이나 원문 길이를 추정하지 않습니다. 표시 2,000,000 단위 한도에서 잘리면 편집을 비활성화하고 일반 필드 경로도 유지합니다. U+FFFC는 보호 위치 표식이지 실제 개체 렌더링이 아닙니다.
 
 ## 검증 기록
 

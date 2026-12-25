@@ -2,11 +2,11 @@
 
 ## 현재 범위
 
-전체 참조 읽기 inventory에는 20,000문단 초과 문서가 5개 있습니다. 최대 HWP5는 `task2070/1130000-201900011_D0150004-1-002_2017년기준 시장구조조사.hwp`의 53,448문단입니다. 기본 표시 한도를 늘리는 대신 원하는 구간의 원본 식별자를 보존하는 기초 투영을 추가했습니다.
+전체 참조 읽기 inventory에는 20,000문단 초과 문서가 5개 있습니다. 최대 HWP5는 `task2070/1130000-201900011_D0150004-1-002_2017년기준 시장구조조사.hwp`의 53,448문단입니다. 원하는 구간의 원본 식별자를 보존하는 기초 투영을 추가했습니다.
 
 `web/preview/content.mjs`의 `displayContent`는 선택적 `paragraphOffset`을 받습니다. 전체 문서 평탄 순서의 0부터 시작하는 offset이며, 결과 행의 section/local paragraph 번호는 원본 그대로입니다. HWPX의 1-based native paragraph 번호와 혼용하지 않습니다. `totalParagraphs`는 선택 구간이 아니라 전체 문서의 문단 수입니다. source/native 편집 문서나 저장 입력을 변경하지 않습니다.
 
-기본 offset 0, 최대 텍스트 200,000 UTF16·최대 문단 20,000을 유지합니다. bounds는 음이 아닌 안전한 정수여야 하며 모호한 값은 `InvalidDisplayBounds`로 거부합니다. 텍스트 소진 뒤의 문단 식별자는 문단 한도 안에서 clipped·비편집 상태로 보존합니다. 앞/뒤 생략은 limited로 알립니다.
+기본 offset 0, 최대 텍스트 2,000,000 UTF16·최대 문단 100,000입니다(`web/preview/display-bounds.mjs`). bounds는 음이 아닌 안전한 정수여야 하며 모호한 값은 `InvalidDisplayBounds`로 거부합니다. 텍스트 소진 뒤의 문단 식별자는 문단 한도 안에서 clipped·비편집 상태로 보존합니다. 앞/뒤 생략은 limited로 알립니다.
 
 ## 검증과 남은 연결
 

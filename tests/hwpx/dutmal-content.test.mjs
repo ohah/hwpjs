@@ -28,7 +28,7 @@ test('dutmal display binds current text and values without editing authorization
   assert.equal(bad.paragraphs[0].text, 'AB');
   assert.deepEqual(bad.paragraphs[0].dutmal, []);
   const limited = attachDutmal(
-    { ...editor, dutmalDisplayText: () => 'x'.repeat(200001) },
+    { ...editor, dutmalDisplayText: () => 'x'.repeat(2000001) },
     make(),
     true,
   );

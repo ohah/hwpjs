@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { displayContent } from './content.mjs';
 import { planParagraphDependencies } from './paragraph-dependency-plan.mjs';
 import {
@@ -8,7 +9,12 @@ import {
 export function projectHwp5DependencyWindow(
   editor,
   projection,
-  { offset, count, maxParagraphs = 20000, maxUnits = 200000 },
+  {
+    offset,
+    count,
+    maxParagraphs = DISPLAY_BOUNDS.maxParagraphs,
+    maxUnits = DISPLAY_BOUNDS.maxUnits,
+  },
   discover,
 ) {
   if (!Number.isSafeInteger(maxUnits) || maxUnits < 0) throw new RangeError('InvalidDisplayBounds');
