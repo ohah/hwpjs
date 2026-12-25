@@ -64,7 +64,8 @@ export function withOpenedTextBoxes(editor, content) {
       .map(describe);
     baselines.set(editor, opened);
   }
-  content.openedTextBoxes = opened;
+  // A document without boxes stays as it was, so that typing takes the short way.
+  if (content.drawings?.length) content.openedTextBoxes = opened;
   return content;
 }
 

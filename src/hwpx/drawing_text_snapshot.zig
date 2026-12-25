@@ -32,7 +32,8 @@ pub const Snapshot = struct {
     pub fn jsonStringify(self: Snapshot, writer: anytype) !void {
         try writer.beginObject();
         inline for (@import("../reflection.zig").fields(Snapshot)) |field| {
-            if (comptime field.type == bool) {
+            // Older readers do not know these. The other flags are always there.
+            if (comptime std.mem.eql(u8, field.name, "plain_unlinked_group_text") or std.mem.eql(u8, field.name, "size_protected")) {
                 if (@field(self, field.name)) {
                     try writer.objectField(field.name);
                     try writer.write(true);
