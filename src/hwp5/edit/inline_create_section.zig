@@ -11,6 +11,8 @@ pub const Fragment = struct {
     /// The end mark of a memo or a click field. A web field has a fixed one.
     end_marker: ?[16]u8 = null,
     cell_equation: ?@import("equation_create_request.zig").Request = null,
+    /// What stands in a text line may stand in the text of a table cell too.
+    in_cell: bool = false,
 };
 const Version = @import("../version.zig").Version;
 pub const Result = struct {
@@ -37,6 +39,17 @@ pub fn removeDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, cu
     return rewrite(a, raw, version, current, index, unit, .{ .remove_drawing = .{ .control = control, .kind = kind } }, char_count, limit);
 }
 
+const memo_mark: [4]u8 = @bitCast(std.mem.nativeToLittle(u32, @import("memo_create_records.zig").field_id));
+
+/// The text of a note, a header, a footer or a text box takes links and click fields like a cell.
+fn holdsLink(tree: @import("../body/tree.zig").Tree, paragraph: usize) bool {
+    const owner = tree.nodes[tree.nodes[paragraph].parent orelse return false];
+    if (owner.record.framing.tag == @import("../body/shape_component.zig").tag) return true;
+    if (owner.record.value != .control_header) return false;
+    const id = owner.record.value.control_header.id;
+    return id == rules.id("fn  ") or id == rules.id("en  ") or id == rules.id("head") or id == rules.id("foot");
+}
+
 const Edit = union(enum) { insert: Fragment, remove_note, remove_drawing: struct { control: usize, kind: DrawingKind } };
 fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, edit: Edit, char_count: usize, limit: usize) !Result {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
@@ -46,19 +59,18 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     const owner = try p.originalNode();
     if (owner >= tree.nodes.len) return error.UnsupportedInlineHost;
     const cell = if (edit == .insert) edit.insert.cell_equation else null;
-    const removing = if (edit == .remove_drawing) switch (edit.remove_drawing.kind) {
-        .equation, .chart, .picture => tree.nodes[owner].parent != null and p.parent_node != null,
-        .shape, .textbox, .group => false,
-    } else false;
-    const cell_field = edit == .insert and edit.insert.field_end != null and tree.nodes[owner].parent != null and p.parent_node != null;
+    const nested = tree.nodes[owner].parent != null and p.parent_node != null;
+    const removing = nested and edit == .remove_drawing;
+    const cell_text = nested and (edit == .remove_note or (edit == .insert and (edit.insert.in_cell or edit.insert.field_end != null)));
     if (cell) |req| {
         if (req.line_mode or req.target.binding == null or req.target.anchor.unit != unit or edit.insert.field_end != null or edit.insert.record_count != 2) return error.UnsupportedInlineHost;
         try @import("image_cell_host.zig").inspectEquation(a, tree, raw, current, index, req, limit);
-    } else if (removing or cell_field) {
+    } else if (removing or cell_text) {
         const cells = @import("cell_object_host.zig");
         try cells.requireText(a, tree, owner, p);
-        _ = cells.find(a, tree, owner) catch |err| switch (err) {
-            error.UnsupportedPictureInsertionHost => return if (cell_field) error.UnsupportedInlineHost else switch (edit.remove_drawing.kind) {
+        const link = edit == .insert and edit.insert.field_end != null and !std.mem.eql(u8, edit.insert.anchor[2..6], &memo_mark) and holdsLink(tree, owner);
+        if (!link) _ = cells.find(a, tree, owner) catch |err| switch (err) {
+            error.UnsupportedPictureInsertionHost => return if (cell_text) error.UnsupportedInlineHost else switch (edit.remove_drawing.kind) {
                 .chart => error.UnsupportedChartDeletionOwner,
                 .picture => error.UnsupportedPictureDeletionOwner,
                 else => error.UnsupportedInlineHost,

@@ -2382,7 +2382,12 @@ export function createReaderRuntime({
           message,
           'InvalidHyperlinkReference',
           'UnsupportedHyperlinkOwner',
-          (flow) => (flow.host === 'body' && flow.top_level === true) || flow.host === 'table_cell',
+          // The text of a drawing is that of a text box. Native refuses captions.
+          (flow) =>
+            (flow.host === 'body' && flow.top_level === true) ||
+            ['table_cell', 'header', 'footer', 'footnote', 'endnote', 'drawing'].includes(
+              flow.host,
+            ),
         );
         const { reference, startUnit, endUnit, label, address } = message;
         if (inserting) {

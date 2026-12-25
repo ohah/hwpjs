@@ -111,7 +111,7 @@ pub fn inspectSelection(session: *const editor.Session, section: usize, paragrap
     const tree = &old.tree;
     const ordinal = try old.sourceParagraph(paragraph);
     const owner = try @import("paragraph_site_owner.zig").resolve(tree, &old.sites, old.locations, ordinal);
-    if (!@import("source_table_grid_owner_path.zig").holdsText(tree, owner)) return error.UnsupportedNamedFieldCreateOwner;
+    if (!@import("source_table_grid_owner_path.zig").holdsField(tree, owner)) return error.UnsupportedNamedFieldCreateOwner;
     // A formula paragraph shows its result, so its positions can differ from the source.
     if (try @import("formula_source_query.zig").paragraphHasFormula(a, tree, owner)) return error.UnsupportedNamedFieldCreateSection;
     const segments = if (try @import("field_source_outside_positions.zig").prepare(session, section, paragraph, start, end)) |exterior|

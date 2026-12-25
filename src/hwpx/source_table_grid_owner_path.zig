@@ -41,6 +41,15 @@ pub fn holdsText(t: *const Tree, paragraph: usize) bool {
     admitCacheParagraph(t, paragraph) catch return false;
     return true;
 }
+/// Text that takes links and click fields: also that of notes, headers, footers and text boxes.
+pub fn holdsField(t: *const Tree, paragraph: usize) bool {
+    if (holdsText(t, paragraph)) return true;
+    const list = t.elements[paragraph].parent orelse return false;
+    const owner = t.elements[list].parent orelse return false;
+    if (!fields.childIs(t, list, "subList")) return false;
+    for ([_][]const u8{ "footNote", "endNote", "header", "footer", "drawText" }) |name| if (fields.childIs(t, owner, name)) return true;
+    return false;
+}
 fn kind(t: *const Tree, node: usize) !Kind {
     if (node >= t.elements.len) return error.SourceBindingMismatch;
     if (t.elements[node].parent == null) return .root;

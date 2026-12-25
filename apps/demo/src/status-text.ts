@@ -28,7 +28,10 @@ const messages: Readonly<Record<string, string>> = {
   UnsupportedControlDeletion: '지울 수 없는 개체나 표식이 든 범위입니다.',
   UnsupportedLegacyCharacterDecorations:
     '취소선이 있는 글자에는 밑줄을 함께 넣을 수 없습니다. 취소선을 먼저 지우세요.',
-  UnsupportedNamedFieldCreateOwner: '머리말·각주·글상자에는 링크나 누름틀을 넣을 수 없습니다.',
+  UnsupportedNamedFieldCreateOwner: '이 글에는 링크나 누름틀을 넣을 수 없습니다.',
+  UnsupportedInlineHost: '이 글에는 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  UnsupportedControlInsertOwner: '이 글에는 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  MissingPageArea: '머리말이나 꼬리말을 찾지 못했습니다.',
   UnsupportedNamedFieldCreateSite: '이 위치에는 링크나 누름틀을 넣을 수 없습니다.',
   NoDocument: '문서를 먼저 여세요.',
   UnsupportedDocumentSignature: 'HWP나 HWPX 문서가 아니어서 열 수 없습니다.',
