@@ -335,6 +335,7 @@ export function createControlInsertTool(options: {
       state(): ActionAvailability;
       apply(): Promise<void>;
     },
+    action = '넣기',
   ) {
     if (dialog || busy || disposed) return;
     if (options.root.querySelector('dialog[open]')) {
@@ -366,7 +367,7 @@ export function createControlInsertTool(options: {
     const apply = doc.createElement('button');
     const cancel = doc.createElement('button');
     apply.type = cancel.type = 'button';
-    apply.textContent = '넣기';
+    apply.textContent = action;
     cancel.textContent = '취소';
     function refresh() {
       const { enabled, reason } = form.state();
@@ -461,7 +462,11 @@ export function createControlInsertTool(options: {
     const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
     const host = options.host();
     const anchor = host?.getPageArea?.('footer')?.anchor ?? host?.getPageArea?.('header')?.anchor;
-    if (!anchor) options.onStatus('본문에 커서를 놓고 다시 해 보세요.');
+    // Text in a table or a box has no columns of the body around it.
+    const inBody =
+      !selection ||
+      (selection.section === anchor?.section && selection.paragraph === anchor.paragraph);
+    if (!anchor || !inBody) options.onStatus('본문에 커서를 놓고 다시 해 보세요.');
     else {
       const placed = await insert(
         at(anchor),
@@ -479,7 +484,7 @@ export function createControlInsertTool(options: {
   }
 
   function openColumns() {
-    openChoices('columns-dialog', '다단 설정', ({ number, check }) => {
+    const fields: Parameters<typeof openChoices>[2] = ({ number, check }) => {
       const count = number('단 개수', 2, { min: '1', max: '10', step: '1' });
       const gap = number('단 사이 간격 (mm)', 8, { min: '0', max: '100', step: '0.1' });
       const line = check('구분선 넣기', false);
@@ -504,7 +509,8 @@ export function createControlInsertTool(options: {
             line: line.checked && count.value !== '1' ? 'solid' : 'none',
           }),
       };
-    });
+    };
+    openChoices('columns-dialog', '다단 설정', fields, '적용');
   }
 
   function openPageNumber() {
