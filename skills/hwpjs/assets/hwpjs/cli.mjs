@@ -3538,16 +3538,16 @@ function validChartAppearance(value) {
 		value.text,
 		value.title_text,
 		value.legend_text
-	].every(text$5) && Array.isArray(value.axes) && value.axes.every(axis) && Array.isArray(value.series) && value.series.every((row) => object$11(row) && node$1(row.node) && shape$2(row.shape) && optional$3(row.labels, labels) && optional$3(row.number_format, name)) && Array.isArray(value.points) && value.points.every((row) => object$11(row) && node$1(row.series_node) && count(row.index) && shape$2(row.shape));
+	].every(text$5) && Array.isArray(value.axes) && value.axes.every(axis) && Array.isArray(value.series) && value.series.every((row) => object$11(row) && node$1(row.node) && shape$2(row.shape) && optional$3(row.labels, labels) && optional$3(row.number_format, name$1)) && Array.isArray(value.points) && value.points.every((row) => object$11(row) && node$1(row.series_node) && count(row.index) && shape$2(row.shape));
 }
-var object$11, optional$3, node$1, count, paint, name, flag$1, sides$1, shape$2, text$5, axis, labels;
+var object$11, optional$3, node$1, count, paint, name$1, flag$1, sides$1, shape$2, text$5, axis, labels;
 var init_chart_appearance = __esmMin((() => {
 	object$11 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 	optional$3 = (value, valid) => value === null || valid(value);
 	node$1 = (value) => Number.isSafeInteger(value) && value > 0 && value <= 4294967295;
 	count = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295;
 	paint = (value) => typeof value === "string" && /^(?:none|#[0-9A-F]{6})$/.test(value);
-	name = (value) => typeof value === "string" && value.length > 0 && value.length <= 96;
+	name$1 = (value) => typeof value === "string" && value.length > 0 && value.length <= 96;
 	flag$1 = (value) => typeof value === "boolean";
 	sides$1 = /* @__PURE__ */ new Set([
 		"b",
@@ -3557,14 +3557,14 @@ var init_chart_appearance = __esmMin((() => {
 		"tr"
 	]);
 	shape$2 = (value) => object$11(value) && optional$3(value.fill, paint) && optional$3(value.line, paint) && optional$3(value.line_width, count);
-	text$5 = (value) => object$11(value) && optional$3(value.size, count) && optional$3(value.font, name) && optional$3(value.color, paint) && optional$3(value.bold, flag$1);
-	axis = (value) => object$11(value) && node$1(value.node) && flag$1(value.gridlines) && shape$2(value.grid) && optional$3(value.major_unit, (unit) => Number.isFinite(unit) && unit > 0) && optional$3(value.number_format, name) && shape$2(value.shape) && text$5(value.text);
+	text$5 = (value) => object$11(value) && optional$3(value.size, count) && optional$3(value.font, name$1) && optional$3(value.color, paint) && optional$3(value.bold, flag$1);
+	axis = (value) => object$11(value) && node$1(value.node) && flag$1(value.gridlines) && shape$2(value.grid) && optional$3(value.major_unit, (unit) => Number.isFinite(unit) && unit > 0) && optional$3(value.number_format, name$1) && shape$2(value.shape) && text$5(value.text);
 	labels = (value) => object$11(value) && [
 		value.value,
 		value.percent,
 		value.category,
 		value.series
-	].every(flag$1) && optional$3(value.place, name) && optional$3(value.number_format, name) && text$5(value.text);
+	].every(flag$1) && optional$3(value.place, name$1) && optional$3(value.number_format, name$1) && text$5(value.text);
 }));
 // ../../js/chart-view-3d.mjs
 function validChartView3D(value, occupied = null) {
@@ -18450,7 +18450,7 @@ function validateColumn(column) {
 		"newspaper",
 		"balanced_newspaper",
 		"parallel"
-	].includes(column.kind) || typeof column.ambiguous !== "boolean") throw new Error("InvalidParagraphFlow");
+	].includes(column.kind) || typeof column.ambiguous !== "boolean" || column.line !== void 0 && !(typeof column.line?.style === "string" && uint(column.line.width) && uint(column.line.color) && column.line.color <= 16777215)) throw new Error("InvalidParagraphFlow");
 	if (column.sizes !== void 0 && (!Array.isArray(column.sizes) || column.sizes.some((size) => !size || ![size.width, size.gap].every((value) => value === null || uint(value))))) throw new Error("InvalidParagraphFlow");
 }
 function decodeParagraphFlow(bytes) {
@@ -20357,6 +20357,7 @@ function validateHwp5PageControlSources(rows) {
 			"suffix",
 			"dash"
 		]) if ((row.kind === "position" ? field !== "number" : row.kind === "restart" && field === "number") ? !uint(row[field], 65535) : row[field] !== null) fail();
+		if (row.char_shape_id != null && (row.kind !== "position" || !uint(row.char_shape_id))) fail();
 		const position = `${row.paragraph}:${row.current_unit}`;
 		if (positions.has(position)) fail();
 		ids.add(row.control_node);
@@ -23383,17 +23384,37 @@ function checkedPageNumber(input) {
 		dashes: flag(p.dashes ?? true)
 	};
 }
+function checkedNewNumber(input) {
+	return { number: integer$2(record$21(input, ["number"]).number, 1, 65535) };
+}
+function checkedPageHiding(input) {
+	const p = record$21(input, [], pageParts);
+	const hidden = Object.fromEntries(pageParts.map((part) => [part, flag(p[part])]));
+	if (!Object.values(hidden).includes(true)) throw Error("InvalidControlInsertRequest");
+	return hidden;
+}
+function checkedColumns(input) {
+	const p = record$21(input, ["count"], ["gap", "line"]);
+	const line = p.line ?? "none";
+	if (!["none", "solid"].includes(line)) throw Error("InvalidControlInsertRequest");
+	return {
+		count: integer$2(p.count, 1, 255),
+		gap: integer$2(p.gap ?? 2268, 0, 32767),
+		line
+	};
+}
 /**
 * A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
-* page number its place on this page and the pages after it.
+* page number its place on this page and the pages after it. A new number and hidden parts are
+* about the page of the place. Columns change the definition that holds at the place.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
 	const kind = Object.getOwnPropertyDescriptor(input ?? {}, "kind")?.value;
 	if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error("InvalidControlInsertKind");
-	const field = fieldOf(kind);
+	const [field, checked] = fieldOf(kind);
 	const p = record$21(input, ["kind", field], kind === "textbox" || field === "area" || field === "memo" ? ["resources"] : []);
-	const values = field === "box" ? { box: checkedBox(p.box, kind) } : field === "memo" ? { memo: checkedMemo(p.memo) } : field === "pageNumber" ? { pageNumber: checkedPageNumber(p.pageNumber) } : { area: checkedArea(p.area) };
+	const values = { [field]: checked(p[field], kind) };
 	if (p.resources === void 0) return {
 		kind,
 		...values
@@ -23413,19 +23434,33 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, pageNumber, ...rest }) {
-	if (pageNumber) {
-		const name = (value) => value.replaceAll("-", "_");
+function wire({ box, memo, pageNumber, newNumber, pageHiding, ...rest }) {
+	if (newNumber) return {
+		...rest,
+		kind: name(rest.kind),
+		new_number: newNumber
+	};
+	if (pageHiding) {
+		const { masterPage, pageNumber: number, ...parts } = pageHiding;
 		return {
 			...rest,
 			kind: name(rest.kind),
-			page_number: {
-				position: name(pageNumber.position),
-				format: name(pageNumber.format),
-				dashes: pageNumber.dashes
+			page_hiding: {
+				...parts,
+				master_page: masterPage,
+				page_number: number
 			}
 		};
 	}
+	if (pageNumber) return {
+		...rest,
+		kind: name(rest.kind),
+		page_number: {
+			position: name(pageNumber.position),
+			format: name(pageNumber.format),
+			dashes: pageNumber.dashes
+		}
+	};
 	if (memo) {
 		const { offsetMinutes, ...values } = memo;
 		return {
@@ -23498,13 +23533,7 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 		supportsControlInsertionAbi: available,
 		insertControl(input) {
 			check();
-			const { target, ...options } = record$21(input, ["target", "kind"], [
-				"box",
-				"area",
-				"memo",
-				"pageNumber",
-				"resources"
-			]);
+			const { target, ...options } = record$21(input, ["target", "kind"], [...valueFields, "resources"]);
 			const owned = checkedInlineObjectTarget(target);
 			if (!owned.owner) throw Error("InvalidControlInsertOwner");
 			const request = {
@@ -23540,13 +23569,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 				"reference",
 				"start",
 				"kind"
-			], [
-				"box",
-				"area",
-				"memo",
-				"pageNumber",
-				"resources"
-			]);
+			], [...valueFields, "resources"]);
 			const refBytes = encode(reference);
 			if (!["original", "generated"].includes(reference.kind)) throw Error("UnsupportedControlInsertOwner");
 			const request = {
@@ -23578,7 +23601,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 		}
 	};
 }
-var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, fieldOf;
+var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, pageParts, ownFields, fieldOf, valueFields, name;
 var init_control_insert = __esmMin((() => {
 	init_hwpx_inline_object_record();
 	init_hwpx_inline_object_placement();
@@ -23596,7 +23619,10 @@ var init_control_insert = __esmMin((() => {
 		...drawings,
 		...pageAreas,
 		"memo",
-		"page-number"
+		"page-number",
+		"new-number",
+		"page-hiding",
+		"columns"
 	]);
 	PAGE_NUMBER_POSITIONS = Object.freeze([
 		"none",
@@ -23622,7 +23648,28 @@ var init_control_insert = __esmMin((() => {
 		"ideograph"
 	]);
 	maxTime = 0xe677d21fdbff;
-	fieldOf = (kind) => drawings.includes(kind) ? "box" : kind === "memo" ? "memo" : kind === "page-number" ? "pageNumber" : "area";
+	pageParts = [
+		"header",
+		"footer",
+		"masterPage",
+		"border",
+		"fill",
+		"pageNumber"
+	];
+	ownFields = {
+		memo: ["memo", checkedMemo],
+		"page-number": ["pageNumber", checkedPageNumber],
+		"new-number": ["newNumber", checkedNewNumber],
+		"page-hiding": ["pageHiding", checkedPageHiding],
+		columns: ["columns", checkedColumns]
+	};
+	fieldOf = (kind) => drawings.includes(kind) ? ["box", checkedBox] : ownFields[kind] ?? ["area", checkedArea];
+	valueFields = [
+		"box",
+		"area",
+		...Object.values(ownFields).map(([field]) => field)
+	];
+	name = (value) => value.replaceAll("-", "_");
 }));
 // ../../js/field-remove.mjs
 function unit(value) {
