@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
+import { link, readFile, mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -117,7 +117,9 @@ noori2Files.set('manifest.json', Buffer.from(JSON.stringify(noori2Manifest, null
 for (const [path, bytes] of noori2Files) {
   const output = resolve(noori2Directory, safe(path));
   await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, bytes);
+  // The gallery takes gigabytes, so the files that both have are written once.
+  if (files.get(path) === bytes) await link(resolve(directory, path), output);
+  else await writeFile(output, bytes);
 }
 const copy = () => JSON.parse(JSON.stringify(policy));
 test('명시101 정책은 정확 payload를 허용', () => validateExplicitFixturePolicy(files, policy));
