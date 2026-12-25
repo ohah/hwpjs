@@ -110,8 +110,14 @@ pub fn current(session: *const editor.Session, selector: Selector, binding: Bind
     defer view.deinit(a);
     if (paragraph < section.first_paragraph or paragraph - section.first_paragraph >= view.paragraphs.len) return error.InvalidParagraphIndex;
     const p = view.paragraphs[paragraph - section.first_paragraph];
-    try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
-    const cell = try @import("table_display_owner.zig").resolve(a, &section.tree, p.template_element);
+    const owners = @import("inline_object_owner.zig");
+    try owners.validateText(a, &section.tree, p.template_element);
+    // The text of a box in a cell belongs to the box. What may stand there is up to each command.
+    const in_cell = if (owners.validate(a, &section.tree, p.template_element)) |_| true else |err| switch (err) {
+        error.UnsupportedInlineObjectOwner => false,
+        else => return err,
+    };
+    const cell = if (in_cell) try @import("table_display_owner.zig").resolve(a, &section.tree, p.template_element) else null;
     return .{ .owner = if (cell) |c| .{ .kind = .sourceCell, .binding = binding, .table_node = c.table_node, .list_node = c.list_node } else .{ .kind = .body, .binding = binding }, .text = try @import("object_place_text.zig").read(session, selector.section, paragraph) };
 }
 

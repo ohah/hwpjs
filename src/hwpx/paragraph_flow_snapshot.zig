@@ -43,6 +43,8 @@ fn host(tree: *const Tree, node: usize) !Host {
         inline for (.{ "header", "footer" }) |name| {
             if (element.is(uri, name)) return @field(Host, name);
         }
+        // A memo stands beside the page, whatever text it is attached to.
+        if (element.is(uri, "fieldBegin")) return .other;
         if (element.is(uri, "footNote")) return .footnote;
         if (element.is(uri, "endNote")) return .endnote;
         inline for (.{ "drawText", "rect", "ellipse", "polygon", "container" }) |name| {

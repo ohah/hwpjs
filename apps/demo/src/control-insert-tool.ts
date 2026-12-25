@@ -786,6 +786,14 @@ export function createControlInsertTool(options: {
             name: name.value,
             length: endUnit - unit,
           };
+          const text = () =>
+            (
+              editor.getEditorState().content as {
+                paragraphs?: { section: number; paragraph: number; text: string }[];
+              }
+            ).paragraphs?.find((row) => row.section === section && row.paragraph === paragraph)
+              ?.text ?? '';
+          const before = text();
           const placed = await insert(
             at({ section, paragraph, unit }),
             { kind: 'click-field', clickField },
@@ -794,8 +802,10 @@ export function createControlInsertTool(options: {
           if (placed && !disposed) {
             // The guide is selected, so what is typed next takes its place.
             const state = editor.getEditorState();
-            // HWP5 counts the mark in front of it as a letter.
-            const start = unit + (hwp5() ? 1 : 0);
+            const added = clickField.length ? 0 : clickField.guide.length;
+            // HWP5 counts the mark in front of it as a letter. In HWPX the number of a note
+            // becomes one beside a field.
+            const start = unit + (hwp5() ? 1 : Math.max(0, text().length - before.length - added));
             const end = start + (clickField.length || clickField.guide.length);
             await editor
               .setSelection(

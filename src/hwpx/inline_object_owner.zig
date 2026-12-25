@@ -21,6 +21,13 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !void
     }
 }
 
+/// Fields also stand in the text of notes, headers, footers and text boxes.
+pub fn validateText(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !void {
+    validate(a, tree, paragraph) catch |err| {
+        if (err != error.UnsupportedInlineObjectOwner or !@import("source_table_grid_owner_path.zig").holdsField(tree, paragraph)) return err;
+    };
+}
+
 const fields = @import("table_xml_fields.zig");
 const unsupported = error.UnsupportedInlineObjectOwner;
 const protected = error.ProtectedInlineObjectOwner;

@@ -37,7 +37,8 @@ pub fn resolve(live: *const editor.Session, saved: *const editor.Session, proof:
         if (target.paragraph < before.first_paragraph or target.paragraph - before.first_paragraph >= current.paragraphs.len) return error.InvalidParagraphIndex;
         const current_index = target.paragraph - before.first_paragraph;
         const template = current.paragraphs[current_index].template_element;
-        try @import("inline_object_owner.zig").validate(a, &before.tree, template);
+        // Each command checks again whether what it adds may stand there.
+        try @import("inline_object_owner.zig").validateText(a, &before.tree, template);
         const source_owner = try @import("table_display_owner.zig").resolve(a, &before.tree, template);
         // Legacy requests still denote a section0 body, never a guessed cell.
         if (target.owner == null and (target.section != 0 or source_owner != null)) return error.InlineObjectOwnerRequired;
@@ -91,7 +92,7 @@ pub fn resolve(live: *const editor.Session, saved: *const editor.Session, proof:
         if (!std.mem.eql(u8, text, target.expected_text)) return error.InlineObjectTextMismatch;
         break :blk .{ .unit = target.unit, .pending = false };
     } else try projectPending(a, proof, target, text);
-    try @import("inline_object_owner.zig").validate(a, &after.tree, physical.paragraphs[index].template_element);
+    try @import("inline_object_owner.zig").validateText(a, &after.tree, physical.paragraphs[index].template_element);
     var result = target;
     result.paragraph = paragraph;
     result.physical_paragraph = physical.paragraphs[index].template_element;

@@ -8,6 +8,19 @@ function retainedNoteSource(source, site) {
   );
 }
 
+/**
+ * Beside a field the page shows the number of a note in its text, and the engine still leaves it out
+ * of the units of the look and of the marks. Whether this text begins with such a number.
+ */
+export function showsNoteNumber(paragraph) {
+  const first = paragraph?.automaticNumbers?.[0];
+  return (
+    first?.unit === 0 &&
+    first.noteNode === undefined &&
+    ['FOOTNOTE', 'ENDNOTE'].includes(first.source?.values?.raw?.[1])
+  );
+}
+
 /** Only native-owned note numbers can be outside the plain editable coordinate space. */
 export function retainedAutomaticNumberPlainText(
   editor,

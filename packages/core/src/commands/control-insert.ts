@@ -9,7 +9,7 @@ import type { ParagraphSelectionOptions } from '../state/paragraph-selection.ts'
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
 import { selectionMessage, validateSelection } from './selection.ts';
-import { selectsBodyOrCell } from './text-owner.ts';
+import { selectsBodyOrCell, takesLink } from './text-owner.ts';
 import { captureHwp5NoteSelection } from './note-insert.ts';
 import type { ControlInsertMessage, ControlInsertOptions } from './control-insert-dto.ts';
 export type {
@@ -126,7 +126,12 @@ export function controlInsertMessage(
     return {
       kind: 'insert-control',
       request: {
-        target: admitInlineObjectCreateTarget(state, p.target, p.selectionVersion),
+        target: admitInlineObjectCreateTarget(
+          state,
+          p.target,
+          p.selectionVersion,
+          (options.memo ?? options.clickField) !== undefined,
+        ),
         ...options,
       },
     };
@@ -148,11 +153,16 @@ export function controlInsertMessage(
     options.paragraphStyle ??
     options.numbering ??
     (options.box?.inLine || undefined);
+  const stands = field
+    ? takesLink(target)
+    : inText
+      ? selectsBodyOrCell(target)
+      : target.owner === `section:${target.section}:body`;
   if (
-    !(inText ? selectsBodyOrCell(target) : target.owner === `section:${target.section}:body`) ||
+    !stands ||
     row.createdCell ||
     (row.tableCell && !inText) ||
-    row.drawingText ||
+    (row.drawingText && !field) ||
     row.drawingCaption
   )
     throw Error('UnsupportedControlInsertOwner');

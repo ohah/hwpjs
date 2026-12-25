@@ -61,7 +61,11 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     if (target.paragraph < section.first_paragraph or target.paragraph - section.first_paragraph >= view.paragraphs.len) return error.InvalidParagraphIndex;
     const p = view.paragraphs[target.paragraph - section.first_paragraph];
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
-    try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
+    const owners = @import("inline_object_owner.zig");
+    switch (value.kind) {
+        .memo, .click_field => try owners.validateText(a, &section.tree, p.template_element),
+        else => try owners.validate(a, &section.tree, p.template_element),
+    }
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
         .memo, .click_field, .bookmark, .caption, .paragraph_style, .numbering => true,
@@ -286,7 +290,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         return .{ .bytes = bytes, .receipt = receipt };
     }
     if (request.value.columns) |columns| return prepareColumns(a, before, &current, request.target.section, node, columns, options);
-    try @import("source_grid_line_cache.zig").validate(a, tree, node);
+    try @import("source_grid_line_cache.zig").validateText(a, tree, node);
     // Text that the new field goes around. Without any it stands at the place like a drawing.
     const length: ?u32 = if (request.value.memo) |memo| memo.length else if (request.value.click_field) |field| (if (field.length == 0) null else field.length) else null;
     if (length == null and request.value.kind != .caption) {

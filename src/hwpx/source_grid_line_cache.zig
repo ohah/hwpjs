@@ -6,12 +6,19 @@ const fields = @import("table_xml_fields.zig");
 const caches = @import("line_segments.zig");
 const writer = @import("xml_source_writer.zig");
 const known_flags: u32 = 3 | (0x3f << 16) | 0x80000000;
+/// Text that lays itself out keeps its own lines, wherever its owner stands.
+pub fn validateText(a: std.mem.Allocator, t: *const trees.Tree, paragraph: usize) !void {
+    return check(a, t, paragraph, !ownsLayout(t, paragraph));
+}
 pub fn validate(a: std.mem.Allocator, t: *const trees.Tree, paragraph: usize) !void {
+    return check(a, t, paragraph, true);
+}
+fn check(a: std.mem.Allocator, t: *const trees.Tree, paragraph: usize, in_grid: bool) !void {
     var seen = false;
     var child = t.elements[paragraph].first_child;
     while (child) |node| : (child = t.elements[node].next_sibling) {
         if (!fields.childIs(t, node, "linesegarray")) continue;
-        try @import("source_table_grid_owner_path.zig").admitCacheParagraph(t, paragraph);
+        if (in_grid) try @import("source_table_grid_owner_path.zig").admitCacheParagraph(t, paragraph);
         if (seen or !@import("element_whitespace_gaps.zig").empty(t, node)) return error.UnsupportedSourceLineCache;
         seen = true;
         var report: caches.Report = .{};

@@ -2,10 +2,12 @@
 const std = @import("std");
 pub const Plan = struct { protected_paragraphs: []bool, retained_headers: usize };
 pub fn read(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, current: @import("../../model/document.zig").Section) !Plan {
-    try @import("source_policy.zig").validateMemoTransaction(a, source, version);
+    const policy = @import("source_policy.zig");
+    try policy.validateMemoTransaction(a, source, version);
+    if (try policy.hasNamedFields(source)) try @import("field_source_bindings.zig").validateText(a, source, version);
     const flows = try @import("paragraph_flow_snapshot.zig").read(a, source, version, current);
     defer a.free(flows);
-    const bodies: []const u32 = @import("memo_body_retention.zig").nodes(a, source, version) catch |err| switch (err) {
+    const bodies: []const u32 = @import("memo_body_retention.zig").openNodes(a, source, version) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => &.{},
     };
@@ -19,7 +21,7 @@ pub fn read(a: std.mem.Allocator, source: []const u8, version: @import("../versi
     for (flows) |flow| {
         const paragraph = current.paragraphs[flow.paragraph];
         const source_node = paragraph.source_node orelse paragraph.header_template;
-        if ((flow.host == .body or flow.host == .table_cell) and source_node != null and
+        if (@import("memo_body_retention.zig").takesText(flow.host) and source_node != null and
             std.mem.indexOfScalar(u32, bodies, source_node.?) != null)
         {
             protected[flow.paragraph] = false;

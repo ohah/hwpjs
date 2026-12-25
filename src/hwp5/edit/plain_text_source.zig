@@ -140,7 +140,7 @@ fn validatePrepared(a: std.mem.Allocator, source: []const u8, version: Version, 
     if (purpose == .structure_transaction) {
         try @import("structure_source_policy.zig").validateParagraph(a, source, version, p, tree);
     } else if (ordinary == null and (try @import("memo_source_retention.zig").target(a, tree, source_node, version) or
-        ((purpose == .splice or purpose == .character_format) and context == null and try @import("memo_body_retention.zig").target(a, source, version, source_node))))
+        ((purpose == .splice or purpose == .character_format or purpose == .hyperlink_transaction) and context == null and try @import("memo_body_retention.zig").target(a, source, version, source_node))))
     {
         try @import("source_policy.zig").validateMemoTransaction(a, source, version);
     } else switch (purpose) {
@@ -163,7 +163,10 @@ fn validatePrepared(a: std.mem.Allocator, source: []const u8, version: Version, 
                 }
             }
         },
-        .field_transaction => try @import("source_policy.zig").validateFieldTextTransaction(a, source, version),
+        .field_transaction => if (try @import("memo_source_retention.zig").hasLists(source))
+            try @import("source_policy.zig").validateMemoTransaction(a, source, version)
+        else
+            try @import("source_policy.zig").validateFieldTextTransaction(a, source, version),
         .structure_transaction => unreachable,
     }
     if (ordinary) |scope| {

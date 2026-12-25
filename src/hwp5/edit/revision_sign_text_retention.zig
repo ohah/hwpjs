@@ -19,6 +19,8 @@ pub fn collect(a: std.mem.Allocator, source: []const u8, version: @import("../ve
     errdefer a.free(rows);
     for (rows) |row| {
         if (@import("local_field_spans.zig").supportsMixedEditableKind(row.span.field_id)) continue;
+        // The mark of a memo. Its section admits it before it asks for the other fields.
+        if (try @import("../body/memo_field.zig").fromField(row.span.field_id, row.properties) != null) continue;
         if (row.span.field_id != rules.id("%sig") or !properties(row.properties)) return error.UnsupportedSectionControl;
         if (row.span.begin.paragraph != row.span.end.paragraph or row.span.begin.unit != row.span.end.unit) return error.UnsupportedRetainedRevisionSign;
     }

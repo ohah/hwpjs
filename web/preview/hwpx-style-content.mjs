@@ -8,6 +8,16 @@ import { attachCharacterShadows } from './character-shadow-content.mjs';
 import { attachCharacterFonts } from './character-font-content.mjs';
 import { attachCharacterStrikes } from './character-strike-content.mjs';
 import { attachTabSources } from './tab-source-content.mjs';
+import { showsNoteNumber } from './automatic-number-content.mjs';
+/** The look behind the number of a note. The error stays, so nothing is formatted by it. */
+function rangesBehindNumber(paragraph, ranges) {
+  const [first] = ranges;
+  if (!first || !showsNoteNumber(paragraph) || ranges.at(-1).end + 1 !== paragraph.text.length)
+    return null;
+  const moved = ranges.map((range) => ({ ...range, start: range.start + 1, end: range.end + 1 }));
+  return [{ ...first, start: 0, end: 1 }, ...moved];
+}
+
 export function attachHwpxStyles(editor, content, available) {
   content.characterShapes = null;
   content.characterShapesError = null;
@@ -25,8 +35,10 @@ export function attachHwpxStyles(editor, content, available) {
     if (!available || paragraph.clipped) continue;
     try {
       const ranges = editor.characterRanges(paragraph.section, paragraph.paragraph + 1);
-      if ((ranges.at(-1)?.end ?? 0) !== paragraph.text.length)
+      if ((ranges.at(-1)?.end ?? 0) !== paragraph.text.length) {
+        paragraph.characterRanges = rangesBehindNumber(paragraph, ranges);
         throw new Error('CharacterDisplayLengthMismatch');
+      }
       paragraph.characterRanges = ranges;
       paragraph.selectable = paragraph.text.length > 0 || paragraph.editable === true;
     } catch (error) {

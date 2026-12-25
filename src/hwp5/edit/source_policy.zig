@@ -106,8 +106,11 @@ pub fn hasFormulas(a: std.mem.Allocator, source: []const u8, version: @import(".
     return inspectDetailed(a, source, version, true, false, false, false, true, false);
 }
 
+/// Click fields and references stay beside memos under the rules of a section without memos. Their
+/// marks are checked once, where the open text of the section is found (memo_text_protection.zig).
 pub fn validateMemoTransaction(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspectDetailed(a, source, version, true, false, false, false, true, false);
+    const named = try hasNamedFields(source);
+    _ = try inspectDetailed(a, source, version, true, named, named, named, true, false);
 }
 
 /// Only for section transactions that separately validate mixed field bindings.

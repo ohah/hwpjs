@@ -1,11 +1,15 @@
+import { showsNoteNumber } from './automatic-number-content.mjs';
 import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
 
 const key = (section, paragraph) => `${section}:${paragraph}`;
 
 /** The engine counts paragraphs from one. */
-function memoText(text) {
+function memoText(text, paragraphAt) {
   if (!text) return {};
-  const point = ({ paragraph, unit }) => ({ paragraph: paragraph - 1, unit });
+  const point = ({ paragraph, unit }) => ({
+    paragraph: paragraph - 1,
+    unit: unit + (showsNoteNumber(paragraphAt(paragraph - 1)) ? 1 : 0),
+  });
   return { text: { start: point(text.start), end: point(text.end) } };
 }
 
@@ -50,7 +54,7 @@ function selectHwpxMemoPane(content) {
         memoNode: memo.field_node,
         listNode: memo.list_node,
         anchorParagraph: anchor?.paragraph,
-        ...memoText(memo.text),
+        ...memoText(memo.text, (index) => paragraphs.get(key(flow.section, index))),
         ...(memo.writer && { writer: memo.writer }),
         paragraphs: [],
       });

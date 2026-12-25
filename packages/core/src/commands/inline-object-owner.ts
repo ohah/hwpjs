@@ -2,6 +2,9 @@ import type { EditorState, StateToken } from '../state/editor-state.ts';
 import { freezeDTO } from '../state/owned.ts';
 import { checkedInlineObjectTarget } from '../../../../js/hwpx-inline-object-placement.mjs';
 import type { InlineObjectOwnedAddress } from './inline-object-placement-dto.ts';
+// @ts-ignore Shared canonical display ownership.
+import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selection.mjs';
+import { takesLink } from './text-owner.ts';
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 
 /** Native query observation plus an editor lifetime token. A Surface is optional. */
@@ -46,10 +49,12 @@ export function captureInlineObjectCreateTarget(input: unknown): InlineObjectCre
     address,
   }) as InlineObjectCreateTarget;
 }
+/** Fields also stand in the text of notes, headers, footers and text boxes. */
 export function admitInlineObjectCreateTarget(
   state: Pick<EditorState, 'stateVersion' | 'token' | 'content' | 'nativeHistoryRevision'>,
   input: InlineObjectCreateTarget,
   version: number,
+  field = false,
 ): InlineObjectOwnedAddress & { readonly unit: number; readonly expected_text: string } {
   const target = captureInlineObjectCreateTarget(input);
   if (
@@ -63,7 +68,8 @@ export function admitInlineObjectCreateTarget(
     throw Error('InlineObjectPlacementUnavailable');
   if (owner.binding.revision !== state.nativeHistoryRevision) throw Error('StaleInlineObjectOwner');
   const content = state.content as { paragraphs?: any[]; createdTables?: any[] };
-  let text: string | undefined;
+  let text: string | undefined,
+    labels = 0;
   if (owner.kind === 'createdCell') {
     const tables = (content.createdTables ?? []).filter(
       (t) => t.section === address.section && t.identity === owner.identity,
@@ -82,7 +88,7 @@ export function admitInlineObjectCreateTarget(
       rows.length !== 1 ||
       rows[0].clipped ||
       !rows[0].editable ||
-      rows[0].drawingText ||
+      (rows[0].drawingText && !field) ||
       rows[0].drawingCaption
     )
       throw Error('InvalidInlineObjectOwner');
@@ -91,14 +97,23 @@ export function admitInlineObjectCreateTarget(
       owner.kind === 'body'
         ? row.tableCell ||
           row.createdCell ||
-          row.selectionOwner !== `section:${address.section}:body`
+          (field
+            ? !takesLink({ owner: paragraphSelectionOwner(row) ?? '', section: address.section })
+            : row.selectionOwner !== `section:${address.section}:body`)
         : row.tableCell?.tableNode !== owner.table_node ||
           row.tableCell?.listNode !== owner.list_node
     )
       throw Error('InvalidInlineObjectOwner');
     text = row.text;
+    if (field) labels = row.automaticNumberPrefixes?.length ?? 0;
   }
-  if (typeof text !== 'string' || text !== address.expected_text || address.unit > text.length)
+  // The number in front of a note is an object of its text, but the page shows it as a label.
+  const label = typeof text === 'string' && text !== address.expected_text ? labels : 0;
+  if (
+    typeof text !== 'string' ||
+    '\ufffc'.repeat(label) + text !== address.expected_text ||
+    address.unit > text.length
+  )
     throw Error('InlineObjectTextMismatch');
   if (
     address.unit > 0 &&
@@ -107,5 +122,5 @@ export function admitInlineObjectCreateTarget(
     /[\uDC00-\uDFFF]/.test(text[address.unit])
   )
     throw Error('InvalidScalarBoundary');
-  return address;
+  return label ? { ...address, unit: address.unit + label } : address;
 }

@@ -39,9 +39,7 @@ pub fn removeDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, cu
     return rewrite(a, raw, version, current, index, unit, .{ .remove_drawing = .{ .control = control, .kind = kind } }, char_count, limit);
 }
 
-const memo_mark: [4]u8 = @bitCast(std.mem.nativeToLittle(u32, @import("memo_create_records.zig").field_id));
-
-/// The text of a note, a header, a footer or a text box takes links and click fields like a cell.
+/// The text of a note, a header, a footer or a text box takes links, click fields and memos like a cell.
 fn holdsLink(tree: @import("../body/tree.zig").Tree, paragraph: usize) bool {
     const owner = tree.nodes[tree.nodes[paragraph].parent orelse return false];
     if (owner.record.framing.tag == @import("../body/shape_component.zig").tag) return true;
@@ -68,7 +66,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     } else if (removing or cell_text) {
         const cells = @import("cell_object_host.zig");
         try cells.requireText(a, tree, owner, p);
-        const link = edit == .insert and edit.insert.field_end != null and !std.mem.eql(u8, edit.insert.anchor[2..6], &memo_mark) and holdsLink(tree, owner);
+        const link = edit == .insert and edit.insert.field_end != null and holdsLink(tree, owner);
         if (!link) _ = cells.find(a, tree, owner) catch |err| switch (err) {
             error.UnsupportedPictureInsertionHost => return if (cell_text) error.UnsupportedInlineHost else switch (edit.remove_drawing.kind) {
                 .chart => error.UnsupportedChartDeletionOwner,
