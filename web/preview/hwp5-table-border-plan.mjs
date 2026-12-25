@@ -7,7 +7,7 @@ import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
 import { PAGE_BACKGROUND_NODE } from '../../js/page-border.mjs';
 import { tableBorderStroke } from './table-border-stroke.mjs';
-import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
+import { OPAQUE_TOTAL_JPEG, TABLE_IMAGE_MODES } from './table-image-fill.mjs';
 
 // HWP5 width codes are source enums. The common painter consumes pixel strokes.
 const widths = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1, 1.5, 2, 3, 4, 5];
@@ -30,9 +30,14 @@ export function hwp5TableBorderPaintPlan(style) {
     return fail('UnsupportedHwp5TableFill');
   const hasImage = [2, 3, 6].includes(style.fill_flags);
   const picture = style.image?.picture;
+  // The last name belongs to HWPX alone.
+  const mode = TABLE_IMAGE_MODES.slice(0, -1)[style.image?.mode];
+  // A fill under the picture is not painted, so the picture has to cover it.
+  const alone = style.fill_flags === 2;
   if (
     hasImage &&
-    (style.image?.mode !== 5 ||
+    (!mode ||
+      (!alone && mode !== 'TOTAL') ||
       picture?.contrast !== 0 ||
       picture.brightness !== 0 ||
       picture.effect !== 0 ||
@@ -135,9 +140,9 @@ export function hwp5TableBorderPaintPlan(style) {
       return fail('UnsupportedHwp5TableFill');
     fill = {
       state: 'image',
-      mode: 'TOTAL',
+      mode,
       resourceId: String(picture.bin_data_id),
-      decodeProfile: OPAQUE_TOTAL_JPEG,
+      ...(!alone && { decodeProfile: OPAQUE_TOTAL_JPEG }),
       rasterParity: 'unverified',
     };
   }
@@ -226,7 +231,7 @@ export function hwp5TableBorderPaintIndex(content) {
 export function readHwp5TableBackgroundBytes(editor, section, listNode) {
   if (listNode === PAGE_BACKGROUND_NODE) {
     const image = editor.pageBorder(section)?.image;
-    if (!image) throw new Error('MissingPageBackgroundImage');
+    if (!image) throw new Error('MissingBackgroundImage');
     return editor.binaryResource(image.data, { maxBytes: 32 * 1024 * 1024 });
   }
   const cells = editor.cellLayoutSources(section).filter((cell) => cell.list_node === listNode);
