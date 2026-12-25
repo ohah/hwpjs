@@ -49,7 +49,7 @@ export function captureInlineObjectCreateTarget(input: unknown): InlineObjectCre
     address,
   }) as InlineObjectCreateTarget;
 }
-/** Fields also stand in the text of notes, headers, footers and text boxes. */
+/** `field` also admits the text of notes, headers, footers and text boxes. */
 export function admitInlineObjectCreateTarget(
   state: Pick<EditorState, 'stateVersion' | 'token' | 'content' | 'nativeHistoryRevision'>,
   input: InlineObjectCreateTarget,

@@ -1,4 +1,5 @@
 import { hwp5CellEquationOwner } from '../../../../web/preview/hwp5-equation-cell.mjs';
+import { standsApart } from '../../../../web/preview/apart-text.mjs';
 import type { EditorState } from '../state/editor-state.ts';
 import type { SelectionTarget } from './commands.ts';
 import { validateSelection } from './selection.ts';
@@ -92,12 +93,12 @@ export function hwp5EquationScriptSources(state: EditorState): readonly Hwp5Equa
             ? 'InvalidHwp5EquationAnchor'
             : row.editable !== true ||
                 row.clipped ||
-                row.drawingText ||
+                (row.drawingText && !standsApart(row)) ||
                 row.drawingCaption ||
                 row.noteBody ||
                 (row.tableCell
                   ? !hwp5CellEquationOwner(content, row, e.node, e.unit)
-                  : row.selectionOwner !== `section:${row.section}:body`) ||
+                  : !standsApart(row) && row.selectionOwner !== `section:${row.section}:body`) ||
                 reference?.kind !== 'original'
               ? 'UnsupportedHwp5EquationOwner'
               : null;

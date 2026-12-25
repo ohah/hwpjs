@@ -25,6 +25,8 @@ export interface ImageCellBox {
   readonly growing?: true;
   readonly squeezeMaximum?: number;
   readonly heightMaximum?: number;
+  /** 글상자나 머리말의 글입니다. 셀처럼 행이 늘어나지 않습니다. */
+  readonly apart?: true;
 }
 export function checkImageCellSize(size: { width: number; height: number }, box?: ImageCellBox) {
   if (!box) return;

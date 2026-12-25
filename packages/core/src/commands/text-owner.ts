@@ -17,6 +17,11 @@ export function holdsTable(target: Pick<SelectionTarget, 'owner' | 'section'>): 
   return takesLink(target) && !/^section:\d+:(?:footnote|endnote):/.test(target.owner);
 }
 
+/** 글상자·머리말·꼬리말·각주·미주의 글입니다. 본문의 표와 따로 배치되는 글이라 셀 크기를 따지지 않습니다. */
+export function standsApart(target: Pick<SelectionTarget, 'owner' | 'section'>): boolean {
+  return takesLink(target) && !selectsBodyOrCell(target);
+}
+
 /** 본문 문단이나 저장된 표의 셀 문단입니다. 머리말·각주·글상자는 여기에 들지 않습니다. */
 export function selectsBodyOrCell(target: Pick<SelectionTarget, 'owner' | 'section'>): boolean {
   const prefix = `section:${target.section}:`;

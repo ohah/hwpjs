@@ -77,6 +77,8 @@ export function createInlineObjectInsertDialog(
     cellWidth?: number;
     chartCell?: { width: number };
     equationCell?: { width: number };
+    /** The caret stands in the text of a box, a header or a note. */
+    apart?: { readonly height: number };
   },
 ) {
   const doc = root.ownerDocument,
@@ -153,15 +155,18 @@ export function createInlineObjectInsertDialog(
   scope.className = 'inline-object-insert-scope';
   const equationCell = hwp5 && !chart ? callbacks.equationCell : undefined;
   const chartCell = hwp5Chart ? callbacks.chartCell : undefined;
-  scope.textContent = chartCell
-    ? '표 셀의 커서 위치에 글자처럼 차트를 삽입합니다. 차트 높이에 따라 행이 늘어납니다.'
-    : equationCell
-      ? '표 셀의 커서 위치에 글자처럼 수식을 삽입합니다. 수식 높이에 따라 행이 늘어납니다.'
-      : hwp5Chart
-        ? 'HWP5 일반 본문 커서에 선택한 종류의 차트를 만듭니다. 외부 프로그램의 표시 호환성은 아직 확인되지 않았습니다.'
-        : hwp5
-          ? 'HWP5 일반 본문 커서에 수식을 삽입합니다. 검정색과 일반 모드를 기본값으로 사용합니다. 저장 호환성은 후속 검증 대상입니다.'
-          : 'HWPX 본문이나 표 셀에서 커서가 있는 위치에 삽입합니다. 글자를 선택한 경우에는 먼저 선택을 해제하세요.';
+  const added = chart ? '차트를' : '수식을';
+  scope.textContent = callbacks.apart
+    ? `글상자나 머리말, 각주의 커서 위치에 글자처럼 ${added} 넣습니다.`
+    : chartCell
+      ? '표 셀의 커서 위치에 글자처럼 차트를 삽입합니다. 차트 높이에 따라 행이 늘어납니다.'
+      : equationCell
+        ? '표 셀의 커서 위치에 글자처럼 수식을 삽입합니다. 수식 높이에 따라 행이 늘어납니다.'
+        : hwp5Chart
+          ? 'HWP5 일반 본문 커서에 선택한 종류의 차트를 만듭니다. 외부 프로그램의 표시 호환성은 아직 확인되지 않았습니다.'
+          : hwp5
+            ? 'HWP5 일반 본문 커서에 수식을 삽입합니다. 검정색과 일반 모드를 기본값으로 사용합니다. 저장 호환성은 후속 검증 대상입니다.'
+            : 'HWPX 본문이나 표 셀에서 커서가 있는 위치에 삽입합니다. 글자를 선택한 경우에는 먼저 선택을 해제하세요.';
   dialog.setAttribute('aria-describedby', scope.id);
   const form = doc.createElement('form');
   form.noValidate = true;
@@ -319,9 +324,14 @@ export function createInlineObjectInsertDialog(
   const size = section('크기');
   size.className = 'inline-object-insert-size';
   const cellWidth = chart && callbacks.format === 'hwpx' ? callbacks.cellWidth : chartCell?.width;
-  const chartWidth = Math.min(20000, cellWidth ?? 20000);
+  // A chart of 5:3 that fits in the height of the box or the header.
+  const boxWidth = callbacks.apart ? Math.round((callbacks.apart.height * 5) / 3) : 20000;
+  const chartWidth = Math.min(20000, boxWidth, cellWidth ?? 20000);
   // A narrow HWP5 cell starts with the ordinary 5:3 chart, not a tall one.
-  const chartHeight = Math.max(chartCell ? 1 : 6000, Math.round((chartWidth * 3) / 5));
+  const chartHeight = Math.max(
+    chartCell || callbacks.apart ? 1 : 6000,
+    Math.round((chartWidth * 3) / 5),
+  );
   const sizeDraft = createCellSizeUnitDraft({
     width: chart ? chartWidth : Math.min(6000, equationCell?.width ?? 6000),
     height: chart ? chartHeight : 2000,
@@ -335,7 +345,9 @@ export function createInlineObjectInsertDialog(
   sizeHelp.textContent =
     lineWidth === undefined
       ? 'mm 단위로 소수 둘째 자리까지 입력하세요.'
-      : `이 줄에 남은 너비는 ${formatCellSize(lineWidth, 'mm')} mm입니다. ${chart ? '차트' : '수식'} 높이에 따라 행이 늘어날 수 있습니다.`;
+      : callbacks.apart
+        ? `글 너비는 ${formatCellSize(lineWidth, 'mm')} mm입니다.`
+        : `이 줄에 남은 너비는 ${formatCellSize(lineWidth, 'mm')} mm입니다. ${chart ? '차트' : '수식'} 높이에 따라 행이 늘어날 수 있습니다.`;
   size.append(sizeHelp);
   if (!chart) {
     const advanced = doc.createElement('details'),
@@ -432,7 +444,7 @@ export function createInlineObjectInsertDialog(
     if (cellWidth !== undefined && size.width > cellWidth)
       invalid(
         'width',
-        `차트 너비를 셀 안쪽 너비(${formatCellSize(cellWidth, 'mm')} mm) 이하로 입력하세요.`,
+        `차트 너비를 ${callbacks.apart ? '글' : '셀 안쪽'} 너비(${formatCellSize(cellWidth, 'mm')} mm) 이하로 입력하세요.`,
       );
     let options: EquationInsertOptions | ChartCreateOptions | Hwp5ChartCreateOptions;
     if (chart) {

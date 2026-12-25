@@ -54,6 +54,7 @@ import {
   behindTextObjectSelectionAvailability,
   requestBehindTextObjectSelection,
 } from './behind-text-object-selection.ts';
+import { apartTextBox } from './apart-text-box.ts';
 import { createImageInsertTool } from './image-insert-tool.ts';
 import { mountStrictLayoutSaveTool } from './strict-layout-save-tool.ts';
 import { createMeasuredPlainLayoutSaver } from '@hwpjs/core/runtime';
@@ -764,6 +765,7 @@ export async function mountDemo(
     editor,
     core: paragraphShapeCore,
     captureCaret: () => host?.captureInlineObjectInsertCaret('image') ?? null,
+    textBox: (state) => apartTextBox(state, host?.getCaretLineWidth?.()),
     getDocumentInput: () =>
       shell.surfaceMount?.querySelector<HTMLTextAreaElement>(
         'textarea[data-hwpjs-document-input]',
@@ -779,6 +781,7 @@ export async function mountDemo(
     editor,
     core: paragraphShapeCore,
     captureCaret: () => host?.captureInlineObjectInsertCaret() ?? null,
+    textBox: (state) => apartTextBox(state, host?.getCaretLineWidth?.()),
     onStatus: note,
     onPresentationChange: () => shell.update(),
     onClose: () => {

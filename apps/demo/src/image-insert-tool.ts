@@ -1,4 +1,5 @@
-import type { HeadlessEditor } from '@hwpjs/core';
+import type { EditorState, HeadlessEditor } from '@hwpjs/core';
+import type { ApartTextBox } from './apart-text-box.ts';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import {
   createImageInsertPort,
@@ -22,13 +23,20 @@ export function createImageInsertTool(options: {
   editor: HeadlessEditor;
   core: ImageInsertCore;
   captureCaret: () => InlineObjectCaretCapture | null;
+  /** Suggested space in the text of a box, a header or a note. */
+  textBox?: (state: EditorState) => ApartTextBox | undefined;
   getDocumentInput?: () => HTMLTextAreaElement | null;
   onStatus: (text: string) => void;
   onPresentationChange?: () => void;
   onClose: () => void;
   decode?: (bytes: Uint8Array) => Promise<{ width: number; height: number }>;
 }) {
-  const port = createImageInsertPort(options.editor, options.core, options.captureCaret);
+  const port = createImageInsertPort(
+    options.editor,
+    options.core,
+    options.captureCaret,
+    options.textBox,
+  );
   let disposed = false,
     opening = false,
     pending = false,
@@ -113,9 +121,11 @@ export function createImageInsertTool(options: {
               (capture.cellBox?.heightMaximum !== undefined &&
                 capture.cellBox.heightMaximum > capture.cellBox.height)
             ? `PNG·JPEG, 최대 8 MiB. 남은 너비 ${insertImageMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
-            : capture.cellBox
-              ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${insertImageMillimeters(capture.cellBox.width)} × ${insertImageMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
-              : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
+            : capture.cellBox?.apart
+              ? `PNG·JPEG, 최대 8 MiB. 글 너비 ${insertImageMillimeters(capture.cellBox.width)} mm에 맞춰 그림 크기를 제안합니다.`
+              : capture.cellBox
+                ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${insertImageMillimeters(capture.cellBox.width)} × ${insertImageMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
+                : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
       const fields = {} as Record<'width' | 'height', HTMLInputElement>;
       const sizes = doc.createElement('fieldset'),
         sizesTitle = doc.createElement('legend');

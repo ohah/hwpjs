@@ -1,4 +1,4 @@
-import { selectsBodyOrCell } from './text-owner.ts';
+import { selectsBodyOrCell, standsApart } from './text-owner.ts';
 import { hwp5ChartCellBox } from '../../../../web/preview/hwp5-chart-cell.mjs';
 import { hwp5EquationCellBox } from '../../../../web/preview/hwp5-equation-cell.mjs';
 import { checkedHwp5ChartCreateOptions } from '../../../../js/hwp5-chart-create.mjs';
@@ -308,6 +308,15 @@ export function currentInlineObjectInsertCaret(
       : kind === 'chart' && hwp5ChartCellBox(state.content, target))
   )
     return row;
+  // Native checks the box, the header or the note again and its exact text.
+  if (
+    kind !== 'note' &&
+    target.format === 'hwp5' &&
+    standsApart(target) &&
+    !row.createdCell &&
+    row.currentReference
+  )
+    return row;
   if (
     kind === 'note' &&
     target.format === 'hwp5' &&
@@ -365,7 +374,7 @@ function admit(
     target.coordinateSpace === 'created-cell-utf16'
       ? target
       : target.coordinateSpace === 'inline-object'
-        ? { text: admitInlineObjectCreateTarget(state, target, version).expected_text }
+        ? { text: admitInlineObjectCreateTarget(state, target, version, true).expected_text }
         : currentInlineObjectInsertCaret(state, target, version, kind);
   if (content?.limited === true || content?.window) throw Error('InlineObjectRequiresFullDocument');
   if (target.coordinateSpace !== 'inline-object' && content?.createdTableHostPending === true)
@@ -471,7 +480,7 @@ export function inlineObjectInsertMessage(
   // HWPX row paragraph is zero based; Native source paragraph is one based.
   const address: InlineObjectAddress & { readonly unit: number; readonly expected_text: string } =
     t.coordinateSpace === 'inline-object'
-      ? admitInlineObjectCreateTarget(state, t, payload.selectionVersion)
+      ? admitInlineObjectCreateTarget(state, t, payload.selectionVersion, true)
       : {
           section: t.section,
           paragraph: t.paragraph + 1,

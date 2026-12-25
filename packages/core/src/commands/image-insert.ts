@@ -12,6 +12,7 @@ import {
   type InlineObjectCreateTarget,
 } from './inline-object-owner.ts';
 import { validateCurrentCaret } from './current-caret.ts';
+import { standsApart } from './text-owner.ts';
 import { selectionMessage } from './selection.ts';
 import {
   checkedImageInsertOptions,
@@ -110,7 +111,7 @@ export function currentImageInsertCaret(
       stale: 'StaleInlineObjectInsertSelection',
       requiresCaret: 'InlineObjectInsertionRequiresCaret',
     });
-    requireImageSourceCell(state, target.section, target.paragraph);
+    if (!standsApart(target)) requireImageSourceCell(state, target.section, target.paragraph);
     return row;
   }
   return currentInlineObjectInsertCaret(state, target, version);
@@ -131,7 +132,7 @@ export function admitImageInsertTarget(
           !(kind === 'createdCell' && content.createdCellImageInsertionAvailable === true))))
   )
     throw Error('UnsupportedPictureInsertionHost');
-  const address = admitInlineObjectCreateTarget(state, target, version);
+  const address = admitInlineObjectCreateTarget(state, target, version, true);
   if (address.owner.kind === 'sourceCell') {
     if (address.paragraph === undefined) throw Error('UnsupportedPictureInsertionHost');
     requireImageSourceCell(state, address.section, address.paragraph - 1);

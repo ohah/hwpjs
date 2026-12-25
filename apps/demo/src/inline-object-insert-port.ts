@@ -42,6 +42,13 @@ export interface InlineObjectCaretCapture {
   }>;
   current(): boolean;
 }
+/** 각주의 번호는 글 앞의 개체이지만 화면에는 이름표로 보입니다. Core가 다시 확인합니다. */
+export function isCaretText(text: string, caret: Pick<InlineObjectCaretCapture, 'expected_text'>) {
+  return (
+    text.endsWith(caret.expected_text) &&
+    /^\ufffc*$/.test(text.slice(0, text.length - caret.expected_text.length))
+  );
+}
 export interface InlineObjectInsertCore {
   INSERT_EQUATION_COMMAND: EditorCommand<InsertEquationPayload>;
   CREATE_CHART_COMMAND: EditorCommand<CreateChartPayload>;
@@ -346,7 +353,7 @@ export function createInlineObjectInsertPort(
       if (
         editor.getEditorState() !== initial ||
         !caret.current() ||
-        target.address.expected_text !== caret.expected_text ||
+        !isCaretText(target.address.expected_text, caret) ||
         target.address.unit !== caret.unit ||
         (target.address.affinity ?? 'forward') !== (caret.affinity ?? 'forward')
       )

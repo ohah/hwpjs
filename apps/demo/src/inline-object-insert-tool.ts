@@ -2,7 +2,8 @@ import { hwp5ChartCellBox } from '../../../web/preview/hwp5-chart-cell.mjs';
 // @ts-ignore Shared with the command's source-cell admission.
 import { hwp5EquationCellBox } from '../../../web/preview/hwp5-equation-cell.mjs';
 import { chartCellWidth } from './chart-cell-width.ts';
-import type { HeadlessEditor } from '@hwpjs/core';
+import type { EditorState, HeadlessEditor } from '@hwpjs/core';
+import type { ApartTextBox } from './apart-text-box.ts';
 import type { Hwp5ChartCreateOptions } from '../../../js/hwp5-chart-create.mjs';
 import type {
   InlineObjectKind,
@@ -28,6 +29,8 @@ export function createInlineObjectInsertTool(options: {
   onPresentationChange?(): void;
   onClose(): void;
   captureCaret?(): InlineObjectCaretCapture | null;
+  /** Suggested space in the text of a box, a header or a note. */
+  textBox?(state: EditorState): ApartTextBox | undefined;
 }) {
   const port = createInlineObjectInsertPort(options.editor, options.core, options.captureCaret);
   let view: ReturnType<typeof createInlineObjectInsertDialog> | undefined;
@@ -170,11 +173,10 @@ export function createInlineObjectInsertTool(options: {
       typeof content.format === 'string'
         ? content.format
         : undefined;
+    const apart = captured.created ? undefined : options.textBox?.(captured.state);
     const chartCell =
       kind === 'chart' && format === 'hwp5'
-        ? (captured.created?.box ??
-          hwp5ChartCellBox(content, captured.state.selection) ??
-          undefined)
+        ? (captured.created?.box ?? hwp5ChartCellBox(content, captured.state.selection) ?? apart)
         : undefined;
     if (kind === 'chart' && format === 'hwp5') {
       const helper = options.core.hwp5ChartCreatePreviewMessage,
@@ -198,10 +200,14 @@ export function createInlineObjectInsertTool(options: {
         kind === 'equation'
           ? (captured.created?.box ??
             hwp5EquationCellBox(content, captured.state.selection) ??
-            undefined)
+            apart)
           : undefined,
+      apart,
       chartCell,
-      cellWidth: kind === 'chart' ? chartCellWidth(content, captured.target?.address) : undefined,
+      cellWidth:
+        kind === 'chart'
+          ? (chartCellWidth(content, captured.target?.address) ?? apart?.width)
+          : undefined,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
       chartCreateComboVersion: port.chartCreateComboVersion(),
       chartCreateTitleVersion: port.chartCreateTitleVersion(),

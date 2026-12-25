@@ -29,7 +29,7 @@ import {
   captureInlineObjectCreateTarget,
   type InlineObjectCreateTarget,
 } from '../../../packages/core/src/commands/inline-object-owner.ts';
-import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
+import { isCaretText, type InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import {
   type ImageCellBox as CellBox,
   checkImageCellSize,
@@ -240,6 +240,7 @@ export function createImageInsertPort(
   editor: Editor,
   core: ImageInsertCore,
   captureCaret: () => InlineObjectCaretCapture | null,
+  textBox: (state: EditorState) => CellBox | undefined = () => undefined,
 ) {
   let busy = false;
   const captures = new WeakSet<ImageInsertCapture>();
@@ -334,7 +335,7 @@ export function createImageInsertPort(
               target.address.owner.row !== caret.selector.created_cell.row ||
               target.address.owner.column !== caret.selector.created_cell.column
             : target.address.paragraph !== caret.selector.paragraph) ||
-          target.address.expected_text !== caret.expected_text ||
+          !isCaretText(target.address.expected_text, caret) ||
           target.address.unit !== caret.unit ||
           (target.address.affinity ?? 'forward') !== (caret.affinity ?? 'forward')
         )
@@ -368,7 +369,7 @@ export function createImageInsertPort(
       const cellBox =
         target.coordinateSpace === 'created-cell-utf16'
           ? createdCellBox(state, caret.selector.section, caret.selector.created_cell!)
-          : imageCellBox(state, target, caret.cellLine);
+          : (imageCellBox(state, target, caret.cellLine) ?? textBox(state));
       const capture = Object.freeze({ state, target, caret, ...(cellBox && { cellBox }) });
       captures.add(capture);
       return capture;
