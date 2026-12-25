@@ -20,6 +20,10 @@ Native가 발급한 binding·각 owner ref·beforeUnits와 원문 기대값을 �
 
 모두 바꾸기 버튼은 창을 열 때 기존 입력 barrier를 반영하고 가용성 응답을 받은 뒤 활성화한다. 처리 중에는 다시 누를 수 없고, 닫힌 창·바뀐 문서에 늦은 응답을 적용하지 않는다. 실행 시에도 입력 barrier 이후 최신 state/token으로 `REPLACE_ALL_COMMAND` 하나를 보낸다. 검색 방향은 다음/이전 찾기에만 사용하며 모두 바꾸기는 문서 전체 범위다. 아래 최종 결합 번들과 별도로 공개 GitHub Pages에서도 실제 Worker·Native를 거치는 UI 실행을 확인했다.
 
+## 찾기의 선택 사항
+
+`match`의 `matchCase`, `wholeWord`, `ignoreSpace`는 화면 쪽 찾기(`packages/core/src/state/text-matcher.ts`)와 Native의 모두 바꾸기(`src/text/literal_matcher.zig`)가 따로 구현하며, 같은 글자 표를 쓴다. 표를 고칠 때는 둘을 함께 고치고 `tests/find-options.test.mjs`로 같은 곳을 고르는지 본다. 대소문자는 길이가 같은 한 글자끼리만 잇는다(ASCII, 라틴·그리스·키릴 기본 글자, 전각, 로마 숫자, 동그라미 글자). 띄어쓰기 무시는 일반 빈칸, 묶음 빈칸, 고정폭 빈칸, 전각 빈칸만 건너뛰고 탭과 줄 바꿈은 건너뛰지 않는다. `within`은 전체 문서 읽기의 문단 순서와 글자 위치로 범위를 정하며, 같은 `binding`의 문서에만 적용된다. 범위에 걸친 일치는 바꾸지 않는다. 구역별 전체 문서 읽기를 지원하지 않는 엔진에서는 `match`나 `within`이 있는 요청을 거부한다.
+
 ## 제한과 비용
 
 정규식·문단을 가로지르는 검색은 포함하지 않는다. 삽입 개행은 변형하지 않고, 현재 Native capability에서 미지원이므로 요청 전체를 거부한다. 추적 변경·생성 셀 등은 실제 어댑터/owner 정책에 따른 제한이 남아 있으며 지원하지 않는 일치를 조용히 제외하지 않는다. 표시 snapshot이 window/limited/clipped이면 요청을 거부한다.

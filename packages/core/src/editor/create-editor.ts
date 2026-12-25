@@ -501,6 +501,7 @@ import type {
 } from '../commands/document-insert.ts';
 import { planReplaceAll } from '../commands/replace-all.ts';
 import { planDocumentReplaceAll } from '../commands/document-replace-all.ts';
+import { textMatchOptions } from '../state/text-matcher.ts';
 import { validateLiteralQuery } from '../state/literal-matches.ts';
 import type { ReplaceAllPlanRequest, ReplaceAllCapabilities } from '../commands/replace-all.ts';
 import { createDocumentTextIndex } from '../state/document-text-search.ts';
@@ -2743,11 +2744,14 @@ export function createEditor(options: CreateEditorOptions) {
                 'replacement',
                 'layoutToken',
                 'stateVersion',
+                'match',
+                'within',
                 'limits',
               ].includes(key),
           )
         )
           throw Error('InvalidReplaceAllPlanRequest');
+        const match = textMatchOptions(payload.match);
         validateLiteralQuery(payload.query);
         if (typeof payload.replacement !== 'string' || !isWellFormedText(payload.replacement))
           throw Error('InvalidReplacementText');
@@ -2780,6 +2784,8 @@ export function createEditor(options: CreateEditorOptions) {
           const plan = planDocumentReplaceAll(state, index, {
             query: payload.query,
             replacement: payload.replacement,
+            ...(match && { match }),
+            ...(payload.within && { within: payload.within }),
             ...(payload.limits !== undefined ? { limits: payload.limits } : {}),
           });
           // Native derives the complete match set again. A client edit subset,
@@ -2793,6 +2799,8 @@ export function createEditor(options: CreateEditorOptions) {
                 binding: plan.binding,
                 query: plan.query,
                 replacement: plan.replacement,
+                ...(match && { match }),
+                ...(plan.within && { within: plan.within }),
               },
             },
             payload.layoutToken,
@@ -2801,6 +2809,7 @@ export function createEditor(options: CreateEditorOptions) {
           );
           return { ...replaced, replacements: plan.matchCount };
         }
+        if (match || payload.within) throw Error('DocumentReplaceAllUnavailable');
         const plan = planReplaceAll(state, payload);
         const prepared = await readRequest(
           { kind: 'prepare-replace-all', plan },

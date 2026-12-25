@@ -6,6 +6,15 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { prepareIndependentTextRequest } from './independent-text-request.mjs';
 import { createDocumentTextSelectionApi } from './document-text-selection-api.mjs';
 
+const validMatch = (match) =>
+  match === undefined ||
+  (match !== null &&
+    typeof match === 'object' &&
+    Object.entries(match).every(
+      ([key, value]) =>
+        ['matchCase', 'wholeWord', 'ignoreSpace'].includes(key) && typeof value === 'boolean',
+    ));
+
 // Optional complete-text transport. No edit policy, reference issuer or fallback
 // through per-paragraph writes belongs in this memory/ABI adapter.
 export function createDocumentTextApi({ wasm, memory, check, prefix }) {
@@ -43,7 +52,16 @@ export function createDocumentTextApi({ wasm, memory, check, prefix }) {
         value.schemaVersion !== 1 ||
         value.scope !== 'native-document-text' ||
         Object.keys(value).some(
-          (key) => !['schemaVersion', 'scope', 'binding', 'query', 'replacement'].includes(key),
+          (key) =>
+            ![
+              'schemaVersion',
+              'scope',
+              'binding',
+              'query',
+              'replacement',
+              'match',
+              'within',
+            ].includes(key),
         ) ||
         !binding ||
         typeof binding !== 'object' ||
@@ -58,6 +76,11 @@ export function createDocumentTextApi({ wasm, memory, check, prefix }) {
         !value.query ||
         value.query.length > 200000 ||
         typeof value.replacement !== 'string' ||
+        !validMatch(value.match) ||
+        (value.within !== undefined &&
+          ![value.within?.from, value.within?.to].every(
+            (point) => Number.isSafeInteger(point?.row) && Number.isSafeInteger(point?.unit),
+          )) ||
         new TextEncoder().encode(value.replacement).length > 4 * 1024 * 1024
       )
         throw Error('InvalidDocumentReplaceAllRequest');

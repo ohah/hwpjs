@@ -4,7 +4,9 @@ import type {
   DocumentTextMatch,
   DocumentTextSelectionObservation,
   DocumentTextCaretPoint,
+  DocumentTextRange,
   findDocumentTextMatch,
+  TextMatchOptions,
 } from '@hwpjs/core';
 
 type State = ReturnType<HeadlessEditor['getEditorState']>;
@@ -32,6 +34,7 @@ export interface DocumentSearchRequest {
   readonly query: string;
   readonly direction?: 'forward' | 'backward';
   readonly wrap?: boolean;
+  readonly match?: TextMatchOptions;
   readonly current?: () => boolean;
 }
 /** UI lifecycle only. Complete Native observation and literal matching remain
@@ -60,7 +63,7 @@ export function createDocumentSearchController({
   let disposed = false,
     pending = false,
     epoch = 0;
-  let cursor: { state: State; query: string; match: DocumentTextMatch } | undefined;
+  let cursor: { state: State; search: string; match: DocumentTextMatch } | undefined;
   let previous = editor.getEditorState();
   const reset = () => {
     epoch++;
@@ -79,6 +82,26 @@ export function createDocumentSearchController({
   });
   return {
     reset,
+    /** The selected text as a part of the whole text. Null for a caret without a selection. */
+    async selectedRange(current: () => boolean): Promise<DocumentTextRange | null> {
+      const read = getCaret?.();
+      if (!read || read.status === 'none') return null;
+      if (read.status === 'unavailable') throw Error(read.reason);
+      const { capture } = read,
+        state = editor.getEditorState(),
+        resolve = editor.getDocumentTextAnchor;
+      if (!resolve) return null;
+      const index = await editor.getDocumentTextSnapshot({ token: state.token });
+      const points = [];
+      for (const point of [capture.anchor, capture.focus]) {
+        if (!current() || capture.state !== editor.getEditorState() || !capture.current())
+          throw Error('StaleSearchSelection');
+        const { ordinal, startUnit } = await resolve(index, point);
+        points.push({ row: ordinal, unit: startUnit });
+      }
+      const [from, to] = points.toSorted((a, b) => a.row - b.row || a.unit - b.unit);
+      return from.row === to.row && from.unit === to.unit ? null : { from, to };
+    },
     async find(input: DocumentSearchRequest): Promise<DocumentSearchResult> {
       if (disposed) return { status: 'cancelled' };
       if (pending) return { status: 'busy' };
@@ -91,7 +114,8 @@ export function createDocumentSearchController({
         throw Error('InvalidSearchQuery');
       const query = input.query,
         direction = input.direction ?? 'forward',
-        wrap = input.wrap !== false;
+        wrap = input.wrap !== false,
+        search = JSON.stringify([query, input.match ?? {}]);
       const current = input.current ?? (() => true);
       const observedEpoch = epoch;
       const initial = editor.getEditorState();
@@ -120,7 +144,7 @@ export function createDocumentSearchController({
         const state = editor.getEditorState();
         fence = state;
         let anchor: { ref: string; startUnit: number; endUnit: number } | undefined =
-          cursor?.state === state && cursor.query === query ? cursor.match : undefined;
+          cursor?.state === state && cursor.search === search ? cursor.match : undefined;
         // Reveal is a view transition. Re-observe in the new view before selection.
         for (let revealAttempt = 0; revealAttempt < 2; revealAttempt++) {
           const observed = editor.getEditorState();
@@ -149,6 +173,7 @@ export function createDocumentSearchController({
           const options = {
             direction,
             wrap,
+            ...(input.match && { match: input.match }),
             ...(anchor
               ? {
                   anchor: {
@@ -177,7 +202,7 @@ export function createDocumentSearchController({
           await editor.update(() => {});
           if (!active() || editor.getEditorState() !== receipt.state)
             return { status: 'cancelled' };
-          cursor = { state: receipt.state, query, match };
+          cursor = { state: receipt.state, search, match };
           return { status: 'selected', match, state: receipt.state };
         }
         throw Error('DocumentSearchSelectionUnavailable');

@@ -3,7 +3,7 @@ import { validDocumentTextReadStamp } from '../../../../js/document-text-read-st
 import type { EditorState, StateToken } from './editor-state.ts';
 import { copyOwned, freezeDTO } from './owned.ts';
 import { validateToken } from '../commands/selection.ts';
-import { createLiteralMatcher } from './literal-matches.ts';
+import { createTextMatcher, type TextMatchOptions } from './text-matcher.ts';
 import { isWellFormedText } from './text-scalar.ts';
 
 /** A Native read inventory, independent of the currently painted/windowed rows.
@@ -158,11 +158,12 @@ export function* documentTextMatches(
   index: DocumentTextIndex,
   query: string,
   overlapping = false,
+  match?: TextMatchOptions,
 ): Generator<DocumentTextMatch> {
   if (!indices.has(index)) throw Error('InvalidDocumentTextIndex');
-  const matches = createLiteralMatcher(query, undefined, overlapping);
+  const matches = createTextMatcher(query, match, overlapping);
   for (const row of index.native.rows)
-    for (const at of matches(row.text))
+    for (const { startUnit, endUnit } of matches(row.text))
       yield freezeDTO({
         executionAuthority: false,
         token: index.token,
@@ -172,9 +173,9 @@ export function* documentTextMatches(
         ordinal: row.ordinal,
         section: row.section,
         paragraph: row.paragraph,
-        startUnit: at,
-        endUnit: at + query.length,
-        expectedOriginal: row.text.slice(at, at + query.length),
+        startUnit,
+        endUnit,
+        expectedOriginal: row.text.slice(startUnit, endUnit),
       });
 }
 
@@ -185,6 +186,7 @@ export function findDocumentTextMatch(
     direction?: 'forward' | 'backward';
     wrap?: boolean;
     anchor?: Readonly<{ ref: string; startUnit: number; endUnit: number }>;
+    match?: TextMatchOptions;
   } = {},
 ): DocumentTextMatch | null {
   const byRef = indices.get(index);
@@ -193,7 +195,7 @@ export function findDocumentTextMatch(
   if (
     !settings ||
     Array.isArray(settings) ||
-    Object.keys(settings).some((key) => !['direction', 'wrap', 'anchor'].includes(key)) ||
+    Object.keys(settings).some((key) => !['direction', 'wrap', 'anchor', 'match'].includes(key)) ||
     (settings.direction !== undefined && !['forward', 'backward'].includes(settings.direction)) ||
     (settings.wrap !== undefined && typeof settings.wrap !== 'boolean')
   )
@@ -233,7 +235,7 @@ export function findDocumentTextMatch(
     throw Error('InvalidScalarBoundary');
   let edge: DocumentTextMatch | null = null;
   let selected: DocumentTextMatch | null = null;
-  for (const match of documentTextMatches(index, query, true)) {
+  for (const match of documentTextMatches(index, query, true, settings.match)) {
     if (!edge || backward) edge = match;
     const eligible =
       !row ||

@@ -5,6 +5,7 @@ import { copyOwned, freezeDTO, ownObservation } from '../state/owned.ts';
 import { textRows } from '../state/text-tools.ts';
 import { createLiteralMatcher, validateLiteralQuery } from '../state/literal-matches.ts';
 import { isWellFormedText } from '../state/text-scalar.ts';
+import type { DocumentTextRange, TextMatchOptions } from '../state/text-matcher.ts';
 import { validateToken, validateSelection, selectionMessage } from './selection.ts';
 import { currentParagraphReference } from './current-paragraph-reference.ts';
 // @ts-ignore Canonical display ownership, not a new owner issuer.
@@ -36,6 +37,10 @@ export interface ReplaceAllPlanRequest {
   /** Existing StateToken, including viewRevision; this is not a Native layout grant. */
   readonly layoutToken: StateToken;
   readonly stateVersion: number;
+  /** For documents whose engine replaces in the whole text at once. */
+  readonly match?: TextMatchOptions;
+  /** Only this part changes, for the same documents. */
+  readonly within?: DocumentTextRange;
   readonly limits?: Partial<Limits>;
 }
 export interface ReplaceAllPlannedEdit {

@@ -6,7 +6,15 @@ export interface SearchDraft {
   query: string;
   replacement: string;
   direction: SearchDirection;
+  matchCase: boolean;
+  wholeWord: boolean;
+  ignoreSpace: boolean;
 }
+const choices = [
+  ['matchCase', '대소문자 구별', 'search-match-case'],
+  ['wholeWord', '온전한 낱말', 'search-whole-word'],
+  ['ignoreSpace', '띄어쓰기 무시', 'search-ignore-space'],
+] as const;
 export function createTextToolsDialog(
   root: HTMLElement,
   options: {
@@ -94,6 +102,21 @@ export function createTextToolsDialog(
     radios.push(radio);
     directions.append(wrap);
   }
+  const settings = doc.createElement('fieldset'),
+    settingsLegend = doc.createElement('legend');
+  settingsLegend.textContent = '선택 사항';
+  settings.append(settingsLegend);
+  const boxes = choices.map(([name, label, role]) => {
+    const wrap = doc.createElement('label'),
+      box = doc.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.role = role;
+    box.checked = options.draft[name];
+    listen(box, 'change', () => options.onChange());
+    wrap.append(box, doc.createTextNode(label));
+    settings.append(wrap);
+    return box;
+  });
   const button = (label: string, role: string, click: () => void) => {
     const node = doc.createElement('button');
     node.type = 'button';
@@ -125,7 +148,7 @@ export function createTextToolsDialog(
   limit.textContent =
     '찾기는 현재 불러온 표시 범위에서 수행합니다. 전체 바꾸기의 지원 범위를 확인 중입니다.';
   replaceAll.setAttribute('aria-describedby', limitId);
-  fields.append(query.wrap, replacement.wrap, directions);
+  fields.append(query.wrap, replacement.wrap, directions, settings);
   actions.append(apply, next, replaceAll, continuation, close);
   grid.append(fields, actions);
   layer.body.append(grid, message, limit);
@@ -147,7 +170,7 @@ export function createTextToolsDialog(
     layer.setTitle(replace ? '찾아 바꾸기' : '찾기');
     // The fields keep the focus while a search runs, so that Enter finds the next match after it.
     for (const node of [query.input, replacement.input]) node.readOnly = busy;
-    for (const node of [...radios, next, apply, continuation]) node.disabled = busy;
+    for (const node of [...radios, ...boxes, next, apply, continuation]) node.disabled = busy;
     next.disabled = busy || !query.input.value;
     apply.disabled = busy || !query.input.value;
     replaceAll.disabled =
@@ -168,7 +191,15 @@ export function createTextToolsDialog(
       refresh();
     },
     getDraft(): SearchDraft {
-      return { query: query.input.value, replacement: replacement.input.value, direction };
+      const [matchCase, wholeWord, ignoreSpace] = boxes.map((box) => box.checked);
+      return {
+        query: query.input.value,
+        replacement: replacement.input.value,
+        direction,
+        matchCase,
+        wholeWord,
+        ignoreSpace,
+      };
     },
     setBusy(value: boolean) {
       const focused = doc.activeElement as HTMLElement | null;

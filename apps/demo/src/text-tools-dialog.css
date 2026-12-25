@@ -56,7 +56,7 @@
   padding: 0;
   border: 0;
   display: flex;
-  gap: 16px;
+  gap: 6px 14px;
   flex-wrap: wrap;
 }
 .hwp-dialog-layer[data-role='text-search'] .hwp-search-fields legend {

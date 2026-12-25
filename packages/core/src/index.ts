@@ -112,6 +112,8 @@ export type { CompiledKeymap, NormalizedShortcutEvent } from './keymap/resolve.t
 
 export type { FindTextOptions } from './state/text-tools.ts';
 export { findDocumentTextMatch, documentTextMatches } from './state/document-text-search.ts';
+export { textHasMatch } from './state/text-matcher.ts';
+export type { DocumentTextRange, TextMatchOptions } from './state/text-matcher.ts';
 export type {
   DocumentTextIndex,
   DocumentTextSnapshot,

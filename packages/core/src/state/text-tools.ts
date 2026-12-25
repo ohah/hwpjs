@@ -1,6 +1,7 @@
 import type { EditorState } from './editor-state.ts';
 import type { SelectionTarget } from '../commands/commands.ts';
 import { validateLiteralQuery } from './literal-matches.ts';
+import { createTextMatcher, type TextMatchOptions } from './text-matcher.ts';
 // @ts-ignore Shared display ownership projection; no alternate coordinate mapper.
 import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selection.mjs';
 
@@ -131,13 +132,21 @@ export function findTextMatch(
   }
   return null;
 }
-export function selectionMatchesText(state: EditorState, query: string): boolean {
+export function selectionMatchesText(
+  state: EditorState,
+  query: string,
+  match?: TextMatchOptions,
+): boolean {
   const selected = state.selection as SelectionTarget | null;
   if (!selected || !query) return false;
   const row = textRows(state).find(
     (row) => row.section === selected.section && row.paragraph === selected.paragraph,
   );
-  return !!row && !row.clipped && row.text.slice(selected.startUnit, selected.endUnit) === query;
+  if (!row || row.clipped) return false;
+  if (!match) return row.text.slice(selected.startUnit, selected.endUnit) === query;
+  for (const { startUnit, endUnit } of createTextMatcher(query, match, true)(row.text))
+    if (startUnit === selected.startUnit && endUnit === selected.endUnit) return true;
+  return false;
 }
 /** Unicode scalar counts. Object anchors and paragraph separators are excluded.
  * `complete=false` explicitly identifies windowed or clipped observations.

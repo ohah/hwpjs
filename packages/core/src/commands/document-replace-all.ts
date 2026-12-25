@@ -4,7 +4,15 @@ import {
   type DocumentTextIndex,
 } from '../state/document-text-search.ts';
 import { copyOwned, freezeDTO } from '../state/owned.ts';
-import { createLiteralMatcher, validateLiteralQuery } from '../state/literal-matches.ts';
+import { validateLiteralQuery } from '../state/literal-matches.ts';
+import {
+  createTextMatcher,
+  checkedTextRange,
+  rangeHolds,
+  textMatchOptions,
+  type DocumentTextRange,
+  type TextMatchOptions,
+} from '../state/text-matcher.ts';
 import { isWellFormedText } from '../state/text-scalar.ts';
 
 /** Native transaction resource ceilings, independent of display/window bounds.
@@ -23,6 +31,8 @@ type Limits = { readonly [Key in keyof typeof DOCUMENT_REPLACE_ALL_LIMITS]: numb
 export interface DocumentReplaceAllRequest {
   readonly query: string;
   readonly replacement: string;
+  readonly match?: TextMatchOptions;
+  readonly within?: DocumentTextRange;
   readonly limits?: Partial<Limits>;
 }
 export interface DocumentReplacementGroup {
@@ -64,7 +74,7 @@ export function planDocumentReplaceAll(
 ) {
   assertDocumentTextIndexCurrent(index, state);
   const request = copyOwned(input);
-  record(request, ['query', 'replacement', 'limits']);
+  record(request, ['query', 'replacement', 'match', 'within', 'limits']);
   if (typeof request.replacement !== 'string' || !isWellFormedText(request.replacement))
     throw Error('InvalidReplacementText');
   const limits: { -readonly [Key in keyof Limits]: number } = { ...DOCUMENT_REPLACE_ALL_LIMITS };
@@ -82,7 +92,9 @@ export function planDocumentReplaceAll(
   add(0, request.replacement.length, limits.replacementUnits);
   add(0, index.native.rows.length, limits.paragraphs);
   // Enforce budgets before allocating the query prefix table.
-  const matches = createLiteralMatcher(request.query);
+  const within = checkedTextRange(request.within, index.native.rows);
+  const match = textMatchOptions(request.match),
+    matches = createTextMatcher(request.query, match);
   let bytesPerMatch = 0;
   for (const scalar of request.replacement) {
     const code = scalar.codePointAt(0)!;
@@ -102,17 +114,18 @@ export function planDocumentReplaceAll(
       expectedOriginal: string;
       text: string;
     }[] = [];
-    for (const at of matches(row.text)) {
+    for (const { startUnit, endUnit } of matches(row.text)) {
+      if (within && !rangeHolds(within, row.ordinal, { startUnit, endUnit })) continue;
       matchCount = add(matchCount, 1, limits.matches);
-      matchedUnits = add(matchedUnits, request.query.length, limits.snapshotUnits);
+      matchedUnits = add(matchedUnits, endUnit - startUnit, limits.snapshotUnits);
       insertedUnits = add(insertedUnits, request.replacement.length, limits.insertedUnits);
       insertedBytes = add(insertedBytes, bytesPerMatch, limits.insertedBytes);
       // Exact identity replacements stay in the plan: Native still checks every
       // match and coverage; neither an unsupported owner nor a no-op is skipped.
       edits.push({
-        startUnit: at,
-        endUnit: at + request.query.length,
-        expectedOriginal: request.query,
+        startUnit,
+        endUnit,
+        expectedOriginal: row.text.slice(startUnit, endUnit),
         text: request.replacement,
       });
     }
@@ -130,6 +143,8 @@ export function planDocumentReplaceAll(
     coverage: index.native.coverage,
     query: request.query,
     replacement: request.replacement,
+    ...(match && { match }),
+    ...(within && { within }),
     requiresNativePreflight: true as const,
     matchCount,
     groups,

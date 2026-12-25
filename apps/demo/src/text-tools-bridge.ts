@@ -3,8 +3,10 @@ import {
   REPLACE_ALL_COMMAND,
   findDocumentTextMatch,
   selectionMatchesText,
+  textHasMatch,
   type HeadlessEditor,
   type SelectionTarget,
+  type TextMatchOptions,
 } from '@hwpjs/core';
 import type { DemoAction, DemoCommand, ActionAvailability } from './shell-contract.ts';
 import {
@@ -19,6 +21,22 @@ import {
   type DocumentSearchSelectionPort,
   type DocumentSearchCaretPort,
 } from './document-search-controller.ts';
+
+const emptyDraft: SearchDraft = {
+  query: '',
+  replacement: '',
+  direction: 'down',
+  matchCase: false,
+  wholeWord: false,
+  ignoreSpace: false,
+};
+const matchOptions = ({ matchCase, wholeWord, ignoreSpace }: SearchDraft): TextMatchOptions => ({
+  matchCase,
+  wholeWord,
+  ignoreSpace,
+});
+/** What the last search looked for. Another choice in the dialog starts a new one. */
+const searchKey = (draft: SearchDraft) => JSON.stringify([draft.query, matchOptions(draft)]);
 
 export function createTextToolsBridge({
   editor,
@@ -48,8 +66,9 @@ export function createTextToolsBridge({
     pending = false,
     epoch = 0,
     subscribed = false;
-  let draft: SearchDraft = { query: '', replacement: '', direction: 'down' },
+  let draft: SearchDraft = { ...emptyDraft },
     replaceMode = false,
+    blockDone: string | undefined,
     continuation: { version: number; query: string; mode: string } | undefined;
   let documentId = editor.getEditorState().documentId,
     generation = editor.getEditorState().generation;
@@ -91,7 +110,7 @@ export function createTextToolsBridge({
     }
     statistics.close();
     clearContinuation();
-    if (clearDraft) draft = { query: '', replacement: '', direction: 'down' };
+    if (clearDraft) draft = { ...emptyDraft };
     notify();
     if (restoreFocus && !closed && editor.getEditorState().status === 'ready') onClose?.();
   };
@@ -183,7 +202,8 @@ export function createTextToolsBridge({
   ) => {
     const values = current(),
       text = values.query,
-      requestedMode = override ?? values.direction;
+      requestedMode = override ?? values.direction,
+      key = searchKey(values);
     if (!text) {
       status('찾을 내용을 입력하세요.');
       return;
@@ -193,7 +213,7 @@ export function createTextToolsBridge({
       continuing &&
       (!continuation ||
         continuation.version !== captured.stateVersion ||
-        continuation.query !== text ||
+        continuation.query !== key ||
         continuation.mode !== requestedMode)
     ) {
       clearContinuation();
@@ -206,15 +226,16 @@ export function createTextToolsBridge({
       query: text,
       direction: requestedMode === 'up' ? 'backward' : 'forward',
       wrap: requestedMode === 'all' || continuing,
+      match: matchOptions(values),
       current: () =>
-        active() && current().query === text && current().direction === values.direction,
+        active() && searchKey(current()) === key && current().direction === values.direction,
     });
     if (!active()) return;
     if (result.status === 'selected') status(`${done}일치하는 내용을 선택했습니다.`);
     else if (result.status === 'edge') {
       continuation = {
         version: editor.getEditorState().stateVersion,
-        query: text,
+        query: key,
         mode: requestedMode,
       };
       view?.continueFromEnd(requestedMode === 'up' ? '끝부터 계속 찾기' : '처음부터 계속 찾기');
@@ -252,7 +273,8 @@ export function createTextToolsBridge({
       const values = current(),
         state = editor.getEditorState();
       // Nothing to replace yet: show the match that the next press replaces.
-      if (!selectionMatchesText(state, values.query)) {
+      const match = matchOptions(values);
+      if (!selectionMatchesText(state, values.query, match)) {
         await findNext(active, false);
         return;
       }
@@ -275,7 +297,7 @@ export function createTextToolsBridge({
         return;
       }
       // Upwards from the end of the new text, a match inside it would come first.
-      if (values.direction === 'up' && text.includes(values.query))
+      if (values.direction === 'up' && textHasMatch(text, values.query, match))
         status('선택한 내용을 바꿨습니다.');
       else await findNext(active, false, undefined, '바꿨습니다. ');
     });
@@ -290,22 +312,37 @@ export function createTextToolsBridge({
       // immutable planning fence. No second input queue or per-hit edit loop.
       await editor.update(() => {});
       if (!active()) return;
-      const state = editor.getEditorState();
+      const state = editor.getEditorState(),
+        attempt = `${state.stateVersion} ${searchKey(values)}`;
+      // As in Hangul, a selected block goes first and the rest of the document after it.
+      const within =
+        blockDone === attempt || selectionMatchesText(state, values.query, matchOptions(values))
+          ? null
+          : await search.selectedRange(active);
+      if (!active()) return;
+      const place = within ? '선택한 부분' : '문서 전체',
+        more = within ? ' 한 번 더 누르면 문서 전체에서 바꿉니다.' : '';
       const result = await editor.dispatchCommand(REPLACE_ALL_COMMAND, {
         schemaVersion: 1,
         query: values.query,
         replacement: values.replacement,
+        match: matchOptions(values),
+        ...(within && { within }),
         layoutToken: state.token,
         stateVersion: state.stateVersion,
       });
       if (!active()) return;
       if (result.error) throw Error(result.error);
-      if (result.status === 'known-no-op') status('바뀐 내용이 없습니다.');
+      blockDone = within
+        ? `${editor.getEditorState().stateVersion} ${searchKey(values)}`
+        : undefined;
+      if (result.status === 'known-no-op')
+        status(within ? `선택한 부분에는 바꿀 내용이 없습니다.${more}` : '바뀐 내용이 없습니다.');
       else if (result.status === 'committed-with-snapshot')
         status(
           result.replacements === undefined
-            ? '문서 전체의 일치하는 내용을 바꿨습니다.'
-            : `문서 전체에서 ${result.replacements.toLocaleString('ko-KR')}곳을 바꿨습니다.`,
+            ? `${place}의 일치하는 내용을 바꿨습니다.${more}`
+            : `${place}에서 ${result.replacements.toLocaleString('ko-KR')}곳을 바꿨습니다.${more}`,
         );
       else throw Error('내용 적용 상태를 확인해주세요. 문서를 새로고침해야 할 수 있습니다.');
       clearContinuation();

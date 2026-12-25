@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { createTextToolsDialog, type SearchDraft } from '../src/text-tools-dialog.ts';
 import { documentFixture, all, fire } from './formatting-dialog-test-dom.ts';
 // 순수 이벤트·DOM/CSS 계약이다. 실제 픽셀·브라우저 포커스·Native 검색 증거가 아니다.
-function fixture(draft: SearchDraft = { query: '찾기', replacement: '교체', direction: 'down' }) {
+const plain = { matchCase: false, wholeWord: false, ignoreSpace: false };
+function fixture(
+  draft: SearchDraft = { query: '찾기', replacement: '교체', direction: 'down', ...plain },
+) {
   const dom = documentFixture(),
     finds: boolean[] = [],
     modes: boolean[] = [];
@@ -122,7 +125,12 @@ test('내부 탭 없이 외부 모드 전환이 제목·초안과 공식 버튼 
     f.view.setBusy(false);
     assert.equal(unsupported.disabled, true);
     f.view.setMode(false);
-    assert.deepEqual(f.view.getDraft(), { query: '찾기', replacement: '교체', direction: 'down' });
+    assert.deepEqual(f.view.getDraft(), {
+      query: '찾기',
+      replacement: '교체',
+      direction: 'down',
+      ...plain,
+    });
     assert.equal(f.role('text-search').getAttribute('aria-label'), '찾기');
     assert.equal(unsupported.hidden, true);
   } finally {
@@ -183,7 +191,12 @@ test('바꿀 내용 입력 뒤 Enter는 교체 없이 다음 일치를 찾는다
     assert.deepEqual(f.finds, [false]);
     assert.equal(f.replaced, 0);
     assert.equal(f.doc.activeElement, input);
-    assert.deepEqual(f.view.getDraft(), { query: '찾기', replacement: '교체', direction: 'down' });
+    assert.deepEqual(f.view.getDraft(), {
+      query: '찾기',
+      replacement: '교체',
+      direction: 'down',
+      ...plain,
+    });
   } finally {
     f.view.destroy();
   }
@@ -225,7 +238,7 @@ test('내부 모드 탭을 제거해도 Escape 및 모델리스 Tab 동작을 �
   }
 });
 test('빈 검색·busy·복구 상태가 입력과 버튼을 올바르게 제한한다', () => {
-  const f = fixture({ query: '', replacement: '', direction: 'down' });
+  const f = fixture({ query: '', replacement: '', direction: 'down', ...plain });
   try {
     assert.equal(f.role('find-next').disabled, true);
     f.role('search-query').value = '가';
