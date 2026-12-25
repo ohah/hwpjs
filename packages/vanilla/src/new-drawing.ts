@@ -35,8 +35,10 @@ export type DrawingGestureEnd =
 export interface PageAreaPlace {
   /** Text area of the header or footer in HWPUNIT. */
   readonly area: { readonly width: number; readonly height: number };
-  /** Its first paragraph, when the page shows one already. */
-  readonly shown: ParagraphPlace | null;
+  /** Whether this page counts as odd or even. */
+  readonly side: 'odd' | 'even';
+  /** Its first paragraph and the pages that show it, when the page has one already. */
+  readonly shown: (ParagraphPlace & { readonly pages: 'both' | 'even' | 'odd' | null }) | null;
   /** Where a new one is attached. Null when the page has no body paragraph. */
   readonly anchor: BodyPlace | null;
 }

@@ -123,11 +123,23 @@ export function drawingCenter(page, box) {
   };
 }
 
+/** 'both', 'even' or 'odd', or null when the file does not tell. */
+function shownPages(content, { section, paragraph }) {
+  const here = (row) => row.section === section && row.paragraph === paragraph;
+  if (content?.format !== 'hwp5')
+    return content?.paragraphFlows?.find(here)?.page_area?.apply ?? null;
+  const flow = content.currentParagraphFlows?.find(here);
+  const source = content.pageAreaSources?.find(
+    (row) => row.section === section && row.list_node === flow?.list_node,
+  );
+  return ['both', 'even', 'odd'][source?.control_attributes & 3] ?? null;
+}
+
 /**
  * The header or footer of the page with the caret, else of page `fallback`.
  * Its area is as wide as the body and as high as its page margin.
- * `shown` is its first paragraph when the page has one already. Otherwise
- * `anchor` is the body place of the new control: the caret, or the page's text.
+ * `shown` is its first paragraph when the page has one already, with the pages that
+ * show it. `anchor` is the body place of a new control: the caret, or the page's text.
  */
 export function pageAreaPlace(content, layout, caret, fallback, kind) {
   if (layout?.state !== 'paginated') return null;
@@ -168,7 +180,14 @@ export function pageAreaPlace(content, layout, caret, fallback, kind) {
   );
   return {
     area,
-    shown: shown ? { section: shown.section, paragraph: shown.paragraph } : null,
+    side: (page.number ?? page.ordinal + 1) % 2 ? 'odd' : 'even',
+    shown: shown
+      ? {
+          section: shown.section,
+          paragraph: shown.paragraph,
+          pages: shownPages(content, shown),
+        }
+      : null,
     anchor: holdsDrawing(source)
       ? { section: caret.section, paragraph: caret.paragraph, unit: caret.startUnit }
       : drawingAnchor(content, layout, page, page.page.y),

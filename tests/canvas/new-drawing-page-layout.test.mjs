@@ -59,6 +59,7 @@ test('a new header leaves footnotes and endnotes on their page', async (t) => {
   assert.deepEqual(pageAreaPlace(inserted.content, after, null, 0, 'header').shown, {
     section: 0,
     paragraph: 1,
+    pages: 'both',
   });
 });
 

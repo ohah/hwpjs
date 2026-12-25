@@ -155,6 +155,8 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'edit-page-restart',
       'insert-header',
       'insert-footer',
+      'page-area-options',
+      'delete-page-area',
     ],
   ],
   [
@@ -231,6 +233,8 @@ const labels = new Map<DemoCommand, string>([
   ['set-zoom', '확대'],
   ['insert-comment', '메모'],
   ['delete-comment', '메모 지우기'],
+  ['page-area-options', '머리말/꼬리말 넣기'],
+  ['delete-page-area', '머리말/꼬리말 지우기'],
   ['word-count', '문서 통계'],
 ]);
 let instance = 0;

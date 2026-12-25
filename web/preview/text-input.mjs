@@ -1,3 +1,5 @@
+import { unmarkedText } from './field-marks.mjs';
+
 let segments, words;
 function createSegmenter(granularity) {
   const Segmenter = globalThis.Intl?.Segmenter;
@@ -86,6 +88,12 @@ export function wordSelectionRange(text, unit) {
     if (unit === end) trailing = [part.index, end];
   }
   return trailing;
+}
+/** The same word in a paragraph. The marks of a field have no width, so none of them ends a word. */
+export function wordAround(paragraph, unit) {
+  const plain = unmarkedText(paragraph);
+  const word = wordSelectionRange(plain.text, plain.at(unit));
+  return word && [plain.from(word[0]), plain.to(word[1])];
 }
 export function snapUnit(text, unit, forward = false) {
   const bounds = graphemeUnits(text);

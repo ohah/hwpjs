@@ -1,5 +1,6 @@
 //! Take a memo or a link out of one physical section: both marks in the text, the control record of
-//! the field and, for a memo, its entry in the list at the end of the section.
+//! the field and, for a memo, its entry in the list at the end of the section. A header or a footer
+//! has one mark, and its paragraphs hang below its control record.
 const std = @import("std");
 const doc = @import("../../model/document.zig");
 const model = @import("../../model/field_removal.zig");
@@ -15,14 +16,22 @@ pub const Found = struct {
     /// The paragraph that holds the text of the field.
     host: usize,
     begin: Mark,
-    end: Mark,
+    /// A header or a footer has no second mark.
+    end: ?Mark = null,
     /// The number of the memo.
     memo: ?u32 = null,
+
+    /// The paragraph without the marks. The caller releases it.
+    pub fn draft(self: Found, a: std.mem.Allocator, paragraph: doc.Paragraph, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize) !doc.Paragraph {
+        const end = self.end orelse return drafts.removeExtended(a, paragraph, self.begin.unit, ranges, char_count, limit, self.begin.raw);
+        return drafts.unwrapField(a, paragraph, self.begin.unit, end.unit, ranges, char_count, limit, self.begin.raw, end.raw);
+    }
 };
 
-/// The memo around this paragraph, or the link that holds this place.
+/// The memo, the header or the footer around this paragraph, or the link that holds this place.
 pub fn find(a: std.mem.Allocator, raw: []const u8, version: Version, section: doc.Section, kind: model.Kind, paragraph: usize, unit: u32) !Found {
     if (paragraph >= section.paragraphs.len) return error.InvalidParagraph;
+    if (kind == .page_area) return findPageArea(a, raw, version, section, paragraph);
     var host = paragraph;
     var number: ?u32 = null;
     if (kind == .memo) {
@@ -47,6 +56,7 @@ pub fn find(a: std.mem.Allocator, raw: []const u8, version: Version, section: do
                     .memo => if (try @import("../body/memo_end.zig").parse(token.raw[2..14])) |last| last.memo_index == number.? else false,
                     // The first pair that closes around the place is the innermost one.
                     .hyperlink => begin.unit <= unit and unit <= at and std.mem.readInt(u32, begin.raw[2..6], .little) == @import("hyperlink_web.zig").id,
+                    .page_area => unreachable,
                 };
                 if (matches) return .{ .host = host, .begin = begin, .end = mark, .memo = number };
             },
@@ -54,6 +64,40 @@ pub fn find(a: std.mem.Allocator, raw: []const u8, version: Version, section: do
         }
     }
     return error.FieldNotFound;
+}
+
+const page_area_code = 16;
+
+fn findPageArea(a: std.mem.Allocator, raw: []const u8, version: Version, section: doc.Section, paragraph: usize) !Found {
+    const flows = try @import("paragraph_flow_snapshot.zig").read(a, raw, version, section);
+    defer a.free(flows);
+    if (flows[paragraph].host != .header and flows[paragraph].host != .footer) return error.FieldNotFound;
+    const control = section.paragraphs[paragraph].parent_node orelse return error.SourceBindingMismatch;
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    if (control >= tree.nodes.len) return error.SourceBindingMismatch;
+    const owner = tree.nodes[control].parent orelse return error.SourceBindingMismatch;
+    const host = for (section.paragraphs, 0..) |row, index| {
+        if (row.source_node == @as(?u32, @intCast(owner))) break index;
+    } else return error.SourceBindingMismatch;
+    // Typed text can move the marks, but not past each other.
+    var links = try @import("../body/control_links.zig").Links.build(a, tree);
+    defer links.deinit(a);
+    var order: usize = 0;
+    for (links.items) |link| {
+        if (link.paragraph_node != owner or link.code != page_area_code) continue;
+        if (link.control_node == control) break;
+        order += 1;
+    } else return error.SourceBindingMismatch;
+    var at: u32 = 0;
+    for (section.paragraphs[host].tokens) |token| {
+        const start = at;
+        at += @intCast(token.raw.len / 2);
+        if (token.kind != .control or token.raw.len != 16 or std.mem.readInt(u16, token.raw[0..2], .little) != page_area_code) continue;
+        if (order == 0) return .{ .host = host, .begin = .{ .unit = start, .raw = token.raw[0..16].* } };
+        order -= 1;
+    }
+    return error.SourceBindingMismatch;
 }
 
 const Nodes = struct { first: usize, end: usize };
@@ -110,12 +154,14 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: d
 
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);
+    const code: u16 = if (found.end == null) page_area_code else 3;
     const field = for (links.items) |link| {
-        if (link.paragraph_node == owner and link.start_unit == found.begin.unit and link.code == 3) break link.control_node;
+        if (link.paragraph_node == owner and link.start_unit == found.begin.unit and link.code == code) break link.control_node;
     } else return error.SourceBindingMismatch;
     const memo: ?Nodes = if (found.memo) |number| try memoNodes(tree, number) else null;
+    const removed: ?Nodes = if (found.end == null) .{ .first = field, .end = tree.nodes[field].subtree_end } else memo;
 
-    var draft = try drafts.unwrapField(a, current.paragraphs[found.host], found.begin.unit, found.end.unit, parts.metadata.ranges, char_count, limit, found.begin.raw, found.end.raw);
+    var draft = try found.draft(a, current.paragraphs[found.host], parts.metadata.ranges, char_count, limit);
     defer draft.deinit(a);
     const text = try @import("plain_text_content.zig").textBytes(a, draft);
     defer a.free(text);
@@ -127,7 +173,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: d
     defer a.free(head);
     const Header = @import("../body/paragraph_header.zig").Header;
     Header.writeTextCounts(head, draft.declared_units, @intCast(draft.character_runs.len), @intCast(draft.range_tags.?.len));
-    const marks: u32 = 1 << 3 | 1 << 4;
+    const marks: u32 = 1 << 3 | 1 << 4 | 1 << page_area_code;
     const codes = try @import("object_paragraph_structure.zig").codes(text);
     std.mem.writeInt(u32, head[Header.control_mask_offset..][0..4], header.control_mask & (~marks | codes), .little);
 
@@ -163,7 +209,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: d
     defer checked.deinit(a);
     if (checked.nodes.len != emitted) return error.SourceBindingMismatch;
     const bytes = try out.toOwnedSlice(a);
-    return .{ .section = .{ .raw = bytes, .map = .{ .nodes = map }, .control_node = @intCast(field) }, .paragraphs = if (memo) |nodes| owned(current, nodes) catch |err| {
+    return .{ .section = .{ .raw = bytes, .map = .{ .nodes = map }, .control_node = @intCast(field) }, .paragraphs = if (removed) |nodes| owned(current, nodes) catch |err| {
         a.free(bytes);
         return err;
     } else null };

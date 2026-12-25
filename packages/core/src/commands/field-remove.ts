@@ -13,11 +13,11 @@ export type { RemovableFieldKind } from './field-remove-dto.ts';
 
 export interface RemoveFieldPayload {
   readonly kind: RemovableFieldKind;
-  /** A place in the memo itself, or in the text of the link. */
+  /** A place in the memo, header or footer itself, or in the text of the link. */
   readonly target: SelectionTarget;
   readonly selectionVersion: number;
 }
-/** Take a memo or a link away and keep the text it was about. */
+/** Take a memo or a link away and keep the text it was about, or take a header or footer away. */
 export const REMOVE_FIELD_COMMAND = createCommand<RemoveFieldPayload>('remove-field');
 
 export function captureFieldRemovePayload(input: unknown): RemoveFieldPayload {
@@ -41,7 +41,7 @@ export function captureFieldRemovePayload(input: unknown): RemoveFieldPayload {
   };
 }
 
-/** Whether a memo or a link can go. Only the engine knows if one stands at the selection. */
+/** Whether something can go. Only the engine knows if a link stands at the selection. */
 export function getFieldRemoveAvailability(state: EditorState): {
   enabled: boolean;
   reason?: string;
@@ -66,11 +66,20 @@ export function getFieldRemoveAvailability(state: EditorState): {
 export const selectsMemo = (target: Pick<SelectionTarget, 'owner'> | null | undefined): boolean =>
   /^section:\d+:memo:/.test(target?.owner ?? '');
 
+/** Whether this selection stands in the text of a header or a footer. */
+export const selectsPageArea = (
+  target: Pick<SelectionTarget, 'owner'> | null | undefined,
+): boolean => /^section:\d+:(?:header|footer):/.test(target?.owner ?? '');
+
 export function fieldRemoveMessage(p: RemoveFieldPayload, state: EditorState): FieldRemoveMessage {
   const available = getFieldRemoveAvailability(state);
   if (!available.enabled) throw Error(available.reason);
   if (p.selectionVersion !== state.stateVersion) throw Error('StaleFieldRemovalSelection');
-  if ((p.kind === 'memo') !== selectsMemo(p.target)) throw Error('UnsupportedFieldRemovalOwner');
+  if (
+    (p.kind === 'memo') !== selectsMemo(p.target) ||
+    (p.kind === 'page-area') !== selectsPageArea(p.target)
+  )
+    throw Error('UnsupportedFieldRemovalOwner');
   const { section, paragraph, startUnit, endUnit, reference } = selectionMessage(
     p.target,
     state,

@@ -2,6 +2,7 @@ import {
   REMOVE_FIELD_COMMAND,
   getFieldRemoveAvailability,
   selectsMemo,
+  selectsPageArea,
   type HeadlessEditor,
   type RemovableFieldKind,
   type SelectionTarget,
@@ -16,9 +17,10 @@ const reasons: Record<string, string> = {
 const messages = {
   memo: '메모를 지웠습니다. 메모가 달린 글은 그대로입니다.',
   hyperlink: '링크를 지웠습니다. 글은 그대로입니다.',
+  'page-area': '머리말이나 꼬리말을 지웠습니다. 실행 취소로 되돌릴 수 있습니다.',
 } as const;
 
-/** Memos and links that go while their text stays. The caret goes to where they began. */
+/** Memos and links that go while their text stays, and headers and footers that go with it. */
 export function createFieldRemoveTool(options: {
   editor: HeadlessEditor;
   onStatus(text: string): void;
@@ -27,15 +29,21 @@ export function createFieldRemoveTool(options: {
   const { editor } = options;
   let busy = false;
 
-  function presentation(): ActionAvailability {
+  function presentation(kind: 'memo' | 'page-area' = 'memo'): ActionAvailability {
     if (busy) return { enabled: false, reason: '지우는 중입니다.' };
     const state = editor.getEditorState();
     const available = getFieldRemoveAvailability(state);
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    return selectsMemo(state.selection as SelectionTarget | null)
-      ? { enabled: true }
-      : { enabled: false, reason: '지울 메모 안에 커서를 두세요.' };
+    const target = state.selection as SelectionTarget | null;
+    if (kind === 'memo' ? selectsMemo(target) : selectsPageArea(target)) return { enabled: true };
+    return {
+      enabled: false,
+      reason:
+        kind === 'memo'
+          ? '지울 메모 안에 커서를 두세요.'
+          : '지울 머리말이나 꼬리말 안에 커서를 두세요.',
+    };
   }
 
   /** False when nothing was removed. The status line tells why. */

@@ -47,7 +47,7 @@ import {
   selectableText,
   paragraphTarget,
 } from './text-geometry.mjs';
-import { textChange, snapUnit, wordBoundary, wordSelectionRange } from './text-input.mjs';
+import { textChange, snapUnit, wordAround, wordBoundary } from './text-input.mjs';
 import { navigateText, adjacentParagraphBoundary } from './text-navigation.mjs';
 import { sourceTextChange } from './text-offsets.mjs';
 import { normalizeParagraphReplacement } from '../../js/paragraph-replacement.mjs';
@@ -87,7 +87,7 @@ import { transferSelectedText, pasteClipboardText } from './clipboard-transfer.m
 import { installCanvasPointerFrameGate } from './canvas-pointer-frame-gate.mjs';
 import { createHistoryInputIntentQueue } from './history-input-intent-queue.mjs';
 import { matchesCreatedCellAck } from './created-cell-ack.mjs';
-import { evenFieldMarks, pastFieldMarks, unmarkedText } from './field-marks.mjs';
+import { evenFieldMarks, pastFieldMarks } from './field-marks.mjs';
 import { memoCardRows } from './memo-pane-layout.mjs';
 
 const OBJECT_RANGE_NOTE = '표나 그림이 들어 있는 범위는 한 번에 지우거나 바꿀 수 없습니다.';
@@ -1062,11 +1062,6 @@ export function createCanvasEditor({
     return setSelection(from, to);
   };
   // The word or paragraph a double or triple click selects, and a drag after it adds.
-  const wordAround = (row, unit) => {
-    const plain = unmarkedText(row);
-    const word = wordSelectionRange(plain.text, plain.at(unit));
-    return word && [plain.from(word[0]), plain.to(word[1])];
-  };
   const unitRange = (kind, at) => {
     const row = renderer.paragraph(at);
     const [start, end] = (kind === 'paragraph'

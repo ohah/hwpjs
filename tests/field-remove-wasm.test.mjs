@@ -68,7 +68,7 @@ const formats = {
         editor.removeField({
           kind,
           reference: references()[paragraph],
-          start: kind === 'memo' ? 0 : 24 + at,
+          start: kind === 'hyperlink' ? 24 + at : 0,
         }),
     };
   },
@@ -98,6 +98,44 @@ for (const [format, open] of Object.entries(formats)) {
     assert.equal(document.remove('hyperlink', 0, 2).error, 'FieldNotFound');
     document.editor.undo();
     document.editor.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
+  });
+
+  test(`${format}: a header goes with its text and the footer stays`, async () => {
+    const document = await open('headerfooter');
+    const { editor } = document;
+    // The engine of HWPX counts paragraphs from one.
+    const first = format === 'hwpx' ? 1 : 0;
+    const areas = (host) =>
+      editor
+        .paragraphFlow(0)
+        .filter((flow) => flow.host === host)
+        .map((flow) => flow.paragraph - first);
+    const before = document.save();
+    const rows = document.rows();
+    const [headers, footers] = ['header', 'footer'].map(areas);
+    assert.ok(headers.length && footers.length);
+    const [body] = areas('body');
+    assert.equal(document.remove('page-area', body).error, 'FieldNotFound');
+    // Text that is not saved yet stays.
+    const typed = areas('body').at(-1);
+    document.type(typed, '새 글');
+    const result = document.remove('page-area', headers[0]);
+    assert.equal(result.application, 'applied', result.error);
+    assert.ok(areas('body').includes(result.fieldPlace.paragraph));
+    assert.deepEqual(areas('header'), []);
+    assert.equal(areas('footer').length, footers.length);
+    const left = document.rows();
+    assert.equal(left.length, rows.length - headers.length);
+    assert.deepEqual(
+      left.map(letters),
+      rows
+        .map((row, index) => (index === typed ? '새글' : '') + letters(row))
+        .filter((_, index) => !headers.includes(index)),
+    );
+    assert.equal(document.remove('page-area', areas('footer')[0]).application, 'applied');
+    assert.deepEqual(areas('footer'), []);
+    for (let step = 0; step < 3; step++) editor.undo();
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
   });
 

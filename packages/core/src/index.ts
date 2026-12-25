@@ -367,6 +367,7 @@ export {
   REMOVE_FIELD_COMMAND,
   getFieldRemoveAvailability,
   selectsMemo,
+  selectsPageArea,
 } from './commands/field-remove.ts';
 export type { RemoveFieldPayload, RemovableFieldKind } from './commands/field-remove.ts';
 export { INSERT_CONTROL_COMMAND, getControlInsertAvailability } from './commands/control-insert.ts';

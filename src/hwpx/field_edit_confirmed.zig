@@ -86,7 +86,12 @@ pub fn prepare(session: *const editor.Session, before: []const u8, command: hist
     var written = try reopen(session, before);
     defer written.deinit();
     if (command.kind == .field_remove) {
-        const begin = try writtenField(session, &written, command.section, command.begin_element);
+        const field_remove = @import("field_remove.zig");
+        // A header has no number of its own. The caret in it still names it, as no paragraph moves.
+        const begin = if (field_remove.isPageArea(&session.sections[command.section].tree, command.begin_element))
+            try field_remove.find(&written, .page_area, command.section, command.paragraph, 0, 0)
+        else
+            try writtenField(session, &written, command.section, command.begin_element);
         const bytes = try @import("field_remove.zig").write(&written, command.section, begin, command.field_place orelse return error.InvalidFieldElement);
         defer session.allocator.free(bytes);
         return try reopen(session, bytes);

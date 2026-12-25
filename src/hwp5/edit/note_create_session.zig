@@ -51,7 +51,7 @@ pub const ControlRequest = struct {
     /// Order number of the new paragraph, written after publication.
     placed: ?*?usize = null,
 };
-/// A memo goes by a paragraph of its own, a link by a place in its text.
+/// A memo, a header or a footer goes by a paragraph of its own, a link by a place in its text.
 pub const FieldRemoval = struct {
     section: usize,
     anchor: anchor.Anchor,
@@ -232,7 +232,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const id = controls.controlId(create.value.kind);
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(@import("../body/control_rules.zig").expectedCode(id).?, id));
         },
-        .unwrap => |found| try draft_mod.unwrapField(a, host, found.begin.unit, found.end.unit, parts.metadata.ranges, char_count, limits.max_bytes, found.begin.raw, found.end.raw),
+        .unwrap => |found| try found.draft(a, host, parts.metadata.ranges, char_count, limits.max_bytes),
         .remove => blk: {
             const raw_text = emitted_tree.nodes[parts.text_node orelse return error.MissingNoteAnchor].record.framing.payload;
             const at = std.math.mul(usize, unit, 2) catch return error.InvalidTextPosition;
@@ -289,7 +289,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
                 entry.anchor.unit = try splice(entry.anchor.unit, unit + memo.length, 0, 8);
             };
             if (edit == .unwrap) {
-                entry.anchor.unit = try splice(entry.anchor.unit, edit.unwrap.end.unit, 8, 0);
+                if (edit.unwrap.end) |end| entry.anchor.unit = try splice(entry.anchor.unit, end.unit, 8, 0);
                 entry.anchor.unit = try splice(entry.anchor.unit, unit, 8, 0);
             } else entry.anchor.unit = try splice(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .remove) 0 else 8);
         }

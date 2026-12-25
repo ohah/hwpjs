@@ -7,6 +7,7 @@ import {
   unmarkedText,
 } from '../../web/preview/field-marks.mjs';
 import { displayRunText, layoutContent } from '../../web/preview/layout.mjs';
+import { wordAround } from '../../web/preview/text-input.mjs';
 import { retainedTextView } from '../../web/preview/text-offsets.mjs';
 
 const text = (value, startUnit) => ({
@@ -146,6 +147,10 @@ test('a word is found in the text without its marks', () => {
   assert.deepEqual([plain.from(2), plain.to(4)], [3, 5]);
   assert.deepEqual([plain.from(1), plain.to(5)], [1, 7]);
   assert.deepEqual([plain.from(plain.text.length), plain.to(0)], [p.text.length, 0]);
+  assert.deepEqual(
+    [0, 1, 4, 7, 10].map((unit) => wordAround(p, unit)),
+    [null, [1, 7], [1, 7], [1, 7], null],
+  );
   const typed = unmarkedText({ text: '가 «나»' });
   assert.deepEqual([typed.text, typed.at(3), typed.from(3), typed.to(4)], ['가 «나»', 3, 3, 4]);
 });

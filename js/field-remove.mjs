@@ -2,7 +2,8 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
 
 // Transport validation only. Native finds the field and owns the document and its history.
-export const FIELD_REMOVE_KINDS = Object.freeze(['memo', 'hyperlink']);
+// 'page-area' is the header or footer that holds the place.
+export const FIELD_REMOVE_KINDS = Object.freeze(['memo', 'hyperlink', 'page-area']);
 
 function unit(value) {
   if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff || Object.is(value, -0))

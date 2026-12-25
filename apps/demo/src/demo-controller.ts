@@ -931,8 +931,10 @@ export async function mountDemo(
       'insert-shape': controlInsert.presentation('shape'),
       'insert-header': controlInsert.presentation('header'),
       'insert-footer': controlInsert.presentation('footer'),
+      'page-area-options': controlInsert.presentation('page-area'),
       'insert-comment': controlInsert.presentation('memo'),
       'delete-comment': fieldRemove.presentation(),
+      'delete-page-area': fieldRemove.presentation('page-area'),
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
@@ -1511,8 +1513,12 @@ export async function mountDemo(
       void controlInsert.insertMemo();
       return;
     }
-    if (action.command === 'delete-comment') {
-      void fieldRemove.remove('memo');
+    if (action.command === 'delete-comment' || action.command === 'delete-page-area') {
+      void fieldRemove.remove(action.command === 'delete-comment' ? 'memo' : 'page-area');
+      return;
+    }
+    if (action.command === 'page-area-options') {
+      controlInsert.openPageAreaOptions();
       return;
     }
     if (action.command === 'insert-header' || action.command === 'insert-footer') {

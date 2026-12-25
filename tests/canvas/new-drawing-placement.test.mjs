@@ -148,14 +148,25 @@ test('a header or footer area follows the page margins of either format', () => 
   const caret = { section: 0, paragraph: 1, startUnit: 4 };
   assert.deepEqual(pageAreaPlace(content, layout, caret, 1, 'footer'), {
     area: { width: 45000, height: 2835 },
+    side: 'odd',
     shown: null,
     anchor: { section: 0, paragraph: 1, unit: 4 },
   });
   // Without a caret on a page the visible page decides, and it shows a header already.
-  assert.deepEqual(pageAreaPlace(content, layout, null, 1, 'header').shown, {
-    section: 0,
-    paragraph: 4,
-  });
+  const second = pageAreaPlace(content, layout, null, 1, 'header');
+  assert.deepEqual(second.shown, { section: 0, paragraph: 4, pages: null });
+  assert.equal(second.side, 'even');
+  // Page numbers can start anywhere.
+  const numbered = {
+    ...layout,
+    pages: layout.pages.map((page) => ({ ...page, number: page.ordinal + 2 })),
+  };
+  const declared = {
+    ...content,
+    paragraphFlows: [{ section: 0, paragraph: 4, page_area: { apply: 'odd' } }],
+  };
+  assert.equal(pageAreaPlace(declared, numbered, null, 1, 'header').side, 'odd');
+  assert.equal(pageAreaPlace(declared, numbered, null, 1, 'header').shown.pages, 'odd');
   // A caret in a cell leaves the header to the body text of the page.
   const cell = { section: 0, paragraph: 3, startUnit: 0 };
   assert.deepEqual(pageAreaPlace(content, layout, cell, 0, 'footer').anchor, {
@@ -168,7 +179,10 @@ test('a header or footer area follows the page margins of either format', () => 
     format: 'hwp5',
     pageSettings: undefined,
     pageSources: [{ section: 0, header: 1000, footer: 0 }],
+    currentParagraphFlows: [{ section: 0, paragraph: 4, list_node: 9 }],
+    pageAreaSources: [{ section: 0, list_node: 9, control_attributes: 1 }],
   };
+  assert.equal(pageAreaPlace(hwp5, layout, null, 1, 'header').shown.pages, 'even');
   assert.equal(pageAreaPlace(hwp5, layout, caret, 0, 'header').area.height, 1000);
   assert.equal(pageAreaPlace(hwp5, layout, caret, 0, 'footer'), null);
   assert.equal(pageAreaPlace(content, { state: 'unavailable' }, caret, 0, 'footer'), null);

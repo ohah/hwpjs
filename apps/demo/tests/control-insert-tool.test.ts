@@ -31,6 +31,7 @@ function setup({ area = null as any, available = true, status = 'committed-with-
       controlInsertionAvailable: available,
     },
   };
+  const selections: number[][] = [];
   const calls: any[] = [],
     targets: any[] = [],
     statuses: string[] = [],
@@ -41,6 +42,9 @@ function setup({ area = null as any, available = true, status = 'committed-with-
     async getInlineObjectInsertTarget(...values: any[]) {
       targets.push(values);
       return { target: targets.length };
+    },
+    async setSelection(target: any) {
+      selections.push([target.section, target.paragraph, target.startUnit]);
     },
     async dispatchCommand(command: any, payload: any) {
       calls.push({ command, payload });
@@ -71,7 +75,9 @@ function setup({ area = null as any, available = true, status = 'committed-with-
     onPresentationChange() {},
   });
   return {
+    root,
     tool,
+    selections,
     state,
     calls,
     targets,
@@ -100,6 +106,67 @@ test('a header goes to the page place that the surface found', async () => {
     options: { kind: 'header', area: size },
   });
   assert.match(h.statuses.at(-1)!, /머리말을 넣었습니다/);
+});
+
+test('the window makes a header for some of the pages', async () => {
+  const size = { width: 42520, height: 4252 };
+  const area = {
+    area: size,
+    side: 'odd',
+    shown: { section: 0, paragraph: 1, pages: 'both' },
+    anchor: place,
+  };
+  const choose = async (h: ReturnType<typeof setup>, kind: string, pages: string) => {
+    h.tool.openPageAreaOptions();
+    const [kinds, sides] = all(h.root, (e: any) => e.tagName === 'SELECT');
+    kinds.value = kind;
+    sides.value = pages;
+    all(h.root, (e: any) => e.textContent === '넣기')[0].dispatchEvent(new Event('click'));
+    await flush();
+  };
+  const h = setup({ area });
+  // The caret can only go to paragraphs that the document has.
+  const token = {
+    editorId: 'e',
+    documentId: 'd',
+    generation: 1,
+    operationRevision: 1,
+    viewRevision: 1,
+  };
+  Object.assign(h.state, {
+    ...token,
+    token,
+    content: {
+      ...h.state.content,
+      paragraphs: [
+        [1, 'section:0:header:3:list:4'],
+        [4, 'section:0:body'],
+      ].map(([paragraph, selectionOwner]) => ({
+        section: 0,
+        paragraph,
+        text: '본문 글',
+        editable: true,
+        selectionOwner,
+      })),
+    },
+  });
+  await choose(h, 'footer', 'odd');
+  assert.deepEqual(h.calls[0].payload.options, {
+    kind: 'footer',
+    area: { ...size, pages: 'odd' },
+  });
+  assert.deepEqual(h.selections, []);
+  assert.match(h.statuses.at(-1)!, /홀수 쪽 꼬리말을 넣었습니다\. 바로/);
+  // Another page shows the new one, so the caret goes back to the text.
+  await choose(h, 'header', 'even');
+  assert.deepEqual(h.calls[1].payload.options.area.pages, 'even');
+  assert.deepEqual(h.selections, [[0, 4, 2]]);
+  assert.match(h.statuses.at(-1)!, /짝수 쪽에서 편집/);
+  // This page has one for both sides already.
+  await choose(h, 'header', 'both');
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.selections.at(-1), [0, 1, 0]);
+  assert.equal(h.root.querySelector(), null);
 });
 
 test('a page without room or text tells why the buttons are off', () => {

@@ -6,6 +6,7 @@ import {
   fieldRemoveMessage,
   getFieldRemoveAvailability,
   selectsMemo,
+  selectsPageArea,
   type RemoveFieldPayload,
 } from '../packages/core/src/commands/field-remove.ts';
 
@@ -83,6 +84,29 @@ test('a memo goes by its own paragraph and a link by a place in its text', () =>
       request: { kind: 'hyperlink', reference: hwp5.reference, start: 17 },
     },
   );
+});
+
+test('a header or a footer goes by a caret in its own text', () => {
+  for (const [owner, there] of [
+    ['section:0:header:6:list:9', true],
+    ['section:2:footer:6:list:9', true],
+    ['section:0:footnote:6:list:9', false],
+    [memoOwner, false],
+  ] as const) {
+    const { state, target } = setup('hwpx', owner);
+    assert.equal(selectsPageArea(target), there);
+    const message = () =>
+      fieldRemoveMessage({ kind: 'page-area', target, selectionVersion: 4 }, state);
+    if (there)
+      assert.deepEqual(message().request, {
+        kind: 'page-area',
+        section: 0,
+        paragraph: 1,
+        start: 1,
+        end: 1,
+      });
+    else assert.throws(message, /UnsupportedFieldRemovalOwner/);
+  }
 });
 
 test('the caret of the reply is counted as the page counts', () => {

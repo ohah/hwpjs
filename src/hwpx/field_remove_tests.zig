@@ -28,7 +28,7 @@ const Open = struct {
     fn take(self: *Open, kind: model.Kind, paragraph: usize, unit: u32) !model.Place {
         var place: model.Place = undefined;
         const begin = try remove.find(&self.session, kind, 0, paragraph, unit, unit);
-        try self.apply(.{ .kind = .field_remove, .begin_element = begin, .field_place = &place, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" });
+        try self.apply(.{ .kind = .field_remove, .begin_element = begin, .field_place = &place, .paragraph = paragraph, .start = 0, .deleted = 0, .inserted = "" });
         return place;
     }
     /// Every paragraph of the document as it opens again, and how many fields begin in it.
@@ -82,6 +82,48 @@ fn memo(a: std.mem.Allocator, split: bool) !void {
     const undone = try open.session.save();
     defer a.free(undone);
     try t.expectEqualSlices(u8, before, undone);
+}
+
+fn header(a: std.mem.Allocator) !void {
+    const input = try @import("inline_object_placement_fixture.zig").create(a);
+    defer a.free(input);
+    var open: Open = undefined;
+    try open.init(a, input);
+    defer open.deinit();
+    const host = open.session.sections[0].first_paragraph;
+    try open.apply(.{ .kind = .plain, .paragraph = host, .start = 0, .deleted = 0, .inserted = "가나다라" });
+    var own: [2]usize = undefined;
+    for ([_]@import("../model/control_insertion.zig").Kind{ .header, .footer }, &own) |kind, *paragraph| {
+        var observed = try @import("note_create_owner.zig").observe(&open.session, .{ .section = 0, .paragraph = host }, 2, open.history.revision());
+        defer observed.deinit(a);
+        var receipt: control.Receipt = undefined;
+        const request: control.Request = .{ .lease = observed.lease, .target = observed.target(), .value = .{ .kind = kind, .area = .{ .width = 42520, .height = 4252, .pages = .odd } }, .receipt_out = &receipt };
+        try open.apply(.{ .kind = .control_insert, .paragraph = request.target.paragraph, .start = 2, .deleted = 0, .inserted = "", .control_insert = &request });
+        paragraph.* = (try control.observe(&open.session, receipt)).paragraph.?.index;
+    }
+    // The footer was put in front of the header, at the same place of the text.
+    if (own[0] == own[1]) own[0] += 1;
+    try open.apply(.{ .kind = .plain, .paragraph = own[0], .start = 0, .deleted = 0, .inserted = "머리말" });
+    try open.apply(.{ .kind = .plain, .paragraph = own[1], .start = 0, .deleted = 0, .inserted = "꼬리말" });
+    const before = try open.session.save();
+    defer a.free(before);
+    if (remove.find(&open.session, .page_area, 0, host, 0, 0)) |_| return error.TestUnexpectedResult else |err| if (err != error.FieldNotFound) return err;
+    try t.expectEqual(model.Place{ .section = 0, .paragraph = host, .unit = 2 }, try open.take(.page_area, own[0], 0));
+    try open.expect(a, &.{ "가나다라", "꼬리말" }, 0);
+    try t.expect(try open.history.undo(&open.session));
+    const undone = try open.session.save();
+    defer a.free(undone);
+    try t.expectEqualSlices(u8, before, undone);
+    try t.expectEqual(model.Place{ .section = 0, .paragraph = host, .unit = 2 }, try open.take(.page_area, own[1], 0));
+    try open.expect(a, &.{ "가나다라", "머리말" }, 0);
+}
+
+test "HWPX removing a header or footer leaves the other one and the text" {
+    try header(t.allocator);
+}
+
+test "HWPX removing a header leaves nothing behind when memory runs out" {
+    try @import("../testing/allocation_failures.zig").check(header, .{});
 }
 
 test "HWPX removing a memo keeps the text it was about" {

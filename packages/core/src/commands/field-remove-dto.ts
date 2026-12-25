@@ -1,5 +1,8 @@
-/** A memo goes with its own text. The text that a field was about always stays. */
-export type RemovableFieldKind = 'memo' | 'hyperlink';
+/**
+ * A memo goes with its own text. The text that a field was about always stays.
+ * 'page-area' is the header or footer that holds the caret, with its text.
+ */
+export type RemovableFieldKind = 'memo' | 'hyperlink' | 'page-area';
 export type FieldRemoveRequest =
   | {
       readonly kind: RemovableFieldKind;

@@ -3493,7 +3493,7 @@ export fn hwpx_edit_remove_field(kind: u32, section: u32, paragraph: u32, start:
     const wanted = model.Kind.parse(kind) catch |err| return fail(err);
     const begin = @import("../hwpx/field_remove.zig").find(session, wanted, section, paragraph, start, end) catch |err| return fail(err);
     var place: model.Place = undefined;
-    apply(.{ .kind = .field_remove, .section = section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .begin_element = begin, .field_place = &place }) catch |err| {
+    apply(.{ .kind = .field_remove, .section = section, .paragraph = paragraph, .start = 0, .deleted = 0, .inserted = "", .begin_element = begin, .field_place = &place }) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
     };

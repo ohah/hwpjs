@@ -142,3 +142,47 @@ test "HWP5 a memo goes with the text it is about and stays with the rest" {
         try t.expectEqualSlices(u8, both, restored);
     }
 }
+
+test "HWP5 removing a header gives back the document without it" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/charshape.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    var history = try History.initV2(a, session, .{});
+    defer history.deinit();
+    const paragraphs = try session.paragraphCount(0);
+    var texts = std.heap.ArenaAllocator.init(a);
+    defer texts.deinit();
+    const before = try texts.allocator().alloc([]const u8, paragraphs);
+    for (before, 0..) |*text, index| text.* = try session.copyText(texts.allocator(), 0, index);
+    // Both hang at the same place, and the footer comes first there.
+    for ([_]@import("../../model/control_insertion.zig").Kind{ .header, .footer }) |kind| {
+        const host = try session.currentSourceParagraphReference(0, 0);
+        var own: ?usize = null;
+        try t.expect(try history.apply(session, .{ .insert_control = .{ .section = 0, .anchor = .{ .host = host.source.host, .unit = 16 }, .value = .{ .kind = kind, .area = .{ .width = 42520, .height = 4252, .pages = .even } }, .placed = &own } }));
+        try t.expectEqual(@as(?usize, 1), own);
+        try t.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = 1, .start_unit = 0, .end_unit = 0, .utf8 = if (kind == .header) "머리말" else "꼬리말" } }));
+    }
+    const both = try save(session);
+    defer a.free(both);
+    try t.expectError(error.FieldNotFound, remove(&history, session, .page_area, 0, 0));
+    try t.expectEqual(model.Place{ .section = 0, .paragraph = 0, .unit = 24 }, try remove(&history, session, .page_area, 2, 0));
+    {
+        const flows = try session.paragraphFlow(a, 0);
+        defer a.free(flows);
+        try t.expectEqual(.footer, flows[1].host);
+        try t.expectEqual(.body, flows[2].host);
+    }
+    try t.expect(try history.undo(session));
+    const undone = try save(session);
+    defer a.free(undone);
+    try t.expectEqualSlices(u8, both, undone);
+    for ([_]u32{ 16, 16 }) |unit| try t.expectEqual(model.Place{ .section = 0, .paragraph = 0, .unit = unit }, try remove(&history, session, .page_area, 1, 0));
+    const saved = try save(session);
+    defer a.free(saved);
+    const reopened = try edit.Session.open(a, saved);
+    defer reopened.close();
+    try t.expectEqual(paragraphs, try reopened.paragraphCount(0));
+    for (before, 0..) |text, index| try t.expectEqualStrings(text, try reopened.copyText(texts.allocator(), 0, index));
+}

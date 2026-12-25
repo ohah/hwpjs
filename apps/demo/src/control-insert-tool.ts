@@ -9,7 +9,7 @@ import {
 } from '@hwpjs/core';
 import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
 import { NEW_DRAWING_SIZE } from '../../../web/preview/new-drawing-placement.mjs';
-import { wordSelectionRange } from '../../../web/preview/text-input.mjs';
+import { wordAround } from '../../../web/preview/text-input.mjs';
 import type {
   BodyPlace,
   DrawingGestureEnd,
@@ -41,6 +41,8 @@ const reasons: Record<string, string> = {
   HistoryV2Required: '편집 이력 지원이 확인되지 않아 넣을 수 없습니다.',
 };
 const areaName = { header: '머리말', footer: '꼬리말' } as const;
+const pageNames = { both: '양 쪽', odd: '홀수 쪽', even: '짝수 쪽' } as const;
+type AreaPages = keyof typeof pageNames;
 
 /** Drawings, headers, footers and memos. The surface finds the place, Core makes one edit. */
 export function createControlInsertTool(options: {
@@ -57,12 +59,12 @@ export function createControlInsertTool(options: {
     busy = false,
     disposed = false;
 
-  function presentation(kind: 'shape' | 'memo' | PageAreaKind): ActionAvailability {
+  function presentation(kind: 'shape' | 'memo' | 'page-area' | PageAreaKind): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    if (kind === 'memo') return { enabled: true };
+    if (kind === 'memo' || kind === 'page-area') return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
       return host?.startDrawing
@@ -240,7 +242,7 @@ export function createControlInsertTool(options: {
     const [start, end] = !row
       ? [0, 0]
       : selection.startUnit === selection.endUnit
-        ? (wordSelectionRange(row.text, selection.startUnit) ?? [0, 0])
+        ? (wordAround(row, selection.startUnit) ?? [0, 0])
         : [selection.startUnit, selection.endUnit];
     if (!row || start === end) options.onStatus('메모를 달 글을 먼저 고르세요.');
     else
@@ -252,34 +254,111 @@ export function createControlInsertTool(options: {
     if (!disposed) options.onClose();
   }
 
-  async function openPageArea(kind: PageAreaKind) {
+  async function moveCaret({ section, paragraph, unit }: BodyPlace) {
+    const state = editor.getEditorState();
+    await editor.setSelection(
+      createParagraphSelection(state, { section, paragraph, startUnit: unit }),
+      { stateVersion: state.stateVersion },
+    );
+  }
+
+  /** One for some of the pages stands beside the one that this page shows already. */
+  async function openPageArea(kind: PageAreaKind, pages?: AreaPages) {
     if (!presentation(kind).enabled) return;
     const area = options.host()?.getPageArea?.(kind);
     const name = areaName[kind];
-    if (area?.shown) {
-      const state = editor.getEditorState();
+    const there =
+      pages === undefined || pages === area?.shown?.pages || !area?.anchor ? area?.shown : null;
+    if (there) {
       try {
-        await editor.setSelection(
-          createParagraphSelection(state, { ...area.shown, startUnit: 0 }),
-          { stateVersion: state.stateVersion },
-        );
+        await moveCaret({ ...there, unit: 0 });
         options.onStatus(`${name}로 커서를 옮겼습니다.`);
       } catch {
         options.onStatus(`이 ${name}은 편집할 수 없습니다.`);
       }
-    } else if (area?.anchor)
-      await insert(
-        at(area.anchor),
-        { kind, area: { ...area.area } },
-        `${name}을 넣었습니다. 바로 입력하세요.`,
+    } else if (area?.anchor) {
+      const { anchor, side } = area;
+      const title = pages && pages !== 'both' ? `${pageNames[pages]} ${name}` : name;
+      const placed = await insert(
+        at(anchor),
+        { kind, area: { ...area.area, ...(pages && { pages }) } },
+        `${title}을 넣었습니다. 바로 입력하세요.`,
       );
+      // The new one is on other pages, so the caret goes back to the text, behind its anchor.
+      if (placed && pages && pages !== 'both' && pages !== side && !disposed) {
+        await moveCaret({ ...anchor, unit: anchor.unit + (hwp5() ? 1 : 0) }).catch(() => {});
+        options.onStatus(`${title}을 넣었습니다. ${pageNames[pages]}에서 편집할 수 있습니다.`);
+      }
+    }
     if (!disposed) options.onClose();
+  }
+
+  function openPageAreaOptions() {
+    if (dialog || busy || disposed) return;
+    if (options.root.querySelector('dialog[open]')) {
+      options.onStatus('열린 창을 먼저 닫아주세요.');
+      return;
+    }
+    const doc = options.root.ownerDocument;
+    const dismiss = () => {
+      close();
+      options.onClose();
+    };
+    const view = createDialogLayer(options.root, {
+      role: 'page-area-dialog',
+      title: '머리말/꼬리말 넣기',
+      mode: 'modal',
+      onDismiss: dismiss,
+    });
+    dialog = view;
+    const choice = (title: string, names: Readonly<Record<string, string>>) => {
+      const label = doc.createElement('label');
+      label.textContent = `${title} `;
+      const select = doc.createElement('select');
+      for (const [value, text] of Object.entries(names)) {
+        const option = doc.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        select.append(option);
+      }
+      label.append(select);
+      view.body.append(label);
+      return select;
+    };
+    view.body.className += ' hwp-dialog-fields';
+    const kind = choice('종류', areaName);
+    const pages = choice('적용 쪽', pageNames);
+    const status = doc.createElement('p');
+    status.setAttribute('role', 'status');
+    view.body.append(status);
+    const apply = doc.createElement('button');
+    const cancel = doc.createElement('button');
+    apply.type = cancel.type = 'button';
+    apply.textContent = '넣기';
+    cancel.textContent = '취소';
+    const refresh = () => {
+      const { enabled, reason } = presentation(kind.value as PageAreaKind);
+      apply.disabled = !enabled;
+      status.textContent = enabled ? '' : (reason ?? '');
+    };
+    kind.addEventListener('change', refresh);
+    cancel.addEventListener('click', dismiss);
+    apply.addEventListener('click', () => {
+      const chosen = [kind.value as PageAreaKind, pages.value as AreaPages] as const;
+      close();
+      void openPageArea(...chosen);
+    });
+    view.footer.append(apply, cancel);
+    view.setDefaultButton(apply);
+    refresh();
+    view.show(kind);
   }
 
   return {
     presentation,
     openShapes,
     openPageArea,
+    openPageAreaOptions,
     insertMemo,
     dispose() {
       disposed = true;
