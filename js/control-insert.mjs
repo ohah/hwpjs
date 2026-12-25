@@ -418,7 +418,8 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       if (!available()) throw Error('ControlInsertionUnavailable');
       requireInlineObjectPlacement(wasm, request);
       const bytes = encoder.encode(JSON.stringify(request));
-      if (bytes.length > 8 * 1024 * 1024) throw Error('LimitExceeded');
+      // A picture of 8 MiB takes a third more as text.
+      if (bytes.length > 12 * 1024 * 1024) throw Error('LimitExceeded');
       return place(
         applyNativeEdit(
           memory,

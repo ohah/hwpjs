@@ -153,12 +153,29 @@ interface PageBorderSides<Value> {
   readonly top: Value;
   readonly bottom: Value;
 }
+export interface PageBackgroundImage {
+  /** `TOTAL` fits the size, `TILE` repeats, and the others name a place. HWP5 has no `ZOOM`. */
+  readonly mode:
+    | 'TOTAL'
+    | 'ZOOM'
+    | 'TILE'
+    | `TILE_${'HORZ_TOP' | 'HORZ_BOTTOM' | 'VERT_LEFT' | 'VERT_RIGHT'}`
+    | `CENTER${'' | '_TOP' | '_BOTTOM'}`
+    | `${'LEFT' | 'RIGHT'}_${'CENTER' | 'TOP' | 'BOTTOM'}`;
+  /** A PNG or JPEG file of at most 8 MiB. */
+  readonly data?: Uint8Array;
+}
 /** The border and the background of the pages of the section that holds the target. */
 export interface PageBorderInsertValues {
   /** A side that is left out keeps its line. */
   readonly lines?: Partial<PageBorderSides<PageBorderLine>>;
   /** 0xRRGGBB, or null for none. The present one stays when this is left out. */
   readonly background?: number | null;
+  /**
+   * The picture behind the pages, or null for none. Without `data` the present picture lies in
+   * another way. It stays as it is when this is left out.
+   */
+  readonly image?: PageBackgroundImage | null;
   /** Outwards from the text area, or inwards from the edges of the paper. */
   readonly basis?: 'page' | 'paper';
   /** HWPUNIT. 5 mm by default. */

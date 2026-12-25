@@ -21,6 +21,7 @@ export type {
   PageNumberInsertValues,
   ColumnsInsertValues,
   ColumnWidth,
+  PageBackgroundImage,
   PageBorderInsertValues,
   PageAreaPagesInsertValues,
   ParagraphStyleInsertValues,

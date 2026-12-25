@@ -8,6 +8,7 @@ import {
   pageBackgroundTone,
   pageBorderPlan,
 } from '../web/preview/page-border.mjs';
+import { PAGE_BACKGROUND_NODE } from '../js/page-border.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
@@ -33,6 +34,13 @@ async function open(format, bytes) {
     async content() {
       const load = { kind: 'load', format, bytes: new Uint8Array(save()) };
       return (await createReaderRuntime({ wasmModule }).request(load)).content;
+    },
+    /** The file behind the pages of a saved document. */
+    async picture() {
+      const reader = createReaderRuntime({ wasmModule });
+      await reader.request({ kind: 'load', format, bytes: new Uint8Array(save()) });
+      const page = { section: 0, listNode: PAGE_BACKGROUND_NODE };
+      return (await reader.request({ kind: 'table-background-bytes', ...page })).bytes;
     },
     change(pageBorder) {
       const options = { kind: 'page-border', pageBorder };
@@ -99,6 +107,62 @@ for (const [format, name] of [
     ])
       assert.throws(() => document.change(bad), /InvalidControlInsert/);
     for (let i = 0; i < 3; i++) document.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(source));
+  });
+
+const picture = (type) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(`../src/testing/fixtures/image-source-crop/own-quadrants.${type}`, import.meta.url),
+    ),
+  );
+for (const [format, name] of [
+  ['hwpx', 'noori.hwpx'],
+  ['hwp5', 'noori.hwp'],
+])
+  test(`${format}: a picture is put behind the pages, laid in another way and taken away`, async () => {
+    const source = fixture(name);
+    const document = await open(format, source);
+    const before = await document.content();
+    const page = async () => (await document.content()).pageBorders[0];
+    const done = (value) => {
+      const result = document.change(value);
+      assert.equal(result.application, 'applied', result.error);
+    };
+    assert.throws(() => document.change({ image: { mode: 'ROUND' } }), /InvalidControlInsert/);
+    assert.throws(() => document.change({ image: { mode: 'TOTAL', data: 'x' } }), TypeError);
+    assert.equal(document.change({ image: { mode: 'TILE' } }).error, 'MissingPageBackgroundImage');
+    const text = new TextEncoder().encode('no picture');
+    assert.equal(document.change({ image: { mode: 'TILE', data: text } }).application, 'unapplied');
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(source));
+
+    const png = picture('png');
+    done({ background: 0xffeecc, image: { mode: 'TOTAL', data: png } });
+    const { image } = await page();
+    assert.deepEqual(
+      [image.mode, image.brightness, image.contrast, image.gray, image.color],
+      ['TOTAL', 0, 0, false, 0xffeecc],
+    );
+    assert.deepEqual(Buffer.from(await document.picture()), Buffer.from(png));
+    // The rest of the document keeps its pictures and borders.
+    const look = (row) => [row.text, row.paragraphShape, row.tableCell?.borderFillId];
+    assert.deepEqual((await document.content()).paragraphs.map(look), before.paragraphs.map(look));
+
+    done({ image: { mode: 'CENTER' } });
+    assert.deepEqual([(await page()).image.mode, (await page()).image.color], ['CENTER', 0xffeecc]);
+    // A line or another color leaves the picture.
+    done({ lines: { top: line }, background: null });
+    assert.deepEqual([(await page()).image.mode, (await page()).image.color], ['CENTER', null]);
+    assert.deepEqual(Buffer.from(await document.picture()), Buffer.from(png));
+
+    const jpeg = picture('jpg');
+    done({ image: { mode: 'TILE', data: jpeg } });
+    assert.equal((await page()).image.mode, 'TILE');
+    assert.deepEqual(Buffer.from(await document.picture()), Buffer.from(jpeg));
+    done({ image: null });
+    const bare = await page();
+    assert.deepEqual([bare.image, bare.background, bare.lines.top], [null, { none: {} }, line]);
+    for (let i = 0; i < 5; i++) document.undo();
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(source));
   });
 

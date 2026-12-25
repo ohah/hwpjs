@@ -1,10 +1,32 @@
 import { BORDER_LINE_STYLES, BORDER_WIDTHS_HUNDREDTH_MM } from './border-fill-values.mjs';
+import { copyFileTransformInput } from './file-transform-input.mjs';
 
 // The border and the background of the pages of a section, in the same shape for both formats.
 export const PAGE_BORDER_SIDES = Object.freeze(['left', 'right', 'top', 'bottom']);
 const PAGES = ['all', 'not_first', 'first_only'];
 /** No element has this number. The reader of table backgrounds gives the picture behind the pages. */
 export const PAGE_BACKGROUND_NODE = 0xffffffff;
+
+/** The ways in which a picture lies behind the pages. Only HWPX has `ZOOM`. */
+export const PAGE_IMAGE_MODES = Object.freeze([
+  'TOTAL',
+  'ZOOM',
+  'TILE',
+  'TILE_HORZ_TOP',
+  'TILE_HORZ_BOTTOM',
+  'TILE_VERT_LEFT',
+  'TILE_VERT_RIGHT',
+  'CENTER',
+  'CENTER_TOP',
+  'CENTER_BOTTOM',
+  'LEFT_CENTER',
+  'LEFT_TOP',
+  'LEFT_BOTTOM',
+  'RIGHT_CENTER',
+  'RIGHT_TOP',
+  'RIGHT_BOTTOM',
+]);
+const maxImageBytes = 8 * 1024 * 1024;
 
 /** What the engine reads. A line or a background that it does not know is null. */
 export function decodePageBorder(bytes) {
@@ -64,7 +86,7 @@ export function checkedPageBorder(input, { record, integer, flag }) {
   const p = record(
     input,
     [],
-    ['lines', 'background', 'basis', 'offsets', 'header', 'footer', 'fillArea', 'pages'],
+    ['lines', 'background', 'image', 'basis', 'offsets', 'header', 'footer', 'fillArea', 'pages'],
   );
   const refuse = () => {
     throw Error('InvalidControlInsertRequest');
@@ -82,11 +104,21 @@ export function checkedPageBorder(input, { record, integer, flag }) {
     };
   }
   const offsets = record(p.offsets ?? {}, [], PAGE_BORDER_SIDES);
+  const picture = (input) => {
+    const { mode, data } = record(input, ['mode'], ['data']);
+    return {
+      mode: one(PAGE_IMAGE_MODES, mode),
+      ...(data !== undefined && {
+        data: copyFileTransformInput(data, maxImageBytes, 'PageBackgroundImage'),
+      }),
+    };
+  };
   return {
     lines: checked,
     ...(p.background !== undefined && {
       background: p.background === null ? null : integer(p.background, 0, 0xffffff),
     }),
+    ...(p.image !== undefined && { image: p.image === null ? null : picture(p.image) }),
     basis: one(['page', 'paper'], p.basis ?? 'page'),
     offsets: Object.fromEntries(
       PAGE_BORDER_SIDES.map((side) => [side, integer(offsets[side] ?? 1417, 0, 0x7fff)]),
@@ -98,9 +130,24 @@ export function checkedPageBorder(input, { record, integer, flag }) {
   };
 }
 
-export function pageBorderWire({ lines, background, fillArea, pages, ...rest }) {
+function base64(bytes) {
+  const parts = [];
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    parts.push(String.fromCharCode(...bytes.subarray(at, at + 0x8000)));
+  return btoa(parts.join(''));
+}
+
+function imageWire(image) {
+  if (image === undefined) return { keep: {} };
+  if (image === null) return { none: {} };
+  const { mode, data } = image;
+  return data ? { file: { mode, data: base64(data) } } : { mode };
+}
+
+export function pageBorderWire({ lines, background, image, fillArea, pages, ...rest }) {
   return {
     ...rest,
+    image: imageWire(image),
     edges: PAGE_BORDER_SIDES.map((side) => {
       if (!lines[side]) return null;
       const { width, ...line } = lines[side];
