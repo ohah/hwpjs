@@ -115,13 +115,36 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if (v.paragraph_shape >= resources.paragraphs.para_shapes or v.character_shape >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
             return error.InvalidNoteResources;
     }
-    const current = document.sections[req.section];
+    var current = document.sections[req.section];
     const raw = decoded[req.section];
     const selected = try anchor.resolve(a, &current, req.anchor);
+    const new_value = if (edit == .control) edit.control.value else null;
     // A memo is a field, which text in a table cell takes like any other.
-    const field = edit == .unwrap or (edit == .control and edit.control.value.memo != null);
-    // Columns change a definition that is already there and no text.
-    const columns = if (edit == .control) edit.control.value.columns else null;
+    const click = if (new_value) |value| value.click_field else null;
+    const field = edit == .unwrap or click != null or (new_value != null and new_value.?.memo != null);
+    // Columns change a definition that is already there, and a caption goes into an object. Neither
+    // changes the text.
+    const columns = if (new_value) |value| value.columns else null;
+    const caption = if (new_value) |value| value.caption else null;
+    const same_text = columns != null or caption != null;
+    // A click field around no text holds its guide, which becomes text of the paragraph first.
+    var guided: ?model.Section = null;
+    defer if (guided) |*value| value.deinit(a);
+    var guide_units: u32 = 0;
+    if (click) |value| if (value.length == 0) {
+        guide_units = @intCast(std.unicode.calcUtf16LeLen(value.guide) catch return error.InvalidControlInsertRequest);
+        guided = try @import("../../model/clone.zig").section(a, current);
+        try @import("plain_text.zig").applyHyperlinkTransaction(a, raw, version, &guided.?.paragraphs[selected], .{
+            .section = req.section,
+            .paragraph = selected,
+            .start_unit = req.anchor.unit,
+            .end_unit = req.anchor.unit,
+            .utf8 = value.guide,
+        }, resources.paragraphs.char_shapes);
+        current = guided.?;
+    };
+    // Units of the text that the new field goes around.
+    const around: ?u32 = if (click) |value| @max(value.length, guide_units) else if (new_value) |value| (if (value.memo) |memo| memo.length else null) else null;
     if (!field and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, req.section, current);
     defer protection.deinit(a);
@@ -149,15 +172,15 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const behind_it = selected == span.end.paragraph and req.anchor.unit > span.end.unit;
             if (!before_it and !behind_it) return error.UnsupportedNoteFieldHost;
         }
-    } else if (edit != .unwrap and columns == null) for (spans) |span| {
+    } else if (edit != .unwrap and !same_text) for (spans) |span| {
         if (selected < span.begin.paragraph or selected > span.end.paragraph) continue;
         const unit = req.anchor.unit;
-        const end = if (edit == .remove) std.math.add(u32, unit, 8) catch return error.InvalidTextPosition else unit;
+        const end = std.math.add(u32, unit, if (edit == .remove) 8 else around orelse 0) catch return error.InvalidTextPosition;
         if ((selected != span.begin.paragraph or end >= span.begin.unit) and (selected != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedNoteFieldHost;
     };
     const char_count = resources.paragraphs.char_shapes;
     const Changed = struct { section: @import("inline_create_section.zig").Result, numbered: ?struct { kind: note.Kind, next: @import("note_create_numbering.zig").Sequence } = null, removed: ?mapping.ParagraphRange = null };
-    var memo_marks: ?[2][16]u8 = null;
+    var field_marks: ?[2][16]u8 = null;
     const changed_note: Changed = switch (edit) {
         .insert => |create| blk: {
             const scope = try continuation.scopeAt(a, decoded[0..req.section], emitted, version, create.kind);
@@ -178,7 +201,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             identity.level = emitted_tree.nodes[try normalized.paragraphs[selected].originalNode()].record.framing.level + 1;
             var fragment = try @import("memo_create_records.zig").create(a, version, create.value, identity, limits.max_bytes);
             defer fragment.deinit();
-            memo_marks = .{ fragment.begin, fragment.end };
+            field_marks = .{ fragment.begin, fragment.end };
             var section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
                 .anchor = fragment.begin,
                 .records = fragment.field,
@@ -193,6 +216,22 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             section.raw = raw_with_list;
             if (section.raw.len > limits.max_bytes) return error.LimitExceeded;
             break :blk .{ .section = section };
+        } else if (click) |value| blk: {
+            const Fragment = @import("click_field_records.zig").Fragment;
+            const level = emitted_tree.nodes[try normalized.paragraphs[selected].originalNode()].record.framing.level + 1;
+            var fragment = try @import("click_field_records.zig").create(a, value, try @import("hyperlink_insert.zig").nextInstance(decoded), level, limits.max_bytes);
+            defer fragment.deinit();
+            field_marks = .{ Fragment.begin, Fragment.end };
+            break :blk .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
+                .anchor = Fragment.begin,
+                .records = fragment.records,
+                .record_count = fragment.count,
+                .field_end = std.math.add(u32, req.anchor.unit, around.?) catch return error.InvalidTextPosition,
+                .end_marker = Fragment.end,
+            }, char_count, limits.max_bytes) };
+        } else if (caption) |value| blk: {
+            const owner = try normalized.paragraphs[selected].originalNode();
+            break :blk .{ .section = try @import("caption_section.zig").write(a, decoded[0..req.section], version, emitted_tree, owner, req.anchor.unit, value, create.value.resources orelse return error.MissingControlInsertStyle, limits.max_bytes) };
         } else if (columns) |value| blk: {
             const written = try @import("column_settings_section.zig").write(a, emitted, version, emitted_tree, normalized, selected, value);
             errdefer a.free(written.raw);
@@ -240,9 +279,9 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const id = if (create.kind == .footnote) rules.id("fn  ") else rules.id("en  ");
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(17, id));
         },
-        .control => |create| if (memo_marks) |marks|
-            try draft_mod.wrapField(a, host, unit, unit + create.value.memo.?.length, parts.metadata.ranges, char_count, limits.max_bytes, marks[0], marks[1])
-        else if (columns != null)
+        .control => |create| if (field_marks) |marks|
+            try draft_mod.wrapField(a, host, unit, unit + around.?, parts.metadata.ranges, char_count, limits.max_bytes, marks[0], marks[1])
+        else if (same_text)
             try @import("../../model/clone.zig").paragraph(a, host)
         else blk: {
             const id = controls.controlId(create.value.kind);
@@ -299,11 +338,10 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         const old_host = try anchor.resolve(a, &current, entry.anchor);
         const mapped = try movement.mapParagraph(old_host);
         entry.anchor.host = .{ .original_node = try candidate.paragraphs[mapped].originalNode() };
-        if (old_host == selected and columns == null) {
+        if (old_host == selected and !same_text) {
             const splice = @import("../../model/protected_point_splice.zig").unit;
-            if (edit == .control) if (edit.control.value.memo) |memo| {
-                entry.anchor.unit = try splice(entry.anchor.unit, unit + memo.length, 0, 8);
-            };
+            entry.anchor.unit = try splice(entry.anchor.unit, unit, 0, guide_units);
+            if (around) |units| entry.anchor.unit = try splice(entry.anchor.unit, unit + units, 0, 8);
             if (edit == .unwrap) {
                 if (edit.unwrap.end) |end| entry.anchor.unit = try splice(entry.anchor.unit, end.unit, 8, 0);
                 entry.anchor.unit = try splice(entry.anchor.unit, unit, 8, 0);

@@ -8,7 +8,7 @@ pub const Fragment = struct {
     records: []const u8,
     record_count: u32,
     field_end: ?u32 = null,
-    /// The end mark of a memo field. A web field has a fixed one.
+    /// The end mark of a memo or a click field. A web field has a fixed one.
     end_marker: ?[16]u8 = null,
     cell_equation: ?@import("equation_create_request.zig").Request = null,
 };
@@ -144,8 +144,8 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             if (code >= 32 or rules.expectedCode(id) != code or fragment.record_count == 0) return error.InvalidInlineFragment;
             mask |= @as(u32, 1) << @intCast(code);
             if (fragment.field_end) |end| {
-                const expected = if (fragment.end_marker == null) @import("hyperlink_web.zig").id else @import("memo_create_records.zig").field_id;
-                if (code != 3 or id != expected or end <= unit) return error.InvalidInlineFragment;
+                const expected = if (fragment.end_marker == null) id == @import("hyperlink_web.zig").id else id == @import("memo_create_records.zig").field_id or id == @import("click_field_records.zig").id;
+                if (code != 3 or !expected or end <= unit) return error.InvalidInlineFragment;
                 mask |= 1 << 4;
                 if (fragment.end_marker) |last| break :blk try draft_mod.wrapField(a, p, unit, end, parts.metadata.ranges, char_count, limit, fragment.anchor, last);
                 break :blk try draft_mod.wrapWebField(a, p, unit, end, parts.metadata.ranges, char_count, limit);

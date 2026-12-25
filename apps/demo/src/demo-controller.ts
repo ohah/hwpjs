@@ -965,6 +965,9 @@ export async function mountDemo(
       'hide-page-parts': controlInsert.presentation('page'),
       'column-settings': controlInsert.presentation('columns'),
       'insert-comment': controlInsert.presentation('memo'),
+      'insert-caption': controlInsert.presentation('caption'),
+      'insert-click-field': controlInsert.presentation('text'),
+      'insert-band': controlInsert.presentation('text'),
       'delete-comment': fieldRemove.presentation(),
       'delete-page-area': fieldRemove.presentation('page-area'),
       'edit-chart-data': chartDataPresentation(),
@@ -1556,6 +1559,18 @@ export async function mountDemo(
     }
     if (action.command === 'column-settings') {
       controlInsert.openColumns();
+      return;
+    }
+    if (action.command === 'insert-caption') {
+      void controlInsert.insertCaption();
+      return;
+    }
+    if (action.command === 'insert-band') {
+      void controlInsert.insertBand();
+      return;
+    }
+    if (action.command === 'insert-click-field') {
+      controlInsert.openClickField();
       return;
     }
     if (action.command === 'insert-new-number') {

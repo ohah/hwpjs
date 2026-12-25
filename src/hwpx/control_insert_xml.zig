@@ -9,7 +9,8 @@ pub const Identity = struct { object: u32, instance: u32, paragraph: u32, z_orde
 
 pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: usize) ![]u8 {
     try values.validate(value);
-    if (value.kind == .columns) return error.InvalidControlInsertRequest;
+    // These two change what is there. A caption has a writer of its own.
+    if (value.kind == .columns or value.kind == .caption) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (id.object == 0 or id.instance == 0 or (value.kind.text() and id.paragraph == 0)) return error.InvalidControlInsertIdentity;
     var out: std.Io.Writer.Allocating = .init(a);
@@ -24,6 +25,18 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
         const command_xml = try @import("../xml/text_writer.zig").encode(a, command, limit);
         defer a.free(command_xml);
         memoBegin(w, value, id, author, command_xml) catch return error.OutOfMemory;
+    } else if (value.click_field) |field| {
+        const begin = try clickBegin(a, field, id.object, limit);
+        defer a.free(begin);
+        w.writeAll(begin) catch return error.OutOfMemory;
+        // The guide stands in the field until someone writes over it.
+        if (field.length == 0) {
+            const guide = try @import("../xml/text_writer.zig").encode(a, field.guide, limit);
+            defer a.free(guide);
+            const end = try fieldEnd(a, id.object, click_field);
+            defer a.free(end);
+            w.print("<hp:t xmlns:hp=\"{s}\">{s}</hp:t>{s}", .{ uri, guide, end }) catch return error.OutOfMemory;
+        }
     } else (if (value.page_number) |number| pageNumber(w, number) else if (value.new_number) |new| newNumber(w, new) else if (value.page_hiding) |hiding| pageHiding(w, hiding) else if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
     if (out.written().len > limit) return error.LimitExceeded;
     return out.toOwnedSlice();
@@ -81,6 +94,48 @@ fn memoBegin(w: *std.Io.Writer, value: values.Values, id: Identity, author: []co
     try w.writeAll("</hp:subList></hp:fieldBegin></hp:ctrl>");
 }
 
+/// Every field that asks for its text has this number, the letters of its control in HWP5.
+const click_field = 0x25636c6b;
+
+fn clickBegin(a: std.mem.Allocator, field: values.ClickField, id: u32, limit: usize) ![]u8 {
+    const encode = @import("../xml/text_writer.zig").encode;
+    const command = try @import("named_field_create.zig").commandValue(a, .{ .direction = field.guide, .memo = field.help });
+    defer a.free(command);
+    const name = try @import("../xml/attribute_writer.zig").encode(a, field.name, limit);
+    defer a.free(name);
+    const command_xml = try encode(a, command, limit);
+    defer a.free(command_xml);
+    const guide = try encode(a, field.guide, limit);
+    defer a.free(guide);
+    const help = try encode(a, field.help, limit);
+    defer a.free(help);
+    return std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldBegin id=\"{d}\" type=\"CLICK_HERE\" name=\"{s}\" editable=\"1\" dirty=\"{d}\" zorder=\"-1\" fieldid=\"{d}\"><hp:parameters cnt=\"{d}\" name=\"\"><hp:integerParam name=\"Prop\">9</hp:integerParam><hp:stringParam name=\"Command\" xml:space=\"preserve\">{s}</hp:stringParam><hp:stringParam name=\"Direction\">{s}</hp:stringParam>{s}{s}{s}</hp:parameters></hp:fieldBegin></hp:ctrl>", .{
+        uri,                             id,                                             name,
+        @intFromBool(field.length != 0), click_field,                                    @as(u8, if (help.len == 0) 3 else 4),
+        command_xml,                     guide,                                          if (help.len == 0) "" else "<hp:stringParam name=\"HelpState\">",
+        help,                            if (help.len == 0) "" else "</hp:stringParam>",
+    });
+}
+
+fn fieldEnd(a: std.mem.Allocator, id: u32, number: u32) ![]u8 {
+    return std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></hp:ctrl>", .{ uri, id, number });
+}
+
+pub const CaptionNumber = struct { label: []const u8, kind: []const u8, number: u32 };
+
+/// The caption of an object with this width. One space stands behind the number, where typing goes on.
+pub fn caption(a: std.mem.Allocator, value: values.Caption, numbered: CaptionNumber, width: u32, paragraph_id: u32, resources: values.Resources) ![]u8 {
+    var side: [8]u8 = undefined;
+    return std.fmt.allocPrint(a, "<hp:caption xmlns:hp=\"{s}\" side=\"{s}\" fullSz=\"0\" width=\"{d}\" gap=\"{d}\" lastWidth=\"{d}\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"TOP\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\"><hp:p id=\"{d}\" paraPrIDRef=\"{d}\" styleIDRef=\"{d}\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\"><hp:run charPrIDRef=\"{d}\"><hp:t>{s} </hp:t><hp:ctrl><hp:autoNum num=\"{d}\" numType=\"{s}\"><hp:autoNumFormat type=\"DIGIT\" userChar=\"\" prefixChar=\"\" suffixChar=\"\" supscript=\"0\"/></hp:autoNum></hp:ctrl><hp:t> </hp:t></hp:run></hp:p></hp:subList></hp:caption>", .{
+        uri,                  std.ascii.upperString(&side, @tagName(value.side)),
+        values.Caption.width, values.Caption.gap,
+        width,                paragraph_id,
+        resources.paragraph,  resources.style,
+        resources.character,  numbered.label,
+        numbered.number,      numbered.kind,
+    });
+}
+
 pub const MemoEnd = struct {
     /// Only this text names the placeholder.
     name: []const u8,
@@ -93,8 +148,8 @@ pub const MemoEnd = struct {
     }
 };
 
-/// The end of the memo field, and a bookmark that keeps its place.
-pub fn memoEnd(a: std.mem.Allocator, id: u32) !MemoEnd {
+/// The end of a field around text, and a bookmark that keeps its place.
+pub fn fieldPair(a: std.mem.Allocator, kind: values.Kind, id: u32) !MemoEnd {
     const name = try std.fmt.allocPrint(a, "hwpjs-memo-end-{d}", .{id});
     errdefer a.free(name);
     const placeholder = try std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:bookmark name=\"{s}\"/></hp:ctrl>", .{ uri, name });
@@ -102,7 +157,7 @@ pub fn memoEnd(a: std.mem.Allocator, id: u32) !MemoEnd {
     return .{
         .name = name,
         .placeholder = placeholder,
-        .end = try std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></hp:ctrl>", .{ uri, id, memo_field }),
+        .end = try fieldEnd(a, id, if (kind == .memo) memo_field else click_field),
     };
 }
 

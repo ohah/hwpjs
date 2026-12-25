@@ -31,6 +31,8 @@ export interface ControlInsertHost {
   selectDrawnShape?(shape: DrawnShape): Promise<boolean>;
   getPageArea?(kind: PageAreaKind): PageAreaPlace | null;
   getPageOpening?(): BodyPlace | null;
+  getObjectPlace?(): BodyPlace | null;
+  getCaretLineWidth?(): number | null;
 }
 const shapes: readonly (readonly [NewDrawingKind, string, string])[] = [
   ['rectangle', '사각형', 'M4 7h24v18H4z'],
@@ -96,12 +98,25 @@ export function createControlInsertTool(options: {
     disposed = false;
 
   function presentation(
-    kind: 'shape' | 'memo' | 'page-area' | 'page-number' | 'page' | 'columns' | PageAreaKind,
+    kind:
+      | 'shape'
+      | 'memo'
+      | 'page-area'
+      | 'page-number'
+      | 'page'
+      | 'columns'
+      | 'caption'
+      | 'text'
+      | PageAreaKind,
   ): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
+    if (kind === 'caption')
+      return options.host()?.getObjectPlace?.()
+        ? { enabled: true, surfaceSelection: true }
+        : { enabled: false, reason: '개체를 고르거나 표 안에 커서를 두세요.' };
     if (kind !== 'shape' && kind !== 'header' && kind !== 'footer') return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
@@ -339,6 +354,7 @@ export function createControlInsertTool(options: {
       choice(title: string, names: Readonly<Record<string, string>>): HTMLSelectElement;
       check(title: string, checked: boolean): HTMLInputElement;
       number(title: string, value: number, limits: NumberLimits): HTMLInputElement;
+      text(title: string, value: string): HTMLInputElement;
     }) => {
       first: HTMLElement;
       state(): ActionAvailability;
@@ -406,6 +422,12 @@ export function createControlInsertTool(options: {
         input.addEventListener('input', refresh);
         return row(title, input);
       },
+      text(title, value) {
+        const input = doc.createElement('input');
+        Object.assign(input, { type: 'text', maxLength: 200, value });
+        input.addEventListener('input', refresh);
+        return row(title, input);
+      },
     });
     view.body.append(status);
     cancel.addEventListener('click', dismiss);
@@ -418,8 +440,8 @@ export function createControlInsertTool(options: {
     view.setDefaultButton(apply);
     refresh();
     view.show(form.first);
-    // What is typed first replaces the number.
-    if ((form.first as HTMLInputElement).type === 'number')
+    // What is typed first replaces the value.
+    if (['number', 'text'].includes((form.first as HTMLInputElement).type))
       (form.first as HTMLInputElement).select();
   }
 
@@ -540,6 +562,91 @@ export function createControlInsertTool(options: {
     });
   }
 
+  async function insertCaption() {
+    const place = options.host()?.getObjectPlace?.();
+    if (!place) options.onStatus('캡션을 달 개체를 고르거나 표 안에 커서를 두세요.');
+    else
+      await insert(
+        at(place),
+        { kind: 'caption', caption: {} },
+        '캡션을 넣었습니다. 이어서 제목을 입력하세요.',
+      );
+    if (!disposed) options.onClose();
+  }
+
+  /** A line as wide as the text, which Hancom Office calls a paragraph band. */
+  async function insertBand() {
+    const width = options.host()?.getCaretLineWidth?.();
+    const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
+    if (!width || !selection) options.onStatus('띠를 넣을 자리에 커서를 놓으세요.');
+    else
+      await insert(
+        at({
+          section: selection.section,
+          paragraph: selection.paragraph,
+          unit: selection.startUnit,
+        }),
+        { kind: 'line', box: { width, height: 0, inLine: true } },
+        '문단 띠를 넣었습니다.',
+      );
+    if (!disposed) options.onClose();
+  }
+
+  function openClickField() {
+    const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
+    if (!selection) {
+      options.onStatus('누름틀을 넣을 자리에 커서를 놓으세요.');
+      return;
+    }
+    const { section, paragraph, startUnit: unit, endUnit } = selection;
+    openChoices('click-field-dialog', '누름틀 넣기', ({ text }) => {
+      const guide = text('안내문', '이곳을 마우스로 누르고 내용을 입력하세요.');
+      const help = text('도움말', '');
+      const name = text('필드 이름', '');
+      return {
+        first: guide,
+        state: () => {
+          const state = presentation('text');
+          return state.enabled && !guide.value.trim()
+            ? { enabled: false, reason: '빈칸에 보일 안내문을 적어 주세요.' }
+            : state;
+        },
+        async apply() {
+          const clickField = {
+            guide: guide.value,
+            help: help.value,
+            name: name.value,
+            length: endUnit - unit,
+          };
+          const placed = await insert(
+            at({ section, paragraph, unit }),
+            { kind: 'click-field', clickField },
+            '누름틀을 넣었습니다.',
+          );
+          if (placed && !disposed) {
+            // The guide is selected, so what is typed next takes its place.
+            const state = editor.getEditorState();
+            // HWP5 counts the mark in front of it as a letter.
+            const start = unit + (hwp5() ? 1 : 0);
+            const end = start + (clickField.length || clickField.guide.length);
+            await editor
+              .setSelection(
+                createParagraphSelection(state, {
+                  section,
+                  paragraph,
+                  startUnit: start,
+                  endUnit: end,
+                }),
+                { stateVersion: state.stateVersion },
+              )
+              .catch(() => {});
+          }
+          if (!disposed) options.onClose();
+        },
+      };
+    });
+  }
+
   function openNewNumber() {
     openChoices('new-number-dialog', '새 번호로 시작', ({ number }) => {
       const first = number('이 쪽의 번호', 1, { min: '1', max: '65535', step: '1' });
@@ -592,6 +699,9 @@ export function createControlInsertTool(options: {
     openPageNumber,
     openNewNumber,
     openPageHiding,
+    openClickField,
+    insertCaption,
+    insertBand,
     openColumns,
     insertMemo,
     dispose() {

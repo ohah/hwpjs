@@ -2417,11 +2417,11 @@ export fn hwp5_edit_insert_control(ref_ptr: [*]const u8, ref_size: usize, ptr: [
         else => return fail(error.UnsupportedControlInsertOwner),
     };
     const values = @import("../model/control_insertion.zig");
-    const Wire = struct { start: u32, kind: values.Kind, box: ?values.Box = null, area: ?values.Area = null, memo: ?values.Memo = null, page_number: ?values.PageNumber = null, new_number: ?values.NewNumber = null, page_hiding: ?values.PageHiding = null, columns: ?values.Columns = null, resources: ?values.Resources = null };
+    const Wire = struct { start: u32, kind: values.Kind, box: ?values.Box = null, area: ?values.Area = null, memo: ?values.Memo = null, page_number: ?values.PageNumber = null, new_number: ?values.NewNumber = null, page_hiding: ?values.PageHiding = null, caption: ?values.Caption = null, click_field: ?values.ClickField = null, columns: ?values.Columns = null, resources: ?values.Resources = null };
     const parsed = std.json.parseFromSlice(Wire, a, ptr[0..size], .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" }) catch |err| return fail(err);
     defer parsed.deinit();
     const w = parsed.value;
-    const value: values.Values = .{ .kind = w.kind, .box = w.box, .area = w.area, .memo = w.memo, .page_number = w.page_number, .new_number = w.new_number, .page_hiding = w.page_hiding, .columns = w.columns, .resources = w.resources };
+    const value: values.Values = .{ .kind = w.kind, .box = w.box, .area = w.area, .memo = w.memo, .page_number = w.page_number, .new_number = w.new_number, .page_hiding = w.page_hiding, .caption = w.caption, .click_field = w.click_field, .columns = w.columns, .resources = w.resources };
     values.validate(value) catch |err| return fail(err);
     var placed: ?usize = null;
     apply(.{ .insert_control = .{ .section = source.section, .anchor = .{ .host = source.host, .unit = w.start }, .value = value, .placed = &placed } }) catch |err| {

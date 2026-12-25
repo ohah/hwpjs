@@ -187,7 +187,10 @@ export function objectSelectionOwner(source: any, target: CanvasObjectTarget): b
 }
 
 /** Where the text places an object. Null when the source does not say. */
-function objectAnchor(source: any, target: CanvasObjectTarget): string | null {
+export function objectPlace(
+  source: any,
+  target: CanvasObjectTarget,
+): { section: number; paragraph: number; unit: number } | null {
   const [rows, field] =
     target.kind === 'picture'
       ? [source?.pictures, 'pictureNode']
@@ -207,7 +210,12 @@ function objectAnchor(source: any, target: CanvasObjectTarget): string | null {
     owner = row.owner;
   const paragraph = row.hostParagraph ?? row.paragraph ?? owner?.paragraph;
   const unit = row.anchorUnit ?? owner?.anchorUnit;
-  return uint(paragraph) && uint(unit) ? `${paragraph}:${unit}` : null;
+  return uint(paragraph) && uint(unit) ? { section: target.section, paragraph, unit } : null;
+}
+
+function objectAnchor(source: any, target: CanvasObjectTarget): string | null {
+  const place = objectPlace(source, target);
+  return place && `${place.paragraph}:${place.unit}`;
 }
 
 /** Completed pointer gesture -> host commit receipt -> object mode -> focused P.

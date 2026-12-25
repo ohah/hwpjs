@@ -22,6 +22,8 @@ export type {
   ColumnsInsertValues,
   NewNumberInsertValues,
   PageHidingInsertValues,
+  CaptionInsertValues,
+  ClickFieldInsertValues,
   PageAreaInsertArea,
   ControlInsertResources,
   ControlInsertOptions,
@@ -34,7 +36,7 @@ export interface InsertControlPayload {
   readonly selectionVersion: number;
   readonly options: ControlInsertOptions;
 }
-/** Insert a rectangle, ellipse, line, text box, header, footer or memo. */
+/** Insert a drawing, a header, a footer, a field, a caption or a setting of a page. */
 export const INSERT_CONTROL_COMMAND = createCommand<InsertControlPayload>('insert-control');
 
 export function captureControlInsertPayload(input: unknown): InsertControlPayload {
@@ -125,17 +127,14 @@ export function controlInsertMessage(
   if (p.selectionVersion !== state.stateVersion) throw Error('StaleControlInsertSelection');
   if (target.startUnit !== target.endUnit) throw Error('ControlInsertionRequiresCaret');
   // The engine counts a tab or a control in this text as eight units.
-  const about = options.memo
-    ? { ...target, endUnit: target.startUnit + options.memo.length }
-    : target;
+  const field = options.memo ?? options.clickField;
+  const about = field ? { ...target, endUnit: target.startUnit + field.length } : target;
   const row = validateSelection(about, state, true);
-  // A memo is about text, which can stand in a saved table cell too.
+  // A field goes around text, which can stand in a saved table cell too.
   if (
-    !(options.memo
-      ? selectsBodyOrCell(target)
-      : target.owner === `section:${target.section}:body`) ||
+    !(field ? selectsBodyOrCell(target) : target.owner === `section:${target.section}:body`) ||
     row.createdCell ||
-    (row.tableCell && !options.memo) ||
+    (row.tableCell && !field) ||
     row.drawingText ||
     row.drawingCaption
   )
@@ -143,12 +142,18 @@ export function controlInsertMessage(
   const { reference, startUnit, endUnit } = selectionMessage(
     about,
     state,
-    options.memo !== undefined,
+    field !== undefined && field.length > 0,
   );
   if (!reference) throw Error('UnsupportedControlInsertOwner');
-  const memo = options.memo && { memo: { ...options.memo, length: endUnit - startUnit } };
+  const length = endUnit - startUnit;
   return {
     kind: 'insert-control',
-    request: { reference, start: startUnit, ...options, ...memo },
+    request: {
+      reference,
+      start: startUnit,
+      ...options,
+      ...(options.memo && { memo: { ...options.memo, length } }),
+      ...(options.clickField && { clickField: { ...options.clickField, length } }),
+    },
   };
 }

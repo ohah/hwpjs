@@ -3,7 +3,7 @@ import type { DemoCommand } from './shell-contract.ts';
 /** 웹한글처럼 앞 키를 누른 다음 뒤 키로 고르는 명령이다. 뒤 키에서는 Ctrl을 떼지 않아도 된다. */
 const sequences: Readonly<Record<string, Readonly<Record<string, DemoCommand>>>> = {
   KeyG: { KeyC: 'toggle-marks', KeyT: 'toggle-paragraph-marks', KeyQ: 'zoom-reset' },
-  KeyK: { KeyH: 'insert-link' },
+  KeyK: { KeyH: 'insert-link', KeyE: 'insert-click-field' },
   KeyM: {
     KeyK: 'text-color-black',
     KeyR: 'text-color-red',
@@ -15,6 +15,8 @@ const sequences: Readonly<Record<string, Readonly<Record<string, DemoCommand>>>>
     KeyW: 'text-color-white',
   },
   KeyN: {
+    KeyC: 'insert-caption',
+    KeyL: 'insert-band',
     KeyN: 'insert-footnote',
     KeyE: 'insert-endnote',
     KeyI: 'insert-image',

@@ -13,27 +13,30 @@ pub const Kind = enum {
     page_number,
     new_number,
     page_hiding,
+    /// Goes into the object that stands at the place.
+    caption,
+    click_field,
     /// Changes the column definition around the place instead of adding one.
     columns,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .columns => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .columns => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
-            .textbox, .header, .footer, .memo => true,
-            .rectangle, .ellipse, .line, .page_number, .new_number, .page_hiding, .columns => false,
+            .textbox, .header, .footer, .memo, .caption => true,
+            .rectangle, .ellipse, .line, .page_number, .new_number, .page_hiding, .click_field, .columns => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .columns => true,
-            .rectangle, .ellipse, .line, .textbox, .header, .footer, .memo => false,
+            .page_number, .new_number, .page_hiding, .caption, .columns => true,
+            .rectangle, .ellipse, .line, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -42,6 +45,7 @@ pub const Kind = enum {
         return switch (self) {
             .header, .footer => .{ "머리말", "Header" },
             .memo => .{ "메모", "Memo" },
+            .caption => .{ "캡션", "Caption" },
             else => .{ "바탕글", "Normal" },
         };
     }
@@ -121,6 +125,23 @@ pub const PageHiding = struct {
         return out;
     }
 };
+/// A label with its number beside an object. The numbers of each kind count through the document.
+pub const Caption = struct {
+    /// Both formats list the sides in this order.
+    side: enum(u2) { left, right, top, bottom } = .bottom,
+
+    /// Hancom Office gives a new caption these. The width only counts beside the object.
+    pub const width = 8504;
+    pub const gap = 850;
+};
+/// A field that asks for its text.
+pub const ClickField = struct {
+    /// UTF-16 units of the paragraph text that the field takes in. With none it holds the guide.
+    length: u32 = 0,
+    guide: []const u8,
+    help: []const u8 = "",
+    name: []const u8 = "",
+};
 /// Columns of one width for the text that shares a column definition with the place.
 pub const Columns = struct {
     count: u8,
@@ -140,6 +161,8 @@ pub const Values = struct {
     page_number: ?PageNumber = null,
     new_number: ?NewNumber = null,
     page_hiding: ?PageHiding = null,
+    caption: ?Caption = null,
+    click_field: ?ClickField = null,
     columns: ?Columns = null,
     resources: ?Resources = null,
 };
@@ -155,6 +178,7 @@ pub const line_width = 33;
 pub const text_margin = 283;
 const max_size = std.math.maxInt(i32);
 const max_author_bytes = 256;
+const max_field_bytes = 4096;
 /// The end of the year 9999.
 const max_created = 253402300799999;
 
@@ -162,6 +186,16 @@ pub fn validate(value: Values) !void {
     const page_area = value.kind == .header or value.kind == .footer;
     if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null) or (value.kind == .columns) != (value.columns != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .new_number) != (value.new_number != null) or (value.kind == .page_hiding) != (value.page_hiding != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .caption) != (value.caption != null) or (value.kind == .click_field) != (value.click_field != null)) return error.InvalidControlInsertRequest;
+    if (value.click_field) |field| {
+        if (field.length > max_size) return error.InvalidControlInsertSize;
+        if (field.guide.len == 0) return error.InvalidControlInsertRequest;
+        for ([_][]const u8{ field.guide, field.help, field.name }) |text| {
+            if (text.len > max_field_bytes) return error.LimitExceeded;
+            if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidControlInsertRequest;
+            for (text) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;
+        }
+    }
     if (value.new_number) |new| if (new.number == 0) return error.InvalidControlInsertRequest;
     if (value.page_hiding) |hiding| if (hiding.bits() == 0) return error.InvalidControlInsertRequest;
     if (value.resources != null and !value.kind.text()) return error.InvalidControlInsertRequest;

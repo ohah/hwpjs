@@ -17,6 +17,8 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'page-number',
   'new-number',
   'page-hiding',
+  'caption',
+  'click-field',
   'columns',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
@@ -128,6 +130,33 @@ function checkedPageHiding(input) {
   return hidden;
 }
 
+function checkedCaption(input) {
+  const p = record(input, [], ['side']);
+  const side = p.side ?? 'bottom';
+  if (!['left', 'right', 'top', 'bottom'].includes(side))
+    throw Error('InvalidControlInsertRequest');
+  return { side };
+}
+
+function checkedClickField(input) {
+  const p = record(input, ['guide'], ['length', 'help', 'name']);
+  const text = (value = '') => {
+    // oxlint-disable-next-line no-control-regex
+    if (typeof value !== 'string' || !value.isWellFormed() || /[\u0000-\u001f]/.test(value))
+      throw Error('InvalidControlInsertRequest');
+    if (value.length > 1000) throw Error('LimitExceeded');
+    return value;
+  };
+  const guide = text(p.guide);
+  if (!guide) throw Error('InvalidControlInsertRequest');
+  return {
+    length: integer(p.length ?? 0, 0, maxSize),
+    guide,
+    help: text(p.help),
+    name: text(p.name),
+  };
+}
+
 function checkedColumns(input) {
   const p = record(input, ['count'], ['gap', 'line']);
   const line = p.line ?? 'none';
@@ -140,6 +169,8 @@ const ownFields = {
   'page-number': ['pageNumber', checkedPageNumber],
   'new-number': ['newNumber', checkedNewNumber],
   'page-hiding': ['pageHiding', checkedPageHiding],
+  caption: ['caption', checkedCaption],
+  'click-field': ['clickField', checkedClickField],
   columns: ['columns', checkedColumns],
 };
 const fieldOf = (kind) =>
@@ -149,14 +180,15 @@ const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) =>
 /**
  * A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
  * page number its place on this page and the pages after it. A new number and hidden parts are
- * about the page of the place. Columns change the definition that holds at the place.
+ * about the page of the place. A caption goes into the object at the place, and a click field around
+ * text or, with length 0, around its guide. Columns change the definition that holds at the place.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
   const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
   if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
   const [field, checked] = fieldOf(kind);
-  const text = kind === 'textbox' || field === 'area' || field === 'memo';
+  const text = kind === 'textbox' || ['area', 'memo', 'caption'].includes(field);
   const p = record(input, ['kind', field], text ? ['resources'] : []);
   const values = { [field]: checked(p[field], kind) };
   if (p.resources === undefined) return { kind, ...values };
@@ -172,7 +204,8 @@ export function checkedControlInsertOptions(input) {
   };
 }
 const name = (value) => value.replaceAll('-', '_');
-function wire({ box, memo, pageNumber, newNumber, pageHiding, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, ...rest }) {
+  if (clickField) return { ...rest, kind: name(rest.kind), click_field: clickField };
   if (newNumber) return { ...rest, kind: name(rest.kind), new_number: newNumber };
   if (pageHiding) {
     const { masterPage, pageNumber: number, ...parts } = pageHiding;

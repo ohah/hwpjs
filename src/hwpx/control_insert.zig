@@ -40,6 +40,8 @@ fn elementName(kind: values.Kind) []const u8 {
         .page_number => "pageNum",
         .new_number => "newNum",
         .page_hiding => "pageHiding",
+        .caption => "caption",
+        .click_field => "fieldBegin",
         .columns => "colPr",
     };
 }
@@ -54,8 +56,8 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     const p = view.paragraphs[target.paragraph - section.first_paragraph];
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
-    // Only a memo or a drawing in the text line may stand in a table cell.
-    if (value.kind != .memo and (value.box == null or !value.box.?.in_line)) {
+    // Only a field around text or a drawing in the text line may stand in a table cell.
+    if (value.kind != .memo and value.kind != .click_field and (value.box == null or !value.box.?.in_line)) {
         const parent = section.tree.elements[p.template_element].parent orelse return error.UnsupportedControlInsertOwner;
         if (section.tree.elements[parent].parent != null) return error.UnsupportedControlInsertOwner;
     }
@@ -166,13 +168,13 @@ fn holds(tree: *const @import("xml_part_tree.zig").Tree, paragraph: usize, marke
 }
 
 /// A memo begins and ends as a field around its text. The end goes in first
-/// under a name of its own, because half a field is not a document.
-fn around(current: *editor.Session, target: inline_insert.Target, tree: *const @import("xml_part_tree.zig").Tree, place: Place, begin: []const u8, memo: values.Memo, id: u32) ![]u8 {
+/// under a name of its own, because half a field is not a document. A click field does the same.
+fn around(current: *editor.Session, target: inline_insert.Target, tree: *const @import("xml_part_tree.zig").Tree, place: Place, begin: []const u8, kind: values.Kind, length: u32, id: u32) ![]u8 {
     const a = current.allocator;
-    const end_unit = std.math.add(u32, target.unit, memo.length) catch return error.InvalidTextPosition;
+    const end_unit = std.math.add(u32, target.unit, length) catch return error.InvalidTextPosition;
     if (end_unit > try @import("text_site_edit.zig").utf16Length(target.expected_text)) return error.InvalidTextPosition;
     const create = @import("control_insert_xml.zig");
-    const pair = try create.memoEnd(a, id);
+    const pair = try create.fieldPair(a, kind, id);
     defer pair.deinit(a);
     if (std.mem.indexOf(u8, tree.source, pair.name) != null) return error.InvalidControlInsertIdentity;
     const ended = try place.write(a, tree, end_unit, pair.placeholder);
@@ -219,6 +221,18 @@ fn prepareColumns(a: std.mem.Allocator, before: []const u8, current: *const edit
     return .{ .bytes = bytes, .receipt = receipt };
 }
 
+fn prepareCaption(a: std.mem.Allocator, before: []const u8, current: *const editor.Session, place: @import("caption_insert.zig").Place, value: values.Values, paragraph: u32, options: editor.Options) !Prepared {
+    const written = try @import("caption_insert.zig").write(a, current, place, value.caption.?, value.resources.?, paragraph, options.max_xml_bytes);
+    defer a.free(written.xml);
+    const bytes = try @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = current.sections[place.section].entry_index, .bytes = written.xml }}, .{ .max_output_bytes = options.max_output_bytes });
+    errdefer a.free(bytes);
+    const receipt: Receipt = .{ .section = place.section, .kind = .caption, .object_id = written.order, .paragraph_id = paragraph };
+    var reopened = try editor.open(a, bytes, options);
+    defer reopened.deinit();
+    _ = try observe(&reopened, receipt);
+    return .{ .bytes = bytes, .receipt = receipt };
+}
+
 /// `target` is the internal resolver's saved physical target, not public wire.
 pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.Target, request: Request, options: editor.Options) !Prepared {
     if (target.owner != null or target.physical_paragraph == null or target.section != request.target.section or before.len > options.max_input_bytes) return error.InvalidControlInsertOwner;
@@ -230,7 +244,9 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     const tree = &current.sections[target.section].tree;
     if (request.value.columns) |columns| return prepareColumns(a, before, &current, request.target.section, node, columns, options);
     try @import("source_grid_line_cache.zig").validate(a, tree, node);
-    if (request.value.kind != .memo) {
+    // Text that the new field goes around. Without any it stands at the place like a drawing.
+    const length: ?u32 = if (request.value.memo) |memo| memo.length else if (request.value.click_field) |field| (if (field.length == 0) null else field.length) else null;
+    if (length == null and request.value.kind != .caption) {
         const exterior = try @import("field_source_outside_positions.zig").prepareAction(&current, target.section, target.paragraph, target.unit, target.unit, .splice);
         if (exterior) |positions| a.free(positions);
     }
@@ -248,18 +264,19 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     try @import("file_transform_security.zig").validate(a, &doc, options.max_xml_bytes);
     const ids = try inline_insert.nextPackageIds(a, &doc, 3, options.max_xml_bytes, options.max_output_bytes);
     defer a.free(ids);
+    if (value.kind == .caption) return prepareCaption(a, before, &current, .{ .section = target.section, .paragraph = node, .unit = target.unit, .text = target.expected_text }, value, ids[2], options);
     const create = @import("control_insert_xml.zig");
     const order = if (value.kind == .memo) try nextMemo(&current) else try nextOrder(&current);
     const fragment = try create.create(a, value, .{ .object = ids[0], .instance = ids[1], .paragraph = ids[2], .z_order = order }, options.max_xml_bytes);
     defer a.free(fragment);
     var guard: GuardContext = .{ .protection = &protection, .section = target.section };
     var place: Place = .{ .paragraph = node, .witness = target.expected_text, .limit = options.max_xml_bytes, .guard = .{ .context = &guard, .check = GuardContext.check } };
-    if (value.memo) |memo| {
-        place.within = try enclosing(&current, target, node, std.math.add(u32, target.unit, memo.length) catch return error.InvalidTextPosition);
+    if (length) |units| {
+        place.within = try enclosing(&current, target, node, std.math.add(u32, target.unit, units) catch return error.InvalidTextPosition);
         guard.in_field = place.within != null;
     }
-    const changed = if (value.memo) |memo|
-        try around(&current, target, tree, place, fragment, memo, ids[0])
+    const changed = if (length) |units|
+        try around(&current, target, tree, place, fragment, value.kind, units, ids[0])
     else
         try place.write(a, tree, target.unit, fragment);
     defer a.free(changed);
@@ -323,6 +340,11 @@ pub fn observe(session: *const editor.Session, receipt: Receipt) !Observed {
         selected = .{ .index = try std.math.add(usize, section.first_paragraph, index), .element = node };
     }
     const paragraph = selected orelse return error.InvalidControlInsertResult;
+    if (receipt.kind == .caption) {
+        // The number of the caption stands among its text.
+        a.free(try session.anchorText(receipt.section, paragraph.index));
+        return .{ .node = owner, .paragraph = paragraph };
+    }
     // The memo of a text in a field is text in that field too.
     if (!try session.canEdit(receipt.section, paragraph.index) and
         try @import("field_label_range_target.zig").select(session, receipt.section, paragraph.index, 0, 0) == null) return error.InvalidControlInsertResult;

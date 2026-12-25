@@ -272,8 +272,8 @@ export function mountShortcutSettings(options: {
   marksHint.textContent = [
     '문서 입력 영역에서 이어 누르는 키',
     'Ctrl+G 다음 C 조판 부호, T 문단 부호, Q 100% 보기',
-    `Ctrl+N${alternative} 다음 N 각주, E 미주, I 그림, P 쪽 번호, S 쪽 감추기, T 표`,
-    'Ctrl+K 다음 H 링크',
+    `Ctrl+N${alternative} 다음 N 각주, E 미주, I 그림, P 쪽 번호, S 쪽 감추기, T 표, C 캡션, L 문단 띠`,
+    'Ctrl+K 다음 H 링크, E 누름틀',
     'Ctrl+M 다음 K 검정, R 빨강, B 파랑, D 자주, G 초록, Y 노랑, C 청록, W 흰색',
   ].join(' · ');
   const locale = doc.createElement('select');

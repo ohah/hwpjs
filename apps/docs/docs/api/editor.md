@@ -179,6 +179,8 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 쪽 번호를 새로 세려면 `{ kind: 'new-number', newNumber: { number: 1 } }`, 한 쪽에서 머리말 등을 감추려면 `{ kind: 'page-hiding', pageHiding: { header: true, pageNumber: true } }`를 넣습니다. 둘 다 대상 문단이 시작하는 쪽에 적용합니다. 웹 화면에서는 `surface.getPageOpening()`이 커서가 있는 쪽에서 시작하는 문단을 알려 줍니다.
 
+개체에 캡션을 달려면 개체가 놓인 자리에 `{ kind: 'caption', caption: { side: 'bottom' } }`를 넣습니다. 커서는 번호 뒤로 옮겨집니다. 입력할 자리를 만들려면 `{ kind: 'click-field', clickField: { guide: '이름을 입력하세요', name: '성명' } }`를 넣습니다. `length`를 주면 대상 뒤의 글을 그만큼 감쌉니다. 웹 화면에서는 `surface.getObjectPlace()`가 고른 개체나 커서를 둘러싼 표의 자리를 알려 줍니다.
+
 단은 `{ kind: 'columns', columns: { count: 2, gap: 2268, line: 'solid' } }`로 바꿉니다. 새로 넣는 것이 아니라 대상 문단에 걸려 있는 단 정의를 바꾸므로, 다음 단 정의가 나올 때까지의 글이 함께 바뀝니다. 단 너비는 모두 같습니다.
 
 메모와 링크는 `REMOVE_FIELD_COMMAND`로 지웁니다. `kind`에 `memo`나 `hyperlink`를, `target`에 메모 안이나 링크 글 안의 선택을 넣습니다. 달려 있던 글은 남고 커서는 그 글의 시작으로 옮겨 갑니다. 머리말과 꼬리말은 `kind`에 `page-area`를, `target`에 그 안의 선택을 넣어 글까지 함께 지웁니다. 지울 수 있는 상태인지는 `getFieldRemoveAvailability`로, 선택이 메모 안인지는 `selectsMemo`로 확인합니다.

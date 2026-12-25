@@ -49,6 +49,7 @@ import {
 } from '../../../web/preview/picture-resize-target.mjs';
 import {
   createObjectSelection,
+  objectPlace,
   bindObjectSelectionEvents,
   equalTarget,
   type CanvasObjectPropertiesRequest,
@@ -2854,6 +2855,39 @@ export function createCanvasSurface({
             kind,
           )
         : null;
+    },
+    /** Where the text holds the selected object, or else the table around the caret. */
+    getObjectPlace(): BodyPlace | null {
+      const { content, selection } = editor.getEditorState() as {
+        content?: any;
+        selection?: { section: number; paragraph: number } | null;
+      };
+      const selected = objectSelection?.current();
+      if (selected) return objectPlace(content, selected.target);
+      const at = (row: { section: number }) => row.section === selection?.section;
+      const node = content?.paragraphs?.find(
+        (row: any) => at(row) && row.paragraph === selection?.paragraph,
+      )?.tableCell?.tableNode;
+      const table = content?.tables?.find((row: any) => at(row) && row.tableNode === node);
+      return node !== undefined && Number.isInteger(table?.anchorUnit)
+        ? { section: table.section, paragraph: table.hostParagraph, unit: table.anchorUnit }
+        : null;
+    },
+    /** The room that the line with the caret has for text, in HWPUNIT. */
+    getCaretLineWidth(): number | null {
+      const caret = editor.getEditorState().selection as
+        | { section: number; paragraph: number; startUnit: number }
+        | null
+        | undefined;
+      const row = (paintedLayout()?.layout as { rows?: any[] } | undefined)?.rows?.find(
+        (line) =>
+          line.kind === 'text' &&
+          line.section === caret?.section &&
+          line.paragraph === caret?.paragraph &&
+          line.startUnit <= caret!.startUnit &&
+          line.endUnit >= caret!.startUnit,
+      );
+      return row?.width > 0 ? Math.round(row.width * 75) : null;
     },
     /** A place in a body paragraph that begins on that page, for a control about the page. */
     getPageOpening(): BodyPlace | null {

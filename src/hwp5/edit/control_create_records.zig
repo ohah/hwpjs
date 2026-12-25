@@ -32,15 +32,17 @@ pub fn controlId(kind: values.Kind) u32 {
         .new_number => rules.id("nwno"),
         .page_hiding => rules.id("pghd"),
         .columns => rules.column_id,
+        .caption => rules.id("atno"),
+        .click_field => @import("click_field_records.zig").id,
     };
 }
 
 pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: Identity, host_level: u10, limit: usize) !Fragment {
     try version.requireSupported();
     try values.validate(value);
-    // A memo stands in two places and has a writer of its own.
-    // Columns change a record that is already there.
-    if (value.kind == .memo or value.kind == .columns) return error.InvalidControlInsertRequest;
+    // Fields stand in two places, and a caption or columns change what is already there. They have
+    // writers of their own.
+    if (value.kind == .memo or value.kind == .click_field or value.kind == .caption or value.kind == .columns) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
@@ -191,7 +193,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at = 20;
             break :blk 78;
         },
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .columns => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .columns => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -201,7 +203,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .columns => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .columns => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

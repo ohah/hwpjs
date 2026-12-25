@@ -1813,7 +1813,20 @@ export function createEditor(options: CreateEditorOptions) {
         }
         if (message.kind === 'insert-control') {
           const caret = checkedControlCaret(reply.controlCaret);
-          if (caret) selection = createParagraphSelection(nextState(), { ...caret, startUnit: 0 });
+          if (caret) {
+            const next = nextState();
+            // Typing goes on behind the label and the number of a caption.
+            const row =
+              (message.request as { kind?: string }).kind === 'caption'
+                ? (next.content as { paragraphs?: any[] }).paragraphs?.find(
+                    (item) => item.section === caret.section && item.paragraph === caret.paragraph,
+                  )
+                : undefined;
+            selection = createParagraphSelection(next, {
+              ...caret,
+              startUnit: row?.text?.length ?? 0,
+            });
+          }
         }
         if (message.kind === 'remove-field') {
           const next = nextState();

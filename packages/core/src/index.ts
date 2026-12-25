@@ -383,6 +383,8 @@ export type {
   ColumnsInsertValues,
   NewNumberInsertValues,
   PageHidingInsertValues,
+  CaptionInsertValues,
+  ClickFieldInsertValues,
   PageAreaInsertArea,
   PageAreaInsertKind,
 } from './commands/control-insert.ts';

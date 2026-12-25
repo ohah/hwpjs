@@ -9,6 +9,8 @@ export type ControlInsertKind =
   | 'page-number'
   | 'new-number'
   | 'page-hiding'
+  | 'caption'
+  | 'click-field'
   | 'columns';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
@@ -80,6 +82,25 @@ export interface PageHidingInsertValues {
   readonly fill?: boolean;
   readonly pageNumber?: boolean;
 }
+/**
+ * A caption for the object at the target: its label, the next number of its kind, and one paragraph
+ * for text. The target unit is that of the object in its paragraph.
+ */
+export interface CaptionInsertValues {
+  /** Below the object by default. */
+  readonly side?: 'left' | 'right' | 'top' | 'bottom';
+}
+/** A field that asks for its text. */
+export interface ClickFieldInsertValues {
+  /** What to write here. It stands in the field when the field takes in no text. */
+  readonly guide: string;
+  /** Units of the paragraph text behind the target that go into the field. None by default. */
+  readonly length?: number;
+  /** Help that Hangul shows with the field. */
+  readonly help?: string;
+  /** The name that programs find the field by. */
+  readonly name?: string;
+}
 /** Columns of one width. They replace the definition that holds at the target, up to the next one. */
 export interface ColumnsInsertValues {
   /** 1 to 255. */
@@ -115,6 +136,12 @@ export type ControlInsertOptions =
   | { readonly kind: 'page-number'; readonly pageNumber: PageNumberInsertValues }
   | { readonly kind: 'new-number'; readonly newNumber: NewNumberInsertValues }
   | { readonly kind: 'page-hiding'; readonly pageHiding: PageHidingInsertValues }
+  | {
+      readonly kind: 'caption';
+      readonly caption: CaptionInsertValues;
+      readonly resources?: ControlInsertResources;
+    }
+  | { readonly kind: 'click-field'; readonly clickField: ClickFieldInsertValues }
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
@@ -124,6 +151,8 @@ export interface CheckedControlInsertOptions {
   readonly pageNumber?: Required<PageNumberInsertValues>;
   readonly newNumber?: NewNumberInsertValues;
   readonly pageHiding?: Required<PageHidingInsertValues>;
+  readonly caption?: Required<CaptionInsertValues>;
+  readonly clickField?: Required<ClickFieldInsertValues>;
   readonly columns?: Required<ColumnsInsertValues>;
   readonly resources?: ControlInsertResources;
 }
