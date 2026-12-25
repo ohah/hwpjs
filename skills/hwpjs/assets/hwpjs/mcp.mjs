@@ -47837,7 +47837,7 @@ function checkedFieldPlace(input) {
 		unit: unit(at)
 	};
 }
-function outcome(result, memory, output, first) {
+function outcome$1(result, memory, output, first) {
 	let completed = result;
 	try {
 		if (result.application === "applied") {
@@ -47874,7 +47874,7 @@ function outcome(result, memory, output, first) {
 function createHwpxFieldRemoveApi({ wasm, memory, check }) {
 	const available = () => {
 		check();
-		return supported(wasm, "hwpx");
+		return supported$1(wasm, "hwpx");
 	};
 	return {
 		supportsFieldRemovalAbi: available,
@@ -47896,14 +47896,14 @@ function createHwpxFieldRemoveApi({ wasm, memory, check }) {
 				unit(p.end)
 			];
 			if (!available()) throw Error("FieldRemovalUnavailable");
-			return outcome(applyNativeEdit(memory, /* @__PURE__ */ new Uint8Array(1), () => wasm.hwpx_edit_remove_field(...values), "InvalidFieldRemovalResult"), memory, outputOf(wasm, "hwpx"), 1);
+			return outcome$1(applyNativeEdit(memory, /* @__PURE__ */ new Uint8Array(1), () => wasm.hwpx_edit_remove_field(...values), "InvalidFieldRemovalResult"), memory, outputOf$1(wasm, "hwpx"), 1);
 		}
 	};
 }
 function createHwp5FieldRemoveApi({ wasm, memory, check, ready, available, encode }) {
 	const enabled = () => {
 		check();
-		return available() && supported(wasm, "hwp5");
+		return available() && supported$1(wasm, "hwp5");
 	};
 	return {
 		supportsFieldRemovalAbi: enabled,
@@ -47916,11 +47916,11 @@ function createHwp5FieldRemoveApi({ wasm, memory, check, ready, available, encod
 				"start"
 			]);
 			const kind = code(p.kind), start = unit(p.start);
-			return outcome(applyNativeEdit(memory, encode(p.reference), (ptr, size) => wasm.hwp5_edit_remove_field(ptr, size, kind, start), "InvalidFieldRemovalResult"), memory, outputOf(wasm, "hwp5"), 0);
+			return outcome$1(applyNativeEdit(memory, encode(p.reference), (ptr, size) => wasm.hwp5_edit_remove_field(ptr, size, kind, start), "InvalidFieldRemovalResult"), memory, outputOf$1(wasm, "hwp5"), 0);
 		}
 	};
 }
-var FIELD_REMOVE_KINDS, outputOf, supported;
+var FIELD_REMOVE_KINDS, outputOf$1, supported$1;
 var init_field_remove = __esmMin((() => {
 	init_native_edit_outcome();
 	init_hwpx_inline_object_record();
@@ -47929,6 +47929,111 @@ var init_field_remove = __esmMin((() => {
 		"hyperlink",
 		"page-area"
 	]);
+	outputOf$1 = (wasm, prefix) => ({
+		pointer: wasm[`${prefix}_edit_output_ptr`],
+		length: wasm[`${prefix}_edit_output_len`],
+		free: wasm[`${prefix}_edit_output_free`]
+	});
+	supported$1 = (wasm, prefix) => {
+		try {
+			return typeof wasm[`${prefix}_edit_remove_field`] === "function" && wasm[`${prefix}_edit_field_remove_version`]?.() === 1;
+		} catch {
+			return false;
+		}
+	};
+}));
+// ../../js/paragraph-move.mjs
+function whole(value, least = 0) {
+	if (!Number.isSafeInteger(value) || value < least || value > 4294967295 || Object.is(value, -0)) throw Error("InvalidParagraphMoveInteger");
+	return value;
+}
+function downward(direction) {
+	const index = PARAGRAPH_MOVE_DIRECTIONS.indexOf(direction);
+	if (index < 0) throw Error("InvalidParagraphMoveDirection");
+	return index;
+}
+function outcome(result, memory, output, first) {
+	let completed = result;
+	try {
+		if (result.application === "applied") {
+			const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(output.pointer(), output.length())));
+			if (value?.schemaVersion !== 1) throw Error("InvalidParagraphMoveResult");
+			completed = {
+				...result,
+				movedParagraph: whole(value.paragraph - first)
+			};
+		}
+	} catch (error) {
+		completed = {
+			...result,
+			error: error.message,
+			refreshRequired: true
+		};
+	} finally {
+		try {
+			output.free();
+		} catch (error) {
+			completed = {
+				...completed,
+				cleanupError: error.message,
+				refreshRequired: true
+			};
+		}
+	}
+	return completed;
+}
+function createHwpxParagraphMoveApi({ wasm, memory, check }) {
+	const available = () => {
+		check();
+		return supported(wasm, "hwpx");
+	};
+	return {
+		supportsParagraphMoveAbi: available,
+		/** Paragraphs count from zero, as in the display content. */
+		moveParagraphs(input) {
+			check();
+			const p = inlineInsertRecord(input, [
+				"direction",
+				"section",
+				"paragraph",
+				"count"
+			]);
+			const values = [
+				whole(p.section),
+				whole(p.paragraph) + 1,
+				whole(p.count, 1),
+				downward(p.direction)
+			];
+			if (!available()) throw Error("ParagraphMoveUnavailable");
+			return outcome(applyNativeEdit(memory, /* @__PURE__ */ new Uint8Array(1), () => wasm.hwpx_edit_move_paragraphs(...values), "InvalidParagraphMoveResult"), memory, outputOf(wasm, "hwpx"), 1);
+		}
+	};
+}
+function createHwp5ParagraphMoveApi({ wasm, memory, check, ready, available, encode }) {
+	const enabled = () => {
+		check();
+		return available() && supported(wasm, "hwp5");
+	};
+	return {
+		supportsParagraphMoveAbi: enabled,
+		moveParagraphs(input) {
+			ready();
+			if (!enabled()) throw Error("ParagraphMoveUnavailable");
+			const p = inlineInsertRecord(input, [
+				"direction",
+				"reference",
+				"count"
+			]);
+			const count = whole(p.count, 1), down = downward(p.direction);
+			return outcome(applyNativeEdit(memory, encode(p.reference), (ptr, size) => wasm.hwp5_edit_move_paragraphs(ptr, size, count, down), "InvalidParagraphMoveResult"), memory, outputOf(wasm, "hwp5"), 0);
+		}
+	};
+}
+var PARAGRAPH_MOVE_DIRECTIONS, outputOf, supported;
+var init_paragraph_move = __esmMin((() => {
+	init_native_edit_outcome();
+	init_hwpx_inline_object_record();
+	PARAGRAPH_MOVE_DIRECTIONS = Object.freeze(["up", "down"]);
 	outputOf = (wasm, prefix) => ({
 		pointer: wasm[`${prefix}_edit_output_ptr`],
 		length: wasm[`${prefix}_edit_output_len`],
@@ -47936,7 +48041,7 @@ var init_field_remove = __esmMin((() => {
 	});
 	supported = (wasm, prefix) => {
 		try {
-			return typeof wasm[`${prefix}_edit_remove_field`] === "function" && wasm[`${prefix}_edit_field_remove_version`]?.() === 1;
+			return typeof wasm[`${prefix}_edit_move_paragraphs`] === "function" && wasm[`${prefix}_edit_paragraph_move_version`]?.() === 1;
 		} catch {
 			return false;
 		}
@@ -48300,6 +48405,14 @@ function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u
 			available,
 			encode
 		}),
+		...createHwp5ParagraphMoveApi({
+			wasm,
+			memory,
+			check,
+			ready,
+			available,
+			encode
+		}),
 		...createHwp5NoteInsertApi({
 			wasm,
 			memory,
@@ -48405,6 +48518,7 @@ var init_hwp5_current_references = __esmMin((() => {
 	init_hwp5_equation_insert();
 	init_control_insert();
 	init_field_remove();
+	init_paragraph_move();
 	init_hwp5_note_insert();
 	init_native_edit_outcome();
 	init_hwp5_exclusive_text_delta();
@@ -55340,6 +55454,11 @@ async function createHwpxEditor(source) {
 			memory,
 			check: ready
 		}),
+		...createHwpxParagraphMoveApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxNoteCreateApi({
 			wasm,
 			memory,
@@ -57762,6 +57881,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_hwpx_note_delete();
 	init_control_insert();
 	init_field_remove();
+	init_paragraph_move();
 	init_hwpx_note_create();
 	init_hwpx_control_text_batch();
 	init_object_geometry_api();
