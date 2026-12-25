@@ -22,7 +22,8 @@ pub fn preparePair(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig
     if (selected.page_area_positions != null or next.page_area_positions != null) return @import("page_area_structure_merge.zig").prepare(a, tree, current, index, right_index, limit);
     if (right_index == index + 1 and selected.template_element == next.template_element and selected.pieces != null and next.pieces != null and selected.column_boundaries != null and next.column_boundaries != null and selected.protected_positions != null and next.protected_positions != null)
         return @import("column_boundary_joined_tab_merge.zig").prepare(a, tree, current, index, limit);
-    if (right_index == index + 1) if (try @import("paragraph_same_source_merge.zig").prepare(a, tree, selected, next, right_index + 1 == current.paragraphs.len or current.paragraphs[right_index + 1].generated_id == null)) |whole| {
+    // Between two parts of one paragraph stand at most the paragraphs of its headers and footers.
+    if (right_index == index + 1 or selected.template_element == next.template_element) if (try @import("paragraph_same_source_merge.zig").prepare(a, tree, selected, next, right_index + 1 == current.paragraphs.len or current.paragraphs[right_index + 1].generated_id == null)) |whole| {
         var row: ?model.Paragraph = whole;
         defer if (row) |*value| value.deinit(a);
         const paragraphs = try a.alloc(model.Paragraph, current.paragraphs.len - 1);

@@ -21,7 +21,7 @@ fn buildMode(a: std.mem.Allocator, trees: []const Tree, section: usize, paragrap
     if (section >= trees.len) return error.InvalidPartOrdinal;
     if (paragraph.pieces != null or (paragraph.protected_positions != null and !anchored) or paragraph.field_positions != null or paragraph.generated_id != null) return error.UnsupportedStructuralFieldEdit;
     const tree = &trees[section];
-    const ranges = try @import("field_text_ranges.zig").build(a, trees, report);
+    const ranges = try @import("field_text_ranges.zig").buildKnown(a, trees, report);
     defer a.free(ranges);
     const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);
     defer a.free(locations);

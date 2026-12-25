@@ -250,6 +250,42 @@ test "a field inside another keeps its text to itself after a split" {
 const first_line = "<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:line/><p:ctrl><p:fieldBegin id='7' type='CLICK_HERE' name='본문' editable='1' dirty='0' zorder='1' fieldid='7'/></p:ctrl></p:run><p:run charPrIDRef='1'><p:t>첫 줄이다</p:t></p:run></p:p>" ++
     "<p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>끝 줄</p:t><p:ctrl><p:fieldEnd beginIDRef='7' fieldid='7'/></p:ctrl></p:run></p:p>";
 
+test "a form field that never ends keeps only the text behind it" {
+    const start = "<p:ctrl><p:fieldBegin id='9' type='CLICK_HERE' name='끝없음' editable='1' dirty='0' fieldid='9'/></p:ctrl>";
+    var session = try open("<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>앞 줄</p:t></p:run></p:p>" ++
+        "<p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:ctrl><p:fieldBegin id='3' type='CLICK_HERE' name='칸' editable='1' dirty='0' fieldid='3'/></p:ctrl><p:t>칸</p:t><p:ctrl><p:fieldEnd beginIDRef='3' fieldid='3'/></p:ctrl><p:t> 밖</p:t></p:run></p:p>" ++
+        "<p:p id='4' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'>" ++ start ++ "<p:t>열린 글</p:t></p:run></p:p><p:p id='5' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>뒤 줄</p:t></p:run></p:p>");
+    defer session.deinit();
+    _ = try session.setCharacterProperties(0, 1, 0, 1, .{ .bold = true });
+    _ = try session.splitParagraph(0, 1, 1, 0);
+    _ = try session.splice(0, 2, 0, 0, "새 ");
+    _ = try session.splitParagraph(0, 3, 3, 0);
+    _ = try session.splice(0, 4, 0, 0, "또 ");
+    try expectSaved(&session, &.{ "앞", "새  줄", "fieldBegin id='3'", "칸", "fieldEnd beginIDRef='3'", " 밖", "또 ", "fieldBegin id='9'", "열린 글", "뒤 줄" });
+    // Nobody can tell where the open field should end.
+    for ([_]usize{ 5, 6 }) |paragraph| try std.testing.expectError(error.ProtectedFieldRange, session.splice(0, paragraph, 0, 0, "X"));
+    _ = try session.mergeParagraph(0, 3);
+    _ = try session.mergeParagraph(0, 1);
+    try expectSaved(&session, &.{ "앞", "새  줄", "칸", " 밖", "또 ", "열린 글", "뒤 줄" });
+}
+
+test "the first paragraph with column settings and a header splits anywhere and joins" {
+    const head = "<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:ctrl><p:colPr id='' type='NEWSPAPER' layout='LEFT' colCount='1' sameSz='1' sameGap='0'/></p:ctrl>" ++
+        "<p:ctrl><p:header id='1' applyPageType='BOTH'><p:subList><p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>머리말</p:t></p:run></p:p></p:subList></p:header></p:ctrl>";
+    var session = try open(head ++ "<p:t>첫 줄이다</p:t></p:run></p:p>");
+    defer session.deinit();
+    // The paragraph of the header stays behind the first part.
+    for ([_]u32{ 5, 2, 0 }) |unit| {
+        errdefer std.debug.print("at {d}\n", .{unit});
+        _ = try session.splitParagraph(0, 1, unit, 0);
+        _ = try session.splice(0, 3, 0, 0, "새");
+        try expectSaved(&session, &.{ "colPr", "<p:header", "머리말", "</p:header>", "</p:p><p:p", "새" });
+        _ = try session.splice(0, 3, 0, 1, "");
+        _ = try session.mergeParagraphPair(0, 1, 3);
+        try expectSaved(&session, &.{ "colPr", "<p:header", "머리말", "</p:header>", "첫 줄이다" });
+    }
+}
+
 test "a form field that begins behind a table does not hold the cells of the table" {
     var session = try open("<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'>" ++
         "<p:tbl id='9' rowCnt='1' colCnt='1' borderFillIDRef='1'><p:tr><p:tc borderFillIDRef='1'><p:subList><p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'>" ++

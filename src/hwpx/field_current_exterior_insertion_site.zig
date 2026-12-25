@@ -113,7 +113,7 @@ pub fn selectProjected(a: std.mem.Allocator, trees: []const Tree, section: usize
     };
     if (!at_end) return left;
     try inventory.validateRow(a, row);
-    const ranges = try @import("field_text_ranges.zig").build(a, trees, report);
+    const ranges = try @import("field_text_ranges.zig").buildKnown(a, trees, report);
     defer a.free(ranges);
     if (!try protected(projection, tree, current, ranges, report, section, try sitePoint(row, index, left), spans, start)) return left;
     const right = Tx.replacementInsertionSite(&row.sites, segments, start, deleted) orelse return error.InvalidTextPosition;

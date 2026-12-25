@@ -146,7 +146,7 @@ const Labels = struct {
             const a = self.session.allocator;
             const analysis = @import("source_field_analysis.zig");
             if (try analysis.hasFields(self.session, section)) {
-                var lease = try analysis.leaseForLabels(self.session, section);
+                var lease = try analysis.leaseForSection(self.session, section);
                 errdefer lease.deinit(a);
                 self.source = .{ .lease = lease, .frames = try @import("xml_tree_selection.zig").build(a, &self.session.sections[section].tree, .{ .mode = .selected }, 4096) };
             }

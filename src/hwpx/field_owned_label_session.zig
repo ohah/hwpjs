@@ -29,7 +29,7 @@ pub fn splice(self: anytype, section_index: usize, paragraph: usize, begin_eleme
     for (self.sections, trees) |section, *tree| tree.* = section.tree;
     var report = try @import("field_markers.zig").inspect(a, trees, .{});
     defer report.deinit();
-    const ranges = try @import("field_text_ranges.zig").build(a, trees, &report);
+    const ranges = try @import("field_text_ranges.zig").buildKnown(a, trees, &report);
     defer a.free(ranges);
     const field = find_field: {
         for (ranges) |range| if (range.section == section_index and report.markers[range.begin_marker].element_index == begin_element) break :find_field range;

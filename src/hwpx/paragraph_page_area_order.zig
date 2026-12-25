@@ -15,6 +15,11 @@ fn nestedArea(tree: *const Tree, owner: usize, child: usize) bool {
     return false;
 }
 
+/// 이 문단에 붙은 머리말·꼬리말의 문단이 바로 뒤에 이어지는지 확인합니다.
+pub fn owns(tree: *const Tree, rows: []const model.Paragraph, index: usize) bool {
+    return index + 1 < rows.len and nestedArea(tree, rows[index].template_element, rows[index + 1].template_element);
+}
+
 /// 새 continuation은 원본에 남은 쪽 영역 문단 뒤에 표시됩니다.
 pub fn afterSplit(tree: *const Tree, rows: []model.Paragraph, left: usize) void {
     if (left + 1 >= rows.len or rows[left].generated_id != null) return;

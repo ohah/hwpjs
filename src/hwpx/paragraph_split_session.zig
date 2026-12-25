@@ -65,6 +65,15 @@ fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, s
         if (identities.len != 0) {
             column_current = try current.clone(a);
             try @import("column_boundary_materialize.zig").install(a, &section.tree, &column_current.?.paragraphs[selected_index], session.options.max_sites);
+            var interior = false;
+            for (column_current.?.paragraphs[selected_index].column_boundaries.?) |boundary| if (boundary.unit != 0) {
+                interior = true;
+            };
+            // 글 앞에 모인 선언은 왼쪽에 남습니다. 머리말 문단이 함께 있으면 그 문단들도 왼쪽을 따라야 합니다.
+            if (!interior and @import("paragraph_page_area_order.zig").owns(&section.tree, column_current.?.paragraphs, selected_index)) {
+                column_current.?.deinit(a);
+                column_current = null;
+            }
         }
     }
     const column_values = if (column_current) |*values| values else current;

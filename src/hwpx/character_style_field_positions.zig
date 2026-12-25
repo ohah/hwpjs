@@ -3,7 +3,7 @@ pub fn retain(session: *const @import("editor_session.zig").Session, section: us
     if (!try @import("source_field_analysis.zig").hasFields(session, section)) return;
     if (try @import("formula_section_save.zig").hasFormula(session.allocator, &session.sections[section].tree)) return;
     const a = session.allocator;
-    var source = try @import("source_field_analysis.zig").lease(session);
+    var source = try @import("source_field_analysis.zig").leaseForExterior(session);
     defer source.deinit(a);
     const tree = &session.sections[section].tree;
     const trees = try a.alloc(@import("xml_part_tree.zig").Tree, session.sections.len);
@@ -16,7 +16,12 @@ pub fn retain(session: *const @import("editor_session.zig").Session, section: us
         for (source.source.report.markers) |marker| {
             if (marker.section_ordinal != section or try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index) != paragraph.template_element) continue;
             contains_marker = true;
-            const begin = if (marker.kind == .begin) marker else source.source.report.markers[marker.matched_marker_index orelse return error.InvalidFieldLinks];
+            const matched = marker.matched_marker_index orelse {
+                // Nothing in the paragraph of an unclosed field can change, so it needs no record.
+                supported = false;
+                continue;
+            };
+            const begin = if (marker.kind == .begin) marker else source.source.report.markers[matched];
             if (!@import("field_label_marker_policy.zig").supported(begin, true)) supported = false;
         }
         if (!contains_marker or !supported) continue;

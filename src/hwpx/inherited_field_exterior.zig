@@ -26,8 +26,9 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
     if (row.field_positions != null) return null; // existing explicit current model remains strict
     if (!try @import("source_field_analysis.zig").hasFields(s, section)) return null;
     const a = s.allocator;
-    var lease = try @import("source_field_analysis.zig").lease(s);
+    var lease = try @import("source_field_analysis.zig").leaseForExterior(s);
     defer lease.deinit(a);
+    if (try @import("source_field_analysis.zig").unresolvedAround(&lease.source.report, &part.tree, section, row.template_element)) return error.ProtectedFieldRange;
     // Disjoint current rows retain their existing structural edit policy.
     // Only rows overlapping an inherited field need its identity proof.
     if (row.template_element >= part.tree.elements.len) return error.SourceBindingMismatch;

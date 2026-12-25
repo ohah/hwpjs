@@ -25,11 +25,11 @@ fn validateSection(session: anytype, section: usize, report: *const fields.Repor
     const a = session.allocator;
     const part = &session.sections[section];
     const current = &part.structure_values.?;
-    var bound = try @import("source_field_analysis.zig").lease(session);
+    var bound = try @import("source_field_analysis.zig").leaseForExterior(session);
     defer bound.deinit(a);
     // Cache is provenance only: fresh strict source analysis detects stale or
     // forged marker/range metadata. Current strings never come from either.
-    var fresh = try @import("source_field_analysis.zig").build(a, session.sections);
+    var fresh = try @import("source_field_analysis.zig").buildForEditor(a, session.sections);
     defer fresh.deinit(a);
     if (fresh.report.markers.len != report.markers.len or fresh.fields.len != ranges.len) return error.SourceBindingMismatch;
     for (fresh.report.markers, report.markers) |left, right| {

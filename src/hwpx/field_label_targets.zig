@@ -15,6 +15,11 @@ pub fn list(self: anytype, section_index: usize, paragraph: usize, max_targets: 
     defer analysis.deinit(a);
     const report = analysis.source.report;
     const ranges = analysis.source.fields;
+    // The reason that a display shows for the text of a field without an end.
+    if (@import("source_field_analysis.zig").behindOpenField(self, &report, section_index, paragraph) catch |err| switch (err) {
+        error.MissingTextSite => true,
+        else => return err,
+    }) return error.InvalidFieldLinks;
     if (section.structure_values) |*current| {
         const index = paragraph - section.first_paragraph;
         if (index >= current.paragraphs.len) return error.InvalidParagraphIndex;

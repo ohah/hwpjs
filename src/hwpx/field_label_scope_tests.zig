@@ -151,23 +151,22 @@ test "nested label empty children and unsupported ancestors never grant parent o
     }
 }
 
-test "field label local lease rejects root unknown and unresolved own-list overlap" {
+test "a field that never ends hides the labels behind it and leaves those before it" {
     const a = std.testing.allocator;
     for ([_][]const u8{
         prefix ++ known ++ unresolved ++ "</s:sec>",
+        prefix ++ unresolved ++ known ++ "</s:sec>",
         prefix ++ "<p:subList>" ++ unresolved ++ known ++ "</p:subList></s:sec>",
-    }, 0..) |xml, ordinal| {
+    }, [_]usize{ 1, 2, 2 }, [_]?usize{ 1, null, 0 }) |xml, paragraph, expected| {
         const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, xml);
         defer a.free(bytes);
         var session = try @import("editor_session.zig").open(a, bytes, .{});
         defer session.deinit();
-        if (ordinal == 0) {
-            try std.testing.expectError(error.InvalidFieldLinks, session.fieldLabels(0, 1));
-        } else {
-            const labels = try session.fieldLabels(0, 2);
+        if (expected) |count| {
+            const labels = try session.fieldLabels(0, paragraph);
             defer a.free(labels);
-            try std.testing.expectEqual(@as(usize, 0), labels.len);
-        }
+            try std.testing.expectEqual(count, labels.len);
+        } else try std.testing.expectError(error.InvalidFieldLinks, session.fieldLabels(0, paragraph));
         const saved = try session.save();
         defer a.free(saved);
         try std.testing.expectEqualSlices(u8, bytes, saved);

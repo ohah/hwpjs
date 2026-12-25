@@ -73,7 +73,10 @@ pub fn selectedForExterior(session: anytype) !Source {
 pub const Lease = struct {
     source: Source,
     owned: bool,
+    /// Fields that only this lease holds, in place of those of a borrowed source.
+    closed: ?[]const ranges.Range = null,
     pub fn deinit(self: *Lease, a: std.mem.Allocator) void {
+        if (self.closed) |fields| a.free(fields);
         if (self.owned) self.source.deinit(a);
         self.* = undefined;
     }
@@ -104,9 +107,21 @@ pub fn leaseForExterior(session: anytype) !Lease {
     return .{ .source = try buildMode(session.allocator, session.sections, true), .owned = true };
 }
 
+/// A field that never ends holds the rest of its text list. Whether that covers this paragraph.
+pub fn unresolvedAround(report: *const markers.Report, tree: *const trees.Tree, section: usize, paragraph: usize) !bool {
+    if (paragraph >= tree.elements.len) return error.SourceBindingMismatch;
+    for (report.markers) |marker| {
+        if (marker.section_ordinal != section or marker.kind != .begin or marker.matched_marker_index != null) continue;
+        if (try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index) == paragraph) return true;
+        const envelope = try @import("field_source_scope.zig").forBegin(tree, marker.element_index);
+        if (envelope.contains(tree.elements[paragraph].start_tag.start)) return true;
+    }
+    return false;
+}
+
 /// Known source labels may be inspected only when unresolved starts are list scoped.
-/// Per-label overlap protection remains mandatory; structural models stay strict.
-pub fn leaseForLabels(session: anytype, section: usize) !Lease {
+/// Per-label overlap protection remains mandatory.
+pub fn leaseForSection(session: anytype, section: usize) !Lease {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     if (session.sections[section].structure_values != null) return lease(session);
     var view = try leaseForExterior(session);
@@ -116,6 +131,49 @@ pub fn leaseForLabels(session: anytype, section: usize) !Lease {
         const envelope = try @import("field_source_scope.zig").forBegin(&session.sections[section].tree, marker.element_index);
         if (envelope.owner == null) return error.InvalidFieldLinks;
     }
+    return view;
+}
+
+/// The body text behind a field that never ends, if there is one. Such a field in a cell or a box
+/// ends with it, and the check of each label finds it there.
+fn openBody(report: *const markers.Report, tree: *const trees.Tree, section: usize) !?usize {
+    for (report.markers) |marker| {
+        if (marker.section_ordinal != section or marker.kind != .begin or marker.matched_marker_index != null) continue;
+        const envelope = try @import("field_source_scope.zig").forBegin(tree, marker.element_index);
+        if (envelope.owner == null) return envelope.start;
+    }
+    return null;
+}
+
+/// Whether this paragraph holds the mark of such a field or stands behind it.
+pub fn behindOpenField(session: anytype, report: *const markers.Report, section: usize, paragraph: usize) !bool {
+    const part = &session.sections[section];
+    const start = try openBody(report, &part.tree, section) orelse return false;
+    const element = if (part.structure_values) |*values|
+        values.paragraphs[paragraph - part.first_paragraph].template_element
+    else
+        try @import("paragraph_site_owner.zig").resolve(&part.tree, &part.sites, part.locations, try part.sourceParagraph(paragraph));
+    if (element >= part.tree.elements.len) return error.SourceBindingMismatch;
+    return part.tree.elements[element].end > start;
+}
+
+/// The labels of a section, without those in the body behind a field that never ends.
+pub fn leaseForLabels(session: anytype, section: usize) !Lease {
+    if (section >= session.sections.len) return error.InvalidSectionIndex;
+    const a = session.allocator;
+    var view = try leaseForExterior(session);
+    errdefer view.deinit(a);
+    const start = try openBody(&view.source.report, &session.sections[section].tree, section) orelse return view;
+    var kept: std.ArrayList(ranges.Range) = .empty;
+    errdefer kept.deinit(a);
+    for (view.source.fields) |field| if (field.section != section or field.content_end <= start) try kept.append(a, field);
+    if (kept.items.len == view.source.fields.len) {
+        kept.deinit(a);
+        return view;
+    }
+    const closed = try kept.toOwnedSlice(a);
+    if (view.owned) a.free(view.source.fields) else view.closed = closed;
+    view.source.fields = closed;
     return view;
 }
 pub fn hasFields(session: anytype, section: usize) !bool {

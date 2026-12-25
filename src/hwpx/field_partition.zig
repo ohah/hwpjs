@@ -23,7 +23,7 @@ fn validateMode(a: std.mem.Allocator, trees: []const Tree, section: usize, rows:
     const first = &rows[0];
     if (first.source_ordinal == null or first.generated_id != null) return error.SourceBindingMismatch;
     const tree = &trees[section];
-    const ranges = try @import("field_text_ranges.zig").build(a, trees, report);
+    const ranges = try @import("field_text_ranges.zig").buildKnown(a, trees, report);
     defer a.free(ranges);
     var remaining: std.AutoHashMapUnmanaged(usize, Position) = .empty;
     defer remaining.deinit(a);
@@ -31,7 +31,9 @@ fn validateMode(a: std.mem.Allocator, trees: []const Tree, section: usize, rows:
     defer formula_owners.deinit(a);
     for (report.markers) |marker| {
         if (marker.section_ordinal != section or try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index) != first.template_element) continue;
-        const begin_marker = if (marker.kind == .begin) marker else report.markers[marker.matched_marker_index.?];
+        // Nobody knows which part the rest of an unclosed field belongs to.
+        const matched = marker.matched_marker_index orelse return error.ProtectedFieldRange;
+        const begin_marker = if (marker.kind == .begin) marker else report.markers[matched];
         const kind = begin_marker.begin.?.type_raw orelse return error.UnsupportedStructuralFieldEdit;
         const formula = allow_formula and std.mem.eql(u8, kind, "FORMULA");
         // A memo keeps its own list in the mark, which stays in one paragraph.

@@ -59,7 +59,8 @@ fn buildMode(a: std.mem.Allocator, trees: []const Tree, section: usize, current:
 fn projectMode(a: std.mem.Allocator, trees: []const Tree, section: usize, current: *const Values, report: *const @import("field_markers.zig").Report, limit: usize, whole_formula: bool, canonical_options: ?@import("text_sites.zig").Options) !Projection {
     if (section >= trees.len) return error.InvalidSectionIndex;
     const tree = &trees[section];
-    const ranges = try @import("field_text_ranges.zig").build(a, trees, report);
+    // A field that never ends has no range. The paragraph of its mark stays protected.
+    const ranges = try @import("field_text_ranges.zig").buildKnown(a, trees, report);
     defer a.free(ranges);
     // Only the new request API opts in. Legacy build wrappers retain their policy.
     var canonical: ?@import("field_canonical_bindings.zig").Inventory = if (canonical_options) |options| try @import("field_canonical_bindings.zig").Inventory.init(a, tree, options) else null;
