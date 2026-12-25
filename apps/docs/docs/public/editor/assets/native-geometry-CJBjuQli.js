@@ -1,1 +1,0 @@
-export{a as readGeometryProjection,o as readNativeGeometryEvidence}from"./index-8sr099a6-xj3HNjTH.js";import"./native-geometry-CCnk8WF8.js";
