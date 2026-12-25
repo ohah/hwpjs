@@ -102,8 +102,7 @@ export function createControlInsertTool(options: {
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    if (['memo', 'page-area', 'page-number', 'page', 'columns'].includes(kind))
-      return { enabled: true };
+    if (kind !== 'shape' && kind !== 'header' && kind !== 'footer') return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
       return host?.startDrawing
