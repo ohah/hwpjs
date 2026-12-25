@@ -67,3 +67,21 @@ export function pastFieldMarks(paragraph, draft, unit, backward) {
   else while (next < draft.length && markAt(next)) next++;
   return next;
 }
+
+/**
+ * 표식을 뺀 글과, 그 글의 위치를 원래 위치로 되돌리는 함수입니다. 표식은 화면에 폭이 없으므로
+ * 낱말은 표식을 뺀 글에서 찾아야 합니다. `from`은 표식 뒤, `to`는 표식 앞의 위치입니다.
+ */
+export function unmarkedText(paragraph) {
+  const { text } = paragraph;
+  if (!/[«»]/.test(text))
+    return { text, at: (unit) => unit, from: (unit) => unit, to: (unit) => unit };
+  const kept = [];
+  for (let unit = 0; unit < text.length; unit++) if (!isFieldMark(paragraph, unit)) kept.push(unit);
+  return {
+    text: kept.map((unit) => text[unit]).join(''),
+    at: (unit) => kept.filter((place) => place < unit).length,
+    from: (unit) => kept[unit] ?? text.length,
+    to: (unit) => (unit ? kept[unit - 1] + 1 : 0),
+  };
+}

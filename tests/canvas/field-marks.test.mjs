@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evenFieldMarks, isFieldMark, pastFieldMarks } from '../../web/preview/field-marks.mjs';
+import {
+  evenFieldMarks,
+  isFieldMark,
+  pastFieldMarks,
+  unmarkedText,
+} from '../../web/preview/field-marks.mjs';
 import { displayRunText, layoutContent } from '../../web/preview/layout.mjs';
 import { retainedTextView } from '../../web/preview/text-offsets.mjs';
 
@@ -128,4 +133,19 @@ test('deleting next to a mark reaches the visible neighbour, also in an unsent d
     ),
     2,
   );
+});
+
+test('a word is found in the text without its marks', () => {
+  // «가[링크]나»», with the marks at 2 and 5.
+  const p = linked();
+  const plain = unmarkedText(p);
+  assert.equal(plain.text, '«가링크나»»,');
+  // Both sides of a mark are one place in the text that is seen.
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(plain.at), [1, 2, 2, 3, 4, 4]);
+  // 링크 begins behind its first mark and ends in front of the last one.
+  assert.deepEqual([plain.from(2), plain.to(4)], [3, 5]);
+  assert.deepEqual([plain.from(1), plain.to(5)], [1, 7]);
+  assert.deepEqual([plain.from(plain.text.length), plain.to(0)], [p.text.length, 0]);
+  const typed = unmarkedText({ text: '가 «나»' });
+  assert.deepEqual([typed.text, typed.at(3), typed.from(3), typed.to(4)], ['가 «나»', 3, 3, 4]);
 });

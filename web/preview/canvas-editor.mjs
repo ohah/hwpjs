@@ -87,7 +87,8 @@ import { transferSelectedText, pasteClipboardText } from './clipboard-transfer.m
 import { installCanvasPointerFrameGate } from './canvas-pointer-frame-gate.mjs';
 import { createHistoryInputIntentQueue } from './history-input-intent-queue.mjs';
 import { matchesCreatedCellAck } from './created-cell-ack.mjs';
-import { evenFieldMarks, pastFieldMarks } from './field-marks.mjs';
+import { evenFieldMarks, pastFieldMarks, unmarkedText } from './field-marks.mjs';
+import { memoCardRows } from './memo-pane-layout.mjs';
 
 const OBJECT_RANGE_NOTE = '표나 그림이 들어 있는 범위는 한 번에 지우거나 바꿀 수 없습니다.';
 const OBJECT_CUT_NOTE = '표나 그림은 클립보드에 담을 수 없습니다. 지우려면 Delete 키를 누르세요.';
@@ -1061,11 +1062,16 @@ export function createCanvasEditor({
     return setSelection(from, to);
   };
   // The word or paragraph a double or triple click selects, and a drag after it adds.
+  const wordAround = (row, unit) => {
+    const plain = unmarkedText(row);
+    const word = wordSelectionRange(plain.text, plain.at(unit));
+    return word && [plain.from(word[0]), plain.to(word[1])];
+  };
   const unitRange = (kind, at) => {
-    const { text } = renderer.paragraph(at);
+    const row = renderer.paragraph(at);
     const [start, end] = (kind === 'paragraph'
-      ? [0, text.length]
-      : wordSelectionRange(text, at.unit)) ?? [at.unit, at.unit];
+      ? [0, row.text.length]
+      : wordAround(row, (editablePoint(at) ?? at).unit)) ?? [at.unit, at.unit];
     return [
       { ...at, unit: start, affinity: 'forward' },
       { ...at, unit: end, affinity: 'backward' },
@@ -1119,7 +1125,7 @@ export function createCanvasEditor({
       case 'caret': {
         const row = renderer.paragraph(base);
         if (!selectableText(row)) return false;
-        const range = wordSelectionRange(row.text, base.unit);
+        const range = wordAround(row, base.unit);
         const [start, end] = range ?? [base.unit, base.unit];
         return applyBlockSelection(
           { ...base, unit: start },
@@ -1482,11 +1488,14 @@ export function createCanvasEditor({
       hitText(layout, x, y, constrained)
     );
   };
-  // A click in a margin, below the text or beside the sheet goes to the nearest line of that page.
+  // A click in a margin, below the text or beside the sheet goes to the nearest line of that page,
+  // and one on the card of a memo to the nearest line of the memo.
   const blankPoint = ({ x, y }) => {
     const layout = caretLayout(),
       page = nearestPage(layout, x, y);
     if (renderer.objectCursorAtLogicalPoint?.(x, y)) return null;
+    const inMemo = memoCardRows(layout, x, y);
+    if (inMemo) return nearestText(layout, x, y, inMemo);
     const onPage = (row) => page < 0 || row.pageOrdinal === page;
     return (
       nearestText(layout, x, y, (row) => onPage(row) && bodyRow(row)) ??
@@ -1498,7 +1507,7 @@ export function createCanvasEditor({
     const { x, y } = coordinates(event);
     canvas.style.cursor =
       (drag === null ? renderer.objectCursorAtLogicalPoint?.(x, y) : null) ??
-      (point(event) ? 'text' : 'default');
+      (point(event) || memoCardRows(renderer.layout(), x, y) ? 'text' : 'default');
     if (drag !== event.pointerId || !target) return;
     clearInterval(dragScroll);
     // A pointer held outside keeps scrolling without another move.
