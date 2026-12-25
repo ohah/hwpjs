@@ -29468,6 +29468,7 @@ function decodePageBorder(bytes) {
 		section: value.section,
 		lines: sides((i) => line(value.edges[i])),
 		background: value.background,
+		image: value.image ?? null,
 		basis: value.basis,
 		offsets: sides((i) => value.offsets[i]),
 		header: value.header === true,
@@ -47570,28 +47571,68 @@ function plainText(value, limit) {
 	if (value.length > limit) throw Error("LimitExceeded");
 	return value;
 }
-/** A name makes a style. An id gives the shape of the paragraph to that style. */
+/**
+* A name alone makes a style, and an id alone gives the shape of the paragraph to that style. Both
+* give the style another name, and `remove` takes it away.
+*/
 function checkedParagraphStyle(input, { record, integer }) {
-	const { id, name } = record(input, [], ["id", "name"]);
-	if (id === void 0 === (name === void 0)) throw Error("InvalidControlInsertRequest");
-	if (id !== void 0) return { id: integer(id, 0, 65535) };
-	if (!plainText(name, 80).trim()) throw Error("InvalidStyleName");
-	return { name };
-}
-function checkedNumbering(input, { record, integer }, formats) {
-	const { levels: given, paragraphs } = record(input, ["levels"], ["paragraphs"]);
-	if (!Array.isArray(given) || given.length !== levels) throw Error("InvalidControlInsertRequest");
+	const { id, name, remove } = record(input, [], [
+		"id",
+		"name",
+		"remove"
+	]);
+	if (id === void 0 && name === void 0) throw Error("InvalidControlInsertRequest");
+	if (remove !== void 0 && (remove !== true || id === void 0 || name !== void 0)) throw Error("InvalidControlInsertRequest");
+	if (name !== void 0 && !plainText(name, 80).trim()) throw Error("InvalidStyleName");
 	return {
-		levels: given.map((level, index) => {
-			const { format, text } = record(level, ["format", "text"]);
-			if (!formats.includes(format) || !plainText(text, 10).includes(`^${index + 1}`)) throw Error("InvalidControlInsertRequest");
+		...id !== void 0 && { id: integer(id, 0, 65535) },
+		...name !== void 0 && { name },
+		...remove && { remove }
+	};
+}
+function paragraphStyleWire({ remove, ...style }) {
+	if (remove) return {
+		...style,
+		action: "remove"
+	};
+	return style.id !== void 0 && style.name !== void 0 ? {
+		...style,
+		action: "name"
+	} : style;
+}
+function checkedNumbering(input, { record, integer }) {
+	const p = record(input, [], [
+		"levels",
+		"paragraphs",
+		"id",
+		"restart"
+	]);
+	if (p.restart !== void 0) {
+		if (p.levels !== void 0 || p.id !== void 0 || p.paragraphs !== void 0) throw Error("InvalidControlInsertRequest");
+		return { restart: integer(p.restart, 1, 65535) };
+	}
+	if (!Array.isArray(p.levels) || p.levels.length !== levels) throw Error("InvalidControlInsertRequest");
+	return {
+		levels: p.levels.map((level, index) => {
+			const { format, text, start } = record(level, ["format", "text"], ["start"]);
+			if (!NUMBERING_FORMATS.includes(format) || !showsLevel(plainText(text, 32), index + 1)) throw Error("InvalidControlInsertRequest");
 			return {
 				format,
-				text
+				text,
+				start: integer(start ?? 1, 1, 65535)
 			};
 		}),
-		paragraphs: integer(paragraphs ?? 1, 1, 65535)
+		...p.id === void 0 ? { paragraphs: integer(p.paragraphs ?? 1, 1, 65535) } : { id: integer(p.id, 1, 65535) }
 	};
+}
+function numberingWire({ levels: given, ...rest }) {
+	return given ? {
+		...rest,
+		levels: given.map(({ format, ...level }) => ({
+			...level,
+			format: format.replaceAll("-", "_")
+		}))
+	} : rest;
 }
 /** Any unit will do: the widths and gaps share out the width of the text. */
 function checkedColumnWidths(input, count, { record, integer }) {
@@ -47620,10 +47661,33 @@ function checkedColumnWidths(input, count, { record, integer }) {
 		return parts;
 	});
 }
-var levels, wholeWidth;
+var levels, wholeWidth, NUMBERING_FORMATS, showsLevel;
 var init_definition_insert = __esmMin((() => {
 	levels = 7;
 	wholeWidth = 32768;
+	NUMBERING_FORMATS = Object.freeze([
+		"digit",
+		"circled-digit",
+		"roman-capital",
+		"roman-small",
+		"latin-capital",
+		"latin-small",
+		"circled-latin-capital",
+		"circled-latin-small",
+		"hangul-syllable",
+		"circled-hangul-syllable",
+		"hangul-jamo",
+		"circled-hangul-jamo",
+		"hangul-phonetic",
+		"ideograph",
+		"circled-ideograph",
+		"decagon-circle"
+	]);
+	showsLevel = (text, level) => !text.includes("^") || [
+		level,
+		"n",
+		"N"
+	].some((sign) => text.includes(`^${sign}`));
 }));
 // ../../js/control-insert.mjs
 function integer$2(value, min, max) {
@@ -47647,7 +47711,9 @@ function checkedBox(input, kind) {
 		"inLine",
 		"rising",
 		"arrow",
-		"corner"
+		"corner",
+		"quadrant",
+		"points"
 	]);
 	const least = kind === "line" ? 0 : 1;
 	const box = {
@@ -47658,8 +47724,12 @@ function checkedBox(input, kind) {
 		inLine: flag(p.inLine),
 		rising: flag(p.rising),
 		...p.arrow !== void 0 && { arrow: p.arrow },
-		...p.corner !== void 0 && { corner: integer$2(p.corner, 0, 50) }
+		...p.corner !== void 0 && { corner: integer$2(p.corner, 0, 50) },
+		...p.quadrant !== void 0 && { quadrant: p.quadrant }
 	};
+	if (kind === "polygon") box.points = checkedPoints(p.points, box);
+	else if (p.points !== void 0) throw Error("InvalidControlInsertRequest");
+	if (box.quadrant !== void 0 && (kind !== "arc" || !quadrants.includes(box.quadrant))) throw Error("InvalidControlInsertRequest");
 	if (box.width === 0 && box.height === 0) throw Error("InvalidControlInsertSize");
 	if (box.arrow !== void 0 && (kind !== "line" || ![
 		"none",
@@ -47669,6 +47739,19 @@ function checkedBox(input, kind) {
 	].includes(box.arrow)) || box.corner && kind !== "rectangle" && kind !== "textbox") throw Error("InvalidControlInsertRequest");
 	if (box.rising && kind !== "line" || box.inLine && (box.x !== 0 || box.y !== 0)) throw Error("InvalidControlInsertRequest");
 	return box;
+}
+/** The points of a line drawn by hand reach every side of its box. */
+function checkedPoints(input, { width, height }) {
+	if (!Array.isArray(input) || input.length < 3) throw Error("InvalidControlInsertRequest");
+	if (input.length > maxPoints) throw Error("LimitExceeded");
+	const points = input.map((point) => {
+		if (!Array.isArray(point) || point.length !== 2) throw Error("InvalidControlInsertRequest");
+		return [integer$2(point[0], 0, width), integer$2(point[1], 0, height)];
+	});
+	for (const [axis, size] of [width, height].entries()) if (![0, size].every((edge) => points.some((point) => point[axis] === edge))) throw Error("InvalidControlInsertSize");
+	const last = points.at(-1);
+	if (points.length === 3 && points[0][0] === last[0] && points[0][1] === last[1]) throw Error("InvalidControlInsertRequest");
+	return points;
 }
 function checkedArea(input) {
 	const p = record$21(input, ["width", "height"], ["pages"]);
@@ -47837,18 +47920,12 @@ function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBo
 		return {
 			...others,
 			kind: name(rest.kind),
-			paragraph_style: paragraphStyle
+			paragraph_style: paragraphStyleWire(paragraphStyle)
 		};
 	}
 	if (rest.numbering) return {
 		...rest,
-		numbering: {
-			...rest.numbering,
-			levels: rest.numbering.levels.map(({ format, text }) => ({
-				format: name(format),
-				text
-			}))
-		}
+		numbering: numberingWire(rest.numbering)
 	};
 	if (pageBorder) return {
 		...rest,
@@ -47897,12 +47974,13 @@ function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBo
 		};
 	}
 	if (!box) return rest;
-	const { inLine, ...values } = box;
+	const { inLine, quadrant, ...values } = box;
 	return {
 		...rest,
 		box: {
 			...values,
-			in_line: inLine
+			in_line: inLine,
+			...quadrant && { quadrant: name(quadrant) }
 		}
 	};
 }
@@ -48030,7 +48108,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 		}
 	};
 }
-var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, pageParts, ownFields, fieldOf, valueFields, name;
+var encoder$17, maxSize, drawings, quadrants, maxPoints, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, pageParts, ownFields, fieldOf, valueFields, name;
 var init_control_insert = __esmMin((() => {
 	init_hwpx_inline_object_record();
 	init_hwpx_inline_object_placement();
@@ -48045,8 +48123,17 @@ var init_control_insert = __esmMin((() => {
 		"line",
 		"triangle",
 		"diamond",
+		"arc",
+		"polygon",
 		"textbox"
 	];
+	quadrants = [
+		"top-right",
+		"bottom-right",
+		"bottom-left",
+		"top-left"
+	];
+	maxPoints = 1024;
 	pageAreas = ["header", "footer"];
 	CONTROL_INSERT_KINDS = Object.freeze([
 		...drawings,
@@ -48118,7 +48205,7 @@ var init_control_insert = __esmMin((() => {
 		numbering: ["numbering", (input) => checkedNumbering(input, {
 			record: record$21,
 			integer: integer$2
-		}, PAGE_NUMBER_FORMATS)]
+		})]
 	};
 	fieldOf = (kind) => drawings.includes(kind) ? ["box", checkedBox] : ownFields[kind] ?? ["area", checkedArea];
 	valueFields = [
@@ -55206,7 +55293,7 @@ function decodeNoteReferenceSites(bytes) {
 			"anchor_node",
 			"paragraph",
 			"anchor_unit"
-		].every((key) => uint(row[key])) || row.paragraph === 0 || notes.has(row.note_node) || anchors.has(row.anchor_node) || numbers.has(row.number_node)) throw new Error("InvalidNoteReferenceSites");
+		].every((key) => uint(row[key])) || row.paragraph === 0 || row.own != null !== (row.number_node === row.note_node) || row.own != null && (!uint(row.own.number) || !["FOOTNOTE", "ENDNOTE"].includes(row.own.kind)) || notes.has(row.note_node) || anchors.has(row.anchor_node) || numbers.has(row.number_node)) throw new Error("InvalidNoteReferenceSites");
 		notes.add(row.note_node);
 		anchors.add(row.anchor_node);
 		numbers.add(row.number_node);
