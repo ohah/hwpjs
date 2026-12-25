@@ -83,21 +83,18 @@ export function planHwp5PageControls(controls, paragraphs, rows, pages, startPag
     );
     const positions = anchored.filter((row) => row.control.kind === 'position'),
       restarts = anchored.filter((row) => row.control.kind === 'restart');
-    const position = positions.at(-1)?.control ?? null;
-    let counter = startPage,
-      started = restarts.length === 0;
+    let counter = startPage;
     const planned = [];
     for (const page of pages) {
       const restart = restarts.filter((row) => row.page === page.ordinal).at(-1);
-      if (restart) {
-        counter = restart.control.number;
-        started = true;
-      }
+      if (restart) counter = restart.control.number;
+      // A position holds from its page on, like in HWPX.
+      const position = positions.findLast((row) => row.page <= page.ordinal)?.control ?? null;
       if (!Number.isSafeInteger(counter) || counter < 1 || counter > 0xffffffff)
         return fail('Hwp5PageNumberOverflow');
-      const hide =
-        anchored.find((row) => row.control.kind === 'hide' && row.page === page.ordinal)?.control
-          .attributes ?? 0;
+      const hide = anchored
+        .filter((row) => row.control.kind === 'hide' && row.page === page.ordinal)
+        .reduce((parts, row) => parts | row.control.attributes, 0);
       planned.push({
         ...page,
         number: counter,
@@ -107,8 +104,8 @@ export function planHwp5PageControls(controls, paragraphs, rows, pages, startPag
         hideMasterPage: Boolean(hide & 4),
         hideBorder: Boolean(hide & 8),
         hideBackground: Boolean(hide & 16),
-        hidePageNumber: !started || Boolean(hide & 32),
-        pageNumberPosition: started && !(hide & 32) ? position : null,
+        hidePageNumber: Boolean(hide & 32),
+        pageNumberPosition: hide & 32 ? null : position,
       });
       counter++;
     }

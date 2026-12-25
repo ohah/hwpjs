@@ -2725,7 +2725,17 @@ pub const Session = opaque {
         try self.materializeLiveText();
         const state = self.stateConst();
         if (section >= state.document.sections.len) return error.InvalidSection;
-        return @import("page_control_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
+        const rows = try @import("page_control_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
+        errdefer a.free(rows);
+        const numbered = for (rows) |row| {
+            if (row.kind == .position) break true;
+        } else false;
+        if (!numbered) return rows;
+        const shape = try @import("control_style_resources.zig").pageNumberShape(self, a);
+        for (rows) |*row| if (row.kind == .position) {
+            row.char_shape_id = shape;
+        };
+        return rows;
     }
     pub fn characterOverlapSources(self: *const Session, a: std.mem.Allocator, section: usize) !@import("character_overlap_sources.zig").Report {
         try self.materializeLiveText();

@@ -49,12 +49,27 @@ export function layoutPageNumberGlyphs(pages, paragraphs, measure, { spaced = fa
     const plain = char(control.prefix) + formatted + char(control.suffix),
       dash = char(control.dash);
     const text = dash ? `${dash} ${plain} ${dash}` : plain;
-    const placed = placePageNumberGlyph(page, position, text, owner, control.unit, measure, {
-      spaced,
-    });
+    const styleOwner =
+      control.char_shape_id == null
+        ? undefined
+        : {
+            section: owner.section,
+            paragraph: owner.paragraph,
+            text,
+            characterRanges: [{ start: 0, end: text.length, charShapeId: control.char_shape_id }],
+          };
+    const placed = placePageNumberGlyph(
+      page,
+      position,
+      text,
+      styleOwner ?? owner,
+      styleOwner ? 0 : control.unit,
+      measure,
+      { spaced },
+    );
     if (placed.state !== 'placed')
       return fail(placed.error === 'PageNumberOverflow' ? 'Hwp5PageNumberOverflow' : placed.error);
-    glyphs.push(placed.glyph);
+    glyphs.push(styleOwner ? { ...placed.glyph, styleOwner } : placed.glyph);
   }
   return { state: 'placed', glyphs };
 }

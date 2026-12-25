@@ -30,6 +30,8 @@ export function validateHwp5PageControlSources(rows) {
         row.kind === 'position' ? field !== 'number' : row.kind === 'restart' && field === 'number';
       if (present ? !uint(row[field], 65535) : row[field] !== null) fail();
     }
+    // Engines before the style was sent leave it out.
+    if (row.char_shape_id != null && (row.kind !== 'position' || !uint(row.char_shape_id))) fail();
     const position = `${row.paragraph}:${row.current_unit}`;
     if (positions.has(position)) fail();
     ids.add(row.control_node);

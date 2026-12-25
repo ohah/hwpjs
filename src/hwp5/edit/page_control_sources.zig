@@ -13,6 +13,8 @@ pub const Source = struct {
     prefix: ?u16 = null,
     suffix: ?u16 = null,
     dash: ?u16 = null,
+    /// The number takes the letters of the style for page numbers, whatever stands around it.
+    char_shape_id: ?u32 = null,
     extra_bytes: usize = 0,
     extra_nonzero: bool = false,
 };
