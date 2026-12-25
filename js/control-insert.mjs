@@ -15,6 +15,8 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   ...pageAreas,
   'memo',
   'page-number',
+  'new-number',
+  'page-hiding',
   'columns',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
@@ -113,6 +115,19 @@ function checkedPageNumber(input) {
   return { position: p.position, format, dashes: flag(p.dashes ?? true) };
 }
 
+function checkedNewNumber(input) {
+  const p = record(input, ['number']);
+  return { number: integer(p.number, 1, 0xffff) };
+}
+
+const pageParts = ['header', 'footer', 'masterPage', 'border', 'fill', 'pageNumber'];
+function checkedPageHiding(input) {
+  const p = record(input, [], pageParts);
+  const hidden = Object.fromEntries(pageParts.map((part) => [part, flag(p[part])]));
+  if (!Object.values(hidden).includes(true)) throw Error('InvalidControlInsertRequest');
+  return hidden;
+}
+
 function checkedColumns(input) {
   const p = record(input, ['count'], ['gap', 'line']);
   const line = p.line ?? 'none';
@@ -120,37 +135,30 @@ function checkedColumns(input) {
   return { count: integer(p.count, 1, 255), gap: integer(p.gap ?? 2268, 0, 0x7fff), line };
 }
 
+const ownFields = {
+  memo: ['memo', checkedMemo],
+  'page-number': ['pageNumber', checkedPageNumber],
+  'new-number': ['newNumber', checkedNewNumber],
+  'page-hiding': ['pageHiding', checkedPageHiding],
+  columns: ['columns', checkedColumns],
+};
 const fieldOf = (kind) =>
-  drawings.includes(kind)
-    ? 'box'
-    : kind === 'memo' || kind === 'columns'
-      ? kind
-      : kind === 'page-number'
-        ? 'pageNumber'
-        : 'area';
+  drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
+const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) => field)];
 
 /**
  * A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
- * page number its place on this page and the pages after it. Columns change the definition that
- * holds at the place.
+ * page number its place on this page and the pages after it. A new number and hidden parts are
+ * about the page of the place. Columns change the definition that holds at the place.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
   const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
   if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
-  const field = fieldOf(kind);
+  const [field, checked] = fieldOf(kind);
   const text = kind === 'textbox' || field === 'area' || field === 'memo';
   const p = record(input, ['kind', field], text ? ['resources'] : []);
-  const values =
-    field === 'box'
-      ? { box: checkedBox(p.box, kind) }
-      : field === 'memo'
-        ? { memo: checkedMemo(p.memo) }
-        : field === 'pageNumber'
-          ? { pageNumber: checkedPageNumber(p.pageNumber) }
-          : field === 'columns'
-            ? { columns: checkedColumns(p.columns) }
-            : { area: checkedArea(p.area) };
+  const values = { [field]: checked(p[field], kind) };
   if (p.resources === undefined) return { kind, ...values };
   const r = inlineInsertRecord(p.resources, ['paragraph', 'character', 'style']);
   return {
@@ -163,9 +171,18 @@ export function checkedControlInsertOptions(input) {
     },
   };
 }
-function wire({ box, memo, pageNumber, ...rest }) {
+const name = (value) => value.replaceAll('-', '_');
+function wire({ box, memo, pageNumber, newNumber, pageHiding, ...rest }) {
+  if (newNumber) return { ...rest, kind: name(rest.kind), new_number: newNumber };
+  if (pageHiding) {
+    const { masterPage, pageNumber: number, ...parts } = pageHiding;
+    return {
+      ...rest,
+      kind: name(rest.kind),
+      page_hiding: { ...parts, master_page: masterPage, page_number: number },
+    };
+  }
   if (pageNumber) {
-    const name = (value) => value.replaceAll('-', '_');
     return {
       ...rest,
       kind: name(rest.kind),
@@ -239,7 +256,7 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       const { target, ...options } = record(
         input,
         ['target', 'kind'],
-        ['box', 'area', 'memo', 'pageNumber', 'columns', 'resources'],
+        [...valueFields, 'resources'],
       );
       const owned = checkedInlineObjectTarget(target);
       if (!owned.owner) throw Error('InvalidControlInsertOwner');
@@ -286,7 +303,7 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
       const { reference, start, ...options } = record(
         input,
         ['reference', 'start', 'kind'],
-        ['box', 'area', 'memo', 'pageNumber', 'columns', 'resources'],
+        [...valueFields, 'resources'],
       );
       const refBytes = encode(reference);
       if (!['original', 'generated'].includes(reference.kind))

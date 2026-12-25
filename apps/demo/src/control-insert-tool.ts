@@ -30,6 +30,7 @@ export interface ControlInsertHost {
   cancelDrawing?(): void;
   selectDrawnShape?(shape: DrawnShape): Promise<boolean>;
   getPageArea?(kind: PageAreaKind): PageAreaPlace | null;
+  getPageOpening?(): BodyPlace | null;
 }
 const shapes: readonly (readonly [NewDrawingKind, string, string])[] = [
   ['rectangle', '사각형', 'M4 7h24v18H4z'],
@@ -47,6 +48,14 @@ const pageNames = { both: '양 쪽', odd: '홀수 쪽', even: '짝수 쪽' } as 
 type AreaPages = keyof typeof pageNames;
 type NumberLimits = Readonly<{ min: string; max: string; step: string }>;
 const unitsPerMillimeter = 7200 / 25.4;
+const hidableParts = [
+  ['header', '머리말'],
+  ['footer', '꼬리말'],
+  ['masterPage', '바탕쪽'],
+  ['border', '쪽 테두리'],
+  ['fill', '쪽 배경'],
+  ['pageNumber', '쪽 번호'],
+] as const;
 const numberPositions = {
   'bottom-center': '가운데 아래',
   'bottom-left': '왼쪽 아래',
@@ -87,13 +96,14 @@ export function createControlInsertTool(options: {
     disposed = false;
 
   function presentation(
-    kind: 'shape' | 'memo' | 'page-area' | 'page-number' | 'columns' | PageAreaKind,
+    kind: 'shape' | 'memo' | 'page-area' | 'page-number' | 'page' | 'columns' | PageAreaKind,
   ): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    if (['memo', 'page-area', 'page-number', 'columns'].includes(kind)) return { enabled: true };
+    if (['memo', 'page-area', 'page-number', 'page', 'columns'].includes(kind))
+      return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
       return host?.startDrawing
@@ -409,6 +419,9 @@ export function createControlInsertTool(options: {
     view.setDefaultButton(apply);
     refresh();
     view.show(form.first);
+    // What is typed first replaces the number.
+    if ((form.first as HTMLInputElement).type === 'number')
+      (form.first as HTMLInputElement).select();
   }
 
   function openPageAreaOptions() {
@@ -423,27 +436,13 @@ export function createControlInsertTool(options: {
     });
   }
 
-  /** The number is tied to a paragraph of this page and stands on this page and those after it. */
-  async function insertPageNumber(pageNumber: PageNumberInsertValues) {
-    const host = options.host();
-    const anchor = host?.getPageArea?.('footer')?.anchor ?? host?.getPageArea?.('header')?.anchor;
+  /** The control is tied to a paragraph that begins on this page, and the caret stays where it is. */
+  async function insertForPage(value: ControlInsertOptions, done: string) {
+    const place = options.host()?.getPageOpening?.();
     const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
-    const place =
-      anchor ??
-      (selection && {
-        section: selection.section,
-        paragraph: selection.paragraph,
-        unit: selection.startUnit,
-      });
-    if (!place) options.onStatus('본문에 커서를 놓고 다시 해 보세요.');
+    if (!place) options.onStatus('이 쪽에서 시작하는 본문 문단이 없습니다. 다른 쪽에서 해 보세요.');
     else {
-      const placed = await insert(
-        at(place),
-        { kind: 'page-number', pageNumber },
-        pageNumber.position === 'none'
-          ? '이 쪽부터 쪽 번호를 표시하지 않습니다.'
-          : '이 쪽부터 쪽 번호를 표시합니다.',
-      );
+      const placed = await insert(at(place), value, done);
       if (placed && selection && !disposed) {
         const { section, paragraph, startUnit } = selection;
         // HWP5 counts the new mark as a letter of its paragraph.
@@ -525,11 +524,63 @@ export function createControlInsertTool(options: {
           return presentation('page-number');
         },
         apply: () =>
-          insertPageNumber({
-            position: position.value as PageNumberInsertValues['position'],
-            format: format.value as PageNumberInsertValues['format'],
-            dashes: dashes.checked,
-          }),
+          insertForPage(
+            {
+              kind: 'page-number',
+              pageNumber: {
+                position: position.value as PageNumberInsertValues['position'],
+                format: format.value as PageNumberInsertValues['format'],
+                dashes: dashes.checked,
+              },
+            },
+            position.value === 'none'
+              ? '이 쪽부터 쪽 번호를 표시하지 않습니다.'
+              : '이 쪽부터 쪽 번호를 표시합니다.',
+          ),
+      };
+    });
+  }
+
+  function openNewNumber() {
+    openChoices('new-number-dialog', '새 번호로 시작', ({ number }) => {
+      const first = number('이 쪽의 번호', 1, { min: '1', max: '65535', step: '1' });
+      const value = () => Number(first.value);
+      return {
+        first,
+        state: () => {
+          const state = presentation('page');
+          return state.enabled && !(Number.isInteger(value()) && value() >= 1 && value() <= 65535)
+            ? { enabled: false, reason: '번호는 1~65535로 적어 주세요.' }
+            : state;
+        },
+        apply: () =>
+          insertForPage(
+            { kind: 'new-number', newNumber: { number: value() } },
+            `이 쪽 번호를 ${value()}(으)로 시작합니다.`,
+          ),
+      };
+    });
+  }
+
+  function openPageHiding() {
+    openChoices('page-hiding-dialog', '쪽 감추기', ({ check }) => {
+      const parts = hidableParts.map(([part, title]) => [part, check(title, false)] as const);
+      return {
+        first: parts[0][1],
+        state: () => {
+          const state = presentation('page');
+          return state.enabled && !parts.some(([, field]) => field.checked)
+            ? { enabled: false, reason: '이 쪽에서 감출 것을 고르세요.' }
+            : state;
+        },
+        apply: () =>
+          insertForPage(
+            {
+              kind: 'page-hiding',
+              pageHiding: Object.fromEntries(parts.map(([part, field]) => [part, field.checked])),
+            },
+            '고른 것을 이 쪽에서 감췄습니다.',
+          ),
       };
     });
   }
@@ -540,6 +591,8 @@ export function createControlInsertTool(options: {
     openPageArea,
     openPageAreaOptions,
     openPageNumber,
+    openNewNumber,
+    openPageHiding,
     openColumns,
     insertMemo,
     dispose() {

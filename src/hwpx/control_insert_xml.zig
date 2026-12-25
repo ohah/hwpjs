@@ -24,7 +24,7 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
         const command_xml = try @import("../xml/text_writer.zig").encode(a, command, limit);
         defer a.free(command_xml);
         memoBegin(w, value, id, author, command_xml) catch return error.OutOfMemory;
-    } else (if (value.page_number) |number| pageNumber(w, number) else if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
+    } else (if (value.page_number) |number| pageNumber(w, number) else if (value.new_number) |new| newNumber(w, new) else if (value.page_hiding) |hiding| pageHiding(w, hiding) else if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
     if (out.written().len > limit) return error.LimitExceeded;
     return out.toOwnedSlice();
 }
@@ -50,6 +50,16 @@ fn pageNumber(w: *std.Io.Writer, value: values.PageNumber) !void {
     var position: [32]u8 = undefined;
     var format: [32]u8 = undefined;
     try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:pageNum pos=\"{s}\" formatType=\"{s}\" sideChar=\"{s}\"/></hp:ctrl>", .{ uri, std.ascii.upperString(&position, @tagName(value.position)), std.ascii.upperString(&format, @tagName(value.format)), if (value.dashes) "-" else "" });
+}
+
+fn newNumber(w: *std.Io.Writer, value: values.NewNumber) !void {
+    try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:newNum num=\"{d}\" numType=\"PAGE\"/></hp:ctrl>", .{ uri, value.number });
+}
+
+fn pageHiding(w: *std.Io.Writer, value: values.PageHiding) !void {
+    try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:pageHiding", .{uri});
+    for ([_][]const u8{ "Header", "Footer", "MasterPage", "Border", "Fill", "PageNum" }, 0..) |name, index| try w.print(" hide{s}=\"{d}\"", .{ name, value.bits() >> @intCast(index) & 1 });
+    try w.writeAll("/></hp:ctrl>");
 }
 
 /// One column definition. A saved file writes no line for columns without one.

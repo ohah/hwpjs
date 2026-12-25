@@ -118,6 +118,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       selectDrawnShape: async (shape) =>
         (await ref.current?.surface?.selectDrawnShape?.(shape)) ?? false,
       getPageArea: (kind) => ref.current?.surface?.getPageArea?.(kind) ?? null,
+      getPageOpening: () => ref.current?.surface?.getPageOpening?.() ?? null,
       capturePictureReplacementSelection: () =>
         ref.current?.surface?.capturePictureReplacementSelection() ?? null,
       captureCellAppearanceSelection: () =>
@@ -275,6 +276,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       cancelDrawing: () => surface?.cancelDrawing?.(),
       selectDrawnShape: async (shape) => (await surface?.selectDrawnShape?.(shape)) ?? false,
       getPageArea: (kind) => surface?.getPageArea?.(kind) ?? null,
+      getPageOpening: () => surface?.getPageOpening?.() ?? null,
       capturePictureReplacementSelection: () =>
         surface?.capturePictureReplacementSelection() ?? null,
       captureCellAppearanceSelection: () => surface?.captureCellAppearanceSelection?.() ?? null,

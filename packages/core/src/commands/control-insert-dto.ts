@@ -7,6 +7,8 @@ export type ControlInsertKind =
   | PageAreaInsertKind
   | 'memo'
   | 'page-number'
+  | 'new-number'
+  | 'page-hiding'
   | 'columns';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
@@ -64,6 +66,20 @@ export interface PageNumberInsertValues {
   /** A dash on both sides of the number. True by default. */
   readonly dashes?: boolean;
 }
+/** The number of the page where the paragraph of the target begins. Later pages count on. */
+export interface NewNumberInsertValues {
+  /** 1 to 65535. */
+  readonly number: number;
+}
+/** What the page where the paragraph of the target begins does not show. At least one is true. */
+export interface PageHidingInsertValues {
+  readonly header?: boolean;
+  readonly footer?: boolean;
+  readonly masterPage?: boolean;
+  readonly border?: boolean;
+  readonly fill?: boolean;
+  readonly pageNumber?: boolean;
+}
 /** Columns of one width. They replace the definition that holds at the target, up to the next one. */
 export interface ColumnsInsertValues {
   /** 1 to 255. */
@@ -97,6 +113,8 @@ export type ControlInsertOptions =
       readonly resources?: ControlInsertResources;
     }
   | { readonly kind: 'page-number'; readonly pageNumber: PageNumberInsertValues }
+  | { readonly kind: 'new-number'; readonly newNumber: NewNumberInsertValues }
+  | { readonly kind: 'page-hiding'; readonly pageHiding: PageHidingInsertValues }
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
@@ -104,6 +122,8 @@ export interface CheckedControlInsertOptions {
   readonly area?: Required<PageAreaInsertArea>;
   readonly memo?: Required<MemoInsertValues>;
   readonly pageNumber?: Required<PageNumberInsertValues>;
+  readonly newNumber?: NewNumberInsertValues;
+  readonly pageHiding?: Required<PageHidingInsertValues>;
   readonly columns?: Required<ColumnsInsertValues>;
   readonly resources?: ControlInsertResources;
 }

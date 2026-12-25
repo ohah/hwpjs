@@ -35,6 +35,12 @@ export function drawingAnchor(
   page: LayoutPage,
   y: number,
 ): BodyPlace | null;
+export function pageOpening(
+  content: unknown,
+  layout: unknown,
+  caret: (ParagraphPlace & { readonly startUnit: number }) | null | undefined,
+  fallback: number,
+): BodyPlace | null;
 export function pageAreaPlace(
   content: unknown,
   layout: unknown,

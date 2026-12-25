@@ -78,6 +78,8 @@ export type DemoCommand =
   | 'insert-footer'
   | 'page-area-options'
   | 'insert-page-number'
+  | 'insert-new-number'
+  | 'hide-page-parts'
   | 'column-settings'
   | 'toggle-marks'
   | 'toggle-grid'

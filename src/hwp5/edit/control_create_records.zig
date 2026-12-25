@@ -29,6 +29,8 @@ pub fn controlId(kind: values.Kind) u32 {
         .footer => rules.id("foot"),
         .memo => @import("memo_create_records.zig").field_id,
         .page_number => rules.id("pgnp"),
+        .new_number => rules.id("nwno"),
+        .page_hiding => rules.id("pghd"),
         .columns => rules.column_id,
     };
 }
@@ -44,7 +46,7 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
     var out: Records = .{ .a = a, .limit = limit, .version = version };
     errdefer out.bytes.deinit(a);
-    if (value.page_number) |number| try pageNumber(&out, number, host_level) else if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
+    if (value.page_number) |number| try pageNumber(&out, number, host_level) else if (value.new_number) |new| try newNumber(&out, new, host_level) else if (value.page_hiding) |hiding| try pageHiding(&out, hiding, host_level) else if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
     const control = controlId(value.kind);
     return .{
         .allocator = a,
@@ -123,6 +125,24 @@ fn pageNumber(out: *Records, value: values.PageNumber, host_level: u10) !void {
     try out.add(71, host_level + 1, &control);
 }
 
+fn newNumber(out: *Records, value: values.NewNumber, host_level: u10) !void {
+    var control: [10]u8 = @splat(0);
+    var at: usize = 0;
+    put(u32, &control, &at, controlId(.new_number));
+    // Kind 0 is the number of a page.
+    put(u32, &control, &at, 0);
+    put(u16, &control, &at, value.number);
+    try out.add(71, host_level + 1, &control);
+}
+
+fn pageHiding(out: *Records, value: values.PageHiding, host_level: u10) !void {
+    var control: [8]u8 = @splat(0);
+    var at: usize = 0;
+    put(u32, &control, &at, controlId(.page_hiding));
+    put(u32, &control, &at, value.bits());
+    try out.add(71, host_level + 1, &control);
+}
+
 fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !void {
     const box = value.box.?;
     const absolute = (4 << 15) | (2 << 18) | (1 << 26);
@@ -171,7 +191,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at = 20;
             break :blk 78;
         },
-        .header, .footer, .memo, .page_number, .columns => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .columns => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -181,7 +201,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
-        .header, .footer, .memo, .page_number, .columns => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .columns => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

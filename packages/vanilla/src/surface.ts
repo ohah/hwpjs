@@ -13,9 +13,10 @@ import type {
   DrawnShape,
   NewDrawingKind,
   PageAreaKind,
+  BodyPlace,
   PageAreaPlace,
 } from './new-drawing.ts';
-import { drawingCenter, pageAreaPlace } from '../../../web/preview/new-drawing-placement.mjs';
+import { drawingCenter, pageAreaPlace, pageOpening } from '../../../web/preview/new-drawing-placement.mjs';
 import { listenToDesk } from './desk-pointer.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
@@ -2848,6 +2849,17 @@ export function createCanvasSurface({
             (getPageStatus()?.current ?? 1) - 1,
             kind,
           )
+        : null;
+    },
+    /** A place in a body paragraph that begins on that page, for a control about the page. */
+    getPageOpening(): BodyPlace | null {
+      const frame = paintedLayout();
+      const caret = editor.getEditorState().selection as
+        | { section: number; paragraph: number; startUnit: number }
+        | null
+        | undefined;
+      return frame
+        ? pageOpening(frame.content, frame.layout, caret, (getPageStatus()?.current ?? 1) - 1)
         : null;
     },
     /** Measured visible page only; never a source page number or caret page. */

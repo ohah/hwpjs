@@ -381,6 +381,8 @@ export type {
   MemoInsertValues,
   PageNumberInsertValues,
   ColumnsInsertValues,
+  NewNumberInsertValues,
+  PageHidingInsertValues,
   PageAreaInsertArea,
   PageAreaInsertKind,
 } from './commands/control-insert.ts';

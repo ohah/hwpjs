@@ -961,6 +961,8 @@ export async function mountDemo(
       'insert-footer': controlInsert.presentation('footer'),
       'page-area-options': controlInsert.presentation('page-area'),
       'insert-page-number': controlInsert.presentation('page-number'),
+      'insert-new-number': controlInsert.presentation('page'),
+      'hide-page-parts': controlInsert.presentation('page'),
       'column-settings': controlInsert.presentation('columns'),
       'insert-comment': controlInsert.presentation('memo'),
       'delete-comment': fieldRemove.presentation(),
@@ -1554,6 +1556,14 @@ export async function mountDemo(
     }
     if (action.command === 'column-settings') {
       controlInsert.openColumns();
+      return;
+    }
+    if (action.command === 'insert-new-number') {
+      controlInsert.openNewNumber();
+      return;
+    }
+    if (action.command === 'hide-page-parts') {
+      controlInsert.openPageHiding();
       return;
     }
     if (action.command === 'insert-page-number') {

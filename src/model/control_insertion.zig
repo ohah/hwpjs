@@ -11,20 +11,29 @@ pub const Kind = enum {
     footer,
     memo,
     page_number,
+    new_number,
+    page_hiding,
     /// Changes the column definition around the place instead of adding one.
     columns,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .textbox => true,
-            .header, .footer, .memo, .page_number, .columns => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .columns => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo => true,
-            .rectangle, .ellipse, .line, .page_number, .columns => false,
+            .rectangle, .ellipse, .line, .page_number, .new_number, .page_hiding, .columns => false,
+        };
+    }
+    /// These controls keep no id. Only their order in the section tells them apart.
+    pub fn counted(self: Kind) bool {
+        return switch (self) {
+            .page_number, .new_number, .page_hiding, .columns => true,
+            .rectangle, .ellipse, .line, .textbox, .header, .footer, .memo => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -94,6 +103,24 @@ pub const PageNumber = struct {
     /// A dash on both sides, as in "- 1 -".
     dashes: bool = true,
 };
+/// The number of the page where the place stands. The pages after it count on from there.
+pub const NewNumber = struct { number: u16 };
+/// What the page where the place stands does not show.
+pub const PageHiding = struct {
+    header: bool = false,
+    footer: bool = false,
+    master_page: bool = false,
+    border: bool = false,
+    fill: bool = false,
+    page_number: bool = false,
+
+    /// Both formats list the parts in the order of these bits.
+    pub fn bits(self: PageHiding) u32 {
+        var out: u32 = 0;
+        inline for (.{ self.header, self.footer, self.master_page, self.border, self.fill, self.page_number }, 0..) |hidden, index| out |= @as(u32, @intFromBool(hidden)) << index;
+        return out;
+    }
+};
 /// Columns of one width for the text that shares a column definition with the place.
 pub const Columns = struct {
     count: u8,
@@ -111,6 +138,8 @@ pub const Values = struct {
     area: ?Area = null,
     memo: ?Memo = null,
     page_number: ?PageNumber = null,
+    new_number: ?NewNumber = null,
+    page_hiding: ?PageHiding = null,
     columns: ?Columns = null,
     resources: ?Resources = null,
 };
@@ -132,6 +161,9 @@ const max_created = 253402300799999;
 pub fn validate(value: Values) !void {
     const page_area = value.kind == .header or value.kind == .footer;
     if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null) or (value.kind == .columns) != (value.columns != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .new_number) != (value.new_number != null) or (value.kind == .page_hiding) != (value.page_hiding != null)) return error.InvalidControlInsertRequest;
+    if (value.new_number) |new| if (new.number == 0) return error.InvalidControlInsertRequest;
+    if (value.page_hiding) |hiding| if (hiding.bits() == 0) return error.InvalidControlInsertRequest;
     if (value.resources != null and !value.kind.text()) return error.InvalidControlInsertRequest;
     if (value.box) |box| {
         if (box.width > max_size or box.height > max_size) return error.InvalidControlInsertSize;

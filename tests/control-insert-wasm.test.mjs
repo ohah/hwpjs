@@ -211,6 +211,58 @@ for (const [format, open] of Object.entries(formats))
   });
 
 for (const [format, open] of Object.entries(formats))
+  test(`${format}: a new number and hidden parts are read back from the saved file`, async () => {
+    const document = await open();
+    const before = document.save();
+    const wasmModule = await WebAssembly.compile(wasm);
+    const controls = async () => {
+      const bytes = new Uint8Array(document.save());
+      const { content } = await createReaderRuntime({ wasmModule }).request({
+        kind: 'load',
+        format,
+        bytes,
+      });
+      return format === 'hwp5'
+        ? content.pageControlSources
+            .filter((control) => ['restart', 'hide'].includes(control.kind))
+            .map((control) =>
+              control.kind === 'hide' ? ['hide', control.attributes] : ['restart', control.number],
+            )
+        : content.hwpxPageNumberSource.sections
+            .flatMap((section) => section.controls)
+            .map((control) =>
+              control.kind === 'hide'
+                ? ['hide', control.hideHeader, control.hideFooter, control.value]
+                : ['restart', control.value],
+            );
+    };
+    const old = await controls();
+    const pageHiding = { header: true, pageNumber: true };
+    for (const options of [
+      { kind: 'new-number', newNumber: { number: 12 } },
+      { kind: 'page-hiding', pageHiding },
+    ]) {
+      const result = document.insert(options);
+      assert.deepEqual([result.application, result.controlCaret], ['applied', null]);
+    }
+    const added = (await controls()).filter(
+      (control) => !old.some((value) => JSON.stringify(value) === JSON.stringify(control)),
+    );
+    assert.deepEqual(
+      added.toSorted((a, b) => a[0].localeCompare(b[0])),
+      [format === 'hwp5' ? ['hide', 33] : ['hide', true, false, true], ['restart', 12]],
+    );
+    for (const options of [
+      { kind: 'new-number', newNumber: { number: 0 } },
+      { kind: 'page-hiding', pageHiding: { header: false } },
+    ])
+      assert.throws(() => document.insert(options), /InvalidControlInsert/);
+    document.editor.undo();
+    document.editor.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
+  });
+
+for (const [format, open] of Object.entries(formats))
   test(`${format}: columns replace the definition around the place`, async () => {
     const document = await open();
     const before = document.save();

@@ -115,6 +115,55 @@ export function drawingAnchor(content, layout, page, y) {
   return best && { section: best.section, paragraph: best.paragraph, unit: best.unit };
 }
 
+/** The page with the caret, else page `fallback`. */
+function pageWithCaret(layout, caret, fallback) {
+  const row =
+    caret &&
+    layout.rows?.find(
+      (row) =>
+        row.section === caret.section &&
+        row.paragraph === caret.paragraph &&
+        row.startUnit <= caret.startUnit &&
+        row.endUnit >= caret.startUnit,
+    );
+  return { row, page: layout.pages?.[row?.pageOrdinal ?? fallback] };
+}
+
+/**
+ * Where a control about one page is attached: a body paragraph that begins on the page with the
+ * caret, else on page `fallback`. The caret's own paragraph comes first, then the first one with
+ * a line of its own, then one that holds a table. Null when no paragraph begins there.
+ */
+export function pageOpening(content, layout, caret, fallback) {
+  if (layout?.state !== 'paginated') return null;
+  const { page } = pageWithCaret(layout, caret, fallback);
+  if (!page) return null;
+  const key = (section, paragraph) => `${section}:${paragraph}`;
+  const first = new Map();
+  for (const row of layout.rows ?? []) {
+    if (row.kind !== 'text' || row.pageArea) continue;
+    const id = key(row.section, row.paragraph);
+    first.set(id, Math.min(first.get(id) ?? Infinity, row.pageOrdinal));
+  }
+  let host = null;
+  let line = null;
+  for (const [index, source] of (content?.paragraphs ?? []).entries()) {
+    if (!holdsDrawing(source)) continue;
+    const { section, paragraph } = source;
+    const own = first.get(key(section, paragraph));
+    if (own === page.ordinal) {
+      if (section === caret?.section && paragraph === caret.paragraph)
+        return { section, paragraph, unit: caret.startUnit };
+      line ??= { section, paragraph, unit: 0 };
+    } else if (own === undefined && !host) {
+      const next = content.paragraphs[index + 1];
+      if (next && first.get(key(next.section, next.paragraph)) === page.ordinal)
+        host = { section, paragraph, unit: 0 };
+    }
+  }
+  return line ?? host;
+}
+
 /** The middle of a drawing on its page, in document pixels. */
 export function drawingCenter(page, box) {
   return {
@@ -144,16 +193,7 @@ function shownPages(content, { section, paragraph }) {
 export function pageAreaPlace(content, layout, caret, fallback, kind) {
   if (layout?.state !== 'paginated') return null;
   const rows = layout.rows ?? [];
-  const caretRow =
-    caret &&
-    rows.find(
-      (row) =>
-        row.section === caret.section &&
-        row.paragraph === caret.paragraph &&
-        row.startUnit <= caret.startUnit &&
-        row.endUnit >= caret.startUnit,
-    );
-  const page = layout.pages?.[caretRow?.pageOrdinal ?? fallback];
+  const { row: caretRow, page } = pageWithCaret(layout, caret, fallback);
   if (!page) return null;
   // Every page is in the only section unless it names another one.
   const section = page.section ?? caret?.section;
