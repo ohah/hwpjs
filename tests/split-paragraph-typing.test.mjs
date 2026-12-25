@@ -212,3 +212,19 @@ for (const format of ['hwpx', 'hwp5'])
     await editor.join(paragraph, made);
     assert.equal(editor.row(paragraph).text, `${text}새 줄또`);
   });
+
+for (const format of ['hwpx', 'hwp5'])
+  test(`${format}: the empty first line of a document with formulas splits and joins`, async () => {
+    const editor = await open(
+      await fixture('chart.' + (format === 'hwp5' ? 'hwp' : 'hwpx')),
+      format,
+    );
+    // The section and column settings come before the caret in HWP5.
+    const { text } = editor.row(0);
+    assert.equal(text.replaceAll('\ufffc', ''), '');
+    const made = await editor.enter(0, text.length * (format === 'hwp5' ? 8 : 1));
+    await editor.type(made, 0, '첫 글');
+    assert.equal((await editor.reopen()).row(made).text, '첫 글');
+    await editor.join(0, made);
+    assert.equal(editor.row(0).text, `${text}첫 글`);
+  });

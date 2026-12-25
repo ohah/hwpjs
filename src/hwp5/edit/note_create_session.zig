@@ -118,7 +118,9 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const current = document.sections[req.section];
     const raw = decoded[req.section];
     const selected = try anchor.resolve(a, &current, req.anchor);
-    if (edit != .unwrap and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
+    // A memo is a field, which text in a table cell takes like any other.
+    const field = edit == .unwrap or (edit == .control and edit.control.value.memo != null);
+    if (!field and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, req.section, current);
     defer protection.deinit(a);
     if (selected >= protection.protected_paragraphs.len or protection.protected_paragraphs[selected]) return error.UnsupportedNoteProtectedHost;
@@ -170,7 +172,9 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         },
         .control => |create| if (create.value.memo) |memo| blk: {
             const end = std.math.add(u32, req.anchor.unit, memo.length) catch return error.InvalidTextPosition;
-            var fragment = try @import("memo_create_records.zig").create(a, version, create.value, try @import("memo_create_records.zig").nextIdentity(decoded), limits.max_bytes);
+            var identity = try @import("memo_create_records.zig").nextIdentity(decoded);
+            identity.level = emitted_tree.nodes[try normalized.paragraphs[selected].originalNode()].record.framing.level + 1;
+            var fragment = try @import("memo_create_records.zig").create(a, version, create.value, identity, limits.max_bytes);
             defer fragment.deinit();
             memo_marks = .{ fragment.begin, fragment.end };
             var section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{

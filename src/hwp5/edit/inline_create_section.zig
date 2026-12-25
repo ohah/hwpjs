@@ -77,14 +77,20 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     } else if (header.characterUnits() > 1) return error.UnsupportedMissingText;
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);
-    var insert_before = tree.nodes[owner].subtree_end;
+    // The memos of a section hang below its last paragraph, behind every control of it.
+    const records_end = end: {
+        var child: usize = owner + 1;
+        while (child < tree.nodes[owner].subtree_end) : (child = tree.nodes[child].subtree_end) if (tree.nodes[child].record.value == .memo_list) break;
+        break :end child;
+    };
+    var insert_before = records_end;
     var removed: ?@import("../body/control_links.zig").Link = null;
     var retained_control = false;
     var prefix_end: usize = 0;
     for (links.items) |link| {
         if (link.paragraph_node != owner) continue;
         if (link.code == 2 and link.start_unit == prefix_end and (link.id == rules.section_id or link.id == rules.column_id)) prefix_end += 8;
-        if (link.start_unit >= unit and insert_before == tree.nodes[owner].subtree_end) insert_before = link.control_node;
+        if (link.start_unit >= unit and insert_before == records_end) insert_before = link.control_node;
         const matches = switch (edit) {
             .insert => continue,
             .remove_note => if (link.code == 17) @import("../body/note_control.zig").kind(link.id) != null else continue,

@@ -28,7 +28,12 @@ pub const Fragment = struct {
     }
 };
 
-pub const Identity = struct { number: u32, instance: u32 };
+pub const Identity = struct {
+    number: u32,
+    instance: u32,
+    /// Where the control records of the paragraph with the text stand. Deeper in a table cell.
+    level: u10 = 1,
+};
 
 /// The next number after every memo, and the next after every field.
 pub fn nextIdentity(decoded: []const []u8) !Identity {
@@ -66,7 +71,7 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     @memcpy(payload[4..], body);
     var field: std.ArrayList(u8) = .empty;
     errdefer field.deinit(a);
-    try append(a, &field, 71, 1, payload, limit);
+    try append(a, &field, 71, id.level, payload, limit);
 
     var list: std.ArrayList(u8) = .empty;
     errdefer list.deinit(a);

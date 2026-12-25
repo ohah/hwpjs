@@ -62,6 +62,17 @@ pub fn validate(a: std.mem.Allocator, source: []const u8, version: Version, p: m
     return validateWith(a, source, version, p, char_count, .splice);
 }
 
+/// Table formulas elsewhere are no obstacle to a split. The caller has checked that none of them
+/// reads this paragraph.
+pub fn validateSplit(a: std.mem.Allocator, source: []const u8, version: Version, p: model.Paragraph, char_count: usize) !Validation {
+    const formulas = @import("source_policy.zig").hasFormulas(a, source, version) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        // The common check tells what this source may not hold.
+        else => false,
+    };
+    return if (formulas) validateFormulaTransaction(a, source, version, p, char_count) else validate(a, source, version, p, char_count);
+}
+
 pub fn validateFormulaTransaction(a: std.mem.Allocator, source: []const u8, version: Version, p: model.Paragraph, char_count: usize) !Validation {
     return validateWith(a, source, version, p, char_count, .formula_transaction);
 }

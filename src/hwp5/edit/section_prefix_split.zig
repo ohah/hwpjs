@@ -88,7 +88,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, p: mo
     if (new_id == 0 or new_id == p.instance_id) return error.InvalidParagraphInstanceId;
     if (p.field_attributes != null or p.formula_results != null) return error.UnsupportedStructuralControl;
     if (p.range_tags) |ranges| if (ranges.len != 0) return error.UnsupportedRangeSemantics;
-    _ = try @import("plain_text_source.zig").validate(a, source, version, p, char_count);
+    _ = try @import("plain_text_source.zig").validateSplit(a, source, version, p, char_count);
     var tree = try Tree.parseTextPreview(a, source, version, .{});
     defer tree.deinit(a);
     try validateTemplate(tree, try p.originalNode());

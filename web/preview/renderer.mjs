@@ -195,7 +195,7 @@ import { attachRowBaselines, lineItemDescriber } from './row-baseline.mjs';
 import { inlineTextlessShapes } from './textless-shape-anchors.mjs';
 import { withRoundedSources } from './rounded-rectangle.mjs';
 import { layoutMemoFallback } from './memo-fallback-layout.mjs';
-import { paintMemoPane } from './memo-pane-paint.mjs';
+import { paintMemoCards, paintMemoMarks } from './memo-pane-paint.mjs';
 import { inlineChartIndex } from './chart-inline.mjs';
 import { pageLayoutFailureSummary } from './page-layout-failure-summary.mjs';
 import { previewPictureLayers } from './picture-layers.mjs';
@@ -792,7 +792,7 @@ export function createRenderer(
         ctx.restore();
       }
     };
-    if (!output && !environment.sheetOnly) paintMemoPane(ctx, layout, viewport.scrollTop, height);
+    if (!output && !environment.sheetOnly) paintMemoCards(ctx, layout, viewport.scrollTop, height);
     paintPageNumberGlyphs(
       ctx,
       output?.scene.glyphs ?? layout.pageNumberGlyphs,
@@ -2155,6 +2155,7 @@ export function createRenderer(
         tableBorders: layout.tableBorderCoverage,
       };
     }
+    if (!environment.sheetOnly) paintMemoMarks(ctx, layout, viewport.scrollTop, height);
     const groupFrames = paintedGroupFrames(
       display,
       layout,

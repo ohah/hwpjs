@@ -25,7 +25,7 @@ pub fn validate(a: std.mem.Allocator, raw: []const u8, version: @import("../vers
     const source = try p.originalNode();
     if (p.field_attributes != null or p.formula_results != null) return error.UnsupportedStructuralControl;
     if (p.range_tags) |ranges| if (ranges.len != 0) return error.UnsupportedRangeSemantics;
-    _ = try @import("plain_text_source.zig").validate(a, raw, version, p, char_count);
+    _ = try @import("plain_text_source.zig").validateSplit(a, raw, version, p, char_count);
     var tree = try @import("../body/tree.zig").Tree.parseTextPreview(a, raw, version, .{});
     defer tree.deinit(a);
     if (source >= tree.nodes.len) return error.SourceBindingMismatch;

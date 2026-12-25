@@ -69,7 +69,8 @@ fn replaceExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: 
     const end = if (edit == .remove) std.math.add(u32, unit, 8) catch return error.InvalidTextPosition else unit;
     try @import("control_boundaries.zig").validate(before, unit, unit);
     if (end != unit) try @import("control_boundaries.zig").validate(before, end, end);
-    if (check_fields) try @import("../body/field_span.zig").protectFormulaLabels(before, unit, end);
+    // A memo or a form field elsewhere in the paragraph is no obstacle.
+    if (check_fields) try @import("../body/field_span.zig").protectFormulas(before, unit, end);
     try @import("character_runs.zig").validate(p.character_runs, before, char_count);
     const added: u32 = if (edit == .insert) 8 else 0;
     const at = @as(usize, unit) * 2;

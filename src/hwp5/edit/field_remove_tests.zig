@@ -186,3 +186,42 @@ test "HWP5 removing a header gives back the document without it" {
     try t.expectEqual(paragraphs, try reopened.paragraphCount(0));
     for (before, 0..) |text, index| try t.expectEqualStrings(text, try reopened.copyText(texts.allocator(), 0, index));
 }
+
+test "HWP5 new records of the last paragraph come before the memos below it" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/charshape.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    var history = try History.initV2(a, session, .{});
+    defer history.deinit();
+    const last = try session.paragraphCount(0) - 1;
+    const Values = @import("../../model/control_insertion.zig").Values;
+    // The second memo stands behind the marks of the first one, and the rest at the end.
+    for ([_]Values{
+        .{ .kind = .memo, .memo = .{ .length = 1, .created = 1 } },
+        .{ .kind = .memo, .memo = .{ .length = 1, .created = 1 } },
+        .{ .kind = .rectangle, .box = .{ .width = 900, .height = 900 } },
+        .{ .kind = .header, .area = .{ .width = 42520, .height = 4252 } },
+    }, [_]?u32{ 0, 17, null, null }, 0..) |value, at, step| {
+        errdefer std.debug.print("step {d}\n", .{step});
+        const host = try session.currentSourceParagraphReference(0, last);
+        const unit = at orelse @as(u32, @intCast(try session.editableTextLength(a, 0, last)));
+        var own: ?usize = null;
+        try t.expect(try history.apply(session, .{ .insert_control = .{ .section = 0, .anchor = .{ .host = host.source.host, .unit = unit }, .value = value, .placed = &own } }));
+        const saved = try save(session);
+        defer a.free(saved);
+        var source = try @import("../text_source.zig").Source.open(a, saved);
+        defer source.deinit();
+        const raw = try source.decodeSection(a, 0);
+        defer a.free(raw);
+        var tree = try @import("source_tree.zig").parse(a, raw, source.header.version(), .{});
+        defer tree.deinit(a);
+        var listed = false;
+        for (tree.nodes) |node| {
+            if (node.record.value == .memo_list) listed = true;
+            if (node.record.value == .control_header) try t.expect(!listed);
+        }
+        try t.expect(listed);
+    }
+}

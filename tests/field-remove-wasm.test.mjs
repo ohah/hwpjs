@@ -176,6 +176,30 @@ test('hwp5: the last paragraph splits and joins while the section holds a memo',
   }
 });
 
+test('hwp5: text in a table cell takes a memo and gives it back', async () => {
+  const { editor, rows, save, type } = await formats.hwp5('chart');
+  const cell = editor
+    .paragraphFlow(0)
+    .find((flow) => flow.host === 'table_cell' && letters(rows()[flow.paragraph]).length > 1);
+  const reference = () => editor.currentReferences(0, { count: 1024 }).references[cell.paragraph];
+  const before = save();
+  const { controlCaret, error } = editor.insertControl({
+    reference: reference(),
+    start: 0,
+    kind: 'memo',
+    memo,
+  });
+  assert.ok(controlCaret, error);
+  type(controlCaret.paragraph, '칸 메모');
+  const reopened = await createExperimentalHwp5Editor(wasm, save());
+  const [flow] = reopened.paragraphFlow(0).filter((row) => row.memo_index !== null);
+  assert.equal(flow.memo_anchor, cell.paragraph);
+  assert.deepEqual(flow.memo_text.start, { paragraph: cell.paragraph, unit: 8 });
+  editor.undo();
+  editor.undo();
+  assert.deepEqual(Buffer.from(save()), Buffer.from(before));
+});
+
 test('the place of a removed field is three plain numbers', () => {
   const place = { section: 0, paragraph: 3, unit: 7 };
   assert.deepEqual(checkedFieldPlace(place), place);

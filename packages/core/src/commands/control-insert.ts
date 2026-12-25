@@ -9,6 +9,7 @@ import type { ParagraphSelectionOptions } from '../state/paragraph-selection.ts'
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
 import { selectionMessage, validateSelection } from './selection.ts';
+import { selectsBodyOrCell } from './text-owner.ts';
 import { captureHwp5NoteSelection } from './note-insert.ts';
 import type { ControlInsertMessage, ControlInsertOptions } from './control-insert-dto.ts';
 export type {
@@ -124,10 +125,13 @@ export function controlInsertMessage(
     ? { ...target, endUnit: target.startUnit + options.memo.length }
     : target;
   const row = validateSelection(about, state, true);
+  // A memo is about text, which can stand in a saved table cell too.
   if (
-    target.owner !== `section:${target.section}:body` ||
+    !(options.memo
+      ? selectsBodyOrCell(target)
+      : target.owner === `section:${target.section}:body`) ||
     row.createdCell ||
-    row.tableCell ||
+    (row.tableCell && !options.memo) ||
     row.drawingText ||
     row.drawingCaption
   )

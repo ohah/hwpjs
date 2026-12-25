@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   controlInsertCaret,
+  controlInsertMessage,
   getControlInsertAvailability,
   type InsertControlPayload,
 } from '../packages/core/src/commands/control-insert.ts';
@@ -49,5 +50,64 @@ test('a document tells why nothing can be inserted', () => {
   assert.equal(
     reason(state({}, { nativeHistoryStats: { protocolVersion: 1 } })),
     'HistoryV2Required',
+  );
+});
+
+test('text in a saved HWP5 cell takes a memo and no drawing', () => {
+  const token = {
+    editorId: 'e',
+    documentId: 'd',
+    generation: 1,
+    operationRevision: 2,
+    viewRevision: 3,
+  };
+  const owner = 'section:0:table:4:list:7';
+  const reference = { kind: 'original' };
+  const state = {
+    ...token,
+    status: 'ready',
+    stateVersion: 1,
+    nativeHistoryRevision: 0,
+    nativeHistoryStats: { protocolVersion: 2 },
+    content: {
+      format: 'hwp5',
+      controlInsertionAvailable: true,
+      paragraphs: [
+        {
+          section: 0,
+          paragraph: 5,
+          text: '구분',
+          editable: true,
+          currentReference: reference,
+          tableCell: { tableNode: 4, listNode: 7 },
+        },
+      ],
+    },
+  } as unknown as Parameters<typeof controlInsertMessage>[1];
+  const target = {
+    ...token,
+    coordinateSpace: 'display',
+    format: 'hwp5',
+    owner,
+    section: 0,
+    paragraph: 5,
+    startUnit: 0,
+    endUnit: 0,
+    affinity: 'forward',
+  };
+  const message = controlInsertMessage(
+    payload(target, { kind: 'memo', memo: { length: 2, created: 1 } }),
+    state,
+  );
+  const { request } = message as { request: { reference: unknown; memo: { length: number } } };
+  assert.equal(request.reference, reference);
+  assert.equal(request.memo.length, 2);
+  assert.throws(
+    () =>
+      controlInsertMessage(
+        payload(target, { kind: 'rectangle', box: { ...size, inLine: true } }),
+        state,
+      ),
+    /UnsupportedControlInsertOwner/,
   );
 });
