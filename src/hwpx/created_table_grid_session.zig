@@ -20,8 +20,8 @@ pub fn apply(session: *editor.Session, section: usize, identity: u64, command: s
     const values = &session.sections[section].created_tables;
     const source = &values.entries.items[index].table;
     const inserted: usize = switch (command) {
-        .insert_row => source.plan.columns,
-        .insert_column => source.plan.rows,
+        .insert_row, .insert_row_before => source.plan.columns,
+        .insert_column, .insert_column_before => source.plan.rows,
         .delete_row, .delete_column => 0,
     };
     // The planner inventories source parts and current generated paragraphs.

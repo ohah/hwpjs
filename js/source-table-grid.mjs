@@ -6,8 +6,11 @@ const actions = Object.freeze({
   'delete-row': CREATED_TABLE_GRID_ACTION.delete_row,
   'insert-column': CREATED_TABLE_GRID_ACTION.insert_column,
   'delete-column': CREATED_TABLE_GRID_ACTION.delete_column,
+  // The new line looks like the one it pushes away.
+  'insert-row-before': CREATED_TABLE_GRID_ACTION.insert_row_before,
+  'insert-column-before': CREATED_TABLE_GRID_ACTION.insert_column_before,
 });
-/** @typedef {{section: number, tableNode: number, expectedRows: number, expectedColumns: number, action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column', index: number, layout?: 'spec6' | 'observed8'}} SourceTableGridRequest */
+/** @typedef {{section: number, tableNode: number, expectedRows: number, expectedColumns: number, action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column' | 'insert-row-before' | 'insert-column-before', index: number, layout?: 'spec6' | 'observed8'}} SourceTableGridRequest */
 /** Capture only owned data; never invoke getters or caller conversion hooks. */
 export function captureSourceTableGridRequest(input, format) {
   if (
@@ -47,12 +50,14 @@ export function captureSourceTableGridRequest(input, format) {
     !(captured.layout === 'observed8' && format === 'hwp5')
   )
     throw new TypeError('InvalidSourceTableGridLayout');
-  const row = captured.action === 'insert-row' || captured.action === 'delete-row';
-  const insert = captured.action === 'insert-row' || captured.action === 'insert-column';
+  const row = captured.action.includes('-row');
+  const insert = captured.action.startsWith('insert-');
+  const before = captured.action.endsWith('-before');
   const axis = row ? captured.expectedRows : captured.expectedColumns;
   if (
     captured.index > axis ||
     (!insert && (captured.index === axis || axis === 1)) ||
+    (before && captured.index === axis) ||
     (insert && axis === 0xffffffff)
   )
     throw new RangeError('InvalidSourceTableGridBounds');

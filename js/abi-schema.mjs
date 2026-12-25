@@ -22,6 +22,8 @@ export const CREATED_TABLE_GRID_ACTION = Object.freeze({
   delete_row: 1,
   insert_column: 2,
   delete_column: 3,
+  insert_row_before: 4,
+  insert_column_before: 5,
 });
 // Additive, optional experimental surface; old CFB/read-only consumers remain valid.
 export const EXPERIMENTAL_EDITOR_FUNCTIONS = Object.freeze([

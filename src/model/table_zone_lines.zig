@@ -30,7 +30,8 @@ pub const Move = struct {
 
 /// A track added at the end of a zone stays outside. One added at its start
 /// moves the whole zone.
-pub fn command(a: std.mem.Allocator, row_count: u32, column_count: u32, value: Command) !Move {
+pub fn command(a: std.mem.Allocator, row_count: u32, column_count: u32, requested: Command) !Move {
+    const value = requested.plain();
     const rows = try a.alloc(u32, @as(usize, row_count) + 1);
     errdefer a.free(rows);
     const columns = try a.alloc(u32, @as(usize, column_count) + 1);

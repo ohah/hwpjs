@@ -27,6 +27,8 @@ pub const CreatedTableGridAction = enum(u32) {
     delete_row = 1,
     insert_column = 2,
     delete_column = 3,
+    insert_row_before = 4,
+    insert_column_before = 5,
     _,
 };
 pub const hwp5_document_text_read_exports = [_][]const u8{

@@ -1,13 +1,16 @@
 import { CREATED_TABLE_GRID_ACTION } from './abi-schema.mjs';
 import { createdTableIdentity } from './created-table-identity.mjs';
 
-/** @typedef {'insert-row' | 'delete-row' | 'insert-column' | 'delete-column'} CreatedTableGridAction */
+/** @typedef {'insert-row' | 'delete-row' | 'insert-column' | 'delete-column' | 'insert-row-before' | 'insert-column-before'} CreatedTableGridAction */
 /** @typedef {{section: number, identity: string, action: CreatedTableGridAction, index: number}} CreatedTableGridRequest */
 const actions = Object.freeze({
   'insert-row': CREATED_TABLE_GRID_ACTION.insert_row,
   'delete-row': CREATED_TABLE_GRID_ACTION.delete_row,
   'insert-column': CREATED_TABLE_GRID_ACTION.insert_column,
   'delete-column': CREATED_TABLE_GRID_ACTION.delete_column,
+  // The new line looks like the one it pushes away.
+  'insert-row-before': CREATED_TABLE_GRID_ACTION.insert_row_before,
+  'insert-column-before': CREATED_TABLE_GRID_ACTION.insert_column_before,
 });
 const fields = ['section', 'identity', 'action', 'index'];
 

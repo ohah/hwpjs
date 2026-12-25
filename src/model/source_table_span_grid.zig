@@ -46,7 +46,7 @@ fn nextTracks(a: std.mem.Allocator, old: []const u32, edit: regular.Plan, axis: 
     const out = try a.alloc(u32, n);
     for (out, 0..) |*v, i| {
         const changed = axis and edit.insertion and i == edit.index;
-        const prior = if (!axis) i else if (changed) edit.index - @intFromBool(edit.index != 0) else if (edit.insertion) i - @intFromBool(i > edit.index) else i + @intFromBool(i >= edit.index);
+        const prior = if (!axis) i else if (changed) edit.neighbour() else if (edit.insertion) i - @intFromBool(i > edit.index) else i + @intFromBool(i >= edit.index);
         v.* = old[prior];
     }
     return out;
@@ -137,7 +137,7 @@ pub fn prepareStored(a: std.mem.Allocator, rows: u32, cols: u32, cells: []const 
     const edit = try regular.create(rows, cols, command, limit);
     const owners = try ownersOf(a, rows, cols, cells);
     defer a.free(owners);
-    const index = if (edit.insertion) edit.index - @intFromBool(edit.index != 0) else edit.index;
+    const index = if (edit.insertion) edit.neighbour() else edit.index;
     const track = try trackSize(a, cells, if (edit.row_edit) rows else cols, index, edit.row_edit);
     const next_width = if (edit.row_edit) width else try resized(width, track, edit.insertion);
     const next_height = if (edit.row_edit) try resized(height, track, edit.insertion) else height;
@@ -215,7 +215,7 @@ fn arrange(a: std.mem.Allocator, cols: u32, cells: []const Cell, owners: []const
     for (0..edit.rows) |r| for (0..edit.columns) |col| {
         if (mapped[r * edit.columns + col] != empty) continue;
         if (!edit.insertion or (if (edit.row_edit) r else col) != edit.index) return error.InvalidSourceSpanGrid;
-        const adjacent = edit.index - @intFromBool(edit.index != 0);
+        const adjacent = edit.neighbour();
         const old_index = if (edit.row_edit) adjacent * cols + col else r * cols + adjacent;
         const source = owners[old_index];
         var span: u32 = 1;

@@ -2,7 +2,14 @@ import type { EditorState } from '../state/editor-state.ts';
 // @ts-ignore Canonical SDK capture is shared with the Worker and bundled by the package build.
 import { captureSourceTableGridRequest } from '../../../../js/source-table-grid.mjs';
 
-export type SourceTableGridAction = 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column';
+/** A `-before` line takes the place at the index and looks like the line it pushes away. */
+export type SourceTableGridAction =
+  | 'insert-row'
+  | 'delete-row'
+  | 'insert-column'
+  | 'delete-column'
+  | 'insert-row-before'
+  | 'insert-column-before';
 export interface EditSourceTableGridPayload {
   readonly section: number;
   readonly tableNode: number;

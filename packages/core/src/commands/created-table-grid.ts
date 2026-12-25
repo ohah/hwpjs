@@ -3,6 +3,8 @@ import type { EditorState } from '../state/editor-state.ts';
 import { captureCreatedTableGridRequest } from '../../../../js/created-table-grid.mjs';
 
 export type CreatedTableGridAction =
+  | 'insert-row-before'
+  | 'insert-column-before'
   | 'insert-row'
   | 'delete-row'
   | 'insert-column'

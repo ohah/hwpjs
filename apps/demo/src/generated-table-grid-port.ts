@@ -12,7 +12,13 @@ export type GeneratedTableGridCommand = (typeof generatedTableGridCommands)[numb
 export type GeneratedTableGridPayload = Readonly<{
   section: number;
   identity: string;
-  action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column';
+  action:
+    | 'insert-row'
+    | 'delete-row'
+    | 'insert-column'
+    | 'delete-column'
+    | 'insert-row-before'
+    | 'insert-column-before';
   index: number;
 }>;
 const gridIntents = {
@@ -20,8 +26,8 @@ const gridIntents = {
   'generated-table-delete-row': ['delete-row', 0],
   'generated-table-insert-column': ['insert-column', 1],
   'generated-table-delete-column': ['delete-column', 0],
-  'generated-table-insert-row-before': ['insert-row', 0],
-  'generated-table-insert-column-before': ['insert-column', 0],
+  'generated-table-insert-row-before': ['insert-row-before', 0],
+  'generated-table-insert-column-before': ['insert-column-before', 0],
 } as const satisfies Record<
   GeneratedTableGridCommand,
   readonly [GeneratedTableGridPayload['action'], 0 | 1]
@@ -32,7 +38,7 @@ export function tableGridIntent(
   cell: { row: number; column: number; rowSpan?: number; columnSpan?: number },
 ) {
   const [action, after] = gridIntents[command];
-  const [start, span = 1] = action.endsWith('row')
+  const [start, span = 1] = action.includes('-row')
     ? [cell.row, cell.rowSpan]
     : [cell.column, cell.columnSpan];
   // A merged cell ends at its last row or column, so the new one goes after that.

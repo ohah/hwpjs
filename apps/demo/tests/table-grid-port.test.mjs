@@ -37,8 +37,8 @@ for (const kind of ['source', 'generated']) {
 }
 for (const kind of ['source', 'generated']) {
   for (const [command, action, axis] of [
-    ['generated-table-insert-row-before', 'insert-row', 'row'],
-    ['generated-table-insert-column-before', 'insert-column', 'column'],
+    ['generated-table-insert-row-before', 'insert-row-before', 'row'],
+    ['generated-table-insert-column-before', 'insert-column-before', 'column'],
   ]) {
     for (const format of ['hwp5', 'hwpx']) {
       test(`${format} ${kind} ${command}: inserts at the selected boundary and rejects A-B-A`, async () => {

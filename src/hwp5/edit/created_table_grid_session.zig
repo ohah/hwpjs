@@ -25,8 +25,8 @@ pub fn prepare(a: std.mem.Allocator, sources: []const []const u8, document: *con
     var planned: ?ids.Plan = null;
     defer if (planned) |*plan| plan.deinit(a);
     const count: usize = switch (edit.command) {
-        .insert_row => source.plan.columns,
-        .insert_column => source.plan.rows,
+        .insert_row, .insert_row_before => source.plan.columns,
+        .insert_column, .insert_column_before => source.plan.rows,
         .delete_row, .delete_column => 0,
     };
     if (count != 0) planned = try ids.plan(a, sources, version, document, pending, count, 2_000_000);

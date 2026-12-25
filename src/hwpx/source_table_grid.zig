@@ -362,15 +362,9 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
     const rows = request.expected_rows;
     const cols = request.expected_columns;
 
-    const row_edit = switch (request.command) {
-        .insert_row, .delete_row => true,
-        else => false,
-    };
+    const row_edit = request.command.rows();
     const g = try inspectGrid(a, &t, table, rows, cols, request.max_cells);
-    const insertion = switch (request.command) {
-        .insert_row, .insert_column => true,
-        else => false,
-    };
+    const insertion = request.command.inserts();
     const index = switch (request.command) {
         inline else => |v| v,
     };

@@ -40,10 +40,10 @@ pub fn prepare(a: std.mem.Allocator, rows: u32, cols: u32, cells: []const spans.
     if (prior) |shape| return .{
         .shape = shape,
         .frame_height = shape.height,
-        .input_track_height = if (command == .insert_row or command == .delete_row) frame_height else null,
+        .input_track_height = if (command.rows()) frame_height else null,
         .independent_frame = false,
     } else |err| {
-        if ((command != .insert_row and command != .delete_row) or err != error.ConflictingSourceTableTracks) return err;
+        if (!command.rows() or err != error.ConflictingSourceTableTracks) return err;
         const total = try columnZeroExtent(rows, cells);
         if (total == frame_height) return err;
         const shape = try spans.prepare(a, rows, cols, cells, width, total, command, limit);

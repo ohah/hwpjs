@@ -120,7 +120,7 @@ export function sourceTableGridHistory({ before, after, request }) {
       source.columns !== input.expectedColumns
     )
       return null;
-    const rowAxis = input.action.endsWith('row'),
+    const rowAxis = input.action.includes('-row'),
       insert = input.action.startsWith('insert');
     const rows = source.rows + (rowAxis ? (insert ? 1 : -1) : 0);
     const columns = source.columns + (!rowAxis ? (insert ? 1 : -1) : 0);

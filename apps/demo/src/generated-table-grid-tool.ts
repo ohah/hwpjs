@@ -19,6 +19,8 @@ const done = {
   'delete-row': '행을 지웠습니다.',
   'insert-column': '열을 넣었습니다.',
   'delete-column': '열을 지웠습니다.',
+  'insert-row-before': '행을 넣었습니다.',
+  'insert-column-before': '열을 넣었습니다.',
 } as const;
 
 export function createGeneratedTableGridTool<
@@ -93,7 +95,7 @@ export function createGeneratedTableGridTool<
           return false;
         if (result.status === 'committed-with-snapshot' && cell) {
           const { action, index } = tableGridIntent(command, cell);
-          const place = action.endsWith('row')
+          const place = action.includes('-row')
             ? { ...cell, row: index, ...(fromFirstColumn ? { column: 0 } : {}) }
             : { ...cell, column: index };
           if (options.caret!.place(place)) {

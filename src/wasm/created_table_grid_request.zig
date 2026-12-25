@@ -12,6 +12,8 @@ pub fn decode(action: u32, index: u32) !grid.Command {
         .delete_row => .{ .delete_row = index },
         .insert_column => .{ .insert_column = index },
         .delete_column => .{ .delete_column = index },
+        .insert_row_before => .{ .insert_row_before = index },
+        .insert_column_before => .{ .insert_column_before = index },
         else => error.InvalidCreatedTableGridAction,
     };
 }
