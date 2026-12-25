@@ -9,6 +9,7 @@ import {
   pageBorderPlan,
 } from '../web/preview/page-border.mjs';
 import { PAGE_BACKGROUND_NODE } from '../js/page-border.mjs';
+import { applyTableImageTone } from '../web/preview/table-image-tone.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
@@ -216,8 +217,14 @@ test('the border goes around the text area or along the edges of the paper', () 
   assert.deepEqual(pageBackgroundSections(pictured, 0, 500), [0]);
   assert.deepEqual(pageBackgroundSections(pictured, 1300, 500), []);
   assert.equal(pageBackgroundTone(pictured, 0), null);
+  const look = (change) => plan({ background: null, image: { ...image, ...change } })[0].fill;
+  assert.equal(look({ brightness: 30 }).bitmapTone, 'brightness30');
   // The canvas cannot give a picture every look.
-  assert.equal(plan({ background: null, image: { ...image, brightness: 30 } })[0].fill, null);
+  assert.equal(look({ contrast: 30 }), null);
+  const tone = (name) => [...applyTableImageTone(new Uint8ClampedArray([0, 100, 250, 9]), name)];
+  assert.deepEqual(tone('brightness10'), [25, 125, 255, 9]);
+  assert.deepEqual(tone('brightness-20'), [0, 49, 199, 9]);
+  assert.throws(() => tone('brightness101'), /UnsupportedTableImageTone/);
   const hidden = [{ ...pages[0], hideBorder: true, hideBackground: true }, pages[1]];
   assert.equal(plan({}, hidden).length, 1);
 });

@@ -28,15 +28,21 @@ const drawn = (line) => line && line.style !== 'NONE';
 const TONES = new Map([
   ['0:0:false', null],
   ['0:0:true', 'grayscale601'],
-  ['10:0:false', 'brightness10'],
   ['70:-50:true', LEGACY_WATERMARK_TONE],
 ]);
 
-function imageFill({ mode, brightness, contrast, gray, color }) {
-  const look = `${brightness}:${contrast}:${gray}`;
-  if (!TONES.has(look)) return null;
+function toneOf({ brightness, contrast, gray }) {
+  const known = TONES.get(`${brightness}:${contrast}:${gray}`);
+  if (known !== undefined) return known;
+  const bright = !gray && contrast === 0 && Math.abs(brightness) <= 100;
+  return bright ? `brightness${brightness}` : undefined;
+}
+
+function imageFill({ mode, color, ...look }) {
+  const bitmapTone = toneOf(look);
+  if (bitmapTone === undefined) return null;
   const around = color === null ? {} : { color: css(color) };
-  return { state: 'image', mode, resourceId: 'page', bitmapTone: TONES.get(look), ...around };
+  return { state: 'image', mode, resourceId: 'page', bitmapTone, ...around };
 }
 
 function fillOf({ background, image }) {

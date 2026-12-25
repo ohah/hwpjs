@@ -1,18 +1,19 @@
 import { decodeBitmapTone } from './bitmap-tone.mjs';
 
 // Display-only effects verified against independent image/PDF pixels.
-const TABLE_IMAGE_TONES = Object.freeze(['brightness10', 'grayscale601']);
+// The step of brightness 10 was measured, and the others of -100 to 100 follow its line.
+const brightness = /^brightness(-?(?:100|[1-9]?\d))$/;
 export function validTableImageTone(tone) {
-  return TABLE_IMAGE_TONES.includes(tone);
+  return typeof tone === 'string' && (tone === 'grayscale601' || brightness.test(tone));
 }
 export function applyTableImageTone(pixels, tone) {
   if (!validTableImageTone(tone)) throw Error('UnsupportedTableImageTone');
   if (!(pixels instanceof Uint8ClampedArray) || pixels.length % 4)
     throw Error('InvalidTableImagePixels');
   const output = new Uint8ClampedArray(pixels);
+  const step = Math.trunc((Number(brightness.exec(tone)?.[1] ?? 0) * 255) / 100);
   for (let i = 0; i < output.length; i += 4) {
-    if (tone === 'brightness10')
-      for (let c = 0; c < 3; c++) output[i + c] = Math.min(255, output[i + c] + 25);
+    if (tone !== 'grayscale601') for (let c = 0; c < 3; c++) output[i + c] += step;
     else {
       const gray = Math.floor((299 * output[i] + 587 * output[i + 1] + 114 * output[i + 2]) / 1000);
       output[i] = gray;
