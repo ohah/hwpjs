@@ -12,6 +12,12 @@ const at = (section, number) => `${section}:${number}`;
 const mark = ({ section, hostParagraph, anchorUnit }) =>
   `${section}:${hostParagraph}:${anchorUnit}`;
 
+/** Beside the text of a box there is no page to float on. Such a table shows at its mark. */
+const inLine = ({ sourceGeometry: source }) =>
+  source?.geometry && !source.geometry.treat_as_character
+    ? { ...source, geometry: { ...source.geometry, treat_as_character: true } }
+    : source;
+
 const NOTE = /^section:\d+:(?:footnote|endnote):/;
 
 /**
@@ -40,8 +46,8 @@ function listHosts(content) {
 }
 
 /**
- * Tables that stand like a character in the text of a text box, a note, a header or a footer. The
- * layout of that text keeps the room of each table in its line. Its cells are placed from the line
+ * Tables in the text of a text box, a note, a header or a footer. The layout of that text
+ * keeps the room of each table in its line. Its cells are placed from the line
  * afterwards. Null when there is no such table.
  */
 export function liftListTables(content, measure, maxRows) {
@@ -60,7 +66,7 @@ export function liftListTables(content, measure, maxRows) {
     )
       continue;
     const box = inlineShapeBox({
-      geometry: table.sourceGeometry?.geometry,
+      geometry: inLine(table)?.geometry,
       flow: { outside_margins: table.sourceGeometry?.out_margin },
     });
     if (box) found.push(table);
@@ -102,7 +108,12 @@ export function liftListTables(content, measure, maxRows) {
     )
       return null;
 
-  const roots = found.map((table) => ({ ...table, parentTableNode: null, parentListNode: null }));
+  const roots = found.map((table) => ({
+    ...table,
+    sourceGeometry: inLine(table),
+    parentTableNode: null,
+    parentListNode: null,
+  }));
   const rootOf = new Map(roots.map((table) => [at(table.section, table.tableNode), table]));
   const cells = {
     ...content,

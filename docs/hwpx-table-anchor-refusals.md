@@ -20,7 +20,7 @@ table-bug 제품 경로 재검증: 표 전용 `layoutTableBodyContent`의 본문
 
 혼합 경로의 중첩 측정도 clip에서 visible로 바꾸고 공통 nestedTablePaperBounds를 최종 페이지 좌표에 적용했습니다. 실제 table-bug의 셀 clip은0개이고 모든 셀은 단일 배치됩니다. 제목에 Unicode prefix를 입력한 뒤 저장·undo 원본 ZIP 바이트 복원·redo·재열기 재조판이 통과했고, 도형 내부 `주제`와 전체 문단 범위를 유지합니다. 도형 행의 잘못된 텍스트 변조는 coverage가 거부합니다. 실제 제품 진입점·혼합 앵커·중첩 원문 폭/경계·기존 renderer 대역 회귀10/10 종료코드0입니다. Worker/WASM과 주입 metric의 증거이며 실제 브라우저·한글 원본 조판 동치 또는 기본 WASM 승격은 아닙니다.
 
-원문 폭 visible 배치: `measureNestedTable`은 reject/clip 외에 명시적 visible 모드를 제공합니다. 기본 저수준 reject 계약은 유지하고 본문 연결만 visible을 선택합니다. 셀 projection은 가로 셀 경계를 완화하지만 높이·음수 좌표·소유권·행 예산 검사는 유지하며 pageClip을 새로 붙이지 않습니다. 중첩 box/row의 positionOwnerTableNode가 부모 표 가로 이동을 함께 전달합니다. 최종 본문 위치 조정 후 `nestedTablePaperBounds`가 각 중첩 셀의 실제 페이지 paper와 유한 좌표·종이 네 경계를 검사합니다. 종이 밖은 NestedTablePaperOverflow로 거부합니다.
+원문 폭 visible 배치: `measureNestedTable`은 reject/clip 외에 명시적 visible 모드를 제공합니다. 기본 저수준 reject 계약은 유지하고 본문 연결만 visible을 선택합니다. 셀 projection은 가로 셀 경계를 완화하지만 높이·음수 좌표·소유권·행 예산 검사는 유지하며 pageClip을 새로 붙이지 않습니다. 중첩 box/row의 positionOwnerTableNode가 부모 표 가로 이동을 함께 전달합니다. 최종 본문 위치 조정 후 `nestedTablePaperBounds`가 각 중첩 셀의 실제 페이지 paper와 유한 좌표·종이 네 경계를 검사합니다. 종이 밖은 NestedTablePaperOverflow로 거부합니다. 넓은 표를 그대로 보여 주는 편집 화면(`wideTables`)에서는 옆과 아래로 넘치는 것을 받아들입니다.
 
 실제 의료장비 파일은 주입 metric 폭4/높이12에서 paginated이며 모든 표 셀을 중복 없이 배치합니다. 인라인 자식1064의 실제 셀 폭은48008/75px로 보존하고 clipping 없이 종이 안에 있습니다. 엄격 모드는 여전히 독립 원문 가용 폭/예약 폭과 일치하는 InlineObjectLineWidthOverflow를 반환합니다. 합성 과대 자식240px/부모200px 표시·부모10px 이동에 자식10px 이동·종이 밖 과대 자식 거부·기준 부재/비유한 좌표 반례 및 실제 덧말 저장/재열기 회귀12/12 종료코드0입니다. table-bug는 원문 폭을 읽은 뒤 UnsupportedPageFlow로 남아 전체 지원 성공이 아닙니다. 실제 의료장비 브라우저 화면·편집 UI·원본 한글 조판 동치는 미검증이며 기본 WASM을 승격하지 않았습니다.
 

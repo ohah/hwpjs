@@ -47,7 +47,8 @@ export function nestedTablePaperBounds(boxes) {
       (!paper.wideTables &&
         (box.x < paper.x - 1e-8 || box.x + box.width > paper.x + paper.width + 1e-8)) ||
       box.y < paper.y - 1e-8 ||
-      box.y + box.height > paper.y + paper.height + 1e-8
+      // A cell that no page can hold runs over the edge below with all that stands in it.
+      (!paper.wideTables && box.y + box.height > paper.y + paper.height + 1e-8)
     )
       return {
         state: 'unavailable',
