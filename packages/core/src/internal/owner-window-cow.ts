@@ -25,6 +25,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'noteCreationAvailable',
   'controlInsertionAvailable',
   'fieldRemovalAvailable',
+  'paragraphMoveAvailable',
   'noteDeletionAvailable',
   'hwp5TableDeletionAvailable',
   'originalTableDeletionAvailable',

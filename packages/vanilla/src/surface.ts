@@ -2900,6 +2900,26 @@ export function createCanvasSurface({
         ? pageOpening(frame.content, frame.layout, caret, (getPageStatus()?.current ?? 1) - 1)
         : null;
     },
+    /** Both ends of the selection, which can stand in different paragraphs. */
+    getTextSelection(): { anchor: BodyPlace; focus: BodyPlace } | null {
+      const points = closed ? null : direct.currentFormattingSelection();
+      if (!points || points.anchor.createdCell || points.focus.createdCell) return null;
+      const place = ({ section, paragraph, unit }: BodyPlace) => ({ section, paragraph, unit });
+      return { anchor: place(points.anchor), focus: place(points.focus) };
+    },
+    /** Selects between two places of one text as soon as the current text is on screen. */
+    async selectText(anchor: BodyPlace, focus: BodyPlace): Promise<boolean> {
+      const state = editor.getEditorState();
+      const requestFrame = environment.requestFrame ?? realm.requestAnimationFrame?.bind(realm);
+      if (typeof requestFrame !== 'function') return false;
+      for (let frame = 0; frame < 60; frame++) {
+        if (closed || editor.getEditorState().operationRevision !== state.operationRevision)
+          return false;
+        if (paintedLayout() && direct.selectAcross(anchor, focus) === true) return true;
+        await new Promise<void>((resolve) => requestFrame(() => resolve()));
+      }
+      return false;
+    },
     /** Measured visible page only; never a source page number or caret page. */
     getPageStatus,
     getPageGeometry,

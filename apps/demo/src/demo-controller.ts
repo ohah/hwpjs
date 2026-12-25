@@ -88,6 +88,7 @@ import {
   isParagraphNumberCommand,
   paragraphNumberCommands,
 } from './paragraph-number-tool.ts';
+import { createParagraphMoveTool, type ParagraphMoveHost } from './paragraph-move-tool.ts';
 import { createParagraphShapeTool } from './paragraph-shape-tool.ts';
 import { createParagraphStyleTool } from './paragraph-style-tool.ts';
 import type {
@@ -200,7 +201,8 @@ export interface DemoHost
     DemoPageStatusHost,
     TableGridHost,
     CreatedCellPropertiesHost,
-    ControlInsertHost {
+    ControlInsertHost,
+    ParagraphMoveHost {
   captureInlineObjectInsertCaret(
     purpose?: 'image',
   ): import('./inline-object-insert-port.ts').InlineObjectCaretCapture | null;
@@ -477,6 +479,7 @@ export async function mountDemo(
     getHost: () => host,
     onStatus: note,
   });
+  const paragraphMove = createParagraphMoveTool({ editor, getHost: () => host, onStatus: note });
   const paragraphBullet = createParagraphBulletTool({
     root,
     editor,
@@ -970,6 +973,8 @@ export async function mountDemo(
       'insert-band': controlInsert.presentation('text'),
       'delete-comment': fieldRemove.presentation(),
       'delete-page-area': fieldRemove.presentation('page-area'),
+      'move-paragraph-up': paragraphMove.presentation(),
+      'move-paragraph-down': paragraphMove.presentation(),
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
@@ -1646,6 +1651,10 @@ export async function mountDemo(
       await paragraphNumber.run(action.command);
       return;
     }
+    if (action.command === 'move-paragraph-up' || action.command === 'move-paragraph-down') {
+      await paragraphMove.run(action.command === 'move-paragraph-up' ? 'up' : 'down');
+      return;
+    }
     if (action.command === 'paragraph-bullets') {
       paragraphBullet.open();
       return;
@@ -2070,6 +2079,7 @@ export async function mountDemo(
     paragraphBullet.dispose();
     paragraphStyle.dispose();
     paragraphNumber.dispose();
+    paragraphMove.dispose();
     paragraphShape.dispose();
     formatDialogs.dispose();
     characterQuick.dispose();
@@ -2148,6 +2158,7 @@ export async function mountDemo(
       paragraphBullet.dispose();
       paragraphStyle.dispose();
       paragraphNumber.dispose();
+      paragraphMove.dispose();
       paragraphShape.dispose();
       formatDialogs.dispose();
       characterQuick.dispose();

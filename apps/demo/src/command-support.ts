@@ -79,6 +79,8 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'paragraph-number': entry('문단 번호 적용/해제', '서식', true),
   'deepen-number': entry('번호 한 수준 아래로', '서식', true),
   'raise-number': entry('번호 한 수준 위로', '서식', true),
+  'move-paragraph-up': entry('문단 위로 옮기기', '편집'),
+  'move-paragraph-down': entry('문단 아래로 옮기기', '편집'),
   'object-properties': entry('개체 속성', '서식'),
   'select-behind-text-object': entry('글 뒤 개체 선택', '개체'),
   'select-group-object': entry('그룹 선택', '개체'),

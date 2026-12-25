@@ -72,6 +72,8 @@ export type DemoCommand =
   | 'paragraph-number'
   | 'deepen-number'
   | 'raise-number'
+  | 'move-paragraph-up'
+  | 'move-paragraph-down'
   | 'object-properties'
   | 'select-behind-text-object'
   | 'select-group-object'

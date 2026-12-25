@@ -370,6 +370,11 @@ export {
   selectsPageArea,
 } from './commands/field-remove.ts';
 export type { RemoveFieldPayload, RemovableFieldKind } from './commands/field-remove.ts';
+export {
+  MOVE_PARAGRAPHS_COMMAND,
+  getParagraphMoveAvailability,
+} from './commands/paragraph-move.ts';
+export type { MoveParagraphsPayload, ParagraphMoveDirection } from './commands/paragraph-move.ts';
 export { INSERT_CONTROL_COMMAND, getControlInsertAvailability } from './commands/control-insert.ts';
 export type {
   InsertControlPayload,

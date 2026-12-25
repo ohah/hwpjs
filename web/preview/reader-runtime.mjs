@@ -771,6 +771,8 @@ export function createReaderRuntime({
       editor.supportsControlInsertionAbi?.() === true;
     content.fieldRemovalAvailable =
       content.controlInsertionAvailable && editor.supportsFieldRemovalAbi?.() === true;
+    content.paragraphMoveAvailable =
+      content.controlInsertionAvailable && editor.supportsParagraphMoveAbi?.() === true;
     const chartProfileVersion = editor?.chartCreateProfileVersion?.();
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion
@@ -1759,6 +1761,12 @@ export function createReaderRuntime({
                 historyStats?.poisoned !== true &&
                 !historyPoisoned &&
                 editor?.supportsControlInsertionAbi?.() === true,
+              paragraphMoveAvailable:
+                historyEnabled &&
+                historyStats?.protocolVersion === 2 &&
+                historyStats?.poisoned !== true &&
+                !historyPoisoned &&
+                editor?.supportsParagraphMoveAbi?.() === true,
               fieldRemovalAvailable:
                 historyEnabled &&
                 historyStats?.protocolVersion === 2 &&
@@ -3790,6 +3798,33 @@ export function createReaderRuntime({
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
         reply({ kind: message.kind, content: hwpxDisplay() });
+      } else if (message.kind === 'move-paragraphs') {
+        if (
+          (format !== 'hwpx' && format !== 'hwp5') ||
+          !editor ||
+          !historyEnabled ||
+          editor.historyStats?.()?.protocolVersion !== 2 ||
+          editor.supportsParagraphMoveAbi?.() !== true
+        )
+          throw Error('ParagraphMoveUnavailable');
+        if (historyPoisoned) throw Error('HistoryMutationUncertain');
+        atomicOutcome = editor.moveParagraphs(message.request);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (!applied) throw Error('InvalidParagraphMoveResult');
+        if (format === 'hwpx') {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+        }
+        reply({
+          kind: message.kind,
+          changed: true,
+          movedParagraph: atomicOutcome.movedParagraph,
+          content: format === 'hwpx' ? hwpxDisplay() : hwp5Display(),
+        });
       } else if (message.kind === 'insert-control' || message.kind === 'remove-field') {
         const removing = message.kind === 'remove-field';
         if (

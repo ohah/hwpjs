@@ -317,6 +317,13 @@ import {
   fieldRemoveMessage,
   type RemoveFieldPayload,
 } from '../commands/field-remove.ts';
+import {
+  MOVE_PARAGRAPHS_COMMAND,
+  captureMoveParagraphsPayload,
+  moveParagraphsMessage,
+  type MoveParagraphsPayload,
+} from '../commands/paragraph-move.ts';
+import { checkedMovedParagraph } from '../../../../js/paragraph-move.mjs';
 import { checkedControlCaret } from '../../../../js/control-insert.mjs';
 import { checkedFieldPlace } from '../../../../js/field-remove.mjs';
 import { checkedNoteCaret } from '../../../../js/hwpx-note-create.mjs';
@@ -1527,6 +1534,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-endnote',
             'insert-control',
             'remove-field',
+            'move-paragraphs',
             'insert-document',
             'source-table-grid',
             'hwp5-table-delete',
@@ -1666,6 +1674,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-endnote',
             'insert-control',
             'remove-field',
+            'move-paragraphs',
             'insert-document',
           ].includes(message.kind) &&
           reply.formattingRefreshRequired === true
@@ -1685,6 +1694,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-endnote',
             'insert-control',
             'remove-field',
+            'move-paragraphs',
             'insert-document',
           ].includes(message.kind) &&
           reply.formattingNativeCode === 2
@@ -1706,6 +1716,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-endnote',
             'insert-control',
             'remove-field',
+            'move-paragraphs',
             'insert-document',
           ].includes(message.kind) &&
           reply.error
@@ -1827,6 +1838,17 @@ export function createEditor(options: CreateEditorOptions) {
               startUnit: row?.text?.length ?? 0,
             });
           }
+        }
+        if (message.kind === 'move-paragraphs') {
+          // The caret goes along with its text.
+          const { section, startUnit, endUnit } = token as SelectionTarget;
+          const paragraph = checkedMovedParagraph(reply.movedParagraph);
+          selection = createParagraphSelection(nextState(), {
+            section,
+            paragraph,
+            startUnit,
+            endUnit,
+          });
         }
         if (message.kind === 'remove-field') {
           const next = nextState();
@@ -2180,34 +2202,36 @@ export function createEditor(options: CreateEditorOptions) {
                               ? captureControlInsertPayload(payload)
                               : command.id === REMOVE_FIELD_COMMAND.id
                                 ? captureFieldRemovePayload(payload)
-                                : logicalSplice
-                                  ? captureCreatedCellSplicePayload(payload)
-                                  : objectGeometry
-                                    ? captureObjectGeometryPayload(payload)
-                                    : inlineKind
-                                      ? captureInlineObjectInsertPayload(
-                                          payload,
-                                          inlineKind,
-                                          createdCellTextTargets,
-                                        )
-                                      : hwp5EquationScript
-                                        ? captureHwp5EquationScriptPayload(payload)
-                                        : pageRestart
-                                          ? capturePageRestartPayload(payload)
-                                          : pageSettings
-                                            ? capturePageSettingsPayload(payload)
-                                            : split
-                                              ? captureSourceTableCellSplitPayload(payload)
-                                              : merge || width || height
-                                                ? payload
-                                                : command.id === EDIT_SOURCE_TABLE_GRID_COMMAND.id
-                                                  ? captureSourceTableGridRequest(
-                                                      payload,
-                                                      (snapshot.content as any)?.format,
-                                                    )
-                                                  : command.id === INSERT_DOCUMENT_COMMAND.id
-                                                    ? captureDocumentInsertPayload(payload)
-                                                    : copyOwned(payload);
+                                : command.id === MOVE_PARAGRAPHS_COMMAND.id
+                                  ? captureMoveParagraphsPayload(payload)
+                                  : logicalSplice
+                                    ? captureCreatedCellSplicePayload(payload)
+                                    : objectGeometry
+                                      ? captureObjectGeometryPayload(payload)
+                                      : inlineKind
+                                        ? captureInlineObjectInsertPayload(
+                                            payload,
+                                            inlineKind,
+                                            createdCellTextTargets,
+                                          )
+                                        : hwp5EquationScript
+                                          ? captureHwp5EquationScriptPayload(payload)
+                                          : pageRestart
+                                            ? capturePageRestartPayload(payload)
+                                            : pageSettings
+                                              ? capturePageSettingsPayload(payload)
+                                              : split
+                                                ? captureSourceTableCellSplitPayload(payload)
+                                                : merge || width || height
+                                                  ? payload
+                                                  : command.id === EDIT_SOURCE_TABLE_GRID_COMMAND.id
+                                                    ? captureSourceTableGridRequest(
+                                                        payload,
+                                                        (snapshot.content as any)?.format,
+                                                      )
+                                                    : command.id === INSERT_DOCUMENT_COMMAND.id
+                                                      ? captureDocumentInsertPayload(payload)
+                                                      : copyOwned(payload);
     return {
       command: command as EditorCommand<unknown>,
       payload: owned,
@@ -2287,6 +2311,15 @@ export function createEditor(options: CreateEditorOptions) {
         };
         guard();
         return await mutate(noteInsertMessage(payload, state, kind), payload.target, false, guard);
+      }
+      if (pending.command.id === MOVE_PARAGRAPHS_COMMAND.id) {
+        const payload = pending.payload as MoveParagraphsPayload;
+        const guard = () => {
+          requireReady(payload.target, true);
+          moveParagraphsMessage(payload, state);
+        };
+        guard();
+        return await mutate(moveParagraphsMessage(payload, state), payload.target, false, guard);
       }
       if (pending.command.id === REMOVE_FIELD_COMMAND.id) {
         const payload = pending.payload as RemoveFieldPayload;
@@ -3975,6 +4008,7 @@ export function createEditor(options: CreateEditorOptions) {
         'insert-endnote',
         'insert-control',
         'remove-field',
+        'move-paragraphs',
         'insert-document',
         'document-insert-capabilities',
         'inline-object-owner',

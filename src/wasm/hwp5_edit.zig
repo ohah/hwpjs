@@ -2464,6 +2464,33 @@ export fn hwp5_edit_remove_field(ref_ptr: [*]const u8, ref_size: usize, kind: u3
     return 1;
 }
 
+// Optional exchange of paragraphs with the one beside them in their list.
+export fn hwp5_edit_paragraph_move_version() u32 {
+    return 1;
+}
+export fn hwp5_edit_move_paragraphs(ref_ptr: [*]const u8, ref_size: usize, count: u32, down: u32) u32 {
+    hwp5_edit_output_free();
+    _ = session() catch |err| return fail(err);
+    const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
+    if (h.owned == null) return fail(error.HistoryV2Required);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
+    const source = switch (reference) {
+        .source => |value| value,
+        else => return fail(error.UnsupportedParagraphMoveOwner),
+    };
+    var placed: ?usize = null;
+    apply(.{ .move_paragraphs = .{ .section = source.section, .anchor = .{ .host = source.host, .unit = 0 }, .count = count, .down = down != 0, .placed = &placed } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned) 3 else 0;
+    };
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .paragraph = placed }, .{}) catch |err| {
+        _ = fail(err);
+        return 3;
+    };
+    return 1;
+}
+
 export fn hwp5_edit_note_delete_profile_version() u32 {
     return 1;
 }

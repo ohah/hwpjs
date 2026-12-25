@@ -30,7 +30,7 @@ pub fn needed(session: *const editor.Session, command: history.Command) bool {
         .named_field_create, .named_field_rename, .hyperlink_insert, .hyperlink_retarget => pending(session, command.section),
         .named_field_parameters => parametersPending(session, command.section),
         // The mark leaves the source, so this edit always starts from the written document.
-        .field_remove => true,
+        .field_remove, .paragraph_move => true,
         .merge => outOfOrder(session, command),
         .document_text => if (command.document_text_intent) |intent| intent.written else false,
         else => false,
@@ -93,6 +93,11 @@ pub fn prepare(session: *const editor.Session, before: []const u8, command: hist
         else
             try writtenField(session, &written, command.section, command.begin_element);
         const bytes = try @import("field_remove.zig").write(&written, command.section, begin, command.field_place orelse return error.InvalidFieldElement);
+        defer session.allocator.free(bytes);
+        return try reopen(session, bytes);
+    }
+    if (command.kind == .paragraph_move) {
+        const bytes = try @import("paragraph_move.zig").write(&written, command.section, command.paragraph, command.paragraph_move orelse return error.InvalidParagraphIndex);
         defer session.allocator.free(bytes);
         return try reopen(session, bytes);
     }

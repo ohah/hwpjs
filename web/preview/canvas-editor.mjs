@@ -4754,6 +4754,15 @@ export function createCanvasEditor({
       selectAll();
       return true;
     },
+    /** Selects from one paragraph to another of the text that holds the caret. */
+    selectAcross(from, to) {
+      if (!settledSelection(true)) return false;
+      const at = ({ paragraph, unit }) => ({ ...target, paragraph, unit });
+      if (![at(from), at(to)].every((point) => renderer.paragraph(point))) return false;
+      resetTypingForUserSelection(at(from), at(to));
+      setSelection(at(from), at(to));
+      return true;
+    },
     /** Leaves the selected object for the text before or after it. */
     placeCaretBesideObject(forward, box = renderer.selectedObjectBox?.()) {
       if (!box) return false;

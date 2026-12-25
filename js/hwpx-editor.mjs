@@ -47,6 +47,7 @@ import { createCreatedCellPropertiesApi } from './created-cell-properties-api.mj
 import { createHwpxNoteDeleteApi } from './hwpx-note-delete.mjs';
 import { createHwpxControlInsertApi } from './control-insert.mjs';
 import { createHwpxFieldRemoveApi } from './field-remove.mjs';
+import { createHwpxParagraphMoveApi } from './paragraph-move.mjs';
 import { createHwpxNoteCreateApi } from './hwpx-note-create.mjs';
 import { createHwpxControlTextBatchApi } from './hwpx-control-text-batch.mjs';
 import { createObjectGeometryApi } from './object-geometry-api.mjs';
@@ -409,6 +410,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxInlineObjectInsertApi({ wasm, memory, check: ready }),
     ...createHwpxControlInsertApi({ wasm, memory, check: ready }),
     ...createHwpxFieldRemoveApi({ wasm, memory, check: ready }),
+    ...createHwpxParagraphMoveApi({ wasm, memory, check: ready }),
     ...createHwpxNoteCreateApi({ wasm, memory, check: ready }),
     ...createHwpxNoteDeleteApi({ wasm, memory, check: ready }),
     ...createSourceTableCellMergeApi({ wasm, memory, check: ready, documentInsert }),
