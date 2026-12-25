@@ -63,7 +63,7 @@ const state = (patch: any = {}) =>
     ...patch,
   } as any);
 for (const kind of ['equation', 'chart'] as const)
-  test(`empty anchored body is allowed only for ${kind} creation`, () => {
+  test(`empty anchored body is allowed for ${kind} creation and for a document`, () => {
     const s = state(),
       message = inlineObjectInsertMessage(
         kind === 'equation'
@@ -76,7 +76,7 @@ for (const kind of ['equation', 'chart'] as const)
     assert.equal(message.request.target?.paragraph ?? message.request.paragraph, 2);
     assert.equal(message.request.target?.unit ?? message.request.start, 0);
     assert.equal(message.request.target?.expected_text ?? message.request.expectedText, '');
-    assert.throws(() => currentDocumentInsertCaret(s, target, 7), /UnsupportedDocumentInsertOwner/);
+    assert.doesNotThrow(() => currentDocumentInsertCaret(s, target, 7));
   });
 test('anchored relaxation excludes nonempty, uneditable, clipped, cell and drawing rows', () => {
   for (const patch of [

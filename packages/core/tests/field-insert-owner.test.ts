@@ -50,16 +50,14 @@ function message(options: ControlInsertOptions, row: Record<string, unknown>, ex
   return (request as any).target;
 }
 
-test('fields stand in notes, headers and text boxes, and drawings do not', () => {
+test('fields and drawings stand in notes, headers and text boxes', () => {
   for (const row of [
     { selectionOwner: 'section:0:body' },
     { selectionOwner: 'section:0:header:3:list:4' },
     { selectionOwner: 'section:0:footnote:3:list:4' },
     { selectionOwner: null, drawingText: { drawingNode: 3, listNode: 4 } },
   ]) {
-    for (const options of [memo, click]) assert.equal(message(options, row).unit, 1);
-    if (row.selectionOwner === 'section:0:body') assert.equal(message(line, row).unit, 1);
-    else assert.throws(() => message(line, row), /InvalidInlineObjectOwner/);
+    for (const options of [memo, click, line]) assert.equal(message(options, row).unit, 1);
   }
   for (const row of [{ selectionOwner: null }, { selectionOwner: 'section:0:memo:3:list:4' }])
     assert.throws(() => message(memo, row), /InvalidInlineObjectOwner/);

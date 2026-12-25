@@ -101,6 +101,7 @@ def verify(data):
                 cursor = stop
             if not placed:
                 raise ValueError('Missing insertion site')
+            runpy.run_path(str(Path(__file__).with_name('hwpx_stale_lines.py')))['drop_stale_lines'](expected, [paragraph])
         if ET.tostring(expected) != ET.tostring(parse(after.read(part))):
             raise ValueError('Whole XML mismatch')
         for entry in before.infolist():

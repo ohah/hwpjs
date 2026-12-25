@@ -2,6 +2,7 @@
 import copy
 import json
 from pathlib import Path
+import runpy
 import sys
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -77,6 +78,9 @@ def verify(plan):
                 if 'alignment' in value:
                     require(resources[new_id].find(H + 'align').attrib['horizontal'] == value['alignment'])
                 checked.add((name, index))
+            changed = [before_rows[int(index)] for index in plan['sections'][name]]
+            stale = Path(__file__).parents[2] / 'tools' / 'hwpx_stale_lines.py'
+            runpy.run_path(str(stale))['drop_stale_lines'](expected, changed)
             same(expected, after)
         require(checked)
         print(json.dumps({'verified': len(checked), 'newParagraphResources': len(resources) - len(originals), 'bulletDefinitions': len(list(new.iter(H + 'bullet')))}))

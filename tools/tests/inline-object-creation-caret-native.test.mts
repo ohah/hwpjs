@@ -86,22 +86,21 @@ for (const mode of ['saved', 'live'])
         );
         if (mode === 'live') {
           const s = editor.getEditorState();
-          assert.throws(
-            () => currentDocumentInsertCaret(s, s.selection as any, s.stateVersion),
-            /UnsupportedDocumentInsertOwner/,
+          assert.doesNotThrow(() =>
+            currentDocumentInsertCaret(s, s.selection as any, s.stateVersion),
           );
+          // An empty line takes a whole document as well, and gives it back on undo.
           const strictBefore = (await editor.save()).bytes,
-            strictStats = editor.getEditorState().nativeHistoryStats,
             current = editor.getEditorState();
           const strictResult = await editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
             target: current.selection as any,
             selectionVersion: current.stateVersion,
             bytes: new Uint8Array(await readFile(new URL('caret-after-split.hwpx', here))),
           });
-          assert.equal(strictResult.status, 'rejected-unapplied');
-          assert.equal(strictResult.error, 'UnsupportedDocumentInsertOwner');
-          assert.deepEqual(editor.getEditorState().nativeHistoryStats, strictStats);
+          assert.equal(strictResult.status, 'committed-with-snapshot', strictResult.error);
+          assert.equal((await editor.undo()).status, 'committed-with-snapshot');
           assert.deepEqual((await editor.save()).bytes, strictBefore);
+          await select(editor);
         }
         const before = (await editor.save()).bytes,
           previous = editor.getEditorState();
