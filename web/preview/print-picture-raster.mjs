@@ -6,7 +6,7 @@ function mappedCrop(picture, bitmap) {
     picture.crop?.clip,
     bitmap.width,
     bitmap.height,
-    pictureCropSourceOptions(picture.crop),
+    pictureCropSourceOptions(picture.crop, bitmap),
   );
 }
 

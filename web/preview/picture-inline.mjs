@@ -59,7 +59,7 @@ export function paintInlinePicture(ctx, bitmap, item, x, y) {
   const shadow = hwp5PictureShadowPlan(item.picture);
   if (shadow.state === 'unavailable') return false;
   if (item.picture.paintError != null || border.state === 'unavailable') return false;
-  const options = pictureCropSourceOptions(item.picture.crop);
+  const options = pictureCropSourceOptions(item.picture.crop, bitmap);
   const crop = pictureCropRect(item.picture.crop.clip, bitmap.width, bitmap.height, options);
   if (crop.state !== 'mapped') return false;
   const source = crop.rectangle;

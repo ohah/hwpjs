@@ -427,7 +427,7 @@ jobs:
       - name: Test HWPX picture source crop rendering contract
         run: node --test --test-concurrency=1 tests/image/hwpx-source-crop-rendering.test.mjs
       - name: Test HWP5 picture source crop rendering contract
-        run: node --test --test-concurrency=1 tests/image/source-crop-rendering.test.mjs tests/image/split-cell-members.test.mjs
+        run: node --test --test-concurrency=1 tests/image/source-crop-rendering.test.mjs tests/image/split-cell-members.test.mjs tests/image/wmf-picture.test.mjs tests/image/tiff-picture.test.mjs
       - name: Test live image insertion transport and Core guards
         run: node --experimental-transform-types --test --test-concurrency=1 tests/image/live-image-insertion.test.mjs
       - name: Test cell picture insertion and print coverage

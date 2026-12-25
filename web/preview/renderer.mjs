@@ -190,6 +190,8 @@ import { chartBarPrimitives } from './chart-bar-primitives.mjs';
 import { previewChartLayers } from './chart-preview-layers.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
+import { decodeTiff, isTiff } from './tiff-picture.mjs';
+import { decodeWmf, isWmf } from './wmf-picture.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { attachRowBaselines, lineItemDescriber } from './row-baseline.mjs';
 import { inlineTextlessShapes } from './textless-shape-anchors.mjs';
@@ -441,11 +443,23 @@ export function createRenderer(
   let paintedFormTargetByOwner = new WeakMap();
   const formGeometryWatchers = new Set();
   let pictureDecoder = (bytes) => createImageBitmap(new Blob([bytes]));
+  const createPictureSurface = (width, height) => new OffscreenCanvas(width, height);
+  // Browsers read neither a Windows Metafile nor, mostly, a TIFF, so every host decodes them here.
+  const decodePicture = (bytes) => {
+    if (isWmf(bytes))
+      return decodeWmf(bytes, {
+        createSurface: createPictureSurface,
+        decodeBitmap: createImageBitmap,
+      });
+    if (!isTiff(bytes)) return pictureDecoder(bytes);
+    const { rgba, width, height } = decodeTiff(bytes);
+    return createImageBitmap(new ImageData(rgba, width, height));
+  };
   const decodedResourceGeometry = createDecodedResourceGeometryEpoch(realm);
   let pictureTones = new Map();
   const bitmapDecodeOptions = {
-    decode: (bytes) => pictureDecoder(bytes),
-    createSurface: (width, height) => new OffscreenCanvas(width, height),
+    decode: decodePicture,
+    createSurface: createPictureSurface,
   };
   const pictureResources = createPictureResources({
     read: (section, node) =>
@@ -472,7 +486,7 @@ export function createRenderer(
             throw new Error('UnsupportedTableBackgroundImageEncoding');
         } else if (identity) return decodeTableImageTone(bytes, identity, bitmapDecodeOptions);
       }
-      return pictureDecoder(bytes);
+      return decodePicture(bytes);
     },
     onChange: (section, node, kind) => {
       decodedResourceGeometry.observe(pictureResources.status(section, node, kind));
