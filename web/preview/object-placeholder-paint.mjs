@@ -21,6 +21,8 @@ export function paintedObjectKeys(layout, { lines, pictures, shapes, inlinePictu
     );
   for (const { drawing } of all(shapes))
     add(drawing.section, drawing.hostParagraph, drawing.anchorUnit);
+  for (const { section, paragraph, anchorUnit, paintPlan } of layout.placedEllipses ?? [])
+    if (paintPlan.state === 'planned') add(section, paragraph, anchorUnit);
   for (const { section, paragraph, anchorUnit, rectangle } of layout.objectPlaceholders ?? [])
     if (rectangle && inlinePictures.get(picturePositionKey(section, paragraph, anchorUnit)))
       add(section, paragraph, anchorUnit);

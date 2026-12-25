@@ -13,7 +13,8 @@ function placeFloating(drawing, paragraphs, rows) {
     : { state: 'unavailable', error: placement.state };
 }
 
-export function projectEllipsePage(section, row, paragraphs, rows) {
+/** `kept` is a place that the text already leaves free, for an ellipse that text goes around. */
+export function projectEllipsePage(section, row, paragraphs, rows, kept) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     !Number.isSafeInteger(section) ||
@@ -31,7 +32,8 @@ export function projectEllipsePage(section, row, paragraphs, rows) {
   const inline = inlineShapeBox(source);
   if (
     order === null ||
-    (!inline &&
+    (!kept &&
+      !inline &&
       (source?.geometry?.treat_as_character !== false || ![2, 3].includes(source?.flow?.text_wrap)))
   )
     return fail('UnsupportedEllipsePagePolicy');
@@ -44,9 +46,11 @@ export function projectEllipsePage(section, row, paragraphs, rows) {
     anchorUnit: row.owner.anchor_unit,
     source,
   };
-  const placement = inline
-    ? placeInlineShape(drawing, inline, rows)
-    : placeFloating(drawing, paragraphs, rows);
+  const placement = kept
+    ? { state: 'placed', ...kept }
+    : inline
+      ? placeInlineShape(drawing, inline, rows)
+      : placeFloating(drawing, paragraphs, rows);
   if (placement.state !== 'placed') return placement;
   const origin = placement.rectangle,
     center = [geometry.center[0] + origin.x, geometry.center[1] + origin.y];

@@ -1,3 +1,27 @@
+import { projectEllipsePage } from './ellipse-page-projection.mjs';
+import { withPaint } from './ellipse-body-layout.mjs';
+
+/** Lines and ellipses that text goes around, each at the place that is kept for it. */
+function placeShapes(content, layout, known) {
+  const lines = [],
+    ellipses = [];
+  for (const { object, rectangle, pageOrdinal } of known) {
+    const { section, node } = object;
+    const own = (item, itemNode) => item.section === section && itemNode === node;
+    if (content.lines?.some((item) => own(item, item.lineNode)))
+      lines.push({ section, node, rectangle, pageOrdinal });
+    const ellipse = content.ellipses?.find((item) => own(item, item.source?.node));
+    if (!ellipse) continue;
+    const kept = { rectangle, pageOrdinal };
+    const placed = projectEllipsePage(section, ellipse.source, content.paragraphs, [], kept);
+    if (placed.state === 'placed') ellipses.push(withPaint(content, ellipse, placed));
+  }
+  return {
+    ...(lines.length && { placedLines: [...(layout.placedLines ?? []), ...lines] }),
+    ...(ellipses.length && { placedEllipses: [...(layout.placedEllipses ?? []), ...ellipses] }),
+  };
+}
+
 /**
  * Tells the paint layers where the objects stand that the strict layout could not place. A picture
  * or a group is drawn in the room that was kept for it, and only what no layer draws stays a box.
@@ -29,7 +53,8 @@ export function placePlaceholderPaint(content, layout, places) {
         (item) => item.section === object.section && item.containerNode === object.node,
       ),
   );
-  if (!flowPictures.length && !groups.length) return layout;
+  const shapes = placeShapes(content, layout, known);
+  if (!flowPictures.length && !groups.length) return { ...layout, ...shapes };
   const rows = [...layout.rows];
   for (const { object, pageOrdinal } of groups) {
     const index = rows.findIndex(
@@ -47,6 +72,7 @@ export function placePlaceholderPaint(content, layout, places) {
   }
   return {
     ...layout,
+    ...shapes,
     rows,
     ...(flowPictures.length && {
       flowPictures: [...(layout.flowPictures ?? []), ...flowPictures],

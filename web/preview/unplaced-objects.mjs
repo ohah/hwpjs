@@ -51,12 +51,15 @@ function holdsParagraph(drawing, item, content) {
 /** The placement every kind of object shares, in the names the drawing layout uses. */
 function placementSource(item) {
   if (item.source?.geometry && item.source.position && item.source.flow) return item.source;
-  const { geometry, position, flow } = item;
+  if (item.source?.common?.geometry) return item.source.common;
+  const { geometry, position, flow } = item.placement ?? item;
   if (!geometry || !position || !flow) return null;
+  // A level or upright line takes the place of one that is a single unit thick.
+  const line = item.lineNode !== undefined;
   return {
     geometry: {
-      width: geometry.width,
-      height: geometry.height,
+      width: geometry.width || Number(line && geometry.height > 0),
+      height: geometry.height || Number(line && geometry.width > 0),
       width_relative: geometry.widthRelative,
       height_relative: geometry.heightRelative,
       treat_as_character: geometry.treatAsCharacter,
@@ -100,8 +103,10 @@ export function unplacedObjectCandidates(content) {
     root.nodes.push(...ownNodes(item));
     // 차트는 차트 전용 경로가 그립니다.
     if (item.representation === 'chart-alternative') root.keep = true;
-    const paragraph = item.hostParagraph ?? item.paragraph,
-      anchorUnit = item.anchorUnit ?? item.owner?.anchorUnit;
+    // An ellipse keeps the place of its source, which counts paragraphs from one.
+    const own = kind === 'ellipses' ? item.source?.owner : undefined;
+    const paragraph = item.hostParagraph ?? item.paragraph ?? (own && own.paragraph - 1),
+      anchorUnit = item.anchorUnit ?? item.owner?.anchorUnit ?? own?.anchor_unit;
     if (isNode(paragraph) && isNode(anchorUnit)) Object.assign(root, { paragraph, anchorUnit });
     if (ownNodes(item).includes(node)) {
       root.source ??= placementSource(item);

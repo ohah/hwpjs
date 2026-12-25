@@ -5,13 +5,13 @@ import { prepareTablePageBands } from './table-page-bands.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { projectTablePageFragments } from './table-page-fragments.mjs';
 
-const validBox = (box) =>
+const validBox = (box, least = Number.MIN_VALUE) =>
   box &&
   [box.x, box.y, box.width, box.height, box.x + box.width, box.y + box.height].every(
     Number.isFinite,
   ) &&
   box.width > 0 &&
-  box.height > 0;
+  box.height >= least;
 
 /** Project an unsplit overlay on caller-owned physical references, never reserve body space. */
 export function projectOverlayTablePage(
@@ -58,7 +58,9 @@ export function projectOverlayTablePage(
   const horizontal = ['paper', 'page', 'column', 'paragraph'][source.horizontal_relative];
   const vbox = reference?.[vertical],
     hbox = reference?.[horizontal];
-  if (!vertical || !horizontal || !validBox(vbox) || !validBox(hbox))
+  // A line that holds nothing but anchors of floating objects has no height.
+  const least = vertical === 'paragraph' ? 0 : undefined;
+  if (!vertical || !horizontal || !validBox(vbox, least) || !validBox(hbox, least))
     return refuse('InvalidOverlayTableReference');
   const dx = signedInt32(geometry.horizontal_offset),
     dy = signedInt32(geometry.vertical_offset);

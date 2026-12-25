@@ -71,18 +71,21 @@ export function projectPaperTablePage(table, measured, page, maxRows = 20000) {
   const boxes = { paper: page.paper, page: page.page, column: page.columns[0] };
   const placed = placeFloatingTable(table, boxes);
   if (placed.state !== 'placed') return fail('UnsupportedPaperTableProjection');
+  const paperBottom = page.paper.y + page.paper.height;
+  const height = measured.grid.height + top + bottom;
   const footprint = {
     x: placed.rectangle.x - left,
-    y: vertical.y,
+    // A table grows with its text, and one that no longer fits moves up to stay on the paper.
+    y: Math.max(page.paper.y, Math.min(vertical.y, paperBottom - height)),
     width: measured.grid.width + left + right,
-    height: measured.grid.height + top + bottom,
+    height,
   };
   if (
     !valid(footprint) ||
     footprint.x < page.paper.x ||
     footprint.y < page.paper.y ||
     footprint.x + footprint.width > page.paper.x + page.paper.width + 1e-8 ||
-    footprint.y + footprint.height > page.paper.y + page.paper.height + 1e-8
+    footprint.y + footprint.height > paperBottom + 1e-8
   )
     return fail('PaperTablePaperOverflow');
   const overlap = tableBodyIntersection(footprint, page.page);

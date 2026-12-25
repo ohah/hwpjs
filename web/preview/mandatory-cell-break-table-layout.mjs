@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { blockTableFlowAnchors } from './block-table-flow-anchors.mjs';
 import { supportsSplitTableCaption } from './table-caption-fragment.mjs';
 import { planCellTableBodyPages } from './table-cell-body-plan.mjs';
@@ -33,7 +34,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     return fail('InvalidPageFlowBounds');
   if (cellCutBodyOptionsError(options))
     return fail('UnsupportedTableCellPageBreakCombination', { policyReason: 'custom-body-flow' });
-  const maxRows = options.maxRows ?? 20000,
+  const maxRows = options.maxRows ?? DISPLAY_BOUNDS.maxRows,
     maxInspections = options.maxInspections ?? 400000;
   if (
     !Number.isSafeInteger(maxRows) ||
@@ -51,8 +52,12 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     if (!table || owners.has(`${table.section}:${table.tableNode}`))
       return fail('UnsupportedTablePageHost');
     owners.add(`${table.section}:${table.tableNode}`);
+    // A table set on the paper takes no row of the text, only the place of its anchor.
+    if (entry.paperFlow) {
+      prepared.push({ entry });
+      continue;
+    }
     if (
-      entry.paperFlow ||
       (entry.captionReservation &&
         (entry.captionReservation.state !== 'reserved' ||
           (entry.splitMode !== 'whole' && !supportsSplitTableCaption(table)))) ||
@@ -61,11 +66,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       return fail('UnsupportedTableCellPageBreakCombination', {
         section: table.section,
         tableNode: table.tableNode,
-        policyReason: entry.paperFlow
-          ? 'paper-flow'
-          : entry.captionReservation
-            ? 'caption'
-            : 'outer-margins',
+        policyReason: entry.captionReservation ? 'caption' : 'outer-margins',
       });
     if (
       entry.measured?.state !== 'measured' ||
@@ -201,7 +202,16 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       seen.add(index);
       const current = prepared[index],
         { entry, host, bands, margins } = current;
-      if (entry.inlineFlow) {
+      if (entry.paperFlow)
+        rows.push({
+          kind: 'anchor',
+          section: entry.table.section,
+          paragraph: entry.table.hostParagraph,
+          tableNode: entry.table.tableNode,
+          anchorUnit: entry.table.anchorUnit,
+          height: 0,
+        });
+      else if (entry.inlineFlow) {
         const grouped = inlineTableGroupRows(entries, [index]);
         if (grouped.state !== 'grouped') return grouped;
         rows.push(
@@ -332,6 +342,18 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     index,
     { entry, bands, cuts, margins, measured, frameInsets, header, cellTable, leadingGap = 0 },
   ] of prepared.entries()) {
+    if (entry.paperFlow) {
+      const scene = layout.paperTableScenes?.find(
+        ({ section, tableNode }) =>
+          section === entry.table.section && tableNode === entry.table.tableNode,
+      );
+      if (!scene) return fail('MissingPaperTableProjection');
+      output.push(...scene.rows);
+      boxes.push(...scene.boxes);
+      flowPictures.push(...(scene.flowPictures ?? []));
+      tableCaptionBounds.push(...(scene.tableCaptionBounds ?? []));
+      continue;
+    }
     const placements = placementsByTable[index];
     if (output.length >= maxRows) return fail('TablePageProjectionLimit');
     const projectionOptions = {
@@ -418,6 +440,12 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     ...(layout.pictureReservations ? { pictureReservations: layout.pictureReservations } : {}),
     ...(sourceAnchors.anchors.length
       ? { flowAnchors: [...(layout.flowAnchors ?? []), ...sourceAnchors.anchors] }
+      : {}),
+    ...(layout.paperTableScenes
+      ? {
+          paperTableScenes: layout.paperTableScenes,
+          paperTableFlowIterations: layout.paperTableFlowIterations,
+        }
       : {}),
     pages: layout.pages,
     height: layout.height,

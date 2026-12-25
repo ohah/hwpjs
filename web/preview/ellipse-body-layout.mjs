@@ -4,6 +4,14 @@ import { textMeasurement } from './text-measurement.mjs';
 import { ellipsePaintPlan, ellipsePaintGeometry } from './ellipse-paint.mjs';
 import { projectGroupedEllipse } from './grouped-ellipse-page-projection.mjs';
 import { validGroupContext } from '../../js/hwpx-group-context.mjs';
+
+export function withPaint(content, item, placed) {
+  const paintPlan = ellipsePaintGeometry(placed)
+    ? ellipsePaintPlan(content, item)
+    : { state: 'unavailable', error: 'UnsupportedEllipseShearPaint' };
+  return { ...placed, paintPlan };
+}
+
 export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
   const fail = (error) => ({ state: 'unavailable', error });
   const anchors = [],
@@ -138,13 +146,9 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
         )
       : projectEllipsePage(item.section, item.source, content.paragraphs, result.rows);
     if (placed.state !== 'placed') return placed;
-    const paintPlan = ellipsePaintGeometry(placed)
-      ? ellipsePaintPlan(content, item)
-      : { state: 'unavailable', error: 'UnsupportedEllipseShearPaint' };
     placements.push({
-      ...placed,
+      ...withPaint(content, item, placed),
       ...(group && content.format === 'hwp5' ? { rootNode: group.root_anchor } : {}),
-      paintPlan,
     });
   }
   const pending = placements.filter((p) => p.paintPlan.state !== 'planned');

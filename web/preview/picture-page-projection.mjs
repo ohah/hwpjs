@@ -75,7 +75,9 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
       if (
         ![rowLeft(row), row.y, row.width, row.height].every(Number.isFinite) ||
         row.width < 0 ||
-        row.height <= 0
+        row.height < 0 ||
+        // Anchors of floating objects alone take no room.
+        (row.height === 0 && !anchorsOnly(row.startUnit, row.endUnit))
       )
         return invalidBounds('row-geometry');
     }

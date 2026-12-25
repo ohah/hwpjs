@@ -5,7 +5,7 @@ export function reservePaperTableRow(row, context, reservations) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     !Number.isFinite(row?.height) ||
-    row.height <= 0 ||
+    row.height < 0 ||
     !Number.isFinite(context?.y) ||
     !Number.isSafeInteger(context?.pageOrdinal) ||
     context.pageOrdinal < 0 ||
@@ -27,6 +27,8 @@ export function reservePaperTableRow(row, context, reservations) {
       tableBodyIntersection(item.footprint, column).state === 'unavailable'
     )
       return fail('InvalidPaperTableReservation');
+  // A line that only sets objects takes no room, so nothing can stand in its way.
+  if (row.height === 0) return { state: 'reserved', y: context.y };
   let y = context.y;
   for (let attempt = 0; attempt <= reservations.length; attempt++) {
     let next = y;

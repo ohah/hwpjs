@@ -423,6 +423,12 @@ export function layoutTableBodyContent(
   }
   for (const siblings of hosts.values()) {
     const group = siblings.map((index) => entries[index]);
+    // Tables that one paragraph sets on the paper make up a form. They keep their places on it.
+    if (
+      group.length > 1 &&
+      group.every(({ table }) => table.sourceGeometry.vertical_relative === 0)
+    )
+      for (const entry of group) if (!entry.inline) entry.paperFlow = true;
     if (!group.some((entry) => entry.inline)) continue;
     const host = group[0].host;
     const hostOverlays = [
@@ -698,19 +704,29 @@ export function layoutTableBodyContent(
   }
   if (seen.size !== hosts.size) return unavailable('UnsupportedTablePageHost');
   const paperEntries = entries.filter((entry) => entry.paperFlow);
-  if (paperEntries.length && bodyPictures.length)
-    return unavailable('UnsupportedMixedPaperTablePictures');
   // A table is planned with the text before it alone, which holds no picture of the text after it.
   const picturesIn = (rows) => {
     const present = new Set(rows.map((row) => `${row.section}:${row.paragraph}`));
     return bodyPictures.filter((p) => present.has(`${p.section}:${p.paragraph}`));
   };
+  const reserved = bodyPictures.find((p) => p.flow.textWrap === 0 || p.caption != null);
+  if (paperEntries.length && reserved)
+    return unavailablePicture('UnsupportedMixedPaperTablePictures', reserved);
   const baseOptions = paperEntries.length
     ? {
-        paginateRows: (rows, setting, flows, options) =>
-          paginatePaperTableRows(rows, setting, flows, paperEntries, options),
+        paginateRows: (rows, setting, flows, options) => {
+          const paginate = bodyPictures.length
+            ? (rows, setting, flows, options) =>
+                paginatePictureRows(rows, setting, flows, picturesIn(rows), body, options)
+            : paginateBodyRows;
+          const present = new Set(rows.map((row) => row.tableNode));
+          const placed = paperEntries.filter(({ table }) => present.has(table.tableNode));
+          return placed.length
+            ? paginatePaperTableRows(rows, setting, flows, placed, { ...options, paginate })
+            : paginate(rows, setting, flows, options);
+        },
       }
-    : bodyPictures.some((p) => p.flow.textWrap === 0 || p.caption != null)
+    : reserved
       ? {
           paginateRows: (rows, setting, flows, options) =>
             paginateReservedPictureRows(rows, setting, flows, picturesIn(rows), body, measure, {

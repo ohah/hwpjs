@@ -115,9 +115,15 @@ function createPlaceholderBodyLayout() {
   };
 }
 
+const SEARCH_MILLISECONDS = 3000;
+
 function searchLayout(objects, layoutWithout, budget, previous) {
-  const attempts = new Map();
+  const attempts = new Map(),
+    started = performance.now();
   let best = null;
+  // A long document is shown with more boxes rather than searched for the fewest.
+  const affordable = () =>
+    attempts.size < budget && !(best && performance.now() - started > SEARCH_MILLISECONDS);
   const attempt = (selected) => {
     const id = [...selected].join();
     if (!attempts.has(id)) {
@@ -137,10 +143,10 @@ function searchLayout(objects, layoutWithout, budget, previous) {
   if (failed.paginated || initial.size === objects.length) return failed;
   if (first.error?.startsWith('Pending')) return { ...failed, pending: true };
   const selected = new Set(initial);
-  for (let layout = first; attempts.size < budget;) {
+  for (let layout = first; affordable();) {
     const next =
       reportedObject(objects, selected, layout) ??
-      searchObject(objects, selected, attempt, () => attempts.size < budget);
+      searchObject(objects, selected, attempt, affordable);
     if (next === undefined) break;
     selected.add(next);
     layout = attempt(selected);
@@ -203,22 +209,29 @@ function inCellColumn(object) {
 }
 
 /**
- * A line below a table of its own paragraph begins behind the anchor of that table, and has no
+ * A line below a table of its own paragraph begins behind the anchor of that table and has no
  * height when it holds nothing else. An object of the paragraph still hangs from it.
  */
 function withTableAnchors(paragraphs, layout) {
   const texts = new Map(paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row.text]));
-  const seen = new Set();
+  const ends = new Map();
   let changed = false;
   const rows = layout.rows.map((row) => {
+    if (row.kind !== 'text') return row;
     const id = `${row.section}:${row.paragraph}`;
-    if (row.kind !== 'text' || seen.has(id)) return row;
-    seen.add(id);
-    const before = texts.get(id)?.slice(0, row.startUnit);
-    if (!before || /[^\ufffc]/.test(before)) return row;
+    const from = ends.get(id) ?? 0;
+    ends.set(id, Math.max(from, row.endUnit));
+    // A line that holds nothing but anchors has no height either, wherever it stands.
+    const bare = !row.textHeight && /^\ufffc+$/.test(row.text);
+    const before = texts.get(id)?.slice(from, row.startUnit) ?? '';
+    const behindTable = before && !/[^\ufffc]/.test(before);
+    if (!behindTable && !bare) return row;
     changed = true;
-    const textHeight = row.textHeight || 1;
-    return { ...row, startUnit: 0, text: before + row.text, textHeight };
+    return {
+      ...row,
+      ...(behindTable && { startUnit: from, text: before + row.text }),
+      textHeight: row.textHeight || 1,
+    };
   });
   return changed ? { ...layout, rows } : layout;
 }

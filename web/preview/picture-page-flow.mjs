@@ -16,7 +16,7 @@ export function paginatePictureRows(
     !Number.isSafeInteger(maxIterations) ||
     maxIterations < 1 ||
     maxIterations > 1000 ||
-    options.rowY !== undefined ||
+    (options.rowY !== undefined && typeof options.rowY !== 'function') ||
     (options.minimumRowPage !== undefined && typeof options.minimumRowPage !== 'function')
   )
     return unavailable('InvalidPictureFlowBudget');
@@ -62,7 +62,9 @@ export function paginatePictureRows(
         return Math.max(supplied, anchorPages.get(`${row.section}:${row.paragraph}`) ?? 0);
       },
       rowY(row, context) {
-        let y = context.y;
+        const clear = (y) => options.rowY?.(row, { ...context, y }) ?? y;
+        let y = clear(context.y);
+        if (!Number.isFinite(y)) return y;
         const around = reserved.reservations.filter((item) => !sharesOwnLine(row, item));
         for (let attempt = 0; attempt <= reserved.reservations.length; attempt++) {
           const region = picturePageLineRegions(
@@ -79,7 +81,8 @@ export function paginatePictureRows(
             failure = 'InvalidPictureFlowAdvance';
             return NaN;
           }
-          y = region.nextY;
+          y = clear(region.nextY);
+          if (!Number.isFinite(y)) return y;
         }
         failure = 'PictureFlowAdvanceLimit';
         return NaN;

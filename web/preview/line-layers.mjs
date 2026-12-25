@@ -60,32 +60,39 @@ export function previewLineLayers(content, layout, columnWidth) {
     };
     const { geometry, position, flow } = line.placement;
     const zOrder = signedInt32(flow.zOrder);
-    if (zOrder === null || (!grouped && !inline && ![2, 3].includes(flow.textWrap))) {
+    // Text goes around this one, and its place is known already.
+    const kept = layout.placedLines?.find(
+      (item) => item.section === line.section && item.node === line.lineNode,
+    );
+    if (zOrder === null || (!kept && !grouped && !inline && ![2, 3].includes(flow.textWrap))) {
       reject('UnsupportedLineFlow');
       continue;
     }
-    const placed = grouped
-      ? placeGroupedLine(line, content.containers, boxes, anchorRow.row)
-      : inline
-        ? placeInlineShape({ ...line, hostParagraph: line.paragraph }, inline, layout.rows)
-        : // A level or upright line takes the place of one that is a single unit thick.
-          placeFloatingPicture(
-            {
-              geometry: {
-                ...geometry,
-                width: geometry.width || Number(geometry.height > 0),
-                height: geometry.height || Number(geometry.width > 0),
+    const placed = kept
+      ? { state: 'placed', rectangle: kept.rectangle }
+      : grouped
+        ? placeGroupedLine(line, content.containers, boxes, anchorRow.row)
+        : inline
+          ? placeInlineShape({ ...line, hostParagraph: line.paragraph }, inline, layout.rows)
+          : // A level or upright line takes the place of one that is a single unit thick.
+            placeFloatingPicture(
+              {
+                geometry: {
+                  ...geometry,
+                  width: geometry.width || Number(geometry.height > 0),
+                  height: geometry.height || Number(geometry.width > 0),
+                },
+                position,
+                flow,
               },
-              position,
-              flow,
-            },
-            boxes,
-          );
+              boxes,
+            );
     if (placed.state !== 'placed') {
       reject(placed.error ?? placed.state);
       continue;
     }
-    const layer = grouped ? placed.paintLayer : !inline && flow.textWrap === 2 ? 'behind' : 'front';
+    const layer =
+      grouped && !kept ? placed.paintLayer : !inline && flow.textWrap === 2 ? 'behind' : 'front';
     if (layer == null) {
       reject('UnsupportedLineFlow');
       continue;
@@ -105,7 +112,7 @@ export function previewLineLayers(content, layout, columnWidth) {
       line,
       zOrder,
       origin: placed.rectangle,
-      pageOrdinal: anchorRow.row.pageOrdinal,
+      pageOrdinal: kept?.pageOrdinal ?? anchorRow.row.pageOrdinal,
     });
     const halfWidth =
       line.state === 'reference_located'
