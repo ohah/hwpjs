@@ -1176,9 +1176,13 @@ pub const Session = struct {
             const base = if (section.structure_values) |*values| block: {
                 if (section.sites.items.len != 0) return error.DuplicateCurrentTextOwner;
                 const structured = try @import("paragraph_structure_save.zig").writeWithDefinitions(a, trees, index, values, siteOptions(self.options), section.field_dirty.items, &section.formula_definitions, self.options.max_xml_bytes -| xml_bytes);
-                if (section.formula_result_overrides.entries.items.len == 0) break :block structured;
-                defer a.free(structured);
-                break :block try @import("formula_result_structure_save.zig").write(a, trees, index, structured, siteOptions(self.options), &section.formula_result_overrides, self.options.max_xml_bytes -| xml_bytes);
+                errdefer a.free(structured);
+                var results = try @import("formula_source_result_seed.zig").forStructure(a, trees, index, structured, &section.formula_definitions, &section.formula_result_overrides, siteOptions(self.options), self.options.max_xml_bytes -| xml_bytes);
+                defer results.deinit(a);
+                if (results.entries.items.len == 0) break :block structured;
+                const kept = try @import("formula_result_structure_save.zig").write(a, trees, index, structured, siteOptions(self.options), &results, self.options.max_xml_bytes -| xml_bytes);
+                a.free(structured);
+                break :block kept;
             } else try @import("formula_section_save.zig").writeWithOverridesMode(a, trees, index, &section.sites, siteOptions(self.options), dirty, &section.formula_definitions, &section.formula_result_overrides, self.options.max_xml_bytes -| xml_bytes, true);
             const sized = if (section.cell_sizes.items.len == 0) base else block: {
                 defer a.free(base);

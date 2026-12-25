@@ -39,7 +39,12 @@ pub fn writeWithOverridesMode(a: std.mem.Allocator, trees: []const @import("xml_
         }
         a.free(plain);
     }
-    const prepared = try @import("formula_section_prepare.zig").prepare(a, trees, section, sites, .{ .branch_policy = options.branch_policy, .definitions = definitions, .result_overrides = overrides, .source_display_options = if (preserve_unrelated) options else null });
+    // A result that somebody wrote over stays until one of its inputs changes, whatever else is edited.
+    const none: @import("formula_result_override_values.zig").Values = .{};
+    var seeded: ?@import("formula_result_override_values.zig").Values = if (preserve_untouched and !preserve_unrelated) try @import("formula_source_result_seed.zig").prepare(a, trees, section, sites, definitions, overrides orelse &none, options) else null;
+    defer if (seeded) |*values| values.deinit(a);
+    const results = if (seeded) |*values| values else overrides;
+    const prepared = try @import("formula_section_prepare.zig").prepare(a, trees, section, sites, .{ .branch_policy = options.branch_policy, .definitions = definitions, .result_overrides = results, .source_display_options = if (preserve_unrelated) options else null });
     defer {
         for (prepared) |*field| field.deinit(a);
         a.free(prepared);
