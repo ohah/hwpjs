@@ -2892,7 +2892,21 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         const info = try self.originalInfo();
         defer if (info.owned) state.allocator.free(info.bytes);
-        const written = try @import("page_border_section.zig").write(state.allocator, info.bytes, state.decoded[section], state.source.header.version(), value, max_stream);
+        if (value.image == .file) {
+            const file = try @import("../../model/page_border.zig").decodeFile(state.allocator, value.image.file.data);
+            defer state.allocator.free(file);
+            var assets = try @import("image_create_asset.zig").prepareImage(state.allocator, &state.source.file, state.chart_resources, info.bytes, state.source.header.version(), file, max_bytes);
+            defer assets.deinit(state.allocator);
+            const written = try @import("page_border_section.zig").write(state.allocator, assets.values.docinfo.?, state.decoded[section], state.source.header.version(), value, assets.ordinal, max_stream);
+            errdefer state.allocator.free(written.raw);
+            state.allocator.free(assets.values.docinfo.?);
+            assets.values.docinfo = written.docinfo;
+            // The file, the resource and the record that names it move together.
+            std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
+            errdefer std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
+            return self.publishFixedSection(section, written.raw, .keep);
+        }
+        const written = try @import("page_border_section.zig").write(state.allocator, info.bytes, state.decoded[section], state.source.header.version(), value, null, max_stream);
         var docinfo = written.docinfo;
         defer if (docinfo) |bytes| state.allocator.free(bytes);
         errdefer state.allocator.free(written.raw);

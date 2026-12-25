@@ -3,6 +3,7 @@
 const std = @import("std");
 const model = @import("../../model/page_border.zig");
 const RGB = @import("../../model/rgb_color.zig");
+const border_picture = @import("border_fill_picture.zig");
 const Border = @import("../body/page_border.zig").Border;
 const Iterator = @import("../record.zig").Iterator;
 const Version = @import("../version.zig").Version;
@@ -59,6 +60,15 @@ pub fn read(info: []const u8, raw: []const u8, section: usize) !model.Observed {
     return out;
 }
 
+/// The color of a fill, alone or around a picture.
+fn present(resource: []const u8) !model.Present {
+    const source = try @import("../docinfo/border_fill.zig").BorderFill.parseWithAdditionalPolicy(resource, .observed_absent);
+    if (source.fill.data != .known) return .{};
+    const fill = source.fill.data.known;
+    const color = if (fill.pattern) |pattern| if (pattern.kind == -1 and pattern.background <= 0xffffff) RGB.hwp5(pattern.background) else null else null;
+    return .{ .picture = fill.image != null, .color = color };
+}
+
 fn image(resource: []const u8) !?model.Image {
     const source = try @import("../docinfo/border_fill.zig").BorderFill.parseWithAdditionalPolicy(resource, .observed_absent);
     if (source.fill.data != .known) return null;
@@ -82,14 +92,28 @@ fn image(resource: []const u8) !?model.Image {
 /// The section keeps its length. DocInfo is new when it takes another resource.
 pub const Written = struct { raw: []u8, docinfo: ?[]u8 };
 
-pub fn write(a: std.mem.Allocator, info: []const u8, raw: []const u8, version: Version, value: model.Values, limit: usize) !Written {
+/// `data` is the number of the file of a new picture, which `info` holds already.
+pub fn write(a: std.mem.Allocator, info: []const u8, raw: []const u8, version: Version, value: model.Values, data: ?u16, limit: usize) !Written {
     const place = try find(raw);
     const out = try a.dupe(u8, raw);
     errdefer a.free(out);
     var id = place.value.border_fill_id;
     var docinfo: ?[]u8 = null;
-    if (@import("../../model/border_fill_patch.zig").has(value.patch(true))) {
-        const result = try @import("border_fill_docinfo_patch.zig").write(a, info, version, @max(id, 1), value.patch(id != 0), limit);
+    if ((try value.fill(true, .{ .picture = true })).has()) {
+        const docinfo_patch = @import("border_fill_docinfo_patch.zig");
+        const old = if (id == 0) null else try docinfo_patch.resource(info, id);
+        const fill = try value.fill(id != 0, if (old) |payload| try present(payload) else .{});
+        var picture: ?border_picture.Picture = switch (fill.picture) {
+            .as_it_is, .none => null,
+            .kept => try border_picture.find(old.?),
+            .new => .{ .mode = 0, .data = data orelse return error.MissingPageBackgroundImage },
+        };
+        if (picture) |*next| if (value.image.way()) |mode| {
+            // The last number of the format stands for no way at all.
+            if (mode == .ZOOM) return error.UnsupportedPageBackgroundImageMode;
+            next.mode = @backingInt(mode);
+        };
+        const result = try docinfo_patch.writeWithPicture(a, info, version, @max(id, 1), fill.patch, picture, limit);
         docinfo = result.bytes;
         id = result.id;
     }

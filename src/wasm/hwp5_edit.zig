@@ -2428,7 +2428,8 @@ export fn hwp5_edit_insert_control(ref_ptr: [*]const u8, ref_size: usize, ptr: [
     _ = session() catch |err| return fail(err);
     const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
     if (h.owned == null) return fail(error.HistoryV2Required);
-    if (size == 0 or size > 64 * 1024) return fail(error.LimitExceeded);
+    // The picture behind the pages comes as text.
+    if (size == 0 or size > 12 * 1024 * 1024) return fail(error.LimitExceeded);
     const epoch = view_epoch.current() catch |err| return fail(err);
     const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
     const source = switch (reference) {

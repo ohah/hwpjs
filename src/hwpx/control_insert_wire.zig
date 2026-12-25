@@ -27,7 +27,7 @@ pub const Request = struct {
 };
 
 pub fn parse(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(Request) {
-    if (bytes.len == 0 or bytes.len > 8 * 1024 * 1024) return error.LimitExceeded;
+    if (bytes.len == 0 or bytes.len > 12 * 1024 * 1024) return error.LimitExceeded;
     const raw = try std.json.parseFromSlice(std.json.Value, a, bytes, .{ .duplicate_field_behavior = .@"error" });
     defer raw.deinit();
     if (raw.value != .object) return error.InvalidControlInsertRequest;

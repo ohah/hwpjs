@@ -3,6 +3,10 @@ const std = @import("std");
 const mappings = @import("../docinfo/id_mappings.zig");
 pub const Result = struct { bytes: []u8, id: u16 };
 pub fn write(a: std.mem.Allocator, input: []const u8, version: @import("../version.zig").Version, source_id: u32, patch: @import("../../model/border_fill_patch.zig").Patch, limit: usize) !Result {
+    return writeWithPicture(a, input, version, source_id, patch, null, limit);
+}
+/// The picture of a new resource, on top of the color that the patch gives it.
+pub fn writeWithPicture(a: std.mem.Allocator, input: []const u8, version: @import("../version.zig").Version, source_id: u32, patch: @import("../../model/border_fill_patch.zig").Patch, picture: ?@import("border_fill_picture.zig").Picture, limit: usize) !Result {
     if (source_id == 0) return error.MissingBorderFillReference;
     if (input.len > limit) return error.LimitExceeded;
     var it = @import("../record.zig").Iterator.init(input, .{});
@@ -29,8 +33,11 @@ pub fn write(a: std.mem.Allocator, input: []const u8, version: @import("../versi
     }
     if (declared < 0 or @as(usize, @intCast(declared)) != count) return error.ResourceCountMismatch;
     if (count >= std.math.maxInt(u16)) return error.InvalidBorderFillReference;
-    const payload = try @import("border_fill_payload_patch.zig").write(a, source orelse return error.InvalidBorderFillReference, patch, limit);
-    defer a.free(payload);
+    const plain = try @import("border_fill_payload_patch.zig").write(a, source orelse return error.InvalidBorderFillReference, patch, limit);
+    defer a.free(plain);
+    const pictured = if (picture) |value| try @import("border_fill_picture.zig").add(a, plain, version, value) else null;
+    defer if (pictured) |bytes| a.free(bytes);
+    const payload = pictured orelse plain;
     return .{ .bytes = try @import("docinfo_resource_append.zig").write(a, input, insertion orelse return error.MissingBorderFillReference, offset orelse return error.MissingIdMappings, declared, 20, payload, limit), .id = @intCast(count + 1) };
 }
 pub fn resource(input: []const u8, id: u32) ![]const u8 {

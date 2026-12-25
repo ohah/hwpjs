@@ -23,21 +23,72 @@ pub const Values = struct {
     footer: bool = false,
     fill_area: FillArea = .paper,
     pages: Pages = .all,
+    image: ImageChange = .keep,
 
     /// The change to the resource that the section names. Without one, a new resource takes
     /// nothing over from the one that it is copied from.
-    pub fn patch(self: Values, named: bool) p.Patch {
+    pub fn fill(self: Values, named: bool, now: Present) !Fill {
         var edges = self.edges;
         if (!named) for (&edges) |*edge| {
             edge.* = edge.* orelse none;
         };
-        return .{ .border = .{ .edges = edges }, .background = switch (self.background) {
-            .keep => if (named) null else .none,
+        const picture: Picture = switch (self.image) {
+            .keep => if (now.picture) .kept else .none,
             .none => .none,
-            .color => |color| .{ .solid = .{ .color = color } },
-        } };
+            .mode => if (now.picture) .kept else return error.MissingPageBackgroundImage,
+            .file => .new,
+        };
+        const removes = self.image == .none and now.picture;
+        if (self.background == .keep and (self.image == .keep or self.image == .none) and !removes)
+            return .{ .patch = .{ .border = .{ .edges = edges }, .background = if (named) null else .none }, .picture = .as_it_is };
+        const color = switch (self.background) {
+            .keep => now.color,
+            .none => null,
+            .color => |color| color,
+        };
+        return .{ .patch = .{ .border = .{ .edges = edges }, .background = if (color) |value| .{ .solid = .{ .color = value } } else .none }, .picture = picture };
     }
 };
+/// What the pages have now: whether a picture, and which color is there or around it.
+pub const Present = struct { picture: bool = false, color: ?u32 = null };
+pub const Picture = enum { as_it_is, none, kept, new };
+/// The new fill without its picture, which each format adds in its own way.
+pub const Fill = struct {
+    patch: p.Patch,
+    picture: Picture,
+
+    pub fn has(self: Fill) bool {
+        return p.has(self.patch) or self.picture == .kept or self.picture == .new;
+    }
+};
+/// What becomes of the picture behind the pages.
+pub const ImageChange = union(enum) {
+    keep,
+    none,
+    /// The present picture lies in another way.
+    mode: ImageMode,
+    /// A PNG or JPEG file in base64.
+    file: struct { mode: ImageMode = .TOTAL, data: []const u8 },
+
+    pub fn way(self: ImageChange) ?ImageMode {
+        return switch (self) {
+            .keep, .none => null,
+            .mode => |mode| mode,
+            .file => |file| file.mode,
+        };
+    }
+};
+
+/// The bytes of the file. The caller owns them.
+pub fn decodeFile(a: std.mem.Allocator, text: []const u8) ![]u8 {
+    const decoder = std.base64.standard.Decoder;
+    const size = decoder.calcSizeForSlice(text) catch return error.InvalidPageBackgroundImage;
+    if (size == 0 or size > @import("../image/picture_input.zig").max_image_bytes) return error.LimitExceeded;
+    const bytes = try a.alloc(u8, size);
+    errdefer a.free(bytes);
+    decoder.decode(bytes, text) catch return error.InvalidPageBackgroundImage;
+    return bytes;
+}
 /// How a picture lies in its area, in the order of the numbers in HWP5.
 pub const ImageMode = enum(u8) { TILE, TILE_HORZ_TOP, TILE_HORZ_BOTTOM, TILE_VERT_LEFT, TILE_VERT_RIGHT, TOTAL, CENTER, CENTER_TOP, CENTER_BOTTOM, LEFT_CENTER, LEFT_TOP, LEFT_BOTTOM, RIGHT_CENTER, RIGHT_TOP, RIGHT_BOTTOM, ZOOM };
 /// The picture of a background. Its bytes are read on their own.
@@ -69,5 +120,5 @@ pub const Observed = struct {
 pub fn validate(value: Values) !void {
     for (value.edges) |edge| if (edge) |line| if (line.style) |style| try p.requireDrawn(style);
     inline for (.{ "left", "right", "top", "bottom" }) |side| if (@field(value.offsets, side) > std.math.maxInt(i16)) return error.InvalidPageBorderOffset;
-    try p.validate(value.patch(true));
+    try p.validate((try value.fill(true, .{ .picture = true })).patch);
 }
