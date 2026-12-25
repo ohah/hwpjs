@@ -23948,7 +23948,7 @@ function checkedControlCaret(input) {
 		paragraph: integer$2(p.paragraph, 0, 4294967295)
 	};
 }
-function place(result, memory, output, read) {
+function place$1(result, memory, output, read) {
 	let completed = result;
 	try {
 		if (result.application === "applied") {
@@ -24006,7 +24006,7 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 			requireInlineObjectPlacement(wasm, request);
 			const bytes = encoder$17.encode(JSON.stringify(request));
 			if (bytes.length > 12582912) throw Error("LimitExceeded");
-			return place(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwpx_edit_insert_control(ptr, size), "InvalidControlInsertResult"), memory, {
+			return place$1(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwpx_edit_insert_control(ptr, size), "InvalidControlInsertResult"), memory, {
 				pointer: wasm.hwpx_edit_output_ptr,
 				length: wasm.hwpx_edit_output_len,
 				free: wasm.hwpx_edit_output_free
@@ -24042,7 +24042,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 			let outcome;
 			try {
 				return memory.withBytes(refBytes, (refPtr, refSize) => {
-					outcome = place(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwp5_edit_insert_control(refPtr, refSize, ptr, size), "InvalidControlInsertResult"), memory, {
+					outcome = place$1(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwp5_edit_insert_control(refPtr, refSize, ptr, size), "InvalidControlInsertResult"), memory, {
 						pointer: wasm.hwp5_edit_output_ptr,
 						length: wasm.hwp5_edit_output_len,
 						free: wasm.hwp5_edit_output_free
@@ -24299,6 +24299,88 @@ var init_field_remove = __esmMin((() => {
 			return false;
 		}
 	};
+}));
+// ../../js/hwp5-document-insert.mjs
+function place(result, memory, output) {
+	let completed = result;
+	try {
+		if (result.application === "applied") {
+			const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(output.pointer(), output.length())));
+			if (value?.schemaVersion !== 1 || ![value.section, value.paragraph].every((item) => Number.isSafeInteger(item) && item >= 0)) throw Error("InvalidDocumentInsertResult");
+			completed = {
+				...result,
+				documentCaret: {
+					section: value.section,
+					paragraph: value.paragraph
+				}
+			};
+		}
+	} catch (error) {
+		completed = {
+			...result,
+			error: error.message,
+			refreshRequired: true
+		};
+	} finally {
+		try {
+			output.free();
+		} catch (error) {
+			completed = {
+				...completed,
+				cleanupError: error.message,
+				refreshRequired: true
+			};
+		}
+	}
+	return completed;
+}
+function createHwp5DocumentInsertApi({ wasm, memory, check, ready, available, encode }) {
+	const supported = () => {
+		check();
+		try {
+			return available() && typeof wasm.hwp5_edit_insert_document === "function" && wasm.hwp5_edit_document_insert_version?.() === 1;
+		} catch {
+			return false;
+		}
+	};
+	return {
+		supportsDocumentInsertionAbi: supported,
+		/** The donor goes in at a caret of the body, with its tables, pictures and shapes. */
+		insertDocument(input) {
+			ready();
+			if (!supported()) throw Error("DocumentInsertionUnavailable");
+			const { reference, start, bytes } = inlineInsertRecord(input, [
+				"reference",
+				"start",
+				"bytes"
+			]);
+			if (!Number.isInteger(start) || start < 0 || start > 4294967295 || Object.is(start, -0)) throw TypeError("InvalidDocumentInsertCoordinate");
+			if (!(bytes instanceof Uint8Array)) throw TypeError("InvalidDocumentInsertSource");
+			if (bytes.length === 0 || bytes.length > 8388608) throw RangeError("LimitExceeded");
+			let outcome;
+			try {
+				return memory.withBytes(encode(reference), (refPtr, refSize) => {
+					outcome = place(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwp5_edit_insert_document(refPtr, refSize, start, ptr, size), "InvalidDocumentInsertResult"), memory, {
+						pointer: wasm.hwp5_edit_output_ptr,
+						length: wasm.hwp5_edit_output_len,
+						free: wasm.hwp5_edit_output_free
+					});
+					return outcome;
+				});
+			} catch (error) {
+				if (!outcome) throw error;
+				return {
+					...outcome,
+					cleanupError: error?.message || String(error),
+					refreshRequired: true
+				};
+			}
+		}
+	};
+}
+var init_hwp5_document_insert = __esmMin((() => {
+	init_native_edit_outcome();
+	init_hwpx_inline_object_record();
 }));
 // ../../js/paragraph-move.mjs
 function whole(value, least = 0) {
@@ -24771,6 +24853,14 @@ function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u
 			available,
 			encode
 		}),
+		...createHwp5DocumentInsertApi({
+			wasm,
+			memory,
+			check,
+			ready,
+			available,
+			encode
+		}),
 		...createHwp5NoteInsertApi({
 			wasm,
 			memory,
@@ -24876,6 +24966,7 @@ var init_hwp5_current_references = __esmMin((() => {
 	init_hwp5_equation_insert();
 	init_control_insert();
 	init_field_remove();
+	init_hwp5_document_insert();
 	init_paragraph_move();
 	init_hwp5_note_insert();
 	init_native_edit_outcome();
@@ -26854,6 +26945,11 @@ var init_hwp5_editor = __esmMin((() => {
 	};
 }));
 // ../../js/hwpx-hyperlink-url.mjs
+/** The text of a link stands on one line. */
+function checkedHyperlinkLabel(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 1e3 || !value.isWellFormed() || /[\u0000-\u001f\u2028\u2029\ufffc]/.test(value)) throw Error("InvalidHyperlinkLabel");
+	return value;
+}
 function checkedHyperlinkUrl(value) {
 	const match = /^https?:\/\/([^/?#]+)(.*)$/.exec(value);
 	if (!match || value.length > 4096) throw Error("InvalidHyperlinkUrl");
@@ -26890,7 +26986,7 @@ function checkedSelector(value) {
 	};
 	if (operation === "insert" && target == null) {
 		const { start, end } = ownObjectGeometryRecord(range, ["start", "end"]);
-		if (!uint$39(start) || !uint$39(end) || end <= start) invalid$3();
+		if (!uint$39(start) || !uint$39(end) || end < start) invalid$3();
 		return {
 			...basis,
 			range: {
@@ -26937,7 +27033,7 @@ function checkedWitness(value, scope = "") {
 	const { session, serial } = ownObjectGeometryRecord(witness.binding, ["session", "serial"]);
 	if (!uint$39(witness.ownerElement) || !uint$39(witness.historyRevision) || typeof session !== "string" || !session.startsWith(scope) || session.length <= scope.length || typeof serial !== "string" || !decimal.test(serial)) invalid$3();
 	if (selector.operation === "insert") {
-		if (!uint$39(witness.textElement) || typeof witness.expectedText !== "string" || witness.expectedText.length === 0 || encoder$10.encode(witness.expectedText).length > 4096 || witness.expectedUrl !== null) invalid$3();
+		if (!uint$39(witness.textElement) || typeof witness.expectedText !== "string" || witness.expectedText === "" !== (selector.range.start === selector.range.end) || encoder$10.encode(witness.expectedText).length > 4096 || witness.expectedUrl !== null) invalid$3();
 	} else {
 		if (witness.textElement !== null || witness.expectedText !== null || typeof witness.expectedUrl !== "string") invalid$3();
 		checkedHyperlinkUrl(witness.expectedUrl);
@@ -27035,12 +27131,20 @@ function createHwpxHyperlinkApi({ wasm, memory, check }) {
 		},
 		applyHyperlink(value) {
 			requireSupported();
-			const { witness, url } = ownObjectGeometryRecord(value, ["witness", "url"]);
+			const { witness, url, label } = ownObjectGeometryRecord(value, [
+				"witness",
+				"url",
+				"label"
+			], ["witness", "url"]);
 			if (typeof url !== "string") throw Error("InvalidHyperlinkUrl");
 			checkedHyperlinkUrl(url);
+			const checked = checkedWitness(witness, scope);
+			const atCaret = checked.expectedText === "";
+			if (atCaret !== (label !== void 0)) invalid$3();
 			const bytes = encoder$10.encode(JSON.stringify({
-				witness: checkedWitness(witness, scope),
-				url
+				witness: checked,
+				url,
+				...atCaret && { label: checkedHyperlinkLabel(label) }
 			}));
 			if (bytes.length > maxBytes) invalid$3();
 			return applyNativeEdit(memory, bytes, (ptr, len) => wasm[write](ptr, len), "InvalidHyperlinkResult");
