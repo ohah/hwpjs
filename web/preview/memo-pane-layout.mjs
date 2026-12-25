@@ -1,4 +1,4 @@
-import { layoutContent } from './layout.mjs';
+import { LABEL_SIZE, layoutContent } from './layout.mjs';
 import { memoTextRects } from './memo-text-marks.mjs';
 
 // These cards are editor UI and no part of a printed page. A memo stands beside the line it is
@@ -102,12 +102,18 @@ export function attachMemoPane(
       }
       rows.push({
         kind: 'label',
-        text: `메모 ${boxes.length} · 구역 ${group.section + 1}`,
+        text: fittedTitle(
+          boxes.length,
+          group.writer,
+          (title) =>
+            // Plain text is measured at 16 pixels.
+            measure(title).width * (LABEL_SIZE / 16) <= width - 24,
+        ),
         x: x + 12,
         y: y + 8,
         width: width - 24,
         height: 20,
-        textHeight: 16,
+        textHeight: LABEL_SIZE,
         editable: false,
         selectable: false,
         memoPane,
@@ -129,6 +135,34 @@ export function attachMemoPane(
   } catch (error) {
     return fail(error.message);
   }
+}
+
+/** A long name gives way to the time. */
+function fittedTitle(number, writer, fits) {
+  const title = memoTitle(number, writer);
+  const name = [...(writer?.name ?? '')];
+  if (fits(title)) return title;
+  while (name.length > 1) {
+    name.pop();
+    const shorter = memoTitle(number, { ...writer, name: `${name.join('')}…` });
+    if (fits(shorter)) return shorter;
+  }
+  return title;
+}
+
+/** The number of a memo, its writer and the time on the clock of the reader. */
+export function memoTitle(number, writer) {
+  const parts = [`메모 ${number}`];
+  if (writer?.name) parts.push(writer.name);
+  if (writer && writer.created !== null) {
+    const time = new Date(writer.created);
+    const two = (value) => String(value).padStart(2, '0');
+    parts.push(
+      `${time.getFullYear()}. ${time.getMonth() + 1}. ${time.getDate()}. ` +
+        `${two(time.getHours())}:${two(time.getMinutes())}`,
+    );
+  }
+  return parts.join(' · ');
 }
 
 /** Tells the rows of the memo whose card holds a point from all the others. Null beside the cards. */

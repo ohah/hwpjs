@@ -1,4 +1,4 @@
-import { isMemoText } from './memo-text-range.mjs';
+import { isMemoText, isMemoWriter } from './memo-text-range.mjs';
 
 /** Source observations, not a page layout or default-value resolver. */
 function validateColumn(column) {
@@ -54,7 +54,8 @@ export function decodeParagraphFlow(bytes) {
         !(anchor_node < field_node && field_node < list_node && list_node < row.source_node) ||
         row.host !== 'other' ||
         row.top_level !== false ||
-        !isMemoText(row.memo_context.text)
+        !isMemoText(row.memo_context.text) ||
+        !isMemoWriter(row.memo_context.writer)
       )
         throw new Error('InvalidParagraphFlow');
     }

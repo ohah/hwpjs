@@ -10,7 +10,35 @@ pub const Context = struct {
     anchor_node: usize,
     /// The text that the memo is about.
     text: ?@import("memo_text_ranges.zig").Range = null,
+    writer: ?@import("../model/memo_writer.zig").Writer = null,
 };
+
+/// The name and the time in the command of a memo field.
+pub fn writer(a: std.mem.Allocator, tree: *const Tree, field: usize) !?@import("../model/memo_writer.zig").Writer {
+    var list = tree.elements[field].first_child;
+    while (list) |node| : (list = tree.elements[node].next_sibling) if (tree.elements[node].is(uri, "parameters")) break;
+    var child = tree.elements[list orelse return null].first_child;
+    while (child) |node| : (child = tree.elements[node].next_sibling) {
+        const name = (try tree.attributeValue(a, node, "", "name")) orelse continue;
+        if (name.text.equals("Command", false)) break;
+    }
+    const Content = struct {
+        a: std.mem.Allocator,
+        node: usize,
+        text: std.ArrayList(u8) = .empty,
+        fn add(raw: *anyopaque, event: Tree.ContentEvent) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            if (event.parent_index != self.node) return;
+            const text = try event.value.toUtf8(self.a, 4096);
+            defer self.a.free(text);
+            try self.text.appendSlice(self.a, text);
+        }
+    };
+    var content: Content = .{ .a = a, .node = child orelse return null };
+    defer content.text.deinit(a);
+    try tree.visitContent(a, .{ .context = &content, .on_content = Content.add });
+    return @import("../model/memo_writer.zig").read(content.text.items);
+}
 
 fn parentOf(tree: *const Tree, node: usize) !?usize {
     const parent = tree.elements[node].parent orelse return null;

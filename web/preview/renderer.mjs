@@ -94,7 +94,7 @@ import {
   tableBackgroundCoverage,
   tableBoxPaintBounds,
 } from './table-background-targets.mjs';
-import { FONT, displayRunText } from './layout.mjs';
+import { FONT, LABEL_FONT, displayRunText } from './layout.mjs';
 import { createPreviewTextMeasure } from './preview-text-measure.mjs';
 import { createRendererGlyphMetrics } from './renderer-glyph-metrics.mjs';
 import { inlineHwp5FormIndex, formPositionKey } from './hwp5-form-inline.mjs';
@@ -1319,7 +1319,7 @@ export function createRenderer(
           rowSelectionRects(row, i, paintSelection.anchor, paintSelection.focus, displayRanges),
           viewport.scrollTop,
         );
-        ctx.font = FONT;
+        ctx.font = row.kind === 'label' ? LABEL_FONT : FONT;
         ctx.fillStyle = row.kind === 'label' ? '#526d80' : '#172b3b';
         if (row.kind === 'text') {
           const paragraph =

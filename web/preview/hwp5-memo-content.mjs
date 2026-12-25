@@ -68,6 +68,7 @@ export function attachHwp5Memos(content) {
               ? {}
               : { anchorParagraph: row.memo_anchor, order: row.memo_order }),
             ...memoText(row.memo_text, paragraphs),
+            ...(row.memo_writer && { writer: row.memo_writer }),
             paragraphs: [],
           };
           groups.set(row.memo_node, group);

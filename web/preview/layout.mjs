@@ -23,6 +23,9 @@ import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
 import { createLineBreaker } from './line-break-rules.mjs';
 export { displayRunText } from './text-measurement.mjs';
 export const FONT = '16px system-ui, sans-serif';
+/** Titles beside the text, in the units of the same family. */
+export const LABEL_SIZE = 13;
+export const LABEL_FONT = `${LABEL_SIZE}px system-ui, sans-serif`;
 export const LINE_HEIGHT = DEFAULT_ROW_HEIGHT;
 // Current-source tabs and diagnosed prototype fallbacks share the same flow.
 export function layoutContent(

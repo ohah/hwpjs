@@ -57,7 +57,7 @@ fn memo(a: std.mem.Allocator, split: bool) !void {
     var observed = try @import("note_create_owner.zig").observe(&open.session, .{ .section = 0, .paragraph = host }, 1, open.history.revision());
     defer observed.deinit(a);
     var receipt: control.Receipt = undefined;
-    const request: control.Request = .{ .lease = observed.lease, .target = observed.target(), .value = .{ .kind = .memo, .memo = .{ .length = 2, .created = 1 } }, .receipt_out = &receipt };
+    const request: control.Request = .{ .lease = observed.lease, .target = observed.target(), .value = .{ .kind = .memo, .memo = .{ .length = 2, .author = "김 & 이", .created = 1 } }, .receipt_out = &receipt };
     try open.apply(.{ .kind = .control_insert, .paragraph = request.target.paragraph, .start = 1, .deleted = 0, .inserted = "", .control_insert = &request });
     // The edits that are not in the source yet have to stay.
     const own = (try control.observe(&open.session, receipt)).paragraph.?.index;
@@ -65,7 +65,10 @@ fn memo(a: std.mem.Allocator, split: bool) !void {
     if (split) try open.apply(.{ .kind = .split, .paragraph = host, .start = 2, .deleted = 0, .inserted = "" });
     const flows = try @import("paragraph_flow_snapshot.zig").read(a, &open.session, 0);
     defer @import("paragraph_flow_snapshot.zig").free(a, flows);
-    const text = flows[(if (split) own + 1 else own) - host].memo_context.?.text.?;
+    const context = flows[(if (split) own + 1 else own) - host].memo_context.?;
+    try t.expectEqualStrings("김 & 이", context.writer.?.name());
+    try t.expectEqual(@as(?u64, 1), context.writer.?.created);
+    const text = context.text.?;
     try t.expectEqual(@import("memo_text_ranges.zig").Range{
         .start = .{ .paragraph = host, .unit = 1 },
         .end = if (split) .{ .paragraph = host + 1, .unit = 1 } else .{ .paragraph = host, .unit = 3 },

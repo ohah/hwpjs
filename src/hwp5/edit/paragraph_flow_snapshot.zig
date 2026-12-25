@@ -26,6 +26,7 @@ pub const Flow = struct {
     memo_text: ?MemoText = null,
     /// Where this memo comes among the memos of the text; the lists keep the order of creation.
     memo_order: ?usize = null,
+    memo_writer: ?@import("../../model/memo_writer.zig").Writer = null,
     empty_line_eligible: bool = false,
 };
 pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section: model.Section) ![]Flow {
@@ -65,8 +66,36 @@ pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section
             row.memo_index = tree.nodes[memo.node].record.value.memo_list.memo_index;
         };
     }
-    if (memos.count() != 0) try anchorMemos(a, section, rows);
+    if (memos.count() != 0) {
+        try anchorMemos(a, section, rows);
+        try nameWriters(a, tree, rows);
+    }
     return rows;
+}
+
+/// The field of a memo names it by number, and its command tells who wrote it and when.
+fn nameWriters(a: std.mem.Allocator, tree: @import("../body/tree.zig").Tree, rows: []Flow) !void {
+    for (tree.nodes) |node| {
+        if (node.record.value != .control_header) continue;
+        const header = node.record.value.control_header;
+        if (!@import("../body/field_start.zig").supports(header.id)) continue;
+        const field = @import("../body/field_start.zig").Properties.parse(header.properties) catch continue;
+        const memo = (@import("../body/memo_field.zig").fromField(header.id, field) catch continue) orelse continue;
+        const index = memo.index orelse continue;
+        if (field.command.len > 8192) continue;
+        const units = try a.alloc(u16, field.command.len / 2);
+        defer a.free(units);
+        for (units, 0..) |*unit, at| unit.* = std.mem.readInt(u16, field.command[at * 2 ..][0..2], .little);
+        const command = std.unicode.utf16LeToUtf8Alloc(a, units) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => continue,
+        };
+        defer a.free(command);
+        const writer = @import("../../model/memo_writer.zig").read(command);
+        for (rows) |*row| if (row.memo_index == index) {
+            row.memo_writer = writer;
+        };
+    }
 }
 
 /// The end mark of a memo field carries the number of its memo. Fields close in the order in

@@ -128,7 +128,9 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     var previous: ?@import("memo_paragraph_context.zig").Context = null;
     for (rows) |*row| if (row.memo_context) |*memo| {
         // The paragraphs of a memo stand side by side.
-        memo.text = if (previous != null and previous.?.field_node == memo.field_node) previous.?.text else try @import("memo_text_ranges.zig").read(session, section_index, view.paragraphs, memo.field_node);
+        const next = previous == null or previous.?.field_node != memo.field_node;
+        memo.writer = if (next) try @import("memo_paragraph_context.zig").writer(a, &section.tree, memo.field_node) else previous.?.writer;
+        memo.text = if (!next) previous.?.text else try @import("memo_text_ranges.zig").read(session, section_index, view.paragraphs, memo.field_node);
         previous = memo.*;
     };
     return rows;

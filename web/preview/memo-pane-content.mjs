@@ -51,6 +51,7 @@ function selectHwpxMemoPane(content) {
         listNode: memo.list_node,
         anchorParagraph: anchor?.paragraph,
         ...memoText(memo.text),
+        ...(memo.writer && { writer: memo.writer }),
         paragraphs: [],
       });
     }

@@ -5,7 +5,7 @@ import { decodeParagraphFlow } from '../../js/hwpx-page-settings.mjs';
 import { attachHwp5Memos } from '../../web/preview/hwp5-memo-content.mjs';
 import { layoutMemoFallback } from '../../web/preview/memo-fallback-layout.mjs';
 import { selectMemoPane } from '../../web/preview/memo-pane-content.mjs';
-import { memoCardRows } from '../../web/preview/memo-pane-layout.mjs';
+import { memoCardRows, memoTitle } from '../../web/preview/memo-pane-layout.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
 import { nearestText } from '../../web/preview/text-geometry.mjs';
 import { inlineTableHostFixture } from '../helpers/inline-table-host-source-fixture.mjs';
@@ -76,8 +76,29 @@ test('a memo stands at the height of its paragraph and below the memo before it'
   }
   assert.deepEqual(
     layout.rows.filter((row) => row.kind === 'label').map((row) => row.text),
-    ['메모 1 · 구역 1', '메모 2 · 구역 1'],
+    ['메모 1', '메모 2'],
   );
+});
+
+test('the title of a card names the writer and the time', () => {
+  const created = new Date(2026, 3, 4, 9, 5).getTime();
+  assert.equal(memoTitle(2, { name: '김 검토', created }), '메모 2 · 김 검토 · 2026. 4. 4. 09:05');
+  assert.equal(memoTitle(1, { name: '', created }), '메모 1 · 2026. 4. 4. 09:05');
+  assert.equal(memoTitle(1, { name: 'user', created: null }), '메모 1 · user');
+  const content = withMemos();
+  for (const flow of content.paragraphFlows)
+    if (flow.memo_context?.field_node === 12)
+      flow.memo_context = { ...flow.memo_context, writer: { name: 'user', created } };
+  const titles = layoutPages(content).rows.filter((row) => row.kind === 'label');
+  assert.deepEqual(
+    titles.map((row) => row.text),
+    ['메모 1', '메모 2 · user · 2026. 4. 4. 09:05'],
+  );
+  for (const flow of content.paragraphFlows)
+    if (flow.memo_context?.writer)
+      flow.memo_context.writer.name = '긴 이름을 쓰는 검토 담당자 한 사람';
+  const [, long] = layoutPages(content).rows.filter((row) => row.kind === 'label');
+  assert.match(long.text, /^메모 2 · 긴 이름[^·]*… · 2026\. 4\. 4\. 09:05$/);
 });
 
 test('a card stands at the line of its text and a line leads there', () => {
@@ -197,6 +218,8 @@ test('the source of a memo names nodes in the order of the file', () => {
     (memo) => ({ memo_context: { ...memo, field_node: memo.anchor_node } }),
     (memo) => ({ memo_context: { ...memo, list_node: memo.field_node } }),
     (memo) => ({ memo_context: { ...memo, anchor_node: -1 } }),
+    (memo) => ({ memo_context: { ...memo, writer: { name: null, created: 1 } } }),
+    (memo) => ({ memo_context: { ...memo, writer: { name: 'a', created: -1 } } }),
     (memo) => ({ memo_context: { ...memo, list_node: flow.source_node } }),
     () => ({ host: 'body' }),
     () => ({ top_level: true }),
