@@ -1,4 +1,6 @@
 import { layoutPageContent } from './page-content-layout.mjs';
+import { captionTablesInFlow } from './caption-table-flow.mjs';
+import { chartCaptionsInFlow } from './chart-caption-flow.mjs';
 import { selectMemoPane } from './memo-pane-content.mjs';
 import { attachMemoPane } from './memo-pane-layout.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
@@ -68,7 +70,8 @@ export function createPlaceholderPageLayout() {
     const framed = layoutObjects(frames.content, measure, maxRows, options);
     return paginated(framed) ? frames.complete(framed) : layout;
   };
-  return (content, measure, maxRows, options) => {
+  return (source, measure, maxRows, options) => {
+    const content = chartCaptionsInFlow(captionTablesInFlow(source));
     const memos = selectMemoPane(content);
     if (memos.state !== 'selected' || !memos.groups.length)
       return layoutBody(content, measure, maxRows, options);

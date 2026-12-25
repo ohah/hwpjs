@@ -7,6 +7,7 @@ const flow = @import("picture_flow_values.zig");
 const fields = @import("table_xml_fields.zig");
 
 pub const AxisFrame = struct { original: [2]u32, current: [2]u32, matrix: [6]f64, angle: u32, flip: [2]bool, reverse: ?bool, offset: [2]i32 };
+pub const Side = enum { left, right, top, bottom };
 pub const Values = struct {
     axis_frame: ?AxisFrame = null,
     geometry: geometry.Values,
@@ -17,6 +18,8 @@ pub const Values = struct {
     draw_aspect: ?[]u8 = null,
     has_moniker: ?bool = null,
     transform_identity: ?bool = null,
+    /// Where the caption stands. Null without one, or when the file does not say.
+    caption_side: ?Side = null,
 
     pub fn deinit(self: *Values, a: std.mem.Allocator) void {
         if (self.binary_item_id) |value| a.free(value);
@@ -45,6 +48,14 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     result.object_type = try text(a, tree, node, "objectType");
     result.draw_aspect = try text(a, tree, node, "drawAspect");
     if (try tree.attributeValue(a, node, "", "hasMoniker")) |raw| result.has_moniker = try fields.boolean(a, raw, 4096);
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    if (fields.uniqueChild(tree, node, "caption", &missing, &duplicate)) |caption| if (try text(a, tree, caption, "side")) |side| {
+        defer a.free(side);
+        for ([_]Side{ .left, .right, .top, .bottom }) |value| if (std.ascii.eqlIgnoreCase(side, @tagName(value))) {
+            result.caption_side = value;
+        };
+    };
     result.axis_frame = axisFrame(a, tree, node, &transform) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => null,
