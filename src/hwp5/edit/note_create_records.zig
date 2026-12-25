@@ -1,4 +1,4 @@
-//! Record fragment for the observed HWP 5.1.0.1 note writer profile.
+//! Record fragment of a new note, in the layout that files of its version have.
 const std = @import("std");
 const note = @import("../body/note_control.zig");
 const rules = @import("../body/control_rules.zig");
@@ -42,7 +42,7 @@ fn put(comptime T: type, dst: []u8, offset: usize, value: T) void {
 
 /// Number, instance and resource admission belong to the document transaction.
 pub fn create(a: std.mem.Allocator, version: Version, options: Options, host_level: u10, limit: usize) !Fragment {
-    if (version.raw != 0x05010001) return error.UnsupportedNoteCreationProfile;
+    const profile = note.Profile.of(version) orelse return error.UnsupportedNoteCreationProfile;
     if (host_level > std.math.maxInt(u10) - 3 or options.body.len > limit) return error.LimitExceeded;
     if (options.number == 0 or options.instance_id == 0) return error.InvalidNoteCreationIdentity;
 
@@ -69,13 +69,13 @@ pub fn create(a: std.mem.Allocator, version: Version, options: Options, host_lev
 
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
-    try append(a, &out, 71, host_level + 1, &control, limit);
-    try append(a, &out, 72, host_level + 2, &list, limit);
+    try append(a, &out, 71, host_level + 1, control[0..profile.control_size], limit);
+    try append(a, &out, 72, host_level + 2, list[0..profile.list_size], limit);
     var lines = std.mem.splitScalar(u8, options.body, '\n');
     var ordinal: u16 = 0;
     while (lines.next()) |line| : (ordinal += 1) {
         const body = if (ordinal + 1 < paragraph_count and std.mem.endsWith(u8, line, "\r")) line[0 .. line.len - 1] else line;
-        try appendParagraph(a, &out, body, options, host_level, limit, if (ordinal == 0) &numbering else null);
+        try appendParagraph(a, &out, version, body, options, host_level, limit, if (ordinal == 0) &numbering else null);
     }
     return .{
         .allocator = a,
@@ -85,7 +85,7 @@ pub fn create(a: std.mem.Allocator, version: Version, options: Options, host_lev
     };
 }
 
-fn appendParagraph(a: std.mem.Allocator, out: *std.ArrayList(u8), line: []const u8, options: Options, host_level: u10, limit: usize, numbering: ?*const [16]u8) !void {
+fn appendParagraph(a: std.mem.Allocator, out: *std.ArrayList(u8), version: Version, line: []const u8, options: Options, host_level: u10, limit: usize, numbering: ?*const [16]u8) !void {
     const id = comptime rules.id("atno");
     const number_code: u5 = comptime @intCast(rules.expectedCode(id).?);
     const marker = anchor.extended(number_code, id);
@@ -117,7 +117,8 @@ fn appendParagraph(a: std.mem.Allocator, out: *std.ArrayList(u8), line: []const 
     var runs: [8]u8 = @splat(0);
     put(u32, &runs, 4, options.character_shape);
 
-    try append(a, out, 66, host_level + 2, &header, limit);
+    // 5.0.3.2 added the merge tracking word.
+    try append(a, out, 66, host_level + 2, header[0..if (version.raw >= 0x05000302) 24 else 22], limit);
     try append(a, out, 67, host_level + 3, text, limit);
     try append(a, out, 68, host_level + 3, &runs, limit);
     if (numbering) |value| try append(a, out, 71, host_level + 3, value, limit);

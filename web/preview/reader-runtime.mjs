@@ -760,7 +760,8 @@ export function createReaderRuntime({
     const noteEditing =
       (createNote || deleteNote) &&
       editor.historyStats?.()?.protocolVersion === 2 &&
-      editor.fileVersion() === 0x05010001 &&
+      // Files before 5.0.1.7 have no known layout for a note.
+      editor.fileVersion() >= 0x05000107 &&
       (editor.sectionCount() === 1 || editor.supportsIndependentNoteSections?.() === true);
     content.noteCreationAvailable = noteEditing && createNote;
     content.noteDeletionAvailable = noteEditing && deleteNote;

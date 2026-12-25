@@ -13,7 +13,7 @@ pub const Numbered = struct {
 };
 
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, character_count: usize, limit: usize, preceding: []const []u8) !Numbered {
-    if (version.raw != 0x05010001) return error.UnsupportedNoteDeletionProfile;
+    if (note.Profile.of(version) == null) return error.UnsupportedNoteDeletionProfile;
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const owner = try current.paragraphs[index].originalNode();
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});

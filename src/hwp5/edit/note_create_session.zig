@@ -104,7 +104,7 @@ pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *con
 fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !Prepared {
     if (req.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
-    if (edit != .control and edit != .unwrap and version.raw != 0x05010001)
+    if (edit != .control and edit != .unwrap and note.Profile.of(version) == null)
         return if (edit == .insert) error.UnsupportedNoteCreationProfile else error.UnsupportedNoteDeletionProfile;
     if (edit == .control) if (edit.control.value.resources) |v| {
         if (v.paragraph >= resources.paragraphs.para_shapes or v.character >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)

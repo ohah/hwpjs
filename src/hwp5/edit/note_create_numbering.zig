@@ -111,8 +111,9 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Versio
         if (note.kind(control.id) != kind) continue;
         const parent = node.parent orelse return error.UnsupportedNoteCreationNumbering;
         if (tree.nodes[parent].parent != null) return error.UnsupportedNoteCreationNumbering;
-        if (control.properties.len != 16) return error.UnsupportedNoteCreationNumbering;
-        const stored = (try note.Properties.parse(control.properties, .observed16)).observed.?;
+        const profile = note.Profile.of(version) orelse return error.UnsupportedNoteCreationNumbering;
+        if (control.properties.len + 4 != profile.control_size) return error.UnsupportedNoteCreationNumbering;
+        const stored = (try note.Properties.parse(control.properties, profile.layout)).observed.?;
         if (stored.prefix != adornments.prefix or stored.suffix != adornments.suffix or stored.number_shape != 0) return error.UnsupportedNoteCreationNumbering;
         const owned = owners.take(index);
         if (owned.len != 1 or owned[0].paragraph_count == 0) return error.UnsupportedNoteCreationNumbering;

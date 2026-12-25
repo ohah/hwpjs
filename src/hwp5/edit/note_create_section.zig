@@ -21,8 +21,9 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     var groups = try @import("../body/list_groups.zig").Groups.build(a, tree);
     defer groups.deinit(a);
     const node = tree.nodes[result.control_node].record.value.control_header;
-    const properties = (try note.Properties.parse(node.properties, .observed16)).observed orelse return error.InvalidCreatedNote;
-    if (note.kind(node.id) != options.kind or properties.number != options.number or properties.instance_id != options.instance_id)
+    const profile = note.Profile.of(version) orelse return error.UnsupportedNoteCreationProfile;
+    const properties = (try note.Properties.parse(node.properties, profile.layout)).observed orelse return error.InvalidCreatedNote;
+    if (note.kind(node.id) != options.kind or properties.number != options.number or (properties.instance_id orelse options.instance_id) != options.instance_id)
         return error.InvalidCreatedNote;
     for (groups.items) |group| {
         if (group.parent_node != result.control_node) continue;
