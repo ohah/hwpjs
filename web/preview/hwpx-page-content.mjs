@@ -5,6 +5,7 @@ import { attachGroupedShapeSources } from './grouped-shape-content.mjs';
 import { attachContainerCaptions } from './container-caption-content.mjs';
 import { attachFillBrushSources } from './fill-brush-content.mjs';
 import { attachRectangleSources } from './rectangle-content.mjs';
+import { readPageBorders } from './page-border.mjs';
 /** Source page declarations and note ownership; no physical page count. */
 export function attachHwpxPageSettings(editor, content) {
   const sections = new Set(content.paragraphs.map((row) => row.section));
@@ -35,6 +36,7 @@ export function attachHwpxPageSettings(editor, content) {
   } catch (error) {
     content.pageSettingsError = error.message;
   }
+  content.pageBorders = readPageBorders(editor, sections);
   content.paragraphFlows = [];
   content.paragraphFlowErrors = [];
   for (const section of sections) {

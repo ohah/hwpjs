@@ -19,6 +19,8 @@ const PageHiding = struct {
     hidePageNum: bool,
     hideHeader: bool,
     hideFooter: bool,
+    hideBorder: bool = false,
+    hideFill: bool = false,
 };
 const Control = struct {
     sourceNode: usize,
@@ -42,6 +44,14 @@ const Control = struct {
                 try out.write(flags.hideHeader);
                 try out.objectField("hideFooter");
                 try out.write(flags.hideFooter);
+                if (flags.hideBorder) {
+                    try out.objectField("hideBorder");
+                    try out.write(true);
+                }
+                if (flags.hideFill) {
+                    try out.objectField("hideFill");
+                    try out.write(true);
+                }
             },
             .restart => |page| try out.write(page),
         }
@@ -128,6 +138,8 @@ fn pageHidingAt(a: std.mem.Allocator, tree: *const Tree, node: usize) !PageHidin
         .hidePageNum = try hidingFlag(a, tree, node, "hidePageNum"),
         .hideHeader = try hidingFlag(a, tree, node, "hideHeader"),
         .hideFooter = try hidingFlag(a, tree, node, "hideFooter"),
+        .hideBorder = try hidingFlag(a, tree, node, "hideBorder"),
+        .hideFill = try hidingFlag(a, tree, node, "hideFill"),
     };
 }
 

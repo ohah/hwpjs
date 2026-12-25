@@ -9,6 +9,7 @@ import {
   createHwpxTableCaptionLateralApi,
 } from './hwpx-table-caption-side.mjs';
 import { createHwpxEquationColorApi } from './hwp5-equation-color.mjs';
+import { readPageBorder } from './page-border.mjs';
 import { createHwpxTextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
 import { createHwpxEquationDeletionApi } from './hwpx-equation-deletion.mjs';
 import { createHwpxDrawingDeletionApi } from './hwpx-drawing-deletion.mjs';
@@ -2170,6 +2171,11 @@ export async function createHwpxEditor(source) {
       } finally {
         wasm.hwpx_edit_output_free();
       }
+    },
+    /** The border and the background of the pages of a section, or null without support. */
+    pageBorder(section) {
+      ready();
+      return readPageBorder(wasm, memory, 'hwpx_edit', section);
     },
     pageSettings() {
       ready();

@@ -1,0 +1,91 @@
+//! Reads and writes the border and the background of the pages of a section. A section has three
+//! records: for both pages, even pages and odd pages. Hangul draws the first one.
+const std = @import("std");
+const model = @import("../../model/page_border.zig");
+const Border = @import("../body/page_border.zig").Border;
+const Iterator = @import("../record.zig").Iterator;
+const Version = @import("../version.zig").Version;
+const section_id = @import("../body/control_rules.zig").section_id;
+
+const measured_from_page = 1;
+const around_header = 2;
+const around_footer = 4;
+const fill_area_shift = 3;
+// Bits of the section definition: not on its first page, or there only.
+const hide_first = .{ .border = 1 << 3, .fill = 1 << 4 };
+const only_first = .{ .border = 1 << 8, .fill = 1 << 9 };
+
+/// Offsets of the two payloads in the section.
+const Place = struct { section: usize, border: usize, value: Border, flags: u32 };
+
+fn find(raw: []const u8) !Place {
+    var it = Iterator.init(raw, .{});
+    var section: ?usize = null;
+    while (try it.next()) |record| {
+        const at = record.offset + record.raw.len - record.payload.len;
+        if (section == null and record.tag == 71 and record.payload.len >= 8 and std.mem.readInt(u32, record.payload[0..4], .little) == section_id) section = at;
+        if (record.tag == 75) {
+            const owner = section orelse return error.MissingPageBorder;
+            return .{ .section = owner, .border = at, .value = try Border.parse(record.payload), .flags = std.mem.readInt(u32, raw[owner + 4 ..][0..4], .little) };
+        }
+    }
+    return error.MissingPageBorder;
+}
+
+fn pagesOf(flags: u32, hidden: u32, only: u32) model.Pages {
+    return if (flags & hidden != 0) .not_first else if (flags & only != 0) .first_only else .all;
+}
+
+pub fn read(info: []const u8, raw: []const u8, section: usize) !model.Observed {
+    const place = try find(raw);
+    const v = place.value;
+    var out: model.Observed = .{
+        .section = section,
+        .basis = if (v.flags & measured_from_page != 0) .page else .paper,
+        .offsets = .{ v.left, v.right, v.top, v.bottom },
+        .header = v.flags & around_header != 0,
+        .footer = v.flags & around_footer != 0,
+        .fill_area = std.enums.fromInt(model.FillArea, v.flags >> fill_area_shift & 3) orelse .paper,
+        .border_pages = pagesOf(place.flags, hide_first.border, only_first.border),
+        .fill_pages = pagesOf(place.flags, hide_first.fill, only_first.fill),
+    };
+    if (v.border_fill_id == 0) return out;
+    const fill = try @import("border_fill_payload_patch.zig").observe(try @import("border_fill_docinfo_patch.zig").resource(info, v.border_fill_id));
+    out.edges = fill.edges;
+    out.background = fill.background;
+    return out;
+}
+
+/// The section keeps its length. DocInfo is new when it takes another resource.
+pub const Written = struct { raw: []u8, docinfo: ?[]u8 };
+
+pub fn write(a: std.mem.Allocator, info: []const u8, raw: []const u8, version: Version, value: model.Values, limit: usize) !Written {
+    const place = try find(raw);
+    const out = try a.dupe(u8, raw);
+    errdefer a.free(out);
+    var id = place.value.border_fill_id;
+    var docinfo: ?[]u8 = null;
+    if (@import("../../model/border_fill_patch.zig").has(value.patch(true))) {
+        const result = try @import("border_fill_docinfo_patch.zig").write(a, info, version, @max(id, 1), value.patch(id != 0), limit);
+        docinfo = result.bytes;
+        id = result.id;
+    }
+    // Files keep other bits here that nothing explains.
+    var flags = place.value.flags & ~@as(u32, 31);
+    if (value.basis == .page) flags |= measured_from_page;
+    if (value.header) flags |= around_header;
+    if (value.footer) flags |= around_footer;
+    flags |= @as(u32, @backingInt(value.fill_area)) << fill_area_shift;
+    const border = out[place.border..];
+    std.mem.writeInt(u32, border[0..4], flags, .little);
+    inline for (.{ "left", "right", "top", "bottom" }, 0..) |side, index| std.mem.writeInt(u16, border[4 + index * 2 ..][0..2], @field(value.offsets, side), .little);
+    std.mem.writeInt(u16, border[12..14], id, .little);
+    const both = hide_first.border | hide_first.fill | only_first.border | only_first.fill;
+    const pages: u32 = switch (value.pages) {
+        .all => 0,
+        .not_first => hide_first.border | hide_first.fill,
+        .first_only => only_first.border | only_first.fill,
+    };
+    std.mem.writeInt(u32, out[place.section + 4 ..][0..4], place.flags & ~@as(u32, both) | pages, .little);
+    return .{ .raw = out, .docinfo = docinfo };
+}

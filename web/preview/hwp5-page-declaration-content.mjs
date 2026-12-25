@@ -1,3 +1,5 @@
+import { readPageBorders } from './page-border.mjs';
+
 // Source declarations only; inherited layout policy remains a separate layer.
 export function attachHwp5PageDeclarations(editor, content, selectedSections = null) {
   content.pageSources = [];
@@ -7,6 +9,7 @@ export function attachHwp5PageDeclarations(editor, content, selectedSections = n
   if (!editor) return content;
   const sections =
     selectedSections ?? Array.from({ length: editor.sectionCount() }, (_, index) => index);
+  content.pageBorders = readPageBorders(editor, sections);
   for (const section of sections) {
     try {
       const setting = editor.sectionSettings(section);

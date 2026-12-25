@@ -892,6 +892,13 @@ export fn hwpx_edit_page_number_display_source() u32 {
     output = @import("../hwpx/page_number_display_source.zig").encode(a, session) catch |err| return fail(err);
     return 1;
 }
+export fn hwpx_edit_page_border(section: u32) u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const border = @import("../hwpx/page_border.zig").read(a, session, section) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, border, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_page_settings() u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

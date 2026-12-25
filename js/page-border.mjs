@@ -1,0 +1,115 @@
+import { BORDER_LINE_STYLES, BORDER_WIDTHS_HUNDREDTH_MM } from './border-fill-values.mjs';
+
+// The border and the background of the pages of a section, in the same shape for both formats.
+export const PAGE_BORDER_SIDES = Object.freeze(['left', 'right', 'top', 'bottom']);
+const PAGES = ['all', 'not_first', 'first_only'];
+
+/** What the engine reads. A line or a background that it does not know is null. */
+export function decodePageBorder(bytes) {
+  const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  const known = (list, item) => list.includes(item);
+  if (
+    !Number.isInteger(value?.section) ||
+    !known(['page', 'paper'], value.basis) ||
+    !known(['paper', 'page', 'border'], value.fill_area) ||
+    !known(PAGES, value.border_pages) ||
+    !known(PAGES, value.fill_pages) ||
+    value.edges?.length !== 4 ||
+    value.offsets?.length !== 4 ||
+    !value.offsets.every(Number.isInteger)
+  )
+    throw Error('InvalidPageBorder');
+  const line = ({ style, width_hundredth_mm: width, color }) => {
+    // The rest of a line that is not there means nothing, and files leave odd values in it.
+    if (style === 'NONE') return { style, width: width ?? 10, color: color ?? 0 };
+    return known(BORDER_LINE_STYLES, style) &&
+      known(BORDER_WIDTHS_HUNDREDTH_MM, width) &&
+      color !== null
+      ? { style, width, color }
+      : null;
+  };
+  const sides = (read) => Object.fromEntries(PAGE_BORDER_SIDES.map((side, i) => [side, read(i)]));
+  return {
+    section: value.section,
+    lines: sides((i) => line(value.edges[i])),
+    background: value.background,
+    basis: value.basis,
+    offsets: sides((i) => value.offsets[i]),
+    header: value.header === true,
+    footer: value.footer === true,
+    fillArea: value.fill_area,
+    borderPages: value.border_pages,
+    fillPages: value.fill_pages,
+  };
+}
+
+/** Reads the values of one section from a session. Null without an engine that knows them. */
+export function readPageBorder(wasm, memory, name, section) {
+  if (typeof wasm[`${name}_page_border`] !== 'function') return null;
+  try {
+    if (!wasm[`${name}_page_border`](section)) throw memory.error();
+    return decodePageBorder(
+      memory.copy(wasm[`${name}_output_ptr`](), wasm[`${name}_output_len`]()),
+    );
+  } finally {
+    wasm[`${name}_output_free`]();
+  }
+}
+
+/** Checks the values of a change with the helpers of the insertion transport. */
+export function checkedPageBorder(input, { record, integer, flag }) {
+  const p = record(
+    input,
+    [],
+    ['lines', 'background', 'basis', 'offsets', 'header', 'footer', 'fillArea', 'pages'],
+  );
+  const refuse = () => {
+    throw Error('InvalidControlInsertRequest');
+  };
+  const one = (list, value) => (list.includes(value) ? value : refuse());
+  const lines = record(p.lines ?? {}, [], PAGE_BORDER_SIDES);
+  const checked = {};
+  for (const side of PAGE_BORDER_SIDES) {
+    if (lines[side] === undefined) continue;
+    const { style, width, color } = record(lines[side], ['style', 'width', 'color']);
+    checked[side] = {
+      style: one(BORDER_LINE_STYLES, style),
+      width: one(BORDER_WIDTHS_HUNDREDTH_MM, width),
+      color: integer(color, 0, 0xffffff),
+    };
+  }
+  const offsets = record(p.offsets ?? {}, [], PAGE_BORDER_SIDES);
+  return {
+    lines: checked,
+    ...(p.background !== undefined && {
+      background: p.background === null ? null : integer(p.background, 0, 0xffffff),
+    }),
+    basis: one(['page', 'paper'], p.basis ?? 'page'),
+    offsets: Object.fromEntries(
+      PAGE_BORDER_SIDES.map((side) => [side, integer(offsets[side] ?? 1417, 0, 0x7fff)]),
+    ),
+    header: flag(p.header),
+    footer: flag(p.footer),
+    fillArea: one(['paper', 'page', 'border'], p.fillArea ?? 'paper'),
+    pages: one(['all', 'not-first', 'first-only'], p.pages ?? 'all'),
+  };
+}
+
+export function pageBorderWire({ lines, background, fillArea, pages, ...rest }) {
+  return {
+    ...rest,
+    edges: PAGE_BORDER_SIDES.map((side) => {
+      if (!lines[side]) return null;
+      const { width, ...line } = lines[side];
+      return { ...line, width_hundredth_mm: width };
+    }),
+    background:
+      background === undefined
+        ? { keep: {} }
+        : background === null
+          ? { none: {} }
+          : { color: background },
+    fill_area: fillArea,
+    pages: pages.replace('-', '_'),
+  };
+}

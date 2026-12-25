@@ -2771,6 +2771,28 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("page_area_sources.zig").read(a, state.decoded[section], state.source.header.version());
     }
+    pub fn pageBorder(self: *const Session, a: std.mem.Allocator, section: usize) !@import("../../model/page_border.zig").Observed {
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const own = if (state.chart_resources.docinfo == null) try state.source.decodeDocInfo(a, max_stream) else null;
+        defer if (own) |bytes| a.free(bytes);
+        return @import("page_border_section.zig").read(state.chart_resources.docinfo orelse own.?, state.decoded[section], section);
+    }
+    fn applyPageBorder(self: *Session, section: usize, value: @import("../../model/page_border.zig").Values) !void {
+        const state = self.getState();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const info = try self.originalInfo();
+        defer if (info.owned) state.allocator.free(info.bytes);
+        const written = try @import("page_border_section.zig").write(state.allocator, info.bytes, state.decoded[section], state.source.header.version(), value, max_stream);
+        var docinfo = written.docinfo;
+        defer if (docinfo) |bytes| state.allocator.free(bytes);
+        errdefer state.allocator.free(written.raw);
+        // The resource and the record that names it move together.
+        const adds_resource = docinfo != null;
+        if (adds_resource) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+        errdefer if (adds_resource) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+        try self.publishFixedSection(section, written.raw, .keep);
+    }
     pub fn pageSettings(self: *const Session, a: std.mem.Allocator, section: usize) !@import("page_settings_snapshot.zig").Setting {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -3724,6 +3746,7 @@ pub const Session = opaque {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
+                if (request.value.page_border) |border| return self.applyPageBorder(request.section, border);
                 if (request.value.bookmark) |bookmark| {
                     var arena: std.heap.ArenaAllocator = .init(state.allocator);
                     defer arena.deinit();

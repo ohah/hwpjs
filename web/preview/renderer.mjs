@@ -191,6 +191,7 @@ import { previewChartLayers } from './chart-preview-layers.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
 import { bodyColumnRules, paintBodyColumnRules } from './body-column-rules.mjs';
+import { pageBorderPlan, paintPageBorders } from './page-border.mjs';
 import { decodeTiff, isTiff } from './tiff-picture.mjs';
 import { decodeWmf, isWmf } from './wmf-picture.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
@@ -428,6 +429,7 @@ export function createRenderer(
   const layoutPageWithPlaceholders = createPlaceholderPageLayout();
   let columnSeparators = new Map();
   let bodyColumns = [];
+  let pageBorders = [];
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
   let paintedLineAnchors = new Set();
   let floatingEquationPreview = null;
@@ -787,6 +789,7 @@ export function createRenderer(
     ctx.translate(-metrics.logicalScrollLeft, 0);
     if (!output && !environment.sheetOnly)
       paintPagePaper(ctx, layout.pages, viewport.scrollTop, width, height);
+    if (!output) paintPageBorders(ctx, pageBorders, viewport.scrollTop, height);
     const pagePictures = output
       ? { behind: output.scene.behind, front: output.scene.front }
       : pictureLayers;
@@ -2688,6 +2691,7 @@ export function createRenderer(
     drawingOutlineLayers = previewDrawingOutlineLayers(pictureDisplay, layout);
     columnSeparators = ownedColumnSeparators(pictureDisplay, layout);
     bodyColumns = bodyColumnRules(content, layout);
+    pageBorders = pageBorderPlan(content, layout);
     layout.drawingOutlineCoverage = {
       placed: drawingOutlineLayers.behind.length + drawingOutlineLayers.front.length,
       unavailable: drawingOutlineLayers.unavailable,

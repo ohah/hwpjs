@@ -4,6 +4,7 @@ import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
 import { captureShownPages } from './shown-page-capture.mjs';
+import { hasPageBorder } from './page-border.mjs';
 import { fitPrintScale, MAX_PRINT_ENCODED_BYTES, MAX_PRINT_PAGES } from './print-limits.mjs';
 import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
 import { printHwp5PictureSources } from './print-picture-pages.mjs';
@@ -360,6 +361,8 @@ export async function capturePrintPages(
       return finish(used, statistics, { asShown: true, undrawnObjects });
     };
     try {
+      // The checked form of a page has no border around it.
+      if (hasPageBorder(content)) throw Error('UnsupportedPrintPageBorder');
       return await verifiedPages();
     } catch (error) {
       current = snapshotCurrent;

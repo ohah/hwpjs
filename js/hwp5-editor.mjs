@@ -9,6 +9,7 @@ import {
   createHwp5TableCaptionLateralApi,
 } from './hwpx-table-caption-side.mjs';
 import { createHwp5TextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
+import { readPageBorder } from './page-border.mjs';
 import { createHwp5EquationColorApi } from './hwp5-equation-color.mjs';
 import { createHwp5EquationDeletionApi } from './hwpx-equation-deletion.mjs';
 import { createHwp5DrawingDeletionApi } from './hwpx-drawing-deletion.mjs';
@@ -1258,6 +1259,11 @@ export async function createExperimentalHwp5Editor(
       if (typeof wasm.hwp5_edit_page_area_sources !== 'function')
         throw new Error('Hwp5PageAreaSourcesAbiUnavailable');
       return decodeHwp5PageAreaSources(output(() => wasm.hwp5_edit_page_area_sources(index)).bytes);
+    },
+    /** The border and the background of the pages of a section, or null without support. */
+    pageBorder(section) {
+      check();
+      return readPageBorder(wasm, memory, 'hwp5_edit', u32(section, 'section'));
     },
     pageSettings(section) {
       check();

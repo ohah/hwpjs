@@ -49,7 +49,8 @@ export function decodeHwpxPageNumberDisplaySource(bytes) {
         control.kind === 'hide' &&
         typeof control.value === 'boolean' &&
         (control.hideHeader === undefined || typeof control.hideHeader === 'boolean') &&
-        (control.hideFooter === undefined || typeof control.hideFooter === 'boolean')
+        (control.hideFooter === undefined || typeof control.hideFooter === 'boolean') &&
+        [control.hideBorder, control.hideFill].every((v) => v === undefined || v === true)
       )
         continue;
       if (
