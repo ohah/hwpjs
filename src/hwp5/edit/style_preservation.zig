@@ -1591,6 +1591,7 @@ pub const Session = opaque {
         var settled = try @as(*const Session, @ptrCast(&draft)).settle(a, edit.section, .write) orelse return error.SourceBindingMismatch;
         defer settled.deinit(a);
         const found = try stage.locate(&settled.section, edit.table);
+        try stage.requireOpenCell(a, &settled.section, state.source.header.version(), found);
         settled.exchange(state, edit.section);
         errdefer settled.exchange(state, edit.section);
         const saved = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });

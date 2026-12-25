@@ -13,8 +13,12 @@ export function insertTable(editor, format, message) {
     // reports its own error when it cannot insert there either.
     try {
       return { table: insertSource(editor, format, message) };
-    } catch {}
+    } catch (error) {
+      if (message.inList) throw error;
+    }
   }
+  // A pending table only stands in the body.
+  if (message.inList) throw new Error('UnsupportedTableInsertOwner');
   return {
     identity:
       format === 'hwp5'

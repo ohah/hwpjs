@@ -1,4 +1,7 @@
-import { validateHwp5CurrentBodyReference } from './hwp5-current-body-reference.mjs';
+import {
+  validateHwp5CurrentBodyReference,
+  validateHwp5CurrentReference,
+} from './hwp5-current-body-reference.mjs';
 // Legacy ordinal callers omit reference. Headless requests carry an exact current binding.
 // The source query and insertion are synchronous, so no edit can interleave them.
 export function insertHwp5Table(editor, message) {
@@ -13,11 +16,12 @@ export function insertHwp5Table(editor, message) {
 
 /** The same request, for a table that joins the section source at once. */
 export function insertHwp5SourceTable(editor, message) {
-  validateHwp5CurrentBodyReference(
+  validateHwp5CurrentReference(
     editor,
     message,
     'InvalidCurrentTableReference',
     'UnsupportedTableInsertOwner',
+    () => true,
   );
   return editor.insertSourceTable(hwp5TableCreationRequest(message));
 }

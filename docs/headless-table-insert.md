@@ -6,7 +6,7 @@
 
 payload는 `{target, options}`이고 options는 `rows`, `columns`, `width`, `rowHeight`, `resources`를 명시합니다. 크기는 기존 Native HWPUNIT 양의 정수이며 CSS px가 아닙니다. resources는 현재 관측의 `tableCreationResources`에 존재하는 paragraph/character/style/border_fill ID만 받습니다. 새 ID·정책 flag·Native 참조·table identity를 caller가 발급하지 않습니다. 0/음수/비정수/u32 초과·전체높이 overflow·100000셀 초과·열 개수보다 좁은 폭·미확인 자원을 거부합니다. 포맷별 추가 제한과 원 Native 오류는 그대로입니다.
 
-현재 공개 `createParagraphSelection`과 token/owner validator를 재사용합니다. 이 기존 facade에는 별도 객체 브랜드가 없으므로 새 brand/issuer를 만들지 않습니다. 본문 owner의 접힌 caret·현재 문서/세대/operation/view token·편집권한·서로게이트 경계만 허용합니다. note·표셀·drawing·clipped·미지원 생성 원본참조는 거부합니다. HWP5는 기존 display→source mapper와 원original ref guard를 쓰며 id를 paragraph ordinal로 바꾸지 않습니다. HWPX+1은 기존 reader-runtime에서 한 번만 수행합니다. 원본 각주 선택의 범위는 [기존 각주 헤드리스 선택](headless-existing-note-selection.md)을 따릅니다.
+현재 공개 `createParagraphSelection`과 token/owner validator를 재사용합니다. 이 기존 facade에는 별도 객체 브랜드가 없으므로 새 brand/issuer를 만들지 않습니다. 본문 owner의 접힌 caret·현재 문서/세대/operation/view token·편집권한·서로게이트 경계만 허용합니다. note·clipped·미지원 생성 원본참조는 거부합니다. 표 셀·글상자·머리말·꼬리말은 `sourceTable: true`일 때만 받습니다. HWP5는 기존 display→source mapper와 원original ref guard를 쓰며 id를 paragraph ordinal로 바꾸지 않습니다. HWPX+1은 기존 reader-runtime에서 한 번만 수행합니다. 원본 각주 선택의 범위는 [기존 각주 헤드리스 선택](headless-existing-note-selection.md)을 따릅니다.
 
 기존 queue/copyOwned/mutate와 Native 단일 history stage를 사용합니다. 단일 성공 뒤 한 번 undo로 원본 bytes,한 번 redo로 편집 bytes가 복원됐습니다. 이 성공 검증을 새 OOM 전수검증으로 확대하지 않습니다. 적용 뒤 projection 실패는 committed-refresh-required이고 거부로 오분류하지 않는 모델 회귀를 포함합니다. 새 table/cell 자동 선택·병합·분할·새표 셀 편집 UI는 제공하지 않습니다. 기존 Worker origin/admission/runtime wire/metadata는 변경하지 않습니다.
 

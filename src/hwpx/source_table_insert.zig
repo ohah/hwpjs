@@ -38,6 +38,14 @@ fn locate(a: std.mem.Allocator, session: *const editor.Session, index: usize, id
         table = node;
     }
     const owner = table orelse return error.SourceBindingMismatch;
+    // A new table changes the cell around it, so a protected cell refuses it.
+    var ancestor = tree.elements[owner].parent;
+    while (ancestor) |around| : (ancestor = tree.elements[around].parent) {
+        if (!fields.childIs(tree, around, "tc")) continue;
+        if (try tree.attributeValue(a, around, "", "protect")) |raw| {
+            if (try fields.boolean(a, raw, 4096)) return error.ProtectedCell;
+        }
+    }
     const cell = try @import("source_table_cell_styles.zig").find(a, tree, owner, 0, 0) orelse return error.SourceBindingMismatch;
     var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
     defer view.deinit(a);

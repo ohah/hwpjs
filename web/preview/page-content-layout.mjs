@@ -35,6 +35,7 @@ import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
 import { layeredPolygonAnchors } from './floating-polygon-anchor-units.mjs';
 import { withoutTextlessShapes } from './textless-shape-anchors.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { liftListTables } from './list-tables.mjs';
 import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 
@@ -71,6 +72,14 @@ export function layoutPageContent(
   const { wideTables = false, ...rest } = options;
   if (typeof wideTables !== 'boolean')
     return { state: 'unavailable', error: 'InvalidWideTablePolicy' };
+  const listTables = liftListTables(content, measure, maxRows);
+  if (listTables)
+    return (
+      listTables.failure ??
+      listTables.complete(
+        layoutPageContent(listTables.content, listTables.measure, maxRows, options),
+      )
+    );
   return wideTables
     ? hideBeyondPaper(layoutPageBody(allowWideTables(content), measure, maxRows, rest))
     : layoutPageBody(content, measure, maxRows, rest);

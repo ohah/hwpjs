@@ -6,6 +6,7 @@ import {
   type TableInsertDraft,
 } from './table-insert-bridge.ts';
 import { createTableInsertDialog } from './table-insert-dialog.ts';
+import { tableInsertWidth } from './table-insert-width.ts';
 import type { HeadlessEditor } from '@hwpjs/core';
 export function createTableInsertController(options: {
   root: HTMLElement;
@@ -125,6 +126,7 @@ export function createTableInsertController(options: {
           void submit(draft);
         },
         onDismiss: () => close(true),
+        width: tableInsertWidth(lease.state, lease.target),
       });
     },
     close: () => close(true),

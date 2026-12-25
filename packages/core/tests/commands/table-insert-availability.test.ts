@@ -199,7 +199,34 @@ test('HWP5 display-to-source caret mapping is checked by the same helper', async
   }
 });
 
-test('missing/malformed HWP5 references and masked or cell rows never gain admission', async () => {
+test('a cell, a text box, a header and a footer take a table of the source only', async () => {
+  for (const [patch, owner] of [
+    [{ tableCell: { tableNode: 1, listNode: 2 } }, 'section:0:table:1:list:2'],
+    [{ drawingText: { drawingNode: 1, listNode: 2 } }, 'section:0:drawing:1:text:list:2'],
+    [{ selectionOwner: 'section:0:header:1:list:2' }, 'section:0:header:1:list:2'],
+    [{ selectionOwner: 'section:0:footer:1:list:2' }, 'section:0:footer:1:list:2'],
+  ] as const) {
+    const f = await tableTargetFixture('hwp5', false, {}, patch);
+    try {
+      const state = f.editor.getEditorState(),
+        target = f.target();
+      expect(target.owner).toBe(owner);
+      expect(query(state, target).allowed).toBe(true);
+      expect(() => tableInsertMessage({ target, options }, state)).toThrow(
+        'UnsupportedTableInsertOwner',
+      );
+      const source = tableInsertMessage(
+        { target, options: { ...options, sourceTable: true } },
+        state,
+      );
+      expect(source.inList).toBe(true);
+    } finally {
+      await f.editor.dispose();
+    }
+  }
+});
+
+test('missing/malformed HWP5 references and masked rows never gain admission', async () => {
   for (const [patch, reason] of [
     [{ currentReference: undefined }, 'UnsupportedTableInsertReference'],
     [
@@ -211,7 +238,6 @@ test('missing/malformed HWP5 references and masked or cell rows never gain admis
       'UnsupportedTableInsertReference',
     ],
     [{ editable: false }, 'SelectionNotEditable'],
-    [{ tableCell: { tableNode: 1, listNode: 2 } }, 'UnsupportedTableInsertOwner'],
   ] as const) {
     const f = await tableTargetFixture('hwp5', false, {}, patch);
     try {

@@ -3,7 +3,12 @@ import { createDialogLayer } from './dialog-layer.ts';
 import { tableInsertDimensions, type TableInsertDraft } from './table-insert-bridge.ts';
 export function createTableInsertDialog(
   root: HTMLElement,
-  options: { onInsert: (draft: TableInsertDraft) => void; onDismiss: () => void },
+  options: {
+    onInsert: (draft: TableInsertDraft) => void;
+    onDismiss: () => void;
+    /** Width in HWPUNIT that fills the place of the caret. */
+    width?: number | null;
+  },
 ) {
   const layer = createDialogLayer(root, {
     role: 'table-insert-dialog',
@@ -26,7 +31,7 @@ export function createTableInsertDialog(
   for (const [key, label, value] of [
     ['rows', '줄 개수', '5'],
     ['columns', '칸 개수', '5'],
-    ['widthPoints', '표 너비 (pt)', '360'],
+    ['widthPoints', '표 너비 (pt)', String((options.width ?? 36000) / 100)],
     ['rowHeightPoints', '한 줄 높이 (pt)', '18'],
   ] as const) {
     const row = doc.createElement('label'),
@@ -45,7 +50,7 @@ export function createTableInsertDialog(
     status = doc.createElement('p'),
     insert = doc.createElement('button'),
     cancel = doc.createElement('button');
-  note.textContent = '본문 커서 위치에 표를 넣습니다. 너비와 한 줄 높이를 직접 지정합니다.';
+  note.textContent = '커서 위치에 표를 넣습니다. 너비와 한 줄 높이를 직접 지정합니다.';
   status.dataset.role = 'table-status';
   status.setAttribute('role', 'status');
   insert.type = cancel.type = 'button';

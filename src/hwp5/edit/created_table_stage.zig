@@ -35,6 +35,17 @@ pub fn locate(section: *const model.Section, table: *const @import("../../model/
     return .{ .table_node = node - 2, .paragraph = std.math.cast(u32, paragraph) orelse return error.LimitExceeded };
 }
 
+/// A new table changes the cell around it, so a protected cell refuses it.
+pub fn requireOpenCell(a: std.mem.Allocator, section: *const model.Section, version: @import("../version.zig").Version, placed: Placed) !void {
+    const basis = section.rebased_source orelse return error.SourceBindingMismatch;
+    var tree = try @import("source_tree.zig").parse(a, basis.bytes, version, .{});
+    defer tree.deinit(a);
+    if (placed.table_node >= tree.nodes.len) return error.SourceBindingMismatch;
+    const control = tree.nodes[placed.table_node].parent orelse return error.SourceBindingMismatch;
+    const host = tree.nodes[control].parent orelse return error.SourceBindingMismatch;
+    if (try @import("text_list_owner.zig").inProtectedCell(tree, host)) return error.ProtectedCell;
+}
+
 pub fn apply(a: std.mem.Allocator, sources: []const []const u8, document: *const model.Document, pending: []values.Values, version: @import("../version.zig").Version, edit: Edit, resources: records.Resources, limits: records.Limits) !void {
     if (edit.section >= document.sections.len or pending.len != document.sections.len or sources.len != document.sections.len) return error.InvalidSection;
     const section = &document.sections[edit.section];

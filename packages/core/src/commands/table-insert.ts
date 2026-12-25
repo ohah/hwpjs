@@ -4,6 +4,7 @@ import type { InsertTableOptions, TableInsertResources } from './table-insert-op
 import { validateTableInsertOptions } from './table-insert-options.ts';
 import { selectionMessage, validateSelection } from './selection.ts';
 import { tableParagraphReference } from './table-paragraph-reference.ts';
+import { holdsTable } from './text-owner.ts';
 // @ts-ignore Shared canonical display ownership; no new reference authority.
 import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selection.mjs';
 export type { InsertTableOptions, TableInsertResources } from './table-insert-options.ts';
@@ -53,20 +54,14 @@ function tableInsertTarget(state: EditorState, target: SelectionTarget | null) {
   if (!target) throw Error('MissingSelection');
   const row = validateSelection(target, state, true);
   if (target.startUnit !== target.endUnit) throw Error('TableInsertionRequiresCaret');
-  if (
-    target.owner !== `section:${target.section}:body` ||
-    row.tableCell ||
-    row.createdCell ||
-    row.drawingText ||
-    row.drawingCaption
-  )
-    throw Error('UnsupportedTableInsertOwner');
+  if (!holdsTable(target)) throw Error('UnsupportedTableInsertOwner');
   const reference =
     target.format === 'hwp5'
       ? tableParagraphReference(row.currentReference, target.section)
       : undefined;
   if (content?.tableCreationAvailable !== true) throw Error('TableCreationUnavailable');
   return {
+    inList: target.owner !== `section:${target.section}:body`,
     mapped: selectionMessage(target, state),
     reference,
     resources: content.tableCreationResources,
@@ -119,10 +114,13 @@ export function tableInsertMessage(payload: InsertTablePayload, state: EditorSta
     )
   )
     throw Error('InvalidTableInsertPayload');
-  const { mapped, reference, resources } = tableInsertTarget(state, payload.target);
+  const { inList, mapped, reference, resources } = tableInsertTarget(state, payload.target);
   const options = validateTableInsertOptions(payload.options, resources);
+  // Only a table of the source can stand in a cell, a text box, a header or a footer.
+  if (inList && options.sourceTable !== true) throw Error('UnsupportedTableInsertOwner');
   return {
     kind: 'insert-table',
+    ...(inList ? { inList } : {}),
     ...(reference === undefined ? {} : { reference }),
     section: mapped.section,
     paragraph: mapped.paragraph,
