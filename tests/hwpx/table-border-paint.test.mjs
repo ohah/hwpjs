@@ -522,7 +522,7 @@ test('opaque TOTAL JPEG may cover a supported solid or linear cell base', () => 
     });
     for (const [target, slot, value] of [
       [img, 12, 'TILE'],
-      [leaf, 15, '10'],
+      [leaf, 15, '101'],
       [leaf, 18, '1'],
       [base[0], base.length === 1 ? 3 : 11, '1'],
     ]) {
@@ -531,6 +531,8 @@ test('opaque TOTAL JPEG may cover a supported solid or linear cell base', () => 
       assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
       target.raw[slot] = old;
     }
+    leaf.raw[16] = '-50';
+    assert.equal(tableBorderPaintPlan(style).fill.tone, 'look:0:-50:color');
     leaf.parent_node_index = 0;
     assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
   }

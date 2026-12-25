@@ -492,19 +492,20 @@ export function createRenderer(
       if (source.node === PAGE_BACKGROUND_NODE)
         return pageBackgroundTone(pageBorders, source.section);
       const fill = tableBackgroundFillForSource(tableBorders, source.section, source.node);
-      return fill.decodeProfile ?? fill.tone ?? null;
+      return [fill.decodeProfile, fill.tone].filter(Boolean).join(' ') || null;
     },
     decode: (bytes, source) => {
       if (source.kind === 'picture' && source.identity === LEGACY_WATERMARK_TONE)
         return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions);
       if (source.kind === 'table-background') {
-        const identity = source.identity;
-        if (identity === OPAQUE_TOTAL_JPEG) {
-          if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
-            throw new Error('UnsupportedTableBackgroundImageEncoding');
-        } else if (identity === LEGACY_WATERMARK_TONE)
+        // What lies under a picture that covers it is not painted, so the picture must be opaque.
+        const opaque = source.identity?.startsWith(OPAQUE_TOTAL_JPEG);
+        if (opaque && (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff))
+          throw new Error('UnsupportedTableBackgroundImageEncoding');
+        const tone = opaque ? source.identity.slice(OPAQUE_TOTAL_JPEG.length + 1) : source.identity;
+        if (tone === LEGACY_WATERMARK_TONE)
           return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions);
-        else if (identity) return decodeTableImageTone(bytes, identity, bitmapDecodeOptions);
+        if (tone) return decodeTableImageTone(bytes, tone, bitmapDecodeOptions);
       }
       return decodePicture(bytes);
     },

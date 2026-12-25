@@ -120,7 +120,7 @@ function opaqueTotalImageOverBase(selected, projection) {
   const base = selectedFillPlan({ ...single, nodes: baseNodes }, projection.project);
   if (base.state !== (baseNodes.length === 1 ? 'solid' : 'linear_gradient')) return null;
   const image = selectedTableImageFill({ ...single, nodes: nodes.slice(-2) });
-  if (image.state !== 'image' || image.mode !== 'TOTAL' || image.tone !== undefined) return null;
+  if (image.state !== 'image' || image.mode !== 'TOTAL') return null;
   return { ...image, decodeProfile: OPAQUE_TOTAL_JPEG };
 }
 

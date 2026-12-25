@@ -8,6 +8,7 @@ import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
 import { PAGE_BACKGROUND_NODE } from '../../js/page-border.mjs';
 import { tableBorderStroke } from './table-border-stroke.mjs';
 import { OPAQUE_TOTAL_JPEG, TABLE_IMAGE_MODES } from './table-image-fill.mjs';
+import { tableImageToneOf } from './table-image-tone.mjs';
 
 // HWP5 width codes are source enums. The common painter consumes pixel strokes.
 const widths = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1, 1.5, 2, 3, 4, 5];
@@ -34,13 +35,15 @@ export function hwp5TableBorderPaintPlan(style) {
   const mode = TABLE_IMAGE_MODES.slice(0, -1)[style.image?.mode];
   // A fill under the picture is not painted, so the picture has to cover it.
   const alone = style.fill_flags === 2;
+  const tone =
+    picture && [0, 1].includes(picture.effect)
+      ? tableImageToneOf({ ...picture, gray: picture.effect === 1 })
+      : undefined;
   if (
     hasImage &&
     (!mode ||
       (!alone && mode !== 'TOTAL') ||
-      picture?.contrast !== 0 ||
-      picture.brightness !== 0 ||
-      picture.effect !== 0 ||
+      tone === undefined ||
       !Number.isInteger(picture.bin_data_id) ||
       picture.bin_data_id < 1 ||
       picture.bin_data_id > 0xffff ||
@@ -143,6 +146,7 @@ export function hwp5TableBorderPaintPlan(style) {
       mode,
       resourceId: String(picture.bin_data_id),
       ...(!alone && { decodeProfile: OPAQUE_TOTAL_JPEG }),
+      ...(tone && { tone }),
       rasterParity: 'unverified',
     };
   }

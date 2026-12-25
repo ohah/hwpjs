@@ -9,6 +9,14 @@ const brightness = /^brightness(-?(?:100|[1-9]?\d))$/;
 const look = /^look:(-?(?:100|[1-9]?\d)):(-?(?:100|[1-9]?\d)):(gray|color)$/;
 export const tableImageLook = ({ brightness: light, contrast, gray }) =>
   `look:${light}:${contrast}:${gray ? 'gray' : 'color'}`;
+/** The tone of a picture in a fill: null for one shown as it is, undefined for an unknown one. */
+export function tableImageToneOf({ brightness: light, contrast, gray }) {
+  if (![light, contrast].every((value) => Number.isInteger(value) && Math.abs(value) <= 100))
+    return undefined;
+  if (contrast === 0 && !gray) return light === 0 ? null : `brightness${light}`;
+  if (contrast === 0 && light === 0) return 'grayscale601';
+  return tableImageLook({ brightness: light, contrast, gray });
+}
 export function validTableImageTone(tone) {
   return (
     typeof tone === 'string' &&

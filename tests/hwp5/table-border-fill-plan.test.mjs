@@ -132,6 +132,13 @@ test('opaque HWP5 image fills require direct cell ownership and a paint-free zon
   assert.equal(plan().error, 'UnsupportedHwp5TableImageOwner');
   layoutSource.zone_count = 0;
   assert.equal(plan().fill.state, 'image');
-  image.image.picture.effect = 1;
+  const { picture } = image.image;
+  picture.effect = 1;
+  assert.equal(plan().fill.tone, 'grayscale601');
+  Object.assign(picture, { brightness: 70, contrast: -50 });
+  assert.equal(plan().fill.tone, 'look:70:-50:gray');
+  Object.assign(picture, { brightness: 0, contrast: 60, effect: 0 });
+  assert.equal(plan().fill.tone, 'look:0:60:color');
+  picture.effect = 2;
   assert.equal(plan().error, 'UnsupportedHwp5TableFill');
 });

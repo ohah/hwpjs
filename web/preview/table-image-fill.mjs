@@ -1,4 +1,4 @@
-import { validTableImageTone } from './table-image-tone.mjs';
+import { tableImageToneOf, validTableImageTone } from './table-image-tone.mjs';
 export const OPAQUE_TOTAL_JPEG = 'opaque-total-jpeg';
 export const TABLE_IMAGE_MODES = Object.freeze([
   'TILE',
@@ -26,9 +26,7 @@ export function validTableImageFill(fill) {
     fill.resourceId.length > 0 &&
     (fill.tone === undefined || validTableImageTone(fill.tone)) &&
     (fill.decodeProfile === undefined ||
-      (fill.decodeProfile === OPAQUE_TOTAL_JPEG &&
-        fill.mode === 'TOTAL' &&
-        fill.tone === undefined))
+      (fill.decodeProfile === OPAQUE_TOTAL_JPEG && fill.mode === 'TOTAL'))
   );
 }
 
@@ -60,22 +58,23 @@ export function selectedTableImageFill(selected) {
     image.parent_node_index === null ||
     report?.nodes?.[image.parent_node_index] !== root ||
     root.brush_index !== image.brush_index ||
-    !['0', '10'].includes(image.raw[15]) ||
-    image.raw[16] !== '0' ||
-    !(image.raw[17] === 'REAL_PIC' || (image.raw[17] === 'GRAY_SCALE' && image.raw[15] === '0')) ||
+    ![image.raw[15], image.raw[16]].every((value) => /^-?\d{1,3}$/.test(value)) ||
+    !['REAL_PIC', 'GRAY_SCALE'].includes(image.raw[17]) ||
     image.raw[18] !== '0'
   )
     return fail();
+  const tone = tableImageToneOf({
+    brightness: Number(image.raw[15]),
+    contrast: Number(image.raw[16]),
+    gray: image.raw[17] === 'GRAY_SCALE',
+  });
+  if (tone === undefined) return fail();
   const fill = {
     state: 'image',
     mode: root.raw[12],
     resourceId: image.raw[14],
     rasterParity: 'unverified',
-    ...(image.raw[17] === 'GRAY_SCALE'
-      ? { tone: 'grayscale601' }
-      : image.raw[15] === '10'
-        ? { tone: 'brightness10' }
-        : {}),
+    ...(tone && { tone }),
   };
   return validTableImageFill(fill) ? fill : fail();
 }
