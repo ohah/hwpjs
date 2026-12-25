@@ -1,6 +1,7 @@
-//! Splitting behind everything a paragraph holds besides text: the objects and the starts of the
-//! fields that go on after it. The first paragraph of a form is a table, a field start and text.
-//! The source row keeps all of that where it is, and the new row takes only text.
+//! Splitting behind everything a paragraph holds besides text: the objects and the marks of its
+//! fields. The first paragraph of a form is a table, a field start and text, and a line with a
+//! picture may have a memo. The source row keeps all of that where it is, and the new row takes
+//! only text.
 const std = @import("std");
 const model = @import("paragraph_structure_values.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
@@ -11,10 +12,6 @@ pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
     const row = &current.paragraphs[index];
     if (!keepsAll(row) or row.protected_positions != null or row.character_styles != null or row.source_ordinal == null) return null;
     const tree = &trees[section];
-    for (report.markers) |marker| {
-        if (marker.section_ordinal != section or marker.kind == .begin) continue;
-        if (try @import("paragraph_site_owner.zig").ancestor(tree, marker.element_index) == row.template_element) return null;
-    }
     const segments = try items(a, tree, row) orelse return null;
     defer a.free(segments);
     var has_items = false;

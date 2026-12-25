@@ -5,6 +5,7 @@ const model = @import("paragraph_structure_values.zig");
 const sites_mod = @import("text_sites.zig");
 const save = @import("text_sites_save.zig");
 const writer = @import("xml_source_writer.zig");
+const nested_save = @import("paragraph_nested_save.zig");
 
 pub fn write(a: std.mem.Allocator, tree: *const Tree, current: *const model.Values, options: sites_mod.Options, fields: []const save.FieldDirty, limit: usize) ![]u8 {
     return writeInternal(a, tree, current, options, fields, limit, null, 0, null, hasOwnedColumnTabs(current), null);
@@ -235,7 +236,9 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
         if (field_group) {
             const context = field_context orelse return error.UnsupportedStructuralFieldEdit;
             if (paragraph.pieces != null) {
-                const replacement = try @import("field_joined_group_xml.zig").write(a, context.trees, context.section, current.paragraphs[i..end], context.report, fields, limit);
+                const group = try @import("field_joined_group_xml.zig").write(a, context.trees, context.section, current.paragraphs[i..end], context.report, fields, limit);
+                defer a.free(group);
+                const replacement = try nested_save.foldJoinedOptions(a, tree, current, &topology, &paragraph.joined().?, group, options, limit);
                 errdefer a.free(replacement);
                 const node = tree.elements[paragraph.template_element];
                 try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = replacement });
@@ -244,10 +247,13 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                 i = end;
                 continue;
             }
-            const replacement = if (context.whole_formula)
+            const group = if (context.whole_formula)
                 try @import("field_group_xml.zig").writeWholeFormulaDirty(a, context.trees, context.section, current.paragraphs[i..end], context.report, options, fields, limit, 200_000)
             else
                 try @import("field_group_xml.zig").writeDirty(a, context.trees, context.section, current.paragraphs[i..end], context.report, options, fields, limit, 200_000);
+            defer a.free(group);
+            // A memo keeps its text inside its mark, and a header may stand beside a link.
+            const replacement = try nested_save.foldOptions(a, tree, current, &topology, paragraph.template_element, group, options, limit);
             try appendParagraph(a, tree, paragraph.template_element, replacement, &remaining_fields, &changes, limit);
             covered_end = tree.elements[paragraph.template_element].end;
             i = end;
@@ -328,6 +334,10 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
         } else {
             var bytes: std.ArrayList(u8) = .empty;
             defer bytes.deinit(a);
+            // The parts of one paragraph share what stands in it, and each writes only its own.
+            const shared = for (current.paragraphs[i..end]) |part| {
+                if (part.pieces != null) break false;
+            } else true;
             for (current.paragraphs[i..end]) |*part| {
                 if (part.joined()) |view| {
                     try appendJoinedRemovals(a, tree, &view, paragraph.template_element, &changes, formula_trees != null);
@@ -358,23 +368,32 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                 if (xml.len > limit -| bytes.items.len) return error.LimitExceeded;
                 const formatted = if (part.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, part.template_element, xml, id, limit -| bytes.items.len) else null;
                 defer if (formatted) |value| a.free(value);
-                const nested_writer = @import("paragraph_nested_save.zig");
+                if (shared) {
+                    const own = formatted orelse xml;
+                    if (own.len > limit -| bytes.items.len) return error.LimitExceeded;
+                    try bytes.appendSlice(a, own);
+                    continue;
+                }
                 const nested = if (part.joined()) |view|
                     (if (@import("paragraph_joined_anchor_mode.zig").has(tree, &view))
                         (if (part.protected_positions) |owned|
-                            try nested_writer.foldOwnedJoinedOptions(a, tree, current, &topology, &view, owned, formatted orelse xml, options, limit -| bytes.items.len)
+                            try nested_save.foldOwnedJoinedOptions(a, tree, current, &topology, &view, owned, formatted orelse xml, options, limit -| bytes.items.len)
                         else
-                            try nested_writer.foldJoinedOptions(a, tree, current, &topology, &view, formatted orelse xml, options, limit -| bytes.items.len))
+                            try nested_save.foldJoinedOptions(a, tree, current, &topology, &view, formatted orelse xml, options, limit -| bytes.items.len))
                     else
-                        try nested_writer.foldOptions(a, tree, current, &topology, part.template_element, formatted orelse xml, options, limit -| bytes.items.len))
+                        try nested_save.foldOptions(a, tree, current, &topology, part.template_element, formatted orelse xml, options, limit -| bytes.items.len))
                 else if (part.generated_id != null and part.protected_positions == null and part.column_boundaries == null)
-                    try nested_writer.foldContinuationOptions(a, tree, current, &topology, part.template_element, formatted orelse xml, options, limit -| bytes.items.len)
+                    try nested_save.foldContinuationOptions(a, tree, current, &topology, part.template_element, formatted orelse xml, options, limit -| bytes.items.len)
                 else
-                    try nested_writer.foldOptions(a, tree, current, &topology, part.template_element, formatted orelse xml, options, limit -| bytes.items.len);
+                    try nested_save.foldOptions(a, tree, current, &topology, part.template_element, formatted orelse xml, options, limit -| bytes.items.len);
                 defer a.free(nested);
                 try bytes.appendSlice(a, nested);
             }
-            try appendParagraph(a, tree, paragraph.template_element, try bytes.toOwnedSlice(a), &remaining_fields, &changes, limit);
+            const replacement = if (shared)
+                try nested_save.foldOptions(a, tree, current, &topology, paragraph.template_element, bytes.items, options, limit)
+            else
+                try bytes.toOwnedSlice(a);
+            try appendParagraph(a, tree, paragraph.template_element, replacement, &remaining_fields, &changes, limit);
             covered_end = tree.elements[paragraph.template_element].end;
         }
         i = end;

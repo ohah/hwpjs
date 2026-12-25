@@ -22,12 +22,20 @@ pub fn fillRestyled(a: std.mem.Allocator, tree: *const Tree, output: *model.Para
     return fill(a, tree, output, left, right, left_segments, right_segments, limit, true);
 }
 
+/// Both parts come from one paragraph, which may have a link or a memo beside its objects.
+fn sourceSegments(a: std.mem.Allocator, tree: *const Tree, inherited: *const model.Paragraph) ![]Segment {
+    if (inherited.pieces != null) return @import("paragraph_protected_positions.zig").build(a, tree, inherited);
+    const locations = try @import("paragraph_structure_locations.zig").build(a, tree, inherited);
+    defer a.free(locations);
+    return @import("anchor_paragraph_edit.zig").styledSegments(a, tree, &inherited.sites, locations, 1);
+}
+
 fn fill(a: std.mem.Allocator, tree: *const Tree, output: *model.Paragraph, left: *const model.Paragraph, right: *const model.Paragraph, left_segments: []const Segment, right_segments: []const Segment, limit: usize, restyle: bool) ![]Move {
     var moves: std.ArrayList(Move) = .empty;
     defer moves.deinit(a);
     var inherited = left.*;
     inherited.protected_positions = null;
-    const source = try @import("paragraph_protected_positions.zig").build(a, tree, &inherited);
+    const source = try sourceSegments(a, tree, &inherited);
     defer a.free(source);
     const previous = try a.alloc(?usize, output.sites.items.len);
     defer a.free(previous);

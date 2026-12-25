@@ -97,6 +97,36 @@ test "a paragraph with a tab and a fixed-width space splits, takes text and join
     try expectSaved(&session, &.{ "charPrIDRef='1'><p:t>가<p:tab/>나Y</p:t>", "charPrIDRef='2'><p:t>X다<p:fwSpace/>라Z</p:t>" });
 }
 
+fn linked(comptime object: []const u8) []const u8 {
+    return "<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='1'>" ++ object ++ "<p:t>가</p:t><p:ctrl><p:fieldBegin id='7' type='HYPERLINK' name='' editable='0' dirty='0' zorder='1' fieldid='7'/></p:ctrl><p:t>나다</p:t>" ++
+        "<p:ctrl><p:fieldEnd beginIDRef='7' fieldid='7'/></p:ctrl></p:run><p:run charPrIDRef='2'><p:t>라</p:t></p:run></p:p>";
+}
+
+test "a new line behind a link takes text and joins in the typed order" {
+    for ([_]struct { unit: u32, left: []const u8, right: []const u8, joined: []const u8 }{
+        .{ .unit = 3, .left = "fieldEnd", .right = "charPrIDRef='2'><p:t>X라</p:t>", .joined = "charPrIDRef='2'><p:t>X라</p:t>" },
+        .{ .unit = 4, .left = "<p:t>라</p:t>", .right = "charPrIDRef='2'><p:t>X</p:t>", .joined = "charPrIDRef='2'><p:t>라X</p:t>" },
+    }) |case| {
+        var session = try open(linked(""));
+        defer session.deinit();
+        try std.testing.expect(try session.splitParagraph(0, 1, case.unit, 0));
+        try std.testing.expect(try session.splice(0, 2, 0, 0, "X"));
+        try expectSaved(&session, &.{ "<p:t>가</p:t>", "<p:t>나다</p:t>", case.left, "</p:p>", case.right });
+        try std.testing.expect(try session.mergeParagraph(0, 1));
+        try expectSaved(&session, &.{ "<p:t>가</p:t>", "fieldBegin", "<p:t>나다</p:t>", "fieldEnd", case.joined });
+    }
+}
+
+test "a line with an object and a link splits behind both and joins" {
+    var session = try open(linked("<p:line/>"));
+    defer session.deinit();
+    try std.testing.expect(try session.splitParagraph(0, 1, 5, 0));
+    try std.testing.expect(try session.spliceAnchored(0, 2, 0, 0, "X"));
+    try expectSaved(&session, &.{ "<p:line/>", "fieldBegin", "fieldEnd", "<p:t>라</p:t>", "</p:p>", "<p:t>X</p:t>" });
+    try std.testing.expect(try session.mergeParagraph(0, 1));
+    try expectSaved(&session, &.{ "<p:line/>", "<p:t>가</p:t>", "fieldBegin", "fieldEnd", "<p:t>라X</p:t>" });
+}
+
 const form = "<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:ctrl><p:fieldBegin id='7' type='CLICK_HERE' name='본문' editable='1' dirty='0' zorder='1' fieldid='7'/></p:ctrl><p:t>첫 줄</p:t></p:run></p:p>" ++
     "<p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>가나다라</p:t></p:run></p:p>" ++
     "<p:p id='3' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>앞</p:t><p:line/><p:t>뒤</p:t></p:run></p:p>" ++

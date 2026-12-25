@@ -2,6 +2,20 @@
 const std = @import("std");
 const P = @import("paragraph_text_positions.zig");
 const Action = @import("field_source_outside_positions.zig").Action;
+const Range = @import("field_text_ranges.zig").Range;
+
+/// The fields that this row may stand in. The later part of a split paragraph without a marker
+/// list left every marker in the first part, so a field that ends there does not reach it.
+fn reaching(a: std.mem.Allocator, row: *const @import("paragraph_structure_values.zig").Paragraph, node: @import("xml_part_tree.zig").Element, section: usize, fields: []const Range) ![]Range {
+    var kept: std.ArrayList(Range) = .empty;
+    errdefer kept.deinit(a);
+    for (fields) |field| {
+        if (row.generated_id != null and field.section == section and node.start_tag.end <= field.content_end and field.content_end < node.end) continue;
+        try kept.append(a, field);
+    }
+    return kept.toOwnedSlice(a);
+}
+
 pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, end: u32, action: Action) anyerror!?[]P.Segment {
     if (end < start) return error.InvalidTextPosition;
     const part = &s.sections[section];
@@ -18,8 +32,10 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
     // Only rows overlapping an inherited field need its identity proof.
     if (row.template_element >= part.tree.elements.len) return error.SourceBindingMismatch;
     const node = part.tree.elements[row.template_element];
+    const fields = try reaching(a, row, node, section, lease.source.fields);
+    defer a.free(fields);
     var overlaps = false;
-    for (lease.source.fields) |f| if (f.section == section and node.end > f.content_start and node.start_tag.start < f.content_end) {
+    for (fields) |f| if (f.section == section and node.end > f.content_start and node.start_tag.start < f.content_end) {
         overlaps = true;
     };
     if (!overlaps) return null;
@@ -34,7 +50,7 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
         defer a.free(local_locations);
         const local_segments = try @import("anchor_text_positions.zig").buildForFieldText(a, &part.tree, &row.sites, local_locations, 1);
         defer a.free(local_segments);
-        for (lease.source.fields) |field| {
+        for (fields) |field| {
             if (@import("field_text_positions.zig").project(field, section, local_segments) != null) return error.ProtectedFieldRange;
         }
         return null;
@@ -43,7 +59,7 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
     // Only a successfully prepared plan delegates; identity failures below are
     // never converted into a permissive null fallback.
     var legacy_content = true;
-    for (lease.source.fields) |field| {
+    for (fields) |field| {
         if (field.section != section or node.end <= field.content_start or node.start_tag.start >= field.content_end) continue;
         if (try @import("field_label_content_policy.zig").firstUnsupportedNode(&part.tree, field, lease.source.fields, &lease.source.report, false) != null) legacy_content = false;
     }
@@ -66,7 +82,7 @@ pub fn prepareAction(s: anytype, section: usize, paragraph: usize, start: u32, e
     const Span = @import("field_current_spans.zig").Span;
     var spans: std.ArrayList(Span) = .empty;
     defer spans.deinit(a);
-    for (lease.source.fields) |f| {
+    for (fields) |f| {
         if (@import("field_text_positions.zig").project(f, section, segments)) |span| try spans.append(a, .{ .begin_element = lease.source.report.markers[f.begin_marker].element_index, .paragraph_index = 0, .start = span.start_unit, .end = span.end_unit });
     }
     if (spans.items.len == 0) {

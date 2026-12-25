@@ -63,6 +63,22 @@ fn protected(projection: *const @import("field_current_spans.zig").Projection, t
     return result;
 }
 
+/// Text typed in front of a split part continues the text behind it, like in any other paragraph.
+/// It stays in front of the first field mark of this part.
+fn leading(tree: *const Tree, row: *const Paragraph, segments: []const Segment, first: usize) usize {
+    const last = Tx.rowInsertionSite(&row.sites, segments, 0, true) orelse return first;
+    const marks = row.field_positions.?;
+    if (marks.len == 0) return last;
+    if (row.pieces != null) return first;
+    const mark = tree.elements[marks[0].element_index].start_tag.start;
+    var site = first;
+    for (segments) |segment| {
+        if (segment.index > last or row.sites.items[segment.index].start >= mark) break;
+        site = segment.index;
+    }
+    return site;
+}
+
 /// 호출자가 준 report도 strict range/current topology 검증을 거칩니다.
 pub fn select(a: std.mem.Allocator, trees: []const Tree, section: usize, current: *const Values, index: usize, report: *const Fields.Report, start: u32, deleted: u32, options: Sites.Options, limit: usize) !usize {
     if (section >= trees.len) return error.InvalidSectionIndex;
@@ -90,7 +106,7 @@ pub fn selectProjected(a: std.mem.Allocator, trees: []const Tree, section: usize
     try @import("paragraph_text_positions.zig").validateBoundary(&row.sites, segments, start);
     try @import("paragraph_text_positions.zig").validateBoundary(&row.sites, segments, end);
     const left = Tx.insertionSite(&row.sites, segments, start) orelse return error.InvalidTextPosition;
-    if (deleted == 0) return left;
+    if (deleted == 0) return if (row.generated_id != null and start == 0) leading(tree, row, segments, left) else left;
     var at_end = false;
     for (spans) |span| if (span.paragraph_index == index and span.end == start) {
         at_end = true;
