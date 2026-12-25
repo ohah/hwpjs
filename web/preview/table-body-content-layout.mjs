@@ -700,6 +700,11 @@ export function layoutTableBodyContent(
   const paperEntries = entries.filter((entry) => entry.paperFlow);
   if (paperEntries.length && bodyPictures.length)
     return unavailable('UnsupportedMixedPaperTablePictures');
+  // A table is planned with the text before it alone, which holds no picture of the text after it.
+  const picturesIn = (rows) => {
+    const present = new Set(rows.map((row) => `${row.section}:${row.paragraph}`));
+    return bodyPictures.filter((p) => present.has(`${p.section}:${p.paragraph}`));
+  };
   const baseOptions = paperEntries.length
     ? {
         paginateRows: (rows, setting, flows, options) =>
@@ -708,7 +713,7 @@ export function layoutTableBodyContent(
     : bodyPictures.some((p) => p.flow.textWrap === 0 || p.caption != null)
       ? {
           paginateRows: (rows, setting, flows, options) =>
-            paginateReservedPictureRows(rows, setting, flows, bodyPictures, body, measure, {
+            paginateReservedPictureRows(rows, setting, flows, picturesIn(rows), body, measure, {
               ...options,
               captionParagraphs: content.paragraphs,
               edgePolicy: 'inside-start-outside-end',
@@ -717,7 +722,7 @@ export function layoutTableBodyContent(
       : bodyPictures.length
         ? {
             paginateRows: (rows, setting, flows, options) =>
-              paginatePictureRows(rows, setting, flows, bodyPictures, body, options),
+              paginatePictureRows(rows, setting, flows, picturesIn(rows), body, options),
           }
         : {};
   let result = layoutMeasuredMultipleTables(entries, sequence, setting, flows, {
@@ -751,9 +756,21 @@ export function layoutTableBodyContent(
         }
       : {}),
   });
-  if (result.state !== 'placed') return result;
+  // A failure that names no object is that of the text around a picture, which can go without it.
+  const besidePicture = (failure) =>
+    bodyPictures.length && failure.tableNode === undefined && failure.pictureNode === undefined
+      ? {
+          ...failure,
+          section: bodyPictures[0].section,
+          paragraph: bodyPictures[0].paragraph,
+          pictureNode: bodyPictures[0].pictureNode,
+        }
+      : failure;
+  if (result.state !== 'placed') return besidePicture(result);
+  if (bodyPictures.length && result.pictureReservations?.length !== bodyPictures.length)
+    return unavailable('AmbiguousPicturePageAnchor');
   result = projectInlinePictureCaptions(content, pictureIndex, result, glyphMeasure, maxRows);
-  if (result.state === 'unavailable') return result;
+  if (result.state === 'unavailable') return besidePicture(result);
   for (const entry of entries) {
     if (entry.paperFlow) continue;
     if (entry.inlineFlow) continue;
