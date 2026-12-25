@@ -3,6 +3,20 @@ import { createPrintPdf } from './print-pdf.mjs';
 
 const active = new WeakMap();
 
+/** What stopped the pages, with the code for a report behind it. */
+function refusal(message) {
+  if (!/^[A-Z][a-z]+[A-Z]\w*(:|$)/.test(message)) return message;
+  if (message === 'IncompletePrintLayout:InlineChartPageOverflow')
+    return '차트가 본문 영역을 벗어났습니다. 차트 크기를 줄이거나 새 문단에 놓아 주세요.';
+  if (message === 'StalePrintDocument') return '문서가 바뀌었습니다. 인쇄 미리보기를 다시 여세요.';
+  const text = message.startsWith('IncompletePrintLayout')
+    ? '아직 쪽으로 나눌 수 없는 내용이 있는 문서입니다.'
+    : /Budget/.test(message)
+      ? '쪽이 너무 많거나 커서 한 번에 만들 수 없습니다.'
+      : '아직 인쇄할 수 없는 개체가 있습니다.';
+  return `${text} (${message})`;
+}
+
 export function openPrintPreview(
   document,
   capture,
@@ -77,6 +91,8 @@ export function openPrintPreview(
     previous.disabled = ordinal === 0;
     next.disabled = ordinal === job.pages.length - 1;
   };
+  let resolveClosed;
+  const closed = new Promise((resolve) => (resolveClosed = resolve));
   const cleanup = () => {
     if (ended) return;
     ended = true;
@@ -90,6 +106,7 @@ export function openPrintPreview(
     if (dialog.open) dialog.close();
     dialog.remove();
     if (invoker?.isConnected) invoker.focus?.();
+    resolveClosed();
   };
   download.addEventListener('click', (event) => {
     if (job && isCurrent(job.token)) return;
@@ -181,14 +198,10 @@ export function openPrintPreview(
       return true;
     } catch (error) {
       if (!ended) {
-        const reason =
-          error.message === 'IncompletePrintLayout:InlineChartPageOverflow'
-            ? '차트가 본문 영역을 벗어났습니다. 차트 크기를 줄이거나 새 문단에 놓아 주세요.'
-            : error.message;
-        status.textContent = `출력을 준비하지 못했습니다. ${reason}`;
+        status.textContent = `출력을 준비하지 못했습니다. ${refusal(error.message)}`;
       }
       return false;
     }
   })();
-  return Object.freeze({ close: cleanup, ready });
+  return Object.freeze({ close: cleanup, ready, closed });
 }

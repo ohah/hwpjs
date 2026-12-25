@@ -2,6 +2,7 @@ import { tableCellHatchOptions } from './table-cell-fill-draft.ts';
 import { createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
 import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
 import { createDialogLayer } from './dialog-layer.ts';
+import { statusText } from './status-text.ts';
 import {
   tableCellAppearanceReason,
   tableCellAppearanceValues,
@@ -823,7 +824,7 @@ export function createTableCellAppearanceView(
       refresh();
     },
     setStatus(value: string) {
-      reported = value;
+      reported = statusText(value);
       refresh();
     },
     reset(value: TableCellAppearanceCapture) {

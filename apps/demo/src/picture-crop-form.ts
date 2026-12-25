@@ -1,4 +1,5 @@
 import type { HeadlessEditor, PictureCropRect } from '@hwpjs/core';
+import { statusText } from './status-text.ts';
 import { createPictureCropPort, type PictureCropCapture } from './picture-crop-port.ts';
 import type { PictureReplacementHost } from './picture-replacement-port.ts';
 import type { ObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
@@ -180,7 +181,10 @@ export function createPictureCropForm(options: {
               '자르기가 반영됐을 수 있습니다. 다시 적용하지 말고 화면을 확인하세요.',
             ),
           );
-        } else reason = result.error ?? '자르기를 적용하지 못했습니다. 속성 창을 다시 열어주세요.';
+        } else
+          reason =
+            statusText(result.error ?? '') ||
+            '자르기를 적용하지 못했습니다. 속성 창을 다시 열어주세요.';
       } catch (error) {
         if (!disposed) {
           if (started) {
@@ -188,7 +192,7 @@ export function createPictureCropForm(options: {
             notify(() =>
               options.onStatus('자르기 결과를 확인할 수 없습니다. 자동 재시도하지 마세요.'),
             );
-          } else reason = String(error);
+          } else reason = statusText(String(error));
         }
       } finally {
         pending = false;
@@ -217,7 +221,7 @@ export function createPictureCropForm(options: {
       },
       (error) => {
         if (!disposed) {
-          reason = String(error);
+          reason = statusText(String(error));
           refresh();
         }
       },

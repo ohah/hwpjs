@@ -7,4 +7,4 @@ export function openPrintPreview(
     filename?: string;
     isCurrent?: (token: PrintRasterJob<'jpeg'>['token']) => boolean;
   },
-): Readonly<{ close(): void; ready: Promise<boolean> }>;
+): Readonly<{ close(): void; ready: Promise<boolean>; closed: Promise<void> }>;

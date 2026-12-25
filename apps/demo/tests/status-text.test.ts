@@ -44,11 +44,24 @@ test('도구 상태만 새로 읽으라는 알림은 보일 말이 없다', () =
   expect(statusText('서식 지원 정보를 확인했습니다.')).toBe('');
 });
 
-test('모르는 안내와 코드는 그대로 둔다', () => {
+test('문장 뒤나 오류 이름 뒤에 붙은 코드도 풀어 쓴다', () => {
+  expect(statusText('Error: UnsupportedDocumentSignature')).toBe(
+    'HWP나 HWPX 문서가 아니어서 열 수 없습니다.',
+  );
+  expect(statusText('그림을 삭제하지 못했습니다. Error: ReadOnlyDocument')).toBe(
+    '그림을 삭제하지 못했습니다. 읽기 전용 문서입니다.',
+  );
+  expect(statusText('SomethingElse')).toBe('작업을 마치지 못했습니다. (SomethingElse)');
+});
+
+test('편집을 다시 받을 때마다 나오는 안내는 방금 한 일의 결과를 지우지 않는다', () => {
+  expect(statusText('클릭·드래그 선택 후 입력하세요. 변경 후 재조판이 필요합니다.')).toBe('');
+});
+
+test('모르는 안내는 그대로 둔다', () => {
   for (const message of [
     '커서 위치를 선택했습니다.',
     '실행 취소/다시 실행 실패: SomethingElse',
-    'SomethingElse',
     '문단 분할 적용 · 재조판 필요 · 보호된 문단의 대기 입력은 적용되지 않았습니다.',
   ])
     expect(statusText(message)).toBe(message);

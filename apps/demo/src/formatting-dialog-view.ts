@@ -1,4 +1,5 @@
 import { createDialogLayer } from './dialog-layer.ts';
+import { statusText } from './status-text.ts';
 import { characterSizeFromPoints, type FormattingDialogObservation } from './formatting-bridge.ts';
 // @ts-ignore Shared display enum, never a second Native ordinal table.
 import { paragraphAlignments } from '../../../web/preview/paragraph-alignments.mjs';
@@ -309,7 +310,7 @@ export function createFormattingDialogView(
       refresh();
     },
     setStatus(message: string) {
-      status.textContent = message;
+      status.textContent = statusText(message);
     },
     destroy() {
       layer.destroy();

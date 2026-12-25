@@ -31,6 +31,12 @@ const messages: Readonly<Record<string, string>> = {
   UnsupportedNamedFieldCreateOwner: '머리말·각주·글상자에는 링크나 누름틀을 넣을 수 없습니다.',
   UnsupportedNamedFieldCreateSite: '이 위치에는 링크나 누름틀을 넣을 수 없습니다.',
   NoDocument: '문서를 먼저 여세요.',
+  UnsupportedDocumentSignature: 'HWP나 HWPX 문서가 아니어서 열 수 없습니다.',
+  UnsupportedEncryption: '지원하지 않는 방식으로 암호화한 문서입니다.',
+  LimitExceeded: '문서가 너무 커서 처리할 수 없습니다.',
+  DocumentTooLarge: '문서가 너무 커서 열 수 없습니다.',
+  StaleNoteInsertSelection: '커서 위치가 바뀌어 넣지 않았습니다. 다시 해 보세요.',
+  MissingNoteResources: '이 문서에는 각주에 쓸 글자 모양이 없습니다.',
   EditorNotReady: '문서를 준비하는 중입니다.',
   RefreshRequired: '화면을 새로고침한 뒤 계속하세요.',
   FormattingPending: '이전 서식 명령이 끝나지 않았습니다.',
@@ -41,6 +47,8 @@ function reasonText(code: string): string | undefined {
   if (messages[code]) return messages[code];
   if (/^Unsupported\w+$/.test(code)) return `이 위치에서는 지원하지 않는 편집입니다. (${code})`;
   if (/^Stale\w+$/.test(code)) return `문서나 선택이 바뀌어 적용하지 않았습니다. (${code})`;
+  if (/^(?:Invalid|Missing|Incomplete)\w+$/.test(code))
+    return `문서에 필요한 정보가 없거나 값이 맞지 않습니다. (${code})`;
   return undefined;
 }
 
@@ -48,22 +56,31 @@ function reasonText(code: string): string | undefined {
 const phrases: readonly (readonly [RegExp, string])[] = [
   [/^변경 적용 · 재조판 필요$/, '편집했습니다.'],
   [/^선택 교체 적용 · 재조판 필요$/, '선택한 내용을 바꿨습니다.'],
+  [/^붙여넣기 적용 · 재조판 필요$/, '붙여넣었습니다.'],
   [/^문단 (분할|병합) 적용 · 재조판 필요$/, '편집했습니다.'],
   [/^실행 취소\/다시 실행 적용 · /, '실행 취소나 다시 실행을 적용했습니다.'],
   [/^서식 처리 · 화면 반영 완료$/, '서식을 바꿨습니다.'],
-  [/^클릭·드래그 선택 후 입력하세요\. /, '편집할 수 있습니다.'],
+  // 편집할 때마다 나오므로 방금 한 일의 결과를 지우지 않게 한다.
+  [/^클릭·드래그 선택 후 입력하세요\. /, ''],
   // 도구 상태만 새로 읽으라는 알림이라 보일 말이 없다.
   [/^서식 지원 정보를 확인했습니다\.$/, ''],
 ];
 
 /** 빈 글은 상태 표시줄에 보일 말이 없다는 뜻이다. */
-export function statusText(message: string): string {
+export function statusText(text: string): string {
+  // 오류 객체를 글로 바꾸면 앞에 이름이 붙는다.
+  const message = text.replace(/(^|[.] )Error: /, '$1');
   const known = reasonText(message) ?? phrases.find(([form]) => form.test(message))?.[1];
   if (known !== undefined) return known;
   // 설명 뒤에 이유 코드만 붙은 형식은 코드를 풀어 쓴다.
   const [, lead, tail] = /^([^:]*[가-힣][^:]*): (\w+)$/.exec(message) ?? [];
   const cause = tail && reasonText(tail);
   if (lead && cause) return `${lead}: ${cause}`;
+  // 문장 뒤에 코드가 이어지는 형식도 코드를 풀어 쓴다.
+  const [, sentence, last] = /^([^]*[가-힣][^]*[.]) ([A-Z]\w+)$/.exec(message) ?? [];
+  if (sentence) return `${sentence} ${reasonText(last!) ?? `(${last})`}`;
+  // 낱말 여럿을 붙인 이름은 코드라서 사용자가 읽을 말을 앞에 둔다.
+  if (/^(?:[A-Z][a-z0-9]+){2,}$/.test(message)) return `작업을 마치지 못했습니다. (${message})`;
   // 결과 코드 뒤에 이유가 붙는 형식은 이유를 우선 보인다.
   const [, code, reason] = /^([\w-]+): ([^]+)$/.exec(message) ?? [];
   return code && messages[code]

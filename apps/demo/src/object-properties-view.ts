@@ -8,6 +8,7 @@ import {
 import type { ObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
 import type { ObjectOuterMarginsSelector } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
+import { statusText } from './status-text.ts';
 import {
   pictureSize,
   proportionalPictureSize,
@@ -294,7 +295,7 @@ export function createObjectPropertiesView(
       refresh();
     },
     setStatus(value) {
-      notice = value;
+      notice = statusText(value);
       refresh();
     },
     setReplacementPending(value) {

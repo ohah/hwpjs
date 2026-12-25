@@ -12,6 +12,8 @@ test('only a read refused as unsupported, read-only or missing is not a failed d
   const empty = Error('MissingPictureImage');
   assert.equal(isFailedOperation({ error: empty, applied: false, read: true }), false);
   assert.equal(isFailedOperation({ error: empty, applied: false }), true);
+  const linked = Error('ExternalPictureImage');
+  assert.equal(isFailedOperation({ error: linked, applied: false, read: true }), false);
   assert.equal(
     isFailedOperation({ error: Error('HistoryMutationUncertain'), applied: false, read: true }),
     true,

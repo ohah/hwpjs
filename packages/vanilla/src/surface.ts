@@ -297,6 +297,8 @@ export type CanvasPrintAvailability = Readonly<
   | { available: false; reason: 'detached' | 'unsupported' | 'not-ready' | 'busy' }
 >;
 export interface CanvasPrintPreview {
+  /** Settles when the preview is closed, after focus went back to where it was opened. */
+  readonly closed: Promise<void>;
   readonly close: () => void;
   readonly ready: Promise<boolean>;
 }
@@ -1152,6 +1154,7 @@ export function createCanvasSurface({
           if (closed) return;
           if (reply.status === 'committed-with-snapshot') {
             focusSurface();
+            status(label + '을 지웠습니다. 실행 취소로 되돌릴 수 있습니다.');
             return;
           }
           if (reply.status === 'rejected-unapplied' || reply.status === 'known-no-op')

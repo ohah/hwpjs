@@ -6028,7 +6028,12 @@ export function createCanvasEditor({
           const unit = snapUnit(committed, Math.max(0, committed.length - previous.kept));
           setSelection({ ...target, unit }, { ...target, unit });
           reveal();
-          report('선택 교체 적용 · 재조판 필요');
+          report(
+            previous.anchor.paragraph === previous.focus.paragraph &&
+              previous.anchor.unit === previous.focus.unit
+              ? '붙여넣기 적용 · 재조판 필요'
+              : '선택 교체 적용 · 재조판 필요',
+          );
           if (previous.queuedText) {
             input.value = committed.slice(0, unit) + previous.queuedText + committed.slice(unit);
             input.setSelectionRange(

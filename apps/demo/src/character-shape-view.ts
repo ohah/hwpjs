@@ -2,6 +2,7 @@ import { createCharacterAtomicFields } from './character-shape-atomic-fields.ts'
 import { createDialogLayer } from './dialog-layer.ts';
 import { characterSizeFromPoints } from './formatting-bridge.ts';
 import { fontNameLabel } from './font-name-view.ts';
+import { statusText } from './status-text.ts';
 import type { CharacterFontLanguage } from '@hwpjs/core';
 // @ts-ignore Canonical language partition order, not a second Native ID table.
 import { FONT_LANGUAGES } from '../../../js/font-face-identity.mjs';
@@ -395,7 +396,7 @@ export function createCharacterShapeView(
         ? '선택 또는 문서 상태가 바뀌었습니다. 닫고 다시 열어주세요.'
         : current.error === 'AtomicCharacterMultiGroupUnavailable'
           ? '여러 명령군의 동시 적용은 아직 지원하지 않습니다. 초안을 지우지 않았습니다.'
-          : current.error || '';
+          : statusText(current.error ?? '');
   }
   return {
     element: layer.element,
