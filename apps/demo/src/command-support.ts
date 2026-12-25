@@ -35,6 +35,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   copy: entry('복사', '클립보드', true),
   paste: entry('붙여넣기', '클립보드', true),
   find: entry('찾기', '검색'),
+  'find-next': entry('다시 찾기', '검색'),
   replace: entry('바꾸기', '검색'),
   'format-copy': entry('서식 복사', '서식', true),
   'insert-shape': entry('도형', '삽입'),

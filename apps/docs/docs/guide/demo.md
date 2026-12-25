@@ -481,7 +481,8 @@ HWP5와 HWPX 모두 새 표의 셀에 바로 [그림을 넣을 수 있습니다]
 | 번호 수준 아래·위로  | Ctrl+숫자판 +·-                     | ⌃숫자판 +·-                    |
 | 글자 색              | Ctrl+M 다음 K·R·B·D·G·Y·C·W         | ⌃M 다음 K·R·B·D·G·Y·C·W        |
 | 각주·미주·그림·표    | Alt+N 다음 N·E·I·T                  | ⌃N 다음 N·E·I·T                |
-| 쪽 번호              | Alt+N 다음 P                        | ⌃N 다음 P                      |
+| 쪽 번호·쪽 감추기    | Alt+N 다음 P·S                      | ⌃N 다음 P·S                    |
+| 다시 찾기            | Ctrl+L                              | ⌃L                             |
 | 링크                 | Ctrl+K 다음 H                       | ⌃K 다음 H                      |
 | 모양 복사            | Ctrl+Alt+C                          | ⌥C                             |
 | 문자표·편집 용지     | Ctrl+F10·F7                         | ⌘F10·F7                        |

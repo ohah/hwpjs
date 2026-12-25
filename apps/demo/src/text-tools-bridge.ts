@@ -116,7 +116,7 @@ export function createTextToolsBridge({
             ? '문서를 먼저 열어주세요.'
             : undefined,
       value = { enabled: reason === undefined, reason };
-    return { find: value, replace: value, 'word-count': value };
+    return { find: value, 'find-next': value, replace: value, 'word-count': value };
   };
   const report = (error: unknown) => {
     if (closed) return;
@@ -218,16 +218,35 @@ export function createTextToolsBridge({
         mode: requestedMode,
       };
       view?.continueFromEnd(requestedMode === 'up' ? '끝부터 계속 찾기' : '처음부터 계속 찾기');
-      status(
-        requestedMode === 'up'
-          ? `${done}처음까지 찾았습니다. 끝부분에서 이어서 찾을까요?`
-          : `${done}끝까지 찾았습니다. 앞부분에서 이어서 찾을까요?`,
-      );
+      if (!view)
+        status(
+          requestedMode === 'up'
+            ? '처음까지 찾았습니다. 한 번 더 찾으면 끝부분부터 찾습니다.'
+            : '끝까지 찾았습니다. 한 번 더 찾으면 앞부분부터 찾습니다.',
+        );
+      else
+        status(
+          requestedMode === 'up'
+            ? `${done}처음까지 찾았습니다. 끝부분에서 이어서 찾을까요?`
+            : `${done}끝까지 찾았습니다. 앞부분에서 이어서 찾을까요?`,
+        );
     } else if (result.status === 'not-found')
       status(done ? `${done}더 바꿀 내용이 없습니다.` : '문서 전체에서 찾지 못했습니다.');
   };
   const find = (continuing = false, override?: SearchDirection) =>
     run((active) => findNext(active, continuing, override));
+  /** Finds the last text again without the dialog. At an edge the next call goes on around it. */
+  const findAgain = (override?: SearchDirection) => {
+    if (!current().query) {
+      open(replaceMode);
+      return;
+    }
+    const around =
+      !view && continuation?.version === editor.getEditorState().stateVersion
+        ? continuation.mode === (override ?? current().direction)
+        : false;
+    void find(around, override);
+  };
   const replaceSelection = () =>
     run(async (active) => {
       const values = current(),
@@ -373,21 +392,21 @@ export function createTextToolsBridge({
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat || pending || editor.getEditorState().status !== 'ready') return;
-    if (!current().query) {
-      open(replaceMode);
-      return;
-    }
-    void find(false, event.shiftKey ? 'up' : current().direction);
+    findAgain(event.shiftKey ? 'up' : current().direction);
   };
   root.addEventListener('keydown', keyboard, true);
   return {
     presentation,
     async action(action: DemoAction): Promise<boolean> {
-      if (!['find', 'replace', 'word-count'].includes(action.command)) return false;
+      if (!['find', 'find-next', 'replace', 'word-count'].includes(action.command)) return false;
       if (closed) return true;
       const available = presentation()[action.command];
       if (!available?.enabled) {
         onStatus(available?.reason ?? '문서를 먼저 열어주세요.');
+        return true;
+      }
+      if (action.command === 'find-next') {
+        findAgain();
         return true;
       }
       if (action.command !== 'word-count') {

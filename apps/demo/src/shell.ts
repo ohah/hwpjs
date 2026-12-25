@@ -103,7 +103,7 @@ const extraTools: readonly Tool[] = [
 const commands = [...toolGroups.flatMap(([, tools]) => tools), ...extraTools];
 const menus: readonly [string, readonly DemoCommand[]][] = [
   ['파일', ['new-document', 'insert-document', 'save', 'print-preview']],
-  ['편집', ['undo', 'redo', 'cut', 'copy', 'paste', 'format-copy', 'find', 'replace']],
+  ['편집', ['undo', 'redo', 'cut', 'copy', 'paste', 'format-copy', 'find', 'find-next', 'replace']],
   [
     '보기',
     [
@@ -212,6 +212,7 @@ const labels = new Map<DemoCommand, string>([
   ['zoom-out', '축소'],
   ['undo', '실행 취소'],
   ['redo', '다시 실행'],
+  ['find-next', '다시 찾기'],
   ['replace', '찾아 바꾸기'],
   ['bold', '굵게'],
   ['italic', '기울임'],

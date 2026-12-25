@@ -38,6 +38,7 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
     ['KeyC', ['Control', 'Alt'], pc],
     ['KeyC', ['Alt'], mac],
   ],
+  'find-next': ['다시 찾기', 'Find again', ['KeyL', ['Control']]],
   'insert-symbol': ['문자표', 'Symbols', ['F10', ['Mod']]],
   'grow-font-size': [
     '글자 크게',

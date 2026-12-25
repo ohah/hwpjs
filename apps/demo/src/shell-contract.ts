@@ -24,6 +24,7 @@ export type DemoCommand =
   | 'copy'
   | 'paste'
   | 'find'
+  | 'find-next'
   | 'replace'
   | 'format-copy'
   | 'insert-shape'
