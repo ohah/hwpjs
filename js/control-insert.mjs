@@ -4,7 +4,12 @@ import {
   requireInlineObjectPlacement,
 } from './hwpx-inline-object-placement.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
-import { checkedPageBorder, pageBorderWire } from './page-border.mjs';
+import {
+  backgroundImageWire,
+  checkedBackgroundImage,
+  checkedPageBorder,
+  pageBorderWire,
+} from './page-border.mjs';
 import {
   checkedColumnWidths,
   checkedNumbering,
@@ -44,6 +49,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'page-area-pages',
   'paragraph-style',
   'numbering',
+  'cell-picture',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -261,6 +267,7 @@ const ownFields = {
     (input) => checkedParagraphStyle(input, { record, integer }),
   ],
   numbering: ['numbering', (input) => checkedNumbering(input, { record, integer })],
+  'cell-picture': ['cellPicture', (input) => checkedBackgroundImage(input, { record })],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -271,7 +278,8 @@ const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) =>
  * page number its place on this page and the pages after it. A new number and hidden parts are
  * about the page of the place. A caption goes into the object at the place, and a click field around
  * text or, with length 0, around its guide. Columns change the definition that holds at the place.
- * A style and a numbering are definitions that the paragraph of the place takes.
+ * A style and a numbering are definitions that the paragraph of the place takes. A cell picture
+ * goes behind the cell that holds it.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
@@ -303,8 +311,11 @@ function wire({
   clickField,
   pageBorder,
   pageAreaPages,
+  cellPicture,
   ...rest
 }) {
+  if (cellPicture !== undefined)
+    return { ...rest, kind: name(rest.kind), cell_picture: backgroundImageWire(cellPicture) };
   if (pageAreaPages) return { ...rest, kind: name(rest.kind), page_area_pages: pageAreaPages };
   if (rest.paragraphStyle) {
     const { paragraphStyle, ...others } = rest;

@@ -388,7 +388,7 @@ export type {
   PageNumberInsertValues,
   ColumnsInsertValues,
   ColumnWidth,
-  PageBackgroundImage,
+  BackgroundImage,
   PageBorderInsertValues,
   PageAreaPagesInsertValues,
   ParagraphStyleInsertValues,

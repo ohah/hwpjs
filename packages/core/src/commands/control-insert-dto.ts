@@ -24,7 +24,8 @@ export type ControlInsertKind =
   | 'page-border'
   | 'page-area-pages'
   | 'paragraph-style'
-  | 'numbering';
+  | 'numbering'
+  | 'cell-picture';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -153,7 +154,7 @@ interface PageBorderSides<Value> {
   readonly top: Value;
   readonly bottom: Value;
 }
-export interface PageBackgroundImage {
+export interface BackgroundImage {
   /** `TOTAL` fits the size, `TILE` repeats, and the others name a place. HWP5 has no `ZOOM`. */
   readonly mode:
     | 'TOTAL'
@@ -175,7 +176,7 @@ export interface PageBorderInsertValues {
    * The picture behind the pages, or null for none. Without `data` the present picture lies in
    * another way. It stays as it is when this is left out.
    */
-  readonly image?: PageBackgroundImage | null;
+  readonly image?: BackgroundImage | null;
   /** Outwards from the text area, or inwards from the edges of the paper. */
   readonly basis?: 'page' | 'paper';
   /** HWPUNIT. 5 mm by default. */
@@ -310,7 +311,9 @@ export type ControlInsertOptions =
   | { readonly kind: 'page-border'; readonly pageBorder: PageBorderInsertValues }
   | { readonly kind: 'page-area-pages'; readonly pageAreaPages: PageAreaPagesInsertValues }
   | { readonly kind: 'paragraph-style'; readonly paragraphStyle: ParagraphStyleInsertValues }
-  | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues };
+  | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues }
+  /** The picture behind the cell that holds the target, in place of its color. Null takes it away. */
+  | { readonly kind: 'cell-picture'; readonly cellPicture: BackgroundImage | null };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: CheckedDrawingInsertBox;
@@ -328,6 +331,7 @@ export interface CheckedControlInsertOptions {
   readonly pageAreaPages?: PageAreaPagesInsertValues;
   readonly paragraphStyle?: ParagraphStyleInsertValues;
   readonly numbering?: NumberingInsertValues;
+  readonly cellPicture?: BackgroundImage | null;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

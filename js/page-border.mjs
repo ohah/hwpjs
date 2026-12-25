@@ -8,7 +8,7 @@ const PAGES = ['all', 'not_first', 'first_only'];
 export const PAGE_BACKGROUND_NODE = 0xffffffff;
 
 /** The ways in which a picture lies behind the pages. Only HWPX has `ZOOM`. */
-export const PAGE_IMAGE_MODES = Object.freeze([
+export const BACKGROUND_IMAGE_MODES = Object.freeze([
   'TOTAL',
   'ZOOM',
   'TILE',
@@ -81,6 +81,19 @@ export function readPageBorder(wasm, memory, name, section) {
   }
 }
 
+/** Checks a picture behind the pages or a cell. Null takes the present one away. */
+export function checkedBackgroundImage(input, { record }) {
+  if (input === null) return null;
+  const { mode, data } = record(input, ['mode'], ['data']);
+  if (!BACKGROUND_IMAGE_MODES.includes(mode)) throw Error('InvalidControlInsertRequest');
+  return {
+    mode,
+    ...(data !== undefined && {
+      data: copyFileTransformInput(data, maxImageBytes, 'BackgroundImage'),
+    }),
+  };
+}
+
 /** Checks the values of a change with the helpers of the insertion transport. */
 export function checkedPageBorder(input, { record, integer, flag }) {
   const p = record(
@@ -104,21 +117,12 @@ export function checkedPageBorder(input, { record, integer, flag }) {
     };
   }
   const offsets = record(p.offsets ?? {}, [], PAGE_BORDER_SIDES);
-  const picture = (input) => {
-    const { mode, data } = record(input, ['mode'], ['data']);
-    return {
-      mode: one(PAGE_IMAGE_MODES, mode),
-      ...(data !== undefined && {
-        data: copyFileTransformInput(data, maxImageBytes, 'PageBackgroundImage'),
-      }),
-    };
-  };
   return {
     lines: checked,
     ...(p.background !== undefined && {
       background: p.background === null ? null : integer(p.background, 0, 0xffffff),
     }),
-    ...(p.image !== undefined && { image: p.image === null ? null : picture(p.image) }),
+    ...(p.image !== undefined && { image: checkedBackgroundImage(p.image, { record }) }),
     basis: one(['page', 'paper'], p.basis ?? 'page'),
     offsets: Object.fromEntries(
       PAGE_BORDER_SIDES.map((side) => [side, integer(offsets[side] ?? 1417, 0, 0x7fff)]),
@@ -137,7 +141,7 @@ function base64(bytes) {
   return btoa(parts.join(''));
 }
 
-function imageWire(image) {
+export function backgroundImageWire(image) {
   if (image === undefined) return { keep: {} };
   if (image === null) return { none: {} };
   const { mode, data } = image;
@@ -147,7 +151,7 @@ function imageWire(image) {
 export function pageBorderWire({ lines, background, image, fillArea, pages, ...rest }) {
   return {
     ...rest,
-    image: imageWire(image),
+    image: backgroundImageWire(image),
     edges: PAGE_BORDER_SIDES.map((side) => {
       if (!lines[side]) return null;
       const { width, ...line } = lines[side];

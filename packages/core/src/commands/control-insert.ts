@@ -21,7 +21,7 @@ export type {
   PageNumberInsertValues,
   ColumnsInsertValues,
   ColumnWidth,
-  PageBackgroundImage,
+  BackgroundImage,
   PageBorderInsertValues,
   PageAreaPagesInsertValues,
   ParagraphStyleInsertValues,
@@ -153,7 +153,7 @@ export function controlInsertMessage(
     options.caption ??
     options.paragraphStyle ??
     options.numbering ??
-    (options.box?.inLine || undefined);
+    (options.box?.inLine || options.cellPicture !== undefined || undefined);
   const stands = field
     ? takesLink(target)
     : inText

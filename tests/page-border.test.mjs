@@ -132,7 +132,7 @@ for (const [format, name] of [
     };
     assert.throws(() => document.change({ image: { mode: 'ROUND' } }), /InvalidControlInsert/);
     assert.throws(() => document.change({ image: { mode: 'TOTAL', data: 'x' } }), TypeError);
-    assert.equal(document.change({ image: { mode: 'TILE' } }).error, 'MissingPageBackgroundImage');
+    assert.equal(document.change({ image: { mode: 'TILE' } }).error, 'MissingBackgroundImage');
     const text = new TextEncoder().encode('no picture');
     assert.equal(document.change({ image: { mode: 'TILE', data: text } }).application, 'unapplied');
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(source));
