@@ -23,6 +23,7 @@ import type {
 } from '../../../packages/vanilla/src/new-drawing.ts';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import type { ActionAvailability } from './shell-contract.ts';
+import { cellPictureForm } from './background-image-fields.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
 import { columnWidthFields, createDefinitionInserter } from './definition-tools.ts';
@@ -123,6 +124,7 @@ export function createControlInsertTool(options: {
       | 'columns'
       | 'caption'
       | 'text'
+      | 'cell'
       | PageAreaKind,
   ): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
@@ -133,6 +135,8 @@ export function createControlInsertTool(options: {
       return options.host()?.getObjectPlace?.()
         ? { enabled: true, surfaceSelection: true }
         : { enabled: false, reason: '개체를 고르거나 표 안에 커서를 두세요.' };
+    if (kind === 'cell' && !caretCell())
+      return { enabled: false, reason: '표의 셀 안에 커서를 두세요.' };
     if (kind !== 'shape' && kind !== 'header' && kind !== 'footer') return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
@@ -675,6 +679,48 @@ export function createControlInsertTool(options: {
     openChoices('columns-dialog', '다단 설정', fields, '적용');
   }
 
+  /** The caret, when it stands in a cell of a table. */
+  function caretCell(): SelectionTarget | null {
+    const { selection, content } = editor.getEditorState() as {
+      selection?: SelectionTarget | null;
+      content?: { paragraphs?: { section: number; paragraph: number; tableCell?: unknown }[] };
+    };
+    const inCell = content?.paragraphs?.some(
+      (row) =>
+        row.tableCell &&
+        row.section === selection?.section &&
+        row.paragraph === selection.paragraph,
+    );
+    return inCell ? selection! : null;
+  }
+
+  function openCellPicture() {
+    const cell = caretCell();
+    if (!cell) return options.onStatus('표의 셀 안에 커서를 두세요.');
+    const place = { section: cell.section, paragraph: cell.paragraph, unit: cell.startUnit };
+    openChoices(
+      'cell-picture-dialog',
+      '셀 배경 그림',
+      (rows) =>
+        cellPictureForm(
+          rows,
+          hwp5(),
+          () => presentation('cell'),
+          async (cellPicture) => {
+            const placed = await insert(
+              at(place),
+              { kind: 'cell-picture', cellPicture },
+              cellPicture ? '셀 배경 그림을 바꿨습니다.' : '셀 배경 그림을 없앴습니다.',
+              '셀 배경 그림을 바꾸지 못했습니다. 저장된 표의 셀인지, 셀에 그림이 있는지 확인하세요.',
+            );
+            if (placed && !disposed) await moveCaret(place).catch(() => {});
+            if (!disposed) options.onClose();
+          },
+        ),
+      '적용',
+    );
+  }
+
   /** The section with the caret, or that of the page on view. Its text stays as it is. */
   function openPageBorder() {
     const host = options.host();
@@ -960,6 +1006,7 @@ export function createControlInsertTool(options: {
     insertBand,
     openColumns,
     openPageBorder,
+    openCellPicture,
     insertMemo,
     dispose() {
       disposed = true;

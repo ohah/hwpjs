@@ -39,6 +39,7 @@ export type DemoCommand =
   | 'table-cell-properties'
   | 'delete-original-table'
   | 'table-cell-appearance'
+  | 'table-cell-picture'
   | 'table-cell-background'
   | 'table-cell-border'
   | 'insert-chart'

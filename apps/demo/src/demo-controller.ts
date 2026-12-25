@@ -1083,6 +1083,7 @@ export async function mountDemo(
       'table-cell-background': cellAppearance,
       'table-cell-border': cellAppearance,
       'table-cell-appearance': cellAppearance,
+      'table-cell-picture': controlInsert.presentation('cell'),
       'insert-symbol': {
         enabled: ready && !!state.selection,
         reason: !ready
@@ -1576,6 +1577,10 @@ export async function mountDemo(
     }
     if (action.command === 'delete-comment' || action.command === 'delete-page-area') {
       void fieldRemove.remove(action.command === 'delete-comment' ? 'memo' : 'page-area');
+      return;
+    }
+    if (action.command === 'table-cell-picture') {
+      controlInsert.openCellPicture();
       return;
     }
     if (action.command === 'page-border') {

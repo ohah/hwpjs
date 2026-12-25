@@ -50,6 +50,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'delete-original-table': entry('표 전체 삭제', '표', true),
   'table-cell-properties': entry('표/셀 속성', '표', true),
   'table-cell-appearance': entry('셀 테두리/배경', '표', true),
+  'table-cell-picture': entry('셀 배경 그림', '표', true),
   'table-cell-background': entry('셀 배경', '표', true),
   'table-cell-border': entry('셀 테두리', '표', true),
   'insert-chart': entry('차트', '삽입', true),
@@ -373,7 +374,13 @@ const contextCommandGroups = [
   ],
   ['find', 'replace', 'word-count'],
   ['zoom-in', 'zoom-out'],
-  ['table-cell-block', 'table-cell-block-extend', 'table-cell-properties', 'table-cell-appearance'],
+  [
+    'table-cell-block',
+    'table-cell-block-extend',
+    'table-cell-properties',
+    'table-cell-appearance',
+    'table-cell-picture',
+  ],
   ['table-cell-merge', 'table-cell-split', 'table-cell-width-equal', 'table-cell-height-equal'],
   [
     'generated-table-insert-row-before',
