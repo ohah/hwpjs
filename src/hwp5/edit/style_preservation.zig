@@ -1817,7 +1817,9 @@ pub const Session = opaque {
         if (request.section >= state.document.sections.len) return error.InvalidSection;
         const section = &state.document.sections[request.section];
         if (request.paragraph >= section.paragraphs.len) return error.InvalidParagraph;
-        if (section.paragraphs[request.paragraph].parent_node != null) return error.UnsupportedInsertCaretOwner;
+        const nested = section.paragraphs[request.paragraph].parent_node != null;
+        // A table that is not saved yet would move the paragraphs of the cells.
+        if (nested and state.created_tables[request.section].entries.len != 0) return error.UnsupportedInsertPendingTable;
         const checkpoint = try self.createCheckpoint(max_bytes);
         defer checkpoint.deinit();
         errdefer {
@@ -1832,24 +1834,31 @@ pub const Session = opaque {
             defer settled.deinit(a);
             settled.exchange(state, index);
         }
-        const host = insertion.bodyParagraph(section.*, ordinal) orelse return error.SourceBindingMismatch;
-        const text = try @import("plain_text_content.zig").textBytes(a, section.paragraphs[host]);
-        defer a.free(text);
-        const place = try insertion.placeOf(text, request.unit);
+        const host = if (nested) request.paragraph else insertion.bodyParagraph(section.*, ordinal) orelse return error.SourceBindingMismatch;
+        // An empty paragraph may have no text at all.
+        const place: insertion.Place = if (request.unit == 0) .{ .at_end = false, .only_settings = false } else parted: {
+            const text = try @import("plain_text_content.zig").textBytes(a, section.paragraphs[host]);
+            defer a.free(text);
+            break :parted try insertion.placeOf(text, request.unit);
+        };
         var before = ordinal;
-        if (request.unit != 0) {
+        if (nested) {
+            if (request.unit != 0) try self.applyDirect(.{ .split_paragraph = .{ .section = request.section, .paragraph = host, .at_unit = request.unit } }, null);
+            state.refreshSourceViews();
+        } else if (request.unit != 0) {
             before += 1;
             if (!place.at_end or insertion.bodyParagraph(section.*, before) == null)
                 try self.applyDirect(.{ .split_paragraph = .{ .section = request.section, .paragraph = host, .at_unit = request.unit } }, null);
             state.refreshSourceViews();
         }
 
+        const around: @import("document_insert_source.zig").Host = if (nested) try self.insertHost(request.section, host) else .{};
         const info = try self.originalInfo();
         defer if (info.owned) a.free(info.bytes);
         // Shapes that this session made get their place in front of those of the donor.
         const own = try @import("resource_docinfo.zig").write(a, info.bytes, version, &state.document, state.para_count, state.char_count, max_stream);
         defer a.free(own);
-        var donor = try insertion.read(a, &state.source.file, state.decoded, state.chart_resources, own, version, request.bytes, max_stream);
+        var donor = try insertion.read(a, &state.source.file, state.decoded, state.chart_resources, own, version, request.bytes, around, max_stream);
         defer donor.deinit(a);
         std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &donor.resources);
         a.free(state.document.bullet_resources);
@@ -1861,13 +1870,20 @@ pub const Session = opaque {
         state.document.font_resources.deinit(a);
         state.document.font_resources = .{};
         state.refreshSourceViews();
-        const target = insertion.bodyParagraph(section.*, before) orelse return error.SourceBindingMismatch;
-        var prepared = try insertion.prepare(a, state.decoded[request.section], section.*, state.created_tables[request.section], state.cell_backgrounds, version, request.section, target, donor.raw, self.createdTableResources(), created_table_limits);
+        const target = if (!nested) insertion.bodyParagraph(section.*, before) orelse return error.SourceBindingMismatch else if (request.unit == 0) host else for (section.paragraphs[host + 1 ..], host + 1..) |p, index| {
+            // The other half stands behind the objects of this one, in the same list.
+            if (p.parent_node == section.paragraphs[host].parent_node) break index;
+        } else return error.SourceBindingMismatch;
+        var prepared = try insertion.prepare(a, state.decoded[request.section], section.*, state.created_tables[request.section], state.cell_backgrounds, version, request.section, target, donor.raw, donor.top_level, self.createdTableResources(), created_table_limits);
         defer prepared.target.deinit(a);
         std.mem.swap(model.Section, section, &prepared.target.section);
         std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.section], &prepared.target.tables);
         std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.target.backgrounds);
         state.refreshSourceViews();
+        if (nested) {
+            if (request.placed) |placed| placed.* = prepared.end;
+            return;
+        }
         var behind = before + donor.top_level;
         if (place.only_settings) {
             const first = section.paragraphs[prepared.first];
@@ -1878,6 +1894,12 @@ pub const Session = opaque {
             behind -= 1;
         }
         if (request.placed) |placed| placed.* = insertion.bodyParagraph(section.*, behind);
+    }
+    fn insertHost(self: *Session, section: usize, index: usize) !@import("document_insert_source.zig").Host {
+        const state = self.getState();
+        const current = state.document.sections[section].paragraphs[index];
+        const node = current.source_node orelse current.header_template orelse return error.SourceBindingMismatch;
+        return @import("document_insert_session.zig").hostOf(state.allocator, state.decoded[section], state.source.header.version(), node);
     }
     fn joinObjectParagraph(self: *Session, edit: @import("merge_session.zig").Merge) !void {
         try self.restructureObjectParagraph(.{ .merge = edit });

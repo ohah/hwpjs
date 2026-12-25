@@ -13,6 +13,9 @@ const last_of_list = 0x80000000;
 const Run = struct { at: u32, id: u32 };
 const Cut = struct { at: u32, units: u32 };
 
+/// Where the text goes. A cell or a box has no pages of its own, and only cells and the body hold notes.
+pub const Host = struct { nested: bool = false, notes: bool = true };
+
 pub const Written = struct {
     raw: []u8,
     /// Paragraphs that stand in the text itself, not in its tables or boxes.
@@ -20,18 +23,18 @@ pub const Written = struct {
 };
 
 /// Memory belongs to the arena of `merge`.
-pub fn write(merge: *Merge, instance: *u32, limit: usize) !Written {
+pub fn write(merge: *Merge, instance: *u32, host: Host, limit: usize) !Written {
     var out: std.ArrayList(u8) = .empty;
     var top_level: usize = 0;
     for (0..merge.source.section_count) |index| {
         const raw = try merge.source.decodeSection(merge.a, index);
         const tree = try @import("source_tree.zig").parse(merge.a, raw, merge.source.header.version(), .{});
-        var copy: Copy = .{ .merge = merge, .tree = tree, .out = &out, .instance = instance, .limit = limit };
+        var copy: Copy = .{ .merge = merge, .tree = tree, .out = &out, .instance = instance, .limit = limit, .host = host };
         var fields: std.ArrayList(bool) = .empty;
         var node: usize = 0;
         while (node < tree.nodes.len) : (node = tree.nodes[node].subtree_end) {
             if (tree.nodes[node].record.value != .header) return error.UnsupportedInsertRecord;
-            try copy.paragraph(node, &fields, .{ .new_page = index != 0 and node == 0 });
+            try copy.paragraph(node, &fields, .{ .new_page = index != 0 and node == 0 and !host.nested });
             top_level += 1;
         }
         // A field that began in this text has to end in it.
@@ -46,6 +49,7 @@ const Copy = struct {
     out: *std.ArrayList(u8),
     instance: *u32,
     limit: usize,
+    host: Host,
 
     fn paragraph(self: *Copy, node: usize, fields: *std.ArrayList(bool), place: struct { nested: bool = false, new_page: bool = false }) anyerror!void {
         const a = self.merge.a;
@@ -97,6 +101,7 @@ const Copy = struct {
                         const id = nodes[control].record.value.control_header.id;
                         if (id != std.mem.readInt(u32, bytes[at + 2 ..][0..4], .little)) return error.UnsupportedInsertRecord;
                         if (id == rules.form_id) return error.UnsupportedInsertForm;
+                        if (!self.host.notes and @import("../body/note_control.zig").kind(id) != null) return error.UnsupportedInsertNote;
                         // A cell or a box may set columns of its own.
                         cut = id == memo or (!place.nested and std.mem.indexOfScalar(u32, &settings, id) != null);
                         if (code == 3) try fields.append(a, cut);
@@ -135,7 +140,7 @@ const Copy = struct {
         head[Header.style_id_offset] = try self.merge.style(head[Header.style_id_offset]);
         if (!place.nested) {
             // The page and the columns are those of this document.
-            head[Header.break_flags_offset] &= ~@as(u8, 3);
+            head[Header.break_flags_offset] &= if (self.host.nested) 0 else ~@as(u8, 3);
             if (place.new_page) head[Header.break_flags_offset] |= 4;
             std.mem.writeInt(u16, head[Header.line_segment_count_offset..][0..2], 0, .little);
         }

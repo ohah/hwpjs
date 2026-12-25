@@ -60,3 +60,43 @@ for (const [target, donor, unit] of [
     editor.undo();
     assert.deepEqual(Buffer.from(save()), before);
   });
+
+for (const [place, target, donor, find, unit] of [
+  ['a cell', 'table-bug.hwp', 'footnote-endnote.hwp', (row) => row.tableCell && row.text === '', 0],
+  ['the middle of a cell', 'table-bug.hwp', 'lists.hwp', (row) => row.text === '차기', 1],
+  ['a text box', 'textbox.hwp', 'table.hwp', (row) => row.text === '글상자', 1],
+  ['a header', 'headerfooter.hwp', 'lists.hwp', (row) => row.text.startsWith('Header'), 0],
+])
+  test(`${donor} goes into ${place}`, async () => {
+    const editor = await createExperimentalHwp5Editor(wasm, fixture(target));
+    editor.enableHistoryDefault();
+    const save = () => Buffer.from(editor.save({ allowStaleLayout: true }).bytes);
+    const before = save();
+    const own = await display(before);
+    const row = own.content.paragraphs.find(find);
+    const { references } = editor.currentReferences(0, { first: row.paragraph, count: 1 });
+    const bytes = new Uint8Array(fixture(donor));
+    const outcome = editor.insertDocument({ reference: references[0], start: unit, bytes });
+    assert.equal(outcome.application, 'applied', outcome.error);
+    const [theirs, both] = await Promise.all([bytes, save()].map(display));
+    assert.equal(typeof both.pages, 'number', String(both.pages));
+    for (const text of theirs.words) assert.ok(both.words.includes(text), text);
+    const behind = both.content.paragraphs[outcome.documentCaret.paragraph];
+    assert.equal(behind.text, row.text.slice(unit));
+    // What came in stands in the list of the caret, before the rest of its paragraph.
+    const list = (item) => item.selectionOwner?.replace(/\d+/g, '#');
+    const first = both.content.paragraphs[row.paragraph + (unit ? 1 : 0)];
+    assert.deepEqual([list(first), list(behind)], [list(row), list(row)]);
+    editor.undo();
+    assert.deepEqual(save(), before);
+  });
+test('a document with notes stays out of a text box', async () => {
+  const editor = await createExperimentalHwp5Editor(wasm, fixture('textbox.hwp'));
+  editor.enableHistoryDefault();
+  const { content } = await display(fixture('textbox.hwp'));
+  const { paragraph } = content.paragraphs.find((row) => row.text === '글상자');
+  const [reference] = editor.currentReferences(0, { first: paragraph, count: 1 }).references;
+  const bytes = new Uint8Array(fixture('footnote-endnote.hwp'));
+  const outcome = editor.insertDocument({ reference, start: 0, bytes });
+  assert.deepEqual([outcome.application, outcome.error], ['unapplied', 'UnsupportedInsertNote']);
+});

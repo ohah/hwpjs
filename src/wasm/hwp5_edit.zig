@@ -2511,7 +2511,7 @@ export fn hwp5_edit_move_paragraphs(ref_ptr: [*]const u8, ref_size: usize, count
     return 1;
 }
 
-// Optional insertion of another HWP5 document at a caret of the body.
+// Optional insertion of another HWP5 document at a caret of the body, a cell, a box, a header or a footer.
 export fn hwp5_edit_document_insert_version() u32 {
     return 1;
 }
