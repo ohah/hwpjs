@@ -1,3 +1,4 @@
+import { standsApart } from './apart-text.mjs';
 import { equationCellReference, inlineCellBox, fitsInlineCell } from './inline-cell-placement.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
@@ -73,9 +74,8 @@ export function currentEquationObjectOwner(content, target) {
       if (
         observed ||
         paragraph.clipped ||
-        paragraph.drawingText ||
         paragraph.drawingCaption ||
-        paragraph.pageArea ||
+        (paragraph.pageArea && !standsApart(paragraph)) ||
         paragraph.tableCaption ||
         !uint(anchor.unit) ||
         paragraph.text?.[anchor.unit] !== '\ufffc'
@@ -85,7 +85,8 @@ export function currentEquationObjectOwner(content, target) {
       if (
         paragraph.tableCell
           ? !cell
-          : paragraph.selectionOwner !== `section:${paragraph.section}:body`
+          : !standsApart(paragraph) &&
+            paragraph.selectionOwner !== `section:${paragraph.section}:body`
       )
         return null;
       observed = { paragraph, unit: anchor.unit, cell };
@@ -104,8 +105,7 @@ export function paintedEquationObject(content, paragraph, row, unit, paint, x, y
     owner.unit !== unit ||
     row.section !== paragraph.section ||
     row.paragraph !== paragraph.paragraph ||
-    row.pageArea ||
-    row.noteNode !== undefined ||
+    ((row.pageArea || row.noteNode !== undefined) && !standsApart(paragraph)) ||
     !(
       paint.plan.requests.some((request) => request.text.length > 0) ||
       [paint.layout.rules, paint.layout.paths, paint.layout.curves, paint.layout.rectangles].some(

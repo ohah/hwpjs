@@ -8,6 +8,7 @@ import { rowLeft, rowTop, rowHeight, TEXT_LEFT } from './row-geometry.mjs';
 import { inlineChartIndex } from './chart-inline.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { standsApart } from './apart-text.mjs';
 
 /** Explicit preview overlay. Does not claim source wrapping or z-order. */
 export function previewChartLayers(content, layout, columnWidth, read) {
@@ -79,6 +80,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       position: value.host.position,
     };
     let placement;
+    let repeated = [];
     let clip = {};
     let movePlacement = chartMovePlacement(picture);
     if (layout.chartWrapReservations) {
@@ -91,8 +93,11 @@ export function previewChartLayers(content, layout, columnWidth, read) {
           r.paintable === true,
       );
       const cell = owners[0].tableCell;
+      // The chart of a header stands on every page that shows the header.
+      if (reserved.length > 1 && standsApart(owners[0]))
+        repeated = reserved.slice(1).map((r) => r.rectangle);
       if (
-        reserved.length !== 1 ||
+        reserved.length !== 1 + repeated.length ||
         (cell &&
           (reserved[0].inline !== true ||
             reserved[0].tableNode !== cell.tableNode ||
@@ -174,17 +179,19 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       refuse(placement.error ?? placement.state);
       continue;
     }
-    output.items.push({
-      target,
-      primitives,
-      placeholder,
-      ...(movePlacement && { movePlacement }),
-      ...(owners[0].tableCell ? { inCell: true } : {}),
-      provisional: resource.provisional === true,
-      ...clip,
-      ...placement.rectangle,
-    });
-    output.height = Math.max(output.height, placement.rectangle.y + placement.rectangle.height);
+    for (const rectangle of [placement.rectangle, ...repeated]) {
+      output.items.push({
+        target,
+        primitives,
+        placeholder,
+        ...(movePlacement && { movePlacement }),
+        ...(owners[0].tableCell ? { inCell: true } : {}),
+        provisional: resource.provisional === true,
+        ...clip,
+        ...rectangle,
+      });
+      output.height = Math.max(output.height, rectangle.y + rectangle.height);
+    }
   }
   return output;
 }

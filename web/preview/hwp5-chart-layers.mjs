@@ -9,6 +9,7 @@ import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { rowLeft, rowTop, rowHeight, TEXT_LEFT } from './row-geometry.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
+import { standsApart } from './apart-text.mjs';
 const key = (section, paragraph) => `${section}:${paragraph}`;
 function indexContent(content) {
   const paragraphs = new Map(),
@@ -27,12 +28,13 @@ function owned(target, source) {
   if (
     !row ||
     row.clipped ||
-    row.drawingText ||
     row.drawingCaption ||
     row.text?.[target.anchorUnit] !== '\ufffc' ||
     source.conflicts.has(picturePositionKey(target.section, target.paragraph, target.anchorUnit))
   )
     return null;
+  if (standsApart(row))
+    return target.frame?.geometry.treat_as_character === true ? { apart: true } : null;
   if (!row.tableCell) return {};
   const cell = hwp5ChartCellReference(source.content, row, target);
   return cell ? { cell } : null;
@@ -170,9 +172,26 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       g = target.frame.geometry;
     const { cell } = owner;
     let placement;
+    let repeated = [];
     let movePlacement = null;
     let inside = {};
-    if (g.treat_as_character) {
+    if (owner.apart) {
+      // A header shows its chart on every page.
+      const item = inline.get(
+        picturePositionKey(target.section, target.paragraph, target.anchorUnit),
+      );
+      const places = hosts
+        .filter(
+          ({ row }) =>
+            row.startUnit <= target.anchorUnit &&
+            row.endUnit > target.anchorUnit &&
+            row.transform === undefined,
+        )
+        .map((host) => inlinePictureRowPlacement(item, host.row, host.index))
+        .filter((place) => place.state === 'placed');
+      placement = places[0] ?? { state: 'UnsupportedHwp5InlineChartHost' };
+      repeated = places.slice(1).map((place) => place.rectangle);
+    } else if (g.treat_as_character) {
       const cursor = cursors.get(id) ?? { at: 0, last: -1 };
       if (target.anchorUnit <= cursor.last) {
         refuse('UnorderedHwp5ChartAnchors');
@@ -228,20 +247,21 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       refuse(placement.error ?? placement.state);
       continue;
     }
-    const rectangle = placement.rectangle;
-    output.items.push({
-      target,
-      primitives,
-      placeholder,
-      ...(cell && { inCell: true, ...inside }),
-      ...(movePlacement && { movePlacement }),
-      provisional: resource.provisional === true,
-      x: rectangle.x,
-      y: rectangle.y,
-      width: rectangle.width,
-      height: rectangle.height,
-    });
-    output.height = Math.max(output.height, rectangle.y + rectangle.height);
+    for (const rectangle of [placement.rectangle, ...repeated]) {
+      output.items.push({
+        target,
+        primitives,
+        placeholder,
+        ...(cell && { inCell: true, ...inside }),
+        ...(movePlacement && { movePlacement }),
+        provisional: resource.provisional === true,
+        x: rectangle.x,
+        y: rectangle.y,
+        width: rectangle.width,
+        height: rectangle.height,
+      });
+      output.height = Math.max(output.height, rectangle.y + rectangle.height);
+    }
   }
   return output;
 }

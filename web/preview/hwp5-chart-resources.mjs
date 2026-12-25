@@ -1,3 +1,4 @@
+import { standsApart } from './apart-text.mjs';
 import { createChartDisplayResources } from './chart-display-resources.mjs';
 import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
 import { hwp5ChartAnchorIndex } from './hwp5-chart-anchor.mjs';
@@ -176,7 +177,7 @@ function resolveTarget(content, target, mode) {
             content.hwp5ChartLiteralEditAvailable === true &&
             content.hwp5CellChartDataAvailable === true)) &&
         hwp5CellChartOwner(content, paragraphs[0], row))) &&
-    !paragraphs[0].drawingText &&
+    (!paragraphs[0].drawingText || standsApart(paragraphs[0])) &&
     !paragraphs[0].drawingCaption &&
     paragraphs[0].text?.[row.anchorUnit] === '\ufffc' &&
     !row.resource?.error_name

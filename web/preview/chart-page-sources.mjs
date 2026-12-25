@@ -90,6 +90,7 @@ export function selectChartPageSources(content, read) {
       wrapper: ole.chartWrapper,
       inlineItem,
       cell: host.cell,
+      ...(host.apart ? { apart: true } : {}),
     });
   }
   if (content.chartTargets.length !== selected.length) return fail('IncompleteChartPageSources');

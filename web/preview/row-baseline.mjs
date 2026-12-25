@@ -1,3 +1,4 @@
+import { automaticNumberSource } from './automatic-number-text.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
 import { floatingEquationFrame } from './floating-equation.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
@@ -108,6 +109,9 @@ export function lineItemDescriber({
         fixed: textless.fixed === true,
         text: fontAt.fontHeight(paragraph, unit),
       };
+    // A page or note number is text that the page fills in.
+    if (automaticNumberSource(paragraph, unit))
+      return { height: fontAt.fontHeight(paragraph, unit) };
     // Shapes keep the frame that the page flow gave them.
     const shape = shapes.get(key)?.rectangle;
     const at = row.boundaries.findIndex((boundary) => boundary.unit === unit);

@@ -4634,7 +4634,6 @@ export function createCanvasEditor({
         !paragraph ||
         paragraph.clipped ||
         paragraph.editable !== true ||
-        paragraph.drawingText ||
         paragraph.drawingCaption
       )
         return null;

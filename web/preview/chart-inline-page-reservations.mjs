@@ -3,6 +3,30 @@ import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
 const tolerance = 1e-7;
 
+function inside(outer, [left, right, top, bottom]) {
+  return {
+    x: outer.x + left,
+    y: outer.y + top,
+    width: outer.width - left - right,
+    height: outer.height - top - bottom,
+  };
+}
+
+function reservation(chart, row, rectangle) {
+  return {
+    section: chart.section,
+    oleNode: chart.node,
+    wrapper: chart.wrapper,
+    paragraph: chart.paragraph,
+    anchorUnit: chart.anchorUnit,
+    pageOrdinal: row.pageOrdinal,
+    columnOrdinal: row.columnOrdinal,
+    rectangle,
+    inline: true,
+    paintable: true,
+  };
+}
+
 // Final measured UTF-16 anchor geometry, shared with inline Canvas placement.
 export function reserveInlineChartPages(charts, content, body) {
   const fail = (error) => ({ state: 'unavailable', error });
@@ -36,6 +60,16 @@ export function reserveInlineChartPages(charts, content, body) {
           row.startUnit <= chart.anchorUnit &&
           row.endUnit > chart.anchorUnit,
       );
+    // A header shows its chart on every page. A turned box shows none.
+    if (chart.apart) {
+      for (const { row, index } of hosts) {
+        const placement =
+          row.transform === undefined && inlinePictureRowPlacement(item, row, index);
+        if (placement && placement.state === 'placed')
+          reservations.push(reservation(chart, row, inside(placement.rectangle, item.margins)));
+      }
+      continue;
+    }
     if (hosts.length !== 1) return fail('AmbiguousInlineChartAnchor');
     const { row, index } = hosts[0];
     if (
@@ -65,37 +99,21 @@ export function reserveInlineChartPages(charts, content, body) {
       box.height <= 0
     )
       return fail('IncompleteInlineChartMeasurement');
-    const outer = placement.rectangle;
-    const [marginLeft, marginRight, marginTop, marginBottom] = item.margins;
-    const r = {
-      x: outer.x + marginLeft,
-      y: outer.y + marginTop,
-      width: outer.width - marginLeft - marginRight,
-      height: outer.height - marginTop - marginBottom,
-    };
+    const r = inside(placement.rectangle, item.margins);
     // A chart that is too large stays where it is. Only a printout refuses it.
     const beyondPage =
       r.x < box.x - tolerance ||
       r.y < box.y - tolerance ||
       r.x + r.width > box.x + box.width + tolerance ||
       r.y + r.height > box.y + box.height + tolerance;
-    const inside = chart.cell ? chartCellClip(chart.cell, row, body.boxes, r) : {};
-    if (!inside) return fail('InlineChartCellOverflow');
+    const cut = chart.cell ? chartCellClip(chart.cell, row, body.boxes, r) : {};
+    if (!cut) return fail('InlineChartCellOverflow');
     reservations.push({
       ...(chart.cell ? { tableNode: chart.cell.tableNode, listNode: chart.cell.listNode } : {}),
-      section: chart.section,
-      oleNode: chart.node,
-      wrapper: chart.wrapper,
-      paragraph: chart.paragraph,
-      anchorUnit: chart.anchorUnit,
-      pageOrdinal: row.pageOrdinal,
-      columnOrdinal: row.columnOrdinal,
-      rectangle: r,
-      ...inside,
+      ...reservation(chart, row, r),
+      ...cut,
       ...(beyondPage ? { overflow: 'InlineChartPageOverflow' } : {}),
-      ...(inside.clip ? { overflow: 'InlineChartCellOverflow' } : {}),
-      inline: true,
-      paintable: true,
+      ...(cut.clip ? { overflow: 'InlineChartCellOverflow' } : {}),
     });
   }
   return { state: 'reserved', reservations };

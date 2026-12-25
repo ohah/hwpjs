@@ -84,12 +84,31 @@ export function hwp5ChartFrame(owner, local, resource = null) {
     throw Error('UnsupportedHwp5ChartSize');
   return frame;
 }
+const APART = new Set(['drawing', 'header', 'footer', 'footnote', 'endnote']);
+/** Paragraphs of boxes, headers and notes. They get their owner names only after the charts. */
+function apartParagraphs(content) {
+  const captions = new Set(
+    (content.hwp5Captions ?? []).map((caption) => key(caption.section, caption.listNode)),
+  );
+  return new Set(
+    (content.currentParagraphFlows ?? [])
+      .filter(
+        (flow) =>
+          flow.top_level === false &&
+          APART.has(flow.host) &&
+          !captions.has(key(flow.section, flow.list_node)),
+      )
+      .map((flow) => key(flow.section, flow.paragraph)),
+  );
+}
+
 /** Native observation to display metadata only. Never constructs an edit/geometry target. */
 export function projectHwp5ChartContent(content, packet) {
   const paragraphs = uniqueIndex(content.paragraphs, (row) => key(row.section, row.paragraph));
   const locals = uniqueIndex(content.hwp5DrawingLocalTransforms, (row) =>
     key(row.section, row.component_node),
   );
+  const apart = apartParagraphs(content);
   const anchors = new Map(),
     targets = [],
     unresolved = [];
@@ -120,9 +139,10 @@ export function projectHwp5ChartContent(content, packet) {
         !row ||
         row.clipped ||
         row.createdCell ||
-        row.drawingText ||
         row.drawingCaption ||
-        (!row.tableCell && row.selectionOwner !== `section:${target.section}:body`)
+        (!row.tableCell &&
+          !apart.has(id) &&
+          row.selectionOwner !== `section:${target.section}:body`)
       )
         throw Error('UnsupportedHwp5ChartPreviewOwner');
       if (!anchors.has(id)) anchors.set(id, hwp5ChartAnchorIndex(row));
@@ -135,6 +155,8 @@ export function projectHwp5ChartContent(content, packet) {
         locals.get(key(target.section, target.componentNode)),
         candidate.resource,
       );
+      if (apart.has(id) && target.frame.geometry.treat_as_character !== true)
+        throw Error('UnsupportedHwp5ChartPreviewOwner');
     } catch (error) {
       target.error_name = error?.message || String(error);
     }
