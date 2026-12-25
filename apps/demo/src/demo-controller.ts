@@ -1335,7 +1335,11 @@ export async function mountDemo(
     if (action.command === 'print-preview') {
       if (!host?.openPrintPreview) throw Error('PrintSurfaceDetached');
       const name = filename.replace(/\.(?:hwp|hwpx)$/i, '') || '문서';
-      await host.openPrintPreview({ filename: name + '.pdf' }).ready;
+      const preview = host.openPrintPreview({ filename: name + '.pdf' });
+      void preview.closed.then(() => {
+        if (!closed && editor.getEditorState().selection) focusDocument();
+      });
+      await preview.ready;
       return;
     }
     if (action.command === 'insert-document') {
@@ -1785,7 +1789,18 @@ export async function mountDemo(
     note(error instanceof Error ? error.message : '작업에 실패했습니다.');
   }
   function openFile(file: File) {
-    return admission.open(file.name, async () => new Uint8Array(await file.arrayBuffer()));
+    return keepTyping(
+      admission.open(file.name, async () => new Uint8Array(await file.arrayBuffer())),
+    );
+  }
+  /** A document that stays open after a cancelled or failed opening takes the typing again. */
+  async function keepTyping(opening: Promise<void>) {
+    try {
+      await opening;
+    } catch (error) {
+      if (!closed && editor.getEditorState().status === 'ready') focusDocument();
+      throw error;
+    }
   }
   async function refreshFixtures() {
     if (closed) return;
