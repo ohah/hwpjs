@@ -4,6 +4,7 @@ import {
   requireInlineObjectPlacement,
 } from './hwpx-inline-object-placement.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
+import { checkedPageBorder, pageBorderWire } from './page-border.mjs';
 
 // Transport validation only. Native owns the document, its resources and history.
 const encoder = new TextEncoder();
@@ -21,6 +22,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'click-field',
   'bookmark',
   'columns',
+  'page-border',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -191,6 +193,7 @@ const ownFields = {
   'click-field': ['clickField', checkedClickField],
   bookmark: ['bookmark', checkedBookmark],
   columns: ['columns', checkedColumns],
+  'page-border': ['pageBorder', (input) => checkedPageBorder(input, { record, integer, flag })],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -223,7 +226,9 @@ export function checkedControlInsertOptions(input) {
   };
 }
 const name = (value) => value.replaceAll('-', '_');
-function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, ...rest }) {
+  if (pageBorder)
+    return { ...rest, kind: name(rest.kind), page_border: pageBorderWire(pageBorder) };
   if (clickField) return { ...rest, kind: name(rest.kind), click_field: clickField };
   if (newNumber) return { ...rest, kind: name(rest.kind), new_number: newNumber };
   if (pageHiding) {

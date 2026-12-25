@@ -84,6 +84,7 @@ export type DemoCommand =
   | 'insert-new-number'
   | 'hide-page-parts'
   | 'column-settings'
+  | 'page-border'
   | 'toggle-marks'
   | 'toggle-grid'
   | 'toggle-transparent-lines'

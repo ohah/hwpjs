@@ -9,8 +9,8 @@ pub const Identity = struct { object: u32, instance: u32, paragraph: u32, z_orde
 
 pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: usize) ![]u8 {
     try values.validate(value);
-    // These two change what is there. A caption has a writer of its own.
-    if (value.kind == .columns or value.kind == .caption) return error.InvalidControlInsertRequest;
+    // These change what is there. A caption has a writer of its own.
+    if (value.kind == .columns or value.kind == .page_border or value.kind == .caption) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (id.object == 0 or id.instance == 0 or (value.kind.text() and id.paragraph == 0)) return error.InvalidControlInsertIdentity;
     var out: std.Io.Writer.Allocating = .init(a);

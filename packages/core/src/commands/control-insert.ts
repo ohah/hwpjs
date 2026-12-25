@@ -20,6 +20,8 @@ export type {
   MemoInsertValues,
   PageNumberInsertValues,
   ColumnsInsertValues,
+  PageBorderInsertValues,
+  PageBorderLine,
   NewNumberInsertValues,
   PageHidingInsertValues,
   CaptionInsertValues,

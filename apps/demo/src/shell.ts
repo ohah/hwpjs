@@ -171,6 +171,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'insert-new-number',
       'hide-page-parts',
       'column-settings',
+      'page-border',
       'delete-page-area',
     ],
   ],
@@ -263,6 +264,7 @@ const labels = new Map<DemoCommand, string>([
   ['insert-new-number', '새 번호로 시작'],
   ['hide-page-parts', '쪽 감추기'],
   ['column-settings', '다단 설정'],
+  ['page-border', '쪽 테두리/배경'],
   ['delete-page-area', '머리말/꼬리말 지우기'],
   ['word-count', '문서 통계'],
 ]);

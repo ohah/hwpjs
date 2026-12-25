@@ -42,6 +42,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .new_number => "newNum",
         .page_hiding => "pageHiding",
         .caption => "caption",
+        .page_border => "pageBorderFill",
         .click_field => "fieldBegin",
         .bookmark => "bookmark",
         .columns => "colPr",
@@ -245,6 +246,15 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     if (node != target.physical_paragraph.?) return error.SourceBindingMismatch;
     const tree = &current.sections[target.section].tree;
     if (request.value.bookmark) |bookmark| if (try @import("bookmarks.zig").exists(a, &current, bookmark.name)) return error.BookmarkNameExists;
+    if (request.value.page_border) |border| {
+        const written = try @import("page_border.zig").write(a, before, &current, request.target.section, border, options);
+        errdefer a.free(written.bytes);
+        const receipt: Receipt = .{ .section = request.target.section, .kind = .page_border, .object_id = written.order, .paragraph_id = null };
+        var reopened = try editor.open(a, written.bytes, options);
+        defer reopened.deinit();
+        _ = try observe(&reopened, receipt);
+        return .{ .bytes = written.bytes, .receipt = receipt };
+    }
     if (request.value.columns) |columns| return prepareColumns(a, before, &current, request.target.section, node, columns, options);
     try @import("source_grid_line_cache.zig").validate(a, tree, node);
     // Text that the new field goes around. Without any it stands at the place like a drawing.

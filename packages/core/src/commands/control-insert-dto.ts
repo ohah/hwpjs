@@ -18,7 +18,8 @@ export type ControlInsertKind =
   | 'caption'
   | 'click-field'
   | 'bookmark'
-  | 'columns';
+  | 'columns'
+  | 'page-border';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -118,6 +119,38 @@ export interface ClickFieldInsertValues {
 export interface BookmarkInsertValues {
   readonly name: string;
 }
+export interface PageBorderLine {
+  /** The name that the format gives the line, such as `SOLID`, or `NONE`. */
+  readonly style: string;
+  /** 1/100 mm: 10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 100, 150, 200, 300, 400 or 500. */
+  readonly width: number;
+  /** 0xRRGGBB. */
+  readonly color: number;
+}
+interface PageBorderSides<Value> {
+  readonly left: Value;
+  readonly right: Value;
+  readonly top: Value;
+  readonly bottom: Value;
+}
+/** The border and the background of the pages of the section that holds the target. */
+export interface PageBorderInsertValues {
+  /** A side that is left out keeps its line. */
+  readonly lines?: Partial<PageBorderSides<PageBorderLine>>;
+  /** 0xRRGGBB, or null for none. The present one stays when this is left out. */
+  readonly background?: number | null;
+  /** Outwards from the text area, or inwards from the edges of the paper. */
+  readonly basis?: 'page' | 'paper';
+  /** HWPUNIT. 5 mm by default. */
+  readonly offsets?: Partial<PageBorderSides<number>>;
+  /** The border around the text area goes around the header or the footer too. */
+  readonly header?: boolean;
+  readonly footer?: boolean;
+  /** What the background fills. */
+  readonly fillArea?: 'paper' | 'page' | 'border';
+  /** The pages of the section that show both. */
+  readonly pages?: 'all' | 'not-first' | 'first-only';
+}
 /** Columns of one width. They replace the definition that holds at the target, up to the next one. */
 export interface ColumnsInsertValues {
   /** 1 to 255. */
@@ -160,7 +193,8 @@ export type ControlInsertOptions =
     }
   | { readonly kind: 'click-field'; readonly clickField: ClickFieldInsertValues }
   | { readonly kind: 'bookmark'; readonly bookmark: BookmarkInsertValues }
-  | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues };
+  | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues }
+  | { readonly kind: 'page-border'; readonly pageBorder: PageBorderInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: CheckedDrawingInsertBox;
@@ -173,6 +207,7 @@ export interface CheckedControlInsertOptions {
   readonly clickField?: Required<ClickFieldInsertValues>;
   readonly bookmark?: BookmarkInsertValues;
   readonly columns?: Required<ColumnsInsertValues>;
+  readonly pageBorder?: PageBorderInsertValues;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

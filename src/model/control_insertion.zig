@@ -21,24 +21,26 @@ pub const Kind = enum {
     bookmark,
     /// Changes the column definition around the place instead of adding one.
     columns,
+    /// Changes the border and the background of the pages of the section.
+    page_border,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border => true,
             .rectangle, .ellipse, .line, .triangle, .diamond, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
@@ -181,6 +183,7 @@ pub const Values = struct {
     click_field: ?ClickField = null,
     bookmark: ?Bookmark = null,
     columns: ?Columns = null,
+    page_border: ?@import("page_border.zig").Values = null,
     resources: ?Resources = null,
 };
 
@@ -222,6 +225,8 @@ pub fn validate(value: Values) !void {
         if (bookmark.name.len == 0 or bookmark.name.len > max_field_bytes or !std.unicode.utf8ValidateSlice(bookmark.name)) return error.InvalidControlInsertRequest;
         for (bookmark.name) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;
     }
+    if ((value.kind == .page_border) != (value.page_border != null)) return error.InvalidControlInsertRequest;
+    if (value.page_border) |border| try @import("page_border.zig").validate(border);
     if (value.click_field) |field| {
         if (field.length > max_size) return error.InvalidControlInsertSize;
         if (field.guide.len == 0) return error.InvalidControlInsertRequest;

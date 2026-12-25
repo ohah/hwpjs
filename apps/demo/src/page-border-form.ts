@@ -1,0 +1,148 @@
+import type { PageBorderInsertValues, PageBorderLine } from '@hwpjs/core';
+// @ts-ignore Wire values that both formats share.
+import { BORDER_WIDTHS_HUNDREDTH_MM } from '../../../js/border-fill-values.mjs';
+import { borderLineLabels } from './border-line-labels.ts';
+import type { ActionAvailability } from './shell-contract.ts';
+
+const sides = [
+  ['left', '왼쪽'],
+  ['right', '오른쪽'],
+  ['top', '위쪽'],
+  ['bottom', '아래쪽'],
+] as const;
+type Sides<Value> = Readonly<Record<(typeof sides)[number][0], Value>>;
+/** The values of a section as the document shows them. */
+export interface PageBorderState {
+  readonly section: number;
+  readonly lines: Sides<PageBorderLine | null>;
+  readonly background: { readonly solid?: { readonly color: number } } | null;
+  readonly basis: 'page' | 'paper';
+  readonly offsets: Sides<number>;
+  readonly header: boolean;
+  readonly footer: boolean;
+  readonly fillArea: 'paper' | 'page' | 'border';
+  readonly borderPages: 'all' | 'not_first' | 'first_only';
+}
+/** Rows of the dialog that hold one value each. */
+export interface PageBorderRows {
+  choice(title: string, names: Readonly<Record<string, string>>): HTMLSelectElement;
+  check(title: string, checked: boolean): HTMLInputElement;
+  number(
+    title: string,
+    value: number,
+    limits: Readonly<{ min: string; max: string; step: string }>,
+  ): HTMLInputElement;
+  color(title: string, value: string): HTMLInputElement;
+}
+const unitsPerMillimeter = 7200 / 25.4;
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+const rgb = (text: string) => Number.parseInt(text.slice(1), 16);
+const { NONE: _none, ...lineNames } = borderLineLabels;
+
+/** Lines and a background that nobody touches stay as they are, whatever they hold. */
+export function pageBorderForm(
+  rows: PageBorderRows,
+  now: PageBorderState | undefined,
+  presentation: () => ActionAvailability,
+  apply: (values: PageBorderInsertValues) => Promise<void>,
+) {
+  const drawn = sides.map(([side]) => now?.lines[side]).filter((l) => l && l.style !== 'NONE');
+  const line = drawn[0] ?? { style: 'SOLID', width: 12, color: 0 };
+  const checks = sides.map(
+    ([side, title]) =>
+      [
+        side,
+        rows.check(`${title} 테두리`, (now?.lines[side]?.style ?? 'NONE') !== 'NONE'),
+      ] as const,
+  );
+  const style = rows.choice('선 종류', lineNames);
+  const width = rows.choice(
+    '선 굵기',
+    Object.fromEntries(
+      BORDER_WIDTHS_HUNDREDTH_MM.map((value: number) => [`w${value}`, `${value / 100} mm`]),
+    ),
+  );
+  const color = rows.color('선 색', hex(line.color));
+  const filled = rows.check('배경색 칠하기', now?.background?.solid !== undefined);
+  const background = rows.color('배경색', hex(now?.background?.solid?.color ?? 0xffffff));
+  const area = rows.choice('배경을 칠할 곳', {
+    paper: '종이 전체',
+    page: '본문',
+    border: '테두리 안',
+  });
+  const basis = rows.choice('테두리 기준', {
+    page: '본문에서 바깥으로',
+    paper: '종이에서 안쪽으로',
+  });
+  const offsets = sides.map(
+    ([side, title]) =>
+      [
+        side,
+        rows.number(
+          `${title} 간격 (mm)`,
+          Math.round(((now?.offsets[side] ?? 1417) / unitsPerMillimeter) * 100) / 100,
+          { min: '0', max: '100', step: '0.1' },
+        ),
+      ] as const,
+  );
+  const header = rows.check('머리말까지 감싸기', now?.header ?? false);
+  const footer = rows.check('꼬리말까지 감싸기', now?.footer ?? false);
+  const pages = rows.choice('적용 쪽', {
+    all: '모든 쪽',
+    'not-first': '첫 쪽 빼고',
+    'first-only': '첫 쪽만',
+  });
+  style.value = Object.hasOwn(lineNames, line.style) ? line.style : 'SOLID';
+  width.value = `w${line.width}`;
+  area.value = now?.fillArea ?? 'paper';
+  basis.value = now?.basis ?? 'page';
+  pages.value = (now?.borderPages ?? 'all').replace('_', '-');
+  const touched = { lines: false, background: false };
+  for (const field of [...checks.map(([, check]) => check), style, width, color])
+    field.addEventListener('input', () => (touched.lines = true));
+  for (const field of [filled, background])
+    field.addEventListener('input', () => (touched.background = true));
+  // A color says that it should be used.
+  background.addEventListener('input', () => (filled.checked = true));
+  const valid = () =>
+    offsets.every(
+      ([, { value }]) => value.trim() !== '' && Number(value) >= 0 && Number(value) <= 100,
+    );
+  return {
+    first: checks[0]![1] as HTMLElement,
+    state(): ActionAvailability {
+      header.disabled = footer.disabled = basis.value === 'paper';
+      const state = presentation();
+      return state.enabled && !valid()
+        ? { enabled: false, reason: '간격은 0~100 mm로 적어 주세요.' }
+        : state;
+    },
+    apply: () =>
+      apply({
+        ...(touched.lines && {
+          lines: Object.fromEntries(
+            checks.map(([side, check]) => [
+              side,
+              {
+                style: check.checked ? style.value : 'NONE',
+                width: Number(width.value.slice(1)),
+                color: rgb(color.value),
+              },
+            ]),
+          ),
+        }),
+        ...(touched.background && { background: filled.checked ? rgb(background.value) : null }),
+        basis: basis.value as PageBorderState['basis'],
+        offsets: Object.fromEntries(
+          offsets.map(([side, { value }]) => [
+            side,
+            Math.round(Number(value) * unitsPerMillimeter),
+          ]),
+        ),
+        header: header.checked,
+        footer: footer.checked,
+        fillArea: area.value as PageBorderState['fillArea'],
+        pages: pages.value as NonNullable<PageBorderInsertValues['pages']>,
+      }),
+  };
+}

@@ -24,6 +24,7 @@ import type {
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 import { createDialogLayer } from './dialog-layer.ts';
+import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
 import './shape-insert.css';
 
 export interface ControlInsertHost {
@@ -367,6 +368,7 @@ export function createControlInsertTool(options: {
       check(title: string, checked: boolean): HTMLInputElement;
       number(title: string, value: number, limits: NumberLimits): HTMLInputElement;
       text(title: string, value: string): HTMLInputElement;
+      color(title: string, value: string): HTMLInputElement;
     }) => {
       first: HTMLElement;
       state(): ActionAvailability;
@@ -432,6 +434,11 @@ export function createControlInsertTool(options: {
         const input = doc.createElement('input');
         Object.assign(input, { type: 'number', min, max, step, value: String(value) });
         input.addEventListener('input', refresh);
+        return row(title, input);
+      },
+      color(title, value) {
+        const input = doc.createElement('input');
+        Object.assign(input, { type: 'color', value });
         return row(title, input);
       },
       text(title, value) {
@@ -543,6 +550,46 @@ export function createControlInsertTool(options: {
       };
     };
     openChoices('columns-dialog', '다단 설정', fields, '적용');
+  }
+
+  /** The section with the caret, or that of the page on view. Its text stays as it is. */
+  function openPageBorder() {
+    const host = options.host();
+    const place = host?.getPageOpening?.() ?? host?.getPageArea?.('footer')?.anchor;
+    const { selection, content } = editor.getEditorState() as {
+      selection?: SelectionTarget | null;
+      content?: { pageBorders?: readonly PageBorderState[] };
+    };
+    if (!place) {
+      options.onStatus('이 쪽에서 시작하는 본문 문단이 없습니다. 다른 쪽에서 해 보세요.');
+      return;
+    }
+    const now = content?.pageBorders?.find((row) => row.section === place.section);
+    openChoices(
+      'page-border-dialog',
+      '쪽 테두리/배경',
+      (rows) =>
+        pageBorderForm(
+          rows,
+          now,
+          () => presentation('page'),
+          async (pageBorder) => {
+            const placed = await insert(
+              at(place),
+              { kind: 'page-border', pageBorder },
+              '쪽 테두리와 배경을 바꿨습니다.',
+            );
+            if (placed && selection && !disposed)
+              await moveCaret({
+                section: selection.section,
+                paragraph: selection.paragraph,
+                unit: selection.startUnit,
+              }).catch(() => {});
+            if (!disposed) options.onClose();
+          },
+        ),
+      '적용',
+    );
   }
 
   function openPageNumber() {
@@ -715,6 +762,7 @@ export function createControlInsertTool(options: {
     insertCaption,
     insertBand,
     openColumns,
+    openPageBorder,
     insertMemo,
     dispose() {
       disposed = true;

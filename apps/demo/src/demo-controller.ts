@@ -973,6 +973,7 @@ export async function mountDemo(
       'insert-new-number': controlInsert.presentation('page'),
       'hide-page-parts': controlInsert.presentation('page'),
       'column-settings': controlInsert.presentation('columns'),
+      'page-border': controlInsert.presentation('page'),
       'insert-comment': controlInsert.presentation('memo'),
       'insert-caption': controlInsert.presentation('caption'),
       'insert-click-field': controlInsert.presentation('text'),
@@ -1571,6 +1572,10 @@ export async function mountDemo(
     }
     if (action.command === 'delete-comment' || action.command === 'delete-page-area') {
       void fieldRemove.remove(action.command === 'delete-comment' ? 'memo' : 'page-area');
+      return;
+    }
+    if (action.command === 'page-border') {
+      controlInsert.openPageBorder();
       return;
     }
     if (action.command === 'column-settings') {
