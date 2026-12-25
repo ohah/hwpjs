@@ -3,10 +3,12 @@
 //! not a universal pixel resolution stated by picture table107.
 const std = @import("std");
 const Version = @import("../version.zig").Version;
-pub const Layout = enum { effects_only, dimensions8, with_alpha9 };
+/// Pictures of files before 5.0.2.4 end with their source: 73 bytes, without a number of their own.
+pub const Layout = enum { source_only, effects_only, dimensions8, with_alpha9 };
 pub const units_per_pixel: u32 = 7200 / 96;
 pub fn layout(version: Version) !Layout {
     return switch (version.raw) {
+        0x05000107 => .source_only,
         0x05000300 => .effects_only,
         0x05000304, 0x05000500 => .dimensions8,
         0x05010001, 0x05010100 => .with_alpha9,

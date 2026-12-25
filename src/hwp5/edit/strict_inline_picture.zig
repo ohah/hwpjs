@@ -37,7 +37,7 @@ pub fn collect(a: std.mem.Allocator, tree: Tree, version: Version) ![]Owner {
             leaf.record.framing.tag != picture_record.tag)
             return error.UnsupportedStrictPicture;
         const object = try @import("../body/object_common.zig").parseControl(control.record.value.control_header);
-        const picture = try picture_record.Picture.parse(leaf.record.framing.payload, .interleaved, .with_instance78);
+        const picture = try picture_record.Picture.parse(leaf.record.framing.payload, .interleaved, .base73);
         const right = std.math.cast(u32, picture.crop[2]) orelse return error.UnsupportedStrictPicture;
         const bottom = std.math.cast(u32, picture.crop[3]) orelse return error.UnsupportedStrictPicture;
         if (right % units_per_pixel != 0 or bottom % units_per_pixel != 0) return error.UnsupportedStrictPicture;

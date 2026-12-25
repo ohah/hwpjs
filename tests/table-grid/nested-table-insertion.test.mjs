@@ -7,6 +7,7 @@ import {
   createParagraphSelection,
   DELETE_ORIGINAL_TABLE_COMMAND,
   EDIT_SOURCE_TABLE_GRID_COMMAND,
+  INSERT_IMAGE_COMMAND,
   INSERT_TABLE_COMMAND,
   MERGE_SOURCE_TABLE_CELLS_COMMAND,
   SPLICE_TEXT_COMMAND,
@@ -29,6 +30,10 @@ async function open(format, bytes) {
   await editor.load(Uint8Array.from(bytes), { format, editable: true });
   return editor;
 }
+const imageBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 const hosts = [
   ['a cell', 'table', /^section:0:table:/],
   ['a text box', 'textbox', /^section:0:drawing:\d+:text:/],
@@ -160,6 +165,76 @@ for (const format of ['hwp5', 'hwpx'])
           host.text,
         );
         for (let step = 0; step < 5; step++) await run(UNDO_COMMAND, { token: state().token });
+        assert.deepEqual(await save(), original);
+      } finally {
+        await editor.dispose();
+      }
+    });
+
+for (const format of ['hwp5', 'hwpx'])
+  for (const [name, file, owner] of hosts)
+    test(`${format} a picture goes into a table in ${name} and typing goes on behind it`, async () => {
+      const bytes = readFileSync(
+        new URL(`${file}.${format === 'hwp5' ? 'hwp' : 'hwpx'}`, fixtures),
+      );
+      const editor = await open(format, bytes);
+      const state = () => editor.getEditorState();
+      const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+      const run = async (command, payload) => {
+        const result = await editor.dispatchCommand(command, payload);
+        assert.equal(result.status, 'committed-with-snapshot', result.error);
+      };
+      try {
+        const original = await save();
+        const { paragraph, text } = state().content.paragraphs.find((row) =>
+          owner.test(paragraphSelectionOwner(row) ?? ''),
+        );
+        await editor.setSelection(
+          createParagraphSelection(state(), { section: 0, paragraph, startUnit: text.length }),
+        );
+        const ids = state().content.tableCreationResources;
+        await run(INSERT_TABLE_COMMAND, {
+          target: state().selection,
+          options: {
+            rows: 2,
+            columns: 2,
+            width: 6000,
+            rowHeight: 1000,
+            resources: Object.fromEntries(Object.entries(ids).map(([key, list]) => [key, list[0]])),
+            defaultGrid: true,
+            sourceTable: true,
+          },
+        });
+        const cell = state().selection.paragraph;
+        await run(SPLICE_TEXT_COMMAND, { target: state().selection, text: '앞' });
+        const at = createParagraphSelection(state(), {
+          section: 0,
+          paragraph: cell,
+          startUnit: 1,
+        });
+        await editor.setSelection(at);
+        await run(INSERT_IMAGE_COMMAND, {
+          target:
+            format === 'hwp5'
+              ? state().selection
+              : await editor.getInlineObjectInsertTarget(
+                  // Paragraphs of the document count from one here.
+                  { section: 0, paragraph: cell + 1 },
+                  at.startUnit,
+                ),
+          selectionVersion: state().stateVersion,
+          options: { imageBytes, width: 1000, height: 1000 },
+        });
+        assert.deepEqual(
+          [state().selection?.paragraph, state().selection?.startUnit],
+          [at.paragraph, 2],
+        );
+        await run(SPLICE_TEXT_COMMAND, { target: state().selection, text: '뒤' });
+        const reopened = await open(format, await save());
+        const rows = reopened.getEditorState().content.paragraphs;
+        assert.equal(rows.filter((row) => row.text === '앞\ufffc뒤' && row.tableCell).length, 1);
+        await reopened.dispose();
+        for (let step = 0; step < 4; step++) await run(UNDO_COMMAND, { token: state().token });
         assert.deepEqual(await save(), original);
       } finally {
         await editor.dispose();

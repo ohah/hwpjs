@@ -8,7 +8,9 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !void
     if (tree.elements[parent].parent == null and tree.elements[parent].is(names.section_uri, "sec")) return;
     // Require the complete physical cell path, including ancestors of nested
     // tables. A matching descendant name below an opaque wrapper is insufficient.
-    @import("source_table_grid_owner_path.zig").admitCacheParagraph(tree, paragraph) catch return error.UnsupportedInlineObjectOwner;
+    // A table can also stand in the text of a box, a header or a footer.
+    if (!@import("source_table_grid_owner_path.zig").holdsText(tree, paragraph) and
+        !@import("text_list_owner.zig").inKnownLists(tree, paragraph)) return error.UnsupportedInlineObjectOwner;
     if ((try @import("table_display_owner.zig").resolve(a, tree, paragraph)) == null) return error.UnsupportedInlineObjectOwner;
     var node: ?usize = parent;
     while (node) |index| : (node = tree.elements[index].parent) {

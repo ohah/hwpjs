@@ -220,23 +220,28 @@ pub fn verifyDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, id
     defer links.deinit(a);
     var found: usize = 0;
     for (sites) |site| if (site.bin_data_id == ordinal) {
-        const picture = try @import("../body/shape_picture.zig").Picture.parse(tree.nodes[site.picture_node].record.framing.payload, .interleaved, .with_instance78);
+        const profile = try @import("image_insertion_profile.zig").layout(version);
+        const picture = try @import("../body/shape_picture.zig").Picture.parse(tree.nodes[site.picture_node].record.framing.payload, .interleaved, if (profile == .source_only) .base73 else .with_instance78);
         const common = try @import("../body/object_common.zig").parseControl(tree.nodes[site.owner_node].record.value.control_header);
         const raster = try @import("../../image/picture_input.zig").inspectRaster(req.image, 8 * 1024 * 1024);
         const source_size = try @import("image_insertion_profile.zig").sourceSize(raster.pixels);
         if (!std.meta.eql(picture.crop, [4]i32{ 0, 0, @intCast(source_size.width), @intCast(source_size.height) })) return error.PictureInsertionVerificationFailed;
-        const profile = try @import("image_insertion_profile.zig").layout(version);
-        const selected: ?@import("../body/picture_additional.zig").Layout = switch (profile) {
-            .effects_only => null,
-            .dimensions8 => .dimensions8,
-            .with_alpha9 => .with_alpha9,
-        };
-        var tail_reader: @import("../../binary/reader.zig").Reader = .{ .bytes = picture.extra };
-        const tail = try @import("../body/picture_tail.zig").Tail.read(&tail_reader, selected);
-        if (tail.effects.flags != 0 or tail_reader.offset != picture.extra.len) return error.PictureInsertionVerificationFailed;
-        if (tail.properties) |properties| if (properties.width != source_size.width or properties.height != source_size.height or (properties.alpha orelse 0) != 0) return error.PictureInsertionVerificationFailed;
+        if (profile == .source_only) {
+            if (picture.extra.len != 0) return error.PictureInsertionVerificationFailed;
+        } else {
+            const selected: ?@import("../body/picture_additional.zig").Layout = switch (profile) {
+                .source_only, .effects_only => null,
+                .dimensions8 => .dimensions8,
+                .with_alpha9 => .with_alpha9,
+            };
+            var tail_reader: @import("../../binary/reader.zig").Reader = .{ .bytes = picture.extra };
+            const tail = try @import("../body/picture_tail.zig").Tail.read(&tail_reader, selected);
+            if (tail.effects.flags != 0 or tail_reader.offset != picture.extra.len) return error.PictureInsertionVerificationFailed;
+            if (tail.properties) |properties| if (properties.width != source_size.width or properties.height != source_size.height or (properties.alpha orelse 0) != 0) return error.PictureInsertionVerificationFailed;
+            if (picture.instance_id != id) return error.PictureInsertionVerificationFailed;
+        }
 
-        if (picture.instance_id != id or common.instance_id != id or common.width != req.box.width or common.height != req.box.height or common.flags & 1 == 0) return error.PictureInsertionVerificationFailed;
+        if (common.instance_id != id or common.width != req.box.width or common.height != req.box.height or common.flags & 1 == 0) return error.PictureInsertionVerificationFailed;
         if (anchor) |expected| {
             var matched: usize = 0;
             for (links.items) |link| if (link.control_node == site.owner_node and link.start_unit == expected) {

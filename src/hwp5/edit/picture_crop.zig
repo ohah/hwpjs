@@ -39,10 +39,11 @@ fn jpegMarker(marker: @import("../../image/jpeg/markers.zig").Marker) anyerror!v
 pub fn sourceExtent(payload: []const u8, version: Version, attributes: ?u32, resource: []const u8) !Extent {
     if (version.raw >= 0x05010000 and version.raw != raster_basis.zero_basis_version) return error.UnsupportedPictureCropVersion;
     const layout = @import("image_insertion_profile.zig").layout(version) catch return error.UnsupportedPictureCropVersion;
+    if (layout == .source_only) return error.UnsupportedPictureCropVersion;
     const picture = try @import("../body/shape_picture.zig").Picture.parse(payload, .interleaved, .with_instance78);
     var reader: @import("../../binary/reader.zig").Reader = .{ .bytes = picture.extra };
     const tail = try @import("../body/picture_tail.zig").Tail.read(&reader, switch (layout) {
-        .effects_only => null,
+        .source_only, .effects_only => null,
         .dimensions8 => .dimensions8,
         .with_alpha9 => .with_alpha9,
     });

@@ -28,11 +28,12 @@ pub fn create(version: @import("../version.zig").Version, size: Size, pixels: @i
     return withCrop(version, size, source, .{ 0, 0, @intCast(source.width), @intCast(source.height) }, bin_data_ordinal, instance_id);
 }
 
-/// Reconstruct an existing record with the exact four source edges. Effects-only
+/// Reconstruct an existing record with the exact four source edges. Older
 /// files carry no dimensions here; the resource check binds the crop to BinData.
 pub fn withCrop(version: @import("../version.zig").Version, size: Size, source: ?Size, crop: [4]i32, bin_data_ordinal: u16, instance_id: u32) !Payloads {
     const profile = try @import("image_insertion_profile.zig").layout(version);
-    if (profile != .effects_only and source == null) return error.InvalidPictureInsertionSourceSize;
+    const sized = profile == .dimensions8 or profile == .with_alpha9;
+    if (sized and source == null) return error.InvalidPictureInsertionSourceSize;
     if (size.width == 0 or size.height == 0 or size.width > std.math.maxInt(i32) or size.height > std.math.maxInt(i32)) return error.InvalidPictureInsertionSize;
     if (bin_data_ordinal == 0 or instance_id == 0) return error.InvalidPictureInsertionIdentity;
     var result: Payloads = .{
@@ -41,6 +42,7 @@ pub fn withCrop(version: @import("../version.zig").Version, size: Size, source: 
         .component = @splat(0),
         .picture = @splat(0),
         .picture_len = switch (profile) {
+            .source_only => 73,
             .effects_only => 82,
             .dimensions8 => 90,
             .with_alpha9 => 91,
@@ -74,7 +76,7 @@ pub fn withCrop(version: @import("../version.zig").Version, size: Size, source: 
     for (crop, 0..) |edge, i| put32(&result.picture, 44 + i * 4, @bitCast(edge));
     std.mem.writeInt(u16, result.picture[71..73], bin_data_ordinal, .little);
     put32(&result.picture, 74, instance_id);
-    if (profile != .effects_only) {
+    if (sized) {
         // Table116: original image size in HWPUNIT, independent of display box.
         put32(&result.picture, 82, source.?.width);
         put32(&result.picture, 86, source.?.height);

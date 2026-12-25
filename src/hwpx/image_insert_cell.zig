@@ -7,6 +7,7 @@ const insertion = @import("inline_object_insert.zig");
 const fields = @import("table_xml_fields.zig");
 const owners = @import("table_display_owner.zig");
 const cache = @import("source_grid_line_cache.zig");
+const lists = @import("text_list_owner.zig");
 
 const split = @import("image_insert_cell_split.zig");
 const peer = @import("image_insert_cell_peer.zig");
@@ -41,7 +42,9 @@ pub const Plan = struct {
         // Following members store vertical positions relative to the cell.
         // Their validated caches and the enclosing table line may now be stale.
         // The unchanged suffix above lets us translate only these exact spans.
-        if (self.host_cache == null and element.next_sibling == null) return changed;
+        const outer = try outerCaches(a, tree, self.host);
+        defer a.free(outer);
+        if (self.host_cache == null and element.next_sibling == null and outer.len == 0) return changed;
         defer a.free(changed);
         const writer = @import("xml_source_writer.zig");
         var changes: std.ArrayList(writer.Change) = .empty;
@@ -53,6 +56,7 @@ pub const Plan = struct {
         }
         if (self.host_cache) |span|
             try changes.append(a, try self.removeCache(changed, element.end, span));
+        for (outer) |span| try changes.append(a, try self.removeCache(changed, element.end, span));
         return writer.write(a, changed, changes.items, limit);
     }
 
@@ -78,6 +82,9 @@ pub const Plan = struct {
         if (p != self.paragraph or !std.meta.eql(self.owner, (try owners.resolve(a, tree, p)) orelse return error.SourceBindingMismatch) or
             try hostOf(tree, self.owner) != self.host or try trailingCache(a, tree, p) != null or try trailingCache(a, tree, self.host) != null)
             return error.SourceBindingMismatch;
+        const outer = try outerCaches(a, tree, self.host);
+        defer a.free(outer);
+        if (outer.len != 0) return error.SourceBindingMismatch;
         var next = tree.elements[p].next_sibling;
         var remaining = self.members.count - self.members.index - 1;
         while (next) |node| : (next = tree.elements[node].next_sibling) {
@@ -124,9 +131,28 @@ fn hostOf(tree: *const part.Tree, owner: owners.Owner) !usize {
     if (@import("run_anchor.zig").kind(tree, owner.table_node) != .table) return error.UnsupportedPictureInsertionHost;
     const run = tree.elements[owner.table_node].parent.?;
     const host = tree.elements[run].parent.?;
-    if (tree.elements[host].parent != 0 or !tree.elements[0].is(@import("document_xml.zig").section_uri, "sec"))
+    if (!lists.inKnownLists(tree, host) or !tree.elements[0].is(@import("document_xml.zig").section_uri, "sec"))
         return error.UnsupportedPictureInsertionHost;
     return host;
+}
+
+/// The stored lines that a taller table moves outside its own cell: what follows it in
+/// the cell around it and the line that this outer table stands in, at every depth. A
+/// text box and a header keep their size, so nothing outside of them moves.
+fn outerCaches(a: std.mem.Allocator, tree: *const part.Tree, host: usize) ![]part.Span {
+    var spans: std.ArrayList(part.Span) = .empty;
+    errdefer spans.deinit(a);
+    var at = host;
+    while (lists.find(tree, at)) |owner| : (at = owner.host) {
+        var next = tree.elements[at].next_sibling;
+        while (next) |node| : (next = tree.elements[node].next_sibling) {
+            if (!fields.childIs(tree, node, "p")) continue;
+            if (try trailingCache(a, tree, node)) |span| try spans.append(a, span);
+        }
+        if (owner.kind != .table) break;
+        if (try trailingCache(a, tree, owner.host)) |span| try spans.append(a, span);
+    }
+    return spans.toOwnedSlice(a);
 }
 
 fn trailingCache(a: std.mem.Allocator, tree: *const part.Tree, p: usize) !?part.Span {

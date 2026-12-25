@@ -43,8 +43,13 @@ pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ord
     var tree = try @import("source_tree.zig").parse(a, raw, source.header.version(), .{});
     defer tree.deinit(a);
     for (sites) |site| if (site.bin_data_id == ordinal) {
-        const picture = try @import("../body/shape_picture.zig").Picture.parse(tree.nodes[site.picture_node].record.framing.payload, .interleaved, .with_instance78);
-        const id = picture.instance_id orelse return error.PictureInsertionVerificationFailed;
+        const payload = tree.nodes[site.picture_node].record.framing.payload;
+        const picture = try @import("../body/shape_picture.zig").Picture.parse(payload, .interleaved, if (payload.len == 73) .base73 else .with_instance78);
+        const id = picture_id: {
+            // An older picture has no number of its own. Its drawing keeps the one given to both.
+            if (picture.instance_id) |value| break :picture_id value;
+            break :picture_id (try @import("../body/object_common.zig").parseControl(tree.nodes[site.owner_node].record.value.control_header)).instance_id;
+        };
         try @import("image_create_section.zig").verifyDrawing(a, raw, source.header.version(), id, ordinal, request, null);
     };
 }
