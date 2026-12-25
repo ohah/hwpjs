@@ -1,6 +1,7 @@
 import type { DrawingInsertKind, PageAreaInsertKind } from '@hwpjs/core';
 
-export type NewDrawingKind = DrawingInsertKind;
+/** What a user draws. An arrow is a line and a rounded rectangle a rectangle in the document. */
+export type NewDrawingKind = DrawingInsertKind | 'arrow' | 'rounded-rectangle';
 export type PageAreaKind = PageAreaInsertKind;
 export interface ParagraphPlace {
   readonly section: number;
@@ -17,6 +18,9 @@ export interface NewDrawingBox {
   readonly x: number;
   readonly y: number;
   readonly rising?: boolean;
+  /** The end of an arrow that the drag ended at. */
+  readonly arrow?: 'start' | 'end';
+  readonly corner?: number;
 }
 export interface DrawnShape {
   readonly kind: NewDrawingKind;

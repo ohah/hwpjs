@@ -1,3 +1,4 @@
+import type { DrawingInsertKind } from '@hwpjs/core';
 import type {
   BodyPlace,
   NewDrawingBox,
@@ -9,12 +10,17 @@ import type {
 
 type Point = Readonly<{ x: number; y: number }>;
 type Rectangle = Readonly<{ x: number; y: number; width: number; height: number }>;
-type DrawnRectangle = Rectangle & Readonly<{ rising: boolean }>;
+type DrawnRectangle = Rectangle & Readonly<{ rising: boolean; reversed: boolean }>;
 export interface LayoutPage {
   readonly ordinal: number;
   readonly paper: Rectangle;
 }
 export const NEW_DRAWING_SIZE: Readonly<{ width: number; height: number }>;
+export const NEW_DRAWING_CORNER: number;
+export function newDrawingShape(kind: NewDrawingKind): {
+  readonly kind: DrawingInsertKind;
+  readonly box: Pick<NewDrawingBox, 'arrow' | 'corner'>;
+};
 export function pageAtPoint(layout: unknown, x: number, y: number): LayoutPage | null;
 export function drawnRectangle(
   kind: NewDrawingKind,

@@ -171,15 +171,17 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .rectangle, .textbox => "rect",
         .ellipse => "ellipse",
         .line => "line",
+        .triangle, .diamond => "polygon",
         else => unreachable,
     };
     try w.print("<hp:{s} xmlns:hp=\"{s}\" xmlns:hc=\"{s}\" id=\"{d}\" zOrder=\"{d}\" numberingType=\"PICTURE\" textWrap=\"{s}\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{d}\"", .{ tag, uri, core_uri, id.object, id.z_order, if (box.in_line) "SQUARE" else "IN_FRONT_OF_TEXT", id.instance });
-    try w.writeAll(switch (value.kind) {
-        .rectangle, .textbox => " ratio=\"0\">",
-        .ellipse => " intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\">",
-        .line => " isReverseHV=\"0\">",
+    switch (value.kind) {
+        .rectangle, .textbox => try w.print(" ratio=\"{d}\">", .{box.corner}),
+        .ellipse => try w.writeAll(" intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\">"),
+        .line => try w.writeAll(" isReverseHV=\"0\">"),
+        .triangle, .diamond => try w.writeAll(">"),
         else => unreachable,
-    });
+    }
     const stored = values.stored(box);
     const scaled = stored.scale[0] != 1 or stored.scale[1] != 1;
     // An unscaled drawing has no current size of its own.
@@ -187,7 +189,7 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
     for ([_][]const u8{ "transMatrix", "scaMatrix", "rotMatrix" }, [_][2]f64{ .{ 1, 1 }, stored.scale, .{ 1, 1 } }) |name, scale| {
         try w.print("<hc:{s} e1=\"{d}\" e2=\"0\" e3=\"0\" e4=\"0\" e5=\"{d}\" e6=\"0\"/>", .{ name, scale[0], scale[1] });
     }
-    try w.print("</hp:renderingInfo><hp:lineShape color=\"#000000\" width=\"{d}\" style=\"SOLID\" endCap=\"FLAT\" headStyle=\"NORMAL\" tailStyle=\"NORMAL\" headfill=\"1\" tailfill=\"1\" headSz=\"MEDIUM_MEDIUM\" tailSz=\"MEDIUM_MEDIUM\" outlineStyle=\"NORMAL\" alpha=\"0\"/>", .{values.line_width});
+    try w.print("</hp:renderingInfo><hp:lineShape color=\"#000000\" width=\"{d}\" style=\"SOLID\" endCap=\"FLAT\" headStyle=\"{s}\" tailStyle=\"{s}\" headfill=\"1\" tailfill=\"1\" headSz=\"MEDIUM_MEDIUM\" tailSz=\"MEDIUM_MEDIUM\" outlineStyle=\"NORMAL\" alpha=\"0\"/>", .{ values.line_width, if (box.starts()) "ARROW" else "NORMAL", if (box.ends()) "ARROW" else "NORMAL" });
     if (value.kind != .line) try w.writeAll("<hc:fillBrush><hc:winBrush faceColor=\"#FFFFFF\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>");
     try w.writeAll("<hp:shadow type=\"NONE\" color=\"#000000\" offsetX=\"0\" offsetY=\"0\" alpha=\"0\"/>");
     if (value.kind == .textbox) {
@@ -203,6 +205,10 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         },
         .ellipse => for ([_][]const u8{ "center", "ax1", "ax2", "start1", "end1", "start2", "end2" }, [_][2]u32{ .{ width / 2, height / 2 }, .{ width / 2, 0 }, .{ width, height / 2 }, .{ 0, 0 }, .{ 0, 0 }, .{ 0, 0 }, .{ 0, 0 } }) |name, point| {
             try w.print("<hc:{s} x=\"{d}\" y=\"{d}\"/>", .{ name, point[0], point[1] });
+        },
+        .triangle, .diamond => {
+            var corners: [5][2]u32 = undefined;
+            for (values.polygon(value.kind, box, &corners)) |point| try w.print("<hc:pt x=\"{d}\" y=\"{d}\"/>", .{ point[0], point[1] });
         },
         .line => try w.print("<hc:startPt x=\"0\" y=\"{d}\"/><hc:endPt x=\"{d}\" y=\"{d}\"/>", .{ if (box.rising) height else 0, width, if (box.rising) 0 else height }),
         else => unreachable,

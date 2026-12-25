@@ -186,6 +186,10 @@ test('a drawn shape is selected, and a text box takes the caret instead', async 
   await h.draw('textbox', { kind: 'drawn', shape: { page: 0, box, place } });
   assert.deepEqual(h.calls[1].payload.options, { kind: 'textbox', box });
   assert.equal(h.selected.length, 1);
+  // An arrow is a line with a head, and the box of the drag says at which end.
+  const arrow = { ...box, arrow: 'start' };
+  await h.draw('arrow', { kind: 'drawn', shape: { page: 0, box: arrow, place } });
+  assert.deepEqual(h.calls[2].payload.options, { kind: 'line', box: arrow });
 });
 
 test('a memo is about the selected text, or about the word at the caret', async () => {

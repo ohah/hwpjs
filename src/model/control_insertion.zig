@@ -6,6 +6,8 @@ pub const Kind = enum {
     rectangle,
     ellipse,
     line,
+    triangle,
+    diamond,
     textbox,
     header,
     footer,
@@ -22,7 +24,7 @@ pub const Kind = enum {
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
-            .rectangle, .ellipse, .line, .textbox => true,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => true,
             .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns => false,
         };
     }
@@ -30,14 +32,14 @@ pub const Kind = enum {
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
             .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns => true,
-            .rectangle, .ellipse, .line, .textbox, .header, .footer, .memo, .click_field => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -62,6 +64,17 @@ pub const Box = struct {
     in_line: bool = false,
     /// A line from the lower left to the upper right.
     rising: bool = false,
+    /// The ends of a line that have an arrow head.
+    arrow: enum { none, start, end, both } = .none,
+    /// The radius of the corners of a rectangle in percent of its shorter side.
+    corner: u8 = 0,
+
+    pub fn starts(self: Box) bool {
+        return self.arrow == .start or self.arrow == .both;
+    }
+    pub fn ends(self: Box) bool {
+        return self.arrow == .end or self.arrow == .both;
+    }
 };
 /// The text area of a header or footer, and the pages that show it.
 pub const Area = struct {
@@ -171,6 +184,19 @@ pub const Values = struct {
     resources: ?Resources = null,
 };
 
+/// The corners of a closed polygon, which ends where it began.
+pub fn polygon(kind: Kind, box: Box, buffer: *[5][2]u32) [][2]u32 {
+    const middle: [2]u32 = .{ box.width / 2, box.height / 2 };
+    const corners: []const [2]u32 = switch (kind) {
+        .triangle => &.{ .{ middle[0], 0 }, .{ box.width, box.height }, .{ 0, box.height } },
+        .diamond => &.{ .{ middle[0], 0 }, .{ box.width, middle[1] }, .{ middle[0], box.height }, .{ 0, middle[1] } },
+        else => unreachable,
+    };
+    @memcpy(buffer[0..corners.len], corners);
+    buffer[corners.len] = corners[0];
+    return buffer[0 .. corners.len + 1];
+}
+
 /// Hancom Office keeps a level or upright line as a 100 by 100 diagonal and
 /// scales one side to nothing. Every other drawing is stored at its own size.
 pub fn stored(box: Box) struct { width: u32, height: u32, scale: [2]f64 } {
@@ -214,7 +240,8 @@ pub fn validate(value: Values) !void {
         if (value.kind == .line) {
             if (box.width == 0 and box.height == 0) return error.InvalidControlInsertSize;
         } else if (box.width == 0 or box.height == 0) return error.InvalidControlInsertSize;
-        if (box.rising and value.kind != .line) return error.InvalidControlInsertRequest;
+        if ((box.rising or box.arrow != .none) and value.kind != .line) return error.InvalidControlInsertRequest;
+        if (box.corner > 50 or (box.corner != 0 and value.kind != .rectangle and value.kind != .textbox)) return error.InvalidControlInsertRequest;
         if (box.in_line and (box.x != 0 or box.y != 0)) return error.InvalidControlInsertRequest;
     }
     if (value.area) |area| {
@@ -260,13 +287,18 @@ test "control insertion values keep each kind to its own fields" {
     try validate(.{ .kind = .textbox, .box = box, .resources = resources });
     try validate(.{ .kind = .textbox, .box = box });
     try validate(.{ .kind = .header, .area = area, .resources = resources });
-    try validate(.{ .kind = .line, .box = .{ .width = 0, .height = 5, .rising = true } });
+    try validate(.{ .kind = .line, .box = .{ .width = 0, .height = 5, .rising = true, .arrow = .both } });
+    try validate(.{ .kind = .rectangle, .box = .{ .width = 5, .height = 5, .corner = 50 } });
+    try validate(.{ .kind = .diamond, .box = box });
     const bad = [_]Values{
         .{ .kind = .rectangle },
         .{ .kind = .rectangle, .box = box, .resources = resources },
         .{ .kind = .rectangle, .box = box, .area = area },
         .{ .kind = .rectangle, .box = .{ .width = 1, .height = 1, .rising = true } },
         .{ .kind = .ellipse, .box = .{ .width = 1, .height = 1, .x = 1, .in_line = true } },
+        .{ .kind = .ellipse, .box = .{ .width = 1, .height = 1, .corner = 20 } },
+        .{ .kind = .rectangle, .box = .{ .width = 1, .height = 1, .corner = 51 } },
+        .{ .kind = .triangle, .box = .{ .width = 1, .height = 1, .arrow = .end } },
         .{ .kind = .textbox, .area = area },
         .{ .kind = .footer, .box = box, .resources = resources },
         .{ .kind = .footer },

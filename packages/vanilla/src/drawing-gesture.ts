@@ -1,5 +1,6 @@
 import {
   drawingAnchor,
+  NEW_DRAWING_CORNER,
   drawnRectangle,
   newDrawingBox,
   pageAtPoint,
@@ -37,9 +38,11 @@ export function createDrawingGesture(options: {
     const picture = doc.createElementNS(svg, 'svg');
     picture.setAttribute('aria-hidden', 'true');
     picture.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
+    const line = kind === 'line' || kind === 'arrow';
+    const polygon = kind === 'triangle' || kind === 'diamond';
     const shape = doc.createElementNS(
       svg,
-      kind === 'line' ? 'line' : kind === 'ellipse' ? 'ellipse' : 'rect',
+      line ? 'line' : polygon ? 'polygon' : kind === 'ellipse' ? 'ellipse' : 'rect',
     );
     for (const [name, value] of Object.entries({
       fill: 'rgba(26,95,180,.08)',
@@ -86,17 +89,33 @@ export function createDrawingGesture(options: {
         y = box.y * scale - viewport.scrollTop + base.top - origin.top,
         width = box.width * scale,
         height = box.height * scale;
-      const values =
-        kind === 'line'
+      const middle = [x + width / 2, y + height / 2] as const;
+      const values = line
+        ? {
+            x1: x,
+            y1: box.rising ? y + height : y,
+            x2: x + width,
+            y2: box.rising ? y : y + height,
+          }
+        : polygon
           ? {
-              x1: x,
-              y1: box.rising ? y + height : y,
-              x2: x + width,
-              y2: box.rising ? y : y + height,
+              points: (kind === 'triangle'
+                ? [middle[0], y, x + width, y + height, x, y + height]
+                : [middle[0], y, x + width, middle[1], middle[0], y + height, x, middle[1]]
+              ).join(' '),
             }
           : kind === 'ellipse'
-            ? { cx: x + width / 2, cy: y + height / 2, rx: width / 2, ry: height / 2 }
-            : { x, y, width, height };
+            ? { cx: middle[0], cy: middle[1], rx: width / 2, ry: height / 2 }
+            : {
+                x,
+                y,
+                width,
+                height,
+                rx:
+                  kind === 'rounded-rectangle'
+                    ? (Math.min(width, height) * NEW_DRAWING_CORNER) / 100
+                    : 0,
+              };
       for (const [name, value] of Object.entries(values)) shape.setAttribute(name, String(value));
     };
     cover.addEventListener(

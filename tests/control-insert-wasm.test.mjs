@@ -6,6 +6,8 @@ import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { createHwpxReader } from '../js/hwpx.mjs';
 import { createHwpxEditor } from '../js/hwpx-editor.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+import { inlineTextlessShapes } from '../web/preview/textless-shape-anchors.mjs';
+import { cornerRatio } from '../web/preview/rounded-rectangle.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
 const fixture = (name) =>
@@ -17,6 +19,10 @@ const shapes = [
   { kind: 'ellipse', box: floating },
   { kind: 'line', box: { ...floating, rising: true } },
   { kind: 'line', box: { ...floating, height: 0 } },
+  { kind: 'line', box: { ...floating, arrow: 'end' } },
+  { kind: 'rectangle', box: { ...floating, corner: 20 } },
+  { kind: 'triangle', box: floating },
+  { kind: 'diamond', box: floating },
 ];
 const texts = [
   { kind: 'textbox', box: floating },
@@ -131,6 +137,67 @@ for (const [format, open] of Object.entries(formats)) {
       document.editor.undo();
       assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
     }
+  });
+
+  test(`${format}: arrow heads, round corners and polygons are read back and shown`, async () => {
+    const wasmModule = await WebAssembly.compile(wasm);
+    const show = async (kind, more) => {
+      const document = await open();
+      const result = document.insert({ kind, box: { ...floating, ...more } });
+      assert.equal(result.application, 'applied', result.error);
+      const bytes = new Uint8Array(document.save());
+      return (await createReaderRuntime({ wasmModule }).request({ kind: 'load', format, bytes }))
+        .content;
+    };
+    const { width, height } = floating;
+    const start = [0, 0];
+    const end = [width, height];
+    const units = (points) => points.map((point) => point.map((value) => Math.round(value * 75)));
+    for (const [arrow, tips] of [
+      ['end', [end]],
+      ['start', [start]],
+      ['both', [start, end]],
+    ]) {
+      const { lines, lineErrors } = await show('line', { arrow });
+      assert.deepEqual(lineErrors, []);
+      const { arrows } = lines[0].referencePlan;
+      assert.deepEqual(units(arrows.map((head) => head.tip)), tips);
+      assert.ok(arrows.every((head) => head.style === 'ARROW' && head.fill));
+    }
+    const { drawings, rectangles } = await show('rectangle', { corner: 20 });
+    assert.equal(cornerRatio((format === 'hwp5' ? drawings : rectangles).at(-1).source), 20);
+    const middle = [width / 2, height / 2];
+    for (const [kind, corners] of [
+      ['triangle', [[middle[0], 0], end, [0, height]]],
+      [
+        'diamond',
+        [
+          [middle[0], 0],
+          [width, middle[1]],
+          [middle[0], height],
+          [0, middle[1]],
+        ],
+      ],
+    ]) {
+      const { source } = (await show(kind)).polygons[0];
+      assert.equal(source.polygon_closed, true);
+      assert.deepEqual(source.rendering_polygon.slice(0, corners.length), corners);
+      // In a line of the text it takes the room of its box, like a rectangle.
+      const inLine = await show(kind, { x: 0, y: 0, inLine: true });
+      const [placed] = inlineTextlessShapes(inLine).values();
+      assert.equal(Math.round(placed.width * 75), width);
+    }
+    const document = await open();
+    for (const [kind, more] of [
+      ['ellipse', { corner: 20 }],
+      ['rectangle', { corner: 51 }],
+      ['rectangle', { arrow: 'end' }],
+      ['line', { arrow: 'left' }],
+    ])
+      assert.throws(
+        () => document.insert({ kind, box: { ...floating, ...more } }),
+        /InvalidControlInsert/,
+      );
   });
 
   test(`${format}: new text boxes, headers and footers hold one empty paragraph`, async () => {

@@ -5,6 +5,17 @@ const unitsPerPixel = 1 / hwpUnitPixels(1);
 export const NEW_DRAWING_SIZE = Object.freeze({ width: 8504, height: 5669 });
 // A shaky press moves a little without meaning to draw.
 const dragStart = 4;
+/** What the round corners of a new rectangle take of its shorter side, in percent. */
+export const NEW_DRAWING_CORNER = 20;
+const isLine = (kind) => kind === 'line' || kind === 'arrow';
+
+/** The kind that a chosen shape has in the document, and what sets it apart from that kind. */
+export function newDrawingShape(kind) {
+  if (kind === 'arrow') return { kind: 'line', box: { arrow: 'end' } };
+  if (kind === 'rounded-rectangle')
+    return { kind: 'rectangle', box: { corner: NEW_DRAWING_CORNER } };
+  return { kind, box: {} };
+}
 // A line this close to level or upright is meant to be so.
 const straight = 3;
 
@@ -27,8 +38,8 @@ export function drawnRectangle(kind, paper, start, end, even = false) {
     dy = end.y - start.y;
   if (even) {
     const length = Math.max(Math.abs(dx), Math.abs(dy));
-    if (kind === 'line' && Math.abs(dy) * 2 < Math.abs(dx)) dy = 0;
-    else if (kind === 'line' && Math.abs(dx) * 2 < Math.abs(dy)) dx = 0;
+    if (isLine(kind) && Math.abs(dy) * 2 < Math.abs(dx)) dy = 0;
+    else if (isLine(kind) && Math.abs(dx) * 2 < Math.abs(dy)) dx = 0;
     else {
       dx = dx < 0 ? -length : length;
       dy = dy < 0 ? -length : length;
@@ -36,7 +47,7 @@ export function drawnRectangle(kind, paper, start, end, even = false) {
   }
   const x = clamp(start.x + dx, paper.x, paper.x + paper.width),
     y = clamp(start.y + dy, paper.y, paper.y + paper.height);
-  if (kind === 'line' && !even) {
+  if (isLine(kind) && !even) {
     if (Math.abs(dy) < straight && Math.abs(dx) > dragStart)
       return drawnRectangle(kind, paper, start, { x: end.x, y: start.y }, true);
     if (Math.abs(dx) < straight && Math.abs(dy) > dragStart)
@@ -48,7 +59,9 @@ export function drawnRectangle(kind, paper, start, end, even = false) {
     width: Math.abs(x - start.x),
     height: Math.abs(y - start.y),
     // From the lower left to the upper right, whichever end came first.
-    rising: kind === 'line' && (x - start.x) * (y - start.y) < 0,
+    rising: isLine(kind) && (x - start.x) * (y - start.y) < 0,
+    // A line starts at its left end, or else at the top, and this one was drawn towards there.
+    reversed: x < start.x || (x === start.x && y < start.y),
   };
 }
 
@@ -56,7 +69,7 @@ export function drawnRectangle(kind, paper, start, end, even = false) {
 export function newDrawingBox(kind, paper, rectangle) {
   const units = (value) => Math.round(value * unitsPerPixel);
   const pressed = Math.max(rectangle.width, rectangle.height) < dragStart;
-  const flat = kind !== 'line' && Math.min(rectangle.width, rectangle.height) < 1;
+  const flat = !isLine(kind) && Math.min(rectangle.width, rectangle.height) < 1;
   const size =
     pressed || flat
       ? NEW_DRAWING_SIZE
@@ -67,7 +80,9 @@ export function newDrawingBox(kind, paper, rectangle) {
     ...size,
     x: place(rectangle.x, paper.x, size.width, paper.width),
     y: place(rectangle.y, paper.y, size.height, paper.height),
-    ...(kind === 'line' && !pressed && rectangle.rising && { rising: true }),
+    ...(isLine(kind) && !pressed && rectangle.rising && { rising: true }),
+    ...newDrawingShape(kind).box,
+    ...(kind === 'arrow' && !pressed && rectangle.reversed && { arrow: 'start' }),
   };
 }
 

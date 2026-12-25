@@ -3,6 +3,7 @@ import {
   createParagraphSelection,
   getControlInsertAvailability,
   type ControlInsertOptions,
+  type DrawingInsertBox,
   type HeadlessEditor,
   type InsertControlPayload,
   type ColumnsInsertValues,
@@ -10,7 +11,7 @@ import {
   type SelectionTarget,
 } from '@hwpjs/core';
 import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
-import { NEW_DRAWING_SIZE } from '../../../web/preview/new-drawing-placement.mjs';
+import { NEW_DRAWING_SIZE, newDrawingShape } from '../../../web/preview/new-drawing-placement.mjs';
 import { wordAround } from '../../../web/preview/text-input.mjs';
 import type {
   BodyPlace,
@@ -36,8 +37,16 @@ export interface ControlInsertHost {
 }
 const shapes: readonly (readonly [NewDrawingKind, string, string])[] = [
   ['rectangle', '사각형', 'M4 7h24v18H4z'],
+  [
+    'rounded-rectangle',
+    '둥근 사각형',
+    'M9 7h14a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5z',
+  ],
   ['ellipse', '타원', 'M4 16a12 9 0 1 0 24 0a12 9 0 1 0-24 0z'],
+  ['triangle', '삼각형', 'M16 6 28 26H4z'],
+  ['diamond', '마름모', 'M16 5 28 16 16 27 4 16z'],
   ['line', '선', 'M5 26 27 6'],
+  ['arrow', '화살표', 'M5 26 27 6M17 7 27 6 26 16'],
   ['textbox', '글상자', 'M4 7h24v18H4zM10 13h12M16 13v8'],
 ];
 const reasons: Record<string, string> = {
@@ -186,6 +195,9 @@ export function createControlInsertTool(options: {
     });
   };
 
+  const drawingOptions = (kind: NewDrawingKind, box: DrawingInsertBox) =>
+    ({ kind: newDrawingShape(kind).kind, box }) as ControlInsertOptions;
+
   async function insertAtCaret(kind: NewDrawingKind) {
     const caret = options.captureCaret();
     if (!caret?.current()) {
@@ -200,8 +212,8 @@ export function createControlInsertTool(options: {
           : editor.getInlineObjectInsertTarget(caret.selector, caret.unit, {
               affinity: caret.affinity ?? 'forward',
             }),
-      { kind, box: { ...NEW_DRAWING_SIZE, inLine: true } },
-      `${name}${kind === 'textbox' ? '를' : '을'} 커서 자리에 넣었습니다.`,
+      drawingOptions(kind, { ...NEW_DRAWING_SIZE, inLine: true, ...newDrawingShape(kind).box }),
+      `${name}${['textbox', 'arrow', 'diamond'].includes(kind) ? '를' : '을'} 커서 자리에 넣었습니다.`,
     );
   }
   async function finish(end: DrawingGestureEnd, kind: NewDrawingKind) {
@@ -215,7 +227,7 @@ export function createControlInsertTool(options: {
       const text = kind === 'textbox';
       const placed = await insert(
         at(shape.place),
-        { kind, box: shape.box },
+        drawingOptions(kind, shape.box),
         text ? '글상자를 넣었습니다. 바로 입력하세요.' : '도형을 넣었습니다.',
       );
       if (placed && !text && !disposed && (await options.host()?.selectDrawnShape?.(shape))) return;

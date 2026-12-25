@@ -1,6 +1,12 @@
 import type { InlineObjectOwnedAddress } from './inline-object-placement-dto.ts';
 
-export type DrawingInsertKind = 'rectangle' | 'ellipse' | 'line' | 'textbox';
+export type DrawingInsertKind =
+  | 'rectangle'
+  | 'ellipse'
+  | 'line'
+  | 'triangle'
+  | 'diamond'
+  | 'textbox';
 export type PageAreaInsertKind = 'header' | 'footer';
 export type ControlInsertKind =
   | DrawingInsertKind
@@ -25,7 +31,13 @@ export interface DrawingInsertBox {
   readonly inLine?: boolean;
   /** Draw a line from the lower left to the upper right. */
   readonly rising?: boolean;
+  /** The ends of a line with an arrow head. A line starts at its left end, or else at the top. */
+  readonly arrow?: 'none' | 'start' | 'end' | 'both';
+  /** Radius of the corners of a rectangle in percent of its shorter side, up to 50. */
+  readonly corner?: number;
 }
+type CheckedDrawingInsertBox = Required<Omit<DrawingInsertBox, 'arrow' | 'corner'>> &
+  Pick<DrawingInsertBox, 'arrow' | 'corner'>;
 export interface PageAreaInsertArea {
   readonly width: number;
   readonly height: number;
@@ -122,7 +134,7 @@ export interface ControlInsertResources {
   readonly style: number;
 }
 export type ControlInsertOptions =
-  | { readonly kind: 'rectangle' | 'ellipse' | 'line'; readonly box: DrawingInsertBox }
+  | { readonly kind: Exclude<DrawingInsertKind, 'textbox'>; readonly box: DrawingInsertBox }
   | {
       readonly kind: 'textbox';
       readonly box: DrawingInsertBox;
@@ -151,7 +163,7 @@ export type ControlInsertOptions =
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
-  readonly box?: Required<DrawingInsertBox>;
+  readonly box?: CheckedDrawingInsertBox;
   readonly area?: Required<PageAreaInsertArea>;
   readonly memo?: Required<MemoInsertValues>;
   readonly pageNumber?: Required<PageNumberInsertValues>;

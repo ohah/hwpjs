@@ -24,7 +24,7 @@ pub const Fragment = struct {
 
 pub fn controlId(kind: values.Kind) u32 {
     return switch (kind) {
-        .rectangle, .ellipse, .line, .textbox => rules.drawing_id,
+        .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => rules.drawing_id,
         .header => rules.id("head"),
         .footer => rules.id("foot"),
         .memo => @import("memo_create_records.zig").field_id,
@@ -188,6 +188,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
     var at: usize = 0;
     const tag: u10 = switch (value.kind) {
         .rectangle, .textbox => blk: {
+            leaf[0] = box.corner;
             at = 1;
             for ([_][2]u32{ .{ 0, 0 }, .{ box.width, 0 }, .{ box.width, box.height }, .{ 0, box.height } }) |point| for (point) |axis| put(u32, &leaf, &at, axis);
             break :blk 79;
@@ -204,6 +205,15 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at = 20;
             break :blk 78;
         },
+        .triangle, .diamond => blk: {
+            // A saved polygon has a wide count, its points one by one and four more bytes.
+            var buffer: [5][2]u32 = undefined;
+            const corners = values.polygon(value.kind, box, &buffer);
+            put(u32, &leaf, &at, @intCast(corners.len));
+            for (corners) |point| for (point) |axis| put(u32, &leaf, &at, axis);
+            at += 4;
+            break :blk 82;
+        },
         .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
@@ -214,6 +224,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
+        .triangle, .diamond => rules.id("$pol"),
         .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns => unreachable,
     };
     var at: usize = 0;
@@ -230,10 +241,10 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
     for ([_][2]f64{ .{ 1, 1 }, stored.scale, .{ 1, 1 } }) |scale| {
         for ([_]f64{ scale[0], 0, 0, 0, scale[1], 0 }) |cell| put(u64, bytes, &at, @bitCast(cell));
     }
-    // Black solid line with flat ends and unused medium arrows.
+    // Black solid line with flat ends. Its filled medium arrow heads show where a style names one.
     at += 4;
     put(u32, bytes, &at, values.line_width);
-    put(u32, bytes, &at, 0xd1000041);
+    put(u32, bytes, &at, 0xd1000041 | @as(u32, @intFromBool(box.starts())) << 10 | @as(u32, @intFromBool(box.ends())) << 16);
     at += 1;
     if (kind == .line) {
         at += 4 + 4;

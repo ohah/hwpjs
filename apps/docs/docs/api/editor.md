@@ -173,7 +173,7 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 ## 도형, 글상자, 머리말과 꼬리말, 메모 넣기
 
-`INSERT_CONTROL_COMMAND`는 사각형, 타원, 선, 글상자, 머리말, 꼬리말, 메모, 쪽 번호를 새로 만듭니다. 커서가 없는 본문 문단에도 붙일 수 있습니다. 도형의 `box`는 종이의 왼쪽 위에서 잰 자리와 크기이고, `inLine`을 켜면 글자처럼 줄 안에 놓입니다. 머리말과 꼬리말의 `area`에는 본문 너비와 쪽 설정의 머리말·꼬리말 여백을 넣습니다. 메모의 `memo.length`는 넣는 자리부터 메모를 달 글의 길이이고, `author`에는 작성자 이름을 넣습니다. 메모는 한 문단 안의 글에만 달 수 있습니다.
+`INSERT_CONTROL_COMMAND`는 사각형, 타원, 선, 글상자, 머리말, 꼬리말, 메모, 쪽 번호를 새로 만듭니다. 커서가 없는 본문 문단에도 붙일 수 있습니다. 도형 종류는 `rectangle`, `ellipse`, `triangle`, `diamond`, `line`, `textbox`입니다. 선의 `box.arrow`(`start`, `end`, `both`)는 화살촉을, 사각형의 `box.corner`(0~50)는 둥근 모서리를 만듭니다. 도형의 `box`는 종이의 왼쪽 위에서 잰 자리와 크기이고, `inLine`을 켜면 글자처럼 줄 안에 놓입니다. 머리말과 꼬리말의 `area`에는 본문 너비와 쪽 설정의 머리말·꼬리말 여백을 넣습니다. 메모의 `memo.length`는 넣는 자리부터 메모를 달 글의 길이이고, `author`에는 작성자 이름을 넣습니다. 메모는 한 문단 안의 글에만 달 수 있습니다.
 
 쪽 번호는 `{ kind: 'page-number', pageNumber: { position: 'bottom-center' } }`로 넣습니다. `format`으로 번호 모양을, `dashes`로 양옆 줄표를 정합니다. 붙인 문단이 있는 쪽부터 다음 쪽 번호가 나올 때까지 적용하고, `position: 'none'`은 그 쪽부터 번호를 없앱니다. 커서는 옮기지 않습니다.
 

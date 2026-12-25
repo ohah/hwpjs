@@ -46,6 +46,12 @@ test('a drag in any direction gives the same box from the paper corner', () => {
   assert.deepEqual(drag('line', [320, 320], [120, 220]), box);
   assert.deepEqual(drag('line', [120, 320], [320, 220]), { ...box, rising: true });
   assert.deepEqual(drag('line', [320, 220], [120, 320]), { ...box, rising: true });
+  // The head of an arrow is where the drag ended.
+  assert.deepEqual(drag('arrow', [120, 220], [320, 320]), { ...box, arrow: 'end' });
+  assert.deepEqual(drag('arrow', [320, 320], [120, 220]), { ...box, arrow: 'start' });
+  assert.deepEqual(drag('arrow', [120, 320], [320, 220]), { ...box, rising: true, arrow: 'end' });
+  assert.equal(drag('arrow', [120, 420], [121, 220]).arrow, 'start');
+  assert.deepEqual(drag('rounded-rectangle', [120, 220], [320, 320]), { ...box, corner: 20 });
 });
 
 test('a press without a drag places a drawing of the usual size on the paper', () => {

@@ -8,7 +8,7 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 // Transport validation only. Native owns the document, its resources and history.
 const encoder = new TextEncoder();
 const maxSize = 0x7fffffff;
-const drawings = ['rectangle', 'ellipse', 'line', 'textbox'];
+const drawings = ['rectangle', 'ellipse', 'line', 'triangle', 'diamond', 'textbox'];
 const pageAreas = ['header', 'footer'];
 export const CONTROL_INSERT_KINDS = Object.freeze([
   ...drawings,
@@ -67,7 +67,7 @@ function flag(value) {
   return value;
 }
 function checkedBox(input, kind) {
-  const p = record(input, ['width', 'height'], ['x', 'y', 'inLine', 'rising']);
+  const p = record(input, ['width', 'height'], ['x', 'y', 'inLine', 'rising', 'arrow', 'corner']);
   const least = kind === 'line' ? 0 : 1;
   const box = {
     width: integer(p.width, least, maxSize),
@@ -76,8 +76,16 @@ function checkedBox(input, kind) {
     y: integer(p.y ?? 0, -maxSize, maxSize),
     inLine: flag(p.inLine),
     rising: flag(p.rising),
+    ...(p.arrow !== undefined && { arrow: p.arrow }),
+    ...(p.corner !== undefined && { corner: integer(p.corner, 0, 50) }),
   };
   if (box.width === 0 && box.height === 0) throw Error('InvalidControlInsertSize');
+  if (
+    (box.arrow !== undefined &&
+      (kind !== 'line' || !['none', 'start', 'end', 'both'].includes(box.arrow))) ||
+    (box.corner && kind !== 'rectangle' && kind !== 'textbox')
+  )
+    throw Error('InvalidControlInsertRequest');
   if ((box.rising && kind !== 'line') || (box.inLine && (box.x !== 0 || box.y !== 0)))
     throw Error('InvalidControlInsertRequest');
   return box;
