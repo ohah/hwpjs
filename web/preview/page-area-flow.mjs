@@ -1,3 +1,4 @@
+import { showsPage } from './automatic-number-text.mjs';
 import { layoutContent } from './layout.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { selectPageAreaInstances } from './page-area-instance-selection.mjs';
@@ -63,7 +64,7 @@ export function layoutPageAreas(content, pages, measure, maxRows = 20000) {
         height = hwpUnitPixels(area.height);
       if (width > box.width + 1e-9) return unavailable('PageAreaOverflow');
       const paragraphs = group.paragraphs.map((paragraph) =>
-        paragraph.automaticNumbers?.some((number) => number.source?.hwp5PageNumber === true)
+        paragraph.automaticNumbers?.some((number) => showsPage(number.source))
           ? { ...paragraph, displayPageNumber: page.number }
           : paragraph,
       );

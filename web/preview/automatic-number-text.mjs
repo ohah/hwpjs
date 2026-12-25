@@ -8,10 +8,15 @@ export function automaticNumberSource(paragraph, unit, kind = 'text') {
   const rows = paragraph?.automaticNumbers?.filter((number) => number.unit === unit) ?? [];
   return rows.length === 1 ? rows[0].source : null;
 }
-/** Stored source display, not sequence recomputation. */
+/** A HWPX file keeps the number of the page that it was last laid out on. */
+export const showsPage = (source) =>
+  source?.hwp5PageNumber === true ||
+  (source?.values?.type_known === true && source.values.raw?.[1] === 'PAGE');
+
+/** Stored source display, not sequence recomputation. A page number follows its page. */
 export function automaticNumberText(paragraph, unit, pageNumber) {
   const source = automaticNumberSource(paragraph, unit);
-  if (source?.hwp5PageNumber === true && pageNumber !== undefined) {
+  if (showsPage(source) && pageNumber !== undefined) {
     if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 0xffffffff) return null;
     return storedAutomaticNumberText({ ...source, values: { ...source.values, num: pageNumber } });
   }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { automaticNumberText } from '../../web/preview/automatic-number-text.mjs';
 import { caretGeometry, pageAreaPoint } from '../../web/preview/text-geometry.mjs';
 
 const paper = (y) => ({ paper: { x: 20, y, width: 600, height: 900 } });
@@ -47,4 +48,22 @@ test('a place that names its page, or that is in the body, stays as it is', () =
   assert.equal(pageAreaPoint(layout, body, 100), body);
   assert.equal(pageAreaPoint(layout, null, 100), null);
   assert.equal(pageAreaPoint(layout, { ...chosen, pageArea: undefined }, NaN).pageArea, undefined);
+});
+
+test('a page number of a HWPX header follows the page, and other numbers stay as stored', () => {
+  const paragraph = (type) => ({
+    text: '\ufffc',
+    automaticNumbers: [
+      {
+        unit: 0,
+        source: {
+          values: { num: 1, type_known: true, raw: ['1', type] },
+          format: { type_known: true, supscript: false, raw: ['DIGIT', '', '- ', ' -', '0'] },
+        },
+      },
+    ],
+  });
+  assert.equal(automaticNumberText(paragraph('PAGE'), 0, 3), '- 3 -');
+  assert.equal(automaticNumberText(paragraph('PAGE'), 0), '- 1 -');
+  assert.equal(automaticNumberText(paragraph('PICTURE'), 0, 3), '- 1 -');
 });
