@@ -100,7 +100,12 @@ export function projectNestedInlineCaption(
         row.boundaries.some((boundary) => !Number.isFinite(boundary?.x)))
     )
       return fail('InvalidNestedCaptionRow');
-    const extent = row.kind === 'text' ? textBoundaryExtent(row.boundaries) : { left: 0, right: 0 };
+    // The spaces at the end of a wrapped line may stand past it.
+    const end = row.startUnit + (row.text?.trimEnd().length ?? 0);
+    const extent =
+      row.kind === 'text'
+        ? textBoundaryExtent(row.boundaries.filter(({ unit }, index) => !index || !(unit > end)))
+        : { left: 0, right: 0 };
     if (!extent) return fail('InvalidNestedCaptionRow');
     const left = current.x + (current.paragraphX ?? 0) + extent.left;
     const right = current.x + (current.paragraphX ?? 0) + extent.right;
