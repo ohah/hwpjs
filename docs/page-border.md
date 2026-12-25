@@ -43,6 +43,7 @@
 `image`는 그림 파일과 채우기 방식을 받습니다. 파일 없이 방식만 적으면 지금 그림을 다른 방식으로 놓고, `null`은 그림을 없앱니다. 배경색은 그림 둘레에 남습니다. 그림만 바꾸면 색이, 색만 바꾸면 그림이 그대로입니다. 그러데이션과 무늬는 그림과 함께 두지 않습니다.
 
 - 파일은 8 MiB까지의 PNG와 JPEG이고, 엔진에는 base64로 넘깁니다. 넣기 요청의 한도는 12 MiB입니다.
-- HWPX: `src/hwpx/package_image_add.zig`가 `BinData/hwpjs-background-N` 파일과 `content.hpf` 항목을 더하고, 새 `borderFill`의 `imgBrush`가 그 항목을 가리킵니다. 방식만 바꿀 때는 저장된 밝기, 대비, 효과를 옮깁니다.
+- HWPX: `src/hwpx/package_image_add.zig`가 `BinData/hwpjs-background-N` 파일과 `content.hpf` 항목을 더하고, `border_fill_picture.zig`가 새 `borderFill`에 그 항목을 가리키는 `imgBrush`를 넣습니다. 방식만 바꿀 때는 저장된 밝기, 대비, 효과를 옮깁니다.
 - HWP5: 그림 넣기와 같은 `image_create_asset.zig`가 BinData와 DocInfo를 만들고, `src/hwp5/edit/border_fill_picture.zig`가 채우기를 씁니다. 5.0.3.0부터는 채우기 끝에 색과 그림의 투명도를 1바이트씩 적습니다. `ZOOM`은 HWP5에 없는 방식이라 받지 않습니다.
+- 셀 배경 그림([개체 넣기](control-insertion.md)의 `cell-picture`)도 같은 코드로 씁니다.
 - 그림을 없애도 파일은 문서에 남습니다. 실행 취소하면 파일까지 넣기 전으로 돌아갑니다.

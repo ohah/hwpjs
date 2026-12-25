@@ -185,7 +185,7 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 이미 있는 머리말이나 꼬리말을 보일 쪽은 `{ kind: 'page-area-pages', pageAreaPages: { paragraph, pages: 'odd' } }`로 바꿉니다. `paragraph`는 그 머리말 안의 문단 번호이고, 대상은 같은 구역의 본문 문단입니다.
 
-쪽 테두리와 배경은 `{ kind: 'page-border', pageBorder: { lines: { left, right, top, bottom }, background: 0xfff2cc, basis: 'page', pages: 'not-first' } }`로 바꿉니다. 선은 `{ style: 'SOLID', width: 12, color: 0 }`처럼 적고 굵기 단위는 1/100 mm입니다. 적지 않은 변과 배경은 그대로 남고, `background: null`은 배경색을 없앱니다. 배경 그림은 `image: { mode: 'TOTAL', data }`로 넣습니다. `data`는 8 MiB까지의 PNG나 JPEG 파일(`Uint8Array`)이고, `mode`만 적으면 지금 그림의 채우기 방식만 바꾸며, `image: null`은 그림을 없앱니다. 대상 문단이 있는 구역 전체에 적용합니다. 현재 값은 `content.pageBorders`에 있습니다.
+쪽 테두리와 배경은 `{ kind: 'page-border', pageBorder: { lines: { left, right, top, bottom }, background: 0xfff2cc, basis: 'page', pages: 'not-first' } }`로 바꿉니다. 선은 `{ style: 'SOLID', width: 12, color: 0 }`처럼 적고 굵기 단위는 1/100 mm입니다. 적지 않은 변과 배경은 그대로 남고, `background: null`은 배경색을 없앱니다. 배경 그림은 `image: { mode: 'TOTAL', data }`로 넣습니다. `data`는 8 MiB까지의 PNG나 JPEG 파일(`Uint8Array`)이고, `mode`만 적으면 지금 그림의 채우기 방식만 바꾸며, `image: null`은 그림을 없앱니다. 표 셀의 배경 그림은 대상 문단이 그 셀 안에 있을 때 `{ kind: 'cell-picture', cellPicture: { mode: 'TOTAL', data } }`로 넣고 `cellPicture: null`로 없앱니다. 대상 문단이 있는 구역 전체에 적용합니다. 현재 값은 `content.pageBorders`에 있습니다.
 
 단은 `{ kind: 'columns', columns: { count: 2, gap: 2268, line: 'solid' } }`로 바꿉니다. 새로 넣는 것이 아니라 대상 문단에 걸려 있는 단 정의를 바꾸므로, 다음 단 정의가 나올 때까지의 글이 함께 바뀝니다. 단마다 너비를 다르게 하려면 `widths: [{ width: 60, gap: 8 }, { width: 100 }]`처럼 단 수만큼 적습니다. 본문 너비를 그 비율로 나누므로 단위는 무엇이든 됩니다.
 
