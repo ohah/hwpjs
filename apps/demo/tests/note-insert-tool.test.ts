@@ -1,21 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNoteInsertTool } from '../src/note-insert-tool.ts';
-import { Document, all } from './fake-dom.mjs';
+import { createNoteInsertTool, newNote } from '../src/note-insert-tool.ts';
 function setup({ available = true } = {}) {
-  const doc = new Document();
-  const original = doc.createElement.bind(doc);
-  doc.createElement = (tag: string) => {
-    const e = original(tag);
-    if (tag === 'dialog')
-      Object.assign(e, { showModal: () => (e.open = true), close: () => (e.open = false) });
-    return e;
-  };
-  const root = doc.createElement('div');
-  (root as any).querySelector = () =>
-    all(root, (e: any) => e.tagName === 'DIALOG' && e.open)[0] ?? null;
   let state: any = {
     status: 'ready',
+    stateVersion: 1,
     nativeHistoryRevision: 0,
     nativeHistoryStats: { protocolVersion: 2 },
     content: {
@@ -35,44 +24,10 @@ function setup({ available = true } = {}) {
   const originalState = state;
   const target = { NativeOwner: 'exact' };
   const calls: any[] = [];
-  const listeners = new Set<() => void>();
   const statuses: string[] = [];
   let captures = 0;
-  const editor: any = {
-    getEditorState: () => state,
-    async getInlineObjectInsertTarget() {
-      captures++;
-      return target;
-    },
-    async dispatchCommand(command: any, payload: any) {
-      calls.push({ command, payload });
-      return { status: 'committed-with-snapshot' };
-    },
-    registerStateListener(fn: () => void) {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-  };
-  const capture: any = {
-    state: originalState,
-    selector: { section: 0, paragraph: 1 },
-    unit: 1,
-    expected_text: 'abc',
-    current: () => state === originalState,
-  };
-  const tool = createNoteInsertTool({
-    root: root as any,
-    editor,
-    captureCaret: () => capture,
-    onStatus: (t) => statuses.push(t),
-    onClose() {},
-    onPresentationChange() {},
-  });
-  return {
-    root,
-    tool,
+  const h = {
     calls,
-    listeners,
     statuses,
     target,
     get captures() {
@@ -80,69 +35,87 @@ function setup({ available = true } = {}) {
     },
     stale() {
       state = { ...state };
-      for (const fn of listeners) fn();
     },
+    tool: createNoteInsertTool({
+      editor: {
+        getEditorState: () => state,
+        async getInlineObjectInsertTarget() {
+          captures++;
+          return target;
+        },
+        async dispatchCommand(command: any, payload: any) {
+          calls.push({ command, payload });
+          return { status: 'committed-with-snapshot' };
+        },
+      } as any,
+      captureCaret: () =>
+        ({
+          state: originalState,
+          selector: { section: 0, paragraph: 1 },
+          unit: 1,
+          expected_text: 'abc',
+          current: () => state === originalState,
+        }) as any,
+      onStatus: (t) => statuses.push(t),
+      onClose() {},
+      onPresentationChange() {},
+    }),
   };
+  return h;
 }
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 for (const kind of ['foot', 'end'] as const)
   test(
-    'demo ' + kind + ' uses native target, observed resources and missing-only policies once',
+    'demo ' + kind + ' note goes in at once, with a policy only where one is missing',
     async () => {
       const h = setup();
       assert.deepEqual(h.tool.presentation(), { enabled: true, surfaceSelection: true });
       assert.equal(h.captures, 0);
-      await h.tool.open(kind);
-      const form: any = all(h.root, (e: any) => e.tagName === 'FORM')[0],
-        body: any = all(h.root, (e: any) => e.tagName === 'TEXTAREA')[0];
-      assert.ok(form);
-      body.value = '\ufffc새😀\r\n\t';
-      form.onsubmit(new Event('submit', { cancelable: true }));
-      form.onsubmit(new Event('submit', { cancelable: true }));
-      await flush();
+      // The second press comes while the first note is still being written.
+      await Promise.all([h.tool.insert(kind), h.tool.insert(kind)]);
       assert.equal(h.calls.length, 1);
       const p = h.calls[0].payload;
       assert.equal(p.target, h.target);
-      assert.equal(p.options.body, body.value);
-      assert.equal(p.options.body_paragraphs, true);
-      assert.equal(p.options.initial_policies[0].shape.line_length, -1);
-      assert.equal(
-        p.options.initial_policies[0].shape.place,
-        kind === 'foot' ? 'EACH_COLUMN' : 'END_OF_DOCUMENT',
-      );
+      assert.equal(p.options.body, ' ');
       assert.deepEqual(p.options.resources, { paragraph: 7, character: 3, style: 11 });
       assert.deepEqual(
-        p.options.initial_policies.map((p: any) => p.section),
-        [kind === 'foot' ? 1 : 0],
+        p.options.initial_policies.map((v: any) => [v.section, v.shape.place, v.shape.line_length]),
+        [kind === 'foot' ? [1, 'EACH_COLUMN', -1] : [0, 'END_OF_DOCUMENT', -1]],
       );
-      assert.equal(h.listeners.size, 0);
+      assert.match(h.statuses.at(-1)!, /넣었습니다/);
       h.tool.dispose();
     },
   );
-test('demo stale note caret cannot stand in for the document selection', () => {
+test('the new HWP5 note is found among the notes that were there', () => {
+  const row = (paragraph: number, text: string, note = 0) => ({
+    section: 0,
+    paragraph,
+    text,
+    ...(note && { selectionOwner: `section:0:footnote:${note}:list:${note + 1}` }),
+  });
+  const before = [row(0, '가\ufffc나'), row(1, '\ufffc 앞 각주', 4), row(2, '끝')];
+  const after = [
+    row(0, '가\ufffc\ufffc나'),
+    row(1, '\ufffc 앞 각주', 4),
+    row(2, '\ufffc ', 9),
+    row(3, '끝'),
+  ];
+  assert.equal(newNote(before, after, 0), after[2]);
+  assert.equal(newNote(before, before, 0), undefined);
+});
+test('demo stale note caret cannot stand in for the document selection', async () => {
   const h = setup();
   h.stale();
   assert.equal(h.tool.presentation().enabled, false);
+  await h.tool.insert('foot');
   assert.equal(h.captures, 0);
-  h.tool.dispose();
-});
-test('demo stale state disables submission and disposal releases listener', async () => {
-  const h = setup();
-  await h.tool.open('foot');
-  const form: any = all(h.root, (e: any) => e.tagName === 'FORM')[0];
-  h.stale();
-  form.onsubmit(new Event('submit', { cancelable: true }));
-  await flush();
   assert.equal(h.calls.length, 0);
   h.tool.dispose();
-  assert.equal(h.listeners.size, 0);
 });
-test('demo unsupported capability never queries target or opens a dialog', async () => {
+test('demo unsupported capability never queries a target', async () => {
   const h = setup({ available: false });
   assert.equal(h.tool.presentation().enabled, false);
-  await h.tool.open('end');
+  await h.tool.insert('end');
   assert.equal(h.captures, 0);
   assert.equal(h.calls.length, 0);
-  assert.equal(all(h.root, (e: any) => e.tagName === 'DIALOG').length, 0);
   h.tool.dispose();
 });

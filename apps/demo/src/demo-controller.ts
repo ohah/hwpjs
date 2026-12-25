@@ -832,7 +832,6 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
   });
   const noteInsert = createNoteInsertTool({
-    root,
     editor,
     captureCaret: () => host?.captureInlineObjectInsertCaret() ?? null,
     onStatus: note,
@@ -1547,7 +1546,7 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'insert-footnote' || action.command === 'insert-endnote') {
-      void noteInsert.open(action.command === 'insert-footnote' ? 'foot' : 'end');
+      void noteInsert.insert(action.command === 'insert-footnote' ? 'foot' : 'end');
       return;
     }
     if (action.command === 'insert-shape') {
