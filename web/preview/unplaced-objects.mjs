@@ -75,7 +75,7 @@ function placementSource(item) {
 
 /**
  * Root objects that own no table, in document order. An object that owns text lists the shapes
- * that hold it in `texts`.
+ * that hold it in `texts`, and one with a caption of text names it in `caption`.
  */
 export function unplacedObjectCandidates(content) {
   if (!Array.isArray(content?.paragraphs)) return [];
@@ -103,7 +103,10 @@ export function unplacedObjectCandidates(content) {
     const paragraph = item.hostParagraph ?? item.paragraph,
       anchorUnit = item.anchorUnit ?? item.owner?.anchorUnit;
     if (isNode(paragraph) && isNode(anchorUnit)) Object.assign(root, { paragraph, anchorUnit });
-    if (ownNodes(item).includes(node)) root.source ??= placementSource(item);
+    if (ownNodes(item).includes(node)) {
+      root.source ??= placementSource(item);
+      root.caption ??= item.caption ?? item.source?.caption;
+    }
   }
   const owned = new Map();
   for (const root of roots.values())
@@ -114,7 +117,9 @@ export function unplacedObjectCandidates(content) {
     if (!root) continue;
     inside.set(key(paragraph.section, paragraph.paragraph), root);
     const shape = root.shapes.get(paragraph.drawingText?.drawingNode);
+    const captioned = root.caption && paragraph.drawingCaption?.drawingNode === root.node;
     if (paragraph.clipped) root.keep = true;
+    else if (captioned) root.captioned = true;
     else if (/[^\s\ufffc]/u.test(paragraph.text ?? ''))
       if (shape) root.texts.set(shape.drawingNode, shape);
       else root.keep = true;
@@ -140,7 +145,8 @@ export function unplacedObjectCandidates(content) {
         root.anchorUnit !== undefined &&
         hosts.get(key(root.section, root.paragraph))?.text?.[root.anchorUnit] === '\ufffc',
     )
-    .map(({ id, section, node, nodes, paragraph, anchorUnit, kinds, source, texts }) => ({
+    .map(({ captioned, caption, ...root }) => ({ ...root, ...(captioned && { caption }) }))
+    .map(({ id, section, node, nodes, paragraph, anchorUnit, kinds, source, texts, caption }) => ({
       id,
       section,
       node,
@@ -152,6 +158,7 @@ export function unplacedObjectCandidates(content) {
         'drawings',
       source: source ?? null,
       ...(texts.size ? { texts: [...texts.values()] } : {}),
+      ...(caption && source ? { caption } : {}),
       inCell: Boolean(hosts.get(key(section, paragraph)).tableCell),
       ...(hosts.get(key(section, paragraph)).drawingText ? { inShape: true } : {}),
     }))

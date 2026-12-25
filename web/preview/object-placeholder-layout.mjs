@@ -10,6 +10,8 @@ import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { unplacedObjectCandidates, withoutObjects } from './unplaced-objects.mjs';
+import { placedCaptionRows, withCaptionRoom } from './placeholder-captions.mjs';
+import { placePlaceholderPaint } from './placeholder-paint-places.mjs';
 import { layoutPlacedObjectText } from './placeholder-text-layout.mjs';
 import { captionedPictureFrames } from './captioned-picture-frames.mjs';
 import { alignCellsToObjects, tablesWithObjectRoom } from './cell-object-alignment.mjs';
@@ -204,9 +206,9 @@ function layoutAround(content, selected, measure, maxRows, options) {
       ),
     ),
   );
-  const objects = selected.filter(
-    ({ section, paragraph }) => !inside.has(`${section}:${paragraph}`),
-  );
+  const objects = selected
+    .filter(({ section, paragraph }) => !inside.has(`${section}:${paragraph}`))
+    .map((object) => withCaptionRoom(content, object, measure, maxRows));
   const inline = objects.filter(inlineItem),
     floating = objects.filter((object) => !inlineItem(object));
   const body = {
@@ -261,6 +263,9 @@ function layoutAround(content, selected, measure, maxRows, options) {
       ? { object, rectangle: place.rectangle, pageOrdinal: place.pageOrdinal }
       : { object, rectangle: null };
   });
+  const captions = placedCaptionRows(places, layout.rows);
+  if (captions.length) layout = { ...layout, rows: [...layout.rows, ...captions] };
+  layout = placePlaceholderPaint(content, layout, places);
   const text = layoutPlacedObjectText(content, places, layout, measure, maxRows),
     result = { ...text.layout };
   delete result.placeholderReservations;
@@ -290,6 +295,27 @@ function layoutAround(content, selected, measure, maxRows, options) {
   };
 }
 
+/** The strict layout has given up already, so what is not known to take room takes none. */
+function knownCollisionInventory(content, layout) {
+  const inventory = drawingCollisionInventory(content, layout);
+  if (inventory.state === 'collected') return inventory;
+  const pictures = (layout.flowPictures ?? [])
+    .filter(({ rectangle, flow }) => rectangle && [0, 1].includes(flow?.textWrap))
+    .map(({ section, pageOrdinal, pictureNode, rectangle }) => ({
+      section,
+      pageOrdinal,
+      node: pictureNode,
+      kind: 'picture',
+      rectangle,
+    }));
+  const tables = (layout.tableCollisionFootprints ?? []).map((item) => ({
+    ...item,
+    kind: 'table',
+    node: item.tableNode,
+  }));
+  return { state: 'collected', footprints: [...pictures, ...tables] };
+}
+
 function layoutReserved(body, objects, measure, layoutBody) {
   const result = layoutDrawingWrapBody(
     objects.map((object) => ({
@@ -308,15 +334,18 @@ function layoutReserved(body, objects, measure, layoutBody) {
     },
     {
       measure,
+      placeholders: true,
       resolveReservations(layout) {
         const reservation = resolveComponentWrapReservations(
           objects.map((object) => ({ ...object, state: 'located' })),
           body.paragraphs,
           layout,
-          drawingCollisionInventory(body, layout),
+          knownCollisionInventory(body, layout),
           projectFloatingObjectPage,
           'placeholder',
         );
+        if (reservation.error === 'DrawingNeedsNextPage')
+          return { ...reservation, error: 'PolygonNeedsNextPage', drawingNode: reservation.node };
         return reservation.state === 'reserved'
           ? {
               ...reservation,

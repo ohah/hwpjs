@@ -1,6 +1,6 @@
 import { groupedDescendants } from './grouped-descendants.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 
 // Endpoints already contain the child's renderingInfo. Only the root supplies
 // a page origin; never add component offsets or apply parent matrices again.
@@ -35,7 +35,7 @@ export function placeGroupedLine(line, containers, boxes, host) {
         paragraph: line.paragraph,
         unit: line.anchorUnit,
       }),
-      paintLayer: groupedPaintLayer(root.source, host.reservedGroupRoot === rootNode),
+      paintLayer: groupedPaintLayer(root.source, reservesGroup(host, rootNode)),
     };
   } catch (error) {
     return { state: 'unavailable', error: error.message };

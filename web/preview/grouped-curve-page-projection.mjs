@@ -3,7 +3,7 @@ import { curveRenderingGeometry, translateCurveGeometry } from './curve-renderin
 import { validGroupContext } from '../../js/hwpx-group-context.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 
 // Bind one native curve child to one current root owner and physical anchor row.
@@ -95,10 +95,7 @@ export function projectGroupedCurve(item, containers, paragraphs, rows) {
     rows,
   );
   if (selected.state !== 'selected') return selected;
-  const layer = groupedPaintLayer(
-    root.source,
-    selected.host.reservedGroupRoot === root.containerNode,
-  );
+  const layer = groupedPaintLayer(root.source, reservesGroup(selected.host, root.containerNode));
   if (!layer) return fail('UnsupportedGroupedCurvePagePolicy');
   const local = source.hwp5Curve?.geometry ?? curveRenderingGeometry(source);
   if (local.state !== 'resolved') return local;

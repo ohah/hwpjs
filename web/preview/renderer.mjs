@@ -210,7 +210,11 @@ import { paintLine } from './line-paint.mjs';
 import { previewDrawingOutlineLayers } from './drawing-outline-layers.mjs';
 import { paintDrawingOutline as paintSourceDrawingOutline } from './drawing-outline-paint.mjs';
 import { createPlaceholderPageLayout } from './object-placeholder-layout.mjs';
-import { paintObjectPlaceholders, undrawnObjectPlaceholders } from './object-placeholder-paint.mjs';
+import {
+  paintedObjectKeys,
+  paintObjectPlaceholders,
+  undrawnObjectPlaceholders,
+} from './object-placeholder-paint.mjs';
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
 import { draftParagraph, projectDraftObjects } from './draft-content.mjs';
@@ -2706,20 +2710,12 @@ export function createRenderer(
       : null;
     objectPlaceholders = undrawnObjectPlaceholders(
       layout,
-      new Set([
-        ...paintedLineAnchors,
-        ...[...pictureLayers.behind, ...pictureLayers.front].map(({ picture }) =>
-          picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit),
-        ),
-        ...[
-          ...drawingOutlineLayers.behind,
-          ...drawingOutlineLayers.front,
-          ...(shapes?.behind ?? []),
-          ...(shapes?.front ?? []),
-        ].map(({ drawing }) =>
-          picturePositionKey(drawing.section, drawing.hostParagraph, drawing.anchorUnit),
-        ),
-      ]),
+      paintedObjectKeys(layout, {
+        lines: lineLayers,
+        pictures: pictureLayers,
+        shapes: [drawingOutlineLayers, shapes],
+        inlinePictures: pictures,
+      }),
     );
     layout.undrawnObjectCount = objectPlaceholders.length;
     paragraphFrameOwners = paragraphFrames(pictureDisplay, layout);

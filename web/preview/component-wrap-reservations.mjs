@@ -74,7 +74,13 @@ export function resolveComponentWrapReservations(
         allowOverlap: flags[2],
       },
     );
-    if (restricted.state !== 'placed') return restricted;
+    if (restricted.state !== 'placed')
+      return {
+        ...restricted,
+        section: item.component.section,
+        node: item.component.node,
+        pageOrdinal: item.placed.pageOrdinal,
+      };
     const shift = restricted.rectangle.y - item.footprint.y;
     item.footprint = restricted.rectangle;
     item.placed = {

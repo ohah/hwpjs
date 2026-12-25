@@ -2,7 +2,7 @@ import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedShape } from './grouped-shape-placement.mjs';
 import { pictureQuadTransform } from './picture-quad-transform.mjs';
 import { groupedDescendants } from './grouped-descendants.mjs';
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 
 export function projectGroupedPicturePage(picture, containers, paragraphs, rows) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -80,7 +80,7 @@ export function projectGroupedPicturePage(picture, containers, paragraphs, rows)
     },
     pageOrdinal: selected.host.pageOrdinal,
     flow: root.flow,
-    paintLayer: groupedPaintLayer(root, selected.host.reservedGroupRoot === roots[0].containerNode),
+    paintLayer: groupedPaintLayer(root, reservesGroup(selected.host, roots[0].containerNode)),
     paintPlan: { state: 'quad', corners: picture.renderingCorners },
   };
 }

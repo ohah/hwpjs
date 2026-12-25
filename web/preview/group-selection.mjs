@@ -2,7 +2,7 @@ import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { paintedEllipseHitGeometry, paintedLineHitGeometry } from './drawing-stroke-selection.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 import { hitPictureLayers } from './picture-hit-test.mjs';
 
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
@@ -94,7 +94,7 @@ export function paintedGroupFrames(
       const selected = drawingPageAnchor(root, content.paragraphs, layout.rows);
       if (
         selected.state !== 'selected' ||
-        groupedPaintLayer(root.source, selected.host.reservedGroupRoot === node) !== 'front'
+        groupedPaintLayer(root.source, reservesGroup(selected.host, node)) !== 'front'
       )
         return;
       const { source, hostParagraph, anchorUnit } = root;

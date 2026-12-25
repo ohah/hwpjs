@@ -5,7 +5,7 @@ import { signedInt32 } from './signed-int32.mjs';
 import { drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
 import { drawingRootSource } from './drawing-text-page-projection.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 
 function headerOutlinePlacements(drawing, owner, hosts, layout) {
   const cell = owner.tableCell;
@@ -81,7 +81,7 @@ export function previewDrawingOutlineLayers(content, layout) {
           row.paragraph === drawing.hostParagraph &&
           row.startUnit <= drawing.anchorUnit &&
           drawing.anchorUnit < row.endUnit &&
-          row.reservedGroupRoot === root.source.container_node,
+          reservesGroup(row, root.source.container_node),
       );
       const layer = groupedPaintLayer(root.source, reserved);
       if (order === null || layer === null) {

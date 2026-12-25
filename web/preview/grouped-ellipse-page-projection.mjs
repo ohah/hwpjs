@@ -1,4 +1,5 @@
 import { ellipseRenderingGeometry } from './ellipse-rendering-geometry.mjs';
+import { reservesGroup } from './grouped-paint-layer.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { signedInt32 } from './signed-int32.mjs';
@@ -38,7 +39,7 @@ export function projectGroupedEllipse(section, row, root, paragraphs, pageRows) 
   if (
     !inline &&
     ![2, 3].includes(wrap) &&
-    !([0, 1].includes(wrap) && selected.host.reservedGroupRoot === group.root_anchor)
+    !([0, 1].includes(wrap) && reservesGroup(selected.host, group.root_anchor))
   )
     return fail('UnsupportedGroupedEllipsePagePolicy');
   const placed = placeGroupedRoot(root, selected.host.referenceBoxes, selected.host, {

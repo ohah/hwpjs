@@ -1,4 +1,4 @@
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 // 원본 전위 노드 번호는 컨테이너 자식 순서를 보존합니다.
 export function groupedPaintOrder(content, layout, rectangles, pictures, lines = { front: [] }) {
   const entries = [];
@@ -10,7 +10,7 @@ export function groupedPaintOrder(content, layout, rectangles, pictures, lines =
       (row) =>
         row.section === section &&
         row.pageOrdinal === item.pageOrdinal &&
-        row.reservedGroupRoot === rootNode,
+        reservesGroup(row, rootNode),
     );
     if (!root || groupedPaintLayer(root, reserved) !== 'front') return;
     entries.push({ kind, item, section, node, rootNode, zOrder: root.flow.z_order });

@@ -8,11 +8,13 @@ import { shownRowHeight } from './page-row-extents.mjs';
 import { sharesOwnLine } from './object-own-line.mjs';
 
 // 반복마다 원본 본문을 재조판합니다. 이전 출력 행을 직접 이동하지 않습니다.
+// `placeholders`는 엄격한 배치가 실패한 뒤의 최선입니다. 자리가 모자란 개체는 문단과 함께 다음 쪽으로
+// 보내고, 피하지 못한 줄이 남아도 받아들입니다.
 export function layoutDrawingWrapBody(
   drawings,
   paragraphs,
   layoutBody,
-  { maxIterations = 32, measure, resolveReservations } = {},
+  { maxIterations = 32, measure, resolveReservations, placeholders = false } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (!Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 1000)
@@ -66,7 +68,7 @@ export function layoutDrawingWrapBody(
       (drawing) =>
         drawing.section === failure.section &&
         drawing.drawingNode === failure.drawingNode &&
-        drawing.source.hwpxPolygon === true,
+        (placeholders || drawing.source.hwpxPolygon === true),
     );
     if (!polygon) return false;
     const owner =
@@ -202,17 +204,19 @@ export function layoutDrawingWrapBody(
     if (signature(next) === signature(reserved)) {
       // 재조판 하위 경로가 옵션을 무시했거나 표의 후속 배치가 예약을 침범하면
       // 성공으로 승격하지 않습니다. 본문 행과 표의 외곽을 모두 검사합니다.
-      const occupied = [
-        ...body.rows.filter(
-          (row) => (row.kind === 'text' || row.kind === 'gap') && !isZeroAdvanceTextAnchor(row),
-        ),
-        ...(body.tableCollisionFootprints ?? []).map((item) => ({
-          ...item.rectangle,
-          height: item.rectangle.height - (item.sharedBelow ?? 0),
-          section: item.section,
-          pageOrdinal: item.pageOrdinal,
-        })),
-      ];
+      const occupied = placeholders
+        ? []
+        : [
+            ...body.rows.filter(
+              (row) => (row.kind === 'text' || row.kind === 'gap') && !isZeroAdvanceTextAnchor(row),
+            ),
+            ...(body.tableCollisionFootprints ?? []).map((item) => ({
+              ...item.rectangle,
+              height: item.rectangle.height - (item.sharedBelow ?? 0),
+              section: item.section,
+              pageOrdinal: item.pageOrdinal,
+            })),
+          ];
       for (const row of occupied) {
         if (row.transform !== undefined) return unavailable('UnsupportedDrawingWrapBodyTransform');
         const local = next.reservations.filter(

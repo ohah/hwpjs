@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
 import { unplacedObjectCandidates, withoutObjects } from '../../web/preview/unplaced-objects.mjs';
-import { undrawnObjectPlaceholders } from '../../web/preview/object-placeholder-paint.mjs';
+import {
+  paintedObjectKeys,
+  undrawnObjectPlaceholders,
+} from '../../web/preview/object-placeholder-paint.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 
 const setting = {
@@ -310,6 +313,63 @@ test('typing repeats the last choice of objects without searching again', () => 
   // Without the pictures the view returns to the strict layout.
   const cleared = document(['가', '나', '끝']);
   assert.equal(view(cleared, measure, 200, options).objectPlaceholders, undefined);
+});
+
+test('a picture that the strict layout refuses keeps its image, its caption and its room', () => {
+  const caption = {
+    caption_node: 41,
+    list_node: 42,
+    side: 3,
+    full_size: false,
+    width: 8504,
+    gap: 750,
+    last_width: 15000,
+    text_direction: 0,
+    line_wrap: 0,
+    vertical_alignment: 0,
+  };
+  const picture = {
+    section: 0,
+    pictureNode: 40,
+    paragraph: 0,
+    anchorUnit: 0,
+    state: 'located',
+    caption,
+    owner: { paragraph: 0, anchorNode: 40, anchorUnit: 0 },
+    geometry: {
+      width: 15000,
+      height: 7500,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: false,
+      horizontalOffset: 0,
+      verticalOffset: 0,
+    },
+    // The first flag is one that the strict layout does not take.
+    position: { flags: [true, true, false, false], relations: [2, 2, 0, 0] },
+    flow: { textWrap: 1, textFlow: 0, zOrder: 0, outsideMargins: [0, 0, 0, 0] },
+    crop: { clip: [0, 15000, 0, 7500] },
+  };
+  const content = document(['\ufffc', '그림 설명', '다음 문단'], { pictures: [picture] });
+  content.paragraphs[1].drawingCaption = { drawingNode: 40, captionNode: 41, listNode: 42 };
+  content.paragraphFlows[1].top_level = false;
+  assert.notEqual(layoutPageContent(content, measure, 200, options).state, 'paginated');
+  const result = layout(content);
+  assert.equal(result.state, 'paginated', result.error);
+  const [flowed] = result.flowPictures;
+  assert.deepEqual([flowed.pictureNode, flowed.rectangle.height], [40, 100]);
+  const text = textRow(result, 1);
+  assert.equal(text.y, flowed.rectangle.y + 110);
+  assert.ok(textRow(result, 2).y >= text.y + text.height - 1e-6);
+  const painted = (pictures) =>
+    paintedObjectKeys(result, { lines: null, pictures, shapes: [], inlinePictures: new Map() });
+  assert.equal(undrawnObjectPlaceholders(result, painted(null)).length, 1);
+  const layers = { behind: [], front: [{ picture }] };
+  assert.equal(undrawnObjectPlaceholders(result, painted(layers)).length, 0);
+  // A picture in a group has no place of its own in the text.
+  const member = { section: 0, anchorUnit: null, owner: picture.owner };
+  layers.front = [{ picture: member }];
+  assert.equal(undrawnObjectPlaceholders(result, painted(layers)).length, 0);
 });
 
 test('placeholders are painted only for objects nothing else draws, and never printed', () => {

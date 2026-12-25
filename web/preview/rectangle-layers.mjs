@@ -8,7 +8,7 @@ import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingPathPoints } from './drawing-path-points.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
-import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
 
@@ -49,7 +49,7 @@ export function previewRectangleLayers(content, layout) {
       continue;
     }
     const layer = grouped
-      ? groupedPaintLayer(root, selected.host.reservedGroupRoot === roots[0].containerNode)
+      ? groupedPaintLayer(root, reservesGroup(selected.host, roots[0].containerNode))
       : !inline && flow.text_wrap === 2
         ? 'behind'
         : inline ||
