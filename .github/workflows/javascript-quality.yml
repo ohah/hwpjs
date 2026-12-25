@@ -1609,7 +1609,7 @@ jobs:
             tests/control-insert-wasm.test.mjs tests/control-insert-core.test.ts apps/demo/tests/control-insert-tool.test.ts \
             tests/field-remove-wasm.test.mjs tests/field-remove-core.test.ts apps/demo/tests/field-remove-tool.test.ts \
             tests/table-insert-before.test.mjs tests/paragraph-style.test.mjs tests/paragraph-number.test.mjs tests/body-column-rules.test.mjs tests/bookmark-note-versions.test.mjs tests/caption-field-insert.test.mjs tests/cell-control-insert.test.mjs tests/paragraph-move.test.mjs tests/page-border.test.mjs tests/style-definition.test.mjs \
-            tests/canvas/new-drawing-placement.test.mjs tests/canvas/textless-shapes.test.mjs tests/canvas/page-area-point.test.mjs \
+            tests/canvas/new-drawing-placement.test.mjs tests/canvas/front-textboxes.test.mjs tests/canvas/textless-shapes.test.mjs tests/canvas/page-area-point.test.mjs \
             tests/hwp5/structural-edit-boundary.test.mjs tests/hwpx/draft-content.test.mjs
       - name: Test that a letter in a large document costs only its paragraph
         timeout-minutes: 2

@@ -248,6 +248,7 @@ import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { indexPrintGroups, printGroupSource } from './print-groups.mjs';
+import { frontTextboxes } from './front-textboxes.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
 import { paintPagePaper } from './page-paper-paint.mjs';
@@ -435,6 +436,7 @@ export function createRenderer(
   let bodyColumns = [];
   let pageBorders = [];
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
+  let frontShapes = [];
   let paintedLineAnchors = new Set();
   let floatingEquationPreview = null;
   let paintedCheckBoxes = [],
@@ -1006,9 +1008,7 @@ export function createRenderer(
     for (const item of output ? [] : drawingOutlineLayers.behind)
       if (!behindTextboxes.owners.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
-    for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
-      if (groupTextKeys.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
-      if (behindTextboxes.owners.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
+    const paintPlacedFill = (drawing) => {
       const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop, createPrintPatternCanvas);
       if (filled && printedDrawingParts)
         printedDrawingParts.push(`${printDrawingKey(drawing)}:fill`);
@@ -1022,6 +1022,19 @@ export function createRenderer(
         );
         if (source) recordFilledShape(source, drawing.rectangle);
       }
+    };
+    // A filled shape in front of the text hides the text, which is painted first then.
+    const coveringShapes = output
+      ? []
+      : frontShapes.filter((item) => !groupTextKeys.has(`${item.section}:${item.drawingNode}`));
+    const coveringKeys = new Set(
+      coveringShapes.map((item) => `${item.section}:${item.drawingNode}`),
+    );
+    for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
+      const key = `${drawing.section}:${drawing.drawingNode}`;
+      if (groupTextKeys.has(key) || behindTextboxes.owners.has(key) || coveringKeys.has(key))
+        continue;
+      paintPlacedFill(drawing);
     }
     ctx.font = FONT;
     ctx.textBaseline = 'top';
@@ -1931,6 +1944,7 @@ export function createRenderer(
         i = command.index;
       if (behindTextboxes.owners.has(`${row.section}:${row.drawingNode}`)) continue;
       if (groupTextKeys.has(`${row.section}:${row.drawingNode}`)) continue;
+      if (coveringKeys.has(`${row.section}:${row.drawingNode}`)) continue;
       // 문단 테두리는 셀 배경 위, 글자 아래에 그립니다.
       const frame = paragraphFrameOwners.get(row);
       if (frame && !paintedParagraphFrames.has(frame)) {
@@ -1959,6 +1973,12 @@ export function createRenderer(
       paintRowTransform(ctx, prefix, viewport.scrollTop, () =>
         paintNumberPrefix(ctx, prefix, 0, paragraph, fontAt, viewport.scrollTop),
       );
+    }
+    for (const item of coveringShapes) {
+      paintPlacedFill(item);
+      for (const [i, row] of layout.rows.entries())
+        if (row.section === item.section && row.drawingNode === item.drawingNode)
+          paintTextRow(row, i);
     }
     paintPictures(pagePictures.front.filter((item) => !groupCommands.some((c) => c.item === item)));
     paintRectangles(
@@ -2693,6 +2713,7 @@ export function createRenderer(
     };
     lineLayers = previewLineLayers(pictureDisplay, layout, logicalWidth);
     drawingOutlineLayers = previewDrawingOutlineLayers(pictureDisplay, layout);
+    frontShapes = frontTextboxes(pictureDisplay, layout);
     columnSeparators = ownedColumnSeparators(pictureDisplay, layout);
     bodyColumns = bodyColumnRules(content, layout);
     pageBorders = pageBorderPlan(content, layout);
