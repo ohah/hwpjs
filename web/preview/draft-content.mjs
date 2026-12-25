@@ -228,7 +228,8 @@ export function projectDraftObjects(content, draft) {
   for (const field of ['paragraphFlows', 'currentParagraphFlows'])
     if (Array.isArray(content[field]))
       result[field] = content[field].map((flow) =>
-        owned(flow) && flow.column_changes?.length
+        // One that keeps its place leaves the flow as it is, and the lines can stay too.
+        owned(flow) && flow.column_changes?.some((row) => move.boundary(row.unit) !== row.unit)
           ? {
               ...flow,
               column_changes: flow.column_changes.map((row) => ({

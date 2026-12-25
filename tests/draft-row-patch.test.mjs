@@ -174,6 +174,37 @@ for (const name of ['charshape.hwpx', 'charshape.hwp'])
       }
   });
 
+for (const [name, count] of [
+  ['multicolumns-widths.hwpx', 3],
+  ['multicolumns-widths.hwp', 3],
+])
+  test(`${name}: typing in columns keeps the pages`, async (t) => {
+    const { content } = await open(name);
+    const view = harness(t);
+    view.renderer.show(content, options(0));
+    // The last column definitions of this file give each column a width of its own.
+    // In HWP5 the definition is a letter of the first paragraph of its zone.
+    const rows = content.paragraphs.filter((row) => /\d/.test(row.text));
+    assert.equal(rows.length, count);
+    const plain = rows.filter((row) => !row.text.includes('\ufffc'));
+    for (const row of plain)
+      for (const text of ['가', '가나다라 마바사']) {
+        assert.equal(
+          view.patched(() => view.renderer.preview(typed(row, row.text.length, text))),
+          true,
+        );
+        view.complete();
+        view.renderer.preview(null);
+      }
+    // More text than one line of the column holds.
+    const long = '가나다라 '.repeat(30);
+    assert.equal(
+      view.patched(() => view.renderer.preview(typed(rows.at(-1), rows.at(-1).text.length, long))),
+      false,
+    );
+    view.complete();
+  });
+
 test('a line with an object in it gets a complete layout', async (t) => {
   const { content } = await open('charshape.hwp');
   const view = harness(t);

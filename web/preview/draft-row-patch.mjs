@@ -1,5 +1,9 @@
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { layoutContent } from './layout.mjs';
+import { isHardLineBreak } from './hard-line-break.mjs';
+import { nextTextRow } from './next-text-row.mjs';
+import { paragraphMarkerPlan } from './paragraph-marker.mjs';
+import { measureReservedBodyRow } from './reserved-body-row.mjs';
 
 const PROBE_WIDTH = 10000;
 const MAX_ROWS = DISPLAY_BOUNDS.maxRows;
@@ -10,6 +14,8 @@ const calculations = [
   { documentBody: true, compactLines: false, includeTerminalAfter: false },
   {},
   { cell: true },
+  { page: true },
+  { page: true, reserved: true },
 ];
 // The page decides where a row stands and how far the next one is.
 const placed = new Set(['y', 'height']);
@@ -70,8 +76,8 @@ function showings(rows, paragraph) {
       row.paragraph !== paragraph.paragraph
     )
       continue;
-    // Such a row belongs to a cell of a new table, or carries its paragraph along.
-    if (row.createdCell || row.paragraphSource) return null;
+    // Such a row belongs to a cell of a new table, or carries another paragraph along.
+    if (row.createdCell || (row.paragraphSource && row.paragraphSource !== paragraph)) return null;
     const last = found.at(-1);
     if (!last || rows[last.at(-1)].endUnit === end) {
       if (row.startUnit !== start) return null;
@@ -82,6 +88,51 @@ function showings(rows, paragraph) {
     }
   }
   return found.length && rows[found.at(-1).at(-1)].endUnit === end ? found : null;
+}
+
+/**
+ * The lines of a page that builds them one by one: those in columns, and those of a page that
+ * leaves room for notes or objects, here where it has none. Only for a paragraph that keeps to one
+ * zone of columns and one width.
+ */
+function pageLines(rows, paragraph, measure, reserved) {
+  const [first] = rows;
+  const column = first.referenceBoxes?.column;
+  if (
+    !(column?.width > 0) ||
+    rows.some(
+      (row) =>
+        row.zoneOrdinal !== first.zoneOrdinal || row.referenceBoxes?.column?.width !== column.width,
+    )
+  )
+    return [];
+  const { text } = paragraph;
+  const markerPlan = reserved ? null : paragraphMarkerPlan(paragraph, column.width, measure);
+  const build = (startUnit) => {
+    if (!reserved)
+      return nextTextRow(paragraph, startUnit, column.width, measure, {
+        endUnit: text.length,
+        markerPlan,
+      });
+    const { kind, section, paragraph: ordinal } = first;
+    const measured = measureReservedBodyRow(
+      { kind, section, paragraph: ordinal, startUnit, paragraphSource: paragraph },
+      { column, y: first.y, pageOrdinal: first.pageOrdinal },
+      [],
+      measure,
+    );
+    const fragments = measured.row?.positionedFragments;
+    return fragments?.length === 1 ? fragments[0] : null;
+  };
+  const lines = [];
+  for (let start = 0; ;) {
+    const line = build(start);
+    if (!line || (start < text.length && !(line.endUnit > start))) return [];
+    lines.push(line);
+    const again = start < text.length && isHardLineBreak(text.slice(-1));
+    if (line.endUnit >= text.length && !again) return lines;
+    start = line.endUnit;
+  }
 }
 
 /** A table that is placed on the paper and a repeated header keep rows of their own. */
@@ -124,7 +175,8 @@ export function patchDraftRows(layout, before, after, measure, format) {
     let made;
     for (const [kind, options] of calculations.entries()) {
       let width;
-      if (options.cell) width = first.width + (first.paragraphX ?? 0);
+      if (options.page) width = first.width;
+      else if (options.cell) width = first.width + (first.paragraphX ?? 0);
       else {
         const probe = lines({ ...before, text: '' }, PROBE_WIDTH, options)[0];
         if (!probe) return null;
@@ -138,6 +190,13 @@ export function patchDraftRows(layout, before, after, measure, format) {
         calculated.set(
           key,
           [before, after].map((paragraph) => {
+            if (options.page)
+              return pageLines(
+                showing.map((at) => rows[at]),
+                paragraph,
+                measure,
+                options.reserved,
+              );
             const built = lines(paragraph, width, options);
             return options.cell ? built.map(inCell(width)) : built;
           }),
@@ -162,7 +221,7 @@ export function patchDraftRows(layout, before, after, measure, format) {
       )
         return null;
       const next = showing.map((at, index) => {
-        const row = { ...rows[at] };
+        const row = { ...rows[at], ...(rows[at].paragraphSource && { paragraphSource: after }) };
         // What the new text leaves alone keeps the exact value of the page.
         for (const name of fieldsOf(shown[index], drafted[index]))
           if (!placed.has(name) && !Object.is(shown[index][name], drafted[index][name])) {
