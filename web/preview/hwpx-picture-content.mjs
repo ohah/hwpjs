@@ -1,6 +1,14 @@
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 
 /** Native-derived picture locations only; image decoding and layout stay separate. */
+/** A picture without a clip shows the whole image. */
+function wholePictureCrop(crop) {
+  const [width, height] = crop?.imageDimensions ?? [];
+  return width > 0 && height > 0 && crop.clip?.every((side) => side === null)
+    ? { ...crop, clip: [0, width, 0, height] }
+    : crop;
+}
+
 export function attachHwpxPictures(editor, content) {
   content.pictures = [];
   content.pictureErrors = [];
@@ -104,7 +112,7 @@ export function attachHwpxPictures(editor, content) {
           picture.sizeProtectionError = error.message;
         }
         try {
-          picture.crop = editor.pictureCrop(section, site.pictureNode);
+          picture.crop = wholePictureCrop(editor.pictureCrop(section, site.pictureNode));
         } catch (error) {
           picture.cropError = error.message;
         }
