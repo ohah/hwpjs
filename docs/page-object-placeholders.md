@@ -51,7 +51,7 @@
 
 ## 확인
 
-HWPX 표본 가운데 쪽으로 나오지 않던 5개(hwp3-sample10-hwpx 796쪽, issue1858_paper_anchor_float_stack 1쪽, issue1891_external_bindata_link 75쪽, 1790387_prep_final_report 158쪽, text_footnote_tail_overpagination 248쪽)가 쪽으로 나옵니다. 마지막 문서에는 빈 상자 7개가 남습니다.
+HWPX 표본 가운데 쪽으로 나오지 않던 5개(Chrome 데모에서 hwp3-sample10-hwpx 784쪽, issue1858_paper_anchor_float_stack 1쪽, issue1891_external_bindata_link 74쪽, 1790387_prep_final_report 140쪽, text_footnote_tail_overpagination 242쪽)가 쪽으로 나옵니다. 마지막 문서에는 빈 상자 7개가 남습니다. 수백 쪽 문서는 글자를 넣을 때마다 전체를 다시 배치하므로 입력이 몇 초씩 늦습니다.
 
 HWPX 표본 302개 가운데 빈 상자가 하나라도 남는 문서가 17개에서 6개로 줄었고, 쪽으로 나오지 않던 3개(hwp3-sample, seed_expo_square_float_body, child_policy_top_caption_charts)가 쪽으로 나옵니다. 남은 것은 자료가 없는 OLE 4개와 크기·회전이 맞지 않는 개체입니다.
 
