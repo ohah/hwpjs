@@ -5,7 +5,7 @@ import { measureReservedBodyRow } from './reserved-body-row.mjs';
 export function createReservedBodyCallbacks(
   reservations,
   measure,
-  { rowY, maxIterations = 32 } = {},
+  { rowY, maxIterations = 32, free = new WeakMap() } = {},
 ) {
   if (
     !Array.isArray(reservations) ||
@@ -17,6 +17,18 @@ export function createReservedBodyCallbacks(
   )
     return { state: 'unavailable', error: 'InvalidReservedBodyCallbacks' };
   const around = (row) => reservations.filter((item) => !sharesOwnLine(row, item));
+  const occupied = new Set(reservations.map((item) => item?.pageOrdinal));
+  // On a page without an object, the lines of a row do not depend on where it stands.
+  const measureRow = (row, context) => {
+    if (occupied.has(context.pageOrdinal))
+      return measureReservedBodyRow(row, context, around(row), measure);
+    const { x, width } = context.column,
+      known = free.get(row);
+    if (known?.x === x && known.width === width) return { ...known.measured, y: context.y };
+    const measured = measureReservedBodyRow(row, context, [], measure);
+    if (measured.state === 'measured') free.set(row, { x, width, measured });
+    return measured;
+  };
   let failure, diagnostic;
   const record = (error, row, context, stage, measuredY) => {
     failure = error;
@@ -40,7 +52,7 @@ export function createReservedBodyCallbacks(
       }
       if (!row.paragraphSource) return y;
       for (let attempt = 0; attempt < maxIterations; attempt++) {
-        const measured = measureReservedBodyRow(row, { ...context, y }, around(row), measure);
+        const measured = measureRow(row, { ...context, y });
         if (measured.state !== 'measured') {
           record(measured.error, row, context, 'reserved-row-advance');
           return NaN;
@@ -58,7 +70,7 @@ export function createReservedBodyCallbacks(
     },
     measurePositionedRow(source, row, context) {
       if (!source.paragraphSource) return row;
-      const measured = measureReservedBodyRow(source, context, around(source), measure);
+      const measured = measureRow(source, context);
       if (measured.state !== 'measured' || measured.y !== context.y) {
         record(
           measured.error ?? 'UnresolvedReservedPictureAdvance',

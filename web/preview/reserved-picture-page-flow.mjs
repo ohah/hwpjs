@@ -54,7 +54,8 @@ export function paginateReservedPictureRows(
         r.columnBox,
       ]),
     );
-  const anchorPages = new Map();
+  const anchorPages = new Map(),
+    free = new WeakMap();
   for (let iteration = 0; iteration < maxIterations; iteration++) {
     for (let i = 0; i < pictures.length; i++) {
       const key = `${pictures[i].section}:${pictures[i].paragraph}`;
@@ -75,6 +76,7 @@ export function paginateReservedPictureRows(
     const callbacks = createReservedBodyCallbacks(reserved.reservations, measure, {
       rowY: options.rowY,
       maxIterations,
+      free,
     });
     if (callbacks.state !== 'ready') return callbacks;
     page = paginateBodyRows(sources.rows, setting, flows, {
