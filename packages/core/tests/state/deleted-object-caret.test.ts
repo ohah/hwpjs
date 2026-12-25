@@ -4,6 +4,7 @@ import {
   deletedObjectPlace,
   deletesObject,
   objectAnchorUnit,
+  placeBehindObject,
 } from '../../src/state/deleted-object-caret.ts';
 
 const O = '\ufffc';
@@ -59,6 +60,16 @@ test('one current source row gives the anchor and two different ones give none',
   assert.equal(objectAnchorUnit(content, 'picture', 1, 7), undefined);
   content.rectangles[0].anchorUnit = 3;
   assert.equal(objectAnchorUnit(content, 'drawing', 0, 5), undefined);
+});
+
+test('typing goes on behind a new object, also when the number of a note turns into a mark', () => {
+  const at = { section: 0, paragraph: 1, unit: 2 };
+  const place = (before: string, after: string) =>
+    placeBehindObject(view('', before), view('', after), at)?.startUnit;
+  assert.equal(place('가나다', `가나${O}다`), 3);
+  assert.equal(place(' 가다', `${O} 가${O}다`), 4);
+  assert.equal(place('가나다', `가${O}나다`), undefined);
+  assert.equal(place('가나다', '가나다'), undefined);
 });
 
 test('only edits that remove a whole object place a caret this way', () => {

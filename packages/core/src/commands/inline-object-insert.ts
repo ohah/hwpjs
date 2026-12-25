@@ -374,7 +374,7 @@ function admit(
     target.coordinateSpace === 'created-cell-utf16'
       ? target
       : target.coordinateSpace === 'inline-object'
-        ? { text: admitInlineObjectCreateTarget(state, target, version, true).expected_text }
+        ? { text: admitInlineObjectCreateTarget(state, target, version, 'object').expected_text }
         : currentInlineObjectInsertCaret(state, target, version, kind);
   if (content?.limited === true || content?.window) throw Error('InlineObjectRequiresFullDocument');
   if (target.coordinateSpace !== 'inline-object' && content?.createdTableHostPending === true)
@@ -480,7 +480,7 @@ export function inlineObjectInsertMessage(
   // HWPX row paragraph is zero based; Native source paragraph is one based.
   const address: InlineObjectAddress & { readonly unit: number; readonly expected_text: string } =
     t.coordinateSpace === 'inline-object'
-      ? admitInlineObjectCreateTarget(state, t, payload.selectionVersion, true)
+      ? admitInlineObjectCreateTarget(state, t, payload.selectionVersion, 'object')
       : {
           section: t.section,
           paragraph: t.paragraph + 1,

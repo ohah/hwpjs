@@ -9,6 +9,7 @@ import {
   type InsertNotePayload,
   type SelectionTarget,
 } from '@hwpjs/core';
+import { standsApart } from '../../../packages/core/src/commands/text-owner.ts';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 
 const names = { foot: '각주', end: '미주' } as const;
@@ -64,6 +65,9 @@ export function createNoteInsertTool(options: {
       (content.format !== 'hwp5' && (!content.noteShapes || content.noteShapesError))
     )
       return { enabled: false, reason: '주석의 문서 설정을 읽을 수 없습니다.' };
+    const place = state.selection as SelectionTarget | null | undefined;
+    if (place && standsApart(place))
+      return { enabled: false, reason: '각주와 미주는 본문이나 표 셀에 넣습니다.' };
     const caret = options.captureCaret();
     return caret?.state === state && caret.current() && editor.getEditorState() === state
       ? { enabled: true, surfaceSelection: content.format === 'hwpx' }

@@ -38,6 +38,8 @@ const hosts = [
   ['a cell', 'table', /^section:0:table:/],
   ['a text box', 'textbox', /^section:0:drawing:\d+:text:/],
   ['a header', 'headerfooter', /^section:0:header:/],
+  ['a footnote', 'footnote-endnote', /^section:0:footnote:/],
+  ['an endnote', 'footnote-endnote', /^section:0:endnote:/],
 ];
 
 for (const format of ['hwp5', 'hwpx'])

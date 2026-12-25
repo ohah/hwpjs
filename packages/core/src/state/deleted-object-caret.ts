@@ -77,6 +77,34 @@ export function insertedObjectPlace(before: unknown, after: unknown, unit?: numb
 }
 
 /**
+ * The same for a known place. The number of an HWPX note reads as a label, and beside an object as
+ * one more object character in front of the text.
+ */
+export function placeBehindObject(
+  before: unknown,
+  after: unknown,
+  at: { section: number; paragraph: number; unit: number },
+) {
+  const textOf = (content: unknown) =>
+    rowsOf(content).find((row) => row.section === at.section && row.paragraph === at.paragraph)
+      ?.text;
+  const old = textOf(before),
+    now = textOf(after);
+  if (typeof old !== 'string' || typeof now !== 'string' || at.unit > old.length) return null;
+  const labels = now.length - old.length - 1;
+  if (
+    labels < 0 ||
+    now !== OBJECT.repeat(labels) + old.slice(0, at.unit) + OBJECT + old.slice(at.unit)
+  )
+    return null;
+  return {
+    section: at.section,
+    paragraph: at.paragraph,
+    startUnit: labels + at.unit + 1,
+  };
+}
+
+/**
  * The place an object left in the text: the only paragraph that lost one object character.
  * Neighbouring objects read the same, so `unit` names which of them went.
  */

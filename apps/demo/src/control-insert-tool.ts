@@ -23,6 +23,7 @@ import type {
 } from '../../../packages/vanilla/src/new-drawing.ts';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import type { ActionAvailability } from './shell-contract.ts';
+import { apartTextBox } from './apart-text-box.ts';
 import { cellPictureForm } from './background-image-fields.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
@@ -220,9 +221,14 @@ export function createControlInsertTool(options: {
       return;
     }
     const name = shapes.find(([id]) => id === kind)![1];
-    // A narrow cell or column takes a smaller one of the same shape.
-    const room = options.host()?.getCaretLineWidth?.() ?? NEW_DRAWING_SIZE.width;
-    const scale = Math.min(1, Math.max(room, 567) / NEW_DRAWING_SIZE.width);
+    // A narrow cell or column and a low box or header take a smaller one of the same shape.
+    const line = options.host()?.getCaretLineWidth?.();
+    const place = apartTextBox(editor.getEditorState(), line);
+    const scale = Math.min(
+      1,
+      Math.max(line ?? NEW_DRAWING_SIZE.width, 567) / NEW_DRAWING_SIZE.width,
+      Math.max(place?.height ?? NEW_DRAWING_SIZE.height, 567) / NEW_DRAWING_SIZE.height,
+    );
     const size = {
       width: Math.floor(NEW_DRAWING_SIZE.width * scale),
       height: Math.floor(NEW_DRAWING_SIZE.height * scale),

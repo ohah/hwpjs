@@ -339,6 +339,7 @@ import {
   insertedObjectPlace,
   insertsObject,
   objectAnchorUnit,
+  placeBehindObject,
 } from '../state/deleted-object-caret.ts';
 import {
   checkedInlineObjectSelector,
@@ -1816,7 +1817,16 @@ export function createEditor(options: CreateEditorOptions) {
             },
             runRead,
           );
-        if (caret) selection = caretAt(nextState(), caret);
+        if (caret) {
+          const behind =
+            message.kind === 'insert-control'
+              ? placeBehindObject(state.content, patch.content, {
+                  ...caret,
+                  unit: caret.startUnit - 1,
+                })
+              : null;
+          selection = caretAt(nextState(), behind ?? caret);
+        }
         if (
           (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') &&
           (state.content as { format?: string } | undefined)?.format !== 'hwp5'
@@ -1837,8 +1847,7 @@ export function createEditor(options: CreateEditorOptions) {
         if (message.kind === 'insert-control') {
           const caret = checkedControlCaret(reply.controlCaret);
           if (caret) {
-            const next = nextState();
-            // Typing goes on behind the label and the number of a caption.
+            const next = nextState(); // Typing goes on behind the label and the number of a caption.
             const row =
               (message.request as { kind?: string }).kind === 'caption'
                 ? (next.content as { paragraphs?: any[] }).paragraphs?.find(
@@ -1908,10 +1917,19 @@ export function createEditor(options: CreateEditorOptions) {
             selectionHistory.remember(state, caretAt(state, place));
         }
         if (insertsObject(message.kind)) {
-          const at = token as { startUnit?: number; address?: { unit?: number } };
+          const { address, ...row } = token as Partial<SelectionTarget> & {
+            address?: { section: number; paragraph?: number; unit: number };
+          };
+          const at = {
+            section: address?.section ?? row.section ?? -1,
+            // Paragraphs of an address count from one.
+            paragraph: address ? (address.paragraph ?? 0) - 1 : (row.paragraph ?? -1),
+            unit: address?.unit ?? row.startUnit ?? 0,
+          };
           selection = caretAt(
             nextState(),
-            insertedObjectPlace(state.content, patch.content, at.address?.unit ?? at.startUnit),
+            insertedObjectPlace(state.content, patch.content, at.unit) ??
+              placeBehindObject(state.content, patch.content, at),
           );
         }
         if (message.kind === 'undo' || message.kind === 'redo') {

@@ -132,7 +132,7 @@ export function admitImageInsertTarget(
           !(kind === 'createdCell' && content.createdCellImageInsertionAvailable === true))))
   )
     throw Error('UnsupportedPictureInsertionHost');
-  const address = admitInlineObjectCreateTarget(state, target, version, true);
+  const address = admitInlineObjectCreateTarget(state, target, version, 'object');
   if (address.owner.kind === 'sourceCell') {
     if (address.paragraph === undefined) throw Error('UnsupportedPictureInsertionHost');
     requireImageSourceCell(state, address.section, address.paragraph - 1);

@@ -9,7 +9,7 @@ import type { ParagraphSelectionOptions } from '../state/paragraph-selection.ts'
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
 import { selectionMessage, validateSelection } from './selection.ts';
-import { selectsBodyOrCell, takesLink } from './text-owner.ts';
+import { selectsBodyOrCell, standsApart, takesLink } from './text-owner.ts';
 import { captureHwp5NoteSelection } from './note-insert.ts';
 import type { ControlInsertMessage, ControlInsertOptions } from './control-insert-dto.ts';
 export type {
@@ -131,7 +131,9 @@ export function controlInsertMessage(
           state,
           p.target,
           p.selectionVersion,
-          (options.memo ?? options.clickField) !== undefined,
+          options.box?.inLine
+            ? 'object'
+            : (options.memo ?? options.clickField) !== undefined && 'field',
         ),
         ...options,
       },
@@ -147,24 +149,27 @@ export function controlInsertMessage(
   const row = validateSelection(about, state, true);
   // What stands in or around the text of a line can stand in a saved table cell too.
   // A definition is about a paragraph, which can stand there as well.
+  const drawing = options.box?.inLine === true;
   const inText =
     field ??
     options.bookmark ??
     options.caption ??
     options.paragraphStyle ??
     options.numbering ??
-    (options.box?.inLine || options.cellPicture !== undefined || undefined);
+    (drawing || options.cellPicture !== undefined || undefined);
   const stands = field
     ? takesLink(target)
-    : inText
-      ? selectsBodyOrCell(target)
-      : target.owner === `section:${target.section}:body`;
+    : drawing && standsApart(target)
+      ? true
+      : inText
+        ? selectsBodyOrCell(target)
+        : target.owner === `section:${target.section}:body`;
   if (
     !stands ||
     row.createdCell ||
     (row.tableCell && !inText) ||
-    (row.drawingText && !field) ||
-    row.drawingCaption
+    (row.drawingText && !field && !drawing) ||
+    (row.drawingCaption && !drawing)
   )
     throw Error('UnsupportedControlInsertOwner');
   const { reference, startUnit, endUnit } = selectionMessage(
