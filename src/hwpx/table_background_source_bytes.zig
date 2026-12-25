@@ -8,6 +8,8 @@ const borders = @import("table_border_sources.zig");
 const links = @import("fill_brush_image_links.zig");
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize, list_node: usize, max_bytes: usize) ![]u8 {
+    // No element has this number. It asks for the picture behind the pages.
+    if (list_node == std.math.maxInt(u32)) return @import("page_border.zig").imageBytes(a, session, section, max_bytes);
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     // There is no background-image edit intent. The preserved header remains authoritative.
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});

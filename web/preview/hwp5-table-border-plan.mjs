@@ -5,6 +5,7 @@ import { colorrefCss } from './colorref-css.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
+import { PAGE_BACKGROUND_NODE } from '../../js/page-border.mjs';
 import { tableBorderStroke } from './table-border-stroke.mjs';
 import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 
@@ -223,6 +224,11 @@ export function hwp5TableBorderPaintIndex(content) {
 
 // Resolve the current table cell before reading its embedded BinData ordinal.
 export function readHwp5TableBackgroundBytes(editor, section, listNode) {
+  if (listNode === PAGE_BACKGROUND_NODE) {
+    const image = editor.pageBorder(section)?.image;
+    if (!image) throw new Error('MissingPageBackgroundImage');
+    return editor.binaryResource(image.data, { maxBytes: 32 * 1024 * 1024 });
+  }
   const cells = editor.cellLayoutSources(section).filter((cell) => cell.list_node === listNode);
   if (cells.length !== 1) throw new Error('MissingHwp5TableImageOwner');
   const [cell] = cells;

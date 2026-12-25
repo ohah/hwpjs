@@ -38,11 +38,25 @@ pub const Values = struct {
         } };
     }
 };
+/// How a picture lies in its area, in the order of the numbers in HWP5.
+pub const ImageMode = enum(u8) { TILE, TILE_HORZ_TOP, TILE_HORZ_BOTTOM, TILE_VERT_LEFT, TILE_VERT_RIGHT, TOTAL, CENTER, CENTER_TOP, CENTER_BOTTOM, LEFT_CENTER, LEFT_TOP, LEFT_BOTTOM, RIGHT_CENTER, RIGHT_TOP, RIGHT_BOTTOM, ZOOM };
+/// The picture of a background. Its bytes are read on their own.
+pub const Image = struct {
+    mode: ImageMode,
+    /// The number of the data in HWP5.
+    data: u32 = 0,
+    brightness: i64 = 0,
+    contrast: i64 = 0,
+    gray: bool = false,
+    /// The color around the picture.
+    color: ?u32 = null,
+};
 pub const Observed = struct {
     section: usize,
     /// A section without a resource has neither lines nor a background.
     edges: [4]p.EdgeValue = @splat(.{ .style = .NONE }),
     background: ?p.Background = .none,
+    image: ?Image = null,
     basis: Basis,
     offsets: [4]i32,
     header: bool,

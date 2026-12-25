@@ -3,7 +3,9 @@ import { PAGE_BORDER_SIDES } from '../../js/page-border.mjs';
 import { drawingFillStyle } from './drawing-fill-paint.mjs';
 import { bindHwpxPageControls, hwpxPageControlOwners } from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import { lineStrokeParts } from './line-strokes.mjs';
+import { paintTableImageFill } from './table-image-fill.mjs';
 
 /** The definitions of these sections. One that cannot be read leaves its pages plain. */
 export function readPageBorders(editor, sections) {
@@ -22,8 +24,28 @@ export function readPageBorders(editor, sections) {
 const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
 const drawn = (line) => line && line.style !== 'NONE';
 
-function fillOf(background) {
+// The looks of a picture that the canvas can give it. Another one leaves the page plain.
+const TONES = new Map([
+  ['0:0:false', null],
+  ['0:0:true', 'grayscale601'],
+  ['10:0:false', 'brightness10'],
+  ['70:-50:true', LEGACY_WATERMARK_TONE],
+]);
+
+function imageFill({ mode, brightness, contrast, gray, color }) {
+  const look = `${brightness}:${contrast}:${gray}`;
+  if (!TONES.has(look)) return null;
+  const around = color === null ? {} : { color: css(color) };
+  return { state: 'image', mode, resourceId: 'page', bitmapTone: TONES.get(look), ...around };
+}
+
+function fillOf({ background, image }) {
+  if (image) return imageFill(image);
   if (background?.solid) return { state: 'solid', color: css(background.solid.color) };
+  if (background?.hatch) {
+    const { face, hatch, style } = background.hatch;
+    return { state: 'pattern', background: css(face), color: css(hatch), kind: style };
+  }
   if (!background?.linear) return null;
   const { colors, angle } = background.linear;
   const stops = colors.map((color, offset) => ({ offset, color: css(color) }));
@@ -33,7 +55,7 @@ function fillOf(background) {
 /** Whether some page may show a border or a background. */
 export const hasPageBorder = (content) =>
   (content.pageBorders ?? []).some(
-    ({ background, lines }) => fillOf(background) || Object.values(lines).some(drawn),
+    (border) => fillOf(border) || Object.values(border.lines).some(drawn),
   );
 
 /** Pages of an HWPX file on which a control hides the border or the background. */
@@ -101,7 +123,7 @@ export function pageBorderPlan(content, layout) {
     const hides = hidden.get(ordinal);
     const showsBorder = shows(border.borderPages) && !page.hideBorder && !hides?.hideBorder;
     const showsFill = shows(border.fillPages) && !page.hideBackground && !hides?.hideFill;
-    const fill = showsFill ? fillOf(border.background) : null;
+    const fill = showsFill ? fillOf(border) : null;
     const lines = showsBorder
       ? PAGE_BORDER_SIDES.filter((side) => drawn(border.lines[side])).map((side) => ({
           side,
@@ -110,6 +132,7 @@ export function pageBorderPlan(content, layout) {
       : [];
     if (!fill && !lines.length) continue;
     plan.push({
+      section: border.section,
       paper,
       box,
       lines,
@@ -119,22 +142,57 @@ export function pageBorderPlan(content, layout) {
   return plan;
 }
 
-export function paintPageBorders(ctx, plan, scrollTop, height) {
-  for (const { paper, box, lines, fill } of plan) {
-    if (paper.y + paper.height < scrollTop || paper.y > scrollTop + height) continue;
+/** The sections with a page in view that has a picture behind it. */
+export const pageBackgroundSections = (plan, scrollTop, height) => [
+  ...new Set(
+    plan
+      .filter(({ paper, fill }) => fill?.state === 'image' && inView(paper, scrollTop, height))
+      .map(({ section }) => section),
+  ),
+];
+
+/** How the picture behind the pages of a section is decoded. */
+export const pageBackgroundTone = (plan, section) =>
+  plan.find((page) => page.section === section && page.fill?.state === 'image')?.fill.bitmapTone ??
+  null;
+
+const inView = (paper, scrollTop, height) =>
+  paper.y + paper.height >= scrollTop && paper.y <= scrollTop + height;
+
+function paintFill(ctx, fill, scrollTop, bitmap) {
+  const area = { ...fill.box, y: fill.box.y - scrollTop };
+  if (fill.state === 'image') {
+    if (fill.color) {
+      ctx.fillStyle = fill.color;
+      ctx.fillRect(area.x, area.y, area.width, area.height);
+    }
+    paintTableImageFill(ctx, bitmap, fill.box, fill, scrollTop);
+    return;
+  }
+  const style = drawingFillStyle(ctx, fill, area);
+  if (!style) return;
+  ctx.fillStyle = style;
+  if (fill.state !== 'pattern') {
+    ctx.fillRect(area.x, area.y, area.width, area.height);
+    return;
+  }
+  // The pattern begins at its area, so it moves with the page.
+  ctx.save();
+  ctx.translate(area.x, area.y);
+  ctx.fillRect(0, 0, area.width, area.height);
+  ctx.restore();
+}
+
+/** `bitmapOf` gives the picture of a section once it is there. */
+export function paintPageBorders(ctx, plan, scrollTop, height, bitmapOf = () => null) {
+  for (const { section, paper, box, lines, fill } of plan) {
+    if (!inView(paper, scrollTop, height)) continue;
     ctx.save();
     try {
       ctx.beginPath();
       ctx.rect(paper.x, paper.y - scrollTop, paper.width, paper.height);
       ctx.clip();
-      if (fill) {
-        const area = { ...fill.box, y: fill.box.y - scrollTop };
-        const style = drawingFillStyle(ctx, fill, area);
-        if (style) {
-          ctx.fillStyle = style;
-          ctx.fillRect(area.x, area.y, area.width, area.height);
-        }
-      }
+      if (fill) paintFill(ctx, fill, scrollTop, bitmapOf(section));
       for (const line of lines) paintLine(ctx, line, { ...box, y: box.y - scrollTop });
     } finally {
       ctx.restore();

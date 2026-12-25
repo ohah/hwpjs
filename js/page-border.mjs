@@ -3,6 +3,8 @@ import { BORDER_LINE_STYLES, BORDER_WIDTHS_HUNDREDTH_MM } from './border-fill-va
 // The border and the background of the pages of a section, in the same shape for both formats.
 export const PAGE_BORDER_SIDES = Object.freeze(['left', 'right', 'top', 'bottom']);
 const PAGES = ['all', 'not_first', 'first_only'];
+/** No element has this number. The reader of table backgrounds gives the picture behind the pages. */
+export const PAGE_BACKGROUND_NODE = 0xffffffff;
 
 /** What the engine reads. A line or a background that it does not know is null. */
 export function decodePageBorder(bytes) {
@@ -33,6 +35,7 @@ export function decodePageBorder(bytes) {
     section: value.section,
     lines: sides((i) => line(value.edges[i])),
     background: value.background,
+    image: value.image ?? null,
     basis: value.basis,
     offsets: sides((i) => value.offsets[i]),
     header: value.header === true,

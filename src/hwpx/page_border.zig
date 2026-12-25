@@ -9,6 +9,7 @@ const resources = @import("border_fill_resource_patch.zig");
 const fields = @import("table_xml_fields.zig");
 const attributes = @import("xml_scalar_attributes_upsert.zig");
 const uri = @import("document_xml.zig").paragraph_uri;
+const core_uri = @import("document_xml.zig").core_uri;
 
 const Place = struct { border: usize, offset: usize, visibility: ?usize, order: u32 };
 
@@ -66,7 +67,62 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
     const fill = try @import("border_fill_xml_patch.zig").observe(a, header, node, try @import("table_cell_background_session.zig").profile(session));
     out.edges = fill.edges;
     out.background = fill.background;
+    // One that is kept in a way that nothing here knows stays out.
+    out.image = image(a, header, node) catch null;
     return out;
+}
+
+const Picture = struct { brush: usize, image: usize, base: ?usize };
+
+fn picture(tree: *const Tree, resource: usize) ?Picture {
+    const brush = coreChild(tree, resource, "fillBrush") orelse return null;
+    const own = coreChild(tree, brush, "imgBrush") orelse return null;
+    return .{ .brush = own, .image = coreChild(tree, own, "img") orelse return null, .base = coreChild(tree, brush, "winBrush") };
+}
+
+fn coreChild(tree: *const Tree, parent: usize, name: []const u8) ?usize {
+    var next = tree.elements[parent].first_child;
+    while (next) |node| : (next = tree.elements[node].next_sibling) if (tree.elements[node].is(core_uri, name)) return node;
+    return null;
+}
+
+fn signed(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !i64 {
+    const text = try token(a, tree, node, name);
+    return if (text.len == 0) 0 else std.fmt.parseInt(i64, text, 10);
+}
+
+fn image(a: std.mem.Allocator, tree: *const Tree, resource: usize) !?model.Image {
+    const found = picture(tree, resource) orelse return null;
+    const effect = try token(a, tree, found.image, "effect");
+    const gray = std.mem.eql(u8, effect, "GRAY_SCALE");
+    if (!gray and !std.mem.eql(u8, effect, "REAL_PIC")) return null;
+    if (try signed(a, tree, found.image, "alpha") != 0) return null;
+    const face = if (found.base) |base| try token(a, tree, base, "faceColor") else "";
+    return .{
+        .mode = std.meta.stringToEnum(model.ImageMode, try token(a, tree, found.brush, "mode")) orelse return null,
+        .brightness = try signed(a, tree, found.image, "bright"),
+        .contrast = try signed(a, tree, found.image, "contrast"),
+        .gray = gray,
+        .color = if (face.len == 7 and face[0] == '#') try std.fmt.parseInt(u32, face[1..], 16) else null,
+    };
+}
+
+/// The file of the picture behind the pages of a section.
+pub fn imageBytes(a: std.mem.Allocator, session: *const editor.Session, section: usize, max_bytes: usize) ![]u8 {
+    if (section >= session.sections.len) return error.InvalidSectionIndex;
+    var document = try @import("package.zig").inspectDocument(a, session.source, .{});
+    defer document.deinit(a);
+    var header = try document.readHeaderTree(a, .{});
+    defer header.deinit(a);
+    const tree = &session.sections[section].tree;
+    const id = try fields.optionalUnsigned(a, tree, (try find(a, tree)).border, "borderFillIDRef", 4096) orelse 0;
+    const found = picture(&header, try resources.sourceNode(a, &header, id)) orelse return error.MissingPageBackgroundImage;
+    const links = @import("binary_reference_links.zig");
+    var index = try links.Index.init(a, document.manifest);
+    defer index.deinit(a);
+    const target = links.resolve(&index, document.manifest, try token(a, &header, found.image, "binaryItemIDRef"));
+    if (target.state != .embedded) return error.MissingPageBackgroundImage;
+    return @import("embedded_image_source_bytes.zig").read(document.archive, document.manifest, target.item_index.?, max_bytes);
 }
 
 pub const Written = struct { bytes: []u8, order: u32 };

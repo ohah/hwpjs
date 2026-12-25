@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { createHwpxEditor } from '../js/hwpx-editor.mjs';
-import { pageBorderPlan } from '../web/preview/page-border.mjs';
+import {
+  pageBackgroundSections,
+  pageBackgroundTone,
+  pageBorderPlan,
+} from '../web/preview/page-border.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
@@ -72,8 +76,9 @@ for (const [format, name] of [
       fillPages: 'not_first',
     };
     const saved = await document.content();
-    const { section, background, ...rest } = saved.pageBorders[0];
-    assert.deepEqual([section, background.solid.color, rest], [0, 0xffeecc, expected]);
+    const { section, background, image, ...rest } = saved.pageBorders[0];
+    assert.deepEqual([section, background.solid.color, image], [0, 0xffeecc, null]);
+    assert.deepEqual(rest, expected);
     // Cells and paragraphs keep their own borders.
     const look = (row) => [row.text, row.paragraphShape, row.tableCell?.borderFillId];
     assert.deepEqual(saved.paragraphs.map(look), before.paragraphs.map(look));
@@ -138,6 +143,17 @@ test('the border goes around the text area or along the edges of the paper', () 
   assert.deepEqual([around.y, around.height], [60, 1010]);
   const inside = { x: 10, y: 30, width: 764, height: 1052 };
   assert.deepEqual(plan({ basis: 'paper', fillArea: 'border' })[0].fill.box, inside);
+  const hatch = { hatch: { face: 0xffffff, hatch: 0x112233, style: 'CROSS' } };
+  const { state, background, color, kind } = plan({ background: hatch })[0].fill;
+  assert.deepEqual([state, background, color, kind], ['pattern', '#ffffff', '#112233', 'CROSS']);
+  const image = { mode: 'TOTAL', data: 1, brightness: 0, contrast: 0, gray: false, color: null };
+  const pictured = plan({ background: null, image });
+  assert.deepEqual([pictured[0].fill.state, pictured[0].fill.mode], ['image', 'TOTAL']);
+  assert.deepEqual(pageBackgroundSections(pictured, 0, 500), [0]);
+  assert.deepEqual(pageBackgroundSections(pictured, 1300, 500), []);
+  assert.equal(pageBackgroundTone(pictured, 0), null);
+  // The canvas cannot give a picture every look.
+  assert.equal(plan({ background: null, image: { ...image, brightness: 30 } })[0].fill, null);
   const hidden = [{ ...pages[0], hideBorder: true, hideBackground: true }, pages[1]];
   assert.equal(plan({}, hidden).length, 1);
 });

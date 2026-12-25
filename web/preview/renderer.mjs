@@ -191,7 +191,13 @@ import { previewChartLayers } from './chart-preview-layers.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
 import { bodyColumnRules, paintBodyColumnRules } from './body-column-rules.mjs';
-import { pageBorderPlan, paintPageBorders } from './page-border.mjs';
+import { PAGE_BACKGROUND_NODE } from '../../js/page-border.mjs';
+import {
+  pageBackgroundSections,
+  pageBackgroundTone,
+  pageBorderPlan,
+  paintPageBorders,
+} from './page-border.mjs';
 import { decodeTiff, isTiff } from './tiff-picture.mjs';
 import { decodeWmf, isWmf } from './wmf-picture.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
@@ -483,6 +489,8 @@ export function createRenderer(
     decodeIdentity: (source) => {
       if (source.kind !== 'table-background')
         return pictureTones.get(`${source.section}:${source.node}`) ?? null;
+      if (source.node === PAGE_BACKGROUND_NODE)
+        return pageBackgroundTone(pageBorders, source.section);
       const fill = tableBackgroundFillForSource(tableBorders, source.section, source.node);
       return fill.decodeProfile ?? fill.tone ?? null;
     },
@@ -494,7 +502,9 @@ export function createRenderer(
         if (identity === OPAQUE_TOTAL_JPEG) {
           if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
             throw new Error('UnsupportedTableBackgroundImageEncoding');
-        } else if (identity) return decodeTableImageTone(bytes, identity, bitmapDecodeOptions);
+        } else if (identity === LEGACY_WATERMARK_TONE)
+          return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions);
+        else if (identity) return decodeTableImageTone(bytes, identity, bitmapDecodeOptions);
       }
       return decodePicture(bytes);
     },
@@ -639,9 +649,15 @@ export function createRenderer(
       width: metrics.logicalWidth,
       height: metrics.logicalHeight,
     });
-    pictureResources.retain(wantedPictures, backgrounds.visible);
+    const wantedBackgrounds = [
+      ...backgrounds.visible,
+      ...pageBackgroundSections(pageBorders, metrics.logicalScrollTop, metrics.logicalHeight).map(
+        (section) => ({ section, listNode: PAGE_BACKGROUND_NODE }),
+      ),
+    ];
+    pictureResources.retain(wantedPictures, wantedBackgrounds);
     const pendingPictures = [];
-    for (const target of backgrounds.visible)
+    for (const target of wantedBackgrounds)
       pendingPictures.push(
         pictureResources.backgrounds.load(target.section, target.listNode).catch(() => {}),
       );
@@ -656,7 +672,7 @@ export function createRenderer(
     const waiting = (entry) => entry && (entry.refreshing || (!entry.bitmap && !entry.error));
     const resourcesPending =
       wantedPictures.some((p) => waiting(pictureResources.get(p.section, p.pictureNode))) ||
-      backgrounds.visible.some((p) =>
+      wantedBackgrounds.some((p) =>
         waiting(pictureResources.backgrounds.get(p.section, p.listNode)),
       );
     return { pendingPictures, resourcesPending };
@@ -795,7 +811,14 @@ export function createRenderer(
     ctx.translate(-metrics.logicalScrollLeft, 0);
     if (!output && !environment.sheetOnly)
       paintPagePaper(ctx, layout.pages, viewport.scrollTop, width, height);
-    if (!output) paintPageBorders(ctx, pageBorders, viewport.scrollTop, height);
+    if (!output)
+      paintPageBorders(
+        ctx,
+        pageBorders,
+        viewport.scrollTop,
+        height,
+        (section) => pictureResources.backgrounds.get(section, PAGE_BACKGROUND_NODE)?.bitmap,
+      );
     const pagePictures = output
       ? { behind: output.scene.behind, front: output.scene.front }
       : pictureLayers;

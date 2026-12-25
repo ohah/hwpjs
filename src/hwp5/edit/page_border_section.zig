@@ -2,6 +2,7 @@
 //! records: for both pages, even pages and odd pages. Hangul draws the first one.
 const std = @import("std");
 const model = @import("../../model/page_border.zig");
+const RGB = @import("../../model/rgb_color.zig");
 const Border = @import("../body/page_border.zig").Border;
 const Iterator = @import("../record.zig").Iterator;
 const Version = @import("../version.zig").Version;
@@ -50,10 +51,32 @@ pub fn read(info: []const u8, raw: []const u8, section: usize) !model.Observed {
         .fill_pages = pagesOf(place.flags, hide_first.fill, only_first.fill),
     };
     if (v.border_fill_id == 0) return out;
-    const fill = try @import("border_fill_payload_patch.zig").observe(try @import("border_fill_docinfo_patch.zig").resource(info, v.border_fill_id));
+    const resource = try @import("border_fill_docinfo_patch.zig").resource(info, v.border_fill_id);
+    const fill = try @import("border_fill_payload_patch.zig").observe(resource);
     out.edges = fill.edges;
     out.background = fill.background;
+    out.image = try image(resource);
     return out;
+}
+
+fn image(resource: []const u8) !?model.Image {
+    const source = try @import("../docinfo/border_fill.zig").BorderFill.parseWithAdditionalPolicy(resource, .observed_absent);
+    if (source.fill.data != .known) return null;
+    const fill = source.fill.data.known;
+    const found = fill.image orelse return null;
+    // The opacity of each part. One that shows through is not drawn yet.
+    for (fill.extra) |byte| if (byte != 0) return null;
+    if (found.picture.effect > 1) return null;
+    const base = if (fill.pattern) |pattern| if (pattern.background <= 0xffffff) RGB.hwp5(pattern.background) else null else null;
+    return .{
+        // The last number of the format stands for no way at all.
+        .mode = if (found.mode < 15) std.enums.fromInt(model.ImageMode, found.mode).? else return null,
+        .data = found.picture.bin_data_id,
+        .brightness = found.picture.brightness,
+        .contrast = found.picture.contrast,
+        .gray = found.picture.effect == 1,
+        .color = base,
+    };
 }
 
 /// The section keeps its length. DocInfo is new when it takes another resource.
