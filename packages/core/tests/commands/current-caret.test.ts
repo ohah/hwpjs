@@ -96,14 +96,16 @@ test('both callers share live selection, token, collapsed caret and scalar fence
   assert.throws(() => currentDocumentInsertCaret(s, split, 7), /ScalarBoundary/);
   assert.throws(() => create(s, split), /ScalarBoundary/);
 });
-test('empty anchor remains creation-only without changing plainEditable or cloning state', () => {
+test('empty anchor takes a document and an object without changing plainEditable or cloning state', () => {
   const row = { ...plain, plainEditable: false, anchorEditable: true };
   const s = state({
     content: { format: 'hwpx', paragraphs: [row], equationInsertionAvailable: true },
   });
   const before = s.content;
   assert.equal(validateCurrentCaret(s, target, 7).text, '');
-  assert.throws(() => currentDocumentInsertCaret(s, target, 7), /UnsupportedDocumentInsertOwner/);
+  assert.equal(currentDocumentInsertCaret(s, target, 7), target);
+  const noted = { ...target, owner: 'section:0:footnote:1:list:2' };
+  assert.throws(() => currentDocumentInsertCaret(state({ selection: noted }), noted, 7));
   const message = create(s);
   assert.ok('expectedText' in message.request);
   assert.equal(message.request.expectedText, '');

@@ -3,6 +3,7 @@ import type { EditorState, StateToken } from '../state/editor-state.ts';
 import type { RuntimeMessage } from '../contracts.ts';
 import { validateCurrentCaret } from './current-caret.ts';
 import { selectionMessage } from './selection.ts';
+import { holdsTable } from './text-owner.ts';
 
 export interface InsertDocumentPayload {
   readonly target: SelectionTarget;
@@ -24,6 +25,7 @@ export type DocumentInsertionCapabilities =
       sourceFormat: 'hwp5' | 'hwpx';
       sourceProfile:
         | 'hwp5-body'
+        | 'hwpx-body'
         | 'single-section-ordinary-body'
         | 'single-section-body-with-inline-static-tables';
       maxSourceBytes: number;
@@ -121,21 +123,15 @@ export function currentDocumentInsertCaret(
       createdCell?: unknown;
     };
     if (
-      target.owner !== `section:${target.section}:body` ||
+      !holdsTable(target) ||
       createdCell ||
       !['original', 'generated'].includes(currentReference?.kind ?? '')
     )
       throw Error('UnsupportedDocumentInsertOwner');
     return target;
   }
-  if (
-    target.format !== 'hwpx' ||
-    target.section !== 0 ||
-    target.owner !== 'section:0:body' ||
-    !('plainEditable' in row) ||
-    row.plainEditable !== true ||
-    row.createdCell
-  )
+  // Cells, boxes, headers and footers of HWPX hold the same paragraphs as the body.
+  if (target.format !== 'hwpx' || !holdsTable(target) || row.createdCell)
     throw Error('UnsupportedDocumentInsertOwner');
   return target;
 }
@@ -168,7 +164,7 @@ export function checkedDocumentInsertCapability(
     schemaVersion !== version ||
     (schemaVersion !== 1 &&
       (schemaVersion !== 2 || sourceProfile !== 'single-section-body-with-inline-static-tables') &&
-      (schemaVersion !== 3 || sourceProfile !== 'hwp5-body')) ||
+      (schemaVersion !== 3 || !['hwp5-body', 'hwpx-body'].includes(sourceProfile as string))) ||
     !Number.isSafeInteger(limit) ||
     (limit as number) <= 0 ||
     (limit as number) > maxSourceBytes ||
@@ -189,7 +185,8 @@ export function checkedDocumentInsertCapability(
       sourceFormat: sourceProfile === 'hwp5-body' ? 'hwp5' : 'hwpx',
       sourceProfile:
         sourceProfile === 'single-section-body-with-inline-static-tables' ||
-        sourceProfile === 'hwp5-body'
+        sourceProfile === 'hwp5-body' ||
+        sourceProfile === 'hwpx-body'
           ? sourceProfile
           : 'single-section-ordinary-body',
       maxSourceBytes: limit as number,

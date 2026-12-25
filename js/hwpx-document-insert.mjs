@@ -4,7 +4,8 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 /** @typedef {{session: string, revision: number, serial: string}} DocumentInsertBinding */
 /** @typedef {(
  *   {schemaVersion: 1} |
- *   {schemaVersion: 2, sourceProfile: 'single-section-body-with-inline-static-tables'}
+ *   {schemaVersion: 2, sourceProfile: 'single-section-body-with-inline-static-tables'} |
+ *   {schemaVersion: 3, sourceProfile: 'hwpx-body'}
  * ) & {binding: DocumentInsertBinding, maxSourceBytes: number}} DocumentInsertCapabilities */
 /** @typedef {{binding: DocumentInsertBinding, section: number, paragraph: number, unit: number, bytes: Uint8Array}} DocumentInsertRequest */
 /** @typedef {DocumentInsertRequest & {kind: 'insert-document', origin?: string, requestId?: string | number}} DocumentInsertRuntimeRequest */
@@ -117,6 +118,8 @@ function decodeProfile({ schemaVersion, sourceProfile }) {
   if (schemaVersion === 1) return /** @type {const} */ ({ schemaVersion: 1 });
   if (schemaVersion === 2 && sourceProfile === 'single-section-body-with-inline-static-tables')
     return /** @type {const} */ ({ schemaVersion: 2, sourceProfile });
+  if (schemaVersion === 3 && sourceProfile === 'hwpx-body')
+    return /** @type {const} */ ({ schemaVersion: 3, sourceProfile });
   throw new TypeError('InvalidDocumentInsertionCapabilities');
 }
 
@@ -144,7 +147,7 @@ export function createHwpxDocumentInsertApi({ wasm, memory, check }) {
         const keys = ['schemaVersion', 'binding', 'maxSourceBytes'];
         const decoded = ownRecord(
           response,
-          response?.schemaVersion === 2 ? [...keys, 'sourceProfile'] : keys,
+          response?.schemaVersion > 1 ? [...keys, 'sourceProfile'] : keys,
         );
         if (decoded.maxSourceBytes !== maxSourceBytes)
           throw new TypeError('InvalidDocumentInsertionCapabilities');
@@ -163,7 +166,8 @@ export function createHwpxDocumentInsertApi({ wasm, memory, check }) {
     },
     /**
      * @param {DocumentInsertRequest} input Native 1-based paragraph, original UTF-16 caret.
-     * @returns {ReturnType<typeof applyNativeEdit>}
+     * @returns {ReturnType<typeof applyNativeEdit> & {documentCaret?: {section: number, paragraph: number}}}
+     * The zero-based paragraph behind the text that came in.
      */
     insertDocument(input) {
       ready();
@@ -179,12 +183,16 @@ export function createHwpxDocumentInsertApi({ wasm, memory, check }) {
         throw new Error('StaleDocumentInsertBinding');
       const args = [u32(section), u32(paragraph), u32(unit), ...current.wire];
       const payload = copySource(bytes);
-      return applyNativeEdit(
+      const result = applyNativeEdit(
         memory,
         payload,
         (ptr, length) => wasm.hwpx_edit_insert_document(...args, ptr, length),
         'InvalidDocumentInsertResult',
       );
+      const behind = wasm.hwpx_edit_document_insert_behind?.();
+      return result.application === 'applied' && behind
+        ? { ...result, documentCaret: { section, paragraph: behind - 1 } }
+        : result;
     },
   };
 }

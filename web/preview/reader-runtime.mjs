@@ -3723,7 +3723,7 @@ export function createReaderRuntime({
             message,
             'StaleDocumentInsertBinding',
             'UnsupportedInsertCaretOwner',
-            (flow) => flow.host === 'body' && flow.top_level === true,
+            ({ host }) => ['body', 'table_cell', 'drawing', 'header', 'footer'].includes(host),
           );
           atomicOutcome = editor.insertDocument({
             reference: message.reference,
@@ -3770,7 +3770,11 @@ export function createReaderRuntime({
         }
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
-        reply({ kind: message.kind, content: hwpxDisplay() });
+        reply({
+          kind: message.kind,
+          ...(atomicOutcome.documentCaret && { controlCaret: atomicOutcome.documentCaret }),
+          content: hwpxDisplay(),
+        });
       } else if (message.kind === 'insert-image') {
         if (
           !['hwp5', 'hwpx'].includes(format) ||

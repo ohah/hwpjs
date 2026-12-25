@@ -591,7 +591,7 @@ pub const History = struct {
         const s = self.owner;
         const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create or command.kind == .control_insert;
         const confirmed_field = field_edit.needed(s, command);
-        if (!inline_creation and !confirmed_field and command.kind != .object_ranges and command.kind != .source_table_insert and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_color and command.kind != .drawing_outline_width and command.kind != .drawing_outline_style and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.section != 0) return error.UnsupportedInsertSections;
+        if (!inline_creation and !confirmed_field and command.kind != .object_ranges and command.kind != .source_table_insert and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_color and command.kind != .drawing_outline_width and command.kind != .drawing_outline_style and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.kind != .insert_document and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
         // receipts. Geometry keeps its separately validated source-frame path.
         // Every other document transaction retains the pending-owner refusal.
@@ -800,8 +800,9 @@ pub const History = struct {
             const request = command.bullet_definition orelse return error.InvalidBulletDefinitionRequest;
             break :blk (try @import("bullet_definition_write.zig").prepare(s.allocator, before, request.*, s.options)) orelse return false;
         } else blk: {
-            var prepared = try @import("document_insert.zig").prepare(self.allocator, before, command.inserted, .{ .paragraph = command.paragraph, .unit = command.start }, .{});
+            var prepared = try @import("document_insert.zig").prepare(self.allocator, before, command.inserted, .{ .section = command.section, .paragraph = command.paragraph, .unit = command.start }, s.options);
             defer prepared.deinit(self.allocator);
+            if (command.document_behind) |output| output.* = prepared.behind;
             break :blk try editor.open(s.allocator, prepared.bytes, s.options);
         };
         var adopted = false;

@@ -3033,7 +3033,8 @@ fn applyRichCharacter(input: @import("text_transaction_commands.zig").Input, req
 
 // Optional source-package insertion. These exports never run through the
 // named-field or ordinary text mutation adapters.
-const document_insert_options: @import("../hwpx/document_insert.zig").Options = .{};
+const document_insert_bytes = @import("../hwpx/document_insert.zig").max_source_bytes;
+var document_insert_behind: usize = 0;
 
 fn requireManagedHistory() !*histories.History {
     const h = if (history) |*value| value else return error.HistoryNotEnabled;
@@ -3052,17 +3053,17 @@ export fn hwpx_edit_document_insert_capabilities() u32 {
     var serial_buffer: [20]u8 = undefined;
     const serial = std.fmt.bufPrint(&serial_buffer, "{d}", .{session.mutation_serial}) catch unreachable;
     output = std.json.Stringify.valueAlloc(a, .{
-        .schemaVersion = @as(u32, 2),
-        .sourceProfile = "single-section-body-with-inline-static-tables",
+        .schemaVersion = @as(u32, 3),
+        .sourceProfile = "hwpx-body",
         .binding = .{ .session = epoch, .revision = h.revision(), .serial = serial },
-        .maxSourceBytes = document_insert_options.max_input_bytes,
+        .maxSourceBytes = document_insert_bytes,
     }, .{}) catch |err| return fail(err);
     return 1;
 }
 
 export fn hwpx_edit_insert_document(section: u32, paragraph: u32, unit: u32, revision: u32, epoch_lo: u32, epoch_hi: u32, serial_lo: u32, serial_hi: u32, ptr: [*]const u8, size: usize) u32 {
     requireNoReadScope() catch |err| return fail(err);
-    if (size == 0 or size > document_insert_options.max_input_bytes) return fail(error.LimitExceeded);
+    if (size == 0 or size > document_insert_bytes) return fail(error.LimitExceeded);
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     const h = requireManagedHistory() catch |err| {
         _ = fail(err);
@@ -3081,11 +3082,17 @@ export fn hwpx_edit_insert_document(section: u32, paragraph: u32, unit: u32, rev
         .start = unit,
         .deleted = 0,
         .inserted = ptr[0..size],
+        .document_behind = &document_insert_behind,
     }) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
     };
     return if (changed) 1 else 2;
+}
+
+/// The paragraph behind the document that came in last, from one.
+export fn hwpx_edit_document_insert_behind() u32 {
+    return std.math.cast(u32, document_insert_behind) orelse 0;
 }
 
 /// Optional resource editor. Returns 1 changed, 2 known no-op, 0 error.
