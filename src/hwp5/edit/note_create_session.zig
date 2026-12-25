@@ -126,7 +126,11 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     // changes the text.
     const columns = if (new_value) |value| value.columns else null;
     const caption = if (new_value) |value| value.caption else null;
-    const same_text = columns != null or caption != null;
+    const page_area_pages = if (new_value) |value| value.page_area_pages else null;
+    const same_text = columns != null or caption != null or page_area_pages != null;
+    // What stands in a text line may stand in a table cell. The writers prove that the host is one.
+    const in_line = edit == .insert or edit == .remove or caption != null or
+        (new_value != null and (new_value.?.bookmark != null or (new_value.?.box != null and new_value.?.box.?.in_line)));
     // A click field around no text holds its guide, which becomes text of the paragraph first.
     var guided: ?model.Section = null;
     defer if (guided) |*value| value.deinit(a);
@@ -145,7 +149,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     };
     // Units of the text that the new field goes around.
     const around: ?u32 = if (click) |value| @max(value.length, guide_units) else if (new_value) |value| (if (value.memo) |memo| memo.length else null) else null;
-    if (!field and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
+    if (!field and !in_line and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, req.section, current);
     defer protection.deinit(a);
     if (selected >= protection.protected_paragraphs.len or protection.protected_paragraphs[selected]) return error.UnsupportedNoteProtectedHost;
@@ -179,6 +183,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if ((selected != span.begin.paragraph or end >= span.begin.unit) and (selected != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedNoteFieldHost;
     };
     const char_count = resources.paragraphs.char_shapes;
+    const host_level = emitted_tree.nodes[try normalized.paragraphs[selected].originalNode()].record.framing.level;
     const Changed = struct { section: @import("inline_create_section.zig").Result, numbered: ?struct { kind: note.Kind, next: @import("note_create_numbering.zig").Sequence } = null, removed: ?mapping.ParagraphRange = null };
     var field_marks: ?[2][16]u8 = null;
     const changed_note: Changed = switch (edit) {
@@ -192,13 +197,14 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
                 .paragraph_shape = create.paragraph_shape,
                 .character_shape = create.character_shape,
                 .style = create.style,
+                .host_level = host_level,
             }, char_count, limits.max_bytes, scope);
             break :blk .{ .section = inserted.section, .numbered = .{ .kind = create.kind, .next = inserted.next } };
         },
         .control => |create| if (create.value.memo) |memo| blk: {
             const end = std.math.add(u32, req.anchor.unit, memo.length) catch return error.InvalidTextPosition;
             var identity = try @import("memo_create_records.zig").nextIdentity(decoded);
-            identity.level = emitted_tree.nodes[try normalized.paragraphs[selected].originalNode()].record.framing.level + 1;
+            identity.level = host_level + 1;
             var fragment = try @import("memo_create_records.zig").create(a, version, create.value, identity, limits.max_bytes);
             defer fragment.deinit();
             field_marks = .{ fragment.begin, fragment.end };
@@ -218,8 +224,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             break :blk .{ .section = section };
         } else if (click) |value| blk: {
             const Fragment = @import("click_field_records.zig").Fragment;
-            const level = emitted_tree.nodes[try normalized.paragraphs[selected].originalNode()].record.framing.level + 1;
-            var fragment = try @import("click_field_records.zig").create(a, value, try @import("hyperlink_insert.zig").nextInstance(decoded), level, limits.max_bytes);
+            var fragment = try @import("click_field_records.zig").create(a, value, try @import("hyperlink_insert.zig").nextInstance(decoded), host_level + 1, limits.max_bytes);
             defer fragment.deinit();
             field_marks = .{ Fragment.begin, Fragment.end };
             break :blk .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
@@ -232,8 +237,14 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         } else if (caption) |value| blk: {
             const owner = try normalized.paragraphs[selected].originalNode();
             break :blk .{ .section = try @import("caption_section.zig").write(a, decoded[0..req.section], version, emitted_tree, owner, req.anchor.unit, value, create.value.resources orelse return error.MissingControlInsertStyle, limits.max_bytes) };
-        } else if (columns) |value| blk: {
-            const written = try @import("column_settings_section.zig").write(a, emitted, version, emitted_tree, normalized, selected, value);
+        } else if (columns != null or page_area_pages != null) blk: {
+            const written: struct { raw: []u8, control: u32 } = if (columns) |value| columns: {
+                const one = try @import("column_settings_section.zig").write(a, emitted, version, emitted_tree, normalized, selected, value);
+                break :columns .{ .raw = one.raw, .control = one.control };
+            } else pages: {
+                const one = try @import("page_area_pages_section.zig").write(a, emitted_tree, normalized, page_area_pages.?, limits.max_bytes);
+                break :pages .{ .raw = one.raw, .control = one.control };
+            };
             errdefer a.free(written.raw);
             var next_tree = try @import("source_tree.zig").parse(a, written.raw, version, .{});
             defer next_tree.deinit(a);
@@ -242,12 +253,13 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             break :blk .{ .section = .{ .raw = written.raw, .map = try mapping.fromNativeWriter(a, emitted_tree, next_tree, normalized, next.sections[0]), .control_node = written.control } };
         } else blk: {
             const id = try @import("equation_create_ids.zig").plan(a, decoded, document, pending);
-            var fragment = try controls.create(a, version, create.value, .{ .instance = id, .z_order = try nextOrder(decoded) }, 0, limits.max_bytes);
+            var fragment = try controls.create(a, version, create.value, .{ .instance = id, .z_order = try nextOrder(decoded) }, host_level, limits.max_bytes);
             defer fragment.deinit();
             break :blk .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
                 .anchor = fragment.anchor,
                 .records = fragment.records,
                 .record_count = fragment.record_count,
+                .in_cell = in_line,
             }, char_count, limits.max_bytes) };
         },
         .unwrap => |found| blk: {

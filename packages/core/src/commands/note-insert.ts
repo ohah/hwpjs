@@ -104,7 +104,7 @@ export function getNoteInsertAvailability(state: EditorState): {
     try {
       const selection = state.selection as SelectionTarget;
       if (selection?.format !== 'hwp5') throw Error('UnsupportedNoteInsertOwner');
-      currentInlineObjectInsertCaret(state, selection, state.stateVersion);
+      currentInlineObjectInsertCaret(state, selection, state.stateVersion, 'note');
     } catch (error) {
       return { enabled: false, reason: (error as Error).message };
     }
@@ -122,7 +122,7 @@ export function noteInsertMessage(
   if (p.target.coordinateSpace !== 'inline-object') {
     if (p.target.format !== 'hwp5' || (state.content as any)?.format !== 'hwp5')
       throw Error('UnsupportedNoteInsertOwner');
-    currentInlineObjectInsertCaret(state, p.target, p.selectionVersion);
+    currentInlineObjectInsertCaret(state, p.target, p.selectionVersion, 'note');
     const mapped = selectionMessage(p.target, state);
     if (!mapped.reference) throw Error('InvalidCurrentNoteReference');
     return {

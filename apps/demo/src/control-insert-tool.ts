@@ -206,6 +206,13 @@ export function createControlInsertTool(options: {
       return;
     }
     const name = shapes.find(([id]) => id === kind)![1];
+    // A narrow cell or column takes a smaller one of the same shape.
+    const room = options.host()?.getCaretLineWidth?.() ?? NEW_DRAWING_SIZE.width;
+    const scale = Math.min(1, Math.max(room, 567) / NEW_DRAWING_SIZE.width);
+    const size = {
+      width: Math.floor(NEW_DRAWING_SIZE.width * scale),
+      height: Math.floor(NEW_DRAWING_SIZE.height * scale),
+    };
     await insert(
       () =>
         hwp5()
@@ -213,7 +220,7 @@ export function createControlInsertTool(options: {
           : editor.getInlineObjectInsertTarget(caret.selector, caret.unit, {
               affinity: caret.affinity ?? 'forward',
             }),
-      drawingOptions(kind, { ...NEW_DRAWING_SIZE, inLine: true, ...newDrawingShape(kind).box }),
+      drawingOptions(kind, { ...size, inLine: true, ...newDrawingShape(kind).box }),
       `${name}${['textbox', 'arrow', 'diamond'].includes(kind) ? '를' : '을'} 커서 자리에 넣었습니다.`,
     );
   }
@@ -357,6 +364,72 @@ export function createControlInsertTool(options: {
       }
     }
     if (!disposed) options.onClose();
+  }
+
+  /** Changes the pages that show the header or the footer of this page. */
+  function openPageAreaPages() {
+    const areas = (['header', 'footer'] as const).flatMap((kind) => {
+      const area = options.host()?.getPageArea?.(kind);
+      return area?.shown && area.anchor
+        ? [{ kind, shown: area.shown, anchor: area.anchor, side: area.side }]
+        : [];
+    });
+    if (!areas.length) {
+      options.onStatus('이 쪽에 보이는 머리말이나 꼬리말이 없습니다.');
+      return;
+    }
+    const { selection, content } = editor.getEditorState() as {
+      selection?: SelectionTarget | null;
+      content?: {
+        paragraphs?: { section: number; paragraph: number; selectionOwner?: string | null }[];
+      };
+    };
+    const owner = content?.paragraphs?.find(
+      (row) => row.section === selection?.section && row.paragraph === selection.paragraph,
+    )?.selectionOwner;
+    const fields: Parameters<typeof openChoices>[2] = ({ choice }) => {
+      const kind = choice(
+        '종류',
+        Object.fromEntries(areas.map((area) => [area.kind, areaName[area.kind]])),
+      );
+      const pages = choice('적용 쪽', pageNames);
+      const chosen = () => areas.find((area) => area.kind === kind.value)!;
+      const show = () => {
+        pages.value = chosen().shown.pages ?? 'both';
+      };
+      kind.addEventListener('change', show);
+      show();
+      return {
+        first: areas.length > 1 ? kind : pages,
+        state: () => presentation('page-area'),
+        async apply() {
+          const { shown, anchor, side, kind: area } = chosen();
+          const value = pages.value as AreaPages;
+          const placed = await insert(
+            at(anchor),
+            {
+              kind: 'page-area-pages',
+              pageAreaPages: { paragraph: shown.paragraph, pages: value },
+            },
+            `${areaName[area]}을 ${pageNames[value]}에 보입니다.`,
+          );
+          // A caret in an area that this page no longer shows goes to the text.
+          const gone = value !== 'both' && value !== side && owner?.includes(`:${area}:`);
+          if (placed && !disposed)
+            await moveCaret(
+              selection && !gone
+                ? {
+                    section: selection.section,
+                    paragraph: selection.paragraph,
+                    unit: selection.startUnit,
+                  }
+                : anchor,
+            ).catch(() => {});
+          if (!disposed) options.onClose();
+        },
+      };
+    };
+    openChoices('page-area-pages-dialog', '머리말/꼬리말 적용 쪽', fields, '적용');
   }
 
   /** A dialog of named choices that inserts one control. */
@@ -755,6 +828,7 @@ export function createControlInsertTool(options: {
     openShapes,
     openPageArea,
     openPageAreaOptions,
+    openPageAreaPages,
     openPageNumber,
     openNewNumber,
     openPageHiding,

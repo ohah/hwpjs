@@ -388,6 +388,7 @@ export type {
   PageNumberInsertValues,
   ColumnsInsertValues,
   PageBorderInsertValues,
+  PageAreaPagesInsertValues,
   PageBorderLine,
   NewNumberInsertValues,
   PageHidingInsertValues,

@@ -53,7 +53,7 @@ test('a document tells why nothing can be inserted', () => {
   );
 });
 
-test('text in a saved HWP5 cell takes a memo and no drawing', () => {
+test('text in a saved HWP5 cell takes what stands in a line and nothing that floats', () => {
   const token = {
     editorId: 'e',
     documentId: 'd',
@@ -102,12 +102,8 @@ test('text in a saved HWP5 cell takes a memo and no drawing', () => {
   const { request } = message as { request: { reference: unknown; memo: { length: number } } };
   assert.equal(request.reference, reference);
   assert.equal(request.memo.length, 2);
-  assert.throws(
-    () =>
-      controlInsertMessage(
-        payload(target, { kind: 'rectangle', box: { ...size, inLine: true } }),
-        state,
-      ),
-    /UnsupportedControlInsertOwner/,
-  );
+  const drawing = (inLine: boolean) =>
+    controlInsertMessage(payload(target, { kind: 'rectangle', box: { ...size, inLine } }), state);
+  assert.equal(drawing(true).request.kind, 'rectangle');
+  assert.throws(() => drawing(false), /UnsupportedControlInsertOwner/);
 });

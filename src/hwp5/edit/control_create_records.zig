@@ -32,7 +32,7 @@ pub fn controlId(kind: values.Kind) u32 {
         .new_number => rules.id("nwno"),
         .page_hiding => rules.id("pghd"),
         .columns => rules.column_id,
-        .page_border => rules.section_id,
+        .page_border, .page_area_pages => rules.section_id,
         .caption => rules.id("atno"),
         .click_field => @import("click_field_records.zig").id,
         .bookmark => rules.id("bokm"),
@@ -44,7 +44,7 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     try values.validate(value);
     // Fields stand in two places, and a caption or columns change what is already there. They have
     // writers of their own.
-    if (value.kind == .memo or value.kind == .click_field or value.kind == .caption or value.kind == .columns or value.kind == .page_border) return error.InvalidControlInsertRequest;
+    if (value.kind == .memo or value.kind == .click_field or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
@@ -215,7 +215,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at += 4;
             break :blk 82;
         },
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -226,7 +226,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
         .triangle, .diamond => rules.id("$pol"),
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

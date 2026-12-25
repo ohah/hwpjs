@@ -90,7 +90,7 @@ function selectedHwp5Note(state: EditorState, target: SelectionTarget, version: 
   };
   if (target?.format !== 'hwp5' || content?.format !== 'hwp5')
     throw Error('UnsupportedNoteDeleteOwner');
-  const row = currentInlineObjectInsertCaret(state, target, version);
+  const row = currentInlineObjectInsertCaret(state, target, version, 'note');
   if (row.text[target.startUnit] !== '\ufffc') throw Error('InvalidNoteDeleteAnchor');
   let found = false;
   for (const note of content.hwp5Notes ?? []) {

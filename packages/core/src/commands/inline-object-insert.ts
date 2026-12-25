@@ -1,3 +1,4 @@
+import { selectsBodyOrCell } from './text-owner.ts';
 import { hwp5ChartCellBox } from '../../../../web/preview/hwp5-chart-cell.mjs';
 import { hwp5EquationCellBox } from '../../../../web/preview/hwp5-equation-cell.mjs';
 import { checkedHwp5ChartCreateOptions } from '../../../../js/hwp5-chart-create.mjs';
@@ -293,7 +294,7 @@ export function currentInlineObjectInsertCaret(
   state: Parameters<typeof validateCurrentCaret>[0],
   target: SelectionTarget,
   version: number,
-  kind?: InlineObjectKind,
+  kind?: InlineObjectKind | 'note',
 ) {
   const row = validateCurrentCaret(state, target, version, {
     stale: 'StaleInlineObjectInsertSelection',
@@ -305,6 +306,15 @@ export function currentInlineObjectInsertCaret(
     (kind === 'equation'
       ? hwp5EquationCellBox(state.content, target)
       : kind === 'chart' && hwp5ChartCellBox(state.content, target))
+  )
+    return row;
+  if (
+    kind === 'note' &&
+    target.format === 'hwp5' &&
+    row.tableCell &&
+    !row.createdCell &&
+    row.currentReference &&
+    selectsBodyOrCell(target)
   )
     return row;
   const edit = row as typeof row & { plainEditable?: boolean; anchorEditable?: boolean };

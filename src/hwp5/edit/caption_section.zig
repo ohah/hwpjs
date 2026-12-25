@@ -43,6 +43,10 @@ fn controlAt(a: std.mem.Allocator, tree: Tree, owner: usize, unit: u32) !usize {
 }
 
 pub fn write(a: std.mem.Allocator, earlier: []const []u8, version: Version, tree: Tree, owner: usize, unit: u32, caption: values.Caption, resources: values.Resources, limit: usize) !Result {
+    if (tree.nodes[owner].parent != null) _ = @import("cell_object_host.zig").find(a, tree, owner) catch |err| switch (err) {
+        error.UnsupportedPictureInsertionHost => return error.UnsupportedInlineHost,
+        else => return err,
+    };
     const control = try controlAt(a, tree, owner, unit);
     const header = tree.nodes[control].record.value.control_header;
     if (!common.supports(header.id)) return error.UnsupportedCaptionOwner;

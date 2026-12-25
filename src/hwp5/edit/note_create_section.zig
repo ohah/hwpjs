@@ -7,12 +7,13 @@ const inline_section = @import("inline_create_section.zig");
 const note = @import("../body/note_control.zig");
 
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, paragraph: usize, unit: u32, options: records.Options, character_count: usize, limit: usize) !inline_section.Result {
-    var fragment = try records.create(a, version, options, 0, limit);
+    var fragment = try records.create(a, version, options, options.host_level, limit);
     defer fragment.deinit();
     var result = try inline_section.write(a, raw, version, current, paragraph, unit, .{
         .anchor = fragment.anchor_bytes,
         .records = fragment.records,
         .record_count = fragment.recordCount(),
+        .in_cell = options.host_level != 0,
     }, character_count, limit);
     errdefer result.deinit(a);
 

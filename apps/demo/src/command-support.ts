@@ -87,6 +87,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'insert-header': entry('머리말', '삽입'),
   'insert-footer': entry('꼬리말', '삽입'),
   'page-area-options': entry('머리말/꼬리말 넣기', '삽입'),
+  'page-area-pages': entry('머리말/꼬리말 적용 쪽', '쪽'),
   'insert-page-number': entry('쪽 번호 넣기', '삽입'),
   'insert-new-number': entry('새 번호로 시작', '쪽'),
   'hide-page-parts': entry('쪽 감추기', '쪽'),

@@ -23,24 +23,26 @@ pub const Kind = enum {
     columns,
     /// Changes the border and the background of the pages of the section.
     page_border,
+    /// Changes the pages that show a header or a footer.
+    page_area_pages,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages => true,
             .rectangle, .ellipse, .line, .triangle, .diamond, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
@@ -160,6 +162,8 @@ pub const ClickField = struct {
 };
 /// A name for the place. No other bookmark of the document has it.
 pub const Bookmark = struct { name: []const u8 };
+/// Which pages show the header or the footer that holds a paragraph of the document.
+pub const PageAreaPages = struct { paragraph: u32, pages: enum(u2) { both, even, odd } };
 /// Columns of one width for the text that shares a column definition with the place.
 pub const Columns = struct {
     count: u8,
@@ -184,6 +188,7 @@ pub const Values = struct {
     bookmark: ?Bookmark = null,
     columns: ?Columns = null,
     page_border: ?@import("page_border.zig").Values = null,
+    page_area_pages: ?PageAreaPages = null,
     resources: ?Resources = null,
 };
 
@@ -226,6 +231,7 @@ pub fn validate(value: Values) !void {
         for (bookmark.name) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;
     }
     if ((value.kind == .page_border) != (value.page_border != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .page_area_pages) != (value.page_area_pages != null)) return error.InvalidControlInsertRequest;
     if (value.page_border) |border| try @import("page_border.zig").validate(border);
     if (value.click_field) |field| {
         if (field.length > max_size) return error.InvalidControlInsertSize;

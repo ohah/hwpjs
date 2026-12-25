@@ -80,6 +80,7 @@ export type DemoCommand =
   | 'insert-header'
   | 'insert-footer'
   | 'page-area-options'
+  | 'page-area-pages'
   | 'insert-page-number'
   | 'insert-new-number'
   | 'hide-page-parts'

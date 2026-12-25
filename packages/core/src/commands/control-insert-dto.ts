@@ -19,7 +19,8 @@ export type ControlInsertKind =
   | 'click-field'
   | 'bookmark'
   | 'columns'
-  | 'page-border';
+  | 'page-border'
+  | 'page-area-pages';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -119,6 +120,12 @@ export interface ClickFieldInsertValues {
 export interface BookmarkInsertValues {
   readonly name: string;
 }
+/** The pages that show a header or a footer. The target is any body paragraph of its section. */
+export interface PageAreaPagesInsertValues {
+  /** A paragraph of the header or the footer in `content.paragraphs`. */
+  readonly paragraph: number;
+  readonly pages: 'both' | 'even' | 'odd';
+}
 export interface PageBorderLine {
   /** The name that the format gives the line, such as `SOLID`, or `NONE`. */
   readonly style: string;
@@ -194,7 +201,8 @@ export type ControlInsertOptions =
   | { readonly kind: 'click-field'; readonly clickField: ClickFieldInsertValues }
   | { readonly kind: 'bookmark'; readonly bookmark: BookmarkInsertValues }
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues }
-  | { readonly kind: 'page-border'; readonly pageBorder: PageBorderInsertValues };
+  | { readonly kind: 'page-border'; readonly pageBorder: PageBorderInsertValues }
+  | { readonly kind: 'page-area-pages'; readonly pageAreaPages: PageAreaPagesInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: CheckedDrawingInsertBox;
@@ -208,6 +216,7 @@ export interface CheckedControlInsertOptions {
   readonly bookmark?: BookmarkInsertValues;
   readonly columns?: Required<ColumnsInsertValues>;
   readonly pageBorder?: PageBorderInsertValues;
+  readonly pageAreaPages?: PageAreaPagesInsertValues;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

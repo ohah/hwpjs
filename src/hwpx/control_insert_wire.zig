@@ -16,10 +16,11 @@ pub const Request = struct {
     bookmark: ?values.Bookmark = null,
     columns: ?values.Columns = null,
     page_border: ?@import("../model/page_border.zig").Values = null,
+    page_area_pages: ?values.PageAreaPages = null,
     resources: ?values.Resources = null,
 
     pub fn value(self: Request) values.Values {
-        return .{ .kind = self.kind, .bookmark = self.bookmark, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .new_number = self.new_number, .page_hiding = self.page_hiding, .caption = self.caption, .click_field = self.click_field, .columns = self.columns, .page_border = self.page_border, .resources = self.resources };
+        return .{ .kind = self.kind, .bookmark = self.bookmark, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .new_number = self.new_number, .page_hiding = self.page_hiding, .caption = self.caption, .click_field = self.click_field, .columns = self.columns, .page_border = self.page_border, .page_area_pages = self.page_area_pages, .resources = self.resources };
     }
 };
 

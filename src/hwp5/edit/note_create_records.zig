@@ -18,6 +18,8 @@ pub const Options = struct {
     style: u8,
     body: []const u8,
     decorations: @import("note_create_numbering.zig").Decorations = .{},
+    /// The level of the paragraph that takes the note. Deeper in a table cell.
+    host_level: u10 = 0,
 };
 
 pub const Fragment = struct {

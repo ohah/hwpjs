@@ -21,6 +21,7 @@ export type {
   PageNumberInsertValues,
   ColumnsInsertValues,
   PageBorderInsertValues,
+  PageAreaPagesInsertValues,
   PageBorderLine,
   NewNumberInsertValues,
   PageHidingInsertValues,
@@ -133,11 +134,12 @@ export function controlInsertMessage(
   const field = options.memo ?? options.clickField;
   const about = field ? { ...target, endUnit: target.startUnit + field.length } : target;
   const row = validateSelection(about, state, true);
-  // A field goes around text, which can stand in a saved table cell too.
+  // What stands in or around the text of a line can stand in a saved table cell too.
+  const inText = field ?? options.bookmark ?? options.caption ?? (options.box?.inLine || undefined);
   if (
-    !(field ? selectsBodyOrCell(target) : target.owner === `section:${target.section}:body`) ||
+    !(inText ? selectsBodyOrCell(target) : target.owner === `section:${target.section}:body`) ||
     row.createdCell ||
-    (row.tableCell && !field) ||
+    (row.tableCell && !inText) ||
     row.drawingText ||
     row.drawingCaption
   )

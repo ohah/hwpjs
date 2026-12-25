@@ -109,8 +109,8 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Versio
             if (restart.header.kind() == number_kind) return error.UnsupportedNoteCreationNumbering;
         }
         if (note.kind(control.id) != kind) continue;
-        const parent = node.parent orelse return error.UnsupportedNoteCreationNumbering;
-        if (tree.nodes[parent].parent != null) return error.UnsupportedNoteCreationNumbering;
+        // Notes in the cells of a table count along in the order of the text.
+        if (node.parent == null) return error.UnsupportedNoteCreationNumbering;
         const profile = note.Profile.of(version) orelse return error.UnsupportedNoteCreationNumbering;
         if (control.properties.len + 4 != profile.control_size) return error.UnsupportedNoteCreationNumbering;
         const stored = (try note.Properties.parse(control.properties, profile.layout)).observed.?;

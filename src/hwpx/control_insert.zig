@@ -43,6 +43,8 @@ fn elementName(kind: values.Kind) []const u8 {
         .page_hiding => "pageHiding",
         .caption => "caption",
         .page_border => "pageBorderFill",
+        // The section keeps its definition whatever pages show an area.
+        .page_area_pages => "secPr",
         .click_field => "fieldBegin",
         .bookmark => "bookmark",
         .columns => "colPr",
@@ -59,8 +61,12 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     const p = view.paragraphs[target.paragraph - section.first_paragraph];
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
-    // Only a field around text or a drawing in the text line may stand in a table cell.
-    if (value.kind != .memo and value.kind != .click_field and (value.box == null or !value.box.?.in_line)) {
+    // What stands in or around the text of a line may stand in a table cell.
+    const in_text = switch (value.kind) {
+        .memo, .click_field, .bookmark, .caption => true,
+        else => value.box != null and value.box.?.in_line,
+    };
+    if (!in_text) {
         const parent = section.tree.elements[p.template_element].parent orelse return error.UnsupportedControlInsertOwner;
         if (section.tree.elements[parent].parent != null) return error.UnsupportedControlInsertOwner;
     }
@@ -254,6 +260,15 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         defer reopened.deinit();
         _ = try observe(&reopened, receipt);
         return .{ .bytes = written.bytes, .receipt = receipt };
+    }
+    if (request.value.page_area_pages) |pages| {
+        const bytes = try @import("page_area_pages.zig").write(a, before, &current, request.target.section, pages, options);
+        errdefer a.free(bytes);
+        var reopened = try editor.open(a, bytes, options);
+        defer reopened.deinit();
+        const receipt: Receipt = .{ .section = request.target.section, .kind = .page_area_pages, .object_id = 0, .paragraph_id = null };
+        _ = try observe(&reopened, receipt);
+        return .{ .bytes = bytes, .receipt = receipt };
     }
     if (request.value.columns) |columns| return prepareColumns(a, before, &current, request.target.section, node, columns, options);
     try @import("source_grid_line_cache.zig").validate(a, tree, node);

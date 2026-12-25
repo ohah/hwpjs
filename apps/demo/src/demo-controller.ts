@@ -969,6 +969,7 @@ export async function mountDemo(
       'insert-header': controlInsert.presentation('header'),
       'insert-footer': controlInsert.presentation('footer'),
       'page-area-options': controlInsert.presentation('page-area'),
+      'page-area-pages': controlInsert.presentation('page-area'),
       'insert-page-number': controlInsert.presentation('page-number'),
       'insert-new-number': controlInsert.presentation('page'),
       'hide-page-parts': controlInsert.presentation('page'),
@@ -1608,6 +1609,10 @@ export async function mountDemo(
     }
     if (action.command === 'insert-page-number') {
       controlInsert.openPageNumber();
+      return;
+    }
+    if (action.command === 'page-area-pages') {
+      controlInsert.openPageAreaPages();
       return;
     }
     if (action.command === 'page-area-options') {

@@ -23,6 +23,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'bookmark',
   'columns',
   'page-border',
+  'page-area-pages',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -177,6 +178,13 @@ function checkedBookmark(input) {
   return { name };
 }
 
+/** The header or footer is that of a paragraph in `content.paragraphs`. */
+function checkedPageAreaPages(input) {
+  const p = record(input, ['paragraph', 'pages']);
+  if (!['both', 'even', 'odd'].includes(p.pages)) throw Error('InvalidControlInsertRequest');
+  return { paragraph: integer(p.paragraph, 0, 0xfffffffe), pages: p.pages };
+}
+
 function checkedColumns(input) {
   const p = record(input, ['count'], ['gap', 'line']);
   const line = p.line ?? 'none';
@@ -193,6 +201,7 @@ const ownFields = {
   'click-field': ['clickField', checkedClickField],
   bookmark: ['bookmark', checkedBookmark],
   columns: ['columns', checkedColumns],
+  'page-area-pages': ['pageAreaPages', checkedPageAreaPages],
   'page-border': ['pageBorder', (input) => checkedPageBorder(input, { record, integer, flag })],
 };
 const fieldOf = (kind) =>
@@ -226,7 +235,18 @@ export function checkedControlInsertOptions(input) {
   };
 }
 const name = (value) => value.replaceAll('-', '_');
-function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, ...rest }) {
+function wire({
+  box,
+  memo,
+  pageNumber,
+  newNumber,
+  pageHiding,
+  clickField,
+  pageBorder,
+  pageAreaPages,
+  ...rest
+}) {
+  if (pageAreaPages) return { ...rest, kind: name(rest.kind), page_area_pages: pageAreaPages };
   if (pageBorder)
     return { ...rest, kind: name(rest.kind), page_border: pageBorderWire(pageBorder) };
   if (clickField) return { ...rest, kind: name(rest.kind), click_field: clickField };
@@ -318,6 +338,12 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       const owned = checkedInlineObjectTarget(target);
       if (!owned.owner) throw Error('InvalidControlInsertOwner');
       const request = { target: owned, ...wire(checkedControlInsertOptions(options)) };
+      // Native counts paragraphs from one.
+      if (request.page_area_pages)
+        request.page_area_pages = {
+          ...request.page_area_pages,
+          paragraph: request.page_area_pages.paragraph + 1,
+        };
       if (!available()) throw Error('ControlInsertionUnavailable');
       requireInlineObjectPlacement(wasm, request);
       const bytes = encoder.encode(JSON.stringify(request));
