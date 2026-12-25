@@ -8,7 +8,7 @@ import {
 const build = await readFile(new URL('../../build.zig', import.meta.url), 'utf8');
 const expected = [
   ['src/document_text_search_probe.zig', 'document text search', 'read', 6],
-  ['src/document_text_transaction_probe.zig', 'document text', 'transaction', 13],
+  ['src/document_text_transaction_probe.zig', 'document text', 'transaction', 14],
   ['src/document_text_hx_probe.zig', 'document text HX', 'hx', 27],
   ['src/document_text_selection_probe.zig', 'document text selection', 'selection', 10],
   ['src/document_text_title_probe.zig', 'document text title diagnostic', 'title-diagnostic', 3],
