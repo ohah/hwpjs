@@ -4,7 +4,7 @@ const affine = @import("../../geometry/affine_row.zig");
 const Component = @import("../body/shape_component.zig").Component;
 const Frame = @import("../../model/object_geometry.zig").Frame;
 
-pub const Kind = enum { line, ellipse, polygon };
+pub const Kind = enum { line, ellipse, polygon, arc };
 const Bounds = struct { lower: [2]f64, size: [2]f64 };
 const unsupported = error.UnsupportedObjectGeometryTransform;
 
@@ -31,6 +31,18 @@ pub fn bounds(kind: Kind, payload: []const u8) !Bounds {
                 .lower = .{ @floatFromInt(lower[0]), @floatFromInt(lower[1]) },
                 .size = .{ @floatFromInt(@as(i64, upper[0]) - lower[0]), @floatFromInt(@as(i64, upper[1]) - lower[1]) },
             };
+        },
+        .arc => {
+            const arcs = @import("arc_line.zig");
+            var buffer: arcs.Buffer = undefined;
+            const points = arcs.read(payload, &buffer) catch return unsupported;
+            var lower = points[0];
+            var upper = points[0];
+            for (points[1..]) |point| for (point, &lower, &upper) |axis, *least, *most| {
+                least.* = @min(least.*, axis);
+                most.* = @max(most.*, axis);
+            };
+            return .{ .lower = lower, .size = .{ upper[0] - lower[0], upper[1] - lower[1] } };
         },
         .ellipse => {
             const ellipse = try @import("../body/shape_ellipse.zig").Ellipse.parse(payload);

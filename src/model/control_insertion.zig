@@ -8,6 +8,10 @@ pub const Kind = enum {
     line,
     triangle,
     diamond,
+    /// A quarter of an ellipse.
+    arc,
+    /// A line drawn by hand, through the points of its box.
+    polygon,
     textbox,
     header,
     footer,
@@ -31,7 +35,7 @@ pub const Kind = enum {
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
-            .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => true,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
             .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
         };
     }
@@ -39,14 +43,14 @@ pub const Kind = enum {
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
             .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .textbox, .header, .footer, .memo, .click_field => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -75,6 +79,13 @@ pub const Box = struct {
     arrow: enum { none, start, end, both } = .none,
     /// The radius of the corners of a rectangle in percent of its shorter side.
     corner: u8 = 0,
+    /// Where an arc lies, seen from its center.
+    quadrant: Quadrant = .bottom_right,
+    /// The points of a polygon, measured from the upper left corner of the box.
+    points: ?[]const [2]u32 = null,
+
+    pub const Quadrant = enum { top_right, bottom_right, bottom_left, top_left };
+    pub const max_points = 1024;
 
     pub fn starts(self: Box) bool {
         return self.arrow == .start or self.arrow == .both;
@@ -83,6 +94,15 @@ pub const Box = struct {
         return self.arrow == .end or self.arrow == .both;
     }
 };
+/// The first end of an arc is above or below its center, the other one beside it.
+pub const Arc = struct { center: [2]u32, ends: [2][2]u32 };
+pub fn arc(box: Box) Arc {
+    const right = box.quadrant == .top_right or box.quadrant == .bottom_right;
+    const down = box.quadrant == .bottom_right or box.quadrant == .bottom_left;
+    const x: [2]u32 = if (right) .{ 0, box.width } else .{ box.width, 0 };
+    const y: [2]u32 = if (down) .{ 0, box.height } else .{ box.height, 0 };
+    return .{ .center = .{ x[0], y[0] }, .ends = .{ .{ x[0], y[1] }, .{ x[1], y[0] } } };
+}
 /// The text area of a header or footer, and the pages that show it.
 pub const Area = struct {
     width: u32,
@@ -201,8 +221,18 @@ pub const Values = struct {
     resources: ?Resources = null,
 };
 
-/// The corners of a closed polygon, which ends where it began.
-pub fn polygon(kind: Kind, box: Box, buffer: *[5][2]u32) [][2]u32 {
+/// A line whose ends do not meet has nothing to fill.
+pub fn open(kind: Kind, box: Box) bool {
+    return switch (kind) {
+        .line, .arc => true,
+        .polygon => !std.meta.eql(box.points.?[0], box.points.?[box.points.?.len - 1]),
+        else => false,
+    };
+}
+
+/// The corners of a polygon. A closed one ends where it began.
+pub fn polygon(kind: Kind, box: Box, buffer: *[5][2]u32) []const [2]u32 {
+    if (kind == .polygon) return box.points.?;
     const middle: [2]u32 = .{ box.width / 2, box.height / 2 };
     const corners: []const [2]u32 = switch (kind) {
         .triangle => &.{ .{ middle[0], 0 }, .{ box.width, box.height }, .{ 0, box.height } },
@@ -266,6 +296,21 @@ pub fn validate(value: Values) !void {
         if ((box.rising or box.arrow != .none) and value.kind != .line) return error.InvalidControlInsertRequest;
         if (box.corner > 50 or (box.corner != 0 and value.kind != .rectangle and value.kind != .textbox)) return error.InvalidControlInsertRequest;
         if (box.in_line and (box.x != 0 or box.y != 0)) return error.InvalidControlInsertRequest;
+        if (box.quadrant != .bottom_right and value.kind != .arc) return error.InvalidControlInsertRequest;
+        if ((value.kind == .polygon) != (box.points != null)) return error.InvalidControlInsertRequest;
+        if (box.points) |points| {
+            if (points.len > Box.max_points) return error.LimitExceeded;
+            // A closed line needs a third corner beside the two that are one.
+            if (points.len < 3 or (points.len == 3 and !open(.polygon, box))) return error.InvalidControlInsertRequest;
+            // Moving and resizing measure the drawing by its points.
+            var lower: [2]u32 = @splat(std.math.maxInt(u32));
+            var upper: [2]u32 = @splat(0);
+            for (points) |point| for (point, &lower, &upper) |axis, *least, *most| {
+                least.* = @min(least.*, axis);
+                most.* = @max(most.*, axis);
+            };
+            if (!std.meta.eql(lower, .{ 0, 0 }) or !std.meta.eql(upper, .{ box.width, box.height })) return error.InvalidControlInsertSize;
+        }
     }
     if (value.area) |area| {
         if (area.width == 0 or area.height == 0 or area.width > max_size or area.height > max_size) return error.InvalidControlInsertSize;
@@ -323,6 +368,11 @@ test "control insertion values keep each kind to its own fields" {
     try validate(.{ .kind = .line, .box = .{ .width = 0, .height = 5, .rising = true, .arrow = .both } });
     try validate(.{ .kind = .rectangle, .box = .{ .width = 5, .height = 5, .corner = 50 } });
     try validate(.{ .kind = .diamond, .box = box });
+    try validate(.{ .kind = .arc, .box = .{ .width = 5, .height = 5, .quadrant = .top_left } });
+    const drawn = [_][2]u32{ .{ 0, 5 }, .{ 3, 0 }, .{ 5, 4 }, .{ 0, 5 } };
+    try validate(.{ .kind = .polygon, .box = .{ .width = 5, .height = 5, .points = drawn[0..3] } });
+    try validate(.{ .kind = .polygon, .box = .{ .width = 5, .height = 5, .points = &drawn } });
+    try t.expect(open(.polygon, .{ .width = 5, .height = 5, .points = drawn[0..3] }) and !open(.polygon, .{ .width = 5, .height = 5, .points = &drawn }));
     const bad = [_]Values{
         .{ .kind = .rectangle },
         .{ .kind = .rectangle, .box = box, .resources = resources },
@@ -333,6 +383,10 @@ test "control insertion values keep each kind to its own fields" {
         .{ .kind = .rectangle, .box = .{ .width = 1, .height = 1, .corner = 51 } },
         .{ .kind = .triangle, .box = .{ .width = 1, .height = 1, .arrow = .end } },
         .{ .kind = .textbox, .area = area },
+        .{ .kind = .ellipse, .box = .{ .width = 1, .height = 1, .quadrant = .top_left } },
+        .{ .kind = .polygon, .box = .{ .width = 5, .height = 5 } },
+        .{ .kind = .polygon, .box = .{ .width = 5, .height = 5, .points = drawn[0..2] } },
+        .{ .kind = .arc, .box = .{ .width = 5, .height = 5, .points = &drawn } },
         .{ .kind = .footer, .box = box, .resources = resources },
         .{ .kind = .footer },
     };
@@ -340,6 +394,7 @@ test "control insertion values keep each kind to its own fields" {
     const sizes = [_]Values{
         .{ .kind = .line, .box = .{ .width = 0, .height = 0 } },
         .{ .kind = .ellipse, .box = .{ .width = 0, .height = 5 } },
+        .{ .kind = .polygon, .box = .{ .width = 6, .height = 5, .points = &drawn } },
         .{ .kind = .rectangle, .box = .{ .width = 0x80000000, .height = 5 } },
         .{ .kind = .header, .area = .{ .width = 5, .height = 0 }, .resources = resources },
     };

@@ -2,7 +2,7 @@ import { validateHwp5DrawingCurvePoints } from '../../js/hwp5-drawing-curve-poin
 import { attachHwp5ShapePoints } from './hwp5-shape-point-content.mjs';
 export function attachHwp5CurvePoints(editor, content) {
   return attachHwp5ShapePoints(editor, content, {
-    kind: 0x24637572,
+    kinds: [0x24637572],
     rows: 'hwp5CurvePoints',
     errors: 'hwp5CurvePointErrors',
     validate: validateHwp5DrawingCurvePoints,

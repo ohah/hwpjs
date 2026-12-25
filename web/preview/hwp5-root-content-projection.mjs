@@ -4,6 +4,7 @@ import { projectHwp5RectangleContent } from './hwp5-rectangle-content-projection
 import { projectHwp5GroupContent } from './hwp5-group-content-projection.mjs';
 import { projectHwp5MixedRootContent } from './hwp5-mixed-root-content-projection.mjs';
 import { projectHwp5GroupedMixedContent } from './hwp5-grouped-mixed-content.mjs';
+import { isHwp5PolygonKind } from './hwp5-polygon-kind.mjs';
 
 // Worker and page layout share root selection, not separate format guesses.
 export function projectHwp5RootContent(content) {
@@ -51,8 +52,10 @@ export function projectHwp5RootContent(content) {
   if (
     lines.length &&
     nonLines.length &&
-    roots.every((row) =>
-      [0x246c696e, 0x24636f6e, 0x24726563, 0x24706963, 0x24706f6c].includes(row.source?.kind_id),
+    nonLines.every(
+      ({ source }) =>
+        [0x24636f6e, 0x24726563, 0x24706963].includes(source?.kind_id) ||
+        isHwp5PolygonKind(source?.kind_id),
     )
   ) {
     if (
@@ -70,17 +73,19 @@ export function projectHwp5RootContent(content) {
   }
   if (
     roots.some((row) => row.source?.kind_id === 0x24636f6e) &&
-    roots.some((row) => [0x24726563, 0x24706963, 0x24706f6c].includes(row.source?.kind_id)) &&
-    roots.every((row) =>
-      [0x24636f6e, 0x24726563, 0x24706963, 0x24706f6c].includes(row.source?.kind_id),
+    roots.some(({ source }) => source?.kind_id !== 0x24636f6e) &&
+    roots.every(
+      ({ source }) =>
+        [0x24636f6e, 0x24726563, 0x24706963].includes(source?.kind_id) ||
+        isHwp5PolygonKind(source?.kind_id),
     )
   )
     return projectHwp5GroupedMixedContent(content);
-  const polygons = roots.filter((row) => row.source?.kind_id === 0x24706f6c);
+  const polygons = roots.filter((row) => isHwp5PolygonKind(row.source?.kind_id));
   if (polygons.length) {
     const projected = projectHwp5RootContent({
       ...content,
-      hwp5Drawings: roots.filter((row) => row.source?.kind_id !== 0x24706f6c),
+      hwp5Drawings: roots.filter((row) => !isHwp5PolygonKind(row.source?.kind_id)),
     });
     if (projected.state !== 'projected') return projected;
     return projectHwp5PolygonRoots({ ...projected.content, hwp5Drawings: roots }, polygons);

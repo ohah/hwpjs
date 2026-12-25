@@ -1,18 +1,20 @@
-//! Current source-only polygon inventory.
+//! Current source-only polygon inventory. An arc is one through the points on its line.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const names = @import("document_xml.zig");
 const geometry = @import("polygon_geometry_values.zig");
 const common = @import("shape_common_source.zig");
 const hosts = @import("drawing_display_host.zig");
-const policy: hosts.Policy = .{
-    .local = "polygon",
-    .kind = .polygon,
-    .invalid_node = error.InvalidPolygonGeometryNode,
-    .switch_host = error.UnsupportedPolygonSwitchHost,
-    .missing_paragraph = error.MissingPolygonDisplayParagraph,
-    .unsupported_anchor = error.UnsupportedPolygonAnchor,
-};
+fn policyOf(local: []const u8) hosts.Policy {
+    return .{
+        .local = local,
+        .kind = .polygon,
+        .invalid_node = error.InvalidPolygonGeometryNode,
+        .switch_host = error.UnsupportedPolygonSwitchHost,
+        .missing_paragraph = error.MissingPolygonDisplayParagraph,
+        .unsupported_anchor = error.UnsupportedPolygonAnchor,
+    };
+}
 
 const Row = struct {
     sourceOnly: bool = true,
@@ -43,7 +45,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
     const scratch = arena.allocator();
     var nodes: std.ArrayList(usize) = .empty;
     for (tree.elements, 0..) |element, node| {
-        if (!element.is(names.paragraph_uri, "polygon")) continue;
+        if (!element.is(names.paragraph_uri, "polygon") and !element.is(names.paragraph_uri, "arc")) continue;
         if (nodes.items.len >= 100000) return error.LimitExceeded;
         try nodes.append(scratch, node);
     }
@@ -55,6 +57,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
     var remaining_points: usize = 1000000;
     var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (nodes.items) |node| {
+        const policy = policyOf(if (tree.elements[node].is(names.paragraph_uri, "arc")) "arc" else "polygon");
         const paragraph = try hosts.currentOrdinal(tree, current.paragraphs, section.first_paragraph, node, policy);
         const anchor_node = try hosts.sourceAnchor(tree, node, policy);
         const anchor_unit = try hosts.anchorUnit(scratch, tree, &current.paragraphs[paragraph - section.first_paragraph], node, policy);

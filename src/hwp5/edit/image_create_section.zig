@@ -37,7 +37,7 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
         rules.id("$rec") => _ = try rectangle_record.Rectangle.parse(payload, .observed_points),
         rules.id("$ell") => _ = try ellipse_record.Ellipse.parse(payload),
         rules.id("$arc") => {
-            const arc = arc_record.Arc.parse(payload, .specified_u32) catch return error.UnsupportedPictureInsertionControl;
+            const arc = arc_record.Arc.parse(payload, if (payload.len == 25) .reference_u8 else .specified_u32) catch return error.UnsupportedPictureInsertionControl;
             if (arc.extra.len != 0) return error.UnsupportedPictureInsertionControl;
         },
         rules.id("$pol") => {

@@ -4,6 +4,7 @@ import {
   NEW_DRAWING_SIZE,
   drawingAnchor,
   drawingCenter,
+  drawnPolygon,
   drawnRectangle,
   newDrawingBox,
   pageAreaPlace,
@@ -52,6 +53,55 @@ test('a drag in any direction gives the same box from the paper corner', () => {
   assert.deepEqual(drag('arrow', [120, 320], [320, 220]), { ...box, rising: true, arrow: 'end' });
   assert.equal(drag('arrow', [120, 420], [121, 220]).arrow, 'start');
   assert.deepEqual(drag('rounded-rectangle', [120, 220], [320, 320]), { ...box, corner: 20 });
+});
+
+test('an arc goes around the point where the drag began', () => {
+  const box = { x: 7500, y: 15000, width: 15000, height: 7500 };
+  for (const [start, end, quadrant] of [
+    [[120, 220], [320, 320], 'bottom-right'],
+    [[320, 320], [120, 220], 'top-left'],
+    [[320, 220], [120, 320], 'bottom-left'],
+    [[120, 320], [320, 220], 'top-right'],
+  ])
+    assert.deepEqual(drag('arc', start, end), { ...box, quadrant });
+  assert.deepEqual(drawingCenter(page, { ...box, quadrant: 'bottom-right' }), {
+    x: 120 + 200 * Math.SQRT1_2,
+    y: 220 + 100 * Math.SQRT1_2,
+  });
+});
+
+test('a line drawn by hand keeps only the points that it needs', () => {
+  const trail = (...corners) =>
+    corners.slice(1).flatMap(([x, y], index) => {
+      const [fromX, fromY] = corners[index];
+      return Array.from({ length: 21 }, (_, step) => ({
+        x: fromX + ((x - fromX) * step) / 20,
+        y: fromY + ((y - fromY) * step) / 20,
+      }));
+    });
+  const open = drawnPolygon(paper, trail([120, 320], [220, 220], [320, 270]));
+  assert.deepEqual(open, {
+    x: 7500,
+    y: 15000,
+    width: 15000,
+    height: 7500,
+    points: [
+      [0, 7500],
+      [7500, 0],
+      [15000, 3750],
+    ],
+  });
+  // Ends that nearly meet are joined.
+  const closed = drawnPolygon(paper, trail([120, 220], [320, 220], [220, 320], [123, 224]));
+  assert.deepEqual(closed.points.at(-1), closed.points[0]);
+  // A level line has three points and a height too.
+  const level = drawnPolygon(paper, trail([120, 220], [320, 220]));
+  assert.deepEqual([level.width, level.height, level.points.length], [15000, 1, 3]);
+  assert.equal(drawnPolygon(paper, [{ x: 120, y: 220 }]), null);
+  // It stays on the paper and within the number of points that a file takes.
+  const wild = Array.from({ length: 5000 }, (_, i) => ({ x: 700 + (i % 7) * 40, y: 100 + i / 6 }));
+  const kept = drawnPolygon(paper, wild);
+  assert.ok(kept.points.length <= 1024 && kept.x + kept.width <= paper.width * 75);
 });
 
 test('a press without a drag places a drawing of the usual size on the paper', () => {

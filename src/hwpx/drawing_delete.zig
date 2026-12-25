@@ -173,7 +173,7 @@ fn corePoints(shape: Shape) []const []const u8 {
     return switch (shape) {
         .rect => &.{ "pt0", "pt1", "pt2", "pt3" },
         .line => &.{ "startPt", "endPt" },
-        .polygon => &.{"pt"},
+        .polygon => &.{ "pt", "center", "ax1", "ax2" },
         .ellipse => &.{ "center", "ax1", "ax2", "start1", "end1", "start2", "end2" },
         .curve, .container, .pic => &.{},
     };
@@ -261,7 +261,7 @@ fn groupMember(element: @import("xml_part_tree.zig").Element) ?Shape {
     if (element.is(xml.paragraph_uri, "pic")) return .pic;
     if (element.is(xml.paragraph_uri, "line")) return .line;
     if (element.is(xml.paragraph_uri, "ellipse")) return .ellipse;
-    if (element.is(xml.paragraph_uri, "polygon")) return .polygon;
+    if (element.is(xml.paragraph_uri, "polygon") or element.is(xml.paragraph_uri, "arc")) return .polygon;
     if (element.is(xml.paragraph_uri, "curve")) return .curve;
     if (element.is(xml.paragraph_uri, "container")) return .container;
     return null;
@@ -508,7 +508,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
 fn shapeHost(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, shape: Shape) !@import("rectangle_display_host.zig").Host {
     const part = &session.sections[section];
     const source = @import("drawing_display_host.zig");
-    const policy: source.Policy = .{ .local = @tagName(shape), .kind = switch (shape) {
+    const policy: source.Policy = .{ .local = if (part.tree.elements[node].is(xml.paragraph_uri, "arc")) "arc" else @tagName(shape), .kind = switch (shape) {
         .ellipse => .ellipse,
         .polygon => .polygon,
         .container => .container,
@@ -527,7 +527,7 @@ fn shapeHost(a: std.mem.Allocator, session: *const editor.Session, section: u32,
 fn findIdentity(a: std.mem.Allocator, tree: *const Tree, shape: Shape, id: []const u8) !?usize {
     var node: ?usize = null;
     for (tree.elements, 0..) |element, i| {
-        if (!element.is(xml.paragraph_uri, @tagName(shape))) continue;
+        if (groupMember(element) != shape) continue;
         const raw = try tree.attributeValue(a, i, "", "id") orelse continue;
         const text = try raw.toUtf8(a, 4096);
         defer a.free(text);

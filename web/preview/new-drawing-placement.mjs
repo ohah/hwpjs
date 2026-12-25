@@ -62,6 +62,76 @@ export function drawnRectangle(kind, paper, start, end, even = false) {
     rising: isLine(kind) && (x - start.x) * (y - start.y) < 0,
     // A line starts at its left end, or else at the top, and this one was drawn towards there.
     reversed: x < start.x || (x === start.x && y < start.y),
+    // An arc goes around the point where the drag began.
+    quadrant: `${y < start.y ? 'top' : 'bottom'}-${x < start.x ? 'left' : 'right'}`,
+  };
+}
+
+// A line drawn by hand shakes less than this, in document pixels.
+const steady = 0.75;
+// Ends this close together were meant to meet.
+const closing = 8;
+const maxPoints = 1024;
+
+/** The points of a line that it cannot do without. */
+function simplified(points, tolerance) {
+  const kept = new Set([0, points.length - 1]);
+  const spans = [[0, points.length - 1]];
+  while (spans.length) {
+    const [first, last] = spans.pop();
+    const from = points[first],
+      dx = points[last].x - from.x,
+      dy = points[last].y - from.y,
+      length = Math.hypot(dx, dy);
+    let far = 0,
+      split = -1;
+    for (let index = first + 1; index < last; index++) {
+      const { x, y } = points[index];
+      const distance = length
+        ? Math.abs((x - from.x) * dy - (y - from.y) * dx) / length
+        : Math.hypot(x - from.x, y - from.y);
+      if (distance > far) [far, split] = [distance, index];
+    }
+    if (far <= tolerance) continue;
+    kept.add(split);
+    spans.push([first, split], [split, last]);
+  }
+  return points.filter((_, index) => kept.has(index));
+}
+
+/**
+ * The polygon of a line drawn by hand through these document points, kept on the paper. Null for a
+ * press without a drag. Ends that nearly meet are joined.
+ */
+export function drawnPolygon(paper, trail) {
+  const kept = trail.map(({ x, y }) => ({
+    x: clamp(x, paper.x, paper.x + paper.width),
+    y: clamp(y, paper.y, paper.y + paper.height),
+  }));
+  const reach = (from) => Math.max(...kept.map(({ x, y }) => Math.hypot(x - from.x, y - from.y)));
+  if (!kept.length || reach(kept[0]) < dragStart) return null;
+  const end = kept.at(-1);
+  if (reach(kept[0]) > closing * 2 && Math.hypot(end.x - kept[0].x, end.y - kept[0].y) <= closing)
+    kept.push({ ...kept[0] });
+  let line = simplified(kept, steady);
+  for (let tolerance = steady * 2; line.length > maxPoints; tolerance *= 2)
+    line = simplified(kept, tolerance);
+  // A polygon has three points, also when it is straight.
+  if (line.length === 2)
+    line.splice(1, 0, { x: (line[0].x + line[1].x) / 2, y: (line[0].y + line[1].y) / 2 });
+  const least = (axis) => Math.min(...line.map((point) => point[axis]));
+  const corner = { x: least('x'), y: least('y') };
+  const units = (value) => Math.round(value * unitsPerPixel);
+  const points = line.map(({ x, y }) => [units(x - corner.x), units(y - corner.y)]);
+  // A level or upright line keeps a side of its own.
+  for (const axis of [0, 1]) if (points.every((point) => point[axis] === 0)) points[1][axis] = 1;
+  const most = (axis) => Math.max(...points.map((point) => point[axis]));
+  return {
+    width: most(0),
+    height: most(1),
+    x: units(corner.x - paper.x),
+    y: units(corner.y - paper.y),
+    points,
   };
 }
 
@@ -83,6 +153,7 @@ export function newDrawingBox(kind, paper, rectangle) {
     ...(isLine(kind) && !pressed && rectangle.rising && { rising: true }),
     ...newDrawingShape(kind).box,
     ...(kind === 'arrow' && !pressed && rectangle.reversed && { arrow: 'start' }),
+    ...(kind === 'arc' && { quadrant: rectangle.quadrant }),
   };
 }
 
@@ -179,11 +250,21 @@ export function pageOpening(content, layout, caret, fallback) {
   return line ?? host;
 }
 
-/** The middle of a drawing on its page, in document pixels. */
+/** The middle of a drawing on its page, or of the line that is all of it, in document pixels. */
 export function drawingCenter(page, box) {
+  let [x, y] = [box.width / 2, box.height / 2];
+  if (box.quadrant) {
+    const [down, right] = [box.quadrant.startsWith('bottom'), box.quadrant.endsWith('right')];
+    x = box.width * (right ? Math.SQRT1_2 : 1 - Math.SQRT1_2);
+    y = box.height * (down ? Math.SQRT1_2 : 1 - Math.SQRT1_2);
+  } else if (box.points) {
+    const [from, to] = box.points;
+    x = (from[0] + to[0]) / 2;
+    y = (from[1] + to[1]) / 2;
+  }
   return {
-    x: page.paper.x + (box.x + box.width / 2) / unitsPerPixel,
-    y: page.paper.y + (box.y + box.height / 2) / unitsPerPixel,
+    x: page.paper.x + (box.x + x) / unitsPerPixel,
+    y: page.paper.y + (box.y + y) / unitsPerPixel,
   };
 }
 

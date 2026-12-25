@@ -1,6 +1,7 @@
-//! Owned polygon coordinates. Rendering transforms are applied once, not page placement.
+//! Owned polygon coordinates. An arc is a polygon of the points on its line. Rendering transforms are applied once, not page placement.
 const std = @import("std");
 const polygon = @import("../body/shape_polygon.zig");
+const arcs = @import("arc_line.zig");
 pub const Polygon = struct {
     component_node: usize,
     polygon_node: usize,
@@ -29,9 +30,26 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
         out.deinit(a);
     }
     for (tree.nodes, 0..) |node, index| {
-        if (node.record.framing.tag != polygon.tag) continue;
+        const arc = node.record.framing.tag == arcs.tag;
+        if (!arc and node.record.framing.tag != polygon.tag) continue;
         const parent = node.parent orelse return error.OrphanPolygon;
         const shape = try @import("../body/shape_component.zig").Component.parse(tree.nodes[parent].record.framing.payload, try @import("../body/shape_validation.zig").componentLayout(tree, parent));
+        var buffer: arcs.Buffer = undefined;
+        if (arc) {
+            // One that is not understood has no points.
+            const line: []const [2]f64 = arcs.read(node.record.framing.payload, &buffer) catch &.{};
+            const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
+            const raw_points = try a.alloc([2]i32, line.len);
+            errdefer a.free(raw_points);
+            const points = try a.alloc([2]f64, line.len);
+            errdefer a.free(points);
+            for (line, raw_points, points) |point, *stored, *transformed| {
+                for (point, stored) |axis, *whole| whole.* = @intFromFloat(@round(axis));
+                transformed.* = try @import("../../geometry/affine_row.zig").transformPoint(matrix, point);
+            }
+            try out.append(a, .{ .component_node = parent, .polygon_node = index, .raw_points = raw_points, .points = points, .extra_bytes = 0 });
+            continue;
+        }
         const source = try polygon.Polygon.parse(node.record.framing.payload, layout);
         const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
         const raw_points = try a.alloc([2]i32, source.points.count());

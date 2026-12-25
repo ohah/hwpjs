@@ -180,7 +180,8 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .rectangle, .textbox => "rect",
         .ellipse => "ellipse",
         .line => "line",
-        .triangle, .diamond => "polygon",
+        .triangle, .diamond, .polygon => "polygon",
+        .arc => "arc",
         else => unreachable,
     };
     try w.print("<hp:{s} xmlns:hp=\"{s}\" xmlns:hc=\"{s}\" id=\"{d}\" zOrder=\"{d}\" numberingType=\"PICTURE\" textWrap=\"{s}\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{d}\"", .{ tag, uri, core_uri, id.object, id.z_order, if (box.in_line) "SQUARE" else "IN_FRONT_OF_TEXT", id.instance });
@@ -188,7 +189,8 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .rectangle, .textbox => try w.print(" ratio=\"{d}\">", .{box.corner}),
         .ellipse => try w.writeAll(" intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\">"),
         .line => try w.writeAll(" isReverseHV=\"0\">"),
-        .triangle, .diamond => try w.writeAll(">"),
+        .triangle, .diamond, .polygon => try w.writeAll(">"),
+        .arc => try w.writeAll(" type=\"NORMAL\">"),
         else => unreachable,
     }
     const stored = values.stored(box);
@@ -199,7 +201,7 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         try w.print("<hc:{s} e1=\"{d}\" e2=\"0\" e3=\"0\" e4=\"0\" e5=\"{d}\" e6=\"0\"/>", .{ name, scale[0], scale[1] });
     }
     try w.print("</hp:renderingInfo><hp:lineShape color=\"#000000\" width=\"{d}\" style=\"SOLID\" endCap=\"FLAT\" headStyle=\"{s}\" tailStyle=\"{s}\" headfill=\"1\" tailfill=\"1\" headSz=\"MEDIUM_MEDIUM\" tailSz=\"MEDIUM_MEDIUM\" outlineStyle=\"NORMAL\" alpha=\"0\"/>", .{ values.line_width, if (box.starts()) "ARROW" else "NORMAL", if (box.ends()) "ARROW" else "NORMAL" });
-    if (value.kind != .line) try w.writeAll("<hc:fillBrush><hc:winBrush faceColor=\"#FFFFFF\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>");
+    if (!values.open(value.kind, box)) try w.writeAll("<hc:fillBrush><hc:winBrush faceColor=\"#FFFFFF\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>");
     try w.writeAll("<hp:shadow type=\"NONE\" color=\"#000000\" offsetX=\"0\" offsetY=\"0\" alpha=\"0\"/>");
     if (value.kind == .textbox) {
         try w.print("<hp:drawText lastWidth=\"{d}\" name=\"\" editable=\"0\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"CENTER\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\">", .{box.width});
@@ -215,7 +217,11 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .ellipse => for ([_][]const u8{ "center", "ax1", "ax2", "start1", "end1", "start2", "end2" }, [_][2]u32{ .{ width / 2, height / 2 }, .{ width / 2, 0 }, .{ width, height / 2 }, .{ 0, 0 }, .{ 0, 0 }, .{ 0, 0 }, .{ 0, 0 } }) |name, point| {
             try w.print("<hc:{s} x=\"{d}\" y=\"{d}\"/>", .{ name, point[0], point[1] });
         },
-        .triangle, .diamond => {
+        .arc => {
+            const arc = values.arc(box);
+            for ([_][]const u8{ "center", "ax1", "ax2" }, [_][2]u32{ arc.center, arc.ends[0], arc.ends[1] }) |name, point| try w.print("<hc:{s} x=\"{d}\" y=\"{d}\"/>", .{ name, point[0], point[1] });
+        },
+        .triangle, .diamond, .polygon => {
             var corners: [5][2]u32 = undefined;
             for (values.polygon(value.kind, box, &corners)) |point| try w.print("<hc:pt x=\"{d}\" y=\"{d}\"/>", .{ point[0], point[1] });
         },

@@ -33,7 +33,8 @@ fn elementName(kind: values.Kind) []const u8 {
     return switch (kind) {
         .rectangle, .textbox => "rect",
         .ellipse => "ellipse",
-        .triangle, .diamond => "polygon",
+        .triangle, .diamond, .polygon => "polygon",
+        .arc => "arc",
         .line => "line",
         .header => "header",
         .footer => "footer",

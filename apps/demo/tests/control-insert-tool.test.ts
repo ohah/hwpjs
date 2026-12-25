@@ -190,6 +190,17 @@ test('a drawn shape is selected, and a text box takes the caret instead', async 
   const arrow = { ...box, arrow: 'start' };
   await h.draw('arrow', { kind: 'drawn', shape: { page: 0, box: arrow, place } });
   assert.deepEqual(h.calls[2].payload.options, { kind: 'line', box: arrow });
+  // A line drawn by hand has no place at the caret.
+  const points = [
+    [0, 0],
+    [4000, 5000],
+    [9000, 1000],
+  ];
+  await h.draw('polygon', { kind: 'drawn', shape: { page: 0, box: { ...box, points }, place } });
+  assert.deepEqual(h.calls[3].payload.options, { kind: 'polygon', box: { ...box, points } });
+  await h.draw('polygon', { kind: 'caret' });
+  assert.equal(h.calls.length, 4);
+  assert.match(h.statuses.at(-1)!, /끌어 그려야/);
 });
 
 test('a memo is about the selected text, or about the word at the caret', async () => {

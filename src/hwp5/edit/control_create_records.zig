@@ -24,7 +24,7 @@ pub const Fragment = struct {
 
 pub fn controlId(kind: values.Kind) u32 {
     return switch (kind) {
-        .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => rules.drawing_id,
+        .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => rules.drawing_id,
         .header => rules.id("head"),
         .footer => rules.id("foot"),
         .memo => @import("memo_create_records.zig").field_id,
@@ -187,33 +187,44 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
         try out.add(72, host_level + 3, &list);
         try paragraph(out, value.resources.?, host_level + 3);
     }
-    var leaf: [60]u8 = @splat(0);
+    var short: [60]u8 = @splat(0);
+    const long = if (box.points) |points| try out.a.alloc(u8, 4 + points.len * 8 + 4) else null;
+    defer if (long) |bytes| out.a.free(bytes);
+    if (long) |bytes| @memset(bytes, 0);
+    const leaf = long orelse &short;
     var at: usize = 0;
     const tag: u10 = switch (value.kind) {
         .rectangle, .textbox => blk: {
             leaf[0] = box.corner;
             at = 1;
-            for ([_][2]u32{ .{ 0, 0 }, .{ box.width, 0 }, .{ box.width, box.height }, .{ 0, box.height } }) |point| for (point) |axis| put(u32, &leaf, &at, axis);
+            for ([_][2]u32{ .{ 0, 0 }, .{ box.width, 0 }, .{ box.width, box.height }, .{ 0, box.height } }) |point| for (point) |axis| put(u32, leaf, &at, axis);
             break :blk 79;
         },
         .ellipse => blk: {
             at = 4;
-            for ([_][2]u32{ .{ box.width / 2, box.height / 2 }, .{ box.width / 2, 0 }, .{ box.width, box.height / 2 } }) |point| for (point) |axis| put(u32, &leaf, &at, axis);
+            for ([_][2]u32{ .{ box.width / 2, box.height / 2 }, .{ box.width / 2, 0 }, .{ box.width, box.height / 2 } }) |point| for (point) |axis| put(u32, leaf, &at, axis);
             at = 60;
             break :blk 80;
         },
         .line => blk: {
             const stored = values.stored(box);
-            for ([_]u32{ 0, if (box.rising) stored.height else 0, stored.width, if (box.rising) 0 else stored.height }) |axis| put(u32, &leaf, &at, axis);
+            for ([_]u32{ 0, if (box.rising) stored.height else 0, stored.width, if (box.rising) 0 else stored.height }) |axis| put(u32, leaf, &at, axis);
             at = 20;
             break :blk 78;
         },
-        .triangle, .diamond => blk: {
+        .arc => blk: {
+            // One byte for an arc whose ends are not joined, then three points.
+            const arc = values.arc(box);
+            at = 1;
+            for ([_][2]u32{ arc.center, arc.ends[0], arc.ends[1] }) |point| for (point) |axis| put(u32, leaf, &at, axis);
+            break :blk 81;
+        },
+        .triangle, .diamond, .polygon => blk: {
             // A saved polygon has a wide count, its points one by one and four more bytes.
             var buffer: [5][2]u32 = undefined;
             const corners = values.polygon(value.kind, box, &buffer);
-            put(u32, &leaf, &at, @intCast(corners.len));
-            for (corners) |point| for (point) |axis| put(u32, &leaf, &at, axis);
+            put(u32, leaf, &at, @intCast(corners.len));
+            for (corners) |point| for (point) |axis| put(u32, leaf, &at, axis);
             at += 4;
             break :blk 82;
         },
@@ -227,7 +238,8 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
-        .triangle, .diamond => rules.id("$pol"),
+        .triangle, .diamond, .polygon => rules.id("$pol"),
+        .arc => rules.id("$arc"),
         .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => unreachable,
     };
     var at: usize = 0;
@@ -249,7 +261,9 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
     put(u32, bytes, &at, values.line_width);
     put(u32, bytes, &at, 0xd1000041 | @as(u32, @intFromBool(box.starts())) << 10 | @as(u32, @intFromBool(box.ends())) << 16);
     at += 1;
-    if (kind == .line) {
+    // Nothing fills a line whose ends do not meet.
+    const open = values.open(kind, box);
+    if (open) {
         at += 4 + 4;
     } else {
         put(u32, bytes, &at, 1);
@@ -261,7 +275,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
     // Saved files have the opacity of the fill, the shadow and the instance
     // id since 5.0.3.0. A 5.0.1.7 file ends here.
     if (version.raw < 0x05000300) return at;
-    if (kind != .line) at += 1;
+    if (!open) at += 1;
     at += 16;
     put(u32, bytes, &at, instance);
     return at + 2;
@@ -276,6 +290,8 @@ test "new HWP5 drawing records match the sizes of saved files" {
     for ([_]Case{
         .{ .value = .{ .kind = .rectangle, .box = box }, .tags = &.{ 71, 76, 79 }, .sizes = &.{ 46, 252, 33 } },
         .{ .value = .{ .kind = .line, .box = box }, .tags = &.{ 71, 76, 78 }, .sizes = &.{ 46, 239, 20 } },
+        .{ .value = .{ .kind = .arc, .box = box }, .tags = &.{ 71, 76, 81 }, .sizes = &.{ 46, 239, 25 } },
+        .{ .value = .{ .kind = .polygon, .box = .{ .width = 5, .height = 5, .points = &.{ .{ 0, 5 }, .{ 3, 0 }, .{ 5, 4 } } } }, .tags = &.{ 71, 76, 82 }, .sizes = &.{ 46, 239, 32 } },
         .{ .value = .{ .kind = .ellipse, .box = box }, .tags = &.{ 71, 76, 80 }, .sizes = &.{ 46, 252, 60 } },
         .{ .value = .{ .kind = .textbox, .box = box, .resources = resources }, .tags = &.{ 71, 76, 72, 66, 68, 79 }, .sizes = &.{ 46, 252, 33, 24, 8, 33 } },
         .{ .value = .{ .kind = .header, .area = .{ .width = 42520, .height = 4252 }, .resources = resources }, .tags = &.{ 71, 72, 66, 68 }, .sizes = &.{ 12, 34, 24, 8 } },

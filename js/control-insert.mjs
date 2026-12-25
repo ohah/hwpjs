@@ -16,7 +16,18 @@ import {
 // Transport validation only. Native owns the document, its resources and history.
 const encoder = new TextEncoder();
 const maxSize = 0x7fffffff;
-const drawings = ['rectangle', 'ellipse', 'line', 'triangle', 'diamond', 'textbox'];
+const drawings = [
+  'rectangle',
+  'ellipse',
+  'line',
+  'triangle',
+  'diamond',
+  'arc',
+  'polygon',
+  'textbox',
+];
+const quadrants = ['top-right', 'bottom-right', 'bottom-left', 'top-left'];
+const maxPoints = 1024;
 const pageAreas = ['header', 'footer'];
 export const CONTROL_INSERT_KINDS = Object.freeze([
   ...drawings,
@@ -79,7 +90,11 @@ function flag(value) {
   return value;
 }
 function checkedBox(input, kind) {
-  const p = record(input, ['width', 'height'], ['x', 'y', 'inLine', 'rising', 'arrow', 'corner']);
+  const p = record(
+    input,
+    ['width', 'height'],
+    ['x', 'y', 'inLine', 'rising', 'arrow', 'corner', 'quadrant', 'points'],
+  );
   const least = kind === 'line' ? 0 : 1;
   const box = {
     width: integer(p.width, least, maxSize),
@@ -90,7 +105,12 @@ function checkedBox(input, kind) {
     rising: flag(p.rising),
     ...(p.arrow !== undefined && { arrow: p.arrow }),
     ...(p.corner !== undefined && { corner: integer(p.corner, 0, 50) }),
+    ...(p.quadrant !== undefined && { quadrant: p.quadrant }),
   };
+  if (kind === 'polygon') box.points = checkedPoints(p.points, box);
+  else if (p.points !== undefined) throw Error('InvalidControlInsertRequest');
+  if (box.quadrant !== undefined && (kind !== 'arc' || !quadrants.includes(box.quadrant)))
+    throw Error('InvalidControlInsertRequest');
   if (box.width === 0 && box.height === 0) throw Error('InvalidControlInsertSize');
   if (
     (box.arrow !== undefined &&
@@ -101,6 +121,22 @@ function checkedBox(input, kind) {
   if ((box.rising && kind !== 'line') || (box.inLine && (box.x !== 0 || box.y !== 0)))
     throw Error('InvalidControlInsertRequest');
   return box;
+}
+/** The points of a line drawn by hand reach every side of its box. */
+function checkedPoints(input, { width, height }) {
+  if (!Array.isArray(input) || input.length < 3) throw Error('InvalidControlInsertRequest');
+  if (input.length > maxPoints) throw Error('LimitExceeded');
+  const points = input.map((point) => {
+    if (!Array.isArray(point) || point.length !== 2) throw Error('InvalidControlInsertRequest');
+    return [integer(point[0], 0, width), integer(point[1], 0, height)];
+  });
+  for (const [axis, size] of [width, height].entries())
+    if (![0, size].every((edge) => points.some((point) => point[axis] === edge)))
+      throw Error('InvalidControlInsertSize');
+  const last = points.at(-1);
+  if (points.length === 3 && points[0][0] === last[0] && points[0][1] === last[1])
+    throw Error('InvalidControlInsertRequest');
+  return points;
 }
 function checkedArea(input) {
   const p = record(input, ['width', 'height'], ['pages']);
@@ -307,8 +343,11 @@ function wire({
     return { ...rest, memo: { ...values, offset_minutes: offsetMinutes } };
   }
   if (!box) return rest;
-  const { inLine, ...values } = box;
-  return { ...rest, box: { ...values, in_line: inLine } };
+  const { inLine, quadrant, ...values } = box;
+  return {
+    ...rest,
+    box: { ...values, in_line: inLine, ...(quadrant && { quadrant: name(quadrant) }) },
+  };
 }
 
 /** The place in `content.paragraphs`, or null when the drawing holds no text. */

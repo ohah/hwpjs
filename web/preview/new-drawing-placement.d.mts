@@ -10,7 +10,12 @@ import type {
 
 type Point = Readonly<{ x: number; y: number }>;
 type Rectangle = Readonly<{ x: number; y: number; width: number; height: number }>;
-type DrawnRectangle = Rectangle & Readonly<{ rising: boolean; reversed: boolean }>;
+type DrawnRectangle = Rectangle &
+  Readonly<{
+    rising: boolean;
+    reversed: boolean;
+    quadrant: NonNullable<NewDrawingBox['quadrant']>;
+  }>;
 export interface LayoutPage {
   readonly ordinal: number;
   readonly paper: Rectangle;
@@ -34,7 +39,11 @@ export function newDrawingBox(
   paper: Rectangle,
   rectangle: DrawnRectangle,
 ): NewDrawingBox;
-export function drawingCenter(page: LayoutPage, box: Rectangle): { x: number; y: number };
+export function drawnPolygon(paper: Rectangle, trail: readonly Point[]): NewDrawingBox | null;
+export function drawingCenter(
+  page: LayoutPage,
+  box: Rectangle & Pick<NewDrawingBox, 'quadrant' | 'points'>,
+): { x: number; y: number };
 export function drawingAnchor(
   content: unknown,
   layout: unknown,

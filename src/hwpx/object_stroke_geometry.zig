@@ -12,8 +12,13 @@ pub fn kind(tree: *const Tree, node: usize) ?Kind {
     const element = tree.elements[node];
     if (element.is(xml.paragraph_uri, "line")) return .line;
     if (element.is(xml.paragraph_uri, "ellipse")) return .ellipse;
-    if (element.is(xml.paragraph_uri, "polygon")) return .polygon;
+    if (element.is(xml.paragraph_uri, "polygon") or element.is(xml.paragraph_uri, "arc")) return .polygon;
     return null;
+}
+
+/// An arc is measured as the polygon of the points on its line, but it keeps its own name.
+pub fn elementName(tree: *const Tree, node: usize, family: Kind) []const u8 {
+    return if (family == .polygon and tree.elements[node].is(xml.paragraph_uri, "arc")) "arc" else @tagName(family);
 }
 
 pub fn anchorKind(family: Kind) @import("run_anchor.zig").Kind {
@@ -30,7 +35,7 @@ pub fn host(a: std.mem.Allocator, session: *const editor.Session, section: u32, 
     const source = @import("drawing_display_host.zig");
     const invalid = error.InvalidObjectGeometryTarget;
     const policy: source.Policy = .{
-        .local = @tagName(family),
+        .local = elementName(&part.tree, node, family),
         .kind = anchorKind(family),
         .invalid_node = invalid,
         .switch_host = invalid,

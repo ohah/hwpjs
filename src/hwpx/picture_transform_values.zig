@@ -133,7 +133,7 @@ pub fn readCurve(a: std.mem.Allocator, tree: *const Tree, node: usize, max_matri
 }
 
 pub fn readPolygon(a: std.mem.Allocator, tree: *const Tree, node: usize, max_matrices: usize) !Values {
-    if (node >= tree.elements.len or !fields.childIs(tree, node, "polygon")) return error.InvalidPolygonGeometryNode;
+    if (node >= tree.elements.len or !fields.isPolygon(tree, node)) return error.InvalidPolygonGeometryNode;
     return readComponent(a, tree, node, max_matrices);
 }
 

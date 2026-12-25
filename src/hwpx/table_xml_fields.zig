@@ -30,6 +30,10 @@ pub fn childIs(tree: *const tree_mod.Tree, index: usize, local: []const u8) bool
 
 /// Exactly one direct child is usable. Missing and duplicate counts are kept
 /// distinct instead of inventing defaults or selecting an arbitrary duplicate.
+/// An arc is read as the polygon of the points on its line.
+pub fn isPolygon(tree: *const tree_mod.Tree, index: usize) bool {
+    return childIs(tree, index, "polygon") or childIs(tree, index, "arc");
+}
 pub fn uniqueChild(tree: *const tree_mod.Tree, parent: usize, name: []const u8, missing: *usize, duplicate: *usize) ?usize {
     var found: ?usize = null;
     var cursor = tree.elements[parent].first_child;

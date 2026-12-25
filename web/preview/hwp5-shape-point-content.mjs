@@ -6,7 +6,7 @@ export function attachHwp5ShapePoints(editor, content, contract) {
   const components = content.hwp5DrawingComponents ?? [],
     layout = 'observed_i32_points';
   for (const section of new Set(
-    components.filter((r) => r.kind_id === contract.kind).map((r) => r.section),
+    components.filter((r) => contract.kinds.includes(r.kind_id)).map((r) => r.section),
   )) {
     try {
       if (
@@ -17,7 +17,7 @@ export function attachHwp5ShapePoints(editor, content, contract) {
       )
         throw new Error(contract.incomplete);
       const expected = components.filter(
-        (r) => r.section === section && r.kind_id === contract.kind,
+        (r) => r.section === section && contract.kinds.includes(r.kind_id),
       );
       const points = contract.validate(contract.read(editor, section, layout));
       if (

@@ -1,5 +1,6 @@
 import { hwp5PolygonPathSource } from './hwp5-polygon-path-source.mjs';
 import { affinePoint } from './affine-point-geometry.mjs';
+import { isHwp5PolygonKind } from './hwp5-polygon-kind.mjs';
 
 // Native points and local matrices already use root-group coordinates.
 // Size corners provide a placement box, never an invented filled polygon.
@@ -8,7 +9,7 @@ export function projectHwp5GroupPolygonGeometry(content, component, local) {
   if (
     !component ||
     !local ||
-    component.kind_id !== 0x24706f6c ||
+    !isHwp5PolygonKind(component.kind_id) ||
     component.second_id !== null ||
     component.component_node !== local.component_node ||
     component.owner_node !== local.owner_node

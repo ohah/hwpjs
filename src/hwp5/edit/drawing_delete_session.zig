@@ -9,6 +9,7 @@ const rectangle = @import("../body/shape_rectangle.zig");
 const line = @import("../body/shape_line.zig");
 const polygon = @import("../body/shape_polygon.zig");
 const curve = @import("../body/shape_curve.zig");
+const arcs = @import("arc_line.zig");
 const ellipse = @import("../body/shape_ellipse.zig");
 const components = @import("../body/shape_component.zig");
 
@@ -56,6 +57,7 @@ pub fn shape(tree: Tree, control: usize) !Shape {
         rules.id("$lin") => .{ .line, line.tag },
         rules.id("$ell") => .{ .ellipse, ellipse.tag },
         rules.id("$pol") => .{ .polygon, polygon.tag },
+        rules.id("$arc") => .{ .polygon, arcs.tag },
         else => return error.UnsupportedDrawingDeletionOwner,
     };
     if (kind != .rectangle and component.second_id != component.id)
@@ -73,7 +75,10 @@ pub fn shape(tree: Tree, control: usize) !Shape {
             if (leaf != comp + 1) return error.UnsupportedDrawingDeletionOwner;
             try ordinaryLine(payload);
         },
-        .polygon => {
+        .polygon => if (leaf_tag == arcs.tag) {
+            if (leaf != comp + 1) return error.UnsupportedDrawingDeletionOwner;
+            try arcLine(payload);
+        } else {
             const parsed = try polygon.Polygon.parse(payload, .observed_i32_points);
             if (leaf != comp + 1 or parsed.points.count() < 2 or
                 (parsed.extra.len != 0 and parsed.extra.len != 4))
@@ -94,6 +99,11 @@ fn ordinaryLine(payload: []const u8) !void {
     const parsed = try line.Line.parse(payload);
     if (parsed.attributes > 1 or (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
         return error.UnsupportedDrawingDeletionOwner;
+}
+
+fn arcLine(payload: []const u8) !void {
+    var buffer: arcs.Buffer = undefined;
+    _ = arcs.read(payload, &buffer) catch return error.UnsupportedDrawingDeletionOwner;
 }
 
 fn fullEllipse(payload: []const u8) !void {
@@ -251,6 +261,13 @@ fn groupBodyCount(tree: Tree, root: usize) !usize {
                     tree.nodes[leaf].record.framing.tag != ellipse.tag)
                     return error.UnsupportedDrawingDeletionOwner;
                 try fullEllipse(tree.nodes[leaf].record.framing.payload);
+            },
+            rules.id("$arc") => {
+                const leaf = index + 1;
+                if (node.subtree_end != index + 2 or tree.nodes[leaf].parent != index or
+                    tree.nodes[leaf].record.framing.tag != arcs.tag)
+                    return error.UnsupportedDrawingDeletionOwner;
+                try arcLine(tree.nodes[leaf].record.framing.payload);
             },
             rules.id("$cur") => {
                 const leaf = index + 1;

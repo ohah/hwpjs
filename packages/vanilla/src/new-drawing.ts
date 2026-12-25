@@ -1,6 +1,9 @@
-import type { DrawingInsertKind, PageAreaInsertKind } from '@hwpjs/core';
+import type { DrawingInsertBox, DrawingInsertKind, PageAreaInsertKind } from '@hwpjs/core';
 
-/** What a user draws. An arrow is a line and a rounded rectangle a rectangle in the document. */
+/**
+ * What a user draws. An arrow is a line and a rounded rectangle a rectangle in the document. A
+ * polygon goes where the pointer went.
+ */
 export type NewDrawingKind = DrawingInsertKind | 'arrow' | 'rounded-rectangle';
 export type PageAreaKind = PageAreaInsertKind;
 export interface ParagraphPlace {
@@ -21,6 +24,10 @@ export interface NewDrawingBox {
   /** The end of an arrow that the drag ended at. */
   readonly arrow?: 'start' | 'end';
   readonly corner?: number;
+  /** Where an arc lies, seen from the point where the drag began. */
+  readonly quadrant?: DrawingInsertBox['quadrant'];
+  /** A line drawn by hand, from the upper left corner of its box. */
+  readonly points?: DrawingInsertBox['points'];
 }
 export interface DrawnShape {
   readonly kind: NewDrawingKind;

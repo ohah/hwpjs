@@ -8,12 +8,19 @@ import { createHwpxEditor } from '../js/hwpx-editor.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { inlineTextlessShapes } from '../web/preview/textless-shape-anchors.mjs';
 import { cornerRatio } from '../web/preview/rounded-rectangle.mjs';
+import { drawingFillPlan } from '../web/preview/drawing-fill-plan.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
 const fixture = (name) =>
   readFileSync(new URL(`../legacy/rust/crates/hwp-core/tests/fixtures/${name}`, import.meta.url));
 const floating = { width: 11864, height: 8214, x: 11054, y: -5 };
 const area = { width: 42520, height: 4252 };
+const drawn = [
+  [0, 5000],
+  [3000, 0],
+  [11864, 8214],
+  [9000, 8000],
+];
 const shapes = [
   { kind: 'rectangle', box: floating },
   { kind: 'ellipse', box: floating },
@@ -23,6 +30,8 @@ const shapes = [
   { kind: 'rectangle', box: { ...floating, corner: 20 } },
   { kind: 'triangle', box: floating },
   { kind: 'diamond', box: floating },
+  { kind: 'arc', box: { ...floating, quadrant: 'top-left' } },
+  { kind: 'polygon', box: { ...floating, points: drawn } },
 ];
 const texts = [
   { kind: 'textbox', box: floating },
@@ -187,12 +196,41 @@ for (const [format, open] of Object.entries(formats)) {
       const [placed] = inlineTextlessShapes(inLine).values();
       assert.equal(Math.round(placed.width * 75), width);
     }
+    // An arc is the line of a quarter ellipse, so only its two ends touch the corners of the box.
+    for (const [quadrant, first, last] of [
+      ['bottom-right', [0, height], [width, 0]],
+      ['bottom-left', [width, height], [0, 0]],
+      ['top-right', [0, 0], [width, height]],
+      ['top-left', [width, 0], [0, height]],
+    ]) {
+      const content = await show('arc', { quadrant });
+      const { source } = content.polygons[0];
+      assert.equal(source.polygon_closed, false);
+      const line = source.rendering_polygon;
+      assert.deepEqual([line[0], line.at(-1)], [first, last]);
+      assert.ok(line.length > 20);
+      assert.equal(drawingFillPlan(content, content.polygons[0]).state, 'none');
+    }
+    for (const points of [drawn, [...drawn, drawn[0]]]) {
+      const content = await show('polygon', { points });
+      const [polygon] = content.polygons;
+      assert.deepEqual(polygon.source.rendering_polygon, points);
+      const closed = points.length > drawn.length;
+      assert.equal(polygon.source.polygon_closed, closed);
+      assert.equal(drawingFillPlan(content, polygon).state, closed ? 'solid' : 'none');
+    }
     const document = await open();
     for (const [kind, more] of [
       ['ellipse', { corner: 20 }],
       ['rectangle', { corner: 51 }],
       ['rectangle', { arrow: 'end' }],
       ['line', { arrow: 'left' }],
+      ['ellipse', { quadrant: 'top-left' }],
+      ['arc', { quadrant: 'top' }],
+      ['polygon', {}],
+      ['polygon', { points: drawn.slice(0, 2) }],
+      ['polygon', { points: [...drawn, [width + 1, 0]] }],
+      ['polygon', { points: drawn.map(([x]) => [x, 0]) }],
     ])
       assert.throws(
         () => document.insert({ kind, box: { ...floating, ...more } }),

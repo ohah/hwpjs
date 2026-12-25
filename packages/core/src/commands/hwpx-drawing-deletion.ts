@@ -177,8 +177,10 @@ export function matchesHwp5DrawingDeletionProjection(
       );
     }
     case 0x24656c6c:
+    // An arc is shown as the polygon of the points on its line.
+    case 0x24617263:
     case 0x24706f6c: {
-      if (root.source.kind_id === 0x24706f6c) {
+      if (root.source.kind_id !== 0x24656c6c) {
         const polygons = content?.polygons?.filter(
           (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
         );

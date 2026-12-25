@@ -43,7 +43,7 @@ pub fn link(a: std.mem.Allocator, tree: *const Tree, selector: t.Selector) ![]u8
         // Length framing avoids delimiter collisions in source attributes.
         return std.fmt.allocPrint(a, "chart:{d}:{s}{d}:{s}", .{ chart.len, chart, ole.len, ole });
     }
-    const kind = if (selector.kind == .picture) "pic" else if (stroke.kind(tree, selector.node)) |family| @tagName(family) else "rect";
+    const kind = if (selector.kind == .picture) "pic" else if (stroke.kind(tree, selector.node)) |family| stroke.elementName(tree, selector.node, family) else "rect";
     if (!fields.childIs(tree, selector.node, kind)) return error.InvalidObjectGeometryTarget;
     const id = try attribute(a, tree, selector.node, "id");
     defer a.free(id);
@@ -206,7 +206,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         locked = (try protection(a, tree, selector.node)).locked;
         fixed_placement = true;
     } else if (stroke.kind(tree, selector.node)) |family| {
-        const ancestors_writable = try standaloneDrawing(a, tree, selector.node, @tagName(family), stroke.anchorKind(family));
+        const ancestors_writable = try standaloneDrawing(a, tree, selector.node, stroke.elementName(tree, selector.node, family), stroke.anchorKind(family));
         const host = try stroke.host(a, session, selector.section, selector.node, family);
         if (host.anchor_node != selector.node) return error.InvalidObjectGeometryTarget;
         paragraph = host.paragraph;

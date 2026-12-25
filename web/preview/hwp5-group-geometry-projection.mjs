@@ -12,6 +12,7 @@ const kinds = new Map([
   [0x24656c6c, 'ellipse'],
   [0x24637572, 'curve'],
   [0x24706f6c, 'polygon'],
+  [0x24617263, 'polygon'],
 ]);
 // 그룹 원점은 최상위 object_common만 소유합니다. 자식 행렬은 다시 부모와 곱하지 않습니다.
 export function projectHwp5GroupGeometry(content) {

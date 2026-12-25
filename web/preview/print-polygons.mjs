@@ -5,6 +5,7 @@ import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { drawingSolidFill } from './drawing-solid-fill.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { isHwp5PolygonKind } from './hwp5-polygon-kind.mjs';
 import { printDrawingKey } from './print-page-scene.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 
@@ -54,7 +55,7 @@ export function printPolygonSources(content) {
       (h5
         ? ![2, 3].includes(wrap) ||
           root.count !== 1 ||
-          root.first.source?.kind_id !== 0x24706f6c ||
+          !isHwp5PolygonKind(root.first.source?.kind_id) ||
           root.first.controlNode !== row.controlNode ||
           root.first.hostParagraph !== row.hostParagraph ||
           root.first.anchorUnit !== row.anchorUnit ||

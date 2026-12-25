@@ -6,6 +6,8 @@ export type DrawingInsertKind =
   | 'line'
   | 'triangle'
   | 'diamond'
+  | 'arc'
+  | 'polygon'
   | 'textbox';
 export type PageAreaInsertKind = 'header' | 'footer';
 export type ControlInsertKind =
@@ -39,9 +41,18 @@ export interface DrawingInsertBox {
   readonly arrow?: 'none' | 'start' | 'end' | 'both';
   /** Radius of the corners of a rectangle in percent of its shorter side, up to 50. */
   readonly corner?: number;
+  /** Where an arc lies, seen from the center of its ellipse. At the bottom right by default. */
+  readonly quadrant?: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left';
+  /**
+   * 3 to 1024 points of a polygon, measured from the upper left corner of its box. They reach every
+   * side of it. One that ends where it began is filled.
+   */
+  readonly points?: readonly (readonly [number, number])[];
 }
-type CheckedDrawingInsertBox = Required<Omit<DrawingInsertBox, 'arrow' | 'corner'>> &
-  Pick<DrawingInsertBox, 'arrow' | 'corner'>;
+type CheckedDrawingInsertBox = Required<
+  Omit<DrawingInsertBox, 'arrow' | 'corner' | 'quadrant' | 'points'>
+> &
+  Pick<DrawingInsertBox, 'arrow' | 'corner' | 'quadrant' | 'points'>;
 export interface PageAreaInsertArea {
   readonly width: number;
   readonly height: number;

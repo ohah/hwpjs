@@ -39,7 +39,8 @@ pub fn knownReadChildKind(tree: *const trees.Tree, index: usize) ?Kind {
     if (element.is(uri, "container")) return .container;
     if (element.is(uri, "ole")) return .ole;
     if (element.is(uri, "ellipse")) return .ellipse;
-    if (element.is(uri, "polygon")) return .polygon;
+    // An arc is read as the polygon of the points on its line.
+    if (element.is(uri, "polygon") or element.is(uri, "arc")) return .polygon;
     if (element.is(uri, "btn")) return .button;
     if (element.is(uri, "checkBtn")) return .check_button;
     if (element.is(uri, "comboBox")) return .combo_box;
