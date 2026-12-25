@@ -112,6 +112,13 @@ pub const Context = struct {
             if (start >= envelope.start and start <= envelope.end) return error.ProtectedFieldRange;
         }
     }
+    /// For a memo, which may stand in the text of a field.
+    pub fn insertionInField(self: *const Context, section: usize, node: usize) !void {
+        if (section >= self.session.sections.len) return error.InvalidSectionIndex;
+        const tree = &self.session.sections[section].tree;
+        if (node >= tree.elements.len) return error.SourceBindingMismatch;
+        try self.ancestors(tree, node);
+    }
     /// Every node being removed is inspected; unrelated nodes are not inspected.
     pub fn removedSubtree(self: *const Context, section: usize, root_node: usize) !void {
         if (section >= self.session.sections.len) return error.InvalidSectionIndex;

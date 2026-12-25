@@ -175,6 +175,8 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 `INSERT_CONTROL_COMMAND`는 사각형, 타원, 선, 글상자, 머리말, 꼬리말, 메모를 새로 만듭니다. 커서가 없는 본문 문단에도 붙일 수 있습니다. 도형의 `box`는 종이의 왼쪽 위에서 잰 자리와 크기이고, `inLine`을 켜면 글자처럼 줄 안에 놓입니다. 머리말과 꼬리말의 `area`에는 본문 너비와 쪽 설정의 머리말·꼬리말 여백을 넣습니다. 메모의 `memo.length`는 넣는 자리부터 메모를 달 글의 길이이고, `author`에는 작성자 이름을 넣습니다. 메모는 한 문단 안의 글에만 달 수 있습니다.
 
+메모와 링크는 `REMOVE_FIELD_COMMAND`로 지웁니다. `kind`에 `memo`나 `hyperlink`를, `target`에 메모 안이나 링크 글 안의 선택을 넣습니다. 달려 있던 글은 남고 커서는 그 글의 시작으로 옮겨 갑니다. 지울 수 있는 상태인지는 `getFieldRemoveAvailability`로, 선택이 메모 안인지는 `selectsMemo`로 확인합니다.
+
 글상자, 머리말, 꼬리말, 메모를 넣으면 선택이 그 안의 빈 문단으로 옮겨 가므로 바로 글을 쓸 수 있습니다. 한 번의 실행 취소로 되돌아갑니다. HWP와 HWPX 문서에서 버전에 상관없이 쓸 수 있습니다. 읽기 전용처럼 넣을 수 없는 상태이면 `getControlInsertAvailability`가 이유를 돌려줍니다. 이 API는 현재 소스와 웹 데모에서 제공하며 npm에는 아직 게시하지 않았습니다.
 
 <!-- example:control-insert.ts -->

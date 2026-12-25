@@ -1335,7 +1335,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .object_ranges, .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .source_table_insert, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .control_insert, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .object_ranges, .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .source_table_insert, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .control_insert, .field_remove, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3474,6 +3474,30 @@ export fn hwpx_edit_insert_control(ptr: [*]const u8, size: u32) u32 {
     const Caret = struct { section: usize, paragraph: usize, unit: u32 = 0, coordinateSpace: []const u8 = "plain" };
     const caret: ?Caret = if (placed.paragraph) |paragraph| .{ .section = receipt.section, .paragraph = paragraph.index } else null;
     output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .caret = caret }, .{}) catch |err| {
+        _ = fail(err);
+        return 3;
+    };
+    return 1;
+}
+
+// Optional removal of the memo around a paragraph, or of the link that holds a range of its text.
+export fn hwpx_edit_field_remove_version() u32 {
+    return 1;
+}
+export fn hwpx_edit_remove_field(kind: u32, section: u32, paragraph: u32, start: u32, end: u32) u32 {
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    const model = @import("../model/field_removal.zig");
+    const wanted = model.Kind.parse(kind) catch |err| return fail(err);
+    const begin = @import("../hwpx/field_remove.zig").find(session, wanted, section, paragraph, start, end) catch |err| return fail(err);
+    var place: model.Place = undefined;
+    apply(.{ .kind = .field_remove, .section = section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .begin_element = begin, .field_place = &place }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .place = place }, .{}) catch |err| {
         _ = fail(err);
         return 3;
     };

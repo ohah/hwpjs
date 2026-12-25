@@ -1,3 +1,15 @@
+import { displayUnit } from './text-offsets.mjs';
+
+/** The engine counts a mark or a tab as eight units, and the page as one. */
+function memoText(text, paragraphs) {
+  if (!text) return {};
+  const point = ({ paragraph, unit }) => ({
+    paragraph,
+    unit: displayUnit(unit, paragraphs.get(paragraph)?.sourceOffsets),
+  });
+  return { text: { start: point(text.start), end: point(text.end) } };
+}
+
 // Native memo identity owns grouping and names the paragraph that a memo is about.
 export function attachHwp5Memos(content) {
   content.hwp5Memos = [];
@@ -55,6 +67,7 @@ export function attachHwp5Memos(content) {
             ...(row.memo_anchor == null
               ? {}
               : { anchorParagraph: row.memo_anchor, order: row.memo_order }),
+            ...memoText(row.memo_text, paragraphs),
             paragraphs: [],
           };
           groups.set(row.memo_node, group);

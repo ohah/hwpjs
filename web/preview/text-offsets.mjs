@@ -60,6 +60,12 @@ export function sourceTextChange(change, offsets) {
   return { ...change, startUnit: map(change.startUnit), endUnit: map(change.endUnit) };
 }
 
+/** The display unit of a place that the engine counts in source units. */
+export function displayUnit(source, offsets) {
+  const row = offsets?.findLast((r) => r.source <= source);
+  return row ? row.at + source - row.source : source;
+}
+
 /** Whether a mapped range holds an anchor other than a tab, which is typed text.
  * A tab takes one display unit and eight source units, like every extended control. */
 export function holdsProtectedAnchor(text, display, source) {

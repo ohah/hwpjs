@@ -267,7 +267,7 @@ fn put(a: std.mem.Allocator, out: *std.ArrayList(u8), b: []const u8, limit: usiz
     if (out.items.len > limit or b.len > limit - out.items.len) return error.LimitExceeded;
     try out.appendSlice(a, b);
 }
-fn encodeRanges(a: std.mem.Allocator, ranges: []const model.TextRange) ![]u8 {
+pub fn encodeRanges(a: std.mem.Allocator, ranges: []const model.TextRange) ![]u8 {
     const b = try a.alloc(u8, ranges.len * 12);
     for (ranges, 0..) |r, i| {
         std.mem.writeInt(u32, b[i * 12 ..][0..4], r.start_unit, .little);

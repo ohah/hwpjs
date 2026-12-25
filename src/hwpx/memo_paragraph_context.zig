@@ -4,7 +4,13 @@ const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const uri = @import("document_xml.zig").paragraph_uri;
 
-pub const Context = struct { field_node: usize, list_node: usize, anchor_node: usize };
+pub const Context = struct {
+    field_node: usize,
+    list_node: usize,
+    anchor_node: usize,
+    /// The text that the memo is about.
+    text: ?@import("memo_text_ranges.zig").Range = null,
+};
 
 fn parentOf(tree: *const Tree, node: usize) !?usize {
     const parent = tree.elements[node].parent orelse return null;

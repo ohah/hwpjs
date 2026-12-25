@@ -1,3 +1,5 @@
+import { isMemoText } from './memo-text-range.mjs';
+
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const parse = (bytes) => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 export function decodeHwp5ParagraphFlow(bytes) {
@@ -29,7 +31,9 @@ export function decodeHwp5ParagraphFlow(bytes) {
       (!uint(row.memo_index) ||
         !uint(row.memo_anchor) ||
         row.memo_anchor >= rows.length ||
-        !uint(row.memo_order))
+        !uint(row.memo_order) ||
+        !isMemoText(row.memo_text) ||
+        (row.memo_text?.end.paragraph ?? row.memo_anchor) !== row.memo_anchor)
     )
       throw new Error('InvalidHwp5ParagraphFlow');
     if (row?.host !== undefined) {

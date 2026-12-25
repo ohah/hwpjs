@@ -363,6 +363,12 @@ export type { DocumentTextCaretPoint, DocumentTextAnchor } from './state/documen
 
 export { DELETE_NOTE_COMMAND, getNoteDeleteAvailability } from './commands/note-delete.ts';
 export type { DeleteNotePayload } from './commands/note-delete.ts';
+export {
+  REMOVE_FIELD_COMMAND,
+  getFieldRemoveAvailability,
+  selectsMemo,
+} from './commands/field-remove.ts';
+export type { RemoveFieldPayload, RemovableFieldKind } from './commands/field-remove.ts';
 export { INSERT_CONTROL_COMMAND, getControlInsertAvailability } from './commands/control-insert.ts';
 export type {
   InsertControlPayload,

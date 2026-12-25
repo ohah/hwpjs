@@ -1,3 +1,5 @@
+import { isMemoText } from './memo-text-range.mjs';
+
 /** Source observations, not a page layout or default-value resolver. */
 function validateColumn(column) {
   const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
@@ -51,7 +53,8 @@ export function decodeParagraphFlow(bytes) {
         ) ||
         !(anchor_node < field_node && field_node < list_node && list_node < row.source_node) ||
         row.host !== 'other' ||
-        row.top_level !== false
+        row.top_level !== false ||
+        !isMemoText(row.memo_context.text)
       )
         throw new Error('InvalidParagraphFlow');
     }

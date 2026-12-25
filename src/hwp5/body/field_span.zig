@@ -24,6 +24,11 @@ pub fn protectFormulaLabels(bytes: []const u8, start: u32, end: u32) !void {
     _ = try scan(bytes, 0, 0, true, .{ .start_unit = start, .end_unit = end });
 }
 
+/// The same protection for a paragraph that may hold any kind of field.
+pub fn protectFormulas(bytes: []const u8, start: u32, end: u32) !void {
+    _ = try scan(bytes, 0, 0, false, .{ .start_unit = start, .end_unit = end });
+}
+
 fn scan(bytes: []const u8, field_id: u32, ordinal: usize, editable: bool, edit: ?Edit) !?Span {
     const Open = struct { id: u32, start: u32, selected: bool };
     var stack: [32]Open = undefined;

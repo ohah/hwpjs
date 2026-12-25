@@ -6,16 +6,22 @@ pub const Relation = enum { same, disjoint, ancestor, descendant };
 pub fn validateNestedScope(tree: *const @import("xml_part_tree.zig").Tree, selected: Range, other: Range, report: *const @import("field_markers.zig").Report) !void {
     const kind = try relation(selected, other);
     if (kind != .ancestor and kind != .descendant) return;
+    const outer = if (kind == .ancestor) selected else other;
     var owner: ?usize = null;
-    for ([_]Range{ selected, other }, 0..) |field, ordinal| {
+    var inner: @import("field_source_scope.zig").Envelope = undefined;
+    // The outer field comes first.
+    for ([_]Range{ outer, if (kind == .ancestor) other else selected }, 0..) |field, ordinal| {
         if (field.begin_marker >= report.markers.len or field.end_marker >= report.markers.len) return error.SourceBindingMismatch;
         const begin = report.markers[field.begin_marker].element_index;
         const end = report.markers[field.end_marker].element_index;
         if (end >= tree.elements.len) return error.SourceBindingMismatch;
         const scope = try @import("field_source_scope.zig").forBegin(tree, begin);
         if (!scope.contains(tree.elements[end].start_tag.start)) return error.UnsupportedNestedFieldLabel;
-        if (ordinal == 0) owner = scope.owner else if (owner != scope.owner) return error.UnsupportedNestedFieldLabel;
+        if (ordinal == 0) owner = scope.owner;
+        inner = scope;
     }
+    // A field in a table cell or a box ends there. It may stand in a field that holds all of the cell.
+    if (owner != inner.owner and (inner.start < outer.content_start or inner.end > outer.content_end)) return error.UnsupportedNestedFieldLabel;
 }
 
 pub fn descendantSpans(a: std.mem.Allocator, selected: Range, ranges: []const Range, segments: []const @import("paragraph_text_positions.zig").Segment, report: *const @import("field_markers.zig").Report) ![]@import("field_current_spans.zig").Span {
@@ -39,7 +45,7 @@ pub fn retainedDescendantMarker(tree: *const @import("xml_part_tree.zig").Tree, 
         if (try relation(selected, other) != .ancestor) continue;
         if (other.begin_marker >= report.markers.len or other.end_marker >= report.markers.len) return error.SourceBindingMismatch;
         const marker = report.markers[other.begin_marker];
-        if (!@import("field_text_kind.zig").supported(marker.begin.?.type_raw orelse "") or marker.unexpected_children != 0 or marker.sub_list_children != 0) return error.UnsupportedNestedFieldLabel;
+        if (!@import("field_label_marker_policy.zig").supported(marker, true)) return error.UnsupportedNestedFieldLabel;
         for ([_]usize{ marker.element_index, report.markers[other.end_marker].element_index }) |element_index| {
             if (element_index >= tree.elements.len) return error.SourceBindingMismatch;
             const element = tree.elements[element_index];
@@ -61,7 +67,7 @@ pub fn dirtyOwners(a: std.mem.Allocator, selected: Range, ranges: []const Range,
         if (other.begin_marker >= report.markers.len) return error.SourceBindingMismatch;
         const marker = report.markers[other.begin_marker];
         _ = marker.begin orelse return error.InvalidFieldLinks;
-        if (!@import("field_label_marker_policy.zig").supported(marker, kind == .same)) return error.UnsupportedNestedFieldLabel;
+        if (!@import("field_label_marker_policy.zig").supported(marker, true)) return error.UnsupportedNestedFieldLabel;
         if (kind == .same) {
             if (found_selected) return error.SourceBindingMismatch;
             found_selected = true;
@@ -114,17 +120,22 @@ test "nested field source ownership distinguishes containment from crossing and 
     try std.testing.expectError(error.InvalidFieldSpan, relation(outer, other));
 }
 
-test "nested field scope rejects a root field enclosing a different text list" {
+test "a field may hold a whole text list with a field in it but not end inside that list" {
     const a = std.testing.allocator;
-    const xml = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:ctrl><p:fieldBegin id='1' type='CLICK_HERE'/></p:ctrl><p:t>outer</p:t></p:run></p:p><p:subList><p:p><p:run><p:ctrl><p:fieldBegin id='2' type='CLICK_HERE'/></p:ctrl><p:t>inner</p:t><p:ctrl><p:fieldEnd beginIDRef='2'/></p:ctrl></p:run></p:p></p:subList><p:p><p:run><p:ctrl><p:fieldEnd beginIDRef='1'/></p:ctrl></p:run></p:p></s:sec>";
-    var tree = try @import("xml_part_tree.zig").parse(a, xml, .section, 0, 0, .{});
-    defer tree.deinit(a);
-    const trees = [_]@import("xml_part_tree.zig").Tree{tree};
-    var report = try @import("field_markers.zig").inspect(a, &trees, .{});
-    defer report.deinit();
-    const ranges = try @import("field_text_ranges.zig").build(a, &trees, &report);
-    defer a.free(ranges);
-    try std.testing.expectEqual(@as(usize, 2), ranges.len);
-    try std.testing.expectError(error.UnsupportedNestedFieldLabel, validateNestedScope(&tree, ranges[0], ranges[1], &report));
-    try std.testing.expectError(error.UnsupportedNestedFieldLabel, validateNestedScope(&tree, ranges[1], ranges[0], &report));
+    const head = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:ctrl><p:fieldBegin id='1' type='CLICK_HERE'/></p:ctrl><p:t>outer</p:t></p:run></p:p><p:subList><p:p><p:run><p:ctrl><p:fieldBegin id='2' type='CLICK_HERE'/></p:ctrl><p:t>inner</p:t><p:ctrl><p:fieldEnd beginIDRef='2'/></p:ctrl></p:run></p:p>";
+    const close = "<p:p><p:run><p:ctrl><p:fieldEnd beginIDRef='1'/></p:ctrl></p:run></p:p>";
+    inline for (.{ "</p:subList>" ++ close, close ++ "</p:subList>" }, .{ true, false }) |tail, whole| {
+        var tree = try @import("xml_part_tree.zig").parse(a, head ++ tail ++ "</s:sec>", .section, 0, 0, .{});
+        defer tree.deinit(a);
+        const trees = [_]@import("xml_part_tree.zig").Tree{tree};
+        var report = try @import("field_markers.zig").inspect(a, &trees, .{});
+        defer report.deinit();
+        const ranges = try @import("field_text_ranges.zig").build(a, &trees, &report);
+        defer a.free(ranges);
+        try std.testing.expectEqual(@as(usize, 2), ranges.len);
+        for ([_][2]usize{ .{ 0, 1 }, .{ 1, 0 } }) |pair| {
+            const result = validateNestedScope(&tree, ranges[pair[0]], ranges[pair[1]], &report);
+            if (whole) try result else try std.testing.expectError(error.UnsupportedNestedFieldLabel, result);
+        }
+    }
 }

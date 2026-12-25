@@ -1,0 +1,92 @@
+//! Memos and links that go while the text they were about stays.
+const std = @import("std");
+const edit = @import("style_preservation.zig");
+const History = @import("editor_history.zig").History;
+const model = @import("../../model/field_removal.zig");
+const t = std.testing;
+
+fn save(session: *edit.Session) ![]u8 {
+    return (try session.save(t.allocator, .{ .allow_stale_layout = true })).bytes;
+}
+fn remove(history: *History, session: *edit.Session, kind: model.Kind, paragraph: usize, unit: u32) !model.Place {
+    const reference = try session.currentSourceParagraphReference(0, paragraph);
+    var place: ?model.Place = null;
+    try t.expect(try history.apply(session, .{ .remove_field = .{ .section = 0, .anchor = .{ .host = reference.source.host, .unit = unit }, .kind = kind, .place = &place } }));
+    return place.?;
+}
+
+test "HWP5 removing a memo gives back the document without it" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/charshape.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    var history = try History.initV2(a, session, .{});
+    defer history.deinit();
+    const paragraphs = try session.paragraphCount(0);
+    // One memo in the first paragraph, and one in the fifth, whose list entry comes later.
+    var placed: [2]?usize = .{ null, null };
+    for ([_][2]u32{ .{ 0, 16 }, .{ 4, 0 } }, &placed) |at, *own| {
+        const host = try session.currentSourceParagraphReference(0, at[0]);
+        try t.expect(try history.apply(session, .{ .insert_control = .{ .section = 0, .anchor = .{ .host = host.source.host, .unit = at[1] }, .value = .{ .kind = .memo, .memo = .{ .length = 1, .created = 1 } }, .placed = own } }));
+    }
+    const both = try save(session);
+    defer a.free(both);
+    {
+        const flows = try session.paragraphFlow(a, 0);
+        defer a.free(flows);
+        // The marks take eight units each. The lists keep the order in which the memos were made.
+        for ([_]usize{ 0, 4 }, [_]u32{ 24, 8 }, placed, 0..) |host, unit, own, order| {
+            const flow = flows[own.?];
+            try t.expectEqual(host, flow.memo_anchor.?);
+            try t.expectEqual(order, flow.memo_order.?);
+            try t.expectEqual(@TypeOf(flow.memo_text.?){ .start = .{ .paragraph = host, .unit = unit }, .end = .{ .paragraph = host, .unit = unit + 1 } }, flow.memo_text.?);
+        }
+    }
+    try t.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = placed[0].?, .start_unit = 0, .end_unit = 0, .utf8 = "메모" } }));
+    try t.expectEqual(model.Place{ .section = 0, .paragraph = 0, .unit = 16 }, try remove(&history, session, .memo, placed[0].?, 0));
+    try t.expectEqual(paragraphs + 1, try session.paragraphCount(0));
+    // The other memo keeps its text and its number.
+    try t.expectEqual(model.Place{ .section = 0, .paragraph = 4, .unit = 0 }, try remove(&history, session, .memo, paragraphs, 0));
+    try t.expectEqual(paragraphs, try session.paragraphCount(0));
+    const saved = try save(session);
+    defer a.free(saved);
+    const reopened = try edit.Session.open(a, saved);
+    defer reopened.close();
+    const original = try edit.Session.open(a, input);
+    defer original.close();
+    for (0..paragraphs) |index| {
+        const now = try reopened.copyText(a, 0, index);
+        defer a.free(now);
+        const before = try original.copyText(a, 0, index);
+        defer a.free(before);
+        try t.expectEqualStrings(before, now);
+    }
+    for (0..3) |_| try t.expect(try history.undo(session));
+    const undone = try save(session);
+    defer a.free(undone);
+    try t.expectEqualSlices(u8, both, undone);
+    const body = try session.currentSourceParagraphReference(0, 0);
+    var place: ?model.Place = null;
+    try t.expectError(error.FieldNotFound, history.apply(session, .{ .remove_field = .{ .section = 0, .anchor = .{ .host = body.source.host, .unit = 0 }, .kind = .memo, .place = &place } }));
+}
+
+test "HWP5 removing a link happens once" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/hyperlink.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    var history = try History.initV2(a, session, .{});
+    defer history.deinit();
+    // The section and column definitions and the mark of the link come before its text.
+    try t.expectEqual(model.Place{ .section = 0, .paragraph = 0, .unit = 16 }, try remove(&history, session, .hyperlink, 0, 26));
+    const saved = try save(session);
+    defer a.free(saved);
+    (try edit.Session.open(a, saved)).close();
+    try t.expectError(error.FieldNotFound, remove(&history, session, .hyperlink, 0, 18));
+    try t.expect(try history.undo(session));
+    const undone = try save(session);
+    defer a.free(undone);
+    try t.expectEqualSlices(u8, input, undone);
+}

@@ -67,10 +67,11 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
             if (index >= values.paragraphs.len) return error.InvalidParagraphIndex;
             const row = &values.paragraphs[index];
             if (row.field_positions != null) return error.UnsupportedStructuralFieldEdit;
-            // Source offsets tell which field the text of a split row is in, unless one ends in the
-            // paragraph itself. Then the rows have recorded their markers.
-            if (row.generated_id != null) for (report.markers) |marker| {
-                if (marker.section_ordinal == section_index and marker.kind == .end and try @import("paragraph_site_owner.zig").ancestor(&selected.tree, marker.element_index) == row.template_element) return error.UnsupportedFieldLabel;
+            // The later part of a split row without a list left every mark in the first part. A field
+            // that ends in the paragraph does not reach it, and the others go on around it.
+            if (row.generated_id != null) for (ranges) |range| {
+                if (range.section != section_index or report.markers[range.begin_marker].element_index != begin_element) continue;
+                if (try @import("paragraph_site_owner.zig").ancestor(&selected.tree, report.markers[range.end_marker].element_index) == row.template_element) return error.UnsupportedFieldLabel;
             };
         }
         for (ranges) |range| {
@@ -93,6 +94,11 @@ pub fn prepareLinked(self: anytype, section_index: usize, paragraph: usize, begi
 /// to; the proof that it kept its source rows and markers stands in for that.
 pub fn validateRow(self: anytype, section_index: usize, paragraph: usize, field: @import("field_text_ranges.zig").Range, report: *const @import("field_markers.zig").Report, ranges: []const @import("field_text_ranges.zig").Range, frames: []const @import("xml_tree_selection.zig").Frame, local_owner: ?usize) !void {
     const selected = &self.sections[section_index];
+    if (selected.structure_values) |*values| {
+        const row = &values.paragraphs[paragraph - selected.first_paragraph];
+        // A split row lists its marks, and the spans of the section were checked against every list.
+        if (row.field_positions != null and row.pieces == null) return validateLinkedMode(&selected.tree, field, report, ranges, frames, true, row.template_element);
+    }
     validateLinkedMode(&selected.tree, field, report, ranges, frames, selected.structure_values == null, local_owner) catch |err| {
         if (err != error.UnsupportedFieldLabelContent and err != error.UnsupportedNestedFieldLabel) return err;
         const owner = try @import("inherited_field_row.zig").validate(self, section_index, paragraph, field, report, ranges, frames) orelse return err;
@@ -113,7 +119,6 @@ fn validateLinkedMode(tree: *const tree_module.Tree, field: @import("field_text_
     for (ranges) |other| {
         if (other.section != field.section or other.begin_marker == field.begin_marker) continue;
         const relationship = try @import("field_nested_ownership.zig").relation(field, other);
-        if (relationship != .disjoint and @import("field_label_marker_policy.zig").isMemo(begin)) return error.UnsupportedNestedFieldLabel;
         if (!allow_nested and relationship != .disjoint) return error.UnsupportedNestedFieldLabel;
         if (allow_nested) {
             if (local_owner) |owner| {
@@ -122,7 +127,7 @@ fn validateLinkedMode(tree: *const tree_module.Tree, field: @import("field_text_
             }
             if (relationship == .ancestor or relationship == .descendant) {
                 const marker = report.markers[other.begin_marker];
-                if (!@import("field_text_kind.zig").supported(marker.begin.?.type_raw orelse "")) return error.UnsupportedNestedFieldLabel;
+                if (!@import("field_label_marker_policy.zig").supported(marker, true)) return error.UnsupportedNestedFieldLabel;
             }
             try @import("field_nested_ownership.zig").validateNestedScope(tree, field, other, report);
         }

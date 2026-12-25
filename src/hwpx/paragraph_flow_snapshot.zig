@@ -125,6 +125,12 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         row.column_changes = try a.dupe(@import("column_current_context.zig").Change, current_columns[index].changes);
         for (row.column_changes) |*change| change.declaration.sizes = try @import("column_context.zig").copySizes(a, &columns, change.declaration.declaration_node, section_index);
     }
+    var previous: ?@import("memo_paragraph_context.zig").Context = null;
+    for (rows) |*row| if (row.memo_context) |*memo| {
+        // The paragraphs of a memo stand side by side.
+        memo.text = if (previous != null and previous.?.field_node == memo.field_node) previous.?.text else try @import("memo_text_ranges.zig").read(session, section_index, view.paragraphs, memo.field_node);
+        previous = memo.*;
+    };
     return rows;
 }
 

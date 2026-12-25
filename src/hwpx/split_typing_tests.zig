@@ -250,6 +250,21 @@ test "a field inside another keeps its text to itself after a split" {
 const first_line = "<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:line/><p:ctrl><p:fieldBegin id='7' type='CLICK_HERE' name='본문' editable='1' dirty='0' zorder='1' fieldid='7'/></p:ctrl></p:run><p:run charPrIDRef='1'><p:t>첫 줄이다</p:t></p:run></p:p>" ++
     "<p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>끝 줄</p:t><p:ctrl><p:fieldEnd beginIDRef='7' fieldid='7'/></p:ctrl></p:run></p:p>";
 
+test "a form field that begins behind a table does not hold the cells of the table" {
+    var session = try open("<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'>" ++
+        "<p:tbl id='9' rowCnt='1' colCnt='1' borderFillIDRef='1'><p:tr><p:tc borderFillIDRef='1'><p:subList><p:p id='2' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'>" ++
+        "<p:ctrl><p:fieldBegin id='3' type='HYPERLINK' name='' editable='0' dirty='0' fieldid='3'/></p:ctrl><p:t>링크</p:t><p:ctrl><p:fieldEnd beginIDRef='3' fieldid='3'/></p:ctrl><p:t> 셀</p:t></p:run></p:p></p:subList>" ++
+        "<p:cellAddr colAddr='0' rowAddr='0'/><p:cellSpan colSpan='1' rowSpan='1'/><p:cellSz width='9000' height='1000'/><p:cellMargin left='0' right='0' top='0' bottom='0'/></p:tc></p:tr></p:tbl>" ++
+        "<p:ctrl><p:fieldBegin id='4' type='CLICK_HERE' name='' editable='1' dirty='0' fieldid='4'/></p:ctrl><p:t>본문</p:t></p:run></p:p>" ++
+        "<p:p id='5' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>끝</p:t><p:ctrl><p:fieldEnd beginIDRef='4' fieldid='4'/></p:ctrl></p:run></p:p>");
+    defer session.deinit();
+    _ = try session.splitParagraph(0, 2, 4, 0);
+    _ = try session.splice(0, 3, 0, 0, "새 줄");
+    try expectSaved(&session, &.{ "링크", "fieldEnd beginIDRef='3'", " 셀", "새 줄", "</p:tbl>", "fieldBegin id='4'", "본문", "끝" });
+    _ = try session.mergeParagraph(0, 2);
+    try expectSaved(&session, &.{ "링크", " 셀", "새 줄", "</p:tbl>", "본문", "끝" });
+}
+
 test "the first line of a form splits behind its object and field start" {
     for ([_]u32{ 1, 3, 6 }) |unit| {
         var session = try open(first_line);

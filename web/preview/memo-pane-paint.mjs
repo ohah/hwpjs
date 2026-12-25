@@ -1,14 +1,32 @@
-export function paintMemoPane(ctx, boxes, scrollTop, height) {
+const visible = (top, bottom, height) => bottom >= 0 && top <= height;
+
+/** The cards beside the pages, the text they are about and the lines between the two. */
+export function paintMemoPane(ctx, { memoPaneBoxes: boxes, memoTextMarks: marks }, top, height) {
   if (!boxes?.length) return;
   ctx.save();
   try {
-    ctx.fillStyle = '#fff8d8';
-    ctx.strokeStyle = '#d8be69';
     ctx.lineWidth = 1;
+    ctx.fillStyle = '#fff3bf';
+    for (const mark of marks ?? [])
+      for (const rect of mark.rects)
+        if (visible(rect.y - top, rect.y + rect.height - top, height))
+          ctx.fillRect(rect.x, rect.y - top, rect.width, rect.height);
+    ctx.strokeStyle = '#d8be69';
+    ctx.setLineDash([3, 3]);
+    for (const { line } of marks ?? []) {
+      const ys = line.map(([, y]) => y - top);
+      if (!visible(Math.min(...ys), Math.max(...ys), height)) continue;
+      ctx.beginPath();
+      for (const [index, [x, y]] of line.entries())
+        if (index === 0) ctx.moveTo(x, y - top);
+        else ctx.lineTo(x, y - top);
+      ctx.stroke();
+    }
     ctx.setLineDash([]);
+    ctx.fillStyle = '#fff8d8';
     for (const box of boxes) {
-      const y = box.y - scrollTop;
-      if (y + box.height < 0 || y > height) continue;
+      const y = box.y - top;
+      if (!visible(y, y + box.height, height)) continue;
       ctx.fillRect(box.x, y, box.width, box.height);
       ctx.strokeRect(box.x, y, box.width, box.height);
     }

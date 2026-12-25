@@ -84,6 +84,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'toggle-grid': entry('격자', '보기'),
   'toggle-transparent-lines': entry('투명 선', '보기'),
   'insert-comment': entry('메모', '삽입', true),
+  'delete-comment': entry('메모 지우기', '삽입', true),
   'word-count': entry('문서 통계', '문서'),
   bold: entry('굵게', '서식', true),
   italic: entry('기울임', '서식', true),

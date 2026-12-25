@@ -5,7 +5,9 @@ import { decodeParagraphFlow } from '../../js/hwpx-page-settings.mjs';
 import { attachHwp5Memos } from '../../web/preview/hwp5-memo-content.mjs';
 import { layoutMemoFallback } from '../../web/preview/memo-fallback-layout.mjs';
 import { selectMemoPane } from '../../web/preview/memo-pane-content.mjs';
+import { memoCardRows } from '../../web/preview/memo-pane-layout.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
+import { nearestText } from '../../web/preview/text-geometry.mjs';
 import { inlineTableHostFixture } from '../helpers/inline-table-host-source-fixture.mjs';
 
 const measure = (text) => ({ width: [...text].length * 8, height: 16 });
@@ -78,6 +80,29 @@ test('a memo stands at the height of its paragraph and below the memo before it'
   );
 });
 
+test('a card stands at the line of its text and a line leads there', () => {
+  const content = withMemos();
+  const [flow] = content.paragraphFlows.filter((row) => row.memo_context?.field_node === 12);
+  // The memo is about the last two letters of 뒤 본문. The engine counts paragraphs from one.
+  flow.memo_context = {
+    ...flow.memo_context,
+    text: { start: { paragraph: 5, unit: 2 }, end: { paragraph: 5, unit: 4 } },
+  };
+  const layout = layoutPages(content);
+  assert.equal(layout.state, 'paginated', layout.error);
+  const mark = layout.memoTextMarks.find((entry) => entry.memoNode === 12);
+  const box = layout.memoPaneBoxes.find((entry) => entry.memoNode === 12);
+  assert.equal(layout.memoTextMarks.length, 1);
+  const [rect] = mark.rects;
+  assert.equal(mark.rects.length, 1);
+  assert.equal(rect.width, 2 * 8);
+  assert.ok(box.y >= rect.y && rect.y >= line(layout, 4).y);
+  const [from, edge, to] = mark.line;
+  assert.deepEqual(from, [rect.x + rect.width, rect.y + rect.height]);
+  assert.equal(edge[1], from[1]);
+  assert.deepEqual(to, [box.x, box.y + 16]);
+});
+
 test('HWP5 memos follow the text, not the order of their lists', () => {
   const flow = (paragraph, memo_index, memo_anchor, memo_order) => ({
     section: 0,
@@ -91,11 +116,27 @@ test('HWP5 memos follow the text, not the order of their lists', () => {
     ...(memo_anchor === undefined ? {} : { memo_anchor, memo_order }),
   });
   const memos = [flow(2, 1, 1, 1), flow(3, 2, 0, 0), flow(4, 3)];
+  // The engine counts each mark as eight units, and the page as one.
+  memos[1].memo_text = { start: { paragraph: 0, unit: 8 }, end: { paragraph: 0, unit: 11 } };
+  const marks = [
+    { at: 0, source: 0 },
+    { at: 1, source: 8 },
+    { at: 5, source: 19 },
+  ];
   const content = attachHwp5Memos({
-    paragraphs: [0, 1, 2, 3, 4].map((paragraph) => ({ section: 0, paragraph, text: '' })),
+    paragraphs: [0, 1, 2, 3, 4].map((paragraph) => ({
+      section: 0,
+      paragraph,
+      text: '',
+      ...(paragraph === 0 && { sourceOffsets: marks }),
+    })),
     currentParagraphFlows: memos,
   });
   assert.deepEqual(content.hwp5MemoErrors, []);
+  assert.deepEqual(content.hwp5Memos[0].text, {
+    start: { paragraph: 0, unit: 1 },
+    end: { paragraph: 0, unit: 4 },
+  });
   assert.deepEqual(
     content.hwp5Memos.map((memo) => [memo.memoIndex, memo.anchorParagraph]),
     [
@@ -105,6 +146,23 @@ test('HWP5 memos follow the text, not the order of their lists', () => {
       [3, undefined],
     ],
   );
+});
+
+test('a click anywhere on a card goes to a line of its memo', () => {
+  const layout = layoutPages(withMemos());
+  for (const box of layout.memoPaneBoxes) {
+    for (const [x, y] of [
+      [box.x + 1, box.y + 1],
+      [box.x + box.width - 1, box.y + box.height - 1],
+    ]) {
+      const rows = memoCardRows(layout, x, y);
+      const place = nearestText(layout, x, y, rows);
+      const line = layout.rows.find((row) => rows(row) && row.paragraph === place.paragraph);
+      assert.equal(line.memoPane.memoNode, box.memoNode);
+    }
+    assert.equal(memoCardRows(layout, box.x - 1, box.y + 1), null);
+  }
+  assert.equal(memoCardRows({ rows: [] }, 0, 0), null);
 });
 
 test('the plain view keeps memos beside the text too', () => {

@@ -792,8 +792,7 @@ export function createRenderer(
         ctx.restore();
       }
     };
-    if (!output && !environment.sheetOnly)
-      paintMemoPane(ctx, layout.memoPaneBoxes, viewport.scrollTop, height);
+    if (!output && !environment.sheetOnly) paintMemoPane(ctx, layout, viewport.scrollTop, height);
     paintPageNumberGlyphs(
       ctx,
       output?.scene.glyphs ?? layout.pageNumberGlyphs,

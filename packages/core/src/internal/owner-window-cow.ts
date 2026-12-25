@@ -24,6 +24,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'createdCellEquationInsertionAvailable',
   'noteCreationAvailable',
   'controlInsertionAvailable',
+  'fieldRemovalAvailable',
   'noteDeletionAvailable',
   'hwp5TableDeletionAvailable',
   'originalTableDeletionAvailable',

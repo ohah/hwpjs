@@ -74,6 +74,7 @@ export type DemoCommand =
   | 'toggle-grid'
   | 'toggle-transparent-lines'
   | 'insert-comment'
+  | 'delete-comment'
   | 'word-count'
   | 'bold'
   | 'italic'

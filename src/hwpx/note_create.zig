@@ -91,7 +91,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     const fragment = try @import("note_create_xml.zig").create(a, .{ .kind = request.kind, .paragraph_id = ids[0], .following_paragraph_ids = ids[1..], .resources = request.resources, .number = plan.number, .format = request.format, .body = request.body }, &resources, .{ .max_xml_bytes = options.max_xml_bytes });
     defer a.free(fragment);
     var guard: GuardContext = .{ .protection = &protection, .section = target.section };
-    const changed = try @import("inline_object_anchor_insert.zig").writeChecked(a, tree, node, target.unit, target.expected_text, fragment, options.max_xml_bytes, .{ .context = &guard, .check = GuardContext.check });
+    const changed = try @import("inline_object_anchor_insert.zig").writeChecked(a, tree, node, target.unit, target.expected_text, fragment, options.max_xml_bytes, .{ .context = &guard, .check = GuardContext.check }, null);
     defer a.free(changed);
     const bytes = try @import("../zip/replace_writer.zig").write(a, numbered, &.{.{ .entry_index = current.sections[target.section].entry_index, .bytes = changed }}, .{ .max_output_bytes = options.max_output_bytes });
     errdefer a.free(bytes);

@@ -2,6 +2,8 @@
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const Version = @import("../version.zig").Version;
+pub const MemoText = struct { start: Point, end: Point };
+pub const Point = struct { paragraph: usize, unit: u32 };
 pub const Flow = struct {
     paragraph: usize,
     source_node: ?u32,
@@ -20,6 +22,8 @@ pub const Flow = struct {
     memo_node: ?usize = null,
     /// The paragraph whose text this memo is about.
     memo_anchor: ?usize = null,
+    /// The text between the marks of the memo, in the units of the file.
+    memo_text: ?MemoText = null,
     /// Where this memo comes among the memos of the text; the lists keep the order of creation.
     memo_order: ?usize = null,
     empty_line_eligible: bool = false,
@@ -61,22 +65,38 @@ pub fn read(a: std.mem.Allocator, decoded: []const u8, version: Version, section
             row.memo_index = tree.nodes[memo.node].record.value.memo_list.memo_index;
         };
     }
-    if (memos.count() != 0) try anchorMemos(section, rows);
+    if (memos.count() != 0) try anchorMemos(a, section, rows);
     return rows;
 }
 
-/// The end mark of a memo field carries the number of its memo.
-fn anchorMemos(section: model.Section, rows: []Flow) !void {
+/// The end mark of a memo field carries the number of its memo. Fields close in the order in
+/// which they opened, also when they go on into another paragraph.
+fn anchorMemos(a: std.mem.Allocator, section: model.Section, rows: []Flow) !void {
+    var open: std.ArrayList(Point) = .empty;
+    defer open.deinit(a);
     var order: usize = 0;
-    for (section.paragraphs, 0..) |p, index| for (p.tokens) |token| {
-        if (token.kind != .control or token.raw.len != 16 or std.mem.readInt(u16, token.raw[0..2], .little) != 4) continue;
-        const end = try @import("../body/memo_end.zig").parse(token.raw[2..14]) orelse continue;
-        for (rows) |*row| if (row.memo_index == end.memo_index) {
-            row.memo_anchor = index;
-            row.memo_order = order;
-        };
-        order += 1;
-    };
+    for (section.paragraphs, 0..) |p, index| {
+        var unit: u32 = 0;
+        for (p.tokens) |token| {
+            const at = unit;
+            unit += @intCast(token.raw.len / 2);
+            if (token.kind != .control or token.raw.len != 16) continue;
+            switch (std.mem.readInt(u16, token.raw[0..2], .little)) {
+                3 => try open.append(a, .{ .paragraph = index, .unit = unit }),
+                4 => {
+                    const start = open.pop();
+                    const end = try @import("../body/memo_end.zig").parse(token.raw[2..14]) orelse continue;
+                    for (rows) |*row| if (row.memo_index == end.memo_index) {
+                        row.memo_anchor = index;
+                        row.memo_order = order;
+                        if (start) |first| row.memo_text = .{ .start = first, .end = .{ .paragraph = index, .unit = at } };
+                    };
+                    order += 1;
+                },
+                else => {},
+            }
+        }
+    }
 }
 
 test "HWP5 current empty flow follows generated paragraph edits" {

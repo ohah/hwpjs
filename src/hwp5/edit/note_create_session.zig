@@ -13,6 +13,7 @@ pub const Prepared = struct {
     following: continuation.Prepared,
     /// Order number of the first new paragraph.
     paragraph: ?usize = null,
+    place: ?@import("../../model/field_removal.zig").Place = null,
 
     pub fn deinit(self: *Prepared, a: std.mem.Allocator) void {
         self.target.deinit(a);
@@ -50,7 +51,26 @@ pub const ControlRequest = struct {
     /// Order number of the new paragraph, written after publication.
     placed: ?*?usize = null,
 };
-const Edit = union(enum) { insert: Request, control: ControlRequest, remove };
+/// A memo goes by a paragraph of its own, a link by a place in its text.
+pub const FieldRemoval = struct {
+    section: usize,
+    anchor: anchor.Anchor,
+    kind: @import("../../model/field_removal.zig").Kind,
+    /// Written with the place where the field began, after publication.
+    place: ?*?@import("../../model/field_removal.zig").Place = null,
+};
+const field_remove = @import("field_remove_section.zig");
+const Edit = union(enum) { insert: Request, control: ControlRequest, remove, unwrap: field_remove.Found };
+
+pub fn prepareFieldRemoval(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: FieldRemoval, resources: records.Resources, limits: records.Limits) !Prepared {
+    if (req.section >= document.sections.len or decoded.len != document.sections.len) return error.InvalidSection;
+    const current = document.sections[req.section];
+    const paragraph = try anchor.resolve(a, &current, req.anchor);
+    const found = try field_remove.find(a, decoded[req.section], version, current, req.kind, paragraph, req.anchor.unit);
+    var result = try prepareEdit(a, decoded, document, pending, backgrounds, version, .{ .section = req.section, .anchor = .{ .host = try anchor.identity(current.paragraphs[found.host]), .unit = found.begin.unit } }, .{ .unwrap = found }, resources, limits);
+    result.place = .{ .section = req.section, .paragraph = found.host, .unit = found.begin.unit };
+    return result;
+}
 
 pub fn prepareControl(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: ControlRequest, resources: records.Resources, limits: records.Limits) !Prepared {
     return prepareEdit(a, decoded, document, pending, backgrounds, version, .{ .section = req.section, .anchor = req.anchor }, .{ .control = req }, resources, limits);
@@ -84,7 +104,7 @@ pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *con
 fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !Prepared {
     if (req.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
-    if (edit != .control and version.raw != 0x05010001)
+    if (edit != .control and edit != .unwrap and version.raw != 0x05010001)
         return if (edit == .insert) error.UnsupportedNoteCreationProfile else error.UnsupportedNoteDeletionProfile;
     if (edit == .control) if (edit.control.value.resources) |v| {
         if (v.paragraph >= resources.paragraphs.para_shapes or v.character >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
@@ -98,7 +118,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const current = document.sections[req.section];
     const raw = decoded[req.section];
     const selected = try anchor.resolve(a, &current, req.anchor);
-    if (current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
+    if (edit != .unwrap and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, req.section, current);
     defer protection.deinit(a);
     if (selected >= protection.protected_paragraphs.len or protection.protected_paragraphs[selected]) return error.UnsupportedNoteProtectedHost;
@@ -116,14 +136,23 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     defer normalized.deinit(a);
     const spans = try @import("local_field_spans.zig").collectReadableBound(a, emitted, version, normalized);
     defer a.free(spans);
-    for (spans) |span| {
+    if (edit == .control and edit.control.value.memo != null) {
+        // Other fields may hold a memo or stand in one. A field that is cut shows up in the draft.
+        const last = std.math.add(u32, req.anchor.unit, edit.control.value.memo.?.length) catch return error.InvalidTextPosition;
+        for (spans) |span| {
+            if (span.field_id != @import("memo_create_records.zig").field_id or selected < span.begin.paragraph or selected > span.end.paragraph) continue;
+            const before_it = selected == span.begin.paragraph and last < span.begin.unit;
+            const behind_it = selected == span.end.paragraph and req.anchor.unit > span.end.unit;
+            if (!before_it and !behind_it) return error.UnsupportedNoteFieldHost;
+        }
+    } else if (edit != .unwrap) for (spans) |span| {
         if (selected < span.begin.paragraph or selected > span.end.paragraph) continue;
         const unit = req.anchor.unit;
         const end = if (edit == .remove) std.math.add(u32, unit, 8) catch return error.InvalidTextPosition else unit;
         if ((selected != span.begin.paragraph or end >= span.begin.unit) and (selected != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedNoteFieldHost;
-    }
+    };
     const char_count = resources.paragraphs.char_shapes;
-    const Changed = struct { section: @import("inline_create_section.zig").Result, numbered: ?struct { kind: note.Kind, next: @import("note_create_numbering.zig").Sequence } = null };
+    const Changed = struct { section: @import("inline_create_section.zig").Result, numbered: ?struct { kind: note.Kind, next: @import("note_create_numbering.zig").Sequence } = null, removed: ?mapping.ParagraphRange = null };
     var memo_marks: ?[2][16]u8 = null;
     const changed_note: Changed = switch (edit) {
         .insert => |create| blk: {
@@ -168,6 +197,10 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
                 .record_count = fragment.record_count,
             }, char_count, limits.max_bytes) };
         },
+        .unwrap => |found| blk: {
+            const removed = try field_remove.write(a, emitted, version, normalized, found, char_count, limits.max_bytes);
+            break :blk .{ .section = removed.section, .removed = removed.paragraphs };
+        },
         .remove => blk: {
             const removed = try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, decoded[0..req.section]);
             break :blk .{ .section = removed.section, .numbered = .{ .kind = removed.kind, .next = removed.next } };
@@ -199,6 +232,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const id = controls.controlId(create.value.kind);
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(@import("../body/control_rules.zig").expectedCode(id).?, id));
         },
+        .unwrap => |found| try draft_mod.unwrapField(a, host, found.begin.unit, found.end.unit, parts.metadata.ranges, char_count, limits.max_bytes, found.begin.raw, found.end.raw),
         .remove => blk: {
             const raw_text = emitted_tree.nodes[parts.text_node orelse return error.MissingNoteAnchor].record.framing.payload;
             const at = std.math.mul(usize, unit, 2) catch return error.InvalidTextPosition;
@@ -233,6 +267,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             }
             return error.InvalidCreatedControl;
         },
+        .unwrap => if (changed_note.removed) |range| .{ .remove = range } else .none,
         .remove => .{ .remove = try ownedRemoval(normalized, emitted_tree, changed.control_node) },
     };
     if (movement.first()) |first_moved| if (first_moved <= selected) return error.SourceBindingMismatch;
@@ -253,7 +288,10 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             if (edit == .control) if (edit.control.value.memo) |memo| {
                 entry.anchor.unit = try splice(entry.anchor.unit, unit + memo.length, 0, 8);
             };
-            entry.anchor.unit = try splice(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .remove) 0 else 8);
+            if (edit == .unwrap) {
+                entry.anchor.unit = try splice(entry.anchor.unit, edit.unwrap.end.unit, 8, 0);
+                entry.anchor.unit = try splice(entry.anchor.unit, unit, 8, 0);
+            } else entry.anchor.unit = try splice(entry.anchor.unit, unit, if (edit == .remove) 8 else 0, if (edit == .remove) 0 else 8);
         }
     }
     var cells = try backgrounds.clone(a);

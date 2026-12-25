@@ -1,4 +1,5 @@
 import { layoutContent } from './layout.mjs';
+import { memoTextRects } from './memo-text-marks.mjs';
 
 // These cards are editor UI and no part of a printed page. A memo stands beside the line it is
 // attached to where that is known, and below the memo before it.
@@ -44,7 +45,8 @@ export function attachMemoPane(
       pageSettings?.map((setting) => setting.section_ordinal);
     const x = right + 24,
       rows = [],
-      boxes = [];
+      boxes = [],
+      marks = [];
     let bottom = 20;
     for (const group of selection.groups) {
       const firstPage = layout.pages?.find(
@@ -62,7 +64,8 @@ export function attachMemoPane(
                 row.paragraph === group.anchorParagraph,
             );
       if (papers.length && !firstPage) return fail('MissingHwp5MemoPanePage');
-      const y = Math.max(bottom, anchor?.y ?? firstPage?.paper.y ?? 20);
+      const rects = memoTextRects(layout, group);
+      const y = Math.max(bottom, rects[0]?.y ?? anchor?.y ?? firstPage?.paper.y ?? 20);
       const remaining = maxRows - layout.rows.length - rows.length - 1;
       if (remaining < 1) return fail('Hwp5MemoPaneRowLimit');
       const measured = layoutContent(
@@ -83,6 +86,20 @@ export function attachMemoPane(
         listNode: group.listNode,
       };
       boxes.push({ ...memoPane, x, y, width, height });
+      if (rects.length) {
+        const last = rects.at(-1),
+          base = last.y + last.height;
+        marks.push({
+          ...memoPane,
+          rects,
+          // Along the line to the edge of the page, then to the card.
+          line: [
+            [last.x + last.width, base],
+            [right, base],
+            [x, y + 16],
+          ],
+        });
+      }
       rows.push({
         kind: 'label',
         text: `메모 ${boxes.length} · 구역 ${group.section + 1}`,
@@ -105,10 +122,21 @@ export function attachMemoPane(
       spatialRows: true,
       height: Math.max(layout.height, bottom),
       memoPaneBoxes: boxes,
+      memoTextMarks: marks,
       memoPaneRight: x + width,
       memoPaneMode: 'editor-annotations',
     };
   } catch (error) {
     return fail(error.message);
   }
+}
+
+/** Tells the rows of the memo whose card holds a point from all the others. Null beside the cards. */
+export function memoCardRows(layout, x, y) {
+  const card = layout?.memoPaneBoxes?.find(
+    (box) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height,
+  );
+  if (!card) return null;
+  return ({ memoPane }) =>
+    memoPane?.section === card.section && memoPane.memoNode === card.memoNode;
 }

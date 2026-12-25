@@ -63,8 +63,10 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
 const GuardContext = struct {
     protection: *@import("note_source_protection.zig").Context,
     section: usize,
+    in_field: bool = false,
     fn check(raw: *anyopaque, node: usize, start: usize, end: usize) anyerror!void {
         const self: *@This() = @ptrCast(@alignCast(raw));
+        if (self.in_field) return self.protection.insertionInField(self.section, node);
         try self.protection.insertion(self.section, node, start, end);
     }
 };
@@ -106,11 +108,57 @@ const Place = struct {
     witness: []const u8,
     limit: usize,
     guard: @import("inline_object_anchor_insert.zig").Guard,
+    /// The beginning mark of the field that holds the new memo.
+    within: ?usize = null,
 
     fn write(self: Place, a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, unit: u32, fragment: []const u8) ![]u8 {
-        return @import("inline_object_anchor_insert.zig").writeChecked(a, tree, self.paragraph, unit, self.witness, fragment, self.limit, self.guard);
+        return @import("inline_object_anchor_insert.zig").writeChecked(a, tree, self.paragraph, unit, self.witness, fragment, self.limit, self.guard, self.within);
     }
 };
+
+/// A memo may stand around whole fields or inside one, but it cannot cut one. It does not hold
+/// another memo, and none holds it. The result is the smallest field around it.
+fn enclosing(current: *editor.Session, target: inline_insert.Target, node: usize, end: u32) !?usize {
+    const a = current.allocator;
+    const section = &current.sections[target.section];
+    const tree = &section.tree;
+    var lease = try @import("source_field_analysis.zig").leaseForExterior(current);
+    defer lease.deinit(a);
+    const report = &lease.source.report;
+    const policy = @import("field_label_marker_policy.zig");
+    var view = try @import("display_current_paragraphs.zig").read(a, section, current.options);
+    defer view.deinit(a);
+    const element = tree.elements[node];
+    // A field that never ends holds the rest of its text list.
+    for (report.markers) |marker| {
+        if (marker.section_ordinal != target.section or marker.kind != .begin or marker.matched_marker_index != null) continue;
+        const rest = try @import("field_source_scope.zig").forBegin(tree, marker.element_index);
+        if (element.start_tag.start < rest.end and rest.start < element.end) return error.ProtectedFieldRange;
+    }
+    var holder: ?usize = null;
+    for (lease.source.fields) |field| {
+        if (field.section != target.section or element.end <= field.content_start or field.content_end <= element.start_tag.start) continue;
+        const marker = report.markers[field.begin_marker];
+        // Cells and boxes in this paragraph have text of their own.
+        const begins = try holds(tree, node, marker.element_index);
+        const ends = try holds(tree, node, report.markers[field.end_marker].element_index);
+        if (!begins and field.content_start > element.start_tag.start) continue;
+        const text = if (begins or ends) try @import("memo_text_ranges.zig").read(current, target.section, view.paragraphs, marker.element_index) orelse return error.ProtectedFieldRange else null;
+        const first = if (begins) text.?.start.unit else 0;
+        const last = if (ends) text.?.end.unit else std.math.maxInt(usize);
+        if (last <= target.unit or first >= end) continue;
+        const around_it = begins and ends and target.unit <= first and last <= end;
+        const inside_it = first <= target.unit and end <= last;
+        if ((!around_it and !inside_it) or !policy.supported(marker, true) or policy.isMemo(marker)) return error.ProtectedFieldRange;
+        // Fields are listed in the order of the text, so a later one is the inner one.
+        if (!around_it) holder = marker.element_index;
+    }
+    return holder;
+}
+
+fn holds(tree: *const @import("xml_part_tree.zig").Tree, paragraph: usize, marker: usize) !bool {
+    return try @import("paragraph_site_owner.zig").ancestor(tree, marker) == paragraph;
+}
 
 /// A memo begins and ends as a field around its text. The end goes in first
 /// under a name of its own, because half a field is not a document.
@@ -118,8 +166,6 @@ fn around(current: *editor.Session, target: inline_insert.Target, tree: *const @
     const a = current.allocator;
     const end_unit = std.math.add(u32, target.unit, memo.length) catch return error.InvalidTextPosition;
     if (end_unit > try @import("text_site_edit.zig").utf16Length(target.expected_text)) return error.InvalidTextPosition;
-    const exterior = try @import("field_source_outside_positions.zig").prepareAction(current, target.section, target.paragraph, end_unit, end_unit, .splice);
-    if (exterior) |positions| a.free(positions);
     const create = @import("control_insert_xml.zig");
     const pair = try create.memoEnd(a, id);
     defer pair.deinit(a);
@@ -147,8 +193,10 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     if (node != target.physical_paragraph.?) return error.SourceBindingMismatch;
     const tree = &current.sections[target.section].tree;
     try @import("source_grid_line_cache.zig").validate(a, tree, node);
-    const exterior = try @import("field_source_outside_positions.zig").prepareAction(&current, target.section, target.paragraph, target.unit, target.unit, .splice);
-    if (exterior) |positions| a.free(positions);
+    if (request.value.kind != .memo) {
+        const exterior = try @import("field_source_outside_positions.zig").prepareAction(&current, target.section, target.paragraph, target.unit, target.unit, .splice);
+        if (exterior) |positions| a.free(positions);
+    }
     var protection = try @import("note_source_protection.zig").Context.init(&current);
     defer protection.deinit();
     var value = request.value;
@@ -168,7 +216,11 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     const fragment = try create.create(a, value, .{ .object = ids[0], .instance = ids[1], .paragraph = ids[2], .z_order = order }, options.max_xml_bytes);
     defer a.free(fragment);
     var guard: GuardContext = .{ .protection = &protection, .section = target.section };
-    const place: Place = .{ .paragraph = node, .witness = target.expected_text, .limit = options.max_xml_bytes, .guard = .{ .context = &guard, .check = GuardContext.check } };
+    var place: Place = .{ .paragraph = node, .witness = target.expected_text, .limit = options.max_xml_bytes, .guard = .{ .context = &guard, .check = GuardContext.check } };
+    if (value.memo) |memo| {
+        place.within = try enclosing(&current, target, node, std.math.add(u32, target.unit, memo.length) catch return error.InvalidTextPosition);
+        guard.in_field = place.within != null;
+    }
     const changed = if (value.memo) |memo|
         try around(&current, target, tree, place, fragment, memo, ids[0])
     else
@@ -214,6 +266,8 @@ pub fn observe(session: *const editor.Session, receipt: Receipt) !Observed {
         selected = .{ .index = try std.math.add(usize, section.first_paragraph, index), .element = node };
     }
     const paragraph = selected orelse return error.InvalidControlInsertResult;
-    if (!try session.canEdit(receipt.section, paragraph.index)) return error.InvalidControlInsertResult;
+    // The memo of a text in a field is text in that field too.
+    if (!try session.canEdit(receipt.section, paragraph.index) and
+        try @import("field_label_range_target.zig").select(session, receipt.section, paragraph.index, 0, 0) == null) return error.InvalidControlInsertResult;
     return .{ .node = owner, .paragraph = paragraph };
 }

@@ -29,6 +29,21 @@ pub const Spans = struct {
         return null;
     }
 
+    /// The smallest field around these bytes. The others around them hold it too.
+    pub fn innermost(self: Spans, start: usize, end: usize) ?Span {
+        var found: ?Span = null;
+        for (self.items) |span| {
+            if (span.crosses(start, end) and (found == null or span.end - span.start < found.?.end - found.?.start)) found = span;
+        }
+        return found;
+    }
+
+    /// Whether these bytes lie directly in the field that begins with this mark, or in none for null.
+    pub fn directly(self: Spans, start: usize, end: usize, field: ?usize) bool {
+        const own = self.innermost(start, end) orelse return field == null;
+        return own.begin != null and own.begin == field;
+    }
+
     /// The replaced bytes, or the insertion point when both ends are equal.
     pub fn insertion(self: Spans, start: usize, end: usize) !void {
         if (self.inside(start, end) != null) return error.ProtectedFieldRange;

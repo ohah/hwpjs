@@ -181,7 +181,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'select-group-object',
     ],
   ],
-  ['검토', ['insert-comment']],
+  ['검토', ['insert-comment', 'delete-comment']],
   ['도구', ['edit-chart-data', 'edit-equation', 'word-count']],
 ];
 const labels = new Map<DemoCommand, string>([
@@ -230,6 +230,7 @@ const labels = new Map<DemoCommand, string>([
   ['set-font-size', '글자 크기'],
   ['set-zoom', '확대'],
   ['insert-comment', '메모'],
+  ['delete-comment', '메모 지우기'],
   ['word-count', '문서 통계'],
 ]);
 let instance = 0;

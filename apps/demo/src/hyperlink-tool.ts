@@ -18,6 +18,8 @@ export interface HyperlinkCommands {
   discover?(): Promise<HyperlinkOption | null>;
   /** Implementations must carry the capture's revision and target witnesses to Native. */
   apply(capture: HyperlinkCapture, url: string): Promise<void>;
+  /** Take the selected link away and keep its text. */
+  remove?(capture: HyperlinkCapture): Promise<void>;
 }
 
 export function createHyperlinkTool(options: {
@@ -108,17 +110,39 @@ export function createHyperlinkTool(options: {
       label.append(input);
       view.body.className += ' hwp-dialog-fields';
       view.body.append(label, status);
+      if (editing && commands.remove) {
+        const erase = options.root.ownerDocument.createElement('button');
+        erase.type = 'button';
+        erase.textContent = '링크 지우기';
+        erase.addEventListener('click', () =>
+          run(() => commands.remove!(activeCapture), '하이퍼링크를 지우지 못했습니다.'),
+        );
+        view.footer.append(erase);
+      }
       view.footer.append(apply, cancel);
       view.setDefaultButton(apply);
       dialog = view;
       cancel.addEventListener('click', dismiss);
-      apply.addEventListener('click', async () => {
-        if (pending || dialog !== view || !options.commands) return;
+      async function run(edit: () => Promise<void>, failure: string) {
+        if (pending || dialog !== view) return;
         if (state !== options.state()) {
           apply.disabled = true;
           status.textContent = '문서 또는 선택이 바뀌었습니다. 창을 다시 열어주세요.';
           return;
         }
+        pending = apply.disabled = true;
+        try {
+          await edit();
+          if (dialog === view) dismiss();
+        } catch {
+          if (dialog === view) status.textContent = failure;
+          else if (!disposed) options.onStatus(failure);
+        } finally {
+          pending = apply.disabled = false;
+        }
+      }
+      apply.addEventListener('click', async () => {
+        if (pending || dialog !== view) return;
         let url: string;
         try {
           url = checkedHyperlinkUrl(withScheme(input.value.trim()));
@@ -130,16 +154,7 @@ export function createHyperlinkTool(options: {
           dismiss();
           return;
         }
-        pending = apply.disabled = true;
-        try {
-          await options.commands.apply(activeCapture, url);
-          if (dialog === view) dismiss();
-        } catch {
-          if (dialog === view) status.textContent = '하이퍼링크를 적용하지 못했습니다.';
-          else if (!disposed) options.onStatus('하이퍼링크를 적용하지 못했습니다.');
-        } finally {
-          pending = apply.disabled = false;
-        }
+        await run(() => commands.apply(activeCapture, url), '하이퍼링크를 적용하지 못했습니다.');
       });
       view.show(input);
       input.select();

@@ -5,6 +5,7 @@ import { createHwp5ChartCreateApi } from './hwp5-chart-create.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
 import { checkedHwp5EquationInsertOptions } from './hwp5-equation-insert.mjs';
 import { createHwp5ControlInsertApi } from './control-insert.mjs';
+import { createHwp5FieldRemoveApi } from './field-remove.mjs';
 import { createHwp5NoteInsertApi } from './hwp5-note-insert.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { createHwp5ExclusiveTextApi } from './hwp5-exclusive-text-delta.mjs';
@@ -157,6 +158,7 @@ export function createHwp5CurrentReferenceApi({
       u32,
     }),
     ...createHwp5ControlInsertApi({ wasm, memory, check, ready, available, encode }),
+    ...createHwp5FieldRemoveApi({ wasm, memory, check, ready, available, encode }),
     ...createHwp5NoteInsertApi({ wasm, memory, check, ready, available, encode }),
     supportsEquationInsertionAbi() {
       check();

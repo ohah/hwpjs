@@ -769,6 +769,8 @@ export function createReaderRuntime({
       !historyPoisoned &&
       editor?.historyStats?.()?.protocolVersion === 2 &&
       editor.supportsControlInsertionAbi?.() === true;
+    content.fieldRemovalAvailable =
+      content.controlInsertionAvailable && editor.supportsFieldRemovalAbi?.() === true;
     const chartProfileVersion = editor?.chartCreateProfileVersion?.();
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion
@@ -1757,6 +1759,12 @@ export function createReaderRuntime({
                 historyStats?.poisoned !== true &&
                 !historyPoisoned &&
                 editor?.supportsControlInsertionAbi?.() === true,
+              fieldRemovalAvailable:
+                historyEnabled &&
+                historyStats?.protocolVersion === 2 &&
+                historyStats?.poisoned !== true &&
+                !historyPoisoned &&
+                editor?.supportsFieldRemovalAbi?.() === true,
               imageInsertionAvailable:
                 historyEnabled &&
                 !historyPoisoned &&
@@ -3782,23 +3790,28 @@ export function createReaderRuntime({
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
         reply({ kind: message.kind, content: hwpxDisplay() });
-      } else if (message.kind === 'insert-control') {
+      } else if (message.kind === 'insert-control' || message.kind === 'remove-field') {
+        const removing = message.kind === 'remove-field';
         if (
           (format !== 'hwpx' && format !== 'hwp5') ||
           !editor ||
           !historyEnabled ||
           editor.historyStats?.()?.protocolVersion !== 2 ||
-          editor.supportsControlInsertionAbi?.() !== true
+          (removing ? editor.supportsFieldRemovalAbi : editor.supportsControlInsertionAbi)?.() !==
+            true
         )
-          throw Error('ControlInsertionUnavailable');
+          throw Error(removing ? 'FieldRemovalUnavailable' : 'ControlInsertionUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
-        atomicOutcome = editor.insertControl(message.request);
+        atomicOutcome = removing
+          ? editor.removeField(message.request)
+          : editor.insertControl(message.request);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
-        if (!applied) throw Error('InvalidControlInsertResult');
+        if (!applied)
+          throw Error(removing ? 'InvalidFieldRemovalResult' : 'InvalidControlInsertResult');
         if (format === 'hwpx') {
           reader = await createHwpxReader(module);
           preview = reader.readTextEvents(editor.saveForDisplay());
@@ -3806,7 +3819,9 @@ export function createReaderRuntime({
         reply({
           kind: message.kind,
           changed: true,
-          controlCaret: atomicOutcome.controlCaret,
+          ...(removing
+            ? { fieldPlace: atomicOutcome.fieldPlace }
+            : { controlCaret: atomicOutcome.controlCaret }),
           content: format === 'hwpx' ? hwpxDisplay() : hwp5Display(),
         });
       } else if (

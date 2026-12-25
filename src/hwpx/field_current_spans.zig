@@ -120,12 +120,21 @@ fn projectMode(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
         const finish = points.get(report.markers[range.end_marker].element_index) orelse return error.SourceBindingMismatch;
         if (begin.row > finish.row or (begin.row == finish.row and begin.unit > finish.unit)) return error.InvalidFieldLinks;
         for (begin.row..finish.row + 1) |row| {
+            // Rows of a table in the first paragraph come after it, but the field may begin behind the table.
+            const part = current.paragraphs[row].template_element;
+            if (part != current.paragraphs[begin.row].template_element and part != current.paragraphs[finish.row].template_element and !try between(tree, part, range)) continue;
             if (spans.items.len >= limit) return error.LimitExceeded;
             if (row != finish.row and lengths[row] == null) lengths[row] = try length(a, tree, &current.paragraphs[row]);
             try spans.append(a, .{ .begin_element = begin_element, .paragraph_index = row, .start = if (row == begin.row) begin.unit else 0, .end = if (row == finish.row) finish.unit else lengths[row].? });
         }
     }
     return .{ .spans = try spans.toOwnedSlice(a), .points = points, .canonical = canonical };
+}
+
+fn between(tree: *const Tree, paragraph: usize, range: @import("field_text_ranges.zig").Range) !bool {
+    if (paragraph >= tree.elements.len) return error.SourceBindingMismatch;
+    const element = tree.elements[paragraph];
+    return element.start_tag.start >= range.content_start and element.end <= range.content_end;
 }
 
 fn length(a: std.mem.Allocator, tree: *const Tree, row: *const @import("paragraph_structure_values.zig").Paragraph) !usize {

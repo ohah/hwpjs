@@ -29,9 +29,39 @@ pub fn needed(session: *const editor.Session, command: history.Command) bool {
     return switch (command.kind) {
         .named_field_create, .named_field_rename, .hyperlink_insert, .hyperlink_retarget => pending(session, command.section),
         .named_field_parameters => parametersPending(session, command.section),
+        // The mark leaves the source, so this edit always starts from the written document.
+        .field_remove => true,
+        .merge => outOfOrder(session, command),
         .document_text => if (command.document_text_intent) |intent| intent.written else false,
         else => false,
     };
+}
+
+/// A paragraph that was split keeps the places of its text and field marks in the source. Text typed
+/// into an empty first part can take a place behind a mark or the text of the second part. The two
+/// parts then join as the paragraphs they are in the written document.
+fn outOfOrder(session: *const editor.Session, command: history.Command) bool {
+    if (!writable(session, command.section)) return false;
+    const section = &session.sections[command.section];
+    const values = if (section.structure_values) |*values| values else return false;
+    if (command.paragraph < section.first_paragraph) return false;
+    const index = command.paragraph - section.first_paragraph;
+    const next = if (command.right_paragraph) |right| right -| section.first_paragraph else index + 1;
+    if (next != index + 1 or next >= values.paragraphs.len) return false;
+    const left = &values.paragraphs[index];
+    const right = &values.paragraphs[next];
+    if (left.template_element != right.template_element or right.generated_id == null or left.pieces != null or right.pieces != null) return false;
+    const left_marks = left.field_positions orelse return false;
+    const right_marks = right.field_positions orelse return false;
+    const elements = section.tree.elements;
+    var last: usize = 0;
+    for (left.sites.items) |site| if (site.text.len != 0) {
+        last = @max(last, site.start);
+    };
+    for (left_marks) |mark| last = @max(last, elements[mark.element_index].start_tag.start);
+    for (right.sites.items) |site| if (site.text.len != 0 and site.start < last) return true;
+    for (right_marks) |mark| if (elements[mark.element_index].start_tag.start < last) return true;
+    return false;
 }
 
 /// The same document with every pending value written into its source.
@@ -55,6 +85,12 @@ pub fn prepare(session: *const editor.Session, before: []const u8, command: hist
     if (command.kind == .document_text) try command.document_text_intent.?.assertCurrent(session);
     var written = try reopen(session, before);
     defer written.deinit();
+    if (command.kind == .field_remove) {
+        const begin = try writtenField(session, &written, command.section, command.begin_element);
+        const bytes = try @import("field_remove.zig").write(&written, command.section, begin, command.field_place orelse return error.InvalidFieldElement);
+        defer session.allocator.free(bytes);
+        return try reopen(session, bytes);
+    }
     var request = command;
     switch (command.kind) {
         // Named fields are listed from the live source tree.

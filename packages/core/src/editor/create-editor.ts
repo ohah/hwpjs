@@ -310,7 +310,15 @@ import {
   controlInsertPlace,
   type InsertControlPayload,
 } from '../commands/control-insert.ts';
+import {
+  REMOVE_FIELD_COMMAND,
+  captureFieldRemovePayload,
+  fieldPlaceSelection,
+  fieldRemoveMessage,
+  type RemoveFieldPayload,
+} from '../commands/field-remove.ts';
 import { checkedControlCaret } from '../../../../js/control-insert.mjs';
+import { checkedFieldPlace } from '../../../../js/field-remove.mjs';
 import { checkedNoteCaret } from '../../../../js/hwpx-note-create.mjs';
 import {
   createParagraphSelection,
@@ -1041,6 +1049,7 @@ export function createEditor(options: CreateEditorOptions) {
                 'nativeTextDelta',
                 'noteCaret',
                 'controlCaret',
+                'fieldPlace',
                 'historyPoisoned',
               ].includes(key),
           ),
@@ -1517,6 +1526,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-footnote',
             'insert-endnote',
             'insert-control',
+            'remove-field',
             'insert-document',
             'source-table-grid',
             'hwp5-table-delete',
@@ -1655,6 +1665,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-footnote',
             'insert-endnote',
             'insert-control',
+            'remove-field',
             'insert-document',
           ].includes(message.kind) &&
           reply.formattingRefreshRequired === true
@@ -1673,6 +1684,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-footnote',
             'insert-endnote',
             'insert-control',
+            'remove-field',
             'insert-document',
           ].includes(message.kind) &&
           reply.formattingNativeCode === 2
@@ -1693,6 +1705,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-footnote',
             'insert-endnote',
             'insert-control',
+            'remove-field',
             'insert-document',
           ].includes(message.kind) &&
           reply.error
@@ -1801,6 +1814,11 @@ export function createEditor(options: CreateEditorOptions) {
         if (message.kind === 'insert-control') {
           const caret = checkedControlCaret(reply.controlCaret);
           if (caret) selection = createParagraphSelection(nextState(), { ...caret, startUnit: 0 });
+        }
+        if (message.kind === 'remove-field') {
+          const next = nextState();
+          const place = checkedFieldPlace(reply.fieldPlace);
+          selection = createParagraphSelection(next, fieldPlaceSelection(place, next));
         }
         if (
           message.kind === 'split' &&
@@ -2147,34 +2165,36 @@ export function createEditor(options: CreateEditorOptions) {
                             ? captureNoteInsertPayload(payload)
                             : command.id === INSERT_CONTROL_COMMAND.id
                               ? captureControlInsertPayload(payload)
-                              : logicalSplice
-                                ? captureCreatedCellSplicePayload(payload)
-                                : objectGeometry
-                                  ? captureObjectGeometryPayload(payload)
-                                  : inlineKind
-                                    ? captureInlineObjectInsertPayload(
-                                        payload,
-                                        inlineKind,
-                                        createdCellTextTargets,
-                                      )
-                                    : hwp5EquationScript
-                                      ? captureHwp5EquationScriptPayload(payload)
-                                      : pageRestart
-                                        ? capturePageRestartPayload(payload)
-                                        : pageSettings
-                                          ? capturePageSettingsPayload(payload)
-                                          : split
-                                            ? captureSourceTableCellSplitPayload(payload)
-                                            : merge || width || height
-                                              ? payload
-                                              : command.id === EDIT_SOURCE_TABLE_GRID_COMMAND.id
-                                                ? captureSourceTableGridRequest(
-                                                    payload,
-                                                    (snapshot.content as any)?.format,
-                                                  )
-                                                : command.id === INSERT_DOCUMENT_COMMAND.id
-                                                  ? captureDocumentInsertPayload(payload)
-                                                  : copyOwned(payload);
+                              : command.id === REMOVE_FIELD_COMMAND.id
+                                ? captureFieldRemovePayload(payload)
+                                : logicalSplice
+                                  ? captureCreatedCellSplicePayload(payload)
+                                  : objectGeometry
+                                    ? captureObjectGeometryPayload(payload)
+                                    : inlineKind
+                                      ? captureInlineObjectInsertPayload(
+                                          payload,
+                                          inlineKind,
+                                          createdCellTextTargets,
+                                        )
+                                      : hwp5EquationScript
+                                        ? captureHwp5EquationScriptPayload(payload)
+                                        : pageRestart
+                                          ? capturePageRestartPayload(payload)
+                                          : pageSettings
+                                            ? capturePageSettingsPayload(payload)
+                                            : split
+                                              ? captureSourceTableCellSplitPayload(payload)
+                                              : merge || width || height
+                                                ? payload
+                                                : command.id === EDIT_SOURCE_TABLE_GRID_COMMAND.id
+                                                  ? captureSourceTableGridRequest(
+                                                      payload,
+                                                      (snapshot.content as any)?.format,
+                                                    )
+                                                  : command.id === INSERT_DOCUMENT_COMMAND.id
+                                                    ? captureDocumentInsertPayload(payload)
+                                                    : copyOwned(payload);
     return {
       command: command as EditorCommand<unknown>,
       payload: owned,
@@ -2254,6 +2274,15 @@ export function createEditor(options: CreateEditorOptions) {
         };
         guard();
         return await mutate(noteInsertMessage(payload, state, kind), payload.target, false, guard);
+      }
+      if (pending.command.id === REMOVE_FIELD_COMMAND.id) {
+        const payload = pending.payload as RemoveFieldPayload;
+        const guard = () => {
+          requireReady(payload.target, true);
+          fieldRemoveMessage(payload, state);
+        };
+        guard();
+        return await mutate(fieldRemoveMessage(payload, state), payload.target, false, guard);
       }
       if (pending.command.id === INSERT_CONTROL_COMMAND.id) {
         const payload = pending.payload as InsertControlPayload;
@@ -3932,6 +3961,7 @@ export function createEditor(options: CreateEditorOptions) {
         'insert-footnote',
         'insert-endnote',
         'insert-control',
+        'remove-field',
         'insert-document',
         'document-insert-capabilities',
         'inline-object-owner',

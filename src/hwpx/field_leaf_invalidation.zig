@@ -13,7 +13,7 @@ pub fn note(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree
         if (field.section != section or field.content_end <= element.start_tag.start or element.end <= field.content_start) continue;
         if (element.start_tag.start < field.content_start or element.end > field.content_end) return unsupported;
         const marker = source.report.markers[field.begin_marker];
-        if (!@import("field_text_kind.zig").supported(marker.begin.?.type_raw orelse "")) return unsupported;
+        if (!@import("field_label_marker_policy.zig").supported(marker, true)) return unsupported;
         var found = false;
         for (output.items) |*value| if (value.element_index == marker.element_index) {
             value.dirty = true;

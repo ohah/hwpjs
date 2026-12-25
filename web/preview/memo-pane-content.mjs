@@ -2,6 +2,13 @@ import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
 
 const key = (section, paragraph) => `${section}:${paragraph}`;
 
+/** The engine counts paragraphs from one. */
+function memoText(text) {
+  if (!text) return {};
+  const point = ({ paragraph, unit }) => ({ paragraph: paragraph - 1, unit });
+  return { text: { start: point(text.start), end: point(text.end) } };
+}
+
 /** The memos of a document and the document without them. The body never flows around a memo. */
 export function selectMemoPane(content) {
   return content.format === 'hwp5' ? selectHwp5MemoPane(content) : selectHwpxMemoPane(content);
@@ -43,6 +50,7 @@ function selectHwpxMemoPane(content) {
         memoNode: memo.field_node,
         listNode: memo.list_node,
         anchorParagraph: anchor?.paragraph,
+        ...memoText(memo.text),
         paragraphs: [],
       });
     }

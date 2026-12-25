@@ -317,7 +317,15 @@ pub fn build(b: *std.Build) void {
             "a memo names its time the way saved files do",
             "a new memo repeats the records of a saved one",
             "a new memo releases partial output",
-        }, .step = "test-control-insert", .description = "도형·글상자·머리말·꼬리말 만들기와 이력을 검사합니다" },
+            "HWPX paragraphs keep a memo while lines and shapes change",
+            "HWPX memos stand around links and inside them but never cut one",
+            "HWPX a line typed in front of a link joins it without entering the link",
+            "HWPX removing a memo keeps the text it was about",
+            "HWPX removing a memo leaves nothing behind when memory runs out",
+            "HWPX removing a link keeps its text and the other links",
+            "HWP5 removing a memo gives back the document without it",
+            "HWP5 removing a link happens once",
+        }, .step = "test-control-insert", .description = "도형·글상자·머리말·꼬리말·메모 만들기, 메모·링크 지우기와 이력을 검사합니다" },
     }) |entry| {
         const extension_tests = b.addTest(.{
             .use_llvm = true,

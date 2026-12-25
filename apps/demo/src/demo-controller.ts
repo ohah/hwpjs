@@ -44,6 +44,7 @@ import {
   createHwpxEquationColorEditor,
 } from '@hwpjs/core';
 import { createHyperlinkTool, type HyperlinkCommands } from './hyperlink-tool.ts';
+import { createFieldRemoveTool } from './field-remove-tool.ts';
 import {
   INSERT_PAGE_BREAK_COMMAND,
   INSERT_COLUMN_BREAK_COMMAND,
@@ -751,6 +752,11 @@ export async function mountDemo(
       host?.focus?.();
     },
   });
+  const fieldRemove = createFieldRemoveTool({
+    editor,
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const hyperlink = createHyperlinkTool({
     root,
     state: () => editor.getEditorState(),
@@ -780,6 +786,9 @@ export async function mountDemo(
                 );
         if (result.status !== 'committed-with-snapshot' && result.status !== 'known-no-op')
           throw Error('HyperlinkApplyFailed');
+      },
+      remove: async () => {
+        if (!(await fieldRemove.remove('hyperlink'))) throw Error('HyperlinkRemoveFailed');
       },
     },
     onStatus: note,
@@ -923,6 +932,7 @@ export async function mountDemo(
       'insert-header': controlInsert.presentation('header'),
       'insert-footer': controlInsert.presentation('footer'),
       'insert-comment': controlInsert.presentation('memo'),
+      'delete-comment': fieldRemove.presentation(),
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
@@ -1499,6 +1509,10 @@ export async function mountDemo(
     }
     if (action.command === 'insert-comment') {
       void controlInsert.insertMemo();
+      return;
+    }
+    if (action.command === 'delete-comment') {
+      void fieldRemove.remove('memo');
       return;
     }
     if (action.command === 'insert-header' || action.command === 'insert-footer') {

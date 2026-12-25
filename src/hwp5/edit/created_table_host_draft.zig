@@ -24,17 +24,35 @@ pub fn removeExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, range
 pub fn wrapWebField(a: std.mem.Allocator, p: model.Paragraph, start: u32, end: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize) !model.Paragraph {
     const id = @import("hyperlink_web.zig").id;
     const markers = @import("../body/object_anchor_write.zig");
+    // A link holds text only.
+    const before = try @import("plain_text_content.zig").editableTextBytes(a, p);
+    defer a.free(before);
+    try @import("control_boundaries.zig").validate(before, start, end);
+    try @import("../body/field_span.zig").protectFormulaLabels(before, start, end);
     return wrapField(a, p, start, end, ranges, char_count, limit, markers.extended(3, id), markers.extended(4, id & 0x00ffffff));
 }
 
 pub fn wrapField(a: std.mem.Allocator, p: model.Paragraph, start: u32, end: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, first: [16]u8, last: [16]u8) !model.Paragraph {
     const before = try @import("plain_text_content.zig").editableTextBytes(a, p);
     defer a.free(before);
-    try @import("control_boundaries.zig").validate(before, start, end);
-    try @import("../body/field_span.zig").protectFormulaLabels(before, start, end);
+    // The text between the marks stays, whatever it holds. The check below finds a field that is cut.
+    for ([_]u32{ start, end }) |unit| try @import("control_boundaries.zig").validate(before, unit, unit);
+    try @import("../body/field_span.zig").protectFormulas(before, start, end);
     var with_end = try replaceExtended(a, p, end, ranges, char_count, limit, .{ .insert = last }, false);
     defer with_end.deinit(a);
     var result = try replaceExtended(a, with_end, start, ranges, char_count, limit, .{ .insert = first }, false);
+    errdefer result.deinit(a);
+    const after = try @import("plain_text_content.zig").textBytes(a, result);
+    defer a.free(after);
+    try @import("../body/field_span.zig").validateLocal(after);
+    return result;
+}
+
+/// Take both marks of a field away. The text between them stays.
+pub fn unwrapField(a: std.mem.Allocator, p: model.Paragraph, start: u32, end: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, first: [16]u8, last: [16]u8) !model.Paragraph {
+    var without_end = try replaceExtended(a, p, end, ranges, char_count, limit, .{ .remove = last }, false);
+    defer without_end.deinit(a);
+    var result = try replaceExtended(a, without_end, start, ranges, char_count, limit, .{ .remove = first }, false);
     errdefer result.deinit(a);
     const after = try @import("plain_text_content.zig").textBytes(a, result);
     defer a.free(after);

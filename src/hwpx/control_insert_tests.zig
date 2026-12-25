@@ -79,6 +79,51 @@ test "HWPX new drawings headers and footers keep one history step and reopen" {
     }) |value| for (0..2) |section| try lifecycle(t.allocator, value, section);
 }
 
+test "HWPX memos stand around links and inside them but never cut one" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/hyperlink.hwpx", a, .limited(4_000_000));
+    defer a.free(input);
+    // 하이퍼링크 테스트 is the link, and naver.com stands behind it.
+    for ([_]struct { unit: u32, length: u32, allowed: bool = true }{
+        .{ .unit = 0, .length = 9 },
+        .{ .unit = 0, .length = 14 },
+        .{ .unit = 2, .length = 3 },
+        .{ .unit = 0, .length = 5 },
+        .{ .unit = 12, .length = 4 },
+        .{ .unit = 5, .length = 6, .allowed = false },
+    }) |case| {
+        var session = try editor.open(a, input, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        const before = try text(&session, 0, 1);
+        defer a.free(before);
+        var observed = try owner.observe(&session, .{ .section = 0, .paragraph = 1 }, case.unit, history.revision());
+        defer observed.deinit(a);
+        var receipt: api.Receipt = undefined;
+        const request: api.Request = .{ .lease = observed.lease, .target = observed.target(), .value = .{ .kind = .memo, .memo = .{ .length = case.length, .created = 1 } }, .receipt_out = &receipt };
+        const command: histories.Command = .{ .kind = .control_insert, .paragraph = request.target.paragraph, .start = case.unit, .deleted = 0, .inserted = "", .control_insert = &request };
+        if (!case.allowed) {
+            try t.expectError(error.ProtectedFieldRange, history.apply(&session, command));
+            continue;
+        }
+        errdefer std.debug.print("memo at {d}, {d}\n", .{ case.unit, case.length });
+        try t.expect(try history.apply(&session, command));
+        const after = try text(&session, 0, 1);
+        defer a.free(after);
+        try t.expectEqualStrings(before, after);
+        // The text in both is still text, and one more memo there would hold or cut the first.
+        const label = (try @import("field_label_range_target.zig").select(&session, 0, 1, case.unit + 1, case.unit + 1)).?;
+        try t.expect(try history.apply(&session, .{ .kind = .field, .begin_element = label.begin_element, .paragraph = 1, .start = case.unit + 1, .deleted = 0, .inserted = "글" }));
+        try t.expect(try history.undo(&session));
+        var again = try owner.observe(&session, .{ .section = 0, .paragraph = 1 }, case.unit, history.revision());
+        defer again.deinit(a);
+        const second: api.Request = .{ .lease = again.lease, .target = again.target(), .value = request.value };
+        try t.expectError(error.ProtectedFieldRange, history.apply(&session, .{ .kind = .control_insert, .paragraph = second.target.paragraph, .start = case.unit, .deleted = 0, .inserted = "", .control_insert = &second }));
+    }
+}
+
 /// One edit at the paragraph of a memo, and the text that its paragraphs hold afterwards.
 const Around = struct { object: bool = false, edits: []const histories.Command, text: []const []const u8 };
 
@@ -236,4 +281,33 @@ test "HWPX new text takes the style Hancom Office gives it" {
     const read = @import("control_style_resources.zig").read;
     try t.expectEqual(values.Resources{ .paragraph = 11, .character = 12, .style = 10 }, try read(a, &tree, .footer));
     try t.expectEqual(values.Resources{ .paragraph = 1, .character = 2, .style = 0 }, try read(a, &tree, .textbox));
+}
+
+test "HWPX a line typed in front of a link joins it without entering the link" {
+    const a = t.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "legacy/rust/crates/hwp-core/tests/fixtures/hyperlink.hwpx", a, .limited(4_000_000));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    try t.expect(try history.apply(&session, .{ .kind = .split, .paragraph = 1, .start = 0, .deleted = 0, .inserted = "" }));
+    try t.expect(try history.apply(&session, .{ .kind = .plain, .paragraph = 1, .start = 0, .deleted = 0, .inserted = "앞" }));
+    const parts = try session.save();
+    defer a.free(parts);
+    const join: histories.Command = .{ .kind = .merge, .paragraph = 1, .start = 0, .deleted = 0, .inserted = "" };
+    try t.expect(try history.apply(&session, join));
+    const joined = try text(&session, 0, 1);
+    defer a.free(joined);
+    try t.expect(std.mem.startsWith(u8, joined, "앞하이퍼링크"));
+    const labels = try session.fieldLabels(0, 1);
+    defer a.free(labels);
+    try t.expectEqual(@as(usize, 1), labels.len);
+    try t.expectEqual(@as(usize, 1), labels[0].start);
+    try t.expect(try history.undo(&session));
+    const again = try session.save();
+    defer a.free(again);
+    try t.expectEqualSlices(u8, parts, again);
+    try t.expect(try history.redo(&session));
 }

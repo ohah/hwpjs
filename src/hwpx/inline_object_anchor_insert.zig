@@ -35,8 +35,8 @@ fn segmentStart(sites: *const sites_mod.Sites, tree: *const Tree, segment: posit
 const Edge = struct { node: usize, at: usize };
 /// No text stands beside the field at this position. The object then goes into
 /// the run right before the begin marker or right after the end marker.
-fn fieldEdge(tree: *const Tree, paragraph: usize, fields: @import("field_spans.zig").Spans, sites: *const sites_mod.Sites, segments: []const positions.Segment, inside: usize, unit: u32) !Edge {
-    var span = fields.inside(inside, inside + 1) orelse return error.SourceBindingMismatch;
+fn fieldEdge(tree: *const Tree, paragraph: usize, fields: @import("field_spans.zig").Spans, sites: *const sites_mod.Sites, segments: []const positions.Segment, inside: usize, unit: u32, within: ?usize) !Edge {
+    var span = fields.innermost(inside, inside + 1) orelse return error.SourceBindingMismatch;
     // Every step leaves one field, so nested fields end the loop.
     for (fields.items) |_| {
         var first: usize = std.math.maxInt(usize);
@@ -52,7 +52,8 @@ fn fieldEdge(tree: *const Tree, paragraph: usize, fields: @import("field_spans.z
         const marker = (if (trailing) span.finish else span.begin) orelse return error.ProtectedFieldRange;
         const node = try runChild(tree, paragraph, marker);
         const at = if (trailing) tree.elements[node].end else tree.elements[node].start_tag.start;
-        span = fields.inside(at, at) orelse return .{ .node = node, .at = at };
+        if (fields.directly(at, at, within)) return .{ .node = node, .at = at };
+        span = fields.innermost(at, at) orelse return error.ProtectedFieldRange;
     }
     return error.ProtectedFieldRange;
 }
@@ -72,9 +73,10 @@ pub const Guard = struct {
     check: *const fn (*anyopaque, usize, usize, usize) anyerror!void,
 };
 pub fn write(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, unit: u32, witness: []const u8, fragment: []const u8, limit: usize) ![]u8 {
-    return writeChecked(a, tree, paragraph, unit, witness, fragment, limit, null);
+    return writeChecked(a, tree, paragraph, unit, witness, fragment, limit, null, null);
 }
-pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, unit: u32, witness: []const u8, fragment: []const u8, limit: usize, guard: ?Guard) ![]u8 {
+/// `within` is the beginning mark of the field that takes the fragment. An object goes into none.
+pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, unit: u32, witness: []const u8, fragment: []const u8, limit: usize, guard: ?Guard, within: ?usize) ![]u8 {
     const options: sites_mod.Options = .{ .materialize_tab_boundaries = true, .materialize_anchor_boundaries = true, .max_text_bytes = @import("../image/image_insertion.zig").max_text_bytes };
     var sites = try sites_mod.collect(a, tree, options);
     defer sites.deinit(a);
@@ -115,12 +117,12 @@ pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, u
             if (unit < segment.start_unit or unit > segment.end_unit) continue;
             const site = sites.items[segment.index];
             // A field shares its edge with the text beside it. That text takes the object.
-            if (fields.inside(site.start, site.end) != null) {
+            if (!fields.directly(site.start, site.end, within)) {
                 if (enclosed == null) enclosed = segment;
             } else if (selected == null) selected = segment;
         } else if (unit == segment.start_unit or unit == segment.end_unit) {
             const at = if (unit == segment.start_unit) tree.elements[segment.index].start_tag.start else tree.elements[segment.index].end;
-            if (fields.inside(at, at) != null) {
+            if (!fields.directly(at, at, within)) {
                 if (enclosed == null) enclosed = segment;
             } else if (boundary == null) boundary = segment;
         }
@@ -189,7 +191,7 @@ pub fn writeChecked(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, u
         }
     } else if (enclosed) |segment| {
         const at = segmentStart(&sites, tree, segment);
-        const edge = try fieldEdge(tree, paragraph, fields, &sites, segments, at, unit);
+        const edge = try fieldEdge(tree, paragraph, fields, &sites, segments, at, unit, within);
         actual_node = edge.node;
         start = edge.at;
         end = start;
