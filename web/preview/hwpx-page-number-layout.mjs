@@ -2,6 +2,7 @@ import { formatNumber } from './number-format.mjs';
 import { placePageNumberGlyph, spacesPageNumbers } from './page-number-glyphs.mjs';
 import {
   bindHwpxPageControls,
+  hwpxPageNumberPositions,
   hwpxPageControlOwners,
   startsOnParity,
 } from './hwpx-page-controls.mjs';
@@ -49,6 +50,7 @@ export function attachHwpxPageNumbers(content, layout, measure) {
   if (!controlsByPage) return fail('AmbiguousHwpxPageControlPage');
   let active = null,
     activeOwner,
+    positionsByPage,
     position = 0;
   let counter = source.initialPage,
     previousSection;
@@ -68,12 +70,14 @@ export function attachHwpxPageNumbers(content, layout, measure) {
       seenSections.add(section);
       previousSection = section;
       if (declaration.startPage) counter = declaration.startPage;
-      if (declaration.position) {
-        active = declaration.position;
-        position = positions.indexOf(active.position);
-        activeOwner = ownerFor(section, active);
-        if (position < 0 || !activeOwner) return fail('UnsupportedHwpxPageNumberPosition');
-      }
+      positionsByPage = hwpxPageNumberPositions(declaration, ownerFor, layout);
+    }
+    const declared = positionsByPage.get(ordinal) ?? (first ? positionsByPage.get(null) : null);
+    if (declared) {
+      active = declared;
+      position = positions.indexOf(active.position);
+      activeOwner = ownerFor(section, active);
+      if (position < 0 || !activeOwner) return fail('UnsupportedHwpxPageNumberPosition');
     }
     const { restart, hide, hideHeader, hideFooter } = controlsByPage.get(ordinal) ?? {};
     if (restart !== undefined) counter = restart;

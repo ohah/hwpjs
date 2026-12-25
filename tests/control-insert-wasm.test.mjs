@@ -5,6 +5,7 @@ import { checkedControlCaret, checkedControlInsertOptions } from '../js/control-
 import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { createHwpxReader } from '../js/hwpx.mjs';
 import { createHwpxEditor } from '../js/hwpx-editor.mjs';
+import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
 const fixture = (name) =>
@@ -162,6 +163,52 @@ for (const [format, open] of Object.entries(formats)) {
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
   });
 }
+
+for (const [format, open] of Object.entries(formats))
+  test(`${format}: a page number is saved with its place and its look`, async () => {
+    const document = await open();
+    const before = document.save();
+    const wasmModule = await WebAssembly.compile(wasm);
+    // The document already has numbers of its own, so the new ones are the last.
+    const numbers = async () => {
+      const reader = createReaderRuntime({ wasmModule });
+      const bytes = new Uint8Array(document.save());
+      const reply = await reader.request({ kind: 'load', format, bytes });
+      const { hwpxPageNumberSource, pageControlSources } = reply.content;
+      if (format === 'hwp5')
+        return pageControlSources
+          .filter((control) => control.kind === 'position')
+          .map(({ attributes, dash }) => [attributes, dash]);
+      const [section] = hwpxPageNumberSource.sections;
+      return [section.position, ...section.laterPositions]
+        .filter(Boolean)
+        .map((number) => [number.position, number.format, number.sideChar]);
+    };
+    const old = await numbers();
+    const add = (pageNumber) => document.insert({ kind: 'page-number', pageNumber });
+    assert.equal(add({ position: 'bottom-center' }).application, 'applied');
+    const plain = add({ position: 'top-right', format: 'roman-small', dashes: false });
+    assert.deepEqual([plain.application, plain.controlCaret], ['applied', null]);
+    const [first, second] = {
+      hwp5: [
+        [5 << 8, 45],
+        [(3 << 8) | 3, 0],
+      ],
+      hwpx: [
+        ['BOTTOM_CENTER', 'DIGIT', '-'],
+        ['TOP_RIGHT', 'ROMAN_SMALL', ''],
+      ],
+    }[format];
+    const now = await numbers();
+    assert.equal(now.length, old.length + 2);
+    for (const number of [first, second])
+      assert.ok(now.some((value) => JSON.stringify(value) === JSON.stringify(number)));
+    for (const pageNumber of [{ position: 'middle' }, { position: 'none', format: 'words' }])
+      assert.throws(() => add(pageNumber), /InvalidControlInsertRequest/);
+    document.editor.undo();
+    document.editor.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
+  });
 
 // The section and column definitions come before the text of an HWP5 paragraph,
 // and each mark of a field takes eight units there.

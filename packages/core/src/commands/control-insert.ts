@@ -18,6 +18,7 @@ export type {
   ControlInsertKind,
   DrawingInsertBox,
   MemoInsertValues,
+  PageNumberInsertValues,
   PageAreaInsertArea,
   ControlInsertResources,
   ControlInsertOptions,

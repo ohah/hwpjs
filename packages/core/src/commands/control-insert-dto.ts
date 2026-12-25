@@ -2,7 +2,7 @@ import type { InlineObjectOwnedAddress } from './inline-object-placement-dto.ts'
 
 export type DrawingInsertKind = 'rectangle' | 'ellipse' | 'line' | 'textbox';
 export type PageAreaInsertKind = 'header' | 'footer';
-export type ControlInsertKind = DrawingInsertKind | PageAreaInsertKind | 'memo';
+export type ControlInsertKind = DrawingInsertKind | PageAreaInsertKind | 'memo' | 'page-number';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -32,6 +32,33 @@ export interface MemoInsertValues {
   /** How far the clock of the author is ahead of UTC. The local one by default. */
   readonly offsetMinutes?: number;
 }
+/** The number of this page and of the pages after it, until another one follows. */
+export interface PageNumberInsertValues {
+  /** `none` ends the number here. Outside and inside are the edges of facing pages. */
+  readonly position:
+    | 'none'
+    | 'top-left'
+    | 'top-center'
+    | 'top-right'
+    | 'bottom-left'
+    | 'bottom-center'
+    | 'bottom-right'
+    | 'outside-top'
+    | 'outside-bottom'
+    | 'inside-top'
+    | 'inside-bottom';
+  readonly format?:
+    | 'digit'
+    | 'circled-digit'
+    | 'roman-capital'
+    | 'roman-small'
+    | 'latin-capital'
+    | 'latin-small'
+    | 'hangul-syllable'
+    | 'ideograph';
+  /** A dash on both sides of the number. True by default. */
+  readonly dashes?: boolean;
+}
 /** Without them, new text takes the style Hancom Office gives it. */
 export interface ControlInsertResources {
   readonly paragraph: number;
@@ -54,12 +81,14 @@ export type ControlInsertOptions =
       readonly kind: 'memo';
       readonly memo: MemoInsertValues;
       readonly resources?: ControlInsertResources;
-    };
+    }
+  | { readonly kind: 'page-number'; readonly pageNumber: PageNumberInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: Required<DrawingInsertBox>;
   readonly area?: Required<PageAreaInsertArea>;
   readonly memo?: Required<MemoInsertValues>;
+  readonly pageNumber?: Required<PageNumberInsertValues>;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

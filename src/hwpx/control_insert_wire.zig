@@ -8,10 +8,11 @@ pub const Request = struct {
     box: ?values.Box = null,
     area: ?values.Area = null,
     memo: ?values.Memo = null,
+    page_number: ?values.PageNumber = null,
     resources: ?values.Resources = null,
 
     pub fn value(self: Request) values.Values {
-        return .{ .kind = self.kind, .box = self.box, .area = self.area, .memo = self.memo, .resources = self.resources };
+        return .{ .kind = self.kind, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .resources = self.resources };
     }
 };
 

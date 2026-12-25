@@ -1,4 +1,4 @@
-//! Values shared by both formats when a drawing, a header, a footer or a memo is created.
+//! Values shared by both formats when a drawing, a header, a footer, a memo or a page number is created.
 //! Ownership, ids and history belong to each format.
 const std = @import("std");
 
@@ -10,18 +10,19 @@ pub const Kind = enum {
     header,
     footer,
     memo,
+    page_number,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .textbox => true,
-            .header, .footer, .memo => false,
+            .header, .footer, .memo, .page_number => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo => true,
-            .rectangle, .ellipse, .line => false,
+            .rectangle, .ellipse, .line, .page_number => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -83,6 +84,14 @@ pub const Memo = struct {
         return .{ year.year, month.month.numeric(), month.day_index + 1, day.getHoursIntoDay(), day.getMinutesIntoHour(), day.getSecondsIntoMinute() };
     }
 };
+/// Where the number stands on this page and on the pages after it, and what it looks like.
+/// Both formats list the places and the formats in this order.
+pub const PageNumber = struct {
+    position: enum(u4) { none, top_left, top_center, top_right, bottom_left, bottom_center, bottom_right, outside_top, outside_bottom, inside_top, inside_bottom },
+    format: enum(u8) { digit = 0, circled_digit = 1, roman_capital = 2, roman_small = 3, latin_capital = 4, latin_small = 5, hangul_syllable = 8, ideograph = 13 } = .digit,
+    /// A dash on both sides, as in "- 1 -".
+    dashes: bool = true,
+};
 /// Without them the text takes the paragraph and character shape of its style.
 pub const Resources = struct { paragraph: u32, character: u32, style: u32 };
 pub const Values = struct {
@@ -90,6 +99,7 @@ pub const Values = struct {
     box: ?Box = null,
     area: ?Area = null,
     memo: ?Memo = null,
+    page_number: ?PageNumber = null,
     resources: ?Resources = null,
 };
 
@@ -109,7 +119,7 @@ const max_created = 253402300799999;
 
 pub fn validate(value: Values) !void {
     const page_area = value.kind == .header or value.kind == .footer;
-    if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null)) return error.InvalidControlInsertRequest;
+    if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null)) return error.InvalidControlInsertRequest;
     if (value.resources != null and !value.kind.text()) return error.InvalidControlInsertRequest;
     if (value.box) |box| {
         if (box.width > max_size or box.height > max_size) return error.InvalidControlInsertSize;

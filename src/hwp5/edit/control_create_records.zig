@@ -28,6 +28,7 @@ pub fn controlId(kind: values.Kind) u32 {
         .header => rules.id("head"),
         .footer => rules.id("foot"),
         .memo => @import("memo_create_records.zig").field_id,
+        .page_number => rules.id("pgnp"),
     };
 }
 
@@ -41,7 +42,7 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
     var out: Records = .{ .a = a, .limit = limit, .version = version };
     errdefer out.bytes.deinit(a);
-    if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
+    if (value.page_number) |number| try pageNumber(&out, number, host_level) else if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
     const control = controlId(value.kind);
     return .{
         .allocator = a,
@@ -109,6 +110,17 @@ fn pageArea(out: *Records, value: values.Values, host_level: u10) !void {
     try paragraph(out, value.resources.?, host_level + 2);
 }
 
+fn pageNumber(out: *Records, value: values.PageNumber, host_level: u10) !void {
+    var control: [16]u8 = @splat(0);
+    var at: usize = 0;
+    put(u32, &control, &at, controlId(.page_number));
+    put(u32, &control, &at, @backingInt(value.format) | @as(u32, @backingInt(value.position)) << 8);
+    // No symbol of the user, and no letters right beside the number.
+    at += 6;
+    put(u16, &control, &at, if (value.dashes) '-' else 0);
+    try out.add(71, host_level + 1, &control);
+}
+
 fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !void {
     const box = value.box.?;
     const absolute = (4 << 15) | (2 << 18) | (1 << 26);
@@ -157,7 +169,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at = 20;
             break :blk 78;
         },
-        .header, .footer, .memo => unreachable,
+        .header, .footer, .memo, .page_number => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -167,7 +179,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
-        .header, .footer, .memo => unreachable,
+        .header, .footer, .memo, .page_number => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

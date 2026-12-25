@@ -21,21 +21,27 @@ export function decodeHwpxPageNumberDisplaySource(bytes) {
     invalid();
   let count = 0;
   for (const [index, section] of packet.sections.entries()) {
-    const position = section?.position;
+    const positions = [
+      ...(section?.position ? [section.position] : []),
+      ...(section?.laterPositions ?? []),
+    ];
     if (
       section?.section !== index ||
       !u32(section.startPage) ||
       !string(section.parity, 16) ||
       typeof section.hideFirst !== 'boolean' ||
       !Array.isArray(section.controls) ||
-      (position !== null &&
-        (!owner(position) ||
+      section.position === undefined ||
+      positions.some(
+        (position) =>
+          !owner(position) ||
           !string(position.position, 32) ||
           !string(position.format, 32) ||
-          !string(position.sideChar, 32)))
+          !string(position.sideChar, 32),
+      )
     )
       invalid();
-    count += section.controls.length;
+    count += section.controls.length + positions.length;
     if (count > 20000) invalid();
     for (const control of section.controls) {
       if (!owner(control)) invalid();

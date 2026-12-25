@@ -15,6 +15,7 @@ pub const Request = struct {
     receipt_out: ?*Receipt = null,
 };
 /// Serializer provenance, not a reusable edit permission.
+/// A page number has no id of its own, so its order among those of the section stands for it.
 pub const Receipt = struct { section: usize, kind: values.Kind, object_id: u32, paragraph_id: ?u32 };
 pub const Observed = struct { node: usize, paragraph: ?Paragraph };
 /// Current order number and the source element of the new paragraph.
@@ -36,6 +37,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .header => "header",
         .footer => "footer",
         .memo => "fieldBegin",
+        .page_number => "pageNum",
     };
 }
 
@@ -228,11 +230,25 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     defer a.free(changed);
     const bytes = try @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = current.sections[target.section].entry_index, .bytes = changed }}, .{ .max_output_bytes = options.max_output_bytes });
     errdefer a.free(bytes);
-    const receipt: Receipt = .{ .section = target.section, .kind = request.value.kind, .object_id = ids[0], .paragraph_id = if (request.value.kind.text()) ids[2] else null };
+    const receipt: Receipt = .{ .section = target.section, .kind = request.value.kind, .object_id = if (value.kind == .page_number) try pageNumberOrder(a, tree.source, changed, options.max_xml_bytes) else ids[0], .paragraph_id = if (request.value.kind.text()) ids[2] else null };
     var reopened = try editor.open(a, bytes, options);
     defer reopened.deinit();
     _ = try observe(&reopened, receipt);
     return .{ .bytes = bytes, .receipt = receipt };
+}
+
+fn pageNumberOrder(a: std.mem.Allocator, before: []const u8, after: []const u8, limit: usize) !u32 {
+    const at = std.mem.indexOfDiff(u8, before, after) orelse return error.InvalidControlInsertResult;
+    var tree = try @import("section_tree.zig").parse(a, after, 0, 0, .{ .max_xml_bytes = limit });
+    defer tree.deinit(a);
+    var count: u32 = 0;
+    var earlier: u32 = 0;
+    for (tree.elements) |element| if (element.is(uri, "pageNum")) {
+        count += 1;
+        earlier += @intFromBool(element.end <= at);
+    };
+    // The same number twice in a row differs only behind the second one.
+    return if (count == 0) error.InvalidControlInsertResult else @min(earlier, count - 1);
 }
 
 /// Find the new control and its own paragraph in a session that holds them.
@@ -242,8 +258,14 @@ pub fn observe(session: *const editor.Session, receipt: Receipt) !Observed {
     const section = &session.sections[receipt.section];
     const tree = &section.tree;
     var control: ?usize = null;
+    var order: u32 = 0;
     for (tree.elements, 0..) |element, node| {
         if (!element.is(uri, elementName(receipt.kind))) continue;
+        if (receipt.kind == .page_number) {
+            if (order == receipt.object_id) control = node;
+            order += 1;
+            continue;
+        }
         const id = fields.optionalUnsigned(a, tree, node, "id", 4096) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => continue,

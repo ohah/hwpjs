@@ -20,8 +20,8 @@ export function hwpxPageControlOwners(content) {
   };
 }
 
-/** The page a control acts on: the one where the paragraph that holds it begins. */
-export function bindHwpxPageControls(sections, ownerFor, layout, include = () => true) {
+/** The page where a paragraph begins, or undefined when the scene does not show it. */
+function pageOfOwners(layout) {
   const spans = new Map();
   // A paragraph that only carries a table has no line of its own; the page is that of the first
   // line after it, which is in the table.
@@ -45,20 +45,42 @@ export function bindHwpxPageControls(sections, ownerFor, layout, include = () =>
     if (!span) spans.set(id, { first: row.pageOrdinal });
     else span.first = Math.min(span.first, row.pageOrdinal);
   }
+  return (owner) => {
+    const span = owner && (spans.get(key(owner.section, owner.paragraph)) ?? following(owner));
+    return span && layout.pages[span.first] ? span.first : undefined;
+  };
+}
+
+/** The number positions of a section by the page that each begins on. The last one of a page holds. */
+export function hwpxPageNumberPositions(section, ownerFor, layout) {
+  const pageOf = pageOfOwners(layout);
+  const byPage = new Map();
+  let page = null;
+  for (const position of [section.position, ...(section.laterPositions ?? [])]) {
+    if (!position) continue;
+    // One without a line on a page acts with the one before it, or from the start of the section.
+    page = pageOf(ownerFor(section.section, position)) ?? page;
+    byPage.set(page, position);
+  }
+  return byPage;
+}
+
+/** The page a control acts on: the one where the paragraph that holds it begins. */
+export function bindHwpxPageControls(sections, ownerFor, layout, include = () => true) {
+  const pageOf = pageOfOwners(layout);
   const controlsByPage = new Map();
   for (const section of sections) {
     for (const control of section.controls) {
       if (!include(control)) continue;
-      const owner = ownerFor(section.section, control);
-      const span = owner && (spans.get(key(owner.section, owner.paragraph)) ?? following(owner));
-      if (!span || !layout.pages[span.first]) return null;
-      const pageControls = controlsByPage.get(span.first) ?? {};
+      const page = pageOf(ownerFor(section.section, control));
+      if (page === undefined) return null;
+      const pageControls = controlsByPage.get(page) ?? {};
       pageControls[control.kind] = control.value;
       if (control.kind === 'hide') {
         if (control.hideHeader) pageControls.hideHeader = true;
         if (control.hideFooter) pageControls.hideFooter = true;
       }
-      controlsByPage.set(span.first, pageControls);
+      controlsByPage.set(page, pageControls);
     }
   }
   return controlsByPage;

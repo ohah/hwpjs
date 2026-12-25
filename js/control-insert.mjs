@@ -10,7 +10,35 @@ const encoder = new TextEncoder();
 const maxSize = 0x7fffffff;
 const drawings = ['rectangle', 'ellipse', 'line', 'textbox'];
 const pageAreas = ['header', 'footer'];
-export const CONTROL_INSERT_KINDS = Object.freeze([...drawings, ...pageAreas, 'memo']);
+export const CONTROL_INSERT_KINDS = Object.freeze([
+  ...drawings,
+  ...pageAreas,
+  'memo',
+  'page-number',
+]);
+export const PAGE_NUMBER_POSITIONS = Object.freeze([
+  'none',
+  'top-left',
+  'top-center',
+  'top-right',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right',
+  'outside-top',
+  'outside-bottom',
+  'inside-top',
+  'inside-bottom',
+]);
+export const PAGE_NUMBER_FORMATS = Object.freeze([
+  'digit',
+  'circled-digit',
+  'roman-capital',
+  'roman-small',
+  'latin-capital',
+  'latin-small',
+  'hangul-syllable',
+  'ideograph',
+]);
 // The end of the year 9999.
 const maxTime = 253402300799999;
 
@@ -76,24 +104,42 @@ function checkedMemo(input) {
   };
 }
 
-const fieldOf = (kind) => (drawings.includes(kind) ? 'box' : kind === 'memo' ? 'memo' : 'area');
+function checkedPageNumber(input) {
+  const p = record(input, ['position'], ['format', 'dashes']);
+  const format = p.format ?? 'digit';
+  if (!PAGE_NUMBER_POSITIONS.includes(p.position) || !PAGE_NUMBER_FORMATS.includes(format))
+    throw Error('InvalidControlInsertRequest');
+  return { position: p.position, format, dashes: flag(p.dashes ?? true) };
+}
+
+const fieldOf = (kind) =>
+  drawings.includes(kind)
+    ? 'box'
+    : kind === 'memo'
+      ? 'memo'
+      : kind === 'page-number'
+        ? 'pageNumber'
+        : 'area';
 
 /**
- * A drawing takes a box, a header or footer its text area, and a memo the text it is about.
+ * A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
+ * page number its place on this page and the pages after it.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
   const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
   if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
   const field = fieldOf(kind);
-  const text = kind === 'textbox' || field !== 'box';
+  const text = kind === 'textbox' || field === 'area' || field === 'memo';
   const p = record(input, ['kind', field], text ? ['resources'] : []);
   const values =
     field === 'box'
       ? { box: checkedBox(p.box, kind) }
       : field === 'memo'
         ? { memo: checkedMemo(p.memo) }
-        : { area: checkedArea(p.area) };
+        : field === 'pageNumber'
+          ? { pageNumber: checkedPageNumber(p.pageNumber) }
+          : { area: checkedArea(p.area) };
   if (p.resources === undefined) return { kind, ...values };
   const r = inlineInsertRecord(p.resources, ['paragraph', 'character', 'style']);
   return {
@@ -106,7 +152,19 @@ export function checkedControlInsertOptions(input) {
     },
   };
 }
-function wire({ box, memo, ...rest }) {
+function wire({ box, memo, pageNumber, ...rest }) {
+  if (pageNumber) {
+    const name = (value) => value.replaceAll('-', '_');
+    return {
+      ...rest,
+      kind: name(rest.kind),
+      page_number: {
+        position: name(pageNumber.position),
+        format: name(pageNumber.format),
+        dashes: pageNumber.dashes,
+      },
+    };
+  }
   if (memo) {
     const { offsetMinutes, ...values } = memo;
     return { ...rest, memo: { ...values, offset_minutes: offsetMinutes } };
@@ -170,7 +228,7 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       const { target, ...options } = record(
         input,
         ['target', 'kind'],
-        ['box', 'area', 'memo', 'resources'],
+        ['box', 'area', 'memo', 'pageNumber', 'resources'],
       );
       const owned = checkedInlineObjectTarget(target);
       if (!owned.owner) throw Error('InvalidControlInsertOwner');
@@ -217,7 +275,7 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
       const { reference, start, ...options } = record(
         input,
         ['reference', 'start', 'kind'],
-        ['box', 'area', 'memo', 'resources'],
+        ['box', 'area', 'memo', 'pageNumber', 'resources'],
       );
       const refBytes = encode(reference);
       if (!['original', 'generated'].includes(reference.kind))

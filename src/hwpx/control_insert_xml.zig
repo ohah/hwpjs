@@ -23,7 +23,7 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
         const command_xml = try @import("../xml/text_writer.zig").encode(a, command, limit);
         defer a.free(command_xml);
         memoBegin(w, value, id, author, command_xml) catch return error.OutOfMemory;
-    } else (if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
+    } else (if (value.page_number) |number| pageNumber(w, number) else if (value.kind.drawing()) drawing(w, value, id) else pageArea(w, value, id)) catch return error.OutOfMemory;
     if (out.written().len > limit) return error.LimitExceeded;
     return out.toOwnedSlice();
 }
@@ -43,6 +43,12 @@ fn pageArea(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
     try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:{s} id=\"{d}\" applyPageType=\"{s}\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"{s}\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"{d}\" textHeight=\"{d}\" hasTextRef=\"0\" hasNumRef=\"0\">", .{ uri, tag, id.object, pages, if (value.kind == .header) "TOP" else "BOTTOM", area.width, area.height });
     try paragraph(w, id.paragraph, value.resources.?);
     try w.print("</hp:subList></hp:{s}></hp:ctrl>", .{tag});
+}
+
+fn pageNumber(w: *std.Io.Writer, value: values.PageNumber) !void {
+    var position: [32]u8 = undefined;
+    var format: [32]u8 = undefined;
+    try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:pageNum pos=\"{s}\" formatType=\"{s}\" sideChar=\"{s}\"/></hp:ctrl>", .{ uri, std.ascii.upperString(&position, @tagName(value.position)), std.ascii.upperString(&format, @tagName(value.format)), if (value.dashes) "-" else "" });
 }
 
 /// Saved files give every memo the same field number.

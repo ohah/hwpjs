@@ -5,6 +5,7 @@ import {
   type ControlInsertOptions,
   type HeadlessEditor,
   type InsertControlPayload,
+  type PageNumberInsertValues,
   type SelectionTarget,
 } from '@hwpjs/core';
 import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
@@ -43,6 +44,29 @@ const reasons: Record<string, string> = {
 const areaName = { header: '머리말', footer: '꼬리말' } as const;
 const pageNames = { both: '양 쪽', odd: '홀수 쪽', even: '짝수 쪽' } as const;
 type AreaPages = keyof typeof pageNames;
+const numberPositions = {
+  'bottom-center': '가운데 아래',
+  'bottom-left': '왼쪽 아래',
+  'bottom-right': '오른쪽 아래',
+  'top-center': '가운데 위',
+  'top-left': '왼쪽 위',
+  'top-right': '오른쪽 위',
+  'outside-bottom': '바깥쪽 아래',
+  'outside-top': '바깥쪽 위',
+  'inside-bottom': '안쪽 아래',
+  'inside-top': '안쪽 위',
+  none: '쪽 번호 없음',
+} as const satisfies Record<PageNumberInsertValues['position'], string>;
+const numberFormats = {
+  digit: '1, 2, 3',
+  'circled-digit': '①, ②, ③',
+  'roman-capital': 'I, II, III',
+  'roman-small': 'i, ii, iii',
+  'latin-capital': 'A, B, C',
+  'latin-small': 'a, b, c',
+  'hangul-syllable': '가, 나, 다',
+  ideograph: '一, 二, 三',
+} as const satisfies Record<NonNullable<PageNumberInsertValues['format']>, string>;
 
 /** Drawings, headers, footers and memos. The surface finds the place, Core makes one edit. */
 export function createControlInsertTool(options: {
@@ -59,12 +83,14 @@ export function createControlInsertTool(options: {
     busy = false,
     disposed = false;
 
-  function presentation(kind: 'shape' | 'memo' | 'page-area' | PageAreaKind): ActionAvailability {
+  function presentation(
+    kind: 'shape' | 'memo' | 'page-area' | 'page-number' | PageAreaKind,
+  ): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    if (kind === 'memo' || kind === 'page-area') return { enabled: true };
+    if (kind === 'memo' || kind === 'page-area' || kind === 'page-number') return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
       return host?.startDrawing
@@ -293,7 +319,19 @@ export function createControlInsertTool(options: {
     if (!disposed) options.onClose();
   }
 
-  function openPageAreaOptions() {
+  /** A dialog of named choices that inserts one control. */
+  function openChoices(
+    role: string,
+    title: string,
+    fields: (add: {
+      choice(title: string, names: Readonly<Record<string, string>>): HTMLSelectElement;
+      check(title: string, checked: boolean): HTMLInputElement;
+    }) => {
+      first: HTMLElement;
+      state(): ActionAvailability;
+      apply(): Promise<void>;
+    },
+  ) {
     if (dialog || busy || disposed) return;
     if (options.root.querySelector('dialog[open]')) {
       options.onStatus('열린 창을 먼저 닫아주세요.');
@@ -305,53 +343,128 @@ export function createControlInsertTool(options: {
       options.onClose();
     };
     const view = createDialogLayer(options.root, {
-      role: 'page-area-dialog',
-      title: '머리말/꼬리말 넣기',
+      role,
+      title,
       mode: 'modal',
       onDismiss: dismiss,
     });
     dialog = view;
-    const choice = (title: string, names: Readonly<Record<string, string>>) => {
-      const label = doc.createElement('label');
-      label.textContent = `${title} `;
-      const select = doc.createElement('select');
-      for (const [value, text] of Object.entries(names)) {
-        const option = doc.createElement('option');
-        option.value = value;
-        option.textContent = text;
-        select.append(option);
-      }
-      label.append(select);
-      view.body.append(label);
-      return select;
-    };
     view.body.className += ' hwp-dialog-fields';
-    const kind = choice('종류', areaName);
-    const pages = choice('적용 쪽', pageNames);
+    const row = <T extends HTMLElement>(title: string, field: T, before = true): T => {
+      const label = doc.createElement('label');
+      label.append(...(before ? [`${title} `, field] : [field, title]));
+      view.body.append(label);
+      field.addEventListener('change', refresh);
+      return field;
+    };
     const status = doc.createElement('p');
     status.setAttribute('role', 'status');
-    view.body.append(status);
     const apply = doc.createElement('button');
     const cancel = doc.createElement('button');
     apply.type = cancel.type = 'button';
     apply.textContent = '넣기';
     cancel.textContent = '취소';
-    const refresh = () => {
-      const { enabled, reason } = presentation(kind.value as PageAreaKind);
+    function refresh() {
+      const { enabled, reason } = form.state();
       apply.disabled = !enabled;
       status.textContent = enabled ? '' : (reason ?? '');
-    };
-    kind.addEventListener('change', refresh);
+    }
+    const form = fields({
+      choice(title, names) {
+        const select = doc.createElement('select');
+        for (const [value, text] of Object.entries(names)) {
+          const option = doc.createElement('option');
+          option.value = value;
+          option.textContent = text;
+          select.append(option);
+        }
+        return row(title, select);
+      },
+      check(title, checked) {
+        const input = doc.createElement('input');
+        input.type = 'checkbox';
+        input.checked = checked;
+        return row(title, input, false);
+      },
+    });
+    view.body.append(status);
     cancel.addEventListener('click', dismiss);
     apply.addEventListener('click', () => {
-      const chosen = [kind.value as PageAreaKind, pages.value as AreaPages] as const;
+      const run = form.apply();
       close();
-      void openPageArea(...chosen);
+      void run;
     });
     view.footer.append(apply, cancel);
     view.setDefaultButton(apply);
     refresh();
-    view.show(kind);
+    view.show(form.first);
+  }
+
+  function openPageAreaOptions() {
+    openChoices('page-area-dialog', '머리말/꼬리말 넣기', ({ choice }) => {
+      const kind = choice('종류', areaName);
+      const pages = choice('적용 쪽', pageNames);
+      return {
+        first: kind,
+        state: () => presentation(kind.value as PageAreaKind),
+        apply: () => openPageArea(kind.value as PageAreaKind, pages.value as AreaPages),
+      };
+    });
+  }
+
+  /** The number is tied to a paragraph of this page and stands on this page and those after it. */
+  async function insertPageNumber(pageNumber: PageNumberInsertValues) {
+    const host = options.host();
+    const anchor = host?.getPageArea?.('footer')?.anchor ?? host?.getPageArea?.('header')?.anchor;
+    const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
+    const place =
+      anchor ??
+      (selection && {
+        section: selection.section,
+        paragraph: selection.paragraph,
+        unit: selection.startUnit,
+      });
+    if (!place) options.onStatus('본문에 커서를 놓고 다시 해 보세요.');
+    else {
+      const placed = await insert(
+        at(place),
+        { kind: 'page-number', pageNumber },
+        pageNumber.position === 'none'
+          ? '이 쪽부터 쪽 번호를 표시하지 않습니다.'
+          : '이 쪽부터 쪽 번호를 표시합니다.',
+      );
+      if (placed && selection && !disposed) {
+        const { section, paragraph, startUnit } = selection;
+        // HWP5 counts the new mark as a letter of its paragraph.
+        const behind =
+          hwp5() &&
+          section === place.section &&
+          paragraph === place.paragraph &&
+          startUnit >= place.unit;
+        await moveCaret({ section, paragraph, unit: startUnit + (behind ? 1 : 0) }).catch(() => {});
+      }
+    }
+    if (!disposed) options.onClose();
+  }
+  function openPageNumber() {
+    openChoices('page-number-dialog', '쪽 번호 넣기', ({ choice, check }) => {
+      const position = choice('번호 위치', numberPositions);
+      const format = choice('번호 모양', numberFormats);
+      const dashes = check('줄표 넣기 (- 1 -)', true);
+      return {
+        first: position,
+        state: () => {
+          format.disabled = dashes.disabled = position.value === 'none';
+          return presentation('page-number');
+        },
+        apply: () =>
+          insertPageNumber({
+            position: position.value as PageNumberInsertValues['position'],
+            format: format.value as PageNumberInsertValues['format'],
+            dashes: dashes.checked,
+          }),
+      };
+    });
   }
 
   return {
@@ -359,6 +472,7 @@ export function createControlInsertTool(options: {
     openShapes,
     openPageArea,
     openPageAreaOptions,
+    openPageNumber,
     insertMemo,
     dispose() {
       disposed = true;

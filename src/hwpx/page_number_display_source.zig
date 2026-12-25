@@ -54,6 +54,8 @@ const Section = struct {
     parity: []const u8 = "BOTH",
     hideFirst: bool = false,
     position: ?Position = null,
+    /// The ones after it, each from its own page on.
+    laterPositions: []const Position = &.{},
     controls: []const Control = &.{},
 };
 const Packet = struct {
@@ -138,6 +140,7 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
     var seen_visibility = false;
     var found_sec_pr: ?usize = null;
     var page_controls: std.ArrayList(Control) = .empty;
+    var later: std.ArrayList(Position) = .empty;
     var owners: ?Owners = null;
     for (tree.elements, 0..) |element, node| {
         if (element.is(xml.paragraph_uri, "secPr")) {
@@ -175,13 +178,14 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
                 count += 1;
                 if (count > 16 or codepoint < 32 or codepoint == 127) return error.InvalidHwpxPageNumberSideChar;
             }
-            result.position = .{
+            const position: Position = .{
                 .sourceNode = owner.sourceNode,
                 .paragraph = owner.paragraph,
                 .position = normalize(fields.get(.pos) orelse "TOP_LEFT"),
                 .format = normalize(fields.get(.format_type) orelse "DIGIT"),
                 .sideChar = side,
             };
+            if (result.position == null) result.position = position else try later.append(a, position);
         } else if (element.is(xml.paragraph_uri, "newNum")) {
             const raw_kind = (try attr(scratch, tree, node, "numType")) orelse continue;
             defer scratch.free(raw_kind);
@@ -209,6 +213,7 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
         }
     }
     result.controls = page_controls.items;
+    result.laterPositions = later.items;
     return result;
 }
 
@@ -257,6 +262,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session) ![]u8 {
     for (session.sections, sections, 0..) |*section, *dto, ordinal| {
         dto.* = try sectionPacket(owned, a, section, ordinal, &remaining);
         if (dto.position) |position| has_position = has_position or !std.mem.eql(u8, position.position, "NONE");
+        for (dto.laterPositions) |position| has_position = has_position or !std.mem.eql(u8, position.position, "NONE");
     }
     const header = if (session.original_header) |*tree| tree else return error.MissingHwpxPageNumberHeader;
     if (session.original_header_source.ptr != session.source.ptr or

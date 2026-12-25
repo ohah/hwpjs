@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hwpxSectionPageNumbers } from '../../web/preview/hwpx-page-controls.mjs';
+import {
+  hwpxPageNumberPositions,
+  hwpxSectionPageNumbers,
+} from '../../web/preview/hwpx-page-controls.mjs';
 import { layeredPolygonAnchors } from '../../web/preview/floating-polygon-anchor-units.mjs';
 import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
 
@@ -156,4 +159,25 @@ test('the corner radius follows the stored ratio of the shorter side', () => {
   assert.deepEqual(radii(50), [50]);
   assert.deepEqual(radii(0), []);
   assert.equal(radii(51), false);
+});
+
+test('each number position of a section holds from its own page on', () => {
+  const place = (paragraph, position) => ({ sourceNode: paragraph, paragraph, position });
+  const [first, second, hidden] = [place(1, 'NONE'), place(5, 'TOP_LEFT'), place(6, 'TOP_RIGHT')];
+  const rows = [
+    [1, 0],
+    [5, 2],
+  ].map(([paragraph, pageOrdinal]) => ({ kind: 'text', section: 0, paragraph, pageOrdinal }));
+  const layout = { pages: [{}, {}, {}], rows };
+  const owners = (section, { paragraph }) => ({ section, paragraph });
+  const of = (position, ...laterPositions) => [
+    ...hwpxPageNumberPositions({ section: 0, position, laterPositions }, owners, layout),
+  ];
+  assert.deepEqual(of(first, second), [
+    [0, first],
+    [2, second],
+  ]);
+  // A paragraph without a line acts with the number before it, or from the start of the section.
+  assert.deepEqual(of(second, hidden), [[2, hidden]]);
+  assert.deepEqual(of(hidden), [[null, hidden]]);
 });

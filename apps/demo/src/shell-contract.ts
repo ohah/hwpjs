@@ -74,6 +74,7 @@ export type DemoCommand =
   | 'insert-header'
   | 'insert-footer'
   | 'page-area-options'
+  | 'insert-page-number'
   | 'toggle-marks'
   | 'toggle-grid'
   | 'toggle-transparent-lines'

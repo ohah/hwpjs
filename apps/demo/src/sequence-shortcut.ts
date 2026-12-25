@@ -18,6 +18,7 @@ const sequences: Readonly<Record<string, Readonly<Record<string, DemoCommand>>>>
     KeyN: 'insert-footnote',
     KeyE: 'insert-endnote',
     KeyI: 'insert-image',
+    KeyP: 'insert-page-number',
     KeyT: 'insert-table',
   },
 };
