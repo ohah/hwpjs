@@ -17,7 +17,14 @@ const Break = @import("../../model/paragraph_break.zig").Kind;
 const record = @import("../record_writer.zig");
 
 pub const Limits = struct { char_shapes: usize, max_bytes: usize };
-pub const Split = struct { paragraph: usize, unit: u32, instance_id: u32, break_before: ?Break = null };
+pub const Split = struct {
+    paragraph: usize,
+    unit: u32,
+    instance_id: u32,
+    break_before: ?Break = null,
+    /// Written with the place of the cut, which can be behind or before a field mark.
+    cut_at: ?*u32 = null,
+};
 
 pub const Section = struct {
     source: []const u8,
@@ -129,6 +136,28 @@ pub fn read(a: std.mem.Allocator, section: Section, node: usize, version: Versio
     };
 }
 
+/// The inner and the outer side of a field mark are one place on the page. The outer one
+/// leaves the field whole.
+fn outsideMarks(text: []const u8, unit: u32) !u32 {
+    var place = unit;
+    var tokens = try body.text.Iterator.init(text);
+    while (try tokens.next()) |token| {
+        if (token.start_unit == place and token.value == .control and token.value.control.code == 4) place += @intCast(token.raw.len / 2);
+    }
+    if (place != unit) return place;
+    // Marks in a row are met from the first one, so remember where the row began.
+    var first: ?u32 = null;
+    tokens = try body.text.Iterator.init(text);
+    while (try tokens.next()) |token| {
+        if (token.start_unit >= unit) break;
+        if (token.value == .control and token.value.control.code == 3) {
+            if (first == null) first = @intCast(token.start_unit);
+            if (token.start_unit + token.raw.len / 2 == unit) return first.?;
+        } else first = null;
+    }
+    return unit;
+}
+
 /// A field that starts and ends in this paragraph stays on one side.
 pub fn requireClosedFields(text: []const u8, unit: u32) !void {
     var tokens = try body.text.Iterator.init(text);
@@ -214,8 +243,9 @@ pub fn split(a: std.mem.Allocator, source: []const u8, version: Version, request
     if (request.break_before != null and list != null) return error.UnsupportedParagraphBreakOwner;
     if (request.instance_id == 0) return error.InvalidParagraphInstanceId;
     const part = try read(scratch, section, node, version, limits.char_shapes);
-    const unit = request.unit;
-    try @import("control_boundaries.zig").validate(part.text, unit, unit);
+    try @import("control_boundaries.zig").validate(part.text, request.unit, request.unit);
+    const unit = try outsideMarks(part.text, request.unit);
+    if (request.cut_at) |place| place.* = unit;
     try requireClosedFields(part.text, unit);
     const end = part.end();
     var kept: usize = 0;
@@ -332,4 +362,16 @@ pub fn finish(a: std.mem.Allocator, scratch: std.mem.Allocator, section: Section
     }
     _ = try Section.open(scratch, out.items, version);
     return a.dupe(u8, out.items);
+}
+
+test "the inner side of a field mark is cut like the outer side" {
+    const a = std.testing.allocator;
+    const mark = @import("../body/object_anchor_write.zig").extended;
+    // A field inside another one, then a letter.
+    const text = try std.mem.concat(a, u8, &.{ &mark(3, 1), &mark(3, 2), &.{ 'A', 0, 'B', 0 }, &mark(4, 2), &mark(4, 1), &.{ 'C', 0, 13, 0 } });
+    defer a.free(text);
+    for ([_][2]u32{ .{ 0, 0 }, .{ 8, 0 }, .{ 16, 0 }, .{ 17, 17 }, .{ 18, 34 }, .{ 26, 34 }, .{ 34, 34 }, .{ 35, 35 } }) |case|
+        try std.testing.expectEqual(case[1], try outsideMarks(text, case[0]));
+    try std.testing.expectError(error.UnsupportedCrossParagraphField, requireClosedFields(text, 17));
+    try requireClosedFields(text, 34);
 }

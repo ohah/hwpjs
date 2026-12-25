@@ -1804,9 +1804,11 @@ pub const Session = opaque {
         var change: rebind.Change = .none;
         const bytes = switch (command) {
             .split => |edit| cut: {
-                if (!nested) change = .{ .split = .{ .paragraph = host, .unit = edit.at_unit } };
                 const id = try self.unusedParagraphId(a);
-                break :cut try physical.split(a, raw, version, .{ .paragraph = node, .unit = edit.at_unit, .instance_id = id, .break_before = edit.break_before }, limits);
+                var place = edit.at_unit;
+                const cut = try physical.split(a, raw, version, .{ .paragraph = node, .unit = edit.at_unit, .instance_id = id, .break_before = edit.break_before, .cut_at = &place }, limits);
+                if (!nested) change = .{ .split = .{ .paragraph = host, .unit = place } };
+                break :cut cut;
             },
             .merge => taken: {
                 const text = try @import("plain_text_content.zig").editableTextBytes(a, current.paragraphs[host]);
