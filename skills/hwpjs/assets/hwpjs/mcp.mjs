@@ -45436,8 +45436,10 @@ function createDocumentTextApi({ wasm, memory, check, prefix }) {
 				"scope",
 				"binding",
 				"query",
-				"replacement"
-			].includes(key)) || !binding || typeof binding !== "object" || Array.isArray(binding) || Object.keys(binding).some((key) => !["session", "revision"].includes(key)) || typeof binding.session !== "string" || !binding.session || !Number.isSafeInteger(binding.revision) || binding.revision < 0 || binding.revision >= 4294967295 || typeof value.query !== "string" || !value.query || value.query.length > 2e5 || typeof value.replacement !== "string" || new TextEncoder().encode(value.replacement).length > 4194304) throw Error("InvalidDocumentReplaceAllRequest");
+				"replacement",
+				"match",
+				"within"
+			].includes(key)) || !binding || typeof binding !== "object" || Array.isArray(binding) || Object.keys(binding).some((key) => !["session", "revision"].includes(key)) || typeof binding.session !== "string" || !binding.session || !Number.isSafeInteger(binding.revision) || binding.revision < 0 || binding.revision >= 4294967295 || typeof value.query !== "string" || !value.query || value.query.length > 2e5 || typeof value.replacement !== "string" || !validMatch(value.match) || value.within !== void 0 && ![value.within?.from, value.within?.to].every((point) => Number.isSafeInteger(point?.row) && Number.isSafeInteger(point?.unit)) || new TextEncoder().encode(value.replacement).length > 4194304) throw Error("InvalidDocumentReplaceAllRequest");
 			return applyNativeEdit(memory, owned.bytes, (ptr, length) => wasm[`${prefix}_replace_document_text`](ptr, length), "InvalidDocumentReplaceAllResult");
 		},
 		documentTextSnapshot() {
@@ -45456,6 +45458,7 @@ function createDocumentTextApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
+var validMatch;
 var init_document_text_api = __esmMin((() => {
 	init_document_text_observation_schema();
 	init_document_text_read_stamp();
@@ -45464,6 +45467,11 @@ var init_document_text_api = __esmMin((() => {
 	init_native_edit_outcome();
 	init_independent_text_request();
 	init_document_text_selection_api();
+	validMatch = (match) => match === void 0 || match !== null && typeof match === "object" && Object.entries(match).every(([key, value]) => [
+		"matchCase",
+		"wholeWord",
+		"ignoreSpace"
+	].includes(key) && typeof value === "boolean");
 }));
 // ../../js/hwp5-counted-point-layout.mjs
 /** Shared explicit counted-coordinate wire layouts; no byte-shape guessing. */
@@ -52633,6 +52641,10 @@ function decodeProfile({ schemaVersion, sourceProfile }) {
 		schemaVersion: 2,
 		sourceProfile
 	};
+	if (schemaVersion === 3 && sourceProfile === "hwpx-body") return {
+		schemaVersion: 3,
+		sourceProfile
+	};
 	throw new TypeError("InvalidDocumentInsertionCapabilities");
 }
 function createHwpxDocumentInsertApi({ wasm, memory, check }) {
@@ -52658,7 +52670,7 @@ function createHwpxDocumentInsertApi({ wasm, memory, check }) {
 					"binding",
 					"maxSourceBytes"
 				];
-				const decoded = ownRecord(response, response?.schemaVersion === 2 ? [...keys, "sourceProfile"] : keys);
+				const decoded = ownRecord(response, response?.schemaVersion > 1 ? [...keys, "sourceProfile"] : keys);
 				if (decoded.maxSourceBytes !== maxSourceBytes) throw new TypeError("InvalidDocumentInsertionCapabilities");
 				const profile = decodeProfile(decoded);
 				const binding = decodeBinding(decoded.binding).binding;
@@ -52677,7 +52689,8 @@ function createHwpxDocumentInsertApi({ wasm, memory, check }) {
 		},
 		/**
 		* @param {DocumentInsertRequest} input Native 1-based paragraph, original UTF-16 caret.
-		* @returns {ReturnType<typeof applyNativeEdit>}
+		* @returns {ReturnType<typeof applyNativeEdit> & {documentCaret?: {section: number, paragraph: number}}}
+		* The zero-based paragraph behind the text that came in.
 		*/
 		insertDocument(input) {
 			ready();
@@ -52696,7 +52709,15 @@ function createHwpxDocumentInsertApi({ wasm, memory, check }) {
 				u32$1(unit),
 				...current.wire
 			];
-			return applyNativeEdit(memory, copySource(bytes), (ptr, length) => wasm.hwpx_edit_insert_document(...args, ptr, length), "InvalidDocumentInsertResult");
+			const result = applyNativeEdit(memory, copySource(bytes), (ptr, length) => wasm.hwpx_edit_insert_document(...args, ptr, length), "InvalidDocumentInsertResult");
+			const behind = wasm.hwpx_edit_document_insert_behind?.();
+			return result.application === "applied" && behind ? {
+				...result,
+				documentCaret: {
+					section,
+					paragraph: behind - 1
+				}
+			} : result;
 		}
 	};
 }
