@@ -45,6 +45,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .page_border => "pageBorderFill",
         // The section keeps its definition whatever pages show an area.
         .page_area_pages => "secPr",
+        .paragraph_style, .numbering => "p",
         .click_field => "fieldBegin",
         .bookmark => "bookmark",
         .columns => "colPr",
@@ -63,7 +64,7 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     try @import("inline_object_owner.zig").validate(a, &section.tree, p.template_element);
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
-        .memo, .click_field, .bookmark, .caption => true,
+        .memo, .click_field, .bookmark, .caption, .paragraph_style, .numbering => true,
         else => value.box != null and value.box.?.in_line,
     };
     if (!in_text) {
@@ -267,6 +268,20 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         var reopened = try editor.open(a, bytes, options);
         defer reopened.deinit();
         const receipt: Receipt = .{ .section = request.target.section, .kind = .page_area_pages, .object_id = 0, .paragraph_id = null };
+        _ = try observe(&reopened, receipt);
+        return .{ .bytes = bytes, .receipt = receipt };
+    }
+    if (request.value.paragraph_style != null or request.value.numbering != null) {
+        const bytes = if (request.value.paragraph_style) |style|
+            try @import("paragraph_style_definition.zig").write(a, before, &current, target.section, node, style, options)
+        else
+            try @import("numbering_definition.zig").write(a, before, target.section, target.paragraph, request.value.numbering.?, options);
+        errdefer a.free(bytes);
+        var order: u32 = 0;
+        for (tree.elements[0..node]) |element| order += @intFromBool(element.is(uri, "p"));
+        const receipt: Receipt = .{ .section = target.section, .kind = request.value.kind, .object_id = order, .paragraph_id = null };
+        var reopened = try editor.open(a, bytes, options);
+        defer reopened.deinit();
         _ = try observe(&reopened, receipt);
         return .{ .bytes = bytes, .receipt = receipt };
     }

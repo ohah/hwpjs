@@ -2,6 +2,7 @@ import type { HeadlessEditor } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 import { createParagraphShapeApi, type ParagraphShapeCoreApi } from './paragraph-shape-api.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
+import type { DefineParagraph } from './definition-tools.ts';
 import './paragraph-style.css';
 
 const field = 'paragraph.style';
@@ -21,6 +22,8 @@ export function createParagraphStyleTool(options: {
   editor: HeadlessEditor;
   core: ParagraphShapeCoreApi;
   getHost(): SurfaceFormattingHost | undefined;
+  /** 지금 문단의 모양으로 스타일을 만들거나 바꾼다. */
+  define: DefineParagraph;
   onClose(): void;
   onStatus(message: string): void;
   onPresentationChange(): void;
@@ -85,7 +88,23 @@ export function createParagraphStyleTool(options: {
     const status = doc.createElement('p');
     status.setAttribute('role', 'status');
     status.dataset.role = 'paragraph-style-status';
-    layer.body.append(label, note, status);
+    const nameLabel = doc.createElement('label');
+    nameLabel.className = 'hwp-paragraph-style-name';
+    const nameField = doc.createElement('input');
+    Object.assign(nameField, { type: 'text', maxLength: 80, placeholder: '새 스타일 이름' });
+    nameField.dataset.role = 'paragraph-style-name';
+    const add = doc.createElement('button');
+    const update = doc.createElement('button');
+    add.type = update.type = 'button';
+    add.textContent = '지금 모양으로 새 스타일';
+    add.dataset.role = 'paragraph-style-add';
+    update.textContent = '고른 스타일을 지금 모양으로 바꾸기';
+    update.dataset.role = 'paragraph-style-update';
+    const make = doc.createElement('div');
+    make.className = 'hwp-paragraph-style-make';
+    nameLabel.append('새 스타일 이름', nameField);
+    make.append(nameLabel, add, update);
+    layer.body.append(label, note, make, status);
     const button = (text: string, role: string) => {
       const element = doc.createElement('button');
       element.type = 'button';
@@ -117,6 +136,41 @@ export function createParagraphStyleTool(options: {
         busy = apply.disabled = false;
       }
     };
+    const define = async (
+      value: { readonly name: string } | { readonly id: number },
+      done: string,
+    ) => {
+      if (busy) return;
+      if (editor.getEditorState() !== state) {
+        status.textContent = reasonOf(Error('StaleParagraphStyle'));
+        return;
+      }
+      busy = true;
+      close?.();
+      await options.define(() => ({ kind: 'paragraph-style', paragraphStyle: value }), done);
+    };
+    add.addEventListener('click', () => {
+      const name = nameField.value.trim();
+      if (!name || styles.some((style) => style.name === name)) {
+        status.textContent = name
+          ? `‘${name}’ 스타일이 이미 있습니다. 다른 이름을 적어 주세요.`
+          : '새 스타일의 이름을 적어 주세요.';
+        nameField.focus();
+        return;
+      }
+      void define({ name }, `‘${name}’ 스타일을 만들어 지금 문단에 적용했습니다.`);
+    });
+    nameField.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      add.click();
+    });
+    update.addEventListener('click', () => {
+      const chosen = styles.find((style) => String(style.id) === list.value);
+      if (!chosen) status.textContent = '바꿀 스타일을 목록에서 고르세요.';
+      else
+        void define({ id: chosen.id }, `‘${chosen.name}’ 스타일을 지금 문단 모양으로 바꿨습니다.`);
+    });
     apply.addEventListener('click', () => void run());
     list.addEventListener('dblclick', () => void run());
     list.addEventListener('keydown', (event) => {

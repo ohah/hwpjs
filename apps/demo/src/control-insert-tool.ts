@@ -25,9 +25,15 @@ import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
+import {
+  columnWidthFields,
+  createDefinitionInserter,
+  numberingShapes,
+} from './definition-tools.ts';
+import type { ParagraphMoveHost } from './paragraph-move-tool.ts';
 import './shape-insert.css';
 
-export interface ControlInsertHost {
+export interface ControlInsertHost extends ParagraphMoveHost {
   startDrawing?(kind: NewDrawingKind, done: (end: DrawingGestureEnd) => void): boolean;
   cancelDrawing?(): void;
   selectDrawnShape?(shape: DrawnShape): Promise<boolean>;
@@ -60,6 +66,7 @@ const pageNames = { both: '양 쪽', odd: '홀수 쪽', even: '짝수 쪽' } as 
 type AreaPages = keyof typeof pageNames;
 type NumberLimits = Readonly<{ min: string; max: string; step: string }>;
 const unitsPerMillimeter = 7200 / 25.4;
+const mostOwnWidths = 5;
 const hidableParts = [
   ['header', '머리말'],
   ['footer', '꼬리말'],
@@ -147,6 +154,7 @@ export function createControlInsertTool(options: {
     target: () => InsertControlPayload['target'] | Promise<InsertControlPayload['target']>,
     value: ControlInsertOptions,
     done: string,
+    refused = '이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.',
   ): Promise<boolean> {
     busy = true;
     options.onPresentationChange();
@@ -164,12 +172,11 @@ export function createControlInsertTool(options: {
           ? done
           : result.status === 'committed-refresh-required'
             ? '넣은 결과를 화면에서 확인해야 합니다. 다시 넣지 마세요.'
-            : '이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.',
+            : refused,
       );
       return committed;
     } catch {
-      if (!disposed)
-        options.onStatus('이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.');
+      if (!disposed) options.onStatus(refused);
       return false;
     } finally {
       busy = false;
@@ -495,6 +502,12 @@ export function createControlInsertTool(options: {
           option.textContent = text;
           select.append(option);
         }
+        // Enter opens a list on some systems instead of going to the default button.
+        select.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' || event.isComposing) return;
+          event.preventDefault();
+          apply.click();
+        });
         return row(title, select);
       },
       check(title, checked) {
@@ -595,11 +608,27 @@ export function createControlInsertTool(options: {
     if (!disposed) options.onClose();
   }
 
+  /** Makes a definition of the document for the paragraphs with the caret or the selection. */
+  const define = createDefinitionInserter({
+    editor,
+    host: options.host,
+    insert: (place, value, done) =>
+      insert(
+        at(place),
+        value,
+        done,
+        '이 문단에는 적용할 수 없습니다. 다른 문단에서 다시 해 보세요.',
+      ),
+  });
+
   function openColumns() {
+    const textWidth = options.host()?.getPageArea?.('footer')?.area.width ?? 42520;
     const fields: Parameters<typeof openChoices>[2] = ({ number, check }) => {
       const count = number('단 개수', 2, { min: '1', max: '10', step: '1' });
       const gap = number('단 사이 간격 (mm)', 8, { min: '0', max: '100', step: '0.1' });
       const line = check('구분선 넣기', false);
+      const equal = check('단 너비 같게', true);
+      const widths = columnWidthFields({ number, most: mostOwnWidths, gap, textWidth });
       const valid = () =>
         [count, gap].every(
           ({ value, min, max }) =>
@@ -608,10 +637,19 @@ export function createControlInsertTool(options: {
       return {
         first: count,
         state: () => {
+          const several = valid() && count.value !== '1';
           gap.disabled = line.disabled = count.value === '1';
+          equal.disabled = !several || Number(count.value) > mostOwnWidths;
+          if (equal.disabled) equal.checked = true;
+          widths.update(equal.checked ? 0 : Number(count.value));
           const state = presentation('columns');
-          return state.enabled && !valid()
-            ? { enabled: false, reason: '단 개수는 1~10, 간격은 0~100 mm로 적어 주세요.' }
+          if (state.enabled && !valid())
+            return { enabled: false, reason: '단 개수는 1~10, 간격은 0~100 mm로 적어 주세요.' };
+          return state.enabled && !equal.checked && !widths.valid()
+            ? {
+                enabled: false,
+                reason: '단 너비의 합이 본문 너비를 넘습니다. 단마다 5 mm는 있어야 합니다.',
+              }
             : state;
         },
         apply: () =>
@@ -619,6 +657,7 @@ export function createControlInsertTool(options: {
             count: Number(count.value),
             gap: Math.round(Number(gap.value) * unitsPerMillimeter),
             line: line.checked && count.value !== '1' ? 'solid' : 'none',
+            ...(!equal.checked && { widths: widths.values() }),
           }),
       };
     };
@@ -823,8 +862,38 @@ export function createControlInsertTool(options: {
     });
   }
 
+  /** 문서에 없어도 되는 번호 모양을 골라 붙인다. */
+  function openNumbering(then?: () => void) {
+    openChoices(
+      'numbering-dialog',
+      '문단 번호 모양',
+      ({ choice }) => {
+        const names = Object.keys(numberingShapes);
+        const shape = choice('번호 모양', Object.fromEntries(names.map((name) => [name, name])));
+        return {
+          first: shape,
+          state: () => presentation('text'),
+          async apply() {
+            const placed = await define(
+              (paragraphs) => ({
+                kind: 'numbering',
+                numbering: { levels: numberingShapes[shape.value], paragraphs },
+              }),
+              '고른 모양의 문단 번호를 붙였습니다.',
+            );
+            if (placed) then?.();
+            if (!disposed) options.onClose();
+          },
+        };
+      },
+      '적용',
+    );
+  }
+
   return {
     presentation,
+    define,
+    openNumbering,
     openShapes,
     openPageArea,
     openPageAreaOptions,

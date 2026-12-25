@@ -20,7 +20,9 @@ export type ControlInsertKind =
   | 'bookmark'
   | 'columns'
   | 'page-border'
-  | 'page-area-pages';
+  | 'page-area-pages'
+  | 'paragraph-style'
+  | 'numbering';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -166,6 +168,40 @@ export interface ColumnsInsertValues {
   readonly gap?: number;
   /** The line between two columns. */
   readonly line?: 'none' | 'solid';
+  /**
+   * One entry for each column, when their widths differ. Together they fill the width of the text,
+   * so any unit will do. The gap of an entry stands behind its column.
+   */
+  readonly widths?: readonly ColumnWidth[];
+}
+export interface ColumnWidth {
+  readonly width: number;
+  readonly gap?: number;
+}
+/**
+ * A style with the paragraph and character shape that the target paragraph has. The paragraph takes
+ * the style. A changed style goes on to its other paragraphs that were not formatted by hand.
+ */
+export type ParagraphStyleInsertValues =
+  | {
+      /** Makes a style. No other style of the document has this name. */
+      readonly name: string;
+      readonly id?: undefined;
+    }
+  | {
+      /** Changes the style with this number in `getFormattingCapabilities().styles`. */
+      readonly id: number;
+      readonly name?: undefined;
+    };
+/** A numbering for the target paragraph and those behind it. */
+export interface NumberingInsertValues {
+  /** Seven levels. `^1` in the text of the first one is its number, `^2` that of the second. */
+  readonly levels: readonly {
+    readonly format: NonNullable<PageNumberInsertValues['format']>;
+    readonly text: string;
+  }[];
+  /** How many paragraphs take a number of the first level. One by default. */
+  readonly paragraphs?: number;
 }
 /** Without them, new text takes the style Hancom Office gives it. */
 export interface ControlInsertResources {
@@ -202,7 +238,9 @@ export type ControlInsertOptions =
   | { readonly kind: 'bookmark'; readonly bookmark: BookmarkInsertValues }
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues }
   | { readonly kind: 'page-border'; readonly pageBorder: PageBorderInsertValues }
-  | { readonly kind: 'page-area-pages'; readonly pageAreaPages: PageAreaPagesInsertValues };
+  | { readonly kind: 'page-area-pages'; readonly pageAreaPages: PageAreaPagesInsertValues }
+  | { readonly kind: 'paragraph-style'; readonly paragraphStyle: ParagraphStyleInsertValues }
+  | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: CheckedDrawingInsertBox;
@@ -214,9 +252,12 @@ export interface CheckedControlInsertOptions {
   readonly caption?: Required<CaptionInsertValues>;
   readonly clickField?: Required<ClickFieldInsertValues>;
   readonly bookmark?: BookmarkInsertValues;
-  readonly columns?: Required<ColumnsInsertValues>;
+  readonly columns?: Required<Omit<ColumnsInsertValues, 'widths'>> &
+    Pick<ColumnsInsertValues, 'widths'>;
   readonly pageBorder?: PageBorderInsertValues;
   readonly pageAreaPages?: PageAreaPagesInsertValues;
+  readonly paragraphStyle?: ParagraphStyleInsertValues;
+  readonly numbering?: NumberingInsertValues;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

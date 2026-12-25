@@ -16,3 +16,17 @@
   color: #555;
   font-size: 0.875rem;
 }
+.hwp-paragraph-style-make {
+  display: grid;
+  gap: 0.5rem;
+  border-top: 1px solid #d2d9e6;
+  padding-top: 0.75rem;
+}
+.hwp-paragraph-style-name {
+  display: grid;
+  gap: 0.25rem;
+}
+.hwp-paragraph-style-name input {
+  font: inherit;
+  padding: 0.25rem 0.375rem;
+}

@@ -16,7 +16,7 @@ const reasons: Readonly<Record<string, string>> = {
 };
 type Numbered = Extract<ParagraphBullet, { kind: 'number' }>;
 
-/** 문단 번호를 붙이거나 떼고 수준을 바꾼다. 번호 모양은 문서에 있는 첫 번호 정의를 쓴다. */
+/** 문단 번호를 붙이거나 떼고 수준을 바꾼다. 번호 모양은 마지막에 고른 것이나 문서의 첫 번호 정의를 쓴다. */
 export function createParagraphNumberTool(options: {
   editor: HeadlessEditor;
   core: ParagraphShapeCoreApi;
@@ -26,6 +26,8 @@ export function createParagraphNumberTool(options: {
   const { editor } = options;
   const api = createParagraphShapeApi(editor, options.core, options.getHost);
   let disposed = false;
+  /** 마지막에 고른 번호 모양. 다음 문단에도 같은 모양을 붙인다. */
+  let preferred: number | undefined;
 
   function next(
     command: ParagraphNumberCommand,
@@ -35,7 +37,8 @@ export function createParagraphNumberTool(options: {
     const numbered = (current as Numbered | null)?.kind === 'number' ? (current as Numbered) : null;
     if (command === 'paragraph-number') {
       if (numbered) return { kind: 'none' };
-      const [id] = numberings;
+      const id =
+        preferred !== undefined && numberings.includes(preferred) ? preferred : numberings[0];
       if (id === undefined) throw Error('MissingNumberingDefinition');
       return { kind: 'number', id, level: 0 };
     }
@@ -44,6 +47,17 @@ export function createParagraphNumberTool(options: {
     return { ...numbered, level: Math.min(lastLevel, Math.max(0, level)) };
   }
   return {
+    /** 커서가 있는 문단의 번호 모양을 다음에도 쓴다. */
+    async remember() {
+      const target = api.target(editor.getEditorState());
+      if (!target) return;
+      const { observations } = await api.query(target, { fields: [field] }).catch(() => ({
+        observations: null,
+      }));
+      const observed = observations?.aggregate[field];
+      const bullet = observed?.state === 'known' ? (observed.value as Numbered | null) : null;
+      if (bullet?.kind === 'number') preferred = bullet.id;
+    },
     async run(command: ParagraphNumberCommand) {
       try {
         const state = editor.getEditorState();

@@ -20,8 +20,11 @@ export type {
   MemoInsertValues,
   PageNumberInsertValues,
   ColumnsInsertValues,
+  ColumnWidth,
   PageBorderInsertValues,
   PageAreaPagesInsertValues,
+  ParagraphStyleInsertValues,
+  NumberingInsertValues,
   PageBorderLine,
   NewNumberInsertValues,
   PageHidingInsertValues,
@@ -135,7 +138,14 @@ export function controlInsertMessage(
   const about = field ? { ...target, endUnit: target.startUnit + field.length } : target;
   const row = validateSelection(about, state, true);
   // What stands in or around the text of a line can stand in a saved table cell too.
-  const inText = field ?? options.bookmark ?? options.caption ?? (options.box?.inLine || undefined);
+  // A definition is about a paragraph, which can stand there as well.
+  const inText =
+    field ??
+    options.bookmark ??
+    options.caption ??
+    options.paragraphStyle ??
+    options.numbering ??
+    (options.box?.inLine || undefined);
   if (
     !(inText ? selectsBodyOrCell(target) : target.owner === `section:${target.section}:body`) ||
     row.createdCell ||

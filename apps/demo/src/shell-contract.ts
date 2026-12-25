@@ -70,6 +70,7 @@ export type DemoCommand =
   | 'edit-page-restart'
   | 'paragraph-bullets'
   | 'paragraph-number'
+  | 'paragraph-number-shape'
   | 'deepen-number'
   | 'raise-number'
   | 'move-paragraph-up'

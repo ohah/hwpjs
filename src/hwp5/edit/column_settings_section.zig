@@ -1,4 +1,4 @@
-//! Equal columns for the text that one column definition holds. The line caches of the section
+//! New columns for the text that one column definition holds. The line caches of the section
 //! go, because every line gets a new width.
 const std = @import("std");
 const model = @import("../../model/document.zig");
@@ -21,14 +21,23 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, tree: Tree
         found = @intCast(index);
     }
     const control = found orelse return error.MissingColumnDefinition;
-    var payload: [16]u8 = @splat(0);
+    // Columns of one width keep the gap, others a width and a gap for each, behind their flags.
+    const widths = value.widths orelse &.{};
+    const own = widths.len != 0;
+    const payload = try a.alloc(u8, 14 + if (own) widths.len * 4 else 2);
+    defer a.free(payload);
+    @memset(payload, 0);
     std.mem.writeInt(u32, payload[0..4], column_id, .little);
-    const equal_width = 0x1000;
+    const equal_width: u16 = if (own) 0 else 0x1000;
     std.mem.writeInt(u16, payload[4..6], equal_width | @as(u16, value.count) << 2, .little);
-    std.mem.writeInt(u16, payload[6..8], @intCast(value.gap), .little);
-    if (value.line == .solid) {
-        payload[10] = 1;
-        payload[11] = 1; // 0.12 mm
+    if (!own) std.mem.writeInt(u16, payload[6..8], @intCast(value.gap), .little);
+    for (widths, 0..) |part, index| {
+        std.mem.writeInt(u16, payload[8 + index * 4 ..][0..2], part.width, .little);
+        std.mem.writeInt(u16, payload[10 + index * 4 ..][0..2], part.gap, .little);
     }
-    return .{ .raw = try @import("page_settings_section.zig").rewrite(a, raw, version, control, &payload), .control = control };
+    if (value.line == .solid) {
+        payload[payload.len - 6] = 1;
+        payload[payload.len - 5] = 1; // 0.12 mm
+    }
+    return .{ .raw = try @import("page_settings_section.zig").rewrite(a, raw, version, control, payload), .control = control };
 }

@@ -930,6 +930,11 @@ pub const Session = opaque {
         const state = self.stateConst();
         return state.char_count + if (state.formatting_batch) |context| context.characters.entries(&state.document).len else state.document.character_resources.len;
     }
+    /// Styles that this session made stand in the DocInfo of the session only.
+    pub fn styleCount(self: *const Session) usize {
+        const state = self.stateConst();
+        return if (state.chart_resources.docinfo) |bytes| @import("paragraph_style_definition.zig").count(bytes) else state.style_count;
+    }
     pub fn paragraphShapeCount(self: *const Session) usize {
         return self.stateConst().para_count + self.stateConst().document.paragraph_resources.len;
     }
@@ -1528,7 +1533,7 @@ pub const Session = opaque {
         if (!styled and !tabled and std.mem.eql(u8, written, state.decoded[index])) return null;
         const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
         const raw = try a.dupe(u8, written);
-        var section = @import("page_settings_rebase.zig").project(a, raw, version, count, state.style_count) catch |err| {
+        var section = @import("page_settings_rebase.zig").project(a, raw, version, count, self.styleCount()) catch |err| {
             a.free(raw);
             return err;
         };
@@ -1822,7 +1827,7 @@ pub const Session = opaque {
             },
         };
         const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
-        var next = @import("page_settings_rebase.zig").project(a, bytes, version, count, state.style_count) catch |err| {
+        var next = @import("page_settings_rebase.zig").project(a, bytes, version, count, self.styleCount()) catch |err| {
             a.free(bytes);
             return err;
         };
@@ -1883,14 +1888,14 @@ pub const Session = opaque {
         var chains: physical.Chains = @splat(.{});
         const result = try physical.replace(a, state.decoded[index], version, spans, inserted, request.at, &chains, .{ .char_shapes = self.characterShapeCount(), .max_bytes = max_stream });
         const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
-        var next = @import("page_settings_rebase.zig").project(a, result.bytes, version, count, state.style_count) catch |err| {
+        var next = @import("page_settings_rebase.zig").project(a, result.bytes, version, count, self.styleCount()) catch |err| {
             a.free(result.bytes);
             return err;
         };
         defer next.deinit(a);
         if (result.drawings) for (state.decoded, 0..) |bytes, other| if (other != index)
             try @import("drawing_delete_session.zig").refuseUnprovedConnectorDependencies(&.{bytes});
-        var following = try @import("note_continuation.zig").prepareChains(a, state.decoded, state.document.sections, index + 1, version, &chains, state.style_count);
+        var following = try @import("note_continuation.zig").prepareChains(a, state.decoded, state.document.sections, index + 1, version, &chains, self.styleCount());
         defer following.deinit(a);
         var tables: @import("created_table_values.zig").Values = .{};
         try self.publishSectionWithTables(index, &next, &tables);
@@ -2778,6 +2783,37 @@ pub const Session = opaque {
         defer if (own) |bytes| a.free(bytes);
         return @import("page_border_section.zig").read(state.chart_resources.docinfo orelse own.?, state.decoded[section], section);
     }
+    /// A definition for the document, which the paragraph at the place takes.
+    fn applyDefinition(self: *Session, request: @import("note_create_session.zig").ControlRequest) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        if (request.section >= state.document.sections.len) return error.InvalidSection;
+        const section = &state.document.sections[request.section];
+        const index = try @import("created_table_anchor.zig").resolve(a, section, request.anchor);
+        const info = try self.originalInfo();
+        defer if (info.owned) a.free(info.bytes);
+        if (request.value.numbering) |numbering| {
+            const written = try @import("numbering_definition.zig").write(a, info.bytes, version, numbering, max_stream);
+            var docinfo: ?[]u8 = written.bytes;
+            defer if (docinfo) |bytes| a.free(bytes);
+            for (0..numbering.paragraphs) |next| try @import("bullet_apply.zig").applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, request.section, index + next, .{ .id = written.id, .kind = .number, .level = 0 }, max_stream);
+            std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+            return;
+        }
+        const definitions = @import("paragraph_style_definition.zig");
+        const shapes = try definitions.shapesOf(a, section.paragraphs[index]);
+        const written = try definitions.write(a, info.bytes, version, request.value.paragraph_style.?, shapes, max_stream);
+        var docinfo: ?[]u8 = written.bytes;
+        defer if (docinfo) |bytes| a.free(bytes);
+        const count = self.characterShapeCount();
+        if (written.old) |old| for (state.document.sections, 0..) |*part, ordinal| for (part.paragraphs, 0..) |*p, at| {
+            if (p.style_id != written.id or (ordinal == request.section and at == index)) continue;
+            try definitions.follow(a, state.decoded[ordinal], version, p, old, shapes, count);
+        };
+        section.paragraphs[index].style_id = written.id;
+        std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+    }
     fn applyPageBorder(self: *Session, section: usize, value: @import("../../model/page_border.zig").Values) !void {
         const state = self.getState();
         if (section >= state.document.sections.len) return error.InvalidSection;
@@ -3033,9 +3069,10 @@ pub const Session = opaque {
     }
 
     pub fn paragraphNumberingDefinitions(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_numbering_source.zig").Definition {
-        // Paragraph-format edits may change references, but cannot edit this resource table.
-        const source = self.stateConst().source;
-        const decoded = try source.decodeDocInfo(a, max_stream);
+        // A numbering that this session made stands in the DocInfo of the session only.
+        const state = self.stateConst();
+        const source = state.source;
+        const decoded = if (state.chart_resources.docinfo) |bytes| try a.dupe(u8, bytes) else try source.decodeDocInfo(a, max_stream);
         defer a.free(decoded);
         return @import("paragraph_numbering_source.zig").read(a, decoded, source.header.version());
     }
@@ -3344,7 +3381,7 @@ pub const Session = opaque {
                 if (!std.mem.eql(u8, serialized, raw)) return error.UnsupportedTableDeletionPendingSectionEdits;
                 const current = state.document.sections[section];
                 const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
-                var candidate = try @import("table_delete_session.zig").prepare(a, raw, state.source.header.version(), actual.target, state.char_count, state.style_count, count, max_stream);
+                var candidate = try @import("table_delete_session.zig").prepare(a, raw, state.source.header.version(), actual.target, state.char_count, self.styleCount(), count, max_stream);
                 defer candidate.deinit(a);
 
                 const host = try @import("created_table_anchor.zig").resolve(a, &current, .{ .host = .{ .original_node = @intCast(actual.target.host_node) }, .unit = @intCast(actual.target.anchor_unit) });
@@ -3674,7 +3711,7 @@ pub const Session = opaque {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
-                var candidate = (try equation_edit.prepare(state.allocator, state.decoded, &state.document, state.source.header.version(), mutation, try self.historyTicket(), state.style_count, max_stream)) orelse return;
+                var candidate = (try equation_edit.prepare(state.allocator, state.decoded, &state.document, state.source.header.version(), mutation, try self.historyTicket(), self.styleCount(), max_stream)) orelse return;
                 defer candidate.deinit(state.allocator);
                 try @import("cell_chart_resources.zig").require(state.allocator, self, state, section, mutation.witness().site.paragraph);
                 var prospective = state.*;
@@ -3747,6 +3784,7 @@ pub const Session = opaque {
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
                 if (request.value.page_border) |border| return self.applyPageBorder(request.section, border);
+                if (request.value.paragraph_style != null or request.value.numbering != null) return self.applyDefinition(request);
                 if (request.value.bookmark) |bookmark| {
                     var arena: std.heap.ArenaAllocator = .init(state.allocator);
                     defer arena.deinit();
@@ -3934,7 +3972,7 @@ pub const Session = opaque {
                 defer state.allocator.free(reserved);
                 const current = state.document.sections[edit.section];
                 const original_count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
-                var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), outlined, original_count, state.style_count, reserved);
+                var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), outlined, original_count, self.styleCount(), reserved);
                 defer candidate.deinit(state.allocator);
                 var tables = try rebind.body(state.allocator, pending, &current, &candidate, .none, max_stream);
                 defer tables.deinit(state.allocator);
@@ -4011,7 +4049,7 @@ pub const Session = opaque {
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedHyperlinkSaveFeatures;
                 if (state.created_tables[request.section].entries.len != 0) return error.UnsupportedCreatedTableHostEdit;
                 const section = &state.document.sections[request.section];
-                var candidate = try @import("hyperlink_insert.zig").prepare(state.allocator, state.decoded, section.*, state.source.header.version(), request, self.characterShapeCount(), state.style_count, max_stream);
+                var candidate = try @import("hyperlink_insert.zig").prepare(state.allocator, state.decoded, section.*, state.source.header.version(), request, self.characterShapeCount(), self.styleCount(), max_stream);
                 defer candidate.deinit(state.allocator);
                 std.mem.swap(model.Section, section, &candidate);
                 state.refreshSourceViews();
@@ -4265,7 +4303,7 @@ pub const Session = opaque {
                     const changed = try @import("page_settings_section.zig").write(state.allocator, raw, state.source.header.version(), request.values);
                     errdefer state.allocator.free(changed);
                     const current = state.document.sections[target.section];
-                    draft.* = try @import("page_settings_rebase.zig").project(state.allocator, changed, state.source.header.version(), if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count, state.style_count);
+                    draft.* = try @import("page_settings_rebase.zig").project(state.allocator, changed, state.source.header.version(), if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count, self.styleCount());
                 }
                 // All sections prepared and validated before the no-fail publication loop.
                 for (request.targets, drafts) |target, *draft| if (draft.* != null) {
@@ -4292,7 +4330,7 @@ pub const Session = opaque {
             .set_paragraph_style => |edit| {
                 if (edit.paragraph >= try self.paragraphCount(edit.section)) return error.InvalidParagraph;
                 const state = self.getState();
-                if (edit.value.style_id >= state.style_count) return error.InvalidStyleReference;
+                if (edit.value.style_id >= self.styleCount()) return error.InvalidStyleReference;
                 const selected = &state.document.sections[edit.section].paragraphs[edit.paragraph];
                 if (edit.value.character) |id| {
                     for (state.decoded, 0..) |bytes, index| {
@@ -4412,7 +4450,7 @@ pub const Session = opaque {
             .set_style => |edit| {
                 if (edit.paragraph >= try self.paragraphCount(edit.section)) return error.InvalidParagraph;
                 const state = self.getState();
-                if (edit.style_id >= state.style_count) return error.InvalidStyleReference;
+                if (edit.style_id >= self.styleCount()) return error.InvalidStyleReference;
                 state.document.sections[edit.section].paragraphs[edit.paragraph].style_id = edit.style_id;
             },
             .splice_independent_text => |groups| {
@@ -4793,7 +4831,7 @@ pub const Session = opaque {
 
     pub fn createdTableResources(self: *const Session) @import("created_table_records.zig").Resources {
         const state = self.stateConst();
-        return .{ .paragraphs = .{ .char_shapes = self.characterShapeCount(), .para_shapes = self.paragraphShapeCount(), .styles = state.style_count }, .border_count = if (state.chart_resources.docinfo) |bytes| @import("created_cell_properties_resources.zig").currentBorderCount(bytes) catch 0 else state.border_count };
+        return .{ .paragraphs = .{ .char_shapes = self.characterShapeCount(), .para_shapes = self.paragraphShapeCount(), .styles = self.styleCount() }, .border_count = if (state.chart_resources.docinfo) |bytes| @import("created_cell_properties_resources.zig").currentBorderCount(bytes) catch 0 else state.border_count };
     }
 
     /// Request-local ordinary source proof; caller destroys it before source or

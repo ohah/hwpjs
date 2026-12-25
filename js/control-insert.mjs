@@ -5,6 +5,11 @@ import {
 } from './hwpx-inline-object-placement.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { checkedPageBorder, pageBorderWire } from './page-border.mjs';
+import {
+  checkedColumnWidths,
+  checkedNumbering,
+  checkedParagraphStyle,
+} from './definition-insert.mjs';
 
 // Transport validation only. Native owns the document, its resources and history.
 const encoder = new TextEncoder();
@@ -24,6 +29,8 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'columns',
   'page-border',
   'page-area-pages',
+  'paragraph-style',
+  'numbering',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -186,10 +193,18 @@ function checkedPageAreaPages(input) {
 }
 
 function checkedColumns(input) {
-  const p = record(input, ['count'], ['gap', 'line']);
+  const p = record(input, ['count'], ['gap', 'line', 'widths']);
   const line = p.line ?? 'none';
   if (!['none', 'solid'].includes(line)) throw Error('InvalidControlInsertRequest');
-  return { count: integer(p.count, 1, 255), gap: integer(p.gap ?? 2268, 0, 0x7fff), line };
+  const count = integer(p.count, 1, 255);
+  return {
+    count,
+    gap: integer(p.gap ?? 2268, 0, 0x7fff),
+    line,
+    ...(p.widths !== undefined && {
+      widths: checkedColumnWidths(p.widths, count, { record, integer }),
+    }),
+  };
 }
 
 const ownFields = {
@@ -203,6 +218,14 @@ const ownFields = {
   columns: ['columns', checkedColumns],
   'page-area-pages': ['pageAreaPages', checkedPageAreaPages],
   'page-border': ['pageBorder', (input) => checkedPageBorder(input, { record, integer, flag })],
+  'paragraph-style': [
+    'paragraphStyle',
+    (input) => checkedParagraphStyle(input, { record, integer }),
+  ],
+  numbering: [
+    'numbering',
+    (input) => checkedNumbering(input, { record, integer }, PAGE_NUMBER_FORMATS),
+  ],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -213,6 +236,7 @@ const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) =>
  * page number its place on this page and the pages after it. A new number and hidden parts are
  * about the page of the place. A caption goes into the object at the place, and a click field around
  * text or, with length 0, around its guide. Columns change the definition that holds at the place.
+ * A style and a numbering are definitions that the paragraph of the place takes.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
@@ -247,6 +271,18 @@ function wire({
   ...rest
 }) {
   if (pageAreaPages) return { ...rest, kind: name(rest.kind), page_area_pages: pageAreaPages };
+  if (rest.paragraphStyle) {
+    const { paragraphStyle, ...others } = rest;
+    return { ...others, kind: name(rest.kind), paragraph_style: paragraphStyle };
+  }
+  if (rest.numbering)
+    return {
+      ...rest,
+      numbering: {
+        ...rest.numbering,
+        levels: rest.numbering.levels.map(({ format, text }) => ({ format: name(format), text })),
+      },
+    };
   if (pageBorder)
     return { ...rest, kind: name(rest.kind), page_border: pageBorderWire(pageBorder) };
   if (clickField) return { ...rest, kind: name(rest.kind), click_field: clickField };

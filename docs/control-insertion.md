@@ -16,7 +16,8 @@
 - **책갈피**는 `bookmark`(`name`)입니다. 본문이나 표 셀 문단의 글자 사이에 넣습니다. 문서에 같은 이름이 있으면 `BookmarkNameExists`로 거부합니다. HWPX는 `hp:bookmark`, HWP5는 `bokm` 컨트롤과 그 아래 `CTRL_DATA`의 이름으로 저장합니다. HWP5에서는 부호가 글자 하나를 차지합니다. `editor.listBookmarks()`가 이름과 지금 자리(`section`, `paragraph`, `unit`)를 글 순서대로 돌려줍니다(`src/hwpx/bookmarks.zig`, `src/hwp5/edit/bookmarks.zig`).
 - **쪽 테두리와 배경**은 `page-border`입니다. 새 부호를 넣지 않고 대상 문단이 있는 구역의 정의를 바꿉니다. 값과 근거는 [쪽 테두리와 배경](page-border.md)에 있습니다.
 - **머리말·꼬리말의 적용 쪽**은 `page-area-pages`(`pageAreaPages`의 `paragraph`, `pages`)입니다. 새 부호를 넣지 않고, 그 문단이 든 머리말이나 꼬리말을 보일 쪽(`both`·`even`·`odd`)만 바꿉니다. 대상 자리는 같은 구역의 본문 문단이면 됩니다. HWPX는 `applyPageType`, HWP5는 `head`·`foot` 속성의 아래 두 비트입니다.
-- **단**은 `columns`이고 새 부호를 넣지 않습니다. 붙인 문단에 걸려 있는 단 정의(같은 구역에서 그 문단까지의 마지막 `colPr` 또는 `cold`)를 너비가 같은 단으로 바꿉니다. `count`는 1에서 255, `gap`은 HWPUNIT, `line`은 `none`이나 `solid`(검은 실선 0.12 mm)입니다. 줄 너비가 모두 달라지므로 그 구역에 저장된 줄 배치 정보를 지웁니다.
+- **스타일**(`paragraph-style`)과 **번호 모양**(`numbering`)은 새 부호를 넣지 않고 문서의 정의를 더하거나 고쳐 대상 문단에 줍니다. [문단 스타일과 문단 번호](paragraph-style.md)에 있습니다.
+- **단**은 `columns`이고 새 부호를 넣지 않습니다. 붙인 문단에 걸려 있는 단 정의(같은 구역에서 그 문단까지의 마지막 `colPr` 또는 `cold`)를 새 단으로 바꿉니다. `count`는 1에서 255, `gap`은 HWPUNIT, `widths`는 너비가 서로 다른 단의 너비와 간격입니다. `widths`는 단위와 관계없이 합을 32768로 맞춘 비율로 저장합니다([너비가 서로 다른 단](body-column-rules.md)). `line`은 `none`이나 `solid`(검은 실선 0.12 mm)입니다. 줄 너비가 모두 달라지므로 그 구역에 저장된 줄 배치 정보를 지웁니다.
 - **글이 드는 종류**는 `resources`로 문단·글자·스타일 번호를 정할 수 있습니다. 없으면 머리말과 꼬리말은 "머리말" 스타일, 메모는 "메모" 스타일, 글상자는 "바탕글" 스타일의 모양을 씁니다. 그 이름이 없는 문서는 첫 문단 스타일을 씁니다.
 
 글이 드는 종류는 빈 문단 하나를 가지며, 결과의 `controlCaret`이 그 문단을 가리킵니다. Core는 커서를 거기로 옮깁니다.

@@ -25,24 +25,27 @@ pub const Kind = enum {
     page_border,
     /// Changes the pages that show a header or a footer.
     page_area_pages,
+    /// Makes or changes a definition of the document and gives it to the paragraph of the place.
+    paragraph_style,
+    numbering,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering => true,
             .rectangle, .ellipse, .line, .triangle, .diamond, .textbox, .header, .footer, .memo, .click_field => false,
         };
     }
@@ -170,8 +173,12 @@ pub const Columns = struct {
     /// HWPUNIT between two columns.
     gap: u32,
     line: enum { none, solid } = .none,
+    /// Columns of their own width, in parts of the text width. All of them add up to the whole.
+    widths: ?[]const Width = null,
 
+    pub const Width = struct { width: u16, gap: u16 = 0 };
     pub const max_gap = std.math.maxInt(i16);
+    pub const whole = 32768;
 };
 /// Without them the text takes the paragraph and character shape of its style.
 pub const Resources = struct { paragraph: u32, character: u32, style: u32 };
@@ -189,6 +196,8 @@ pub const Values = struct {
     columns: ?Columns = null,
     page_border: ?@import("page_border.zig").Values = null,
     page_area_pages: ?PageAreaPages = null,
+    paragraph_style: ?@import("paragraph_style_definition.zig").Values = null,
+    numbering: ?@import("numbering_definition.zig").Values = null,
     resources: ?Resources = null,
 };
 
@@ -233,6 +242,9 @@ pub fn validate(value: Values) !void {
     if ((value.kind == .page_border) != (value.page_border != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .page_area_pages) != (value.page_area_pages != null)) return error.InvalidControlInsertRequest;
     if (value.page_border) |border| try @import("page_border.zig").validate(border);
+    if ((value.kind == .paragraph_style) != (value.paragraph_style != null) or (value.kind == .numbering) != (value.numbering != null)) return error.InvalidControlInsertRequest;
+    if (value.paragraph_style) |style| try @import("paragraph_style_definition.zig").validate(style);
+    if (value.numbering) |numbering| try @import("numbering_definition.zig").validate(numbering);
     if (value.click_field) |field| {
         if (field.length > max_size) return error.InvalidControlInsertSize;
         if (field.guide.len == 0) return error.InvalidControlInsertRequest;
@@ -258,7 +270,17 @@ pub fn validate(value: Values) !void {
     if (value.area) |area| {
         if (area.width == 0 or area.height == 0 or area.width > max_size or area.height > max_size) return error.InvalidControlInsertSize;
     }
-    if (value.columns) |columns| if (columns.count == 0 or columns.gap > Columns.max_gap) return error.InvalidControlInsertSize;
+    if (value.columns) |columns| {
+        if (columns.count == 0 or columns.gap > Columns.max_gap) return error.InvalidControlInsertSize;
+        if (columns.widths) |widths| {
+            var sum: u32 = 0;
+            for (widths) |part| {
+                if (part.width == 0) return error.InvalidControlInsertSize;
+                sum += @as(u32, part.width) + part.gap;
+            }
+            if (columns.count < 2 or widths.len != columns.count or sum != Columns.whole) return error.InvalidControlInsertSize;
+        }
+    }
     if (value.memo) |memo| {
         if (memo.length == 0 or memo.length > max_size) return error.InvalidControlInsertSize;
         if (memo.created > max_created or @abs(memo.offset_minutes) > 24 * 60 or memo.author.len > max_author_bytes) return error.InvalidControlInsertRequest;

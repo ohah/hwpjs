@@ -10,7 +10,7 @@ pub const Identity = struct { object: u32, instance: u32, paragraph: u32, z_orde
 pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: usize) ![]u8 {
     try values.validate(value);
     // These change what is there. A caption has a writer of its own.
-    if (value.kind == .columns or value.kind == .page_border or value.kind == .caption) return error.InvalidControlInsertRequest;
+    if (value.kind == .columns or value.kind == .page_border or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .caption) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (id.object == 0 or id.instance == 0 or (value.kind.text() and id.paragraph == 0)) return error.InvalidControlInsertIdentity;
     var out: std.Io.Writer.Allocating = .init(a);
@@ -82,6 +82,15 @@ fn pageHiding(w: *std.Io.Writer, value: values.PageHiding) !void {
 /// One column definition. A saved file writes no line for columns without one.
 pub fn columns(a: std.mem.Allocator, value: values.Columns) ![]u8 {
     const line = "<hp:colLine type=\"SOLID\" width=\"0.12 mm\" color=\"#000000\"/>";
+    if (value.widths) |widths| {
+        var out: std.Io.Writer.Allocating = .init(a);
+        defer out.deinit();
+        const w = &out.writer;
+        w.print("<hp:colPr xmlns:hp=\"{s}\" id=\"\" type=\"NEWSPAPER\" layout=\"LEFT\" colCount=\"{d}\" sameSz=\"0\" sameGap=\"0\">{s}", .{ uri, value.count, if (value.line == .solid) line else "" }) catch return error.OutOfMemory;
+        for (widths) |part| w.print("<hp:colSz width=\"{d}\" gap=\"{d}\"/>", .{ part.width, part.gap }) catch return error.OutOfMemory;
+        w.writeAll("</hp:colPr>") catch return error.OutOfMemory;
+        return out.toOwnedSlice();
+    }
     return std.fmt.allocPrint(a, "<hp:colPr xmlns:hp=\"{s}\" id=\"\" type=\"NEWSPAPER\" layout=\"LEFT\" colCount=\"{d}\" sameSz=\"1\" sameGap=\"{d}\">{s}</hp:colPr>", .{ uri, value.count, value.gap, if (value.line == .solid) line else "" });
 }
 

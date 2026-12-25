@@ -470,6 +470,7 @@ export async function mountDemo(
     editor,
     core: paragraphShapeCore,
     getHost: () => host,
+    define: (make, done) => controlInsert.define(make, done),
     onClose: () => host?.focus?.(),
     onStatus: note,
     onPresentationChange: () => shell.update(),
@@ -975,6 +976,7 @@ export async function mountDemo(
       'hide-page-parts': controlInsert.presentation('page'),
       'column-settings': controlInsert.presentation('columns'),
       'page-border': controlInsert.presentation('page'),
+      'paragraph-number-shape': controlInsert.presentation('text'),
       'insert-comment': controlInsert.presentation('memo'),
       'insert-caption': controlInsert.presentation('caption'),
       'insert-click-field': controlInsert.presentation('text'),
@@ -1670,6 +1672,10 @@ export async function mountDemo(
     }
     if (action.command === 'paragraph-style') {
       void paragraphStyle.open();
+      return;
+    }
+    if (action.command === 'paragraph-number-shape') {
+      controlInsert.openNumbering(() => void paragraphNumber.remember());
       return;
     }
     if (isParagraphNumberCommand(action.command)) {
