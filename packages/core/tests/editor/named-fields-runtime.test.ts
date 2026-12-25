@@ -1132,7 +1132,7 @@ test('named field create refuses ambiguous site and preserves redo after rejecti
   }
 });
 
-test('named field create rejects a note paragraph and an exhausted begin ID without writes', async () => {
+test('named field create takes a note paragraph and refuses an exhausted begin ID without writes', async () => {
   const sdk = await createHwpxEditor(wasmModule);
   try {
     const nested = zipWith(
@@ -1145,11 +1145,14 @@ test('named field create rejects a note paragraph and an exhausted begin ID with
     );
     sdk.open(nested);
     sdk.enableHistoryDefault();
-    assert.throws(
-      () => sdk.createNamedField(0, 3, 0, 6, 'nested', 'bad-owner'),
-      /UnsupportedNamedFieldCreateOwner/,
-    );
+    assert(sdk.createNamedField(0, 3, 0, 6, 'nested', 'in-note'));
+    const noted = sdk.save();
+    sdk.undo();
     assert.deepEqual(sdk.save(), nested);
+    // The saved note opens again and still holds the field.
+    sdk.open(noted);
+    assert.deepEqual(sdk.save(), noted);
+    assert.equal(sdk.namedFields().rows.at(-1)?.name, 'in-note');
     const exhausted = zipWith(
       paragraph(21, text('body')) + paragraph(22, field(0xffffffff, 'max-id', 'old')),
     );
