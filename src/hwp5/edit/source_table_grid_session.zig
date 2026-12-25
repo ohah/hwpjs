@@ -16,6 +16,7 @@ pub const Edit = struct {
     layout: @import("../body/list_header.zig").Layout,
     merge: ?@import("source_table_horizontal_merge.zig").Selection = null,
 };
+const max_section = 64 * 1024 * 1024;
 const TableSite = struct { ordinal: usize, total: usize };
 fn tableSite(raw: []const u8, selected: usize) !TableSite {
     var it = wire.Iterator.init(raw, .{});
@@ -30,17 +31,23 @@ fn tableSite(raw: []const u8, selected: usize) !TableSite {
     return .{ .ordinal = ordinal orelse return error.InvalidSourceTableTarget, .total = count };
 }
 fn materializedSite(raw: []const u8, site: TableSite) !usize {
+    return if ((try sites(raw, site.ordinal)).total == site.total) editedSite(raw, site) else error.SourceBindingMismatch;
+}
+/// A removed cell takes its own tables along. They all follow the edited table.
+fn editedSite(raw: []const u8, site: TableSite) !usize {
+    return (try sites(raw, site.ordinal)).node orelse error.InvalidSourceTableTarget;
+}
+fn sites(raw: []const u8, ordinal: usize) !struct { node: ?usize, total: usize } {
     var it = wire.Iterator.init(raw, .{});
     var node: usize = 0;
     var count: usize = 0;
     var target: ?usize = null;
     while (try it.next()) |record| : (node += 1) {
         if (record.tag != 77) continue;
-        if (count == site.ordinal) target = node;
+        if (count == ordinal) target = node;
         count += 1;
     }
-    if (count != site.total) return error.SourceBindingMismatch;
-    return target orelse error.InvalidSourceTableTarget;
+    return .{ .node = target, .total = count };
 }
 
 /// Saved bytes contain the CURRENT section text and resource intents. Source
@@ -67,7 +74,11 @@ pub fn prepare(a: std.mem.Allocator, current_file: []const u8, active_source: []
     defer a.free(changed_file);
     var changed = try Source.open(a, changed_file);
     defer changed.deinit();
-    const raw = try changed.decodeSection(a, edit.section);
+    const raw = lines: {
+        const written = try changed.decodeSection(a, edit.section);
+        defer a.free(written);
+        break :lines try @import("text_list_owner.zig").retireLines(a, written, version, try editedSite(written, site), max_section);
+    };
     errdefer a.free(raw);
     var projected = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{raw});
     defer projected.deinit(a);

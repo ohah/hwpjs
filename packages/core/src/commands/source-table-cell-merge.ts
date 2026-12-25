@@ -131,7 +131,6 @@ export function sourceTableCellBlockPlan(
     !table ||
     table.partial ||
     table.createdTable ||
-    (!attributes && table.parentListNode != null) ||
     table.rows !== rows ||
     table.columns !== columns ||
     table.cells.length > rows * columns ||

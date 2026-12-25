@@ -6,13 +6,10 @@ const known_flags: u32 = 3 | (0x3f << 16) | 0x80000000;
 fn admitCacheParagraph(tree: Tree, paragraph: usize) !void {
     var p = paragraph;
     var depth: usize = 0;
-    while (tree.nodes[p].parent) |control| {
+    while (tree.nodes[p].parent != null) {
         depth += 1;
         if (depth > 64) return error.UnsupportedSourceLineCache;
-        const value = tree.nodes[control].record.value;
-        if (value != .control_header or value.control_header.id != @import("../body/control_rules.zig").id("tbl ")) return error.UnsupportedSourceLineCache;
-        p = tree.nodes[control].parent orelse return error.UnsupportedSourceLineCache;
-        if (tree.nodes[p].record.value != .header) return error.UnsupportedSourceLineCache;
+        p = (@import("text_list_owner.zig").find(tree, p) orelse return error.UnsupportedSourceLineCache).host;
     }
 }
 pub fn validate(tree: Tree, paragraph: usize) !void {

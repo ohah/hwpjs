@@ -6,6 +6,7 @@ const package = @import("package.zig");
 const fields = @import("table_xml_fields.zig");
 const security = @import("file_transform_security.zig");
 const deletion = @import("table_deletion.zig");
+const lists = @import("text_list_owner.zig");
 
 pub const Binding = struct {
     section: usize,
@@ -59,10 +60,19 @@ pub fn tableId(a: std.mem.Allocator, tree: *const Tree, node: usize) !u32 {
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
     const run = tree.elements[node].parent orelse return error.InvalidTableDeletionHost;
     const paragraph = tree.elements[run].parent orelse return error.InvalidTableDeletionHost;
-    const root = tree.elements[paragraph].parent orelse return error.InvalidTableDeletionHost;
     if (!fields.childIs(tree, run, "run") or !fields.childIs(tree, paragraph, "p") or
-        tree.elements[root].parent != null or !tree.elements[root].is(@import("document_xml.zig").section_uri, "sec"))
+        !tree.elements[0].is(@import("document_xml.zig").section_uri, "sec") or !lists.inKnownLists(tree, paragraph))
         return error.InvalidTableDeletionHost;
+    // The cells and shapes around a nested table can be locked as well.
+    var ancestor = tree.elements[paragraph].parent;
+    while (ancestor) |index| : (ancestor = tree.elements[index].parent) {
+        if (fields.childIs(tree, index, "tc")) {
+            if (try tree.attributeValue(a, index, "", "protect")) |raw| {
+                if (try fields.boolean(a, raw, 4096)) return error.ProtectedOriginalTableDeleteOwner;
+            }
+        }
+        if ((try @import("object_geometry_owner.zig").protection(a, tree, index)).locked) return error.ProtectedOriginalTableDeleteOwner;
+    }
     const table_end = tree.elements[node].end;
     for (tree.elements[node..], node..) |element, descendant| {
         if (element.start_tag.start >= table_end) break;
@@ -74,7 +84,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
         const flags = try @import("object_geometry_owner.zig").protection(a, tree, descendant);
         if (flags.locked or flags.size) return error.ProtectedOriginalTableDeleteOwner;
     }
-    try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
+    try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
 }
 
 fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: usize, node: usize) !u32 {
@@ -98,7 +108,16 @@ fn prepareSection(a: std.mem.Allocator, session: *const editor.Session, section:
     const target = try findUnique(a, saved, id);
     try @import("source_table_grid_owner_path.zig").verify(source, source_node, saved, target);
     try validateOwner(a, saved, target);
-    return deletion.prepare(a, saved, target, session.options.max_xml_bytes);
+    var result = try deletion.prepare(a, saved, target, session.options.max_xml_bytes);
+    errdefer result.deinit(a);
+    if (lists.find(saved, result.host_paragraph) == null) return result;
+    // The elements before the table keep their place, and so does its paragraph.
+    var tree = try @import("section_tree.zig").parse(a, result.bytes, 0, 0, .{ .max_xml_bytes = session.options.max_xml_bytes });
+    defer tree.deinit(a);
+    const bytes = try lists.retireLines(a, &tree, result.host_paragraph, session.options.max_xml_bytes);
+    a.free(result.bytes);
+    result.bytes = bytes;
+    return result;
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, revision: u32, section: usize, table_node: usize) !Binding {

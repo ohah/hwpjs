@@ -201,11 +201,7 @@ fn validateGridPlacement(t: *const Tree, selected: usize) !void {
         if (!fields.childIs(t, run, "run") or !fields.childIs(t, paragraph, "p")) return error.UnsupportedSourceTableStructure;
         const parent = t.elements[paragraph].parent orelse return error.UnsupportedSourceTableStructure;
         if (parent == 0) return;
-        if (!fields.childIs(t, parent, "subList")) return error.UnsupportedSourceTableStructure;
-        const cell = t.elements[parent].parent orelse return error.UnsupportedSourceTableStructure;
-        const row = t.elements[cell].parent orelse return error.UnsupportedSourceTableStructure;
-        table = t.elements[row].parent orelse return error.UnsupportedSourceTableStructure;
-        if (!fields.childIs(t, cell, "tc") or !fields.childIs(t, row, "tr") or !fields.childIs(t, table, "tbl")) return error.UnsupportedSourceTableStructure;
+        table = (@import("text_list_owner.zig").find(t, paragraph) orelse return error.UnsupportedSourceTableStructure).object;
     }
 }
 
@@ -271,7 +267,7 @@ fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: 
             const first_paragraph = paragraph;
             while (true) {
                 try content_rules.validateParagraph(t, paragraph);
-                try @import("source_grid_line_cache.zig").validate(a, t, paragraph);
+                try @import("source_grid_line_cache.zig").validateText(a, t, paragraph);
                 paragraph = t.elements[paragraph].next_sibling orelse break;
             }
             inline for (.{ .{ addr, &.{ "rowAddr", "colAddr" } }, .{ span, &.{ "rowSpan", "colSpan" } }, .{ sz, &.{ "width", "height" } } }) |item| {

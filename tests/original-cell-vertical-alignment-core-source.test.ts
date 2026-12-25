@@ -67,12 +67,11 @@ for (const format of ['hwp5', 'hwpx'] as const) {
   test(`${format} canonical single original cell selected owner source admission`, () => {
     assert.deepEqual(originalCellVerticalAlignmentSelector(state(format), selector), selector);
   });
-  test(`${format} partial created nested protected foreign and noncollapsed owners refuse`, () => {
+  test(`${format} partial created protected foreign and noncollapsed owners refuse`, () => {
     const mutations = [
       (s: any) => s.content.tables.push(s.content.tables[0]),
       (s: any) => (s.content.tables[0].partial = true),
       (s: any) => (s.content.tables[0].createdTable = true),
-      (s: any) => (s.content.tables[0].parentListNode = 9),
       (s: any) => (s.content.tables[0].cells[0].protected = true),
       (s: any) => (s.content.paragraphs[0].tableCell.listNode = 4),
       (s: any) => (s.selection.endUnit = 1),

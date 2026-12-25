@@ -58,6 +58,23 @@ fn resolve(tree: *const @import("xml_part_tree.zig").Tree, selection: Selection)
     if (count != selection.count) return error.SourceBindingMismatch;
     return node orelse error.InvalidSourceTableTarget;
 }
+/// Lines around a table in a list of its own, such as a header. The table writer
+/// already leaves out those of the body. Null when there is nothing to remove.
+fn withoutOuterLines(a: std.mem.Allocator, xml: []const u8, selection: Selection, limit: usize) !?[]u8 {
+    const lists = @import("text_list_owner.zig");
+    var tree = try @import("section_tree.zig").parse(a, xml, 0, 0, .{ .max_xml_bytes = limit });
+    defer tree.deinit(a);
+    var count: usize = 0;
+    for (tree.elements, 0..) |_, i| {
+        if (!fields.childIs(&tree, i, "tbl")) continue;
+        defer count += 1;
+        if (count != selection.ordinal) continue;
+        const run = tree.elements[i].parent orelse return error.SourceBindingMismatch;
+        const paragraph = tree.elements[run].parent orelse return error.SourceBindingMismatch;
+        return if (lists.find(&tree, paragraph) == null) null else try lists.retireLines(a, &tree, paragraph, limit);
+    }
+    return error.InvalidSourceTableTarget;
+}
 // Check the current source object before and after save materializes pending
 // text/formatting. An ordinal alone cannot prove the same physical owner.
 fn uniqueTableIdentity(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, node: usize) !u32 {
@@ -132,7 +149,10 @@ fn body(session: *editor.Session, request: Target) !bool {
     defer if (restored) |*value| value.deinit(a);
     // Reparse owns all XML bytes, names, locations and text independently of
     // either temporary Session, using the LIVE global ordinal and item owner.
-    const rebased = try @import("section_source_basis.zig").prepare(a, if (restored) |value| value.xml else edited.source, request.section, old.tree.item_index, old.first_paragraph, session.options);
+    const xml = if (restored) |value| value.xml else edited.source;
+    const relaid = try withoutOuterLines(a, xml, selection, session.options.max_xml_bytes);
+    defer if (relaid) |bytes| a.free(bytes);
+    const rebased = try @import("section_source_basis.zig").prepare(a, relaid orelse xml, request.section, old.tree.item_index, old.first_paragraph, session.options);
     var staged: editor.Section = .{
         .original_basis = old.original_basis,
         .owned_rebased_basis = rebased.basis,

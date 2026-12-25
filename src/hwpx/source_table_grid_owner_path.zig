@@ -2,7 +2,8 @@
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
-const Kind = enum { root, paragraph, table, row, cell, list };
+const Kind = enum { root, paragraph, table, row, cell, list, control, page_area, shape, shape_text };
+const shapes = [_][]const u8{ "rect", "ellipse", "arc", "polygon", "curve", "container" };
 /// Cache removal needs a physical source owner, not a matching descendant name.
 /// Deliberately excludes opaque wrappers and compatibility branches. This does
 /// not broaden table relocation or infer ownership from external paragraph IDs.
@@ -53,9 +54,14 @@ pub fn holdsField(t: *const Tree, paragraph: usize) bool {
 fn kind(t: *const Tree, node: usize) !Kind {
     if (node >= t.elements.len) return error.SourceBindingMismatch;
     if (t.elements[node].parent == null) return .root;
-    inline for (.{ .{ "p", Kind.paragraph }, .{ "tbl", Kind.table }, .{ "tr", Kind.row }, .{ "tc", Kind.cell }, .{ "subList", Kind.list } }) |entry| {
+    inline for (.{
+        .{ "p", Kind.paragraph },      .{ "tbl", Kind.table },        .{ "tr", Kind.row },
+        .{ "tc", Kind.cell },          .{ "subList", Kind.list },     .{ "ctrl", Kind.control },
+        .{ "header", Kind.page_area }, .{ "footer", Kind.page_area }, .{ "drawText", Kind.shape_text },
+    }) |entry| {
         if (fields.childIs(t, node, entry[0])) return entry[1];
     }
+    for (shapes) |name| if (fields.childIs(t, node, name)) return .shape;
     return error.UnsupportedSourceTableOwnerPath;
 }
 fn parent(t: *const Tree, node: usize) !?usize {

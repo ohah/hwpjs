@@ -50,8 +50,7 @@ export function originalCellPropertiesSelector(
     rows[0].tableCell?.tableNode !== selector.tableNode ||
     rows[0].tableCell?.listNode !== selector.listNode ||
     tables[0].partial ||
-    tables[0].createdTable ||
-    tables[0].parentListNode != null
+    tables[0].createdTable
   )
     throw Error('InvalidOriginalCellOwner');
   const cells = tables[0].cells?.filter((c: any) => c.listNode === selector.listNode);

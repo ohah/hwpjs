@@ -311,8 +311,7 @@ pub fn validateAncestors(tree: Tree, groups: []const @import("../body/list_group
     while (tree.nodes[host].parent) |owner| {
         depth += 1;
         if (depth > 64) return error.LimitExceeded;
-        const control = tree.nodes[owner];
-        if (control.record.value != .control_header or control.record.value.control_header.id != @import("../body/control_rules.zig").table_id) return error.UnsupportedSourceTableGrid;
+        const place = @import("text_list_owner.zig").find(tree, host) orelse return error.UnsupportedSourceTableGrid;
         var found: ?usize = null;
         for (groups) |group| if (group.parent_node == owner and host >= group.begin and host < group.end) {
             if (found != null) return error.UnsupportedSourceTableGrid;
@@ -320,12 +319,14 @@ pub fn validateAncestors(tree: Tree, groups: []const @import("../body/list_group
         };
         const list = tree.nodes[found orelse return error.UnsupportedSourceTableGrid].record.value.list_header;
         if (list.signedCount() <= 0) return error.UnsupportedSourceTableGrid;
-        const view = try list.view(layout);
-        if (body.CellAttributes.fromList(view).isProtected()) return error.UnsupportedSourceTableGrid;
-        const cell = try body.Cell.parse(view.extra);
-        if (!try @import("source_grid_cell_extension.zig").known(cell, tree.version orelse return error.SourceBindingMismatch, layout) or cell.row_span == 0 or cell.column_span == 0) return error.UnsupportedSourceTableGrid;
-        host = control.parent orelse return error.UnsupportedSourceTableGrid;
-        if (tree.nodes[host].record.value != .header) return error.UnsupportedSourceTableGrid;
+        // Only a cell can be protected or carry a size of its own.
+        if (place.kind == .table) {
+            const view = try list.view(layout);
+            if (body.CellAttributes.fromList(view).isProtected()) return error.UnsupportedSourceTableGrid;
+            const cell = try body.Cell.parse(view.extra);
+            if (!try @import("source_grid_cell_extension.zig").known(cell, tree.version orelse return error.SourceBindingMismatch, layout) or cell.row_span == 0 or cell.column_span == 0) return error.UnsupportedSourceTableGrid;
+        }
+        host = place.host;
     }
 }
 

@@ -29,8 +29,15 @@ pub fn observe(a: std.mem.Allocator, source: []const u8, version: Version, secti
     var lists = try @import("../body/table_lists.zig").Iterator.init(tree, control_node);
     if (lists.table_node != table_node) return error.SourceBindingMismatch;
     const host_node = tree.nodes[control_node].parent orelse return error.InvalidTableDeletionTarget;
-    if (tree.nodes[host_node].parent != null or tree.nodes[host_node].record.value != .header)
-        return error.UnsupportedTableDeletionContext;
+    if (tree.nodes[host_node].record.value != .header) return error.UnsupportedTableDeletionContext;
+    if (tree.nodes[host_node].parent != null) {
+        var groups = try @import("../body/list_groups.zig").Groups.build(a, tree);
+        defer groups.deinit(a);
+        @import("source_table_grid.zig").validateAncestors(tree, groups.items, host_node, .observed8) catch |err| return switch (err) {
+            error.UnsupportedSourceTableGrid => error.UnsupportedTableDeletionContext,
+            else => err,
+        };
+    }
     const common = try body.object_common.parseControl(tree.nodes[control_node].record.value.control_header);
     if (common.sizeProtected()) return error.ProtectedTableDeletionTarget;
     while (lists.next()) |item| {
@@ -64,7 +71,12 @@ pub fn observe(a: std.mem.Allocator, source: []const u8, version: Version, secti
 }
 
 pub fn prepare(a: std.mem.Allocator, raw: []const u8, version: Version, target: Target, char_shapes: usize, style_count: usize, original_record_count: usize, limit: usize) !model.Section {
-    const changed = try @import("table_deletion.zig").prepareMany(a, raw, version, &.{target.table_node}, .{ .max_bytes = limit, .char_shape_count = char_shapes });
+    const changed = lines: {
+        const cut = try @import("table_deletion.zig").prepareMany(a, raw, version, &.{target.table_node}, .{ .max_bytes = limit, .char_shape_count = char_shapes });
+        defer a.free(cut);
+        // The records before the table keep their place, and so does its paragraph.
+        break :lines try @import("text_list_owner.zig").retireLines(a, cut, version, target.host_node, limit);
+    };
     errdefer a.free(changed);
     return @import("page_settings_rebase.zig").project(a, changed, version, original_record_count, style_count);
 }
