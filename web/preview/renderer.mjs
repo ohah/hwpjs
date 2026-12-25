@@ -223,6 +223,7 @@ import {
 } from './object-placeholder-paint.mjs';
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
 import { growTextBoxes } from './text-box-growth.mjs';
+import { paintVerticalGlyph } from './drawing-vertical-text.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
 import { draftParagraph, projectDraftObjects } from './draft-content.mjs';
 import { changedParagraph, patchDraftRows } from './draft-row-patch.mjs';
@@ -1820,7 +1821,7 @@ export function createRenderer(
                       fontAt.fontHeight(paragraph, start.unit),
                     )
                   : glyphY;
-              paintCanvasGlyph(ctx, geometry, x, inkY, (paintX, paintY, glyphText = text) => {
+              const paintGlyph = (paintX, paintY, glyphText = text) => {
                 if (shadow) paintCharacterShadow(ctx, shadow, glyphText, paintX, paintY);
                 if (relief) paintCharacterRelief(ctx, relief, glyphText, paintX, paintY);
                 else if (!paintCharacterOutline(ctx, outlineStyle, glyphText, paintX, paintY)) {
@@ -1835,7 +1836,19 @@ export function createRenderer(
                   ctx.fillText(glyphText, paintX, paintY);
                   if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 }
-              });
+              };
+              paintVerticalGlyph(
+                ctx,
+                row.vertical,
+                text,
+                {
+                  x,
+                  y: glyphY,
+                  width: end.x - start.x,
+                  height: fontAt.fontHeight(paragraph, start.unit),
+                },
+                () => paintCanvasGlyph(ctx, geometry, x, inkY, paintGlyph),
+              );
             }
             const underline = fontAt.underline(paragraph, start.unit);
             if (underline && paintBounds)

@@ -4,6 +4,7 @@ import { layoutDrawingCaption } from './drawing-caption-layout.mjs';
 import { layoutTransformedDrawingText } from './drawing-transformed-text-layout.mjs';
 import { drawingScaledGeometry } from './drawing-scaled-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { isVerticalText, layoutVerticalDrawingText } from './drawing-vertical-text.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 
 // 기준 영역과 내부 단 선언은 호출자가 제공합니다.
@@ -45,11 +46,14 @@ export function layoutFloatingDrawingContent(
             measure,
             { maxRows, overflow, ...(scaled ? { compactLines: true } : {}) },
           )
-        : layoutDrawingText(drawing, members, declaration, placement.rectangle, measure, {
-            maxRows,
-            overflow,
-            compactLines: true,
-          });
+        : (isVerticalText(drawing.source.text) ? layoutVerticalDrawingText : layoutDrawingText)(
+            drawing,
+            members,
+            declaration,
+            placement.rectangle,
+            measure,
+            { maxRows, overflow, compactLines: true },
+          );
   if (text.state !== 'placed') return text;
   const rectangle = scaled
     ? {
