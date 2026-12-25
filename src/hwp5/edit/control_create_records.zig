@@ -29,6 +29,7 @@ pub fn controlId(kind: values.Kind) u32 {
         .footer => rules.id("foot"),
         .memo => @import("memo_create_records.zig").field_id,
         .page_number => rules.id("pgnp"),
+        .columns => rules.column_id,
     };
 }
 
@@ -36,7 +37,8 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     try version.requireSupported();
     try values.validate(value);
     // A memo stands in two places and has a writer of its own.
-    if (value.kind == .memo) return error.InvalidControlInsertRequest;
+    // Columns change a record that is already there.
+    if (value.kind == .memo or value.kind == .columns) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
@@ -169,7 +171,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at = 20;
             break :blk 78;
         },
-        .header, .footer, .memo, .page_number => unreachable,
+        .header, .footer, .memo, .page_number, .columns => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -179,7 +181,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .rectangle, .textbox => rules.id("$rec"),
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
-        .header, .footer, .memo, .page_number => unreachable,
+        .header, .footer, .memo, .page_number, .columns => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

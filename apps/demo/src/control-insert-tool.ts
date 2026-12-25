@@ -5,6 +5,7 @@ import {
   type ControlInsertOptions,
   type HeadlessEditor,
   type InsertControlPayload,
+  type ColumnsInsertValues,
   type PageNumberInsertValues,
   type SelectionTarget,
 } from '@hwpjs/core';
@@ -44,6 +45,8 @@ const reasons: Record<string, string> = {
 const areaName = { header: '머리말', footer: '꼬리말' } as const;
 const pageNames = { both: '양 쪽', odd: '홀수 쪽', even: '짝수 쪽' } as const;
 type AreaPages = keyof typeof pageNames;
+type NumberLimits = Readonly<{ min: string; max: string; step: string }>;
+const unitsPerMillimeter = 7200 / 25.4;
 const numberPositions = {
   'bottom-center': '가운데 아래',
   'bottom-left': '왼쪽 아래',
@@ -84,13 +87,13 @@ export function createControlInsertTool(options: {
     disposed = false;
 
   function presentation(
-    kind: 'shape' | 'memo' | 'page-area' | 'page-number' | PageAreaKind,
+    kind: 'shape' | 'memo' | 'page-area' | 'page-number' | 'columns' | PageAreaKind,
   ): ActionAvailability {
     if (busy || disposed) return { enabled: false, reason: '넣는 중입니다.' };
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    if (kind === 'memo' || kind === 'page-area' || kind === 'page-number') return { enabled: true };
+    if (['memo', 'page-area', 'page-number', 'columns'].includes(kind)) return { enabled: true };
     const host = options.host();
     if (kind === 'shape')
       return host?.startDrawing
@@ -326,6 +329,7 @@ export function createControlInsertTool(options: {
     fields: (add: {
       choice(title: string, names: Readonly<Record<string, string>>): HTMLSelectElement;
       check(title: string, checked: boolean): HTMLInputElement;
+      number(title: string, value: number, limits: NumberLimits): HTMLInputElement;
     }) => {
       first: HTMLElement;
       state(): ActionAvailability;
@@ -385,6 +389,12 @@ export function createControlInsertTool(options: {
         input.type = 'checkbox';
         input.checked = checked;
         return row(title, input, false);
+      },
+      number(title, value, { min, max, step }) {
+        const input = doc.createElement('input');
+        Object.assign(input, { type: 'number', min, max, step, value: String(value) });
+        input.addEventListener('input', refresh);
+        return row(title, input);
       },
     });
     view.body.append(status);
@@ -446,6 +456,57 @@ export function createControlInsertTool(options: {
     }
     if (!disposed) options.onClose();
   }
+  /** Columns change the definition around the caret, so the text keeps its place. */
+  async function changeColumns(columns: ColumnsInsertValues) {
+    const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
+    const host = options.host();
+    const anchor = host?.getPageArea?.('footer')?.anchor ?? host?.getPageArea?.('header')?.anchor;
+    if (!anchor) options.onStatus('본문에 커서를 놓고 다시 해 보세요.');
+    else {
+      const placed = await insert(
+        at(anchor),
+        { kind: 'columns', columns },
+        columns.count === 1 ? '단을 하나로 바꿨습니다.' : `${columns.count}단으로 나눴습니다.`,
+      );
+      if (placed && selection && !disposed)
+        await moveCaret({
+          section: selection.section,
+          paragraph: selection.paragraph,
+          unit: selection.startUnit,
+        }).catch(() => {});
+    }
+    if (!disposed) options.onClose();
+  }
+
+  function openColumns() {
+    openChoices('columns-dialog', '다단 설정', ({ number, check }) => {
+      const count = number('단 개수', 2, { min: '1', max: '10', step: '1' });
+      const gap = number('단 사이 간격 (mm)', 8, { min: '0', max: '100', step: '0.1' });
+      const line = check('구분선 넣기', false);
+      const valid = () =>
+        [count, gap].every(
+          ({ value, min, max }) =>
+            value.trim() !== '' && Number(value) >= Number(min) && Number(value) <= Number(max),
+        ) && Number.isInteger(Number(count.value));
+      return {
+        first: count,
+        state: () => {
+          gap.disabled = line.disabled = count.value === '1';
+          const state = presentation('columns');
+          return state.enabled && !valid()
+            ? { enabled: false, reason: '단 개수는 1~10, 간격은 0~100 mm로 적어 주세요.' }
+            : state;
+        },
+        apply: () =>
+          changeColumns({
+            count: Number(count.value),
+            gap: Math.round(Number(gap.value) * unitsPerMillimeter),
+            line: line.checked && count.value !== '1' ? 'solid' : 'none',
+          }),
+      };
+    });
+  }
+
   function openPageNumber() {
     openChoices('page-number-dialog', '쪽 번호 넣기', ({ choice, check }) => {
       const position = choice('번호 위치', numberPositions);
@@ -473,6 +534,7 @@ export function createControlInsertTool(options: {
     openPageArea,
     openPageAreaOptions,
     openPageNumber,
+    openColumns,
     insertMemo,
     dispose() {
       disposed = true;

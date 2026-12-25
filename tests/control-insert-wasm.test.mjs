@@ -210,6 +210,34 @@ for (const [format, open] of Object.entries(formats))
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
   });
 
+for (const [format, open] of Object.entries(formats))
+  test(`${format}: columns replace the definition around the place`, async () => {
+    const document = await open();
+    const before = document.save();
+    const wasmModule = await WebAssembly.compile(wasm);
+    const definitions = async () => {
+      const reader = createReaderRuntime({ wasmModule });
+      const bytes = new Uint8Array(document.save());
+      const { content } = await reader.request({ kind: 'load', format, bytes });
+      return format === 'hwp5'
+        ? content.columnDisplaySources.map((row) => [row.count, row.spacing, row.line_type])
+        : content.paragraphFlows
+            .filter((flow) => flow.top_level)
+            .flatMap((flow) => flow.column_changes ?? [])
+            .map(({ declaration: { count, gap, line } }) => [count, gap, line ? 1 : 0]);
+    };
+    const old = await definitions();
+    const result = document.insert({ kind: 'columns', columns: { count: 3, line: 'solid' } });
+    assert.deepEqual([result.application, result.controlCaret], ['applied', null]);
+    const now = await definitions();
+    assert.equal(now.length, old.length);
+    assert.deepEqual(now[0], [3, 2268, 1]);
+    for (const columns of [{ count: 0 }, { count: 2, gap: 40000 }])
+      assert.throws(() => document.insert({ kind: 'columns', columns }), /InvalidControlInsert/);
+    document.editor.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(before));
+  });
+
 // The section and column definitions come before the text of an HWP5 paragraph,
 // and each mark of a field takes eight units there.
 const memoPlaces = { hwpx: { start: 0, inside: 1 }, hwp5: { start: 16, inside: 25 } };

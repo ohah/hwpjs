@@ -9,6 +9,7 @@ pub const Identity = struct { object: u32, instance: u32, paragraph: u32, z_orde
 
 pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: usize) ![]u8 {
     try values.validate(value);
+    if (value.kind == .columns) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (id.object == 0 or id.instance == 0 or (value.kind.text() and id.paragraph == 0)) return error.InvalidControlInsertIdentity;
     var out: std.Io.Writer.Allocating = .init(a);
@@ -49,6 +50,12 @@ fn pageNumber(w: *std.Io.Writer, value: values.PageNumber) !void {
     var position: [32]u8 = undefined;
     var format: [32]u8 = undefined;
     try w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:pageNum pos=\"{s}\" formatType=\"{s}\" sideChar=\"{s}\"/></hp:ctrl>", .{ uri, std.ascii.upperString(&position, @tagName(value.position)), std.ascii.upperString(&format, @tagName(value.format)), if (value.dashes) "-" else "" });
+}
+
+/// One column definition. A saved file writes no line for columns without one.
+pub fn columns(a: std.mem.Allocator, value: values.Columns) ![]u8 {
+    const line = "<hp:colLine type=\"SOLID\" width=\"0.12 mm\" color=\"#000000\"/>";
+    return std.fmt.allocPrint(a, "<hp:colPr xmlns:hp=\"{s}\" id=\"\" type=\"NEWSPAPER\" layout=\"LEFT\" colCount=\"{d}\" sameSz=\"1\" sameGap=\"{d}\">{s}</hp:colPr>", .{ uri, value.count, value.gap, if (value.line == .solid) line else "" });
 }
 
 /// Saved files give every memo the same field number.

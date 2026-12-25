@@ -2,7 +2,12 @@ import type { InlineObjectOwnedAddress } from './inline-object-placement-dto.ts'
 
 export type DrawingInsertKind = 'rectangle' | 'ellipse' | 'line' | 'textbox';
 export type PageAreaInsertKind = 'header' | 'footer';
-export type ControlInsertKind = DrawingInsertKind | PageAreaInsertKind | 'memo' | 'page-number';
+export type ControlInsertKind =
+  | DrawingInsertKind
+  | PageAreaInsertKind
+  | 'memo'
+  | 'page-number'
+  | 'columns';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -59,6 +64,15 @@ export interface PageNumberInsertValues {
   /** A dash on both sides of the number. True by default. */
   readonly dashes?: boolean;
 }
+/** Columns of one width. They replace the definition that holds at the target, up to the next one. */
+export interface ColumnsInsertValues {
+  /** 1 to 255. */
+  readonly count: number;
+  /** HWPUNIT between two columns. 8 mm by default. */
+  readonly gap?: number;
+  /** The line between two columns. */
+  readonly line?: 'none' | 'solid';
+}
 /** Without them, new text takes the style Hancom Office gives it. */
 export interface ControlInsertResources {
   readonly paragraph: number;
@@ -82,13 +96,15 @@ export type ControlInsertOptions =
       readonly memo: MemoInsertValues;
       readonly resources?: ControlInsertResources;
     }
-  | { readonly kind: 'page-number'; readonly pageNumber: PageNumberInsertValues };
+  | { readonly kind: 'page-number'; readonly pageNumber: PageNumberInsertValues }
+  | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: Required<DrawingInsertBox>;
   readonly area?: Required<PageAreaInsertArea>;
   readonly memo?: Required<MemoInsertValues>;
   readonly pageNumber?: Required<PageNumberInsertValues>;
+  readonly columns?: Required<ColumnsInsertValues>;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

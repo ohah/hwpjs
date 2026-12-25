@@ -4,6 +4,25 @@ const framing = @import("../record.zig");
 const t = @import("page_settings_types.zig");
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, values: t.Values) ![]u8 {
     const current = try @import("page_settings_snapshot.zig").read(a, raw, version);
+    var records = framing.Iterator.init(raw, .{});
+    var node: usize = 0;
+    while (try records.next()) |record| : (node += 1) {
+        if (node != current.source_node) continue;
+        if (record.tag != 73) return error.SourceBindingMismatch;
+        const m = values.margin;
+        const payload = try @import("page_settings_payload.zig").prepare(a, record.payload, record.payload, .{ .width = values.width, .height = values.height, .left = m.left, .right = m.right, .top = m.top, .bottom = m.bottom, .header = m.header, .footer = m.footer, .gutter = m.gutter, .orientation = if (values.orientation == .widely) .narrowly else .widely, .binding = switch (values.gutter_type) {
+            .left_only => .one_side,
+            .left_right => .facing,
+            .top_bottom => .top,
+        } });
+        defer a.free(payload);
+        return rewrite(a, raw, version, node, payload);
+    }
+    return error.SourceBindingMismatch;
+}
+
+/// The section with one record's payload replaced and without its known line caches.
+pub fn rewrite(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, target: usize, replacement: []const u8) ![]u8 {
     var it = framing.Iterator.init(raw, .{});
     var index: usize = 0;
     var parents: [1024]u10 = undefined;
@@ -37,18 +56,8 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: @import("../version
             try out.appendSlice(a, record.raw);
             const offset = start + record.raw.len - record.payload.len + @import("../body/paragraph_header.zig").Header.line_segment_count_offset;
             std.mem.writeInt(u16, out.items[offset..][0..2], 0, .little);
-        } else if (index == current.source_node) {
-            if (record.tag != 73) return error.SourceBindingMismatch;
-            const v = values;
-            const m = v.margin;
-            const payload = try @import("page_settings_payload.zig").prepare(a, record.payload, record.payload, .{ .width = v.width, .height = v.height, .left = m.left, .right = m.right, .top = m.top, .bottom = m.bottom, .header = m.header, .footer = m.footer, .gutter = m.gutter, .orientation = if (v.orientation == .widely) .narrowly else .widely, .binding = switch (v.gutter_type) {
-                .left_only => .one_side,
-                .left_right => .facing,
-                .top_bottom => .top,
-            } });
-            defer a.free(payload);
-            try out.appendSlice(a, record.raw[0 .. record.raw.len - record.payload.len]);
-            try out.appendSlice(a, payload);
+        } else if (index == target) {
+            try @import("../record_writer.zig").append(a, &out, record.tag, record.level, replacement, std.math.maxInt(u32));
         } else try out.appendSlice(a, record.raw);
     }
     return out.toOwnedSlice(a);

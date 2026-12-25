@@ -15,7 +15,8 @@ pub const Request = struct {
     receipt_out: ?*Receipt = null,
 };
 /// Serializer provenance, not a reusable edit permission.
-/// A page number has no id of its own, so its order among those of the section stands for it.
+/// A page number and a column definition have no id of their own, so their order in the section
+/// stands for it.
 pub const Receipt = struct { section: usize, kind: values.Kind, object_id: u32, paragraph_id: ?u32 };
 pub const Observed = struct { node: usize, paragraph: ?Paragraph };
 /// Current order number and the source element of the new paragraph.
@@ -38,6 +39,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .footer => "footer",
         .memo => "fieldBegin",
         .page_number => "pageNum",
+        .columns => "colPr",
     };
 }
 
@@ -185,6 +187,37 @@ fn around(current: *editor.Session, target: inline_insert.Target, tree: *const @
     return result;
 }
 
+/// The definition that holds at a paragraph is the last one before its end.
+fn prepareColumns(a: std.mem.Allocator, before: []const u8, current: *const editor.Session, section: usize, paragraph: usize, columns: values.Columns, options: editor.Options) !Prepared {
+    const tree = &current.sections[section].tree;
+    var found: ?struct { node: usize, order: u32 } = null;
+    var order: u32 = 0;
+    for (tree.elements, 0..) |element, node| {
+        if (!element.is(uri, "colPr")) continue;
+        defer order += 1;
+        // Cells and boxes have definitions of their own.
+        const owner = try @import("paragraph_site_owner.zig").ancestor(tree, node);
+        const parent = tree.elements[owner].parent orelse continue;
+        if (tree.elements[parent].parent == null and element.start_tag.start < tree.elements[paragraph].end) found = .{ .node = node, .order = order };
+    }
+    const definition = found orelse return error.MissingColumnDefinition;
+    const element = tree.elements[definition.node];
+    const fragment = try @import("control_insert_xml.zig").columns(a, columns);
+    defer a.free(fragment);
+    const changed = try @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = element.start_tag.start, .end = element.end, .text = "", .serialized_xml = fragment }}, options.max_xml_bytes);
+    defer a.free(changed);
+    // Every line gets a new width.
+    const xml = try @import("page_settings_layout_cache.zig").remove(a, changed, section, tree.item_index, options.max_xml_bytes);
+    defer a.free(xml);
+    const bytes = try @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = current.sections[section].entry_index, .bytes = xml }}, .{ .max_output_bytes = options.max_output_bytes });
+    errdefer a.free(bytes);
+    const receipt: Receipt = .{ .section = section, .kind = .columns, .object_id = definition.order, .paragraph_id = null };
+    var reopened = try editor.open(a, bytes, options);
+    defer reopened.deinit();
+    _ = try observe(&reopened, receipt);
+    return .{ .bytes = bytes, .receipt = receipt };
+}
+
 /// `target` is the internal resolver's saved physical target, not public wire.
 pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.Target, request: Request, options: editor.Options) !Prepared {
     if (target.owner != null or target.physical_paragraph == null or target.section != request.target.section or before.len > options.max_input_bytes) return error.InvalidControlInsertOwner;
@@ -194,6 +227,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     const node = try host(&current, target, request.value);
     if (node != target.physical_paragraph.?) return error.SourceBindingMismatch;
     const tree = &current.sections[target.section].tree;
+    if (request.value.columns) |columns| return prepareColumns(a, before, &current, request.target.section, node, columns, options);
     try @import("source_grid_line_cache.zig").validate(a, tree, node);
     if (request.value.kind != .memo) {
         const exterior = try @import("field_source_outside_positions.zig").prepareAction(&current, target.section, target.paragraph, target.unit, target.unit, .splice);
@@ -261,7 +295,7 @@ pub fn observe(session: *const editor.Session, receipt: Receipt) !Observed {
     var order: u32 = 0;
     for (tree.elements, 0..) |element, node| {
         if (!element.is(uri, elementName(receipt.kind))) continue;
-        if (receipt.kind == .page_number) {
+        if (receipt.kind == .page_number or receipt.kind == .columns) {
             if (order == receipt.object_id) control = node;
             order += 1;
             continue;

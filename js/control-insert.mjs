@@ -15,6 +15,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   ...pageAreas,
   'memo',
   'page-number',
+  'columns',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -112,18 +113,26 @@ function checkedPageNumber(input) {
   return { position: p.position, format, dashes: flag(p.dashes ?? true) };
 }
 
+function checkedColumns(input) {
+  const p = record(input, ['count'], ['gap', 'line']);
+  const line = p.line ?? 'none';
+  if (!['none', 'solid'].includes(line)) throw Error('InvalidControlInsertRequest');
+  return { count: integer(p.count, 1, 255), gap: integer(p.gap ?? 2268, 0, 0x7fff), line };
+}
+
 const fieldOf = (kind) =>
   drawings.includes(kind)
     ? 'box'
-    : kind === 'memo'
-      ? 'memo'
+    : kind === 'memo' || kind === 'columns'
+      ? kind
       : kind === 'page-number'
         ? 'pageNumber'
         : 'area';
 
 /**
  * A drawing takes a box, a header or footer its text area, a memo the text it is about, and a
- * page number its place on this page and the pages after it.
+ * page number its place on this page and the pages after it. Columns change the definition that
+ * holds at the place.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
@@ -139,7 +148,9 @@ export function checkedControlInsertOptions(input) {
         ? { memo: checkedMemo(p.memo) }
         : field === 'pageNumber'
           ? { pageNumber: checkedPageNumber(p.pageNumber) }
-          : { area: checkedArea(p.area) };
+          : field === 'columns'
+            ? { columns: checkedColumns(p.columns) }
+            : { area: checkedArea(p.area) };
   if (p.resources === undefined) return { kind, ...values };
   const r = inlineInsertRecord(p.resources, ['paragraph', 'character', 'style']);
   return {
@@ -228,7 +239,7 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       const { target, ...options } = record(
         input,
         ['target', 'kind'],
-        ['box', 'area', 'memo', 'pageNumber', 'resources'],
+        ['box', 'area', 'memo', 'pageNumber', 'columns', 'resources'],
       );
       const owned = checkedInlineObjectTarget(target);
       if (!owned.owner) throw Error('InvalidControlInsertOwner');
@@ -275,7 +286,7 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
       const { reference, start, ...options } = record(
         input,
         ['reference', 'start', 'kind'],
-        ['box', 'area', 'memo', 'pageNumber', 'resources'],
+        ['box', 'area', 'memo', 'pageNumber', 'columns', 'resources'],
       );
       const refBytes = encode(reference);
       if (!['original', 'generated'].includes(reference.kind))

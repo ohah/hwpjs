@@ -11,18 +11,20 @@ pub const Kind = enum {
     footer,
     memo,
     page_number,
+    /// Changes the column definition around the place instead of adding one.
+    columns,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .textbox => true,
-            .header, .footer, .memo, .page_number => false,
+            .header, .footer, .memo, .page_number, .columns => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo => true,
-            .rectangle, .ellipse, .line, .page_number => false,
+            .rectangle, .ellipse, .line, .page_number, .columns => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -92,6 +94,15 @@ pub const PageNumber = struct {
     /// A dash on both sides, as in "- 1 -".
     dashes: bool = true,
 };
+/// Columns of one width for the text that shares a column definition with the place.
+pub const Columns = struct {
+    count: u8,
+    /// HWPUNIT between two columns.
+    gap: u32,
+    line: enum { none, solid } = .none,
+
+    pub const max_gap = std.math.maxInt(i16);
+};
 /// Without them the text takes the paragraph and character shape of its style.
 pub const Resources = struct { paragraph: u32, character: u32, style: u32 };
 pub const Values = struct {
@@ -100,6 +111,7 @@ pub const Values = struct {
     area: ?Area = null,
     memo: ?Memo = null,
     page_number: ?PageNumber = null,
+    columns: ?Columns = null,
     resources: ?Resources = null,
 };
 
@@ -119,7 +131,7 @@ const max_created = 253402300799999;
 
 pub fn validate(value: Values) !void {
     const page_area = value.kind == .header or value.kind == .footer;
-    if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null)) return error.InvalidControlInsertRequest;
+    if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null) or (value.kind == .columns) != (value.columns != null)) return error.InvalidControlInsertRequest;
     if (value.resources != null and !value.kind.text()) return error.InvalidControlInsertRequest;
     if (value.box) |box| {
         if (box.width > max_size or box.height > max_size) return error.InvalidControlInsertSize;
@@ -133,6 +145,7 @@ pub fn validate(value: Values) !void {
     if (value.area) |area| {
         if (area.width == 0 or area.height == 0 or area.width > max_size or area.height > max_size) return error.InvalidControlInsertSize;
     }
+    if (value.columns) |columns| if (columns.count == 0 or columns.gap > Columns.max_gap) return error.InvalidControlInsertSize;
     if (value.memo) |memo| {
         if (memo.length == 0 or memo.length > max_size) return error.InvalidControlInsertSize;
         if (memo.created > max_created or @abs(memo.offset_minutes) > 24 * 60 or memo.author.len > max_author_bytes) return error.InvalidControlInsertRequest;

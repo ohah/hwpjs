@@ -961,6 +961,7 @@ export async function mountDemo(
       'insert-footer': controlInsert.presentation('footer'),
       'page-area-options': controlInsert.presentation('page-area'),
       'insert-page-number': controlInsert.presentation('page-number'),
+      'column-settings': controlInsert.presentation('columns'),
       'insert-comment': controlInsert.presentation('memo'),
       'delete-comment': fieldRemove.presentation(),
       'delete-page-area': fieldRemove.presentation('page-area'),
@@ -1549,6 +1550,10 @@ export async function mountDemo(
     }
     if (action.command === 'delete-comment' || action.command === 'delete-page-area') {
       void fieldRemove.remove(action.command === 'delete-comment' ? 'memo' : 'page-area');
+      return;
+    }
+    if (action.command === 'column-settings') {
+      controlInsert.openColumns();
       return;
     }
     if (action.command === 'insert-page-number') {

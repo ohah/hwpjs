@@ -19,6 +19,7 @@ export type {
   DrawingInsertBox,
   MemoInsertValues,
   PageNumberInsertValues,
+  ColumnsInsertValues,
   PageAreaInsertArea,
   ControlInsertResources,
   ControlInsertOptions,

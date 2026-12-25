@@ -120,6 +120,8 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const selected = try anchor.resolve(a, &current, req.anchor);
     // A memo is a field, which text in a table cell takes like any other.
     const field = edit == .unwrap or (edit == .control and edit.control.value.memo != null);
+    // Columns change a definition that is already there and no text.
+    const columns = if (edit == .control) edit.control.value.columns else null;
     if (!field and current.paragraphs[selected].parent_node != null) return error.UnsupportedInlineHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, req.section, current);
     defer protection.deinit(a);
@@ -147,7 +149,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const behind_it = selected == span.end.paragraph and req.anchor.unit > span.end.unit;
             if (!before_it and !behind_it) return error.UnsupportedNoteFieldHost;
         }
-    } else if (edit != .unwrap) for (spans) |span| {
+    } else if (edit != .unwrap and columns == null) for (spans) |span| {
         if (selected < span.begin.paragraph or selected > span.end.paragraph) continue;
         const unit = req.anchor.unit;
         const end = if (edit == .remove) std.math.add(u32, unit, 8) catch return error.InvalidTextPosition else unit;
@@ -191,6 +193,14 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             section.raw = raw_with_list;
             if (section.raw.len > limits.max_bytes) return error.LimitExceeded;
             break :blk .{ .section = section };
+        } else if (columns) |value| blk: {
+            const written = try @import("column_settings_section.zig").write(a, emitted, version, emitted_tree, normalized, selected, value);
+            errdefer a.free(written.raw);
+            var next_tree = try @import("source_tree.zig").parse(a, written.raw, version, .{});
+            defer next_tree.deinit(a);
+            var next = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{written.raw});
+            defer next.deinit(a);
+            break :blk .{ .section = .{ .raw = written.raw, .map = try mapping.fromNativeWriter(a, emitted_tree, next_tree, normalized, next.sections[0]), .control_node = written.control } };
         } else blk: {
             const id = try @import("equation_create_ids.zig").plan(a, decoded, document, pending);
             var fragment = try controls.create(a, version, create.value, .{ .instance = id, .z_order = try nextOrder(decoded) }, 0, limits.max_bytes);
@@ -232,6 +242,8 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         },
         .control => |create| if (memo_marks) |marks|
             try draft_mod.wrapField(a, host, unit, unit + create.value.memo.?.length, parts.metadata.ranges, char_count, limits.max_bytes, marks[0], marks[1])
+        else if (columns != null)
+            try @import("../../model/clone.zig").paragraph(a, host)
         else blk: {
             const id = controls.controlId(create.value.kind);
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(@import("../body/control_rules.zig").expectedCode(id).?, id));
@@ -287,7 +299,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         const old_host = try anchor.resolve(a, &current, entry.anchor);
         const mapped = try movement.mapParagraph(old_host);
         entry.anchor.host = .{ .original_node = try candidate.paragraphs[mapped].originalNode() };
-        if (old_host == selected) {
+        if (old_host == selected and columns == null) {
             const splice = @import("../../model/protected_point_splice.zig").unit;
             if (edit == .control) if (edit.control.value.memo) |memo| {
                 entry.anchor.unit = try splice(entry.anchor.unit, unit + memo.length, 0, 8);
