@@ -46390,6 +46390,7 @@ function decodeHwp5ParagraphFlow(bytes) {
 		if (row && (Object.hasOwn(row, "memo_index") || Object.hasOwn(row, "memo_node"))) {
 			if (!(row.memo_index === null && row.memo_node === null) && !(uint$48(row.memo_index) && uint$48(row.memo_node) && row.host === "other" && row.top_level === false && uint$48(row.list_node) && row.memo_node + 1 === row.list_node)) throw new Error("InvalidHwp5ParagraphFlow");
 		}
+		if (row?.memo_anchor != null && (!uint$48(row.memo_index) || !uint$48(row.memo_anchor) || row.memo_anchor >= rows.length || !uint$48(row.memo_order))) throw new Error("InvalidHwp5ParagraphFlow");
 		if (row?.host !== void 0) {
 			if (![
 				"body",
@@ -46541,7 +46542,8 @@ function validateHwp5TextSourceProtection(value, count) {
 	if (value.mode === "strict") {
 		if (value.retained_headers !== null || any) fail();
 	} else if (value.mode === "retained_click" || value.mode === "retained_memo") {
-		if (!uint(value.retained_headers) || value.retained_headers === 0 || !any) fail();
+		if (!uint(value.retained_headers) || value.retained_headers === 0) fail();
+		if (value.mode === "retained_click" && !any) fail();
 	} else fail();
 	return {
 		mode: value.mode,
@@ -47421,16 +47423,33 @@ function checkedArea(input) {
 		pages
 	};
 }
+/** A memo names its author and time. Without them it has no author and is made now. */
+function checkedMemo(input) {
+	const p = record$21(input, ["length"], [
+		"author",
+		"created",
+		"offsetMinutes"
+	]);
+	const author = p.author ?? "";
+	if (typeof author !== "string" || author.length > 80 || /[\u0000-\u001f/;\\]/.test(author)) throw Error("InvalidMemoAuthor");
+	const created = integer$2(p.created ?? Date.now(), 0, maxTime);
+	return {
+		length: integer$2(p.length, 1, maxSize),
+		author,
+		created,
+		offsetMinutes: integer$2(p.offsetMinutes ?? (-new Date(created).getTimezoneOffset() || 0), -1440, 1440)
+	};
+}
 /**
-* A drawing takes a box, and a header or footer takes its text area.
+* A drawing takes a box, a header or footer its text area, and a memo the text it is about.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
 	const kind = Object.getOwnPropertyDescriptor(input ?? {}, "kind")?.value;
 	if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error("InvalidControlInsertKind");
-	const drawing = drawings.includes(kind);
-	const p = record$21(input, ["kind", drawing ? "box" : "area"], kind === "textbox" || !drawing ? ["resources"] : []);
-	const values = drawing ? { box: checkedBox(p.box, kind) } : { area: checkedArea(p.area) };
+	const field = fieldOf(kind);
+	const p = record$21(input, ["kind", field], kind === "textbox" || field !== "box" ? ["resources"] : []);
+	const values = field === "box" ? { box: checkedBox(p.box, kind) } : field === "memo" ? { memo: checkedMemo(p.memo) } : { area: checkedArea(p.area) };
 	if (p.resources === void 0) return {
 		kind,
 		...values
@@ -47450,7 +47469,17 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, ...rest }) {
+function wire({ box, memo, ...rest }) {
+	if (memo) {
+		const { offsetMinutes, ...values } = memo;
+		return {
+			...rest,
+			memo: {
+				...values,
+				offset_minutes: offsetMinutes
+			}
+		};
+	}
 	if (!box) return rest;
 	const { inLine, ...values } = box;
 	return {
@@ -47516,6 +47545,7 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 			const { target, ...options } = record$21(input, ["target", "kind"], [
 				"box",
 				"area",
+				"memo",
 				"resources"
 			]);
 			const owned = checkedInlineObjectTarget(target);
@@ -47556,6 +47586,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 			], [
 				"box",
 				"area",
+				"memo",
 				"resources"
 			]);
 			const refBytes = encode(reference);
@@ -47589,7 +47620,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 		}
 	};
 }
-var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS;
+var encoder$17, maxSize, drawings, pageAreas, CONTROL_INSERT_KINDS, maxTime, fieldOf;
 var init_control_insert = __esmMin((() => {
 	init_hwpx_inline_object_record();
 	init_hwpx_inline_object_placement();
@@ -47603,7 +47634,13 @@ var init_control_insert = __esmMin((() => {
 		"textbox"
 	];
 	pageAreas = ["header", "footer"];
-	CONTROL_INSERT_KINDS = Object.freeze([...drawings, ...pageAreas]);
+	CONTROL_INSERT_KINDS = Object.freeze([
+		...drawings,
+		...pageAreas,
+		"memo"
+	]);
+	maxTime = 0xe677d21fdbff;
+	fieldOf = (kind) => drawings.includes(kind) ? "box" : kind === "memo" ? "memo" : "area";
 }));
 // ../../js/hwp5-note-insert.mjs
 function checkedHwp5NoteInsertOptions(input) {
