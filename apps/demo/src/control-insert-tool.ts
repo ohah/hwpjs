@@ -25,11 +25,8 @@ import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
-import {
-  columnWidthFields,
-  createDefinitionInserter,
-  numberingShapes,
-} from './definition-tools.ts';
+import { columnWidthFields, createDefinitionInserter } from './definition-tools.ts';
+import { openNumberingDialog, readParagraphNumbering } from './numbering-dialog.ts';
 import type { ParagraphMoveHost } from './paragraph-move-tool.ts';
 import './shape-insert.css';
 
@@ -862,26 +859,49 @@ export function createControlInsertTool(options: {
     });
   }
 
-  /** 문서에 없어도 되는 번호 모양을 골라 붙인다. */
+  /** 문서에 없어도 되는 번호 모양을 고르거나 수준마다 정한다. */
   function openNumbering(then?: () => void) {
+    if (dialog || !ready('text')) return;
+    dialog = openNumberingDialog({
+      root: options.root,
+      editor,
+      define,
+      onDismiss() {
+        close();
+        options.onClose();
+      },
+      onApply: close,
+      onDone(placed) {
+        if (placed) then?.();
+        if (!disposed) options.onClose();
+      },
+    });
+  }
+
+  /** 커서가 있는 문단부터 번호를 새로 센다. */
+  function openNumberRestart() {
+    if (dialog || !ready('text')) return;
+    if (!readParagraphNumbering(editor)) {
+      options.onStatus('번호가 붙은 문단에 커서를 놓으세요.');
+      return;
+    }
     openChoices(
-      'numbering-dialog',
-      '문단 번호 모양',
-      ({ choice }) => {
-        const names = Object.keys(numberingShapes);
-        const shape = choice('번호 모양', Object.fromEntries(names.map((name) => [name, name])));
+      'number-restart-dialog',
+      '문단 번호 새로 시작',
+      ({ number }) => {
+        const first = number('이 문단의 번호', 1, { min: '1', max: '65535', step: '1' });
+        const value = () => Number(first.value);
         return {
-          first: shape,
-          state: () => presentation('text'),
+          first,
+          state: () =>
+            Number.isInteger(value()) && value() >= 1 && value() <= 65535
+              ? presentation('text')
+              : { enabled: false, reason: '번호는 1~65535로 적어 주세요.' },
           async apply() {
-            const placed = await define(
-              (paragraphs) => ({
-                kind: 'numbering',
-                numbering: { levels: numberingShapes[shape.value], paragraphs },
-              }),
-              '고른 모양의 문단 번호를 붙였습니다.',
+            await define(
+              () => ({ kind: 'numbering', numbering: { restart: value() } }),
+              `이 문단의 번호를 ${value()}(으)로 시작합니다.`,
             );
-            if (placed) then?.();
             if (!disposed) options.onClose();
           },
         };
@@ -890,10 +910,19 @@ export function createControlInsertTool(options: {
     );
   }
 
+  function ready(kind: Parameters<typeof presentation>[0]): boolean {
+    const { enabled, reason } = presentation(kind);
+    const open = options.root.querySelector('dialog[open]');
+    if (enabled && !open) return true;
+    options.onStatus(open ? '열린 창을 먼저 닫아주세요.' : (reason ?? ''));
+    return false;
+  }
+
   return {
     presentation,
     define,
     openNumbering,
+    openNumberRestart,
     openShapes,
     openPageArea,
     openPageAreaOptions,

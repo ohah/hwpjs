@@ -3,19 +3,18 @@ import {
   type ColumnWidth,
   type ControlInsertOptions,
   type HeadlessEditor,
-  type NumberingInsertValues,
+  type NumberingLevel,
   type SelectionTarget,
 } from '@hwpjs/core';
 import type { BodyPlace } from '../../../packages/vanilla/src/new-drawing.ts';
 import type { ParagraphMoveHost } from './paragraph-move-tool.ts';
 
-type Level = NumberingInsertValues['levels'][number];
 const unit = 7200 / 25.4;
-const levels = (...rows: [Level['format'], string][]): readonly Level[] =>
+const levels = (...rows: [NumberingLevel['format'], string][]): readonly NumberingLevel[] =>
   rows.map(([format, text], index) => ({ format, text: text.replace('#', `^${index + 1}`) }));
 
 /** 한글의 문단 번호 모양 가운데 자주 쓰는 것. 이름이 첫 세 수준을 보여 준다. */
-export const numberingShapes: Readonly<Record<string, readonly Level[]>> = {
+export const numberingShapes: Readonly<Record<string, readonly NumberingLevel[]>> = {
   '1.  가.  1)': levels(
     ['digit', '#.'],
     ['hangul-syllable', '#.'],

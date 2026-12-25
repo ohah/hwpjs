@@ -30,6 +30,12 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
     ['Insert', ['Control', 'Shift'], pc],
     ['KeyI', ['Control', 'Shift'], mac],
   ],
+  'restart-paragraph-number': [
+    '문단 번호 새로 시작',
+    'Restart paragraph number',
+    ['Insert', ['Alt', 'Shift'], pc],
+    ['KeyI', ['Alt', 'Shift'], mac],
+  ],
   'deepen-number': ['번호 한 수준 아래로', 'Deeper number level', ['NumpadAdd', ['Control']]],
   'raise-number': ['번호 한 수준 위로', 'Higher number level', ['NumpadSubtract', ['Control']]],
   'move-paragraph-up': ['문단 위로 옮기기', 'Move paragraph up', ['ArrowUp', ['Alt', 'Shift']]],

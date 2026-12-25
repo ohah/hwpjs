@@ -977,6 +977,7 @@ export async function mountDemo(
       'column-settings': controlInsert.presentation('columns'),
       'page-border': controlInsert.presentation('page'),
       'paragraph-number-shape': controlInsert.presentation('text'),
+      'restart-paragraph-number': controlInsert.presentation('text'),
       'insert-comment': controlInsert.presentation('memo'),
       'insert-caption': controlInsert.presentation('caption'),
       'insert-click-field': controlInsert.presentation('text'),
@@ -1676,6 +1677,10 @@ export async function mountDemo(
     }
     if (action.command === 'paragraph-number-shape') {
       controlInsert.openNumbering(() => void paragraphNumber.remember());
+      return;
+    }
+    if (action.command === 'restart-paragraph-number') {
+      controlInsert.openNumberRestart();
       return;
     }
     if (isParagraphNumberCommand(action.command)) {

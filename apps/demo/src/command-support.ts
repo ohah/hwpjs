@@ -78,6 +78,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'paragraph-bullets': entry('글머리표 적용/해제', '서식', true),
   'paragraph-number': entry('문단 번호 적용/해제', '서식', true),
   'paragraph-number-shape': entry('문단 번호 모양', '서식', true),
+  'restart-paragraph-number': entry('문단 번호 새로 시작', '서식', true),
   'deepen-number': entry('번호 한 수준 아래로', '서식', true),
   'raise-number': entry('번호 한 수준 위로', '서식', true),
   'move-paragraph-up': entry('문단 위로 옮기기', '편집'),

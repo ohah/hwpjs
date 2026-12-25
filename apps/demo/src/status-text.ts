@@ -31,6 +31,12 @@ const messages: Readonly<Record<string, string>> = {
   UnsupportedNamedFieldCreateOwner: '이 글에는 링크나 누름틀을 넣을 수 없습니다.',
   UnsupportedInlineHost: '이 글에는 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
   UnsupportedControlInsertOwner: '이 글에는 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  ParagraphNotNumbered: '번호가 붙은 문단에 커서를 놓으세요.',
+  UnsupportedNumberingStart: '이 버전의 HWP 문서에는 아래 수준의 시작 번호를 저장할 수 없습니다.',
+  StyleNameExists: '같은 이름의 스타일이 이미 있습니다.',
+  StyleNotRemovable: '문서의 첫 스타일은 지울 수 없습니다.',
+  StyleRemovalNeedsSavedTables:
+    '새로 만든 표를 저장하기 전에는 스타일을 지울 수 없습니다. 저장한 문서를 다시 열어 지우세요.',
   MissingPageArea: '머리말이나 꼬리말을 찾지 못했습니다.',
   UnsupportedNamedFieldCreateSite: '이 위치에는 링크나 누름틀을 넣을 수 없습니다.',
   NoDocument: '문서를 먼저 여세요.',

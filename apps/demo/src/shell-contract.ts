@@ -71,6 +71,7 @@ export type DemoCommand =
   | 'paragraph-bullets'
   | 'paragraph-number'
   | 'paragraph-number-shape'
+  | 'restart-paragraph-number'
   | 'deepen-number'
   | 'raise-number'
   | 'move-paragraph-up'
