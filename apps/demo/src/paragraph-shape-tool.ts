@@ -5,26 +5,12 @@ import {
   type ParagraphShapeCoreApi,
 } from './paragraph-shape-api.ts';
 import { createParagraphShapePort } from './paragraph-shape-port.ts';
+import { MARGIN_STEP, marginSteps, type MarginCommand } from './margin-commands.ts';
 import { createParagraphShapeController } from './paragraph-shape-controller.ts';
 import { createParagraphShapeView } from './paragraph-shape-view.ts';
 import { rangeShapeReason } from './range-shape-target.ts';
 import type { FormattingPresentation } from './surface-formatting-capture.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
-// 저장값은 거리의 두 배이므로 한 번에 10pt, 기본 크기의 한 글자다.
-const MARGIN_STEP = 2000;
-const step = (fields: readonly string[], by: number, minimum = 0) => ({ fields, by, minimum });
-const marginSteps = {
-  'widen-left-margin': step(['left'], 1),
-  'narrow-left-margin': step(['left'], -1),
-  'widen-right-margin': step(['right'], 1),
-  'narrow-right-margin': step(['right'], -1),
-  'widen-side-margins': step(['left', 'right'], 1),
-  'narrow-side-margins': step(['left', 'right'], -1),
-  'indent-first-line': step(['indent'], 1, -Infinity),
-  'outdent-first-line': step(['indent'], -1, -Infinity),
-};
-export type MarginCommand = keyof typeof marginSteps;
-export const marginCommands = Object.freeze(Object.keys(marginSteps) as MarginCommand[]);
 interface Options {
   root: HTMLElement;
   editor: Pick<HeadlessEditor, 'getEditorState' | 'registerStateListener' | 'dispatchCommand'> &
@@ -113,11 +99,9 @@ export function createParagraphShapeTool(options: Options) {
       };
     },
     /** 여백 단축키. 글자 크기에 비례하는 여백은 거리로 바꾸지 않고 그대로 둔다. */
-    async stepMargins(command: string) {
-      if (!Object.hasOwn(marginSteps, command)) return false;
-      const { fields, by, minimum } = marginSteps[command as MarginCommand];
+    async stepMargins(command: MarginCommand) {
+      const { fields, by, minimum } = marginSteps[command];
       await adjustMargins(fields, (value) => Math.max(minimum, value + by * MARGIN_STEP));
-      return true;
     },
     /** 둘째 줄부터 첫 줄의 시작에서 offset(HWPUNIT)만큼 떨어진 곳에 맞춘다. */
     async hang(offset: number, firstLine: boolean) {

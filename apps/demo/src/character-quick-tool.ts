@@ -80,8 +80,8 @@ export function createCharacterQuickTool(options: {
         Object.keys(plans).map((command) => [command, availability]),
       ) as Record<CharacterQuickCommand, ActionAvailability>;
     },
-    async action(command: string): Promise<boolean> {
-      if (!Object.hasOwn(plans, command)) return false;
+    handles: (command: string): command is CharacterQuickCommand => Object.hasOwn(plans, command),
+    async action(command: CharacterQuickCommand): Promise<void> {
       try {
         const observation = options.port.capture();
         await options.port.prepare(observation);
@@ -89,10 +89,10 @@ export function createCharacterQuickTool(options: {
         if (!values) throw Error('AtomicCharacterUnavailable');
         const applied = await options.port.apply(
           observation,
-          { atomic: plans[command as CharacterQuickCommand](values) },
+          { atomic: plans[command](values) },
           () => !closed,
         );
-        if (closed) return true;
+        if (closed) return;
         if (applied.kind === 'rejected') throw Error(applied.error);
         const error = applied.kind === 'command' ? applied.result.error : undefined;
         if (error) throw Error(error);
@@ -102,7 +102,6 @@ export function createCharacterQuickTool(options: {
         if (!closed)
           options.onStatus(messages[code] ?? '현재 선택의 글자 모양을 바꿀 수 없습니다.');
       }
-      return true;
     },
     dispose() {
       closed = true;

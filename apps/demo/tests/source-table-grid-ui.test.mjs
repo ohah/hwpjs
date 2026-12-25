@@ -101,8 +101,8 @@ for (const format of ['hwp5', 'hwpx']) {
           'delete-row',
           'insert-column',
           'delete-column',
-          'insert-row',
-          'insert-column',
+          'insert-row-before',
+          'insert-column-before',
         ],
       );
       assert.deepEqual(

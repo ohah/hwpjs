@@ -1,6 +1,6 @@
 import type { CharacterFontLanguage, SelectionFormatting } from '@hwpjs/core';
 import type { CharacterQuickCommand } from './character-quick-tool.ts';
-import type { MarginCommand } from './paragraph-shape-tool.ts';
+import type { MarginCommand } from './margin-commands.ts';
 /** UI boundary only: the app bridges these intents to PUBLIC editor/host APIs.
  * No snapshot is a command target. The bridge must capture/revalidate the core
  * selection token at dispatch, including pending composition and revision gates.

@@ -82,7 +82,8 @@ import { createCharacterShapePort } from './character-shape-port.ts';
 import { decorateParagraphAlignmentFallback } from './paragraph-shape-fallback-view.ts';
 import * as paragraphShapeCore from '@hwpjs/core';
 import { createParagraphBulletTool } from './paragraph-bullet-tool.ts';
-import { createParagraphShapeTool, marginCommands } from './paragraph-shape-tool.ts';
+import { isMarginCommand, marginCommands } from './margin-commands.ts';
+import { createParagraphShapeTool } from './paragraph-shape-tool.ts';
 import { createParagraphStyleTool } from './paragraph-style-tool.ts';
 import type {
   CanvasDisplayOptions,
@@ -1615,15 +1616,21 @@ export async function mountDemo(
       }
       return;
     }
-    try {
-      if (await paragraphShape.stepMargins(action.command)) return;
-    } catch {
-      note('현재 문단의 여백을 바꿀 수 없습니다.');
+    // 다른 명령은 기다리지 않고 바로 다음 단계로 간다.
+    if (isMarginCommand(action.command)) {
+      try {
+        await paragraphShape.stepMargins(action.command);
+      } catch {
+        note('현재 문단의 여백을 바꿀 수 없습니다.');
+      }
       return;
     }
     if (paragraphShape.action(action.command)) return;
     if (formatDialogs.action(action)) return;
-    if (await characterQuick.action(action.command)) return;
+    if (characterQuick.handles(action.command)) {
+      await characterQuick.action(action.command);
+      return;
+    }
     if (viewOptions.action(action)) {
       shell.update();
       return;
