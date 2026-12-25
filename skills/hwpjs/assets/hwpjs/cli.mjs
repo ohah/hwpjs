@@ -9120,7 +9120,7 @@ var init_chart_bubble_primitives = __esmMin((() => {
 }));
 // ../../web/preview/chart-surface-contours.mjs
 function addSurfaceContours(geometry, points, values, seriesNode, sharedLevelEdges) {
-	for (const [colorIndex, level] of levels.entries()) {
+	for (const [colorIndex, level] of levels$1.entries()) {
 		const offsets = values.map((value) => value - level);
 		const crossings = [];
 		for (let edge = 0; edge < 4; edge++) {
@@ -9170,15 +9170,15 @@ function addSurfaceContours(geometry, points, values, seriesNode, sharedLevelEdg
 		}
 	}
 }
-var levels, surfaceContourStrokesPerCell;
+var levels$1, surfaceContourStrokesPerCell;
 var init_chart_surface_contours = __esmMin((() => {
 	init_chart_family_geometry();
-	levels = [
+	levels$1 = [
 		.25,
 		.5,
 		.75
 	];
-	surfaceContourStrokesPerCell = 2 * levels.length;
+	surfaceContourStrokesPerCell = 2 * levels$1.length;
 }));
 // ../../web/preview/chart-surface-primitives.mjs
 function chartSurfacePrimitives(display, node) {
@@ -23465,6 +23465,68 @@ function checkedHwp5EquationInsertOptions(input) {
 var init_hwp5_equation_insert = __esmMin((() => {
 	init_hwpx_inline_object_insert();
 }));
+// ../../js/definition-insert.mjs
+function plainText(value, limit) {
+	if (typeof value !== "string" || !value.isWellFormed()) throw Error("InvalidControlInsertRequest");
+	if (/[\u0000-\u001f]/.test(value)) throw Error("InvalidControlInsertRequest");
+	if (value.length > limit) throw Error("LimitExceeded");
+	return value;
+}
+/** A name makes a style. An id gives the shape of the paragraph to that style. */
+function checkedParagraphStyle(input, { record, integer }) {
+	const { id, name } = record(input, [], ["id", "name"]);
+	if (id === void 0 === (name === void 0)) throw Error("InvalidControlInsertRequest");
+	if (id !== void 0) return { id: integer(id, 0, 65535) };
+	if (!plainText(name, 80).trim()) throw Error("InvalidStyleName");
+	return { name };
+}
+function checkedNumbering(input, { record, integer }, formats) {
+	const { levels: given, paragraphs } = record(input, ["levels"], ["paragraphs"]);
+	if (!Array.isArray(given) || given.length !== levels) throw Error("InvalidControlInsertRequest");
+	return {
+		levels: given.map((level, index) => {
+			const { format, text } = record(level, ["format", "text"]);
+			if (!formats.includes(format) || !plainText(text, 10).includes(`^${index + 1}`)) throw Error("InvalidControlInsertRequest");
+			return {
+				format,
+				text
+			};
+		}),
+		paragraphs: integer(paragraphs ?? 1, 1, 65535)
+	};
+}
+/** Any unit will do: the widths and gaps share out the width of the text. */
+function checkedColumnWidths(input, count, { record, integer }) {
+	if (!Array.isArray(input) || input.length !== count || count < 2) throw Error("InvalidControlInsertRequest");
+	const given = input.map((column, index) => {
+		const { width, gap } = record(column, ["width"], ["gap"]);
+		return [
+			integer(width, 1, 2147483647),
+			integer(gap ?? 0, 0, 2147483647),
+			index
+		];
+	});
+	const total = given.reduce((sum, [width, gap]) => sum + width + gap, 0);
+	let passed = 0;
+	const part = (length) => {
+		const before = Math.round(passed / total * wholeWidth);
+		passed += length;
+		return Math.round(passed / total * wholeWidth) - before;
+	};
+	return given.map(([width, gap]) => {
+		const parts = {
+			width: part(width),
+			gap: part(gap)
+		};
+		if (parts.width === 0) throw Error("InvalidControlInsertSize");
+		return parts;
+	});
+}
+var levels, wholeWidth;
+var init_definition_insert = __esmMin((() => {
+	levels = 7;
+	wholeWidth = 32768;
+}));
 // ../../js/control-insert.mjs
 function integer$2(value, min, max) {
 	if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0)) throw Error("InvalidControlInsertInteger");
@@ -23596,14 +23658,36 @@ function checkedBookmark(input) {
 	if (name.length > 1e3) throw Error("LimitExceeded");
 	return { name };
 }
+/** The header or footer is that of a paragraph in `content.paragraphs`. */
+function checkedPageAreaPages(input) {
+	const p = record$21(input, ["paragraph", "pages"]);
+	if (![
+		"both",
+		"even",
+		"odd"
+	].includes(p.pages)) throw Error("InvalidControlInsertRequest");
+	return {
+		paragraph: integer$2(p.paragraph, 0, 4294967294),
+		pages: p.pages
+	};
+}
 function checkedColumns(input) {
-	const p = record$21(input, ["count"], ["gap", "line"]);
+	const p = record$21(input, ["count"], [
+		"gap",
+		"line",
+		"widths"
+	]);
 	const line = p.line ?? "none";
 	if (!["none", "solid"].includes(line)) throw Error("InvalidControlInsertRequest");
+	const count = integer$2(p.count, 1, 255);
 	return {
-		count: integer$2(p.count, 1, 255),
+		count,
 		gap: integer$2(p.gap ?? 2268, 0, 32767),
-		line
+		line,
+		...p.widths !== void 0 && { widths: checkedColumnWidths(p.widths, count, {
+			record: record$21,
+			integer: integer$2
+		}) }
 	};
 }
 /**
@@ -23611,6 +23695,7 @@ function checkedColumns(input) {
 * page number its place on this page and the pages after it. A new number and hidden parts are
 * about the page of the place. A caption goes into the object at the place, and a click field around
 * text or, with length 0, around its guide. Columns change the definition that holds at the place.
+* A style and a numbering are definitions that the paragraph of the place takes.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
@@ -23643,7 +23728,30 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, ...rest }) {
+	if (pageAreaPages) return {
+		...rest,
+		kind: name(rest.kind),
+		page_area_pages: pageAreaPages
+	};
+	if (rest.paragraphStyle) {
+		const { paragraphStyle, ...others } = rest;
+		return {
+			...others,
+			kind: name(rest.kind),
+			paragraph_style: paragraphStyle
+		};
+	}
+	if (rest.numbering) return {
+		...rest,
+		numbering: {
+			...rest.numbering,
+			levels: rest.numbering.levels.map(({ format, text }) => ({
+				format: name(format),
+				text
+			}))
+		}
+	};
 	if (pageBorder) return {
 		...rest,
 		kind: name(rest.kind),
@@ -23759,6 +23867,10 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 				target: owned,
 				...wire(checkedControlInsertOptions(options))
 			};
+			if (request.page_area_pages) request.page_area_pages = {
+				...request.page_area_pages,
+				paragraph: request.page_area_pages.paragraph + 1
+			};
 			if (!available()) throw Error("ControlInsertionUnavailable");
 			requireInlineObjectPlacement(wasm, request);
 			const bytes = encoder$17.encode(JSON.stringify(request));
@@ -23826,6 +23938,7 @@ var init_control_insert = __esmMin((() => {
 	init_hwpx_inline_object_placement();
 	init_native_edit_outcome();
 	init_page_border();
+	init_definition_insert();
 	encoder$17 = new TextEncoder();
 	maxSize = 2147483647;
 	drawings = [
@@ -23848,7 +23961,10 @@ var init_control_insert = __esmMin((() => {
 		"click-field",
 		"bookmark",
 		"columns",
-		"page-border"
+		"page-border",
+		"page-area-pages",
+		"paragraph-style",
+		"numbering"
 	]);
 	PAGE_NUMBER_POSITIONS = Object.freeze([
 		"none",
@@ -23891,11 +24007,20 @@ var init_control_insert = __esmMin((() => {
 		"click-field": ["clickField", checkedClickField],
 		bookmark: ["bookmark", checkedBookmark],
 		columns: ["columns", checkedColumns],
+		"page-area-pages": ["pageAreaPages", checkedPageAreaPages],
 		"page-border": ["pageBorder", (input) => checkedPageBorder(input, {
 			record: record$21,
 			integer: integer$2,
 			flag
-		})]
+		})],
+		"paragraph-style": ["paragraphStyle", (input) => checkedParagraphStyle(input, {
+			record: record$21,
+			integer: integer$2
+		})],
+		numbering: ["numbering", (input) => checkedNumbering(input, {
+			record: record$21,
+			integer: integer$2
+		}, PAGE_NUMBER_FORMATS)]
 	};
 	fieldOf = (kind) => drawings.includes(kind) ? ["box", checkedBox] : ownFields[kind] ?? ["area", checkedArea];
 	valueFields = [
