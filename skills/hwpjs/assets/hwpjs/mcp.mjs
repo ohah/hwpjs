@@ -47778,7 +47778,11 @@ var FIELD_REMOVE_KINDS, outputOf, supported;
 var init_field_remove = __esmMin((() => {
 	init_native_edit_outcome();
 	init_hwpx_inline_object_record();
-	FIELD_REMOVE_KINDS = Object.freeze(["memo", "hyperlink"]);
+	FIELD_REMOVE_KINDS = Object.freeze([
+		"memo",
+		"hyperlink",
+		"page-area"
+	]);
 	outputOf = (wasm, prefix) => ({
 		pointer: wasm[`${prefix}_edit_output_ptr`],
 		length: wasm[`${prefix}_edit_output_len`],
