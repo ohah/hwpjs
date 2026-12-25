@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { bodyColumnRules } from '../web/preview/body-column-rules.mjs';
 import { columnReferenceBoxes } from '../web/preview/column-reference-boxes.mjs';
+import { layoutPageContent } from '../web/preview/page-content-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasmModule = await WebAssembly.compile(
@@ -67,8 +68,17 @@ test('a line reaches the end of a page when its columns go on', () => {
     ],
   };
   const at = (pageOrdinal, columnOrdinal, y) => ({
-    ...{ kind: 'text', section: 0, paragraph: 0, startUnit: 0, endUnit: 1, pageOrdinal },
-    ...{ columnOrdinal, y, height: 20, textTop: 0, textHeight: 10 },
+    kind: 'text',
+    section: 0,
+    paragraph: 0,
+    startUnit: 0,
+    endUnit: 1,
+    pageOrdinal,
+    columnOrdinal,
+    y,
+    height: 20,
+    textTop: 0,
+    textHeight: 10,
   });
   const pages = [0, 1000].map((offset) => ({ page: { ...page, y: page.y + offset } }));
   const layout = {
@@ -84,6 +94,39 @@ test('a line reaches the end of a page when its columns go on', () => {
     ],
   );
   assert.deepEqual(bodyColumnRules(content, { state: 'unavailable' }), []);
+});
+
+test('a picture on a line stays in the layout when the text is in columns', async () => {
+  const load = { kind: 'load', format: 'hwpx', bytes: new Uint8Array(fixture('latex.hwpx')) };
+  const { content } = await createReaderRuntime({ wasmModule }).request(load);
+  const picture = content.pictures.find((item) => item.geometry.treatAsCharacter);
+  const declaration = {
+    ambiguous: false,
+    count: 2,
+    same_size: true,
+    gap: 2268,
+    kind: 'newspaper',
+    direction: 'left',
+  };
+  const first = content.paragraphFlows.find((flow) => flow.top_level);
+  const inColumns = {
+    ...content,
+    paragraphFlows: content.paragraphFlows.map((flow) => ({
+      ...flow,
+      single_column: false,
+      column_changes: flow === first ? [{ unit: 0, declaration }] : [],
+    })),
+  };
+  const measure = () => ({ width: 10, height: 13 });
+  const layout = layoutPageContent(inColumns, measure, 20000, {});
+  assert.equal(layout.state, 'paginated', layout.error);
+  const row = layout.rows.find(
+    (item) =>
+      item.paragraph === picture.paragraph &&
+      item.startUnit <= picture.anchorUnit &&
+      item.endUnit > picture.anchorUnit,
+  );
+  assert.ok(row.height >= (picture.geometry.height / 7200) * 96);
 });
 
 test('widths that add up to 32768 are parts of the text width', () => {

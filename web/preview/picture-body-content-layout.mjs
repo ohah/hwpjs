@@ -27,6 +27,27 @@ function hasUnsupportedLines(content) {
   );
 }
 
+/**
+ * The measure for text that is laid out in columns together with pictures on its lines, or null
+ * when some picture needs a flow of its own. A picture may be wider than its column.
+ */
+export function columnPictureMeasure(content, measure) {
+  const { pictures, paragraphFlows } = content;
+  if (!paragraphFlows?.length || paragraphFlows.every((flow) => flow.single_column === true))
+    return null;
+  const plain = (picture) =>
+    picture.geometry?.treatAsCharacter === true &&
+    picture.caption == null &&
+    !hasPictureSourceErrors(picture) &&
+    hasFinitePictureCrop(picture) &&
+    picturePaintPlan(picture).state !== 'unsupported_transform';
+  if (!pictures.every(plain)) return null;
+  const index = inlinePictureIndex(content);
+  return index.size === pictures.length && [...index.values()].every(Boolean)
+    ? pictureTextMeasure(index, [], measure)
+    : null;
+}
+
 export function layoutPictureBodyContent(
   content,
   measure,

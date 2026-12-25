@@ -9,7 +9,7 @@ import { measureColumnContent } from './column-content-layout.mjs';
 import { layoutPageSections } from './page-section-layout.mjs';
 import { layoutTableBodyContent } from './table-body-content-layout.mjs';
 import { layoutDrawingBodyContent } from './drawing-body-content-layout.mjs';
-import { layoutPictureBodyContent } from './picture-body-content-layout.mjs';
+import { columnPictureMeasure, layoutPictureBodyContent } from './picture-body-content-layout.mjs';
 import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { layoutMixedInlineBody } from './mixed-inline-body-layout.mjs';
 import { layoutMixedTableDrawingBody } from './mixed-table-drawing-body.mjs';
@@ -526,13 +526,13 @@ function layoutPageBody(
       pageNumbers,
     });
   }
-  if (content.pictures?.length)
-    return layoutPictureBodyContent(content, measure, maxRows, {
-      rowY,
-      minimumRowPage,
-      columnBottom,
-      paginateRows,
-    });
+  if (content.pictures?.length) {
+    const options = { rowY, minimumRowPage, columnBottom, paginateRows };
+    const inColumns = columnPictureMeasure(content, measure);
+    return inColumns
+      ? layoutPageContent({ ...content, pictures: [] }, inColumns, maxRows, options)
+      : layoutPictureBodyContent(content, measure, maxRows, options);
+  }
   if (
     content.tables?.length ||
     content.pictures?.length ||
