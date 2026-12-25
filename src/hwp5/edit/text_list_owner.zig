@@ -1,5 +1,5 @@
-//! The list that holds a paragraph: a table cell or caption, a header, a footer
-//! or the text of a drawing. Its control stands in another paragraph.
+//! The list that holds a paragraph: a table cell or caption, a header, a footer,
+//! a note or the text of a drawing. Its control stands in another paragraph.
 const std = @import("std");
 const body = @import("../body/reader.zig");
 const rules = @import("../body/control_rules.zig");
@@ -7,13 +7,13 @@ const Tree = @import("../body/tree.zig").Tree;
 const component = @import("../body/shape_component.zig").tag;
 
 pub const Owner = struct {
-    kind: enum { table, page_area, drawing },
+    kind: enum { table, page_area, note, drawing },
     /// CTRL_HEADER of the list and the paragraph that holds it.
     control: usize,
     host: usize,
 };
 
-/// Null for a body paragraph and for every other list, such as that of a note.
+/// Null for a body paragraph and for every other list, such as the caption of a drawing.
 pub fn find(tree: Tree, paragraph: usize) ?Owner {
     const parent = tree.nodes[paragraph].parent orelse return null;
     var control = parent;
@@ -25,6 +25,7 @@ pub fn find(tree: Tree, paragraph: usize) ?Owner {
     return .{ .control = control, .host = host, .kind = switch (tree.nodes[control].record.value.control_header.id) {
         rules.table_id => if (direct) .table else return null,
         rules.id("head"), rules.id("foot") => if (direct) .page_area else return null,
+        rules.id("fn  "), rules.id("en  ") => if (direct) .note else return null,
         rules.drawing_id => if (direct) return null else .drawing,
         else => return null,
     } };
@@ -65,7 +66,8 @@ pub fn inProtectedCell(tree: Tree, paragraph: usize) !bool {
 }
 
 /// Drops the stored lines of everything that a changed table can move: all text of
-/// the outermost control around it and the body line that this control stands in.
+/// the outermost control around it and the body line that this control stands in. The
+/// line of a header or of a note mark keeps its height.
 /// `node` is any record in the paragraph of the table. The caller frees the result.
 pub fn retireLines(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, node: usize, limit: usize) ![]u8 {
     var tree = try @import("source_tree.zig").parse(a, source, version, .{});
@@ -81,7 +83,7 @@ pub fn retireLines(a: std.mem.Allocator, source: []const u8, version: @import(".
             return (index >= self.begin and index < self.end) or index == self.host;
         }
     };
-    const moved: Range = .{ .begin = owner.control, .end = end, .host = if (owner.kind == .page_area) null else owner.host };
+    const moved: Range = .{ .begin = owner.control, .end = end, .host = if (owner.kind == .page_area or owner.kind == .note) null else owner.host };
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     for (tree.nodes, 0..) |entry, index| {

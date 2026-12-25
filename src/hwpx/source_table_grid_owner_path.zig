@@ -2,7 +2,7 @@
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
-const Kind = enum { root, paragraph, table, row, cell, list, control, page_area, shape, shape_text };
+const Kind = enum { root, paragraph, table, row, cell, list, control, page_area, note, shape, shape_text };
 const shapes = [_][]const u8{ "rect", "ellipse", "arc", "polygon", "curve", "container" };
 /// Cache removal needs a physical source owner, not a matching descendant name.
 /// Deliberately excludes opaque wrappers and compatibility branches. This does
@@ -42,13 +42,14 @@ pub fn holdsText(t: *const Tree, paragraph: usize) bool {
     admitCacheParagraph(t, paragraph) catch return false;
     return true;
 }
-/// Text that takes links and click fields: also that of notes, headers, footers and text boxes.
+/// Text that takes links, click fields and inline objects: also that of notes, headers,
+/// footers, text boxes and captions.
 pub fn holdsField(t: *const Tree, paragraph: usize) bool {
     if (holdsText(t, paragraph)) return true;
     const list = t.elements[paragraph].parent orelse return false;
     const owner = t.elements[list].parent orelse return false;
     if (!fields.childIs(t, list, "subList")) return false;
-    for ([_][]const u8{ "footNote", "endNote", "header", "footer", "drawText" }) |name| if (fields.childIs(t, owner, name)) return true;
+    for ([_][]const u8{ "footNote", "endNote", "header", "footer", "drawText", "caption" }) |name| if (fields.childIs(t, owner, name)) return true;
     return false;
 }
 fn kind(t: *const Tree, node: usize) !Kind {
@@ -58,6 +59,7 @@ fn kind(t: *const Tree, node: usize) !Kind {
         .{ "p", Kind.paragraph },      .{ "tbl", Kind.table },        .{ "tr", Kind.row },
         .{ "tc", Kind.cell },          .{ "subList", Kind.list },     .{ "ctrl", Kind.control },
         .{ "header", Kind.page_area }, .{ "footer", Kind.page_area }, .{ "drawText", Kind.shape_text },
+        .{ "footNote", Kind.note },    .{ "endNote", Kind.note },
     }) |entry| {
         if (fields.childIs(t, node, entry[0])) return entry[1];
     }

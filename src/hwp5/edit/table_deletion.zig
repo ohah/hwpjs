@@ -79,8 +79,8 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
         if (node.record.value == .control_header) {
             const id = node.record.value.control_header.id;
             const code = rules.expectedCode(id);
-            // 주석 안의 표는 소유자를 추론하지 않는다.
-            if (code == null or code.? == 15 or code.? == 17 or id == rules.form_id) protected[i] = true;
+            // 숨은 설명 안의 표는 소유자를 추론하지 않는다. 각주·미주의 글은 text_list_owner가 확인한다.
+            if (code == null or code.? == 15 or id == rules.form_id) protected[i] = true;
             // 표 안의 필드·주석은 표와 함께 지운다. 메모와 양식 개체는 표 밖의 기록과 이어져 있다.
             if (i < end and (code == null or id == rules.form_id or id == rules.id("%%me"))) return error.UnsupportedTableDeletionContext;
         }
@@ -93,7 +93,7 @@ pub fn prepareMany(a: std.mem.Allocator, source: []const u8, version: Version, t
         deleted[i] = i < end;
         if (hosts[i] and !deleted[i] and protected[i]) return error.UnsupportedTableDeletionContext;
         if (hosts[i]) {
-            // 셀, 머리말·꼬리말, 글상자의 문단은 허용하되 주석 등 다른 소유자를 추론하지 않는다.
+            // 셀, 머리말·꼬리말, 각주·미주, 글상자의 문단은 허용하되 다른 소유자를 추론하지 않는다.
             if (node.parent != null and @import("text_list_owner.zig").find(tree, i) == null) return error.UnsupportedTableDeletionContext;
         }
     }

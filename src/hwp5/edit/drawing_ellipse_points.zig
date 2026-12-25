@@ -63,7 +63,8 @@ fn rootControl(tree: Tree, owner_node: usize, child: usize, end: usize) bool {
     if (owner.record.value != .control_header or owner.record.value.control_header.id != rules.drawing_id or
         owner_node + 1 != child or owner.subtree_end != end) return false;
     const host = tree.nodes[owner.parent orelse return false];
-    if (host.parent != null or host.record.value != .header) return false;
+    // The page decides which text gives the ellipse a place.
+    if (host.record.value != .header) return false;
     const common = @import("../body/object_common.zig").parseControl(owner.record.value.control_header) catch return false;
     return !common.hasCaption() and common.instance_id != 0;
 }

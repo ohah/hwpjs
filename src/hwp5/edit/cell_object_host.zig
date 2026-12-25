@@ -71,13 +71,15 @@ pub fn find(a: std.mem.Allocator, tree: Tree, member: usize) !Host {
     return findCell(a, tree, member, false);
 }
 
-/// The text of a box, a header, a footer or a note takes inline objects too, and
-/// so does a table that stands in such text.
+/// The text of a box, a header, a footer, a note or a caption takes inline objects
+/// too, and so does a table that stands in such text.
 pub fn findText(a: std.mem.Allocator, tree: Tree, member: usize) !Host {
     if (member >= tree.nodes.len or tree.nodes[member].record.value != .header) return mismatch;
     const control = tree.nodes[member].parent orelse return unsupported;
-    if (tableNode(tree, control) != null) return findCell(a, tree, member, true);
-    if (!ownsText(tree, control)) return unsupported;
+    // A caption stands before TABLE.
+    if (tableNode(tree, control)) |table| if (member > table) return findCell(a, tree, member, true);
+    const caption = captioned(tree, control);
+    if (!caption and !ownsText(tree, control)) return unsupported;
     try requireOwners(tree, control);
     var groups = try lists.Groups.build(a, tree);
     defer groups.deinit(a);
@@ -92,7 +94,7 @@ pub fn findText(a: std.mem.Allocator, tree: Tree, member: usize) !Host {
             if (text.end >= group.end or tree.nodes[text.end].record.value != .header) return unsupported;
             text.end = tree.nodes[text.end].subtree_end;
         }
-        if (group.intervening_records != 0 and tree.nodes[control].record.value == .control_header) return unsupported;
+        if (group.intervening_records != 0 and !caption and tree.nodes[control].record.value == .control_header) return unsupported;
         return .{
             .control = control,
             // No record of a table belongs to this owner.
@@ -115,6 +117,14 @@ fn ownsText(tree: Tree, node: usize) bool {
     return id == rules.id("fn  ") or id == rules.id("en  ") or id == rules.id("head") or id == rules.id("foot");
 }
 
+/// The text of these controls themselves is their caption. The text of a box
+/// belongs to its shape.
+fn captioned(tree: Tree, node: usize) bool {
+    if (node >= tree.nodes.len or tree.nodes[node].record.value != .control_header) return false;
+    const id = tree.nodes[node].record.value.control_header.id;
+    return id == rules.table_id or id == rules.drawing_id or id == rules.equation_id;
+}
+
 /// The paragraph that the owner of a list stands in.
 fn hostParagraph(tree: Tree, owner: usize) ?usize {
     var node = tree.nodes[owner].parent;
@@ -128,7 +138,7 @@ fn requireOwners(tree: Tree, first: usize) !void {
     var depth: usize = 0;
     while (true) : (depth += 1) {
         if (depth == 64) return error.LimitExceeded;
-        if (tableNode(tree, control) == null and !ownsText(tree, control)) return unsupported;
+        if (!captioned(tree, control) and !ownsText(tree, control)) return unsupported;
         const host = hostParagraph(tree, control) orelse return unsupported;
         control = tree.nodes[host].parent orelse return;
     }

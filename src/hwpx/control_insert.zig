@@ -63,14 +63,15 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     const p = view.paragraphs[target.paragraph - section.first_paragraph];
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     const owners = @import("inline_object_owner.zig");
-    switch (value.kind) {
-        .memo, .click_field => try owners.validateText(a, &section.tree, p.template_element),
-        else => try owners.validate(a, &section.tree, p.template_element),
-    }
+    const in_line = value.box != null and value.box.?.in_line;
+    if (in_line or value.kind == .memo or value.kind == .click_field)
+        try owners.validateText(a, &section.tree, p.template_element)
+    else
+        try owners.validate(a, &section.tree, p.template_element);
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
         .memo, .click_field, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
-        else => value.box != null and value.box.?.in_line,
+        else => in_line,
     };
     if (!in_text) {
         const parent = section.tree.elements[p.template_element].parent orelse return error.UnsupportedControlInsertOwner;

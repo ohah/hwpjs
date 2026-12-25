@@ -30,11 +30,17 @@ pub fn validateText(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !
     };
 }
 
-/// A note, a header, a footer or a text box lays out this text by itself. No
-/// table of the body grows with it.
+/// A note, a header, a footer, a text box or a caption lays out this text by
+/// itself. No cell grows with it.
 pub fn standsApart(tree: *const Tree, paragraph: usize) bool {
     const paths = @import("source_table_grid_owner_path.zig");
-    return !paths.holdsText(tree, paragraph) and paths.holdsField(tree, paragraph);
+    return (!paths.holdsText(tree, paragraph) or inCaption(tree, paragraph)) and paths.holdsField(tree, paragraph);
+}
+
+fn inCaption(tree: *const Tree, paragraph: usize) bool {
+    const list = tree.elements[paragraph].parent orelse return false;
+    const owner = tree.elements[list].parent orelse return false;
+    return fields.childIs(tree, owner, "caption");
 }
 
 const fields = @import("table_xml_fields.zig");
