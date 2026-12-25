@@ -60,6 +60,7 @@ export type DemoCommand =
   | 'insert-symbol'
   | 'character-properties'
   | 'paragraph-properties'
+  | 'paragraph-style'
   | 'narrow-line-spacing'
   | 'widen-line-spacing'
   | 'page-settings'

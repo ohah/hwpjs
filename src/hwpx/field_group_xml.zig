@@ -44,7 +44,7 @@ fn writePolicy(a: std.mem.Allocator, trees: []const Tree, section: usize, rows: 
         else
             try @import("paragraph_split_xml.zig").writeFieldsDirty(a, tree, row.template_element, &row.sites, options, continuation, row.generated_id orelse 0, planned, fields, limit -| output.items.len);
         defer a.free(xml);
-        const formatted = if (row.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, row.template_element, xml, id, limit -| output.items.len) else null;
+        const formatted = try @import("paragraph_format_write.zig").writeReferences(a, tree, row.template_element, xml, row.paragraph_shape_id, row.style_id, limit -| output.items.len);
         defer if (formatted) |bytes| a.free(bytes);
         const bytes = formatted orelse xml;
         if (bytes.len > limit -| output.items.len) return error.LimitExceeded;

@@ -27,6 +27,7 @@ export function validateParagraphFormattingPatch(value: unknown): void {
   const root = object(value, ['paragraph']);
   if (!Object.hasOwn(root, 'paragraph')) throw Error('InvalidFormattingPatch');
   const p = object(root.paragraph, [
+    'style',
     'bullet',
     'alignment',
     'margins',
@@ -36,6 +37,13 @@ export function validateParagraphFormattingPatch(value: unknown): void {
     'border',
     'background',
   ]);
+  if (p.style !== undefined) {
+    if (!Number.isSafeInteger(p.style) || (p.style as number) < 0)
+      throw Error('InvalidStyleReference');
+    // The style brings both of its shapes, so nothing else can change with it.
+    if (Object.keys(p).some((key) => key !== 'style' && p[key] !== undefined))
+      throw Error('ConflictingParagraphStyle');
+  }
   if (p.bullet !== undefined) {
     const bullet = object(p.bullet, ['kind', 'id']);
     if (bullet.kind === 'none') {
@@ -87,6 +95,7 @@ export function validateFormattingPatch(value: unknown): void {
   }
 }
 function hasParagraphFormattingPatch(patch: FormattingPatch): boolean {
+  if (patch.paragraph?.style !== undefined) return true;
   const p = patch.paragraph;
   if (!p) return false;
   if (

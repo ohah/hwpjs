@@ -304,7 +304,7 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                 else
                     try @import("paragraph_split_xml.zig").writeCurrent(a, tree, part, source, options, limit -| bytes.items.len);
                 defer a.free(xml);
-                const formatted = if (part.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, part.template_element, xml, id, limit -| bytes.items.len) else null;
+                const formatted = try @import("paragraph_format_write.zig").writeReferences(a, tree, part.template_element, xml, part.paragraph_shape_id, part.style_id, limit -| bytes.items.len);
                 defer if (formatted) |value| a.free(value);
                 const output = formatted orelse xml;
                 if (output.len > limit -| bytes.items.len) return error.LimitExceeded;
@@ -366,7 +366,7 @@ fn writePrepared(a: std.mem.Allocator, tree: *const Tree, input: *const model.Va
                     try @import("paragraph_split_xml.zig").writeCurrent(a, tree, part, source, options, limit -| bytes.items.len);
                 defer a.free(xml);
                 if (xml.len > limit -| bytes.items.len) return error.LimitExceeded;
-                const formatted = if (part.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, part.template_element, xml, id, limit -| bytes.items.len) else null;
+                const formatted = try @import("paragraph_format_write.zig").writeReferences(a, tree, part.template_element, xml, part.paragraph_shape_id, part.style_id, limit -| bytes.items.len);
                 defer if (formatted) |value| a.free(value);
                 if (shared) {
                     const own = formatted orelse xml;
@@ -413,10 +413,9 @@ const SiteKey = struct { element: usize, start: usize };
 
 /// Only the texts and the paragraph shape of this row change; everything else stays as it is written.
 fn keepInPlace(a: std.mem.Allocator, tree: *const Tree, paragraph: *const model.Paragraph, indices: *const std.AutoHashMapUnmanaged(SiteKey, usize), flat: []sites_mod.Site, changes: *std.ArrayList(writer.Change), limit: usize) !void {
-    if (paragraph.paragraph_shape_id) |id| {
-        const opening = try @import("paragraph_format_write.zig").write(a, tree, paragraph.template_element, id, limit);
+    const span = tree.elements[paragraph.template_element].start_tag;
+    if (try @import("paragraph_format_write.zig").writeReferences(a, tree, paragraph.template_element, tree.source[span.start..span.end], paragraph.paragraph_shape_id, paragraph.style_id, limit)) |opening| {
         errdefer a.free(opening);
-        const span = tree.elements[paragraph.template_element].start_tag;
         try changes.append(a, .{ .start = span.start, .end = span.end, .text = "", .serialized_xml = opening });
     }
     for (paragraph.sites.items) |site| {

@@ -464,6 +464,7 @@ HWP5와 HWPX 모두 새 표의 셀에 바로 [그림을 넣을 수 있습니다]
 | 위·아래 첨자         | Alt+Shift+P·S                       | ⌥⇧P·S, ⌃⌘P·S                   |
 | 보통 모양            | Alt+Shift+C                         | ⌥⇧C, ⌃⌘C                       |
 | 글자 모양·문단 모양  | Alt+L·T                             | ⌥L·T, ⌘L(글자 모양)            |
+| 스타일               | F6                                  | F6                             |
 | 글자 색              | Ctrl+M 다음 K·R·B·D·G·Y·C·W         | ⌃M 다음 K·R·B·D·G·Y·C·W        |
 | 각주·미주·그림·표    | Alt+N 다음 N·E·I·T                  | ⌃N 다음 N·E·I·T                |
 | 링크                 | Ctrl+K 다음 H                       | ⌃K 다음 H                      |

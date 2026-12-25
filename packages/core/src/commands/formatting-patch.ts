@@ -6,6 +6,9 @@ export type ParagraphBullet =
   | { readonly kind: 'none' }
   | { readonly kind: 'existing'; readonly id: number };
 export interface ParagraphFormattingPatch {
+  /** A paragraph style of the document, from `styles` of the capabilities. It replaces the shape of
+   * the paragraph and of all its letters, so no other field can come with it. */
+  readonly style?: number;
   readonly bullet?: ParagraphBullet;
   readonly alignment?: 'LEFT' | 'RIGHT' | 'CENTER' | 'JUSTIFY' | 'DISTRIBUTE' | 'DISTRIBUTE_SPACE';
   readonly margins?: {
@@ -100,6 +103,8 @@ export type FormattingCapabilities =
       readonly requiresHistoryProtocol: 2;
       readonly coordinateSpace: 'native-source-utf16';
       readonly binding: FormattingBinding;
+      /** The styles that a paragraph can take, in the order of the document. */
+      readonly styles?: readonly { readonly id: number; readonly name: string }[];
       readonly fields: Readonly<
         Record<
           string,

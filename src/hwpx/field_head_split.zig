@@ -46,7 +46,7 @@ pub fn prepare(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
         rows[initialized - 1].sites = left;
         // As after every split, each row lists what it holds.
         rows[initialized - 1].protected_positions = try @import("paragraph_protected_positions.zig").side(a, segments, start, end, false);
-        rows[initialized] = .{ .template_element = row.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = row.paragraph_shape_id, .sites = try draft.right.clone(a) };
+        rows[initialized] = .{ .template_element = row.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = row.paragraph_shape_id, .style_id = row.style_id, .sites = try draft.right.clone(a) };
         initialized += 1;
         rows[initialized - 1].protected_positions = try a.alloc(model.ProtectedPosition, 0);
     }

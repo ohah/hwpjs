@@ -29,7 +29,7 @@ pub fn prepare(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
     for (current.paragraphs, 0..) |paragraph, index| {
         if (index == right_index) continue;
         if (index == left_index) {
-            rows[initialized] = .{ .template_element = left.template_element, .source_ordinal = left.source_ordinal, .generated_id = left.generated_id, .paragraph_shape_id = left.paragraph_shape_id, .sites = joined.sites, .pieces = joined.pieces, .character_styles = joined.character_styles, .protected_positions = owned };
+            rows[initialized] = .{ .template_element = left.template_element, .source_ordinal = left.source_ordinal, .generated_id = left.generated_id, .paragraph_shape_id = left.paragraph_shape_id, .style_id = left.style_id, .sites = joined.sites, .pieces = joined.pieces, .character_styles = joined.character_styles, .protected_positions = owned };
             transferred = true;
         } else rows[initialized] = try paragraph.clone(a);
         initialized += 1;

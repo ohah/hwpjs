@@ -58,6 +58,7 @@ const icons = {
     line('M10 4v24M16 4v24M22 4v24M4 10h24M4 16h24M4 22h24'),
   ],
   'character-properties': [line('m5 26 8-20 8 20M8 20h10M25 7v15m-4-5 4 5 4-5')],
+  'paragraph-style': [line('M5 7h12M5 13h8M5 19h8M5 25h12'), line('m17 21 5-13 5 13m-8.5-4h7')],
   'paragraph-properties': [line('M4 6h24M4 11h18M4 16h24M4 21h13m2 4 4 4 6-9')],
   'insert-table': [
     ['rect', { x: '3', y: '5', width: '26', height: '23', rx: '1' }],

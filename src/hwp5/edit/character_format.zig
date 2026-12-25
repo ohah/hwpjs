@@ -43,6 +43,27 @@ pub fn applyScoped(a: std.mem.Allocator, source: []const u8, version: Version, p
     p.deferred_direct_records = validated.preserved_direct_records;
 }
 
+/// Every letter and the paragraph end, so the next letter typed there looks the same.
+pub fn applyWhole(a: std.mem.Allocator, source: []const u8, version: Version, p: *model.Paragraph, id: u32, count: usize) !void {
+    if (id >= count) return error.InvalidResourceReference;
+    var uniform = p.character_runs.len == 1 and p.character_runs[0].char_shape_id == id;
+    if (uniform and p.character_runs[0].start_unit != 0) uniform = false;
+    if (uniform) return;
+    const validated = try @import("plain_text_source.zig").validateCharacterFormat(a, source, version, p.*, count);
+    const text = try plain.editableTextBytes(a, p.*);
+    defer a.free(text);
+    try @import("control_boundaries.zig").validateRetainedText(text);
+    try runs.validate(p.character_runs, text, count);
+    const ranges = try prepareRanges(a, p.*, validated.ranges, text);
+    errdefer a.free(ranges);
+    const owned = try a.dupe(@TypeOf(p.character_runs[0]), &.{.{ .start_unit = 0, .char_shape_id = id }});
+    a.free(p.character_runs);
+    if (p.range_tags) |r| a.free(r);
+    p.character_runs = owned;
+    p.range_tags = ranges;
+    p.deferred_direct_records = validated.preserved_direct_records;
+}
+
 /// Same-length formatting preserves current or source range metadata verbatim.
 pub fn prepareRanges(a: std.mem.Allocator, p: model.Paragraph, original_ranges: ?@import("../body/reader.zig").Ranges, text: []const u8) ![]model.TextRange {
     const range_count = if (p.range_tags) |r| r.len else if (original_ranges) |r| r.count() else 0;

@@ -1405,6 +1405,9 @@ fn apply(command: histories.Command) !void {
         .paragraph_alignment => {
             _ = try session.setParagraphAlignment(command.section, command.paragraph, command.paragraph_alignment);
         },
+        .paragraph_style => {
+            _ = try session.setParagraphStyle(command.section, command.paragraph, command.paragraph_style);
+        },
         .paragraph_format => {
             _ = try session.setParagraphFormat(command.section, command.paragraph, command.paragraph_shape_id);
         },

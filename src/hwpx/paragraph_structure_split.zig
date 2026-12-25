@@ -58,12 +58,12 @@ fn prepareMode(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
     }
     for (current.paragraphs, 0..) |paragraph, old_index| {
         if (old_index == index) {
-            paragraphs[initialized] = .{ .template_element = paragraph.template_element, .source_ordinal = paragraph.source_ordinal, .generated_id = paragraph.generated_id, .break_before = paragraph.break_before, .paragraph_shape_id = paragraph.paragraph_shape_id, .sites = try draft.left.clone(a) };
+            paragraphs[initialized] = .{ .template_element = paragraph.template_element, .source_ordinal = paragraph.source_ordinal, .generated_id = paragraph.generated_id, .break_before = paragraph.break_before, .paragraph_shape_id = paragraph.paragraph_shape_id, .style_id = paragraph.style_id, .sites = try draft.left.clone(a) };
             initialized += 1;
             paragraphs[initialized - 1].title_positions = try @import("title_mark_position.zig").side(a, titles, at, end, false);
             if (protected) |items| paragraphs[initialized - 1].protected_positions = try @import("paragraph_protected_positions.zig").side(a, items, at, end, false);
             if (paragraph.character_styles) |styles| paragraphs[initialized - 1].character_styles = if (protected) |items| try @import("character_style_protected_split.zig").side(a, styles, &paragraph.sites, &draft.left, items, at, false, 1_000_000) else try @import("character_style_split.zig").side(a, styles, &paragraph.sites, &draft.left, at, false, 1_000_000);
-            paragraphs[initialized] = .{ .template_element = paragraph.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = paragraph.paragraph_shape_id, .sites = try draft.right.clone(a) };
+            paragraphs[initialized] = .{ .template_element = paragraph.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = paragraph.paragraph_shape_id, .style_id = paragraph.style_id, .sites = try draft.right.clone(a) };
             initialized += 1;
             paragraphs[initialized - 1].title_positions = try @import("title_mark_position.zig").side(a, titles, at, end, true);
             if (protected) |items| paragraphs[initialized - 1].protected_positions = try @import("paragraph_protected_positions.zig").side(a, items, at, end, true);

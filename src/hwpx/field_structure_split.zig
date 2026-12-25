@@ -46,10 +46,10 @@ fn prepareMode(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
             initialized += 1;
             continue;
         }
-        rows[initialized] = .{ .template_element = selected.template_element, .source_ordinal = selected.source_ordinal, .paragraph_shape_id = selected.paragraph_shape_id, .column_structure_changed = selected.column_structure_changed, .sites = try draft.text.left.clone(a) };
+        rows[initialized] = .{ .template_element = selected.template_element, .source_ordinal = selected.source_ordinal, .paragraph_shape_id = selected.paragraph_shape_id, .style_id = selected.style_id, .column_structure_changed = selected.column_structure_changed, .sites = try draft.text.left.clone(a) };
         initialized += 1;
         rows[initialized - 1].field_positions = try side(a, draft.markers, .left);
-        rows[initialized] = .{ .template_element = selected.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = selected.paragraph_shape_id, .column_structure_changed = selected.column_structure_changed, .sites = try draft.text.right.clone(a) };
+        rows[initialized] = .{ .template_element = selected.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = selected.paragraph_shape_id, .style_id = selected.style_id, .column_structure_changed = selected.column_structure_changed, .sites = try draft.text.right.clone(a) };
         initialized += 1;
         rows[initialized - 1].field_positions = try side(a, draft.markers, .right);
     }

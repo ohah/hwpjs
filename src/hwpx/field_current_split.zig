@@ -60,7 +60,7 @@ fn prepareMode(a: std.mem.Allocator, trees: []const Tree, section: usize, curren
             a.free(left.character_styles.?);
             left.character_styles = clipped;
         }
-        rows[initialized] = .{ .template_element = row.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = row.paragraph_shape_id, .column_structure_changed = row.column_structure_changed, .sites = try draft.right.clone(a) };
+        rows[initialized] = .{ .template_element = row.template_element, .source_ordinal = null, .generated_id = id, .paragraph_shape_id = row.paragraph_shape_id, .style_id = row.style_id, .column_structure_changed = row.column_structure_changed, .sites = try draft.right.clone(a) };
         initialized += 1;
         rows[initialized - 1].field_positions = try @import("field_structure_split.zig").side(a, moves, .right);
         if (row.character_styles) |styles| rows[initialized - 1].character_styles = try @import("character_style_split.zig").side(a, styles, &row.sites, &rows[initialized - 1].sites, end, true, limit / @sizeOf(@import("character_style_paint.zig").Span));

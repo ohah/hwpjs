@@ -126,6 +126,23 @@ pub const Backend = struct {
         try snapshot.resets.put(snapshot.allocator, selected, resources);
         return resources;
     }
+    /// The two shapes of a style that a paragraph can take.
+    pub fn styleResources(self: Backend, style: u32, a: std.mem.Allocator) !m.ResetResources {
+        var local: ?@import("formatting_preflight.zig").Context = null;
+        defer if (local) |*value| value.deinit();
+        const context = try self.currentContext(a, &local);
+        var index: @import("formatting_style_reset.zig").Index = .{ .allocator = a };
+        defer index.deinit();
+        const found = try @import("formatting_style_reset.zig").readIdentity(a, context, style, &index);
+        if (found.paragraph == null) return error.MissingResetStyleParagraph;
+        return found;
+    }
+    pub fn paragraphStyles(self: Backend, a: std.mem.Allocator) ![]const common.Style {
+        var local: ?@import("formatting_preflight.zig").Context = null;
+        defer if (local) |*value| value.deinit();
+        const context = try self.currentContext(self.session.allocator, &local);
+        return @import("formatting_style_reset.zig").paragraphStyles(a, &context.tree);
+    }
     /// Resolve the real style only through the same live owner proof. No trusted
     /// flag or externally supplied template can skip generated admission.
     pub fn resetStyleIdentity(self: Backend, a: std.mem.Allocator, selected: m.Owner) !u32 {
@@ -139,9 +156,8 @@ pub const Backend = struct {
         _ = try self.owner(selected);
         const section = &self.session.sections[selected.section];
         const view = self.snapshot.?.owner_views.get(selected.section).?;
-        const paragraph = view.paragraphs[selected.paragraph - section.first_paragraph];
-        const raw = (try section.tree.attributeValue(a, paragraph.template_element, "", "styleIDRef")) orelse return error.MissingResetStyle;
-        return @import("table_xml_fields.zig").unsigned(a, raw, 4096);
+        const paragraph = &view.paragraphs[selected.paragraph - section.first_paragraph];
+        return @import("paragraph_format_session.zig").styleOf(a, &section.tree, paragraph) catch |err| if (err == error.MissingParagraphStyleReference) error.MissingResetStyle else err;
     }
     pub fn owner(self: Backend, value: m.Owner) !m.Owner {
         if (value.section >= self.session.sections.len) return error.InvalidSectionIndex;
@@ -391,6 +407,10 @@ pub const Backend = struct {
         return error.InvalidCharacterShapeReference;
     }
     pub fn paragraphField(self: Backend, a: std.mem.Allocator, selected: m.Owner, field: []const u8) !p.Observation {
+        if (eq(field, "paragraph.style")) {
+            const id = self.resetStyleIdentity(a, selected) catch |err| return if (err == error.OutOfMemory) err else p.unknown(@errorName(err), "MissingSourceField");
+            return p.known(p.integer(id), true, null, null);
+        }
         if (eq(field, "reset.style")) {
             const resources = self.resetResources(selected, a) catch |err| return if (err == error.OutOfMemory) err else p.unknown(@errorName(err), "MissingSourceField");
             var row = p.map(a);

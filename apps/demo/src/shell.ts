@@ -48,6 +48,7 @@ const toolGroups: readonly (readonly [string, readonly Tool[]])[] = [
     [
       ['character-properties', '글자 모양', 'character-properties'],
       ['paragraph-properties', '문단 모양', 'paragraph-properties'],
+      ['paragraph-style', '스타일', 'paragraph-style'],
     ],
   ],
   [
@@ -137,6 +138,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'font-name',
       'character-properties',
       'paragraph-properties',
+      'paragraph-style',
       'paragraph-bullets',
       'align-left',
       'align-center',

@@ -14,6 +14,18 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, id: u32,
 
 /// Apply after text/structure serialization; never replace the current ID with source bytes.
 pub fn writeCurrent(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, rendered: []const u8, id: u32, max_bytes: usize) ![]u8 {
+    return writeReference(a, tree, paragraph, rendered, "paraPrIDRef", id, max_bytes);
+}
+
+/// The paragraph with its own shape and style references, or null when it overrides neither.
+pub fn writeReferences(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, rendered: []const u8, shape: ?u32, style: ?u32, max_bytes: usize) !?[]u8 {
+    const shaped = if (shape) |id| try writeReference(a, tree, paragraph, rendered, "paraPrIDRef", id, max_bytes) else null;
+    const id = style orelse return shaped;
+    defer if (shaped) |bytes| a.free(bytes);
+    return try writeReference(a, tree, paragraph, shaped orelse rendered, "styleIDRef", id, max_bytes);
+}
+
+fn writeReference(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, rendered: []const u8, name: []const u8, id: u32, max_bytes: usize) ![]u8 {
     if (paragraph >= tree.elements.len or !tree.elements[paragraph].is(@import("document_xml.zig").paragraph_uri, "p")) return error.InvalidParagraphElement;
     const xml = @import("../xml/root.zig");
     var input = try xml.input.Input.init(rendered, .utf8, .{ .max_bytes = max_bytes });
@@ -25,11 +37,11 @@ pub fn writeCurrent(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, r
     defer source_tag.deinit(a);
     if (tag.kind == .end or !std.mem.eql(u8, tag.name.raw, source_tag.name.raw)) return error.SourceBindingMismatch;
     for (tag.attributes) |attribute| {
-        if (!attribute.name.equals("paraPrIDRef", false)) continue;
+        if (!attribute.name.equals(name, false)) continue;
         const current = try @import("table_xml_fields.zig").unsigned(a, attribute.value, 4096);
         return patch(a, rendered, attribute.value, current, id, max_bytes);
     }
-    return error.MissingParagraphShapeReference;
+    return if (std.mem.eql(u8, name, "styleIDRef")) error.MissingParagraphStyleReference else error.MissingParagraphShapeReference;
 }
 
 fn patch(a: std.mem.Allocator, raw: []const u8, attribute: @import("../xml/attribute_value.zig").Value, current: u32, id: u32, max_bytes: usize) ![]u8 {

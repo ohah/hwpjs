@@ -49,6 +49,10 @@ pub fn Service(comptime format: @import("../model/document.zig").Format) type {
                 }
                 if (reset != .character and resources.paragraph == null) return error.MissingResetStyleParagraph;
             }
+            if (patch.paragraph.style) |style| {
+                try scope.backend.authorizeOwner(owner);
+                _ = try scope.backend.styleResources(style, scratch);
+            }
             const a = scratch;
             const fields = try p.requestedFields(a, patch);
             defer a.free(fields);
@@ -113,6 +117,9 @@ pub fn Service(comptime format: @import("../model/document.zig").Format) type {
                 pub fn resolveReset(r: @This(), owner: m.Owner) !m.ResetResources {
                     return r.scope.backend.resetResources(owner, r.scratch);
                 }
+                pub fn resolveStyle(r: @This(), _: m.Owner, style: u32) !m.ResetResources {
+                    return r.scope.backend.styleResources(style, r.scratch);
+                }
                 pub fn validate(r: @This(), owner: m.Owner, ranges: []const m.Range, patch: m.Patch) !void {
                     try r.service.validateWith(r.scope, r.scratch, owner, ranges, patch);
                 }
@@ -172,6 +179,14 @@ pub fn Service(comptime format: @import("../model/document.zig").Format) type {
                 try p.put(aa, &fields, field, row);
             }
             try p.put(aa, &root, "fields", fields);
+            var styles = p.V{ .array = std.json.Array.init(aa) };
+            for (try self.backend.paragraphStyles(aa)) |style| {
+                var row = p.map(aa);
+                try p.put(aa, &row, "id", p.integer(style.id));
+                try p.put(aa, &row, "name", try p.text(aa, style.name));
+                try styles.array.append(row);
+            }
+            try p.put(aa, &root, "styles", styles);
             return encode(a, root);
         }
         fn encode(a: std.mem.Allocator, root: p.V) ![]u8 {

@@ -39,7 +39,7 @@ fn writeMode(a: std.mem.Allocator, source: *const Tree, paragraphs: []const Para
         else
             try @import("paragraph_split_xml.zig").writeSitesWithOptions(a, source, paragraph.template_element, &paragraph.sites, options, index != 0, paragraph.generated_id orelse 0, limit -| base.items.len);
         defer a.free(bytes);
-        const formatted = if (paragraph.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, source, paragraph.template_element, bytes, id, limit -| base.items.len) else null;
+        const formatted = try @import("paragraph_format_write.zig").writeReferences(a, source, paragraph.template_element, bytes, paragraph.paragraph_shape_id, paragraph.style_id, limit -| base.items.len);
         defer if (formatted) |value| a.free(value);
         const rendered = formatted orelse bytes;
         if (rendered.len > limit -| base.items.len) return error.LimitExceeded;

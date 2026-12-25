@@ -110,11 +110,26 @@ const ResourceIndex = struct {
     }
 };
 
+/// The styles that a paragraph can take, in the order of the header.
+pub fn paragraphStyles(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree) ![]const @import("../model/formatting_source_values.zig").Style {
+    var output: std.ArrayList(@import("../model/formatting_source_values.zig").Style) = .empty;
+    for (tree.elements, 0..) |element, index| {
+        if (!element.is(head, "style")) continue;
+        const parent = element.parent orelse continue;
+        if (!tree.elements[parent].is(head, "styles")) continue;
+        const kind = (try tree.attributeValue(a, index, "", "type")) orelse continue;
+        if (!std.mem.eql(u8, try kind.toUtf8(a, 4096), "PARA")) continue;
+        const id = styleId(a, tree, index) catch |err| if (err == error.OutOfMemory) return err else continue;
+        const name = (try tree.attributeValue(a, index, "", "name")) orelse continue;
+        try output.append(a, .{ .id = id, .name = try name.toUtf8(a, 4096) });
+    }
+    return output.toOwnedSlice(a);
+}
 fn styleId(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, index: usize) !u32 {
     const id = (try tree.attributeValue(a, index, "", "id")) orelse return error.MissingResetStyle;
     return @import("table_xml_fields.zig").unsigned(a, id, 4096);
 }
-fn readIdentity(a: std.mem.Allocator, context: *@import("formatting_preflight.zig").Context, identity: u32, index: *Index) !m.ResetResources {
+pub fn readIdentity(a: std.mem.Allocator, context: *@import("formatting_preflight.zig").Context, identity: u32, index: *Index) !m.ResetResources {
     const node = try index.node(a, &context.tree, identity);
     if (index.resources.get(identity)) |resources| return resources;
     const kind = (try context.tree.attributeValue(a, node, "", "type")) orelse return error.MissingResetStyle;

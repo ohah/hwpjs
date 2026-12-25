@@ -19,6 +19,8 @@ pub const ResetScope = enum { character, paragraph, all };
 pub const ResetResources = struct { style_id: u32, character: ?u32 = null, paragraph: ?u32 = null };
 pub const Bullet = struct { id: ?u32 };
 pub const Paragraph = struct {
+    /// The whole paragraph takes the style, so no other field comes with it.
+    style: ?u32 = null,
     bullet: ?Bullet = null,
     border_fill: @import("border_fill_patch.zig").Patch = .{},
     alignment: ?Alignment = null,
@@ -45,7 +47,7 @@ pub const Patch = struct {
     }
     pub fn hasParagraph(self: Patch) bool {
         if (self.reset) |v| return v != .character;
-        if (self.paragraph.bullet != null) return true;
+        if (self.paragraph.bullet != null or self.paragraph.style != null) return true;
         if (@import("border_fill_patch.zig").has(self.paragraph.border_fill)) return true;
         if (@import("paragraph_flags.zig").has(self.paragraph.flags) or self.paragraph.alignment != null or self.paragraph.spacing != null) return true;
         inline for (@import("../reflection.zig").fields(model.ParagraphMarginPatch)) |field| {
@@ -61,6 +63,8 @@ pub const Operation = union(enum) {
     paragraph_bullet: struct { owner: Owner, value: Bullet },
     character_resource: struct { owner: Owner, range: Range, id: u32 },
     paragraph_resource: struct { owner: Owner, id: u32 },
+    /// The style with both of its shapes, for the whole paragraph.
+    paragraph_style: struct { owner: Owner, value: ResetResources },
     paragraph_border_fill: struct { owner: Owner, value: @import("border_fill_patch.zig").Patch, flags: @import("paragraph_flags.zig").Patch = .{} },
     character: struct { owner: Owner, range: Range, patch: model.CharacterPropertyPatch },
     font_name: struct { owner: Owner, range: Range, language: @import("character_fonts.zig").Language, name: []const u8 },
@@ -131,6 +135,12 @@ pub fn plan(a: std.mem.Allocator, input: Apply, resolver: anytype) ![]Operation 
                 }
                 if (reset != .character) try append(a, &ops, .{ .paragraph_resource = .{ .owner = owner, .id = resources.paragraph orelse return error.MissingResetStyleParagraph } });
             } else return error.UnsupportedFormattingReset;
+            continue;
+        }
+        if (patch.paragraph.style) |style| {
+            const ResolverType = if (@typeInfo(@TypeOf(resolver)) == .pointer) @typeInfo(@TypeOf(resolver)).pointer.child else @TypeOf(resolver);
+            if (comptime !@hasDecl(ResolverType, "resolveStyle")) return error.UnsupportedParagraphStyle;
+            try append(a, &ops, .{ .paragraph_style = .{ .owner = owner, .value = try resolver.resolveStyle(owner, style) } });
             continue;
         }
         if (patch.hasCharacter()) {
@@ -211,7 +221,7 @@ pub fn operationCount(input: Apply) !usize {
     var margins = false;
     inline for (@import("../reflection.zig").fields(model.ParagraphMarginPatch)) |field| margins = margins or @field(input.patch.paragraph.margins, field.name) != null;
     const per_range: usize = @as(usize, @intFromBool(character)) + names;
-    const per_owner: usize = @as(usize, @intFromBool(input.patch.paragraph.bullet != null)) + @as(usize, @intFromBool(@import("border_fill_patch.zig").has(input.patch.paragraph.border_fill))) + @as(usize, @intFromBool(@import("paragraph_flags.zig").has(input.patch.paragraph.flags) and !@import("border_fill_patch.zig").has(input.patch.paragraph.border_fill))) + @as(usize, @intFromBool(input.patch.paragraph.alignment != null)) + @as(usize, @intFromBool(margins)) + @as(usize, @intFromBool(input.patch.paragraph.spacing != null));
+    const per_owner: usize = @as(usize, @intFromBool(input.patch.paragraph.bullet != null)) + @as(usize, @intFromBool(input.patch.paragraph.style != null)) + @as(usize, @intFromBool(@import("border_fill_patch.zig").has(input.patch.paragraph.border_fill))) + @as(usize, @intFromBool(@import("paragraph_flags.zig").has(input.patch.paragraph.flags) and !@import("border_fill_patch.zig").has(input.patch.paragraph.border_fill))) + @as(usize, @intFromBool(input.patch.paragraph.alignment != null)) + @as(usize, @intFromBool(margins)) + @as(usize, @intFromBool(input.patch.paragraph.spacing != null));
     var total: usize = 0;
     for (input.targets) |target| {
         const ranges = std.math.mul(usize, target.ranges.len, per_range) catch return error.LimitExceeded;

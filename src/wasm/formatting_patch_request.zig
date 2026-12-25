@@ -160,7 +160,11 @@ fn decodePatch(root: V) !m.Patch {
     }
     if (get(root, "paragraph")) |p| {
         result.paragraph.border_fill = try @import("formatting_resource_request.zig").decode(p);
-        try keys(p, &.{ "alignment", "margins", "spacing", "grid", "borderConnect", "border", "background", "bullet" });
+        try keys(p, &.{ "alignment", "margins", "spacing", "grid", "borderConnect", "border", "background", "bullet", "style" });
+        if (get(p, "style")) |style| {
+            if (p.object.count() != 1 or result.hasCharacter()) return error.ConflictingParagraphStyle;
+            result.paragraph.style = @intCast(try uint(style, 0xffffffff));
+        }
         if (get(p, "bullet")) |bullet| {
             const kind = try enumeration(enum { none, existing }, try required(bullet, "kind"));
             try keys(bullet, if (kind == .none) &.{"kind"} else &.{ "kind", "id" });

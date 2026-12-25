@@ -47,6 +47,7 @@ pub fn writeOwnedRow(a: std.mem.Allocator, tree: *const Tree, paragraph: *const 
         row.character_styles = try @import("character_style_piece.zig").partition(a, &joined, index);
     }
     rows[0].paragraph_shape_id = paragraph.paragraph_shape_id;
+    rows[0].style_id = paragraph.style_id;
     return writeRowsMode(a, tree, rows, paragraph.field_positions orelse return error.SourceBindingMismatch, fields, paragraph.generated_id, limit);
 }
 
@@ -116,8 +117,8 @@ fn writeRowsMode(a: std.mem.Allocator, tree: *const Tree, rows: []const @import(
         try append(a, &output, tree.source[cursor..closing.start], limit);
     }
     try append(a, &output, tree.source[ending.start..ending.end], limit);
-    if (rows[0].paragraph_shape_id) |id|
-        return @import("paragraph_format_write.zig").writeCurrent(a, tree, rows[0].template_element, output.items, id, limit);
+    if (try @import("paragraph_format_write.zig").writeReferences(a, tree, rows[0].template_element, output.items, rows[0].paragraph_shape_id, rows[0].style_id, limit)) |formatted|
+        return formatted;
     return output.toOwnedSlice(a);
 }
 

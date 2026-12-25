@@ -83,6 +83,7 @@ import { decorateParagraphAlignmentFallback } from './paragraph-shape-fallback-v
 import * as paragraphShapeCore from '@hwpjs/core';
 import { createParagraphBulletTool } from './paragraph-bullet-tool.ts';
 import { createParagraphShapeTool, marginCommands } from './paragraph-shape-tool.ts';
+import { createParagraphStyleTool } from './paragraph-style-tool.ts';
 import type {
   CanvasDisplayOptions,
   CanvasPrintAvailability,
@@ -454,6 +455,15 @@ export async function mountDemo(
     editor,
     onStatus: note,
     onClose: () => host?.focus?.(),
+  });
+  const paragraphStyle = createParagraphStyleTool({
+    root,
+    editor,
+    core: paragraphShapeCore,
+    getHost: () => host,
+    onClose: () => host?.focus?.(),
+    onStatus: note,
+    onPresentationChange: () => shell.update(),
   });
   const paragraphBullet = createParagraphBulletTool({
     root,
@@ -1056,6 +1066,7 @@ export async function mountDemo(
         ? {
             'narrow-line-spacing': lineSpacing,
             'widen-line-spacing': lineSpacing,
+            'paragraph-style': lineSpacing,
             ...Object.fromEntries(marginCommands.map((command) => [command, lineSpacing])),
             'paragraph-properties': {
               ...lineSpacing,
@@ -1579,6 +1590,10 @@ export async function mountDemo(
       void pageSettingsTool.open();
       return;
     }
+    if (action.command === 'paragraph-style') {
+      void paragraphStyle.open();
+      return;
+    }
     if (action.command === 'paragraph-bullets') {
       paragraphBullet.open();
       return;
@@ -1995,6 +2010,7 @@ export async function mountDemo(
     pageSettingsTool.dispose();
     pageRestartTool.dispose();
     paragraphBullet.dispose();
+    paragraphStyle.dispose();
     paragraphShape.dispose();
     formatDialogs.dispose();
     characterQuick.dispose();
@@ -2071,6 +2087,7 @@ export async function mountDemo(
       pageSettingsTool.dispose();
       pageRestartTool.dispose();
       paragraphBullet.dispose();
+      paragraphStyle.dispose();
       paragraphShape.dispose();
       formatDialogs.dispose();
       characterQuick.dispose();

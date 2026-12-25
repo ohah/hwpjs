@@ -75,7 +75,7 @@ pub fn baseStyles(a: std.mem.Allocator, tree: *const Tree, paragraph: *const Par
 }
 
 fn incompatible(paragraph: *const Paragraph) bool {
-    return paragraph.generated_id != null or paragraph.paragraph_shape_id != null or paragraph.pieces != null or paragraph.protected_positions != null or paragraph.field_positions != null or paragraph.title_positions != null or paragraph.column_boundaries != null or paragraph.page_area_positions != null or paragraph.column_structure_changed;
+    return paragraph.generated_id != null or paragraph.paragraph_shape_id != null or paragraph.style_id != null or paragraph.pieces != null or paragraph.protected_positions != null or paragraph.field_positions != null or paragraph.title_positions != null or paragraph.column_boundaries != null or paragraph.page_area_positions != null or paragraph.column_structure_changed;
 }
 
 test "runless current paragraph keeps Sites as sole text owner through clone splice and failures" {

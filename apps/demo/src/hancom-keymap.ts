@@ -23,6 +23,7 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
     ['KeyL', ['Meta'], mac],
   ],
   'paragraph-properties': ['문단 모양', 'Paragraph shape', ['KeyT', ['Alt']]],
+  'paragraph-style': ['스타일', 'Styles', ['F6', []]],
   'format-copy': [
     '모양 복사',
     'Copy format',

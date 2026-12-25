@@ -17,15 +17,47 @@ pub fn currentId(session: *const editor.Session, section_index: usize, paragraph
     return selected.paragraph_shape_id orelse try sourceId(session.allocator, &section.tree, selected.template_element);
 }
 
+fn sourceStyleId(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, node: usize) !u32 {
+    const attribute = (try tree.attributeValue(a, node, "", "styleIDRef")) orelse return error.MissingParagraphStyleReference;
+    return @import("table_xml_fields.zig").unsigned(a, attribute, 4096);
+}
+/// The style of a current row: its own, or the one of the element it came from.
+pub fn styleOf(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph) !u32 {
+    return paragraph.style_id orelse try sourceStyleId(a, tree, paragraph.template_element);
+}
+
 pub fn apply(session: *editor.Session, section_index: usize, paragraph: usize, id: u32) !bool {
+    const ids = try session.paragraphShapeIds();
+    defer session.allocator.free(ids);
+    try @import("paragraph_style_resources.zig").requireExisting(ids, id);
+    if (try currentId(session, section_index, paragraph) == id) return false;
+    return assign(session, section_index, paragraph, .shape, id);
+}
+
+/// Gives the whole paragraph a style, with the two shapes that the caller found in the header.
+pub fn applyStyle(session: *editor.Session, section_index: usize, paragraph: usize, style: @import("../model/formatting_patch.zig").ResetResources) !bool {
+    if (section_index >= session.sections.len) return error.InvalidSectionIndex;
+    const section = &session.sections[section_index];
+    if (paragraph < section.first_paragraph or paragraph > section.last_paragraph) return error.InvalidParagraphIndex;
+    const named = named: {
+        var view = try @import("display_current_paragraphs.zig").read(session.allocator, section, session.options);
+        defer view.deinit(session.allocator);
+        const index = paragraph - section.first_paragraph;
+        if (index >= view.paragraphs.len) return error.SourceBindingMismatch;
+        break :named try styleOf(session.allocator, &section.tree, &view.paragraphs[index]) == style.style_id;
+    };
+    var changed = false;
+    if (style.character) |id| changed = try @import("character_style_session.zig").applyWhole(session, section_index, paragraph, id);
+    if (style.paragraph) |id| changed = try apply(session, section_index, paragraph, id) or changed;
+    if (!named) changed = try assign(session, section_index, paragraph, .style, style.style_id) or changed;
+    return changed;
+}
+
+fn assign(session: *editor.Session, section_index: usize, paragraph: usize, comptime which: enum { shape, style }, id: u32) !bool {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
     if (paragraph < section.first_paragraph or paragraph > section.last_paragraph) return error.InvalidParagraphIndex;
     const a = session.allocator;
-    const ids = try session.paragraphShapeIds();
-    defer a.free(ids);
-    try @import("paragraph_style_resources.zig").requireExisting(ids, id);
-    if (try currentId(session, section_index, paragraph) == id) return false;
     var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
     defer view.deinit(a);
     const borrowed = session.formatting_batch != null and section.structure_values != null;
@@ -34,7 +66,11 @@ pub fn apply(session: *editor.Session, section_index: usize, paragraph: usize, i
     defer if (!transferred and !borrowed) values.deinit(a);
     if (session.formatting_batch) |context| try context.dirty_sections.put(a, section_index, {});
     const selected = &values.paragraphs[paragraph - section.first_paragraph];
-    selected.paragraph_shape_id = if (try sourceId(a, &section.tree, selected.template_element) == id) null else id;
+    if (which == .shape) {
+        selected.paragraph_shape_id = if (try sourceId(a, &section.tree, selected.template_element) == id) null else id;
+    } else {
+        selected.style_id = if (try sourceStyleId(a, &section.tree, selected.template_element) == id) null else id;
+    }
     const empty = try a.alloc(@import("text_sites.zig").Site, 0);
     defer if (!transferred) a.free(empty);
     if (session.formatting_batch == null) {

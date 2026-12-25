@@ -1,0 +1,18 @@
+.hwp-paragraph-style-dialog {
+  width: min(24rem, calc(100vw - 2rem));
+}
+.hwp-paragraph-style-list {
+  display: grid;
+  gap: 0.5rem;
+}
+.hwp-paragraph-style-list select {
+  font: inherit;
+  padding: 0.25rem;
+}
+.hwp-paragraph-style-list option {
+  padding: 0.25rem 0.5rem;
+}
+.hwp-paragraph-style-note {
+  color: #555;
+  font-size: 0.875rem;
+}

@@ -101,6 +101,13 @@ pub const Backend = struct {
         }
         return @import("formatting_style_reset.zig").read(self.session, a, selected);
     }
+    /// The two shapes of a style that a paragraph can take.
+    pub fn styleResources(self: Backend, style: u32, a: std.mem.Allocator) !m.ResetResources {
+        return @import("formatting_style_reset.zig").readStyle(self.session, a, style);
+    }
+    pub fn paragraphStyles(self: Backend, a: std.mem.Allocator) ![]const common.Style {
+        return @import("formatting_style_reset.zig").paragraphStyles(self.session, a);
+    }
     fn readFormattingSource(self: Backend, a: std.mem.Allocator) !Session.FormattingSource {
         if (self.snapshot) |snapshot| {
             if (snapshot.preflight_source) |source| return source;
@@ -337,6 +344,7 @@ pub const Backend = struct {
             if (bullet.id) |identity| try p.put(a, &value, "id", p.integer(identity));
             return p.known(value, true, null, null);
         }
+        if (eq(field, "paragraph.style")) return p.known(p.integer((try self.session.paragraph(selected.section, selected.paragraph)).style_id), true, null, null);
         if (eq(field, "reset.style")) {
             const resources = self.resetResources(selected, a) catch |err| return if (err == error.OutOfMemory) err else p.unknown(@errorName(err), "MissingSourceField");
             var row = p.map(a);

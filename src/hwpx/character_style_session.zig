@@ -6,6 +6,11 @@ pub fn apply(session: *editor.Session, section_index: usize, paragraph_index: us
     return prepare(session, section_index, paragraph_index, start, end, id, .commit, null);
 }
 
+/// Every letter of the paragraph, or the empty paragraph's own shape for the next letter.
+pub fn applyWhole(session: *editor.Session, section_index: usize, paragraph_index: usize, id: u32) !bool {
+    return prepare(session, section_index, paragraph_index, 0, null, id, if (session.formatting_batch != null) .transaction else .commit, null);
+}
+
 /// Formatting-patch caller owns the outer rollback and one final save.
 pub fn applyDeferred(session: *editor.Session, section_index: usize, paragraph_index: usize, start: u32, end: u32, id: u32) !bool {
     return prepare(session, section_index, paragraph_index, start, end, id, .transaction, null);
@@ -35,7 +40,7 @@ pub fn applyInTransaction(session: *editor.Session, section_index: usize, paragr
     return prepare(session, section_index, paragraph_index, start, end, id, .transaction, ids);
 }
 
-fn prepare(session: *editor.Session, section_index: usize, paragraph_index: usize, start: u32, end: u32, id: u32, mode: Mode, provided_ids: ?[]const u32) !bool {
+fn prepare(session: *editor.Session, section_index: usize, paragraph_index: usize, start: u32, requested_end: ?u32, id: u32, mode: Mode, provided_ids: ?[]const u32) !bool {
     errdefer if (session.formatting_batch) |context| context.invalidateSections();
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
@@ -75,9 +80,13 @@ fn prepare(session: *editor.Session, section_index: usize, paragraph_index: usiz
     const prepared = try buildStyles(session, section_index, paragraph);
     defer a.free(prepared.original);
     const current = prepared.current;
+    const end = requested_end orelse if (current.len == 0) 0 else std.math.cast(u32, current[current.len - 1].end_unit) orelse return error.LimitExceeded;
     const painted = try paintStyles(session, section_index, paragraph, prepared, start, end, id, ids);
     var installed = false;
     defer if (!installed) a.free(painted);
+    if (requested_end == null) for (painted) |*span| {
+        span.char_shape_id = id;
+    };
     if (mode == .validate) return false;
     var same = painted.len == current.len;
     if (same) for (painted, current) |one, two| {

@@ -463,6 +463,17 @@ pub const Session = struct {
     pub fn paragraphShapeId(self: *const Session, section: usize, paragraph: usize) !u32 {
         return @import("paragraph_format_session.zig").currentId(self, section, paragraph);
     }
+    pub fn setParagraphStyle(self: *Session, section: usize, paragraph: usize, style: @import("../model/formatting_patch.zig").ResetResources) !bool {
+        if (!self.history_delta_managed or self.history_transaction_active) return @import("paragraph_format_session.zig").applyStyle(self, section, paragraph, style);
+        if (self.mutation_serial == std.math.maxInt(u64)) return error.HistoryRevisionExhausted;
+        try @import("suffix_text_delta.zig").normalize(self);
+        self.history_transaction_active = true;
+        defer self.history_transaction_active = false;
+        const changed = try @import("paragraph_format_session.zig").applyStyle(self, section, paragraph, style);
+        if (changed) self.mutation_serial += 1;
+        return changed;
+    }
+
     pub fn setParagraphFormat(self: *Session, section: usize, paragraph: usize, id: u32) !bool {
         if (!self.history_delta_managed or self.history_transaction_active) return self.setParagraphFormatHistoryBody(section, paragraph, id);
         if (self.mutation_serial == std.math.maxInt(u64)) return error.HistoryRevisionExhausted;

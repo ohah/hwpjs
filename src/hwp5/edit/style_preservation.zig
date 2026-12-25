@@ -73,6 +73,7 @@ pub const Command = union(enum) {
     set_picture_crop: @import("picture_crop.zig").Request,
     resize_picture_anchored: @import("picture_anchored_resize.zig").Request,
     set_paragraph_format: @import("paragraph_format.zig").Edit,
+    set_paragraph_style: struct { section: usize, paragraph: usize, value: @import("../../model/formatting_patch.zig").ResetResources },
     set_paragraph_bullet: struct { section: usize, paragraph: usize, value: @import("../../model/formatting_patch.zig").Bullet },
     edit_object_geometry: *const @import("../../model/object_geometry.zig").Request,
     edit_object_outer_margins: @import("object_outer_margins.zig").Request,
@@ -3193,7 +3194,7 @@ pub const Session = opaque {
             context.grouped_excluded_section = null;
         };
         if (font_cache) |cache| switch (command) {
-            .set_character_font_name, .set_character_properties, .set_character_grouped_insertion, .set_character_format, .set_paragraph_format, .set_paragraph_alignment, .set_paragraph_flags, .set_paragraph_border_fill, .set_paragraph_margins, .set_paragraph_spacing => {},
+            .set_character_font_name, .set_character_properties, .set_character_grouped_insertion, .set_character_format, .set_paragraph_format, .set_paragraph_style, .set_paragraph_alignment, .set_paragraph_flags, .set_paragraph_border_fill, .set_paragraph_margins, .set_paragraph_spacing => {},
             else => cache.clear(),
         };
         try self.materializeLiveText();
@@ -4230,6 +4231,20 @@ pub const Session = opaque {
                 const decoded = prepared_info.bytes;
                 defer if (prepared_info.owned) a.free(decoded);
                 try @import("paragraph_alignment_apply.zig").apply(a, &state.document, decoded, state.source.header.version(), state.para_count, edit.section, edit.paragraph, edit.alignment, max_stream);
+            },
+            .set_paragraph_style => |edit| {
+                if (edit.paragraph >= try self.paragraphCount(edit.section)) return error.InvalidParagraph;
+                const state = self.getState();
+                if (edit.value.style_id >= state.style_count) return error.InvalidStyleReference;
+                const selected = &state.document.sections[edit.section].paragraphs[edit.paragraph];
+                if (edit.value.character) |id| {
+                    for (state.decoded, 0..) |bytes, index| {
+                        if (index != edit.section) try @import("source_policy.zig").validateUnselectedCharacterFormat(state.allocator, bytes, state.source.header.version());
+                    }
+                    try @import("character_format.zig").applyWhole(state.allocator, state.decoded[edit.section], state.source.header.version(), selected, id, self.characterShapeCount());
+                }
+                if (edit.value.paragraph) |id| try @import("paragraph_format.zig").apply(selected, id, self.paragraphShapeCount());
+                selected.style_id = @intCast(edit.value.style_id);
             },
             .set_paragraph_format => |edit| {
                 if (edit.paragraph >= try self.paragraphCount(edit.section)) return error.InvalidParagraph;

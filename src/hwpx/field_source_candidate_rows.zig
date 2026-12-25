@@ -19,7 +19,10 @@ pub fn build(a: std.mem.Allocator, trees: []const Tree, section: usize, paragrap
         if (!piece.owns_source or piece.generated_id != null or piece.source_ordinal == null or piece.output != .current_runs or piece.template_only) return error.UnsupportedStructuralFieldEdit;
         if (index != 0 and try @import("paragraph_source_neighbor.zig").next(&trees[section], joined.pieces[index - 1].template_element) != piece.template_element) return error.InvalidParagraphAdjacency;
         rows[index] = try joined.paragraph(index);
-        if (index == 0) rows[index].paragraph_shape_id = paragraph.paragraph_shape_id;
+        if (index == 0) {
+            rows[index].paragraph_shape_id = paragraph.paragraph_shape_id;
+            rows[index].style_id = paragraph.style_id;
+        }
         const markers = try @import("field_source_positions.zig").build(a, trees, section, &rows[index], report, limit);
         defer a.free(markers);
         for (markers) |marker| {

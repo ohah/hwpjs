@@ -206,7 +206,7 @@ fn foldDepth(a: std.mem.Allocator, tree: *const Tree, current: *const model.Valu
         else
             try writeText(a, tree, baseline, child, limit);
         defer a.free(own);
-        const formatted = if (group_end == child_index + 1 and child.paragraph_shape_id != null) try @import("paragraph_format_write.zig").writeCurrent(a, tree, child.template_element, own, child.paragraph_shape_id.?, limit) else null;
+        const formatted = if (group_end == child_index + 1) try @import("paragraph_format_write.zig").writeReferences(a, tree, child.template_element, own, child.paragraph_shape_id, child.style_id, limit) else null;
         defer if (formatted) |value| a.free(value);
         const nested = try foldDepth(a, tree, current, original, child.template_element, formatted orelse own, limit, depth + 1, null, null, false, options);
         var nested_owned = true;
@@ -267,7 +267,7 @@ fn writeSplitGroup(a: std.mem.Allocator, tree: *const Tree, paragraphs: []const 
         else
             try @import("paragraph_split_xml.zig").writeSitesWithOptions(a, tree, paragraph.template_element, &paragraph.sites, options, paragraph.generated_id != null, paragraph.generated_id orelse 0, limit -| output.items.len);
         defer a.free(xml);
-        const formatted = if (paragraph.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, paragraph.template_element, xml, id, limit -| output.items.len) else null;
+        const formatted = try @import("paragraph_format_write.zig").writeReferences(a, tree, paragraph.template_element, xml, paragraph.paragraph_shape_id, paragraph.style_id, limit -| output.items.len);
         defer if (formatted) |value| a.free(value);
         const bytes = formatted orelse xml;
         if (bytes.len > limit -| output.items.len) return error.LimitExceeded;

@@ -52,7 +52,7 @@ fn writeMode(a: std.mem.Allocator, tree: *const Tree, paragraphs: []const Paragr
         else
             try @import("paragraph_split_xml.zig").writeSitesWithOptions(a, tree, paragraph.template_element, &paragraph.sites, options, index != 0, paragraph.generated_id orelse 0, limit -| base.items.len);
         defer a.free(xml);
-        const formatted = if (paragraph.paragraph_shape_id) |id| try @import("paragraph_format_write.zig").writeCurrent(a, tree, paragraph.template_element, xml, id, limit -| base.items.len) else null;
+        const formatted = try @import("paragraph_format_write.zig").writeReferences(a, tree, paragraph.template_element, xml, paragraph.paragraph_shape_id, paragraph.style_id, limit -| base.items.len);
         defer if (formatted) |bytes| a.free(bytes);
         const composed = if (nested) |context| try @import("paragraph_nested_save.zig").foldOwnedJoinedOptions(a, tree, context.current, context.original, &paragraph.joined().?, paragraph.protected_positions.?, formatted orelse xml, options, limit -| base.items.len) else null;
         defer if (composed) |bytes| a.free(bytes);

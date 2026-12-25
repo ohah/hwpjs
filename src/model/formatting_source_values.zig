@@ -1,6 +1,8 @@
 //! Scalar source observations shared by format adapters; no document/cache owner.
 const std = @import("std");
 const p = @import("formatting_projection.zig");
+/// A paragraph style as a menu shows it.
+pub const Style = struct { id: u32, name: []const u8 };
 pub fn eq(l: []const u8, r: []const u8) bool {
     return std.mem.eql(u8, l, r);
 }

@@ -96,7 +96,7 @@ fn prepareMode(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
     }
     const styles = try @import("character_style_join.zig").prepare(a, tree, &left_joined, &right_joined);
     errdefer if (styles) |items| a.free(items);
-    var merged: model.Paragraph = .{ .template_element = left.template_element, .source_ordinal = left.source_ordinal, .paragraph_shape_id = left.paragraph_shape_id, .sites = .{ .items = rows }, .pieces = pieces, .character_styles = styles, .column_structure_changed = true };
+    var merged: model.Paragraph = .{ .template_element = left.template_element, .source_ordinal = left.source_ordinal, .paragraph_shape_id = left.paragraph_shape_id, .style_id = left.style_id, .sites = .{ .items = rows }, .pieces = pieces, .character_styles = styles, .column_structure_changed = true };
     merged.column_boundaries = boundaries;
     const joined_view = merged.joined().?;
     try @import("column_boundary_joined_provenance.zig").validate(tree, &joined_view);
