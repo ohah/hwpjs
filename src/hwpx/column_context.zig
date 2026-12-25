@@ -7,6 +7,14 @@ pub const Direction = enum { left, right, mirror };
 pub const Kind = enum { newspaper, balanced_newspaper, parallel };
 pub const Size = struct { width: ?u32, gap: ?u32 };
 pub const Separator = enum { solid_black_0_12mm, unsupported };
+/// The line between two columns, for any style. The color keeps the byte order of the file, where
+/// red is the last byte, unlike other colors of the format.
+pub const Line = struct {
+    style: @import("../model/border_fill_patch.zig").Style,
+    /// Hundredths of a millimeter.
+    width: u16,
+    color: u32,
+};
 pub const Context = struct {
     declaration_node: usize,
     owner_node: usize,
@@ -18,13 +26,14 @@ pub const Context = struct {
     ambiguous: bool = false,
     sizes: []const Size = &.{},
     separator: ?Separator = null,
+    line: ?Line = null,
 
     // Preserve the previous wire shape for declarations with no separator.
     pub fn jsonStringify(self: Context, writer: anytype) !void {
         try writer.beginObject();
         inline for (@import("../reflection.zig").fields(Context)) |field| {
-            if (comptime std.mem.eql(u8, field.name, "separator")) {
-                if (self.separator) |value| {
+            if (comptime std.mem.eql(u8, field.name, "separator") or std.mem.eql(u8, field.name, "line")) {
+                if (@field(self, field.name)) |value| {
                     try writer.objectField(field.name);
                     try writer.write(value);
                 }
@@ -88,8 +97,23 @@ pub fn separatorFor(report: *const columns.Report, column: columns.Column) ?Sepa
     return .solid_black_0_12mm;
 }
 
+fn lineFor(report: *const columns.Report, column: columns.Column) ?Line {
+    for (report.children[column.first_child .. column.first_child + column.child_count]) |child| {
+        const line = child.line orelse continue;
+        const style = std.meta.stringToEnum(@FieldType(Line, "style"), line.get(.type) orelse return null) orelse return null;
+        if (style == .NONE) return null;
+        const width = std.mem.trimEnd(u8, line.get(.width) orelse return null, " m");
+        const color = line.get(.color) orelse return null;
+        if (color.len != 7 or color[0] != '#') return null;
+        const millimeters = std.fmt.parseFloat(f64, width) catch return null;
+        if (!(millimeters > 0 and millimeters <= 5)) return null;
+        return .{ .style = style, .width = @round(millimeters * 100), .color = std.fmt.parseInt(u32, color[1..], 16) catch return null };
+    }
+    return null;
+}
+
 fn fromColumn(report: *const columns.Report, column: columns.Column, owner: usize) Context {
-    return .{ .separator = separatorFor(report, column), .declaration_node = column.element_index, .owner_node = owner, .count = column.attributes.col_count, .same_size = column.attributes.same_sz, .gap = column.attributes.same_gap, .direction = if (column.attributes.layout_known == true) enumeration(Direction, column.attributes.get(.layout)) else null, .kind = if (column.attributes.type_known == true) enumeration(Kind, column.attributes.get(.type)) else null };
+    return .{ .separator = separatorFor(report, column), .line = lineFor(report, column), .declaration_node = column.element_index, .owner_node = owner, .count = column.attributes.col_count, .same_size = column.attributes.same_sz, .gap = column.attributes.same_gap, .direction = if (column.attributes.layout_known == true) enumeration(Direction, column.attributes.get(.layout)) else null, .kind = if (column.attributes.type_known == true) enumeration(Kind, column.attributes.get(.type)) else null };
 }
 
 pub fn readDefinition(tree: *const Tree, report: *const columns.Report, declaration: usize, owner: usize) !Context {

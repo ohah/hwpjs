@@ -1,5 +1,7 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
 
+const SHARED_PARTS = 32768;
+
 /** Source column geometry, independent of shaping and pagination. */
 export function columnReferenceBoxes(
   body,
@@ -43,10 +45,16 @@ export function columnReferenceBoxes(
       if (!size || !uint(size.width) || size.width === 0 || !uint(size.gap))
         return unavailable('InvalidColumnSizes');
     }
+    // Hangul shares out the width in parts of 32768. Other writers put lengths here.
+    const total = declaration.sizes.reduce((sum, size) => sum + size.width + size.gap, 0);
+    const pixels =
+      total === SHARED_PARTS
+        ? (value) => (value / SHARED_PARTS) * body.width
+        : (value) => hwpUnitPixels(value);
     let cursor = body.x;
     const boxes = declaration.sizes.map((size) => {
-      const box = { x: cursor, y: body.y, width: hwpUnitPixels(size.width), height: body.height };
-      cursor += box.width + hwpUnitPixels(size.gap);
+      const box = { x: cursor, y: body.y, width: pixels(size.width), height: body.height };
+      cursor += box.width + pixels(size.gap);
       return box;
     });
     if (!Number.isFinite(cursor)) return unavailable('InvalidColumnWidth');

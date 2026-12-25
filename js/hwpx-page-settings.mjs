@@ -13,7 +13,14 @@ function validateColumn(column) {
     ![null, true, false].includes(column.same_size) ||
     ![null, 'left', 'right', 'mirror'].includes(column.direction) ||
     ![null, 'newspaper', 'balanced_newspaper', 'parallel'].includes(column.kind) ||
-    typeof column.ambiguous !== 'boolean'
+    typeof column.ambiguous !== 'boolean' ||
+    (column.line !== undefined &&
+      !(
+        typeof column.line?.style === 'string' &&
+        uint(column.line.width) &&
+        uint(column.line.color) &&
+        column.line.color <= 0xffffff
+      ))
   )
     throw new Error('InvalidParagraphFlow');
   if (

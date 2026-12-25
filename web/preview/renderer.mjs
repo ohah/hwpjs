@@ -190,6 +190,7 @@ import { chartBarPrimitives } from './chart-bar-primitives.mjs';
 import { previewChartLayers } from './chart-preview-layers.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
+import { bodyColumnRules, paintBodyColumnRules } from './body-column-rules.mjs';
 import { decodeTiff, isTiff } from './tiff-picture.mjs';
 import { decodeWmf, isWmf } from './wmf-picture.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
@@ -426,6 +427,7 @@ export function createRenderer(
   let paragraphFrameOwners = new Map();
   const layoutPageWithPlaceholders = createPlaceholderPageLayout();
   let columnSeparators = new Map();
+  let bodyColumns = [];
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
   let paintedLineAnchors = new Set();
   let floatingEquationPreview = null;
@@ -991,6 +993,7 @@ export function createRenderer(
       if (top + separator.height < 0 || top > height) continue;
       paintNoteSeparator(ctx, separator, viewport.scrollTop);
     }
+    paintBodyColumnRules(ctx, bodyColumns, viewport.scrollTop, height);
     for (const item of output ? [] : lineLayers.behind)
       paintLine(ctx, item.line, item.origin, viewport.scrollTop);
     for (const item of output ? [] : drawingOutlineLayers.behind)
@@ -2684,6 +2687,7 @@ export function createRenderer(
     lineLayers = previewLineLayers(pictureDisplay, layout, logicalWidth);
     drawingOutlineLayers = previewDrawingOutlineLayers(pictureDisplay, layout);
     columnSeparators = ownedColumnSeparators(pictureDisplay, layout);
+    bodyColumns = bodyColumnRules(content, layout);
     layout.drawingOutlineCoverage = {
       placed: drawingOutlineLayers.behind.length + drawingOutlineLayers.front.length,
       unavailable: drawingOutlineLayers.unavailable,

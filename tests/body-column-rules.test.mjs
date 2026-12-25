@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { bodyColumnRules } from '../web/preview/body-column-rules.mjs';
+import { columnReferenceBoxes } from '../web/preview/column-reference-boxes.mjs';
+import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+
+const wasmModule = await WebAssembly.compile(
+  readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
+);
+const fixture = (name) =>
+  readFileSync(new URL(`../legacy/rust/crates/hwp-core/tests/fixtures/${name}`, import.meta.url));
+const millimeter = 96 / 25.4;
+const page = { x: 30 * millimeter, y: 100, width: 150 * millimeter, height: 800 };
+
+for (const format of ['hwpx', 'hwp5'])
+  test(`${format}: columns of their own width have a red line where Hangul draws it`, async () => {
+    const reply = await createReaderRuntime({ wasmModule }).request({
+      kind: 'load',
+      format,
+      bytes: new Uint8Array(fixture(`multicolumns-widths.${format === 'hwp5' ? 'hwp' : 'hwpx'}`)),
+    });
+    // One paragraph in each zone, and only the first column of a zone holds text.
+    const row = (paragraph, y, endUnit) => ({
+      kind: 'text',
+      section: 0,
+      paragraph,
+      startUnit: endUnit - 1,
+      endUnit,
+      pageOrdinal: 0,
+      columnOrdinal: 0,
+      y,
+      height: 21,
+      textTop: 0,
+      textHeight: 13,
+    });
+    const rows = [row(0, 100, 9), row(1, 121, 9), row(2, 142, 9)];
+    const rules = bodyColumnRules(reply.content, { state: 'paginated', pages: [{ page }], rows });
+    // The preview picture in the file shows the lines at 104 and 79 mm.
+    assert.deepEqual(
+      rules.map((rule) => Math.round(rule.x / millimeter)),
+      [104, 79],
+    );
+    assert.deepEqual(
+      rules.map(({ top, bottom, color }) => [top, bottom, color]),
+      [
+        [121, 134, '#ff0000'],
+        [142, 155, '#ff0000'],
+      ],
+    );
+  });
+
+test('a line reaches the end of a page when its columns go on', () => {
+  const declaration = {
+    ambiguous: false,
+    count: 2,
+    same_size: true,
+    gap: 0,
+    kind: 'newspaper',
+    direction: 'left',
+    line: { style: 'SOLID', width: 12, color: 0 },
+  };
+  const content = {
+    format: 'hwpx',
+    paragraphFlows: [
+      { section: 0, paragraph: 0, top_level: true, column_changes: [{ unit: 0, declaration }] },
+    ],
+  };
+  const at = (pageOrdinal, columnOrdinal, y) => ({
+    ...{ kind: 'text', section: 0, paragraph: 0, startUnit: 0, endUnit: 1, pageOrdinal },
+    ...{ columnOrdinal, y, height: 20, textTop: 0, textHeight: 10 },
+  });
+  const pages = [0, 1000].map((offset) => ({ page: { ...page, y: page.y + offset } }));
+  const layout = {
+    state: 'paginated',
+    pages,
+    rows: [at(0, 0, 300), at(0, 1, 100), at(1, 0, 1100)],
+  };
+  assert.deepEqual(
+    bodyColumnRules(content, layout).map(({ top, bottom }) => [top, bottom]),
+    [
+      [100, 900],
+      [1100, 1110],
+    ],
+  );
+  assert.deepEqual(bodyColumnRules(content, { state: 'unavailable' }), []);
+});
+
+test('widths that add up to 32768 are parts of the text width', () => {
+  const of = (sizes) =>
+    columnReferenceBoxes(page, {
+      ambiguous: false,
+      count: 2,
+      same_size: false,
+      kind: 'newspaper',
+      direction: 'left',
+      sizes,
+    }).boxes.map((box) => Math.round(box.width));
+  const half = Math.round(page.width / 2);
+  assert.deepEqual(
+    of([
+      { width: 16384, gap: 0 },
+      { width: 16384, gap: 0 },
+    ]),
+    [half, half],
+  );
+  assert.deepEqual(
+    of([
+      { width: 7200, gap: 0 },
+      { width: 3600, gap: 0 },
+    ]),
+    [96, 48],
+  );
+});
