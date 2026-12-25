@@ -336,6 +336,8 @@ import {
   caretAt,
   deletedObjectPlace,
   deletesObject,
+  insertedObjectPlace,
+  insertsObject,
   objectAnchorUnit,
 } from '../state/deleted-object-caret.ts';
 import {
@@ -1903,6 +1905,13 @@ export function createEditor(options: CreateEditorOptions) {
           // The selected object itself is not a text location. Undo returns beside it.
           if (place && state.selection == null)
             selectionHistory.remember(state, caretAt(state, place));
+        }
+        if (insertsObject(message.kind)) {
+          const at = token as { startUnit?: number; address?: { unit?: number } };
+          selection = caretAt(
+            nextState(),
+            insertedObjectPlace(state.content, patch.content, at.address?.unit ?? at.startUnit),
+          );
         }
         if (message.kind === 'undo' || message.kind === 'redo') {
           const provisional = nextState();

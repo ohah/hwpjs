@@ -14,6 +14,8 @@ const deletions = new Set([
   ]),
 ]);
 export const deletesObject = (kind: string) => deletions.has(kind);
+export const insertsObject = (kind: string) =>
+  ['insert-image', 'insert-equation', 'create-chart'].includes(kind);
 
 type Row = {
   section: number;
@@ -66,6 +68,12 @@ export function objectAnchorUnit(
   }
   const [unit] = units;
   return units.size === 1 && Number.isSafeInteger(unit) ? (unit as number) : undefined;
+}
+
+/** The place behind the object that came in, so that typing goes on there. */
+export function insertedObjectPlace(before: unknown, after: unknown, unit?: number) {
+  const place = deletedObjectPlace(after, before, unit);
+  return place && { ...place, startUnit: place.startUnit + 1 };
 }
 
 /**
