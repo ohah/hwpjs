@@ -28,17 +28,40 @@ export function createFootnoteColumnReservation(notes, policy, separatorHeight) 
     )
   )
     return unavailable('InvalidFootnoteReservation');
-  const notesFor = (rows, pageOrdinal, columnOrdinal, candidate) =>
-    notes.filter(
-      (note) =>
-        rows.some(
-          (row) =>
-            row.pageOrdinal === pageOrdinal &&
-            row.columnOrdinal === columnOrdinal &&
-            references(row, note),
-        ) ||
-        (candidate && references(candidate, note)),
-    );
+  const byParagraph = new Map();
+  for (const note of notes)
+    byParagraph.set(note.hostParagraph, [...(byParagraph.get(note.hostParagraph) ?? []), note]);
+  const collect = (row, found) => {
+    for (const source of [
+      row,
+      ...(Array.isArray(row?.referenceRows) ? row.referenceRows : []),
+      ...(Array.isArray(row?.cellReferenceRows) ? row.cellReferenceRows : []),
+      ...(Array.isArray(row?.sourceTableReferenceRows) ? row.sourceTableReferenceRows : []),
+    ])
+      for (const note of byParagraph.get(source?.paragraph) ?? [])
+        if (!found.has(note) && references(row, note)) found.add(note);
+  };
+  const notesFor = (rows, pageOrdinal, columnOrdinal, candidate) => {
+    const found = new Set();
+    if (candidate) collect(candidate, found);
+    for (const row of rows)
+      if (row.pageOrdinal === pageOrdinal && row.columnOrdinal === columnOrdinal)
+        collect(row, found);
+    return named(found);
+  };
+  /** Rows come in the order of the pages, so those of the last page are the last ones. */
+  const notesOfLastPage = (rows, pageOrdinal, columnOrdinal, candidate) => {
+    const found = new Set();
+    collect(candidate, found);
+    for (let index = rows.length - 1; index >= 0; index--) {
+      const row = rows[index];
+      if (row.pageOrdinal < pageOrdinal) break;
+      if (row.pageOrdinal === pageOrdinal && row.columnOrdinal === columnOrdinal)
+        collect(row, found);
+    }
+    return named(found);
+  };
+  const named = (found) => (found.size ? notes.filter((note) => found.has(note)) : []);
   const references = (row, note) =>
     referencesText(row, note) ||
     (row?.createdHost !== undefined &&
@@ -55,7 +78,7 @@ export function createFootnoteColumnReservation(notes, policy, separatorHeight) 
       Array.isArray(row.sourceTableReferenceRows) &&
       row.sourceTableReferenceRows.some((source) => referencesText(source, note)));
   const columnBottom = (candidate, { column, pageOrdinal, columnOrdinal, placedRows }) => {
-    const selected = notesFor(placedRows, pageOrdinal, columnOrdinal, candidate);
+    const selected = notesOfLastPage(placedRows, pageOrdinal, columnOrdinal, candidate);
     if (!selected.length) return column.y + column.height;
     const placed = placeFootnoteArea(
       selected,

@@ -1014,7 +1014,7 @@ export fn hwpx_edit_automatic_number_sites(section: u32) u32 {
 export fn hwpx_edit_note_reference_sites(section: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
-    const sites = @import("../hwpx/note_reference_sites.zig").read(a, session, section) catch |err| return fail(err);
+    const sites = @import("../hwpx/note_reference_sites.zig").readShown(a, session, section) catch |err| return fail(err);
     defer a.free(sites);
     output = std.json.Stringify.valueAlloc(a, sites, .{}) catch |err| return fail(err);
     return 1;

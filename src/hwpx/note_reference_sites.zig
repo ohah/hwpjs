@@ -8,9 +8,22 @@ pub const Site = struct {
     anchor_node: usize,
     paragraph: usize,
     anchor_unit: usize,
+    /// The number of a note without an automatic one in its text, which then stands as
+    /// `number_node` itself. Only for the screen.
+    own: ?struct { number: u32, kind: enum { FOOTNOTE, ENDNOTE } } = null,
 };
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Site {
+    return readMode(a, session, section_index, false);
+}
+
+/// For the screen: a note that holds several numbers shows its first one as its own, and a note
+/// without any the number that it keeps itself.
+pub fn readShown(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Site {
+    return readMode(a, session, section_index, true);
+}
+
+fn readMode(a: std.mem.Allocator, session: *const editor.Session, section_index: usize, first_only: bool) ![]Site {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
     const tree = &section.tree;
@@ -20,7 +33,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     defer current.deinit(a);
     var sites: std.ArrayList(Site) = .empty;
     defer sites.deinit(a);
-    for (source.rows) |row| {
+    rows: for (source.rows) |row| {
         var cursor = tree.elements[row.number_node].parent;
         var note_index: ?usize = null;
         while (cursor) |index| {
@@ -39,20 +52,45 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         const anchor = location.control_element_index orelse continue;
         const kind = @import("run_anchor.zig").kind(tree, anchor) orelse continue;
         if (kind != .footnote and kind != .endnote) continue;
-        for (sites.items) |site| if (site.note_node == note) return error.AmbiguousNoteReferenceNumber;
+        for (sites.items) |site| if (site.note_node == note) {
+            if (first_only) continue :rows;
+            return error.AmbiguousNoteReferenceNumber;
+        };
         const template = location.paragraph_element_index orelse continue;
-        var protected = false;
-        for (current.paragraphs) |paragraph| {
-            if (paragraph.template_element == template and paragraph.protected_positions != null) protected = true;
-        }
-        const ordinal = if (protected)
-            try @import("protected_display_host.zig").currentOrdinal(current.paragraphs, section.first_paragraph, template, anchor)
-        else
-            try @import("paragraph_display_host.zig").currentOrdinal(current.paragraphs, section.first_paragraph, template);
-        const unit = try @import("protected_display_host.zig").anchorPosition(a, tree, &current.paragraphs[ordinal - section.first_paragraph], anchor);
-        try sites.append(a, .{ .note_node = note, .number_node = row.number_node, .anchor_node = anchor, .paragraph = ordinal, .anchor_unit = unit });
+        const place = try placeOf(a, section, current.paragraphs, template, anchor);
+        try sites.append(a, .{ .note_node = note, .number_node = row.number_node, .anchor_node = anchor, .paragraph = place.paragraph, .anchor_unit = place.unit });
     }
+    if (first_only) for (tree.elements, 0..) |element, note| {
+        if (!element.is(uri, "footNote") and !element.is(uri, "endNote")) continue;
+        const known = for (sites.items) |site| {
+            if (site.note_node == note) break true;
+        } else false;
+        if (known) continue;
+        const location = try @import("note_site.zig").locate(tree, note);
+        const anchor = location.control_element_index orelse continue;
+        const kind = @import("run_anchor.zig").kind(tree, anchor) orelse continue;
+        if (kind != .footnote and kind != .endnote) continue;
+        const template = location.paragraph_element_index orelse continue;
+        const number = (@import("table_xml_fields.zig").optionalUnsigned(a, tree, note, "number", 4096) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => null,
+        }) orelse continue;
+        const place = try placeOf(a, section, current.paragraphs, template, anchor);
+        try sites.append(a, .{ .note_node = note, .number_node = note, .anchor_node = anchor, .paragraph = place.paragraph, .anchor_unit = place.unit, .own = .{ .number = number, .kind = if (kind == .footnote) .FOOTNOTE else .ENDNOTE } });
+    };
     return sites.toOwnedSlice(a);
+}
+
+fn placeOf(a: std.mem.Allocator, section: anytype, paragraphs: anytype, template: usize, anchor: usize) !struct { paragraph: usize, unit: usize } {
+    var protected = false;
+    for (paragraphs) |paragraph| {
+        if (paragraph.template_element == template and paragraph.protected_positions != null) protected = true;
+    }
+    const ordinal = if (protected)
+        try @import("protected_display_host.zig").currentOrdinal(paragraphs, section.first_paragraph, template, anchor)
+    else
+        try @import("paragraph_display_host.zig").currentOrdinal(paragraphs, section.first_paragraph, template);
+    return .{ .paragraph = ordinal, .unit = try @import("protected_display_host.zig").anchorPosition(a, &section.tree, &paragraphs[ordinal - section.first_paragraph], anchor) };
 }
 
 test "HWPX note reference sites preserve exact current anchor ownership" {

@@ -1,3 +1,23 @@
+/** A note without an automatic number in its text keeps one itself. */
+function ownNumber({ note_node, anchor_node, own }) {
+  return {
+    number_node: note_node,
+    anchor_node,
+    values: {
+      raw: [String(own.number), own.kind],
+      other_attributes: 0,
+      num: own.number,
+      type_known: true,
+    },
+    format: {
+      raw: ['DIGIT', '', '', ')', '0'],
+      other_attributes: 0,
+      type_known: true,
+      supscript: false,
+    },
+  };
+}
+
 // Bind native current ownership; numbering values remain immutable source metadata.
 export function attachNoteReferences(editor, content) {
   content.noteReferenceErrors = [];
@@ -15,7 +35,7 @@ export function attachNoteReferences(editor, content) {
           (p) => p.section === section && p.paragraph === site.paragraph - 1,
         );
         if (!paragraph || paragraph.clipped) continue;
-        const source = sources.get(site.number_node);
+        const source = site.own ? ownNumber(site) : sources.get(site.number_node);
         if (
           !source ||
           !['FOOTNOTE', 'ENDNOTE'].includes(source.values?.raw?.[1]) ||

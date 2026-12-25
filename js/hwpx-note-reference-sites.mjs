@@ -13,6 +13,10 @@ export function decodeNoteReferenceSites(bytes) {
         uint(row[key]),
       ) ||
       row.paragraph === 0 ||
+      // Only a note that keeps its number itself stands for the number too.
+      (row.own != null) !== (row.number_node === row.note_node) ||
+      (row.own != null &&
+        (!uint(row.own.number) || !['FOOTNOTE', 'ENDNOTE'].includes(row.own.kind))) ||
       notes.has(row.note_node) ||
       anchors.has(row.anchor_node) ||
       numbers.has(row.number_node)
