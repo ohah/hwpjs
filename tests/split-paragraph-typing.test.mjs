@@ -182,3 +182,33 @@ for (const [name, paragraph, unit] of [
       [1, 1, 1, 1, 1, 1],
     );
   });
+
+// The text decides which table formulas are calculated again, so a new line has to have a place too.
+for (const format of ['hwpx', 'hwp5'])
+  test(`${format}: a new line in a document with table formulas takes text`, async () => {
+    const editor = await open(
+      await fixture('chart.' + (format === 'hwp5' ? 'hwp' : 'hwpx')),
+      format,
+    );
+    const row = editor.rows().find((item) => item.text.startsWith('차트를 조건에'));
+    const { text, paragraph } = row;
+    const others = () =>
+      editor
+        .rows()
+        .filter((item) => !/차트를 조건에|^새 줄|^또/.test(item.text))
+        .map((item) => item.text);
+    const before = others();
+    const made = await editor.enter(paragraph, text.length);
+    await editor.type(made, 0, '새 줄');
+    const next = await editor.enter(made, 3);
+    await editor.type(next, 0, '또');
+    assert.deepEqual(others(), before);
+    const again = await editor.reopen();
+    assert.deepEqual(
+      [paragraph, made, next].map((index) => again.row(index).text),
+      [text, '새 줄', '또'],
+    );
+    await editor.join(made, next);
+    await editor.join(paragraph, made);
+    assert.equal(editor.row(paragraph).text, `${text}새 줄또`);
+  });

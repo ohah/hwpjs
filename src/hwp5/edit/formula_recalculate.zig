@@ -12,7 +12,10 @@ pub fn applyDraft(a: std.mem.Allocator, source: []const u8, version: @import("..
 
 pub fn applyDraftForParagraph(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, section: *model.Section, char_count: usize, limits: Limits, paragraph: usize) !usize {
     if (paragraph >= section.paragraphs.len) return error.InvalidParagraph;
-    return applySelected(a, source, version, section, char_count, limits, try section.paragraphs[paragraph].originalNode());
+    const edited = section.paragraphs[paragraph];
+    // A new line has no record yet. It stands beside the paragraph it was split from.
+    const node = if (edited.source_node == null) edited.header_template orelse return error.MissingParagraphTemplate else try edited.originalNode();
+    return applySelected(a, source, version, section, char_count, limits, node);
 }
 
 fn applySelected(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, section: *model.Section, char_count: usize, limits: Limits, edited_node: ?usize) !usize {
