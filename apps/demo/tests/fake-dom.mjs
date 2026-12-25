@@ -25,7 +25,8 @@ export class Element extends EventTarget {
     return this._text + this.children.map((child) => child.textContent).join('');
   }
   append(...nodes) {
-    for (const child of nodes) {
+    for (const node of nodes) {
+      const child = typeof node === 'string' ? this.ownerDocument.createTextNode(node) : node;
       child.remove();
       child.parentElement = this;
       this.children.push(child);
