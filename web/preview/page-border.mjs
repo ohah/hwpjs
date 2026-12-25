@@ -6,6 +6,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import { lineStrokeParts } from './line-strokes.mjs';
 import { paintTableImageFill } from './table-image-fill.mjs';
+import { tableImageLook } from './table-image-tone.mjs';
 
 /** The definitions of these sections. One that cannot be read leaves its pages plain. */
 export function readPageBorders(editor, sections) {
@@ -24,7 +25,7 @@ export function readPageBorders(editor, sections) {
 const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
 const drawn = (line) => line && line.style !== 'NONE';
 
-// The looks of a picture that the canvas can give it. Another one leaves the page plain.
+// The looks of a picture that were measured. The canvas comes close to the others.
 const TONES = new Map([
   ['0:0:false', null],
   ['0:0:true', 'grayscale601'],
@@ -34,8 +35,10 @@ const TONES = new Map([
 function toneOf({ brightness, contrast, gray }) {
   const known = TONES.get(`${brightness}:${contrast}:${gray}`);
   if (known !== undefined) return known;
-  const bright = !gray && contrast === 0 && Math.abs(brightness) <= 100;
-  return bright ? `brightness${brightness}` : undefined;
+  if ([brightness, contrast].some((value) => !(Math.abs(value) <= 100))) return undefined;
+  return !gray && contrast === 0
+    ? `brightness${brightness}`
+    : tableImageLook({ brightness, contrast, gray });
 }
 
 function imageFill({ mode, color, ...look }) {

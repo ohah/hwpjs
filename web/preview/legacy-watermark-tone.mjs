@@ -51,7 +51,8 @@ export function legacyWatermarkTone(source, tail, { direct, identity, behind }) 
     : null;
 }
 
-function watermarkGray(gray) {
+/** The measured curve of brightness 70 and contrast -50, which Hancom calls a watermark. */
+export function watermarkGray(gray) {
   if (gray < 50) return 198 + 0.46 * gray;
   if (gray < 80) return 221 + 0.47 * (gray - 50);
   if (gray < 100) return 235.1 + 0.14 * (gray - 80);

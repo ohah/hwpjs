@@ -220,11 +220,17 @@ test('the border goes around the text area or along the edges of the paper', () 
   const look = (change) => plan({ background: null, image: { ...image, ...change } })[0].fill;
   assert.equal(look({ brightness: 30 }).bitmapTone, 'brightness30');
   // The canvas cannot give a picture every look.
-  assert.equal(look({ contrast: 30 }), null);
+  assert.equal(look({ contrast: 30 }).bitmapTone, 'look:0:30:color');
+  assert.equal(look({ contrast: 30, gray: true }).bitmapTone, 'look:0:30:gray');
+  assert.equal(look({ contrast: 130 }), null);
   const tone = (name) => [...applyTableImageTone(new Uint8ClampedArray([0, 100, 250, 9]), name)];
   assert.deepEqual(tone('brightness10'), [25, 125, 255, 9]);
   assert.deepEqual(tone('brightness-20'), [0, 49, 199, 9]);
   assert.throws(() => tone('brightness101'), /UnsupportedTableImageTone/);
+  // Less contrast draws the levels to the middle, and a watermark in color takes the measured curve.
+  assert.deepEqual(tone('look:0:-50:color'), [64, 114, 189, 9]);
+  assert.deepEqual(tone('look:70:-50:color'), [198, 238, 255, 9]);
+  assert.equal(new Set(tone('look:10:20:gray').slice(0, 3)).size, 1);
   const hidden = [{ ...pages[0], hideBorder: true, hideBackground: true }, pages[1]];
   assert.equal(plan({}, hidden).length, 1);
 });
