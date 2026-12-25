@@ -36,6 +36,9 @@ function route(log, historyHost = true, typing = {}) {
     },
     pageSettingsTool: { open: () => log.push('page-settings') },
     paragraphShape: { action: () => false },
+    isMarginCommand: () => false,
+    isParagraphNumberCommand: () => false,
+    characterQuick: { handles: () => false },
     formatDialogs: { action: () => false },
     viewOptions: { action: () => false },
     host: historyHost
