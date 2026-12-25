@@ -59,7 +59,9 @@ const end = (id: number) => `<hp:ctrl><hp:fieldEnd beginIDRef="${id}"/></hp:ctrl
 const field = (id: number, name: string | null, value: string, kind?: string, editable?: string) =>
   begin(id, name, kind, editable) + text(value) + end(id);
 const zipWith = (body: string, mode = '') =>
-  new Uint8Array(execFileSync('python3', ['-I', '-c', zip, body, mode], { input: blank }));
+  new Uint8Array(
+    execFileSync('python3', ['-I', '-c', zip, body, mode], { input: blank, maxBuffer: 1 << 24 }),
+  );
 const bytes = zipWith(
   paragraph(
     1,
