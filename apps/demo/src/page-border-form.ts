@@ -1,4 +1,4 @@
-import type { PageBorderInsertValues, PageBorderLine } from '@hwpjs/core';
+import type { PageBackgroundImage, PageBorderInsertValues, PageBorderLine } from '@hwpjs/core';
 // @ts-ignore Wire values that both formats share.
 import { BORDER_WIDTHS_HUNDREDTH_MM } from '../../../js/border-fill-values.mjs';
 import { borderLineLabels } from './border-line-labels.ts';
@@ -16,6 +16,7 @@ export interface PageBorderState {
   readonly section: number;
   readonly lines: Sides<PageBorderLine | null>;
   readonly background: { readonly solid?: { readonly color: number } } | null;
+  readonly image?: { readonly mode: string; readonly color: number | null } | null;
   readonly basis: 'page' | 'paper';
   readonly offsets: Sides<number>;
   readonly header: boolean;
@@ -33,11 +34,31 @@ export interface PageBorderRows {
     limits: Readonly<{ min: string; max: string; step: string }>,
   ): HTMLInputElement;
   color(title: string, value: string): HTMLInputElement;
+  image(title: string): HTMLInputElement;
 }
 const unitsPerMillimeter = 7200 / 25.4;
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 const rgb = (text: string) => Number.parseInt(text.slice(1), 16);
 const { NONE: _none, ...lineNames } = borderLineLabels;
+const imageModes = {
+  TOTAL: '크기에 맞추어',
+  ZOOM: '비율을 지켜 맞추어',
+  TILE: '바둑판식으로 모두',
+  TILE_HORZ_TOP: '바둑판식으로 가로 위',
+  TILE_HORZ_BOTTOM: '바둑판식으로 가로 아래',
+  TILE_VERT_LEFT: '바둑판식으로 세로 왼쪽',
+  TILE_VERT_RIGHT: '바둑판식으로 세로 오른쪽',
+  CENTER: '가운데로',
+  CENTER_TOP: '가운데 위로',
+  CENTER_BOTTOM: '가운데 아래로',
+  LEFT_CENTER: '왼쪽 가운데로',
+  LEFT_TOP: '왼쪽 위로',
+  LEFT_BOTTOM: '왼쪽 아래로',
+  RIGHT_CENTER: '오른쪽 가운데로',
+  RIGHT_TOP: '오른쪽 위로',
+  RIGHT_BOTTOM: '오른쪽 아래로',
+} as const satisfies Record<PageBackgroundImage['mode'], string>;
+const maxImageBytes = 8 * 1024 * 1024;
 
 /** Lines and a background that nobody touches stay as they are, whatever they hold. */
 export function pageBorderForm(
@@ -45,6 +66,7 @@ export function pageBorderForm(
   now: PageBorderState | undefined,
   presentation: () => ActionAvailability,
   apply: (values: PageBorderInsertValues) => Promise<void>,
+  hwp5 = false,
 ) {
   const drawn = sides.map(([side]) => now?.lines[side]).filter((l) => l && l.style !== 'NONE');
   const line = drawn[0] ?? { style: 'SOLID', width: 12, color: 0 };
@@ -63,8 +85,13 @@ export function pageBorderForm(
     ),
   );
   const color = rows.color('선 색', hex(line.color));
-  const filled = rows.check('배경색 칠하기', now?.background?.solid !== undefined);
-  const background = rows.color('배경색', hex(now?.background?.solid?.color ?? 0xffffff));
+  const present = now?.background?.solid?.color ?? now?.image?.color ?? null;
+  const filled = rows.check('배경색 칠하기', present !== null);
+  const background = rows.color('배경색', hex(present ?? 0xffffff));
+  const pictured = rows.check('배경 그림 넣기', Boolean(now?.image));
+  const file = rows.image(now?.image ? '다른 그림 파일' : '그림 파일');
+  const { ZOOM, ...both } = imageModes;
+  const mode = rows.choice('그림 채우기', hwp5 ? both : { ...both, ZOOM });
   const area = rows.choice('배경을 칠할 곳', {
     paper: '종이 전체',
     page: '본문',
@@ -97,13 +124,34 @@ export function pageBorderForm(
   area.value = now?.fillArea ?? 'paper';
   basis.value = now?.basis ?? 'page';
   pages.value = (now?.borderPages ?? 'all').replace('_', '-');
-  const touched = { lines: false, background: false };
+  if (now?.image && Object.hasOwn(imageModes, now.image.mode)) mode.value = now.image.mode;
+  const touched = { lines: false, background: false, image: false };
   for (const field of [...checks.map(([, check]) => check), style, width, color])
     field.addEventListener('input', () => (touched.lines = true));
   for (const field of [filled, background])
     field.addEventListener('input', () => (touched.background = true));
-  // A color says that it should be used.
+  // A color or a file says that it should be used.
   background.addEventListener('input', () => (filled.checked = true));
+  for (const field of [pictured, mode, file])
+    field.addEventListener('input', () => (touched.image = true));
+  file.addEventListener('input', () => (pictured.checked = true));
+  const chosen = () => file.files?.[0];
+  const missing = () => {
+    if (!pictured.checked || !touched.image) return null;
+    const picture = chosen();
+    if (!picture) return now?.image ? null : '배경에 넣을 그림 파일을 골라 주세요.';
+    if (!['image/png', 'image/jpeg'].includes(picture.type))
+      return 'PNG나 JPEG 그림을 골라 주세요.';
+    return picture.size > maxImageBytes ? '그림 파일은 8 MB까지 넣을 수 있습니다.' : null;
+  };
+  const image = async (): Promise<PageBackgroundImage | null> => {
+    if (!pictured.checked) return null;
+    const picture = chosen();
+    return {
+      mode: mode.value as PageBackgroundImage['mode'],
+      ...(picture && { data: new Uint8Array(await picture.arrayBuffer()) }),
+    };
+  };
   const valid = () =>
     offsets.every(
       ([, { value }]) => value.trim() !== '' && Number(value) >= 0 && Number(value) <= 100,
@@ -112,12 +160,13 @@ export function pageBorderForm(
     first: checks[0]![1] as HTMLElement,
     state(): ActionAvailability {
       header.disabled = footer.disabled = basis.value === 'paper';
+      mode.disabled = !pictured.checked;
       const state = presentation();
-      return state.enabled && !valid()
-        ? { enabled: false, reason: '간격은 0~100 mm로 적어 주세요.' }
-        : state;
+      if (!state.enabled) return state;
+      const reason = valid() ? missing() : '간격은 0~100 mm로 적어 주세요.';
+      return reason ? { enabled: false, reason } : state;
     },
-    apply: () =>
+    apply: async () =>
       apply({
         ...(touched.lines && {
           lines: Object.fromEntries(
@@ -132,6 +181,7 @@ export function pageBorderForm(
           ),
         }),
         ...(touched.background && { background: filled.checked ? rgb(background.value) : null }),
+        ...(touched.image && { image: await image() }),
         basis: basis.value as PageBorderState['basis'],
         offsets: Object.fromEntries(
           offsets.map(([side, { value }]) => [

@@ -454,6 +454,7 @@ export function createControlInsertTool(options: {
       number(title: string, value: number, limits: NumberLimits): HTMLInputElement;
       text(title: string, value: string): HTMLInputElement;
       color(title: string, value: string): HTMLInputElement;
+      image(title: string): HTMLInputElement;
     }) => {
       first: HTMLElement;
       state(): ActionAvailability;
@@ -530,6 +531,11 @@ export function createControlInsertTool(options: {
       color(title, value) {
         const input = doc.createElement('input');
         Object.assign(input, { type: 'color', value });
+        return row(title, input);
+      },
+      image(title) {
+        const input = doc.createElement('input');
+        Object.assign(input, { type: 'file', accept: 'image/png,image/jpeg,.png,.jpg,.jpeg' });
         return row(title, input);
       },
       text(title, value) {
@@ -704,6 +710,7 @@ export function createControlInsertTool(options: {
               }).catch(() => {});
             if (!disposed) options.onClose();
           },
+          hwp5(),
         ),
       '적용',
     );
