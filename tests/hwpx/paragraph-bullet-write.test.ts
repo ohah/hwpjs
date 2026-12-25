@@ -252,7 +252,7 @@ test('no-op and invalid declarations retain saved bytes and an existing redo bra
   }
 });
 
-test('rejects stale public selections, numbered sources and missing definitions', async () => {
+test('rejects stale public selections and missing definitions, and takes a number off', async () => {
   const editor = await loaded();
   try {
     const stale = target(editor);
@@ -294,10 +294,13 @@ test('rejects stale public selections, numbered sources and missing definitions'
     );
     assert(numbered);
     const before = (await lists.save()).bytes;
+    // 번호나 개요도 뗄 수 있고, 실행 취소하면 그대로 돌아온다.
     assert.equal(
       (await apply(lists, { kind: 'none' }, numbered.paragraph)).status,
-      'rejected-unapplied',
+      'committed-with-snapshot',
     );
+    assert.notDeepEqual((await lists.save()).bytes, before);
+    await lists.undo();
     assert.deepEqual((await lists.save()).bytes, before);
   } finally {
     await lists.dispose();
