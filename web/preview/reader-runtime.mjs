@@ -55,6 +55,10 @@ import {
 } from './hwpx-named-field-parameters.mjs';
 import { sourceTableCellHeightPlan } from './source-table-cell-height.mjs';
 import { attachParagraphNumbering } from './paragraph-numbering.mjs';
+import {
+  HWP5_DOCUMENT_INSERT_MAX_BYTES,
+  HWP5_DOCUMENT_INSERT_PROFILE,
+} from '../../js/hwp5-document-insert.mjs';
 import { copyDocumentInsertRuntimeMessage } from '../../js/hwpx-document-insert.mjs';
 import { renameHwpxNamedField, setHwpxNamedFieldValue } from './hwpx-named-field-value.mjs';
 import { projectHwp5NamedFields } from './hwp5-named-fields.mjs';
@@ -3681,7 +3685,7 @@ export function createReaderRuntime({
         message.kind === 'insert-document'
       ) {
         if (
-          format !== 'hwpx' ||
+          !['hwp5', 'hwpx'].includes(format) ||
           !editor ||
           !historyEnabled ||
           editor.supportsDocumentInsertionAbi?.() !== true
@@ -3689,7 +3693,55 @@ export function createReaderRuntime({
           throw Error('DocumentInsertionUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
         if (message.kind === 'document-insert-capabilities') {
-          reply({ kind: message.kind, capabilities: editor.documentInsertionCapabilities() });
+          reply({
+            kind: message.kind,
+            capabilities:
+              format === 'hwp5'
+                ? {
+                    schemaVersion: 3,
+                    sourceProfile: HWP5_DOCUMENT_INSERT_PROFILE,
+                    maxSourceBytes: HWP5_DOCUMENT_INSERT_MAX_BYTES,
+                    // The reference of the caret names the session and its view.
+                    binding: {
+                      session: 'hwp5:s1',
+                      revision: editor.historyRevision(),
+                      serial: '0',
+                    },
+                  }
+                : editor.documentInsertionCapabilities(),
+          });
+          return;
+        }
+        if (format === 'hwp5') {
+          if (message.binding.revision !== editor.historyRevision())
+            throw Error('StaleDocumentInsertBinding');
+          if (!message.reference) throw Error('UnsupportedInsertCaretOwner');
+          validateHwp5CurrentReference(
+            editor,
+            message,
+            'StaleDocumentInsertBinding',
+            'UnsupportedInsertCaretOwner',
+            (flow) => flow.host === 'body' && flow.top_level === true,
+          );
+          atomicOutcome = editor.insertDocument({
+            reference: message.reference,
+            start: message.unit,
+            bytes: message.bytes,
+          });
+          applied = atomicOutcome.application === 'applied';
+          mutationUncertain = atomicOutcome.application === 'unknown';
+          if (mutationUncertain) historyPoisoned = true;
+          if (atomicOutcome.error || atomicOutcome.cleanupError)
+            throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+          hwp5PreviewDirty = true;
+          await refreshHwp5PreviewFallback();
+          displayResources.invalidate();
+          reply({
+            kind: message.kind,
+            changed: applied,
+            controlCaret: atomicOutcome.documentCaret,
+            content: hwp5Display(),
+          });
           return;
         }
         if (

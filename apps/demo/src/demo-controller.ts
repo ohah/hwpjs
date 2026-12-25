@@ -757,6 +757,7 @@ export async function mountDemo(
     editor,
     onStatus: note,
     onPresentationChange: () => shell.update(),
+    onClose: () => host?.focus?.(),
   });
   const imageInsert = createImageInsertTool({
     root,

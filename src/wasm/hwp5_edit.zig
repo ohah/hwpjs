@@ -2511,6 +2511,35 @@ export fn hwp5_edit_move_paragraphs(ref_ptr: [*]const u8, ref_size: usize, count
     return 1;
 }
 
+// Optional insertion of another HWP5 document at a caret of the body.
+export fn hwp5_edit_document_insert_version() u32 {
+    return 1;
+}
+export fn hwp5_edit_insert_document(ref_ptr: [*]const u8, ref_size: usize, start: u32, ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
+    if (h.owned == null) return fail(error.HistoryV2Required);
+    if (size == 0 or size > @import("../hwp5/edit/document_insert_session.zig").max_source_bytes) return fail(error.LimitExceeded);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
+    const source = switch (reference) {
+        .source => |value| value,
+        else => return fail(error.UnsupportedInsertCaretOwner),
+    };
+    const paragraph = s.anchorParagraph(a, source.section, .{ .host = source.host, .unit = start }) catch |err| return fail(err);
+    var placed: ?usize = null;
+    apply(.{ .insert_document = .{ .section = source.section, .paragraph = paragraph, .unit = start, .bytes = ptr[0..size], .placed = &placed } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned) 3 else 0;
+    };
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .section = source.section, .paragraph = placed }, .{}) catch |err| {
+        _ = fail(err);
+        return 3;
+    };
+    return 1;
+}
+
 export fn hwp5_edit_note_delete_profile_version() u32 {
     return 1;
 }

@@ -81,11 +81,12 @@ function copySource(bytes) {
  * @returns {DocumentInsertRuntimeRequest} The Runtime paragraph is zero-based.
  */
 export function copyDocumentInsertRuntimeMessage(message) {
-  const { kind, binding, section, paragraph, unit, bytes, origin, requestId } = ownRecord(
-    message,
-    ['kind', 'binding', 'section', 'paragraph', 'unit', 'bytes'],
-    ['origin', 'requestId'],
-  );
+  const { kind, binding, section, paragraph, unit, bytes, reference, origin, requestId } =
+    ownRecord(
+      message,
+      ['kind', 'binding', 'section', 'paragraph', 'unit', 'bytes'],
+      ['reference', 'origin', 'requestId'],
+    );
   if (
     kind !== 'insert-document' ||
     (origin !== undefined && typeof origin !== 'string') ||
@@ -99,6 +100,14 @@ export function copyDocumentInsertRuntimeMessage(message) {
     paragraph: u32(paragraph),
     unit: u32(unit),
     bytes: copySource(bytes),
+    // HWP names the paragraph of the caret by a reference as well.
+    ...(reference === undefined
+      ? {}
+      : {
+          reference: {
+            ...ownRecord(reference, ['epoch', 'scope', 'kind', 'section', 'id', 'row', 'column']),
+          },
+        }),
     ...(origin === undefined ? {} : { origin }),
     ...(requestId === undefined ? {} : { requestId }),
   };

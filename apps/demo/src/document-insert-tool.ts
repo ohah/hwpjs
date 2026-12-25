@@ -3,9 +3,11 @@ import type { DocumentInsertionCapabilities, HeadlessEditor, SelectionTarget } f
 import { createDialogLayer } from './dialog-layer.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 
-const title = 'HWPX 문서 끼워 넣기';
+const title = '문서 끼워 넣기';
 type SourceProfile = Extract<DocumentInsertionCapabilities, { available: true }>['sourceProfile'];
 const helpByProfile: Record<SourceProfile, string> = {
+  'hwp5-body':
+    'HWP 문서의 글과 표, 그림을 커서 위치에 끼워 넣습니다. 쪽 설정과 머리말·꼬리말, 메모는 가져오지 않습니다. 양식 개체가 있는 문서는 넣을 수 없습니다.',
   'single-section-ordinary-body':
     '한 구역의 일반 본문 HWPX를 끼워 넣을 수 있습니다. 표·그림 등 지원 범위 밖의 내용이 있으면 파일 전체가 거부됩니다.',
   'single-section-body-with-inline-static-tables':
@@ -17,15 +19,28 @@ type State = ReturnType<HeadlessEditor['getEditorState']>;
 function targetReason(state: State, target: SelectionTarget | null) {
   if (state.status !== 'ready') return '편집할 문서를 먼저 열어주세요.';
   const content = state.content as { format?: string; readOnly?: boolean } | undefined;
-  if (content?.format !== 'hwpx') return '편집 가능한 HWPX 문서에서 사용할 수 있습니다.';
+  if (content?.format !== 'hwpx' && content?.format !== 'hwp5')
+    return '편집 가능한 HWP·HWPX 문서에서 사용할 수 있습니다.';
   if (content.readOnly) return '읽기 전용 문서에는 끼워 넣을 수 없습니다.';
   if (!target || target.startUnit !== target.endUnit)
     return '본문에서 끼워 넣을 커서 위치를 선택하세요.';
+  if (content.format === 'hwp5')
+    return target.owner === `section:${target.section}:body`
+      ? undefined
+      : '표와 글상자 밖의 본문에 커서를 놓으세요.';
   if (target.owner !== 'section:0:body') return '첫 구역의 일반 본문 커서에서 사용할 수 있습니다.';
 }
 
 function rejection(reason: string, help?: string) {
   switch (reason) {
+    case 'UnsupportedInsertForm':
+      return '양식 개체가 있는 문서는 끼워 넣을 수 없습니다.';
+    case 'UnsupportedInsertVersion':
+      return '너무 오래된 HWP 문서라 끼워 넣을 수 없습니다.';
+    case 'InvalidSignature':
+    case 'InvalidCfbSignature':
+    case 'InvalidCompoundSignature':
+      return 'HWP 문서가 아닙니다. 파일을 다시 고르세요.';
     case 'StaleTarget':
     case 'StaleDocumentInsertSelection':
       return stale;
@@ -36,7 +51,7 @@ function rejection(reason: string, help?: string) {
     case 'DocumentInsertionUnavailable':
     case 'HistoryProtocol2Required':
     case 'UnsupportedAtomicRuntime':
-      return '현재 문서 엔진에서는 HWPX 문서 끼워 넣기를 지원하지 않습니다.';
+      return '현재 문서 엔진에서는 문서 끼워 넣기를 지원하지 않습니다.';
     case 'UnsupportedDocumentInsertOwner':
     case 'UnsupportedInsertCaretOwner':
     case 'DocumentInsertionRequiresCaret':
@@ -45,7 +60,7 @@ function rejection(reason: string, help?: string) {
       return '파일 크기가 끼워 넣기 한도를 초과했습니다.';
     default:
       if (reason.startsWith('UnsupportedInsert'))
-        return `지원하는 HWPX 범위에 맞지 않습니다. ${help ? help + ' ' : ''}(${reason})`;
+        return `끼워 넣을 수 있는 범위에 맞지 않습니다. ${help ? help + ' ' : ''}(${reason})`;
       return `문서를 끼워 넣지 못했습니다. (${reason})`;
   }
 }
@@ -58,6 +73,8 @@ export function createDocumentInsertTool(options: {
   >;
   onStatus(message: string): void;
   onPresentationChange(): void;
+  /** The window is gone, and typing goes on in the document. */
+  onClose?(): void;
 }) {
   const { root, editor } = options;
   let active: { destroy(): void } | undefined;
@@ -66,7 +83,7 @@ export function createDocumentInsertTool(options: {
     const reason = active
       ? '문서 끼워 넣기 창이 열려 있습니다.'
       : typeof editor.getDocumentInsertionCapabilities !== 'function'
-        ? '현재 문서 엔진에서는 HWPX 문서 끼워 넣기를 지원하지 않습니다.'
+        ? '현재 문서 엔진에서는 문서 끼워 넣기를 지원하지 않습니다.'
         : targetReason(state, target);
     return { enabled: !disposed && reason === undefined, reason };
   };
@@ -74,7 +91,9 @@ export function createDocumentInsertTool(options: {
     const owned = active;
     active = undefined;
     owned?.destroy();
-    if (!disposed) options.onPresentationChange();
+    if (disposed) return;
+    options.onPresentationChange();
+    options.onClose?.();
   };
   const open = () => {
     const state = editor.getEditorState();
@@ -84,6 +103,8 @@ export function createDocumentInsertTool(options: {
 
     // The picker and asynchronous file read use the cursor admitted here.
     const selectionVersion = state.stateVersion;
+    const extension = target.format === 'hwp5' ? 'hwp' : 'hwpx';
+    const formatName = extension.toUpperCase();
     let applying = false;
     let maxSourceBytes = 0;
     const doc = root.ownerDocument;
@@ -99,10 +120,10 @@ export function createDocumentInsertTool(options: {
     hint.dataset.role = 'document-insert-profile';
     hint.hidden = true;
     const label = doc.createElement('label');
-    label.textContent = '끼워 넣을 HWPX 파일 ';
+    label.textContent = `끼워 넣을 ${formatName} 파일 `;
     const file = doc.createElement('input');
     file.type = 'file';
-    file.accept = '.hwpx';
+    file.accept = '.' + extension;
     file.dataset.role = 'document-insert-source';
     file.disabled = true;
     label.append(file);
@@ -126,8 +147,8 @@ export function createDocumentInsertTool(options: {
     const owned = () => !disposed && active === layer;
     const current = () => owned() && editor.getEditorState() === state;
     const fileError = (selected: File) =>
-      !/\.hwpx$/i.test(selected.name)
-        ? '확장자가 .hwpx인 파일을 선택하세요.'
+      !selected.name.toLowerCase().endsWith('.' + extension)
+        ? `확장자가 .${extension}인 파일을 선택하세요.`
         : selected.size === 0
           ? '빈 파일은 끼워 넣을 수 없습니다.'
           : selected.size > maxSourceBytes
@@ -172,7 +193,7 @@ export function createDocumentInsertTool(options: {
         if (!owned()) return;
         if (result.status === 'committed-with-snapshot') {
           close();
-          options.onStatus('HWPX 문서를 끼워 넣었습니다.');
+          options.onStatus(`${formatName} 문서를 끼워 넣었습니다.`);
         } else if (result.status === 'committed-refresh-required') {
           close();
           options.onStatus(
@@ -218,7 +239,7 @@ export function createDocumentInsertTool(options: {
           hint.textContent = helpByProfile[capability.sourceProfile];
           hint.hidden = false;
           file.disabled = false;
-          status.textContent = '끼워 넣을 .hwpx 파일을 선택하세요.';
+          status.textContent = `끼워 넣을 .${extension} 파일을 선택하세요.`;
         }
       } catch (error) {
         if (owned())

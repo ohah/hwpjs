@@ -2,6 +2,7 @@ import type { SelectionTarget } from './commands.ts';
 import type { EditorState, StateToken } from '../state/editor-state.ts';
 import type { RuntimeMessage } from '../contracts.ts';
 import { validateCurrentCaret } from './current-caret.ts';
+import { selectionMessage } from './selection.ts';
 
 export interface InsertDocumentPayload {
   readonly target: SelectionTarget;
@@ -19,8 +20,10 @@ export type DocumentInsertionCapabilities =
   | Readonly<{
       available: true;
       atomic: true;
-      sourceFormat: 'hwpx';
+      /** The donor has the format of the open document. */
+      sourceFormat: 'hwp5' | 'hwpx';
       sourceProfile:
+        | 'hwp5-body'
         | 'single-section-ordinary-body'
         | 'single-section-body-with-inline-static-tables';
       maxSourceBytes: number;
@@ -112,6 +115,19 @@ export function currentDocumentInsertCaret(
   selectionVersion: number,
 ): SelectionTarget {
   const row = validateCurrentCaret(state, target, selectionVersion);
+  if (target.format === 'hwp5') {
+    const { currentReference, createdCell } = row as {
+      currentReference?: { kind?: string };
+      createdCell?: unknown;
+    };
+    if (
+      target.owner !== `section:${target.section}:body` ||
+      createdCell ||
+      !['original', 'generated'].includes(currentReference?.kind ?? '')
+    )
+      throw Error('UnsupportedDocumentInsertOwner');
+    return target;
+  }
   if (
     target.format !== 'hwpx' ||
     target.section !== 0 ||
@@ -142,7 +158,7 @@ export function checkedDocumentInsertCapability(
     maxSourceBytes: limit,
     binding,
     sourceProfile,
-  } = fields(input, version === 2 ? [...keys, 'sourceProfile'] : keys, invalid);
+  } = fields(input, version === 1 ? keys : [...keys, 'sourceProfile'], invalid);
   const native = fields(binding, ['session', 'revision', 'serial'], invalid);
   const decimal = (value: unknown) =>
     typeof value === 'string' &&
@@ -151,7 +167,8 @@ export function checkedDocumentInsertCapability(
   if (
     schemaVersion !== version ||
     (schemaVersion !== 1 &&
-      (schemaVersion !== 2 || sourceProfile !== 'single-section-body-with-inline-static-tables')) ||
+      (schemaVersion !== 2 || sourceProfile !== 'single-section-body-with-inline-static-tables') &&
+      (schemaVersion !== 3 || sourceProfile !== 'hwp5-body')) ||
     !Number.isSafeInteger(limit) ||
     (limit as number) <= 0 ||
     (limit as number) > maxSourceBytes ||
@@ -169,9 +186,10 @@ export function checkedDocumentInsertCapability(
     capabilities: Object.freeze({
       available: true,
       atomic: true,
-      sourceFormat: 'hwpx',
+      sourceFormat: sourceProfile === 'hwp5-body' ? 'hwp5' : 'hwpx',
       sourceProfile:
-        sourceProfile === 'single-section-body-with-inline-static-tables'
+        sourceProfile === 'single-section-body-with-inline-static-tables' ||
+        sourceProfile === 'hwp5-body'
           ? sourceProfile
           : 'single-section-ordinary-body',
       maxSourceBytes: limit as number,
@@ -187,14 +205,23 @@ export function checkedDocumentInsertCapability(
 export function documentInsertMessage(
   payload: InsertDocumentPayload,
   admission: ReturnType<typeof checkedDocumentInsertCapability>,
+  state: EditorState,
 ): RuntimeMessage {
   if (payload.bytes.byteLength > admission.capabilities.maxSourceBytes)
     throw Error('DocumentInsertSourceLimitExceeded');
+  if (admission.capabilities.sourceFormat !== payload.target.format)
+    throw Error('MalformedDocumentInsertionCapabilities');
+  // HWP shows some marks in fewer units than the document has.
+  const place =
+    payload.target.format === 'hwp5'
+      ? selectionMessage(payload.target, state)
+      : { startUnit: payload.target.startUnit };
   return {
     kind: 'insert-document',
     section: payload.target.section,
     paragraph: payload.target.paragraph,
-    unit: payload.target.startUnit,
+    unit: place.startUnit,
+    ...('reference' in place && { reference: place.reference }),
     binding: admission.binding,
     bytes: payload.bytes,
   };

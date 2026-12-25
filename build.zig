@@ -313,6 +313,8 @@ pub fn build(b: *std.Build) void {
             "HWPX new text takes the style Hancom Office gives it",
             "new HWP5 drawing records match the sizes of saved files",
             "HWP5 new drawings headers and footers save reopen and undo exactly",
+            "HWP5 document insertion brings text, shapes, tables and pictures of the donor",
+            "HWP5 document insertion counts the notes on in the order of the text",
             "HWP5 new control records release partial output",
             "a memo names its time the way saved files do",
             "a new memo repeats the records of a saved one",

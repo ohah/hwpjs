@@ -1826,6 +1826,11 @@ export function createEditor(options: CreateEditorOptions) {
             startUnit: caret.unit,
           });
         }
+        if (message.kind === 'insert-document' && reply.controlCaret !== undefined) {
+          // The caret stands behind the text that came in.
+          const caret = checkedControlCaret(reply.controlCaret);
+          if (caret) selection = createParagraphSelection(nextState(), { ...caret, startUnit: 0 });
+        }
         if (message.kind === 'insert-control') {
           const caret = checkedControlCaret(reply.controlCaret);
           if (caret) {
@@ -2706,7 +2711,7 @@ export function createEditor(options: CreateEditorOptions) {
         const admission = await readDocumentInsertCapability(payload.target, guard);
         if ('reason' in admission) throw Error(admission.reason);
         return await mutate(
-          documentInsertMessage(payload, admission),
+          documentInsertMessage(payload, admission, state),
           payload.target,
           false,
           guard,
@@ -7372,7 +7377,7 @@ export function createEditor(options: CreateEditorOptions) {
       requireReady(token, true);
       if (!hostFormattingWritable())
         return Object.freeze({ available: false, reason: 'ReadOnlyDocument' });
-      if ((state.content as { format?: string })?.format !== 'hwpx')
+      if (!['hwp5', 'hwpx'].includes((state.content as { format?: string })?.format ?? ''))
         return Object.freeze({ available: false, reason: 'DocumentInsertionUnavailable' });
       const current = state.selection as SelectionTarget | undefined;
       if (!current)

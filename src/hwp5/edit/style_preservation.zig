@@ -40,6 +40,7 @@ pub const Command = union(enum) {
     insert_control: @import("note_create_session.zig").ControlRequest,
     remove_field: @import("note_create_session.zig").FieldRemoval,
     move_paragraphs: @import("paragraph_move_session.zig").Request,
+    insert_document: @import("document_insert_session.zig").Request,
     insert_equation: @import("equation_create_request.zig").Request,
     insert_created_cell_equation: @import("equation_create_request.zig").CreatedCellRequest,
     stage_table: @import("created_table_stage.zig").Edit,
@@ -140,6 +141,9 @@ const State = struct {
     style_count: usize,
     char_count: usize,
     para_count: usize,
+    /// Shapes of the file. A document put in brings more, see refreshSourceViews.
+    original_char_count: usize,
+    original_para_count: usize,
     border_count: usize,
     memo_shape_count: usize,
     observed_docinfo: ?@import("observed_docinfo.zig").Diagnostics = null,
@@ -147,11 +151,29 @@ const State = struct {
     // Views never own source bytes. A restored model carries its exact source basis.
     fn refreshSourceViews(self: *State) void {
         self.has_source_rebases = false;
+        self.char_count = self.original_char_count;
+        self.para_count = self.original_para_count;
+        if (self.chart_resources.docinfo) |bytes| if (shapeCounts(bytes, self.source.header.version())) |counts| {
+            self.char_count = counts[0];
+            self.para_count = counts[1];
+        };
         for (self.document.sections, 0..) |section, i| {
             if (section.rebased_source != null) self.has_source_rebases = true;
             self.decoded[i] = if (section.rebased_source) |basis| basis.bytes else self.original_decoded[i];
             self.style_offsets[i] = if (section.rebased_source) |basis| basis.style_offsets else self.original_style_offsets[i];
         }
+    }
+
+    /// Character and paragraph shapes that this DocInfo holds.
+    fn shapeCounts(bytes: []const u8, version: @import("../version.zig").Version) ?[2]usize {
+        var it = framing.Iterator.init(bytes, .{});
+        while (it.next() catch null) |record| {
+            if (record.tag != 17) continue;
+            const mapping = @import("../docinfo/id_mappings.zig").IdMappings.parse(record.payload, version) catch return null;
+            const characters = std.math.cast(usize, mapping.get(.char_shape) orelse return null) orelse return null;
+            return .{ characters, std.math.cast(usize, mapping.get(.para_shape) orelse return null) orelse return null };
+        }
+        return null;
     }
 
     fn deinit(self: *State) void {
@@ -910,7 +932,7 @@ pub const Session = opaque {
         const offset_views = try a.dupe([]usize, offsets);
         errdefer a.free(offset_views);
         const owned = try a.create(State);
-        owned.* = .{ .allocator = a, .source = source, .original_decoded = decoded, .decoded = decoded_views, .document = document, .created_tables = created_tables, .original_style_offsets = offsets, .style_offsets = offset_views, .style_count = style_count, .char_count = resources.count(.char_shape), .para_count = resources.count(.para_shape), .border_count = resources.count(.border_fill), .memo_shape_count = resources.memo_shape_count };
+        owned.* = .{ .allocator = a, .source = source, .original_decoded = decoded, .decoded = decoded_views, .document = document, .created_tables = created_tables, .original_style_offsets = offsets, .style_offsets = offset_views, .style_count = style_count, .char_count = resources.count(.char_shape), .para_count = resources.count(.para_shape), .original_char_count = resources.count(.char_shape), .original_para_count = resources.count(.para_shape), .border_count = resources.count(.border_fill), .memo_shape_count = resources.memo_shape_count };
         owned.observed_docinfo = observed;
         return @ptrCast(owned);
     }
@@ -1781,6 +1803,80 @@ pub const Session = opaque {
         };
         if (checkpoint != null) try self.applyDirect(.{ .splice_text = .{ .section = edit.section, .paragraph = edit.paragraph, .start_unit = edit.at_unit, .end_unit = end, .utf8 = "" } }, null);
         try self.restructureObjectParagraph(.{ .split = edit });
+    }
+    /// Split at the caret, put the paragraphs of the donor there and join the first one to a
+    /// paragraph that holds only the settings of its section.
+    fn insertDocument(self: *Session, request: @import("document_insert_session.zig").Request) !void {
+        const insertion = @import("document_insert_session.zig");
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
+        if (request.section >= state.document.sections.len) return error.InvalidSection;
+        const section = &state.document.sections[request.section];
+        if (request.paragraph >= section.paragraphs.len) return error.InvalidParagraph;
+        if (section.paragraphs[request.paragraph].parent_node != null) return error.UnsupportedInsertCaretOwner;
+        const checkpoint = try self.createCheckpoint(max_bytes);
+        defer checkpoint.deinit();
+        errdefer {
+            @import("table_checkpoint.zig").rollbackWithCharts(checkpoint, a, self, &state.document, &state.created_tables, &state.cell_backgrounds, &state.chart_resources) catch unreachable;
+            state.refreshSourceViews();
+        }
+        const ordinal = insertion.bodyOrdinal(section.*, request.paragraph);
+        // Unsaved tables and looks of cells become records first.
+        for (0..state.document.sections.len) |index| {
+            if (state.created_tables[index].entries.len == 0 and !state.cell_backgrounds.hasSection(index)) continue;
+            var settled = try self.settle(a, index, .write) orelse return error.UnsupportedInsertPendingTable;
+            defer settled.deinit(a);
+            settled.exchange(state, index);
+        }
+        const host = insertion.bodyParagraph(section.*, ordinal) orelse return error.SourceBindingMismatch;
+        const text = try @import("plain_text_content.zig").textBytes(a, section.paragraphs[host]);
+        defer a.free(text);
+        const place = try insertion.placeOf(text, request.unit);
+        var before = ordinal;
+        if (request.unit != 0) {
+            before += 1;
+            if (!place.at_end or insertion.bodyParagraph(section.*, before) == null)
+                try self.applyDirect(.{ .split_paragraph = .{ .section = request.section, .paragraph = host, .at_unit = request.unit } }, null);
+            state.refreshSourceViews();
+        }
+
+        const info = try self.originalInfo();
+        defer if (info.owned) a.free(info.bytes);
+        // Shapes that this session made get their place in front of those of the donor.
+        const own = try @import("resource_docinfo.zig").write(a, info.bytes, version, &state.document, state.para_count, state.char_count, max_stream);
+        defer a.free(own);
+        var donor = try insertion.read(a, &state.source.file, state.decoded, state.chart_resources, own, version, request.bytes, max_stream);
+        defer donor.deinit(a);
+        std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &donor.resources);
+        a.free(state.document.bullet_resources);
+        state.document.bullet_resources = &.{};
+        a.free(state.document.paragraph_resources);
+        state.document.paragraph_resources = &.{};
+        a.free(state.document.character_resources);
+        state.document.character_resources = &.{};
+        state.document.font_resources.deinit(a);
+        state.document.font_resources = .{};
+        state.refreshSourceViews();
+        const target = insertion.bodyParagraph(section.*, before) orelse return error.SourceBindingMismatch;
+        var prepared = try insertion.prepare(a, state.decoded[request.section], section.*, state.created_tables[request.section], state.cell_backgrounds, version, request.section, target, donor.raw, self.createdTableResources(), created_table_limits);
+        defer prepared.target.deinit(a);
+        std.mem.swap(model.Section, section, &prepared.target.section);
+        std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.section], &prepared.target.tables);
+        std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.target.backgrounds);
+        state.refreshSourceViews();
+        var behind = before + donor.top_level;
+        if (place.only_settings) {
+            const first = section.paragraphs[prepared.first];
+            section.paragraphs[host].para_shape_id = first.para_shape_id;
+            section.paragraphs[host].style_id = first.style_id;
+            try self.applyDirect(.{ .merge_paragraph = .{ .section = request.section, .paragraph = host } }, null);
+            state.refreshSourceViews();
+            behind -= 1;
+        }
+        if (request.placed) |placed| placed.* = insertion.bodyParagraph(section.*, behind);
     }
     fn joinObjectParagraph(self: *Session, edit: @import("merge_session.zig").Merge) !void {
         try self.restructureObjectParagraph(.{ .merge = edit });
@@ -3928,6 +4024,7 @@ pub const Session = opaque {
                 if (request.placed) |placed| placed.* = prepared.paragraph;
                 state.refreshSourceViews();
             },
+            .insert_document => |request| try self.insertDocument(request),
             .replace_object_ranges => |request| try self.replaceObjectRanges(request),
             .delete_note => |request| {
                 const state = self.getState();

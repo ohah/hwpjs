@@ -56,8 +56,8 @@ OLE처럼 그릴 수 없는 개체가 있어도 나머지는 쪽 모양으로 �
 | HWP5 차트 데이터 편집                         | 직접 생성·편집한 막대 차트의 10/73/40 값을 확인하고, 선택한 차트의 속성에서 기존 데이터 편집을 엽니다.                                                                               | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-chart-data-edit.hwp" download>hwp5-chart-data-edit.hwp</a>                                                                                                 |
 | HWP5 조합 차트 데이터 편집 · 공유 값 축       | 차트를 선택하고 **도구 → 기존 차트 데이터 편집**을 엽니다. 막대 계열의 A 값 10과 꺾은선 계열의 B 값 40을 수정하고 **변경 일괄 적용**을 누릅니다.                                     | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-shared-axis-combo.hwp" download>hwp5-editable-shared-axis-combo.hwp</a>                                                                           |
 | HWP5 조합 차트 데이터 편집 · 오른쪽 값 축     | 같은 메뉴에서 막대 계열의 A 값 10과 오른쪽 축을 사용하는 꺾은선 계열의 B 값 1500을 수정합니다. 꺾은선은 900~1700 범위에서 값을 입력합니다.                                           | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-dual-axis-combo.hwp" download>hwp5-editable-dual-axis-combo.hwp</a>                                                                               |
-| HWP5 차트 제목 편집 · 오른쪽 값 축 | 조합 차트를 두 번 클릭한 뒤 **차트 제목**을 바꾸고 **제목 적용**을 누릅니다. | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-chart-title.hwp" download>hwp5-editable-chart-title.hwp</a> |
-| HWPX 차트 제목 편집 · 공유 값 축 | 조합 차트를 두 번 클릭한 뒤 **차트 제목**을 바꾸고 **제목 적용**을 누릅니다. | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwpx-editable-chart-title.hwpx" download>hwpx-editable-chart-title.hwpx</a> |
+| HWP5 차트 제목 편집 · 오른쪽 값 축            | 조합 차트를 두 번 클릭한 뒤 **차트 제목**을 바꾸고 **제목 적용**을 누릅니다.                                                                                                         | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-chart-title.hwp" download>hwp5-editable-chart-title.hwp</a>                                                                                       |
+| HWPX 차트 제목 편집 · 공유 값 축              | 조합 차트를 두 번 클릭한 뒤 **차트 제목**을 바꾸고 **제목 적용**을 누릅니다.                                                                                                         | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwpx-editable-chart-title.hwpx" download>hwpx-editable-chart-title.hwpx</a>                                                                                     |
 | HWP5 수식 생성과 표시                         | 직접 생성한 `x over y` 분수 한 개를 확인합니다. 새 수식 생성·실행 취소·다시 실행·저장 순서는 아래를 따릅니다.                                                                        | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-equation-create.hwp" download>hwp5-equation-create.hwp</a>                                                                                                 |
 | 그림 크기 조절                                | 그림을 클릭한 뒤 모서리 또는 변 가운데 조절점을 드래그합니다. 모서리는 두 방향, 변 가운데는 한 방향의 크기를 바꿉니다. 숫자로 조절하려면 **개체 속성**에서 너비와 높이를 입력하세요. | <a href="__HWPJS_DOCS_BASE__editor/fixtures/picture-resize.hwp" download>picture-resize.hwp</a> · <a href="__HWPJS_DOCS_BASE__editor/fixtures/picture-resize.hwpx" download>picture-resize.hwpx</a>         |
 | 그림 고정점 크기 조절                         | 그림을 클릭하고 모서리나 변 가운데를 끌어 보세요. 반대쪽은 같은 자리에 남습니다.                                                                                                     | <a href="__HWPJS_DOCS_BASE__editor/fixtures/anchored-picture.hwp" download>anchored-picture.hwp</a> · <a href="__HWPJS_DOCS_BASE__editor/fixtures/anchored-picture.hwpx" download>anchored-picture.hwpx</a> |
@@ -68,7 +68,8 @@ OLE처럼 그릴 수 없는 개체가 있어도 나머지는 쪽 모양으로 �
 
 ## 하이퍼링크와 다음 입력 취소선
 
-- **하이퍼링크** · 예제 목록에서 `hyperlink.hwp` 또는 `hyperlink.hwpx`를 엽니다. 본문이나 표의 셀에서 글을 선택하고 **입력 → 하이퍼링크**로 HTTP·HTTPS 주소를 지정합니다. 기존 웹 링크의 글을 선택하면 현재 주소가 표시됩니다. 같은 창의 **링크 지우기**를 누르면 글은 남고 링크만 없어집니다. 머리말, 각주, 글상자 안에는 새 링크를 넣을 수 없습니다.
+- **하이퍼링크** · 예제 목록에서 `hyperlink.hwp` 또는 `hyperlink.hwpx`를 엽니다. 본문이나 표의 셀에서 글을 선택하고 **입력 → 하이퍼링크**로 HTTP·HTTPS 주소를 지정합니다. 글을 선택하지 않고 열면 **표시할 글자**를 함께 입력해 커서 위치에 링크를 넣습니다. 비워 두면 주소가 글자로 들어갑니다. 기존 웹 링크의 글을 선택하면 현재 주소가 표시됩니다. 같은 창의 **링크 지우기**를 누르면 글은 남고 링크만 없어집니다. 머리말, 각주, 글상자 안에서도 됩니다.
+- **문서 끼워 넣기** · 본문에 커서를 두고 **파일 → 문서 끼워 넣기**에서 같은 형식의 파일을 고릅니다. HWP 문서는 글과 함께 표, 그림, 각주도 가져옵니다. 쪽 설정, 머리말과 꼬리말, 메모는 가져오지 않습니다.
 - **취소선** · 지원되는 본문에 커서를 놓고 **취소선**을 누른 뒤 입력합니다. 버튼은 다음 글자에 적용할 상태를 표시하고, 입력한 글자와 취소선이 한 번에 실행 취소됩니다.
 - **확인** · **파일 → 저장하기**에서 내려받은 문서를 다시 엽니다. HWP5에서 줄 배치 변경 안내가 표시되면 내용을 읽고 저장 여부를 선택하세요.
 
@@ -474,16 +475,16 @@ HWP5와 HWPX 모두 새 표의 셀에 바로 [그림을 넣을 수 있습니다]
 
 문서를 열면 첫 문단에 커서가 놓여 바로 입력할 수 있습니다. 여백이나 글이 없는 곳을 눌러도 가장 가까운 줄로 커서가 갑니다.
 
-| 하려는 일 | Windows·Linux | macOS |
-| --- | --- | --- |
-| 탭 넣기 | Tab | Tab |
-| 문단을 나누지 않고 줄 바꾸기 | Shift+Enter | Shift+Enter |
-| 단어 단위로 이동 | Ctrl+←/→ | ⌥+←/→ |
-| 줄의 처음과 끝으로 이동 | Home/End | ⌘+←/→ |
-| 문단 단위로 이동 | Ctrl+↑/↓ | ⌥+↑/↓ |
-| 문서의 처음과 끝으로 이동 | Ctrl+Home/End | ⌘+↑/↓ |
-| 단어 지우기 | Ctrl+Backspace/Delete | ⌥+Backspace/Delete |
-| 본문 전체 선택 | Ctrl+A | ⌘+A |
+| 하려는 일                    | Windows·Linux         | macOS              |
+| ---------------------------- | --------------------- | ------------------ |
+| 탭 넣기                      | Tab                   | Tab                |
+| 문단을 나누지 않고 줄 바꾸기 | Shift+Enter           | Shift+Enter        |
+| 단어 단위로 이동             | Ctrl+←/→              | ⌥+←/→              |
+| 줄의 처음과 끝으로 이동      | Home/End              | ⌘+←/→              |
+| 문단 단위로 이동             | Ctrl+↑/↓              | ⌥+↑/↓              |
+| 문서의 처음과 끝으로 이동    | Ctrl+Home/End         | ⌘+↑/↓              |
+| 단어 지우기                  | Ctrl+Backspace/Delete | ⌥+Backspace/Delete |
+| 본문 전체 선택               | Ctrl+A                | ⌘+A                |
 
 이동 키를 Shift와 함께 누르면 글이 선택됩니다. 두 번 누르면 단어, 세 번 누르면 문단이 선택됩니다. 표에서 Tab은 다음 셀, Shift+Tab은 이전 셀로 이동합니다.
 
@@ -501,38 +502,38 @@ HWP5와 HWPX 모두 새 표의 셀에 바로 [그림을 넣을 수 있습니다]
 
 데모는 웹한글 기안기의 단축키를 따릅니다. 표의 키 외에 진하게·기울임·밑줄, 복사·붙이기, 찾기, 정렬 단축키도 같습니다.
 
-| 기능                 | Windows·Linux                       | macOS                          |
-| -------------------- | ----------------------------------- | ------------------------------ |
-| 글자 크게·작게       | Alt+Shift+E·R, Ctrl+]·[             | ⌥⇧E·R, ⌘⇧E(크게)               |
-| 자간 넓게·좁게       | Alt+Shift+W·N                       | ⌥⇧W·N                          |
-| 장으로·평으로        | Alt+Shift+K·J                       | ⌥⇧K·J                          |
-| 위·아래 첨자         | Alt+Shift+P·S                       | ⌥⇧P·S, ⌃⌘P·S                   |
-| 보통 모양            | Alt+Shift+C                         | ⌥⇧C, ⌃⌘C                       |
-| 글자 모양·문단 모양  | Alt+L·T                             | ⌥L·T, ⌘L(글자 모양)            |
-| 스타일               | F6                                  | F6                             |
-| 문단 위로·아래로 옮기기 | Alt+Shift+↑·↓                    | ⌥⇧↑·↓                          |
-| 문단 번호 붙이기·떼기 | Ctrl+Shift+Insert                  | ⌃⇧I                            |
-| 문단 번호 새로 시작  | Alt+Shift+Insert                    | ⌥⇧I                            |
-| 번호 수준 아래·위로  | Ctrl+숫자판 +·-                     | ⌃숫자판 +·-                    |
-| 글자 색              | Ctrl+M 다음 K·R·B·D·G·Y·C·W         | ⌃M 다음 K·R·B·D·G·Y·C·W        |
-| 각주·미주·그림·표    | Alt+N 다음 N·E·I·T                  | ⌃N 다음 N·E·I·T                |
-| 쪽 번호·쪽 감추기    | Alt+N 다음 P·S                      | ⌃N 다음 P·S                    |
-| 캡션·문단 띠         | Alt+N 다음 C·L                      | ⌃N 다음 C·L                    |
-| 누름틀               | Ctrl+K 다음 E                       | ⌃K 다음 E                      |
-| 다시 찾기            | Ctrl+L                              | ⌃L                             |
-| 링크                 | Ctrl+K 다음 H                       | ⌃K 다음 H                      |
-| 모양 복사            | Ctrl+Alt+C                          | ⌥C                             |
-| 문자표·편집 용지     | Ctrl+F10·F7                         | ⌘F10·F7                        |
-| 화면 확대·축소·100%  | Shift+숫자판 +·-, Ctrl+G 다음 Q     | ⌘⇧+·-, ⌃G 다음 Q               |
-| 한 단어·줄 뒤 지우기 | Ctrl+Delete·Alt+Y                   | ⌃T·⌥Y                          |
-| 한 줄 지우기         | 없음                                | ⌃Y                             |
-| 표의 칸 추가·지우기  | Alt+Insert·Delete                   | ⌃I·D                           |
-| 셀 블록에서 칸·줄 전체 | F7·F8                             | F7·F8                          |
-| 커서 자리로 내어쓰기 | Shift+Tab, 표 안은 Ctrl+Shift+\`   | ⇧Tab, 표 안은 ⌃⇧\`             |
-| 왼쪽 여백 줄이기·늘이기 | Ctrl+Alt+F5·F6                   | ⌃⌥F5·F6                        |
-| 오른쪽 여백 늘이기·줄이기 | Ctrl+Alt+F7·F8                 | ⌃⌥F7·F8                        |
-| 첫 줄 내어쓰기·들여쓰기 | Ctrl+F5·F6                       | ⌃⌘F5·F6                        |
-| 양쪽 여백 줄이기·늘이기 | Ctrl+F7·F8                       | ⌃⌘F7·F8                        |
+| 기능                      | Windows·Linux                    | macOS                   |
+| ------------------------- | -------------------------------- | ----------------------- |
+| 글자 크게·작게            | Alt+Shift+E·R, Ctrl+]·[          | ⌥⇧E·R, ⌘⇧E(크게)        |
+| 자간 넓게·좁게            | Alt+Shift+W·N                    | ⌥⇧W·N                   |
+| 장으로·평으로             | Alt+Shift+K·J                    | ⌥⇧K·J                   |
+| 위·아래 첨자              | Alt+Shift+P·S                    | ⌥⇧P·S, ⌃⌘P·S            |
+| 보통 모양                 | Alt+Shift+C                      | ⌥⇧C, ⌃⌘C                |
+| 글자 모양·문단 모양       | Alt+L·T                          | ⌥L·T, ⌘L(글자 모양)     |
+| 스타일                    | F6                               | F6                      |
+| 문단 위로·아래로 옮기기   | Alt+Shift+↑·↓                    | ⌥⇧↑·↓                   |
+| 문단 번호 붙이기·떼기     | Ctrl+Shift+Insert                | ⌃⇧I                     |
+| 문단 번호 새로 시작       | Alt+Shift+Insert                 | ⌥⇧I                     |
+| 번호 수준 아래·위로       | Ctrl+숫자판 +·-                  | ⌃숫자판 +·-             |
+| 글자 색                   | Ctrl+M 다음 K·R·B·D·G·Y·C·W      | ⌃M 다음 K·R·B·D·G·Y·C·W |
+| 각주·미주·그림·표         | Alt+N 다음 N·E·I·T               | ⌃N 다음 N·E·I·T         |
+| 쪽 번호·쪽 감추기         | Alt+N 다음 P·S                   | ⌃N 다음 P·S             |
+| 캡션·문단 띠              | Alt+N 다음 C·L                   | ⌃N 다음 C·L             |
+| 누름틀                    | Ctrl+K 다음 E                    | ⌃K 다음 E               |
+| 다시 찾기                 | Ctrl+L                           | ⌃L                      |
+| 링크                      | Ctrl+K 다음 H                    | ⌃K 다음 H               |
+| 모양 복사                 | Ctrl+Alt+C                       | ⌥C                      |
+| 문자표·편집 용지          | Ctrl+F10·F7                      | ⌘F10·F7                 |
+| 화면 확대·축소·100%       | Shift+숫자판 +·-, Ctrl+G 다음 Q  | ⌘⇧+·-, ⌃G 다음 Q        |
+| 한 단어·줄 뒤 지우기      | Ctrl+Delete·Alt+Y                | ⌃T·⌥Y                   |
+| 한 줄 지우기              | 없음                             | ⌃Y                      |
+| 표의 칸 추가·지우기       | Alt+Insert·Delete                | ⌃I·D                    |
+| 셀 블록에서 칸·줄 전체    | F7·F8                            | F7·F8                   |
+| 커서 자리로 내어쓰기      | Shift+Tab, 표 안은 Ctrl+Shift+\` | ⇧Tab, 표 안은 ⌃⇧\`      |
+| 왼쪽 여백 줄이기·늘이기   | Ctrl+Alt+F5·F6                   | ⌃⌥F5·F6                 |
+| 오른쪽 여백 늘이기·줄이기 | Ctrl+Alt+F7·F8                   | ⌃⌥F7·F8                 |
+| 첫 줄 내어쓰기·들여쓰기   | Ctrl+F5·F6                       | ⌃⌘F5·F6                 |
+| 양쪽 여백 줄이기·늘이기   | Ctrl+F7·F8                       | ⌃⌘F7·F8                 |
 
 글자 모양 단축키는 선택한 글자에 적용합니다. 자간·장평처럼 한 단계씩 바꾸는 값은 선택한 글자의 값이 서로 다르면 바꾸지 않습니다. 이미 다른 명령에 지정해 둔 키는 그대로 유지합니다. 브라우저가 먼저 쓰는 Ctrl+N, Ctrl+T 등은 페이지에 전달되지 않을 수 있습니다.
 
@@ -611,10 +612,10 @@ Canvas에서 차트나 그림을 한 번 클릭하고 선택 테두리가 표시
 
 일반 본문이나 편집할 수 있는 표 셀에 PNG 또는 JPEG 그림을 넣을 수 있습니다. 아래 예제에서 바로 해보려면 파일을 내려받아 데모에서 여세요.
 
-| 예제 | HWP5 | HWPX |
-| --- | --- | --- |
+| 예제    | HWP5                                                                                                    | HWPX                                                                                                      |
+| ------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 빈 본문 | <a href="__HWPJS_DOCS_BASE__editor/fixtures/image-insert-blank.hwp" download>image-insert-blank.hwp</a> | <a href="__HWPJS_DOCS_BASE__editor/fixtures/image-insert-blank.hwpx" download>image-insert-blank.hwpx</a> |
-| 표 | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-table-merge.hwp" download>hwp5-table-merge.hwp</a> | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwpx-table-merge.hwpx" download>hwpx-table-merge.hwpx</a> |
+| 표      | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-table-merge.hwp" download>hwp5-table-merge.hwp</a>     | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwpx-table-merge.hwpx" download>hwpx-table-merge.hwpx</a>     |
 
 1. 그림을 넣을 위치를 클릭합니다. 표 예제에서는 첫 셀의 `첫` 뒤에서 Enter를 눌러 문단을 나눠 보세요. 문단을 더 나누거나 양쪽에 글자를 입력한 후에도 바로 삽입할 수 있습니다. 선택한 글자가 있다면 선택을 해제하고 한글 조합을 마칩니다.
 2. **그림**을 눌러 8 MiB 이하 파일을 선택합니다. 그림 한 장을 복사했다면 문서에서 Ctrl+V(Mac은 ⌘+V)를 누르거나 **편집 → 붙이기**를 선택해도 같은 창이 열립니다. 일반 텍스트가 함께 있으면 텍스트가 붙습니다.
