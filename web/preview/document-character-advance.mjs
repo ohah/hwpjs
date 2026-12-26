@@ -75,29 +75,33 @@ const malgun = {
 };
 const batang = {
   0: 0.592,
-  '(': 0.41,
+  '(': 0.4,
+  '<': 0.68,
   '.': 0.294,
+  '․': 0.15,
+  '“': 0.55,
   '-': 0.7,
   '/': 0.5,
   '%': 0.76,
   a: 0.55,
-  c: 0.46,
-  d: 0.45,
-  e: 0.62,
+  c: 0.5,
+  d: 0.48,
+  e: 0.6,
   g: 0.47,
   h: 0.6,
-  i: 0.34,
-  l: 0.27,
+  i: 0.344,
+  l: 0.29,
   m: 0.8,
-  n: 0.62,
-  o: 0.58,
-  p: 0.49,
-  r: 0.48,
+  n: 0.625,
+  o: 0.6,
+  p: 0.51,
+  r: 0.41,
   s: 0.49,
-  t: 0.37,
-  u: 0.62,
+  t: 0.35,
+  S: 0.6,
+  u: 0.64,
 };
-const hamchorom = { 0: 0.59, '(': 0.48, '.': 0.42, '-': 0.56 };
+const hamchorom = { 0: 0.59, '(': 0.48, '.': 0.42, '-': 0.56, '·': 0.35, '’': 0.35 };
 const dotum = { 0: 0.6, '(': 0.46, '.': 0.5 };
 const known = new Map([
   ['휴먼명조', { 0: 0.45, '(': 0.36, '.': 0.3, '-': 0.48 }],
@@ -123,15 +127,21 @@ const installed = new Map([
   ['한양신명조', { 0: 0.65, '(': 0.5, '.': 0.37 }],
   ['한양중고딕', { 0: 0.55, '(': 0.41, '.': 0.41, '-': 0.65 }],
 ]);
-const pairs = { ')': '(', ',': '.', '‘': '’', '「': '」' };
-const knownAdvance = (character, source) =>
-  (known.get(source.name) ?? (ownFont(source) ? undefined : installed.get(source.name)))?.[
-    /[0-9]/.test(character) ? 0 : (pairs[character] ?? character)
-  ];
+const pairs = { ')': '(', ',': '.', '‘': '’', '「': '」', '>': '<', '”': '“' };
+// The marks of this font are as wide in either of its versions.
+const marks = new Map([['한양신명조', { '“': 0.64, '․': 1, '·': 0.4 }]]);
+const knownAdvance = (character, source) => {
+  const key = /[0-9]/.test(character) ? 0 : (pairs[character] ?? character);
+  return (
+    (known.get(source.name) ?? (ownFont(source) ? undefined : installed.get(source.name)))?.[key] ??
+    marks.get(source.name)?.[key]
+  );
+};
 // The fonts of one width draw these two as wide as a syllable.
 const wideMarks = /[·‘’]/;
 const symbols = new Map([
-  ...[...'·․‧‘’'].map((character) => [character, 0.35]),
+  ...[...'·․‘’'].map((character) => [character, 0.35]),
+  ['‧', 0.2],
   ...[...'“”'].map((character) => [character, 0.45]),
 ]);
 

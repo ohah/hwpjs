@@ -38,17 +38,20 @@ test('marks and Latin letters are known only for some fonts', () => {
     ['①', 1],
     ['｢', 0.5],
     ['·', 0.35],
-    ['“', 0.45],
+    ['“', 0.55],
     ['0', 0.592],
-    [')', 0.41],
+    [')', 0.4],
+    ['>', 0.68],
     [',', 0.294],
     ['-', 0.7],
-    ['e', 0.62],
+    ['e', 0.6],
     ['z', null],
     ['…', null],
   ])
     assert.equal(documentCharacterAdvance(character, batang), expected, character);
   assert.equal(documentCharacterAdvance('□', font('함초롬바탕')), null);
+  assert.equal(documentCharacterAdvance('·', font('함초롬바탕')), 0.35);
+  assert.equal(documentCharacterAdvance('”', font('한양신명조')), 0.64);
   for (const name of ['굴림체', '바탕체'])
     for (const character of 'W0.(')
       assert.equal(documentCharacterAdvance(character, font(name)), 0.5, name);
