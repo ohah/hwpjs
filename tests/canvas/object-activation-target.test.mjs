@@ -101,3 +101,18 @@ test('the colour of a shape without text selects it, topmost first', () => {
   s.filledShapes.at(-1).inside = () => false;
   assert.equal(hit(s, 50, 50).drawingNode, 9);
 });
+
+test('a press on the shared border of a box and an object in its text means the object', () => {
+  const s = scene();
+  const inner = { ...drawing, drawingNode: 12, hostParagraph: 5 };
+  s.content.drawings = [
+    drawing,
+    { ...inner, source: { ...drawing.source, drawing_node: 12, paragraph: 6 } },
+  ];
+  s.content.paragraphs = [{ section: 0, paragraph: 5, drawingText: { drawingNode: 9 } }];
+  s.layout.placedDrawings.push({ ...inner, rectangle: { ...box, x: 12, y: 21, width: 40 } });
+  assert.deepEqual(hit(s, 30, 22), { kind: 'drawing', section: 0, drawingNode: 12 });
+  assert.deepEqual(hit(s, 90, 22), { kind: 'drawing', section: 0, drawingNode: 9 });
+  s.content.paragraphs = [];
+  assert.equal(hit(s, 30, 22), null);
+});

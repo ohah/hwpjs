@@ -1,6 +1,7 @@
 import { currentEquationObjectOwner } from './equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
+import { standsInLine } from './inline-shape-host.mjs';
 import { currentHwp5ChartSelectionTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 const same = (a, b) =>
   !!a &&
@@ -17,11 +18,11 @@ const same = (a, b) =>
 const rectangle = (r) =>
   r && [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width > 0 && r.height > 0;
 /** Decoration only. Inputs are successful paints from this frame, never preview geometry or edit authority. */
-export function objectSelectionRectangle(target, content, charts, drawings, equations) {
+export function objectSelectionRectangle(target, content, charts, drawings, equations, press) {
   if (target?.kind === 'equation') {
     if (!currentEquationObjectOwner(content, target)) return null;
     const matches = (equations ?? []).filter((frame) => same(frame.target, target));
-    return matches.length === 1 && rectangle(matches[0]) ? matches[0] : null;
+    return pressedInstance(matches.filter(rectangle), press);
   }
   if (!target || !['chart', 'hwp5-chart', 'drawing'].includes(target.kind)) return null;
   let owner;
@@ -64,7 +65,15 @@ export function objectSelectionRectangle(target, content, charts, drawings, equa
   const unique = new Map();
   for (const r of candidates)
     if (rectangle(r)) unique.set(JSON.stringify([r.x, r.y, r.width, r.height]), r);
-  return unique.size === 1 ? unique.values().next().value : null;
+  return pressedInstance([...unique.values()], press);
+}
+
+/** A header shows its objects on each of its pages. The pressed one is meant. */
+export function pressedInstance(items, press) {
+  if (items.length < 2 || !press) return items.length === 1 ? items[0] : null;
+  const away = ({ x, y, width, height }) =>
+    Math.hypot(x + width / 2 - press.x, y + height / 2 - press.y);
+  return items.reduce((near, item) => (away(item) < away(near) ? item : near));
 }
 export function sameObjectSelection(a, b) {
   return same(a, b);
@@ -90,7 +99,7 @@ export function filledRectangleSelectionFrame(item, filled, format) {
     filled !== true ||
     (format !== 'hwpx' && format !== 'hwp5') ||
     source?.stroke?.style !== 0 ||
-    source.flow?.text_wrap !== 3 ||
+    (source.flow?.text_wrap !== 3 && !standsInLine(source.geometry)) ||
     source.group_context !== null ||
     (format === 'hwpx'
       ? item.drawing.anchorNode !== item.drawing.drawingNode
@@ -116,7 +125,7 @@ export function outlinedRectangleSelectionFrame(item, outlined, format) {
     !drawing ||
     drawing.anchorNode !== drawing.drawingNode ||
     source?.group_context !== null ||
-    source.flow?.text_wrap !== 3 ||
+    (source.flow?.text_wrap !== 3 && !standsInLine(source.geometry)) ||
     !rectangle(item.rectangle)
   )
     return null;
@@ -144,7 +153,7 @@ export function paintedBareRectangleOutline(content, outlines, target) {
   if (
     !Array.isArray(source?.rectangle?.points) ||
     source.group_context !== null ||
-    source.flow?.text_wrap !== 3 ||
+    (source.flow?.text_wrap !== 3 && !standsInLine(source.geometry)) ||
     !Number.isInteger(source.stroke?.width) ||
     source.stroke.width <= 0 ||
     !drawingStrokeParts(source.stroke.style)

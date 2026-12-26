@@ -13,6 +13,26 @@ const contains = (r, x, y) =>
   x < r.x + r.width &&
   y < r.y + r.height;
 
+/** A box and an object in its text share the border there. The press means the inner one. */
+function innermost(content, hits, hosts) {
+  if (hits.size < 2) return hits;
+  const outer = new Set();
+  for (const [key, { section }] of hits) {
+    let paragraph = hosts.get(key);
+    for (let depth = 0; depth < 64 && paragraph !== undefined; depth++) {
+      const box = content.paragraphs?.find(
+        (row) => row.section === section && row.paragraph === paragraph,
+      )?.drawingText?.drawingNode;
+      if (box === undefined) break;
+      outer.add(`drawing:${section}:${box}`);
+      paragraph = content.drawings?.find(
+        (row) => row.section === section && row.drawingNode === box,
+      )?.hostParagraph;
+    }
+  }
+  return new Map([...hits].filter(([key]) => !outer.has(key)));
+}
+
 /** Actual painted object frames only; this query grants no mutation authority. */
 export function objectActivationTarget(
   {
@@ -42,8 +62,9 @@ export function objectActivationTarget(
     )
   )
     return null;
-  const hits = new Map();
-  const add = (target) => {
+  const hits = new Map(),
+    hosts = new Map();
+  const add = (target, host) => {
     if (!uint(target.section)) return;
     const node =
       target.kind === 'chart'
@@ -53,7 +74,10 @@ export function objectActivationTarget(
           : target.kind === 'picture'
             ? target.pictureNode
             : target.drawingNode;
-    if (uint(node)) hits.set(`${target.kind}:${target.section}:${node}`, Object.freeze(target));
+    if (!uint(node)) return;
+    const key = `${target.kind}:${target.section}:${node}`;
+    hits.set(key, Object.freeze(target));
+    hosts.set(key, host);
   };
   if (explicitBehind && picture?.picture) return null;
   if (picture?.picture)
@@ -123,7 +147,10 @@ export function objectActivationTarget(
       )
         return;
     }
-    add({ kind: 'drawing', section: owner.section, drawingNode: owner.drawingNode });
+    add(
+      { kind: 'drawing', section: owner.section, drawingNode: owner.drawingNode },
+      owner.hostParagraph,
+    );
   };
   for (const item of layout.placedDrawings ?? []) drawing(item, item.rectangle);
   for (const item of [...(outlines?.front ?? []), ...(outlines?.behind ?? [])])
@@ -150,5 +177,6 @@ export function objectActivationTarget(
     if (shape) drawing(shape.drawing, null, shape.inside);
   }
   // An overlapping different object is ambiguous; do not open a different owner's dialog.
-  return !foregroundBorder && hits.size === 1 ? hits.values().next().value : null;
+  const chosen = innermost(content, hits, hosts);
+  return !foregroundBorder && chosen.size === 1 ? chosen.values().next().value : null;
 }

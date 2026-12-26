@@ -3,6 +3,7 @@ import { linePaintPoints } from './line-paint.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { drawingPathPoints } from './drawing-path-points.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
+import { holdsShape, standsInLine } from './inline-shape-host.mjs';
 
 const uint = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff;
 const index = (rows, field) => createProjectionPairIndex(rows ?? [], 'section', field);
@@ -36,6 +37,9 @@ export function createDirectStrokeDrawingQuery(content) {
       const source = record.source;
       const hostParagraph = line.count ? source.paragraph : source.owner?.paragraph - 1;
       const anchorUnit = line.count ? source.anchorUnit : source.owner?.anchor_unit;
+      const inLine = standsInLine(
+        line.count ? source.placement?.geometry : source.common?.geometry,
+      );
       if (
         !uint(hostParagraph) ||
         !uint(anchorUnit) ||
@@ -44,11 +48,11 @@ export function createDirectStrokeDrawingQuery(content) {
             source.groupContext != null ||
             !['located', 'reference_located'].includes(source.state) ||
             !!source.error ||
-            source.placement?.flow?.textWrap !== 3
+            (!inLine && source.placement?.flow?.textWrap !== 3)
           : source.owner?.anchor_node !== drawingNode ||
             source.sourceOnly !== true ||
             source.common?.group_context !== null ||
-            source.common?.flow?.text_wrap !== 3 ||
+            (!inLine && source.common?.flow?.text_wrap !== 3) ||
             (h5
               ? source.hwp5?.paintPlan?.state !== 'planned'
               : source.geometry?.has_arc_properties !== '0' ||
@@ -75,15 +79,7 @@ export function createDirectStrokeDrawingQuery(content) {
           return null;
       }
       const host = paragraphs.find(section, hostParagraph);
-      if (
-        host.count !== 1 ||
-        host.first.clipped ||
-        host.first.tableCell ||
-        host.first.drawingText ||
-        host.first.drawingCaption ||
-        host.first.text?.[anchorUnit] !== '\ufffc'
-      )
-        return null;
+      if (host.count !== 1 || !holdsShape(host.first, anchorUnit, inLine)) return null;
       return {
         row: {
           section,

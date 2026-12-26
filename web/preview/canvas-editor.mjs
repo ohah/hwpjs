@@ -1574,7 +1574,10 @@ export function createCanvasEditor({
     input.value = '';
     committed = '';
     input.disabled = true;
-    renderer.selectPicture?.(picture.picture);
+    renderer.selectPicture?.(picture.picture, {
+      x: picture.x + picture.width / 2,
+      y: picture.y + picture.height / 2,
+    });
     paint();
     report('그림을 선택했습니다. 지원되는 그림은 크기를 입력해 변경할 수 있습니다.');
     if (!controls.ready() && !controls.busy())

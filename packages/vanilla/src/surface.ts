@@ -50,6 +50,8 @@ import {
 import {
   createObjectSelection,
   objectPlace,
+  selectedObjectMark,
+  type SelectedObjectMark,
   bindObjectSelectionEvents,
   equalTarget,
   type CanvasObjectPropertiesRequest,
@@ -948,6 +950,8 @@ export function createCanvasSurface({
     operation: SelectedDeletionOperation;
     current(): boolean;
     qualified?: QualifiedObjectDeletion;
+    /** Native does not delete this object by name, so its mark in the text goes instead. */
+    mark?: SelectedObjectMark;
   } | null = null;
   // The picture a dragged handle is resizing; its reply arrives through the control bridge.
   let inlineResizeSelection: CanvasSelectedObject | null = null;
@@ -1012,19 +1016,17 @@ export function createCanvasSurface({
     if (target.kind === 'equation') {
       const port =
         format === 'hwp5' ? h5EquationDeletion : format === 'hwpx' ? hxEquationDeletion : null;
-      if (!port?.available()) return;
       const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
       if (current())
         offer(
           selection,
           'equation-delete',
           current,
-          qualifyObjectDelete(port, target, selection, current),
+          port?.available() ? qualifyObjectDelete(port, target, selection, current) : null,
         );
     } else if (target.kind === 'drawing') {
       const port =
         format === 'hwp5' ? h5DrawingDeletion : format === 'hwpx' ? hxDrawingDeletion : null;
-      if (!port?.available()) return;
       // HWP5 object selection already owns the Native drawing component ID.
       const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
       if (current())
@@ -1032,12 +1034,11 @@ export function createCanvasSurface({
           selection,
           'drawing-delete',
           current,
-          qualifyObjectDelete(port, target, selection, current),
+          port?.available() ? qualifyObjectDelete(port, target, selection, current) : null,
         );
     } else if (target.kind === 'picture') {
       const port =
         format === 'hwp5' ? h5PictureDeletion : format === 'hwpx' ? hxPictureDeletion : null;
-      if (!port?.available()) return;
       const receipt = renderer.capturePictureSelection?.();
       if (!receipt || receipt.section !== target.section) return;
       if (format === 'hwpx' && receipt.pictureNode !== target.pictureNode) return;
@@ -1064,14 +1065,14 @@ export function createCanvasSurface({
         selection,
         'picture-delete',
         current,
-        qualifyObjectDelete(port, physical, selection, current),
+        port?.available() ? qualifyObjectDelete(port, physical, selection, current) : null,
       );
     }
     function offer(
       selected: CanvasSelectedObject,
       operation: SelectedDeletionOperation,
       current: () => boolean,
-      pending: Promise<QualifiedObjectDeletion>,
+      pending: Promise<QualifiedObjectDeletion> | null,
     ) {
       const slot: NonNullable<typeof objectDeleteOffer> = {
         selection: selected,
@@ -1079,7 +1080,7 @@ export function createCanvasSurface({
         current,
       };
       objectDeleteOffer = slot;
-      void pending
+      void (pending ?? Promise.reject(Error('ObjectDeletionUnavailable')))
         .then((qualified) => {
           if (objectDeleteOffer !== slot || !current() || !qualified.current()) {
             releaseObjectDelete(qualified);
@@ -1090,6 +1091,11 @@ export function createCanvasSurface({
         })
         .catch(() => {
           // Native may refuse unqualified objects. The selection remains usable.
+          if (objectDeleteOffer !== slot || !current()) return;
+          const mark = selectedObjectMark(scene!.source, selected.target);
+          if (!mark) return;
+          slot.mark = mark;
+          notifyObjectSelection();
         });
     }
   }
@@ -1098,9 +1104,8 @@ export function createCanvasSurface({
     return (
       !objectDeletePending &&
       offer?.selection === selection &&
-      offer.qualified !== undefined &&
       offer.current() &&
-      offer.qualified.current()
+      (offer.qualified ? offer.qualified.current() : offer.mark !== undefined)
     );
   };
   objectSelection = createObjectSelection<ObjectSceneState>({
@@ -1139,7 +1144,12 @@ export function createCanvasSurface({
     deleteQualifiedObject(selection) {
       const offer = objectDeleteOffer;
       const qualified = offer?.qualified;
-      if (!offer || !qualified || !canDeleteObject(selection)) return false;
+      if (!offer || !canDeleteObject(selection)) return false;
+      if (!qualified) {
+        const { section, paragraph, unit } = offer.mark!;
+        const range = { section, paragraph, startUnit: unit, endUnit: unit + 1 };
+        return direct.selectTextRange(range) && direct.deleteSelection();
+      }
       objectDeleteOffer = null;
       objectDeletePending = { operation: offer.operation, current: offer.current };
       const label =
@@ -1203,7 +1213,7 @@ export function createCanvasSurface({
           modalOpen()
         )
           return null;
-        if (request.target.kind !== 'picture') renderer.selectObject(request.target);
+        if (request.target.kind !== 'picture') renderer.selectObject(request.target, request);
         // This is selection publication only, never a Native mutation request.
         selectionKey = JSON.stringify(null);
         const cleared = await ownedLease.publishSelection(null);
@@ -1255,25 +1265,28 @@ export function createCanvasSurface({
       direct?.historyRoute() !== 'none'
     )
       return false;
-    const { target } = selection;
     canvas.focus({ preventScroll: true });
-    return objectSelection.resume(selection, async () => {
-      if (target.kind === 'picture') renderer.selectPicture?.(target);
-      else renderer.selectObject(target);
-      // The edited size can need more than one frame to lay out and decode.
-      for (let frame = 0; frame < 8; frame++) {
-        await new Promise<void>((resolve) => requestFrame(() => resolve()));
-        if (closed || editor.getEditorState() !== state) return false;
-        if (!captureObjectScene()) continue;
-        if (
-          target.kind === 'picture'
-            ? renderer.selectedPicturePaint?.() != null
-            : renderer.isObjectSelectionPainted(target)
-        )
-          return true;
-      }
-      return false;
-    });
+    return objectSelection.resume(
+      selection,
+      async (target) => {
+        if (target.kind === 'picture') renderer.selectPicture?.(target);
+        else renderer.selectObject(target);
+        // The edited size can need more than one frame to lay out and decode.
+        for (let frame = 0; frame < 8; frame++) {
+          await new Promise<void>((resolve) => requestFrame(() => resolve()));
+          if (closed || editor.getEditorState() !== state) return false;
+          if (!captureObjectScene()) continue;
+          if (
+            target.kind === 'picture'
+              ? renderer.selectedPicturePaint?.() != null
+              : renderer.isObjectSelectionPainted(target)
+          )
+            return true;
+        }
+        return false;
+      },
+      state.content,
+    );
   };
   /** The painted layout, only while it shows the current state. */
   const paintedLayout = () => (getPageStatus() ? renderer.pageGeometryFrame() : null);

@@ -8,6 +8,7 @@ import {
   objectSelectionRectangle,
   paintObjectSelection,
   paintedBareRectangleOutline,
+  pressedInstance,
 } from '../../web/preview/object-selection-paint.mjs';
 import { objectActivationTarget } from '../../web/preview/object-activation-target.mjs';
 import { createDrawingSelectionObservationQuery } from '../../web/preview/drawing-observation.mjs';
@@ -27,6 +28,14 @@ const rect = { x: 10, y: 20, width: 100, height: 50 },
     rendering: { angle: 0 },
     group_context: null,
   };
+test('an object that a header shows on several pages is selected on the pressed page', () => {
+  const pages = [20, 1020].map((y) => ({ ...rect, y }));
+  assert.equal(pressedInstance(pages), null);
+  assert.equal(pressedInstance(pages, { x: 15, y: 1022 }), pages[1]);
+  assert.equal(pressedInstance([pages[0]], { x: 15, y: 1022 }), pages[0]);
+  assert.equal(pressedInstance([], { x: 15, y: 1022 }), null);
+});
+
 test('selection border uses a unique successful current chart paint, excluding provisional preview and ambiguous owners', () => {
   const content = { chartTargets: [{ section: 0, wrapper: 3 }] },
     item = { ...rect, target: chart };

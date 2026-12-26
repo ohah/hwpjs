@@ -87,6 +87,19 @@ export function objectMoveBasis(rectangle, frame, placement) {
 
 /** Handles need a painted box that is the stored size, which a rotated shape does not have. */
 export function objectResizeBasis(rectangle, frame) {
+  const around = rectangle && (rectangle.width - hwpUnitPixels(frame.width)) / 2;
+  // The painted box of a line has the same space for its stroke on every side.
+  if (around >= 1 && Math.abs(around - (rectangle.height - hwpUnitPixels(frame.height)) / 2) < 0.01)
+    return chartResizeBasis(
+      {
+        ...rectangle,
+        x: rectangle.x + around,
+        y: rectangle.y + around,
+        width: rectangle.width - around * 2,
+        height: rectangle.height - around * 2,
+      },
+      frame,
+    );
   return rectangle &&
     Math.abs(rectangle.width - hwpUnitPixels(frame.width)) <= 1.5 &&
     Math.abs(rectangle.height - hwpUnitPixels(frame.height)) <= 1.5

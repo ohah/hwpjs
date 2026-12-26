@@ -1,6 +1,8 @@
 // @ts-ignore Canonical painted equation ownership shared with Canvas.
 import { currentEquationObjectOwner } from '../../../web/preview/equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from '../../../web/preview/drawing-observation.mjs';
+// @ts-ignore Shared values of a shape in a line of the text.
+import { standsInLine } from '../../../web/preview/inline-shape-host.mjs';
 // @ts-ignore The group inventory also drives the painted group selection.
 import { directGroupOwner } from '../../../web/preview/group-selection.mjs';
 // @ts-ignore Shared structural group membership.
@@ -186,6 +188,11 @@ export function objectSelectionOwner(source: any, target: CanvasObjectTarget): b
   );
 }
 
+function equationPlaces(source: any, target: { section: number; equationNode: number }) {
+  const owner = currentEquationObjectOwner(source, target);
+  return owner ? [{ ...target, paragraph: owner.paragraph.paragraph, anchorUnit: owner.unit }] : [];
+}
+
 /** Where the text places an object. Null when the source does not say. */
 export function objectPlace(
   source: any,
@@ -199,8 +206,19 @@ export function objectPlace(
         : target.kind === 'hwp5-chart'
           ? [source?.hwp5ChartTargets, 'controlNode']
           : target.kind === 'drawing'
-            ? [source?.drawings, 'drawingNode']
-            : [];
+            ? // Lines, ellipses and other shapes without text stand in lists of their own.
+              [
+                [
+                  createDrawingSelectionObservationQuery(source).get(
+                    target.section,
+                    target.drawingNode,
+                  )?.row,
+                ].filter(Boolean),
+                'drawingNode',
+              ]
+            : target.kind === 'equation'
+              ? [equationPlaces(source, target), 'equationNode']
+              : [];
   if (!Array.isArray(rows)) return null;
   const matches = rows.filter(
     (r: any) => r?.section === target.section && r?.[field as string] === (target as any)[field!],
@@ -211,6 +229,92 @@ export function objectPlace(
   const paragraph = row.hostParagraph ?? row.paragraph ?? owner?.paragraph;
   const unit = row.anchorUnit ?? owner?.anchorUnit;
   return uint(paragraph) && uint(unit) ? { section: target.section, paragraph, unit } : null;
+}
+
+export type SelectedObjectMark = { section: number; paragraph: number; unit: number };
+
+/** The mark of an object that stands in a line like a letter. Null for a floating one. */
+export function selectedObjectMark(
+  source: any,
+  target: CanvasObjectTarget,
+): SelectedObjectMark | null {
+  const place = objectPlace(source, target);
+  if (!place) return null;
+  if (target.kind === 'picture' || target.kind === 'drawing') {
+    const row =
+      target.kind === 'picture'
+        ? source.pictures?.find(
+            (r: any) => r?.section === target.section && r.pictureNode === target.pictureNode,
+          )
+        : createDrawingSelectionObservationQuery(source).get(target.section, target.drawingNode)
+            ?.row;
+    // An ellipse and a line keep the values of their place apart from those of their form.
+    const values = (row as any)?.source;
+    if (
+      ![row as any, values, values?.common, values?.placement].some((part) =>
+        standsInLine(part?.geometry),
+      )
+    )
+      return null;
+  } else if (target.kind !== 'equation') return null;
+  const text = source.paragraphs?.find(
+    (row: any) => row?.section === place.section && row.paragraph === place.paragraph,
+  )?.text;
+  return text?.[place.unit] === '\ufffc' ? place : null;
+}
+
+const inventories = {
+  picture: [['pictures', 'pictureNode']],
+  chart: [['chartTargets', 'wrapper']],
+  'hwp5-chart': [['hwp5ChartTargets', 'controlNode']],
+  drawing: [
+    ['drawings', 'drawingNode'],
+    ['rectangles', 'drawingNode'],
+    ['polygons', 'drawingNode'],
+    ['lines', 'anchorNode'],
+    ['ellipses', 'source'],
+  ],
+  equation: [],
+} as const;
+
+/**
+ * The object at the same place of the text in an edited source. An edit of an HWPX part can
+ * number its nodes anew.
+ */
+export function followObject(
+  before: any,
+  after: any,
+  target: CanvasObjectTarget,
+): CanvasObjectTarget | null {
+  const place = objectPlace(before, target);
+  if (!place) return null;
+  const same = (found: ReturnType<typeof objectPlace>) =>
+    found?.section === place.section &&
+    found.paragraph === place.paragraph &&
+    found.unit === place.unit;
+  if (same(objectPlace(after, target))) return target;
+  const nodes = new Set<number>();
+  if (target.kind === 'equation')
+    for (const row of after?.paragraphs ?? [])
+      if (row?.section === place.section && row.paragraph === place.paragraph)
+        for (const { node, unit } of row.equations ?? []) if (unit === place.unit) nodes.add(node);
+  for (const [name, field] of inventories[target.kind])
+    for (const row of after?.[name] ?? [])
+      if (row?.section === place.section)
+        nodes.add(field === 'source' ? row.source?.node : row[field]);
+  const key = {
+    picture: 'pictureNode',
+    chart: 'wrapper',
+    'hwp5-chart': 'controlNode',
+    drawing: 'drawingNode',
+    equation: 'equationNode',
+  }[target.kind];
+  const found = [...nodes]
+    .map((node) =>
+      ownTarget({ kind: target.kind, section: place.section, [key]: node } as CanvasObjectTarget),
+    )
+    .filter((next) => next !== null && same(objectPlace(after, next)));
+  return found.length === 1 ? found[0]! : null;
 }
 
 function objectAnchor(source: any, target: CanvasObjectTarget): string | null {
@@ -341,6 +445,19 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
   const exactCurrent = (scene: ObjectSelectionScene<State>, token: StateToken) => {
     const now = safeCapture();
     return !!now && sceneEqual(scene, now) && sameToken(now.state.token, token);
+  };
+  /** The marks of an earlier selection can go away between the press and the release. */
+  const repainted = (candidate: Candidate): Candidate => {
+    const next = safeCapture(),
+      { scene, token } = candidate;
+    return candidate.mode === 'normal' &&
+      next &&
+      next.frame !== scene.frame &&
+      sceneEqual({ ...scene, frame: next.frame }, next) &&
+      sameToken(next.state.token, token) &&
+      options.acknowledgeArmedPaint?.(scene, next) === true
+      ? { ...candidate, scene: Object.freeze({ ...next }) }
+      : candidate;
   };
   const clear = (_reason?: string) => {
     const changed = selected !== null;
@@ -808,9 +925,10 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
           clear('second-up');
         return;
       }
-      const candidate = down;
+      const pressed = down,
+        candidate = pressed && repainted(pressed);
       const context = objectContext;
-      const right = context !== null && context.candidate === candidate;
+      const right = context !== null && context.candidate === pressed;
       down = null;
       if (
         !candidate ||
@@ -948,15 +1066,18 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
      */
     async resume(
       previous: CanvasSelectedObject,
-      painted: () => Promise<boolean>,
+      painted: (target: CanvasObjectTarget) => Promise<boolean>,
+      /** The edited source, when its nodes can have other numbers now. */
+      edited: unknown = issued.get(previous),
     ): Promise<boolean> {
       const source = issued.get(previous),
-        { target, token } = previous;
+        { token } = previous;
       const free = () => !closed && !selected && !down && !committing && !armedMode;
-      if (!source || !free()) return false;
-      const anchor = objectAnchor(source, target),
+      const target = source && free() ? followObject(source, edited, previous.target) : null;
+      if (!source || !target) return false;
+      const anchor = objectAnchor(source, previous.target),
         ticket = epoch;
-      if (anchor === null || !(await painted()) || ticket !== epoch || !free()) return false;
+      if (!(await painted(target)) || ticket !== epoch || !free()) return false;
       const scene = safeCapture(),
         next = scene && Object.freeze({ ...scene.state.token });
       if (

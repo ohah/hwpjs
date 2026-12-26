@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createObjectSelection,
+  followObject,
   objectSelectionOwner,
   type ObjectSelectionScene,
   type ObjectSelectionPointer,
@@ -63,6 +64,7 @@ function fixture(
     | 'pendingGroupHit'
     | 'behindTextHit'
     | 'pendingBehindTextHit'
+    | 'acknowledgeArmedPaint'
   >,
 ) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
@@ -1543,4 +1545,37 @@ test('an edited object is selected again only at its own place in the same docum
     assert.equal(await interrupted, false, 'newer input wins');
     assert.equal(f.actor.current(), null);
   }
+});
+
+test('a press survives the repaint that takes the marks of an earlier selection away', async () => {
+  for (const [same, commits] of [
+    [true, 1],
+    [false, 0],
+  ] as const) {
+    const f = fixture(picture(), undefined, false, { acknowledgeArmedPaint: () => same });
+    assert.equal(f.actor.pointerDown(pointer()), true);
+    f.setFrame({});
+    await f.actor.pointerUp(pointer());
+    assert.equal(f.commits(), commits);
+    assert.equal(f.actor.current() !== null, same);
+    f.actor.dispose();
+  }
+});
+
+test('an object keeps its selection when the edited source numbers its node anew', () => {
+  const source = (nodes: number[]) => ({
+    pictures: nodes.map((pictureNode, index) => ({
+      section: 0,
+      pictureNode,
+      paragraph: 3,
+      anchorUnit: index,
+    })),
+  });
+  const target = { kind: 'picture', section: 0, pictureNode: 9 } as const;
+  assert.equal(followObject(source([9, 20]), source([9, 20]), target), target);
+  assert.deepEqual(followObject(source([9, 20]), source([7, 9]), target), {
+    ...target,
+    pictureNode: 7,
+  });
+  assert.equal(followObject(source([9]), source([]), target), null);
 });

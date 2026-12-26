@@ -30,10 +30,12 @@ import {
   outlinedRectangleSelectionFrame,
   groupedTextboxAtPaintedBorder,
   objectSelectionRectangle,
+  pressedInstance,
   paintObjectSelection,
   sameObjectSelection,
 } from './object-selection-paint.mjs';
 import { objectActivationTarget } from './object-activation-target.mjs';
+import { standsInLine } from './inline-shape-host.mjs';
 import { createFormTextDraftMeasurements } from './form-text-draft-measurements.mjs';
 import { createFormAutoSizeFrames } from './form-autosize-frame.mjs';
 import { createCanvasFormAutoSizer } from './form-autosize-provider.mjs';
@@ -351,6 +353,16 @@ export function createRenderer(
   let selectedObject = null,
     selectedObjectSource = null,
     selectedObjectEpoch = null;
+  // Where the selected object was pressed, as a header shows it on each of its pages.
+  let selectionPress = null;
+  const paintedSelectedPicture = () => {
+    const items = [...paintedPictures.front, ...paintedPictures.behind].filter(
+      ({ picture }) =>
+        picture.section === selectedPicture?.section &&
+        picture.pictureNode === selectedPicture.pictureNode,
+    );
+    return pressedInstance(items, selectionPress) ?? items[0] ?? null;
+  };
   let chartResizeSelection = null;
   let pictureResizeSelection = null,
     pictureResizeGuide = null,
@@ -2012,6 +2024,9 @@ export function createRenderer(
         paintNumberPrefix(ctx, prefix, 0, paragraph, fontAt, viewport.scrollTop),
       );
     }
+    // A shape in a line of the text stands below the shapes in front of the text.
+    const inLine = (item) => !output && standsInLine(item.drawing.source?.geometry);
+    paintRectangles(rectangleLayers.front.filter(inLine));
     for (const item of coveringShapes) {
       paintPlacedFill(item);
       for (const [i, row] of layout.rows.entries())
@@ -2021,7 +2036,9 @@ export function createRenderer(
     paintPictures(pagePictures.front.filter((item) => !groupCommands.some((c) => c.item === item)));
     paintRectangles(
       output?.scene.rectangles ??
-        rectangleLayers.front.filter((item) => !groupCommands.some((c) => c.item === item)),
+        rectangleLayers.front.filter(
+          (item) => !inLine(item) && !groupCommands.some((c) => c.item === item),
+        ),
     );
     const printedEllipses = output ? [] : null;
     for (const item of output?.scene.ellipses ??
@@ -2256,15 +2273,10 @@ export function createRenderer(
             paintedCharts,
             [...paintedDrawingFrames, ...groupFrames],
             paintedEquations,
+            selectionPress,
           )
         : null;
-    const selectedPictureItem =
-      selectedPicture &&
-      [...paintedPictures.front, ...paintedPictures.behind].find(
-        (value) =>
-          value.picture.section === selectedPicture.section &&
-          value.picture.pictureNode === selectedPicture.pictureNode,
-      );
+    const selectedPictureItem = selectedPicture && paintedSelectedPicture();
     // Copy a dragged object while the frame shows only the document.
     if (objectPreview && !objectPreview.image) {
       const rectangle =
@@ -3183,7 +3195,8 @@ export function createRenderer(
       const value = chartResources.get(section, wrapper)?.value;
       return value ? chartBarPrimitives(value, plotNode) : null;
     },
-    selectObject(target) {
+    selectObject(target, press = null) {
+      if (press) selectionPress = { x: press.x, y: press.y };
       objectSelectionReceipt = target ? Object.freeze({}) : null;
       selectedObject = target ? Object.freeze({ ...target }) : null;
       selectedObjectSource = target ? content : null;
@@ -3258,8 +3271,9 @@ export function createRenderer(
         selectedObjectEpoch === resourceEpoch
       );
     },
-    selectPicture(picture) {
+    selectPicture(picture, press = null) {
       if (!picture && !selectedPicture) return;
+      if (press) selectionPress = { x: press.x, y: press.y };
       pictureSelectionReceipt = picture ? Object.freeze({}) : null;
       selectedPicture = picture
         ? { section: picture.section, pictureNode: picture.pictureNode }
@@ -3288,13 +3302,7 @@ export function createRenderer(
         : null;
     },
     selectedPicturePaint() {
-      return selectedPicture
-        ? ([...paintedPictures.front, ...paintedPictures.behind].find(
-            (item) =>
-              item.picture.section === selectedPicture.section &&
-              item.picture.pictureNode === selectedPicture.pictureNode,
-          ) ?? null)
-        : null;
+      return selectedPicture ? paintedSelectedPicture() : null;
     },
     /** Where the selected object was last painted, in document coordinates. */
     selectedObjectBox() {

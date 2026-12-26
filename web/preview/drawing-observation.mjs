@@ -9,6 +9,7 @@ import { validateHwp5DrawingSources } from '../../js/hwp5-drawing-sources.mjs';
 import { validateHwp5DrawingListSources } from '../../js/hwp5-drawing-list-sources.mjs';
 import { sourceDisplayPosition, sourceTextChanges } from './text-offsets.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
+import { holdsShape, standsInLine } from './inline-shape-host.mjs';
 
 const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff && !Object.is(n, -0);
 const sameMatrix = (left, right) =>
@@ -216,8 +217,7 @@ function drawingObservations(content, forPrint) {
           !uint(anchor.current_unit) ||
           anchor.current_unit > 0xfffffff7 ||
           flow.source_node !== raw.paragraph_node ||
-          flow.top_level !== true ||
-          flow.host !== 'body' ||
+          (!standsInLine(source.geometry) && (flow.top_level !== true || flow.host !== 'body')) ||
           host.clipped === true ||
           typeof host.text !== 'string' ||
           local.owner_node !== row.controlNode ||
@@ -401,7 +401,8 @@ function createBareHwpxRectangleQuery(content) {
     get(section, drawingNode) {
       const rectangle = rectangleOwners.find(section, drawingNode);
       const row = rectangle.count === 1 ? rectangle.first : null;
-      const source = row?.source;
+      const source = row?.source,
+        inLine = standsInLine(source?.geometry);
       if (
         content.limited === true ||
         content.window ||
@@ -416,21 +417,14 @@ function createBareHwpxRectangleQuery(content) {
         row.error_name ||
         !source ||
         (source.stroke?.style !== 0 && !drawingStrokeParts(source.stroke?.style)) ||
-        source.flow?.text_wrap !== 3 ||
+        (!inLine && source.flow?.text_wrap !== 3) ||
         source.group_context !== null ||
         source.rendering?.angle !== 0 ||
         !(source.transform_identity === true || drawingAxisGeometry(source))
       )
         return null;
       const host = unique(paragraphs, section, row.hostParagraph);
-      if (
-        host?.clipped === true ||
-        host?.tableCell ||
-        host?.drawingText ||
-        host?.drawingCaption ||
-        host?.text?.[row.anchorUnit] !== '\ufffc'
-      )
-        return null;
+      if (!holdsShape(host, row.anchorUnit, inLine)) return null;
       // Rectangle inventory carries the anchor in the canonical row. Its
       // rendering source intentionally has no textbox owner aliases.
       return Object.freeze({
@@ -463,8 +457,16 @@ function strokeProperties(stroke) {
   };
 }
 
+const isPolygon = ({ source }) => source?.hwpxPolygon === true || source?.hwp5Polygon === true;
+
 function directPolygons(content) {
-  const polygons = pair(content.polygons, 'section', 'drawingNode');
+  // One in a line of the text stands among the rectangles.
+  const inLine = (content.rectangles ?? []).filter(isPolygon);
+  const polygons = pair(
+    inLine.length ? [...(content.polygons ?? []), ...inLine] : content.polygons,
+    'section',
+    'drawingNode',
+  );
   const hwp5 = content.format === 'hwp5';
   return (section, node) => {
     const { first, count } = polygons.find(section, node);
@@ -553,6 +555,8 @@ export function createDrawingPropertiesObservationQuery(content) {
       const stroke = strokes.get(section, node);
       if (rectangles.find(section, node).count !== 0) {
         if (affected(content.rectangleSourceErrors)) return null;
+        const polygon = polygons(section, node);
+        if (polygon) return polygon;
         const rectangle = bareRectangles.get(section, node);
         return rectangle && !stroke ? { ...rectangle, geometryOnly: true } : null;
       }
@@ -618,7 +622,7 @@ export function createDrawingSelectionObservationQuery(content) {
       if (content.format === 'hwp5')
         return strokes.get(section, drawingNode) ?? polygons(section, drawingNode);
       if (rectangleOwners.find(section, drawingNode).count !== 0)
-        return bareRectangles.get(section, drawingNode);
+        return polygons(section, drawingNode) ?? bareRectangles.get(section, drawingNode);
       return strokes.get(section, drawingNode) ?? polygons(section, drawingNode);
     },
   };

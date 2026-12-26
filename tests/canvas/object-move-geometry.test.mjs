@@ -112,6 +112,9 @@ test('moving needs current offsets while handles need the stored size', () => {
   assert.equal(objectResizeBasis({ ...rectangle, height: 2 }, { ...frame, height: 0 }), null);
   assert.equal(objectResizeBasis({ ...rectangle, width: 120 }, frame), null);
   assert.ok(objectResizeBasis(rectangle, frame));
+  // The painted box of a line holds its stroke, and the handles stand at its ends.
+  const line = objectResizeBasis({ x: 18.5, y: 28.5, width: 103, height: 53 }, frame);
+  assert.deepEqual([line.origin, line.x[0], line.y[1]], [[20, 30], 100, 50]);
 });
 
 test('a rotated picture moves with the upright box around it', () => {
