@@ -21,7 +21,7 @@ export function noteSeparatorGeometry(policy, width) {
   )
     return unavailable('UnsupportedNoteSeparator');
   const height = (Number.parseFloat(source.width) * 96) / 25.4;
-  const length = source.length === 'full' ? width : source.length;
+  const length = { full: width, third: width / 3 }[source.length] ?? source.length;
   if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(length) || length < 0)
     return unavailable('InvalidNoteSeparator');
   const result = { state: 'selected', height, width: Math.min(width, length), color: source.color };

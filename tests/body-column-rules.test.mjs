@@ -94,6 +94,15 @@ test('a line reaches the end of a page when its columns go on', () => {
     ],
   );
   assert.deepEqual(bodyColumnRules(content, { state: 'unavailable' }), []);
+  // A break ends the columns of the page where their text ends.
+  const flows = [...content.paragraphFlows, { section: 0, paragraph: 1, page_break: true }];
+  const rows = [...layout.rows.slice(0, 2), { ...at(1, 0, 1100), paragraph: 1 }];
+  assert.deepEqual(
+    bodyColumnRules({ ...content, paragraphFlows: flows }, { ...layout, rows }).map(
+      ({ bottom }) => bottom,
+    ),
+    [310, 1110],
+  );
 });
 
 test('a picture on a line stays in the layout when the text is in columns', async () => {

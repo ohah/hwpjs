@@ -45,7 +45,8 @@ const before = (definition, row) =>
 
 /**
  * Hangul draws a line behind each column that holds text. It goes to the end of the page when the
- * columns go on to the next page, and only as far as the text when they end.
+ * text runs over to the next page, and only as far as the text when the columns end or when a break
+ * sends what follows to the next page.
  */
 export function bodyColumnRules(content, layout) {
   if (layout?.state !== 'paginated') return [];
@@ -56,6 +57,11 @@ export function bodyColumnRules(content, layout) {
     return [];
   }
   if (!definitions.some(({ line, declaration }) => line && declaration?.count > 1)) return [];
+  const broken = new Set(
+    (content.paragraphFlows ?? [])
+      .filter((flow) => flow.page_break === true || flow.column_break === true)
+      .map((flow) => `${flow.section}:${flow.paragraph}`),
+  );
   // The part of each page that the text of one definition takes.
   const spans = new Map();
   for (const row of layout.rows ?? []) {
@@ -68,7 +74,13 @@ export function bodyColumnRules(content, layout) {
     const text = row.kind === 'text';
     const bottom = row.y + (text ? rowTextTop(row) + rowTextHeight(row) : row.height);
     if (!pages.has(row.pageOrdinal))
-      pages.set(row.pageOrdinal, { top: Infinity, bottom: -Infinity, filled: new Set() });
+      pages.set(row.pageOrdinal, {
+        top: Infinity,
+        bottom: -Infinity,
+        filled: new Set(),
+        // Whether a break brought the first line here.
+        broken: !row.startUnit && broken.has(`${row.section}:${row.paragraph}`),
+      });
     const span = pages.get(row.pageOrdinal);
     span.top = Math.min(span.top, row.y);
     span.bottom = Math.max(span.bottom, bottom);
@@ -86,11 +98,12 @@ export function bodyColumnRules(content, layout) {
       if (columns?.state !== 'placed') continue;
       const span = pages.get(ordinal);
       const top = ordinal === ordinals[0] ? span.top : page.y;
-      const bottom = ordinal === ordinals.at(-1) ? span.bottom : page.y + page.height;
+      const next = pages.get(ordinals[ordinals.indexOf(ordinal) + 1]);
+      const bottom = !next || next.broken ? span.bottom : page.y + page.height;
       for (const [index, box] of columns.boxes.entries()) {
-        const next = columns.boxes[index + 1];
-        if (!next || !span.filled.has(index)) continue;
-        const [left, right] = box.x < next.x ? [box, next] : [next, box];
+        const beside = columns.boxes[index + 1];
+        if (!beside || !span.filled.has(index)) continue;
+        const [left, right] = box.x < beside.x ? [box, beside] : [beside, box];
         const x = (left.x + left.width + right.x) / 2;
         rules.push({ x, top, bottom, parts, color: css(line.color) });
       }
