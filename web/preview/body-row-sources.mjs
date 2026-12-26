@@ -44,7 +44,8 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } 
       )
     )
       return fail('InvalidBodyRowSources');
-    if (!isPositionedBodySource(row)) {
+    // A row that is measured when its column is known brings the paragraph along already.
+    if (!isPositionedBodySource(row) || row.paragraphSource === p) {
       result.push(row);
       continue;
     }
@@ -70,10 +71,17 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } 
       !boundary.has(row.endUnit) ||
       row.text !== p.text.slice(row.startUnit, row.endUnit) ||
       !Number.isFinite(row.height) ||
-      row.height <= 0 ||
+      row.height < 0 ||
+      (row.height === 0 && !/^\ufffc+$/.test(row.text)) ||
       row.startUnit < (ends.get(key) ?? 0)
     )
       return fail('InvalidBodyRowSourceRange');
+    // A line that holds nothing but the anchors of floating objects has no height. It stays as it is.
+    if (row.height === 0) {
+      ends.set(key, row.endUnit);
+      result.push(row);
+      continue;
+    }
     const empty = row.startUnit === row.endUnit;
     const last = result.at(-1);
     if (empty) {

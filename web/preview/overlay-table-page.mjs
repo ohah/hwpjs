@@ -59,8 +59,13 @@ export function projectOverlayTablePage(
   const vbox = reference?.[vertical],
     hbox = reference?.[horizontal];
   // A line that holds nothing but anchors of floating objects has no height.
-  const least = vertical === 'paragraph' ? 0 : undefined;
-  if (!vertical || !horizontal || !validBox(vbox, least) || !validBox(hbox, least))
+  const least = (name) => (name === 'paragraph' ? 0 : undefined);
+  if (
+    !vertical ||
+    !horizontal ||
+    !validBox(vbox, least(vertical)) ||
+    !validBox(hbox, least(horizontal))
+  )
     return refuse('InvalidOverlayTableReference');
   const dx = signedInt32(geometry.horizontal_offset),
     dy = signedInt32(geometry.vertical_offset);
@@ -121,8 +126,6 @@ export function projectOverlayTablePage(
     { origin: { x: 0, y: 0 }, padding, maxRows },
   );
   if (projected.state !== 'placed') return projected;
-  if (projected.boxes.some((box) => box.tableNode !== table.tableNode))
-    return refuse('UnsupportedNestedOverlayTableScene');
   const layer = {
     tablePaintLayer: source.text_wrap === 2 ? 'behind' : 'front',
     tablePaintZOrder: source.z_order,

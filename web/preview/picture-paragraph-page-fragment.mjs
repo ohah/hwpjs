@@ -12,8 +12,8 @@ export function pictureParagraphPageFragment(picture, paragraph, members, host) 
     conflictingPage: members.find((row) => row.pageOrdinal !== host.pageOrdinal)?.pageOrdinal,
   });
   if (
-    picture.anchorUnit !== 0 ||
-    host.startUnit !== 0 ||
+    // An object of a line further on hangs from the part of the paragraph that its page begins with.
+    members.find((row) => row.pageOrdinal === host.pageOrdinal) !== host ||
     picture.position?.relations?.[2] !== 0 ||
     picture.position?.relations?.[3] !== 0 ||
     members.some((row) => row.transform !== undefined)

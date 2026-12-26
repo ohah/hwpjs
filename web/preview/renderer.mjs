@@ -1621,6 +1621,12 @@ export function createRenderer(
                   ))
             )
               continue;
+            // An object that takes no room in its line has no mark there either.
+            if (
+              start.x === end.x &&
+              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc'
+            )
+              continue;
             ctx.font = fontAt(paragraph, start.unit);
             ctx.fillStyle = fontAt.color(paragraph, start.unit) ?? '#172b3b';
             const field = row.hwpxHeaderTextboxPageField;

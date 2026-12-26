@@ -1,8 +1,10 @@
 import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
 import { knownTurn } from './drawing-rotated-geometry.mjs';
+import { knownWrap } from './outline-wrap.mjs';
 
 function projectedPolygon(paragraph, value) {
-  const source = value.common;
+  const { flow } = value.common,
+    source = { ...value.common, flow: { ...flow, text_wrap: knownWrap(flow.text_wrap) } };
   const rendering = source.rendering;
   const wrap = source.flow.text_wrap;
   const group = source.group_context;
@@ -34,7 +36,8 @@ function projectedPolygon(paragraph, value) {
     ![0, 1, 2, 3].includes(wrap) ||
     rendering.matrix_error !== null ||
     !knownTurn(rendering) ||
-    value.points.length < 3 ||
+    // Two points make a line, which has nothing to fill.
+    value.points.length < (group === null && !inline && source.paint?.fill_node === null ? 2 : 3) ||
     value.points.some(({ x, y }) => x === null || y === null)
   )
     return null;

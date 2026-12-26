@@ -31,10 +31,11 @@ export function columnReferenceBoxes(
     declaration.count > maxColumns
   )
     return unavailable('InvalidColumnDeclaration');
+  // Balanced and parallel columns have the same places, and so have those of a kind nobody knows.
   if (
     ![true, false].includes(declaration.same_size) ||
-    declaration.kind !== 'newspaper' ||
-    !['left', 'right'].includes(declaration.direction)
+    ![null, 'newspaper', 'balanced_newspaper', 'parallel'].includes(declaration.kind) ||
+    !['left', 'right', 'mirror'].includes(declaration.direction)
   )
     return unavailable('UnsupportedColumnLayout');
   if (declaration.same_size === false) {

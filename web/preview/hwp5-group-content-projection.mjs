@@ -72,8 +72,6 @@ export function assembleHwp5GroupContent(content) {
   if (content.hwp5DrawingStyleErrors?.length) return fail('IncompleteHwp5GroupPaintSources');
   const pictures = projectHwp5PictureGeometry(content);
   if (pictures.state !== 'projected') return pictures;
-  if (pictures.pictures.some((row) => row.paintError))
-    return fail('UnsupportedHwp5GroupPicturePaint');
   const captionedPictures = bindHwp5RootPictureCaptions(content, pictures.pictures, text.bindings);
   if (captionedPictures.state !== 'projected') return captionedPictures;
   const rectangles = [...rootDrawings],

@@ -48,8 +48,16 @@ export function paginateReservedBodyRows(
     rowY: options.rowY,
   });
   if (callbacks.state !== 'ready') return callbacks;
+  const { measureRow } = options;
   const result = paginate(sources.rows, setting, flows, {
     ...options,
+    // A line of a column is still one that is measured where it stands.
+    ...(measureRow && {
+      measureRow(source, width) {
+        const row = measureRow(source, width);
+        return source.paragraphSource && row ? { ...source, height: row.height } : row;
+      },
+    }),
     rowY: callbacks.rowY,
     measurePositionedRow: callbacks.measurePositionedRow,
   });

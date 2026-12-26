@@ -1,13 +1,16 @@
 import { withListDrawings } from './list-drawings.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
+import { layoutPageSections } from './page-section-layout.mjs';
 import { captionTablesInFlow } from './caption-table-flow.mjs';
 import { chartCaptionsInFlow } from './chart-caption-flow.mjs';
 import { equationCaptionsInFlow } from './equation-caption-flow.mjs';
+import { withOutlineWraps } from './outline-wrap.mjs';
+import { withoutOrphanText } from './orphan-drawing-text.mjs';
+import { withTouchingCells } from './spaced-cells.mjs';
+import { withUnknownAnchors } from './unknown-anchors.mjs';
 import { selectMemoPane } from './memo-pane-content.mjs';
 import { attachMemoPane } from './memo-pane-layout.mjs';
-import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
-import { resolveComponentWrapReservations } from './component-wrap-reservations.mjs';
-import { drawingCollisionInventory } from './drawing-collision-inventory.mjs';
+import { layoutAroundObjects, withTableAnchors, withoutPaperClip } from './object-reservations.mjs';
 import { projectFloatingObjectPage } from './ole-page-projection.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { pictureTextMeasure } from './picture-text-measurement.mjs';
@@ -40,6 +43,29 @@ const inlineItem = (object) => {
   };
 };
 
+/** The document in the terms of the layout, and what makes the pages of the document from its own. */
+const flowContent = (source, measure) => {
+  const { content, orphans } = withoutOrphanText(source),
+    spaced = withTouchingCells(withOutlineWraps(content));
+  return {
+    ...withUnknownAnchors(
+      equationCaptionsInFlow(chartCaptionsInFlow(captionTablesInFlow(spaced.content))),
+      measure,
+    ),
+    finish(layout) {
+      if (!paginated(layout)) return layout;
+      const pages = spaced.separate(layout);
+      return orphans.length
+        ? {
+            ...pages,
+            objectCoverage: 'incomplete',
+            unrenderedObjects: [...(pages.unrenderedObjects ?? []), ...orphans],
+          }
+        : pages;
+    },
+  };
+};
+
 // 큰 문서는 배치 한 번이 비싸므로 시도 횟수를 문단 수에 맞춰 줄입니다.
 const attemptBudget = (content) =>
   Math.min(MAX_ATTEMPTS, Math.max(4, Math.floor(PARAGRAPH_BUDGET / content.paragraphs.length)));
@@ -64,7 +90,8 @@ const objectSignature = (content, objects) =>
  * text changes it repeats the last choice instead of searching again.
  */
 export function createPlaceholderPageLayout() {
-  const layoutObjects = createPlaceholderBodyLayout();
+  const layoutObjects = createPlaceholderBodyLayout(),
+    layoutSections = createSectionLayout();
   // How the last pages were made, so that a part of the document can be laid out the same way.
   let choice = null;
   const layoutBody = (content, measure, maxRows, options) => {
@@ -72,7 +99,11 @@ export function createPlaceholderPageLayout() {
     if (!frames) {
       const layout = layoutObjects(content, measure, maxRows, options);
       choice = { way: 'objects', selected: layoutObjects.selected() };
-      return layout;
+      if (paginated(layout) || !standsInSections(content, layout)) return layout;
+      const sections = layoutSections(content, measure, maxRows, options);
+      if (!paginated(sections)) return layout;
+      choice = { way: 'objects', selected: layoutSections.selected() };
+      return sections;
     }
     const layout = layoutPageContent(content, measure, maxRows, options);
     choice = { way: 'plain', selected: new Set() };
@@ -82,24 +113,24 @@ export function createPlaceholderPageLayout() {
     choice = { way: 'framed', selected: layoutObjects.selected() };
     return frames.complete(framed);
   };
-  const layoutPages = (source, measure, maxRows, options) => {
+  const layoutPages = (source, sourceMeasure, maxRows, options) => {
     choice = null;
-    const content = equationCaptionsInFlow(chartCaptionsInFlow(captionTablesInFlow(source)));
+    const { content, measure, finish } = flowContent(source, sourceMeasure);
     const memos = selectMemoPane(content);
     if (memos.state !== 'selected' || !memos.groups.length)
-      return layoutBody(content, measure, maxRows, options);
+      return finish(layoutBody(content, measure, maxRows, options));
     const layout = layoutBody(memos.content, measure, maxRows, options);
     choice = null;
-    return paginated(layout) ? attachMemoPane(layout, memos, measure, { maxRows }) : layout;
+    return paginated(layout) ? finish(attachMemoPane(layout, memos, measure, { maxRows })) : layout;
   };
   layoutPages.choice = () => choice;
   return layoutPages;
 }
 
 /** Lays out a part of a document as `choice` says the whole one was. */
-export function layoutPlaceholderPart(source, measure, options, { way, selected }) {
-  const content = equationCaptionsInFlow(chartCaptionsInFlow(captionTablesInFlow(source)));
-  if (way === 'plain') return layoutPageContent(content, measure, undefined, options);
+export function layoutPlaceholderPart(source, sourceMeasure, options, { way, selected }) {
+  const { content, measure, finish } = flowContent(source, sourceMeasure);
+  if (way === 'plain') return finish(layoutPageContent(content, measure, undefined, options));
   const frames = way === 'framed' ? captionedPictureFrames(content, measure) : null,
     body = frames ? frames.content : content;
   const objects = selected.size
@@ -108,7 +139,7 @@ export function layoutPlaceholderPart(source, measure, options, { way, selected 
   const layout = objects.length
     ? layoutAround(body, objects, measure, undefined, options)
     : layoutStrict(body, measure, undefined, options);
-  return frames && paginated(layout) ? frames.complete(layout) : layout;
+  return finish(frames && paginated(layout) ? frames.complete(layout) : layout);
 }
 
 function createPlaceholderBodyLayout() {
@@ -153,6 +184,29 @@ function createPlaceholderBodyLayout() {
   };
   layoutObjects.selected = () => selected;
   return layoutObjects;
+}
+
+/** Whether each section can be laid out alone. Notes at the end of the document join them. */
+const standsInSections = (content, layout) =>
+  content.pageSettings?.length > 1 &&
+  !layout.error?.startsWith('Pending') &&
+  !content.paragraphFlows?.some((flow) => flow.host === 'endnote');
+
+/**
+ * In a document of several sections, what one of them cannot place does not touch the others. Each
+ * has its own choice of objects to leave out.
+ */
+function createSectionLayout() {
+  const layouts = new Map();
+  const layoutSections = (content, measure, maxRows, options) =>
+    layoutPageSections(content, measure, maxRows, (part, partMeasure, rows) => {
+      const section = part.pageSettings[0].section_ordinal;
+      if (!layouts.has(section)) layouts.set(section, createPlaceholderBodyLayout());
+      return layouts.get(section)(part, partMeasure, rows, options);
+    });
+  layoutSections.selected = () =>
+    new Set([...layouts.values()].flatMap((layout) => [...layout.selected()]));
+  return layoutSections;
 }
 
 const SEARCH_MILLISECONDS = 4000;
@@ -253,40 +307,6 @@ function inCellColumn(object) {
   return { ...object, source: { ...object.source, position } };
 }
 
-/** Rows cut at the edge of the paper stand where they stood, so an object can hang from them. */
-const withoutPaperClip = (layout) =>
-  layout.rows.some((row) => row.pageClip !== undefined)
-    ? { ...layout, rows: layout.rows.map((row) => ({ ...row, pageClip: undefined })) }
-    : layout;
-
-/**
- * A line below a table of its own paragraph begins behind the anchor of that table and has no
- * height when it holds nothing else. An object of the paragraph still hangs from it.
- */
-function withTableAnchors(paragraphs, layout) {
-  const texts = new Map(paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row.text]));
-  const ends = new Map();
-  let changed = false;
-  const rows = layout.rows.map((row) => {
-    if (row.kind !== 'text') return row;
-    const id = `${row.section}:${row.paragraph}`;
-    const from = ends.get(id) ?? 0;
-    ends.set(id, Math.max(from, row.endUnit));
-    // A line that holds nothing but anchors has no height either, wherever it stands.
-    const bare = !row.textHeight && /^\ufffc+$/.test(row.text);
-    const before = texts.get(id)?.slice(from, row.startUnit) ?? '';
-    const behindTable = before && !/[^\ufffc]/.test(before);
-    if (!behindTable && !bare) return row;
-    changed = true;
-    return {
-      ...row,
-      ...(behindTable && { startUnit: from, text: before + row.text }),
-      textHeight: row.textHeight || 1,
-    };
-  });
-  return changed ? { ...layout, rows } : layout;
-}
-
 function layoutAround(content, selected, measure, maxRows, options) {
   // What stands on a line of another object's text goes with that text.
   const inside = new Set(
@@ -331,7 +351,7 @@ function layoutAround(content, selected, measure, maxRows, options) {
   );
   const layoutAll = (source) => {
     const layout = reserved.length
-      ? layoutReserved(source, reserved, bodyMeasure, (flow) => layoutBody(flow, source))
+      ? layoutAroundObjects(source, reserved, bodyMeasure, (flow) => layoutBody(flow, source))
       : layoutBody({}, source);
     // 다른 개체의 배치와 겹쳐 자리를 비울 수 없으면 본문 위에 놓습니다.
     return reserved.length && !paginated(layout) ? layoutBody({}, source) : layout;
@@ -388,76 +408,6 @@ function layoutAround(content, selected, measure, maxRows, options) {
       };
     }),
   };
-}
-
-/** The strict layout has given up already, so what is not known to take room takes none. */
-function knownCollisionInventory(content, layout) {
-  const inventory = drawingCollisionInventory(content, layout);
-  if (inventory.state === 'collected') return inventory;
-  const pictures = (layout.flowPictures ?? [])
-    .filter(({ rectangle, flow }) => rectangle && [0, 1].includes(flow?.textWrap))
-    .map(({ section, pageOrdinal, pictureNode, rectangle }) => ({
-      section,
-      pageOrdinal,
-      node: pictureNode,
-      kind: 'picture',
-      rectangle,
-    }));
-  const tables = (layout.tableCollisionFootprints ?? []).map((item) => ({
-    ...item,
-    kind: 'table',
-    node: item.tableNode,
-  }));
-  return { state: 'collected', footprints: [...pictures, ...tables] };
-}
-
-function layoutReserved(body, objects, measure, layoutBody) {
-  const result = layoutDrawingWrapBody(
-    objects.map((object) => ({
-      section: object.section,
-      drawingNode: object.node,
-      hostParagraph: object.paragraph,
-      anchorUnit: object.anchorUnit,
-      source: object.source,
-    })),
-    body.paragraphs,
-    (flow) => {
-      const layout = layoutBody(flow);
-      return layout.drawingWrapReservations?.length || layout.chartWrapReservations?.length
-        ? { state: 'unavailable', error: 'UnsupportedNestedPlaceholderFlow' }
-        : layout;
-    },
-    {
-      measure,
-      placeholders: true,
-      resolveReservations(layout) {
-        const reservation = resolveComponentWrapReservations(
-          objects.map((object) => ({ ...object, state: 'located' })),
-          body.paragraphs,
-          withTableAnchors(body.paragraphs, withoutPaperClip(layout)),
-          knownCollisionInventory(body, layout),
-          projectFloatingObjectPage,
-          'placeholder',
-        );
-        if (reservation.error === 'DrawingNeedsNextPage')
-          return { ...reservation, error: 'PolygonNeedsNextPage', drawingNode: reservation.node };
-        return reservation.state === 'reserved'
-          ? {
-              ...reservation,
-              reservations: reservation.reservations.map(({ node, ...row }) => ({
-                ...row,
-                drawingNode: node,
-              })),
-            }
-          : reservation;
-      },
-    },
-  );
-  if (!paginated(result)) return result;
-  const layout = { ...result, placeholderReservations: result.drawingWrapReservations };
-  delete layout.drawingWrapReservations;
-  delete layout.drawingWrapIterations;
-  return layout;
 }
 
 function inlineRectangle(object, rows) {

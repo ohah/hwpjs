@@ -1,4 +1,5 @@
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
+import { combinedRowY } from './combined-row-places.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { projectPaperTablePage } from './paper-table-page-projection.mjs';
 import { reservePaperTableRow } from './paper-table-row-reservation.mjs';
@@ -18,7 +19,7 @@ export function paginatePaperTableRows(
     !Number.isSafeInteger(maxIterations) ||
     maxIterations < 1 ||
     maxIterations > 1000 ||
-    options.rowY !== undefined ||
+    (options.rowY !== undefined && typeof options.rowY !== 'function') ||
     (options.minimumRowPage !== undefined && typeof options.minimumRowPage !== 'function')
   )
     return fail('InvalidPaperTableFlow');
@@ -107,6 +108,12 @@ export function paginatePaperTableRows(
       footprint: scene.footprint,
     }));
     let failure;
+    const belowTables = (row, context) => {
+      const reserved = reservePaperTableRow(row, context, reservations);
+      if (reserved.state === 'reserved') return reserved.y;
+      failure = reserved.error;
+      return NaN;
+    };
     layout = paginate(rows, setting, flows, {
       ...options,
       minimumRowPage: (row) =>
@@ -114,14 +121,7 @@ export function paginatePaperTableRows(
           options.minimumRowPage?.(row) ?? 0,
           anchorPages.get(`${row.section}:${row.paragraph}`) ?? 0,
         ),
-      rowY(row, context) {
-        const reserved = reservePaperTableRow(row, context, reservations);
-        if (reserved.state !== 'reserved') {
-          failure = reserved.error;
-          return NaN;
-        }
-        return reserved.y;
-      },
+      rowY: combinedRowY(belowTables, options.rowY),
     });
     if (failure) return fail(failure);
     if (layout.state !== 'paginated' || layout.limited) return layout;

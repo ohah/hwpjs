@@ -24,6 +24,7 @@ export function createPageAreaDeclarationSelection(areas, binding) {
     if (owners.has(key)) return fail('AmbiguousPageAreaDeclarationGroup');
     owners.set(key, group);
   }
+  // An area that no control in the text declares is selected for no page.
   for (const [sequence, declaration] of binding.declarations.entries()) {
     if (
       !declaration ||
@@ -45,7 +46,6 @@ export function createPageAreaDeclarationSelection(areas, binding) {
     entries.push({ page: declaration.pageOrdinal, sequence, group });
     timelines.set(slot, entries);
   }
-  if (seen.size !== owners.size) return fail('MissingPageAreaDeclaration');
   for (const entries of timelines.values())
     entries.sort((a, b) => a.page - b.page || a.sequence - b.sequence);
   const latest = (section, host, apply, ordinal) => {

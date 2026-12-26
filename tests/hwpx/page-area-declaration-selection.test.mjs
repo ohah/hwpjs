@@ -60,7 +60,7 @@ test('same-page source order is deterministic and sections never inherit implici
 
 test('missing or duplicate binding and invalid page values never select arbitrary owners', () => {
   assert.equal(prepare([group(1)], { state: 'unavailable' }).state, 'unavailable');
-  assert.equal(prepare([group(1)], binding([])).error, 'MissingPageAreaDeclaration');
+  assert.deepEqual(selected(prepare([group(1)], binding([])), page(0)), []);
   assert.equal(
     prepare([group(1), group(1)], binding([declaration(1, 0)])).error,
     'AmbiguousPageAreaDeclarationGroup',

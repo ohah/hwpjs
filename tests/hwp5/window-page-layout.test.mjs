@@ -35,10 +35,8 @@ test('actual bounded HWP5 preview uses explicit fragment scope without relaxing 
       if (name === 'table-caption') {
         const missingAnchors = structuredClone(content);
         for (const paragraph of missingAnchors.paragraphs) delete paragraph.structuralAnchors;
-        assert.equal(
-          layoutHwp5WindowContent(missingAnchors, () => 8).error,
-          'InvalidBlockTableAnchorPosition',
-        );
+        // A place that belongs to nothing known takes no room, and the table still has its page.
+        assert.equal(layoutHwp5WindowContent(missingAnchors, () => 8).state, 'paginated');
       }
       assert.deepEqual(content, before);
       const invalid = structuredClone(content);

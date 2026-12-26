@@ -30,8 +30,8 @@ export function pictureFlowLine(
       allowFirstOverflow:
         allowFirstOverflow &&
         regions.regions.length === 1 &&
-        regions.regions[0].x === line.x &&
-        regions.regions[0].width === line.width,
+        Math.abs(regions.regions[0].x - line.x) < 1e-6 &&
+        Math.abs(regions.regions[0].width - line.width) < 1e-6,
     });
     const emptyHeight =
       (documentMetrics && result.fragments.length === 0) ||

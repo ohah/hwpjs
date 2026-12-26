@@ -171,9 +171,11 @@ export function planMultipleTablePages(entries, sequence, setting, flows, option
   if (seen.size !== entries.length) return unavailable('IncompleteMultipleTablePlan');
   const references = wholeTableNoteReferences(entries, rows, options.columnBottom, prepared);
   if (references.state !== 'bound') return references;
-  const layout = prepared.some((plan) => plan.repeatedHeader)
-    ? paginateRepeatedTableBands(references.rows, setting, flows, options, prepared)
-    : (options.paginateRows ?? paginateBodyRows)(references.rows, setting, flows, options);
+  // A header is not repeated over the columns of the text.
+  const layout =
+    !options.columnZones && prepared.some((plan) => plan.repeatedHeader)
+      ? paginateRepeatedTableBands(references.rows, setting, flows, options, prepared)
+      : (options.paginateRows ?? paginateBodyRows)(references.rows, setting, flows, options);
   if (layout.state !== 'paginated') {
     const entry = Number.isSafeInteger(layout.tableIndex) ? entries[layout.tableIndex] : null;
     return entry

@@ -67,10 +67,6 @@ test('split paragraph projection retains refusal for unproven alignments holes a
     (f) => delete f.rows[0].referenceBoxes,
     (f) => (f.rows[1].startUnit = 1),
     (f) => (f.rows[1].pageOrdinal = -1),
-    (f) => {
-      f.paragraphs[0].text = 'a\ufffcb';
-      f.picture.anchorUnit = 1;
-    },
   ]) {
     const f = fixture();
     mutate(f);

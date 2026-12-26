@@ -29,8 +29,11 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
   const rows = [],
     pages = [],
     overflow = [];
-  const placements = {};
-  let areaPolicy;
+  const placements = {},
+    placeholders = [],
+    unrendered = [];
+  let areaPolicy,
+    incomplete = false;
   let height = 20,
     limited = Boolean(content.limited),
     createdTablesPaginated = false;
@@ -140,6 +143,8 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
       'repeatedTableHeaderBoxes',
       'noteSeparators',
       'pageAreaOverflow',
+      'objectPlaceholders',
+      'unrenderedObjects',
     ]) {
       if (!part[key]) continue;
       if (
@@ -252,7 +257,13 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
     } catch (error) {
       return unavailable(error.message);
     }
+    unrendered.push(...(part.unrenderedObjects ?? []));
+    incomplete ||= part.objectCoverage === 'incomplete';
     try {
+      for (const item of part.objectPlaceholders ?? [])
+        placeholders.push(
+          item.rectangle ? moveSectionPlacement(item, offset, ordinal, xOffset) : item,
+        );
       for (const item of part.pageAreaOverflow ?? []) {
         if (!item || (item.section !== undefined && item.section !== section))
           return unavailable('InvalidSectionLayout');
@@ -274,6 +285,9 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
     spatialRows: true,
     pageLayoutMode: 'measured-body',
     ...placements,
+    ...(placeholders.length ? { objectPlaceholders: placeholders } : {}),
+    ...(unrendered.length ? { unrenderedObjects: unrendered } : {}),
+    ...(incomplete ? { objectCoverage: 'incomplete' } : {}),
     ...(createdTablesPaginated ? { createdTablesPaginated, createdCellParagraphs } : {}),
     ...(areaPolicy !== undefined ? { pageAreaSelectionPolicy: areaPolicy } : {}),
     ...(overflow.length ? { pageAreaOverflow: overflow } : {}),

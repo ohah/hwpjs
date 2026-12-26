@@ -65,11 +65,8 @@ export function projectHwp5PictureGeometry(content) {
         if (tail.picture_node !== item.recordNode || tail.owner_node !== raw.owner_node)
           throw new Error('Hwp5PictureTailOwnerMismatch');
       }
-      const zeroSizePolicy =
-        tail?.fileVersion === 0x05010001 &&
-        tail.image_width === 0 &&
-        tail.image_height === 0 &&
-        owner.attributes === 0x20000000;
+      // A file that states no size of its image counts 75 units to a pixel of it.
+      const zeroSizePolicy = tail?.image_width === 0 && tail.image_height === 0;
       const canvasMatrix = [m[0], m[3], m[1], m[4], m[2], m[5]];
       const corners = raw.points.map((point) => affinePoint(canvasMatrix, point));
       if (corners.some((point) => point === null)) throw new Error('InvalidHwp5PictureTransform');

@@ -40,6 +40,7 @@ import { liftListTables } from './list-tables.mjs';
 import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 import { combinedRowPage, combinedRowY } from './combined-row-places.mjs';
+import { columnSideTables, layoutColumnSideTables } from './column-side-tables.mjs';
 
 // The exact inline path knows no marks of controls beside the objects, nor every kind of table and
 // picture. What it refuses is laid out around the boxes of the drawings instead.
@@ -451,6 +452,12 @@ function layoutPageBody(
     layoutPlainBody: (body, bodyMeasure, budget, options) =>
       layoutBody(body, bodyMeasure, budget, options),
   };
+  const side =
+    rowY || minimumRowPage || columnBottom || paginateRows ? [] : columnSideTables(content);
+  if (side.length) {
+    const page = layoutColumnSideTables(content, side, measure, maxRows, layoutBody);
+    if (page.state === 'paginated') return page;
+  }
   if (content.tables?.some(isOverlayTable))
     return layoutOverlayTableBody(content, measure, maxRows, (body, bodyMeasure, budget) =>
       layoutPageContent(body, bodyMeasure, budget, {

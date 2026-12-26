@@ -5,7 +5,7 @@ export function hwp5CaptionGeometry(source) {
     ![source.flags, source.attributes, source.list_node].every(uint) ||
     ![0, 8].includes(source.extra_bytes) ||
     (source.extra_bytes === 8 && source.extra_nonzero !== false) ||
-    (source.flags & ~7) !== 0 ||
+    source.flags > 0xffff ||
     (source.attributes & ~127) !== 0 ||
     !Number.isInteger(source.width) ||
     source.width < 0 ||

@@ -1,6 +1,6 @@
 import { measureInlineObjectParagraph } from './inline-object-paragraph-measurement.mjs';
 import { layoutContent } from './layout.mjs';
-import { structuralAnchorUnits } from './structural-anchor-units.mjs';
+import { cellAnchorUnits } from './cell-anchor-units.mjs';
 import { prepareCreatedCellSourceTables } from './created-cell-source-tables.mjs';
 import { layoutInlineTablePageContent } from './inline-table-page-content.mjs';
 import { inlineGroupPictureObjects } from './inline-group-picture-objects.mjs';
@@ -30,16 +30,12 @@ export function measureInlineGroupCell(core, input, hosts, byNode, measuredHosts
       ...tables.map(({ tableNode, ...entry }) => ({ ...entry, objectNode: tableNode })),
     ];
     if (rows.length >= input.maxRows) return fail('CellGroupMeasurementLimit');
-    let zeroWidthUnits;
-    try {
-      zeroWidthUnits = [...structuralAnchorUnits(paragraph)];
-    } catch {
-      return fail('InvalidCellGroupAnchors');
-    }
+    const anchors = cellAnchorUnits(paragraph, new Set(objects.map((object) => object.unit)));
     const flow = objects.length
       ? measureInlineObjectParagraph(paragraph, objects, input.width, input.measure, {
           maxRows: input.maxRows - rows.length,
-          zeroWidthUnits,
+          // What stands on none of its lines is laid out by the caller.
+          zeroWidthUnits: [...anchors.marks, ...anchors.letters],
           includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
         })
       : layoutContent(

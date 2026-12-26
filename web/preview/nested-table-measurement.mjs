@@ -1,3 +1,4 @@
+import { cellAnchorUnits } from './cell-anchor-units.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { nestedPictureTableSeparation } from './nested-picture-table-separation.mjs';
 import { validateNestedTableOwnership } from './nested-table-ownership.mjs';
@@ -290,6 +291,10 @@ export function measureNestedTable(
             !usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat) ||
             paragraph === input.paragraphs.at(-1) ||
             paragraphFloats.length > 0;
+          const anchors = cellAnchorUnits(
+            paragraph,
+            new Set([...floatingUnits, ...inlineEntries.map((entry) => entry.unit)]),
+          );
           let flow = pictureFlow
             ? measureNestedCellPictureParagraph(
                 {
@@ -312,7 +317,8 @@ export function measureNestedTable(
                   compactLines: true,
                   compactTerminalAdvance,
                   includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
-                  zeroWidthUnits: [...floatingUnits],
+                  zeroWidthUnits: [...floatingUnits, ...anchors.marks],
+                  textAnchorUnits: anchors.letters,
                 })
               : layoutContent(
                   { paragraphs: [paragraph], limited: false },
