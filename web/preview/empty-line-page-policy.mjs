@@ -1,3 +1,5 @@
+import { shownRowHeight } from './page-row-extents.mjs';
+
 // Bounded rhwp-compatible overflow profile, not a complete Hancom layout rule.
 function followsPaperContainedInlineTable(context) {
   const row = context.previousRow,
@@ -35,6 +37,14 @@ function followsPaperContainedInlineTable(context) {
   );
 }
 
+// The last line fits by its letters. The space below it may already run past the page.
+const followsFittingRow = ({ previousRow: row, bottom, cursor, pageOrdinal, columnOrdinal = 0 }) =>
+  row !== undefined &&
+  row.pageOrdinal === pageOrdinal &&
+  (row.columnOrdinal ?? 0) === columnOrdinal &&
+  Math.abs(row.y + row.height - cursor) < 1e-6 &&
+  (row.hiddenEmptyLine === true || row.y + shownRowHeight(row) <= bottom + 1e-6);
+
 export function canHideOverflowEmptyLine(row, flow, setting, context) {
   return (
     setting.hide_first_empty_line === true &&
@@ -46,7 +56,9 @@ export function canHideOverflowEmptyLine(row, flow, setting, context) {
     context.hiddenCount < 2 &&
     context.fits &&
     context.cursor >= context.top &&
-    (context.cursor <= context.bottom || followsPaperContainedInlineTable(context)) &&
+    (context.cursor <= context.bottom ||
+      followsFittingRow(context) ||
+      followsPaperContainedInlineTable(context)) &&
     context.cursor + row.height > context.bottom &&
     row.kind === 'text' &&
     row.text === '' &&

@@ -11,6 +11,31 @@ import { hwp5ZeroAdvanceInkHeight } from './document-text-page-fit.mjs';
 import { pageRowFitHeight, pageRowRequiredHeight, runsPastPage } from './page-row-extents.mjs';
 import { canHideOverflowEmptyLine } from './empty-line-page-policy.mjs';
 
+const tableFields = [
+  'tableIndex',
+  'tableNode',
+  'tableVerticalSource',
+  'bandOrdinal',
+  'cellFragment',
+  'mandatoryCellFragment',
+];
+
+/**
+ * The space above a paragraph goes to the next page with its first line: 91 of 91 saved paragraphs
+ * with such a space that begin a page begin it with the space.
+ */
+function lineBelowGap(gap, row) {
+  return gap?.kind === 'gap' &&
+    gap.keepNextHeight === undefined &&
+    gap.height > 0 &&
+    tableFields.every((field) => gap[field] === undefined) &&
+    row?.kind === 'text' &&
+    row.section === gap.section &&
+    row.paragraph === gap.paragraph
+    ? (pageRowRequiredHeight(row, row.keepNextHeight ?? 0) ?? 0)
+    : 0;
+}
+
 /** Paginate measured body rows. Caller owns shaping, columns and section selection. */
 export function paginateBodyRows(
   rows,
@@ -186,12 +211,16 @@ export function paginateBodyRows(
   };
   const input = rows[Symbol.iterator]();
   let pending,
+    ahead,
     limited = false,
     positioned = false;
   while (true) {
-    const source = pending ?? input.next().value;
+    const source = pending ?? (ahead ? ahead.value : input.next().value);
+    if (!pending) ahead = undefined;
     pending = undefined;
     if (source === undefined) break;
+    if (source.kind === 'gap') ahead = { value: input.next().value };
+    const belowHeight = ahead ? lineBelowGap(source, ahead.value) : 0;
     if (result.length + flowAnchors.length >= maxRows) {
       limited = true;
       if (source.kind === 'text')
@@ -339,7 +368,9 @@ export function paginateBodyRows(
       };
       const fits = rowFitsColumn && !logicalAnchor ? rowFitsColumn(row, fitContext) : true;
       if (typeof fits !== 'boolean') return unavailable('InvalidPageRowFit');
-      const requiredHeight = requiredRowHeight(row, keepNextHeight);
+      let requiredHeight = requiredRowHeight(row, keepNextHeight);
+      if (belowHeight > 0 && row.height + belowHeight <= bottom - column.y)
+        requiredHeight = Math.max(requiredHeight, row.height + belowHeight);
       if (requiredHeight === null) return invalidRow(row, 'required-height');
       if (observeFit) {
         const rejection = observeFit(row, fitContext, fits);

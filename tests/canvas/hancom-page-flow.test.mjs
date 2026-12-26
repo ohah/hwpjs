@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
+import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
+import {
+  belowHostFloatingTableFlow,
+  withoutSpaceBelowTables,
+} from '../../web/preview/below-host-floating-table-flow.mjs';
+import { endMarkHeight } from '../../web/preview/paragraph-end-mark.mjs';
+
+// A page of 100 pixels of text.
+const setting = {
+  gutter_type: 'left_only',
+  width: 37500,
+  height: 7500,
+  orientation: 'widely',
+  duplicate_margins: 0,
+  margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+  hide_first_empty_line: true,
+};
+const flow = (paragraph, more = {}) => ({
+  section: 0,
+  paragraph,
+  top_level: true,
+  column_break: false,
+  page_break: false,
+  single_column: true,
+  empty_line_eligible: false,
+  ...more,
+});
+const shape = { spacingFormat: 'hwpx' };
+const line = (paragraph, height, textHeight = 10, text = '가') => ({
+  kind: 'text',
+  section: 0,
+  paragraph,
+  text,
+  startUnit: 0,
+  endUnit: text.length,
+  boundaries: [{ unit: 0, x: 0 }, ...(text ? [{ unit: text.length, x: 10 }] : [])],
+  textTop: 0,
+  textHeight,
+  height,
+  paragraphShape: shape,
+});
+const gap = (paragraph, height) => ({ kind: 'gap', text: '', section: 0, paragraph, height });
+const pages = (rows, flows) => {
+  const result = paginateBodyRows(rows, setting, flows);
+  assert.equal(result.state, 'paginated', JSON.stringify(result));
+  const top = (row) => row.y - result.pages[row.pageOrdinal].page.y;
+  return result.rows.map((row) => [row.paragraph, row.kind, row.pageOrdinal, Math.round(top(row))]);
+};
+
+test('only the letters of a line beside an object have to fit the page', () => {
+  const piece = line(0, 16);
+  const { boundaries: _, textTop: _top, textHeight: _height, ...carrier } = piece;
+  assert.equal(documentTextPageFitHeight({ ...carrier, positionedFragments: [piece] }), 10);
+  // The mark of a floating object has no width.
+  const marked = {
+    ...line(0, 16, 10, '\ufffc가'),
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 0 },
+      { unit: 2, x: 10 },
+    ],
+  };
+  assert.equal(documentTextPageFitHeight(marked), 10);
+  marked.boundaries[1].x = 5;
+  assert.equal(documentTextPageFitHeight(marked), null, 'an object in the line');
+});
+
+test('the space above a paragraph goes to the next page with its first line', () => {
+  const rows = [line(0, 80), gap(1, 15), line(1, 16)];
+  assert.deepEqual(pages(rows, [flow(0), flow(1)]), [
+    [0, 'text', 0, 0],
+    [1, 'gap', 1, 0],
+    [1, 'text', 1, 15],
+  ]);
+  // What is taller than a page with its space above does without the space.
+  assert.deepEqual(pages([line(0, 80), gap(1, 15), line(1, 95, 95)], [flow(0), flow(1)]).slice(1), [
+    [1, 'gap', 0, 80],
+    [1, 'text', 1, 0],
+  ]);
+});
+
+test('empty lines hide at the end of a page whose last line has its space below the page', () => {
+  const rows = [
+    line(0, 80),
+    line(1, 25, 18),
+    line(2, 16, 10, ''),
+    line(3, 16, 10, ''),
+    line(4, 16),
+  ];
+  const empty = { empty_line_eligible: true };
+  assert.deepEqual(
+    pages(rows, [flow(0), flow(1), flow(2, empty), flow(3, empty), flow(4)]).map((row) => row[2]),
+    [0, 0, 0, 0, 1],
+  );
+});
+
+const table = (offset, more = {}) => ({
+  section: 0,
+  hostParagraph: 0,
+  tableNode: 7,
+  anchorUnit: 0,
+  parentTableNode: null,
+  pagination: { page_break: 'cell', cell_spacing: 0 },
+  sourceGeometry: {
+    geometry: { treat_as_character: false, vertical_offset: offset },
+    text_wrap: 1,
+    text_flow: 0,
+    hold_anchor: false,
+    vertical_relative: 2,
+    vertical_alignment: 0,
+    flow_with_text: true,
+    allow_overlap: false,
+    ...more,
+  },
+});
+
+test('a line that ends above the table stays there and the table comes at its own place', () => {
+  const paragraph = { section: 0, paragraph: 0, text: '\ufffc가', paragraphShape: shape };
+  const text = {
+    ...line(0, 24, 15),
+    startUnit: 1,
+    endUnit: 2,
+    y: 0,
+    boundaries: [
+      { unit: 1, x: 0 },
+      { unit: 2, x: 10 },
+    ],
+  };
+  const order = (offset, above = 0) => {
+    const sequence = [...(above ? [gap(0, above)] : []), { tableIndex: 0 }, text, gap(0, 5)];
+    const result = belowHostFloatingTableFlow(
+      paragraph,
+      [{ table: table(offset), tableIndex: 0 }],
+      { state: 'measured', sequence, rowCount: sequence.length - 1 },
+    );
+    return result.sequence.map((row) => row.tableIndex ?? [row.kind, row.height]);
+  };
+  // 20 pixels below the paragraph: the letters fit above, their space below gives way.
+  assert.deepEqual(order(1500), [['text', 20], 0]);
+  // The space above the paragraph is a part of the distance.
+  assert.deepEqual(order(1500, 5), [['gap', 5], ['text', 15], 0]);
+  assert.deepEqual(order(750), [0, ['text', 24], ['gap', 5]]);
+});
+
+test('text goes on right below a floating table without the spaces between the paragraphs', () => {
+  const entries = [{ table: table(0) }, { table: table(0), inline: true }];
+  const rows = [{ tableIndex: 0 }, gap(0, 5), gap(1, 5), line(1, 16), gap(2, 5)];
+  assert.deepEqual(withoutSpaceBelowTables(rows, entries), [rows[0], rows[3], rows[4]]);
+  const inline = rows.with(0, { tableIndex: 1 });
+  assert.deepEqual(withoutSpaceBelowTables(inline, entries), inline);
+});
+
+test('the mark that ends a paragraph counts for its last line', () => {
+  const sizes = { 1: 10, 2: 15 };
+  const heightAt = (paragraph, unit) =>
+    sizes[paragraph.characterRanges.findLast((range) => range.start <= unit).charShapeId];
+  const paragraph = {
+    text: '가나다',
+    characterRanges: [
+      { start: 0, end: 3, charShapeId: 1 },
+      { start: 3, end: 3, charShapeId: 2 },
+    ],
+  };
+  assert.equal(endMarkHeight(heightAt, paragraph, 3), 15);
+  assert.equal(endMarkHeight(heightAt, paragraph, 2), 0, 'not the last character');
+  const slice = { ...paragraph, text: '다', textStartUnit: 2, wholeText: '가나다' };
+  assert.equal(endMarkHeight(heightAt, slice, 3), 15);
+  assert.equal(endMarkHeight(heightAt, { ...slice, text: '나', textStartUnit: 1 }, 2), 0);
+  const plain = { text: '가', characterRanges: [{ start: 0, end: 1, charShapeId: 1 }] };
+  assert.equal(endMarkHeight(heightAt, plain, 1), 0, 'a mark like its text');
+});

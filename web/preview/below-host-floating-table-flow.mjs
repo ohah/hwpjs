@@ -1,5 +1,31 @@
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+import { signedInt32 } from './signed-int32.mjs';
+
+/**
+ * Text goes on right below a table that keeps it above and below. The space after its paragraph and
+ * the space before the next one were used up above the table: 24 of 24 saved paragraphs start there.
+ */
+export function withoutSpaceBelowTables(sequence, entries) {
+  let below = false;
+  return sequence.filter((row) => {
+    if (row.tableIndex !== undefined) {
+      const { table, inline, paperFlow } = entries[row.tableIndex] ?? {},
+        source = table?.sourceGeometry;
+      below =
+        !inline &&
+        !paperFlow &&
+        source?.geometry?.treat_as_character === false &&
+        source.text_wrap === 1 &&
+        source.vertical_relative === 2;
+      return true;
+    }
+    if (below && row.kind === 'gap') return false;
+    below = false;
+    return true;
+  });
+}
 
 // A table at the foot of the page or the paper leaves the lines of its paragraph where they are. It
 // would push them to the next page if it came first.
@@ -19,8 +45,23 @@ export function pageFootTableFlow(entries, flow) {
   return { ...flow, sequence: [...flow.sequence.filter((row) => !isTable(row)), table] };
 }
 
-// A floating table keeps its paragraph anchor. Only complete text lines above
-// its top are consumed before the existing CELL planner reserves the table.
+// How far below its paragraph a table begins, counted before the space above the paragraph.
+function tableTop(table) {
+  const source = table?.sourceGeometry,
+    offset = signedInt32(source?.geometry?.vertical_offset);
+  return (
+    paragraphCellOffset(table) ??
+    (offset > 0 && source.vertical_relative === 2 && source.vertical_alignment === 0
+      ? hwpUnitPixels(offset)
+      : null)
+  );
+}
+
+/**
+ * A line of the paragraph whose letters end above the table stays there: all 28 lines with text that
+ * Hancom Office saved beside such a table do. Only the space below the last of them gives way to
+ * the table, and the space below the paragraph with it when no line is left for the other side.
+ */
 export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns = false } = {}) {
   if (
     columns ||
@@ -30,8 +71,6 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     !entries[0] ||
     typeof entries[0] !== 'object' ||
     paragraph?.paragraphShape?.spacingFormat !== 'hwpx' ||
-    (paragraph.paragraphShape.before ?? 0) !== 0 ||
-    (paragraph.paragraphShape.after ?? 0) !== 0 ||
     typeof paragraph.text !== 'string' ||
     !paragraph.text.startsWith('\ufffc') ||
     paragraph.text.lastIndexOf('\ufffc') !== 0
@@ -39,7 +78,7 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     return flow;
   const { table, tableIndex } = entries[0],
     source = table?.sourceGeometry;
-  const top = paragraphCellOffset(table);
+  const top = tableTop(table);
   if (
     top === null ||
     top <= 0 ||
@@ -47,18 +86,23 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     table.section !== paragraph.section ||
     table.hostParagraph !== paragraph.paragraph ||
     table.anchorUnit !== 0 ||
-    table.sourceCaption ||
     table.pagination.cell_spacing !== 0 ||
+    source.geometry.treat_as_character !== false ||
     source.text_wrap !== 1 ||
     source.text_flow !== 0 ||
     source.hold_anchor !== false ||
     !Number.isSafeInteger(tableIndex) ||
-    tableIndex < 0 ||
-    flow.sequence[0]?.tableIndex !== tableIndex
+    tableIndex < 0
   )
     return flow;
-  const rows = flow.sequence.slice(1);
-  if (!rows.length || flow.rowCount !== rows.length) return flow;
+  const at = flow.sequence.findIndex((row) => row.tableIndex === tableIndex);
+  const before = flow.sequence.slice(0, at),
+    rest = flow.sequence.slice(at + 1);
+  if (at < 0 || at > 1 || before.some((row) => row.kind !== 'gap')) return flow;
+  const trailing = rest.at(-1)?.kind === 'gap' ? [rest.pop()] : [];
+  const rows = rest,
+    above = before[0]?.height ?? 0;
+  if (!rows.length || flow.rowCount !== before.length + rows.length + trailing.length) return flow;
   let unit = 1,
     previousY = -Infinity,
     prefix = 0;
@@ -78,10 +122,17 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
       row.text !== paragraph.text.slice(unit, row.endUnit)
     )
       return flow;
-    if (prefix === index && row.y + ink <= top) prefix++;
+    if (prefix === index && above + row.y + ink <= top) prefix++;
     previousY = row.y;
     unit = row.endUnit;
   }
   if (!prefix || unit !== paragraph.text.length) return flow;
-  return { ...flow, sequence: [...rows.slice(0, prefix), flow.sequence[0], ...rows.slice(prefix)] };
+  const lines = rows.slice(0, prefix),
+    last = lines[prefix - 1];
+  lines[prefix - 1] = { ...last, height: Math.min(last.height, top - above - last.y) };
+  const below = rows.slice(prefix);
+  return {
+    ...flow,
+    sequence: [...before, ...lines, flow.sequence[at], ...below, ...(below.length ? trailing : [])],
+  };
 }

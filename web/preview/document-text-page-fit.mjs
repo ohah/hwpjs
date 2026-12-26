@@ -3,6 +3,19 @@ import { currentParagraphSpacing } from './paragraph-spacing-source.mjs';
 
 // Document-metric text advances include trailing line spacing. At a page edge only what the line
 // shows must fit, text or an object in it; placement still consumes the full advance.
+/** The mark of a floating object or of a control takes no width, and no height either. */
+function hasOnlyZeroWidthMarks(row) {
+  const points = row.boundaries;
+  if (!Array.isArray(points)) return false;
+  for (let index = 1; index < points.length; index++) {
+    const { unit, x } = points[index - 1],
+      next = points[index];
+    const text = row.text.slice(unit - row.startUnit, next?.unit - row.startUnit);
+    if (text.includes('\ufffc') && !(Number.isFinite(x) && next.x === x)) return false;
+  }
+  return points.at(-1)?.unit === row.startUnit + row.text.length;
+}
+
 function hasOnlyHwp5SectionPrefix(row) {
   if (
     row.paragraph !== 0 ||
@@ -33,6 +46,7 @@ function textInkHeight(row, allowZeroAdvance) {
     typeof row.text !== 'string' ||
     (row.text.includes('\ufffc') &&
       objects === null &&
+      !hasOnlyZeroWidthMarks(row) &&
       !(allowZeroAdvance && hasOnlyHwp5SectionPrefix(row))) ||
     row.inlineTables ||
     row.sourceObjectAnchor ||
@@ -61,8 +75,15 @@ export function hwp5ZeroAdvanceInkHeight(row) {
   return spacing?.kind === 0 && spacing.value === 0 ? textInkHeight(row, true) : null;
 }
 
+/** Beside a floating object a line stands in pieces of the same height. */
+function piecesInkHeight(pieces) {
+  const inks = pieces.map(plainDocumentTextInkHeight);
+  return inks.length && inks.every((ink) => ink !== null) ? Math.max(...inks) : null;
+}
+
 export function documentTextPageFitHeight(row) {
-  return usesDocumentFontMetrics(row?.paragraphShape?.spacingFormat)
-    ? (hwp5ZeroAdvanceInkHeight(row) ?? plainDocumentTextInkHeight(row))
-    : null;
+  if (!usesDocumentFontMetrics(row?.paragraphShape?.spacingFormat)) return null;
+  return row.positionedFragments
+    ? piecesInkHeight(row.positionedFragments)
+    : (hwp5ZeroAdvanceInkHeight(row) ?? plainDocumentTextInkHeight(row));
 }

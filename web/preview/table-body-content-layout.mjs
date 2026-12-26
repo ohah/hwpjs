@@ -32,6 +32,7 @@ import { measureTableColumnParagraph, remeasureTableColumnRow } from './table-co
 import {
   belowHostFloatingTableFlow,
   pageFootTableFlow,
+  withoutSpaceBelowTables,
 } from './below-host-floating-table-flow.mjs';
 import { measureBlockTableHost } from './block-table-host-flow.mjs';
 import { measureMixedTableHost } from './mixed-table-host-flow.mjs';
@@ -741,7 +742,8 @@ export function layoutTableBodyContent(
               paginatePictureRows(rows, setting, flows, picturesIn(rows), body, options),
           }
         : {};
-  let result = layoutMeasuredMultipleTables(entries, sequence, setting, flows, {
+  const flowing = withoutSpaceBelowTables(sequence, entries);
+  let result = layoutMeasuredMultipleTables(entries, flowing, setting, flows, {
     maxRows,
     rowFitsColumn: inlineTableRowFitsPaper,
     // These plain table bands keep source widths through column remeasurement.
