@@ -90,7 +90,7 @@ const Move = union(enum) {
     /// Into a group, at this place.
     enter: [2]i32,
     /// Out of a group, whose place for the object was this one.
-    leave: [2]f64,
+    leave: struct { origin: [2]f64, turn: model.Turn },
 };
 /// Writes a component and everything below it on another level.
 fn move(s: *const Sheet, out: *std.ArrayList(u8), node: usize, level: usize, way: Move) !void {
@@ -106,6 +106,7 @@ fn move(s: *const Sheet, out: *std.ArrayList(u8), node: usize, level: usize, way
         var shape = try Shape.read(s.a, s.payload(at), layout);
         var offset = [2]i32{ shape.value.offset_x, shape.value.offset_y };
         var depth = shape.value.group_count;
+        var turn: ?model.Turn = null;
         switch (way) {
             .enter => |place| {
                 for (0..2) |axis| {
@@ -116,7 +117,8 @@ fn move(s: *const Sheet, out: *std.ArrayList(u8), node: usize, level: usize, way
                 depth = try std.math.add(u16, depth, 1);
             },
             .leave => |place| {
-                const alone = try model.leave(shape.translation, shape.pairs, place);
+                const alone = try model.leave(shape.translation, shape.pairs, place.origin);
+                if (own) turn = model.together(place.turn, .{ .angle = shape.value.rotation_angle, .flip = .{ shape.value.horizontalFlip(), shape.value.verticalFlip() } });
                 shape.pairs = shape.pairs[1..];
                 shape.pairs[0] = alone.pair;
                 shape.translation = alone.translation;
@@ -124,11 +126,18 @@ fn move(s: *const Sheet, out: *std.ArrayList(u8), node: usize, level: usize, way
                 depth = try std.math.sub(u16, depth, 1);
             },
         }
-        try s.record(out, Tag.component, next, try shape.write(s.a, s.payload(at), if (own and way == .leave) .double_id else .single_id, offset, depth));
+        const wide = own and way == .leave;
+        const bytes = try shape.write(s.a, s.payload(at), if (wide) .double_id else .single_id, offset, depth);
+        if (turn) |value| {
+            const sizes = shape.value.current_size_offset + 4;
+            put(u32, bytes, sizes + 8, (shape.value.attributes & ~@as(u32, 3)) | @intFromBool(value.flip[0]) | @as(u32, @intFromBool(value.flip[1])) << 1);
+            put(i16, bytes, sizes + 12, @intCast(value.angle));
+        }
+        try s.record(out, Tag.component, next, bytes);
     }
 }
 /// A drawing in the text of a box is no member of the group around the box.
-fn part(s: *const Sheet, node: usize, root: usize) bool {
+pub fn part(s: *const Sheet, node: usize, root: usize) bool {
     var next = node;
     while (next != root) next = parent: {
         const above = s.tree.nodes[next].parent orelse return false;
@@ -145,6 +154,8 @@ pub fn ungroup(s: *Sheet, control: usize) !void {
     const node = try component(s, control);
     if (try get(u32, s.payload(node), 0) != group_id) return error.InvalidGroupTarget;
     const links = try @import("../body/control_links.zig").Links.build(s.a, s.tree);
+    const outside = (try Shape.read(s.a, s.payload(node), .double_id)).value;
+    const whole_turn: model.Turn = .{ .angle = outside.rotation_angle, .flip = .{ outside.horizontalFlip(), outside.verticalFlip() } };
     const common = s.payload(control);
     const outer = [2]i64{ try get(u32, common, Common.width), try get(u32, common, Common.height) };
     const order = try get(i32, common, Common.order);
@@ -165,7 +176,7 @@ pub fn ungroup(s: *Sheet, control: usize) !void {
         put(i32, bytes, Common.order, order + count);
         put(u32, bytes, Common.instance, try s.id());
         try s.record(&out, Tag.control, level, bytes);
-        try move(s, &out, next, level + 1, .{ .leave = .{ bounds[0], bounds[1] } });
+        try move(s, &out, next, level + 1, .{ .leave = .{ .origin = .{ bounds[0], bounds[1] }, .turn = whole_turn } });
         count += 1;
     }
     if (count == 0) return error.UnsupportedObjectStructure;

@@ -14,7 +14,7 @@ fn known(w: *const Work, node: usize) bool {
     return false;
 }
 /// The objects of a group, not those in the text of a box.
-fn next(w: *const Work, node: ?usize) ?usize {
+pub fn next(w: *const Work, node: ?usize) ?usize {
     var at = node;
     while (at) |value| : (at = w.tree.elements[value].next_sibling) if (known(w, value)) return value;
     return null;
@@ -55,8 +55,8 @@ pub fn group(w: *Work, request: model.Request) !void {
     try place.append(w.a, pos);
     const one = try w.matrices(model.identity, &.{.{ model.identity, model.identity }});
     const xml = try w.print("<hp:container xmlns:hp=\"{s}\" id=\"{d}\" zOrder=\"{d}\" numberingType=\"PICTURE\" textWrap=\"{s}\" textFlow=\"{s}\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{d}\"><hp:offset x=\"0\" y=\"0\"/><hp:orgSz width=\"{d}\" height=\"{d}\"/><hp:curSz width=\"{d}\" height=\"{d}\"/><hp:flip horizontal=\"0\" vertical=\"0\"/><hp:rotationInfo angle=\"0\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"1\"/>{s}{s}<hp:sz width=\"{d}\" widthRelTo=\"ABSOLUTE\" height=\"{d}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{s}{s}</hp:container>", .{
-        uri,       try w.id(),          entries.items[entries.items.len - 1].order, try w.text(first, "textWrap") orelse "TOP_AND_BOTTOM", try w.text(first, "textFlow") orelse "BOTH_SIDES", try w.id(), size[0], size[1], size[0], size[1], @divTrunc(size[0], 2), @divTrunc(size[1], 2), one,
-        children.items, size[0], size[1], try w.part(distance.pos, &place), if (w.child(first, "outMargin")) |margin| w.tree.sourceOf(margin) else "",
+        uri,            try w.id(), entries.items[entries.items.len - 1].order, try w.text(first, "textWrap") orelse "TOP_AND_BOTTOM", try w.text(first, "textFlow") orelse "BOTH_SIDES",                         try w.id(), size[0], size[1], size[0], size[1], @divTrunc(size[0], 2), @divTrunc(size[1], 2), one,
+        children.items, size[0],    size[1],                                    try w.part(distance.pos, &place),                      if (w.child(first, "outMargin")) |margin| w.tree.sourceOf(margin) else "",
     });
     for (entries.items) |entry| {
         try w.add(w.whole(entry.member.node, if (entry.member.node == first) xml else ""));
@@ -102,6 +102,7 @@ pub fn ungroup(w: *Work, node: usize) !void {
     const box = try w.need(node, "sz");
     const outer = [2]i64{ try w.unsigned(box, "width"), try w.unsigned(box, "height") };
     const margin = if (w.child(node, "outMargin")) |value| w.tree.sourceOf(value) else "";
+    const outside = try turnOf(w, node);
     var order = try w.signed(node, "zOrder");
     var out: std.ArrayList(u8) = .empty;
     var child = next(w, w.tree.elements[node].first_child);
@@ -116,8 +117,11 @@ pub fn ungroup(w: *Work, node: usize) !void {
             try w.print("{d}", .{try w.id()}), try w.print("{d}", .{order}), "PICTURE", try w.text(node, "textWrap") orelse "TOP_AND_BOTTOM", try w.text(node, "textFlow") orelse "BOTH_SIDES", "0",
         }));
         try leave(w, &changes, value, rendering, .{ bounds[0], bounds[1] });
+        const turn = model.together(outside, try turnOf(w, value));
+        if (w.child(value, "flip")) |mirror|
+            try changes.append(w.a, try w.tag(mirror, &.{ "horizontal", "vertical" }, .{ if (turn.flip[0]) "1" else "0", if (turn.flip[1]) "1" else "0" }));
         if (w.child(value, "rotationInfo")) |info|
-            try changes.append(w.a, try w.tag(info, &.{ "centerX", "centerY" }, .{ try w.print("{d}", .{@divTrunc(size[0], 2)}), try w.print("{d}", .{@divTrunc(size[1], 2)}) }));
+            try changes.append(w.a, try w.tag(info, &.{ "angle", "centerX", "centerY" }, .{ try w.print("{d}", .{turn.angle}), try w.print("{d}", .{@divTrunc(size[0], 2)}), try w.print("{d}", .{@divTrunc(size[1], 2)}) }));
         var place: std.ArrayList(writer.Change) = .empty;
         try place.append(w.a, try w.relocate(distance, outer, at, size));
         const end = (w.tree.elements[value].end_tag orelse return error.UnsupportedObjectStructure).start;
@@ -127,6 +131,13 @@ pub fn ungroup(w: *Work, node: usize) !void {
     }
     try w.add(w.whole(node, out.items));
     try w.flow(node);
+}
+fn turnOf(w: *const Work, node: usize) !model.Turn {
+    const mirror = w.child(node, "flip");
+    return .{
+        .angle = if (w.child(node, "rotationInfo")) |info| try w.signed(info, "angle") else 0,
+        .flip = if (mirror) |at| .{ try w.yes(at, "horizontal"), try w.yes(at, "vertical") } else .{ false, false },
+    };
 }
 fn whole(value: f64) i64 {
     return @intFromFloat(@round(value));

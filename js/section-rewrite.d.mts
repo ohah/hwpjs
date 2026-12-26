@@ -9,6 +9,15 @@ export interface SectionRewrite {
   readonly value?: number;
   /** The objects of a new group and their places in it, in HWPUNIT. */
   readonly members?: readonly { readonly node: number; readonly x: number; readonly y: number }[];
+  /** The size of an object before it turns. */
+  readonly width?: number;
+  readonly height?: number;
+  /** Distances, the side that a new size leaves alone, or the brightness and the contrast. */
+  readonly x?: number;
+  readonly y?: number;
+  /** Of a shadow, as 0xRRGGBB. */
+  readonly color?: number;
 }
+export const SECTION_REWRITE_VALUES: readonly string[];
 export const SECTION_REWRITES: readonly SectionRewriteAction[];
 export function checkedSectionRewrite(input: unknown): Readonly<Record<string, unknown>>;

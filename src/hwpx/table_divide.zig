@@ -8,8 +8,8 @@ const Work = @import("section_rewrite.zig").Work;
 const uri = @import("document_xml.zig").paragraph_uri;
 const max_cells = 4096;
 
-const Table = struct { node: usize, rows: u32, columns: u32, grid: grids.Grid, heights: []u32 };
-fn read(w: *const Work, node: usize) !Table {
+pub const Table = struct { node: usize, rows: u32, columns: u32, grid: grids.Grid, heights: []u32 };
+pub fn read(w: *const Work, node: usize) !Table {
     if (!fields.childIs(w.tree, node, "tbl")) return error.InvalidSourceTableTarget;
     const rows = try w.unsigned(node, "rowCnt");
     const columns = try w.unsigned(node, "colCnt");

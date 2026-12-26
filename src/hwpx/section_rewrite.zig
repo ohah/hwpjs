@@ -36,6 +36,13 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         .table_divide => try @import("table_divide.zig").divide(&work, own.node, @intCast(own.value)),
         .table_join => try @import("table_divide.zig").join(&work, own.node),
         .turn_by, .turn_to, .flip_horizontal, .flip_vertical => try @import("object_turn.zig").turn(&work, own),
+        .place => try @import("object_frame.zig").place(&work, own),
+        .resize => try @import("object_frame.zig").resize(&work, own),
+        .table_flip_rows, .table_flip_columns, .table_transpose => try @import("table_flip.zig").flip(&work, own.node, request.action),
+        .picture_look => try @import("object_look.zig").picture(&work, own),
+        .shadow => try @import("object_look.zig").shadow(&work, own),
+        .fix_size => try @import("object_look.zig").fixSize(&work, own),
+        .lock => try work.add(try work.tag(own.node, &.{"lock"}, .{if (own.value == 0) "0" else "1"})),
         .group => try @import("object_group.zig").group(&work, own),
         .ungroup => {
             const groups = @import("object_group.zig");

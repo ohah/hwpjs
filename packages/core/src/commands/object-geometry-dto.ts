@@ -23,7 +23,19 @@ export type SectionRewriteAction =
   | 'flip-horizontal'
   | 'flip-vertical'
   | 'group'
-  | 'ungroup';
+  | 'ungroup'
+  /** The distances of a floating object. */
+  | 'place'
+  /** The size of an object that turned, or of a group. */
+  | 'resize'
+  | 'table-flip-rows'
+  | 'table-flip-columns'
+  | 'table-transpose'
+  /** The brightness, the contrast and the colors of a picture. */
+  | 'picture-look'
+  | 'shadow'
+  | 'fix-size'
+  | 'lock';
 export interface ObjectGeometryOwner {
   readonly ownerNode: number;
   readonly componentNode: number | null;

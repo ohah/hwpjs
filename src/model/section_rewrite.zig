@@ -4,7 +4,7 @@ const std = @import("std");
 const affine = @import("../geometry/affine_row.zig");
 pub const Matrix = affine.Matrix;
 pub const identity: Matrix = .{ 1, 0, 0, 0, 1, 0 };
-pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup };
+pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, picture_look, shadow, fix_size, lock };
 /// An object of a new group and its place in the group.
 pub const Member = struct { node: usize, x: i32, y: i32 };
 pub const Request = struct {
@@ -15,6 +15,16 @@ pub const Request = struct {
     /// The first row of the second table, or degrees.
     value: i32 = 0,
     members: []const Member = &.{},
+    /// The new size of an object before it turns.
+    width: u32 = 0,
+    height: u32 = 0,
+    /// The new distances of a floating object, the side that a new size leaves alone (0 is the start,
+    /// 1 the middle and 2 the end), the brightness and the contrast of a picture, or the distances of
+    /// a shadow.
+    x: i32 = 0,
+    y: i32 = 0,
+    /// Of a shadow, as 0xRRGGBB.
+    color: u32 = 0,
     revision: u64,
 };
 pub fn validate(request: Request) !void {
@@ -22,6 +32,10 @@ pub fn validate(request: Request) !void {
     switch (request.action) {
         .table_divide => if (request.value < 1) return error.InvalidTableDivision,
         .turn_by, .turn_to => if (request.value < -360 or request.value > 360) return error.InvalidSectionRewrite,
+        // The effects of a picture, and the kinds of a shadow.
+        .picture_look => if (request.value < 0 or request.value > 2 or @abs(request.x) > 100 or @abs(request.y) > 100) return error.InvalidSectionRewrite,
+        .fix_size, .lock => if (request.value < 0 or request.value > 1) return error.InvalidSectionRewrite,
+        .shadow => if (request.value < 0 or request.value > 8 or request.color > 0xffffff) return error.InvalidSectionRewrite,
         else => if (request.value != 0) return error.InvalidSectionRewrite,
     }
     for (request.members, 0..) |member, index| {
@@ -29,6 +43,8 @@ pub fn validate(request: Request) !void {
         for (request.members[0..index]) |other| if (other.node == member.node) return error.InvalidSectionRewrite;
     }
     if (request.members.len != 0 and request.members[0].node != request.node) return error.InvalidSectionRewrite;
+    if ((request.action == .resize) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite;
+    if (request.action == .resize and (request.x < 0 or request.x > 2 or request.y < 0 or request.y > 2 or @max(request.width, request.height) > std.math.maxInt(i32))) return error.InvalidSectionRewrite;
 }
 
 pub const RowCell = struct { row: u32, span: u32, height: u32 };
@@ -60,6 +76,38 @@ pub fn sum(values: []const u32) !u32 {
     return result;
 }
 
+pub const Place = struct { row: u32, column: u32, row_span: u32, column_span: u32, width: u32, height: u32 };
+/// Where the cells of a table go when its rows or columns change ends or trade places.
+pub const Flip = struct {
+    action: Action,
+    rows: u32,
+    columns: u32,
+    /// New sizes when rows become columns: the table keeps its width, and every row has one height.
+    widths: []const u32 = &.{},
+    row_height: u32 = 0,
+    height: ?u32 = null,
+
+    pub fn place(self: Flip, cell: Place) Place {
+        var next = cell;
+        switch (self.action) {
+            .table_flip_rows => next.row = self.rows - cell.row - cell.row_span,
+            .table_flip_columns => next.column = self.columns - cell.column - cell.column_span,
+            else => {
+                next = .{ .row = cell.column, .column = cell.row, .row_span = cell.column_span, .column_span = cell.row_span, .width = 0, .height = self.row_height * cell.column_span };
+                for (self.widths[next.column..][0..next.column_span]) |width| next.width += width;
+            },
+        }
+        return next;
+    }
+};
+pub fn flipTable(a: std.mem.Allocator, action: Action, size: [2]u32, width: u32, heights: []const u32) !Flip {
+    if (action != .table_transpose) return .{ .action = action, .rows = size[0], .columns = size[1] };
+    const widths = try a.alloc(u32, size[0]);
+    for (widths, 0..) |*value, index| value.* = @intCast(@as(u64, width) * (index + 1) / size[0] - @as(u64, width) * index / size[0]);
+    const row_height = std.mem.max(u32, heights);
+    return .{ .action = action, .rows = size[1], .columns = size[0], .widths = widths, .row_height = row_height, .height = try std.math.mul(u32, row_height, size[1]) };
+}
+
 pub const Align = enum { start, center, end };
 /// The distance of a box that stands `at` inside another one, whose distance is known. Distances are
 /// measured to the edge or the middle that the alignment names.
@@ -82,7 +130,16 @@ pub const Shape = struct {
     translation: Matrix,
     rotation: Matrix,
 };
-pub const Turned = struct { angle: u16, flip: [2]bool, box: [2]u32, offset: [2]i32, translation: Matrix, rotation: Matrix };
+pub const Turned = struct {
+    angle: u16,
+    flip: [2]bool,
+    box: [2]u32,
+    offset: [2]i32,
+    translation: Matrix,
+    rotation: Matrix,
+    /// What happened to the points of the old box.
+    change: Change,
+};
 
 /// Exact for right angles.
 fn direction(angle: i32) [2]f64 {
@@ -138,7 +195,107 @@ pub fn turn(shape: Shape, action: Action, value: i32) !Turned {
             rotation[place] = number + 0.0;
         }
     };
-    return .{ .angle = angle, .flip = flip, .box = box, .offset = offset, .translation = moved(offset), .rotation = rotation };
+    return .{ .angle = angle, .flip = flip, .box = box, .offset = offset, .translation = moved(offset), .rotation = rotation, .change = .{ .matrix = around } };
+}
+
+pub const Sized = struct {
+    box: [2]u32,
+    offset: [2]i32,
+    translation: Matrix,
+    pair: Pair,
+    /// The place of the new box in the old one.
+    at: [2]i64,
+    change: Change,
+};
+/// Another size along the sides of an object. A side or the middle stays where it is on the page.
+pub fn resize(shape: Shape, scale: Matrix, to: [2]u32, stays: [2]i32) !Sized {
+    const old = try affine.multiply(shape.translation, shape.rotation);
+    const back = try inverse(old);
+    // Turns and mirrors have no size of their own.
+    if (@abs(@abs(old[0] * old[4] - old[1] * old[3]) - 1) > 1e-3) return error.UnsupportedObjectTransform;
+    const way = direction(shape.angle);
+    const middle = [2]f64{ shape.box[0] / 2, shape.box[1] / 2 };
+    const center = try affine.transformPoint(back, middle);
+    var side: [2]f64 = undefined;
+    var stretch: Matrix = identity;
+    for (0..2) |axis| {
+        side[axis] = @floatFromInt(to[axis]);
+        const factor = if (shape.size[axis] > 0) side[axis] / shape.size[axis] else 1;
+        stretch[axis * 4] = factor;
+        stretch[axis * 3 + 2] = side[axis] / 2 - factor * center[axis];
+    }
+    var result: Sized = undefined;
+    var rotation = old;
+    for (0..2) |axis| {
+        const row = axis * 3;
+        const span = side[0] * @abs(old[row]) + side[1] * @abs(old[row + 1]);
+        result.box[axis] = std.math.lossyCast(u32, @round(span));
+        const half = @as(f64, @floatFromInt(result.box[axis])) / 2;
+        result.offset[axis] = std.math.lossyCast(i32, @round(half - side[axis] / 2));
+        rotation[row + 2] = half - @as(f64, @floatFromInt(result.offset[axis])) - old[row] * side[0] / 2 - old[row + 1] * side[1] / 2;
+        const turned = [2]f64{ if (axis == 0) way[0] else way[1], if (axis == 0) -way[1] else way[0] };
+        var corner = middle[axis] - half;
+        for (0..2) |other| corner += turned[other] * @as(f64, @floatFromInt(stays[other] - 1)) / 2 * (shape.size[other] - side[other]);
+        result.at[axis] = std.math.lossyCast(i64, @round(corner));
+    }
+    result.translation = moved(result.offset);
+    result.pair = .{ try affine.multiply(stretch, scale), rotation };
+    const now = try affine.multiply(result.translation, rotation);
+    result.change = .{ .matrix = try affine.multiply(now, try affine.multiply(stretch, back)), .stretch = .{ stretch[0], stretch[4] } };
+    return result;
+}
+fn inverse(matrix: Matrix) !Matrix {
+    const size = matrix[0] * matrix[4] - matrix[1] * matrix[3];
+    if (@abs(size) < 1e-12) return error.UnsupportedObjectTransform;
+    const a = matrix[4] / size;
+    const b = -matrix[1] / size;
+    const c = -matrix[3] / size;
+    const d = matrix[0] / size;
+    return .{ a, b, -a * matrix[2] - b * matrix[5], c, d, -c * matrix[2] - d * matrix[5] };
+}
+/// How a group moves the points of its box, and with them every object below it.
+pub const Change = struct {
+    matrix: Matrix,
+    /// Another size of the group, along its own sides.
+    stretch: ?[2]f64 = null,
+
+    pub const Child = struct { translation: Matrix, pair: Pair, shift: [2]i32 };
+    /// `pair` is that of the group in the matrices of the object.
+    pub fn child(self: Change, translation: Matrix, pair: Pair) !Child {
+        if (translation[0] != 1 or translation[1] != 0 or translation[3] != 0 or translation[4] != 1) return error.UnsupportedObjectTransform;
+        const old = [2]f64{ translation[2], translation[5] };
+        const point = try affine.transformPoint(self.matrix, old);
+        var linear = self.matrix;
+        linear[2] = 0;
+        linear[5] = 0;
+        var next: Child = .{ .translation = identity, .pair = pair, .shift = undefined };
+        for (0..2) |axis| {
+            next.translation[axis * 3 + 2] = point[axis];
+            next.shift[axis] = std.math.lossyCast(i32, @round(point[axis]) - @round(old[axis]));
+        }
+        if (self.stretch) |factors| {
+            const at = try affine.transformPoint(linear, .{ pair[1][2], pair[1][5] });
+            next.pair[1][2] = at[0];
+            next.pair[1][5] = at[1];
+            next.pair[0] = try affine.multiply(.{ factors[0], 0, 0, 0, factors[1], 0 }, pair[0]);
+        } else next.pair[1] = try affine.multiply(linear, pair[1]);
+        return next;
+    }
+    /// The size of an object below, along sides that turned by an angle of their own.
+    pub fn length(self: Change, size: [2]f64, angle: i32) [2]f64 {
+        const factors = self.stretch orelse return size;
+        const way = direction(angle);
+        return .{
+            size[0] * std.math.hypot(factors[0] * way[0], factors[1] * way[1]),
+            size[1] * std.math.hypot(factors[0] * way[1], factors[1] * way[0]),
+        };
+    }
+};
+/// The turn of an object that leaves a group which itself had turned.
+pub const Turn = struct { angle: i32, flip: [2]bool };
+pub fn together(group: Turn, own: Turn) Turn {
+    const mirrored = group.flip[0] != group.flip[1];
+    return .{ .angle = @mod(group.angle + if (mirrored) -own.angle else own.angle, 360), .flip = .{ group.flip[0] != own.flip[0], group.flip[1] != own.flip[1] } };
 }
 pub fn moved(offset: [2]i32) Matrix {
     return .{ 1, 0, @floatFromInt(offset[0]), 0, 1, @floatFromInt(offset[1]) };
@@ -178,7 +335,7 @@ pub fn leave(translation: Matrix, pairs: []const Pair, origin: [2]f64) !struct {
         pair = .{ try affine.multiply(group[0], try affine.multiply(own[1], own[0])), group[1] };
     } else {
         const wide = group[0][0];
-        if (!straight(group[1]) or !straight(group[0]) or wide == 0 or @abs(wide - group[0][4]) > 1e-3 * @abs(wide)) return error.UnsupportedObjectTransform;
+        if (!straight(group[0]) or wide == 0 or @abs(wide - group[0][4]) > 1e-3 * @abs(wide)) return error.UnsupportedObjectTransform;
         const scale: Matrix = .{ wide, 0, 0, 0, group[0][4], 0 };
         const back: Matrix = .{ 1 / wide, 0, 0, 0, 1 / group[0][4], 0 };
         pair = .{ try affine.multiply(scale, own[0]), try affine.multiply(group[1], try affine.multiply(group[0], try affine.multiply(own[1], back))) };
@@ -208,6 +365,40 @@ test "a turned object keeps its middle and comes back exactly" {
     const mirror = try turn(again, .flip_horizontal, 0);
     try std.testing.expectEqual(@as(u16, 330), mirror.angle);
     try std.testing.expect(mirror.flip[0] and !mirror.flip[1]);
+}
+test "another size leaves the opposite corner of a turned object alone" {
+    const start: Shape = .{ .angle = 0, .flip = .{ false, false }, .box = .{ 8000, 4000 }, .size = .{ 8000, 4000 }, .translation = identity, .rotation = identity };
+    const turned = try turn(start, .turn_by, 30);
+    const shape: Shape = .{ .angle = 30, .flip = turned.flip, .box = .{ @floatFromInt(turned.box[0]), @floatFromInt(turned.box[1]) }, .size = start.size, .translation = turned.translation, .rotation = turned.rotation };
+    const half: Matrix = .{ 0.5, 0, 0, 0, 0.5, 0 };
+    const sized = try resize(shape, half, .{ 10000, 6000 }, .{ 0, 0 });
+    const before = try compose(shape.translation, &.{.{ half, shape.rotation }});
+    const now = try compose(sized.translation, &.{sized.pair});
+    const corner = try affine.transformPoint(now, .{ 0, 0 });
+    const old = try affine.transformPoint(before, .{ 0, 0 });
+    for (0..2) |axis| try std.testing.expectApproxEqAbs(old[axis], corner[axis] + @as(f64, @floatFromInt(sized.at[axis])), 1);
+    const box = try bounds(now, .{ 16000, 8000 });
+    for (0..2) |axis| {
+        try std.testing.expectApproxEqAbs(@as(f64, 0), box[axis], 1);
+        try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(sized.box[axis])), box[axis + 2], 1);
+    }
+}
+test "a group takes the objects in it along" {
+    const start: Shape = .{ .angle = 0, .flip = .{ false, false }, .box = .{ 8000, 4000 }, .size = .{ 8000, 4000 }, .translation = identity, .rotation = identity };
+    const place = moved(.{ 1000, 500 });
+    const pairs = [_]Pair{ .{ identity, identity }, .{ .{ 2, 0, 0, 0, 2, 0 }, identity } };
+    const corner = try affine.transformPoint(try compose(place, &pairs), .{ 100, 100 });
+    const turned = try turn(start, .turn_by, 30);
+    const child = try turned.change.child(place, pairs[0]);
+    const now = try affine.transformPoint(try compose(child.translation, &.{ child.pair, pairs[1] }), .{ 100, 100 });
+    const expected = try affine.transformPoint(turned.change.matrix, corner);
+    for (expected, now) |left, right| try std.testing.expectApproxEqAbs(left, right, 1e-6);
+    const again: Shape = .{ .angle = 30, .flip = turned.flip, .box = .{ @floatFromInt(turned.box[0]), @floatFromInt(turned.box[1]) }, .size = start.size, .translation = turned.translation, .rotation = turned.rotation };
+    const sized = try resize(again, identity, .{ 16000, 4000 }, .{ 0, 0 });
+    const wide = try sized.change.child(child.translation, child.pair);
+    const last = try affine.transformPoint(try compose(wide.translation, &.{ wide.pair, pairs[1] }), .{ 100, 100 });
+    const target = try affine.transformPoint(sized.change.matrix, now);
+    for (target, last) |left, right| try std.testing.expectApproxEqAbs(left, right, 1e-6);
 }
 test "an object that leaves a scaled group shows the same box" {
     const pairs = [_]Pair{ .{ .{ 0.9, 0, 0, 0, 0.9, 0 }, identity }, .{ .{ 0.5, 0, 310, 0, 0.5, 0 }, identity } };

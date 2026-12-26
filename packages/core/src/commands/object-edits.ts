@@ -15,7 +15,7 @@ import {
   ownObjectGeometryRecord,
 } from '../../../../js/object-geometry-edit.mjs';
 import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
-import { checkedSectionRewrite } from '../../../../js/section-rewrite.mjs';
+import { checkedSectionRewrite, SECTION_REWRITE_VALUES } from '../../../../js/section-rewrite.mjs';
 
 export type ObjectEdit =
   | Readonly<{
@@ -73,6 +73,14 @@ export type ObjectEdit =
       value?: number;
       /** The objects of a new group and their places in it, in HWPUNIT. */
       members?: readonly Readonly<{ node: number; x: number; y: number }>[];
+      /** The size of an object before it turns. */
+      width?: number;
+      height?: number;
+      /** Distances, the side that a new size leaves alone, or the brightness and the contrast. */
+      x?: number;
+      y?: number;
+      /** Of a shadow, as 0xRRGGBB. */
+      color?: number;
     }>;
 export interface EditObjectsPayload {
   readonly token: StateToken;
@@ -102,7 +110,7 @@ function checkedEdit(value: unknown): ObjectEdit {
     });
   }
   if (action === 'rewrite') {
-    const edit = own(['change', 'section', 'node'], ['value', 'members']);
+    const edit = own(['change', 'section', 'node'], SECTION_REWRITE_VALUES);
     const { change, action: _action, ...request } = edit;
     // The revision is that of the worker. Any number passes the check.
     checkedSectionRewrite({ ...request, action: change, historyRevision: 0 });

@@ -11,10 +11,10 @@ const table_id = @import("../body/control_rules.zig").table_id;
 /// The counts of cells follow the size, the spacing and the margins of the table.
 const counts_at = 18;
 
-const Cell = struct { node: usize, column: u16, row: u16, column_span: u16, row_span: u16, width: u32, height: u32 };
-const Table = struct { control: usize, node: usize, rows: u16, columns: u16, cells: []Cell, heights: []u32, captioned: bool };
+pub const Cell = struct { node: usize, column: u16, row: u16, column_span: u16, row_span: u16, width: u32, height: u32 };
+pub const Table = struct { control: usize, node: usize, rows: u16, columns: u16, cells: []Cell, heights: []u32, captioned: bool };
 
-fn read(s: *const Sheet, control: usize) !Table {
+pub fn read(s: *const Sheet, control: usize) !Table {
     if (try get(u32, s.payload(control), 0) != table_id) return error.InvalidSourceTableTarget;
     const node = s.child(control, Tag.table) orelse return error.InvalidSourceTableTarget;
     const bytes = s.payload(node);
@@ -41,7 +41,7 @@ fn read(s: *const Sheet, control: usize) !Table {
     const caption = s.child(control, Tag.list);
     return .{ .control = control, .node = node, .rows = rows, .columns = columns, .cells = cells.items, .heights = try model.rowHeights(s.a, rows, rows_of.items), .captioned = caption != null and caption.? < node };
 }
-fn properties(s: *const Sheet, table: Table, counts: []const u8) ![]u8 {
+pub fn properties(s: *const Sheet, table: Table, counts: []const u8) ![]u8 {
     const bytes = s.payload(table.node);
     const out = try std.mem.concat(s.a, u8, &.{ bytes[0..counts_at], counts, bytes[counts_at + @as(usize, table.rows) * 2 ..] });
     put(u16, out, 4, @intCast(counts.len / 2));
@@ -82,7 +82,11 @@ pub fn divide(s: *Sheet, control: usize, row: u32) !void {
     try s.record(&out, Tag.shapes, level + 1, shapes[0..8]);
     try s.record(&out, Tag.control, level + 1, second);
     try s.record(&out, Tag.table, level + 2, try properties(s, table, counts[row * 2 ..]));
-    for (table.cells) |cell| if (cell.row >= row) try appendCell(s, &out, cell, @intCast(cell.row - row), null);
+    for (table.cells) |cell| if (cell.row >= row) {
+        var next = cell;
+        next.row -= @intCast(row);
+        try appendCell(s, &out, next);
+    };
 
     if (last != 0) {
         const bytes = try s.own(host);
@@ -94,11 +98,12 @@ pub fn divide(s: *Sheet, control: usize, row: u32) !void {
     try s.insert(s.end(host), out.items);
     try s.listCount(host, 1);
 }
-/// A cell with its text. It gets another row, and another width where one is given.
-fn appendCell(s: *const Sheet, out: *std.ArrayList(u8), cell: Cell, row: u16, width: ?u32) !void {
+/// A cell with its text, at the place and with the size of `cell`.
+pub fn appendCell(s: *const Sheet, out: *std.ArrayList(u8), cell: Cell) !void {
     const bytes = try s.a.dupe(u8, s.payload(cell.node));
-    put(u16, bytes, 10, row);
-    if (width) |value| put(u32, bytes, 16, value);
+    for ([_]u16{ cell.column, cell.row, cell.column_span, cell.row_span }, 0..) |value, index| put(u16, bytes, 8 + index * 2, value);
+    put(u32, bytes, 16, cell.width);
+    put(u32, bytes, 20, cell.height);
     try s.record(out, Tag.list, s.level(cell.node), bytes);
     var next = s.tree.nodes[cell.node].subtree_end;
     const control = s.tree.nodes[cell.node].parent.?;
@@ -133,7 +138,10 @@ pub fn join(s: *Sheet, control: usize) !void {
     var out: std.ArrayList(u8) = .empty;
     for (below.cells) |cell| {
         const columns = widths[cell.column..][0..cell.column_span];
-        try appendCell(s, &out, cell, cell.row + table.rows, if (std.mem.indexOfScalar(u32, columns, 0) == null) try model.sum(columns) else null);
+        var moved = cell;
+        moved.row += table.rows;
+        if (std.mem.indexOfScalar(u32, columns, 0) == null) moved.width = try model.sum(columns);
+        try appendCell(s, &out, moved);
     }
     const upper = s.payload(table.node)[counts_at..][0 .. @as(usize, table.rows) * 2];
     const lower = s.payload(below.node)[counts_at..][0 .. @as(usize, below.rows) * 2];

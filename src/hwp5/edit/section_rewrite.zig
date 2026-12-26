@@ -57,6 +57,13 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
         .table_divide => try @import("table_divide.zig").divide(&sheet, own.node, @intCast(own.value)),
         .table_join => try @import("table_divide.zig").join(&sheet, own.node),
         .turn_by, .turn_to, .flip_horizontal, .flip_vertical => try @import("object_turn.zig").turn(&sheet, own),
+        .place => try @import("object_frame.zig").place(&sheet, own),
+        .resize => try @import("object_frame.zig").resize(&sheet, own),
+        .table_flip_rows, .table_flip_columns, .table_transpose => try @import("table_flip.zig").flip(&sheet, own.node, request.action),
+        .picture_look => try @import("object_look.zig").picture(&sheet, own),
+        .shadow => try @import("object_look.zig").shadow(&sheet, own),
+        .fix_size => try @import("object_look.zig").fixSize(&sheet, own),
+        .lock => return error.UnsupportedObjectLock,
         .group => try @import("object_group.zig").group(&sheet, own),
         .ungroup => try @import("object_group.zig").ungroup(&sheet, own.node),
     }
@@ -195,7 +202,7 @@ pub const Sheet = struct {
         if (self.tag(node) != Tag.control) return null;
         const bytes = self.payload(node);
         const kind = get(u32, bytes, 0) catch return null;
-        if (kind != rules.drawing_id and kind != rules.table_id) return null;
+        if (kind != rules.drawing_id and kind != rules.table_id and kind != rules.equation_id) return null;
         return get(i32, bytes, Common.order) catch null;
     }
 
