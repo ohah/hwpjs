@@ -8,7 +8,6 @@ import { projectOpaqueHwp5Tables } from './hwp5-opaque-table-preview.mjs';
 import { hwp5PageGeometry } from './hwp5-page-geometry.mjs';
 import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
-import { hwpUnitPixels } from './hwp-units.mjs';
 import {
   hwp5EffectivePageNumberSource,
   hwp5EffectiveSectionPageNumberSource,
@@ -168,7 +167,6 @@ export function layoutHwp5PageContent(
       seen.add(source.section);
       return {
         ...hwp5PageGeometry(source),
-        column_zone_gap: hwpUnitPixels(sections.get(source.section).column_gap),
         hide_first_empty_line: sectionDisplay.get(source.section).hideFirstEmptyLine,
       };
     });
@@ -183,6 +181,9 @@ export function layoutHwp5PageContent(
         content.paragraphs.some((row) => row.drawingText || row.drawingCaption),
       ),
     });
+    for (const row of paragraphFlows)
+      if (row.single_column === false)
+        row.column_zone_gap = sections.get(row.section)?.column_gap ?? 0;
     if (
       options.pageNumbers === undefined &&
       (paragraphFlows.some((row) => ['header', 'footer'].includes(row.host)) ||

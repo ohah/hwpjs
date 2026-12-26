@@ -69,6 +69,11 @@ export function decodeParagraphFlow(bytes) {
     if (row.single_column !== undefined && typeof row.single_column !== 'boolean')
       throw new Error('InvalidParagraphFlow');
     if (
+      row.column_zone_gap != null &&
+      !(Number.isInteger(row.column_zone_gap) && row.column_zone_gap >= 0)
+    )
+      throw new Error('InvalidParagraphFlow');
+    if (
       row.host !== undefined &&
       !['body', 'header', 'footer', 'footnote', 'endnote', 'drawing', 'other'].includes(row.host)
     )

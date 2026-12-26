@@ -583,7 +583,6 @@ function layoutPageBody(
   if (measured.state === 'unavailable') return measured;
   const options = {
     columnZones,
-    zoneGap: setting.column_zone_gap ?? 0,
     measureRow: measured.measureRow,
     maxRows,
     rowY,

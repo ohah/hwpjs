@@ -112,6 +112,7 @@ function pageLines(rows, paragraph, measure, reserved) {
     if (!reserved)
       return nextTextRow(paragraph, startUnit, column.width, measure, {
         endUnit: text.length,
+        minimumTextHeight: 0,
         markerPlan,
       });
     const { kind, section, paragraph: ordinal } = first;

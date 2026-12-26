@@ -6,6 +6,8 @@ import test from 'node:test';
 import { changedParagraph } from '../web/preview/draft-row-patch.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { createRenderer } from '../web/preview/renderer.mjs';
+import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-layout.mjs';
+import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
 
 const root = new URL('../', import.meta.url);
 const wasmModule = await WebAssembly.compile(
@@ -203,6 +205,27 @@ for (const [name, count] of [
       false,
     );
     view.complete();
+  });
+
+for (const name of ['multicolumns-widths.hwpx', 'multicolumns-widths.hwp'])
+  test(`${name}: each column layout begins as far below the last as Hancom Office draws it`, async () => {
+    const { content } = await open(name);
+    const layout = name.endsWith('x') ? createPlaceholderPageLayout() : layoutHwp5PageContent;
+    const { rows, pages } = layout(
+      content,
+      (text) => ({ width: text.length * 8, height: 1000 / 75 }),
+      100,
+    );
+    // In HWP5 the definition is a letter, and the text beside it stays on its line.
+    assert.deepEqual(
+      rows.map((row) => row.text.replaceAll('\ufffc', '')),
+      ['1', '2', '3'],
+    );
+    // The first page picture shows 26 pixels of 82.2 units: a letter of 1000 and the 1134 of the section.
+    assert.deepEqual(
+      rows.map((row) => Math.round((row.y - pages[0].page.y) * 75)),
+      [0, 2134, 4268],
+    );
   });
 
 test('a line with an object in it gets a complete layout', async (t) => {

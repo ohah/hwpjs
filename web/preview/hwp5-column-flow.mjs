@@ -24,6 +24,14 @@ export function hwp5ColumnContext(source) {
     sizes: source.columns.map((row) => ({ ...row })),
   };
 }
+const bodyFlow = (source, start, end, changes) => ({
+  ...source,
+  host: 'body',
+  column_start_declaration: start,
+  column_declaration: end,
+  column_changes: changes,
+  single_column: start.count === 1 && end.count === 1,
+});
 export function projectHwp5ColumnFlow(
   content,
   { tableCells = false, pageAreas = false, notes = false, captions = false, drawings = false } = {},
@@ -211,6 +219,12 @@ export function projectHwp5ColumnFlow(
         if (!/^\ufffc*$/.test(paragraph.text.slice(0, unit)) && !verifiedInitialOwner)
           throw new Error('MissingInitialHwp5ColumnContext');
         previous = column;
+        // Only the marks of the section stand before it: the text begins in this column.
+        if (unit > 0) {
+          effective.set(source.section, column);
+          rows.push(bodyFlow(source, column, column, []));
+          continue;
+        }
       }
       changes.push({ unit, declaration: column });
       effective.set(source.section, column);
@@ -218,14 +232,7 @@ export function projectHwp5ColumnFlow(
     if (!previous) throw new Error('MissingInitialHwp5ColumnContext');
     if (source.multicolumn_break && !declaration) throw new Error('MissingHwp5ColumnDeclaration');
     const current = effective.get(source.section) ?? previous;
-    rows.push({
-      ...source,
-      host: 'body',
-      column_start_declaration: previous,
-      column_declaration: current,
-      column_changes: changes,
-      single_column: previous.count === 1 && current.count === 1,
-    });
+    rows.push(bodyFlow(source, previous, current, changes));
   }
   if (
     rows.length !== content.paragraphs.length ||

@@ -91,6 +91,7 @@ export function measureColumnContent(content, body, flows, measure, maxRows) {
               ? source
               : nextTextRow(source.paragraphSource, source.startUnit, width, measure, {
                   endUnit: source.endUnit,
+                  minimumTextHeight: 0,
                   markerPlan: markerFor(source.paragraphSource, width),
                 }),
         }

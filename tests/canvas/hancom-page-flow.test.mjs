@@ -172,3 +172,34 @@ test('the mark that ends a paragraph counts for its last line', () => {
   const plain = { text: '가', characterRanges: [{ start: 0, end: 1, charShapeId: 1 }] };
   assert.equal(endMarkHeight(heightAt, plain, 1), 0, 'a mark like its text');
 });
+
+test('another column layout begins below the letters of the last line, at the distance of the section', () => {
+  const columns = (count) => ({
+    count,
+    same_size: true,
+    gap: 750,
+    direction: 'left',
+    kind: 'newspaper',
+    ambiguous: false,
+    sizes: [],
+  });
+  const zone = (paragraph, count) =>
+    flow(paragraph, {
+      single_column: false,
+      column_zone_gap: 1500,
+      column_declaration: columns(count),
+      column_start_declaration: columns(count),
+      column_changes: [{ unit: 0, declaration: columns(count) }],
+    });
+  const result = paginateBodyRows(
+    [line(0, 16), line(1, 16), line(2, 16)],
+    setting,
+    [zone(0, 1), zone(1, 2), zone(2, 3)],
+    { columnZones: true },
+  );
+  assert.equal(result.state, 'paginated', JSON.stringify(result));
+  assert.deepEqual(
+    result.rows.map((row) => Math.round(row.y - result.pages[0].page.y)),
+    [0, 30, 60],
+  );
+});

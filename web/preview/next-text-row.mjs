@@ -137,6 +137,8 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
       width: geometry.width,
       ...(numberPrefix ? { numberPrefix } : {}),
       ...tabs.fields(),
+      // Without a floor the line is as tall as its letters, which begin at its top.
+      ...(minimumTextHeight === 0 ? { textTop: 0 } : {}),
       editable: paragraph.editable,
       selectable: !paragraph.clipped && (paragraph.editable || paragraph.selectable),
     },

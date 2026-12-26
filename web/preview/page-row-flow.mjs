@@ -8,8 +8,14 @@ import { pageFlowAnchorIdentity } from './page-flow-anchor-identity.mjs';
 import { positionedRowFragments, positionedRowOwnerMatches } from './positioned-row-fragments.mjs';
 import { isZeroAdvanceTextAnchor } from './row-geometry.mjs';
 import { hwp5ZeroAdvanceInkHeight } from './document-text-page-fit.mjs';
-import { pageRowFitHeight, pageRowRequiredHeight, runsPastPage } from './page-row-extents.mjs';
+import {
+  pageRowFitHeight,
+  pageRowRequiredHeight,
+  runsPastPage,
+  shownRowHeight,
+} from './page-row-extents.mjs';
 import { canHideOverflowEmptyLine } from './empty-line-page-policy.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
 
 const tableFields = [
   'tableIndex',
@@ -56,7 +62,11 @@ export function paginateBodyRows(
     x = 20,
     y = 20,
     gap = 20,
-    zoneGap = 0,
+    zoneGap = hwpUnitPixels(
+      (Array.isArray(paragraphFlows) &&
+        paragraphFlows.find((flow) => flow?.column_zone_gap != null)?.column_zone_gap) ||
+        0,
+    ),
     maxPages = 2000,
     columnDeclaration,
     columnZones = false,
@@ -522,7 +532,11 @@ export function paginateBodyRows(
       });
     const zeroAdvanceInk = hwp5ZeroAdvanceInkHeight(row);
     cursor += row.height;
-    zoneBottom = Math.max(zoneBottom, cursor + (zeroAdvanceInk ?? 0));
+    // The space below the last line does not count: what comes below keeps its own distance.
+    zoneBottom = Math.max(
+      zoneBottom,
+      zeroAdvanceInk === null ? cursor - row.height + shownRowHeight(row) : cursor + zeroAdvanceInk,
+    );
     previous = key;
     pageHasContent ||= row.height > 0 || zeroAdvanceInk !== null;
     const terminalBreak =

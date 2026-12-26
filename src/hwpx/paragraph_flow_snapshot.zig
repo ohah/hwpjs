@@ -10,6 +10,8 @@ pub const Row = struct {
     page_break: ?bool,
     column_break: ?bool,
     single_column: bool = true,
+    /// The space of the section between two column layouts, where it has more than one column.
+    column_zone_gap: ?u32 = null,
     host: Host = .other,
     page_area: ?@import("page_area_context.zig").Context = null,
     page_number_source: ?@import("page_number_source.zig").Values = null,
@@ -65,6 +67,17 @@ fn host(tree: *const Tree, node: usize) !Host {
     return .other;
 }
 
+fn zoneGap(a: std.mem.Allocator, tree: *const Tree) !?u32 {
+    for (tree.elements, 0..) |element, node| {
+        if (!element.is(@import("document_xml.zig").paragraph_uri, "secPr")) continue;
+        const raw = (try tree.attributeValue(a, node, "", "spaceColumns")) orelse return null;
+        const text = try raw.toUtf8(a, 4096);
+        defer a.free(text);
+        return @import("xml_values.zig").unsigned32(text) catch null;
+    }
+    return null;
+}
+
 fn boolean(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !?bool {
     const raw = (try tree.attributeValue(a, node, "", name)) orelse return null;
     return try @import("table_xml_fields.zig").boolean(a, raw, 4096);
@@ -97,6 +110,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     for (columns.columns) |column| {
         if (column.section_ordinal == section_index and column.attributes.col_count != 1) single_column = false;
     }
+    const zone_gap = if (single_column) null else try zoneGap(a, &section.tree);
     var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
     defer view.deinit(a);
     const current_columns = try @import("column_current_context.zig").read(a, &section.tree, &columns, view.paragraphs);
@@ -124,6 +138,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         }
         initialized += 1;
         row.single_column = single_column;
+        row.column_zone_gap = zone_gap;
         row.empty_line_eligible = row.top_level and @import("empty_paragraph_source.zig").eligible(&section.tree, paragraph);
         row.host = try host(&section.tree, node);
         row.stored_lines = row.host != .drawing or (!continuation and storedLines(&section.tree, node));
@@ -159,6 +174,7 @@ test "HWPX paragraph flow uses current merged column boundaries and continuation
     const merged = try read(a, &session, 0);
     defer free(a, merged);
     try std.testing.expectEqual(@as(?u32, 2), merged[0].column_declaration.?.count);
+    try std.testing.expectEqual(@as(?u32, 1134), merged[0].column_zone_gap);
     try std.testing.expect(!merged[0].column_declaration.?.ambiguous);
     try std.testing.expectEqual(@as(usize, 2), merged[0].column_changes.len);
     try std.testing.expectEqual(@as(u32, 0), merged[0].column_changes[0].unit);
@@ -216,6 +232,7 @@ test "HWPX paragraph flow reads hyperlink source columns without granting anchor
             defer free(a, rows);
             try std.testing.expectEqual(@as(usize, 9), rows.len);
             try std.testing.expectEqual(@as(?u32, 1), rows[0].column_declaration.?.count);
+            try std.testing.expect(rows[0].column_zone_gap == null);
             try std.testing.expectEqual(@as(usize, 1), rows[0].column_changes.len);
             try std.testing.expectEqual(@as(u32, 0), rows[0].column_changes[0].unit);
             try @import("../testing/allocation_failures.zig").check(struct {
