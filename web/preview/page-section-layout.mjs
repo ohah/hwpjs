@@ -1,9 +1,15 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { sectionObjectContent } from './section-object-content.mjs';
 import { hwpxSectionPageNumbers } from './hwpx-page-controls.mjs';
 import { moveSectionBox, moveSectionRow, moveSectionPlacement } from './section-layout-offset.mjs';
 
 // Join independently laid-out sections without changing their source identities.
-export function layoutPageSections(content, measure, maxRows, layoutSection) {
+export function layoutPageSections(
+  content,
+  measure,
+  maxRows = DISPLAY_BOUNDS.maxRows,
+  layoutSection,
+) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (!Number.isSafeInteger(maxRows) || maxRows < 1) return unavailable('InvalidPageFlowBounds');
   if (

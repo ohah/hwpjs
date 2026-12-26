@@ -189,3 +189,13 @@ test('late malformed section output cannot publish partial rows or conceal a for
       'unavailable',
     );
 });
+
+test('the sections of a document need no limit of rows from the viewer', () => {
+  const unlimited = layoutPageSections(
+    { pageSettings: [null], paragraphs: [] },
+    () => 8,
+    undefined,
+    () => null,
+  );
+  assert.notEqual(unlimited.error, 'InvalidPageFlowBounds');
+});
