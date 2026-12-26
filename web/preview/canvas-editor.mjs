@@ -88,6 +88,7 @@ import { createSelectionEditPermission } from './selection-edit-permission.mjs';
 import { pictureResizeTarget } from './picture-resize-target.mjs';
 import { transferSelectedText, pasteClipboardText } from './clipboard-transfer.mjs';
 import { installCanvasPointerFrameGate } from './canvas-pointer-frame-gate.mjs';
+import { createLatePress } from './late-press.mjs';
 import { createHistoryInputIntentQueue } from './history-input-intent-queue.mjs';
 import { matchesCreatedCellAck } from './created-cell-ack.mjs';
 import { evenFieldMarks, pastFieldMarks } from './field-marks.mjs';
@@ -185,6 +186,7 @@ export function createCanvasEditor({
     cellBlock: hostControls.cellBlock,
     pasteCells: hostControls.pasteCells,
     pasteObject: hostControls.pasteObject,
+    pressObject: hostControls.pressObject,
   };
   const readPointMatches = (range, point) =>
     point?.section === range.section &&
@@ -1511,10 +1513,45 @@ export function createCanvasEditor({
       if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     },
     onBlocked(event) {
-      if (event.type === 'pointerdown')
+      if (event.type === 'pointerdown' && !latePress.press(event))
         report('화면 갱신 중입니다. 갱신된 화면에서 다시 선택하세요.');
     },
   });
+  const pressReady = () =>
+    renderer.isPaintedFrameCurrent?.() !== false &&
+    nativeHistoryReady() &&
+    !inputWaits() &&
+    !historyPaintBarrier.pending;
+  const latePress = createLatePress({
+    ready: pressReady,
+    seen: (event) => underPointer(event),
+    place: placeLatePress,
+    lost: () => report('화면이 바뀌어 누른 자리가 달라졌습니다. 다시 누르세요.'),
+    wait: (run, time) => setTimeout(() => !events.signal.aborted && run(), time),
+  });
+  for (const type of ['pointerdown', 'wheel']) listen(canvas, type, () => latePress.cancel());
+  for (const type of ['keydown', 'compositionstart']) listen(input, type, () => latePress.cancel());
+  /** What the pointer is over: the text and the letter in it, or an object. */
+  function underPointer(event, hit = point(event)) {
+    const { x, y } = coordinates(event);
+    const object = renderer.objectCursorAtLogicalPoint?.(x, y);
+    if (object || !hit) return object ? 'object' : 'blank';
+    return `${renderer.paragraph(hit)?.text}\n${hit.unit}`;
+  }
+  function placeLatePress(event) {
+    if (controls.pressObject?.(event) === true) return;
+    const location = coordinates(event);
+    const picture = renderer.pictureAtLogicalPoint?.(location.x, location.y);
+    if (picture) {
+      selectPaintedPicture(picture);
+      return;
+    }
+    const next = point(event) ?? blankPoint(location);
+    if (!next) return;
+    renderer.selectPicture?.(null);
+    selectTextRangeInternal({ ...next, startUnit: next.unit, endUnit: next.unit });
+    report('커서 위치를 선택했습니다.');
+  }
   const point = (event, constrained = null) => {
     const { x, y } = coordinates(event);
     const layout = renderer.layout();
@@ -1541,9 +1578,11 @@ export function createCanvasEditor({
   listen(canvas, 'pointermove', (event) => {
     if (historyPaintBarrier.pending) return;
     const { x, y } = coordinates(event);
+    const over = point(event);
+    if (drag === null) latePress.hover(event, underPointer(event, over));
     canvas.style.cursor =
       (drag === null ? renderer.objectCursorAtLogicalPoint?.(x, y) : null) ??
-      (point(event) || memoCardRows(renderer.layout(), x, y) ? 'text' : 'default');
+      (over || memoCardRows(renderer.layout(), x, y) ? 'text' : 'default');
     if (drag !== event.pointerId || !target) return;
     clearInterval(dragScroll);
     // A pointer held outside keeps scrolling without another move.
@@ -1663,6 +1702,16 @@ export function createCanvasEditor({
       return;
     }
     const location = coordinates(event);
+    // An object can only be taken once the text before it has come in.
+    if (
+      renderer.objectCursorAtLogicalPoint?.(location.x, location.y) &&
+      !pressReady() &&
+      !composing &&
+      latePress.press(event)
+    ) {
+      event.preventDefault();
+      return;
+    }
     const picture =
       !event.shiftKey && !event.metaKey && !event.ctrlKey
         ? renderer.pictureAtLogicalPoint?.(location.x, location.y, {
@@ -1686,7 +1735,8 @@ export function createCanvasEditor({
       composing ||
       ((pending || input.value !== committed) && !sameParagraph(next, target))
     ) {
-      report('입력 반영 중입니다. 같은 문단에서 이어서 입력하거나 잠시 기다리세요.');
+      if (composing || !latePress.press(event))
+        report('입력 반영 중입니다. 같은 문단에서 이어서 입력하거나 잠시 기다리세요.');
       return;
     }
     renderer.selectPicture?.(null);

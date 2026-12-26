@@ -1577,6 +1577,39 @@ export function createCanvasSurface({
         pasteCells: (text: string) => cellBlockEditor.paste(text),
         pasteObject: (html: string, otherwise: () => void) =>
           pasteObject(html) || pasteTables(html, otherwise),
+        /** A press that the old screen could not take, tried again on the new one. */
+        pressObject(
+          press: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerId' | 'pointerType'> & {
+            trusted: boolean;
+          },
+        ) {
+          const place = canvasDocumentPoint(
+            press,
+            canvas.getBoundingClientRect(),
+            viewport.scrollTop,
+            renderer?.viewScale() ?? 1,
+            viewport.scrollLeft,
+          );
+          const pointer = {
+            ...place,
+            trusted: press.trusted,
+            onCanvas: true,
+            primary: true,
+            pointerId: press.pointerId,
+            pointerType: press.pointerType,
+            button: 0,
+            defaultPrevented: false,
+            clientX: press.clientX,
+            clientY: press.clientY,
+            ctrlKey: false,
+            metaKey: false,
+            altKey: false,
+            shiftKey: false,
+          };
+          if (objectSelection?.pointerDown(pointer) !== true) return false;
+          void objectSelection.pointerUp(pointer);
+          return true;
+        },
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
