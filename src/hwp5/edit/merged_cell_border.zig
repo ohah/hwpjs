@@ -44,8 +44,8 @@ pub fn resolve(a: std.mem.Allocator, info: []const u8, section: []const u8, vers
         const view = try tree.nodes[entry.node].record.value.list_header.view(edit.layout);
         const cell = try @import("../body/table_cell.zig").Cell.parse(view.extra);
         if (cell.row == selection.row and cell.column == selection.first_column) first = cell.border_fill_id;
-        if (cell.row == selection.row and cell.column == selection.last_column) end_of_row = cell.border_fill_id;
-        if (cell.row == last_row and cell.column == selection.first_column) end_of_column = cell.border_fill_id;
+        if (cell.row == selection.row and @as(u32, cell.column) + cell.column_span == @as(u32, selection.last_column) + 1) end_of_row = cell.border_fill_id;
+        if (@as(u32, cell.row) + cell.row_span == @as(u32, last_row) + 1 and cell.column == selection.first_column) end_of_column = cell.border_fill_id;
     }
     if (first == end_of_row and first == end_of_column) return null;
     const resources = try @import("cell_background_write.zig").resourceIndex(scratch, info, version, limit);

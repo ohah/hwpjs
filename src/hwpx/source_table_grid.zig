@@ -520,34 +520,57 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
         if (!fields.childIs(&tree, index, "p")) continue;
         _ = try fields.optionalUnsigned(a, &tree, index, "id", 4096);
     }
-    const selected = try a.alloc(Cell, @as(usize, rect.bottom - rect.top) * (rect.right - rect.left));
+    const slots = try a.alloc(Cell, @as(usize, rect.bottom - rect.top) * (rect.right - rect.left));
     var count: usize = 0;
+    var filled: u64 = 0;
+    var spans = false;
     for (grid.cells) |cell| {
         if (cell.row < rect.top or cell.row >= rect.bottom or cell.column < rect.left or cell.column >= rect.right) continue;
-        if (cell.row_span != 1 or cell.column_span != 1 or count >= selected.len) return error.MergedSourceTable;
-        selected[count] = cell;
+        if (cell.row_span > rect.bottom - cell.row or cell.column_span > rect.right - cell.column or count >= slots.len) return error.MergedSourceTable;
+        filled += @as(u64, cell.row_span) * cell.column_span;
+        if (cell.row_span != 1 or cell.column_span != 1) spans = true;
+        slots[count] = cell;
         count += 1;
     }
-    // An existing span entering from outside would leave a selected anchor absent.
-    if (count != selected.len) return error.MergedSourceTable;
+    // An existing span entering from outside would leave a selected place without a cell.
+    if (count < 2 or filled != slots.len) return error.MergedSourceTable;
+    const selected = slots[0..count];
     const anchor = selected[0];
     // Hangul can store different heights in one row or widths in one column. The
     // merged cell covers the largest selected cell of each track, as in HWP5.
     var width: u32 = 0;
     var height: u32 = 0;
-    for (rect.left..rect.right) |column| {
-        var track: u32 = 0;
-        for (selected) |cell| if (cell.column == column) {
-            track = @max(track, cell.width);
-        };
-        width = std.math.add(u32, width, track) catch return error.UnsupportedSourceTableGeometry;
-    }
-    for (rect.top..rect.bottom) |row| {
-        var track: u32 = 0;
-        for (selected) |cell| if (cell.row == row) {
-            track = @max(track, cell.height);
-        };
-        height = std.math.add(u32, height, track) catch return error.UnsupportedSourceTableGeometry;
+    // A merged cell gives no size of one track, so then the longest row and column count.
+    if (spans) {
+        for (rect.top..rect.bottom) |row| {
+            var total: u32 = 0;
+            for (selected) |cell| if (cell.row <= row and row < cell.row + cell.row_span) {
+                total = std.math.add(u32, total, cell.width) catch return error.UnsupportedSourceTableGeometry;
+            };
+            width = @max(width, total);
+        }
+        for (rect.left..rect.right) |column| {
+            var total: u32 = 0;
+            for (selected) |cell| if (cell.column <= column and column < cell.column + cell.column_span) {
+                total = std.math.add(u32, total, cell.height) catch return error.UnsupportedSourceTableGeometry;
+            };
+            height = @max(height, total);
+        }
+    } else {
+        for (rect.left..rect.right) |column| {
+            var track: u32 = 0;
+            for (selected) |cell| if (cell.column == column) {
+                track = @max(track, cell.width);
+            };
+            width = std.math.add(u32, width, track) catch return error.UnsupportedSourceTableGeometry;
+        }
+        for (rect.top..rect.bottom) |row| {
+            var track: u32 = 0;
+            for (selected) |cell| if (cell.row == row) {
+                track = @max(track, cell.height);
+            };
+            height = std.math.add(u32, height, track) catch return error.UnsupportedSourceTableGeometry;
+        }
     }
 
     const cache = @import("source_grid_line_cache.zig");
@@ -574,7 +597,7 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     const result = try writer.write(a, source, ordered.items, request.max_bytes);
     var checked = try @import("section_tree.zig").parse(a, result, 0, 0, .{ .max_xml_bytes = request.max_bytes });
     const report = try @import("table_geometry.zig").inspectElement(a, &checked, table, .{ .max_grid_slots = request.max_cells });
-    const removed = @as(usize, rect.bottom - rect.top) * (rect.right - rect.left) - 1;
+    const removed = selected.len - 1;
     if (report.rows != rows or report.cells != grid.cells.len - removed or report.uncovered_slots != 0 or
         report.overlaps != 0 or report.outside_grid != 0 or report.row_count_mismatch != 0 or
         report.row_address_mismatch != 0) return error.InvalidSourceTableMergeResult;

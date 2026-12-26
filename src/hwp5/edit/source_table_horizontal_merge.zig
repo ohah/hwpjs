@@ -50,7 +50,16 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
     const heights = try scratch.alloc(u32, row_span);
     @memset(widths, 0);
     @memset(heights, 0);
-    const covered_count = @as(usize, column_span) * row_span - 1;
+    // A merged cell inside the selection fills several places and gives no size of one track.
+    const area = @as(usize, column_span) * row_span;
+    var filled: usize = 0;
+    var spans = false;
+    const row_widths = try scratch.alloc(u32, row_span);
+    const column_heights = try scratch.alloc(u32, column_span);
+    @memset(row_widths, 0);
+    @memset(column_heights, 0);
+    const removed_in_rows = try scratch.alloc(u16, row_span);
+    @memset(removed_in_rows, 0);
     const covered = try scratch.alloc(bool, before.cells.len);
     @memset(covered, false);
     var removed: usize = 0;
@@ -62,18 +71,24 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
         const value = cell.value;
         if (value.row > last_row) break;
         if (value.row < selection.row or value.column < selection.first_column or value.column > selection.last_column) continue;
-        if (value.column_span != 1 or value.row_span != 1) return error.UnsupportedSourceTableGrid;
-        const track_width = &widths[value.column - selection.first_column];
-        const track_height = &heights[value.row - selection.row];
-        track_width.* = @max(track_width.*, value.width);
-        track_height.* = @max(track_height.*, value.height);
+        const left = value.column - selection.first_column;
+        const top = value.row - selection.row;
+        if (value.column_span == 0 or value.row_span == 0 or value.column_span > column_span - left or value.row_span > row_span - top)
+            return error.UnsupportedSourceTableGrid;
+        filled += @as(usize, value.column_span) * value.row_span;
+        if (value.column_span != 1 or value.row_span != 1) spans = true;
+        for (row_widths[top..][0..value.row_span]) |*total| total.* = std.math.add(u32, total.*, value.width) catch return error.UnsupportedSourceTableGrid;
+        for (column_heights[left..][0..value.column_span]) |*total| total.* = std.math.add(u32, total.*, value.height) catch return error.UnsupportedSourceTableGrid;
+        widths[left] = @max(widths[left], value.width);
+        heights[top] = @max(heights[top], value.height);
         if (value.row == selection.row and value.column == selection.first_column) {
             first_index = index;
         } else {
-            if (first_index == null or removed == covered_count) return error.UnsupportedSourceTableGrid;
+            if (first_index == null) return error.UnsupportedSourceTableGrid;
             if (tree.nodes[cell.group.header_node].subtree_end != cell.group.header_node + 1) return error.UnsupportedSourceTableGrid;
             covered[index] = true;
             removed += 1;
+            removed_in_rows[top] += 1;
             // An empty cell leaves nothing behind.
             if (try isEmpty(tree, cell)) continue;
         }
@@ -82,7 +97,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
     }
     // The inventory proves exact, non-overlapping grid coverage. A span entering
     // the selection from outside would leave at least one selected anchor absent.
-    if (first_index == null or removed != covered_count) return error.UnsupportedSourceTableGrid;
+    if (first_index == null or removed == 0 or filled != area) return error.UnsupportedSourceTableGrid;
     if (paragraphs > std.math.maxInt(i16)) return error.LimitExceeded;
     var output: std.ArrayList(u8) = .empty;
     var cursor: usize = 0;
@@ -115,16 +130,20 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
     const count_offset = table_record.offset + table_record.raw.len - table_record.payload.len + 18;
     for (selection.row..@as(usize, last_row) + 1) |row| {
         const row_at = count_offset + row * 2;
-        const removed_in_row = column_span - @as(u16, @intFromBool(row == selection.row));
-        std.mem.writeInt(u16, out[row_at..][0..2], table.rows.get(row).?.size - removed_in_row, .little);
+        std.mem.writeInt(u16, out[row_at..][0..2], table.rows.get(row).?.size - removed_in_rows[row - selection.row], .little);
     }
     const list_record = tree.nodes[before.cells[first_index.?].group.header_node].record.framing;
     const list_prefix: usize = if (request.layout == .observed8) 8 else 6;
     const cell_at = list_record.offset + list_record.raw.len - list_record.payload.len + list_prefix;
     var width: u32 = 0;
     var height: u32 = 0;
-    for (widths) |value| width = std.math.add(u32, width, value) catch return error.UnsupportedSourceTableGrid;
-    for (heights) |value| height = std.math.add(u32, height, value) catch return error.UnsupportedSourceTableGrid;
+    if (spans) {
+        for (row_widths) |value| width = @max(width, value);
+        for (column_heights) |value| height = @max(height, value);
+    } else {
+        for (widths) |value| width = std.math.add(u32, width, value) catch return error.UnsupportedSourceTableGrid;
+        for (heights) |value| height = std.math.add(u32, height, value) catch return error.UnsupportedSourceTableGrid;
+    }
     std.mem.writeInt(u16, out[cell_at - list_prefix ..][0..2], @intCast(paragraphs), .little);
     std.mem.writeInt(u16, out[cell_at + 4 ..][0..2], column_span, .little);
     std.mem.writeInt(u16, out[cell_at + 6 ..][0..2], row_span, .little);

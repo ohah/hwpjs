@@ -3,6 +3,7 @@ import {
   type HeadlessEditor,
   type SourceTableCellSplitCapture,
 } from '@hwpjs/core';
+import type { TableCellPlace } from '@hwpjs/vanilla';
 import { createDialogLayer } from './dialog-layer.ts';
 import './table-cell-split.css';
 
@@ -13,6 +14,8 @@ export interface TableCellSplitCapture extends SourceTableCellSplitCapture {
 export interface TableCellSplitHost {
   captureSourceTableCellSplit?(): TableCellSplitCapture | null;
   registerCellBlockMenu?(menu: HTMLElement, ownsInput?: (input: HTMLElement) => boolean): void;
+  captureTableCell?(): TableCellPlace | null;
+  placeCaretInTableCell?(place: TableCellPlace): boolean;
   focus?(): boolean;
 }
 const refusal = (error: string) => {
@@ -33,6 +36,8 @@ const refusal = (error: string) => {
     return '구역에 지원하지 않는 필드나 개체가 있어 셀을 나눌 수 없습니다.';
   if (error === 'UnsupportedSourceTableSplitHeights')
     return '현재 행 높이를 유지하는 이 분할은 지원하지 않습니다. 줄 높이를 같게 하거나 나눌 줄 수를 바꾸세요.';
+  if (/^UnsupportedSourceTable(?:Split)?Geometry$/.test(error))
+    return '고른 셀들의 크기로는 이렇게 나눌 수 없습니다. 한 셀씩 나누거나 셀을 먼저 합친 뒤 나누세요.';
   if (error.includes('Stale') || error.includes('Foreign'))
     return '셀 선택이 바뀌었습니다. 대화상자를 닫고 셀을 다시 선택하세요.';
   return `셀을 나누지 못했습니다. ${error}`;
@@ -213,6 +218,7 @@ export function createTableCellSplitTool(
         rows.disabled = columns.disabled = modes.disabled = true;
         equal.disabled = true;
         try {
+          const cell = host?.captureTableCell?.() ?? null;
           const result = await editor.dispatchCommand(SPLIT_SOURCE_TABLE_CELLS_COMMAND, {
             target: capture.target,
             rows: rows.valueAsNumber,
@@ -227,6 +233,8 @@ export function createTableCellSplitTool(
           ) {
             busy = false;
             close();
+            if (cell && result.status === 'committed-with-snapshot')
+              host?.placeCaretInTableCell?.(cell);
             note(
               result.status === 'committed-with-snapshot'
                 ? '셀을 나눴습니다.'

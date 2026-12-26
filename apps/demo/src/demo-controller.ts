@@ -1219,7 +1219,7 @@ export async function mountDemo(
         if (
           command !== 'format-copy' &&
           !(
-            command === 'table-cell-properties' &&
+            ['table-cell-properties', 'copy', 'cut', 'paste'].includes(command) &&
             availability[command]?.surfaceSelection === true &&
             availability[command]?.enabled === true
           ) &&
@@ -1369,6 +1369,14 @@ export async function mountDemo(
       return new Uint8Array(await response.arrayBuffer());
     });
   }
+  /** Changes the cells around the caret. It stays in its cell, or in the one that took its place. */
+  async function inTableCell(change: () => Promise<import('@hwpjs/core').CommandResult>) {
+    const cell = host?.captureTableCell?.() ?? null;
+    const result = await change();
+    if (!closed && cell && result.status === 'committed-with-snapshot')
+      host?.placeCaretInTableCell?.(cell);
+    return result;
+  }
   async function runAction(
     action: DemoAction,
     fromContext = false,
@@ -1458,7 +1466,9 @@ export async function mountDemo(
         note('현재 셀 블록을 다시 선택하세요.');
         return;
       }
-      const result = await editor.dispatchCommand(EQUALIZE_SOURCE_TABLE_CELL_WIDTH_COMMAND, target);
+      const result = await inTableCell(() =>
+        editor.dispatchCommand(EQUALIZE_SOURCE_TABLE_CELL_WIDTH_COMMAND, target),
+      );
       if (result.status === 'committed-with-snapshot') note('선택한 셀의 너비를 같게 했습니다.');
       else if (result.status === 'known-no-op') note('선택한 셀의 너비가 이미 같습니다.');
       else if (result.status === 'committed-refresh-required')
@@ -1472,9 +1482,8 @@ export async function mountDemo(
         note('현재 셀 블록을 다시 선택하세요.');
         return;
       }
-      const result = await editor.dispatchCommand(
-        EQUALIZE_SOURCE_TABLE_CELL_HEIGHT_COMMAND,
-        target,
+      const result = await inTableCell(() =>
+        editor.dispatchCommand(EQUALIZE_SOURCE_TABLE_CELL_HEIGHT_COMMAND, target),
       );
       if (result.status === 'committed-with-snapshot') note('선택한 셀의 높이를 같게 했습니다.');
       else if (result.status === 'known-no-op') note('선택한 셀의 높이가 이미 같습니다.');
@@ -1489,7 +1498,9 @@ export async function mountDemo(
         note('현재 셀 블록을 다시 선택하세요.');
         return;
       }
-      const result = await editor.dispatchCommand(MERGE_SOURCE_TABLE_CELLS_COMMAND, target);
+      const result = await inTableCell(() =>
+        editor.dispatchCommand(MERGE_SOURCE_TABLE_CELLS_COMMAND, target),
+      );
       if (result.status === 'committed-with-snapshot') note('셀을 합쳤습니다.');
       else if (result.status === 'committed-refresh-required')
         note('셀 합치기가 반영됐습니다. 화면을 복구한 뒤 계속하세요.');

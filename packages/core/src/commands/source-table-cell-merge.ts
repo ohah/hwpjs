@@ -188,7 +188,6 @@ export function sourceTableCellBlockPlan(
     if (
       !cell ||
       selected.has(cell.listNode) ||
-      (!split && !attributes && (cell.rowSpan !== 1 || cell.columnSpan !== 1)) ||
       selection.row !== cell.row ||
       selection.column !== cell.column ||
       !Array.isArray(selection.paragraphs) ||
