@@ -86,3 +86,26 @@ test('a coherent but shifted, off-grid, or larger crop is still outside this pri
     assert.equal(qualifies(v), false);
   }
 });
+
+test('크기를 0보다 작게 줄인 그림은 뒤집지 않고 그 크기로 그린다', async () => {
+  const { picturePaintPlan } = await import('../../web/preview/picture-paint-plan.mjs');
+  const picture = {
+    transform: {
+      identity: false,
+      flip: [false, false],
+      reverse: false,
+      angle: 0,
+      unknownMatrixNodes: 0,
+    },
+    renderingCorners: [
+      [0, 10886],
+      [3508, 10886],
+      [3508, 9493],
+      [0, 9493],
+    ],
+  };
+  const plan = picturePaintPlan(picture);
+  assert.equal(plan.state, 'quad');
+  assert.deepEqual(plan.corners[2], [3508, 1393]);
+  assert.ok(Math.abs(plan.height - 1393 / 75) < 1e-9);
+});
