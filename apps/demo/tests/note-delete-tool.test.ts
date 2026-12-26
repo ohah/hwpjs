@@ -25,6 +25,7 @@ function setup({
           paragraph: 0,
           text: 'a\ufffc😀',
           editable: true,
+          selectionOwner: 'section:0:body',
           automaticNumbers: reference
             ? [
                 { kind: 'note-reference', unit: 1 },
@@ -59,8 +60,12 @@ function setup({
       calls.push({ command, payload });
       return { status: 'committed-with-snapshot' };
     },
+    async setSelection(selection: any) {
+      carets.push([selection.paragraph, selection.startUnit]);
+    },
   };
   const statuses: string[] = [];
+  const carets: number[][] = [];
   const tool = createNoteDeleteTool({
     editor,
     captureCaret: () => capture,
@@ -74,6 +79,7 @@ function setup({
     capture,
     calls,
     statuses,
+    carets,
     target,
     release,
     queries: () => queries,
@@ -90,6 +96,7 @@ test('delete UI captures exact current reference and dispatches one typed comman
   assert.equal(h.calls[0].command.name, 'delete-note');
   assert.equal(h.calls[0].payload.target, h.target);
   assert.equal(h.calls[0].payload.selectionVersion, 4);
+  assert.deepEqual(h.carets, [[0, 1]]);
 });
 for (const settings of [
   { available: false },

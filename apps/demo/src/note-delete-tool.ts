@@ -1,4 +1,5 @@
 import {
+  createParagraphSelection,
   DELETE_NOTE_COMMAND,
   getNoteDeleteAvailability,
   type HeadlessEditor,
@@ -98,6 +99,19 @@ export function createNoteDeleteTool(options: {
           target: placement ?? (current.state.selection as SelectionTarget),
           selectionVersion: current.state.stateVersion,
         });
+        if (!disposed && result.status === 'committed-with-snapshot') {
+          // Typing goes on where the mark of the note stood.
+          const state = options.editor.getEditorState();
+          const { section, paragraph } = current.selector;
+          const place = { section, paragraph: paragraph - 1, startUnit: current.unit };
+          try {
+            await options.editor.setSelection(createParagraphSelection(state, place), {
+              stateVersion: state.stateVersion,
+            });
+          } catch {
+            // The note is gone all the same.
+          }
+        }
         if (!disposed)
           options.onStatus(
             result.status === 'committed-with-snapshot'
