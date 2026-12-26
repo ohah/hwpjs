@@ -18,7 +18,7 @@ import {
   hwp5SectionExtensionSupported,
   hwp5SectionExtensionUnverified,
 } from './hwp5-section-extension-policy.mjs';
-import { hwp5SectionDisplayFlags } from './hwp5-section-display-flags.mjs';
+import { hwp5FirstPageHiding, hwp5SectionDisplayFlags } from './hwp5-section-display-flags.mjs';
 import { previewLineLayers } from './line-layers.mjs';
 import { projectHwp5MasterPages } from './hwp5-master-page-projection.mjs';
 import { layoutMasterPageRows } from './master-page-flow.mjs';
@@ -191,7 +191,9 @@ export function layoutHwp5PageContent(
         masterProjection.groups.some((group) => group.profile.apply !== 'both'))
     ) {
       const numbering =
-        content.sectionSources.length > 1 || masterProjection.groups.length
+        content.sectionSources.length > 1 ||
+        masterProjection.groups.length ||
+        content.sectionSources.some(hwp5FirstPageHiding)
           ? hwp5EffectiveSectionPageNumberSource(content)
           : hwp5EffectivePageNumberSource(content);
       if (numbering.page_controls?.length || numbering.section_starts?.length)

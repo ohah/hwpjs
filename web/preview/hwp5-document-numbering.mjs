@@ -4,7 +4,7 @@ import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { hwp5NumberingObjectUnits } from './hwp5-numbering-object-units.mjs';
 import { validateHwp5PageControlSources } from '../../js/hwp5-page-control-sources.mjs';
 import { hwp5MasterPageProfiles } from './hwp5-master-page-policy.mjs';
-import { hwp5SectionDisplayFlags } from './hwp5-section-display-flags.mjs';
+import { hwp5FirstPageHiding, hwp5SectionDisplayFlags } from './hwp5-section-display-flags.mjs';
 
 export function attachHwp5DocumentProperties(editor, content) {
   content.documentPropertySource = null;
@@ -52,8 +52,8 @@ export function hwp5EffectivePageNumberSource(content) {
   return {
     supported: true,
     start_page: start,
-    hide_first_header: false,
-    hide_first_footer: false,
+    hide_first_header: Boolean(section.flags & 1),
+    hide_first_footer: Boolean(section.flags & 2),
     ...(controls.length ? { page_controls: controls } : {}),
   };
 }
@@ -93,7 +93,8 @@ export function hwp5EffectiveSectionPageNumberSource(content) {
         throw new Error('UnsupportedHwp5SectionNumbering');
     }
     validateHwp5PageControlSources(controls.filter((c) => c.section === index));
-    return { section: index, start: section.page_start };
+    const hidden = hwp5FirstPageHiding(section);
+    return { section: index, start: section.page_start, ...(hidden && { hidden }) };
   });
   const start = starts[0].start || document.page_start;
   if (start < 1) throw new Error('MissingEffectivePageNumber');

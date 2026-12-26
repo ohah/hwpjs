@@ -59,6 +59,7 @@ export function layoutHwp5ControlledPages(content, measure, maxRows, layoutBody)
       );
   if (plan.state !== 'planned') return plan;
   const pages = [];
+  const opened = new Set();
   for (const page of plan.pages) {
     const matches = content.pageSettings.filter((row) => row.section_ordinal === page.section);
     const current =
@@ -68,8 +69,16 @@ export function layoutHwp5ControlledPages(content, measure, maxRows, layoutBody)
           ? setting
           : null;
     if (!current) return fail('UnsupportedHwp5ControlledSections');
+    const hidden = opened.has(page.section)
+      ? null
+      : source.section_starts?.find((row) => row.section === page.section)?.hidden;
+    opened.add(page.section);
     pages.push({
       ...page,
+      ...(hidden?.header && { hideHeader: true }),
+      ...(hidden?.footer && { hideFooter: true }),
+      ...(hidden?.masterPage && { hideMasterPage: true }),
+      ...(hidden?.pageNumber && { hidePageNumber: true }),
       section: current.section_ordinal,
       header: {
         x: page.page.x,

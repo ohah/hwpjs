@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hwp5EffectivePageNumberSource,
+  hwp5EffectiveSectionPageNumberSource,
   attachHwp5DocumentProperties,
 } from '../../web/preview/hwp5-document-numbering.mjs';
 import { planHwp5PageControls } from '../../web/preview/hwp5-page-control-plan.mjs';
@@ -64,7 +65,7 @@ test('document numbering preserves explicit document start and section restart w
   assert.equal(hwp5EffectivePageNumberSource(control).start_page, 7);
 });
 test('section flags cannot be ignored or borrowed from a master page profile for numbering', () => {
-  for (const flags of [1, 2, 4, 32, 1 << 16, 1 << 20, 1 << 21, 0x20000000]) {
+  for (const flags of [1 << 10, 1 << 16, 1 << 20, 1 << 21, 0x20000000]) {
     const value = content();
     value.sectionSources[0].flags = flags;
     assert.throws(() => hwp5EffectivePageNumberSource(value), {
@@ -72,6 +73,15 @@ test('section flags cannot be ignored or borrowed from a master page profile for
     });
     assert.equal(value.sectionSources[0].flags, flags);
   }
+});
+test('the first page of a section hides what its definition says', () => {
+  const value = content();
+  value.sectionSources[0].flags = 1 | 32;
+  const source = hwp5EffectivePageNumberSource(value);
+  assert.equal(source.hide_first_header, true);
+  assert.equal(source.hide_first_footer, false);
+  const [{ hidden }] = hwp5EffectiveSectionPageNumberSource(value).section_starts;
+  assert.deepEqual(hidden, { header: true, pageNumber: true });
 });
 test('document properties attachment clears stale values and reports optional ABI failure', () => {
   const value = { pageAreaSources: [{}], documentPropertySource: 'stale' };
