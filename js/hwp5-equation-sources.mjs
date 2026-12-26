@@ -1,3 +1,4 @@
+import { validEquationPlace } from './equation-place.mjs';
 import { validEquationPrintFrame } from './equation-print-frame.mjs';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -277,8 +278,9 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
         invalid();
       return Object.freeze(
         value.rows.map((row, i) => {
-          keys(row, ['node', 'width', 'height']);
+          keys(row, ['node', 'width', 'height', ...(row?.place === undefined ? [] : ['place'])]);
           if (
+            (row.place != null && !validEquationPlace(row.place)) ||
             !uint(row.node) ||
             !uint(row.width) ||
             !uint(row.height) ||

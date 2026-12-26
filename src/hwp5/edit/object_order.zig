@@ -1,4 +1,4 @@
-//! Values of the z-order in the common record of drawings and tables. One edit can raise the objects
+//! Values of the z-order in the common record of drawings, tables and formulas. One edit can raise the objects
 //! above the moved one as well.
 const std = @import("std");
 const model = @import("../../model/object_order.zig");
@@ -15,7 +15,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: @import("../version
     for (tree.nodes, 0..) |node, index| {
         if (node.record.value != .control_header) continue;
         const header = node.record.value.control_header;
-        if (header.id != rules.drawing_id and header.id != rules.table_id) continue;
+        if (!common.supports(header.id)) continue;
         const properties = try common.parseControl(header);
         if (properties.flags & 1 == 0) try items.append(a, .{ .node = index, .order = properties.z_order });
     }

@@ -122,7 +122,8 @@ import { dutmalAt, dutmalPaintPlan, paintDutmal } from './dutmal-paint.mjs';
 import { dutmalAnchorAtPoint } from './dutmal-anchor-geometry.mjs';
 import { equationAnchorAtPoint } from './equation-anchor-geometry.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
-import { floatingEquationFrame, placeFloatingEquation } from './floating-equation.mjs';
+import { floatingEquationFrame } from './floating-equation.mjs';
+import { floatingEquationItems } from './floating-equation-items.mjs';
 import { paintEquation } from './equation-paint.mjs';
 import { paintNoteSeparator } from './note-separator-paint.mjs';
 import {
@@ -1036,6 +1037,67 @@ export function createRenderer(
         }
       }
     };
+    if (
+      !output &&
+      (floatingEquationPreview?.layout !== layout || floatingEquationPreview.display !== display)
+    )
+      floatingEquationPreview = {
+        layout,
+        display,
+        items: floatingEquationItems(display, layout, printEquationKey),
+      };
+    const floatingEquations = [
+      ...(output?.scene.equations ?? floatingEquationPreview.items),
+    ].filter(([, item]) => !output || item.floating);
+    const paintFloatingEquation = (key, item) => {
+      const { paint, bounds, scale = 1 } = item;
+      const y = item.y - viewport.scrollTop;
+      if (!output && (bounds.y + bounds.height < viewport.scrollTop || y > height)) return;
+      ctx.save();
+      try {
+        if (paint.color) ctx.fillStyle = paint.color;
+        ctx.translate(item.x, y);
+        if (scale !== 1) ctx.scale(scale, scale);
+        paintEquation(
+          ctx,
+          paint.plan,
+          paint.layout,
+          paint.family,
+          0,
+          paint.layout.box.ascent,
+          (left, top, right, bottom) =>
+            printBoundsContain(
+              bounds,
+              item.x + scale * left,
+              item.y + scale * top,
+              item.x + scale * right,
+              item.y + scale * bottom,
+            ),
+        );
+        printedEquations?.add(key);
+        if (!output && !draft && (scale === 1 || item.order !== undefined)) {
+          const proof = paintedEquationObject(
+            display,
+            item.paragraph,
+            item.row,
+            paint.unit,
+            paint,
+            item.x,
+            item.y,
+          );
+          if (proof)
+            paintedEquations.push({
+              ...proof,
+              width: proof.width * scale,
+              height: proof.height * scale,
+            });
+        }
+      } catch (error) {
+        if (output) throw error;
+      } finally {
+        ctx.restore();
+      }
+    };
     // Objects of every kind behind the text cover each other by their order in the document.
     const behindObjects = createObjectPaintQueue();
     const paintPlacedFill = (drawing) => {
@@ -1068,6 +1130,8 @@ export function createRenderer(
           behindObjects.add(source.flow.z_order, () => paintPlacedFill(item));
         }
     }
+    for (const [key, item] of floatingEquations)
+      if (item.behind) behindObjects.add(item.order, () => paintFloatingEquation(key, item));
     for (const item of output?.scene.behindPolygons ?? rectangleLayers.behind)
       behindObjects.add(item.zOrder, () => paintRectangles([item]), item.inTable);
     for (const item of (output ? [] : (layout.placedEllipses ?? [])).filter(
@@ -2378,89 +2442,12 @@ export function createRenderer(
           );
       });
     }
+    for (const [key, item] of floatingEquations)
+      if (item.order !== undefined && !item.behind)
+        frontObjects.add(item.order, () => paintFloatingEquation(key, item));
     frontObjects.paint();
-    if (
-      !output &&
-      (floatingEquationPreview?.layout !== layout || floatingEquationPreview.display !== display)
-    ) {
-      const owners = new Map(
-        display.paragraphs
-          .filter((paragraph) => paragraph.floatingEquationFrames?.length)
-          .map((paragraph) => [`${paragraph.section}:${paragraph.paragraph}`, paragraph]),
-      );
-      const items = [];
-      if (owners.size) {
-        for (const [index, row] of layout.rows.entries()) {
-          const paragraph = owners.get(`${row.section}:${row.paragraph}`);
-          const sheet = layout.pages?.[row.pageOrdinal];
-          if (row.kind !== 'text' || !paragraph || sheet?.section !== row.section) continue;
-          for (const paint of paragraph.equationPaint ?? []) {
-            const frame = floatingEquationFrame(paragraph, paint);
-            const placement = frame && placeFloatingEquation(frame, row, index, paint.unit);
-            const bounds = placement?.bounds;
-            if (
-              !bounds ||
-              !printBoundsContain(
-                sheet.paper,
-                bounds.x,
-                bounds.y,
-                bounds.x + bounds.width,
-                bounds.y + bounds.height,
-              )
-            )
-              continue;
-            const key = printEquationKey(row.section, row.paragraph, paint.unit);
-            items.push([key, { ...placement, paint, row, paragraph }]);
-          }
-        }
-      }
-      floatingEquationPreview = { layout, display, items };
-    }
-    for (const [key, item] of output?.scene.equations ?? floatingEquationPreview.items) {
-      if (output && !item.floating) continue;
-      const { paint, bounds, scale = 1 } = item;
-      const y = item.y - viewport.scrollTop;
-      if (!output && (bounds.y + bounds.height < viewport.scrollTop || y > height)) continue;
-      ctx.save();
-      try {
-        if (paint.color) ctx.fillStyle = paint.color;
-        ctx.translate(item.x, y);
-        if (scale !== 1) ctx.scale(scale, scale);
-        paintEquation(
-          ctx,
-          paint.plan,
-          paint.layout,
-          paint.family,
-          0,
-          paint.layout.box.ascent,
-          (left, top, right, bottom) =>
-            printBoundsContain(
-              bounds,
-              item.x + scale * left,
-              item.y + scale * top,
-              item.x + scale * right,
-              item.y + scale * bottom,
-            ),
-        );
-        printedEquations?.add(key);
-        if (!output && !draft && scale === 1) {
-          const proof = paintedEquationObject(
-            display,
-            item.paragraph,
-            item.row,
-            paint.unit,
-            paint,
-            item.x,
-            item.y,
-          );
-          if (proof) paintedEquations.push(proof);
-        }
-      } catch (error) {
-        if (output) throw error;
-      } finally {
-        ctx.restore();
-      }
-    }
+    for (const [key, item] of floatingEquations)
+      if (item.order === undefined) paintFloatingEquation(key, item);
     if (output && display.format === 'hwpx') {
       for (const [key, receipt] of output.scene.checkBoxes) {
         if (!printedCheckBoxes.has(key)) throw Error(`PrintCheckBoxPaintIncomplete:${key}`);
@@ -2794,6 +2781,7 @@ export function createRenderer(
             viewport.scrollTop,
             resize.handles,
             showObjectPreview,
+            resize.anchor,
           ),
         );
     }
@@ -3620,7 +3608,14 @@ export function createRenderer(
           )?.rectangle ?? null
         );
       if (target.kind !== 'picture')
-        return objectSelectionRectangle(target, content, paintedCharts, selectableFrames, [], null);
+        return objectSelectionRectangle(
+          target,
+          content,
+          paintedCharts,
+          selectableFrames,
+          paintedFrame?.equations,
+          null,
+        );
       const items = [...paintedPictures.front, ...paintedPictures.behind].filter(
         ({ picture }) =>
           picture.section === target.section && picture.pictureNode === target.pictureNode,

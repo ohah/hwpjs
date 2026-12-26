@@ -16,6 +16,19 @@ pub const FloatingPrintSource = struct {
     margins: [4]u32,
 };
 
+/// Where the body holds a formula in front of or behind its text.
+pub const FloatingPlace = struct {
+    width: u32,
+    height: u32,
+    margins: [4]u32,
+    x: i32,
+    y: i32,
+    /// What the distances are measured from and the sides they go to: vertRelTo, horzRelTo, vertAlign and horzAlign.
+    relations: [4]u32,
+    wrap: u32,
+    order: i32,
+};
+
 pub const CellPrintSource = struct {
     table_node: usize,
     list_node: usize,
@@ -29,6 +42,7 @@ pub const Site = struct {
     inline_print_source: bool = false,
     cell_inline_print_source: ?CellPrintSource = null,
     floating_print_source: ?FloatingPrintSource = null,
+    floating_place: ?FloatingPlace = null,
 };
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize) ![]Site {
@@ -71,6 +85,10 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
                 else => null,
             };
         }
+        row.floating_place = floatingPlace(a, &part.tree, source.node, template) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => null,
+        };
         if (!row.inline_print_source and row.cell_inline_print_source == null) {
             row.floating_print_source = floatingPrintSource(a, &part.tree, source.node, template) catch |err| switch (err) {
                 error.OutOfMemory => return err,
@@ -275,6 +293,45 @@ fn floatingPrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize,
     const margins = nodes[2] orelse return null;
     if (nodes[3] == null or !try printPosition(a, tree, position, .floating)) return null;
     return absoluteFrame(a, tree, size, margins);
+}
+
+fn floatingPlace(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !?FloatingPlace {
+    const section = tree.elements[paragraph].parent orelse return null;
+    if (tree.elements[section].parent != null or !tree.elements[section].is(names.section_uri, "sec")) return null;
+    const wrap: u32 = if (try attributeEquals(a, tree, equation, "textWrap", "IN_FRONT_OF_TEXT")) 3 else if (try attributeEquals(a, tree, equation, "textWrap", "BEHIND_TEXT")) 2 else return null;
+    var nodes: [3]usize = undefined;
+    for ([_][]const u8{ "sz", "pos", "outMargin" }, &nodes) |name, *node| {
+        var missing: usize = 0;
+        var duplicate: usize = 0;
+        node.* = fields.uniqueChild(tree, equation, name, &missing, &duplicate) orelse return null;
+    }
+    if (!try attributeEquals(a, tree, nodes[1], "treatAsChar", "0") or
+        !try attributeEquals(a, tree, nodes[0], "widthRelTo", "ABSOLUTE") or
+        !try attributeEquals(a, tree, nodes[0], "heightRelTo", "ABSOLUTE")) return null;
+    var result: FloatingPlace = .{
+        .width = (try fields.optionalUnsigned(a, tree, nodes[0], "width", 32)) orelse return null,
+        .height = (try fields.optionalUnsigned(a, tree, nodes[0], "height", 32)) orelse return null,
+        .margins = undefined,
+        .x = try distance(a, tree, nodes[1], "horzOffset"),
+        .y = try distance(a, tree, nodes[1], "vertOffset"),
+        .relations = undefined,
+        .wrap = wrap,
+        .order = @bitCast((try fields.optionalUnsigned(a, tree, equation, "zOrder", 32)) orelse return null),
+    };
+    if (result.width == 0 or result.height == 0) return null;
+    for ([_][]const u8{ "left", "right", "top", "bottom" }, &result.margins) |name, *value|
+        value.* = (try fields.optionalUnsigned(a, tree, nodes[2], name, 32)) orelse 0;
+    const values = try @import("picture_position_values.zig").readEquation(a, tree, equation);
+    for (values.relations, &result.relations) |value, *relation| relation.* = value orelse return null;
+    return result;
+}
+/// Files write negative distances as large numbers too.
+fn distance(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !i32 {
+    const attribute = (try tree.attributeValue(a, node, "", name)) orelse return 0;
+    const text = try attribute.toUtf8(a, 32);
+    defer a.free(text);
+    const value = try std.fmt.parseInt(i64, std.mem.trim(u8, text, " "), 10);
+    return @bitCast(std.math.cast(u32, value) orelse @as(u32, @bitCast(std.math.cast(i32, value) orelse return error.InvalidEquationPlace)));
 }
 
 fn absoluteFrame(a: std.mem.Allocator, tree: *const Tree, size: usize, margins: usize) !?FloatingPrintSource {

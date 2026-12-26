@@ -144,7 +144,18 @@ pub fn floatingPrintSources(a: std.mem.Allocator, raw: []const u8, version: Vers
 }
 
 /// The size that the object of an equation keeps, where it is given in absolute units.
-pub const Box = struct { node: u32, width: u32, height: u32 };
+pub const Box = struct { node: u32, width: u32, height: u32, place: ?Place = null };
+/// Where the body holds a formula in front of or behind its text. The relations tell what the
+/// distances are measured from and the sides they go to: down, across, and the two alignments.
+pub const Place = struct { margins: [4]u32, x: i32, y: i32, relations: [4]u32, wrap: u32, order: i32 };
+fn place(tree: @import("../body/tree.zig").Tree, control: usize, object: @import("../body/object_common.zig").Properties) ?Place {
+    const host = tree.nodes[control].parent orelse return null;
+    const wrap = (object.flags >> 21) & 7;
+    if (tree.nodes[host].parent != null or object.flags & 1 != 0 or (wrap != 2 and wrap != 3)) return null;
+    var result: Place = .{ .margins = undefined, .x = object.offset_x, .y = object.offset_y, .relations = .{ (object.flags >> 3) & 3, (object.flags >> 8) & 3, (object.flags >> 5) & 7, (object.flags >> 10) & 7 }, .wrap = wrap, .order = object.z_order };
+    for (object.margins, &result.margins) |margin, *value| value.* = std.math.cast(u32, margin) orelse 0;
+    return result;
+}
 
 pub fn boxes(a: std.mem.Allocator, raw: []const u8, version: Version, options: Options) ![]Box {
     var tree = try @import("source_tree.zig").parse(a, raw, version, options.records);
@@ -157,7 +168,7 @@ pub fn boxes(a: std.mem.Allocator, raw: []const u8, version: Version, options: O
         const object = @import("../body/object_common.zig").parseControl(tree.nodes[site.control_node].record.value.control_header) catch continue;
         const absolute = (object.flags >> 15) & 7 == 4 and (object.flags >> 18) & 3 == 2;
         if (!absolute or object.width == 0 or object.height == 0) continue;
-        try out.append(a, .{ .node = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded, .width = object.width, .height = object.height });
+        try out.append(a, .{ .node = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded, .width = object.width, .height = object.height, .place = place(tree, site.control_node, object) });
     }
     return out.toOwnedSlice(a);
 }

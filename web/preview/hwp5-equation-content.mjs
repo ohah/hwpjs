@@ -2,6 +2,21 @@ import { sourceDisplayPositions } from './text-offsets.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { attachEquationRendering } from './equation-render-content.mjs';
 
+/** Where the body holds formulas in front of or behind its text. Older engines do not tell. */
+function floatingEquationPlaces(editor, section) {
+  const places = new Map();
+  try {
+    for (const { node, width, height, place } of editor.equationBoxes?.(section) ?? [])
+      if (place) {
+        const { margins, ...rest } = place;
+        places.set(node, { node, width, height, margins, place: rest });
+      }
+  } catch {
+    // The formula stays in its line.
+  }
+  return places;
+}
+
 /** Read-only HWP5 source adapter for the shared equation parser and painter.
  * Native physical links own the anchors; display offsets grant no edit rights.
  * A single snapshot per section avoids reparsing a Section for every equation.
@@ -70,6 +85,7 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
           // Older or unverified source metadata does not authorize PDF output.
         }
         let floatingPrint = new Map();
+        const places = floatingEquationPlaces(editor, section);
         try {
           floatingPrint = new Map(
             (editor.equationFloatingPrintSources?.(section) ?? []).map((row) => [row.node, row]),
@@ -93,7 +109,7 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
         for (const { paragraph, node, paragraphNode, unit } of staged) {
           paragraph.equations.push({ node, unit });
           if (inlinePrint.has(node)) (paragraph.inlinePrintEquationNodes ??= []).push(node);
-          const frame = floatingPrint.get(node);
+          const frame = places.get(node) ?? floatingPrint.get(node);
           if (frame) (paragraph.floatingEquationFrames ??= []).push(frame);
           const cell = cells.get(node);
           if (

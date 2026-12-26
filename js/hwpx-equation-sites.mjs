@@ -1,4 +1,5 @@
 import { validEquationPrintFrame } from './equation-print-frame.mjs';
+import { validEquationPlace } from './equation-place.mjs';
 import { validateEquationSources } from './hwpx-equation-sources.mjs';
 
 export function decodeEquationSites(
@@ -50,6 +51,15 @@ export function decodeEquationSites(
         if (frame !== null && (!validEquationPrintFrame(frame) || Object.keys(frame).length !== 3))
           return fail();
       }
+    }
+    if (Object.hasOwn(row, 'floating_place')) {
+      const place = row.floating_place;
+      if (includeFloatingPrintSource !== true) delete row.floating_place;
+      else if (
+        place !== null &&
+        (!validEquationPlace(place) || !uint(place.width) || !uint(place.height))
+      )
+        return fail();
     }
     if (row.source.issue !== null) {
       if (row.paragraph !== null || row.anchor_unit !== null || row.error_name !== null)

@@ -4,7 +4,11 @@ import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
-import { floatingEquationFrame, placeFloatingEquation } from './floating-equation.mjs';
+import {
+  floatingEquationFrame,
+  placeEquationOnPage,
+  placeFloatingEquation,
+} from './floating-equation.mjs';
 
 export const printEquationKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
 
@@ -117,7 +121,17 @@ export function indexPrintEquations(pages, content, rows, boxes) {
     const { row, index } = candidates[0];
     const page = pages[row.pageOrdinal];
     if (floating) {
-      const placement = placeFloatingEquation(floating, row, index, picture.anchorUnit);
+      const placement = floating.place
+        ? placeEquationOnPage(
+            content,
+            { rows },
+            content.paragraphs.find(
+              (item) => item.section === picture.section && item.paragraph === picture.paragraph,
+            ),
+            picture.anchorUnit,
+            floating,
+          )
+        : placeFloatingEquation(floating, row, index, picture.anchorUnit);
       const bounds = placement?.bounds;
       if (
         !bounds ||

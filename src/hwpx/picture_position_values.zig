@@ -57,6 +57,10 @@ pub fn readContainer(a: std.mem.Allocator, tree: *const Tree, container: usize) 
     if (container >= tree.elements.len or !fields.childIs(tree, container, "container")) return error.InvalidContainerGeometryNode;
     return readComponent(a, tree, container);
 }
+pub fn readEquation(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
+    if (node >= tree.elements.len or !fields.childIs(tree, node, "equation")) return error.InvalidEquationNode;
+    return readComponent(a, tree, node);
+}
 pub fn readForm(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     const kind = @import("run_anchor.zig").kind(tree, node) orelse return error.InvalidFormNode;
     if (!@import("run_anchor.zig").isForm(kind)) return error.InvalidFormNode;

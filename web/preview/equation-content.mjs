@@ -52,7 +52,16 @@ export function attachEquations(editor, content, available) {
             listNode,
           });
         }
-        if (row.floating_print_source) {
+        if (row.floating_place) {
+          const { width, height, margins, x, y, relations, wrap, order } = row.floating_place;
+          (paragraph.floatingEquationFrames ??= []).push({
+            node,
+            width,
+            height,
+            margins,
+            place: { x, y, relations, wrap, order },
+          });
+        } else if (row.floating_print_source) {
           const { width, height, margins } = row.floating_print_source;
           (paragraph.floatingEquationFrames ??= []).push({ node, width, height, margins });
         }
