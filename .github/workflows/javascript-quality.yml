@@ -123,6 +123,7 @@ jobs:
           tests/canvas/document-character-advance.test.mjs
           tests/canvas/document-line-advance.test.mjs
           tests/canvas/outer-margin-placement.test.mjs
+          tests/canvas/stated-table-height.test.mjs
           tests/canvas/row-baseline.test.mjs
           tests/canvas/equation-metrics.test.mjs
           tests/hwpx/drawing-wrap-body-flow.test.mjs

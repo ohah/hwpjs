@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  settleStatedHeight,
+  withOpenedTables,
+  withStatedTables,
+} from '../../web/preview/stated-table-height.mjs';
+
+const UNIT = 96 / 7200;
+const contentOf = (text = '가나다', height = 3000) => ({
+  paragraphs: [{ section: 0, paragraph: 1, text, paraShapeId: 0, characterRanges: [] }],
+  tables: [
+    {
+      section: 0,
+      tableNode: 5,
+      sourceGeometry: { geometry: { width: 9000, height } },
+      cells: [{ row: 0, column: 0, rowSpan: 1, columnSpan: 1, listNode: 7, paragraphs: [1] }],
+    },
+  ],
+});
+// A line holds ten letters of ten pixels, and is twenty pixels high.
+const measure = (text) => ({ width: text.length * 10 });
+const flowOf = (text) => (_, use) => {
+  const lines = Math.ceil(use(text, null, 0, 'text').width / 100);
+  return { height: lines * 20, rows: Array.from({ length: lines }, () => ({})) };
+};
+function settle(content, text) {
+  const [table] = withStatedTables(content).tables,
+    read = flowOf(text),
+    flows = new Map([[7, read(7, measure)]]),
+    total = () => flows.get(7).height;
+  return [settleStatedHeight(table, flows, total(), total, measure, read), total()];
+}
+
+test('그대로인 표는 파일에 적힌 높이가 되도록 줄 수를 맞춘다', () => {
+  const text = '가'.repeat(41),
+    editor = {},
+    content = withOpenedTables(editor, contentOf(text, 80 / UNIT));
+  assert.deepEqual(settle(content, text), [true, 80]);
+  // The same answer comes again without a search.
+  assert.deepEqual(settle(withOpenedTables(editor, contentOf(text, 80 / UNIT)), text), [true, 80]);
+});
+
+test('고친 표와 맞출 수 없는 높이는 잰 그대로 둔다', () => {
+  const text = '가'.repeat(41),
+    editor = {};
+  withOpenedTables(editor, contentOf(text, 80 / UNIT));
+  const edited = withOpenedTables(editor, contentOf(text + '나', 80 / UNIT));
+  assert.deepEqual(settle(edited, text + '나'), [false, 100]);
+  const other = withOpenedTables({}, contentOf(text, 90 / UNIT));
+  assert.deepEqual(settle(other, text), [false, 100]);
+});
+
+test('창으로 읽은 문서와 표가 없는 문서에는 기억을 두지 않는다', () => {
+  assert.equal(withOpenedTables({}, { ...contentOf(), window: {} }).openedTables, undefined);
+  assert.equal(withOpenedTables({}, { paragraphs: [], tables: [] }).openedTables, undefined);
+});

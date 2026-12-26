@@ -16,6 +16,7 @@ import {
 } from './table-cell-band.mjs';
 import { measureCellSqueezeFlow } from './cell-squeeze-flow.mjs';
 import { cellCrossesMandatoryCut } from './cell-fragment-alignment.mjs';
+import { settleStatedHeight } from './stated-table-height.mjs';
 
 /** Measure flat cell paragraphs without inventing source padding or page policy. */
 export function measureTableCells(
@@ -88,6 +89,7 @@ export function measureTableCells(
       contentSize: (cell) => ({ width: 0, height: minima.get(cell) }),
     }),
     flows = new Map(),
+    readers = new Map(),
     owned = new Set();
   let measuredRows = 0;
   for (const [index, cell] of table.cells.entries()) {
@@ -154,57 +156,33 @@ export function measureTableCells(
       };
     const multiple = context?.declaration?.count > 1;
     if (multiple && cellPictures.length) return unavailable('UnsupportedTableCellColumnPictures');
-    const defaultFlow = () =>
-      multiple
-        ? measureTableCellColumns(
-            selected,
-            context.declaration,
-            width,
-            Math.max(0, initial.cells[index].height - insets.top - insets.bottom),
-            measure,
-            maxRows - measuredRows,
-          )
-        : layoutContent(
-            {
-              paragraphs: selected,
-              pictures: cellPictures,
-              limited: false,
-              pictureFlowContext: {
-                cell: { tableNode: table.tableNode, listNode: cell.listNode },
-                references: resolvedPictures.references,
+    const read = (measure) => {
+      const defaultFlow = () =>
+        multiple
+          ? measureTableCellColumns(
+              selected,
+              context.declaration,
+              width,
+              Math.max(0, initial.cells[index].height - insets.top - insets.bottom),
+              measure,
+              maxRows - measuredRows,
+            )
+          : layoutContent(
+              {
+                paragraphs: selected,
+                pictures: cellPictures,
+                limited: false,
+                pictureFlowContext: {
+                  cell: { tableNode: table.tableNode, listNode: cell.listNode },
+                  references: resolvedPictures.references,
+                },
               },
-            },
-            width,
-            measure,
-            maxRows - measuredRows,
-            { documentBody: true, compactLines, includeTerminalAfter: false },
-          );
-    const supplied = measureCellFlow?.({
-      table,
-      cell,
-      paragraphs: selected,
-      width,
-      height: Math.max(0, initial.cells[index].height - insets.top - insets.bottom),
-      columnContext: context,
-      pictures: cellPictures,
-      pictureReferences: resolvedPictures.references,
-      measure,
-      maxRows: maxRows - measuredRows,
-    });
-    const squeezed =
-      supplied == null && cell.sourceLineWrap === 1 && cell.sourceTextDirection === 0 && !multiple
-        ? measureCellSqueezeFlow(
-            selected,
-            width,
-            measure,
-            maxRows - measuredRows,
-            compactLines,
-            cellPictures,
-          )
-        : null;
-    let flow = supplied ?? squeezed ?? defaultFlow();
-    if (completeCellFlow)
-      flow = completeCellFlow({
+              width,
+              measure,
+              maxRows - measuredRows,
+              { documentBody: true, compactLines, includeTerminalAfter: false },
+            );
+      const supplied = measureCellFlow?.({
         table,
         cell,
         paragraphs: selected,
@@ -212,79 +190,129 @@ export function measureTableCells(
         height: Math.max(0, initial.cells[index].height - insets.top - insets.bottom),
         columnContext: context,
         pictures: cellPictures,
-        flow,
+        pictureReferences: resolvedPictures.references,
+        measure,
+        maxRows: maxRows - measuredRows,
       });
-    if (!flow || typeof flow !== 'object') return invalidMeasurement('flow-result');
-    if (flow.state === 'unavailable') return flow;
-    if (!Array.isArray(flow.rows) || !Number.isFinite(flow.height) || flow.height < 0)
-      return invalidMeasurement('flow-shape');
-    if (flow.limited || flow.rows.length > maxRows - measuredRows)
-      return unavailable('TableCellMeasurementLimit');
-    const extent = tableCellFlowExtent(flow);
-    if (!Number.isFinite(extent)) return invalidMeasurement('flow-visual-extent');
-    if (extent > flow.height) flow = { ...flow, height: extent };
-    if (context?.pageBreakParagraphs?.length) {
-      const cellPageBreaks = [];
-      for (const paragraph of context.pageBreakParagraphs) {
-        const rows = flow.rows.filter(
-          (row) => row.section === table.section && row.paragraph === paragraph,
-        );
-        if (!rows.length || rows.some((row) => !Number.isFinite(row.y) || row.y < 0))
-          return unavailable('MissingTableCellPageBreakRow');
-        cellPageBreaks.push({
-          section: table.section,
-          paragraph,
-          y: Math.min(...rows.map((row) => row.y)),
+      const squeezed =
+        supplied == null && cell.sourceLineWrap === 1 && cell.sourceTextDirection === 0 && !multiple
+          ? measureCellSqueezeFlow(
+              selected,
+              width,
+              measure,
+              maxRows - measuredRows,
+              compactLines,
+              cellPictures,
+            )
+          : null;
+      let flow = supplied ?? squeezed ?? defaultFlow();
+      if (completeCellFlow)
+        flow = completeCellFlow({
+          table,
+          cell,
+          paragraphs: selected,
+          width,
+          height: Math.max(0, initial.cells[index].height - insets.top - insets.bottom),
+          columnContext: context,
+          pictures: cellPictures,
+          flow,
         });
+      if (!flow || typeof flow !== 'object') return { failure: invalidMeasurement('flow-result') };
+      if (flow.state === 'unavailable') return { failure: flow };
+      if (!Array.isArray(flow.rows) || !Number.isFinite(flow.height) || flow.height < 0)
+        return { failure: invalidMeasurement('flow-shape') };
+      if (flow.limited || flow.rows.length > maxRows - measuredRows)
+        return { failure: unavailable('TableCellMeasurementLimit') };
+      const extent = tableCellFlowExtent(flow);
+      if (!Number.isFinite(extent)) return { failure: invalidMeasurement('flow-visual-extent') };
+      if (extent > flow.height) flow = { ...flow, height: extent };
+      if (context?.pageBreakParagraphs?.length) {
+        const cellPageBreaks = [];
+        for (const paragraph of context.pageBreakParagraphs) {
+          const rows = flow.rows.filter(
+            (row) => row.section === table.section && row.paragraph === paragraph,
+          );
+          if (!rows.length || rows.some((row) => !Number.isFinite(row.y) || row.y < 0))
+            return { failure: unavailable('MissingTableCellPageBreakRow') };
+          cellPageBreaks.push({
+            section: table.section,
+            paragraph,
+            y: Math.min(...rows.map((row) => row.y)),
+          });
+        }
+        if (flow.cellPageBreaks !== undefined)
+          return { failure: unavailable('AmbiguousTableCellPageBreaks') };
+        flow = { ...flow, cellPageBreaks };
       }
-      if (flow.cellPageBreaks !== undefined) return unavailable('AmbiguousTableCellPageBreaks');
-      flow = { ...flow, cellPageBreaks };
-    }
-    if (supplied != null || completeCellFlow !== undefined) {
-      if (flow.coverageRows !== undefined && !Array.isArray(flow.coverageRows))
-        return unavailable('InvalidTableCellMeasurement');
-      const invalidIndex = flow.rows.findIndex(
-        (row) =>
-          !row ||
-          !Number.isFinite(row.y) ||
-          row.y < 0 ||
-          !(tableCellRowExtent(row) > 0 || isZeroAdvanceCellAnchor(row)) ||
-          row.y + tableCellRowExtent(row) > flow.height + 1e-8,
-      );
-      if (invalidIndex >= 0)
-        return {
-          ...unavailable('InvalidTableCellMeasurement'),
-          tableNode: table.tableNode,
-          listNode: cell.listNode,
-          rowY: flow.rows[invalidIndex]?.y,
-          rowHeight: flow.rows[invalidIndex]?.height,
-          flowHeight: flow.height,
-        };
-      const ownRows = (flow.coverageRows ?? flow.rows).filter(
-        (row) => row.section === table.section && selectedIds.has(row.paragraph),
-      );
-      if (pageParagraphCoverage(selected, ownRows).state !== 'complete')
-        return unavailable('IncompleteTableCellMeasurement');
-    }
+      if (supplied != null || completeCellFlow !== undefined) {
+        if (flow.coverageRows !== undefined && !Array.isArray(flow.coverageRows))
+          return { failure: unavailable('InvalidTableCellMeasurement') };
+        const invalidIndex = flow.rows.findIndex(
+          (row) =>
+            !row ||
+            !Number.isFinite(row.y) ||
+            row.y < 0 ||
+            !(tableCellRowExtent(row) > 0 || isZeroAdvanceCellAnchor(row)) ||
+            row.y + tableCellRowExtent(row) > flow.height + 1e-8,
+        );
+        if (invalidIndex >= 0)
+          return {
+            failure: {
+              ...unavailable('InvalidTableCellMeasurement'),
+              tableNode: table.tableNode,
+              listNode: cell.listNode,
+              rowY: flow.rows[invalidIndex]?.y,
+              rowHeight: flow.rows[invalidIndex]?.height,
+              flowHeight: flow.height,
+            },
+          };
+        const ownRows = (flow.coverageRows ?? flow.rows).filter(
+          (row) => row.section === table.section && selectedIds.has(row.paragraph),
+        );
+        if (pageParagraphCoverage(selected, ownRows).state !== 'complete')
+          return { failure: unavailable('IncompleteTableCellMeasurement') };
+      }
+      return { flow };
+    };
+    readers.set(cell.listNode, read);
+    const { flow, failure } = read(measure);
+    if (failure) return failure;
     measuredRows += flow.rows.length;
     flows.set(cell.listNode, flow);
   }
-  const grid = tableGrid(table, {
-    ...origin,
-    columnWidths,
-    sourceRowHorizontals,
-    minRow: minimumRowHeight,
-    contentSize: (cell) => {
-      const insets = tableCellInsets(padding, cell);
-      return {
-        width: 0,
-        height: Math.max(
-          minima.get(cell),
-          flows.get(cell.listNode).height + insets.top + insets.bottom,
-        ),
-      };
-    },
-  });
+  const gridOf = () =>
+    tableGrid(table, {
+      ...origin,
+      columnWidths,
+      sourceRowHorizontals,
+      minRow: minimumRowHeight,
+      contentSize: (cell) => {
+        const insets = tableCellInsets(padding, cell);
+        return {
+          width: 0,
+          height: Math.max(
+            minima.get(cell),
+            flows.get(cell.listNode).height + insets.top + insets.bottom,
+          ),
+        };
+      },
+    });
+  const heightOf = ({ rows }) => rows.reduce((sum, height) => sum + height, 0);
+  let grid = gridOf();
+  if (
+    table.stated &&
+    settleStatedHeight(
+      table,
+      flows,
+      heightOf(grid),
+      () => heightOf(gridOf()),
+      measure,
+      (listNode, next) => readers.get(listNode)(next).flow ?? null,
+    )
+  ) {
+    grid = gridOf();
+    measuredRows = [...flows.values()].reduce((sum, flow) => sum + flow.rows.length, 0);
+  }
   const mandatoryCuts = [];
   if (table.pagination?.page_break === 'cell')
     for (const [index, cell] of table.cells.entries()) {

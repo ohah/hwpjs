@@ -225,6 +225,7 @@ import {
   undrawnObjectPlaceholders,
 } from './object-placeholder-paint.mjs';
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
+import { withStatedTables } from './stated-table-height.mjs';
 import { growTextBoxes } from './text-box-growth.mjs';
 import { paintVerticalGlyph } from './drawing-vertical-text.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
@@ -2690,7 +2691,7 @@ export function createRenderer(
       paragraphFlowReuse.beginNative(nativeScope);
       measure.paragraphFlowReuse = paragraphFlowReuse;
     } else paragraphFlowReuse.clear();
-    pictureDisplay = growTextBoxes(pictureDisplay, measure);
+    pictureDisplay = withStatedTables(growTextBoxes(pictureDisplay, measure));
     const windowFragment = pictureDisplay.format === 'hwp5' && Boolean(pictureDisplay.window);
     const pageLayout =
       pictureDisplay.format === 'hwp5'

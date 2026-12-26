@@ -146,6 +146,7 @@ import { attachHwpxTables } from './hwpx-table-content.mjs';
 import { attachHwpxTableBorders } from './hwpx-table-border-content.mjs';
 import { attachCreatedTables } from './created-table-content.mjs';
 import { attachDrawingTextBindings } from './drawing-text-content.mjs';
+import { withOpenedTables } from './stated-table-height.mjs';
 import { withOpenedTextBoxes } from './text-box-growth.mjs';
 import { attachEllipses } from './ellipse-content.mjs';
 import { attachHwpxPolygons } from './polygon-content.mjs';
@@ -1588,6 +1589,7 @@ export function createReaderRuntime({
       if (response !== undefined) throw new Error('DuplicateRuntimeReply');
       try {
         withOpenedTextBoxes(editor, value.content);
+        withOpenedTables(editor, value.content);
         let historyRevision, historyRevisions, historyStats;
         if (
           historyEnabled &&

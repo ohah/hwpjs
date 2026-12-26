@@ -166,6 +166,7 @@ const ROOT_KEYS = new Set([
   'characterShadows',
   'characterShadowsError',
   'tables',
+  'openedTables',
   'tableBindingsErrors',
   'hwp5BorderFillSources',
   'hwp5BorderFillSourceError',

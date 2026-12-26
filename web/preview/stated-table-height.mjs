@@ -1,0 +1,190 @@
+const at = (section, number) => `${section}:${number}`;
+const UNIT = 96 / 7200;
+/** Two lengths of the file, rounded, can differ by this much and still be the same. */
+const SAME = 0.8;
+const TIGHTER = Array.from({ length: 12 }, (_, step) => 0.99 - step / 100);
+const WIDER = Array.from({ length: 10 }, (_, step) => 1.01 + step / 100);
+const MOST_LINES = 3000;
+
+const openings = new WeakMap(),
+  known = new WeakMap(),
+  held = new WeakMap(),
+  answers = new Map();
+
+function hash(text) {
+  let one = 0xdeadbeef,
+    two = 0x41c6ce57;
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    one = Math.imul(one ^ code, 2654435761);
+    two = Math.imul(two ^ code, 1597334677);
+  }
+  one = Math.imul(one ^ (one >>> 16), 2246822507) ^ Math.imul(two ^ (two >>> 13), 3266489909);
+  two = Math.imul(two ^ (two >>> 16), 2246822507) ^ Math.imul(one ^ (one >>> 13), 3266489909);
+  return 4294967296 * (2097151 & two) + (one >>> 0);
+}
+
+/** What decides how high a table is, as one number. */
+function describer(content) {
+  const rows = new Map(
+      (content.paragraphs ?? []).map((row) => [at(row.section, row.paragraph), row]),
+    ),
+    heights = new Map((content.characterShapes ?? []).map((shape) => [shape.id, shape.height])),
+    objects = new Map(),
+    nested = new Map();
+  for (const key of ['pictures', 'drawings', 'equations', 'charts', 'oles', 'containers'])
+    for (const item of content[key] ?? []) {
+      const { section, hostParagraph, paragraph } = item,
+        geometry = item.geometry ?? item.source?.geometry,
+        place = at(section, hostParagraph ?? paragraph);
+      objects.set(
+        place,
+        `${objects.get(place) ?? ''}${key} ${geometry?.width} ${geometry?.height};`,
+      );
+    }
+  for (const table of content.tables ?? []) {
+    if (table.parentTableNode == null) continue;
+    const place = at(table.section, table.hostParagraph);
+    nested.set(place, [...(nested.get(place) ?? []), table]);
+  }
+  const describe = (table, depth = 0) => {
+    const { geometry, inner_margin } = table.sourceGeometry ?? {};
+    const text = [JSON.stringify([geometry?.width, geometry?.height, inner_margin])];
+    for (const cell of table.cells ?? []) {
+      const { row, column, rowSpan, columnSpan, width, height, sourceMargin } = cell;
+      text.push([row, column, rowSpan, columnSpan, width, height, sourceMargin?.margin].join());
+      for (const number of cell.paragraphs ?? []) {
+        const place = at(table.section, number),
+          paragraph = rows.get(place);
+        text.push(
+          paragraph?.text ?? '',
+          `${paragraph?.paraShapeId} ${(paragraph?.characterRanges ?? [])
+            .map(({ start, charShapeId }) => `${start} ${heights.get(charShapeId)}`)
+            .join()} ${objects.get(place) ?? ''}`,
+        );
+        if (depth < 8)
+          for (const inside of nested.get(place) ?? [])
+            text.push(String(describe(inside, depth + 1)));
+      }
+    }
+    return hash(text.join('\u0001'));
+  };
+  return describe;
+}
+
+const whole = (content) =>
+  content?.paragraphs && !content.window && !content.limited && !content.viewKind;
+
+/** Keeps the tables that the document had when it was opened, each as one number. */
+export function withOpenedTables(editor, content) {
+  if (!whole(content) || !content.tables?.length) return content;
+  let opened = editor && openings.get(editor);
+  if (!opened) {
+    const describe = describer(content);
+    opened = content.tables.map((table) => describe(table));
+    if (editor) openings.set(editor, opened);
+  }
+  content.openedTables = opened;
+  return content;
+}
+
+/**
+ * The file has the height that Hangul gave to each table. This host measures some letters a little
+ * wider or narrower, and a cell gets a line more or less. A table that nobody edited since then
+ * brings its height along, and the cells look for the lines that make it.
+ */
+export function withStatedTables(content) {
+  const { openedTables: opened, tables } = content;
+  if (!opened || !whole(content) || !tables?.length) return content;
+  let numbers = known.get(opened);
+  if (!numbers) known.set(opened, (numbers = new Set(opened)));
+  let describe = null;
+  const number = (table) => (describe ??= describer(content))(table);
+  return {
+    ...content,
+    tables: tables.map((table) => {
+      const height = table.sourceGeometry?.geometry?.height;
+      if (!(height > 0) || table.generated) return table;
+      let own = held.get(table);
+      if (!own) {
+        const stated = { height: height * UNIT, number: null };
+        held.set(table, (own = { ...table, stated }));
+      }
+      own.stated.number = () => {
+        const value = number(table);
+        return numbers.has(value) ? value : null;
+      };
+      return own;
+    }),
+  };
+}
+
+const scaled = (measure, factor) => (text, paragraph, unit, kind) => {
+  const size = measure(text, paragraph, unit, kind);
+  if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
+  if (typeof size === 'number') return size * factor;
+  return {
+    ...size,
+    width: size.width * factor,
+    ...(size.advance !== undefined && { advance: size.advance * factor }),
+  };
+};
+
+/**
+ * `flows` by list node, the height with them, `total` for the height after a change, and `again` to lay the text
+ * of a cell with another measure. Changes the flows and tells so when the stated height comes out.
+ */
+export function settleStatedHeight(table, flows, before, total, measure, again) {
+  const { stated } = table;
+  if (!stated) return false;
+  const missing = stated.height - before;
+  if (Math.abs(missing) <= SAME) return false;
+  let lines = 0;
+  for (const flow of flows.values()) lines += flow.rows.length;
+  if (lines > MOST_LINES) return false;
+  const number = stated.number?.();
+  if (number == null) return false;
+  const key = `${number} ${Math.round(before * 10)}`,
+    settled = () => Math.abs(stated.height - total()) <= SAME;
+  const change = (listNode, factor) => {
+    const flow = again(listNode, scaled(measure, factor));
+    return flow && Math.abs(flow.height - flows.get(listNode).height) > SAME ? flow : null;
+  };
+  const answer = answers.get(key);
+  if (answer) {
+    const old = new Map(flows);
+    for (const [place, factor] of answer) {
+      const listNode = table.cells[place]?.listNode,
+        flow = listNode === undefined ? null : change(listNode, factor);
+      if (flow) flows.set(listNode, flow);
+    }
+    if (settled()) return true;
+    for (const [listNode, flow] of old) flows.set(listNode, flow);
+    if (!answer.length) return false;
+  }
+  const old = new Map(flows),
+    chosen = [],
+    done = new Set();
+  search: for (const factor of missing < 0 ? TIGHTER : WIDER)
+    for (const [place, { listNode }] of table.cells.entries()) {
+      if (done.has(listNode)) continue;
+      const flow = change(listNode, factor);
+      if (!flow || flow.height > flows.get(listNode).height !== missing > 0) continue;
+      done.add(listNode);
+      const last = flows.get(listNode);
+      flows.set(listNode, flow);
+      const rest = stated.height - total();
+      if (Math.abs(rest) > SAME && rest < 0 !== missing < 0) {
+        // One line too many. Another cell is the one that differs.
+        flows.set(listNode, last);
+        continue;
+      }
+      chosen.push([place, factor]);
+      if (Math.abs(rest) <= SAME) break search;
+    }
+  const found = settled();
+  if (!found) for (const [listNode, flow] of old) flows.set(listNode, flow);
+  if (answers.size > 4000) answers.clear();
+  answers.set(key, found ? chosen : []);
+  return found;
+}
