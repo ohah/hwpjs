@@ -1,0 +1,108 @@
+// A new document has no border resource and no page border, and its first paragraph holds the
+// settings of the section. What a user does first has to work there too.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
+import { createHwpxEditor } from '../js/hwpx-editor.mjs';
+import { createNewDocumentBytes } from '../js/new-document.mjs';
+
+const wasm = await WebAssembly.compile(
+  readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
+);
+async function openHwp5(bytes) {
+  const editor = await createExperimentalHwp5Editor(wasm, bytes);
+  editor.enableHistoryDefault();
+  return editor;
+}
+async function openHwpx(bytes) {
+  const editor = await createHwpxEditor(wasm);
+  editor.open(bytes);
+  editor.enableHistoryDefault();
+  return editor;
+}
+const place = (editor) => {
+  const { owner, ...rest } = editor.inlineObjectOwner({ section: 0, paragraph: 1 });
+  return {
+    section: 0,
+    paragraph: 1,
+    owner,
+    unit: 0,
+    expected_text: rest.expected_text ?? rest.text,
+  };
+};
+const formats = {
+  hwp5: {
+    first: 0,
+    start: 16,
+    open: openHwp5,
+    save: (editor) => editor.save({ allowStaleLayout: true }).bytes,
+    target: (editor) => ({
+      reference: editor.currentReferences(0, { count: 1 }).references[0],
+      start: 16,
+    }),
+    type: (editor, paragraph, unit, text) =>
+      editor.splice({ section: 0, paragraph, startUnit: unit, endUnit: unit, text }),
+  },
+  hwpx: {
+    first: 1,
+    start: 0,
+    open: openHwpx,
+    save: (editor) => editor.save(),
+    target: (editor) => ({ target: place(editor) }),
+    type: (editor, paragraph, unit, text) => editor.splice(0, paragraph, unit, unit, text),
+  },
+};
+const line = { style: 'SOLID', width: 12, color: 0 };
+const none = { style: 'NONE', width: 10, color: 0 };
+
+for (const [format, api] of Object.entries(formats)) {
+  test(`${format}: the pages of a new document take a border`, async () => {
+    const editor = await api.open(await createNewDocumentBytes(wasm, format));
+    const { offsets, basis } = editor.pageBorder(0);
+    assert.deepEqual(
+      [offsets, basis],
+      [{ left: 1417, right: 1417, top: 1417, bottom: 1417 }, 'page'],
+    );
+    const lines = { left: line, right: line, top: none, bottom: line };
+    const pageBorder = { lines, background: null, offsets, pages: 'all' };
+    const result = editor.insertControl({ ...api.target(editor), kind: 'page-border', pageBorder });
+    assert.equal(result.application, 'applied', result.error);
+    const saved = await api.open(api.save(editor));
+    assert.deepEqual(saved.pageBorder(0).lines, lines);
+  });
+
+  test(`${format}: Enter behind the first line of a new document keeps its letters`, async () => {
+    const editor = await api.open(await createNewDocumentBytes(wasm, format));
+    api.type(editor, api.first, api.start, '제목');
+    const range = { startUnit: api.start, endUnit: api.start + 2 };
+    const { binding, targets } = editor.queryFormatting({
+      schemaVersion: 1,
+      binding: editor.atomicFormattingCapabilities().binding,
+      selectors: [
+        { kind: 'original-paragraph', section: 0, paragraph: api.first, ranges: [range] },
+      ],
+      fields: ['character.size'],
+    });
+    const patch = { character: { size: 1730 } };
+    assert.equal(
+      editor.applyFormattingPatch({ schemaVersion: 1, binding, targets, patch }).error,
+      undefined,
+    );
+    editor.splitParagraph({ section: 0, paragraph: api.first, atUnit: range.endUnit });
+    api.type(editor, api.first + 1, 0, '나');
+    const height = new Map(editor.characterShapes().map((shape) => [shape.id, shape.height]));
+    const [run] = editor.characterRanges(0, api.first + 1);
+    assert.equal(height.get(run.charShapeId), 1730);
+  });
+}
+
+test('hwpx: a paragraph that holds a header takes an equation', async () => {
+  const fixture = '../legacy/rust/crates/hwp-core/tests/fixtures/headerfooter.hwpx';
+  const editor = await openHwpx(readFileSync(new URL(fixture, import.meta.url)));
+  const { expected_text: expectedText, unit: start, ...target } = place(editor);
+  const equation = { script: 'x over y', width: 1500, height: 2600, baseLine: 66, baseUnit: 1000 };
+  const style = { version: 'Equation Version 60', font: 'HancomEQN' };
+  const result = editor.insertEquation({ ...target, start, expectedText, ...equation, ...style });
+  assert.equal(result.application, 'applied', result.error);
+});

@@ -54,19 +54,21 @@ fn rawOracle(bytes: []const u8, modern: bool) !void {
             try std.testing.expectEqual(@as(usize, 28), len);
             // Table133 offsets for the explicit project observed28 layout.
             try std.testing.expectEqual(@as(u32, 0), try int(u32, payload, 0));
-            for ([_]usize{ 4, 6, 8 }) |at| try std.testing.expectEqual(@as(u16, 0), try int(u16, payload, at));
+            for ([_]usize{ 4, 6 }) |at| try std.testing.expectEqual(@as(u16, 0), try int(u16, payload, at));
+            try std.testing.expectEqual(@as(u16, ')'), try int(u16, payload, 8));
             try std.testing.expectEqual(@as(u16, 1), try int(u16, payload, 10));
-            try std.testing.expectEqual(@as(i32, 0), try int(i32, payload, 12));
-            for ([_]usize{ 16, 18, 20 }) |at| try std.testing.expectEqual(@as(i16, 0), try int(i16, payload, at));
-            try std.testing.expectEqual(@as(u8, 0), payload[22]); // solid, not none
-            try std.testing.expectEqual(@as(u8, 0), payload[23]); // 0.1mm
+            const endnote = notes == 1;
+            try std.testing.expectEqual(@as(i32, if (endnote) 14_692_344 else -1), try int(i32, payload, 12));
+            for ([_]usize{ 16, 18, 20 }, [_]i16{ 850, 567, if (endnote) 0 else 283 }) |at, room| try std.testing.expectEqual(room, try int(i16, payload, at));
+            try std.testing.expectEqual(@as(u8, 1), payload[22]); // solid
+            try std.testing.expectEqual(@as(u8, 1), payload[23]); // 0.12mm
             try std.testing.expectEqual(@as(u32, 0), try int(u32, payload, 24));
             notes += 1;
         }
         if (tag == 75) {
             try std.testing.expectEqual(@as(usize, 14), len);
-            try std.testing.expectEqual(@as(u32, 0), try int(u32, payload, 0));
-            for ([_]usize{ 4, 6, 8, 10 }) |at| try std.testing.expectEqual(@as(i16, 0), try int(i16, payload, at));
+            try std.testing.expectEqual(@as(u32, 1), try int(u32, payload, 0));
+            for ([_]usize{ 4, 6, 8, 10 }) |at| try std.testing.expectEqual(@as(i16, 1417), try int(i16, payload, at));
             try std.testing.expectEqual(@as(u16, 0), try int(u16, payload, 12));
         }
     }

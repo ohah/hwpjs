@@ -9,6 +9,9 @@ pub fn write(a: std.mem.Allocator, input: []const u8, version: @import("../versi
 pub fn writeWithPicture(a: std.mem.Allocator, input: []const u8, version: @import("../version.zig").Version, source_id: u32, patch: @import("../../model/border_fill_patch.zig").Patch, picture: ?@import("border_fill_picture.zig").Picture, limit: usize) !Result {
     if (source_id == 0) return error.MissingBorderFillReference;
     if (input.len > limit) return error.LimitExceeded;
+    // A new document has no resource yet. The first one stands before the character shapes.
+    const blank: [40]u8 = @splat(0);
+    var behind: ?usize = null;
     var it = @import("../record.zig").Iterator.init(input, .{});
     var count: usize = 0;
     var declared: i32 = 0;
@@ -29,10 +32,17 @@ pub fn writeWithPicture(a: std.mem.Allocator, input: []const u8, version: @impor
             selected = count == source_id;
             if (selected) source = record.payload;
             insertion = record.offset + record.raw.len;
+        } else if (record.tag > 20 and record.level == 1 and offset != null and behind == null) {
+            behind = record.offset;
+            selected = false;
         } else if (selected and record.level > 1) return error.UnsupportedBorderFillChildren else selected = false;
     }
     if (declared < 0 or @as(usize, @intCast(declared)) != count) return error.ResourceCountMismatch;
     if (count >= std.math.maxInt(u16)) return error.InvalidBorderFillReference;
+    if (count == 0 and source_id == 1) {
+        source = &blank;
+        insertion = behind orelse input.len;
+    }
     const plain = try @import("border_fill_payload_patch.zig").write(a, source orelse return error.InvalidBorderFillReference, patch, limit);
     defer a.free(plain);
     const pictured = if (picture) |value| try @import("border_fill_picture.zig").add(a, plain, version, value) else null;

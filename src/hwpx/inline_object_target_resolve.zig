@@ -98,7 +98,9 @@ pub fn resolve(live: *const editor.Session, saved: *const editor.Session, proof:
     result.physical_paragraph = physical.paragraphs[index].template_element;
     result.unit = projected.unit;
     result.expected_text = text;
-    result.anchor_insertion = target.owner != null or projected.pending;
+    // A header or a page number stands in a paragraph without taking up a place in its text.
+    const plain = if (insert.plainHost(&after.tree, physical.paragraphs[index].template_element)) |_| true else |_| false;
+    result.anchor_insertion = target.owner != null or projected.pending or !plain;
     result.owner = null; // Internal resolved target; public binding was checked above.
     return .{ .target = result, .witness = text };
 }

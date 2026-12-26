@@ -37,6 +37,44 @@ fn find(a: std.mem.Allocator, tree: *const Tree) !Place {
     return error.MissingPageBorder;
 }
 
+/// Where a section takes its first definitions. Not every program writes them, and our new
+/// documents had none either.
+const Vacancy = struct { at: usize, visibility: ?usize };
+fn vacancy(tree: *const Tree) !Vacancy {
+    for (tree.elements, 0..) |element, node| {
+        if (!element.is(uri, "secPr")) continue;
+        var at: ?usize = null;
+        for ([_][]const u8{ "endNotePr", "footNotePr", "pagePr", "lineNumberShape", "visibility", "grid", "startNum" }) |name| {
+            at = tree.elements[child(tree, node, name) orelse continue].end;
+            break;
+        }
+        return .{ .at = at orelse break, .visibility = child(tree, node, "visibility") };
+    }
+    return error.MissingPageBorder;
+}
+
+/// The definitions of a section that had none, one each for both, the even and the odd pages.
+fn definitions(own: std.mem.Allocator, id: u32, value: model.Values) ![]const u8 {
+    const o = value.offsets;
+    var out: std.ArrayList(u8) = .empty;
+    for ([_][]const u8{ "BOTH", "EVEN", "ODD" }) |name| try out.print(own, "<hp:pageBorderFill xmlns:hp=\"{s}\" type=\"{s}\" borderFillIDRef=\"{d}\" textBorder=\"{s}\" headerInside=\"{d}\" footerInside=\"{d}\" fillArea=\"{s}\"><hp:offset left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/></hp:pageBorderFill>", .{
+        uri,                        name,                       id,                        basisText(value.basis),
+        @intFromBool(value.header), @intFromBool(value.footer), areaText(value.fill_area), o.left,
+        o.right,                    o.top,                      o.bottom,
+    });
+    return out.items;
+}
+fn basisText(basis: model.Basis) []const u8 {
+    return if (basis == .paper) "CONTENT" else "PAPER";
+}
+fn areaText(area: model.FillArea) []const u8 {
+    return switch (area) {
+        .paper => "PAPER",
+        .page => "PAGE",
+        .border => "BORDER",
+    };
+}
+
 fn pagesOf(text: []const u8) model.Pages {
     return if (std.mem.eql(u8, text, "HIDE_FIRST")) .not_first else if (std.mem.eql(u8, text, "SHOW_FIRST")) .first_only else .all;
 }
@@ -44,7 +82,11 @@ fn pagesOf(text: []const u8) model.Pages {
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize) !model.Observed {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     const tree = &session.sections[section].tree;
-    const place = try find(a, tree);
+    const place = find(a, tree) catch |err| {
+        if (err != error.MissingPageBorder) return err;
+        _ = try vacancy(tree);
+        return .{ .section = section, .basis = .page, .offsets = @splat(1417), .header = false, .footer = false, .fill_area = .paper, .border_pages = .all, .fill_pages = .all };
+    };
     const area = try token(a, tree, place.border, "fillArea");
     var out: model.Observed = .{
         .section = section,
@@ -119,8 +161,12 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
     const own = arena.allocator();
     const limit = options.max_xml_bytes;
     const tree = &current.sections[section].tree;
-    const place = try find(own, tree);
-    var id = try fields.optionalUnsigned(own, tree, place.border, "borderFillIDRef", 4096) orelse 0;
+    const place: ?Place = find(own, tree) catch |err| switch (err) {
+        error.MissingPageBorder => null,
+        else => return err,
+    };
+    const free: ?Vacancy = if (place == null) try vacancy(tree) else null;
+    var id = if (place) |own_place| try fields.optionalUnsigned(own, tree, own_place.border, "borderFillIDRef", 4096) orelse 0 else 0;
     const made = if ((try value.fill(true, .{ .picture = true })).has()) try pictures.make(own, before, current, id, value, limit) else null;
     if (made) |resource| id = resource.id;
     const number = struct {
@@ -135,24 +181,22 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
     }.text;
     const o = value.offsets;
     var changes: std.ArrayList(Change) = .empty;
-    try change(own, &changes, tree, place.border, try attributes.write(own, tree, place.border, &.{ "borderFillIDRef", "textBorder", "headerInside", "footerInside", "fillArea" }, .{
-        try number(own, id),
-        if (value.basis == .paper) "CONTENT" else "PAPER",
-        flag(value.header),
-        flag(value.footer),
-        switch (value.fill_area) {
-            .paper => "PAPER",
-            .page => "PAGE",
-            .border => "BORDER",
-        },
-    }, limit));
-    try change(own, &changes, tree, place.offset, try attributes.write(own, tree, place.offset, &.{ "left", "right", "top", "bottom" }, .{ try number(own, o.left), try number(own, o.right), try number(own, o.top), try number(own, o.bottom) }, limit));
+    if (place) |found| {
+        try change(own, &changes, tree, found.border, try attributes.write(own, tree, found.border, &.{ "borderFillIDRef", "textBorder", "headerInside", "footerInside", "fillArea" }, .{
+            try number(own, id),
+            basisText(value.basis),
+            flag(value.header),
+            flag(value.footer),
+            areaText(value.fill_area),
+        }, limit));
+        try change(own, &changes, tree, found.offset, try attributes.write(own, tree, found.offset, &.{ "left", "right", "top", "bottom" }, .{ try number(own, o.left), try number(own, o.right), try number(own, o.top), try number(own, o.bottom) }, limit));
+    } else try changes.append(own, .{ .start = free.?.at, .end = free.?.at, .text = "", .serialized_xml = try definitions(own, if (id == 0) resources.first_id else id, value) });
     const pages: []const u8 = switch (value.pages) {
         .all => "SHOW_ALL",
         .not_first => "HIDE_FIRST",
         .first_only => "SHOW_FIRST",
     };
-    if (place.visibility) |node| {
+    if (if (place) |found| found.visibility else free.?.visibility) |node| {
         try change(own, &changes, tree, node, try attributes.write(own, tree, node, &.{ "border", "fill" }, .{ pages, pages }, limit));
     } else if (value.pages != .all) return error.MissingPageBorder;
     std.mem.sort(Change, changes.items, {}, struct {
@@ -166,7 +210,7 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
         try resource.write(a, own, before, replaced, options.max_output_bytes)
     else
         try replace.write(a, before, &.{replaced}, .{ .max_output_bytes = options.max_output_bytes });
-    return .{ .bytes = bytes, .order = place.order };
+    return .{ .bytes = bytes, .order = if (place) |found| found.order else 0 };
 }
 
 fn change(a: std.mem.Allocator, changes: *std.ArrayList(Change), tree: *const Tree, node: usize, tag: []const u8) !void {

@@ -23,7 +23,18 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, p: mo
 
 fn prepareWithFormulas(a: std.mem.Allocator, source: []const u8, version: Version, p: model.Paragraph, at: u32, new_id: u32, char_count: usize, formulas: bool) !Draft {
     var draft = try prepareSource(a, source, version, p, at, new_id, char_count, formulas);
+    errdefer draft.deinit(a);
     draft.right.break_before = null;
+    // Nothing goes along with a split at the end: the new paragraph goes on in the style of the
+    // letter in front of it, also behind the settings of a section.
+    const bytes = try @import("plain_text_content.zig").editableTextBytes(a, p);
+    defer a.free(bytes);
+    if (at == bytes.len / 2 - 1) {
+        const id = try @import("character_runs.zig").continuationStyle(p.character_runs, bytes, at, char_count);
+        const runs = try a.dupe(model.CharacterRun, &.{.{ .start_unit = 0, .char_shape_id = id }});
+        a.free(draft.right.character_runs);
+        draft.right.character_runs = runs;
+    }
     return draft;
 }
 
@@ -70,12 +81,6 @@ fn prepareSource(a: std.mem.Allocator, source: []const u8, version: Version, p: 
         right.tokens = tokens;
         right.text_present = true;
         right.declared_units = 1;
-    }
-    if (at == end) {
-        const id = try @import("character_runs.zig").continuationStyle(p.character_runs, bytes, at, char_count);
-        const runs = try a.dupe(model.CharacterRun, &.{.{ .start_unit = 0, .char_shape_id = id }});
-        a.free(right.character_runs);
-        right.character_runs = runs;
     }
     right.source_node = null;
     right.header_template = template;

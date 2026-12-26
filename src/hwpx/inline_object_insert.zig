@@ -133,25 +133,10 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, target: 
     return writeBound(a, tree, .{ .element = paragraph, .paragraph_base = 0 }, target, fragment, limit);
 }
 
-pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, target: Target, fragment: []const u8, limit: usize) ![]u8 {
-    const paragraph = binding.element;
-    if (tree.part_kind != .section or tree.section_ordinal != target.section) return error.InvalidSectionIndex;
-    if (tree.elements.len == 0 or tree.elements[0].name.local.encoding != .utf8) return error.UnsupportedEditEncoding;
-    if (paragraph >= tree.elements.len or !tree.elements[paragraph].is(names.paragraph_uri, "p")) return error.InvalidParagraphIndex;
-    try @import("inline_object_owner.zig").validateText(a, tree, paragraph);
-    // Validate only the target's physical cache before choosing its deletion
-    // span. The shared whole-section cache writer is deliberately not used.
-    try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
-    if (target.expected_text.len > picture.max_text_bytes or fragment.len > limit) return error.LimitExceeded;
-    _ = try picture.byteOffset(target.expected_text, target.unit);
-    // The locator and caller-provided source node must agree.
-    var counters: scanner.Report = .{ .paragraphs = binding.paragraph_base };
-    const resolved = (try locate(a, tree, target, &counters)) orelse return error.InvalidParagraphIndex;
-    if (resolved != paragraph) return error.SourceBindingMismatch;
-    if (target.anchor_insertion) return @import("inline_object_anchor_insert.zig").write(a, tree, paragraph, target.unit, target.expected_text, fragment, limit);
-
-    // Plain host profile shared by equation/chart. Preserve a leading section
-    // definition and column declaration, but never accept other controls.
+/// Plain host profile shared by equation/chart. Preserve a leading section definition and column
+/// declaration, but never accept other controls: those paragraphs take the anchored writer.
+/// Returns the line cache of the paragraph.
+pub fn plainHost(tree: *const Tree, paragraph: usize) !?usize {
     var lines: ?usize = null;
     var leading = true;
     var run = tree.elements[paragraph].first_child;
@@ -178,6 +163,27 @@ pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, tar
             return error.UnsupportedInlineObjectOwner;
         }
     }
+    return lines;
+}
+
+pub fn writeBound(a: std.mem.Allocator, tree: *const Tree, binding: Binding, target: Target, fragment: []const u8, limit: usize) ![]u8 {
+    const paragraph = binding.element;
+    if (tree.part_kind != .section or tree.section_ordinal != target.section) return error.InvalidSectionIndex;
+    if (tree.elements.len == 0 or tree.elements[0].name.local.encoding != .utf8) return error.UnsupportedEditEncoding;
+    if (paragraph >= tree.elements.len or !tree.elements[paragraph].is(names.paragraph_uri, "p")) return error.InvalidParagraphIndex;
+    try @import("inline_object_owner.zig").validateText(a, tree, paragraph);
+    // Validate only the target's physical cache before choosing its deletion
+    // span. The shared whole-section cache writer is deliberately not used.
+    try @import("source_grid_line_cache.zig").validateText(a, tree, paragraph);
+    if (target.expected_text.len > picture.max_text_bytes or fragment.len > limit) return error.LimitExceeded;
+    _ = try picture.byteOffset(target.expected_text, target.unit);
+    // The locator and caller-provided source node must agree.
+    var counters: scanner.Report = .{ .paragraphs = binding.paragraph_base };
+    const resolved = (try locate(a, tree, target, &counters)) orelse return error.InvalidParagraphIndex;
+    if (resolved != paragraph) return error.SourceBindingMismatch;
+    if (target.anchor_insertion) return @import("inline_object_anchor_insert.zig").write(a, tree, paragraph, target.unit, target.expected_text, fragment, limit);
+
+    const lines = try plainHost(tree, paragraph);
 
     var sites = try @import("text_sites.zig").collect(a, tree, .{ .max_text_bytes = picture.max_text_bytes });
     defer sites.deinit(a);
