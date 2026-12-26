@@ -233,13 +233,13 @@ test('actual viewport scroll during own publication cancels the pending chart', 
   assert.equal(h.current(), null);
   assert.equal(h.press(), false);
 });
-test('actual viewport scroll after confirmation retires chart selection', async (t) => {
+test('a chart stays selected when the page scrolls', async (t) => {
   const h = setup(t);
   await h.select();
   assert.ok(h.current());
   h.scroll(h.viewport, [h.viewport, h.doc, h.win]);
-  assert.equal(h.current(), null);
-  assert.equal(h.press(), false);
+  assert.ok(h.current());
+  assert.equal(h.press(), true);
 });
 test('actual viewport scroll between down and up rejects intent before commit', async (t) => {
   const h = setup(t);

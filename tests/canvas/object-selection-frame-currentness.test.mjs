@@ -323,7 +323,7 @@ test('pending pointer intent stays raw-frame exact even when actual scene and ow
   assert.equal(f.acknowledgements(), count);
 });
 
-test('real reflow/layout, scroll axes, viewport, view and backing changes cannot reuse a certified selected presentation', async (t) => {
+test('an object stays selected while the page scrolls, changes its size or is painted anew', async (t) => {
   for (const change of [
     (f) => f.renderer.preview(null),
     (f) => {
@@ -360,12 +360,12 @@ test('real reflow/layout, scroll axes, viewport, view and backing changes cannot
     await f.select();
     change(f);
     f.repaint();
-    assert.equal(f.actor.current(), null);
+    assert.deepEqual(f.actor.current()?.target, f.target);
     assert.equal(f.commits(), 1);
   }
 });
 
-test('scene stamp ABA cannot borrow an older certificate after intervening real paint or observed invalid backing', async (t) => {
+test('a scroll away and back leaves the selected object alone', async (t) => {
   for (const observedOnly of [false, true]) {
     const f = await fixture(t);
     await f.select();
@@ -382,13 +382,13 @@ test('scene stamp ABA cannot borrow an older certificate after intervening real 
     f.repaint();
     assert.equal(
       f.renderer.canAcknowledgeObjectSelectionPaint(before, f.capture().frame, f.target),
-      false,
+      true,
     );
-    assert.equal(f.actor.current(), null);
+    assert.deepEqual(f.actor.current()?.target, f.target);
   }
 });
 
-test('forged frames, cross-renderer receipts, other target and resubmitted same target are refused', async (t) => {
+test('forged frames, frames of another renderer and another target are refused', async (t) => {
   const f = await fixture(t),
     other = await fixture(t);
   await f.select();
@@ -413,13 +413,6 @@ test('forged frames, cross-renderer receipts, other target and resubmitted same 
     f.renderer.canAcknowledgeObjectSelectionPaint(before, after, { ...f.target, wrapper: 123 }),
     false,
   );
-  f.renderer.selectObject(f.target);
-  f.repaint();
-  assert.equal(
-    f.renderer.canAcknowledgeObjectSelectionPaint(before, f.capture().frame, f.target),
-    false,
-  );
-  assert.equal(f.actor.current(), null);
 });
 
 test('clear/late repaint cannot resurrect selection; no current paint and old live receipt cannot authorize P', async (t) => {
@@ -480,7 +473,7 @@ test('intervening Core state ABA and reentrant acknowledgement cannot re-authori
   }
 });
 
-test('existing actual picture-selection painter supplies a private receipt; clearing or replacing the SSOT selection retires it', async (t) => {
+test('a picture stays selected in later frames until something else is selected', async (t) => {
   const frames = [],
     ctx = new Proxy(
       {
@@ -557,19 +550,13 @@ test('existing actual picture-selection painter supplies a private receipt; clea
     renderer.canAcknowledgeObjectSelectionPaint(old, renderer.paintedFrame(), target),
     true,
   );
-  renderer.selectPicture(picture);
-  paint();
-  assert.equal(
-    renderer.canAcknowledgeObjectSelectionPaint(old, renderer.paintedFrame(), target),
-    false,
-  );
   const newer = renderer.paintedFrame();
   renderer.selectPicture(null);
   assert.equal(renderer.canAcknowledgeObjectSelectionPaint(newer, newer, target), false);
 });
 
-test('resource epoch/provider and canvas CSS retirement cannot be hidden by identical source/state', async (t) => {
-  for (const change of [
+test('another version of the resources ends the selection, another look of the canvas does not', async (t) => {
+  for (const [index, change] of [
     (f) =>
       f.renderer.show(f.state().content, {
         resourceDocument: 'd:1',
@@ -585,12 +572,12 @@ test('resource epoch/provider and canvas CSS retirement cannot be hidden by iden
       f.canvas.style.height = '999px';
       assert.equal(f.renderer.isPaintedFrameCurrent(), false);
     },
-  ]) {
+  ].entries()) {
     const f = await fixture(t);
     await f.select();
     change(f);
     f.repaint();
-    assert.equal(f.actor.current(), null);
+    assert.deepEqual(f.actor.current()?.target ?? null, index > 1 ? f.target : null);
   }
 });
 

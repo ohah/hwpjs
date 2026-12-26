@@ -574,6 +574,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     if (!saved) return null;
     try {
       const next = safeCapture();
+      // The page is painted again after a scroll or in a window of another size.
+      if (!next && selected === saved && ticket === epoch && !closed) return null;
       const sameContext =
         !!next &&
         saved.scene.state === next.state &&
@@ -1083,6 +1085,10 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     },
     current,
     clear,
+    /** Moving the page under it ends a press, but no finished selection. */
+    scrolled() {
+      if (!selected || down || committing || armedMode) clear('scroll');
+    },
     /**
      * Continues a selection the user completed here after an edit of that object.
      * The same object must still sit at the same place in the text of the current source.
@@ -1353,7 +1359,9 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
   });
   listen(options.viewport, 'scroll', (event: Event) => {
     // The hidden input can scroll itself while its committed text is reset.
-    if (event.target === options.viewport) clear('scroll');
+    if (event.target !== options.viewport) return;
+    claimed = null;
+    options.selection.scrolled();
   });
   const view = options.document.defaultView;
   if (view)

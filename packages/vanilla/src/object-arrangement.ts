@@ -379,6 +379,30 @@ export function createObjectArrangement(options: {
       }
     });
 
+  /** Selects the floating object before or after one, in reading order, and shows it. */
+  async function goPast(from: CanvasObjectTarget, way: 1 | -1) {
+    const known = rules
+      .floatingObjects(editor.getEditorState().content, from.section)
+      .map(({ target }: { target: CanvasObjectTarget }) => target);
+    if (!known.some((target: CanvasObjectTarget) => equalTarget(target, from))) known.push(from);
+    const placed = known
+      .map((target: CanvasObjectTarget) => ({ target, box: options.box(target) }))
+      .filter(({ box }: { box: Box | null }) => box !== null)
+      .sort((a: { box: Box }, b: { box: Box }) => a.box.y - b.box.y || a.box.x - b.box.x);
+    const at = placed.findIndex((item: { target: CanvasObjectTarget }) =>
+      equalTarget(item.target, from),
+    );
+    const next = placed[(at + way + placed.length) % placed.length];
+    if (at < 0 || placed.length < 2) return status('다른 떠 있는 개체가 없습니다.');
+    setOthers([]);
+    if (!(await options.adopt(next.target))) return;
+    const scale = options.scale(),
+      top = next.box.y * scale,
+      bottom = top + next.box.height * scale;
+    if (top < viewport.scrollTop || bottom > viewport.scrollTop + viewport.clientHeight)
+      viewport.scrollTop = Math.max(0, top - viewport.clientHeight / 4);
+  }
+
   const listen = (type: string, handler: (event: any) => void) =>
     options.window.addEventListener(type, handler, { capture: true, signal: events.signal });
   const onCanvas = (event: Event) => (event.composedPath?.()[0] ?? event.target) === canvas;
@@ -391,6 +415,14 @@ export function createObjectArrangement(options: {
     if (drag && event.key === 'Escape') {
       take(event);
       endDrag();
+      return;
+    }
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey) {
+      const selection = options.focused() ? options.held() : null;
+      if (!selection) return;
+      // The next object in reading order. Escape goes back to the text.
+      take(event);
+      if (!busy && !event.repeat) void goPast(selection.target, event.shiftKey ? -1 : 1);
       return;
     }
     if ((event.key === 'Delete' || event.key === 'Backspace') && others.length) {

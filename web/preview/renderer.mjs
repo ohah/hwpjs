@@ -3522,44 +3522,29 @@ export function createRenderer(
         after.certificate === paintSceneCertificate
       );
     },
+    /**
+     * Whether an object is still the selected one in another frame of the same content. The page can
+     * have scrolled away from it or changed its size meanwhile.
+     */
     canAcknowledgeObjectSelectionPaint(previousFrame, nextFrame, target) {
       if (
         nextFrame !== paintedFrame ||
         !isPaintedFrameCurrent() ||
         draft ||
         interaction.historyPending ||
-        interaction.composition
+        interaction.composition ||
+        !selectionPaintFrames.get(previousFrame)?.certificate ||
+        selectionPaintFrames.get(nextFrame)?.certificate !== paintSceneCertificate
       )
         return false;
-      const previous = selectionPaintFrames.get(previousFrame),
-        next = selectionPaintFrames.get(nextFrame);
-      if (
-        !previous?.certificate ||
-        previous.certificate !== next?.certificate ||
-        next.certificate !== paintSceneCertificate
-      )
-        return false;
-      const picture = target.kind === 'picture';
-      const before = picture ? previous.picture : previous.object;
-      const after = picture ? next.picture : next.object;
-      const live = picture ? pictureSelectionReceipt : objectSelectionReceipt;
-      const same = (value) =>
-        picture
-          ? value?.kind === 'picture' &&
-            value.section === target.section &&
-            value.pictureNode === target.pictureNode
-          : sameObjectSelection(value, target);
-      return (
-        !!live &&
-        before?.receipt === live &&
-        after?.receipt === live &&
-        same(before.target) &&
-        same(after.target) &&
-        (picture
-          ? selectedPicture?.section === target.section &&
-            selectedPicture?.pictureNode === target.pictureNode
-          : this.isObjectSelectionPainted(target))
-      );
+      return target.kind === 'picture'
+        ? pictureSelectionReceipt !== null &&
+            selectedPicture?.section === target.section &&
+            selectedPicture.pictureNode === target.pictureNode
+        : objectSelectionReceipt !== null &&
+            sameObjectSelection(selectedObject, target) &&
+            selectedObjectSource === content &&
+            selectedObjectEpoch === resourceEpoch;
     },
     isObjectSelectionPainted(target) {
       return (
