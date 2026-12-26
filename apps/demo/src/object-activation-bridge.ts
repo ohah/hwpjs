@@ -24,6 +24,8 @@ export function connectObjectActivation(
     hwp5Chart?: { open(target: { section: number; controlNode: number }): void };
     chart: { open(target: { section: number; wrapper: number }): void };
     drawing: { open(target: DrawingPropertiesTarget): void };
+    /** One window for what pictures, shapes and groups share. False for an object it cannot show. */
+    look?(selection: CanvasSelectedObject, more: () => void): boolean;
   },
   /** The selection to return to when the opened dialog closes. */
   onOpen: (selection: CanvasSelectedObject) => void = () => {},
@@ -41,6 +43,19 @@ export function connectObjectActivation(
     )
       return;
     if (target.kind === 'equation') return;
+    if (target.kind === 'picture' || target.kind === 'drawing') {
+      const selection = host?.getSelectedObject?.() ?? event;
+      if (tools.look?.(selection, () => dispatchOwn(host?.getSelectedObject?.() ?? selection)))
+        return;
+    }
+    dispatchOwn(event);
+  };
+  /** The window of one kind of object, with what only that kind has. */
+  const dispatchOwn = (
+    event: CanvasObjectActivation | CanvasObjectPropertiesRequest | CanvasSelectedObject,
+  ) => {
+    const state = editor.getEditorState(),
+      { token, target } = event;
     const content = state.content as any;
     let drawingToken: DrawingPropertiesTarget['token'];
     if (target.kind === 'hwp5-chart') {

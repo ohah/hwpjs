@@ -1,0 +1,36 @@
+.hwp-object-look {
+  width: min(480px, calc(100vw - 24px));
+}
+.hwp-object-look [role='tablist'] {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #c3cede;
+}
+.hwp-object-look [role='tab'] {
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  background: none;
+  font: inherit;
+}
+.hwp-object-look [role='tab'][aria-selected='true'] {
+  margin-bottom: -1px;
+  border-color: #c3cede;
+  border-radius: 4px 4px 0 0;
+  background: #fff;
+  color: #28569a;
+  font-weight: 600;
+}
+/* The window keeps its size when another tab opens. */
+.hwp-object-look [role='tabpanel'] {
+  align-content: start;
+  min-height: 286px;
+}
+.hwp-object-look input[type='color'] {
+  height: 30px;
+  padding: 2px;
+}
+.hwp-object-look footer button:first-child:not(:nth-last-child(2)) {
+  margin-right: auto;
+}

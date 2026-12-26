@@ -2,6 +2,7 @@ import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sou
 import { gradientStepStops } from './gradient-step-stops.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { colorrefCss } from './colorref-css.mjs';
+import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
 const hatches = ['HORIZONTAL', 'VERTICAL', 'BACK_SLASH', 'SLASH', 'CROSS', 'CROSS_DIAGONAL'];
 export function hwp5DrawingPaintPlan(style) {
@@ -70,5 +71,11 @@ export function hwp5DrawingPaintPlan(style) {
       return fail(error.message);
     }
   } else return fail('UnsupportedHwp5DrawingFill');
-  return { state: 'planned', stroke, fill, shadowType: tail.shadowType, tailPolicy: tail.policy };
+  const paint = {
+    shadow_type: tail.shadowType,
+    ...(tail.shadow && { shadow: tail.shadow, hollow: fill.state === 'none' }),
+  };
+  const shadow = fill.state === 'none' ? null : parallelShadow(paint);
+  if (shadow) fill.shadow = shadow;
+  return { state: 'planned', stroke, fill, paint, tailPolicy: tail.policy };
 }

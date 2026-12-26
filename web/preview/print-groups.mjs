@@ -4,7 +4,7 @@ import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs
 import { pictureQuadTransform } from './picture-quad-transform.mjs';
 import { fullRaster } from './print-picture-pages.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { groupShapeChildren } from './group-shape-children.mjs';
@@ -113,7 +113,7 @@ export function printGroupSource(content) {
     child.stroke?.style !== 0 ||
     child.rectangle_ratio_invalid ||
     (h5 ? child.round_rate : (child.rectangle_ratio ?? 0)) !== 0 ||
-    !drawingHasNoShadow(child.paint) ||
+    !drawingShadowSupported(child.paint) ||
     (!picture &&
       (line.section !== section ||
         line.paragraph !== hostParagraph ||

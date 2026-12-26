@@ -34,6 +34,14 @@ export type ObjectChange =
   | 'flip-vertical'
   | 'group'
   | 'ungroup';
+/** Selected objects that a dialog shows and changes. */
+export interface HeldObjects {
+  readonly targets: readonly CanvasObjectTarget[];
+  /** Selects them again. False when the document has changed meanwhile. */
+  again(): Promise<boolean>;
+  /** Selects them again and changes them. Undo takes the edits together. */
+  edit(edits: readonly ObjectEdit[], done: string): Promise<boolean>;
+}
 export type ObjectAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 /** Steps of one pixel, and of ten with Ctrl or Command. */
 const STEP = 1,
@@ -479,17 +487,29 @@ export function createObjectArrangement(options: {
     observe,
     canRemove,
     remove,
-    /** Selects the same objects again after a dialog, which takes the selection away. */
-    hold(): (() => Promise<boolean>) | null {
-      const selection = options.held();
+    /** The same objects for a dialog, which takes the selection away while it is open. */
+    hold(selection: CanvasSelectedObject | null = options.held()): HeldObjects | null {
       if (!selection) return null;
       const kept = others,
         { content } = editor.getEditorState();
-      return async () => {
+      const again = async () => {
         if (closed || editor.getEditorState().content !== content) return false;
         if (!(await options.resume(selection))) return false;
         if (kept.length) setOthers(kept);
         return true;
+      };
+      return {
+        targets: [selection.target, ...kept],
+        again,
+        async edit(edits, done) {
+          if (!(await again()) || !options.writable()) return false;
+          let changed = false;
+          await run(async () => {
+            changed = await edit([...edits]);
+            if (changed) status(done);
+          });
+          return changed;
+        },
       };
     },
     /** The selected objects for the clipboard, from the lowest to the highest. */

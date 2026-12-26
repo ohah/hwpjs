@@ -40,4 +40,4 @@ export type { CanvasPageGeometry, CanvasPageStatus } from './page-geometry.ts';
 
 export type { CanvasObjectActivation, CanvasObjectTarget } from './object-activation.ts';
 export type { CanvasSelectedObject, CanvasObjectPropertiesRequest } from './object-selection.ts';
-export type { ObjectAlignment, ObjectChange } from './object-arrangement.ts';
+export type { HeldObjects, ObjectAlignment, ObjectChange } from './object-arrangement.ts';

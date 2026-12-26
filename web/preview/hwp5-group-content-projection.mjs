@@ -105,7 +105,7 @@ export function assembleHwp5GroupContent(content) {
       text: bindings[0]?.text ?? null,
       caption: null,
       stroke: paint.stroke,
-      paint: { shadow_type: paint.shadowType },
+      paint: paint.paint,
     };
     const group = source.group_context;
     const printBody = printBodies.get(`${shape.section}:${source.text?.list_node}`);

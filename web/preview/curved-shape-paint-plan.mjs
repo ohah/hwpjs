@@ -1,14 +1,14 @@
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { strokeDashPattern } from './stroke-dash-pattern.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 
 // Ellipse and sampled curve previews share stroke, fill and refusal policies.
 export function curvedShapePaintPlan(content, item, kind) {
   const fail = (error) => ({ state: 'unavailable', error }),
     source = item?.source?.common;
   if (!['Ellipse', 'Curve'].includes(kind)) return fail('InvalidCurvedShapeKind');
-  if (!drawingHasNoShadow(source?.paint)) return fail(`Unsupported${kind}Shadow`);
+  if (!drawingShadowSupported(source?.paint)) return fail(`Unsupported${kind}Shadow`);
   const fill = drawingFillPlan(content, {
     section: item.section,
     drawingNode: item.source.node,

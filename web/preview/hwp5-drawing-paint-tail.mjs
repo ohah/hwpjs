@@ -1,3 +1,6 @@
+import { colorrefCss } from './colorref-css.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
+
 // 선택된 꼬리와 검증된 구형 부재 프로필을 구분합니다. 원값을 채우지 않습니다.
 export function hwp5DrawingPaintTail(style) {
   if (!style?.fill_known) return { state: 'unavailable', error: 'UnselectedHwp5DrawingPaintTail' };
@@ -17,7 +20,19 @@ export function hwp5DrawingPaintTail(style) {
       ? { state: 'selected', policy: 'observed-absent', shadowType: 0 }
       : { state: 'unavailable', error: 'UnselectedHwp5DrawingPaintTail' };
   }
-  if (style.extra_bytes !== 0 || style.metadata.reserved !== 0 || style.shadow.kind !== 0)
+  const { kind, color, offset_x: x, offset_y: y } = style.shadow;
+  const css = colorrefCss(color);
+  const shadow = kind !== 0 && css ? { color: Number.parseInt(css.slice(1), 16), x, y } : null;
+  if (
+    style.extra_bytes !== 0 ||
+    style.metadata.reserved !== 0 ||
+    !drawingShadowSupported({ shadow_type: kind, shadow })
+  )
     return { state: 'unavailable', error: 'UnsupportedHwp5DrawingPaintTail' };
-  return { state: 'selected', policy: 'selected-tail', shadowType: style.shadow.kind };
+  return {
+    state: 'selected',
+    policy: 'selected-tail',
+    shadowType: kind,
+    ...(shadow && { shadow }),
+  };
 }

@@ -1,5 +1,6 @@
 import { selectDrawingBrush } from './drawing-solid-fill.mjs';
 import { selectedFillPlan } from './selected-fill-plan.mjs';
+import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 
 export function drawingFillPlan(content, drawing) {
@@ -7,5 +8,7 @@ export function drawingFillPlan(content, drawing) {
     const plan = hwp5DrawingPaintPlan(drawing.hwp5Style);
     return plan.state === 'planned' ? plan.fill : plan;
   }
-  return selectedFillPlan(selectDrawingBrush(content, drawing));
+  const fill = selectedFillPlan(selectDrawingBrush(content, drawing));
+  const shadow = parallelShadow(drawing.source?.paint);
+  return shadow && !['none', 'unavailable'].includes(fill.state) ? { ...fill, shadow } : fill;
 }

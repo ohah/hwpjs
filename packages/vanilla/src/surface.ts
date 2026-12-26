@@ -77,6 +77,7 @@ import { groupAround } from '../../../web/preview/object-arrangement.mjs';
 import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
 import {
   createObjectArrangement,
+  type HeldObjects,
   type ObjectAlignment,
   type ObjectChange,
 } from './object-arrangement.ts';
@@ -4724,7 +4725,8 @@ export function createCanvasSurface({
     forgetCopiedObject: (): void => objectClipboard.forget(),
     /** How many objects are selected together. */
     selectedObjectCount: (): number => objectArrangement?.count() ?? 0,
-    holdSelectedObjects: (): (() => Promise<boolean>) | null => objectArrangement?.hold() ?? null,
+    holdSelectedObjects: (selection?: CanvasSelectedObject): HeldObjects | null =>
+      objectArrangement?.hold(selection) ?? null,
     canOrderSelectedObject: (): boolean => objectArrangement?.canOrder() ?? false,
     /** Changes which objects the selected one covers. */
     orderSelectedObject: (place: ObjectOrderPlace): boolean =>

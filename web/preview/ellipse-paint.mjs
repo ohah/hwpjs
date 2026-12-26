@@ -1,6 +1,7 @@
 import { curvedShapePaintPlan } from './curved-shape-paint-plan.mjs';
 import { ellipsePrincipalAxes } from './ellipse-principal-axes.mjs';
 import { drawingFillStyle } from './drawing-fill-paint.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
 
 export function ellipsePaintPlan(content, item) {
   if (content.format === 'hwp5' && item.source?.hwp5) return item.source.hwp5.paintPlan;
@@ -36,6 +37,14 @@ export function paintEllipse(ctx, item, scrollTop = 0) {
   const { center, rx, ry, rotation } = geometry;
   ctx.save();
   try {
+    if (p.fill.shadow) {
+      const { color, x, y } = p.fill.shadow;
+      const [dx, dy] = [hwpUnitPixels(x), hwpUnitPixels(y) - scrollTop];
+      ctx.beginPath();
+      ctx.ellipse(center[0] + dx, center[1] + dy, rx, ry, rotation, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.ellipse(center[0], center[1] - scrollTop, rx, ry, rotation, 0, Math.PI * 2);
     if (p.fill.state !== 'none') {

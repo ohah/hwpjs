@@ -10,7 +10,7 @@ import { drawingPathPoints } from './drawing-path-points.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
 import { drawingPlace, eachPageInstance } from './repeated-shapes.mjs';
 import { underTextTableOrder } from './cell-object-layer.mjs';
@@ -72,7 +72,7 @@ export function previewRectangleLayers(content, layout) {
         source.hwp5Polygon !== true &&
         !drawingAxisGeometry(source) &&
         !drawingRotatedGeometry(source)) ||
-      !drawingHasNoShadow(source.paint) ||
+      !drawingShadowSupported(source.paint) ||
       layer === null
     ) {
       reject('UnsupportedRectangleLayerPolicy');

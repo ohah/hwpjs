@@ -2,7 +2,7 @@ import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { drawingSolidFill } from './drawing-solid-fill.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { isHwp5PolygonKind } from './hwp5-polygon-kind.mjs';
@@ -46,7 +46,7 @@ export function printPolygonSources(content) {
       source.text != null ||
       source.caption != null ||
       source.geometry?.treat_as_character !== false ||
-      !drawingHasNoShadow(source.paint) ||
+      !drawingShadowSupported(source.paint) ||
       source.stroke?.width <= 0 ||
       typeof source.polygon_closed !== 'boolean' ||
       !points ||

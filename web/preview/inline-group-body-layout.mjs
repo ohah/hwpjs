@@ -29,7 +29,7 @@ import {
 } from './inline-group-caption-projection.mjs';
 import { projectInlineGroupCurves } from './inline-group-curve-content.mjs';
 import { curveLayoutDiagnostics } from './curve-layout-diagnostics.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { sourceInlineCaptionOwnership } from './source-inline-caption-ownership.mjs';
 import { projectInlineGroupLayeredPictures } from './inline-group-layered-pictures.mjs';
 import { validateSourceInlineCellPictureProjection } from './source-inline-cell-picture-ownership.mjs';
@@ -145,7 +145,7 @@ export function layoutInlineGroupBody(
       !byNode.has(row.source?.group_context?.root_anchor) ||
       row.section !== setting.section_ordinal ||
       row.source?.caption != null ||
-      !drawingHasNoShadow(row.source?.paint),
+      !drawingShadowSupported(row.source?.paint),
   );
   if (unsupportedDrawing)
     return {

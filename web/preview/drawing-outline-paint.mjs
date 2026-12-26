@@ -2,6 +2,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { pixelWidth } from './device-lines.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
+import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { cornerRatio, traceRoundedRectangle, uprightCorners } from './rounded-rectangle.mjs';
 
 /** Moves every side of a closed convex path outwards, or an open path to its right. */
@@ -50,6 +51,20 @@ export function drawingOutlinePoints(source, origin, scrollTop = 0) {
 }
 
 export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
+  // The shadow of a filled shape comes with its fill.
+  const { fill_node: brush, hollow = brush === null } = source.paint ?? {};
+  const shadow = hollow ? parallelShadow(source.paint) : null;
+  if (shadow)
+    paintDrawingOutline(
+      ctx,
+      {
+        ...source,
+        paint: null,
+        stroke: { ...source.stroke, color: Number.parseInt(shadow.color.slice(1), 16) },
+      },
+      { x: origin.x + hwpUnitPixels(shadow.x), y: origin.y + hwpUnitPixels(shadow.y) },
+      scrollTop,
+    );
   const points = drawingOutlinePoints(source, origin, scrollTop);
   if (!points) return false;
   ctx.save();

@@ -5,7 +5,7 @@ import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { createPrintDrawingObservationQuery } from './drawing-observation.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { hwpxHeaderTextboxPageField } from './hwpx-header-textbox-page-field.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -71,7 +71,7 @@ export function printTextboxSources(content, groupedTextboxes = []) {
         source.text.line_wrap !== 0 ||
         source.rectangle_ratio_invalid ||
         (h5 ? source.round_rate : (source.rectangle_ratio ?? 0)) !== 0 ||
-        !drawingHasNoShadow(source.paint) ||
+        !drawingShadowSupported(source.paint) ||
         drawingFillPlan(content, row).state !== 'none'
       )
         throw Error('PrintObjectCoverageUnverified:textboxes');
@@ -142,7 +142,7 @@ export function printTextboxSources(content, groupedTextboxes = []) {
       (!columns && source.geometry?.treat_as_character !== false) ||
       !source.rectangle?.points ||
       (!empty && !columns?.scaled && !drawingAxisGeometry(source)) ||
-      !drawingHasNoShadow(source.paint) ||
+      !drawingShadowSupported(source.paint) ||
       !outline ||
       source.rectangle_ratio_invalid ||
       source.text.text_direction !== 0 ||

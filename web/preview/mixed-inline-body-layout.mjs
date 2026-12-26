@@ -1,7 +1,7 @@
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { pageRowFitHeight, runsPastPage } from './page-row-extents.mjs';
 import { inlineTablePageFitHeight } from './inline-table-page-fit.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { layoutContent } from './layout.mjs';
 import { paginateSplitInlineTables } from './split-inline-table-pagination.mjs';
@@ -174,7 +174,7 @@ export function layoutMixedInlineBody(
       inlineDrawingGeometry(source).state !== 'selected' ||
       source.caption ||
       drawingFillPlan(content, drawing).state === 'unavailable' ||
-      !drawingHasNoShadow(source.paint) ||
+      !drawingShadowSupported(source.paint) ||
       signedInt32(source.flow?.z_order) === null
     )
       return {

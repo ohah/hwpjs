@@ -3,7 +3,7 @@ import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { selectDrawingBrush, selectedSolidFill } from './drawing-solid-fill.mjs';
 import { selectedPatternFill } from './drawing-pattern-fill.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -51,7 +51,7 @@ export function printRectangleSources(content, textboxes = new Map()) {
       source.geometry?.treat_as_character !== false ||
       !source.rectangle?.points ||
       !drawingAxisGeometry(source) ||
-      !drawingHasNoShadow(source.paint)
+      !drawingShadowSupported(source.paint)
     )
       throw Error('PrintObjectCoverageUnverified:drawings');
     const fill = h5 ? drawingFillPlan(content, row) : hwpxPrintRectangleFill(content, row);

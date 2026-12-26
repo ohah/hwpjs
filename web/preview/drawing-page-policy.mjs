@@ -2,7 +2,7 @@ import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
 import { drawingScaledGeometry } from './drawing-scaled-geometry.mjs';
 import { drawingWrapPagePolicyError } from './drawing-wrap-page-policy.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { drawingCollisionPolicy } from './drawing-collision-policy.mjs';
 import { restrictsToBody } from './object-body-restriction.mjs';
 
@@ -34,7 +34,7 @@ export function drawingPagePolicyError(
     )
   )
     return 'UnsupportedDrawingPageFill';
-  if (!drawingHasNoShadow(source.paint)) return 'UnsupportedDrawingPageShadow';
+  if (!drawingShadowSupported(source.paint)) return 'UnsupportedDrawingPageShadow';
   if (!grouped && placement.geometry?.treat_as_character === true) return null;
   if ([0, 1].includes(placement.flow?.text_wrap)) {
     return allowWrap

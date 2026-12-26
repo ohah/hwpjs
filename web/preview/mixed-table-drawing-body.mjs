@@ -7,7 +7,7 @@ import { measureInlineDrawingContent } from './inline-drawing-measurement.mjs';
 import { inlineDrawingGeometry } from './inline-drawing-geometry.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { signedInt32 } from './signed-int32.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
 import { measureInlineDrawingCellFlow } from './inline-drawing-cell-flow.mjs';
@@ -62,7 +62,7 @@ export function layoutMixedTableDrawingBody(
     if (
       inlineDrawingGeometry(drawing.source).state !== 'selected' ||
       drawing.source.group_context !== null ||
-      !drawingHasNoShadow(drawing.source.paint) ||
+      !drawingShadowSupported(drawing.source.paint) ||
       signedInt32(drawing.source.flow?.z_order) === null ||
       fill.state === 'unavailable'
     )

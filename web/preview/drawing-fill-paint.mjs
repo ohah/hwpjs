@@ -68,6 +68,23 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
     : !polygon && shape?.rendering?.angle % 90 && drawingRotatedGeometry(shape)
       ? drawingPathPoints(shape, turnedOrigin(shape, r), scrollTop)
       : null;
+  if (drawing.fill.shadow) {
+    const { color, x, y } = drawing.fill.shadow;
+    const [dx, dy] = [hwpUnitPixels(x), hwpUnitPixels(y)];
+    const [left, top] = [r.x, r.y - scrollTop];
+    const corners = [
+      [left, top],
+      [left + r.width, top],
+      [left + r.width, top + r.height],
+      [left, top + r.height],
+    ].map(([a, b]) => [a + dx, b + dy]);
+    ctx.save();
+    ctx.fillStyle = color;
+    if (ratio && !(polygon ?? quad)) traceRoundedRectangle(ctx, corners.slice(0, 3), ratio);
+    else traceDrawingPath(ctx, (polygon ?? quad)?.map(([a, b]) => [a + dx, b + dy]) ?? corners);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.save();
   try {
     if (polygon ?? quad) {

@@ -101,7 +101,7 @@ export function projectHwp5PolygonRoots(content, roots) {
           [0, height],
         ],
         stroke: paint.stroke,
-        paint: { shadow_type: paint.shadowType },
+        paint: paint.paint,
       });
       const host = hosts[0];
       if (!inline) {

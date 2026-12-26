@@ -20,7 +20,7 @@ import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs
 import { drawingColumnContext } from './drawing-column-context.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { layoutGroupedDrawingText } from './grouped-drawing-text-layout.mjs';
-import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
@@ -385,7 +385,7 @@ export function layoutFloatingPictureGroupBody(
       for (const source of rectanglesByRoot.get(key(root.section, root.containerNode))) {
         const child = projectGroupedRectangle(source, root.source, paragraphs, rows);
         if (child.state !== 'placed') return child;
-        if (!drawingHasNoShadow(source.source.paint))
+        if (!drawingShadowSupported(source.source.paint))
           return fail('UnsupportedFloatingGroupRectangleShadow');
         const { x, y, width, height } = child.rectangle;
         let inset = 0;

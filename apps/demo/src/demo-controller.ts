@@ -158,6 +158,7 @@ import { createTextToolsBridge } from './text-tools-bridge.ts';
 import { createSymbolDialogController } from './symbol-dialog-controller.ts';
 import { createSymbolInsertionPort } from './symbol-insertion-port.ts';
 import { createTableInsertTool } from './table-insert-tool.ts';
+import { createObjectLookTool } from './object-look-tool.ts';
 import { createObjectPropertiesTool } from './object-properties-tool.ts';
 import { createChartDataTool } from './chart-data-tool.ts';
 import { createEquationTool } from './equation-tool.ts';
@@ -276,7 +277,9 @@ export interface DemoHost
   canOrderSelectedObject?(): boolean;
   orderSelectedObject?(place: import('@hwpjs/core').ObjectOrderPlace): boolean;
   /** Selects the same objects again after a dialog. */
-  holdSelectedObjects?(): (() => Promise<boolean>) | null;
+  holdSelectedObjects?(
+    selection?: import('@hwpjs/vanilla').CanvasSelectedObject,
+  ): import('@hwpjs/vanilla').HeldObjects | null;
   canAlignSelectedObjects?(): boolean;
   alignSelectedObjects?(alignment: import('@hwpjs/vanilla').ObjectAlignment): boolean;
   canChangeSelectedObjects?(change: import('@hwpjs/vanilla').ObjectChange): boolean;
@@ -696,6 +699,16 @@ export async function mountDemo(
     onPresentationChange: () => shell.update(),
     onClose: () => {
       host?.focus?.();
+    },
+  });
+  const objectLook = createObjectLookTool({
+    root,
+    editor,
+    onStatus: note,
+    onClose: (held) => {
+      dialogObject = undefined;
+      host?.focus?.();
+      void held.again().catch((error) => note(String(error)));
     },
   });
   const objectProperties = createObjectPropertiesTool({
@@ -1865,11 +1878,11 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'object-turn') {
-      const again = host?.holdSelectedObjects?.();
+      const held = host?.holdSelectedObjects?.();
       controlInsert.openTurn(async (degrees) => {
         // The dialog closes after this call and has taken the selection with it.
         await new Promise((resolve) => setTimeout(resolve));
-        if (closed || !(await again?.())) return;
+        if (closed || !(await held?.again())) return;
         host?.changeSelectedObjects?.('turn-to', degrees);
       });
       return;
@@ -2390,6 +2403,7 @@ export async function mountDemo(
         chart: chartProperties,
         hwp5Chart: hwp5ChartProperties,
         drawing: drawingProperties,
+        look: (selection, more) => objectLook.open(host?.holdSelectedObjects?.(selection), more),
       },
       (selection) => {
         dialogObject = selection;
@@ -2514,6 +2528,7 @@ export async function mountDemo(
     createdCellProperties.dispose();
     tableCellAppearance.dispose();
     tableInsert.dispose();
+    objectLook.dispose();
     objectProperties.dispose();
     drawingProperties.dispose();
     hwp5EquationColor.dispose();
@@ -2602,6 +2617,7 @@ export async function mountDemo(
       createdCellProperties.dispose();
       tableCellAppearance.dispose();
       tableInsert.dispose();
+      objectLook.dispose();
       objectProperties.dispose();
       drawingProperties.dispose();
       hwp5EquationColor.dispose();

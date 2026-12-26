@@ -43,7 +43,7 @@ export function assembleHwp5RectangleContent(content, geometry, text) {
     drawing.source.text = bodies[0]?.text ?? null;
     drawing.source.caption = captions[0]?.caption ?? null;
     drawing.source.stroke = paint.stroke;
-    drawing.source.paint = { shadow_type: paint.shadowType };
+    drawing.source.paint = paint.paint;
     drawing.source.flow.outside_margins = [...drawing.source.out_margin];
     const source = projectRectangleWrap(content, drawing, bodies[0], text.paragraphs);
     const prospective = {
