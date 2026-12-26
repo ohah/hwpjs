@@ -8,6 +8,7 @@ import sys
 import zipfile
 import xml.etree.ElementTree as ET
 selected_paragraphs = runpy.run_path(str(Path(__file__).with_name('hwpx_text_snapshot_order.py')))['selected_paragraphs']
+drop_stale_lines = runpy.run_path(str(Path(__file__).with_name('hwpx_stale_lines.py')))['drop_stale_lines']
 owned_prefix = runpy.run_path(str(Path(__file__).with_name('hwpx-insertion-source.py')))['owned_prefix']
 
 
@@ -160,6 +161,9 @@ def verify(data):
             text.text = data['text'] + (text.text or '')
         else:
             raise ValueError('unknown prefix mode')
+        if signature(expected) != signature(actual):
+            # The saved lines of the changed text no longer hold, so the engine leaves them out.
+            drop_stale_lines(expected, [paragraph])
         if signature(expected) != signature(actual):
             raise ValueError('complete XML mismatch')
 

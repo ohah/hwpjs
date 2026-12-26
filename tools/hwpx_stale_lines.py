@@ -18,8 +18,8 @@ def drop_stale_lines(root, changed):
         node = paragraph
         while node is not None:
             clear(node)
-            holder = parents[node]
-            if holder is root:
+            holder = parents.get(node)
+            if holder is None or holder is root:
                 break
             siblings = list(holder)
             for sibling in siblings[siblings.index(node) + 1:]:
