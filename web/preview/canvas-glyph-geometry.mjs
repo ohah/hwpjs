@@ -13,7 +13,7 @@ export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, me
   const projection = fontAt.displayGlyph?.(paragraph, unit, kind, text) ?? null;
   if (projection?.dots || projection?.seal || projection?.boxed || projection?.composed) {
     const metrics = projection.composed
-      ? compositionInkMetrics(projection.composed.em)
+      ? compositionInkMetrics(projection.composed.em, projection.composed.room)
       : projection.dots
         ? dottedInkMetrics(projection)
         : projection.boxed

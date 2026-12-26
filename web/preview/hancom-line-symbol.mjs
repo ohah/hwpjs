@@ -2,6 +2,21 @@ import { createCharacterFontSource } from './character-font-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 import { compositionAt } from './character-composition-content.mjs';
 import { compositionPlan } from './character-composition-paint.mjs';
+import { oldHangulSyllable } from './old-hangul-glyph.mjs';
+// Signs in a plane of their own that only the fonts of Hancom Office have, with the character that
+// shows the same. Saved first pages show the arrow and the name of the company. The brackets and
+// quotes stand around titles and quoted words in the documents.
+const SIGNS = new Map([
+  [0xf02fc, '►'],
+  [0xf0852, '“'],
+  [0xf0853, '”'],
+  [0xf0854, '『'],
+  [0xf0855, '』'],
+  ...[...'한글과컴퓨터'].map((letter, index) => [0xf03ef + index, letter]),
+]);
+// The end of a text, and the key that ends a line.
+const FRAMED_END = 0xf00c1,
+  ENTER_KEY = 0xf03a0;
 // Model text and UTF-16 units stay untouched by display projections.
 export function createHancomLineSymbol(content) {
   const sourceAt = createCharacterFontSource(content);
@@ -31,6 +46,24 @@ export function createHancomLineSymbol(content) {
       return size && text !== ''
         ? { width: size.pixels, composed: compositionPlan(composition, size.pixels) }
         : null;
+    }
+    const syllable = oldHangulSyllable(text);
+    if (syllable) {
+      const size = canvasFontSize(resolveFont(paragraph, unit, kind));
+      return size && paragraph.text.startsWith(text, unit)
+        ? { width: size.pixels, composed: { em: size.pixels, syllable } }
+        : null;
+    }
+    const sign = SIGNS.get(code);
+    if (sign || code === FRAMED_END || code === ENTER_KEY) {
+      const em = canvasFontSize(resolveFont(paragraph, unit, kind))?.pixels;
+      if (!em || text !== String.fromCodePoint(code)) return null;
+      // Its room is that of the other signs of this plane.
+      if (sign) return { text: sign };
+      if (code === ENTER_KEY)
+        return { width: 2.3 * em, composed: { em, key: 'Enter↵', room: 2.3 } };
+      const frame = 'SHAPE_ROUNDED_RECTANGLE';
+      return { width: em, composed: compositionPlan({ text: '끝', frame, sizeSteps: -1 }, em) };
     }
     // One to nine in a square, which only the fonts of Hancom Office have.
     if (code >= 0xf02b1 && code <= 0xf02b9) {

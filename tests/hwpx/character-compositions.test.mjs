@@ -9,6 +9,8 @@ import {
 import { inlineTableHostAnchors } from '../../web/preview/inline-table-host-anchors.mjs';
 import { placePageNumberGlyph } from '../../web/preview/page-number-glyphs.mjs';
 import { compareVersions } from '../../web/preview/file-version.mjs';
+import { oldHangulSyllable } from '../../web/preview/old-hangul-glyph.mjs';
+import { createTextStyle } from '../../web/preview/text-style.mjs';
 
 const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
 const hwpx = {
@@ -146,4 +148,60 @@ test('a page number ends where its area does, and where the writer put its spaci
   assert.ok(
     compareVersions('5.1.1.0', '5.1.1.0') === 0 && compareVersions('5.1.0.1', '5.1.1.0') < 0,
   );
+});
+
+test('a syllable of old Hangul takes the room of one letter and shows its letters inside it', () => {
+  const joined = '\u1112\u119e\u11ab';
+  assert.deepEqual(oldHangulSyllable(joined), { joined, lead: 'ㅎ', vowel: 'ㆍ', tail: 'ㄴ' });
+  assert.deepEqual(oldHangulSyllable('\uf53a'), oldHangulSyllable(joined));
+  // Letters that make a syllable of today are left to the font.
+  for (const text of ['한', '\u1112\u1161\u11ab', '\u1112', 'a'])
+    assert.equal(oldHangulSyllable(text), null);
+  const draw = (whole) => {
+    const drawn = [];
+    let at = [0, 0];
+    const ctx = {
+      save() {},
+      restore() {},
+      scale() {},
+      translate: (x, y) => (at = [x, y]),
+      measureText: (text) => ({
+        width: text === joined ? whole : 10,
+        actualBoundingBoxLeft: 0,
+        actualBoundingBoxRight: 10,
+        actualBoundingBoxAscent: 8,
+        actualBoundingBoxDescent: 0,
+      }),
+      fillText: (text) => drawn.push([text, ...at]),
+    };
+    paintComposition(ctx, 100, 50, { em: 10, syllable: oldHangulSyllable(joined) });
+    return drawn;
+  };
+  assert.deepEqual(
+    draw(26).map(([text]) => text),
+    ['ㅎ', 'ㆍ', 'ㄴ'],
+  );
+  assert.ok(draw(26).every(([, x, y]) => x >= 100 && x < 110 && y >= 50 && y < 60));
+  // A font that joins the letters draws them itself.
+  assert.deepEqual(draw(10), [[joined, 0, 0]]);
+});
+
+test('signs that only the fonts of Hancom Office have show as the character that looks the same', () => {
+  const text = '\u{f0854}\u{f02fc}\u{f03ef}\u{f00c1}';
+  const paragraph = {
+    section: 0,
+    paragraph: 0,
+    text,
+    characterRanges: [{ start: 0, end: text.length, charShapeId: 1 }],
+  };
+  const style = createTextStyle(
+    { format: 'hwpx', paragraphs: [paragraph], characterShapes: [{ id: 1, height: 1000 }] },
+    '20px sans-serif',
+  );
+  const at = (unit) => style.displayGlyph(paragraph, unit, 'text', text.slice(unit, unit + 2));
+  assert.deepEqual(
+    [0, 2, 4].map((unit) => at(unit).text),
+    ['『', '►', '한'],
+  );
+  assert.deepEqual(at(6).composed.letters, ['끝']);
 });

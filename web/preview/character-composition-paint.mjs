@@ -1,4 +1,5 @@
 // Characters laid over each other or inside a frame. The result is one letter wide.
+import { paintOldHangul } from './old-hangul-glyph.mjs';
 
 // Fonts of Hancom Office have pieces that make a number in a circle or a square together: one to
 // nine, then the first digits of two and then their second digits. Sample documents count on
@@ -36,10 +37,10 @@ export function compositionPlan({ text, frame, sizeSteps, overlap }, em) {
   };
 }
 
-export const compositionInkMetrics = (em) => ({
-  width: em,
+export const compositionInkMetrics = (em, room = 1) => ({
+  width: em * room,
   actualBoundingBoxLeft: -0.05 * em,
-  actualBoundingBoxRight: 0.95 * em,
+  actualBoundingBoxRight: (room - 0.05) * em,
   actualBoundingBoxAscent: 0,
   actualBoundingBoxDescent: 0.92 * em,
 });
@@ -80,7 +81,30 @@ function framePath(ctx, frame, { left, top, right, bottom }) {
   else ctx.rect(left, top, width, height);
 }
 
-export function paintComposition(ctx, x, y, { em, frame, letters, size }) {
+/** A key of the keyboard, with its name in a rounded frame. */
+function paintKey(ctx, x, y, { em, key, room }) {
+  ctx.save();
+  try {
+    ctx.setLineDash([]);
+    ctx.lineWidth = Math.max(0.5, 0.05 * em);
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.beginPath();
+    ctx.roundRect(x + 0.06 * em, y + 0.08 * em, (room - 0.12) * em, 0.82 * em, 0.14 * em);
+    ctx.stroke();
+    ctx.font = `${0.68 * em}px "Helvetica Neue", Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(key, x + (room / 2) * em, y + 0.72 * em, (room - 0.3) * em);
+    return true;
+  } finally {
+    ctx.restore();
+  }
+}
+
+export function paintComposition(ctx, x, y, plan) {
+  const { em, frame, letters, size, syllable } = plan;
+  if (syllable) return paintOldHangul(ctx, x, y, syllable, em);
+  if (plan.key) return paintKey(ctx, x, y, plan);
   const color = ctx.fillStyle,
     reversed = frame?.includes('REVERSAL') === true,
     line = Math.max(0.5, (frame?.includes('THICK') ? 0.08 : 0.04) * em),
