@@ -2,6 +2,13 @@ import { getSelectionFormatting } from '@hwpjs/core';
 import type { HeadlessEditor, SelectionFormatting } from '@hwpjs/core';
 import type { SurfaceFormattingHost, SurfaceFormattingIntent } from './surface-formatting-port.ts';
 
+const isCaret = (state: ReturnType<HeadlessEditor['getEditorState']>, core: SelectionFormatting) =>
+  state.selection != null &&
+  core.target !== null &&
+  Number.isSafeInteger(core.target.startUnit) &&
+  core.target.startUnit >= 0 &&
+  core.target.startUnit === core.target.endUnit;
+
 /**
  * 셀 블록에서는 숨은 커서가 아니라 고른 셀이 대상이다. 커서를 대상으로 삼는 도구가 셀 하나만
  * 바꾸지 않도록 대상을 비운다.
@@ -11,7 +18,7 @@ export function chosenFormatting(
   getHost?: () => SurfaceFormattingHost | undefined,
 ): SelectionFormatting {
   const formatting = getSelectionFormatting(state);
-  return formatting.target && getHost?.()?.hasCellBlock?.() === true
+  return isCaret(state, formatting) && getHost?.()?.hasCellBlock?.() === true
     ? { ...formatting, target: null }
     : formatting;
 }
@@ -24,17 +31,9 @@ export function captureSurfaceFormatting(
   core: SelectionFormatting,
 ) {
   if (!getHost || state.status !== 'ready') return null;
-  const cells = getHost()?.hasCellBlock?.() === true;
-  const caret =
-    !cells &&
-    state.selection != null &&
-    core.target !== null &&
-    Number.isSafeInteger(core.target.startUnit) &&
-    core.target.startUnit >= 0 &&
-    core.target.startUnit === core.target.endUnit;
+  const collapsed = isCaret(state, core);
   if (
-    !caret &&
-    !cells &&
+    !collapsed &&
     (state.selection != null ||
       core.target !== null ||
       core.characterAvailableReason !== 'MissingSelection')
@@ -42,6 +41,8 @@ export function captureSurfaceFormatting(
     return null;
   try {
     const host = getHost();
+    // 셀 블록에도 숨은 커서가 있다. 글을 범위로 고른 때에는 셀 블록이 없으므로 묻지 않는다.
+    const caret = collapsed && host?.hasCellBlock?.() !== true;
     const capture = caret ? host?.captureCaretFormatting?.() : host?.captureSelectionFormatting?.();
     if (!capture || capture.state !== state) return null;
     const currentCall = capture.current.bind(capture);
