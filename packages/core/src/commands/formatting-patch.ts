@@ -1,12 +1,14 @@
 import type { CharacterFormattingPatch, FormattingReset } from './character-formatting-patch.ts';
 import type { SelectionTarget } from './commands.ts';
 import type { BorderPatch, BackgroundPatch } from './formatting-resource-intent.ts';
-/** What stands before a paragraph. A reply can also name an `outline`, which a patch only replaces. */
+/** What stands before a paragraph. */
 export type ParagraphBullet =
   | { readonly kind: 'none' }
   | { readonly kind: 'existing'; readonly id: number }
   /** A number of a definition from `numberings` of the capabilities. The level is 0 to 6. */
-  | { readonly kind: 'number'; readonly id: number; readonly level?: number };
+  | { readonly kind: 'number'; readonly id: number; readonly level?: number }
+  /** A level of the outline. The section names the definition, and `id` is what a query gave. */
+  | { readonly kind: 'outline'; readonly id: number; readonly level?: number };
 export interface ParagraphFormattingPatch {
   /** A paragraph style of the document, from `styles` of the capabilities. It replaces the shape of
    * the paragraph and of all its letters, so no other field can come with it. */
@@ -26,6 +28,8 @@ export interface ParagraphFormattingPatch {
   };
   readonly grid?: boolean;
   readonly borderConnect?: boolean;
+  /** A tab definition of the document, as a query names it. */
+  readonly tabs?: number;
   readonly border?: BorderPatch;
   readonly background?: BackgroundPatch;
 }

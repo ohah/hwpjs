@@ -15,6 +15,7 @@ import {
   caseDirectory,
   verifyInputs,
 } from './shape-copy-native-fixture.mjs';
+import { getSelectionFormatting } from '@hwpjs/core';
 import { createShapeCopyPort } from '../src/shape-copy-port.ts';
 import { SHAPE_COPY_FIELDS } from '../src/shape-copy-fields.ts';
 const outputs = await caseDirectory('native');
@@ -306,7 +307,9 @@ for (const format of ['hwp5', 'hwpx'])
     try {
       await select(rows[0], 1, 1);
       const capture = await port.readSource(() => true);
-      const ids = capture.options.filter((d) => d.enabled).map((d) => d.id);
+      // A style decides every other field, so it is copied alone.
+      const known = capture.options.filter((d) => d.enabled && d.group !== 'style');
+      const ids = known.map((d) => d.id);
       assert(ids.length > 20);
       if (format === 'hwp5') {
         assert.equal(
@@ -322,9 +325,9 @@ for (const format of ['hwp5', 'hwpx'])
       const reply = await port.apply(() => true);
       assert.equal(reply.status, 'committed-with-snapshot', JSON.stringify(reply));
       assert.equal(e.getEditorState().nativeHistoryRevision, rev + 1);
-      const fields = capture.options.filter((d) => d.enabled).flatMap((d) => d.fields);
+      const fields = known.flatMap((d) => d.fields);
       const q = await e.queryFormatting(e.getEditorState().selection, { fields });
-      for (const d of capture.options.filter((d) => d.enabled))
+      for (const d of known)
         d.fields.forEach((key, i) =>
           assert.deepEqual(structuredClone(q.observations.aggregate[key].value), d.values[i], key),
         );
@@ -360,3 +363,38 @@ test('shape-copy field descriptors are immutable query/patch metadata, not a mut
     assert.equal(Object.isFrozen(d.fields), true, d.id);
   }
 });
+
+for (const format of ['hwp5', 'hwpx'])
+  test('a paragraph style is copied alone and one undo takes it back/' + format, async () => {
+    const { e, rows, select } = await fixture(format);
+    const port = createShapeCopyPort(e);
+    const styleOf = async () =>
+      (await e.queryFormatting(e.getEditorState().selection, { fields: ['paragraph.style'] }))
+        .observations.aggregate['paragraph.style'].value;
+    try {
+      await select(rows[1], 0, 2);
+      const own = await styleOf();
+      const { styles } = await e.getFormattingCapabilities();
+      const other = styles.find((style) => style.id !== own);
+      assert(other);
+      await select(rows[0], 0, 2);
+      await e.dispatchCommand(APPLY_FORMATTING_PATCH_COMMAND, {
+        target: getSelectionFormatting(e.getEditorState()).target,
+        selectionVersion: e.getEditorState().stateVersion,
+        patch: { paragraph: { style: other.id } },
+      });
+      await select(rows[0], 1, 1);
+      port.remember(await port.readSource(() => true), ['paragraph.style'], () => true);
+      await select(rows[1], 0, 2);
+      const before = await saved(e);
+      const reply = await port.apply(() => true);
+      assert.equal(reply.status, 'committed-with-snapshot', JSON.stringify(reply));
+      await select(rows[1], 0, 2);
+      assert.equal(await styleOf(), other.id);
+      await e.dispatchCommand(UNDO_COMMAND, { token: e.getEditorState().token });
+      assert.deepEqual(await saved(e), before);
+    } finally {
+      port.dispose();
+      await e.dispose();
+    }
+  });

@@ -8,6 +8,13 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !@import("../m
     if (node >= tree.elements.len or !tree.elements[node].is(head, "paraPr")) return error.InvalidParagraphDisplayElement;
     var result: @import("../model/paragraph_flags.zig").Value = .{};
     if (try tree.attributeValue(a, node, "", "snapToGrid")) |raw| result.grid = try optionalBoolean(a, raw);
+    if (try tree.attributeValue(a, node, "", "tabPrIDRef")) |raw| {
+        if (@import("table_xml_fields.zig").unsigned(a, raw, 4096)) |id| {
+            result.tabs = id;
+        } else |err| {
+            if (err == error.OutOfMemory) return err;
+        }
+    }
     var border: ?usize = null;
     if (@import("paragraph_display_children.zig").child(a, tree, node, head, "border")) |child| {
         border = child;
@@ -37,15 +44,26 @@ fn boolean(a: std.mem.Allocator, raw: anytype) !bool {
     if (std.mem.eql(u8, text, "false") or std.mem.eql(u8, text, "0")) return false;
     return error.InvalidParagraphFlag;
 }
-fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8, value: bool, limit: usize) ![]u8 {
+/// Only the whole header tells its tab definitions.
+fn requireTabs(a: std.mem.Allocator, tree: *const Tree, id: u32) !void {
+    var listed = false;
+    for (tree.elements, 0..) |element, index| {
+        listed = listed or element.is(head, "tabProperties");
+        if (!element.is(head, "tabPr")) continue;
+        if ((try @import("table_xml_fields.zig").optionalUnsigned(a, tree, index, "id", 64)) == id) return;
+    }
+    if (listed) return error.UnknownTabDefinition;
+}
+fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8, value: u32, limit: usize) ![]u8 {
     const raw = try tree.attributeValue(a, node, "", name);
-    const replacement = if (raw) |field| try std.fmt.allocPrint(a, "{c}{d}{c}", .{ field.raw[0], @intFromBool(value), field.raw[0] }) else try std.fmt.allocPrint(a, " {s}=\"{d}\"", .{ name, @intFromBool(value) });
+    const replacement = if (raw) |field| try std.fmt.allocPrint(a, "{c}{d}{c}", .{ field.raw[0], value, field.raw[0] }) else try std.fmt.allocPrint(a, " {s}=\"{d}\"", .{ name, value });
     defer a.free(replacement);
     const start = if (raw) |field| @intFromPtr(field.raw.ptr) - @intFromPtr(tree.source.ptr) else tree.elements[node].start_tag.end - (if (tree.elements[node].end_tag == null) @as(usize, 2) else 1);
     return @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = start, .end = start + if (raw) |field| field.raw.len else @as(usize, 0), .text = "", .serialized_xml = replacement }}, limit);
 }
 pub fn write(a: std.mem.Allocator, whole: *const Tree, source_node: usize, patch: Patch, limit: usize) ![]u8 {
     _ = try read(a, whole, source_node);
+    if (patch.tabs) |id| try requireTabs(a, whole, id);
     var local = try @import("header_fragment_tree.zig").isolate(a, whole, source_node);
     defer local.deinit(a);
     const tree = &local.tree;
@@ -66,7 +84,14 @@ pub fn write(a: std.mem.Allocator, whole: *const Tree, source_node: usize, patch
     if (patch.grid) |value| {
         var parsed = try @import("xml_part_tree.zig").parse(a, current, .header, null, tree.item_index, .{ .max_xml_bytes = limit });
         defer parsed.deinit(a);
-        const next = try attribute(a, &parsed, node, "snapToGrid", value, limit);
+        const next = try attribute(a, &parsed, node, "snapToGrid", @intFromBool(value), limit);
+        a.free(current);
+        current = next;
+    }
+    if (patch.tabs) |value| {
+        var parsed = try @import("xml_part_tree.zig").parse(a, current, .header, null, tree.item_index, .{ .max_xml_bytes = limit });
+        defer parsed.deinit(a);
+        const next = try attribute(a, &parsed, node, "tabPrIDRef", value, limit);
         a.free(current);
         current = next;
     }
@@ -74,7 +99,7 @@ pub fn write(a: std.mem.Allocator, whole: *const Tree, source_node: usize, patch
         var parsed = try @import("xml_part_tree.zig").parse(a, current, .header, null, tree.item_index, .{ .max_xml_bytes = limit });
         defer parsed.deinit(a);
         const child = (try @import("paragraph_display_children.zig").child(a, &parsed, node, head, "border")) orelse return error.MissingParagraphBorder;
-        const next = try attribute(a, &parsed, child, "connect", value, limit);
+        const next = try attribute(a, &parsed, child, "connect", @intFromBool(value), limit);
         a.free(current);
         current = next;
     }

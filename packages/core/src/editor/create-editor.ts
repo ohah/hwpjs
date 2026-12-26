@@ -2812,6 +2812,7 @@ export function createEditor(options: CreateEditorOptions) {
           {
             kind: 'formatting-patch',
             request: { schemaVersion: 1, binding: value.binding, targets: value.targets, patch },
+            ...(payload.undoWithPrevious === true && { undoWithPrevious: true }),
           },
           layoutToken,
           false,

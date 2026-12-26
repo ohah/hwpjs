@@ -60,6 +60,7 @@ pub const fields = [_][]const u8{
     "paragraph.spacing.value",
     "paragraph.grid",
     "paragraph.borderConnect",
+    "paragraph.tabs",
     "paragraph.border",
     "paragraph.background",
 };
@@ -206,6 +207,7 @@ pub fn requestedFields(a: std.mem.Allocator, patch: m.Patch) ![]const []const u8
     }
     if (patch.paragraph.flags.grid != null) try output.append(a, "paragraph.grid");
     if (patch.paragraph.flags.border_connect != null) try output.append(a, "paragraph.borderConnect");
+    if (patch.paragraph.flags.tabs != null) try output.append(a, "paragraph.tabs");
     if (c.emboss != null or c.engrave != null) try output.append(a, "character.effects.relief");
     if (c.superscript != null or c.subscript != null) try output.append(a, "character.effects.script");
     inline for (.{ "hangul", "latin", "hanja", "japanese", "other", "symbol", "user" }, 0..) |language, index| {

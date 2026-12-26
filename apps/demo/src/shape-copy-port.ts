@@ -50,8 +50,7 @@ export function createShapeCopyPort(
     const row = (state.content as any).paragraphs.find(
       (r: any) => r.section === t.section && r.paragraph === t.paragraph,
     );
-    // A cell has a shape of its own to copy.
-    if (!row || row.tableCell) throw Error('ShapeCopyBodyOnly');
+    if (!row) throw Error('ShapeCopySelectionUnavailable');
     return { target: t, row };
   }
   function guard(state: State, active: () => boolean) {
@@ -81,7 +80,7 @@ export function createShapeCopyPort(
     if (t.startUnit !== t.endUnit) throw Error('ShapeCopySourceCaretRequired');
     const cap = await capability(state, active);
     const values: Record<string, any> = {};
-    for (const group of ['character', 'paragraph'] as const) {
+    for (const group of ['style', 'character', 'paragraph'] as const) {
       const fields = SHAPE_COPY_FIELDS.filter((d) => d.group === group)
         .flatMap((d) => d.fields)
         .filter((k) => cap.fields[k]?.readable === true);
@@ -125,7 +124,30 @@ export function createShapeCopyPort(
     issued.add(captured);
     return captured;
   }
+  /** 기억한 항목을 그대로 담은 서식 요청. */
+  function rememberedPatch(entries: NonNullable<typeof copied>['entries']): FormattingPatch {
+    const patch: Record<string, any> = {};
+    for (const entry of entries) {
+      const d = SHAPE_COPY_FIELDS.find((d) => d.id === entry.id)!;
+      d.fields.forEach((field, i) => {
+        const path = field.split('.');
+        let out = patch;
+        for (const part of path.slice(0, -1)) out = out[part] ??= {};
+        out[path.at(-1)!] = structuredClone(entry.values[i]);
+      });
+    }
+    return patch as FormattingPatch;
+  }
   return {
+    hasCopy() {
+      discardForeign();
+      return !closed && copied !== null;
+    },
+    /** 셀 블록처럼 범위를 따로 정하는 곳에 쓸 서식. */
+    patch(): FormattingPatch | null {
+      discardForeign();
+      return copied && rememberedPatch(copied.entries);
+    },
     /** 여러 문단을 선택했을 때 모양을 적용할 대상. */
     range: (): RangeShapeTarget | null => captureRangeShapeTarget(editor, getHost),
     presentation(shared?: FormattingPresentation) {
@@ -212,22 +234,13 @@ export function createShapeCopyPort(
           throw Error('StaleFormattingBinding');
         if (fields.some((k) => q.observations.aggregate[k]?.writable !== true))
           throw Error('ShapeCopyFieldNotWritable');
-        const patch: Record<string, any> = {};
-        for (const entry of buffer.entries) {
-          const d = SHAPE_COPY_FIELDS.find((d) => d.id === entry.id)!;
-          d.fields.forEach((field, i) => {
-            const path = field.split('.');
-            let out = patch;
-            for (const part of path.slice(0, -1)) out = out[part] ??= {};
-            out[path.at(-1)!] = structuredClone(entry.values[i]);
-          });
-        }
+        const patch = rememberedPatch(buffer.entries);
         guard(state, active);
-        if (range) return await range.apply(patch as FormattingPatch);
+        if (range) return await range.apply(patch);
         return await editor.dispatchCommand(APPLY_FORMATTING_PATCH_COMMAND, {
           target: t!,
           selectionVersion: state.stateVersion,
-          patch: patch as FormattingPatch,
+          patch,
         });
       } finally {
         pending = false;

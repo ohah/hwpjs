@@ -160,26 +160,31 @@ pub fn decodePatch(root: V) !m.Patch {
     }
     if (get(root, "paragraph")) |p| {
         result.paragraph.border_fill = try @import("formatting_resource_request.zig").decode(p);
-        try keys(p, &.{ "alignment", "margins", "spacing", "grid", "borderConnect", "border", "background", "bullet", "style" });
+        try keys(p, &.{ "alignment", "margins", "spacing", "grid", "borderConnect", "tabs", "border", "background", "bullet", "style" });
         if (get(p, "style")) |style| {
             if (p.object.count() != 1 or result.hasCharacter()) return error.ConflictingParagraphStyle;
             result.paragraph.style = @intCast(try uint(style, 0xffffffff));
         }
         if (get(p, "bullet")) |bullet| {
-            const kind = try enumeration(enum { none, existing, number }, try required(bullet, "kind"));
+            const kind = try enumeration(enum { none, existing, number, outline }, try required(bullet, "kind"));
             try keys(bullet, switch (kind) {
                 .none => &.{"kind"},
                 .existing => &.{ "kind", "id" },
-                .number => &.{ "kind", "id", "level" },
+                .number, .outline => &.{ "kind", "id", "level" },
             });
             result.paragraph.bullet = .{
                 .id = if (kind != .none) @intCast(try uint(try required(bullet, "id"), 0xffffffff)) else null,
-                .kind = if (kind == .number) .number else .bullet,
+                .kind = switch (kind) {
+                    .number => .number,
+                    .outline => .outline,
+                    else => .bullet,
+                },
                 .level = if (get(bullet, "level")) |level| @intCast(try uint(level, m.Bullet.levels - 1)) else 0,
             };
         }
         if (get(p, "grid")) |v| result.paragraph.flags.grid = try boolean(v);
         if (get(p, "borderConnect")) |v| result.paragraph.flags.border_connect = try boolean(v);
+        if (get(p, "tabs")) |v| result.paragraph.flags.tabs = @intCast(try uint(v, 0xffffffff));
         if (get(p, "alignment")) |v| result.paragraph.alignment = try enumeration(m.Alignment, v);
         if (get(p, "margins")) |margins| {
             try keys(margins, &.{ "left", "right", "indent", "before", "after" });

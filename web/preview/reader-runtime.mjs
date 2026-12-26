@@ -1941,7 +1941,7 @@ export function createReaderRuntime({
       message.typing === true && historyEnabled && editor ? editor.historyRevision() : undefined;
     // An object that moves goes out in one edit and comes in with the next.
     const joinedFrom =
-      message.kind === 'insert-document' && message.undoWithPrevious && historyEnabled && editor
+      message.undoWithPrevious === true && historyEnabled && editor
         ? editor.historyRevision()
         : undefined;
     let mutationUncertain = false;

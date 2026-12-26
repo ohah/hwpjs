@@ -22,6 +22,8 @@ export interface FormatTextRangesRequest {
     value: string | number | boolean;
     patch: FormattingPatch;
   }>;
+  /** Undo and redo take this edit and the one before it together. */
+  readonly undoWithPrevious?: true;
   readonly layoutToken: StateToken;
   readonly stateVersion: number;
 }
@@ -29,7 +31,15 @@ export interface FormatTextRangesRequest {
 /** The ranges as the engine selects them. */
 export function formatTextRangeSelectors(state: EditorState, input: FormatTextRangesRequest) {
   const request = copyOwned(input);
-  const keys = ['schemaVersion', 'ranges', 'patch', 'whenAll', 'layoutToken', 'stateVersion'];
+  const keys = [
+    'schemaVersion',
+    'ranges',
+    'patch',
+    'whenAll',
+    'undoWithPrevious',
+    'layoutToken',
+    'stateVersion',
+  ];
   if (
     request?.schemaVersion !== 1 ||
     !Array.isArray(request.ranges) ||

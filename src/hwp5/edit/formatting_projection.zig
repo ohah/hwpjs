@@ -380,6 +380,7 @@ pub const Backend = struct {
         defer if (self.snapshot == null) a.free(shapes);
         for (try self.indexedShapes(shapes, id, false)) |shape| if (shape.id == id) {
             if (eq(field, "paragraph.grid")) return if (shape.flags.grid) |v| p.known(p.boolean(v), shape.alignment <= 5, if (shape.alignment <= 5) null else "UnsupportedSourceAlignment", null) else p.unknown("MissingParagraphGrid", "MissingSourceField");
+            if (eq(field, "paragraph.tabs")) return p.known(p.integer(shape.flags.tabs.?), shape.alignment <= 5, if (shape.alignment <= 5) null else "UnsupportedSourceAlignment", null);
             if (eq(field, "paragraph.borderConnect")) return if (shape.flags.border_connect) |v| p.known(p.boolean(v), shape.alignment <= 5, if (shape.alignment <= 5) null else "UnsupportedSourceAlignment", null) else p.unknown("MissingParagraphBorderConnect", "MissingSourceField");
             if (eq(field, "paragraph.alignment")) {
                 const names = [_][]const u8{ "JUSTIFY", "LEFT", "RIGHT", "CENTER", "DISTRIBUTE", "DISTRIBUTE_SPACE" };

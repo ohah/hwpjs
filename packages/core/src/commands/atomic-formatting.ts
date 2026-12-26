@@ -34,6 +34,7 @@ export function validateParagraphFormattingPatch(value: unknown): void {
     'spacing',
     'grid',
     'borderConnect',
+    'tabs',
     'border',
     'background',
   ]);
@@ -51,7 +52,7 @@ export function validateParagraphFormattingPatch(value: unknown): void {
       if (Object.hasOwn(bullet, 'id') || Object.hasOwn(bullet, 'level'))
         throw Error('InvalidParagraphBullet');
     } else if (
-      !['existing', 'number'].includes(bullet.kind as string) ||
+      !['existing', 'number', 'outline'].includes(bullet.kind as string) ||
       (bullet.kind === 'existing' && Object.hasOwn(bullet, 'level')) ||
       !Number.isInteger(level) ||
       (level as number) < 0 ||
@@ -63,6 +64,11 @@ export function validateParagraphFormattingPatch(value: unknown): void {
       throw Error('InvalidParagraphBullet');
     }
   }
+  if (
+    p.tabs !== undefined &&
+    (!Number.isInteger(p.tabs) || (p.tabs as number) < 0 || (p.tabs as number) > 0xffffffff)
+  )
+    throw Error('InvalidTabReference');
   if (p.alignment !== undefined && paragraphAlignmentValue(p.alignment) === undefined)
     throw Error('InvalidParagraphAlignment');
   if (p.margins !== undefined) {
@@ -110,6 +116,7 @@ function hasParagraphFormattingPatch(patch: FormattingPatch): boolean {
     p.spacing !== undefined ||
     p.grid !== undefined ||
     p.borderConnect !== undefined ||
+    p.tabs !== undefined ||
     p.background !== undefined
   )
     return true;

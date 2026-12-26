@@ -38,7 +38,8 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bul
             defer a.free(known);
             if (std.mem.indexOfScalar(u32, known, id) == null) return error.UnknownNumberingDefinition;
         },
-        .outline => return error.UnsupportedParagraphHeadingKind,
+        // The section names the definition that its outline counts with.
+        .outline => if (value.level >= Bullet.levels) return error.UnsupportedBulletLevel,
     };
 }
 
@@ -70,7 +71,11 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, node: usize, valu
     defer a.free(id);
     const level = try std.fmt.allocPrint(a, "{d}", .{if (value.id == null) 0 else value.level});
     defer a.free(level);
-    const values = [_][]const u8{ if (value.id == null) "NONE" else if (value.kind == .number) "NUMBER" else "BULLET", id, level };
+    const values = [_][]const u8{ if (value.id == null) "NONE" else switch (value.kind) {
+        .outline => "OUTLINE",
+        .number => "NUMBER",
+        .bullet => "BULLET",
+    }, id, level };
     var replacements: [3]?[]u8 = @splat(null);
     defer for (replacements) |bytes| if (bytes) |owned| a.free(owned);
     for (names, values, 0..) |name, text, index| {

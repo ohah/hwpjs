@@ -448,6 +448,14 @@ pub const Backend = struct {
             if (bullet.id != null and bullet.kind != .bullet) try p.put(a, &value, "level", p.integer(bullet.level));
             return p.known(value, true, null, null);
         }
+        if (eq(field, "paragraph.tabs")) {
+            var local: ?@import("formatting_preflight.zig").Context = null;
+            defer if (local) |*value| value.deinit();
+            const context = try self.currentContext(a, &local);
+            const node = try @import("formatting_preflight.zig").node(a, &context.tree, "paraPr", id);
+            const flags = try @import("paragraph_flags_patch.zig").read(a, &context.tree, node);
+            return if (flags.tabs) |v| p.known(p.integer(v), true, null, null) else p.replaceableUnknown("MissingParagraphTabs", null);
+        }
         if (eq(field, "paragraph.grid") or eq(field, "paragraph.borderConnect")) {
             var local: ?@import("formatting_preflight.zig").Context = null;
             defer if (local) |*value| value.deinit();

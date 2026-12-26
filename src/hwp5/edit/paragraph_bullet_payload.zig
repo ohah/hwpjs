@@ -21,9 +21,14 @@ pub fn read(bytes: []const u8, version: Version, id: u16) !Bullet {
     return error.InvalidParagraphShapeReference;
 }
 pub fn write(a: std.mem.Allocator, input: []const u8, version: Version, id: u16, value: Bullet) ![]u8 {
-    if (value.id) |v| if (v == 0 or v > std.math.maxInt(u16)) return error.InvalidBulletId;
-    if (value.level >= Bullet.levels or value.kind == .outline) return error.UnsupportedBulletLevel;
-    const heading: u32 = if (value.id == null) 0 else @as(u32, if (value.kind == .number) 2 else 3) << 23 | @as(u32, value.level) << 25;
+    if (value.id) |v| if ((v == 0 and value.kind != .outline) or v > std.math.maxInt(u16)) return error.InvalidBulletId;
+    if (value.level >= Bullet.levels) return error.UnsupportedBulletLevel;
+    const kind: u32 = switch (value.kind) {
+        .outline => 1,
+        .number => 2,
+        .bullet => 3,
+    };
+    const heading: u32 = if (value.id == null) 0 else kind << 23 | @as(u32, value.level) << 25;
     var it = @import("../record.zig").Iterator.init(input, .{});
     var n: usize = 0;
     while (try it.next()) |r| {

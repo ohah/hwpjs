@@ -26,8 +26,9 @@ pub fn numberings(bytes: []const u8) !u32 {
 pub fn eligible(a: std.mem.Allocator, bytes: []const u8, version: Version, value: Bullet) !void {
     const id = value.id orelse return;
     if (value.kind != .bullet) {
-        if (value.kind == .outline) return error.UnsupportedParagraphHeadingKind;
         if (value.level >= Bullet.levels) return error.UnsupportedBulletLevel;
+        // The section names the definition that its outline counts with.
+        if (value.kind == .outline) return;
         if (id == 0 or id > try numberings(bytes)) return error.UnknownNumberingDefinition;
         return;
     }

@@ -48,7 +48,7 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
         const shape = record.value.para_shape;
         output[count] = .{ .id = @intCast(count), .alignment = @truncate(shape.attributes >> 2), .left = shape.left, .right = shape.right, .indent = shape.indent, .before = shape.before, .after = shape.after, .legacy_spacing_kind = @truncate(shape.attributes), .legacy_spacing = shape.legacy_spacing, .modern_spacing = shape.modern_spacing };
         output[count].page_break_before = shape.pageBreakBefore();
-        output[count].flags = @import("paragraph_flags_payload.zig").read(shape.attributes);
+        output[count].flags = @import("paragraph_flags_payload.zig").read(shape.attributes, shape.tab_def_id);
         output[count].heading_kind = @truncate(shape.attributes >> 23);
         output[count].tab_definition_id = shape.tab_def_id;
         output[count].attributes = shape.attributes;

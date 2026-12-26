@@ -430,6 +430,10 @@ export async function mountDemo(
   const shapeCopy = createShapeCopyTool({
     getCellSelection: () => host?.captureCellAppearanceSelection?.() ?? null,
     hasCellBlock: () => host?.hasCellBlock?.() ?? false,
+    caret: {
+      capture: () => host?.captureTableCell?.() ?? null,
+      place: (cell) => host?.placeCaretInTableCell?.(cell as TableCellPlace),
+    },
     getHost: () => host,
     root,
     editor,

@@ -22,37 +22,47 @@ function fixture(cell = false) {
   const state = { content: { paragraphs: [{ section: 0, paragraph: 0, tableCell: cell }] } };
   const remembered = [];
   const listeners = new Set();
-  const fields = cell
-    ? ['border', 'background', 'padding', 'alignment', 'height', 'width'].map((key) => ({
+  const createPort = (fields) => {
+    const options = fields.map((field, i) => ({
+      ...field,
+      enabled: i % 3 !== 0,
+      reason: i % 3 === 0 ? longReason : null,
+    }));
+    const capture = { options };
+    return {
+      options,
+      presentation: () => ({ enabled: true }),
+      hasCopy: () => false,
+      readSource: async () => capture,
+      remember: (value, ids, current) => {
+        assert.equal(value, capture);
+        assert.equal(current(), true);
+        remembered.push(ids);
+      },
+      clear() {},
+      dispose() {},
+    };
+  };
+  const port = createPort(SHAPE_COPY_FIELDS),
+    cellPort = createPort(
+      ['border', 'background', 'padding', 'alignment', 'height', 'width'].map((key) => ({
         id: 'cell.' + key,
         label: '셀 ' + key,
         group: 'cell',
-      }))
-    : SHAPE_COPY_FIELDS;
-  const options = fields.map((field, i) => ({
-    ...field,
-    enabled: i % 3 !== 0,
-    reason: i % 3 === 0 ? longReason : null,
-  }));
-  const capture = { options };
-  const port = {
-    presentation: () => ({ enabled: true }),
-    readSource: async () => capture,
-    remember: (value, ids, current) => {
-      assert.equal(value, capture);
-      assert.equal(current(), true);
-      remembered.push(ids);
-    },
-    clear() {},
-    dispose() {},
-  };
+      })),
+    );
+  // 문단 스타일은 체크 상자가 아니라 종류로 고른다.
+  const options = [
+    ...(cell ? cellPort.options : []),
+    ...port.options.filter((option) => option.group !== 'style'),
+  ];
   const createShapeCopyTool = builder('shape-copy-tool.ts', 'createShapeCopyTool', {
     createDialogLayer,
     getSelectionFormatting: () => ({
       target: { section: 0, paragraph: 0, startUnit: 0, endUnit: 0 },
     }),
     createShapeCopyPort: () => port,
-    createCellShapeCopyPort: () => port,
+    createCellShapeCopyPort: () => cellPort,
   });
   const tool = createShapeCopyTool({
     root: d.root,
@@ -83,8 +93,9 @@ for (const cell of [false, true]) {
       assert.equal(f.doc.activeElement, f.role(cell ? 'shape-copy-cancel' : 'shape-copy-confirm'));
       assert.equal(f.role('shape-copy-confirm').disabled, cell);
       const modes = f.role('shape-copy-mode-character').parentElement.parentElement;
-      assert.equal(modes.hidden, cell);
-      assert.equal(f.role('shape-copy-mode-character').checked, true);
+      assert.equal(modes.hidden, false);
+      assert.equal(f.role('shape-copy-mode-character').checked, !cell);
+      assert.equal(f.role('shape-copy-mode-none')?.checked, cell || undefined);
       const controls = all(dialog).filter((n) => n.dataset.shapeCopyField);
       assert.deepEqual(
         controls.map((n) => n.dataset.shapeCopyField),
@@ -92,7 +103,11 @@ for (const cell of [false, true]) {
       );
       for (const [i, input] of controls.entries()) {
         const option = f.options[i];
-        assert.equal(input.checked, !cell && option.enabled);
+        assert.equal(input.checked, option.group !== 'cell' && option.enabled);
+        assert.equal(
+          input.parentElement.parentElement.hidden,
+          option.group !== (cell ? 'cell' : 'character'),
+        );
         assert.equal(input.disabled, !option.enabled);
         assert.equal(input.getAttribute('aria-label'), option.label);
         assert.equal(input.parentElement.tagName, 'LABEL');

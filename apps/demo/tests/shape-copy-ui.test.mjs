@@ -160,7 +160,7 @@ test('source modal: only explicitly selected known fields enter copy buffer; sou
     for (const input of h.d.all()) if (input.dataset?.shapeCopyField) input.checked = false;
     h.d.send(h.d.field('character.bold'), 'change');
     assert.equal(confirm.disabled, true);
-    assert(h.d.all().some((n) => n.textContent.includes('글자 스타일')));
+    assert(h.d.all().some((n) => n.textContent.includes('문단 스타일')));
     assert(h.d.all().some((n) => n.textContent.includes('탭 설정')));
     assert(!h.d.all().some((n) => /조회·적용|현재 API|완전한 복사/.test(n.textContent)));
     const input = h.d.field('character.bold');

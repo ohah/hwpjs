@@ -2,7 +2,7 @@
 export type ShapeCopyField = Readonly<{
   id: string;
   label: string;
-  group: 'character' | 'paragraph';
+  group: 'character' | 'paragraph' | 'style';
   fields: readonly string[];
 }>;
 const character = [
@@ -42,9 +42,17 @@ const paragraph = [
   ['borderConnect', '테두리 연결'],
   ['border', '문단 테두리'],
   ['background', '문단 배경'],
-  ['bullet', '기존 문자 글머리표'],
+  ['tabs', '탭 설정'],
+  ['bullet', '글머리표·문단 번호·개요'],
 ] as const;
 export const SHAPE_COPY_FIELDS: readonly ShapeCopyField[] = Object.freeze([
+  // 스타일은 문단 모양과 글자 모양을 함께 정하므로 다른 항목과 섞지 않는다.
+  Object.freeze({
+    id: 'paragraph.style',
+    label: '문단 스타일',
+    group: 'style' as const,
+    fields: Object.freeze(['paragraph.style']),
+  }),
   ...character.map(([key, label]) =>
     Object.freeze({
       id: 'character.' + key,
