@@ -51,6 +51,16 @@ test('고친 표와 맞출 수 없는 높이는 잰 그대로 둔다', () => {
   assert.deepEqual(settle(other, text), [false, 100]);
 });
 
+test('고쳐 저장한 표의 옛 높이는 믿지 않는다', () => {
+  const text = '가'.repeat(41);
+  const saved = (stored_lines) => ({
+    ...contentOf(text, 80 / UNIT),
+    paragraphFlows: [{ section: 0, paragraph: 1, stored_lines }],
+  });
+  assert.deepEqual(settle(withOpenedTables({}, saved(false)), text), [false, 100]);
+  assert.deepEqual(settle(withOpenedTables({}, saved(true)), text), [true, 80]);
+});
+
 test('창으로 읽은 문서와 표가 없는 문서에는 기억을 두지 않는다', () => {
   assert.equal(withOpenedTables({}, { ...contentOf(), window: {} }).openedTables, undefined);
   assert.equal(withOpenedTables({}, { paragraphs: [], tables: [] }).openedTables, undefined);

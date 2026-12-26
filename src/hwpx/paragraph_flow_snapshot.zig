@@ -21,7 +21,7 @@ pub const Row = struct {
     note_context: ?@import("note_paragraph_context.zig").Context = null,
     memo_context: ?@import("memo_paragraph_context.zig").Context = null,
     empty_line_eligible: bool = false,
-    /// False in the text of a drawing that has no lines in the file, as after an edit.
+    /// False in the text of a drawing or a table that has no lines in the file, as after an edit.
     stored_lines: bool = true,
     /// Controls that show nothing but whose character shape makes their line higher.
     control_shapes: []@import("hidden_control_shapes.zig").Mark = &.{},
@@ -144,7 +144,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         row.column_zone_gap = zone_gap;
         row.empty_line_eligible = row.top_level and @import("empty_paragraph_source.zig").eligible(&section.tree, paragraph);
         row.host = try host(&section.tree, node);
-        row.stored_lines = row.host != .drawing or (!continuation and storedLines(&section.tree, node));
+        row.stored_lines = row.top_level or (!continuation and storedLines(&section.tree, node));
         row.control_shapes = try @import("hidden_control_shapes.zig").read(a, &section.tree, &view.paragraphs[index]);
         row.note_context = try @import("note_paragraph_context.zig").read(&section.tree, node);
         row.memo_context = try @import("memo_paragraph_context.zig").read(a, &section.tree, node);

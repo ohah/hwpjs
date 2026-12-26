@@ -75,13 +75,32 @@ function describer(content) {
 const whole = (content) =>
   content?.paragraphs && !content.window && !content.limited && !content.viewKind;
 
-/** Keeps the tables that the document had when it was opened, each as one number. */
+/**
+ * Keeps the tables that the document had when it was opened, each as one number. A table with text
+ * that has no lines in the file was changed after Hangul gave it its height, so it is left out.
+ */
 export function withOpenedTables(editor, content) {
   if (!whole(content) || !content.tables?.length) return content;
   let opened = editor && openings.get(editor);
   if (!opened) {
-    const describe = describer(content);
-    opened = content.tables.map((table) => describe(table));
+    const describe = describer(content),
+      changed = new Set(
+        (content.paragraphFlows ?? content.currentParagraphFlows ?? [])
+          .filter((flow) => flow.stored_lines === false)
+          .map((flow) => at(flow.section, flow.paragraph)),
+      ),
+      parents = new Map(content.tables.map((table) => [at(table.section, table.tableNode), table])),
+      left = new Set();
+    for (const table of changed.size ? content.tables : [])
+      if (
+        table.cells.some((cell) =>
+          cell.paragraphs.some((one) => changed.has(at(table.section, one))),
+        )
+      )
+        // The tables around it are as high as it makes them.
+        for (let one = table; one; one = parents.get(at(one.section, one.parentTableNode)))
+          left.add(one);
+    opened = content.tables.filter((table) => !left.has(table)).map((table) => describe(table));
     if (editor) openings.set(editor, opened);
   }
   content.openedTables = opened;
