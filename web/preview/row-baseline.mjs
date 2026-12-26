@@ -5,6 +5,8 @@ import { floatingEquationFrame } from './floating-equation.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { endMarkHeight } from './paragraph-end-mark.mjs';
 import { controlHeight } from './control-line-height.mjs';
+import { dutmalAt, dutmalLine } from './dutmal-paint.mjs';
+import { compositionAt } from './character-composition-content.mjs';
 
 // Hancom stores a line's baseline at 85% of its height for text, pictures,
 // tables and shapes. An equation brings its own ascent.
@@ -108,6 +110,10 @@ export function lineItemDescriber({
       const { ascent, descent } = equation.layout.box;
       return { height: ascent + descent, ascent, text: fontAt.fontHeight(paragraph, unit) };
     }
+    const ruby = dutmalLine(dutmalAt(paragraph, unit), fontAt.fontHeight(paragraph, unit));
+    if (ruby) return { height: ruby.height, ascent: ruby.above + ruby.main * LINE_ASCENT };
+    // Letters in a frame take the room of one letter.
+    if (compositionAt(paragraph, unit)) return { height: fontAt.fontHeight(paragraph, unit) };
     const key = picturePositionKey(row.section, row.paragraph, unit);
     const item = pictures.get(key) ?? forms.get(key) ?? checkBoxes.get(key) ?? charts.get(key);
     if (item)

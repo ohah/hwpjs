@@ -28,7 +28,7 @@ export function attachCharacterCompositions(editor, content) {
   return content;
 }
 
-function displayUnit(unit, paragraph) {
+export function displayUnit(unit, paragraph) {
   try {
     return sourceDisplayPosition(unit, paragraph.sourceOffsets, paragraph.text.length);
   } catch {
