@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { layoutFloatingTableBody } from '../../web/preview/floating-table-body-layout.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
@@ -204,6 +205,132 @@ test('rows that go on by themselves begin below the outer margin and end above i
       [0, 0, 305],
       [0, 0, 300],
       [1, 5, 310],
+    ],
+  );
+});
+
+test('the space below the last line of a page does not leave an empty page before the next break', () => {
+  const flow = (paragraph, page_break = false) => ({
+    section: 0,
+    paragraph,
+    host: 'body',
+    top_level: true,
+    single_column: true,
+    column_break: false,
+    page_break,
+  });
+  const paragraph = (number, text, more) => ({
+    section: 0,
+    paragraph: number,
+    text,
+    label: '',
+    paragraphShape: { spacingFormat: 'hwpx', modernSpacing: { attributes: 0, value: 100 } },
+    ...more,
+  });
+  const content = {
+    format: 'hwpx',
+    limited: false,
+    // A page of 100 pixels of text.
+    pageSettings: [
+      {
+        section_ordinal: 0,
+        gutter_type: 'left_only',
+        width: 37500,
+        height: 7500,
+        orientation: 'widely',
+        duplicate_margins: 0,
+        margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+      },
+    ],
+    paragraphFlows: [
+      flow(0),
+      { ...flow(1), host: 'table_cell', top_level: false, column_declaration: null },
+      flow(2),
+      flow(3, true),
+    ],
+    paragraphs: [
+      paragraph(0, '\ufffc'),
+      paragraph(1, '칸', { tableCell: { tableNode: 9, listNode: 5 } }),
+      paragraph(2, '글', {
+        paragraphShape: {
+          spacingFormat: 'hwpx',
+          modernSpacing: { attributes: 0, value: 100 },
+          after: 6000,
+        },
+      }),
+      paragraph(3, '새 쪽'),
+    ],
+    tables: [
+      {
+        section: 0,
+        tableNode: 9,
+        hostParagraph: 0,
+        anchorUnit: 0,
+        parentTableNode: null,
+        parentListNode: null,
+        rows: 1,
+        columns: 1,
+        captionParagraphs: [],
+        cells: [
+          {
+            listNode: 5,
+            row: 0,
+            column: 0,
+            rowSpan: 1,
+            columnSpan: 1,
+            width: 7500,
+            height: 3750,
+            paragraphs: [1],
+            sourceMargin: { header: false, has_margin: false, margin: [0, 0, 0, 0] },
+          },
+        ],
+        sourceCaption: null,
+        sourceGeometry: {
+          geometry: {
+            width: 7500,
+            height: 3750,
+            width_relative: 4,
+            height_relative: 2,
+            treat_as_character: false,
+            horizontal_offset: 0,
+            vertical_offset: 0,
+          },
+          z_order: 1,
+          text_wrap: 1,
+          text_flow: 0,
+          affect_line_spacing: false,
+          flow_with_text: true,
+          allow_overlap: false,
+          hold_anchor: false,
+          vertical_relative: 2,
+          horizontal_relative: 2,
+          vertical_alignment: 0,
+          horizontal_alignment: 0,
+          out_margin: [0, 0, 0, 0],
+          in_margin: [0, 0, 0, 0],
+        },
+        pagination: {
+          page_break: 'none',
+          repeat_header: false,
+          no_adjust: false,
+          cell_spacing: 0,
+          border_fill_id: 1,
+        },
+      },
+    ],
+  };
+  const layout = layoutFloatingTableBody(
+    content,
+    (text) => ({ width: [...text].length * 10, height: 20 }),
+    100,
+  );
+  assert.equal(layout.state, 'paginated', JSON.stringify(layout));
+  assert.deepEqual(
+    layout.rows.filter((row) => row.text).map((row) => [row.text, row.pageOrdinal]),
+    [
+      ['칸', 0],
+      ['글', 0],
+      ['새 쪽', 1],
     ],
   );
 });

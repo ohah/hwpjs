@@ -347,6 +347,12 @@ export function layoutFloatingTableBody(
     cursor += amount;
     return Number.isFinite(cursor);
   };
+  // The space below a paragraph ends with its page. Whatever comes next turns the page itself.
+  const spaceBelow = (amount) => {
+    if (amount > current.page.height) return false;
+    cursor += amount;
+    return Number.isFinite(cursor);
+  };
   const advanceTableAnchor = () => {
     for (let attempt = 0; attempt <= placements.length + 2000; attempt++) {
       const next = floatingTableAnchorCursor(placements, current, cursor);
@@ -392,7 +398,7 @@ export function layoutFloatingTableBody(
       rows.push(placed.row);
       groupReservations.push(placed.reservation);
       cursor = placed.bottom;
-      if (!space(paragraphSpacePixels(paragraph.paragraphShape?.after)))
+      if (!spaceBelow(paragraphSpacePixels(paragraph.paragraphShape?.after)))
         return unavailable('UnsupportedPageSpacing');
       continue;
     }
@@ -434,7 +440,7 @@ export function layoutFloatingTableBody(
           x: current.page.x,
           y: cursor,
         });
-        if (!space(paragraphSpacePixels(paragraph.paragraphShape?.after)))
+        if (!spaceBelow(paragraphSpacePixels(paragraph.paragraphShape?.after)))
           return unavailable('UnsupportedPageSpacing');
         continue;
       }
@@ -467,7 +473,13 @@ export function layoutFloatingTableBody(
         if (!item) return value;
         if (item.inline) {
           const glyph = textMeasurement(measure('', p, position, kind));
-          return { width: item.width, height: item.height, spacingBasisHeight: glyph.height };
+          return {
+            width: item.width,
+            height: item.height,
+            // "Affects line spacing" takes the space below from the whole line, table included.
+            spacingBasisHeight:
+              item.table?.sourceGeometry?.affect_line_spacing === true ? item.height : glyph.height,
+          };
         }
         return typeof value === 'number' ? 0 : { ...value, width: 0 };
       };
@@ -619,7 +631,7 @@ export function layoutFloatingTableBody(
       empty = result.hardBreak === true && unit === paragraph.text.length;
       cursor += result.height;
     }
-    if (!space(paragraphSpacePixels(paragraph.paragraphShape?.after)))
+    if (!spaceBelow(paragraphSpacePixels(paragraph.paragraphShape?.after)))
       return unavailable('UnsupportedPageSpacing');
   }
   const placedTables = new Map(

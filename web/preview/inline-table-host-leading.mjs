@@ -12,6 +12,11 @@ export function inlineTableHostLeading(table, host, inkHeight, measure) {
     return 0;
   const profile = tableHostProfile(host, table);
   if (!profile?.tableOnly) return 0;
+  // "Affects line spacing" takes the space from the whole line, table included.
+  if (table.sourceGeometry.affect_line_spacing === true)
+    return (
+      inlineObjectLineAdvance(host.paragraphShape, inkHeight, inkHeight, inkHeight) - inkHeight
+    );
   const glyphHeight = Math.max(
     textMeasurement(measure('', host, profile.unit, 'text')).height,
     textMeasurement(measure('', host, host.text.length, 'text')).height,

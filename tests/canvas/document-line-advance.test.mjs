@@ -34,6 +34,13 @@ test('the space below an object is that of the text in its line, in both formats
       };
       const leading = inlineTableHostLeading(table, host, 100, () => ({ width: 0, height: 20 }));
       assert.equal(leading, expected - 100, at);
+      // A table that affects line spacing counts in full: 160% of 100 leaves 60 below it.
+      table.sourceGeometry.affect_line_spacing = true;
+      assert.equal(
+        inlineTableHostLeading(table, host, 100, () => ({ width: 0, height: 20 })),
+        percent - 100,
+        at,
+      );
       table.sourceGeometry.geometry.treat_as_character = false;
       assert.equal(
         inlineTableHostLeading(table, host, 100, () => ({ width: 0, height: 20 })),
