@@ -96,6 +96,24 @@ test "HWPX paragraph flow host distinguishes nested controls and foreign namespa
     try std.testing.expectEqual(Host.other, try host(&tree, 9));
 }
 
+/// What `empty_line_eligible` says of one paragraph, without the rows of the others.
+pub fn emptyLine(a: std.mem.Allocator, session: *const editor.Session, section_index: usize, paragraph: usize) !bool {
+    if (section_index >= session.sections.len) return error.InvalidSectionIndex;
+    const section = &session.sections[section_index];
+    var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
+    defer view.deinit(a);
+    if (paragraph < section.first_paragraph or paragraph - section.first_paragraph >= view.paragraphs.len) return error.InvalidParagraphIndex;
+    return emptyLineAt(&section.tree, view.paragraphs[paragraph - section.first_paragraph]);
+}
+
+fn emptyLineAt(tree: *const Tree, paragraph: @import("paragraph_structure_values.zig").Paragraph) !bool {
+    const node = paragraph.template_element;
+    if (node >= tree.elements.len) return error.InvalidPartTree;
+    const parent = tree.elements[node].parent orelse return error.InvalidPartTree;
+    if (parent >= node) return error.InvalidPartTree;
+    return tree.elements[parent].is(@import("document_xml.zig").section_uri, "sec") and @import("empty_paragraph_source.zig").eligible(tree, paragraph);
+}
+
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Row {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
@@ -142,7 +160,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         initialized += 1;
         row.single_column = single_column;
         row.column_zone_gap = zone_gap;
-        row.empty_line_eligible = row.top_level and @import("empty_paragraph_source.zig").eligible(&section.tree, paragraph);
+        row.empty_line_eligible = try emptyLineAt(&section.tree, paragraph);
         row.host = try host(&section.tree, node);
         row.stored_lines = row.top_level or (!continuation and storedLines(&section.tree, node));
         row.control_shapes = try @import("hidden_control_shapes.zig").read(a, &section.tree, &view.paragraphs[index]);

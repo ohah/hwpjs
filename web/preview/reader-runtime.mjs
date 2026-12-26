@@ -132,7 +132,13 @@ import { createHwpxPasswordDecoder } from '../../js/hwpx-password.mjs';
 import { createHwp5PasswordDecoder } from '../../js/hwp5-password.mjs';
 import { requirePasswordRemovalConsent } from './password-policy.mjs';
 import { displayHwpxContent, HWPX_DISPLAY_BOUNDS } from './hwpx-content.mjs';
-import { currentTextPreview, outlineContent, savedTextPreview } from './hwpx-current-text.mjs';
+import {
+  currentTextPreview,
+  laterTextPreview,
+  outlineContent,
+  savedTextPreview,
+} from './hwpx-current-text.mjs';
+import { abilityFields, paragraphPatch } from './hwpx-paragraph-patch.mjs';
 import { typedContent } from './hwpx-typed-content.mjs';
 import { projectHwpxWindow } from './hwpx-window-projection.mjs';
 import { attachHwpxStyles } from './hwpx-style-content.mjs';
@@ -268,6 +274,8 @@ export function createReaderRuntime({
   referenceScope,
   // The caller copies each reply before the next request, and before anyone else sees it.
   copiesReplies = false,
+  // Applies patches to a content, and knows those between revisions of the history.
+  contentPatches,
 } = {}) {
   if (
     referenceScope !== undefined &&
@@ -354,6 +362,7 @@ export function createReaderRuntime({
   function joinParagraphs(join, section, left, right) {
     try {
       join();
+      return true;
     } catch (error) {
       if (!objectRangesAvailable(module, format)) throw error;
       const end =
@@ -365,6 +374,7 @@ export function createReaderRuntime({
         ],
         text: '',
       });
+      return false;
     }
   }
   function hwpxText(section, paragraph) {
@@ -397,15 +407,20 @@ export function createReaderRuntime({
   let displayedContent = null,
     lastReplied = null;
   /** After an edit of texts or paragraphs. The save shows that the edited document can be saved. */
-  async function refreshHwpxText(typed = false) {
+  async function refreshHwpxText(typed = false, followed = false, savedBefore = false) {
     if (savedTextReader?.module !== module)
       savedTextReader = { module, reader: await createHwpxReader(module) };
     const { reader } = savedTextReader;
-    let saved = editor.saveForDisplay();
+    // Undo and redo lead to a document that was saved when an edit first led there.
+    let saved = savedBefore ? undefined : editor.saveForDisplay();
     const read = () => reader.readTextEvents(saved ?? editor.saveForDisplay());
-    preview = typed
-      ? savedTextPreview(preview, read)
-      : currentTextPreview(editor, read, hasWasmFunction(module, 'hwpx_edit_created_tables'));
+    const current = () =>
+      currentTextPreview(editor, read, hasWasmFunction(module, 'hwpx_edit_created_tables'));
+    preview = followed
+      ? laterTextPreview(current)
+      : typed
+        ? savedTextPreview(preview, read)
+        : current();
     saved = undefined;
   }
   async function refreshHwp5PreviewFallback() {
@@ -1958,6 +1973,33 @@ export function createReaderRuntime({
     };
     let applied = false;
     // Only a keyboard splice carries this mark; every other edit is a step of its own.
+    let followed = null;
+    /** What the last reply showed, while the editor still stands where that reply left it. */
+    const shownBefore = () =>
+      contentPatches &&
+      format === 'hwpx' &&
+      historyEnabled &&
+      !historyPoisoned &&
+      !documentWindow &&
+      displayedContent?.editor === editor &&
+      displayedContent.revision === editor.historyRevision()
+        ? displayedContent.content
+        : null;
+    /** The display that follows from another one. The reply tells its receiver how. */
+    const follow = (base, patches) => {
+      let content = base;
+      for (const patch of patches) content = contentPatches.apply(content, patch);
+      const fields = abilityFields(editor, content);
+      if (fields.length) {
+        patches = [...patches, { fields }];
+        content = contentPatches.apply(content, { fields });
+      }
+      followed = {
+        base,
+        patch: patches.length === 1 ? patches[0] : patches.length ? { steps: patches } : null,
+      };
+      return content === base ? { ...base } : content;
+    };
     const typedFrom =
       message.typing === true && historyEnabled && editor ? editor.historyRevision() : undefined;
     // An object that moves goes out in one edit and comes in with the next.
@@ -5886,8 +5928,15 @@ export function createReaderRuntime({
           }
         }
         const typing = typingHistories.get(editor);
+        const shown = shownBefore(),
+          shownRevision = shown && displayedContent.revision;
         const changed = typing ? typing.step(editor, message.kind) : editor[message.kind]();
         applied = changed;
+        const path = !shown
+          ? null
+          : changed
+            ? contentPatches.path(shownRevision, editor.historyRevision())
+            : [];
         if (changed && historyHint) {
           try {
             const o = historyHint.owner,
@@ -5925,8 +5974,12 @@ export function createReaderRuntime({
           }
         }
         if (format === 'hwpx') {
-          await refreshHwpxText();
-          reply({ kind: message.kind, changed, content: hwpxDisplay() });
+          await refreshHwpxText(false, path !== null, path !== null);
+          reply({
+            kind: message.kind,
+            changed,
+            content: path === null ? hwpxDisplay() : follow(shown, path),
+          });
         } else {
           // Restore every derived paragraph/control/formula from native state.
           // Neither the original load bytes nor a JS inverse edit is authoritative.
@@ -5944,6 +5997,8 @@ export function createReaderRuntime({
           )
             throw new Error('InvalidParagraphIndex');
           const target = { ...message, paragraph: message.paragraph + 1 };
+          const shown = shownBefore();
+          let joined = true;
           if (message.kind === 'split') {
             if (message.anchored !== undefined && typeof message.anchored !== 'boolean')
               throw new Error('InvalidAnchorMode');
@@ -5956,7 +6011,7 @@ export function createReaderRuntime({
             )
               throw new Error('InvalidParagraphIndex');
             const right = message.rightParagraph + 1;
-            joinParagraphs(
+            joined = joinParagraphs(
               () => editor.mergeParagraphPair({ ...target, rightParagraph: right }),
               target.section,
               target.paragraph,
@@ -5964,8 +6019,16 @@ export function createReaderRuntime({
             );
           } else editor.mergeParagraph(target);
           applied = true;
-          await refreshHwpxText();
-          const content = hwpxDisplay();
+          const patch =
+            shown &&
+            joined &&
+            paragraphBreakIntent(message) === null &&
+            (message.rightParagraph === undefined ||
+              message.rightParagraph === message.paragraph + 1)
+              ? paragraphPatch(editor, shown, message)
+              : null;
+          await refreshHwpxText(false, patch !== null);
+          const content = patch ? follow(shown, [patch]) : hwpxDisplay();
           const splitParagraph =
             message.kind === 'split'
               ? content.paragraphs.find(
@@ -6329,7 +6392,7 @@ export function createReaderRuntime({
       displayResources.finishRequest(Boolean(response.error), response);
       lastReplied =
         historyEnabled && response.content?.format === 'hwpx' && !response.error
-          ? { response, editor, revision }
+          ? { response, editor, revision, followed }
           : null;
       outcomes.set(
         response,
@@ -6412,6 +6475,10 @@ export function createReaderRuntime({
     // Kept out of the legacy wire; the core adapter attaches this as meta.
     outcome(reply) {
       return { ...outcomes.get(reply) };
+    },
+    /** The content that the last one follows from, and how. Null when it was read as a whole. */
+    contentPatch(reply) {
+      return lastReplied?.response === reply ? lastReplied.followed : null;
     },
     /** Hands back the copy of the content of the last reply; what stays the same is taken from it. */
     keepContent(reply, content) {

@@ -2334,6 +2334,20 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
+    /** What the flow of one paragraph says of an empty line, without that of the others. */
+    emptyLineEligible(section, paragraph) {
+      ready();
+      uint(section);
+      uint(paragraph);
+      if (typeof wasm.hwpx_edit_empty_line_eligible !== 'function')
+        return (
+          this.paragraphFlow(section).find((row) => row.paragraph === paragraph)
+            ?.empty_line_eligible === true
+        );
+      const state = wasm.hwpx_edit_empty_line_eligible(section, paragraph);
+      if (state === 0) throw memory.error();
+      return state === 2;
+    },
     tablePagination(section) {
       ready();
       uint(section);

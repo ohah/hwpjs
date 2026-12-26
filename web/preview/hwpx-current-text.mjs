@@ -55,6 +55,31 @@ export function savedTextPreview({ sectionCount, paragraphCount, outline }, read
   };
 }
 
+/**
+ * The same, for a display that followed from the one before without any of it. The editor is asked
+ * when somebody reads it, and tells what it has then.
+ */
+export function laterTextPreview(readNow) {
+  let read;
+  const now = () => (read ??= readNow());
+  return {
+    format: 'hwpx',
+    get sectionCount() {
+      return now().sectionCount;
+    },
+    get paragraphCount() {
+      return now().paragraphCount;
+    },
+    get outline() {
+      return now().outline;
+    },
+    get events() {
+      return now().events;
+    },
+    savedText: (section, paragraph) => now().savedText(section, paragraph),
+  };
+}
+
 /** The paragraphs of such a preview. Their texts, labels and owners follow from the editor. */
 export function outlineContent(preview) {
   const paragraphs = [];

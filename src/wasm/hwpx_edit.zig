@@ -2089,6 +2089,12 @@ export fn hwpx_edit_merge_pair(section: u32, paragraph: u32, right: u32) u32 {
     return 1;
 }
 
+/// 2 when the paragraph is one of the body and holds nothing at all, 1 when it holds something.
+export fn hwpx_edit_empty_line_eligible(section: u32, paragraph: u32) u32 {
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    return if (@import("../hwpx/paragraph_flow_snapshot.zig").emptyLine(a, session, section, paragraph) catch |err| return fail(err)) 2 else 1;
+}
+
 export fn hwpx_edit_paragraph_neighbors(section: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

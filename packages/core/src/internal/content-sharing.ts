@@ -1,3 +1,5 @@
+import { isPlainObservation, renumberedObservation } from '../state/owned.ts';
+
 /**
  * Two display contents that follow each other are almost the same: a letter changes one paragraph of
  * ten thousand. The worker sends what differs, and both sides keep the unchanged parts as the same
@@ -5,6 +7,8 @@
  */
 export type ContentPatch =
   | { readonly value: unknown }
+  /** One after the other. */
+  | { readonly steps: readonly ContentPatch[] }
   | { readonly items: readonly (readonly [number, ContentPatch])[] }
   | { readonly splice: ArraySplice }
   | {
@@ -31,13 +35,15 @@ const plain = (value: unknown): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null;
 };
 const field = (value: Record<string, unknown>, key: string) => {
+  if (isPlainObservation(value)) return value[key];
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   // Buffers of an owned observation sit behind a getter that copies them. They are sent as they are.
   return descriptor && 'value' in descriptor ? descriptor.value : undefined;
 };
 
+const ORDINAL = /문단 (\d+)/;
 const moveText = (text: string, shift: number) =>
-  text.replace(/문단 (\d+)/, (_, ordinal: string) => `문단 ${Number(ordinal) + shift}`);
+  text.replace(ORDINAL, (_, ordinal: string) => `문단 ${Number(ordinal) + shift}`);
 
 /** The numbers of an item that differ by just as much as its place does, and the text naming one. */
 function movedKeys(before: unknown, after: unknown, shift: number): string[] {
@@ -57,13 +63,16 @@ function movedKeys(before: unknown, after: unknown, shift: number): string[] {
 function moveItem(item: unknown, keys: readonly string[], shift: number): unknown {
   if (!keys.length) return item;
   if (!plain(item)) throw Error('InvalidContentPatch');
+  const move = (value: unknown) => {
+    if (typeof value === 'number') return value + shift;
+    if (typeof value === 'string') return moveText(value, shift);
+    throw Error('InvalidContentPatch');
+  };
+  // What both sides own already stays theirs, so nobody copies it again.
+  const owned = renumberedObservation(item, keys, move);
+  if (owned) return owned;
   const result: Record<string, unknown> = { ...item };
-  for (const key of keys) {
-    const value = field(item, key);
-    if (typeof value === 'number') result[key] = value + shift;
-    else if (typeof value === 'string') result[key] = moveText(value, shift);
-    else throw Error('InvalidContentPatch');
-  }
+  for (const key of keys) result[key] = move(field(item, key));
   return result;
 }
 
@@ -137,6 +146,11 @@ export function diffContent(
 
 export function applyContentPatch(before: unknown, patch: ContentPatch): unknown {
   if ('value' in patch) return patch.value;
+  if ('steps' in patch) {
+    let value = before;
+    for (const step of patch.steps) value = applyContentPatch(value, step);
+    return value;
+  }
   if ('items' in patch) {
     if (!Array.isArray(before)) throw Error('InvalidContentPatch');
     const result = before.slice();
@@ -177,6 +191,65 @@ export function applyContentPatch(before: unknown, patch: ContentPatch): unknown
   for (const [key, value] of patch.fields)
     result[key] = applyContentPatch(field(before, key), value);
   return result;
+}
+
+/**
+ * What turns the content after a patch back into the one before it. It holds the parts that went
+ * away, and no copy of those that only counted on.
+ */
+export function invertContentPatch(
+  before: unknown,
+  after: unknown,
+  patch: ContentPatch,
+): ContentPatch {
+  if ('value' in patch) return { value: before };
+  if ('steps' in patch) {
+    const states = [before];
+    for (const step of patch.steps.slice(0, -1))
+      states.push(applyContentPatch(states.at(-1), step));
+    return {
+      steps: patch.steps
+        .map((step, index) => invertContentPatch(states[index], states[index + 1] ?? after, step))
+        .reverse(),
+    };
+  }
+  if ('items' in patch) {
+    if (!Array.isArray(before) || !Array.isArray(after)) throw Error('InvalidContentPatch');
+    return {
+      items: patch.items.map(([index, item]) => [
+        index,
+        invertContentPatch(before[index], after[index], item),
+      ]),
+    };
+  }
+  if ('splice' in patch) {
+    if (!Array.isArray(before) || !Array.isArray(after)) throw Error('InvalidContentPatch');
+    const { at, removed, inserted, moves, items } = patch.splice,
+      shift = inserted.length - removed;
+    return {
+      splice: {
+        at,
+        removed: inserted.length,
+        inserted: before.slice(at, at + removed),
+        moves: moves.map(([start, count, keys]) => [start - shift, count, keys]),
+        // An item among the new ones goes with them.
+        items: items
+          .filter(([index]) => index < at || index >= at + inserted.length)
+          .map(([index, item]) => {
+            const place = index < at ? index : index - shift;
+            return [place, invertContentPatch(before[place], after[index], item)];
+          }),
+      },
+    };
+  }
+  if (!plain(before) || !plain(after)) throw Error('InvalidContentPatch');
+  const added = patch.fields.map(([key]) => key).filter((key) => !Object.hasOwn(before, key));
+  const fields: [string, ContentPatch][] = [];
+  for (const [key, item] of patch.fields)
+    if (Object.hasOwn(before, key))
+      fields.push([key, invertContentPatch(field(before, key), field(after, key), item)]);
+  for (const key of patch.removed ?? []) fields.push([key, { value: field(before, key) }]);
+  return added.length ? { fields, removed: added } : { fields };
 }
 
 /** A whole document. A window of one, or a part that is merged later, stands for itself. */
