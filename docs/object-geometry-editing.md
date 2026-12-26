@@ -20,6 +20,18 @@ HWP5 글상자는 고정 길이 control/component payload와 행렬을 준비하
 
 크기 변경 후 다시 선택할 때도 현재 Native frame과 실제 꼭짓점·행렬이 일치해야 합니다. 글상자의 양의 축 배율은 기존 `drawingAxisGeometry`로 확인하고 HWP5의 raw/component/local transform 교차검증을 유지합니다. OLE는 선택적인 Native axis frame(원본·현재 크기, 행렬, 각도, flip, local offset)이 현재 geometry와 일치하는 경우에만 같은 축 배율을 배치에 사용합니다. 이것은 표시 증거이며 수정 권한이나 이전 차트 데이터의 재사용 권한이 아닙니다. preview 호환성은 여전히 현재 owner·frame·link를 확인하고 authoritative value는 현재 read 성공 전까지 null입니다.
 
+## 글 안에 글자처럼 놓인 도형
+
+줄에 놓인 사각형, 타원, 선, 다각형, 호, 글상자는 본문뿐 아니라 표 셀, 글상자, 머리말·꼬리말, 각주·미주, 캡션에서도 크기를 바꿀 수 있습니다. 위치는 줄이 정하므로 `editable.position`은 거짓입니다. 떠 있는 도형은 지금까지처럼 본문에 있을 때만 받습니다.
+
+- 도형이 든 글의 주인은 넣을 때와 같은 규칙으로 확인합니다. HWP5는 `cell_object_host.findText`, HWPX는 `inline_object_owner.validateText`입니다. 보호된 셀과 잠긴 개체 안의 도형은 거부합니다.
+- 크기가 달라지면 그 줄과 바깥 줄의 저장된 배치 기록이 맞지 않습니다. HWP5는 `inline_object_lines.zig`가 해당 문단의 기록을 저장하지 않게 하고, HWPX는 기존 경로가 구역의 기록을 지웁니다. 머리말과 각주 표식이 있는 줄은 높이가 그대로라 남깁니다.
+- HWPX는 이 저장 과정에서 노드 번호가 달라질 수 있습니다. 화면의 선택은 같은 문단, 같은 자리의 개체를 찾아 이어집니다(`followObject`).
+- 이름으로 지울 수 없는 개체는 줄에 있는 표식을 지웁니다. 떠 있는 개체에는 이 방법을 쓰지 않습니다.
+- 머리말의 개체는 여러 쪽에 그려지므로, 누른 자리에서 가장 가까운 것에 선택 표시를 합니다.
+
+`tests/inline-shape-geometry.test.mjs`가 두 형식의 여섯 자리에서 선택, 크기 변경, 저장 후 다시 열기, 실행 취소를 확인합니다. 줄에 놓인 수식은 크기를 바꾸지 않습니다.
+
 ## HWP5 일반 표 셀의 차트 크기
 
 표 셀의 인라인 차트 하나에 대해 현재 문단과 LIST, 물리 컨트롤, 컴포넌트, OLE 자원과 원문을 대조합니다. 대상 셀의 조건은 [셀 개체 규칙](./hwp5-cell-objects.md)을 따릅니다. 편집기는 `hwp5_edit_cell_chart_size_version()`이 1일 때만 셀 차트에 대한 현재 크기 변경 권한을 조회합니다. 데이터·제목 편집 권한과 독립적입니다.
