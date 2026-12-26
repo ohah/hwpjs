@@ -120,7 +120,7 @@ function createPlaceholderBodyLayout() {
   };
 }
 
-const SEARCH_MILLISECONDS = 2000;
+const SEARCH_MILLISECONDS = 4000;
 
 function searchLayout(objects, layoutWithout, budget, previous) {
   const attempts = new Map(),
