@@ -25,7 +25,27 @@ export function layoutChartPageContent(content, measure, maxRows, read, layoutBo
     anchorUnit: chart.anchorUnit,
     source: chart.source,
   }));
-  const bodyContent = { ...content, oles: [] };
+  // A paragraph with tables wants to know every object in its lines.
+  const beside = inline.filter((chart) =>
+    content.tables?.some(
+      (table) => table.section === chart.section && table.hostParagraph === chart.paragraph,
+    ),
+  );
+  const bodyContent = {
+    ...content,
+    oles: [],
+    ...(beside.length && {
+      inlineObjectAnchors: [
+        ...(content.inlineObjectAnchors ?? []),
+        ...beside.map(({ section, paragraph, anchorUnit, node }) => ({
+          section,
+          paragraph,
+          anchorUnit,
+          node,
+        })),
+      ],
+    }),
+  };
   const bodyMeasure = pictureTextMeasure(
     new Map(
       inline.map((chart) => [

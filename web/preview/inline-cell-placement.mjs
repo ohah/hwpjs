@@ -3,7 +3,7 @@ import { hwp5EquationCellReference } from './hwp5-equation-cell.mjs';
 
 // Match a direct cell paragraph to its one physical list before using the
 // measured cell rectangle for any inline object.
-export function inlineCellOwner(content, host, flow, { verifyParagraphs } = {}) {
+export function inlineCellOwner(content, host, flow, { verifyParagraphs, anyTable } = {}) {
   const ref = host.tableCell;
   if (
     !ref ||
@@ -26,7 +26,7 @@ export function inlineCellOwner(content, host, flow, { verifyParagraphs } = {}) 
     table.partial !== false ||
     table.parentTableNode !== null ||
     table.parentListNode !== null ||
-    table.sourceGeometry?.geometry?.treat_as_character !== true ||
+    (!anyTable && table.sourceGeometry?.geometry?.treat_as_character !== true) ||
     !Array.isArray(table.cells)
   )
     return null;

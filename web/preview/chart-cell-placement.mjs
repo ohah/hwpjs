@@ -12,7 +12,8 @@ export function chartPageHost(content, host, flow, ole, grids) {
       ? { apart: true }
       : null;
   }
-  const owner = inlineCellOwner(content, host, flow);
+  // The row in the cell gives the place, wherever the table itself stands.
+  const owner = inlineCellOwner(content, host, flow, { anyTable: true });
   if (
     !owner ||
     ole?.source?.transform_identity !== true ||
@@ -21,8 +22,8 @@ export function chartPageHost(content, host, flow, ole, grids) {
     ole.source.geometry.vertical_offset !== 0
   )
     return null;
-  const cell = inlineCellReference(ref, owner, grids);
-  return cell ? { cell } : null;
+  // Without one grid for all rows, the painted box of this cell is the bound.
+  return { cell: inlineCellReference(ref, owner, grids) ?? ref };
 }
 
 export function fitsChartCell(ref, row, boxes, rect) {
