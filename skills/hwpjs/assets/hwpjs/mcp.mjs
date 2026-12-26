@@ -38946,14 +38946,20 @@ function createHwp5EquationScriptEditApi({ wasm, memory, check, output }) {
 			discardNative();
 			return true;
 		},
-		editHwp5EquationScript(capture, script) {
-			if (arguments.length !== 2) throw Error("InvalidEquationScriptEditArguments");
+		/** An engine that cannot write the box, in HWPUNIT with the baseline in percent, keeps the old one. */
+		editHwp5EquationScript(capture, script, box = null) {
+			if (arguments.length < 2 || arguments.length > 3) throw Error("InvalidEquationScriptEditArguments");
 			if (!current(capture)) throw Error("StaleEquationScriptCapture");
 			const value = checkedHwp5EquationScript(script);
 			const bytes = encoder$31.encode(JSON.stringify({
 				schemaVersion: 1,
 				lease: captures.get(capture),
-				script: value
+				script: value,
+				...box && wasm.hwp5_edit_equation_box_edit_version?.() === 1 && { box: {
+					width: box.width,
+					height: box.height,
+					baseLine: box.baseLine
+				} }
 			}));
 			if (bytes.length > maxWire$1) throw Error("LimitExceeded");
 			captures.delete(capture);
@@ -50252,6 +50258,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			check();
 			return decodeHwp5ParagraphBorders(output(() => wasm.hwp5_edit_paragraph_border_sources()).bytes);
 		} },
+		...typeof wasm.hwp5_edit_character_border_sources === "function" && { characterBorderSources() {
+			check();
+			return decodeHwp5ParagraphBorders(output(() => wasm.hwp5_edit_character_border_sources()).bytes);
+		} },
 		/** The document's tab definitions, or null from an engine that cannot read them. */
 		tabDefinitions() {
 			check();
@@ -54919,7 +54929,7 @@ function decodeHwpxParagraphShapes(bytes) {
 	if (!Array.isArray(result)) invalid();
 	const ids = /* @__PURE__ */ new Set();
 	for (const row of result) {
-		if (!row || typeof row !== "object" || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || ids.has(row.id) || Object.hasOwn(row, "tab_pr_id") && row.tab_pr_id !== null && (!Number.isInteger(row.tab_pr_id) || row.tab_pr_id < 0 || row.tab_pr_id > 4294967295) || row.condense != null && (!Number.isInteger(row.condense) || row.condense < 0 || row.condense > 4294967295) || Object.hasOwn(row, "heading") && !heading(row.heading) || Object.hasOwn(row, "break_settings") && !breaks(row.break_settings) || !text(row.horizontal) || !text(row.spacing_type) || !measure(row.spacing) || !Array.isArray(row.margins) || row.margins.length !== 5 || !row.margins.every(measure)) invalid();
+		if (!row || typeof row !== "object" || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || ids.has(row.id) || Object.hasOwn(row, "tab_pr_id") && row.tab_pr_id !== null && (!Number.isInteger(row.tab_pr_id) || row.tab_pr_id < 0 || row.tab_pr_id > 4294967295) || row.condense != null && (!Number.isInteger(row.condense) || row.condense < 0 || row.condense > 4294967295) || row.font_line_height != null && typeof row.font_line_height !== "boolean" || Object.hasOwn(row, "heading") && !heading(row.heading) || Object.hasOwn(row, "break_settings") && !breaks(row.break_settings) || !text(row.horizontal) || !text(row.spacing_type) || !measure(row.spacing) || !Array.isArray(row.margins) || row.margins.length !== 5 || !row.margins.every(measure)) invalid();
 		ids.add(row.id);
 	}
 	return result;
@@ -56844,6 +56854,15 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
+		...typeof wasm.hwpx_edit_character_border_sources === "function" && { characterBorderSources() {
+			ready();
+			try {
+				if (!wasm.hwpx_edit_character_border_sources()) throw memory.error();
+				return decodeHwpxParagraphBorders(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+			} finally {
+				wasm.hwpx_edit_output_free();
+			}
+		} },
 		...typeof wasm.hwpx_edit_paragraph_border_sources === "function" && { paragraphBorderSources() {
 			ready();
 			try {
@@ -58097,7 +58116,8 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
-		setEquationScript(section, node, value) {
+		/** The box, in HWPUNIT with the baseline in percent, is left out by engines that cannot write it. */
+		setEquationScript(section, node, value, box = null) {
 			ready();
 			[section, node].forEach(uint);
 			if (typeof wasm.hwpx_edit_set_equation_script !== "function" || typeof wasm.hwpx_edit_equation_script_max_bytes !== "function") throw new Error("HwpxEquationScriptAbiUnavailable");
@@ -58106,7 +58126,7 @@ async function createHwpxEditor(source) {
 			const bytes = encodedText(value);
 			if (bytes.length > maxBytes) throw new Error("LimitExceeded");
 			memory.withBytes(bytes, (ptr, size) => {
-				if (!wasm.hwpx_edit_set_equation_script(section, node, ptr, size)) throw memory.error();
+				if (!(box && typeof wasm.hwpx_edit_set_equation === "function" ? wasm.hwpx_edit_set_equation(section, node, ptr, size, box.width, box.height, box.baseLine) : wasm.hwpx_edit_set_equation_script(section, node, ptr, size))) throw memory.error();
 			});
 		},
 		equationSites(section, options) {
