@@ -32,6 +32,9 @@ const KEPT_GENERATIONS = 4;
 const READ_ONLY_REQUESTS = new Set([
   'picture-bytes',
   'table-background-bytes',
+  'master-pages',
+  'master-page-content',
+  'master-page-bytes',
   'query-edit-range',
   'query-split-range',
 ]);

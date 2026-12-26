@@ -19,6 +19,7 @@ export function workerResourceReply(
       'compose-tables',
       'convert-object',
       'table-background-bytes',
+      'master-page-bytes',
     ].includes(reply.kind) ||
     reply.error !== undefined ||
     typeof Object.getOwnPropertyDescriptor(reply, 'bytes')?.get !== 'function'

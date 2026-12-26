@@ -14,6 +14,7 @@ export function createRenderer() {
     close() {},
     pictureReader() {},
     tableBackgroundReader() {},
+    masterPageReader() {},
     chartReader() {},
     hwp5ChartReader() {},
     paragraph: () => ({ selectionOwner: 'section:0:body' }),

@@ -207,6 +207,7 @@ export function fixture() {
     close() {},
     pictureReader() {},
     tableBackgroundReader() {},
+    masterPageReader() {},
     chartReader() {},
     hwp5ChartReader() {},
     chartResizeSelection() {},

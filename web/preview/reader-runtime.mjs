@@ -197,6 +197,7 @@ import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
 import { composeTableDocument } from './table-document.mjs';
 import { convertObjectDocument } from './object-conversion.mjs';
+import { createMasterPageRuntime } from './master-page-runtime.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 import { applyObjectEdits } from './object-edits.mjs';
 
@@ -273,6 +274,7 @@ export function createReaderRuntime({
     previous?.close();
   }
   const displayResources = createDisplayResourceCache();
+  const masterPages = createMasterPageRuntime(() => createReaderRuntime({ wasmModule: module }));
   const typingHistories = new WeakMap(); // editor → its runs of typing
   let historyEnabled = false;
   let hwp5DisplaySaveAvailable = false;
@@ -3640,6 +3642,18 @@ export function createReaderRuntime({
         };
         const copied = { from, to: format, object, others, bytes: message.bytes };
         reply({ kind: message.kind, ...(await convertObjectDocument(module, copied, read)) });
+      } else if (message.kind === 'master-pages') {
+        reply({
+          kind: message.kind,
+          pages:
+            format === 'hwpx' && editor && bytes
+              ? await masterPages.read(bytes, () => editor.saveForDisplay())
+              : { sections: [], masters: [] },
+        });
+      } else if (message.kind === 'master-page-content') {
+        reply({ kind: message.kind, scene: await masterPages.content(message) });
+      } else if (message.kind === 'master-page-bytes') {
+        reply({ kind: message.kind, bytes: await masterPages.bytes(message) });
       } else if (message.kind === 'compose-tables') {
         if (!module || !['hwpx', 'hwp5'].includes(format)) throw Error('TablePasteUnavailable');
         const { blocks, base } = message;
@@ -6313,6 +6327,7 @@ export function createReaderRuntime({
     hwp5PreviewDirty = false;
     hwpxRichTypingOwners = null;
     displayResources.reset();
+    masterPages.reset();
     try {
       try {
         strictLayout.reset();

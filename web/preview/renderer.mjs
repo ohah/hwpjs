@@ -272,6 +272,7 @@ import {
 } from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
 import { paintPagePaper } from './page-paper-paint.mjs';
+import { createMasterPageUnderlay } from './master-page-underlay.mjs';
 import { paintPageNumberGlyphs } from './page-number-glyphs.mjs';
 import { checkBoxProxyBoxes, hitCheckBoxProxy } from './checkbox-proxy-geometry.mjs';
 import { paintCheckBoxProxy } from './checkbox-proxy-paint.mjs';
@@ -541,6 +542,13 @@ export function createRenderer(
       schedule();
     },
   });
+  const masterPages = documentOutput
+    ? null
+    : createMasterPageUnderlay({
+        realm,
+        createSheet: createSheetRenderer,
+        changed: () => schedule(),
+      });
   const pictureStatus = (section, node, kind = 'picture') => {
     const entry = pictureResources.status(section, node, kind);
     return entry?.refreshing ? { ...entry, bitmap: null } : entry;
@@ -836,11 +844,11 @@ export function createRenderer(
       0,
     );
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
+    if (!environment.clearPaper) ctx.fillRect(0, 0, width, height);
     ctx.translate(-metrics.logicalScrollLeft, 0);
     if (!output && !environment.sheetOnly)
       paintPagePaper(ctx, layout.pages, viewport.scrollTop, width, height);
-    if (!output)
+    if (!output && !environment.clearPaper)
       paintPageBorders(
         ctx,
         pageBorders,
@@ -848,6 +856,17 @@ export function createRenderer(
         height,
         (section) => pictureResources.backgrounds.get(section, PAGE_BACKGROUND_NODE)?.bitmap,
       );
+    const paintMasterPages = (front) =>
+      masterPages.paint(ctx, {
+        front,
+        scrollTop: viewport.scrollTop,
+        height,
+        ratio: ratio * metrics.scale,
+      });
+    if (!output) {
+      masterPages.observe(content, layout, resourceDocument);
+      paintMasterPages(false);
+    }
     const pagePictures = output
       ? { behind: output.scene.behind, front: output.scene.front }
       : pictureLayers;
@@ -2399,6 +2418,10 @@ export function createRenderer(
         selectedRectangle ?? (selectedPictureItem && pictureMoveRectangle(selectedPictureItem));
       if (rectangle) objectPreview.image = captureObjectImage(ctx, rectangle, viewport.scrollTop);
     }
+    if (!output) {
+      paintMasterPages(true);
+      canvas.dataset.masterPagePending = String(masterPages.pending());
+    }
     let paintedCells = 0;
     if (paintSelection.cellBlock && interaction.active) {
       ctx.fillStyle = 'rgba(20, 91, 150, 0.24)';
@@ -3299,6 +3322,10 @@ export function createRenderer(
       queuedTypingHold = null;
       pictureRefreshGate.clear();
       tableBackgroundReader = read;
+    },
+    masterPageReader(read) {
+      masterPages?.connect(read);
+      schedule();
     },
     pictureDecoder(decode) {
       queuedTypingHold = null;
@@ -4390,6 +4417,7 @@ export function createRenderer(
       chartResources.close();
       hwp5ChartResources.close();
       pictureResources.close();
+      masterPages?.close();
       decodedResourceGeometry.clear();
       stopBlink();
       resize.disconnect();

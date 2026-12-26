@@ -4,6 +4,7 @@ import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
 import { captureShownPages } from './shown-page-capture.mjs';
+import { masterPageReader } from './master-page-underlay.mjs';
 import { hasPageBorder } from './page-border.mjs';
 import { fitPrintScale, MAX_PRINT_ENCODED_BYTES, MAX_PRINT_PAGES } from './print-limits.mjs';
 import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
@@ -226,6 +227,7 @@ export async function capturePrintPages(
       renderer.tableBackgroundReader((section, listNode) =>
         read({ kind: 'table-background-bytes', section, listNode }),
       );
+      renderer.masterPageReader(masterPageReader(read));
       if (!chartOptions) return;
       if (content.format === 'hwp5')
         renderer.hwp5ChartReader((section, controlNode) =>
@@ -363,6 +365,8 @@ export async function capturePrintPages(
     try {
       // The checked form of a page has no border around it.
       if (hasPageBorder(content)) throw Error('UnsupportedPrintPageBorder');
+      if ((await masterPageReader(read)('pages')).masters.some((row) => !row.empty))
+        throw Error('UnsupportedPrintMasterPage');
       return await verifiedPages();
     } catch (error) {
       current = snapshotCurrent;

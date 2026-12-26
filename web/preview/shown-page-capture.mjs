@@ -26,7 +26,7 @@ export async function captureShownPages(
     for (const frame of frames.splice(0)) frame();
   };
   const settled = () =>
-    ['paintPending', 'picturePending', 'chartPending'].every(
+    ['paintPending', 'picturePending', 'chartPending', 'masterPagePending'].every(
       (name) => canvas.dataset[name] !== 'true',
     );
   const settle = async () => {

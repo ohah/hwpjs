@@ -2,6 +2,8 @@
 import { cellEndPictureSpace } from '../../../web/preview/cell-squeeze-flow.mjs';
 // @ts-ignore Shared exact direct stroke inventory.
 import { createDirectStrokeDrawingQuery } from '../../../web/preview/drawing-stroke-selection.mjs';
+// @ts-ignore Shared reads of the pages under the text.
+import { masterPageReader } from '../../../web/preview/master-page-underlay.mjs';
 // @ts-ignore Shared completed rectangle-outline paint witness.
 import { paintedBareRectangleOutline } from '../../../web/preview/object-selection-paint.mjs';
 // @ts-ignore Existing completed fill frame and exact brush projection.
@@ -2017,7 +2019,7 @@ export function createCanvasSurface({
       return paintObjectFrame(...frame);
     });
     unbindObjectSelection = bindObjectSelection();
-    const resource = async (kind: string, payload: Record<string, number>, field: string) => {
+    const resource = async (kind: string, payload: Record<string, unknown>, field: string) => {
       const token = editor.getEditorState().token;
       const answer = await editor.readResource({ kind, ...payload }, token);
       const now = editor.getEditorState().token;
@@ -2037,6 +2039,11 @@ export function createCanvasSurface({
     );
     renderer.tableBackgroundReader((section: number, listNode: number) =>
       resource('table-background-bytes', { section, listNode }, 'bytes'),
+    );
+    renderer.masterPageReader(
+      masterPageReader(({ kind, ...payload }: { kind: string }, field: string) =>
+        resource(kind, payload, field),
+      ),
     );
     renderer.chartReader((section: number, wrapper: number) =>
       resource('chart-display', { section, wrapper }, 'chart'),
