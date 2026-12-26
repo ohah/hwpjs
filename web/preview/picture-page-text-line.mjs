@@ -1,5 +1,6 @@
 import { pictureFlowLine } from './picture-flow-line.mjs';
-import { displayRunText } from './text-measurement.mjs';
+import { displayRunText, measureDisplayRun } from './text-measurement.mjs';
+import { placedTabContext } from './tab-line-context.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { alignPictureFragment } from './picture-fragment-alignment.mjs';
 import { paragraphLineOpening } from './paragraph-line-opening.mjs';
@@ -76,7 +77,17 @@ export function measurePicturePageTextLine(
     startUnit,
     { ...line, height: probeHeight, x: line.x + horizontal.x, width: horizontal.width },
     selected,
-    (text, unit) => measure(displayRunText(text, paragraph, unit, 'text'), paragraph, unit, 'text'),
+    (text, unit, place) =>
+      text === '\t' && place
+        ? measureDisplayRun(
+            text,
+            paragraph,
+            unit,
+            'text',
+            measure,
+            placedTabContext(paragraph, { ...place, originX: line.x, frame: horizontal }),
+          )
+        : measure(displayRunText(text, paragraph, unit, 'text'), paragraph, unit, 'text'),
     paragraph.paragraphShape,
     undefined,
     { numberPrefix, allowFirstOverflow },

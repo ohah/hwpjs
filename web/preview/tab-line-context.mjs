@@ -25,3 +25,16 @@ export function tabLineContext(
     endUnit,
   };
 }
+
+/**
+ * The same for a line beside pictures or tables. `place` says where on the page the letter begins,
+ * where the column begins, and the frame of the line in that column.
+ */
+export function placedTabContext(paragraph, { x, naturalX, originX, frame }) {
+  return {
+    x: naturalX ?? x - originX,
+    rightEdge: frame.x + Math.min(frame.width, lineRoom(frame.width)),
+    autoLeftPosition: paragraphMarginPixels(paragraph.paragraphShape?.left),
+    endUnit: (paragraph.textStartUnit ?? 0) + paragraph.text.length,
+  };
+}

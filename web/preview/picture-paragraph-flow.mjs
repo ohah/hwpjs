@@ -53,7 +53,8 @@ export function pictureParagraphFlow(
       unit,
       { ...box, x: box.x + horizontal.x, width: horizontal.width, y, height: probeHeight },
       pictures,
-      measure,
+      (value, at, place) =>
+        measure(value, at, place && { ...place, originX: box.x, frame: horizontal }),
       paragraphShape,
       undefined,
       { numberPrefix: horizontal.numberPrefix },

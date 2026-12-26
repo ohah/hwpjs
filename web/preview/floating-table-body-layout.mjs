@@ -520,6 +520,7 @@ export function layoutFloatingTableBody(
       };
       const result = tableFlowLine(paragraph, unit, line, exclusions, measureItem, {
         numberPrefix: geometry.numberPrefix,
+        column: { originX: current.page.x, frame: geometry },
       });
       if (result.state !== 'available') return unavailable(result.state);
       if (

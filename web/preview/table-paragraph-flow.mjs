@@ -2,6 +2,7 @@ import { tableLineRegions } from './table-line-regions.mjs';
 import { pictureFlowLine } from './picture-flow-line.mjs';
 import { pictureParagraphFlow } from './picture-paragraph-flow.mjs';
 import { measureDisplayRun } from './text-measurement.mjs';
+import { placedTabContext } from './tab-line-context.mjs';
 import { intersectPictureLineRegions } from './picture-line-intersections.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { paragraphLineOpening } from './paragraph-line-opening.mjs';
@@ -47,7 +48,17 @@ export function tableFlowLine(paragraph, unit, line, tables, measure, options) {
     unit,
     line,
     tables,
-    (text, position) => measureDisplayRun(text, paragraph, position, 'text', measure),
+    (text, position, place) =>
+      measureDisplayRun(
+        text,
+        paragraph,
+        position,
+        'text',
+        measure,
+        text === '\t' && place && options?.column
+          ? placedTabContext(paragraph, { ...place, ...options.column })
+          : undefined,
+      ),
     paragraph.paragraphShape,
     intersectTables,
     options,
@@ -60,7 +71,15 @@ export function tableParagraphFlow(paragraph, box, tables, measure, options = {}
     paragraph.text,
     box,
     tables,
-    (text, unit) => measureDisplayRun(text, paragraph, unit, 'text', measure),
+    (text, unit, place) =>
+      measureDisplayRun(
+        text,
+        paragraph,
+        unit,
+        'text',
+        measure,
+        text === '\t' && place ? placedTabContext(paragraph, place) : undefined,
+      ),
     {
       ...options,
       paragraphShape: paragraph.paragraphShape,

@@ -103,7 +103,11 @@ export function regionTextFragments(
             hardBreak: true,
           };
         }
-        const measured = measure(segment, unit);
+        // Where the letter begins matters to a tab, which reaches for a place in the column.
+        const measured = measure(segment, unit, {
+          x: region.x + lineWidth.nextX(),
+          naturalX: tabs.naturalX(),
+        });
         const width = typeof measured === 'number' ? measured : measured?.width;
         const height = typeof measured === 'number' ? 20 : measured?.height;
         if (!Number.isFinite(width) || width < 0) throw new RangeError('InvalidTextMeasurement');

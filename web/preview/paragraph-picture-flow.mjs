@@ -8,6 +8,8 @@ import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { pictureAnchorOnlyFlow } from './picture-anchor-only-flow.mjs';
 import { paragraphLineOpening } from './paragraph-line-opening.mjs';
+import { measureDisplayRun } from './text-measurement.mjs';
+import { placedTabContext } from './tab-line-context.mjs';
 
 // 현재 논리 단/문단 기준의 그림만 연결합니다. 종이·페이지 기준은 보정하지 않습니다.
 export function paragraphPictureFlow(
@@ -120,7 +122,17 @@ export function paragraphPictureFlow(
     paragraph.text,
     { x: originX, y, width },
     pictures,
-    (text, unit) => measure(text, paragraph, unit, 'text'),
+    (text, unit, place) =>
+      text === '\t' && place
+        ? measureDisplayRun(
+            text,
+            paragraph,
+            unit,
+            'text',
+            measure,
+            placedTabContext(paragraph, place),
+          )
+        : measure(text, paragraph, unit, 'text'),
     {
       paragraphShape: paragraph.paragraphShape,
       maxLines,
