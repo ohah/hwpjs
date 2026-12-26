@@ -184,6 +184,8 @@ test "a section divides before a paragraph and keeps its definitions" {
     try std.testing.expectEqual(@as(u8, 3), first.break_flags & 0b1111);
     try std.testing.expectEqual(@as(u16, 0), first.line_segment_count);
     try std.testing.expectEqual(@as(usize, 2 * first.characterUnits()), (try it.next()).?.payload.len);
-    // Both hold together what the section held, with one more pair of definitions.
-    try std.testing.expectEqualSlices(u8, raw[0 .. parts.left.len - 4], parts.left[0 .. parts.left.len - 4]);
+    // Only the mark of the last paragraph is new on the left.
+    var changed: usize = 0;
+    for (raw[0..parts.left.len], parts.left) |old, now| changed += @intFromBool(old != now);
+    try std.testing.expectEqual(@as(usize, 1), changed);
 }
