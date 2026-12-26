@@ -28,7 +28,7 @@ export function createInlineObjectMove(options: {
   let drag:
     | { id: number; at: Point; from: TextPlace | null; last: Press; to: DropPlace | null }
     | undefined;
-  let scrolling: number | undefined;
+  let scrolling: ReturnType<typeof setInterval> | undefined;
   let dropped = false;
   const line = canvas.ownerDocument.createElement('div');
   line.dataset.role = 'object-drop-caret';
@@ -69,7 +69,7 @@ export function createInlineObjectMove(options: {
   function reset() {
     const id = drag?.id;
     drag = undefined;
-    options.window.clearInterval(scrolling);
+    clearInterval(scrolling);
     scrolling = undefined;
     paint();
     if (id === undefined) return;
@@ -104,10 +104,10 @@ export function createInlineObjectMove(options: {
       return y < box.top + 24 ? -24 : y > box.top + viewport.clientHeight - 24 ? 24 : 0;
     };
     if (!step()) {
-      options.window.clearInterval(scrolling);
+      clearInterval(scrolling);
       scrolling = undefined;
     } else
-      scrolling ??= options.window.setInterval(() => {
+      scrolling ??= setInterval(() => {
         const top = viewport.scrollTop;
         viewport.scrollTop += step();
         if (viewport.scrollTop !== top) follow();
@@ -144,7 +144,7 @@ export function createInlineObjectMove(options: {
     for (const end = Date.now() + 1000; drag === own && Date.now() < end;) {
       follow();
       if (drag?.from) return finish();
-      await new Promise((resolve) => options.window.setTimeout(resolve, 16));
+      await new Promise((resolve) => setTimeout(resolve, 16));
     }
     if (drag === own) reset();
   }
