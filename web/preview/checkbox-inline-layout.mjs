@@ -75,16 +75,8 @@ export function inlineCheckBoxIndex(
       fail('InvalidFormLayoutSnapshot');
       continue;
     }
-    if (p.relations.some((value, index) => value !== [2, 2, 0, 0][index])) {
-      fail('UnsupportedFormPlacement');
-      continue;
-    }
-    if (
-      !p ||
-      p.flags[0] === null ||
-      ![g.horizontal_offset, g.vertical_offset].every((n) => n === 0) ||
-      source.flow.outside_margins.some((n) => n !== 0)
-    ) {
+    // What stands in the line like a letter does not use its place on the page.
+    if (!p || p.flags[0] === null || source.flow.outside_margins.some((n) => n !== 0)) {
       fail('UnsupportedFormPlacement');
       continue;
     }
