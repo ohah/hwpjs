@@ -27,10 +27,10 @@ export function createPreviewTextMeasure(
   const measureText = projection ? (text) => projection.measureText(text) : undefined;
   // A line grows to its objects, but the space below it stays that of its text: so do over 2,000
   // lines with a table, a picture, an equation or a form control. Only an object that is said to
-  // affect the line spacing widens that space too.
+  // affect the line spacing widens that space too. An equation that is not seen leaves its line low.
   const objectSize = (item, width, height, paragraph, unit) => {
     const text = fontAt.fontHeight(paragraph, unit, 'text');
-    const size = { width, height: Math.max(text, height) };
+    const size = { width, height: item?.layout?.hidden ? height : Math.max(text, height) };
     return item?.affectLineSpacing === true ? size : { ...size, spacingBasisHeight: text };
   };
   // A letter is as wide and high wherever its shape and language are the same. A long document has a

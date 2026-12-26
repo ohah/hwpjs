@@ -1,7 +1,9 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 const LIMIT = 4 / 3;
-const close = (ratio) => ratio >= 1 / LIMIT && ratio <= LIMIT;
+const WIDEST = 2;
+const UNSEEN = 0.1;
+const close = (ratio, most = LIMIT) => ratio >= 1 / LIMIT && ratio <= most;
 
 /** The box that the file keeps for an equation, or null when it does not give one in absolute units. */
 export function storedEquationFrame(style) {
@@ -17,21 +19,37 @@ export function storedEquationFrame(style) {
 /**
  * Stretch a layout to the box of the file, so that the line and the text after the equation stand
  * where Hancom Office put them. A box that is far off belongs to another script, since editing the
- * script does not change it, and is left alone.
+ * script does not change it, and is left alone. Of 148 boxes the 3 of this kind are 12 times as wide
+ * or a tenth of it, while the others are up to 1.7 times as wide as calculated. What is not stretched
+ * that far stands in the middle. No script makes a box less than a tenth as high: Hancom Office left
+ * two of them in a file beside the equation that took their place, each on a line of 32 units.
  */
 export function fitEquationFrame(layout, frame) {
   const { width, ascent, descent } = layout.box;
   if (!frame || !(width > 0) || !(ascent > 0) || !(ascent + descent > 0)) return layout;
-  const across = frame.width / width,
+  const across = Math.min(LIMIT, frame.width / width),
     down = frame.height / (ascent + descent);
-  if (!close(across) || !close(down)) return layout;
+  if (down < UNSEEN)
+    return {
+      ...layout,
+      box: {
+        ...layout.box,
+        width: frame.width,
+        ascent: frame.ascent,
+        descent: frame.height - frame.ascent,
+      },
+      hidden: true,
+    };
+  if (!close(frame.width / width, WIDEST) || !close(down)) return layout;
+  const inset = (frame.width - width * across) / 2;
   const box = {
     ...layout.box,
     width: frame.width,
     ascent: frame.ascent,
     descent: frame.height - frame.ascent,
   };
-  const moveY = (y) => (y + ascent) * down - frame.ascent;
+  const moveX = (x) => x * across + (inset > 1e-9 ? inset : 0),
+    moveY = (y) => (y + ascent) * down - frame.ascent;
   const within = (value, low, high) => Math.max(low, Math.min(high, value));
   const stroke = (item) => {
     const half = item.thickness / 2;
@@ -39,7 +57,7 @@ export function fitEquationFrame(layout, frame) {
       ...item,
       points: item.points.map((point) => ({
         ...point,
-        x: within(point.x * across, half, box.width - half),
+        x: within(moveX(point.x), half, box.width - half),
         y: within(moveY(point.y), half - box.ascent, box.descent - half),
       })),
     };
@@ -49,7 +67,7 @@ export function fitEquationFrame(layout, frame) {
     box,
     glyphs: layout.glyphs.map((glyph) => ({
       ...glyph,
-      x: glyph.x * across,
+      x: moveX(glyph.x),
       baseline: moveY(glyph.baseline),
       ...(glyph.width === undefined
         ? {}
@@ -57,16 +75,16 @@ export function fitEquationFrame(layout, frame) {
     })),
     rules: layout.rules.map((rule) => ({
       ...rule,
-      x: rule.x * across,
+      x: moveX(rule.x),
       y: moveY(rule.y),
-      width: Math.min(rule.width * across, box.width - rule.x * across),
+      width: Math.min(rule.width * across, box.width - moveX(rule.x)),
     })),
     ...(layout.paths ? { paths: layout.paths.map(stroke) } : {}),
     ...(layout.curves ? { curves: layout.curves.map(stroke) } : {}),
     ...(layout.rectangles
       ? {
           rectangles: layout.rectangles.map((rectangle) => {
-            const x = rectangle.x * across,
+            const x = moveX(rectangle.x),
               y = moveY(rectangle.y);
             return {
               ...rectangle,

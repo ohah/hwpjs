@@ -90,7 +90,7 @@ test('an equation fills the box of the file, and everything in it keeps its plac
 });
 
 test('the box of another script is not used', () => {
-  assert.equal(fitEquationFrame(layout, { width: 200, ascent: 60, height: 80 }), layout);
+  assert.equal(fitEquationFrame(layout, { width: 210, ascent: 60, height: 80 }), layout);
   assert.equal(fitEquationFrame(layout, { width: 100, ascent: 60, height: 200 }), layout);
   assert.equal(fitEquationFrame(layout, null), layout);
 });

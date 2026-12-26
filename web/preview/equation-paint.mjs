@@ -2,6 +2,7 @@ import { configureEquationText, equationFont } from './equation-font-measure.mjs
 
 /** Paint only a complete native layout. Coordinates are logical CSS pixels. */
 export function paintEquation(ctx, plan, layout, family, x, baseline, containsInk) {
+  if (layout?.hidden) return;
   const finite = (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000;
   const dimension = (value) => finite(value) && value >= 0;
   const invalid = () => {
