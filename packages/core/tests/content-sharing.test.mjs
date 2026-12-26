@@ -142,9 +142,9 @@ for (const [format, name] of [
         reference.request(structuredClone(message)),
       ]);
       assert.equal(reply.error, undefined);
-      // References and scopes name one runtime, so two of them never agree on those.
+      // References, scopes and stamps name one runtime, so two of them never agree on those.
       for (const key of Object.keys(expected.content))
-        if (!key.endsWith('Scope') && key !== 'currentReference')
+        if (!key.endsWith('Scope') && !['currentReference', 'pictureStamp'].includes(key))
           assert.deepEqual(plain(reply.content[key]), plain(expected.content[key]), key);
       return reply.content;
     };
