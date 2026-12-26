@@ -7,7 +7,7 @@ import { paragraphTableStart } from './paragraph-table-start.mjs';
 // The caller owns the current paragraph anchor and occupied content boundary.
 export function reserveTableVerticalFlow(source, bounds) {
   if (!bounds) return { state: 'unavailable', error: 'InvalidTableVerticalFlow' };
-  const { anchorY, occupiedBottom, height, pageTop, pageBottom } = bounds;
+  const { anchorY, occupiedBottom, height, pageTop, pageBottom, paperBottom } = bounds;
   const geometry = source?.geometry;
   const pageRelative =
     [0, 1].includes(source?.vertical_relative) && [0, 1, 2].includes(source?.vertical_alignment);
@@ -63,7 +63,9 @@ export function reserveTableVerticalFlow(source, bounds) {
   if (![requestedY, y, bottom].every(Number.isFinite))
     return { state: 'unavailable', error: 'InvalidTableVerticalFlow' };
   if (!source.flow_with_text) {
-    if (y < pageTop || bottom > pageBottom)
+    // What is not kept in the body may reach down over the margin of the page.
+    const limit = Number.isFinite(paperBottom) ? Math.max(pageBottom, paperBottom) : pageBottom;
+    if (y < pageTop || bottom > limit)
       return {
         state: 'unavailable',
         error: 'UnsupportedUnconfinedTableBodyOverflow',
@@ -80,6 +82,7 @@ export function reserveTableVerticalFlow(source, bounds) {
         height,
       };
   }
-  if (bottom > pageBottom) return { state: 'next-page', requestedY, height };
+  if (source.flow_with_text && bottom > pageBottom)
+    return { state: 'next-page', requestedY, height };
   return { state: 'reserved', requestedY, y, bottom, gap: y - occupiedBottom };
 }
