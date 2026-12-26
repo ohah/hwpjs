@@ -215,6 +215,7 @@ import { mountObservedDocInfoNotice } from './observed-docinfo-notice.ts';
 import { createDocumentLoader } from './document-loader.ts';
 import { askDistributionConsent, askAvailableSectionsConsent } from './source-policy-dialog.ts';
 import { mountPageRuler } from './page-ruler.ts';
+import { mountParagraphRuler } from './paragraph-ruler.ts';
 import { askNormalizationConsent } from './normalization-dialog.ts';
 import { mountSourcePolicyNotice } from './source-policy-notice.ts';
 import { mountNormalizationNotice } from './normalization-notice.ts';
@@ -2411,6 +2412,7 @@ export async function mountDemo(
   let unsubscribeObjectSelection = () => {};
   const stopObjectPropertiesControls: (() => void)[] = [];
   let pageRuler: ReturnType<typeof mountPageRuler> | undefined;
+  let marginRuler: ReturnType<typeof mountParagraphRuler> | undefined;
   let headless: ReturnType<typeof mountHeadlessPanel> | undefined;
   let shortcuts: ReturnType<typeof mountShortcutSettings> | undefined;
   void refreshFixtures();
@@ -2444,8 +2446,16 @@ export async function mountDemo(
         stopObjectPropertiesControls.push(host.registerObjectPropertiesControl(control));
     unsubscribeObjectSelection =
       host?.subscribeObjectSelection?.(() => presentationRefresh.request()) ?? (() => {});
-    if (shell.rulerMount && shell.surfaceMount && host?.getPageGeometry)
+    if (shell.rulerMount && shell.surfaceMount && host?.getPageGeometry) {
       pageRuler = mountPageRuler(shell.rulerMount, shell.surfaceMount, () => host);
+      marginRuler = mountParagraphRuler({
+        ruler: shell.rulerMount,
+        surface: shell.surfaceMount,
+        getHost: () => host,
+        apply: (margins) => paragraphShape.setMargins(margins),
+        onStatus: note,
+      });
+    }
     if (shell.tableMenu) host?.registerCellBlockMenu?.(shell.tableMenu);
     const shapeCopyHost = host;
     for (const target of shell.shapeCopyFocusTargets)
@@ -2466,6 +2476,7 @@ export async function mountDemo(
     unsubscribe = editor.registerStateListener((state) => {
       if (closed) return;
       pageRuler?.refresh();
+      marginRuler?.refresh();
       traces.push({
         event: 'state',
         detail: `${state.status} · operation ${state.operationRevision} · view ${state.viewRevision}`,
@@ -2546,6 +2557,7 @@ export async function mountDemo(
     stopSelectionPresentation();
     presentationRefresh.dispose();
     pageRuler?.dispose();
+    marginRuler?.dispose();
     unsubscribePages();
     unsubscribeObjectSelection();
     for (const stop of stopObjectPropertiesControls.splice(0)) stop();
@@ -2636,6 +2648,7 @@ export async function mountDemo(
       stopSelectionPresentation();
       presentationRefresh.dispose();
       pageRuler?.dispose();
+      marginRuler?.dispose();
       unsubscribePages();
       unsubscribeObjectSelection();
       for (const stop of stopObjectPropertiesControls.splice(0)) stop();

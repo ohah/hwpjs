@@ -55,7 +55,7 @@ export function createParagraphShapeTool(options: Options) {
     : undefined;
   const adjustMargins = async (
     names: readonly string[],
-    next: (value: number) => number,
+    next: (value: number, name: string) => number,
   ): Promise<CommandResult | null> => {
     if (!spacing || disposed || modalOpen()) throw Error('ParagraphMarginUnavailable');
     const current = () => options.editor.getEditorState();
@@ -63,11 +63,11 @@ export function createParagraphShapeTool(options: Options) {
     const captured = await spacing.read(current(), current, fields);
     if (disposed || modalOpen()) throw Error('ParagraphMarginUnavailable');
     const changes = new Map<string, number>();
-    for (const field of fields) {
+    for (const [index, field] of fields.entries()) {
       const observed = captured.result.observations.aggregate[field];
       if (observed?.state !== 'known' || typeof observed.value !== 'number' || observed.value % 2)
         throw Error('ParagraphMarginUnavailable');
-      changes.set(field, next(observed.value) || 0);
+      changes.set(field, next(observed.value, names[index]) || 0);
     }
     return spacing.apply(captured, current(), changes);
   };
@@ -102,6 +102,14 @@ export function createParagraphShapeTool(options: Options) {
     async stepMargins(command: MarginCommand) {
       const { fields, by, minimum } = marginSteps[command];
       await adjustMargins(fields, (value) => Math.max(minimum, value + by * MARGIN_STEP));
+    },
+    /** 눈금자에서 끌어 정한 여백(HWPUNIT). 문서에는 그 두 배로 적힌다. */
+    async setMargins(margins: Readonly<Record<string, number>>) {
+      const result = await adjustMargins(
+        Object.keys(margins),
+        (_value, name) => Math.round(margins[name]) * 2,
+      );
+      return result?.error === undefined;
     },
     /** 둘째 줄부터 첫 줄의 시작에서 offset(HWPUNIT)만큼 떨어진 곳에 맞춘다. */
     async hang(offset: number, firstLine: boolean) {

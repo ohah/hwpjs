@@ -1,0 +1,41 @@
+.hwp-demo-ruler-margins {
+  position: absolute;
+  top: 0;
+  height: 22px;
+}
+.hwp-demo-ruler-margins > span {
+  position: absolute;
+  width: 11px;
+  margin-left: -5px;
+  background: #38618c;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.hwp-demo-ruler-margins > span:hover {
+  background: #1a5fb4;
+}
+.hwp-demo-ruler-margins > [data-handle='first'] {
+  top: 0;
+  height: 7px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.hwp-demo-ruler-margins > [data-handle='rest'],
+.hwp-demo-ruler-margins > [data-handle='right'] {
+  top: 9px;
+  height: 7px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.hwp-demo-ruler-margins > [data-handle='both'] {
+  top: 17px;
+  height: 4px;
+}
+.hwp-demo-ruler-guide {
+  position: fixed;
+  z-index: 5;
+  border-left: 1px dashed #1a5fb4;
+  pointer-events: none;
+}
+.hwp-demo-ruler-guide[hidden],
+.hwp-demo-ruler-margins[hidden] {
+  display: none;
+}

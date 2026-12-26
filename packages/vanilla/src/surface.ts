@@ -79,6 +79,7 @@ import {
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
 import { createTableBorderDrag } from './table-border-drag.ts';
 import { createTextDrag } from './text-drag.ts';
+import { paragraphRuler, type CanvasParagraphRuler } from './paragraph-ruler.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { floatingObjects, groupAround } from '../../../web/preview/object-arrangement.mjs';
 import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
@@ -3542,6 +3543,14 @@ export function createCanvasSurface({
     /** Measured visible page only; never a source page number or caret page. */
     getPageStatus,
     getPageGeometry,
+    /** The room and the margins of the paragraph at the caret. */
+    getParagraphRuler: (): CanvasParagraphRuler | null =>
+      closed || cellBlockEditor.capture()
+        ? null
+        : paragraphRuler(
+            renderer.layout()?.rows,
+            editor.getEditorState().selection as SelectionTarget | null | undefined,
+          ),
     subscribePageStatus(listener: () => void): () => void {
       if (closed) return () => {};
       pageStatusListeners.add(listener);

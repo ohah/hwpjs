@@ -1,9 +1,10 @@
-import type { CanvasPageGeometry, CanvasPageStatus } from '@hwpjs/vanilla';
+import type { CanvasPageGeometry, CanvasPageStatus, CanvasParagraphRuler } from '@hwpjs/vanilla';
 
 /** Surface measurement ordinals are independent of source numbering and caret selection. */
 export interface DemoPageStatusHost {
   getPageGeometry?(): CanvasPageGeometry | null | undefined;
   getPageStatus?(): CanvasPageStatus | null | undefined;
+  getParagraphRuler?(): CanvasParagraphRuler | null | undefined;
   subscribePageStatus?(listener: () => void): () => void;
 }
 
@@ -26,6 +27,7 @@ export function createPageStatusRelay() {
   return {
     getPageStatus: () => source?.getPageStatus?.(),
     getPageGeometry: () => source?.getPageGeometry?.(),
+    getParagraphRuler: () => source?.getParagraphRuler?.(),
     subscribePageStatus(listener: () => void) {
       if (disposed) return () => {};
       listeners.add(listener);
