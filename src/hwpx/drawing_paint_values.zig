@@ -39,6 +39,13 @@ pub fn readEllipse(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values
     if (node >= tree.elements.len or !fields.childIs(tree, node, "ellipse")) return error.InvalidEllipseGeometryNode;
     return readComponent(a, tree, node);
 }
+/// Hangul spells the parallel shadows this way in the files it saves.
+fn isSavedParallel(value: []const u8, name: []const u8) bool {
+    const saved = "PARELLEL_";
+    return std.mem.startsWith(u8, value, saved) and std.mem.startsWith(u8, name, "PARALLEL_") and
+        std.mem.eql(u8, value[saved.len..], name["PARALLEL_".len..]);
+}
+
 fn readComponent(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     var result: Values = .{ .fill_node = try child(tree, node, "fillBrush"), .shadow_node = try child(tree, node, "shadow"), .shadow_type = null };
     if (result.shadow_node) |shadow| {
@@ -46,7 +53,7 @@ fn readComponent(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
             const value = try raw.toUtf8(a, 4096);
             defer a.free(value);
             for (shadow_types, 0..) |name, index| {
-                if (std.mem.eql(u8, value, name)) {
+                if (std.mem.eql(u8, value, name) or isSavedParallel(value, name)) {
                     result.shadow_type = @intCast(index);
                     break;
                 }
@@ -88,6 +95,15 @@ test "HWPX drawing paint ignores foreign and paragraph fill lookalikes" {
 test "HWPX drawing paint preserves absent shadow type and explicit NONE with allocation failures" {
     try allocationCase(std.testing.allocator);
     try @import("../testing/allocation_failures.zig").check(allocationCase, .{});
+}
+
+test "HWPX drawing paint knows both spellings of a parallel shadow" {
+    const a = std.testing.allocator;
+    inline for (.{ "PARALLEL_RIGHTBOTTOM", "PARELLEL_RIGHTBOTTOM" }) |name| {
+        var tree = try @import("section_tree.zig").parse(a, "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:rect><p:shadow type='" ++ name ++ "'/></p:rect></s:sec>", 0, 0, .{});
+        defer tree.deinit(a);
+        try std.testing.expectEqual(@as(?u32, 4), (try read(a, &tree, 1)).shadow_type);
+    }
 }
 
 test "HWPX drawing paint rejects duplicate children and unknown shadow types" {
