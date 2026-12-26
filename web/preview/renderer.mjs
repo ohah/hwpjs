@@ -1882,9 +1882,12 @@ export function createRenderer(
               )
             )
               continue;
+            // On a page Hangul shows nothing in the place of an object, and what cannot be drawn has a
+            // box of its own.
             const paintedLine =
               row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
-              paintedLineAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit));
+              ((text === '◇' && layout.pages?.length > 0 && !pictureCell) ||
+                paintedLineAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit)));
             const checkBoxKey = checkBoxPositionKey(row.section, row.paragraph, start.unit);
             const checkBox = inlineCheckBoxes.get(checkBoxKey);
             if (checkBox) {
