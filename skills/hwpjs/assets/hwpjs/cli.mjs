@@ -18684,6 +18684,7 @@ function decodeParagraphFlow(bytes) {
 			].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295) || !(anchor_node < field_node && field_node < list_node && list_node < row.source_node) || row.host !== "other" || row.top_level !== false || !isMemoText(row.memo_context.text) || !isMemoWriter(row.memo_context.writer)) throw new Error("InvalidParagraphFlow");
 		}
 		if (row.single_column !== void 0 && typeof row.single_column !== "boolean") throw new Error("InvalidParagraphFlow");
+		if (row.control_shapes !== void 0 && !(Array.isArray(row.control_shapes) && row.control_shapes.every((mark) => [mark?.unit, mark?.char_shape_id].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295)))) throw new Error("InvalidParagraphFlow");
 		if (row.column_zone_gap != null && !(Number.isInteger(row.column_zone_gap) && row.column_zone_gap >= 0)) throw new Error("InvalidParagraphFlow");
 		if (row.host !== void 0 && ![
 			"body",
