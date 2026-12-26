@@ -80,6 +80,7 @@ import {
 import { createBookmarkTool } from './bookmark-tool.ts';
 import { createCheckBulletClick } from './check-bullet-click.ts';
 import { createContentsTool, type ContentsHost } from './contents-tool.ts';
+import { createDropCapTool } from './drop-cap-tool.ts';
 import { createCrossReferenceTool } from './cross-reference-tool.ts';
 import { createNavigationTool } from './navigation-tool.ts';
 import { createOutlineTool, outlineDefinition, outlineLevels } from './outline-tool.ts';
@@ -1041,6 +1042,14 @@ export async function mountDemo(
       if (done) await controlInsert.moveCaret(place).catch(() => {});
     },
   });
+  const dropCap = createDropCapTool({
+    root,
+    editor,
+    moveCaret: controlInsert.moveCaret,
+    presentation: () => controlInsert.presentation('text'),
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const placePage = (place: Parameters<NonNullable<ContentsHost['getPlacePage']>>[0]) =>
     host?.getPlacePage?.(place);
   const refreshFields = createRefreshFieldsTool({
@@ -1221,6 +1230,7 @@ export async function mountDemo(
       'insert-bookmark': bookmark.presentation(),
       'document-info': controlInsert.presentation('text'),
       'make-contents': contents.presentation(),
+      'drop-cap': dropCap.presentation(),
       'cross-reference': crossReference.presentation(),
       'refresh-fields': refreshFields.presentation(),
       'outline-shape': controlInsert.presentation('text'),
@@ -1977,6 +1987,7 @@ export async function mountDemo(
       await controlInsert.insertBand();
       return;
     }
+    if (action.command === 'drop-cap') return dropCap.open();
     if (action.command === 'make-contents') {
       await contents.open();
       return;
@@ -2521,6 +2532,7 @@ export async function mountDemo(
     masterPage.dispose();
     contents.dispose();
     checkBulletClick.dispose();
+    dropCap.dispose();
     crossReference.dispose();
     refreshFields.dispose();
     navigation.dispose();
@@ -2608,6 +2620,7 @@ export async function mountDemo(
       masterPage.dispose();
       contents.dispose();
       checkBulletClick.dispose();
+      dropCap.dispose();
       crossReference.dispose();
       refreshFields.dispose();
       navigation.dispose();
