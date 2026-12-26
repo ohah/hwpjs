@@ -138,8 +138,8 @@ export function createChartResizeControls(options: {
     (active.handle !== null || sameMove(active.painted));
   const movable = (value: NonNullable<typeof painted>, position: number[]) =>
     value.move !== null &&
-    chartMoveHit(value.move, position) &&
-    value.capture.scope.hit?.(position[0], position[1]) !== false;
+    // A press selects an object by its line, half of which lies outside of the frame.
+    (value.capture.scope.hit?.(position[0], position[1]) ?? chartMoveHit(value.move, position));
   const handleCursor = ({ horizontal, vertical, xSide, ySide }: Handle) =>
     !vertical
       ? 'ew-resize'

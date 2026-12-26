@@ -238,6 +238,12 @@ test('a shape is held only where a press selects it', async () => {
     h.commands.map(([, { patch }]) => patch),
     [{ horizontalOffset: 2250, verticalOffset: 375 }],
   );
+  // The outer half of the border line selects the shape too.
+  h.pointer('pointerdown', 18, 55);
+  h.pointer('pointermove', 28, 60);
+  h.pointer('pointerup', 28, 60);
+  await Promise.all(h.tasks);
+  assert.equal(h.commands.length, 2);
   h.controls.close();
 });
 

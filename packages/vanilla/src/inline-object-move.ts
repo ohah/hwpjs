@@ -158,10 +158,15 @@ export function createInlineObjectMove(options: {
     listen(type, (event: PointerEvent) => {
       if (drag?.id === event.pointerId && (drag.from || type === 'pointercancel')) reset();
     });
-  // The click that ends a drag places no caret.
-  listen('pointerdown', () => {
-    dropped = false;
-  });
+  // The click that ends a drag places no caret. A new press gives up a drag that still waits.
+  listen(
+    'pointerdown',
+    () => {
+      dropped = false;
+      if (drag) reset();
+    },
+    options.window,
+  );
   for (const type of ['click', 'dblclick'])
     listen(type, (event: MouseEvent) => {
       if (!dropped || !event.isTrusted) return;
