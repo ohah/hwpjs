@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { documentCharacterAdvance } from '../../web/preview/document-character-advance.mjs';
+import { canvasGlyphGeometry, paintCanvasGlyph } from '../../web/preview/canvas-glyph-geometry.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 
@@ -65,6 +66,29 @@ test('marks and Latin letters are known only for some fonts', () => {
   // One name, two fonts: the letters of Hancom Office's own are in another table.
   assert.equal(documentCharacterAdvance('0', font('한양중고딕')), 0.55);
   assert.equal(documentCharacterAdvance('0', font('한양중고딕', { attributes: 2 })), null);
+});
+
+test('a narrow mark is not stretched over the room of its letter', () => {
+  const at = (text, room, natural) => {
+    const ctx = { measureText: () => ({ width: natural }) },
+      fontAt = { horizontalScale: () => 1, measuredWidth: () => room },
+      geometry = canvasGlyphGeometry(ctx, fontAt, {}, 0, 'text', text),
+      drawn = [];
+    paintCanvasGlyph(
+      { save() {}, restore() {}, translate() {}, scale: (x) => drawn.push(['scale', x]) },
+      geometry,
+      100,
+      0,
+      (x) => drawn.push(x),
+    );
+    assert.equal(geometry.width, room);
+    return drawn;
+  };
+  assert.deepEqual(at('「', 60, 20), [140], 'at the right of its room');
+  assert.deepEqual(at('」', 60, 20), [100], 'at the left');
+  assert.deepEqual(at('·', 60, 20), [120], 'in the middle');
+  assert.deepEqual(at('가', 60, 52), [['scale', 60 / 52], 0]);
+  assert.deepEqual(at('「', 60, 55), [['scale', 60 / 55], 0]);
 });
 
 test('letter spacing is a part of the letter size, for a narrow space as for a syllable', () => {

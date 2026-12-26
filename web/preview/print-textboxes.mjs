@@ -462,8 +462,9 @@ export function assertPrintTextboxGlyph(bounds, geometry, x, y) {
     actualBoundingBoxDescent,
   } = geometry.metrics;
   const scale = geometry.horizontalScale * geometry.calibration;
-  const left = x - actualBoundingBoxLeft * scale;
-  const right = x + actualBoundingBoxRight * scale;
+  const from = x + (geometry.offset ?? 0) * geometry.horizontalScale;
+  const left = from - actualBoundingBoxLeft * scale;
+  const right = from + actualBoundingBoxRight * scale;
   const top = y - actualBoundingBoxAscent;
   const bottom = y + actualBoundingBoxDescent;
   if (!printBoundsContain(frame, left, top, right, bottom))

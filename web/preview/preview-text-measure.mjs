@@ -126,7 +126,8 @@ export function createPreviewTextMeasure(
       const next = picturePositionKey(paragraph.section, paragraph.paragraph, unit + text.length);
       if (pictures.get(next)) {
         const right =
-          metrics.actualBoundingBoxRight * (geometry.horizontalScale * geometry.calibration);
+          (metrics.actualBoundingBoxRight * geometry.calibration + (geometry.offset ?? 0)) *
+          geometry.horizontalScale;
         if (Number.isFinite(right) && right > advance) advance = right;
       }
     }

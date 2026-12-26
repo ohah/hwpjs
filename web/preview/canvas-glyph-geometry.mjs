@@ -1,6 +1,12 @@
 import { horizontalGlyphWidth, paintHorizontalGlyph } from './glyph-horizontal-scale.mjs';
 import { compositionInkMetrics, paintComposition } from './character-composition-paint.mjs';
 
+const WIDEST_MARK = 1.25;
+const STRETCHED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}─-▟]/u;
+/** Brackets and quotes that open stand at the right of their room, and those that close at the left. */
+const markSide = (mark) =>
+  /[\p{Ps}\p{Pi}]/u.test(mark) ? 1 : /[\p{Pe}\p{Pf},.:;、。，．]/u.test(mark) ? 0 : 0.5;
+
 // The exact same source-width calibration is used for measurement and paint.
 // Vertical metrics remain those of the actual Canvas font, not an outline claim.
 export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText) {
@@ -39,9 +45,13 @@ export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, me
     Number.isFinite(candidate) &&
     candidate >= 0.125 &&
     candidate <= 8;
-  const calibration = calibrated ? candidate : 1;
+  // A letter of another font is drawn a little wider or narrower to fill its room. A mark that needs
+  // much more than that is not stretched. It stands where a mark of a full square has its ink.
+  const placed = calibrated && candidate > WIDEST_MARK && !STRETCHED.test(glyphText);
+  const calibration = calibrated && !placed ? candidate : 1;
   return {
     ...(projection ? { paintText: projection.text } : {}),
+    ...(placed ? { offset: (measured - metrics.width) * markSide(glyphText) } : {}),
     metrics,
     horizontalScale: scale,
     calibration,
@@ -82,7 +92,8 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
     if (geometry.seal) return paintSeal(ctx, px, py, geometry.seal);
     if (geometry.boxed) return paintBoxed(ctx, px, py, geometry.boxed);
     if (geometry.composed) return paintComposition(ctx, px, py, geometry.composed);
-    if (geometry.calibration === 1) return paint(px, py, geometry.paintText);
+    if (geometry.calibration === 1)
+      return paint(px + (geometry.offset ?? 0), py, geometry.paintText);
     ctx.save();
     try {
       ctx.translate(px, py);
