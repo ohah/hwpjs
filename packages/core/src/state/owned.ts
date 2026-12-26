@@ -1,3 +1,6 @@
+const SECRETS = /^(password|plaintext|decryptedBytes)$/i,
+  SECRET_LENGTHS = new Set([8, 9, 14]);
+
 /** Copies at public boundaries. No WASM view or caller-owned backing store escapes. */
 export function copyOwned<T>(value: T, observation = false, seen = new Set<object>()): T {
   // 내부 생성·동결 관측만 재사용합니다. 외부 accessor 입력은 이 권위를 얻지 못합니다.
@@ -47,7 +50,7 @@ export function copyOwned<T>(value: T, observation = false, seen = new Set<objec
       if (typeof key !== 'string') throw new TypeError('UnsupportedPayload');
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
       if (!('value' in descriptor)) throw new TypeError('AccessorPayloadUnsupported');
-      if (observation && /^(password|plaintext|decryptedBytes)$/i.test(key)) continue;
+      if (observation && SECRET_LENGTHS.has(key.length) && SECRETS.test(key)) continue;
       result[key] = copyOwned(descriptor.value, observation, seen);
     }
     return result as T;
@@ -84,42 +87,132 @@ export function discardPromise(value: unknown): void {
   if (isPromiseLike(value)) void Promise.resolve(value).catch(() => {});
 }
 
-const immutableObservations = new WeakSet<object>();
+class Given {
+  constructor(object: object) {
+    // oxlint-disable-next-line no-constructor-return -- the mark below goes on the object itself
+    return object;
+  }
+}
+/**
+ * Marks the objects that were made here. Only this class can set or see the mark, and copies of an
+ * object do not have it. A document has a million of them, which a weak set would keep moving about.
+ */
+class OwnedMark extends Given {
+  // oxlint-disable-next-line no-unused-private-class-members
+  readonly #owned = true;
+  static set(object: object) {
+    new OwnedMark(object);
+  }
+  static has(object: object): boolean {
+    return #owned in object;
+  }
+}
+const immutableObservations = { has: OwnedMark.has };
+/** The ones of them with a leaf that is copied each time it is read. */
+const copiedLeaves = new WeakSet<object>();
 /** Internal membership query only. Does not brand, copy, or freeze caller input. */
 export function isOwnedImmutableObservation(value: unknown): value is object {
   return value !== null && typeof value === 'object' && immutableObservations.has(value);
 }
 
+const setPrototypeOf = Object.setPrototypeOf;
+/**
+ * An object without a prototype like those of `Object.create(null)`, but with the layout that all
+ * objects with its keys share. A document has a hundred thousand rows of a few kinds: they take a
+ * sixth of the memory this way and are copied several times faster.
+ */
+const publish = (node: object): object => {
+  if (!Array.isArray(node)) setPrototypeOf(node, null);
+  OwnedMark.set(node);
+  return Object.freeze(node);
+};
+const mutable = (item: unknown) =>
+  item instanceof ArrayBuffer ||
+  ArrayBuffer.isView(item) ||
+  item instanceof Map ||
+  item instanceof Set;
+
+/** Copies and freezes in one go. What it refuses is what `copyOwned` refuses. */
+function ownPart(item: unknown, seen: Set<object>): unknown {
+  if (item === null || typeof item !== 'object') return copyOwned(item, true);
+  if (immutableObservations.has(item)) return item;
+  if (seen.has(item)) throw new TypeError('CyclicPayload');
+  seen.add(item);
+  try {
+    // The owned backing store exists only in this closure; consumers get copies.
+    const leaf = (node: object, key: string | number, child: unknown) => {
+      const owned = copyOwned(child, true, seen);
+      Object.defineProperty(node, key, {
+        enumerable: true,
+        get: () => freezeDTO(copyOwned(owned, true)),
+      });
+      copiedLeaves.add(node);
+    };
+    if (Array.isArray(item)) {
+      const leaves: [number, unknown][] = [];
+      const node = item.map((child, index) => {
+        if (mutable(child)) return void leaves.push([index, child]);
+        return ownPart(child, seen);
+      });
+      for (const [index, child] of leaves) leaf(node, index, child);
+      return publish(node);
+    }
+    const prototype = Object.getPrototypeOf(item);
+    if (prototype !== Object.prototype && prototype !== null)
+      throw new TypeError('UnsupportedPayload');
+    const node: Record<string, unknown> = {};
+    for (const key of Reflect.ownKeys(item)) {
+      if (typeof key !== 'string') throw new TypeError('UnsupportedPayload');
+      const descriptor = Object.getOwnPropertyDescriptor(item, key)!;
+      if (!('value' in descriptor)) throw new TypeError('AccessorPayloadUnsupported');
+      if (SECRET_LENGTHS.has(key.length) && SECRETS.test(key)) continue;
+      const child = descriptor.value;
+      if (mutable(child)) leaf(node, key, child);
+      else if (key === '__proto__')
+        Object.defineProperty(node, key, {
+          enumerable: true,
+          configurable: true,
+          value: ownPart(child, seen),
+        });
+      else node[key] = ownPart(child, seen);
+    }
+    return publish(node);
+  } finally {
+    seen.delete(item);
+  }
+}
+
 /** Stable plain DTOs with copy-on-access leaves for mutable built-in containers. */
 export function ownObservation<T>(value: T): () => T {
   if (value && typeof value === 'object' && immutableObservations.has(value)) return () => value;
-  const owned = copyOwned(value, true);
-  const mutable = (item: unknown) =>
-    item instanceof ArrayBuffer ||
-    ArrayBuffer.isView(item) ||
-    item instanceof Map ||
-    item instanceof Set;
-  const build = (item: unknown): unknown => {
-    if (item === null || typeof item !== 'object') return item;
-    if (immutableObservations.has(item)) return item;
-    const node: Record<string, unknown> | unknown[] = Array.isArray(item)
-      ? // oxlint-disable-next-line unicorn/no-new-array -- 소유 DTO 복제 시 원래 배열 길이와 희소 슬롯을 그대로 보존한다.
-        new Array(item.length)
-      : Object.create(null);
-    for (const [key, child] of Object.entries(item)) {
-      if (mutable(child)) {
-        // The owned backing store exists only in this closure; consumers get copies.
-        Object.defineProperty(node, key, {
-          enumerable: true,
-          get: () => freezeDTO(copyOwned(child, true)),
-        });
-      } else Object.defineProperty(node, key, { enumerable: true, value: build(child) });
-    }
-    Object.freeze(node);
-    immutableObservations.add(node);
-    return node;
-  };
-  if (mutable(owned)) return () => freezeDTO(copyOwned(owned, true));
-  const stable = build(owned) as T;
+  if (mutable(value)) {
+    const owned = copyOwned(value, true);
+    return () => freezeDTO(copyOwned(owned, true));
+  }
+  const stable = ownPart(value, new Set()) as T;
   return () => stable;
+}
+
+/** An observation whose parts can be read straight: none of them is copied each time. */
+export const isPlainObservation = (value: object): boolean =>
+  immutableObservations.has(value) && !copiedLeaves.has(value);
+
+/**
+ * The same observation with some of its numbers or texts moved on. All its other parts are the very
+ * same ones. Null when the item is no observation, or has a leaf that is copied each time it is read.
+ */
+export function renumberedObservation(
+  item: object,
+  keys: readonly string[],
+  move: (value: unknown) => number | string,
+): object | null {
+  if (!isPlainObservation(item) || Array.isArray(item)) return null;
+  const node: Record<string, unknown> = { ...item };
+  for (const key of keys) {
+    const value = move(node[key]);
+    if (typeof value === 'number' ? !Number.isFinite(value) : typeof value !== 'string')
+      throw new TypeError('InvalidNumber');
+    node[key] = value;
+  }
+  return publish(node);
 }
