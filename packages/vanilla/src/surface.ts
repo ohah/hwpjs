@@ -1976,6 +1976,7 @@ export function createCanvasSurface({
       placement: (target) => renderer.objectPlacement(target),
       selector: objectSelector,
       geometry: () => chartResizeControls?.geometry() ?? null,
+      onHandle: (event) => chartResizeControls?.onHandle(event) ?? false,
       track: trackFormattingTask,
       resume: resumeObjectSelection,
       adopt: (target) => adoptObject(() => target),
@@ -2013,11 +2014,13 @@ export function createCanvasSurface({
       scale: () => renderer.viewScale(),
       repaint: (dragging) => renderer.repaintChartResize(dragging),
       track(task, selection) {
-        void trackFormattingTask(task)
-          .then((result) => {
+        const together = objectArrangement?.follow(selection as CanvasSelectedObject, task);
+        void trackFormattingTask(together?.result ?? task)
+          .then(async (result) => {
             if (!closed && result.status === 'rejected-unapplied')
               status('개체 크기 또는 위치 변경을 적용할 수 없습니다.');
-            else void resumeObjectSelection(selection as CanvasSelectedObject);
+            else if (await resumeObjectSelection(selection as CanvasSelectedObject))
+              together?.keep();
           })
           .catch((error) => {
             if (!closed) status(String(error));

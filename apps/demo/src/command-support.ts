@@ -84,6 +84,9 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'objects-top': entry('위쪽 맞춤', '개체'),
   'objects-middle': entry('중간 맞춤', '개체'),
   'objects-bottom': entry('아래쪽 맞춤', '개체'),
+  'objects-same-width': entry('너비를 같게', '개체'),
+  'objects-same-height': entry('높이를 같게', '개체'),
+  'objects-same-size': entry('너비와 높이를 같게', '개체'),
   'object-group': entry('개체 묶기', '개체'),
   'object-ungroup': entry('개체 풀기', '개체'),
   'object-turn-right': entry('오른쪽으로 90도 회전', '개체'),
@@ -519,6 +522,9 @@ const contextCommandGroups = [
     'objects-top',
     'objects-middle',
     'objects-bottom',
+    'objects-same-width',
+    'objects-same-height',
+    'objects-same-size',
   ],
   [
     'delete-original-table',
@@ -613,6 +619,9 @@ const objectArrangeContextCommands: readonly ContextCommand[] = [
   'objects-top',
   'objects-middle',
   'objects-bottom',
+  'objects-same-width',
+  'objects-same-height',
+  'objects-same-size',
 ];
 const objectChangeContextCommands: readonly ContextCommand[] = [
   'object-group',

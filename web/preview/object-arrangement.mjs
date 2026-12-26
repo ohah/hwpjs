@@ -151,6 +151,30 @@ export function chartLayerOrder(content, target, layer) {
   return flow && (flow.text_wrap ?? flow.textWrap) === layers[layer] ? place.order : null;
 }
 
+/** The stored width and height of an object in HWPUNIT, or null. */
+export function objectSize(content, target) {
+  const { section } = target;
+  const row =
+    target.kind === 'picture'
+      ? content?.pictures?.find(
+          (one) => one.section === section && one.pictureNode === target.pictureNode,
+        )
+      : target.kind === 'drawing'
+        ? shapes
+            .flatMap(([name, read]) =>
+              (content?.[name] ?? []).filter(
+                (one) => one?.section === section && read(one) === target.drawingNode,
+              ),
+            )
+            .find((one) => values(one).some((part) => part?.geometry?.width >= 0))
+        : chartRow(content, target);
+  const geometry =
+    row?.resizeGeometry ?? (row && values(row).find((part) => part?.geometry)?.geometry);
+  return Number.isInteger(geometry?.width) && Number.isInteger(geometry.height)
+    ? { width: geometry.width, height: geometry.height }
+    : null;
+}
+
 /** Floating objects of a section outside groups, with what decides which one covers another. */
 export function floatingObjects(content, section) {
   const found = new Map();

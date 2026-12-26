@@ -376,6 +376,9 @@ export function createChartResizeControls(options: {
   );
 
   return {
+    /** Whether the press takes hold of a handle of the selected object. */
+    onHandle: (event: Press) =>
+      painted?.handles === true && chartResizeHit(painted.basis, point(event)) !== null,
     /** The pointer selected an object and moved on without letting go. */
     begin(press: Press, event: Press) {
       if (closed || drag || committing) return;

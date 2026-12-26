@@ -16,6 +16,9 @@ export const OBJECT_ALIGNMENT_COMMANDS = Object.freeze({
   'objects-top': 'top',
   'objects-middle': 'middle',
   'objects-bottom': 'bottom',
+  'objects-same-width': 'same-width',
+  'objects-same-height': 'same-height',
+  'objects-same-size': 'same-size',
 } as const satisfies Record<string, ObjectAlignment>);
 export type ObjectOrderCommand = keyof typeof OBJECT_ORDER_COMMANDS;
 export type ObjectAlignmentCommand = keyof typeof OBJECT_ALIGNMENT_COMMANDS;

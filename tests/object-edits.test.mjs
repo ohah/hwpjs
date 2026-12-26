@@ -7,6 +7,7 @@ import {
   floatingObjects,
   neighbourInOrder,
   objectOffsetPatch,
+  objectSize,
 } from '../web/preview/object-arrangement.mjs';
 import { objectMovePlacement } from '../web/preview/object-move-geometry.mjs';
 import { sourceTextChange } from '../web/preview/text-offsets.mjs';
@@ -159,6 +160,20 @@ test('boxes line up within the room they take together', () => {
     { dx: 0, dy: 0 },
   ]);
   assert.deepEqual(alignedMoves(boxes.slice(1), 'left'), []);
+});
+
+test('the stored size of a picture and a shape is known for sizing them together', () => {
+  const geometry = { width: 300, height: 150 };
+  const content = {
+    pictures: [{ section: 0, pictureNode: 4, geometry }],
+    lines: [{ section: 0, anchorNode: 7, placement: { geometry: { width: 90, height: 0 } } }],
+  };
+  assert.deepEqual(objectSize(content, { kind: 'picture', section: 0, pictureNode: 4 }), geometry);
+  assert.deepEqual(objectSize(content, { kind: 'drawing', section: 0, drawingNode: 7 }), {
+    width: 90,
+    height: 0,
+  });
+  assert.equal(objectSize(content, { kind: 'drawing', section: 0, drawingNode: 8 }), null);
 });
 
 test('a step goes past the nearest object that touches', () => {

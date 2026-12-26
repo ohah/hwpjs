@@ -42,7 +42,18 @@ export interface HeldObjects {
   /** Selects them again and changes them. Undo takes the edits together. */
   edit(edits: readonly ObjectEdit[], done: string): Promise<boolean>;
 }
-export type ObjectAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+/** Lines objects up, or gives all of them a side of the one that was selected first. */
+export type ObjectAlignment =
+  | 'left'
+  | 'center'
+  | 'right'
+  | 'top'
+  | 'middle'
+  | 'bottom'
+  | 'same-width'
+  | 'same-height'
+  | 'same-size';
+type Size = Readonly<{ width: number; height: number }>;
 /** Steps of one pixel, and of ten with Ctrl or Command. */
 const STEP = 1,
   LONG_STEP = 10;
@@ -90,6 +101,8 @@ export function createObjectArrangement(options: {
   /** The Canvas has the focus, so that keys and presses on it are meant for its objects. */
   focused(): boolean;
   hit(x: number, y: number): CanvasObjectTarget | null;
+  /** Whether the press takes hold of a handle of the selected object. */
+  onHandle(event: PointerEvent): boolean;
   box(target: CanvasObjectTarget): Box | null;
   /** What the offsets of a floating object are measured from. Null for one in a line of text. */
   placement(target: CanvasObjectTarget): object | null;
@@ -295,6 +308,39 @@ export function createObjectArrangement(options: {
     };
     return Object.keys(patch).length ? [{ action: 'geometry', selector, patch }] : [];
   }
+  const sizeOf = (target: CanvasObjectTarget) =>
+    rules.objectSize(editor.getEditorState().content, target) as Size | null;
+  /** Gives each object its new size. A side that a line does not have stays away. */
+  function sizeEdits(
+    targets: readonly CanvasObjectTarget[],
+    next: (size: Size) => Partial<Size>,
+  ): ObjectEdit[] {
+    const content = editor.getEditorState().content as { pictures?: any[] } | undefined;
+    return targets.flatMap((target): ObjectEdit[] => {
+      const old = sizeOf(target);
+      if (!old) return [];
+      const asked = { ...old, ...next(old) };
+      const side = (name: 'width' | 'height') =>
+        old[name] ? Math.max(75, Math.round(asked[name])) : 0;
+      const size = { width: side('width'), height: side('height') };
+      if (size.width === old.width && size.height === old.height) return [];
+      if (target.kind === 'picture') {
+        const row = content?.pictures?.find(
+          (item) => item.section === target.section && item.pictureNode === target.pictureNode,
+        );
+        const node = row?.resizeRecordNode ?? target.pictureNode;
+        return row?.sizeProtected === true
+          ? []
+          : [{ action: 'picture-size', section: target.section, node, ...size }];
+      }
+      const selector = options.selector(target);
+      const patch = {
+        ...(size.width !== old.width && { width: size.width }),
+        ...(size.height !== old.height && { height: size.height }),
+      };
+      return selector ? [{ action: 'geometry', selector, patch }] : [];
+    });
+  }
   /** The stored size arrives a little after the selection. */
   async function sizeKnown() {
     const kind = options.held()?.target.kind;
@@ -308,8 +354,15 @@ export function createObjectArrangement(options: {
       while (waiting && !closed) {
         const { dx, dy, resize, fresh } = waiting;
         waiting = null;
-        if (resize) await sizeKnown();
-        const edits = resize ? resizeBy(dx, dy) : moveBy(dx, dy);
+        if (resize && !others.length) await sizeKnown();
+        const edits = !resize
+          ? moveBy(dx, dy)
+          : others.length
+            ? sizeEdits(members(), ({ width, height }) => ({
+                width: width + dx * 75,
+                height: height + dy * 75,
+              }))
+            : resizeBy(dx, dy);
         if (!edits.length) {
           if (resize) status('크기를 바꿀 수 없는 개체입니다.');
           continue;
@@ -354,11 +407,6 @@ export function createObjectArrangement(options: {
       if (!selection || !members().every((target) => options.placement(target))) return;
       // A protected object leaves the keys to the text.
       if (!others.length && options.geometry()?.editable.position === false) return;
-      if (event.shiftKey && others.length) {
-        take(event);
-        status('여러 개체의 크기는 함께 바꿀 수 없습니다.');
-        return;
-      }
     }
     take(event);
     const fresh = now - lastPress > PAUSE || waiting?.fresh === true;
@@ -405,7 +453,8 @@ export function createObjectArrangement(options: {
       status(`개체 ${others.length + 1}개를 골랐습니다.`);
       return;
     }
-    if (!others.length) return;
+    // Its handles size the selected object, and the others follow.
+    if (!others.length || options.onHandle(event)) return;
     if ((index < 0 && !known.some((own) => inside(options.box(own), at))) || !options.writable())
       return setOthers([]);
     take(event);
@@ -482,6 +531,55 @@ export function createObjectArrangement(options: {
     return true;
   }
   return {
+    /**
+     * The selected object gets another size from its handles. The others grow or shrink by the same
+     * share in that step of undo. `keep` selects them again beside it.
+     */
+    follow(
+      selection: CanvasSelectedObject,
+      task: Promise<CommandResult>,
+    ): { result: Promise<CommandResult>; keep(): void } {
+      let kept = others;
+      const before = editor.getEditorState().content,
+        old = sizeOf(selection.target);
+      if (!kept.length || !old || busy)
+        return { result: task, keep: () => kept.length && setOthers([]) };
+      busy = true;
+      const result = (async () => {
+        try {
+          const first = await task;
+          const after = editor.getEditorState();
+          const target = followObject(before, after.content, selection.target);
+          const size = target && sizeOf(target);
+          const next = kept.map((one) => followObject(before, after.content, one));
+          const found = next.filter((one) => one !== null);
+          if (!size || first.status !== 'committed-with-snapshot' || found.length < next.length)
+            return first;
+          kept = found;
+          const share = (name: 'width' | 'height') => (old[name] ? size[name] / old[name] : 1);
+          const edits = sizeEdits(found, ({ width, height }) => ({
+            width: width * share('width'),
+            height: height * share('height'),
+          }));
+          if (!edits.length) return first;
+          const sized = await editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
+            token: after.token,
+            edits,
+            undoWithPrevious: true,
+          });
+          const last = editor.getEditorState().content;
+          kept = found
+            .map((one) => followObject(after.content, last, one))
+            .filter((one) => one !== null);
+          if (!sized.status.startsWith('committed'))
+            status('함께 고른 개체의 크기는 바꾸지 못했습니다.');
+          return first;
+        } finally {
+          busy = false;
+        }
+      })();
+      return { result, keep: () => !closed && options.held() && setOthers(kept) };
+    },
     count: () => (options.held() ? others.length + 1 : 0),
     paint,
     observe,
@@ -714,6 +812,22 @@ export function createObjectArrangement(options: {
     /** Lines the selected objects up within the room they take together. */
     align(alignment: ObjectAlignment): boolean {
       if (!this.canAlign()) return false;
+      if (alignment.startsWith('same-')) {
+        const [first, ...rest] = members();
+        const size = sizeOf(first);
+        const edits = size
+          ? sizeEdits(rest, () => ({
+              ...(alignment !== 'same-height' && size.width && { width: size.width }),
+              ...(alignment !== 'same-width' && size.height && { height: size.height }),
+            }))
+          : [];
+        if (!edits.length) status('이미 크기가 같거나 크기를 바꿀 수 없는 개체입니다.');
+        else
+          void run(async () => {
+            if (await edit(edits)) status('개체의 크기를 같게 했습니다.');
+          });
+        return true;
+      }
       const boxes = members().map((target) => options.box(target));
       if (boxes.some((box) => !box)) {
         status('화면에 모두 보이는 개체만 맞출 수 있습니다.');

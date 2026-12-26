@@ -135,6 +135,9 @@ const icons = {
   'objects-top': [line('M4 5h24M8 9h6v18H8zM18 9h6v10h-6z')],
   'objects-middle': [line('M4 16h4m6 0h4m6 0h4M8 7h6v18H8zM18 11h6v10h-6z')],
   'objects-bottom': [line('M4 27h24M8 5h6v18H8zM18 13h6v10h-6z')],
+  'objects-same-width': [line('M7 6h18v6H7zM7 20h18v6H7zM7 16h18M10 14l-3 2 3 2M22 14l3 2-3 2')],
+  'objects-same-height': [line('M6 7h6v18H6zM20 7h6v18h-6zM16 7v18M14 10l2-3 2 3M14 22l2 3 2-3')],
+  'objects-same-size': [line('M4 9h10v14H4zM18 9h10v14H18zM15 14h2M15 18h2')],
   'insert-symbol': [
     line(
       'M10 27H4v-4c5-2 4-6 1-9-4-6 1-11 6-11m11 24h6v-4c-5-2-4-6-1-9 4-6-1-11-6-11M11 3h10M4 6l24 21M4 27 28 6',
