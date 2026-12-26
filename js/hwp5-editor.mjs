@@ -78,6 +78,7 @@ import { decodeCharacterOutlines } from './character-outlines.mjs';
 import { decodeCharacterShadows } from './character-shadows.mjs';
 import { decodeHwp5StructuralAnchors } from './hwp5-structural-anchors.mjs';
 import { decodeHwp5PageAreaSources } from './hwp5-page-area-sources.mjs';
+import { decodeHwp5MasterPages } from './hwp5-master-pages.mjs';
 import { decodeHwp5MasterPageSources } from './hwp5-master-page-sources.mjs';
 import { decodeHwp5DocumentProperties } from './hwp5-document-properties.mjs';
 import { decodeHwp5AutomaticNumberSources } from './hwp5-automatic-number-sources.mjs';
@@ -1274,6 +1275,25 @@ export async function createExperimentalHwp5Editor(
         throw new Error('Hwp5MasterPageSourcesAbiUnavailable');
       return decodeHwp5MasterPageSources(
         output(() => wasm.hwp5_edit_master_page_sources(index)).bytes,
+      );
+    },
+    /** The master pages of a section as they are drawn, or null without them. */
+    masterPages(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_master_pages !== 'function') return null;
+      return decodeHwp5MasterPages(output(() => wasm.hwp5_edit_master_pages(index)).bytes);
+    },
+    /** A file that holds only this master page. The marks of its page numbers have `lengths`. */
+    masterPageDocument(section, page, lengths) {
+      check();
+      const [index, at] = [u32(section, 'section'), u32(page, 'page')];
+      if (typeof wasm.hwp5_edit_master_page_document !== 'function')
+        throw new Error('Hwp5MasterPageDocumentAbiUnavailable');
+      return memory.withBytes(
+        Uint8Array.from(lengths),
+        (ptr, size) =>
+          output(() => wasm.hwp5_edit_master_page_document(index, at, ptr, size)).bytes,
       );
     },
     pageAreaSources(section) {

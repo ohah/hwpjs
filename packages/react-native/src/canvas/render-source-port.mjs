@@ -74,6 +74,7 @@ export function renderSourcePort(snapshot, expectedRevision) {
     'columnSources',
     'pageAreaSources',
     'masterPageSources',
+    'masterPageRanges',
     'noteSources',
     'noteShapeSources',
     'automaticNumberSources',

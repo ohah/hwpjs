@@ -1557,6 +1557,23 @@ export fn hwp5_edit_master_page_sources(section: u32) u32 {
     output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
     return 1;
 }
+// Optional: the master pages as documents of their own.
+export fn hwp5_edit_master_pages(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const report = s.masterPages(arena.allocator(), section) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, report, .{}) catch |err| return fail(err);
+    return 1;
+}
+export fn hwp5_edit_master_page_document(section: u32, page: u32, ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    if (size > 256) return fail(error.LimitExceeded);
+    output = s.masterPageDocument(a, section, page, ptr[0..size]) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_page_area_sources(section: u32) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

@@ -2987,6 +2987,41 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("master_page_sources.zig").read(a, state.decoded[section], state.source.header.version());
     }
+    /// What the master pages of a section are, in the memory of an arena.
+    pub fn masterPages(self: *const Session, own: std.mem.Allocator, section: usize) !?@import("master_page_document.zig").Report {
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        return @import("master_page_document.zig").read(own, state.decoded[section]);
+    }
+    /// A file whose only section is one of the master pages of a section.
+    pub fn masterPageDocument(self: *const Session, a: std.mem.Allocator, section: usize, page: usize, lengths: []const u8) ![]u8 {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        const version = state.source.header.version();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const bytes = try @import("master_page_document.zig").build(a, state.decoded[section], page, lengths);
+        const records = @import("editor_checkpoint.zig").originalRecordCount(state.document.sections[section]);
+        var only = @import("page_settings_rebase.zig").project(a, bytes, version, records, self.styleCount()) catch |err| {
+            a.free(bytes);
+            return err;
+        };
+        defer only.deinit(a);
+        const info = if (state.chart_resources.docinfo) |value| try a.dupe(u8, value) else try state.source.decodeDocInfo(a, max_stream);
+        defer a.free(info);
+        const place = try @import("../docinfo/section_count.zig").locate(info, version);
+        std.mem.writeInt(u16, info[place.payload_offset..][0..2], 1, .little);
+        const views = try State.Views.init(a, 1);
+        defer views.deinit(a);
+        var tables = [1]@import("created_table_values.zig").Values{.{}};
+        var draft = state.*;
+        draft.document.sections = (&only)[0..1];
+        draft.created_tables = &tables;
+        draft.cell_backgrounds = .{};
+        draft.chart_resources.docinfo = info;
+        draft.useViews(views);
+        const saved = try @as(*const Session, @ptrCast(&draft)).save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        return saved.bytes;
+    }
     pub fn pageAreaSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("page_area_sources.zig").Source {
         try self.materializeLiveText();
         const state = self.stateConst();

@@ -5,6 +5,7 @@ import {
   readMasterPages,
   withPageNumbers,
 } from './master-page-documents.mjs';
+import { readHwp5MasterPages } from './hwp5-master-page-facts.mjs';
 import { readPackageParts } from './package-parts.mjs';
 
 const KEPT_DOCUMENTS = 4;
@@ -18,6 +19,7 @@ const hasMasterParts = (bytes) =>
  * The document that is edited does not hold these pages.
  */
 export function createMasterPageRuntime(open) {
+  // How the documents of the open file are made: `{ masters, format, make(key, lengths) }`.
   let source = null;
   const documents = new Map();
   const close = async (entry) => {
@@ -39,8 +41,8 @@ export function createMasterPageRuntime(open) {
     documents.delete(id);
     entry ??= (async () => {
       const runtime = open();
-      const bytes = await masterPagePackage(source, key, lengths);
-      const loaded = await runtime.request({ kind: 'load', format: 'hwpx', bytes });
+      const bytes = await source.make(key, lengths);
+      const loaded = await runtime.request({ kind: 'load', format: source.format, bytes });
       if (loaded.error) throw Error(loaded.error);
       return { runtime, content: loaded.content };
     })();
@@ -57,10 +59,22 @@ export function createMasterPageRuntime(open) {
     /** `opened` is the document as it was opened, `current` makes the package of its present state. */
     async read(opened, current) {
       reset();
-      const none = { sections: [], masters: [] };
-      if (!hasMasterParts(opened)) return none;
-      source = await readMasterPages(current());
-      return masterPageFacts(source);
+      if (!hasMasterParts(opened)) return { sections: [], masters: [] };
+      const found = await readMasterPages(current());
+      const make = (key, lengths) => masterPagePackage(found, key, lengths);
+      source = { masters: found.masters, format: 'hwpx', make };
+      return masterPageFacts(found);
+    },
+    /** The same for an open HWP file, whose engine makes the documents. */
+    readHwp5(editor) {
+      reset();
+      const found = readHwp5MasterPages(editor);
+      const make = (key, lengths) => {
+        const { section, page } = found.masters.get(key);
+        return editor.masterPageDocument(section, page, lengths);
+      };
+      source = { masters: found.masters, format: 'hwp5', make };
+      return masterPageFacts(found);
     },
     async content({ key, number, total }) {
       const texts = masterPageNumbers(source?.masters.get(key) ?? { numbers: [] }, {

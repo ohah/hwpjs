@@ -4,6 +4,7 @@ import { validateHwp5MasterPageSources } from '../../js/hwp5-master-page-sources
 export function attachHwp5MasterPages(editor, content) {
   content.masterPageSources = [];
   content.masterPageSourceErrors = [];
+  content.masterPageRanges = [];
   if (!editor) return content;
   const flows = content.currentParagraphFlows ?? [];
   for (const section of new Set(
@@ -20,6 +21,14 @@ export function attachHwp5MasterPages(editor, content) {
       )
         throw new Error('Hwp5MasterPageBindingMismatch');
       content.masterPageSources.push(...sources.map((row) => ({ ...row, section })));
+      const report = editor.masterPages?.(section);
+      if (report)
+        content.masterPageRanges.push({
+          section,
+          first: report.first_node,
+          end: report.end_node,
+          objects: report.pages.some((page) => page.objects),
+        });
     } catch (error) {
       content.masterPageSourceErrors.push({ section, error: error.message });
     }

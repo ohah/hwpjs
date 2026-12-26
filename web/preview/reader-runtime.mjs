@@ -3646,9 +3646,11 @@ export function createReaderRuntime({
         reply({
           kind: message.kind,
           pages:
-            format === 'hwpx' && editor && bytes
-              ? await masterPages.read(bytes, () => editor.saveForDisplay())
-              : { sections: [], masters: [] },
+            !editor || !bytes
+              ? { sections: [], masters: [] }
+              : format === 'hwpx'
+                ? await masterPages.read(bytes, () => editor.saveForDisplay())
+                : masterPages.readHwp5(editor),
         });
       } else if (message.kind === 'master-page-content') {
         reply({ kind: message.kind, scene: await masterPages.content(message) });

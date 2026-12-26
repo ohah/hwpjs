@@ -21,7 +21,7 @@ import {
 } from './hwp5-section-extension-policy.mjs';
 import { hwp5FirstPageHiding, hwp5SectionDisplayFlags } from './hwp5-section-display-flags.mjs';
 import { previewLineLayers } from './line-layers.mjs';
-import { projectHwp5MasterPages } from './hwp5-master-page-projection.mjs';
+import { hwp5MasterPageProjection } from './hwp5-master-page-apart.mjs';
 import { layoutMasterPageRows } from './master-page-flow.mjs';
 import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
 import { attachMemoPane } from './memo-pane-layout.mjs';
@@ -70,7 +70,7 @@ export function layoutHwp5PageContent(
     if (content.pageControlSources?.length && options.pageNumbers !== undefined)
       return { state: 'unavailable', error: 'UnsupportedHwp5ControlledPageOverride' };
     content = equationCaptionsInFlow(content);
-    const masterProjection = projectHwp5MasterPages(content);
+    const masterProjection = hwp5MasterPageProjection(content);
     content = masterProjection.content;
     let unrenderedObjects = [];
     const roots = projectHwp5RootContent(content);
@@ -242,6 +242,7 @@ export function layoutHwp5PageContent(
         if (repeated.state !== 'placed') return repeated;
         layout.rows = [...layout.rows, ...repeated.rows].toSorted((a, b) => a.y - b.y);
         layout.spatialRows = true;
+        layout.masterPagesInRows = true;
       }
     }
     if (layout.state === 'paginated' && content.groupCurves?.length) {

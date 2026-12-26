@@ -157,7 +157,7 @@ export function createMasterPageUnderlay({ realm, createSheet, changed }) {
     /** Looks for the master pages again when the document or the paper of its sections changed. */
     observe(content, layout, document) {
       if (!read || closed || layout.state !== 'paginated') return;
-      const paper = JSON.stringify(content.pageSettings ?? null);
+      const paper = JSON.stringify([content.pageSettings, content.editorSessionAvailable]);
       if (paper !== wanted?.paper || document !== wanted.document) load({ paper, document });
       if (placedFor !== layout || !placed.facts) {
         placedFor = layout;

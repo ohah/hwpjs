@@ -17,7 +17,7 @@ function hiddenPages(content, layout) {
  */
 export function placeMasterPages(facts, content, layout) {
   const pages = layout.pages ?? [];
-  if (!facts?.masters.length || layout.state !== 'paginated') return [];
+  if (!facts?.masters.length || layout.state !== 'paginated' || layout.masterPagesInRows) return [];
   const hidden = hiddenPages(content, layout) ?? new Map();
   const empty = new Set(facts.masters.filter((row) => row.empty).map((row) => row.key));
   const own = (page) => page?.section ?? content.pageSettings?.[0]?.section_ordinal ?? 0;
@@ -26,7 +26,8 @@ export function placeMasterPages(facts, content, layout) {
   for (const [at, page] of pages.entries()) {
     index = at && own(pages[at - 1]) === own(page) ? index + 1 : 0;
     const section = facts.sections[own(page)];
-    if (!section || hidden.has(at) || (section.hideFirst && index === 0)) continue;
+    if (!section || hidden.has(at) || page.hideMasterPage || (section.hideFirst && index === 0))
+      continue;
     const last = own(pages[at + 1]) !== own(page) || at === pages.length - 1,
       number = page.number ?? at + 1,
       extras = section.extras.filter((row) =>

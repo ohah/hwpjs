@@ -196,6 +196,7 @@ const ROOT_KEYS = new Set([
   'pageAreaSources',
   'pageAreaSourceErrors',
   'masterPageSources',
+  'masterPageRanges',
   'masterPageSourceErrors',
   'hwp5Notes',
   'hwp5NoteErrors',
@@ -280,6 +281,7 @@ const EMPTY_KEYS = [
   'containers',
   'pageAreaSources',
   'masterPageSources',
+  'masterPageRanges',
   'hwp5PolygonPoints',
   'hwp5CurvePoints',
 ];

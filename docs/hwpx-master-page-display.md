@@ -1,4 +1,4 @@
-# HWPX 바탕쪽 표시
+# HWP와 HWPX 바탕쪽 표시
 
 편집 세션은 `Contents/masterpage*.xml`을 열지 않습니다. 화면은 바탕쪽 하나를 작은 문서 하나로 만들어 그린 그림을 쪽마다 본문 뒤에 놓습니다.
 
@@ -9,4 +9,10 @@
 
 바탕쪽이 있는 문서는 개체별 인쇄 검사 대신 화면과 같은 그림으로 인쇄합니다(`UnsupportedPrintMasterPage`). 용지나 구역 설정이 바뀌면 바탕쪽을 다시 읽습니다.
 
-검사: `tests/master-pages.test.mjs`. 표 자체의 배경색이 바탕쪽의 선을 가리는 경우는 `tests/table-own-fill.test.mjs`에서 봅니다.
+## HWP
+
+HWP의 바탕쪽은 구역 정의 아래 목록이라 엔진이 문서를 만듭니다. `src/hwp5/edit/master_page_document.zig`의 `read`는 구역 속성의 29~31번 비트(양쪽, 짝수 쪽, 홀수 쪽)를 목록 순서와 짝짓고 쪽 번호의 모양을 알려 주며, `build`는 목록 하나를 구역 하나짜리 파일의 본문으로 옮기고 쪽 번호 자리에 표시 글자를 넣습니다. WASM 함수는 `hwp5_edit_master_pages`와 `hwp5_edit_master_page_document`입니다. 비트보다 많은 목록(확장 바탕쪽)은 어느 쪽에 쓰는지 알 수 없어 그리지 않습니다.
+
+글만 든 바탕쪽은 전처럼 쪽과 함께 배치해 그 자리에서 고칠 수 있습니다. 개체가 있거나 그 밖의 형태면 `web/preview/hwp5-master-page-apart.mjs`가 바탕쪽 문단과 개체를 배치에서 빼고, 위와 같은 길로 본문 뒤에 그립니다.
+
+검사: `tests/master-pages.test.mjs`, `tests/hwp5-master-page-apart.test.mjs`. 표 자체의 배경색이 바탕쪽의 선을 가리는 경우는 `tests/table-own-fill.test.mjs`에서 봅니다.
