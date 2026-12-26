@@ -151,9 +151,13 @@ for (const format of ['hwp5', 'hwpx']) {
           explicit.diagonals.map((d) => d.direction),
           ['falling'],
         );
+        const bent = tableBorderPaintPlan({ ...drawn, back_slash_crooked: '1' });
+        assert.deepEqual(
+          bent.diagonals.map((d) => d.direction),
+          ['falling_bent'],
+        );
         for (const change of [
           { slash: 'CENTER_BELOW' },
-          { back_slash_crooked: '1' },
           { diagonal: undefined },
           { diagonal: { ...source.edges[2], style: 'WAVE' } },
         ])
