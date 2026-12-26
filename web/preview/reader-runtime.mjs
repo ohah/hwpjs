@@ -825,6 +825,7 @@ export function createReaderRuntime({
     const content = projected ?? displayContent(hwp5DisplayProjection());
     content.paragraphBreakAvailable = editor?.supportsParagraphBreaks?.() === true;
     content.editorSessionAvailable = Boolean(editor);
+    if (historyEnabled) content.masterPageStamp = editor?.masterPageStamp?.() ?? 0;
     if (hwp5TextboxBodyFlowAvailable()) content.hwp5TextboxBodyFlowVersion = 1;
     content.imageInsertionAvailable =
       historyEnabled &&

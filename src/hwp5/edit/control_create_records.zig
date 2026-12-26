@@ -50,7 +50,7 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     try values.validate(value);
     // Fields stand in two places, and a caption or columns change what is already there. They have
     // writers of their own.
-    if (value.kind == .memo or value.fieldText() != null or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture or value.kind == .tab_stop or value.kind == .document_info or value.kind == .section_settings or value.kind == .section_break or value.kind == .field_texts or value.kind == .recalculate) return error.InvalidControlInsertRequest;
+    if (value.kind == .memo or value.fieldText() != null or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture or value.kind == .tab_stop or value.kind == .document_info or value.kind == .section_settings or value.kind == .section_break or value.kind == .field_texts or value.kind == .recalculate or value.kind == .master_page) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;

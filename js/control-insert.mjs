@@ -623,7 +623,8 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
       const refBytes = encode(reference);
       if (!['original', 'generated'].includes(reference.kind))
         throw Error('UnsupportedControlInsertOwner');
-      if (options.kind === 'master-page') throw Error('MasterPageEditUnavailable');
+      if (options.kind === 'master-page' && typeof wasm.hwp5_edit_master_page_lines !== 'function')
+        throw Error('MasterPageEditUnavailable');
       const request = {
         start: integer(start, 0, 0xffffffff),
         ...wire(checkedControlInsertOptions(options)),

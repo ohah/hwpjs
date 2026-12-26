@@ -3242,6 +3242,85 @@ pub const Session = opaque {
         errdefer state.allocator.free(raw);
         try self.publishFixedSection(section, raw, .keep);
     }
+    /// What stands behind the pages of a section, in place of what was there.
+    fn applyMasterPage(self: *Session, section: usize, value: @import("../../model/master_page.zig").Values) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        const writer = @import("master_page_write.zig");
+        var look: writer.Look = .{ .resources = .{ .paragraph = 0, .character = 0, .style = 0 }, .line_height = 1600, .instance = 1 };
+        if (value.lines != null) {
+            look.resources = try @import("control_style_resources.zig").read(self, a, .textbox);
+            look.instance = try @import("equation_create_ids.zig").plan(a, state.decoded, &state.document, state.created_tables);
+            var source = try self.formattingSource(a);
+            defer source.deinit();
+            var it = @import("../record.zig").Iterator.init(source.bytes, .{});
+            var order: u32 = 0;
+            while (try it.next()) |record| {
+                if (record.tag != 21) continue;
+                defer order += 1;
+                if (order != look.resources.character or record.payload.len < 46) continue;
+                look.line_height = @max(100, std.mem.readInt(u32, record.payload[42..46], .little)) *| 8 / 5;
+            }
+        }
+        // Pending values become records first, as the paragraphs behind get other numbers.
+        const settled = try self.settle(a, section, .write);
+        var owns_section = settled != null;
+        var next = settled orelse Settled{ .section = undefined, .tables = .{}, .backgrounds = try state.cell_backgrounds.clone(a) };
+        defer {
+            if (owns_section) next.section.deinit(a);
+            next.tables.deinit(a);
+            next.backgrounds.deinit(a);
+            if (next.docinfo) |bytes| a.free(bytes);
+        }
+        const raw = if (owns_section) next.section.rebased_source.?.bytes else state.decoded[section];
+        const count = @import("editor_checkpoint.zig").originalRecordCount(state.document.sections[section]);
+        const written = try writer.write(a, raw, version, value, look);
+        const changed = @import("page_settings_rebase.zig").project(a, written.bytes, version, count, self.styleCount()) catch |err| {
+            a.free(written.bytes);
+            return err;
+        };
+        if (owns_section) next.section.deinit(a);
+        next.section = changed;
+        owns_section = true;
+        next.exchange(state, section);
+        errdefer next.exchange(state, section);
+        if (value.lines != null and value.alignment != .left) {
+            const info = try self.originalInfo();
+            defer if (info.owned) a.free(info.bytes);
+            for (written.lines.first..written.lines.first + written.lines.count) |index|
+                try @import("paragraph_alignment_apply.zig").apply(a, &state.document, info.bytes, version, state.para_count, section, index, if (value.alignment == .right) 2 else 3, max_stream);
+        }
+        // The whole file has to hold together.
+        const saved = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        a.free(saved.bytes);
+    }
+    /// The master pages of a section as lines, where they hold nothing else.
+    pub fn masterPageLines(self: *const Session, own: std.mem.Allocator, section: usize) ![]const @import("../../model/master_page.zig").Observed {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        const version = state.source.header.version();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const settled = try self.settle(own, section, .keep);
+        const raw = if (settled) |value| value.section.rebased_source.?.bytes else state.decoded[section];
+        const info = if (state.chart_resources.docinfo) |bytes| bytes else try state.source.decodeDocInfo(own, max_stream);
+        const pending = state.document.paragraph_resources;
+        const resources: @import("paragraph_resource_values.zig").Values = .{ .entries = .{ .items = pending, .capacity = pending.len, .pointer_stability = .{} } };
+        const current = try resources.write(own, info, version, state.para_count, max_stream);
+        const shapes = try @import("paragraph_display_shapes.zig").read(own, current, version, state.para_count + pending.len);
+        const alignments = try own.alloc(u32, shapes.len);
+        for (alignments, shapes) |*alignment, shape| alignment.* = shape.alignment;
+        return @import("master_page_write.zig").read(own, raw, version, alignments);
+    }
+    /// Zero without master pages, and otherwise another number whenever one comes, changes or goes.
+    pub fn masterPageStamp(self: *const Session, a: std.mem.Allocator) !u32 {
+        var hash: std.hash.Crc32 = .init();
+        var some = false;
+        for (self.stateConst().decoded) |raw| some = try @import("master_page_write.zig").stamp(&hash, a, raw) or some;
+        return if (some) @max(hash.final(), 1) else 0;
+    }
     const Named = struct { section: usize, index: usize, id: u32, changes: bool };
     /// The number by which a reference in `host` finds a paragraph. Many files give all of them the same one.
     fn referenceParagraph(self: *const Session, host: usize, section: usize, index: usize) !Named {
@@ -4432,6 +4511,10 @@ pub const Session = opaque {
                 if (request.value.page_border) |border| return self.applyPageBorder(request.section, border);
                 if (request.value.document_info) |info| return self.applyDocumentInfo(info);
                 if (request.value.section_settings) |settings| return self.applySectionSettings(request.section, settings);
+                if (request.value.master_page) |page| {
+                    if (request.placed) |placed| placed.* = null;
+                    return self.applyMasterPage(request.section, page);
+                }
                 if (request.value.kind == .section_break) {
                     if (request.placed) |placed| placed.* = null;
                     return self.applySectionBreak(request.section, request.anchor);

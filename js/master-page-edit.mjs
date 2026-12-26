@@ -42,21 +42,43 @@ export function checkedMasterPage(input, { record, integer }) {
 }
 
 /**
- * The master pages of an HWPX section, or null without support. `lines` is null for one that holds
+ * The master pages of a section, or null without support. `lines` is null for one that holds
  * more than lines of text; `texts` are the paragraphs whose words can change, by their order.
  */
 export function readHwpxMasterPages(wasm, memory, section) {
-  if (typeof wasm.hwpx_edit_master_pages !== 'function') return null;
+  return read(
+    wasm.hwpx_edit_master_pages,
+    {
+      free: wasm.hwpx_edit_output_free,
+      at: wasm.hwpx_edit_output_ptr,
+      size: wasm.hwpx_edit_output_len,
+    },
+    memory,
+    section,
+  );
+}
+export function readHwp5MasterPages(wasm, memory, section) {
+  return read(
+    wasm.hwp5_edit_master_page_lines,
+    {
+      free: wasm.hwp5_edit_output_free,
+      at: wasm.hwp5_edit_output_ptr,
+      size: wasm.hwp5_edit_output_len,
+    },
+    memory,
+    section,
+  );
+}
+function read(ask, output, memory, section) {
+  if (typeof ask !== 'function') return null;
   let rows;
   try {
-    if (!wasm.hwpx_edit_master_pages(section)) throw memory.error();
+    if (!ask(section)) throw memory.error();
     rows = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(
-        memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
-      ),
+      new TextDecoder('utf-8', { fatal: true }).decode(memory.copy(output.at(), output.size())),
     );
   } finally {
-    wasm.hwpx_edit_output_free();
+    output.free();
   }
   const isText = (value) => typeof value === 'string';
   for (const row of rows)

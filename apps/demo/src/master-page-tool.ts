@@ -92,10 +92,7 @@ export function createMasterPageTool(options: {
     if (disposed) return;
     const place = caret() ?? options.pagePlace();
     const now = place && pages?.[place.section];
-    if (!pages)
-      return options.onStatus(
-        '바탕쪽은 HWPX 문서에서 만들고 지웁니다. HWP 문서의 바탕쪽 글은 쪽 위에서 바로 고치세요.',
-      );
+    if (!pages) return options.onStatus('이 문서의 바탕쪽은 고칠 수 없습니다.');
     if (!place || !now) return options.onStatus('본문에 커서를 놓고 다시 해 보세요.');
     show(place, now, pages.length);
   }

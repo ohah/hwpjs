@@ -12,12 +12,11 @@ const KEPT_DOCUMENTS = 4;
 
 /** The master pages of every section with their words, or null where they cannot change. */
 export function masterPagesOf(editor) {
-  if (typeof editor.masterPages !== 'function') return null;
-  const pages = Array.from({ length: editor.sectionCount() }, (_, section) =>
-    editor.masterPages(section),
-  );
-  // An HWP document answers how its pages are drawn, not what can change in them.
-  return pages.every(Array.isArray) ? pages : null;
+  // In HWP5 the other name tells how the master pages are drawn.
+  const read = editor.masterPageLines ?? editor.masterPages;
+  if (typeof read !== 'function') return null;
+  const pages = Array.from({ length: editor.sectionCount() }, (_, section) => read(section));
+  return pages.every(Boolean) ? pages : null;
 }
 
 /** Whether a package can have master pages at all, without copying the document. */

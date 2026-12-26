@@ -81,6 +81,7 @@ import { decodeHwp5StructuralAnchors } from './hwp5-structural-anchors.mjs';
 import { decodeHwp5PageAreaSources } from './hwp5-page-area-sources.mjs';
 import { decodeCharacterEmphasisMarks } from './character-emphasis-marks.mjs';
 import { decodeHwp5MasterPages } from './hwp5-master-pages.mjs';
+import { readHwp5MasterPages } from './master-page-edit.mjs';
 import { decodeHwp5MasterPageSources } from './hwp5-master-page-sources.mjs';
 import { decodeHwp5DocumentProperties } from './hwp5-document-properties.mjs';
 import { decodeHwp5AutomaticNumberSources } from './hwp5-automatic-number-sources.mjs';
@@ -1299,6 +1300,16 @@ export async function createExperimentalHwp5Editor(
       const index = u32(section, 'section');
       if (typeof wasm.hwp5_edit_master_pages !== 'function') return null;
       return decodeHwp5MasterPages(output(() => wasm.hwp5_edit_master_pages(index)).bytes);
+    },
+    /** The master pages of a section and the words in them, or null without support. */
+    masterPageLines(section) {
+      check();
+      return readHwp5MasterPages(wasm, memory, u32(section, 'section'));
+    },
+    /** Zero without master pages, and otherwise another number whenever they change. */
+    masterPageStamp() {
+      check();
+      return (wasm.hwp5_edit_master_page_stamp?.() ?? 0) >>> 0;
     },
     /** A file that holds only this master page. The marks of its page numbers have `lengths`. */
     masterPageDocument(section, page, lengths) {
