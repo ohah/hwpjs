@@ -2026,7 +2026,26 @@ export function createRenderer(
     }
     // A shape in a line of the text stands below the shapes in front of the text.
     const inLine = (item) => !output && standsInLine(item.drawing.source?.geometry);
-    paintRectangles(rectangleLayers.front.filter(inLine));
+    const inlineRectangles = rectangleLayers.front.filter(inLine);
+    paintRectangles(inlineRectangles);
+    // The text of a box in front of the text was painted with the other lines.
+    const covered = (row) =>
+      inlineRectangles.some(
+        ({ drawing, rectangle: { x, y, width, height } }) =>
+          drawing.hostParagraph !== row.paragraph &&
+          row.x < x + width &&
+          x < row.x + row.width &&
+          row.y < y + height &&
+          y < row.y + row.height,
+      );
+    if (inlineRectangles.length)
+      for (const [i, row] of layout.rows.entries())
+        if (
+          row.drawingNode !== undefined &&
+          !coveringKeys.has(`${row.section}:${row.drawingNode}`) &&
+          covered(row)
+        )
+          paintTextRow(row, i);
     for (const item of coveringShapes) {
       paintPlacedFill(item);
       for (const [i, row] of layout.rows.entries())

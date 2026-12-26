@@ -1213,7 +1213,8 @@ export function createCanvasSurface({
           modalOpen()
         )
           return null;
-        if (request.target.kind !== 'picture') renderer.selectObject(request.target, request);
+        // A picture has a selection of its own, so the marks of another object go away here.
+        renderer.selectObject(request.target.kind === 'picture' ? null : request.target, request);
         // This is selection publication only, never a Native mutation request.
         selectionKey = JSON.stringify(null);
         const cleared = await ownedLease.publishSelection(null);
