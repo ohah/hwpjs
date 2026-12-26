@@ -26,7 +26,8 @@ export function decodeHwpxParagraphShapes(bytes) {
       ['break_latin_word', 'break_non_latin_word'].every(
         (key) =>
           value[key] == null || ['KEEP_WORD', 'HYPHENATION', 'BREAK_WORD'].includes(value[key]),
-      ));
+      ) &&
+      (value.line_wrap == null || ['BREAK', 'SQUEEZE', 'KEEP'].includes(value.line_wrap)));
   const heading = (value) =>
     value === null ||
     (value &&

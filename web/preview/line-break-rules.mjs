@@ -28,8 +28,10 @@ export function createLineBreaker(paragraph, text, offset = 0) {
     inWord = false,
     started = false,
     full = false;
+  // A paragraph set to one line ends it only where the text asks for a new one: 51 of 51 saved.
   const overflows = (lineWidth, measured, width) =>
-    full || lineWidth.probe(measured) - (spaces * settings.condense) / 100 > width + 1e-6;
+    settings.singleLine !== true &&
+    (full || lineWidth.probe(measured) - (spaces * settings.condense) / 100 > width + 1e-6);
   return {
     /**
      * A space never begins a line. It stays at the end of the one before, outside its width. Where

@@ -11,15 +11,17 @@ export function hwpxParagraphGeometry(shape) {
     : undefined;
   const spacing = kind === 0 ? shape.spacing?.value : unitValue(shape.spacing);
   const breaks = shape.break_settings;
+  const singleLine = breaks?.line_wrap === 'SQUEEZE';
   return {
     spacingFormat: 'hwpx',
     // For Hangul the names mean the opposite of what they say.
-    ...(breaks?.break_latin_word || breaks?.break_non_latin_word || shape.condense
+    ...(breaks?.break_latin_word || breaks?.break_non_latin_word || shape.condense || singleLine
       ? {
           lineBreak: {
             latinWord: breaks?.break_latin_word !== 'BREAK_WORD',
             hangulWord: breaks?.break_non_latin_word === 'BREAK_WORD',
             condense: Math.min(75, shape.condense ?? 0),
+            ...(singleLine ? { singleLine } : {}),
           },
         }
       : {}),

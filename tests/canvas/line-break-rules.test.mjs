@@ -105,6 +105,34 @@ test('spaces give way before a line breaks, each of them by the same share', () 
   assert.deepEqual(lines('가 나 다 라 마 바 사아', 10.5, tight), ['가 나 다 라 마 바 ', '사아']);
 });
 
+test('a paragraph set to one line keeps every letter on it and moves them closer', () => {
+  const single = { ...letters, singleLine: true };
+  const text = '우리나라 최초로 발사체를';
+  assert.deepEqual(lines(text, 7, single), [text]);
+  assert.deepEqual(lines('우리나라 최초로\n발사체를', 5, single), [
+    '우리나라 최초로\n',
+    '발사체를',
+  ]);
+  const [row] = layoutContent(
+    { format: 'hwpx', paragraphs: [paragraph(text, single)] },
+    70,
+    measure,
+    100,
+    { documentBody: true },
+  ).rows;
+  assert.equal(row.boundaries.at(-1).x, 70);
+  assert.equal(row.boundaries.length, text.length + 1);
+  const hwpx = (line_wrap) =>
+    hwpxParagraphGeometry({ margins: [], break_settings: { line_wrap } }).lineBreak?.singleLine;
+  assert.deepEqual([hwpx('SQUEEZE'), hwpx('BREAK'), hwpx(null)], [true, undefined, undefined]);
+  const hwp5 = (secondAttributes) =>
+    hwp5ParagraphGeometry({ attributes: 0x180, secondAttributes }).lineBreak.singleLine;
+  assert.deepEqual(
+    [hwp5(1), hwp5(0x31), hwp5(0x30), hwp5(undefined)],
+    [true, true, undefined, undefined],
+  );
+});
+
 test('both formats say the same, although HWPX names the Hangul setting the other way round', () => {
   const hwp5 = (attributes) => hwp5ParagraphGeometry({ attributes }).lineBreak;
   assert.deepEqual(hwp5(0x180), letters);

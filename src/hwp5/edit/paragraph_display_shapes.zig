@@ -25,6 +25,8 @@ pub const Shape = struct {
     tab_definition_id: u16 = 0,
     /// The settings of the paragraph as the file keeps them.
     attributes: u32 = 0,
+    /// The settings a later version added, zero in a file before 5.0.1.7.
+    second_attributes: u32 = 0,
 };
 
 pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version, expected_count: usize) ![]Shape {
@@ -50,6 +52,7 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
         output[count].heading_kind = @truncate(shape.attributes >> 23);
         output[count].tab_definition_id = shape.tab_def_id;
         output[count].attributes = shape.attributes;
+        output[count].second_attributes = shape.attributes2 orelse 0;
         output[count].heading_id = shape.head_id;
         output[count].packed_heading_level = @truncate(shape.attributes >> 25);
         output[count].extended_heading_level = shape.level;

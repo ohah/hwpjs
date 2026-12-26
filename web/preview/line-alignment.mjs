@@ -4,6 +4,7 @@ import { lineVisibleEndUnit } from './line-visible-end.mjs';
 import { automaticNumberText } from './automatic-number-text.mjs';
 import { tabAlignmentPrefix } from './tab-alignment-prefix.mjs';
 import { boundaryGlyphWidth } from './text-line-width.mjs';
+import { squeezeCaptionRow } from './caption-squeeze-row.mjs';
 
 function slotsAfter(parts, visible, alignment, boundary) {
   const spaces = parts
@@ -54,6 +55,8 @@ function narrowSpaces(row) {
 export function alignTextRow(row, { lastLine = false, paragraph } = {}) {
   if (row.kind === 'text' && row.paragraphShape?.lineBreak?.condense > 0 && row.boundaries?.length)
     row = narrowSpaces(row);
+  if (row.kind === 'text' && row.paragraphShape?.lineBreak?.singleLine === true)
+    row = squeezeCaptionRow(row) ?? row;
   const alignment = paragraphAlignmentKey(row.paragraphShape?.alignment);
   if (row.kind !== 'text' || !['JUSTIFY', 'DISTRIBUTE', 'DISTRIBUTE_SPACE'].includes(alignment))
     return row;

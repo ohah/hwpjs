@@ -1,12 +1,13 @@
 // Bits 5 and 6 keep a Latin word whole while they are zero, bit 7 a Hangul one, and seven more say how
-// much of a space may go before a line breaks.
-const lineBreak = ({ attributes }) =>
+// much of a space may go before a line breaks. The first two of the second set keep it on one line.
+const lineBreak = ({ attributes, secondAttributes }) =>
   Number.isInteger(attributes)
     ? {
         lineBreak: {
           latinWord: ((attributes >>> 5) & 3) !== 2,
           hangulWord: ((attributes >>> 7) & 1) === 0,
           condense: Math.min(75, (attributes >>> 9) & 0x7f),
+          ...((secondAttributes & 3) === 1 ? { singleLine: true } : {}),
         },
       }
     : {};

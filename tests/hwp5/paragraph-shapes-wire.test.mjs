@@ -71,6 +71,13 @@ test('HPS7 adds the settings of the paragraph after everything the earlier versi
   assert.equal(shape.attributes, 0x8001a080);
   assert.equal(Object.hasOwn(decodeParagraphShapes(head)[0], 'attributes'), false);
   assert.throws(() => decodeParagraphShapes(bytes.subarray(0, 8 + 100)), /InvalidParagraphShapes/);
+  assert.equal(Object.hasOwn(shape, 'secondAttributes'), false);
+  const later = new Uint8Array(8 + 108);
+  later.set(bytes);
+  const more = new DataView(later.buffer);
+  more.setUint32(0, 0x38535048, true);
+  more.setUint32(8 + 104, 1, true);
+  assert.deepEqual(decodeParagraphShapes(later), [{ ...shape, secondAttributes: 1 }]);
 });
 test('both versions accept exact empty windows and reject unknown, short, extra and excessive framing', () => {
   for (const version of [1, 2]) {
