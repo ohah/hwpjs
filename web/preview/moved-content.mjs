@@ -18,7 +18,8 @@ const NODES = new Set([
   'owner_anchor',
 ]);
 // What an edit makes possible or counts, which no line depends on.
-const STATUS = /(?:Available|Version|Scope|Epoch|Revision|Pending)$|^totalParagraphs$/;
+const STATUS =
+  /(?:Available|Version|Scope|Epoch|Revision|Pending)$|^(?:totalParagraphs|pictureStamp)$/;
 // Titles, and what editing may do at a paragraph. The pages do not show them.
 const UNSEEN = new Set([
   'label',

@@ -39,7 +39,10 @@ export function createPictureResources({
   const costs = new WeakMap();
   const identities = new WeakMap();
   const sources = new WeakMap(),
-    versions = new WeakMap();
+    versions = new WeakMap(),
+    // Pictures that the document does not hold, or whose bytes no decoder takes. Asking again
+    // would only bring the same answer.
+    unavailable = new WeakSet();
   let encodedBytes = 0;
   const releaseSource = (entry) => {
     const bytes = sources.get(entry);
@@ -102,6 +105,7 @@ export function createPictureResources({
       versions.set(entry, version);
       entry.error = null;
       entry.refreshing = true;
+      unavailable.delete(entry);
       const alive = () =>
         generation === epoch &&
         !closed &&
@@ -143,7 +147,9 @@ export function createPictureResources({
           encodedBytes += bytes.length;
           reservedBytes = bytes.length;
           decodingBytes += reservedBytes;
+          unavailable.add(entry);
           bitmap = await decode(bytes, { kind, section, node: pictureNode, identity });
+          unavailable.delete(entry);
           if (!alive()) {
             bitmap.close();
             return;
@@ -170,6 +176,7 @@ export function createPictureResources({
           entry.bitmap = bitmap;
         } catch (error) {
           if (!alive()) return;
+          if (error?.answered === true) unavailable.add(entry);
           release(entry);
           entry.error = error?.message || String(error);
         } finally {
@@ -231,9 +238,12 @@ export function createPictureResources({
       return true;
     },
     // Operation revision only. Document replacement must still call clear().
-    refresh() {
+    // `same`: no edit has touched a picture, so only those that could not be read are read again.
+    refresh(same = false) {
       if (closed) throw new Error('PictureResourcesClosed');
       for (const entry of entries.values()) {
+        if (same && entry.refreshing === false && (entry.bitmap || unavailable.has(entry)))
+          continue;
         versions.set(entry, (versions.get(entry) ?? 0) + 1);
         entry.pending = null;
         entry.refreshing = true;

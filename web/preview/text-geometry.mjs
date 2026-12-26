@@ -176,16 +176,24 @@ function rowPoint(row, local) {
 export function caretGeometry(layout, point) {
   if (!point) return null;
   if (point.tableNode !== undefined) return tableBoundaryCaret(layout, point);
-  const candidates = layout.rows.flatMap((row, index) =>
-    selectableText(row) &&
-    sameParagraph(row, point) &&
-    sameInstance(row, point) &&
-    row.startUnit <= point.unit &&
-    point.unit <= row.endUnit
-      ? [{ row, index }]
-      : [],
-  );
-  const item = point.affinity === 'backward' ? candidates[0] : candidates.at(-1);
+  // A document has tens of thousands of lines, and most of them differ in the first comparison.
+  const { rows } = layout,
+    { paragraph, createdCell } = point;
+  let item = null;
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    if (
+      (!createdCell && row.paragraph !== paragraph) ||
+      !selectableText(row) ||
+      !sameParagraph(row, point) ||
+      !sameInstance(row, point) ||
+      row.startUnit > point.unit ||
+      point.unit > row.endUnit
+    )
+      continue;
+    item = { row, index };
+    if (point.affinity === 'backward') break;
+  }
   if (!item) return tableBoundaryCaret(layout, point);
   const boundary = item.row.boundaries.find((b) => b.unit === point.unit);
   if (!boundary) return null;

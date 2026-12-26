@@ -187,6 +187,7 @@ const ROOT_KEYS = new Set([
   'pageSourceErrors',
   'pageBorders',
   'masterPageStamp',
+  'pictureStamp',
   'sectionSources',
   'sectionSourceErrors',
   'currentParagraphFlows',

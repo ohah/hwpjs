@@ -72,3 +72,38 @@ test('clear가 지난 read의 부활을 막고 새 source의 bitmap만 유지한
     resources.close();
   }
 });
+test('pictures that no edit touched are read again only when their reading failed on the way', async () => {
+  const asked = [];
+  let late = true;
+  const resources = createPictureResources({
+    read: async (_, node) => {
+      asked.push(node);
+      if (node === 2) throw Object.assign(Error('ExternalPictureImage'), { answered: true });
+      if (node === 3 && late) throw Error('StaleSurfaceResource');
+      return new Uint8Array([node]);
+    },
+    decode: async ([node]) => {
+      if (node === 4) throw Error('undecodable');
+      return bitmap();
+    },
+  });
+  const load = async () => {
+    asked.length = 0;
+    await Promise.all([1, 2, 3, 4].map((node) => resources.load(0, node)));
+    return [...asked];
+  };
+  try {
+    assert.deepEqual(await load(), [1, 2, 3, 4]);
+    late = false;
+    resources.refresh(true);
+    assert.deepEqual(await load(), [3]);
+    resources.refresh(true);
+    assert.deepEqual(await load(), []);
+    assert.equal(resources.status(0, 2).error, 'ExternalPictureImage');
+    // An edit of a picture asks for all of them.
+    resources.refresh();
+    assert.deepEqual(await load(), [1, 2, 3, 4]);
+  } finally {
+    resources.close();
+  }
+});

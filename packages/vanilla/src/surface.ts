@@ -2166,7 +2166,9 @@ export function createCanvasSurface({
     unbindObjectSelection = bindObjectSelection();
     const resource = async (kind: string, payload: Record<string, unknown>, field: string) => {
       const token = editor.getEditorState().token;
-      const answer = await editor.readResource({ kind, ...payload }, token);
+      const answer = await editor
+        .readResource({ kind, ...payload }, token)
+        .catch((error: Error) => ({ error: error.message }) as Record<string, unknown>);
       const now = editor.getEditorState().token;
       if (
         closed ||
@@ -2176,7 +2178,8 @@ export function createCanvasSurface({
         token.operationRevision !== now.operationRevision
       )
         throw Error('StaleSurfaceResource');
-      if (answer.error) throw Error(answer.error);
+      // The document says so itself, unlike an answer that comes too late.
+      if (answer.error) throw Object.assign(Error(String(answer.error)), { answered: true });
       return answer[field];
     };
     renderer.pictureReader((section: number, pictureNode: number) =>

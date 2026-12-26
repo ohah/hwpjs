@@ -574,6 +574,7 @@ export function createRenderer(
     const entry = pictureResources.status(section, node, kind);
     return entry?.refreshing ? { ...entry, bitmap: null } : entry;
   };
+  let pictureStamp;
   let sourceObservationState = null;
   let ownedBodyDraftProjection = null;
   // What the current layout was measured with, for a change of text that keeps its lines.
@@ -2839,14 +2840,18 @@ export function createRenderer(
     ctx.textAlign = 'left';
   };
   const readMeasuredEnvironment = (measurementPolicy) => [
+    ...readLetterEnvironment(measurementPolicy),
+    viewport.clientWidth,
+    viewport.clientHeight,
+  ];
+  // What the size of a letter depends on. Pages stay as they are in a window of another size.
+  const readLetterEnvironment = (measurementPolicy) => [
     canvas.ownerDocument,
     canvas.ownerDocument?.defaultView,
     canvas.ownerDocument?.fonts,
     // The size that painting gives the canvas says nothing about its letters. Another one does.
     canvas.width === paintedSize.width ? null : canvas.width,
     canvas.height === paintedSize.height ? null : canvas.height,
-    viewport.clientWidth,
-    viewport.clientHeight,
     viewScale,
     environment.devicePixelRatio?.() ?? realm.devicePixelRatio ?? 1,
     canvas.lang,
@@ -2960,7 +2965,8 @@ export function createRenderer(
             pictureDisplay,
             measure,
             { chartDisplay: chartPreviewRead, wideTables: true },
-            [...measuredEnvironment, decodedResourceGeometry.value],
+            // A picture has the size that the document gives it, so its bitmap moves nothing.
+            readLetterEnvironment(measurementPolicy),
           );
     const logicalWidth = Math.max(1, viewport.clientWidth / viewScale - 2 * TEXT_LEFT);
     const fallbackLayout =
@@ -3705,6 +3711,12 @@ export function createRenderer(
         nextPictureTones.size !== pictureTones.size ||
         [...nextPictureTones].some(([key, tone]) => tone !== pictureTones.get(key));
       pictureTones = nextPictureTones;
+      // Pictures that no edit has touched keep their bytes, so nobody has to read them again.
+      const samePictures =
+        value.pictureStamp !== undefined &&
+        value.pictureStamp === pictureStamp &&
+        !pictureTonesChanged;
+      pictureStamp = value.pictureStamp;
       const retainNativePictures =
         !pictureTonesChanged && nativeContinuity && pictureResources.canRetainSettled();
       const retainNativeGeometry =
@@ -3732,7 +3744,7 @@ export function createRenderer(
           // A changed provider contract also invalidates same-byte decoder results.
           pictureResources.clear();
           decodedResourceGeometry.clear();
-        } else pictureResources.refresh();
+        } else pictureResources.refresh(samePictures);
         if (!retainNativeGeometry) {
           nativeGeometry.clear();
           paragraphFlowReuse.clear();

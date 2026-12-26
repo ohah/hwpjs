@@ -406,6 +406,25 @@ export function createReaderRuntime({
   // The display of the last reply as its receiver keeps it, and the reply that may become it.
   let displayedContent = null,
     lastReplied = null;
+  // Names the pictures of the document as an edit left them. Text alone never changes them.
+  let pictureStamp = { editor: null, revision: 0, stamp: 0, last: 0 };
+  function currentPictureStamp() {
+    const revision = editor.historyRevision();
+    if (pictureStamp.editor !== editor || pictureStamp.revision !== revision) {
+      const last = pictureStamp.last + 1;
+      pictureStamp = { editor, revision, stamp: last, last };
+    }
+    return pictureStamp.stamp;
+  }
+  function stampPictures(content) {
+    if (historyEnabled && !content.window) content.pictureStamp = currentPictureStamp();
+    return content;
+  }
+  /** The content follows from one before, which has a stamp unless nobody could edit it yet. */
+  function keepPictureStamp({ pictureStamp: stamp = currentPictureStamp() }) {
+    pictureStamp = { ...pictureStamp, editor, revision: editor.historyRevision(), stamp };
+    return stamp;
+  }
   /** After an edit of texts or paragraphs. The save shows that the edited document can be saved. */
   async function refreshHwpxText(typed = false, followed = false, savedBefore = false) {
     if (savedTextReader?.module !== module)
@@ -1200,8 +1219,10 @@ export function createReaderRuntime({
   }
   function hwpxDisplay(projected) {
     if (typeof editor?.withDocumentReadObservations === 'function')
-      return editor.withDocumentReadObservations(() => hwpxDisplayCurrent(projected));
-    return hwpxDisplayCurrent(projected);
+      return stampPictures(
+        editor.withDocumentReadObservations(() => hwpxDisplayCurrent(projected)),
+      );
+    return stampPictures(hwpxDisplayCurrent(projected));
   }
   function hwpxDisplayCurrent(projected) {
     const resources = displayResources.view(editor);
@@ -1989,7 +2010,9 @@ export function createReaderRuntime({
     const follow = (base, patches) => {
       let content = base;
       for (const patch of patches) content = contentPatches.apply(content, patch);
-      const fields = abilityFields(editor, content);
+      const fields = abilityFields(editor, content),
+        stamp = keepPictureStamp(content);
+      if (stamp !== content.pictureStamp) fields.push(['pictureStamp', { value: stamp }]);
       if (fields.length) {
         patches = [...patches, { fields }];
         content = contentPatches.apply(content, { fields });
@@ -6111,7 +6134,15 @@ export function createReaderRuntime({
             displayedContent.revision === editor.historyRevision()
               ? displayedContent.content
               : null;
-          let typed = null;
+          // What the pictures are called now, if somebody has seen them since the last edit.
+          const stampBefore =
+            historyEnabled &&
+            pictureStamp.editor === editor &&
+            pictureStamp.revision === editor.historyRevision()
+              ? { pictureStamp: pictureStamp.stamp }
+              : null;
+          let typed = null,
+            stamped = null;
           if (message.kind === 'format') {
             displayResources.invalidate();
             editor.setCharacterFormat({ ...message, paragraph: message.paragraph + 1 });
@@ -6188,10 +6219,15 @@ export function createReaderRuntime({
             });
             // 글자만 바꾼 편집은 머리 자료와 표 속성을 건드리지 않습니다.
             if (replaced) displayResources.invalidate();
-            else if (before) typed = typedContent(editor, before, message);
+            else {
+              stamped = stampBefore;
+              if (before) typed = typedContent(editor, before, message);
+            }
           }
           applied = true;
           await refreshHwpxText(typed !== null);
+          if (typed) typed.pictureStamp = keepPictureStamp(typed);
+          else if (stamped) keepPictureStamp(stamped);
           reply({ kind: message.kind, content: typed ?? hwpxDisplay() });
           return;
         }

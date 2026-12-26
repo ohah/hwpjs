@@ -717,13 +717,12 @@ export function createControlInsertTool(options: {
       selection?: SelectionTarget | null;
       content?: { paragraphs?: { section: number; paragraph: number; tableCell?: unknown }[] };
     };
+    if (!selection) return null;
+    const { section, paragraph } = selection;
     const inCell = content?.paragraphs?.some(
-      (row) =>
-        row.tableCell &&
-        row.section === selection?.section &&
-        row.paragraph === selection.paragraph,
+      (row) => row.paragraph === paragraph && row.section === section && row.tableCell,
     );
-    return inCell ? selection! : null;
+    return inCell ? selection : null;
   }
 
   function openCellPicture() {

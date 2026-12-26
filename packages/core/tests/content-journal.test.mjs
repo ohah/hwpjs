@@ -47,6 +47,31 @@ test('a patch has one that takes it back', () => {
   }
 });
 
+test('text edits keep the stamp of the pictures, and other edits take a new one', async () => {
+  const runtime = createWorkerReaderDataRuntime({ wasmModule });
+  const send = async (message) => {
+    const reply = await runtime.request(message);
+    assert.equal(reply.error, undefined, `${message.kind}: ${reply.error}`);
+    return reply.content;
+  };
+  const { paragraphs } = await send({
+    kind: 'load',
+    format: 'hwpx',
+    bytes: await fixture('charshape.hwpx'),
+  });
+  await send({ kind: 'enable' });
+  const own = paragraphs.findLast((row) => row.plainEditable && row.text.length > 3);
+  const at = { section: own.section, paragraph: own.paragraph };
+  const type = { kind: 'splice', ...at, startUnit: 1, endUnit: 1, text: '가' };
+  const { pictureStamp } = await send(type);
+  assert.ok(Number.isInteger(pictureStamp));
+  for (const message of [type, { kind: 'split', ...at, atUnit: 2, endUnit: 2 }, { kind: 'undo' }])
+    assert.equal((await send(message)).pictureStamp, pictureStamp, message.kind);
+  const format = { kind: 'format', ...at, startUnit: 0, endUnit: 1, charShapeId: 0 };
+  assert.notEqual((await send(format)).pictureStamp, pictureStamp);
+  await runtime.dispose();
+});
+
 test('a journal leads between the revisions it knows', () => {
   const journal = createContentJournal();
   const states = [{ text: 'a' }, { text: 'ab' }, { text: 'abc' }, { text: 'x' }];
