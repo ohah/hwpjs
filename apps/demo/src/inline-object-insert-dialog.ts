@@ -597,6 +597,11 @@ export function createInlineObjectInsertDialog(
     callbacks.onDraftChange?.();
   });
   if (previewSlot) form.append(previewSlot);
+  if (profileChoice && availableHwp5Profiles.length) {
+    // 막대 차트가 골라진 채 열어 바로 넣을 수 있게 합니다.
+    profileChoice.value = availableHwp5Profiles[0]![0];
+    grid?.setProfile(hwp5GridProfile());
+  }
   updateEnabled();
   actions.append(cancel, submit);
   form.append(status, actions);

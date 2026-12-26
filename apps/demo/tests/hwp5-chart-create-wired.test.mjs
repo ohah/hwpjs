@@ -274,6 +274,9 @@ async function open(f) {
 test('H5 menu uses real capability/current caret; explicit profile and current reference create with no PNG', async () => {
   const f = fixture();
   await open(f);
+  assert.equal(f.named('HWP5 차트 생성 방식').value, profile);
+  assert.equal(f.button('차트 만들기').disabled, false);
+  f.choose('');
   assert.equal(f.button('차트 만들기').disabled, true);
   fire(f.form(), 'submit');
   await settle();
