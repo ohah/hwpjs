@@ -45,10 +45,12 @@ pub fn fill(w: *Work, request: model.Request) !void {
         try w.add(w.whole(at, brush));
     } else if (brush.len != 0) try w.add(w.after(before, brush));
 }
+/// Hangul spells the parallel shadows this way in the files it saves.
+const parallel = [_][]const u8{ "PARELLEL_LEFTTOP", "PARELLEL_RIGHTTOP", "PARELLEL_LEFTBOTTOM", "PARELLEL_RIGHTBOTTOM" };
 pub fn shadow(w: *Work, request: model.Request) !void {
     const node = request.node;
     const before = try outline(w, node);
-    const values = .{ kinds[@intCast(request.value)], try w.print("#{X:0>6}", .{request.color}), try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}) };
+    const values = .{ if (request.value >= 1 and request.value <= parallel.len) parallel[@intCast(request.value - 1)] else kinds[@intCast(request.value)], try w.print("#{X:0>6}", .{request.color}), try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}) };
     if (w.child(node, "shadow")) |at| return w.add(try w.tag(at, &.{ "type", "color", "offsetX", "offsetY" }, values));
     // It follows the line and the fill.
     try w.add(w.after(core(w, node, "fillBrush") orelse before, try w.print("<hp:shadow xmlns:hp=\"{s}\" type=\"{s}\" color=\"{s}\" offsetX=\"{s}\" offsetY=\"{s}\" alpha=\"0\"/>", .{ uri, values[0], values[1], values[2], values[3] })));
