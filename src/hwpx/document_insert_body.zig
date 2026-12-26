@@ -120,6 +120,12 @@ const Copy = struct {
             }
             if (element.is(hp, "video")) return error.UnsupportedInsertObject;
             if (!self.place.notes and (element.is(hp, "footNote") or element.is(hp, "endNote"))) return error.UnsupportedInsertNote;
+            // A box or a header has no page to place an object on. A cell keeps them.
+            if (self.place.nested and !self.place.notes and !nested and element.is(hp, "pos")) if (try resources.attribute(a, tree, index, "treatAsChar")) |raw| {
+                var edit = resources.span(tree, raw);
+                edit.text = "1";
+                try edits.append(a, edit);
+            };
             try self.attributes(index, &edits);
         }
         try resources.append(a, self.out, try resources.compose(a, tree.source, whole.start_tag.start, whole.end, edits.items, self.merge.limit), self.merge.limit);

@@ -246,6 +246,11 @@ const Copy = struct {
             71 => {
                 const id = nodes[node].record.value.control_header.id;
                 if (@import("../body/object_common.zig").supports(id)) {
+                    if (self.host.nested and !self.host.notes and nodes[nodes[node].parent.?].parent == null) {
+                        // A box or a header has no page to place an object on. A cell keeps them.
+                        if (payload.len < 8) return error.UnexpectedEnd;
+                        payload[4] |= 1;
+                    }
                     try self.identity(payload, 36);
                 } else if (@import("../body/field_start.zig").supports(id)) {
                     const command = (try @import("../body/field_start.zig").Properties.parse(payload[4..])).command;

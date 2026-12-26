@@ -94,6 +94,11 @@ for (const [place, target, donor, find, unit] of [
   ['the middle of a cell', 'table-bug.hwpx', 'lists.hwpx', rowOf('차기'), 1],
   ['a text box', 'textbox.hwpx', 'table.hwpx', rowOf('글상자'), 1],
   ['a header', 'headerfooter.hwpx', 'lists.hwpx', (row) => row.text.startsWith('Header'), 0],
+  // Tables with captions, and tables and pictures that floated on their own page.
+  ['a text box', 'textbox.hwpx', 'table-caption.hwpx', rowOf('글상자'), 0],
+  ['a text box', 'textbox.hwpx', 'sample-5017-pics.hwpx', rowOf('글상자'), 0],
+  ['a header', 'headerfooter.hwpx', 'table2.hwpx', (row) => row.text.startsWith('Header'), 0],
+  ['a cell', 'table-bug.hwpx', 'table-position.hwpx', (row) => row.tableCell && row.text === '', 0],
 ])
   test(`${donor} goes into ${place}`, async () => {
     const { editor, save, before, both, row, outcome } = await insert(target, donor, find, unit);
@@ -105,6 +110,18 @@ for (const [place, target, donor, find, unit] of [
     editor.undo();
     assert.deepEqual(save(), before);
   });
+
+test('what floated on a page stands in the line of a text box, and still floats in a cell', async () => {
+  const floats = (content) =>
+    content.pictures.filter((picture) => picture.geometry.treatAsCharacter === false).length;
+  const { content } = await display(fixture('sample-5017-pics.hwpx'));
+  assert.ok(floats(content));
+  const box = await insert('textbox.hwpx', 'sample-5017-pics.hwpx', rowOf('글상자'));
+  assert.equal(floats(box.both.content), 0);
+  const empty = (row) => row.tableCell && row.text === '';
+  const cell = await insert('table-bug.hwpx', 'sample-5017-pics.hwpx', empty);
+  assert.equal(floats(cell.both.content), floats(content));
+});
 
 test('notes count on through both documents', async () => {
   const { save } = await insert(
