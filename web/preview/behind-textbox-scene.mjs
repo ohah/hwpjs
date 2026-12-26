@@ -79,6 +79,15 @@ export function behindTextboxScene(layout, outlines) {
   return { owners, commands };
 }
 
+/** The commands of each box, with its place among the other objects behind the text. */
+export function behindTextboxObjects({ commands }) {
+  const objects = [];
+  for (const command of commands)
+    if (command.kind === 'fill') objects.push({ order: command.item.zOrder, commands: [command] });
+    else objects.at(-1).commands.push(command);
+  return objects;
+}
+
 export function paintBehindTextboxScene(scene, { fill, outline, row }) {
   for (const command of scene.commands) {
     if (command.kind === 'fill') fill(command.item);

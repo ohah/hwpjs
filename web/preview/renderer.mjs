@@ -264,7 +264,11 @@ import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { indexPrintGroups, printGroupSource } from './print-groups.mjs';
 import { frontTextboxes } from './front-textboxes.mjs';
-import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
+import {
+  behindTextboxScene,
+  behindTextboxObjects,
+  paintBehindTextboxScene,
+} from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
 import { paintPagePaper } from './page-paper-paint.mjs';
 import { paintPageNumberGlyphs } from './page-number-glyphs.mjs';
@@ -1129,7 +1133,8 @@ export function createRenderer(
       if (order === null) pageCharts.push(item);
       else behindObjects.add(order, () => paintChart(item));
     }
-    behindObjects.paint();
+    // Boxes with text behind the text come in with their letters further down.
+    if (!behindTextboxes.commands.length) behindObjects.paint();
     for (const separator of output?.scene.separators ?? layout.noteSeparators ?? []) {
       const top = separator.y - viewport.scrollTop;
       if (top + separator.height < 0 || top > height) continue;
@@ -2013,7 +2018,7 @@ export function createRenderer(
       if (textbox && painted && textboxGlyphs === row.boundaries.length - 1)
         printedDrawingParts.push(`${textbox.key}:${textbox.part}`);
     };
-    paintBehindTextboxScene(behindTextboxes, {
+    const textboxPainter = {
       fill(item) {
         if (paintDrawingFill(ctx, item, viewport.scrollTop)) recordFill(item);
       },
@@ -2021,7 +2026,10 @@ export function createRenderer(
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
       },
       row: paintTextRow,
-    });
+    };
+    for (const { order, commands } of behindTextboxObjects(behindTextboxes))
+      behindObjects.add(order, () => paintBehindTextboxScene({ commands }, textboxPainter));
+    if (behindTextboxes.commands.length) behindObjects.paint();
     const scene =
       output?.scene.commands ??
       tablePaintScene(
