@@ -127,17 +127,25 @@ export const fieldTextsWire = (texts, firstParagraph) =>
 
 /** One stop, from the left edge of the text in HWPUNIT, for the paragraph and those behind it. */
 export function checkedTabStop(input, { record, integer, flag }) {
-  const p = record(input, ['position'], ['align', 'leader', 'paragraphs', 'plain']);
-  const { align = 'right', leader = 'none' } = p;
-  if (!['left', 'right', 'center', 'decimal'].includes(align)) throw invalid();
-  if (!['none', 'solid', 'dash'].includes(leader)) throw invalid();
-  return {
-    position: integer(p.position, 1, 0x3fffffff),
-    align,
-    leader,
-    paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff),
-    plain: flag(p.plain),
+  const shape = ['align', 'leader'],
+    range = ['paragraphs', 'plain'];
+  const stop = ({ position, align, leader = 'none' }, otherwise) => {
+    align ??= otherwise;
+    if (!['left', 'right', 'center', 'decimal'].includes(align)) throw invalid();
+    if (!['none', 'solid', 'dash'].includes(leader)) throw invalid();
+    return { position: integer(position, 1, 0x3fffffff), align, leader };
   };
+  const all = input?.stops !== undefined;
+  const p = all
+    ? record(input, ['stops'], ['autoLeft', 'autoRight', ...range])
+    : record(input, ['position'], [...shape, ...range]);
+  const common = { paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff), plain: flag(p.plain) };
+  if (!all) return { ...stop(p, 'right'), ...common };
+  if (!Array.isArray(p.stops) || p.stops.length > 256) throw invalid();
+  const stops = p.stops.map((one) => stop(record(one, ['position'], shape), 'left'));
+  if (stops.some(({ position }, index) => index && position <= stops[index - 1].position))
+    throw invalid();
+  return { stops, autoLeft: flag(p.autoLeft), autoRight: flag(p.autoRight), ...common };
 }
 
 function read(wasm, memory, name, what, ...input) {

@@ -1,11 +1,12 @@
-//! Adds a tab definition with one stop to DocInfo.
+//! Adds a tab definition to DocInfo.
 const std = @import("std");
 const mappings = @import("../docinfo/id_mappings.zig");
 const Version = @import("../version.zig").Version;
+const model = @import("../../model/tab_stop.zig");
 const tag = 22;
 
 pub const Written = struct { bytes: []u8, id: u32 };
-pub fn write(a: std.mem.Allocator, info: []const u8, version: Version, value: @import("../../model/tab_stop.zig").Values, limit: usize) !Written {
+pub fn write(a: std.mem.Allocator, info: []const u8, version: Version, value: model.Values, limit: usize) !Written {
     var it = @import("../record.zig").Iterator.init(info, .{});
     var mapping: ?usize = null;
     var declared: i32 = 0;
@@ -22,11 +23,19 @@ pub fn write(a: std.mem.Allocator, info: []const u8, version: Version, value: @i
         count += @intFromBool(record.tag == tag);
     }
     if (declared != count) return error.ResourceCountMismatch;
-    var payload: [16]u8 = @splat(0);
-    std.mem.writeInt(u32, payload[4..8], 1, .little);
-    // Stops count twice as many units as the text.
-    std.mem.writeInt(u32, payload[8..12], value.position * 2, .little);
-    payload[12] = @backingInt(value.@"align");
-    payload[13] = @backingInt(value.leader);
-    return .{ .bytes = try @import("docinfo_resource_append.zig").write(a, info, insertion, mapping orelse return error.MissingIdMappings, declared, tag, &payload, limit), .id = count };
+    var one: [1]model.Stop = undefined;
+    const stops = value.list(&one);
+    var buffer: [8 + model.max_stops * 8]u8 = @splat(0);
+    if (stops.len > model.max_stops) return error.InvalidControlInsertRequest;
+    const payload = buffer[0 .. 8 + stops.len * 8];
+    payload[0] = @as(u8, @intFromBool(value.auto_left)) | @as(u8, @intFromBool(value.auto_right)) << 1;
+    std.mem.writeInt(u32, payload[4..8], @intCast(stops.len), .little);
+    for (stops, 0..) |stop, index| {
+        const at = payload[8 + index * 8 ..][0..8];
+        // Stops count twice as many units as the text.
+        std.mem.writeInt(u32, at[0..4], stop.position * 2, .little);
+        at[4] = @backingInt(stop.@"align");
+        at[5] = @backingInt(stop.leader);
+    }
+    return .{ .bytes = try @import("docinfo_resource_append.zig").write(a, info, insertion, mapping orelse return error.MissingIdMappings, declared, tag, payload, limit), .id = count };
 }

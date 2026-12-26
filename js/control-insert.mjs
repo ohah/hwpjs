@@ -426,7 +426,11 @@ function wire({
   if (rest.kind === 'section-break') return { ...rest, kind: name(rest.kind) };
   if (fieldTexts) return { ...rest, kind: name(rest.kind), field_texts: fieldTexts };
   if (masterPage) return { ...rest, kind: name(rest.kind), master_page: masterPage };
-  if (tabStop) return { ...rest, kind: name(rest.kind), tab_stop: tabStop };
+  if (tabStop) {
+    const { autoLeft, autoRight, ...tab_stop } = tabStop;
+    if (tab_stop.stops) Object.assign(tab_stop, { auto_left: autoLeft, auto_right: autoRight });
+    return { ...rest, kind: name(rest.kind), tab_stop };
+  }
   if (documentInfo) return { ...rest, kind: name(rest.kind), document_info: documentInfo };
   if (sectionSettings)
     return {

@@ -261,7 +261,8 @@ fn change(a: std.mem.Allocator, header: *const Tree, node: usize, levels: []cons
 }
 
 /// Adds a tab definition with one stop, which the paragraph and those behind it take.
-pub fn writeTabStop(a: std.mem.Allocator, before: []const u8, section: usize, paragraph: usize, value: @import("../model/tab_stop.zig").Values, options: editor.Options) ![]u8 {
+const tab_stop = @import("../model/tab_stop.zig");
+pub fn writeTabStop(a: std.mem.Allocator, before: []const u8, section: usize, paragraph: usize, value: tab_stop.Values, options: editor.Options) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const own = arena.allocator();
@@ -270,13 +271,18 @@ pub fn writeTabStop(a: std.mem.Allocator, before: []const u8, section: usize, pa
     const header = try document.readHeaderTree(own, .{ .tree = .{ .max_xml_bytes = limit } });
     const list = try List.read(own, &header, "tabProperties", "tabPr", 0);
     if (list.last == null) return error.UnsupportedNumberingList;
-    const item = struct {
-        fn write(allocator: std.mem.Allocator, one: @import("../model/tab_stop.zig").Values, scale: u32, unit: []const u8) ![]const u8 {
-            return std.fmt.allocPrint(allocator, "<t:tabItem pos=\"{d}\" type=\"{s}\" leader=\"{s}\"{s}/>", .{ one.position * scale, try std.ascii.allocUpperString(allocator, @tagName(one.@"align")), try std.ascii.allocUpperString(allocator, @tagName(one.leader)), unit });
+    const items = struct {
+        fn write(allocator: std.mem.Allocator, stops: []const tab_stop.Stop, scale: u32, unit: []const u8) ![]const u8 {
+            var out: std.ArrayList(u8) = .empty;
+            for (stops) |stop| try out.appendSlice(allocator, try std.fmt.allocPrint(allocator, "<t:tabItem pos=\"{d}\" type=\"{s}\" leader=\"{s}\"{s}/>", .{ stop.position * scale, try std.ascii.allocUpperString(allocator, @tagName(stop.@"align")), try std.ascii.allocUpperString(allocator, @tagName(stop.leader)), unit }));
+            return out.items;
         }
     }.write;
+    var one: [1]tab_stop.Stop = undefined;
+    const stops = value.list(&one);
     // Older programs count twice as many units.
-    const xml = try std.fmt.allocPrint(own, "<t:tabPr xmlns:t=\"{0s}\" id=\"{1d}\" autoTabLeft=\"0\" autoTabRight=\"0\"><hp:switch xmlns:hp=\"{2s}\"><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">{3s}</hp:case><hp:default>{4s}</hp:default></hp:switch></t:tabPr>", .{ head_uri, list.next, document_xml.paragraph_uri, try item(own, value, 1, " unit=\"HWPUNIT\""), try item(own, value, 2, "") });
+    const inside = if (stops.len == 0) "" else try std.fmt.allocPrint(own, "<hp:switch xmlns:hp=\"{s}\"><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">{s}</hp:case><hp:default>{s}</hp:default></hp:switch>", .{ document_xml.paragraph_uri, try items(own, stops, 1, " unit=\"HWPUNIT\""), try items(own, stops, 2, "") });
+    const xml = try std.fmt.allocPrint(own, "<t:tabPr xmlns:t=\"{s}\" id=\"{d}\" autoTabLeft=\"{d}\" autoTabRight=\"{d}\">{s}</t:tabPr>", .{ head_uri, list.next, @intFromBool(value.auto_left), @intFromBool(value.auto_right), inside });
     var changes: std.ArrayList(Change) = .empty;
     try list.add(own, &changes, &header, xml, 1, limit);
     const entry = document.manifest.items[header.item_index].entry_index orelse return error.ExternalHeaderXml;

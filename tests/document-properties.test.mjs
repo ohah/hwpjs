@@ -5,6 +5,7 @@ import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { createHwpxEditor } from '../js/hwpx-editor.mjs';
 import { createNewDocumentBytes } from '../js/new-document.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+import { resolveTabDefinition } from '../web/preview/tab-definition-geometry.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
 const wasmModule = await WebAssembly.compile(wasm);
@@ -268,4 +269,29 @@ for (const format of ['hwpx', 'hwp5'])
     assert.equal(stop.leader, 'DASH');
     editor.undo();
     assert.equal((await show(format, save())).content.paragraphs[1].tabDefinitionId, before);
+  });
+
+for (const format of ['hwpx', 'hwp5'])
+  test(`${format}: 문단의 탭을 여러 개로 바꾸고 모두 없앤다`, async () => {
+    const name = format === 'hwpx' ? 'noori.hwpx' : 'noori.hwp';
+    const { insert, save } = await formats[format](fixture(name));
+    const stops = [{ position: 5000 }, { position: 20000, align: 'decimal', leader: 'dash' }];
+    const read = async () => (await show(format, save())).content.paragraphs[1].tabDefinition;
+    const set = (tabStop) => insert(1, { kind: 'tab-stop', tabStop });
+    assert.equal(set({ stops, autoRight: true }).application, 'applied');
+    const { state, autoLeft, autoRight, ...tabs } = resolveTabDefinition(
+      await read(),
+      (await read()).id,
+    );
+    assert.deepEqual([state, autoLeft, autoRight], ['resolved', false, true]);
+    assert.deepEqual(
+      tabs.stops.map(({ position, type, leader }) => [Math.round(position * 75), type, leader]),
+      [
+        [5000, 'LEFT', 'NONE'],
+        [20000, 'DECIMAL', 'DASH'],
+      ],
+    );
+    assert.equal(set({ stops: [] }).application, 'applied');
+    assert.deepEqual((await read()).items, []);
+    assert.throws(() => set({ stops: stops.toReversed() }));
   });

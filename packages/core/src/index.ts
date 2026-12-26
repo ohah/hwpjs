@@ -409,6 +409,7 @@ export type {
   PageAreaPagesInsertValues,
   DocumentInfoValues,
   TabStopInsertValues,
+  TabStopPlace,
   DocumentProperties,
   MasterPageProperties,
   MasterPageSide,

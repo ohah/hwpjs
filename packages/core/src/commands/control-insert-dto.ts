@@ -371,17 +371,30 @@ export type NumberingInsertValues =
       readonly paragraphs?: undefined;
       readonly id?: undefined;
     };
-/** One tab stop for the paragraph of the target and those behind it. It replaces their stops. */
-export interface TabStopInsertValues {
+export interface TabStopPlace {
   /** HWPUNIT from the left edge of the text. */
   readonly position: number;
+  /** `right` for a stop on its own, and `left` for one of several. */
   readonly align?: 'left' | 'right' | 'center' | 'decimal';
   /** What fills the room of the tab. `dash` is a row of dots, as in a table of contents. */
   readonly leader?: 'none' | 'solid' | 'dash';
+}
+/** Tab stops for the paragraph of the target and those behind it. They replace their stops. */
+export type TabStopInsertValues = {
   readonly paragraphs?: number;
   /** Takes their numbers and side margins away, so the stop is as far as it says. */
   readonly plain?: boolean;
-}
+} & (
+  | (TabStopPlace & { readonly stops?: undefined })
+  | {
+      /** All stops from left to right. An empty list takes them away. */
+      readonly stops: readonly TabStopPlace[];
+      /** Stops of their own accord at the indent of the lines and at the right edge. */
+      readonly autoLeft?: boolean;
+      readonly autoRight?: boolean;
+      readonly position?: undefined;
+    }
+);
 /** What the file says about itself. What is left out stays, and an empty text takes it away. */
 export interface DocumentInfoValues {
   readonly title?: string;
@@ -582,7 +595,7 @@ export interface CheckedControlInsertOptions {
   readonly paragraphStyle?: ParagraphStyleInsertValues;
   readonly numbering?: NumberingInsertValues;
   readonly cellPicture?: BackgroundImage | null;
-  readonly tabStop?: Required<TabStopInsertValues>;
+  readonly tabStop?: TabStopInsertValues;
   readonly documentInfo?: DocumentInfoValues;
   readonly sectionSettings?: SectionSettingsValues;
   readonly crossReference?: CrossReferenceInsertValues;
