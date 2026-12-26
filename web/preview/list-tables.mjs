@@ -177,6 +177,9 @@ function placeListTables(layout, entries, maxRows) {
     paragraph: table.hostParagraph,
     tableNode: table.tableNode,
   });
+  const laidOut = new Set(
+    layout.rows.filter((row) => row.kind === 'text').map((row) => at(row.section, row.paragraph)),
+  );
   const placedLines = new Map(),
     rows = [],
     boxes = [...(layout.boxes ?? [])],
@@ -192,7 +195,12 @@ function placeListTables(layout, entries, maxRows) {
         row.startUnit <= table.anchorUnit &&
         table.anchorUnit < row.endUnit,
     );
-    if (!hosts.length) return unavailable('MissingListTableHost', table);
+    if (!hosts.length) {
+      // The first page can hide its header or footer. Text without a line on any page has no
+      // place for its table either.
+      if (!laidOut.has(at(table.section, table.hostParagraph))) continue;
+      return unavailable('MissingListTableHost', table);
+    }
     for (const host of hosts) {
       if (host.transform !== undefined) return unavailable('UnsupportedTurnedListTable', table);
       const placed = placeInlineShape(table, box, [host]);
