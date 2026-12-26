@@ -518,6 +518,7 @@ export async function mountDemo(
     editor,
     core: paragraphShapeCore,
     getHost: () => host,
+    define: (make, done) => controlInsert.define(make, done),
     onStatus: note,
   });
   const paragraphMove = createParagraphMoveTool({ editor, getHost: () => host, onStatus: note });

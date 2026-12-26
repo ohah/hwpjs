@@ -2,6 +2,7 @@ import type { HeadlessEditor, ParagraphBullet } from '@hwpjs/core';
 import { createParagraphShapeApi, type ParagraphShapeCoreApi } from './paragraph-shape-api.ts';
 import { isRangeShapeTarget } from './range-shape-target.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
+import { numberingShapes, type DefineParagraph } from './definition-tools.ts';
 
 const field = 'paragraph.bullet';
 const lastLevel = 6;
@@ -22,6 +23,8 @@ export function createParagraphNumberTool(options: {
   editor: HeadlessEditor;
   core: ParagraphShapeCoreApi;
   getHost(): SurfaceFormattingHost | undefined;
+  /** 문서에 번호 정의를 더하고 고른 문단에 붙인다. */
+  define?: DefineParagraph;
   onStatus(message: string): void;
 }) {
   const { editor } = options;
@@ -49,7 +52,7 @@ export function createParagraphNumberTool(options: {
     const level = (numbered.level ?? 0) + (command === 'deepen-number' ? 1 : -1);
     return { ...numbered, level: Math.min(lastLevel, Math.max(0, level)) };
   }
-  return {
+  const tool = {
     /** 커서가 있는 문단의 번호 모양을 다음에도 쓴다. */
     async remember() {
       const target = api.target(editor.getEditorState());
@@ -85,11 +88,19 @@ export function createParagraphNumberTool(options: {
         const { observations } = await api.query(target, { fields: [field] });
         if (disposed || editor.getEditorState() !== state) return;
         const observed = observations.aggregate[field];
-        const bullet = next(
-          command,
-          observed?.state === 'known' ? observed.value : null,
-          (capabilities.atomic && capabilities.numberings) || [],
-        );
+        const numberings = (capabilities.atomic && capabilities.numberings) || [];
+        const current = observed?.state === 'known' ? observed.value : null;
+        // 새 문서에는 번호 정의가 없다. 한글의 첫 모양으로 하나 만든다.
+        if (command === 'paragraph-number' && !numberings.length && options.define) {
+          const [levels] = Object.values(numberingShapes);
+          const placed = await options.define(
+            (paragraphs) => ({ kind: 'numbering', numbering: { levels, paragraphs } }),
+            '문단 번호 1수준을 적용했습니다.',
+          );
+          if (placed) await tool.remember();
+          return;
+        }
+        const bullet = next(command, current, numberings);
         const result = await api.dispatch(api.command, {
           target,
           selectionVersion: state.stateVersion,
@@ -111,4 +122,5 @@ export function createParagraphNumberTool(options: {
       disposed = true;
     },
   };
+  return tool;
 }
