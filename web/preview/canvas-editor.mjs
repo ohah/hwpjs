@@ -1586,6 +1586,8 @@ export function createCanvasEditor({
     changedTypingIntent();
     typingProperties = null;
     draftSelection = null;
+    // The place that an undo gave back is left for the picture.
+    historyModelWitness = null;
     selectionOrigin = 'canvas';
     anchor = null;
     focus = null;
