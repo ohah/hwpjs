@@ -161,6 +161,7 @@ import { acceptDroppedFiles } from './document-drop.ts';
 import { keepTypingFocus } from './typing-focus.ts';
 import { askBeforeLeaving, isUnsaved } from './unsaved-document.ts';
 import type {
+  ActionAvailability,
   DemoAction,
   DemoCommand,
   DemoFramework,
