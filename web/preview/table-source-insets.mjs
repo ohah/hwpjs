@@ -25,7 +25,10 @@ export function sourceTableCellInsets(table, cell) {
   const values = sourceTableCellInsetUnits(table, cell);
   if (!values) return null;
   const [left, right, top, bottom] = values.map(hwpUnitPixels);
-  return tableInsets({ left, right, top, bottom });
+  // A split can leave a cell narrower than its own margins. They give way, and a line still fits.
+  const room = Number.isFinite(cell?.width) ? Math.max(0, hwpUnitPixels(cell.width) - 1) : Infinity;
+  const give = left + right > room ? room / (left + right) : 1;
+  return tableInsets({ left: left * give, right: right * give, top, bottom });
 }
 
 /** Resolve the explicit source mode once for measurement and projection. */
