@@ -79,6 +79,7 @@ import {
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
 import { createTableBorderDrag } from './table-border-drag.ts';
 import { createTextDrag } from './text-drag.ts';
+import { createTouchGestures } from './touch-gestures.ts';
 import { paragraphRuler, type CanvasParagraphRuler } from './paragraph-ruler.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { floatingObjects, groupAround } from '../../../web/preview/object-arrangement.mjs';
@@ -403,7 +404,9 @@ export function createCanvasSurface({
   container.dataset.hwpjsSurface = '';
   viewport.style.cssText = 'position:relative;overflow:auto;width:100%;height:100%;min-height:0';
   container.style.cssText = 'height:100%;position:relative';
-  canvas.style.cssText = 'position:sticky;top:0;left:0;display:block;touch-action:none';
+  canvas.style.cssText =
+    'position:sticky;top:0;left:0;display:block;touch-action:pan-x pan-y;' +
+    'user-select:none;-webkit-user-select:none;-webkit-touch-callout:none';
   spacer.style.cssText = 'pointer-events:none';
   input.style.cssText =
     'position:absolute;opacity:0.01;width:2px;resize:none;overflow:hidden;padding:0;border:0';
@@ -442,6 +445,7 @@ export function createCanvasSurface({
   let inlineObjectMove: ReturnType<typeof createInlineObjectMove> | undefined;
   let tableBorderDrag: ReturnType<typeof createTableBorderDrag> | undefined;
   let textDrag: ReturnType<typeof createTextDrag> | undefined;
+  let touchGestures: ReturnType<typeof createTouchGestures> | undefined;
   let objectArrangement: ReturnType<typeof createObjectArrangement> | undefined;
   let objectParts: ReturnType<typeof createObjectParts> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
@@ -1478,6 +1482,7 @@ export function createCanvasSurface({
     inlineObjectMove?.close();
     tableBorderDrag?.close();
     textDrag?.close();
+    touchGestures?.close();
     objectArrangement?.close();
     objectParts?.close();
     drawingGesture.cancel();
@@ -2163,8 +2168,47 @@ export function createCanvasSurface({
       drop: (place, copy) => void moveSelectedText(place, copy),
       status,
     });
+    const touched = (event: PointerEvent) =>
+      canvasDocumentPoint(
+        event,
+        canvas.getBoundingClientRect(),
+        viewport.scrollTop,
+        renderer.viewScale(),
+        viewport.scrollLeft,
+      );
+    touchGestures = createTouchGestures({
+      canvas,
+      viewport,
+      container,
+      window: realm,
+      scale: () => renderer.viewScale(),
+      holds(event) {
+        if (chartResizeControls?.holds(event)) return true;
+        const box = objectSelection?.current() && renderer.selectedObjectBox?.();
+        if (!box) return false;
+        const { x, y } = touched(event),
+          edge = 8 / renderer.viewScale();
+        return (
+          x > box.x - edge &&
+          y > box.y - edge &&
+          x < box.x + box.width + edge &&
+          y < box.y + box.height + edge
+        );
+      },
+      overObject(event) {
+        const { x, y } = touched(event);
+        return Boolean(renderer.objectCursorAtLogicalPoint(x, y));
+      },
+      overSelection: (event) => direct.overSelectedText(event),
+      settled: (object) =>
+        renderer.isPaintedFrameCurrent() && (!object || objectSelection?.current() != null),
+      selectionEnds: () => direct.selectionEnds(),
+      takeEnd: (last) => direct.takeSelectionEnd(last),
+      extend: (event) => direct.extendSelectionTo(event),
+    });
     const paintObjectFrame = chartResizeControls.paint;
     renderer.chartResizeSelection((...frame: Parameters<typeof paintObjectFrame>) => {
+      touchGestures?.paint();
       objectArrangement?.paint();
       objectParts?.paint();
       return paintObjectFrame(...frame);

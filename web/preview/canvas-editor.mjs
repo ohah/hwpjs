@@ -5135,6 +5135,44 @@ export function createCanvasEditor({
       input.setAttribute('aria-busy', 'true');
       return true;
     },
+    /** The carets at both ends of the selected text. */
+    selectionEnds() {
+      if (
+        cellBlock ||
+        !anchor ||
+        !focus ||
+        (sameParagraph(anchor, focus) && anchor.unit === focus.unit)
+      )
+        return null;
+      const box = (last) => {
+        const caret = caretGeometry(renderer.layout(), paragraphSelectionEdge(anchor, focus, last));
+        return caret && (caret.screenBounds ?? caret);
+      };
+      const from = box(false),
+        to = box(true);
+      return from && to ? { from, to } : null;
+    },
+    /** The next places move this end of the selection, letter by letter. */
+    takeSelectionEnd(last) {
+      if (cellBlock || composing || pending || historyPending || !this.selectionEnds())
+        return false;
+      const from = paragraphSelectionEdge(anchor, focus),
+        to = paragraphSelectionEdge(anchor, focus, true);
+      dragUnit = null;
+      return setSelection(...(last ? [from, to] : [to, from])) !== false;
+    },
+    extendSelectionTo(event) {
+      if (
+        anchor &&
+        focus &&
+        !cellBlock &&
+        !composing &&
+        !pending &&
+        !historyPending &&
+        dragText(event)
+      )
+        paint();
+    },
     dropPlaceAt(event) {
       const location = coordinates(event);
       const next = editablePoint(point(event) ?? blankPoint(location));

@@ -936,8 +936,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       }
       if (Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) <= 4)
         return null;
-      // A right press opens a menu and a finger scrolls the page.
-      if (objectContext || pointer.pointerType === 'touch') {
+      // A right press opens a menu, and a finger scrolls the page unless the object is selected.
+      if (objectContext || (pointer.pointerType === 'touch' && !reuse)) {
         clear('drag');
         return null;
       }

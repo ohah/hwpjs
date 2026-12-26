@@ -204,7 +204,6 @@ export function createChartResizeControls(options: {
     if (
       !handle &&
       (!movable(painted, position) ||
-        event.pointerType === 'touch' ||
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey ||
@@ -379,6 +378,11 @@ export function createChartResizeControls(options: {
     /** Whether the press takes hold of a handle of the selected object. */
     onHandle: (event: Press) =>
       painted?.handles === true && chartResizeHit(painted.basis, point(event)) !== null,
+    /** Whether the press takes hold of the selected object, by a handle or by itself. */
+    holds: (event: Press) =>
+      painted !== undefined &&
+      ((painted.handles && chartResizeHit(painted.basis, point(event)) !== null) ||
+        Boolean(movable(painted, point(event)))),
     /** The pointer selected an object and moved on without letting go. */
     begin(press: Press, event: Press) {
       if (closed || drag || committing) return;

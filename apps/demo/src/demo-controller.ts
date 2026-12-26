@@ -134,7 +134,8 @@ import type {
   TableCellPlace,
 } from '@hwpjs/vanilla';
 import { createViewOptionsBridge } from './view-options-bridge.ts';
-import { isMenuZoomPercent, stepViewZoom } from './view-zoom.ts';
+import { VIEW_ZOOM_LEVELS, isMenuZoomPercent, stepViewZoom } from './view-zoom.ts';
+import { zoomWithFingers } from './pinch-zoom.ts';
 import { mountShortcutSettings } from './shortcut-settings.ts';
 import {
   getHistoryAvailability,
@@ -2308,6 +2309,18 @@ export async function mountDemo(
     openDocument: (file) => void openFile(file).catch(reportError),
     insertPicture: (file) => imageInsert.openWith(file),
   });
+  if (shell.surfaceMount)
+    zoomWithFingers(shell.surfaceMount, {
+      levels: VIEW_ZOOM_LEVELS,
+      current: () => zoom,
+      zoom(percent) {
+        if (!host?.setScale(percent / 100)) return false;
+        zoom = percent;
+        shell.update();
+        return true;
+      },
+      signal: pageEvents.signal,
+    });
   let handedOver = false;
   askBeforeLeaving(
     window,
