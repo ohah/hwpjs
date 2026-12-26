@@ -112,7 +112,7 @@ function setup(options: Record<string, any> = {}) {
         : { status: 'committed-with-snapshot', changed: true, state: current };
     },
   };
-  const port = createCharacterShapePort(editor),
+  const port = createCharacterShapePort(editor, options.host && (() => options.host)),
     tool = createCharacterShapeTool({
       root: dom.root as any,
       port,
@@ -183,6 +183,41 @@ test('원본 조회와 미확인 색·혼합·미지원은 임의 기본값 없�
     if (o.mixed) expect(f.role('character-size').value).toBe('');
     f.tool.dispose();
   }
+});
+test('고른 글자가 없으면 창의 값을 다음에 입력할 글자에 쓴다', async () => {
+  const intents: any[] = [];
+  const reasons = {
+    characterAvailableReason: null,
+    paragraphAvailableReason: null,
+    underlineAvailableReason: null,
+    strikeAvailableReason: null,
+    textColorAvailableReason: null,
+    fontNameAvailableReasons: Object.fromEntries(FONT_LANGUAGES.map((id: string) => [id, null])),
+  };
+  const host = {
+    captureCaretFormatting: () => ({
+      mode: 'typing',
+      state: f.state(),
+      observation: { size: 1200, bold: true, italic: false },
+      reasons,
+      current: () => true,
+      bindDialog: () => true,
+      appliedCurrent: () => true,
+      request: (intent: any) => intents.push(intent) > 0,
+    }),
+  };
+  const f = setup({ caret: true, host });
+  f.open();
+  expect(f.role('character-size').disabled).toBe(false);
+  f.input('character-size', '17');
+  f.input('character-bold', 'false', 'change');
+  f.key('Enter', 'character-size');
+  await tick();
+  expect(intents).toEqual([
+    { kind: 'character-properties', properties: { size: 1700, bold: false } },
+  ]);
+  expect(f.calls.length).toBe(0);
+  expect(f.focus).toBe(1);
 });
 test('기본3속성은 같은 공개 명령 한 번에 전달하고 취소하면 쓰기0이다', async () => {
   const f = setup();

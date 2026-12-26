@@ -69,8 +69,8 @@ export function createCharacterShapeTool(options: CharacterShapeToolOptions) {
       !disposed &&
       latest.status === 'ready' &&
       sameDocument(before.observation.state, latest) &&
-      (before.observation.range
-        ? before.observation.range.kept()
+      ((before.observation.range ?? before.observation.caret)
+        ? (before.observation.range ?? before.observation.caret)!.kept()
         : sameRange(before.observation.formatting.target, getSelectionFormatting(latest).target)) &&
       !options.root.ownerDocument.querySelector('dialog:modal')
     )
@@ -106,6 +106,20 @@ export function createCharacterShapeTool(options: CharacterShapeToolOptions) {
     if (problem) {
       ctx.error = problem;
       render(ctx);
+      return;
+    }
+    const { caret } = ctx.observation;
+    if (caret) {
+      // Only the closed dialog gives the caret back.
+      close(true);
+      let note = '변경한 서식이 없습니다.';
+      try {
+        if (caret.apply(ctx.draft)) note = '다음 입력에 사용할 서식을 설정했습니다.';
+      } catch {
+        note = '커서 위치가 바뀌어 서식을 설정하지 못했습니다.';
+      }
+      notify(() => options.onStatus(note));
+      changedPresentation();
       return;
     }
     ctx.pending = true;
@@ -264,6 +278,9 @@ export function createCharacterShapeTool(options: CharacterShapeToolOptions) {
             ctx.pending = false;
             if (active(ctx)) {
               render(ctx);
+              // Nothing in the dialog could take the focus while it was reading.
+              const { activeElement } = options.root.ownerDocument;
+              if (!activeElement?.closest?.('input,select,button')) ctx.view.focus();
               changedPresentation();
             }
           });

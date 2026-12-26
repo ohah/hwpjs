@@ -349,9 +349,11 @@ export function createCharacterShapeView(
       current.draft,
       current.pending || current.stale || current.refreshRequired,
     );
-    limit.textContent = current.atomicDetails
-      ? '지원하는 글자 모양의 변경분을 한 번에 적용합니다.'
-      : '현재 엔진에서는 한 번에 한 종류씩 적용할 수 있습니다.';
+    limit.textContent = current.observation.caret
+      ? '고른 글자가 없어 다음에 입력할 글자에 적용합니다.'
+      : current.atomicDetails
+        ? '지원하는 글자 모양의 변경분을 한 번에 적용합니다.'
+        : '현재 엔진에서는 한 번에 한 종류씩 적용할 수 있습니다.';
     const f = current.observation.formatting,
       locked = current.pending || current.stale || current.refreshRequired;
     for (const c of controls) {

@@ -24,6 +24,7 @@ import {
   rangeShapeReason,
   type RangeShapeTarget,
 } from './range-shape-target.ts';
+import { captureCaretShapeTarget, type CaretShapeTarget } from './caret-shape-target.ts';
 import { chosenFormatting, type FormattingPresentation } from './surface-formatting-capture.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 
@@ -41,6 +42,8 @@ export interface CharacterShapeObservation {
   readonly formatting: ReturnType<typeof getSelectionFormatting>;
   /** 여러 문단을 선택했을 때의 대상. formatting.target과 함께 있지 않다. */
   readonly range?: RangeShapeTarget | null;
+  /** 고른 글이 없는 커서. 창의 값은 다음에 입력할 글자에 쓰인다. */
+  readonly caret?: CaretShapeTarget | null;
 }
 export type CharacterShapeResult =
   | { kind: 'unchanged' }
@@ -214,6 +217,14 @@ export function createCharacterShapePort(
   const planFor = (observation: CharacterShapeObservation, draft: CharacterShapeDraft) => {
     const preparationFailure = preparationFailures.get(observation);
     if (preparationFailure) throw Error(preparationFailure);
+    if (observation.caret) {
+      const { size } = draft.properties ?? {};
+      if (size !== undefined && !(Number.isInteger(size) && size > 0 && size <= 409600))
+        throw Error('InvalidCharacterSize');
+      if (draft.color !== undefined) characterColorArg(draft.color);
+      if (draft.font) characterFontNameArgs(draft.font.language, draft.font.name);
+      return { execute: null };
+    }
     if (admissions.get(observation) === true) return { execute: atomicPlan(observation, draft) };
     if (draft.atomic !== undefined || draft.reset !== undefined)
       throw Error('AtomicCharacterUnavailable');
@@ -232,11 +243,17 @@ export function createCharacterShapePort(
     capture(): CharacterShapeObservation {
       const state = editor.getEditorState(),
         formatting = chosenFormatting(state, getHost),
-        range = formatting.target ? null : captureRangeShapeTarget(editor, getHost);
-      return Object.freeze({ state, formatting: range?.observation ?? formatting, range });
+        { target } = formatting,
+        range = target ? null : captureRangeShapeTarget(editor, getHost),
+        caret =
+          target && target.startUnit === target.endUnit
+            ? captureCaretShapeTarget(editor, getHost)
+            : null;
+      const shown = range?.observation ?? caret?.observation ?? formatting;
+      return Object.freeze({ state, formatting: shown, range, caret });
     },
     prepare(observation: CharacterShapeObservation): Promise<void> | undefined {
-      if (!editor.getFormattingCapabilities || !editor.queryFormatting) return;
+      if (observation.caret || !editor.getFormattingCapabilities || !editor.queryFormatting) return;
       const getCaps = editor.getFormattingCapabilities.bind(editor),
         query = editor.queryFormatting.bind(editor);
       return (async () => {
