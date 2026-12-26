@@ -854,17 +854,21 @@ pub const Session = struct {
         return @import("equation_script_session.zig").read(self, section, node);
     }
     pub fn setEquationScript(self: *Session, section: usize, node: usize, text: []const u8) !bool {
-        if (!self.history_delta_managed or self.history_transaction_active) return self.setEquationScriptHistoryBody(section, node, text);
+        return self.setEquation(section, node, text, null);
+    }
+    /// A new text together with the frame that it makes. Without a box the frame stays.
+    pub fn setEquation(self: *Session, section: usize, node: usize, text: []const u8, box: ?@import("equation_script_write.zig").Box) !bool {
+        if (!self.history_delta_managed or self.history_transaction_active) return self.setEquationScriptHistoryBody(section, node, text, box);
         if (self.mutation_serial == std.math.maxInt(u64)) return error.HistoryRevisionExhausted;
         try @import("suffix_text_delta.zig").normalize(self);
         self.history_transaction_active = true;
         defer self.history_transaction_active = false;
-        const changed = try self.setEquationScriptHistoryBody(section, node, text);
+        const changed = try self.setEquationScriptHistoryBody(section, node, text, box);
         if (changed) self.mutation_serial += 1;
         return changed;
     }
-    fn setEquationScriptHistoryBody(self: *Session, section: usize, node: usize, text: []const u8) !bool {
-        return @import("equation_script_session.zig").set(self, section, node, text);
+    fn setEquationScriptHistoryBody(self: *Session, section: usize, node: usize, text: []const u8, box: ?@import("equation_script_write.zig").Box) !bool {
+        return @import("equation_script_session.zig").set(self, section, node, text, box);
     }
     pub fn setFormulaDefinition(self: *Session, section_index: usize, begin: usize, formula: []const u8) !bool {
         if (!self.history_delta_managed or self.history_transaction_active) return self.setFormulaDefinitionHistoryBody(section_index, begin, formula);

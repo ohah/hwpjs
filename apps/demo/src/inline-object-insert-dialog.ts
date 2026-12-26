@@ -77,6 +77,12 @@ export function createInlineObjectInsertDialog(
     cellWidth?: number;
     chartCell?: { width: number };
     equationCell?: { width: number };
+    /** The box that a script needs, in HWPUNIT with the baseline in percent. */
+    equationBox?(input: { script: string; font: string; baseUnit: number }): Promise<{
+      readonly width: number;
+      readonly height: number;
+      readonly baseLine: number;
+    } | null>;
     /** The caret stands in the text of a box, a header or a note. */
     apart?: { readonly height: number };
   },
@@ -536,9 +542,51 @@ export function createInlineObjectInsertDialog(
         ? '영역 차트에는 범주가 두 개 이상 필요합니다.'
         : message;
   };
+  // The size follows the script until somebody writes one.
+  const sized = ['width', 'height', 'baseLine'],
+    written = new Set<string>();
+  let fitted = '',
+    fitting = 0;
+  const fitKey = () => ['script', 'font', 'baseUnit'].map((name) => value(name)).join('\n');
+  const mayFit = () =>
+    !chart && !!callbacks.equationBox && !written.has('width') && !written.has('height');
+  async function fitEquation() {
+    const key = fitKey(),
+      baseUnit = parseCellSize(value('baseUnit').trim(), 'pt');
+    if (!mayFit() || key === fitted || !value('script').trim() || !baseUnit) return;
+    fitted = key;
+    const box = await callbacks.equationBox!({
+      script: value('script'),
+      font: value('font'),
+      baseUnit,
+    }).catch(() => null);
+    if (!box || !mayFit() || key !== fitKey() || unavailable) return;
+    const width = Math.min(box.width, lineWidth ?? box.width);
+    fields.get('width')!.value = formatCellSize(width, 'mm');
+    fields.get('height')!.value = formatCellSize(box.height, 'mm');
+    if (!written.has('baseLine')) fields.get('baseLine')!.value = String(box.baseLine);
+  }
+  if (!chart && callbacks.equationBox)
+    form.addEventListener('input', (event) => {
+      const name = [...fields].find(([, input]) => input === event.target)?.[0];
+      if (name && sized.includes(name)) written.add(name);
+      doc.defaultView!.clearTimeout(fitting);
+      fitting = doc.defaultView!.setTimeout(() => void fitEquation(), 200);
+    });
+  let awaited = false;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (busy || previewBusy || unavailable || (titleAvailable() && titleComposing)) return;
+    if (awaited) return;
+    if (mayFit() && fitKey() !== fitted) {
+      // The script went in just before Enter.
+      awaited = true;
+      void fitEquation().finally(() => {
+        awaited = false;
+        if (dialog.isConnected) form.requestSubmit();
+      });
+      return;
+    }
     try {
       const options = collect();
       callbacks.onInsert(options);

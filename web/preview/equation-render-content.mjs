@@ -27,6 +27,74 @@ function hostContext() {
   }
   return context;
 }
+/** What an equation measures, in pixels, before it is put into the box of the file. */
+function layoutPlannedEquation(editor, value, cached, family, getContext) {
+  const { plan } = cached;
+  // Keep the label and source range actually handed to the font
+  // measurer. Equal-length commands can have different ink.
+  if (plan.inline_print_ink)
+    cached.measuredLabels = plan.requests.map(
+      ({ node, text, role, source_start: start, source_end: end }) => ({
+        node,
+        text,
+        role,
+        start,
+        end,
+      }),
+    );
+  const values = measureEquationRequests(getContext(), plan.requests, family);
+  const layoutOptions = { ...options };
+  if (plan.script_edges === true)
+    layoutOptions.script = {
+      ...options.script,
+      superscript_bottom: 0.377,
+      subscript_top: 0.3,
+    };
+  if (plan.radical_layout === true) layoutOptions.radical = radical;
+  if (plan.grid_layout === true) layoutOptions.grid = grid;
+  if (plan.pile_layout === true) layoutOptions.grid = { ...grid, minimum_row_height: 1 };
+  if (plan.matrix_delimiters === true) layoutOptions.delimiters = delimiters;
+  if (plan.decoration_layout === true) layoutOptions.decoration = decoration;
+  if (plan.integral_layout === true) layoutOptions.integral = integral;
+  if (plan.limit_layout === true) layoutOptions.limit = limit;
+  const measurements = values.map(({ request, box }) => ({ request, box }));
+  const layout = editor.layoutEquation(value, cached.settings, measurements, layoutOptions);
+  return {
+    ...layout,
+    glyphs: layout.glyphs?.map((glyph) => {
+      const value = values[glyph.request];
+      return value?.space === undefined
+        ? glyph
+        : { ...glyph, width: value.box.width, space: value.space };
+    }),
+  };
+}
+
+const UNITS = 75;
+/**
+ * The box that a new script needs, in HWPUNIT, with the baseline in percent of its height. Hancom
+ * Office gives an equation the size of its content. Null for what cannot be laid out.
+ */
+export function equationBox(editor, { script, font, baseUnit }, getContext = hostContext) {
+  const { settings, family } = equationDisplayStyle({ font, base_unit: String(baseUnit) });
+  const cached = { settings, plan: editor.measureEquation(script, settings) };
+  if (!cached.plan.ready) return null;
+  const { width, ascent, descent } = layoutPlannedEquation(
+    editor,
+    script,
+    cached,
+    family,
+    getContext,
+  ).box;
+  const height = Math.round((ascent + descent) * UNITS);
+  if (!(width > 0) || height < 1) return null;
+  return {
+    width: Math.max(1, Math.round(width * UNITS)),
+    height,
+    baseLine: Math.max(1, Math.min(99, Math.round((ascent / (ascent + descent)) * 100))),
+  };
+}
+
 export function attachEquationRendering(
   editor,
   content,
@@ -113,51 +181,7 @@ export function attachEquationRendering(
         }
         requests += plan.requests.length;
         if (requests > 65536) throw new Error('EquationPreviewLimitExceeded');
-        if (!cached.layout) {
-          // Keep the label and source range actually handed to the font
-          // measurer. Equal-length commands can have different ink.
-          if (plan.inline_print_ink)
-            cached.measuredLabels = plan.requests.map(
-              ({ node, text, role, source_start: start, source_end: end }) => ({
-                node,
-                text,
-                role,
-                start,
-                end,
-              }),
-            );
-          const values = measureEquationRequests(getContext(), plan.requests, family);
-          const layoutOptions = { ...options };
-          if (plan.script_edges === true)
-            layoutOptions.script = {
-              ...options.script,
-              superscript_bottom: 0.377,
-              subscript_top: 0.3,
-            };
-          if (plan.radical_layout === true) layoutOptions.radical = radical;
-          if (plan.grid_layout === true) layoutOptions.grid = grid;
-          if (plan.pile_layout === true) layoutOptions.grid = { ...grid, minimum_row_height: 1 };
-          if (plan.matrix_delimiters === true) layoutOptions.delimiters = delimiters;
-          if (plan.decoration_layout === true) layoutOptions.decoration = decoration;
-          if (plan.integral_layout === true) layoutOptions.integral = integral;
-          if (plan.limit_layout === true) layoutOptions.limit = limit;
-          const measurements = values.map(({ request, box }) => ({ request, box }));
-          const layout = editor.layoutEquation(
-            row.value,
-            cached.settings,
-            measurements,
-            layoutOptions,
-          );
-          cached.layout = {
-            ...layout,
-            glyphs: layout.glyphs?.map((glyph) => {
-              const value = values[glyph.request];
-              return value?.space === undefined
-                ? glyph
-                : { ...glyph, width: value.box.width, space: value.space };
-            }),
-          };
-        }
+        cached.layout ??= layoutPlannedEquation(editor, row.value, cached, family, getContext);
         paragraph.equationPaint.push({
           node,
           unit,

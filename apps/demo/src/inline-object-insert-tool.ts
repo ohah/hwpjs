@@ -211,6 +211,21 @@ export function createInlineObjectInsertTool(options: {
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
       chartCreateComboVersion: port.chartCreateComboVersion(),
       chartCreateTitleVersion: port.chartCreateTitleVersion(),
+      ...(kind === 'equation'
+        ? {
+            async equationBox(input: { script: string; font: string; baseUnit: number }) {
+              const answer = await options.editor.readResource(
+                { kind: 'equation-box', ...input },
+                { token: options.editor.getEditorState().token },
+              );
+              return (answer.box ?? null) as {
+                width: number;
+                height: number;
+                baseLine: number;
+              } | null;
+            },
+          }
+        : {}),
       onInsert: (draft) => {
         void submit(draft);
       },

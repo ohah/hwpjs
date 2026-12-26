@@ -166,12 +166,22 @@ export function createHwp5EquationScriptEditApi({ wasm, memory, check, output })
       discardNative();
       return true; // Local capture was revoked; never claim a mutation occurred.
     },
-    editHwp5EquationScript(capture, script) {
-      if (arguments.length !== 2) throw Error('InvalidEquationScriptEditArguments');
+    /** An engine that cannot write the box, in HWPUNIT with the baseline in percent, keeps the old one. */
+    editHwp5EquationScript(capture, script, box = null) {
+      if (arguments.length < 2 || arguments.length > 3)
+        throw Error('InvalidEquationScriptEditArguments');
       if (!current(capture)) throw Error('StaleEquationScriptCapture');
       const value = checkedHwp5EquationScript(script);
       const bytes = encoder.encode(
-        JSON.stringify({ schemaVersion: 1, lease: captures.get(capture), script: value }),
+        JSON.stringify({
+          schemaVersion: 1,
+          lease: captures.get(capture),
+          script: value,
+          ...(box &&
+            wasm.hwp5_edit_equation_box_edit_version?.() === 1 && {
+              box: { width: box.width, height: box.height, baseLine: box.baseLine },
+            }),
+        }),
       );
       if (bytes.length > maxWire) throw Error('LimitExceeded');
       captures.delete(capture);

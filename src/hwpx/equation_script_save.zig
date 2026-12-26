@@ -23,14 +23,15 @@ pub fn write(a: std.mem.Allocator, original: *const Tree, xml: []const u8, entri
     defer seen.deinit(a);
     var caches: std.AutoHashMapUnmanaged(usize, void) = .empty;
     defer caches.deinit(a);
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
     var changes: std.ArrayList(xml_writer.Change) = .empty;
     defer changes.deinit(a);
     for (entries) |entry| {
         if ((try seen.getOrPut(a, entry.equation)).found_existing) return error.DuplicateEquationScriptEdit;
         const node = mapping.get(entry.equation) orelse return error.SourceBindingMismatch;
         if (!std.mem.eql(u8, original.sourceOf(entry.equation), current.sourceOf(node))) return error.SourceBindingMismatch;
-        const prepared = try source_writer.prepare(a, &current, node, entry.text, options);
-        defer a.free(prepared);
+        const prepared = try source_writer.prepareSized(arena.allocator(), &current, node, entry.text, entry.box, options);
         if (prepared.len == 0) continue;
         try changes.appendSlice(a, prepared);
         const paragraph = try @import("paragraph_site_owner.zig").ancestor(&current, node);

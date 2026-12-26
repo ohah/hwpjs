@@ -204,3 +204,35 @@ test "equation script protection follows outer physical cells through a nested t
         }
     }
 }
+
+test "HWPX equation takes the frame of its new text along in one step of the history" {
+    const a = std.testing.allocator;
+    const sized = "<p:equation version='Equation Version 60' baseLine='85' baseUnit='1000' font='HYhwpEQ'><p:sz width='10' widthRelTo='ABSOLUTE' height='20' heightRelTo='ABSOLUTE' protect='0'/><p:script>A</p:script></p:equation>";
+    const input = try @import("test_formula_fixture.zig").zipWithSection(a, prefix ++ "<p:p><p:run>" ++ sized ++ "</p:run></p:p></s:sec>");
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    const node = try find(&session, .equation);
+    var h = try history.History.init(&session, 8, 1_000_000);
+    defer h.deinit();
+    var command: history.Command = .{ .kind = .equation_script, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "x over y", .equation_node = node, .equation_box = .{ .width = 1234, .height = 2300, .base_line = 66 } };
+    try std.testing.expect(try h.apply(&session, command));
+    try std.testing.expect(!try h.apply(&session, command));
+    var report = try @import("equation_display_styles.zig").read(a, &session, 0);
+    defer report.deinit();
+    try std.testing.expectEqualStrings("66", report.rows[0].base_line.?);
+    try std.testing.expectEqualStrings("1234", report.rows[0].source_size.?.width.?);
+    const changed = try session.save();
+    defer a.free(changed);
+    var reopened = try editor.open(a, changed, .{});
+    defer reopened.deinit();
+    const saved = reopened.sections[0].tree.source;
+    try std.testing.expect(std.mem.indexOf(u8, saved, "baseLine='66' baseUnit='1000'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, saved, "<p:sz width='1234' widthRelTo='ABSOLUTE' height='2300' heightRelTo='ABSOLUTE' protect='0'/><p:script>x over y</p:script>") != null);
+    command.equation_box.?.height = 0;
+    try std.testing.expectError(error.InvalidEquationBox, h.apply(&session, command));
+    try std.testing.expect(try h.undo(&session));
+    const undone = try session.save();
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, input, undone);
+}

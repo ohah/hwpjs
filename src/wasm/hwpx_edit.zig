@@ -384,6 +384,13 @@ export fn hwpx_edit_set_equation_script(section: u32, node: u32, ptr: [*]const u
     apply(.{ .kind = .equation_script, .section = section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = ptr[0..size], .equation_node = node }) catch |err| return fail(err);
     return 1;
 }
+/// The text of an equation with the frame that it makes, as one step of the history.
+export fn hwpx_edit_set_equation(section: u32, node: u32, ptr: [*]const u8, size: usize, width: u32, height: u32, base_line: u32) u32 {
+    if (size > hwpx_edit_equation_script_max_bytes()) return fail(error.LimitExceeded);
+    const line = std.math.cast(u8, base_line) orelse return fail(error.InvalidEquationBox);
+    apply(.{ .kind = .equation_script, .section = section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = ptr[0..size], .equation_node = node, .equation_box = .{ .width = width, .height = height, .base_line = line } }) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_dutmal_text(section: u32, node: u32, kind: u32) u32 {
     hwpx_edit_output_free();
     const selected = dutmalKind(kind) catch |err| return fail(err);
@@ -1460,7 +1467,7 @@ fn apply(command: histories.Command) !void {
             _ = try session.setDutmalText(command.section, command.dutmal_node, command.dutmal_kind, command.inserted);
         },
         .equation_script => {
-            _ = try session.setEquationScript(command.section, command.equation_node, command.inserted);
+            _ = try session.setEquation(command.section, command.equation_node, command.inserted, command.equation_box);
         },
         .picture_resize => {
             _ = if (command.picture_resize_anchor) |intent| try session.resizePictureAnchored(command.section, command.picture_node, command.picture_size, intent) else try session.resizePicture(command.section, command.picture_node, command.picture_size);

@@ -13,11 +13,17 @@ pub const Witness = struct {
     section_sha256: [32]u8,
     payload_sha256: [32]u8,
     control_sha256: [32]u8,
+    /// The control without its size, and the tail without its baseline, which a new frame changes.
+    control_rest_sha256: [32]u8,
+    tail_rest_sha256: [32]u8,
     attributes: u32,
     color: u32,
     tail_sha256: [32]u8,
 };
-pub const Request = struct { before: Witness, script: []const u8 };
+/// The frame that the text of an equation makes. The baseline is a percentage of the height.
+pub const Box = struct { width: u32, height: u32, base_line: i16 };
+/// Without a box the frame stays.
+pub const Request = struct { before: Witness, script: []const u8, box: ?Box = null };
 pub const ColorRequest = struct { before: Witness, expected_color_rgb: u32, color_rgb: u32 };
 pub const Mutation = union(enum) {
     script: Request,
@@ -38,6 +44,16 @@ pub fn digest(bytes: []const u8) [32]u8 {
     var value: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &value, .{});
     return value;
+}
+// Offsets in the payload of the control, and behind the text of the equation.
+const control_size = 16;
+const tail_baseline = 8;
+fn restDigest(bytes: []const u8, start: usize, length: usize) ![32]u8 {
+    if (bytes.len < start + length) return error.SourceBindingMismatch;
+    var hash = std.crypto.hash.sha2.Sha256.init(.{});
+    hash.update(bytes[0..start]);
+    hash.update(bytes[start + length ..]);
+    return hash.finalResult();
 }
 fn selected(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, node: usize) !query.Site {
     const sites = try query.sites(a, raw, version, current.paragraphs, .{});
@@ -98,10 +114,10 @@ fn observeScoped(a: std.mem.Allocator, decoded: []const []u8, document: *const m
         if (std.mem.eql(u8, &control_hash, &hash)) matching += 1;
     }
     if (matching != 1) return error.UnsupportedEquationAmbiguousOwner;
-    return .{ .selector = selector, .binding = binding, .site = site, .section_sha256 = digest(raw), .payload_sha256 = digest(node.record.framing.payload), .control_sha256 = control_hash, .attributes = detail.attributes, .color = detail.color, .tail_sha256 = digest(node.record.framing.payload[6 + detail.script.len ..]) };
+    return .{ .selector = selector, .binding = binding, .site = site, .section_sha256 = digest(raw), .payload_sha256 = digest(node.record.framing.payload), .control_sha256 = control_hash, .control_rest_sha256 = try restDigest(control.framing.payload, control_size, 8), .tail_rest_sha256 = try restDigest(node.record.framing.payload[6 + detail.script.len ..], tail_baseline, 2), .attributes = detail.attributes, .color = detail.color, .tail_sha256 = digest(node.record.framing.payload[6 + detail.script.len ..]) };
 }
 /// Replaces only count+script. Every byte after the old script is retained.
-pub fn patch(a: std.mem.Allocator, raw: []const u8, version: Version, node_index: usize, layout: @import("../body/equation.zig").Layout, expected_payload: [32]u8, script: []const u8, limit: usize) !?[]u8 {
+pub fn patch(a: std.mem.Allocator, raw: []const u8, version: Version, node_index: usize, layout: @import("../body/equation.zig").Layout, expected_payload: [32]u8, script: []const u8, box: ?Box, limit: usize) !?[]u8 {
     if (script.len == 0) return error.EmptyEquationScript;
     if (script.len > @import("equation_create_request.zig").max_script_bytes) return error.LimitExceeded;
     if (!std.unicode.utf8ValidateSlice(script)) return error.InvalidEquationScriptEncoding;
@@ -119,7 +135,15 @@ pub fn patch(a: std.mem.Allocator, raw: []const u8, version: Version, node_index
     const encoded = try std.unicode.utf8ToUtf16LeAlloc(a, script);
     defer a.free(encoded);
     const bytes = std.mem.sliceAsBytes(encoded);
-    if (std.mem.eql(u8, old.script, bytes)) return null;
+    if (box) |frame| if (frame.width == 0 or frame.height == 0 or frame.base_line < 0 or frame.base_line > 100) return error.InvalidEquationBox;
+    const control_node = node.parent orelse return error.OrphanEquation;
+    const control = tree.nodes[control_node].record.framing;
+    if (control.payload.len < control_size + 8) return error.SourceBindingMismatch;
+    const framed = if (box) |frame| blk: {
+        const now = control.payload[control_size..];
+        break :blk std.mem.readInt(u32, now[0..4], .little) != frame.width or std.mem.readInt(u32, now[4..8], .little) != frame.height or old.baseline != frame.base_line;
+    } else false;
+    if (std.mem.eql(u8, old.script, bytes) and !framed) return null;
     const suffix_start = try std.math.add(usize, 6, old.script.len);
     if (suffix_start > payload.len) return error.SourceBindingMismatch;
     const size = try std.math.add(usize, 6 + bytes.len, payload.len - suffix_start);
@@ -130,11 +154,20 @@ pub fn patch(a: std.mem.Allocator, raw: []const u8, version: Version, node_index
     std.mem.writeInt(u16, replacement[4..6], @intCast(units), .little);
     @memcpy(replacement[6..][0..bytes.len], bytes);
     @memcpy(replacement[6 + bytes.len ..], payload[suffix_start..]);
+    const control_payload = try a.dupe(u8, control.payload);
+    defer a.free(control_payload);
+    if (box) |frame| {
+        std.mem.writeInt(u32, control_payload[control_size..][0..4], frame.width, .little);
+        std.mem.writeInt(u32, control_payload[control_size + 4 ..][0..4], frame.height, .little);
+        std.mem.writeInt(i16, replacement[6 + bytes.len + tail_baseline ..][0..2], frame.base_line, .little);
+    }
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     for (tree.nodes, 0..) |record, index| {
         if (index == node_index) {
             try @import("../record_writer.zig").append(a, &out, 88, record.record.framing.level, replacement, limit);
+        } else if (framed and index == control_node) {
+            try @import("../record_writer.zig").append(a, &out, control.tag, control.level, control_payload, limit);
         } else {
             if (out.items.len > limit or record.record.framing.raw.len > limit - out.items.len) return error.LimitExceeded;
             try out.appendSlice(a, record.record.framing.raw);
@@ -170,7 +203,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     if (!std.meta.eql(actual, before)) return error.SourceBindingMismatch;
     const index = actual.selector.section;
     const bytes = (try switch (mutation) {
-        .script => |request| patch(a, decoded[index], version, actual.selector.equation_node, actual.selector.layout, actual.payload_sha256, request.script, limit),
+        .script => |request| patch(a, decoded[index], version, actual.selector.equation_node, actual.selector.layout, actual.payload_sha256, request.script, request.box, limit),
         .color => |request| patchColor(a, decoded[index], version, request, limit),
     }) orelse return null;
     errdefer a.free(bytes);
@@ -210,17 +243,38 @@ pub fn verifySaved(a: std.mem.Allocator, saved: []const u8, mutation: Mutation) 
     for (tree.nodes, 0..) |node, index| {
         if (node.record.framing.tag != 88) continue;
         const parent = node.parent orelse return error.OrphanEquation;
-        const hash = digest(tree.nodes[parent].record.framing.raw);
-        if (!std.mem.eql(u8, &hash, &before.control_sha256)) continue;
+        const control = tree.nodes[parent].record.framing;
+        const box = switch (mutation) {
+            .script => |request| request.box,
+            .color => null,
+        };
+        if (box) |frame| {
+            if (control.payload.len < control_size + 8) continue;
+            const rest = try restDigest(control.payload, control_size, 8);
+            if (!std.mem.eql(u8, &rest, &before.control_rest_sha256)) continue;
+            const now = control.payload[control_size..];
+            if (std.mem.readInt(u32, now[0..4], .little) != frame.width or std.mem.readInt(u32, now[4..8], .little) != frame.height) continue;
+        } else {
+            const hash = digest(control.raw);
+            if (!std.mem.eql(u8, &hash, &before.control_sha256)) continue;
+        }
         const row = try query.readSelected(a, raw, version, index, before.selector.layout, .{});
         const payload = node.record.framing.payload;
         switch (mutation) {
             .script => |request| {
                 const encoded = try std.unicode.utf8ToUtf16LeAlloc(a, request.script);
                 defer a.free(encoded);
-                if (!std.mem.eql(u8, row.script, std.mem.sliceAsBytes(encoded))) return error.EquationScriptVerificationFailed;
-                const tail_hash = digest(payload[6 + row.script.len ..]);
-                if (row.attributes != before.attributes or !std.mem.eql(u8, &tail_hash, &before.tail_sha256)) return error.EquationScriptVerificationFailed;
+                if (!std.mem.eql(u8, row.script, std.mem.sliceAsBytes(encoded))) {
+                    // Without its size a control can look like that of another equation.
+                    if (request.box != null) continue;
+                    return error.EquationScriptVerificationFailed;
+                }
+                const tail = payload[6 + row.script.len ..];
+                const same_tail = if (request.box) |frame|
+                    row.baseline == frame.base_line and std.mem.eql(u8, &(try restDigest(tail, tail_baseline, 2)), &before.tail_rest_sha256)
+                else
+                    std.mem.eql(u8, &digest(tail), &before.tail_sha256);
+                if (row.attributes != before.attributes or !same_tail) return error.EquationScriptVerificationFailed;
             },
             .color => |request| {
                 if (row.color != rgb.hwp5(request.color_rgb)) return error.EquationColorVerificationFailed;

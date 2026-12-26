@@ -81,7 +81,8 @@ export function createHwp5EquationScriptCommands(getEditor, writable) {
         leaseKey,
       };
     },
-    edit(input) {
+    /** `boxOf` tells the box that the new script needs, or null to leave the old one. */
+    edit(input, boxOf = () => null) {
       const v = message(input, ['kind', 'leaseKey', 'script']);
       if (v.kind !== 'hwp5-equation-script-edit' || typeof v.leaseKey !== 'string')
         throw Error('InvalidHwp5EquationScriptRequest');
@@ -95,9 +96,11 @@ export function createHwp5EquationScriptCommands(getEditor, writable) {
         editor.isHwp5EquationScriptCurrent(owned.capture) !== true
       )
         throw Error('StaleHwp5EquationScriptCapture');
+      const { section, equationNode } = owned.capture,
+        box = boxOf(section, equationNode, script);
       active = null;
       // Advisory checks are over. Native consumes and validates its retained owner/epoch.
-      return editor.editHwp5EquationScript(owned.capture, script);
+      return editor.editHwp5EquationScript(owned.capture, script, box);
     },
     close(input) {
       const v = message(input, ['kind', 'leaseKey']);

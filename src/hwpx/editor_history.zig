@@ -90,6 +90,7 @@ pub const Command = struct {
     chart_text: usize = 0,
     dutmal_node: usize = 0,
     equation_node: usize = 0,
+    equation_box: ?@import("equation_script_write.zig").Box = null,
     source_table_insert: ?*const @import("source_table_insert.zig").Request = null,
     source_table_placed: ?*@import("source_table_insert.zig").Placed = null,
     equation_insert: ?*const @import("equation_insert.zig").Request = null,
@@ -550,7 +551,7 @@ pub const History = struct {
             },
             .equation_script => block: {
                 if (command.start != 0 or command.deleted != 0) return error.InvalidEquationScriptCommand;
-                break :block try session.setEquationScript(command.section, command.equation_node, command.inserted);
+                break :block try session.setEquation(command.section, command.equation_node, command.inserted, command.equation_box);
             },
             .picture_resize => block: {
                 if (command.start != 0 or command.deleted != 0 or command.inserted.len != 0) return error.InvalidPictureResizeCommand;

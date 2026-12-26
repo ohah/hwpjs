@@ -11,6 +11,8 @@ fn before() @import("../hwp5/edit/equation_script_edit.zig").Witness {
         .section_sha256 = @splat(1),
         .payload_sha256 = @splat(2),
         .control_sha256 = @splat(3),
+        .control_rest_sha256 = @splat(5),
+        .tail_rest_sha256 = @splat(6),
         .tail_sha256 = @splat(4),
         .attributes = 0,
         .color = 0,

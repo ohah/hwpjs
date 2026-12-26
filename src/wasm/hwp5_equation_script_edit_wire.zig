@@ -5,7 +5,8 @@ pub const max_request_bytes = 1024 * 1024;
 pub const max_reply_bytes = 2 * 1024 * 1024;
 pub const max_script_units = 65535;
 pub const max_script_bytes = @import("../hwp5/edit/equation_create_request.zig").max_script_bytes;
-pub const Commit = struct { schemaVersion: u32, lease: []const u8, script: []const u8 };
+pub const Box = struct { width: u32, height: u32, baseLine: u8 };
+pub const Commit = struct { schemaVersion: u32, lease: []const u8, script: []const u8, box: ?Box = null };
 pub fn leaseId(text: []const u8) !u64 {
     const value = try @import("../model/formatting_binding.zig").decimal(text);
     if (value == 0) return error.InvalidEquationScriptLease;

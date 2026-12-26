@@ -91,7 +91,7 @@ test "H5 equation script raw patch keeps all other records and complete metadata
     const w = try witness(s);
     const raw = try section(raw_fixture);
     defer a.free(raw);
-    const changed = (try edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "z", 32 * 1024 * 1024)).?;
+    const changed = (try edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "z", null, 32 * 1024 * 1024)).?;
     defer a.free(changed);
     var before = @import("../record.zig").Iterator.init(raw, .{});
     var after = @import("../record.zig").Iterator.init(changed, .{});
@@ -109,6 +109,31 @@ test "H5 equation script raw patch keeps all other records and complete metadata
         }
     }
     try std.testing.expectEqual(null, try after.next());
+}
+test "H5 equation script takes a frame along in one step of the history" {
+    const s = try open();
+    defer s.close();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    const before = try save(s);
+    defer a.free(before);
+    const box: edit.Box = .{ .width = 4321, .height = 2100, .base_line = 67 };
+    try std.testing.expectError(error.InvalidEquationBox, h.apply(s, .{ .edit_equation_script = .{ .before = try witness(s), .script = "y", .box = .{ .width = 0, .height = 1, .base_line = 1 } } }));
+    try std.testing.expect(try h.apply(s, .{ .edit_equation_script = .{ .before = try witness(s), .script = "{a+b} over c", .box = box } }));
+    const after = try save(s);
+    defer a.free(after);
+    try script(after, "{a+b} over c");
+    const rows = try s.equationBoxes(a, 0);
+    defer a.free(rows);
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    try std.testing.expectEqual(box.width, rows[0].width);
+    try std.testing.expectEqual(box.height, rows[0].height);
+    // The same text can get another frame alone.
+    try std.testing.expect(try h.apply(s, .{ .edit_equation_script = .{ .before = try witness(s), .script = "{a+b} over c", .box = .{ .width = 5000, .height = 2100, .base_line = 67 } } }));
+    try std.testing.expect(try h.undo(s));
+    try sameSave(s, after);
+    try std.testing.expect(try h.undo(s));
+    try sameSave(s, before);
 }
 test "H5 equation script stale forged owner payload and section reject atomically" {
     const s = try open();
@@ -159,16 +184,16 @@ test "H5 equation script bounded raw patch exact output cap and plus one refuse"
     const w = try witness(s);
     const raw = try section(raw_fixture);
     defer a.free(raw);
-    const result = (try edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "x", 32 * 1024 * 1024)).?;
+    const result = (try edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "x", null, 32 * 1024 * 1024)).?;
     defer a.free(result);
-    const exact = (try edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "x", result.len)).?;
+    const exact = (try edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "x", null, result.len)).?;
     defer a.free(exact);
     try std.testing.expectEqualSlices(u8, result, exact);
-    try std.testing.expectError(error.LimitExceeded, edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "x", result.len - 1));
+    try std.testing.expectError(error.LimitExceeded, edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, "x", null, result.len - 1));
     const too_long = try a.alloc(u8, 65536);
     defer a.free(too_long);
     @memset(too_long, 'x');
-    try std.testing.expectError(error.LimitExceeded, edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, too_long, 32 * 1024 * 1024));
+    try std.testing.expectError(error.LimitExceeded, edit.patch(a, raw, .{ .raw = 0x05000300 }, w.site.equation_node, .with_font, w.payload_sha256, too_long, null, 32 * 1024 * 1024));
 }
 
 // Append one independently authored plain sibling. The approved equation

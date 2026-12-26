@@ -103,7 +103,8 @@ import { attachCheckBoxes } from './checkbox-content.mjs';
 import { attachDutmal } from './dutmal-content.mjs';
 import { attachCharacterCompositions } from './character-composition-content.mjs';
 import { attachEquations } from './equation-content.mjs';
-import { attachEquationRendering } from './equation-render-content.mjs';
+import { attachEquationRendering, equationBox } from './equation-render-content.mjs';
+import { equationBoxWithin, equationRoom } from './equation-room.mjs';
 import {
   projectFieldLabelDisplay,
   projectReadOnlyDisplay,
@@ -419,6 +420,30 @@ export function createReaderRuntime({
     () => editor,
     () => format === 'hwp5' && historyEnabled && !historyPoisoned && !documentWindow,
   );
+  /** The box that an equation needs for a new script. Null leaves the one of the file. */
+  const editedEquationBox = (section, node, script) => {
+    try {
+      const style =
+        format === 'hwpx'
+          ? editor.equationStyles(section).find((row) => row.node === node)
+          : {
+              font: 'HYhwpEQ',
+              base_unit: editor
+                .equationSnapshot(section, 'version-only')
+                .find((row) => row.site.equationNode === node).fontSize,
+            };
+      const box = equationBox(editor, {
+        script,
+        font: style.font ?? 'HYhwpEQ',
+        baseUnit: style.base_unit,
+      });
+      if (!box) return null;
+      const content = format === 'hwpx' ? hwpxDisplay() : hwp5Display();
+      return equationBoxWithin(box, equationRoom(content, section, node));
+    } catch {
+      return null;
+    }
+  };
   const pageRestarts = createPageRestartCommands(
     () => editor,
     () =>
@@ -2635,7 +2660,7 @@ export function createReaderRuntime({
         return;
       }
       if (message.kind === 'hwp5-equation-script-edit') {
-        atomicOutcome = hwp5EquationScripts.edit(message);
+        atomicOutcome = hwp5EquationScripts.edit(message, editedEquationBox);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
@@ -3537,6 +3562,10 @@ export function createReaderRuntime({
                 bytes: editor.saveForDisplay(),
               }),
         });
+      } else if (message.kind === 'equation-box') {
+        if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('EquationBoxUnavailable');
+        const { script, font, baseUnit } = message;
+        reply({ kind: message.kind, box: equationBox(editor, { script, font, baseUnit }) });
       } else if (message.kind === 'compose-tables') {
         if (!module || !['hwpx', 'hwp5'].includes(format)) throw Error('TablePasteUnavailable');
         const { blocks, base } = message;
@@ -5297,7 +5326,7 @@ export function createReaderRuntime({
       } else if (message.kind === 'equation-script-set') {
         if (format !== 'hwpx') throw new Error('UnsupportedEquationScriptEditing');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        writeEquationScript(editor, message);
+        writeEquationScript(editor, message, editedEquationBox);
         applied = true;
         const equation = readEquationScript(editor, message);
         reader = await createHwpxReader(module);

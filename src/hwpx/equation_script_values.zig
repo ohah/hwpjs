@@ -2,7 +2,7 @@
 const std = @import("std");
 const source = @import("equation_script_write.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
-pub const Entry = struct { equation: usize, text: []u8 };
+pub const Entry = struct { equation: usize, text: []u8, box: ?source.Box = null };
 pub const max_entries = (@import("equation.zig").Options{}).max_equations;
 pub const Values = struct {
     entries: std.ArrayList(Entry) = .empty,
@@ -38,11 +38,13 @@ pub const Values = struct {
     pub fn matchesSavedObject(self: *const Values, a: std.mem.Allocator, tree: *const Tree, node: usize, saved: []const u8, options: source.Options) !bool {
         const fragment = tree.sourceOf(node);
         const index = try self.find(node) orelse return std.mem.eql(u8, fragment, saved);
-        const changes = try source.prepare(a, tree, node, self.entries.items[index].text, options);
-        defer a.free(changes);
+        var arena = std.heap.ArenaAllocator.init(a);
+        defer arena.deinit();
+        const entry = self.entries.items[index];
+        const changes = try source.prepareSized(arena.allocator(), tree, node, entry.text, entry.box, options);
         const element = tree.elements[node];
         for (changes) |*change| {
-            if (change.start < element.start_tag.end or change.end > element.end or change.run_opening != null)
+            if (change.start < element.start_tag.start or change.end > element.end or change.run_opening != null)
                 return error.SourceBindingMismatch;
             change.start -= element.start_tag.start;
             change.end -= element.start_tag.start;
@@ -50,6 +52,12 @@ pub const Values = struct {
         const expected = try @import("xml_source_writer.zig").write(a, fragment, changes, options.max_output_bytes);
         defer a.free(expected);
         return std.mem.eql(u8, expected, saved);
+    }
+
+    /// The frame that an edit gave an equation, or null when the source still holds.
+    pub fn boxOf(self: *const Values, equation: usize) ?source.Box {
+        const index = (self.find(equation) catch return null) orelse return null;
+        return self.entries.items[index].box;
     }
 
     pub fn clone(self: *const Values, a: std.mem.Allocator) !Values {
@@ -62,7 +70,7 @@ pub const Values = struct {
         for (self.entries.items) |entry| {
             if ((try seen.getOrPut(a, entry.equation)).found_existing) return error.DuplicateEquationScriptEdit;
             const text = try a.dupe(u8, entry.text);
-            result.entries.appendAssumeCapacity(.{ .equation = entry.equation, .text = text });
+            result.entries.appendAssumeCapacity(.{ .equation = entry.equation, .text = text, .box = entry.box });
         }
         return result;
     }
@@ -80,28 +88,36 @@ pub const Values = struct {
     /// All validation/allocation happens before one swap. Restoring the decoded
     /// original removes the override so exact source serialization is possible.
     pub fn set(self: *Values, a: std.mem.Allocator, tree: *const Tree, equation: usize, text: []const u8, options: source.Options, max_owned_bytes: usize) !bool {
+        return self.setSized(a, tree, equation, text, null, options, max_owned_bytes);
+    }
+
+    /// Without a box the frame stays as it is now.
+    pub fn setSized(self: *Values, a: std.mem.Allocator, tree: *const Tree, equation: usize, text: []const u8, box: ?source.Box, options: source.Options, max_owned_bytes: usize) !bool {
         const original = try source.readValue(a, tree, equation, options);
         defer a.free(original);
         try source.validateValue(a, text, options);
         const index = try self.find(equation);
         const previous = if (index) |at| self.entries.items[at].text else original;
-        if (std.mem.eql(u8, previous, text)) return false;
+        const old_box = if (index) |at| self.entries.items[at].box else null;
+        const next_box = box orelse old_box;
+        if (std.mem.eql(u8, previous, text) and std.meta.eql(old_box, next_box)) return false;
         if (try @import("inline_object_owner.zig").contentProtected(a, tree, equation)) return error.ProtectedEquationScriptOwner;
         var candidate = try self.clone(a);
         defer candidate.deinit(a);
         if (index) |at| {
-            if (std.mem.eql(u8, original, text)) {
+            if (next_box == null and std.mem.eql(u8, original, text)) {
                 a.free(candidate.entries.orderedRemove(at).text);
             } else {
                 const owned = try a.dupe(u8, text);
                 a.free(candidate.entries.items[at].text);
                 candidate.entries.items[at].text = owned;
+                candidate.entries.items[at].box = next_box;
             }
         } else {
             if (candidate.entries.items.len >= max_entries) return error.LimitExceeded;
             const owned = try a.dupe(u8, text);
             errdefer a.free(owned);
-            try candidate.entries.append(a, .{ .equation = equation, .text = owned });
+            try candidate.entries.append(a, .{ .equation = equation, .text = owned, .box = next_box });
         }
         _ = try candidate.byteSize(max_owned_bytes);
         std.mem.swap(Values, self, &candidate);

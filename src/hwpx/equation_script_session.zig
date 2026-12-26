@@ -14,13 +14,13 @@ pub fn read(session: *const editor.Session, section: usize, node: usize) ![]u8 {
     const part = &session.sections[section];
     return part.equation_scripts.read(session.allocator, &part.tree, node, options(session));
 }
-pub fn set(session: *editor.Session, section: usize, node: usize, text: []const u8) !bool {
+pub fn set(session: *editor.Session, section: usize, node: usize, text: []const u8, box: ?@import("equation_script_write.zig").Box) !bool {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     const a = session.allocator;
     const part = &session.sections[section];
     var values = try part.equation_scripts.clone(a);
     defer values.deinit(a);
-    if (!try values.set(a, &part.tree, node, text, options(session), session.options.max_text_bytes)) return false;
+    if (!try values.setSized(a, &part.tree, node, text, box, options(session), session.options.max_text_bytes)) return false;
     const sections = try a.dupe(editor.Section, session.sections);
     defer a.free(sections);
     sections[section].equation_scripts = values;

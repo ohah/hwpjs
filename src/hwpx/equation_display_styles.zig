@@ -1,4 +1,4 @@
-//! Source display attributes only. Script edits do not rewrite these values.
+//! Source display attributes, with the frame that a script edit gave.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const fields = @import("equation_fields.zig");
@@ -50,6 +50,12 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
                 break :blk null;
             },
         };
+        const box = session.sections[section].equation_scripts.boxOf(site.node) orelse continue;
+        row.base_line = try std.fmt.allocPrint(owned, "{d}", .{box.base_line});
+        if (row.source_size) |*size| {
+            size.width = try std.fmt.allocPrint(owned, "{d}", .{box.width});
+            size.height = try std.fmt.allocPrint(owned, "{d}", .{box.height});
+        }
     }
     return .{ .arena = arena, .rows = rows };
 }

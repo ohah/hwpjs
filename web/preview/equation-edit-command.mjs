@@ -15,7 +15,8 @@ export function readEquationScript(editor, message) {
   };
 }
 
-export function writeEquationScript(editor, message) {
+/** `boxOf` tells the box that the new script needs, or null to leave the old one. */
+export function writeEquationScript(editor, message, boxOf = () => null) {
   if (
     !Number.isInteger(message.expectedRevision) ||
     message.expectedRevision < 0 ||
@@ -27,5 +28,6 @@ export function writeEquationScript(editor, message) {
     throw new Error('EquationRevisionMismatch');
   if (editor.equationScript(message.section, message.node) !== message.before)
     throw new Error('EquationScriptMismatch');
-  editor.setEquationScript(message.section, message.node, message.value);
+  const { section, node, value } = message;
+  editor.setEquationScript(section, node, value, boxOf(section, node, value));
 }

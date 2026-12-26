@@ -72,6 +72,48 @@ pub fn write(a: std.mem.Allocator, tree: *const trees.Tree, equation: usize, val
     return @import("xml_source_writer.zig").write(a, tree.source, changes, options.max_output_bytes);
 }
 
+/// The frame that the text of an equation makes: what `sz` and `baseLine` say.
+pub const Box = struct { width: u32, height: u32, base_line: u8 };
+
+/// The changes that give an equation another frame, in `arena`. None where the file sizes it by a page.
+fn boxChanges(arena: std.mem.Allocator, tree: *const trees.Tree, equation: usize, box: Box, options: Options, changes: *std.ArrayList(Change)) !void {
+    if (box.width == 0 or box.height == 0 or box.base_line == 0 or box.base_line > 100) return error.InvalidEquationBox;
+    var budget: @import("equation_fields.zig").Budget = .{ .max = options.max_script_bytes };
+    const size = (try @import("equation_source_size.zig").read(arena, arena, tree, equation, 4096, &budget)) orelse return;
+    for ([_]?[]const u8{ size.width_relative_to, size.height_relative_to }) |relative| if (relative) |name| if (!std.mem.eql(u8, name, "ABSOLUTE")) return;
+    const attributes = @import("xml_scalar_attributes_upsert.zig");
+    const digits = struct {
+        fn of(a: std.mem.Allocator, value: u32) ![]const u8 {
+            return std.fmt.allocPrint(a, "{d}", .{value});
+        }
+    }.of;
+    const tags = [_]struct { node: usize, tag: []const u8 }{
+        .{ .node = equation, .tag = try attributes.write(arena, tree, equation, &.{"baseLine"}, .{try digits(arena, box.base_line)}, options.max_output_bytes) },
+        .{ .node = size.node, .tag = try attributes.write(arena, tree, size.node, &.{ "width", "height" }, .{ try digits(arena, box.width), try digits(arena, box.height) }, options.max_output_bytes) },
+    };
+    for (tags) |item| {
+        const span = tree.elements[item.node].start_tag;
+        if (std.mem.eql(u8, item.tag, tree.source[span.start..span.end])) continue;
+        try changes.append(arena, .{ .start = span.start, .end = span.end, .text = "", .serialized_xml = item.tag });
+    }
+}
+
+/// The changes for a new text and its frame, in `arena` and in the order of the source.
+pub fn prepareSized(arena: std.mem.Allocator, tree: *const trees.Tree, equation: usize, value: []const u8, box: ?Box, options: Options) ![]Change {
+    const text = try prepare(arena, tree, equation, value, options);
+    const frame = box orelse return text;
+    if (try @import("inline_object_owner.zig").contentProtected(arena, tree, equation)) return error.ProtectedEquationScriptOwner;
+    var changes: std.ArrayList(Change) = .empty;
+    try boxChanges(arena, tree, equation, frame, options, &changes);
+    try changes.appendSlice(arena, text);
+    std.mem.sort(Change, changes.items, {}, struct {
+        fn less(_: void, left: Change, right: Change) bool {
+            return left.start < right.start;
+        }
+    }.less);
+    return changes.toOwnedSlice(arena);
+}
+
 /// Owned change list borrowing value; keep value alive through serialization.
 pub fn prepare(a: std.mem.Allocator, tree: *const trees.Tree, equation: usize, value: []const u8, options: Options) ![]Change {
     const leaf = try target(a, tree, equation, options);

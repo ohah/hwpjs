@@ -2867,7 +2867,8 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
-    setEquationScript(section, node, value) {
+    /** The box, in HWPUNIT with the baseline in percent, is left out by engines that cannot write it. */
+    setEquationScript(section, node, value, box = null) {
       ready();
       [section, node].forEach(uint);
       if (
@@ -2881,7 +2882,19 @@ export async function createHwpxEditor(source) {
       const bytes = encodedText(value);
       if (bytes.length > maxBytes) throw new Error('LimitExceeded');
       memory.withBytes(bytes, (ptr, size) => {
-        if (!wasm.hwpx_edit_set_equation_script(section, node, ptr, size)) throw memory.error();
+        const done =
+          box && typeof wasm.hwpx_edit_set_equation === 'function'
+            ? wasm.hwpx_edit_set_equation(
+                section,
+                node,
+                ptr,
+                size,
+                box.width,
+                box.height,
+                box.baseLine,
+              )
+            : wasm.hwpx_edit_set_equation_script(section, node, ptr, size);
+        if (!done) throw memory.error();
       });
     },
     equationSites(section, options) {

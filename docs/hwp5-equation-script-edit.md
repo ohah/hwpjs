@@ -18,7 +18,7 @@ observeEquationScriptEdit는 section/equation_node/명시 layout을 받고 현�
 
 기존 Section.rebased_source와 clone/checkpoint를 재사용해 현재 text/field/form/picture/table 의미값을 유지한다. pending table·자원 state는 교체하지 않는다. 후보 State에서 실제 전체 CFB save를 수행하고 새 Source로 재열어 동일한 유일 CTRL_HEADER 원문 소유자의 script를 검증한 뒤 Section 하나를 게시한다. 모호한 소유자나 writer가 원문 common을 변경하는 미지원 조합은 게시 전에 거부한다. 실질 변경 없음은 null 준비 결과라 이력·redo를 바꾸지 않는다.
 
-수식 박스 크기·위치·baseline은 편집하지 않는다. 고정 geometry의 기존 줄 위치는 유지하며 내용에 맞춘 자동 크기 측정·재조판은 제공하지 않는다. 변경 후 기본 save는 기존 LayoutReflowRequired로 거부하며 명시 allow_stale_layout 정책을 유지한다. 이 선택을 정상 재조판 완료로 표시하지 않는다.
+요청에 `box`가 있으면 수식 박스의 크기와 baseline을 함께 바꾸고(`hwp5_edit_equation_box_edit_version() == 1`), 없으면 그대로 둔다. 위치는 편집하지 않는다. 박스 크기는 화면 쪽이 재어 넘기고(`web/preview/equation-render-content.mjs`의 `equationBox`) 엔진은 재지 않는다. 저장된 줄 위치는 유지하며 재조판하지 않는다. 변경 후 기본 save는 기존 LayoutReflowRequired로 거부하며 명시 allow_stale_layout 정책을 유지한다. 이 선택을 정상 재조판 완료로 표시하지 않는다.
 
 ## 검증과 남은 작업
 

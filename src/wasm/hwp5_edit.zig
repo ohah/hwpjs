@@ -2804,6 +2804,10 @@ fn equationScriptEditHistory() !*History {
 export fn hwp5_edit_equation_script_edit_version() u32 {
     return 1;
 }
+/// A script edit can carry the frame of the equation.
+export fn hwp5_edit_equation_box_edit_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_equation_script_edit_capture(section: u32, node: u32, selected_layout: u32) u32 {
     // Clear first: invalid layout/selector, closed session and allocation errors
     // must not leave a previous capture usable.
@@ -2840,7 +2844,11 @@ export fn hwp5_edit_equation_script_edit_commit(ptr: [*]const u8, size: usize) u
     const view = view_epoch.current() catch |err| return fail(err);
     equation_script_lease.validate(lease, wire.leaseId(parsed.value.lease) catch |err| return fail(err), .{ .session = @intFromPtr(current), .view_epoch = view, .history_revision = h.revision() }, current.historyTicket() catch |err| return fail(err)) catch |err| return fail(err);
     const revision = h.revision();
-    apply(.{ .edit_equation_script = .{ .before = lease.before, .script = parsed.value.script } }) catch |err| {
+    apply(.{ .edit_equation_script = .{
+        .before = lease.before,
+        .script = parsed.value.script,
+        .box = if (parsed.value.box) |box| .{ .width = box.width, .height = box.height, .base_line = box.baseLine } else null,
+    } }) catch |err| {
         _ = fail(err);
         return if (h.stats().poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
     };
