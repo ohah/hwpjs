@@ -1,6 +1,7 @@
 // Text of a block of table cells: what a copy takes, what Delete removes and where a paste goes.
 import { selectionLines } from './styled-clipboard.mjs';
 import { linesToHtml } from './styled-html.mjs';
+import { tableBorderPaintIndex } from './table-border-plan.mjs';
 import { sourceTextChange } from './text-offsets.mjs';
 
 const OBJECT = '\ufffc';
@@ -40,9 +41,34 @@ const escaped = (text) =>
     .replaceAll('>', '&gt;')
     .replaceAll('\n', '<br>');
 
+const CSS_LINES = {
+  SOLID: 'solid',
+  DASH: 'dashed',
+  LONG_DASH: 'dashed',
+  DASH_DOT: 'dashed',
+  DASH_DOT_DOT: 'dashed',
+  DOT: 'dotted',
+  CIRCLE: 'dotted',
+};
+/** The lines around a cell and its color. A pixel is a 96th of an inch. */
+function lookCss(plan) {
+  if (plan?.state !== 'strokes' && plan?.state !== 'none') return [];
+  const lines = ['left', 'right', 'top', 'bottom'].map((side, edge) => {
+    const own = plan.strokes?.find((stroke) => stroke.edge === edge);
+    if (!own) return `border-${side}:none`;
+    const { width, color, line = 'SOLID' } = own;
+    return `border-${side}:${Math.round((width * 2540) / 96) / 100}mm ${CSS_LINES[line] ?? 'double'} ${color}`;
+  });
+  const { fill } = plan;
+  // A gradation goes on as its first color.
+  const color = fill?.state === 'solid' ? fill.color : fill?.stops?.[0]?.color;
+  return [...lines, ...(/^#[0-9a-f]{6}$/i.test(color ?? '') ? [`background-color:${color}`] : [])];
+}
+
 /** The room of a cell and where its text stands. A point is 100 HWPUNIT. */
-function cellStyle({ width, sourceVerticalAlignment }) {
+function cellStyle({ width, sourceVerticalAlignment }, look) {
   const css = [
+    ...lookCss(look),
     width > 0 && `width:${width / 100}pt`,
     ['vertical-align:top', 'vertical-align:middle', 'vertical-align:bottom'][
       sourceVerticalAlignment
@@ -84,12 +110,17 @@ function cellHtml(content, table, cell) {
 
 export function cellBlockHtml(content, table, cells) {
   const rows = new Map();
+  const looks =
+    content.tableBorderSources || content.hwp5BorderFillSources
+      ? tableBorderPaintIndex(content).cells
+      : null;
+  const lookOf = ({ listNode }) => looks?.get(`${table.section}:${table.tableNode}:${listNode}`);
   for (const cell of [...cells].sort((a, b) => a.row - b.row || a.column - b.column)) {
     const [down, across] = span(cell);
     rows.set(
       cell.row,
       (rows.get(cell.row) ?? '') +
-        `<td${down > 1 ? ` rowspan="${down}"` : ''}${across > 1 ? ` colspan="${across}"` : ''}${cellStyle(cell)}>` +
+        `<td${down > 1 ? ` rowspan="${down}"` : ''}${across > 1 ? ` colspan="${across}"` : ''}${cellStyle(cell, lookOf(cell))}>` +
         `${cellHtml(content, table, cell)}</td>`,
     );
   }

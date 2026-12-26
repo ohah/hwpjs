@@ -86,8 +86,9 @@ function visibleEdge({ line, width = 'medium', color }) {
   const nearest = CELL_BORDER_WIDTHS.reduce((best, each) =>
     Math.abs(each - hundredths) < Math.abs(best - hundredths) ? each : best,
   );
-  // The thinnest line of a screen is the usual one of a document.
-  return { style, width: own <= 80 ? 12 : nearest, color: cssColor(color) ?? 0 };
+  // The thinnest line of a screen is the usual one of a document. Paper is measured in millimeters.
+  const exact = /mm$/.test(width);
+  return { style, width: own <= 80 && !exact ? 12 : nearest, color: cssColor(color) ?? 0 };
 }
 
 const TEXT_OF = (line) => line.runs.map((run) => run.text).join('');

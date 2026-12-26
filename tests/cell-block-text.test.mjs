@@ -103,3 +103,37 @@ test('붙이기는 블록 첫 칸부터 채우고 남는 글은 센다', () => {
     ['본문', '이름', '값', '첫 줄', '둘째 줄', '\ufffc그림 옆\ufffc', '값'],
   );
 });
+
+test('복사한 표는 칸의 테두리와 배경을 함께 싣는다', () => {
+  const [own] = table.cells;
+  const edge = (style, width, color) => ({ style, width, color });
+  const style = {
+    unknown_children: 0,
+    unknown_attributes: 0,
+    fill_node: null,
+    three_d: '0',
+    shadow: '0',
+    diagonal: null,
+    edges: [
+      edge('SOLID', '0.4 mm', '#ff0000'),
+      edge('NONE', '0.1 mm', '#000000'),
+      edge('DASH', '0.12 mm', '#0000ff'),
+      edge('DOUBLE_SLIM', '0.5 mm', '#000000'),
+    ],
+  };
+  const report = {
+    section: 0,
+    sourceOnly: true,
+    cells: [{ table_node: 3, list_node: 4, style_index: 0 }],
+    styles: [style],
+  };
+  const html = cellBlockHtml(
+    { ...content, tables: [], tableBorderSources: [report] },
+    { ...table, tableNode: 3 },
+    [{ ...own, listNode: 4 }],
+  );
+  assert.match(
+    html,
+    /border-left:0\.4mm solid #ff0000;border-right:none;border-top:0\.12mm dashed #0000ff;border-bottom:0\.5mm double #000000/,
+  );
+});
