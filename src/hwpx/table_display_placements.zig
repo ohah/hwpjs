@@ -7,6 +7,8 @@ pub const Placement = struct {
     parent_table_node: ?usize,
     parent_list_node: ?usize,
     anchor_unit: ?usize = null,
+    /// A control or an object beside the text stands before the table in its paragraph.
+    after_control: bool = false,
 };
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Placement {
@@ -38,6 +40,8 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
                 try @import("table_display_host.zig").anchorUnit(a, &section.tree, &current.paragraphs[paragraph - section.first_paragraph], binding.owner.table_node)
             else
                 null,
+            .after_control = direct_anchor and current.paragraphs[paragraph - section.first_paragraph].generated_id == null and
+                try @import("table_leading_control.zig").precedes(a, &section.tree, binding.owner.table_node),
         });
     }
     return output.toOwnedSlice(a);

@@ -1,3 +1,4 @@
+import { lineAboveWideTable } from './line-above-wide-table.mjs';
 import { pageSequenceReference } from './page-sequence-reference.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { measureTableCells } from './table-cell-measurement.mjs';
@@ -448,6 +449,21 @@ export function layoutFloatingTableBody(
     const documentMetrics = usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat);
     let unit = 0,
       empty = paragraph.text.length === 0;
+    const pushed = group.find(
+      (item) => item.inline && item.table.anchorUnit === paragraph.afterControlUnit,
+    );
+    const lineAbove =
+      pushed && !paragraph.text.slice(0, pushed.table.anchorUnit).replaceAll('\ufffc', '')
+        ? lineAboveWideTable(
+            paragraph,
+            pushed.table.anchorUnit,
+            pushed.width,
+            current.page.width,
+            measure,
+          )
+        : null;
+    // The table finds its own page when it does not fit below this line.
+    if (lineAbove) cursor += lineAbove.height;
     while (unit < paragraph.text.length || empty) {
       if (rows.length + flowAnchors.length >= maxRows)
         return unavailable('TablePageProjectionLimit');

@@ -1,5 +1,6 @@
 export function attachTablePlacements(editor, sections, content, paragraphOffset = 0) {
   content.tablePlacementsErrors = [];
+  for (const paragraph of content.paragraphs ?? []) delete paragraph.afterControlUnit;
   for (const section of sections) {
     let placements;
     try {
@@ -16,6 +17,12 @@ export function attachTablePlacements(editor, sections, content, paragraphOffset
       if (!table) continue;
       table.hostParagraph = placement.paragraph + paragraphOffset;
       if (Object.hasOwn(placement, 'anchorUnit')) table.anchorUnit = placement.anchorUnit;
+      const host = placement.afterControl
+        ? content.paragraphs?.find(
+            (row) => row.section === section.index && row.paragraph === table.hostParagraph,
+          )
+        : undefined;
+      if (host) host.afterControlUnit ??= placement.anchorUnit;
       table.parentTableNode = placement.parentTableNode;
       table.parentListNode = placement.parentListNode;
     }

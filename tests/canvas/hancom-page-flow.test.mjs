@@ -7,6 +7,7 @@ import {
   withoutSpaceBelowTables,
 } from '../../web/preview/below-host-floating-table-flow.mjs';
 import { endMarkHeight } from '../../web/preview/paragraph-end-mark.mjs';
+import { measureInlineObjectParagraph } from '../../web/preview/inline-object-paragraph-measurement.mjs';
 
 // A page of 100 pixels of text.
 const setting = {
@@ -202,4 +203,38 @@ test('another column layout begins below the letters of the last line, at the di
     result.rows.map((row) => Math.round(row.y - result.pages[0].page.y)),
     [0, 30, 60],
   );
+});
+
+test('a table wider than its line goes below a control that stands before it', () => {
+  const measure = (text) => ({ width: text.length * 10, height: 20 });
+  const host = (more) => ({
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc',
+    paragraphShape: { ...shape, alignment: 0, legacySpacingKind: 0, legacySpacing: 160 },
+    ...more,
+  });
+  const place = (width, more) => {
+    const table = { objectNode: 7, unit: 0, width, height: 50 };
+    const result = measureInlineObjectParagraph(host(more), [table], 100, measure, {
+      allowLineOverflow: true,
+    });
+    assert.equal(result.state, 'measured', result.error);
+    return [
+      result.rows.map((row) => [row.kind, row.y]),
+      result.anchors[0].rowIndex,
+      result.anchors[0].y,
+    ];
+  };
+  const alone = [[['text', 0]], 0, 0];
+  assert.deepEqual(place(101, { afterControlUnit: 0 }), [
+    [
+      ['gap', 0],
+      ['text', 32],
+    ],
+    1,
+    32,
+  ]);
+  assert.deepEqual(place(100, { afterControlUnit: 0 }), alone, 'a table that fits');
+  assert.deepEqual(place(101, {}), alone, 'after the settings of the section alone');
 });

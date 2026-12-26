@@ -414,6 +414,7 @@ test {
     _ = @import("hwpx/rectangle_display_host.zig");
     _ = @import("hwpx/drawing_paint_values.zig");
     _ = @import("hwpx/table_display_placements.zig");
+    _ = @import("hwpx/table_leading_control.zig");
     _ = @import("wasm/table_placements_wire.zig");
     _ = @import("wasm/hwpx_picture_sites_wire.zig");
     _ = @import("wasm/hwpx_picture_geometry_wire.zig");

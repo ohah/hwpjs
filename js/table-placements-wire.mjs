@@ -30,14 +30,16 @@ export function decodeTablePlacements(bytes, format = 'hwpx') {
       return fail();
     seen.add(tableNode);
     const anchorUnit = hasAnchor ? view.getUint32(at + 20, true) : 0,
-      anchorPresent = hasAnchor ? view.getUint32(at + 24, true) : 0;
-    if (anchorPresent > 1 || (!anchorPresent && anchorUnit !== 0)) return fail();
+      anchorFlags = hasAnchor ? view.getUint32(at + 24, true) : 0,
+      anchorPresent = (anchorFlags & 1) === 1;
+    if (anchorFlags > 3 || anchorFlags === 2 || (!anchorPresent && anchorUnit !== 0)) return fail();
     return {
       tableNode,
       paragraph,
       parentTableNode: flags ? parentTable : null,
       parentListNode: flags ? parentList : null,
       ...(hasAnchor ? { anchorUnit: anchorPresent ? anchorUnit : null } : {}),
+      ...(anchorFlags & 2 ? { afterControl: true } : {}),
     };
   });
   const byNode = new Map(rows.map((row) => [row.tableNode, row])),

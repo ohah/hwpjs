@@ -25,7 +25,8 @@ fn encodeRows(a: std.mem.Allocator, rows: anytype, magic: *const [4]u8) ![]u8 {
         if (has_anchor) {
             const at = 8 + index * stride;
             std.mem.writeInt(u32, bytes[at + 20 ..][0..4], std.math.cast(u32, row.anchor_unit orelse 0) orelse return error.LimitExceeded, .little);
-            std.mem.writeInt(u32, bytes[at + 24 ..][0..4], @intFromBool(row.anchor_unit != null), .little);
+            const flags = @as(u32, @intFromBool(row.anchor_unit != null)) | @as(u32, @intFromBool(row.after_control)) << 1;
+            std.mem.writeInt(u32, bytes[at + 24 ..][0..4], flags, .little);
         }
     }
     return bytes;
@@ -42,6 +43,9 @@ test "HWPX placement wire preserves parent absence and rejects half bindings wit
             try std.testing.expectEqual(@as(u32, 0), std.mem.readInt(u32, bytes[24..28], .little));
         }
     }.run, .{&rows});
+    const below = try encode(a, &.{.{ .table_node = 4, .paragraph = 1, .parent_table_node = null, .parent_list_node = null, .anchor_unit = 0, .after_control = true }});
+    defer a.free(below);
+    try std.testing.expectEqual(@as(u32, 3), std.mem.readInt(u32, below[32..36], .little));
     var invalid = rows[0];
     invalid.parent_list_node = 3;
     try std.testing.expectError(error.InvalidTablePlacement, encode(a, &.{invalid}));

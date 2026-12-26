@@ -8,6 +8,13 @@ import { inlineObjectIdentity } from './inline-object-identity.mjs';
 import { compactTerminalTextFlow } from './terminal-text-flow.mjs';
 import { terminalTextLine } from './terminal-text-flow.mjs';
 import { pageRowFitHeight } from './page-row-extents.mjs';
+import { lineAboveWideTable } from './line-above-wide-table.mjs';
+
+// Marks without width may stand before it.
+const opensLine = (row, unit) =>
+  row.startUnit <= unit &&
+  row.endUnit > unit &&
+  row.boundaries.find((boundary) => boundary.unit === unit)?.x === row.boundaries[0].x;
 
 // 현재 UTF-16 위치와 주입된 인라인 개체 크기를 측정합니다.
 export function measureInlineObjectParagraph(
@@ -214,6 +221,21 @@ export function measureInlineObjectParagraph(
       width: entry.width,
       height: entry.height,
     });
+  }
+  const below = byUnit.get(paragraph.afterControlUnit);
+  const above =
+    below && !pictureFlow
+      ? lineAboveWideTable(paragraph, paragraph.afterControlUnit, below.width, width, measure)
+      : null;
+  const firstText = rows.findIndex((row) => row.kind === 'text');
+  if (above && rows.length < maxRows && opensLine(rows[firstText], paragraph.afterControlUnit)) {
+    rows.splice(firstText, 0, { ...above, y: rows[firstText].y });
+    for (const row of rows.slice(firstText + 1)) row.y += above.height;
+    for (const anchor of anchors) {
+      anchor.rowIndex++;
+      anchor.y += above.height;
+    }
+    y += above.height;
   }
   return {
     state: 'measured',

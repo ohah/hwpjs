@@ -60,6 +60,7 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
 import { blockTable } from './block-table-source.mjs';
+import { lineAboveWideTable, tableOuterWidth } from './line-above-wide-table.mjs';
 
 // Source-ordered block tables; inline, captions and nested flow are separate.
 export function layoutTableBodyContent(
@@ -652,6 +653,22 @@ export function layoutTableBodyContent(
             .sequence,
         );
         continue;
+      }
+      const first = entries[siblings[0]];
+      const above =
+        first.inlineFlow || first.table.sourceGeometry?.geometry?.treat_as_character !== true
+          ? null
+          : lineAboveWideTable(
+              paragraph,
+              first.table.anchorUnit,
+              tableOuterWidth(first.table),
+              reference.boxes.page.width,
+              measure,
+            );
+      if (above) {
+        if (remaining < 1) return unavailable('TablePagePlanLimit');
+        remaining--;
+        sequence.push(above);
       }
       if (siblings.length > 1 && entries[siblings[0]].inlineFlow)
         sequence.push({ inlineTableIndices: siblings });
