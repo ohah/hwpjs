@@ -4,7 +4,7 @@ const policy = @import("../model/history_policy.zig");
 test "NativeContext V2 기본 정책은 공통 SSOT를 사용한다" {
     const p = try policy.resolve(.{});
     try std.testing.expectEqual(@as(u32, 256), p.max_entries);
-    try std.testing.expectEqual(@as(u32, 128 * 1024 * 1024), p.max_retained_bytes);
+    try std.testing.expectEqual(policy.default_retained, p.max_retained_bytes);
 }
 test "NativeContext 잘못된 정책은 문서 파싱 전 거부한다" {
     var bridge = service.Bridge.init(std.testing.allocator);
