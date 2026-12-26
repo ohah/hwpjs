@@ -7841,7 +7841,8 @@ var init_chart_circular_data = __esmMin((() => {
 	});
 }));
 // ../../web/preview/chart-circular-series.mjs
-/** First source series only: ISO 29500 ofPie and MS-OI29500 pie/pie3D.
+/** First source series only: ISO 29500 ofPie and MS-OI29500 pie/pie3D. A pie passes over a series
+* without any value, as Hangul does; a pie of pie stays empty then.
 * The source model keeps all series. Do not apply this rule to doughnut rings.
 */
 function chartFirstCircularSeries(data) {
@@ -7857,10 +7858,11 @@ function chartFirstCircularSeries(data) {
 		state: "unavailable",
 		reason: "EmptyCircularData"
 	};
+	const row = data.kind !== "ofPieChart" && data.rows.find((series) => series.points.some((point) => point.value !== null)) || data.rows[0];
 	return {
 		state: "selected",
-		row: data.rows[0],
-		non_displayed_series_nodes: data.rows.slice(1).map((row) => row.series_node),
+		row,
+		non_displayed_series_nodes: data.rows.filter((series) => series !== row).map((series) => series.series_node),
 		warnings: data.rows.length > 1 ? [data.kind === "ofPieChart" ? "SourceOfPieFirstSeries" : "OfficePieFirstSeries"] : []
 	};
 }
@@ -10448,7 +10450,7 @@ function chartStockPrimitives(display, plotNode) {
 	if (data.ordering.state !== "ready") return data.ordering;
 	const settings = data.settings;
 	if (!settings) return unavailable$1("MissingStockSettings");
-	if (settings.up_down_node !== null && data.empty_value_series_nodes.length) return unavailable$1("UnsupportedStockBlankSeriesWithBodies");
+	const zeroSeries = data.empty_value_series_nodes.length > 0;
 	const warnings = [
 		"PreviewStockEndpoints",
 		"SourceStylesNotApplied",
@@ -10461,7 +10463,7 @@ function chartStockPrimitives(display, plotNode) {
 		if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable$1("InvalidStockGapValue");
 		if (settings.gap_width === null) warnings.push("PreviewDefaultStockGap");
 	}
-	const scale = createChartValueScale(data.rows.flatMap((row) => row.values.map((point) => point.value)), data.value_scaling, { includeZero: false });
+	const scale = createChartValueScale([...data.rows.flatMap((row) => row.values.map((point) => point.value)), ...zeroSeries ? [0] : []], data.value_scaling, { includeZero: false });
 	if (scale.state !== "ready") return scale;
 	const seriesSettings = chartMarkerSettings(display), markers = /* @__PURE__ */ new Map();
 	const sourceLines = /* @__PURE__ */ new Map();
@@ -10506,7 +10508,7 @@ function chartStockPrimitives(display, plotNode) {
 		else lines[index].paths.push([point]);
 		const present = ordered.filter(Boolean);
 		if (settings.high_low_node !== null && present.length) {
-			let minimum = Infinity, maximum = -Infinity;
+			let minimum = zeroSeries ? 0 : Infinity, maximum = zeroSeries ? 0 : -Infinity;
 			for (const point of present) {
 				minimum = Math.min(minimum, point.value);
 				maximum = Math.max(maximum, point.value);
@@ -10521,8 +10523,13 @@ function chartStockPrimitives(display, plotNode) {
 				maximum
 			});
 		}
-		if (gap !== null && points[0] && points.at(-1)) {
-			const first = points[0], last = points.at(-1), width = 1 / data.rows.length / (1 + gap / 100);
+		const closing = zeroSeries ? {
+			value: 0,
+			value_ordinal: null,
+			y: project(0)
+		} : points.at(-1);
+		if (gap !== null && points[0] && closing) {
+			const first = points[0], last = closing, width = 1 / data.rows.length / (1 + gap / 100);
 			if (first.value !== last.value && first.y === last.y) return unavailable$1("UnrepresentableStockBody");
 			bodies.push({
 				index: row.index,
@@ -10904,6 +10911,12 @@ function emptyCircularPreview(display, plotNode, rejected) {
 			category_count: row.points.length,
 			non_displayed_series_nodes: selected.non_displayed_series_nodes
 		},
+		legend: row.points.map((point, index) => ({
+			series_node: row.series_node,
+			color_key: index,
+			point_index: point.index,
+			text: point.category
+		})),
 		warnings: [
 			...selected.warnings,
 			...policy.warnings,
@@ -12449,14 +12462,30 @@ function paintChartCircularGroup(ctx, pie, origin, plot, x, y, color, circle = n
 }
 var init_chart_pie_paint = __esmMin((() => {}));
 // ../../web/preview/chart-of-pie-paint.mjs
-/** The gap is a percentage of the radius of the first pie. */
+/** The gap is a percentage of the radius of the first pie, and half of that before a bar. */
 function placeOfPieGroups(value, plot, x, y) {
 	const ratio = value.second_pie_size / 100;
 	const shares = 1 + ratio + value.gap_width / 200;
 	const size = Math.min(plot.height, plot.width * FILL / shares);
-	const left = x + (plot.width - size * shares) / 2;
 	const middle = y + plot.height / 2;
 	const second = size * ratio / 2;
+	if (value.plot_type === "bar") {
+		const barSize = Math.min(plot.height, plot.width * FILL / (1 + ratio * BAR_WIDTH + value.gap_width / 200));
+		const bar = barSize * ratio * BAR_WIDTH, gap = barSize * value.gap_width / 400, start = x + (plot.width - barSize - gap - bar) / 2;
+		return {
+			primary: {
+				x: start + barSize / 2,
+				y: middle,
+				radius: barSize / 2
+			},
+			secondary: {
+				x: start + barSize + gap + bar / 2,
+				y: middle,
+				radius: barSize * ratio / 2
+			}
+		};
+	}
+	const left = x + (plot.width - size * shares) / 2;
 	return {
 		primary: {
 			x: left + size / 2,
@@ -12542,7 +12571,7 @@ var FILL, BAR_WIDTH, CONNECTOR;
 var init_chart_of_pie_paint = __esmMin((() => {
 	init_chart_pie_paint();
 	FILL = .96;
-	BAR_WIDTH = .45;
+	BAR_WIDTH = .5;
 	CONNECTOR = "#000000";
 }));
 // ../../web/preview/chart-data-labels.mjs
@@ -12940,6 +12969,17 @@ function validChartPie3D(value) {
 	}
 	return true;
 }
+/** The wall is lit like a cylinder: brightest in front and dark at both ends. */
+function wallShade(ctx, center, radius) {
+	if (typeof ctx.createLinearGradient !== "function") return "rgba(0,0,0,0.25)";
+	const shade = ctx.createLinearGradient(center - radius, 0, center + radius, 0);
+	for (let step = 0; step <= 16; step++) {
+		const share = step / 8 - 1;
+		const light = .17 + .695 * Math.sqrt(1 - share ** 2);
+		shade.addColorStop(step / 16, `rgba(0,0,0,${(1 - light).toFixed(3)})`);
+	}
+	return shade;
+}
 function paintChartPie3D(ctx, value, plot, x, y, color) {
 	if (!validChartPie3D(value) || ![
 		x,
@@ -12947,7 +12987,7 @@ function paintChartPie3D(ctx, value, plot, x, y, color) {
 		plot?.width,
 		plot?.height
 	].every(Number.isFinite) || plot.width <= 0 || plot.height <= 0) return false;
-	const size = Math.min(plot.width, plot.height), fit = 1 / Math.max(1, value.ratio + value.wall_ratio / 2);
+	const size = Math.min(plot.width, plot.height / (value.ratio + value.wall_ratio)), fit = 1;
 	const rows = value.pie.slices.map((slice) => {
 		const radius = slice.radius * size * fit, thickness = radius * value.wall_ratio;
 		return {
@@ -12979,7 +13019,7 @@ function paintChartPie3D(ctx, value, plot, x, y, color) {
 			ctx.ellipse(cx, cy + thickness, radius, ry, 0, wall.end_angle, wall.start_angle, true);
 			ctx.closePath();
 			ctx.fill();
-			ctx.fillStyle = "rgba(0,0,0,0.25)";
+			ctx.fillStyle = wallShade(ctx, cx, radius);
 			ctx.fill();
 		}
 		for (const { slice, cx, cy, radius } of rows) {
@@ -13041,8 +13081,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 		"stock",
 		"bar_3d",
 		"family_geometry",
-		"categories",
-		"legend"
+		"categories"
 	].some((key) => item.primitives[key] !== void 0))) return false;
 	if (!Array.isArray(bars) || !Array.isArray(lines)) return false;
 	if (!bars.every(({ rectangle: r }) => r && [
@@ -13137,12 +13176,6 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 		const point = (position, index) => slice(position, circular?.series_node, index);
 		const left = item.x + data.x;
 		const top = item.y - scrollTop + data.y;
-		if (empty) {
-			ctx.font = chartFont(look.label);
-			ctx.fillStyle = "#666";
-			ctx.textAlign = "center";
-			ctx.fillText("표시 계열에 숫자 데이터 없음", item.x + item.width / 2, item.y - scrollTop + item.height / 2);
-		}
 		if (presentation.grid) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
 		const drawing = {
 			fill,
