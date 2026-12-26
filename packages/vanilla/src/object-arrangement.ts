@@ -550,7 +550,7 @@ export function createObjectArrangement(options: {
       const chosen = members(),
         { section } = chosen[0];
       const nodes = new Set(chosen.map(nodeOf));
-      const all = rules.floatingObjects(editor.getEditorState().content, section) as {
+      const all = rules.objectsInOrder(editor.getEditorState().content, section) as {
         node: number;
       }[];
       const own = all.filter(({ node }) => nodes.has(node));

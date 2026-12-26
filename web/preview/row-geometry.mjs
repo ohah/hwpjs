@@ -2,6 +2,7 @@ import { inlineTableHostPoint } from './inline-table-host-run.mjs';
 /** Shared CSS-pixel row geometry, with compatibility for numeric-only layouts. */
 import { affinePoint, inverseAffine } from './affine-point-geometry.mjs';
 import { rowPageClipContains } from './row-page-clip.mjs';
+import { overlayTableCovered } from './overlay-table-scene.mjs';
 import { sameCreatedCell } from './created-cell-address.mjs';
 import { topTablePaintRowIndex } from './table-text-paint-order.mjs';
 
@@ -87,7 +88,7 @@ export function rowAtPoint(layout, x, y) {
   };
   const contains = (row, index) => {
     if (row.sourceObjectAnchor === true) return false;
-    if (!rowPageClipContains(row, x, y)) return false;
+    if (!rowPageClipContains(row, x, y) || overlayTableCovered(layout, row, x, y)) return false;
     const point = rowLocalPoint(row, x, y);
     return (
       point &&
@@ -164,7 +165,8 @@ export function rowAtPoint(layout, x, y) {
         x >= box.x &&
         x < box.x + box.width &&
         y >= box.y &&
-        y < box.y + box.height,
+        y < box.y + box.height &&
+        !overlayTableCovered(layout, box, x, y),
     )
     .reduce((best, box) => (!best || (box.depth ?? 0) > (best.depth ?? 0) ? box : best), null);
   if (!cell) return -1;

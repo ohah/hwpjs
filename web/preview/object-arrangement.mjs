@@ -184,6 +184,29 @@ export function floatingObjects(content, section) {
   return [...found.values()].sort((a, b) => a.order - b.order || a.node - b.node);
 }
 
+/** The same with the tables and OLE objects of the page, which take part in the order as well. */
+export function objectsInOrder(content, section) {
+  const found = floatingObjects(content, section),
+    known = new Set(found.map(({ node }) => node));
+  const add = (kind, node, flow) => {
+    const inLine = flow?.geometry?.treat_as_character !== false;
+    if (!inLine && Number.isInteger(flow.z_order) && !known.has(node))
+      found.push({
+        target: { kind, section, node },
+        node,
+        order: flow.z_order,
+        behind: flow.text_wrap === 2,
+      });
+  };
+  for (const table of content?.tables ?? [])
+    if (table.section === section && table.parentTableNode == null)
+      add('table', table.tableNode, table.sourceGeometry);
+  for (const ole of content?.oles ?? [])
+    if (ole.section === section && ole.chartWrapper == null)
+      add('ole', ole.oleNode, { ...ole.source?.flow, geometry: ole.source?.geometry });
+  return found.sort((a, b) => a.order - b.order || a.node - b.node);
+}
+
 /** Whether an object is a group or belongs to one. */
 export function groupAround(content, section, node) {
   const rows = (name) => (content?.[name] ?? []).filter((row) => row?.section === section);

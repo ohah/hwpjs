@@ -125,6 +125,11 @@ import { equationPaintAt } from './equation-render-content.mjs';
 import { floatingEquationFrame, placeFloatingEquation } from './floating-equation.mjs';
 import { paintEquation } from './equation-paint.mjs';
 import { paintNoteSeparator } from './note-separator-paint.mjs';
+import {
+  overlayTableBox,
+  pictureOpacityProbe,
+  splitOverlayTables,
+} from './overlay-table-scene.mjs';
 import { tablePaintScene } from './table-text-paint-order.mjs';
 import { hitPictureLayers } from './picture-hit-test.mjs';
 import { chartAnchorAtPoint } from './chart-anchor-geometry.mjs';
@@ -1158,14 +1163,6 @@ export function createRenderer(
       if (order === null) pageCharts.push(item);
       else behindObjects.add(order, () => paintChart(item));
     }
-    // Boxes with text behind the text come in with their letters further down.
-    if (!behindTextboxes.commands.length) behindObjects.paint();
-    for (const separator of output?.scene.separators ?? layout.noteSeparators ?? []) {
-      const top = separator.y - viewport.scrollTop;
-      if (top + separator.height < 0 || top > height) continue;
-      paintNoteSeparator(ctx, separator, viewport.scrollTop);
-    }
-    paintBodyColumnRules(ctx, bodyColumns, viewport.scrollTop, height);
     // A filled shape in front of the text hides the text, which is painted first then.
     const coveringShapes = output
       ? []
@@ -1173,17 +1170,26 @@ export function createRenderer(
     const coveringKeys = new Set(
       coveringShapes.map((item) => `${item.section}:${item.drawingNode}`),
     );
-    for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
-      const key = `${drawing.section}:${drawing.drawingNode}`;
-      if (
-        groupTextKeys.has(key) ||
-        behindTextboxes.owners.has(key) ||
-        coveringKeys.has(key) ||
-        behindFills.has(key)
-      )
-        continue;
-      paintPlacedFill(drawing);
-    }
+    // What stands behind the text comes first, with the letters of its boxes and tables.
+    const paintUnderText = () => {
+      for (const separator of output?.scene.separators ?? layout.noteSeparators ?? []) {
+        const top = separator.y - viewport.scrollTop;
+        if (top + separator.height < 0 || top > height) continue;
+        paintNoteSeparator(ctx, separator, viewport.scrollTop);
+      }
+      paintBodyColumnRules(ctx, bodyColumns, viewport.scrollTop, height);
+      for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
+        const key = `${drawing.section}:${drawing.drawingNode}`;
+        if (
+          groupTextKeys.has(key) ||
+          behindTextboxes.owners.has(key) ||
+          coveringKeys.has(key) ||
+          behindFills.has(key)
+        )
+          continue;
+        paintPlacedFill(drawing);
+      }
+    };
     ctx.font = FONT;
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#7c8c99';
@@ -1360,23 +1366,6 @@ export function createRenderer(
         ctx.restore();
       }
     };
-    ctx.fillStyle = '#bad9f4';
-    if (resizeGuide) {
-      ctx.fillStyle = '#145b96';
-      ctx.fillRect(
-        resizeGuide.x + resizeGuide.width,
-        resizeGuide.y - viewport.scrollTop,
-        2,
-        resizeGuide.height,
-      );
-      ctx.fillRect(
-        resizeGuide.x,
-        resizeGuide.y + resizeGuide.height - viewport.scrollTop,
-        resizeGuide.width,
-        2,
-      );
-      ctx.fillStyle = '#bad9f4';
-    }
     const displayRanges = paragraphSelectionRanges(
       content.paragraphs,
       paintSelection.anchor,
@@ -1384,48 +1373,68 @@ export function createRenderer(
       undefined,
       { sourcePositions: false },
     );
-    for (const item of pageCharts) paintChart(item);
-    paintObjectPlaceholders(ctx, objectPlaceholders, viewport.scrollTop, height);
-    const chartPreviews = paintedCharts.filter((item) => !item.placeholder);
-    const sourceSpacing = chartPreviews.filter(
-      (item) =>
-        item.primitives.spacing?.gap_width_defaulted === false &&
-        item.primitives.spacing?.overlap_defaulted === false,
-    ).length;
-    const sourcePagePlacement =
-      layout.pageLayoutMode === 'measured-chart-body' &&
-      layout.chartWrapReservations?.length > 0 &&
-      layout.chartWrapReservations.length === chartPreviews.length &&
-      chartLayers.pending === 0 &&
-      !chartLayers.unavailable.length &&
-      !chartPaintFailures.length;
-    layout.chartCoverage = {
-      total: chartLayers.total,
-      pending: chartLayers.pending,
-      drawn: chartPreviews.length,
-      sourceSpacing,
-      sourcePagePlacement,
-      warnings: chartPreviews.map((item) => ({
-        section: item.target.section,
-        wrapper: item.target.wrapper,
-        codes: [...new Set(item.primitives.warnings ?? [])],
-      })),
-      unavailable: [...chartLayers.unavailable, ...chartPaintFailures],
-      annotations: chartAnnotations,
-      exact: false,
-      mode: 'preview-overlay',
+    let paintedChartAnchors = new Set();
+    const paintPageCharts = () => {
+      ctx.fillStyle = '#bad9f4';
+      if (resizeGuide) {
+        ctx.fillStyle = '#145b96';
+        ctx.fillRect(
+          resizeGuide.x + resizeGuide.width,
+          resizeGuide.y - viewport.scrollTop,
+          2,
+          resizeGuide.height,
+        );
+        ctx.fillRect(
+          resizeGuide.x,
+          resizeGuide.y + resizeGuide.height - viewport.scrollTop,
+          resizeGuide.width,
+          2,
+        );
+        ctx.fillStyle = '#bad9f4';
+      }
+      for (const item of pageCharts) paintChart(item);
+      paintObjectPlaceholders(ctx, objectPlaceholders, viewport.scrollTop, height);
+      const chartPreviews = paintedCharts.filter((item) => !item.placeholder);
+      const sourceSpacing = chartPreviews.filter(
+        (item) =>
+          item.primitives.spacing?.gap_width_defaulted === false &&
+          item.primitives.spacing?.overlap_defaulted === false,
+      ).length;
+      const sourcePagePlacement =
+        layout.pageLayoutMode === 'measured-chart-body' &&
+        layout.chartWrapReservations?.length > 0 &&
+        layout.chartWrapReservations.length === chartPreviews.length &&
+        chartLayers.pending === 0 &&
+        !chartLayers.unavailable.length &&
+        !chartPaintFailures.length;
+      layout.chartCoverage = {
+        total: chartLayers.total,
+        pending: chartLayers.pending,
+        drawn: chartPreviews.length,
+        sourceSpacing,
+        sourcePagePlacement,
+        warnings: chartPreviews.map((item) => ({
+          section: item.target.section,
+          wrapper: item.target.wrapper,
+          codes: [...new Set(item.primitives.warnings ?? [])],
+        })),
+        unavailable: [...chartLayers.unavailable, ...chartPaintFailures],
+        annotations: chartAnnotations,
+        exact: false,
+        mode: 'preview-overlay',
+      };
+      canvas.dataset.chartPreviewCount = String(chartPreviews.length);
+      canvas.dataset.chartPreviewMode = 'preview-overlay';
+      canvas.dataset.chartPagePlacement = sourcePagePlacement ? 'source' : 'preview';
+      paintedChartAnchors = new Set([
+        ...paintedCharts.map((item) =>
+          picturePositionKey(item.target.section, item.target.paragraph, item.target.anchorUnit),
+        ),
+        ...objectPlaceholders.map((item) =>
+          picturePositionKey(item.section, item.paragraph, item.anchorUnit),
+        ),
+      ]);
     };
-    canvas.dataset.chartPreviewCount = String(chartPreviews.length);
-    canvas.dataset.chartPreviewMode = 'preview-overlay';
-    canvas.dataset.chartPagePlacement = sourcePagePlacement ? 'source' : 'preview';
-    const paintedChartAnchors = new Set([
-      ...paintedCharts.map((item) =>
-        picturePositionKey(item.target.section, item.target.paragraph, item.target.anchorUnit),
-      ),
-      ...objectPlaceholders.map((item) =>
-        picturePositionKey(item.section, item.paragraph, item.anchorUnit),
-      ),
-    ]);
     const shadowInsets = pictureLayers.inlineShadowInsets ?? { top: 0, bottom: 0 };
     const first = layout.spatialRows
       ? 0
@@ -2099,7 +2108,6 @@ export function createRenderer(
     };
     for (const { order, commands } of behindTextboxObjects(behindTextboxes))
       behindObjects.add(order, () => paintBehindTextboxScene({ commands }, textboxPainter));
-    if (behindTextboxes.commands.length) behindObjects.paint();
     const scene =
       output?.scene.commands ??
       tablePaintScene(
@@ -2107,7 +2115,6 @@ export function createRenderer(
         [...layout.rows, ...(layout.repeatedTableHeaderRows ?? [])],
         first,
       );
-    let guideBatchEnd = 0;
     const zoneParts = (
       output
         ? [scene.filter(({ kind }) => kind === 'box').map(({ item }) => item)]
@@ -2122,52 +2129,79 @@ export function createRenderer(
       return null;
     };
     const paintedParagraphFrames = new Set();
-    for (const [sceneIndex, command] of scene.entries()) {
-      if (showTableGuide && command.kind === 'box' && sceneIndex >= guideBatchEnd) {
-        guideBatchEnd = sceneIndex;
-        while (guideBatchEnd < scene.length) {
-          const next = scene[guideBatchEnd];
-          if (
-            next.kind !== 'box' ||
-            next.item.tablePaintLayer !== command.item.tablePaintLayer ||
-            next.item.tablePaintZOrder !== command.item.tablePaintZOrder
-          )
-            break;
-          paintZoneBoxes(zoneBoxes(next.item)?.before);
-          paintTableBox(next.item, true);
-          guideBatchEnd++;
+    const paintSceneCommands = (commands) => {
+      let guideBatchEnd = 0;
+      for (const [sceneIndex, command] of commands.entries()) {
+        if (showTableGuide && command.kind === 'box' && sceneIndex >= guideBatchEnd) {
+          guideBatchEnd = sceneIndex;
+          while (guideBatchEnd < commands.length) {
+            const next = commands[guideBatchEnd];
+            if (
+              next.kind !== 'box' ||
+              next.item.tablePaintLayer !== command.item.tablePaintLayer ||
+              next.item.tablePaintZOrder !== command.item.tablePaintZOrder
+            )
+              break;
+            paintZoneBoxes(zoneBoxes(next.item)?.before);
+            paintTableBox(next.item, true);
+            guideBatchEnd++;
+          }
         }
+        if (command.kind === 'box') {
+          const zones = zoneBoxes(command.item);
+          if (!showTableGuide) paintZoneBoxes(zones?.before);
+          paintTableBox(command.item);
+          paintZoneBoxes(zones?.after);
+          continue;
+        }
+        const row = command.item,
+          i = command.index;
+        if (behindTextboxes.owners.has(`${row.section}:${row.drawingNode}`)) continue;
+        if (groupTextKeys.has(`${row.section}:${row.drawingNode}`)) continue;
+        if (coveringKeys.has(`${row.section}:${row.drawingNode}`)) continue;
+        // 문단 테두리는 셀 배경 위, 글자 아래에 그립니다.
+        const frame = paragraphFrameOwners.get(row);
+        if (frame && !paintedParagraphFrames.has(frame)) {
+          paintedParagraphFrames.add(frame);
+          paintParagraphFrame(ctx, frame, viewport.scrollTop, {
+            createCanvas: createPrintPatternCanvas,
+          });
+        }
+        const rule = columnSeparators.get(row);
+        if (
+          rule &&
+          (output || (rule.bottom > viewport.scrollTop && rule.y < viewport.scrollTop + height))
+        ) {
+          paintColumnSeparator(ctx, rule, viewport.scrollTop);
+          if (printedDrawingParts) printedDrawingParts.push(rule.part);
+        }
+        paintTextRow(row, i);
       }
-      if (command.kind === 'box') {
-        const zones = zoneBoxes(command.item);
-        if (!showTableGuide) paintZoneBoxes(zones?.before);
-        paintTableBox(command.item);
-        paintZoneBoxes(zones?.after);
-        continue;
-      }
-      const row = command.item,
-        i = command.index;
-      if (behindTextboxes.owners.has(`${row.section}:${row.drawingNode}`)) continue;
-      if (groupTextKeys.has(`${row.section}:${row.drawingNode}`)) continue;
-      if (coveringKeys.has(`${row.section}:${row.drawingNode}`)) continue;
-      // 문단 테두리는 셀 배경 위, 글자 아래에 그립니다.
-      const frame = paragraphFrameOwners.get(row);
-      if (frame && !paintedParagraphFrames.has(frame)) {
-        paintedParagraphFrames.add(frame);
-        paintParagraphFrame(ctx, frame, viewport.scrollTop, {
-          createCanvas: createPrintPatternCanvas,
-        });
-      }
-      const rule = columnSeparators.get(row);
-      if (
-        rule &&
-        (output || (rule.bottom > viewport.scrollTop && rule.y < viewport.scrollTop + height))
-      ) {
-        paintColumnSeparator(ctx, rule, viewport.scrollTop);
-        if (printedDrawingParts) printedDrawingParts.push(rule.part);
-      }
-      paintTextRow(row, i);
-    }
+    };
+    // A table under or over the text has its place among the other objects of that layer.
+    const overlayTables = splitOverlayTables(scene);
+    for (const { order, commands } of overlayTables.behind)
+      behindObjects.add(order, () => paintSceneCommands(commands));
+    layout.behindCovers =
+      output || !overlayTables.behind.length
+        ? undefined
+        : pagePictures.behind.map((item) => ({
+            x: item.x,
+            y: item.y,
+            width: item.width,
+            height: item.height,
+            pageClip: item.pageClip,
+            zOrder: item.zOrder,
+            opaqueAt: pictureOpacityProbe(
+              item,
+              pictureStatus(item.picture.section, item.picture.pictureNode)?.bitmap,
+              (width, height) => new OffscreenCanvas(width, height),
+            ),
+          }));
+    behindObjects.paint();
+    paintUnderText();
+    paintPageCharts();
+    paintSceneCommands(overlayTables.page);
     for (const prefix of output?.scene.prefixes ?? layout.hostNumberPrefixes ?? []) {
       if (prefix.y >= viewport.scrollTop + height || prefix.y + prefix.height <= viewport.scrollTop)
         continue;
@@ -2216,6 +2250,12 @@ export function createRenderer(
         for (const [i, row] of layout.rows.entries())
           if (row.section === item.section && row.drawingNode === item.drawingNode)
             paintTextRow(row, i);
+      });
+    for (const { order, commands } of overlayTables.front)
+      frontObjects.add(order, () => {
+        for (const { kind, item } of commands)
+          if (kind === 'box') picturePaintOrder.push({ kind: 'occluder', item });
+        paintSceneCommands(commands);
       });
     for (const item of pagePictures.front)
       if (!grouped.has(item)) frontObjects.add(item.zOrder, () => paintPictures([item]));
@@ -2422,7 +2462,7 @@ export function createRenderer(
         throw Error('PrintCheckBoxPaintIncomplete');
       if (printedEquations.size !== output.scene.equations.size)
         throw Error('PrintEquationPaintIncomplete');
-      if (chartPreviews.length !== output.scene.charts.length)
+      if (paintedCharts.filter((item) => !item.placeholder).length !== output.scene.charts.length)
         throw Error('PrintChartPaintIncomplete');
       if (output.scene.groups.anchor && !printGroupAnchorSeen)
         throw Error('PrintGroupPaintIncomplete:anchor');
@@ -3541,6 +3581,13 @@ export function createRenderer(
     /** Where any object was last painted, in document coordinates. Null for one out of view. */
     objectBox(target) {
       if (!target || !isPaintedFrameCurrent() || draft) return null;
+      if (target.kind === 'table') return overlayTableBox(layout, target);
+      if (target.kind === 'ole')
+        return (
+          objectPlaceholders.find(
+            (item) => item.section === target.section && item.node === target.node,
+          )?.rectangle ?? null
+        );
       if (target.kind !== 'picture')
         return objectSelectionRectangle(target, content, paintedCharts, selectableFrames, [], null);
       const items = [...paintedPictures.front, ...paintedPictures.behind].filter(

@@ -426,7 +426,7 @@ const rendererSource = readFileSync(
   'utf8',
 );
 const coverageStart = rendererSource.indexOf('    layout.tableBorderCoverage = {');
-const coverageEnd = rendererSource.indexOf("    ctx.fillStyle = '#bad9f4';", coverageStart);
+const coverageEnd = rendererSource.indexOf('    const displayRanges = ', coverageStart);
 assert(coverageStart >= 0 && coverageEnd > coverageStart);
 const bindTableBoxPainter = Function(
   'layout',
