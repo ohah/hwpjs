@@ -33,6 +33,8 @@ export type SectionRewriteAction =
   | 'table-transpose'
   /** The size that a table names for itself. Its cells keep theirs. */
   | 'table-size'
+  /** A line between two columns that moves in some rows only. */
+  | 'table-line'
   /** The brightness, the contrast and the colors of a picture. */
   | 'picture-look'
   | 'shadow'

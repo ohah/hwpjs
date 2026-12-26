@@ -8,10 +8,18 @@ const invalid = 'InvalidSourceTableResize';
 export const TABLE_RESIZE_STEP = 283;
 /**
  * Which cells an arrow key with one of these changes. Control and Option work together on a Mac.
- * All rows share the lines of their columns, so Shift moves a line for the whole table too.
+ * Shift moves the line behind the block in the rows of the block only.
  */
 export const tableResizeScope = (event) =>
-  event.metaKey ? null : event.ctrlKey ? 'grid' : event.altKey || event.shiftKey ? 'fixed' : null;
+  event.metaKey
+    ? null
+    : event.ctrlKey
+      ? 'grid'
+      : event.altKey
+        ? 'fixed'
+        : event.shiftKey
+          ? 'cells'
+          : null;
 /** A cell keeps room for a caret between its margins. */
 const ROOM = 200;
 
@@ -24,9 +32,48 @@ function allowed(delta, sides) {
   return Math.sign(delta) * limit;
 }
 
+/** How far the sides of cells can go. The width of each changes `times` with every step. */
+function widthStep(table, times, delta) {
+  const source = withHwp5OpaqueTableGeometry(table);
+  const sides = [...times].map(([cell, count]) => {
+    const insets = sourceTableCellInsetUnits(source, cell);
+    if (!insets || !(cell.width > 0) || !(cell.height >= 0)) throw Error(invalid);
+    return [cell.width, insets[0] + insets[1] + ROOM, count];
+  });
+  return allowed(delta, sides);
+}
+
+/** One line moves in the rows of the block. Merged cells beside it go along as a whole. */
+function line(table, slots, request) {
+  const { rows, columns, cells } = table;
+  const { left, right, delta } = request;
+  const edge = right < columns ? right : left,
+    grow = right < columns ? 1 : -1;
+  if (!edge) return null;
+  const beside = cells.filter((cell) =>
+    [cell.column, cell.column + cell.columnSpan].includes(edge),
+  );
+  let { top, bottom } = request,
+    moved = [];
+  for (let known = -1; known !== moved.length;) {
+    known = moved.length;
+    moved = beside.filter((cell) => cell.row < bottom && cell.row + cell.rowSpan > top);
+    top = Math.min(top, ...moved.map((cell) => cell.row));
+    bottom = Math.max(bottom, ...moved.map((cell) => cell.row + cell.rowSpan));
+  }
+  if (top === 0 && bottom === rows) return widths(table, slots, { ...request, scope: 'fixed' });
+  const times = new Map(moved.map((cell) => [cell, cell.column === edge ? -grow : grow]));
+  const step = times.size ? widthStep(table, times, delta) : 0;
+  return {
+    cells: [],
+    grown: [0, 0],
+    step,
+    line: { value: step * grow, x: top, y: bottom, width: edge },
+  };
+}
+
 function widths(table, slots, { left, right, delta, scope }) {
   const { rows, columns } = table;
-  const source = withHwp5OpaqueTableGeometry(table);
   const times = new Map();
   if (scope === 'grid')
     for (let column = left; column < right; column++) {
@@ -45,12 +92,7 @@ function widths(table, slots, { left, right, delta, scope }) {
       times.set(pair[0], grow).set(pair[1], -grow);
     }
   }
-  const sides = [...times].map(([cell, count]) => {
-    const insets = sourceTableCellInsetUnits(source, cell);
-    if (!insets || !(cell.width > 0) || !(cell.height >= 0)) throw Error(invalid);
-    return [cell.width, insets[0] + insets[1] + ROOM, count];
-  });
-  const step = allowed(delta, sides);
+  const step = widthStep(table, times, delta);
   return {
     cells: [...times].map(([cell, count]) => ({ cell, width: cell.width + step * count })),
     grown: scope === 'grid' ? [step * (right - left), 0] : [0, 0],
@@ -100,15 +142,19 @@ function heights(table, slots, { top, bottom, delta, scope, minimums }) {
 /**
  * New sizes for the cells of a block, or of the cells before a line that is dragged. `grid` changes
  * whole columns or rows and the table with them. `fixed` moves the line behind the block, and the
- * cells on its other side make room.
+ * cells on its other side make room. `cells` does so in the rows of the block only. A row has one
+ * height, so all its cells still go along.
  * Cells stop at their margins and their content. Null when nothing can change.
  */
 export function sourceTableResizePlan(table, request) {
   const slots = sourceTableCellBand(table, request, invalid);
   const { axis, delta, scope } = request;
-  if (!Number.isSafeInteger(delta) || !['grid', 'fixed'].includes(scope)) throw Error(invalid);
-  const plan = (axis === 'width' ? widths : heights)(table, slots, request);
+  if (!Number.isSafeInteger(delta) || !['grid', 'fixed', 'cells'].includes(scope))
+    throw Error(invalid);
+  const own = axis === 'height' ? heights : scope === 'cells' ? line : widths;
+  const plan = own(table, slots, request);
   if (!plan?.step) return null;
+  if (plan.line) return { cells: [], size: null, delta: plan.step, line: plan.line };
   const cells = plan.cells
     .map(({ cell, width = cell.width, height = cell.height }) => ({
       cell,
@@ -124,7 +170,10 @@ export function sourceTableResizePlan(table, request) {
 }
 
 /** The edits of a plan, which one undo takes back. */
-export const sourceTableResizeEdits = ({ section, tableNode }, { cells, size }) => [
-  { action: 'cell-sizes', cells },
+export const sourceTableResizeEdits = ({ section, tableNode }, { cells, size, line: moved }) => [
+  ...(cells.length ? [{ action: 'cell-sizes', cells }] : []),
+  ...(moved
+    ? [{ action: 'rewrite', change: 'table-line', section, node: tableNode, ...moved }]
+    : []),
   ...(size ? [{ action: 'rewrite', change: 'table-size', section, node: tableNode, ...size }] : []),
 ];

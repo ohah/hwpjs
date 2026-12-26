@@ -40,6 +40,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         .place => try @import("object_frame.zig").place(&work, own),
         .resize => try @import("object_frame.zig").resize(&work, own),
         .table_flip_rows, .table_flip_columns, .table_transpose => try @import("table_flip.zig").flip(&work, own.node, request.action),
+        .table_line => try @import("table_line.zig").move(&work, own),
         .table_size => {
             if (!fields.childIs(tree, own.node, "tbl")) return error.InvalidSourceTableTarget;
             const guards = try @import("object_geometry_owner.zig").protection(scratch, tree, own.node);

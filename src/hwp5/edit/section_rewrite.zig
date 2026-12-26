@@ -65,6 +65,7 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
         .place => try @import("object_frame.zig").place(&sheet, own),
         .resize => try @import("object_frame.zig").resize(&sheet, own),
         .table_flip_rows, .table_flip_columns, .table_transpose => try @import("table_flip.zig").flip(&sheet, own.node, request.action),
+        .table_line => try @import("table_line.zig").move(&sheet, own),
         .table_size => {
             const common = try sheet.own(own.node);
             if (try get(u32, common, 0) != @import("../body/control_rules.zig").table_id) return error.InvalidSourceTableTarget;

@@ -16,6 +16,7 @@ export const SECTION_REWRITES = Object.freeze([
   'table-flip-columns',
   'table-transpose',
   'table-size',
+  'table-line',
   'picture-look',
   'shadow',
   'fix-size',
@@ -65,7 +66,8 @@ const node = (value) => within(value, 0, 0xffffffff);
  * first letter of a paragraph, two lines high (1), three (2) or in the margin (3). `points` are those
  * of a polygon or a curve in their new box of `width` and `height`, which goes `x` and `y` away from
  * the old one; a third number of 1 lets a curve go on to the next point. `inside` names an object of
- * the group `node`, and `shift` moves it by `x` and `y`.
+ * the group `node`, and `shift` moves it by `x` and `y`. The line of a table that stands before the
+ * column `width` moves by `value` in the rows from `x` up to `y`.
  */
 export function checkedSectionRewrite(input) {
   const own = Object.keys(Object.getOwnPropertyDescriptors(input ?? {}));

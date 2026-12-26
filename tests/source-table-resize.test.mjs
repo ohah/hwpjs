@@ -84,6 +84,21 @@ test('a column grows with its table, or takes from the column beside it', () => 
   assert.equal(plan(block(0, 0, 3, 3, { axis: 'width', delta: 500, scope: 'fixed' })), null);
 });
 
+test('a line moves in the rows of the block, with the merged cells beside it', () => {
+  const plan = (own, request) =>
+    sourceTableResizePlan(own, { axis: 'width', delta: 500, scope: 'cells', ...request });
+  assert.deepEqual(plan(table(), block(1, 1, 2, 2)).line, { value: 500, x: 1, y: 2, width: 2 });
+  // The last column takes from the one before it.
+  const last = plan(table(), block(2, 2, 3, 3, { delta: 99999 }));
+  assert.deepEqual([last.line, last.delta], [{ value: -2600, x: 2, y: 3, width: 2 }, 2600]);
+  const merged = table();
+  merged.cells = merged.cells.filter((cell) => cell.listNode !== 17);
+  merged.cells.find((cell) => cell.listNode === 14).rowSpan = 2;
+  assert.deepEqual(plan(merged, block(2, 0, 3, 1)).line, { value: 500, x: 1, y: 3, width: 1 });
+  // In all rows the columns stay as they are.
+  assert.equal(plan(table(), block(0, 0, 3, 2)).line, undefined);
+});
+
 test('a row stops at the height that its text needs', () => {
   const minimums = table().cells.map(({ listNode }) => ({ listNode, height: 800 }));
   const plan = (request) => sourceTableResizePlan(table(), { ...request, minimums });
@@ -129,7 +144,8 @@ test('the line under the pointer names its column or row', () => {
     [1, 'grid'],
   );
   assert.equal(tableResizeScope({ ctrlKey: true, altKey: true }), 'grid');
-  assert.equal(tableResizeScope({ shiftKey: true }), 'fixed');
+  assert.equal(tableResizeScope({ altKey: true, shiftKey: true }), 'fixed');
+  assert.equal(tableResizeScope({ shiftKey: true }), 'cells');
   assert.equal(tableResizeScope({}), null);
 });
 
@@ -182,4 +198,58 @@ for (const [format, name] of [
     assert.deepEqual(read((await ask({ kind: 'redo' })).content.tables[0]), wide);
     const { bytes } = await ask({ kind: 'save', allowStaleLayout: true });
     assert.deepEqual(read(await load(bytes)), wide);
+  });
+
+for (const [format, name] of [
+  ['hwpx', 'noori.hwpx'],
+  ['hwp5', 'noori.hwp'],
+])
+  test(format + ': one cell takes room from the next, and the other rows stay', async () => {
+    let runtime = createReaderRuntime({ wasmModule });
+    const ask = async (message) => {
+      const reply = await runtime.request(message);
+      assert.equal(reply.error, undefined, reply.error);
+      return reply;
+    };
+    const bytes = readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/' + name);
+    await ask({ kind: 'load', format, bytes: new Uint8Array(bytes) });
+    const start = (await ask({ kind: 'enable' })).content.tables[0];
+    const read = ({ columns, cells }) => [
+      columns,
+      ...cells.map((cell) => [cell.row, cell.column, cell.columnSpan, cell.width].join('|')),
+    ];
+    const move = async (own, delta) => {
+      const plan = sourceTableResizePlan(own, {
+        section: 0,
+        tableNode: own.tableNode,
+        expectedRows: own.rows,
+        expectedColumns: own.columns,
+        top: 1,
+        left: 0,
+        bottom: 2,
+        right: own.cells.find((cell) => cell.row === 1).columnSpan,
+        axis: 'width',
+        delta,
+        scope: 'cells',
+      });
+      const edits = sourceTableResizeEdits(own, plan);
+      return (await ask({ kind: 'edit-objects', edits })).content.tables[0];
+    };
+    const wide = await move(start, 566);
+    assert.equal(wide.columns, start.columns + 1);
+    const widths = (own) => own.cells.map((cell) => cell.width);
+    const first = start.cells.findIndex((cell) => cell.row === 1);
+    const expected = widths(start);
+    expected[first] += 566;
+    expected[first + 1] -= 566;
+    assert.deepEqual(widths(wide), expected);
+    // Back at its place the line is one with that of the other rows.
+    assert.deepEqual(read(await move(wide, -566)), read(start));
+    await ask({ kind: 'undo' });
+    assert.deepEqual(read((await ask({ kind: 'undo' })).content.tables[0]), read(start));
+    assert.deepEqual(read((await ask({ kind: 'redo' })).content.tables[0]), read(wide));
+    const saved = await ask({ kind: 'save', allowStaleLayout: true });
+    runtime = createReaderRuntime({ wasmModule });
+    await ask({ kind: 'load', format, bytes: saved.bytes });
+    assert.deepEqual(read((await ask({ kind: 'enable' })).content.tables[0]), read(wide));
   });

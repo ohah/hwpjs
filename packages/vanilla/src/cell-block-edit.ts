@@ -26,7 +26,7 @@ type Table = Readonly<{ section: number; tableNode: number; rows: number; cells:
 /** Whole columns or rows with their table, or the line beside a block. */
 export interface TableResize {
   readonly axis: 'width' | 'height';
-  readonly scope: 'grid' | 'fixed';
+  readonly scope: 'grid' | 'fixed' | 'cells';
   /** In HWPUNIT. */
   readonly delta: number;
 }
@@ -106,10 +106,17 @@ const refusals: Readonly<Record<string, string>> = {
   MissingNextTable: '바로 아래에 붙일 표가 없습니다.',
   DifferentTableColumns: '칸 수가 같은 표만 붙일 수 있습니다.',
   UnsupportedJoinedCaption: '캡션이 있는 표는 붙일 수 없습니다.',
-  UnsupportedTableZones: '셀 영역 속성이 있는 표는 나누거나 붙이거나 뒤집을 수 없습니다.',
+  UnsupportedTableZones:
+    '셀 영역 속성이 있는 표는 나누거나 붙이거나 뒤집을 수 없고, 한 줄의 셀만 넓힐 수도 없습니다.',
   ProtectedSourceTable: '보호된 표입니다.',
   ProtectedSourceTableSize: '크기가 고정된 표입니다.',
 };
+const tablesOf = (content: unknown) => (content as { tables?: Table[] } | undefined)?.tables ?? [];
+const holds = (cell: any, at: { row: number; column: number }) =>
+  at.row >= cell.row &&
+  at.row < cell.row + cell.rowSpan &&
+  at.column >= cell.column &&
+  at.column < cell.column + cell.columnSpan;
 /** The edits from the end of the text on, so that none moves the place of the next. */
 function singleEdits(content: unknown, edits: ReplaceTextRangesRequest['edits']): ObjectEdit[] {
   const rows = (content as { paragraphs?: any[] } | undefined)?.paragraphs ?? [];
@@ -422,7 +429,16 @@ export function createCellBlockEditor(options: {
           table,
           { ...sourceTableBlockRectangle(table, block.witness), ...change },
           () => {
-            if (!held || !direct.selectCellBlock(held)) direct.placeCaretInCell(place);
+            // The columns may be counted anew, but the cells keep their order.
+            const after = editor.getEditorState().content as typeof content;
+            const cellsAfter = tablesOf(after)[tablesOf(content).indexOf(table)]?.cells ?? [];
+            const moved = <T extends { row: number; column: number }>(at: T): T => {
+              const next = cellsAfter[table.cells.findIndex((cell) => holds(cell, at))];
+              return next ? { ...at, row: next.row, column: next.column } : at;
+            };
+            const kept = held && { ...held, from: moved(held.from), to: moved(held.to) };
+            if (!kept || !direct.selectCellBlock({ ...kept, place: moved(held.place) }))
+              direct.placeCaretInCell(moved(place));
           },
         ),
       paste(text: string) {

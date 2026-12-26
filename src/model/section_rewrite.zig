@@ -4,7 +4,7 @@ const std = @import("std");
 const affine = @import("../geometry/affine_row.zig");
 pub const Matrix = affine.Matrix;
 pub const identity: Matrix = .{ 1, 0, 0, 0, 1, 0 };
-pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins, caption, number_kind, drop_cap, points, shift };
+pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, table_line, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins, caption, number_kind, drop_cap, points, shift };
 /// An object of a new group and its place in the group.
 pub const Member = struct { node: usize, x: i32, y: i32 };
 pub const Request = struct {
@@ -12,7 +12,7 @@ pub const Request = struct {
     action: Action,
     /// The table or the object. A new group stands where this member stood.
     node: usize,
-    /// The first row of the second table, or degrees.
+    /// The first row of the second table, degrees, or how far a line between columns moves.
     value: i32 = 0,
     members: []const Member = &.{},
     /// An object inside the group `node` that the edit is for.
@@ -20,12 +20,13 @@ pub const Request = struct {
     /// The points of a polygon or a curve from the corner of the new box, and 1 where a curve goes on
     /// to the next point.
     points: []const [3]i32 = &.{},
-    /// The new size of an object before it turns, the width of its line, or the margins above and below it.
+    /// The new size of an object before it turns, the width of its line, the margins above and below it,
+    /// or in `width` the column behind the line that moves.
     width: u32 = 0,
     height: u32 = 0,
     /// The new distances of a floating object, the side that a new size leaves alone (0 is the start,
     /// 1 the middle and 2 the end), the brightness and the contrast of a picture, the distances of a
-    /// shadow, or the margins to the left and the right.
+    /// shadow, the margins to the left and the right, or the rows from `x` to `y` in which a line moves.
     x: i32 = 0,
     y: i32 = 0,
     /// Of a shadow, a line or a fill, as 0xRRGGBB.
@@ -53,6 +54,7 @@ pub fn validate(request: Request) !void {
         // None, two lines, three lines, or in the margin.
         .drop_cap => if (request.value < 0 or request.value > 3) return error.InvalidSectionRewrite,
         .points => try validatePoints(request),
+        .table_line => if (request.value == 0 or request.x < 0 or request.y <= request.x or request.width == 0 or request.height != 0) return error.InvalidTableLine,
         .stand, .fix_size, .lock => if (request.value < 0 or request.value > 1) return error.InvalidSectionRewrite,
         .shadow => if (request.value < 0 or request.value > 8 or request.color > 0xffffff) return error.InvalidSectionRewrite,
         else => if (request.value != 0) return error.InvalidSectionRewrite,
@@ -63,7 +65,7 @@ pub fn validate(request: Request) !void {
     }
     if (request.members.len != 0 and request.members[0].node != request.node) return error.InvalidSectionRewrite;
     switch (request.action) {
-        .margins, .line_look, .caption, .points => {},
+        .margins, .line_look, .caption, .points, .table_line => {},
         else => if ((request.action == .resize or request.action == .table_size) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite,
     }
     if ((request.action == .points) != (request.points.len != 0)) return error.InvalidSectionRewrite;
@@ -152,6 +154,62 @@ pub fn flipTable(a: std.mem.Allocator, action: Action, size: [2]u32, width: u32,
     for (widths, 0..) |*value, index| value.* = @intCast(@as(u64, width) * (index + 1) / size[0] - @as(u64, width) * index / size[0]);
     const row_height = std.mem.max(u32, heights);
     return .{ .action = action, .rows = size[1], .columns = size[0], .widths = widths, .row_height = row_height, .height = try std.math.mul(u32, row_height, size[1]) };
+}
+
+/// Moves a line between columns in some rows only. All rows share the lines of a table, so its columns
+/// are counted anew: the other cells cover the new column, and a line that no cell ends at goes.
+/// Merged cells at the line go along as a whole. Changes `cells` and returns the number of columns.
+pub fn moveLine(a: std.mem.Allocator, cells: []Place, columns: u32, line: u32, between: [2]u32, distance: i32) !u32 {
+    if (line == 0 or line >= columns) return error.InvalidTableLine;
+    const edges = try a.alloc(i64, columns + 1);
+    @memset(edges, 0);
+    for (1..edges.len) |column| {
+        edges[column] = edges[column - 1];
+        for (cells) |cell| if (cell.column + cell.column_span == column) {
+            edges[column] = @max(edges[column], edges[cell.column] + cell.width);
+        };
+    }
+    var rows = between;
+    var found = false;
+    var grown = true;
+    while (grown) {
+        grown = false;
+        for (cells) |cell| {
+            const end = cell.row + cell.row_span;
+            if (cell.column != line and cell.column + cell.column_span != line) continue;
+            if (cell.row >= rows[1] or end <= rows[0]) continue;
+            found = true;
+            if (cell.row >= rows[0] and end <= rows[1]) continue;
+            rows = .{ @min(rows[0], cell.row), @max(rows[1], end) };
+            grown = true;
+        }
+    }
+    if (!found) return error.InvalidTableLine;
+    const sides = try a.alloc([2]i64, cells.len);
+    var marks: std.ArrayList(i64) = .empty;
+    for (sides, cells) |*side, cell| {
+        const ends = [2]u32{ cell.column, cell.column + cell.column_span };
+        for (side, ends) |*value, column| {
+            value.* = edges[column];
+            if (column == line and cell.row >= rows[0] and cell.row < rows[1]) value.* += distance;
+        }
+        if (side[0] < 0 or side[1] <= side[0]) return error.InvalidTableLine;
+        try marks.appendSlice(a, side);
+    }
+    std.mem.sort(i64, marks.items, {}, std.sort.asc(i64));
+    var count: usize = 0;
+    for (marks.items) |mark| if (count == 0 or marks.items[count - 1] != mark) {
+        marks.items[count] = mark;
+        count += 1;
+    };
+    for (cells, sides) |*cell, side| {
+        const first = std.mem.indexOfScalar(i64, marks.items[0..count], side[0]).?;
+        const last = std.mem.indexOfScalar(i64, marks.items[0..count], side[1]).?;
+        cell.column = @intCast(first);
+        cell.column_span = @intCast(last - first);
+        cell.width = std.math.cast(u32, side[1] - side[0]) orelse return error.LimitExceeded;
+    }
+    return @intCast(count - 1);
 }
 
 pub const Align = enum { start, center, end };
