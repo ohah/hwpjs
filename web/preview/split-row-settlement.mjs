@@ -34,11 +34,18 @@ function firstBehind(items, limit) {
 
 /**
  * Lets every cell of a row that `cut` divides go on at the top of the next page, as Hancom Office
- * does. The row then ends below the longest text that is left, whatever height it says: 24 of 39
- * tables that end in such a row have exactly that height, and the others hold objects. Null when
- * the row already stands so, or when it does not divide.
+ * does. The row then ends below the longest text that is left, but keeps what `least` says of the
+ * height it had. Null when the row already stands so, or when it does not divide.
  */
-export function settleSplitRow(table, measured, padding, originY, cut, page, { atomic } = {}) {
+export function settleSplitRow(
+  table,
+  measured,
+  padding,
+  originY,
+  cut,
+  page,
+  { atomic, least } = {},
+) {
   const { rows, cells: boxes } = measured.grid;
   let top = Math.min(...boxes.map((box) => box.y)) - originY,
     row = 0;
@@ -86,7 +93,9 @@ export function settleSplitRow(table, measured, padding, originY, cut, page, { a
     needed.push(height + insets.top + insets.bottom - others);
   }
   if (!behind || !kept) return null;
-  const growth = Math.max(cut - top + 2 * EPSILON, ...needed) - rows[row];
+  const growth =
+    Math.max(cut - top + 2 * EPSILON, least?.(row, top, top + rows[row]) ?? 0, ...needed) -
+    rows[row];
   if (!moved && Math.abs(growth) <= 4 * EPSILON) return null;
   return {
     ...measured,

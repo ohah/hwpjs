@@ -142,7 +142,16 @@ test('a row that goes on repeats the outer margin of the table and the inner mar
   near(second.height, 3 * 20 - 10 + 3 + 2, 'what is left of the text, and the margins below it');
 });
 
-test('every cell goes on by itself, and a declared height does not outlive the text', () => {
+test('a divided row keeps the height that the file gives it, less the part on the page before', () => {
+  const source = oneRow([4], { declared: 150 });
+  // 150 pixels, of which the text takes only the first half.
+  source.table.cells[0].height = 150 * 75;
+  const [first, second] = cuts(source, 120).fragments;
+  // Both parts have margins of 3 above and below the text, and the table one of 2 below.
+  near(first.end - 2 + 3 + (3 + second.height - 2), 150);
+});
+
+test('every cell goes on by itself, and a row that only grew with its text ends with it', () => {
   const plan = cuts(oneRow([6, 4], { declared: 150 }), 65);
   assert.equal(plan.fragments.length, 2);
   const [first, second] = plan.fragments;

@@ -9,6 +9,7 @@ import {
 import { anchored, settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 import { statedFirstPart } from './stated-table-height.mjs';
+import { tableSourceCellMinimumHeight } from './table-source-cell-size.mjs';
 
 const MAX_PUSHES = 400;
 // Keeps a pushed line on the far side of the cut when the sums round differently.
@@ -39,7 +40,10 @@ export function planPageableCellCuts(table, measured, capacity, options = {}) {
     options = { ...options, firstEnd };
     measured = raised;
   }
-  const settled = settleSplitRows(table, plan.measured ?? measured, plan, capacity, options),
+  const settled = settleSplitRows(table, plan.measured ?? measured, plan, capacity, {
+      ...options,
+      heights: statedRowHeights(table),
+    }),
     padding = resolveTablePadding(table, options.padding),
     current = settled.measured ?? measured,
     trimmed = padding
@@ -113,28 +117,53 @@ function trimSpaceAtCuts(table, measured, padding, originY, fragments) {
   return flows ? { ...measured, flows } : measured;
 }
 
+/** The height that the file gives to each row, as far as a cell of that row alone tells it. */
+function statedRowHeights(table) {
+  const heights = Array.from({ length: table.rows }, () => 0);
+  for (const cell of table.cells)
+    if (cell.rowSpan === 1 && cell.height > 0)
+      heights[cell.row] = Math.max(heights[cell.row], tableSourceCellMinimumHeight(table, cell));
+  return heights;
+}
+
+/** The upper and the lower margin inside the cells of each row, taken together. */
+function rowInsets(table, padding) {
+  const inner = Array.from({ length: table.rows }, () => [0, 0]);
+  for (const cell of table.cells) {
+    const { top, bottom } = tableCellInsets(padding, cell);
+    for (let row = cell.row; row < cell.row + cell.rowSpan; row++)
+      inner[row] = [Math.max(inner[row][0], top), Math.max(inner[row][1], bottom)];
+  }
+  return inner.map(([top, bottom]) => top + bottom);
+}
+
 function settleSplitRows(table, measured, plan, capacity, options) {
   const padding = resolveTablePadding(table, options.padding);
   if (!padding) return plan;
-  const { top, bottom } = options.repeatedMargins;
+  const { top, bottom } = options.repeatedMargins,
+    insets = rowInsets(table, padding);
   let current = measured,
     cuts = plan;
+  /**
+   * What is left of a divided row is no lower than the height of its cells less the parts on the
+   * pages before. The margins inside the cells come again on every page and are a part of it.
+   */
+  const least = (row, from, to) => {
+    const within = cuts.fragments.filter(({ open }) => from < open && open < to).length;
+    return options.heights[row] - within * insets[row];
+  };
   for (let index = 0, count = 0; index < cuts.fragments.length - 1 && count < MAX_PUSHES;) {
     const { open } = cuts.fragments[index];
     const settled =
       open === undefined
         ? null
-        : settleSplitRow(
-            table,
-            current,
-            padding,
-            options.origin.y,
-            open,
-            capacity,
-            options.protectAtomicRows && !(index === 0 && options.firstEnd !== undefined)
-              ? { atomic: capacity - top - bottom }
-              : {},
-          );
+        : settleSplitRow(table, current, padding, options.origin.y, open, capacity, {
+            least,
+            ...(options.protectAtomicRows &&
+              !(index === 0 && options.firstEnd !== undefined) && {
+                atomic: capacity - top - bottom,
+              }),
+          });
     if (!settled) {
       index++;
       continue;
