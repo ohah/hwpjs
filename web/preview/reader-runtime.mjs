@@ -267,6 +267,12 @@ export function copyRuntimeMessage(message) {
  * loadWasmModule is a host boundary, called only for load without an explicit Module.
  * allowReload exists for the legacy Worker; core creates one runtime per candidate.
  */
+/** Whether the file had lines matters only while it is opened. An edit does not carry it along. */
+function forgetStoredLines(content) {
+  for (const flow of content?.paragraphFlows ?? content?.currentParagraphFlows ?? [])
+    if (Object.hasOwn(flow, 'stored_lines') && !Object.isFrozen(flow)) delete flow.stored_lines;
+}
+
 export function createReaderRuntime({
   wasmModule,
   loadWasmModule,
@@ -1699,6 +1705,7 @@ export function createReaderRuntime({
       try {
         withOpenedTextBoxes(editor, value.content);
         withOpenedTables(editor, value.content);
+        forgetStoredLines(value.content);
         let historyRevision, historyRevisions, historyStats;
         if (
           historyEnabled &&

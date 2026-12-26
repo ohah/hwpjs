@@ -46,8 +46,9 @@ export function recordPageText(ctx) {
         text === '\t'
           ? ' '
           : (oldHangulSyllable(text)?.joined ?? text.replace(HIDDEN, '').replace('\u00ad', '-'));
-      if (!shown || !(height > 0) || !(width >= 0) || ++letters > MAX_LETTERS) return;
-      const { a, b, c, d, e, f } = ctx.getTransform();
+      const matrix = ctx.getTransform?.();
+      if (!matrix || !shown || !(height > 0) || !(width >= 0) || ++letters > MAX_LETTERS) return;
+      const { a, b, c, d, e, f } = matrix;
       const end = run && run.x + run.width;
       if (
         !run ||
@@ -108,7 +109,8 @@ export function recordPageText(ctx) {
     },
     /** The letters of a picture that was painted elsewhere, now drawn at x, y in this size. */
     place(others, x, y, scaleX, scaleY) {
-      const own = ctx.getTransform();
+      const own = ctx.getTransform?.();
+      if (!own) return;
       const put = (px, py) => [own.a * px + own.c * py, own.b * px + own.d * py];
       for (const one of others) {
         const [a, b, c, d, e, f] = one.matrix;
