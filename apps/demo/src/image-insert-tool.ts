@@ -18,6 +18,7 @@ import {
   insertImageMillimeters,
   insertImageSize,
 } from './image-insert-input.ts';
+import { copiedPictureSize } from './picture-clipboard.ts';
 export function createImageInsertTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
@@ -250,7 +251,12 @@ export function createImageInsertTool(options: {
             if (!current() || serial !== readSerial) return;
             const decoded = await (options.decode ?? decodeInsertImageSize)(bytes);
             if (!current() || serial !== readSerial) return;
-            const size = fittedInsertImageSize(decoded.width, decoded.height, capture.cellBox);
+            const box = capture.cellBox,
+              kept = fromClipboard ? copiedPictureSize(decoded) : null;
+            const size =
+              kept && (!box || (kept.width <= box.width && kept.height <= box.height))
+                ? kept
+                : fittedInsertImageSize(decoded.width, decoded.height, box);
             imageBytes = bytes;
             original = size;
             fields.width.value = insertImageMillimeters(size.width);

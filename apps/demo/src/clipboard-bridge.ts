@@ -11,6 +11,7 @@ import type {
   DemoShellState,
   ActionAvailability,
 } from './shell-contract.ts';
+import { canCopyPicture, copyPicture, type SelectedPictureSource } from './picture-clipboard.ts';
 
 export interface PlainTextClipboard {
   readText?: () => Promise<string>;
@@ -18,6 +19,7 @@ export interface PlainTextClipboard {
 }
 interface ClipboardPort extends PlainTextClipboard {
   read?: () => Promise<readonly Pick<ClipboardItem, 'types' | 'getType'>[]>;
+  write?: (items: ClipboardItem[]) => Promise<void>;
 }
 
 // One explicit read. Never fetch HTML, retry a denied read, or turn an
@@ -61,6 +63,8 @@ export interface SurfaceClipboardPort {
   captureBodyMultilinePaste?(): TextPasteCapture | null;
   canTransferSelection?(cut?: boolean, clipboard?: PlainTextClipboard | null): boolean;
   selectionHoldsObject?(): boolean;
+  /** The selected picture. Text and other objects are not selected then. */
+  captureSelectedPicture?(): SelectedPictureSource | null;
   captureTransferSelection?(options: {
     cut?: boolean;
     clipboard?: PlainTextClipboard | null;
@@ -133,6 +137,13 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       return undefined;
     return surface;
   }
+  function pictureLane(command: 'copy' | 'cut' | 'paste', selection: SelectionClipboard) {
+    if (command === 'paste' || closed || pending || selection.copyReason !== 'MissingSelection')
+      return null;
+    if (!canCopyPicture(platform())) return null;
+    const picture = options.getSurface?.()?.captureSelectedPicture?.();
+    return picture && (command === 'copy' || picture.canRemove()) ? picture : null;
+  }
   function surfacePasteLane(command: string, selection: SelectionClipboard) {
     if (closed || pending || command !== 'paste' || selection.replaceReason !== 'MissingSelection')
       return null;
@@ -150,7 +161,10 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     const actions: Partial<Record<DemoCommand, ActionAvailability>> = {};
     for (const command of ['copy', 'cut', 'paste'] as const) {
       const surface =
-        !pending && (surfaceLane(command, selection) || surfacePasteLane(command, selection));
+        !pending &&
+        (surfaceLane(command, selection) ||
+          pictureLane(command, selection) ||
+          surfacePasteLane(command, selection));
       const why = surface ? null : reason(command, selection);
       actions[command] = Object.freeze({
         enabled: why === null,
@@ -177,6 +191,23 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     let surfaceResult: CommandResult | undefined;
     const state = editor.getEditorState();
     const selection = getSelectionClipboard(state);
+    const picture = pictureLane(command, selection);
+    if (picture) {
+      pending = true;
+      options.onPresentationChange?.();
+      try {
+        await copyPicture(picture, platform() as ClipboardPort);
+        if (command === 'copy') reportStatus('그림을 복사했습니다.');
+        else if (!picture.remove()) reportStatus('그림을 복사했지만 지우지 못했습니다.');
+      } catch (error) {
+        const denied = error instanceof Error && error.name === 'NotAllowedError';
+        reportStatus(denied ? 'ClipboardWritePermissionDenied' : '그림을 복사하지 못했습니다.');
+      } finally {
+        pending = false;
+        if (!closed) options.onPresentationChange?.();
+      }
+      return true;
+    }
     const surface = !pending && surfaceLane(command, selection);
     const surfacePaste = surfacePasteLane(command, selection);
     const initial = surface || surfacePaste ? null : reason(command, selection);

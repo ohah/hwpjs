@@ -4213,6 +4213,29 @@ export function createCanvasSurface({
     requestDeleteSelectedDrawing() {
       return objectSelection?.requestDrawingDeletion() ?? false;
     },
+    /** The selected picture, for the clipboard. */
+    captureSelectedPicture() {
+      const selection = objectSelection?.current();
+      const picture = renderer.selectedPicture?.();
+      if (closed || selection?.target.kind !== 'picture' || !picture) return null;
+      const { section, pictureNode } = selection.target;
+      const { width, height } = picture.geometry ?? picture.resizeGeometry ?? {};
+      const removable = () =>
+        objectSelection?.current() === selection && objectSelection.canRequestPictureDeletion();
+      return Object.freeze({
+        width,
+        height,
+        async read(): Promise<Uint8Array> {
+          const request = { kind: 'picture-bytes', section, pictureNode };
+          const answer = await editor.readResource(request, selection.token);
+          if (answer.error || !(answer.bytes instanceof Uint8Array))
+            throw Error(answer.error ?? 'PictureBytesUnavailable');
+          return answer.bytes;
+        },
+        canRemove: removable,
+        remove: () => removable() && objectSelection!.requestPictureDeletion(),
+      });
+    },
     canDeleteSelectedPicture() {
       return objectSelection?.canRequestPictureDeletion() ?? false;
     },

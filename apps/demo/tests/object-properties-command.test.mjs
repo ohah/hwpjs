@@ -169,7 +169,7 @@ test('relay rejects reentrant old surface read and cleans partial attach failure
   assert.equal(relay.getSelectedObject(), null);
   relay.dispose();
 });
-test('shell admits only property buttons and their containing menu summary, not the full popup or unrelated buttons', () => {
+test('shell admits only buttons for a selected object and their containing menu summary, not the full popup or unrelated buttons', () => {
   const doc = new Document(),
     root = doc.createElement('div');
   const shell = createDemoShell(root, {
@@ -196,12 +196,14 @@ test('shell admits only property buttons and their containing menu summary, not 
   const targets = shell.objectPropertiesFocusTargets;
   const buttons = all(
     root,
-    (n) => n.tagName === 'BUTTON' && n.dataset.command === 'object-properties',
+    (n) =>
+      n.tagName === 'BUTTON' && ['object-properties', 'copy', 'cut'].includes(n.dataset.command),
   );
-  assert.equal(buttons.length, 2);
-  assert.equal(targets.length, 3);
+  assert.equal(buttons.length, 6);
+  assert.equal(targets.length, 8);
   assert(buttons.every((n) => targets.includes(n)));
-  assert.equal(targets.filter((n) => n.tagName === 'SUMMARY').length, 1);
+  // One menu holds copy and cut, the other the properties.
+  assert.equal(targets.filter((n) => n.tagName === 'SUMMARY').length, 2);
   assert.equal(
     targets.some((n) => n.tagName === 'DETAILS' || n.tagName === 'DIV'),
     false,

@@ -391,6 +391,9 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     });
   let selectedFontLanguage: CharacterFontLanguage | null = null;
   const objectPropertiesFocusTargets: HTMLElement[] = [];
+  // These work on the selected object, so pressing them must not end its selection.
+  const retainsObject = (command: DemoCommand) =>
+    ['object-properties', 'copy', 'cut'].includes(command);
   const shapeCopyFocusTargets: HTMLElement[] = [];
   const commandButton = (
     command: DemoCommand,
@@ -405,7 +408,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     node.append(el('span', '', label));
     const description = bindCommand(node, command);
     if (command === 'format-copy') shapeCopyFocusTargets.push(node);
-    if (command === 'object-properties') objectPropertiesFocusTargets.push(node);
+    if (retainsObject(command)) objectPropertiesFocusTargets.push(node);
     // Pointer toolbar interaction retains the host's selection/focus. Keyboard
     // activation is still a normal button click; the bridge revalidates tokens.
     listen(node, 'pointerdown', (event) => {
@@ -463,7 +466,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     // Only the entry trigger and ShapeCopy buttons may retain a cell block.
     // Binding the whole Edit menu would also admit unrelated commands.
     if (items.includes('format-copy')) shapeCopyFocusTargets.push(summary);
-    if (items.includes('object-properties')) objectPropertiesFocusTargets.push(summary);
+    if (items.some(retainsObject)) objectPropertiesFocusTargets.push(summary);
     for (const id of items) {
       const opensDialog = id === 'print-preview' || id === 'insert-document';
       const button = commandButton(

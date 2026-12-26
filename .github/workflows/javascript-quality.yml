@@ -1264,6 +1264,7 @@ jobs:
             --import ./packages/vanilla/tests/non-text-history-renderer-hook.mjs \
             --test --test-reporter=tap --test-concurrency=1 \
             ./apps/demo/tests/clipboard-surface-report.test.mjs \
+            ./apps/demo/tests/picture-clipboard.test.mjs \
             ./apps/demo/tests/clipboard-selection-presentation.test.mjs \
             ./packages/vanilla/tests/created-cell-clipboard-source.test.mjs \
             ./packages/vanilla/tests/created-cell-clipboard-command.test.mjs \
