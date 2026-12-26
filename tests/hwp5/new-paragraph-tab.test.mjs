@@ -10,8 +10,8 @@ const fixture = readFileSync(
 );
 
 test('Enter로 만든 문단에 탭을 넣은 뒤에도 입력, 나누기, 합치기, 저장이 된다', async () => {
-  const reader = createReaderRuntime({ wasmModule: await WebAssembly.compile(wasm) });
-  let content;
+  const wasmModule = await WebAssembly.compile(wasm);
+  let reader, content;
   const send = async (message) => {
     const reply = await reader.request(message);
     if (reply.content?.paragraphs) content = reply.content;
@@ -19,6 +19,7 @@ test('Enter로 만든 문단에 탭을 넣은 뒤에도 입력, 나누기, 합�
     return reply;
   };
   const open = async (bytes) => {
+    reader = createReaderRuntime({ wasmModule });
     await send({ kind: 'load', format: 'hwp5', bytes: new Uint8Array(bytes) });
     await send({ kind: 'enable' });
   };
