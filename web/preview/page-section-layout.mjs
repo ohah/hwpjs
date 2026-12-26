@@ -142,6 +142,7 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
       'repeatedTableHeaderRows',
       'repeatedTableHeaderBoxes',
       'noteSeparators',
+      'placeholderReservations',
       'pageAreaOverflow',
       'objectPlaceholders',
       'unrenderedObjects',
@@ -224,6 +225,7 @@ export function layoutPageSections(content, measure, maxRows, layoutSection) {
         'repeatedTableHeaderRows',
         'repeatedTableHeaderBoxes',
         'noteSeparators',
+        'placeholderReservations',
       ]) {
         if (!part[key]) continue;
         if (

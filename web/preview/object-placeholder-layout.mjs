@@ -350,6 +350,20 @@ function layoutAround(content, selected, measure, maxRows, options) {
     (object) => !object.inCell && [0, 1].includes(object.source?.flow.text_wrap),
   );
   const layoutAll = (source) => {
+    // The pages of a section begin anew, so the room is kept in each section by itself.
+    if (
+      reserved.length &&
+      source.pageSettings?.length > 1 &&
+      !source.paragraphFlows?.some((flow) => flow.host === 'endnote')
+    )
+      return layoutPageSections(source, bodyMeasure, maxRows, (part, partMeasure, rows) => {
+        const section = part.pageSettings[0].section_ordinal,
+          own = reserved.filter((object) => object.section === section);
+        const layoutPart = (flow) =>
+          layoutPageContent(part, partMeasure, rows, { ...options, ...flow });
+        const layout = own.length ? layoutAroundObjects(part, own, partMeasure, layoutPart) : null;
+        return layout && paginated(layout) ? layout : layoutPart({});
+      });
     const layout = reserved.length
       ? layoutAroundObjects(source, reserved, bodyMeasure, (flow) => layoutBody(flow, source))
       : layoutBody({}, source);
