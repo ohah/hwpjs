@@ -361,6 +361,10 @@ export function createCanvasEditor({
     RANGE_FORMATTING_KINDS.includes(pending?.kind);
   // What is typed now has to wait for a queued or running command.
   const orderedInputPending = () => historyIntents.running || historyInputPending();
+  // A new paragraph, a join or a replaced block is on its way, and the next key starts at its caret.
+  const structurePending = () =>
+    (historyPending && structureTarget !== null) || pending?.kind === 'replace-paragraph-ranges';
+  const inputWaits = () => orderedInputPending() || structurePending() || textAwaitingCommit();
   historyPaintBarrier = createHistoryPaintBarrier({
     isPainted(selection) {
       if (historyModelPreparation) return false;
@@ -1942,7 +1946,7 @@ export function createCanvasEditor({
       ? replaceSelection('\n')
       : spliceSelection(character);
   const typeCharacter = (character) => {
-    if (orderedInputPending() || textAwaitingCommit()) queueOrderedInput('character', character);
+    if (inputWaits()) queueOrderedInput('character', character);
     else if (!insertCharacter(character)) report('이 위치에는 입력할 수 없습니다.');
   };
   const moveToCell = (backward) => {
@@ -1997,7 +2001,7 @@ export function createCanvasEditor({
   // Command and Backspace or Delete: the rest of the line, or the paragraph end itself.
   const deleteToLineEdge = (backward) => {
     const key = backward ? 'Home' : 'End';
-    if (orderedInputPending() || textAwaitingCommit())
+    if (inputWaits())
       return (
         queueOrderedInput('navigation', JSON.stringify({ key, extend: true })) &&
         queueOrderedInput(`deleteContent${backward ? 'Backward' : 'Forward'}`)
@@ -2022,9 +2026,7 @@ export function createCanvasEditor({
   };
   const erase = (kind) => {
     const run = (inputType, data = '') =>
-      orderedInputPending() || textAwaitingCommit()
-        ? queueOrderedInput(inputType, data)
-        : applyOrderedInput({ inputType, data });
+      inputWaits() ? queueOrderedInput(inputType, data) : applyOrderedInput({ inputType, data });
     if (kind === 'word') return run('deleteWordForward');
     if (kind === 'line') run('navigation', JSON.stringify({ key: 'Home', extend: false }));
     return deleteToLineEdge(false);
@@ -2835,8 +2837,11 @@ export function createCanvasEditor({
       input.value !== committed ||
       !controls.ready() ||
       controls.busy()
-    )
+    ) {
+      if (!composing && inputWaits())
+        queueOrderedInput(`deleteContent${backward ? 'Backward' : 'Forward'}`);
       return true;
+    }
     const current = renderer.paragraph(target);
     const neighbor = backward ? current?.previousMergeParagraph : current?.nextMergeParagraph;
     if (neighbor === null) return true;
@@ -2850,7 +2855,8 @@ export function createCanvasEditor({
     if (!paragraph || !renderer.paragraph({ ...left, paragraph: rightParagraph })) return true;
     structureTarget = { kind: 'merge', ...left, unit: paragraph.text.length };
     historyPending = true;
-    input.readOnly = true;
+    // Closed to typing, the field would lose what comes before the caret is known.
+    input.readOnly = false;
     if (
       !controls.request({
         kind: 'merge',
@@ -2876,7 +2882,8 @@ export function createCanvasEditor({
       return;
     }
     blockSelection = null;
-    if (compositionInvalidated) {
+    const newline = ['insertLineBreak', 'insertParagraph'].includes(event.inputType);
+    if (compositionInvalidated || (newline && enterHandled)) {
       event.preventDefault();
       return;
     }
@@ -2895,10 +2902,7 @@ export function createCanvasEditor({
     // A textarea may emit the newline before compositionend. Keep the intent
     // behind the composed text and its Native acknowledgement instead of
     // preventing the event and immediately attempting a still-blocked split.
-    if (
-      (composing || event.isComposing || textAwaitingCommit()) &&
-      ['insertLineBreak', 'insertParagraph'].includes(event.inputType)
-    ) {
+    if (newline && (composing || event.isComposing || structurePending() || textAwaitingCommit())) {
       event.preventDefault();
       if (target && controls.ready()) queueOrderedInput(event.inputType);
       return;
@@ -2910,14 +2914,12 @@ export function createCanvasEditor({
         report('현재 대기 명령 뒤에 이 입력을 적용할 수 없습니다.');
       return;
     }
-    if (structureTarget?.kind === 'split' && historyPending) {
+    if (structurePending()) {
       event.preventDefault();
-      if (
-        !event.isComposing &&
-        !composing &&
-        ['insertText', 'insertReplacementText'].includes(event.inputType)
-      )
-        queueSplitTyping(event.data);
+      if (event.isComposing || composing) return;
+      const typed = ['insertText', 'insertReplacementText'].includes(event.inputType);
+      if (!typed || !(queueSplitTyping(event.data) || queueReplacementTyping(event.data)))
+        queueOrderedInput(event.inputType, event.data);
       return;
     }
     if (!target || !controls.ready() || historyPending) {
@@ -2929,12 +2931,6 @@ export function createCanvasEditor({
       travel(event.inputType === 'historyUndo' ? 'undo' : 'redo');
       return;
     }
-    if (pending?.kind === 'replace-paragraph-ranges' && !multipleParagraphs()) {
-      event.preventDefault();
-      if (!event.isComposing && !composing && event.inputType === 'insertText')
-        queueReplacementTyping(event.data);
-      return;
-    }
     if (multipleParagraphs()) {
       if (multiComposition && composing) return;
       event.preventDefault();
@@ -2943,8 +2939,7 @@ export function createCanvasEditor({
         ['insertText', 'insertReplacementText', 'insertFromPaste'].includes(event.inputType) &&
         typeof event.data === 'string'
       ) {
-        if (event.inputType !== 'insertText' || !queueReplacementTyping(event.data))
-          replaceSelection(event.data);
+        replaceSelection(event.data);
       } else if (['insertLineBreak', 'insertParagraph'].includes(event.inputType))
         replaceSelection('\n');
       else if (
@@ -3083,7 +3078,7 @@ export function createCanvasEditor({
     blockSelection = null;
     if (!target || !controls.ready()) return;
     compositionInvalidated = false;
-    if (orderedInputPending()) {
+    if (orderedInputPending() || structurePending()) {
       const token = historyIntents.composition();
       if (!token) {
         report('조합 입력을 위한 대기 공간이 없습니다.');
@@ -3097,11 +3092,6 @@ export function createCanvasEditor({
         direction: input.selectionDirection,
       };
       composing = true;
-      return;
-    }
-    if (historyPending) {
-      input.readOnly = true;
-      report('문단 변경 반영 뒤 조합 입력을 시작하세요.');
       return;
     }
     if (multipleParagraphs()) {
@@ -3231,7 +3221,10 @@ export function createCanvasEditor({
     event.metaKey ||
     event.ctrlKey ||
     /^(Tab|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down)|F\d+)$/.test(event.key ?? '');
+  // An Enter that its key already handled must not count again as an edit of the field.
+  let enterHandled = false;
   listen(input, 'keydown', (event) => {
+    enterHandled = false;
     if ((event.metaKey || event.ctrlKey) && event.key?.toLowerCase() === 'v') {
       plainPaste = event.shiftKey === true;
       // No paste event follows this key on a Mac.
@@ -3320,7 +3313,7 @@ export function createCanvasEditor({
         return;
       }
     }
-    if ((orderedInputPending() || textAwaitingCommit()) && navigation) {
+    if (inputWaits() && navigation) {
       event.preventDefault();
       queueOrderedInput(
         'navigation',
@@ -3328,26 +3321,17 @@ export function createCanvasEditor({
       );
       return;
     }
-    if (
-      orderedInputPending() &&
-      !event.altKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      ['Backspace', 'Delete'].includes(key) &&
-      multipleParagraphs()
-    ) {
+    const erases = deletionUnit(event, platform);
+    if ((orderedInputPending() || structurePending()) && ['character', 'word'].includes(erases)) {
       event.preventDefault();
-      queueOrderedInput(key === 'Backspace' ? 'deleteContentBackward' : 'deleteContentForward');
+      queueOrderedInput(
+        `delete${erases === 'word' ? 'Word' : 'Content'}${key === 'Backspace' ? 'Backward' : 'Forward'}`,
+      );
       return;
     }
-    if (
-      (orderedInputPending() || textAwaitingCommit()) &&
-      !event.altKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      key === 'Enter'
-    ) {
+    if (inputWaits() && !event.altKey && !event.metaKey && !event.ctrlKey && key === 'Enter') {
       event.preventDefault();
+      enterHandled = true;
       if (event.shiftKey) typeCharacter('\n');
       else queueOrderedInput('insertParagraph');
       return;
@@ -3357,7 +3341,7 @@ export function createCanvasEditor({
       !event.metaKey &&
       !event.ctrlKey &&
       !event.altKey &&
-      (multipleParagraphs() || pending?.kind === 'replace-paragraph-ranges') &&
+      (multipleParagraphs() || structurePending()) &&
       Array.from(key).length === 1 &&
       key.isWellFormed()
     ) {
@@ -3366,8 +3350,7 @@ export function createCanvasEditor({
       return;
     }
     if (
-      structureTarget?.kind === 'split' &&
-      historyPending &&
+      (multipleParagraphs() || structurePending()) &&
       !event.metaKey &&
       !event.ctrlKey &&
       !event.altKey &&
@@ -3375,19 +3358,9 @@ export function createCanvasEditor({
       key.isWellFormed()
     ) {
       event.preventDefault();
-      queueSplitTyping(key);
-      return;
-    }
-    if (
-      (multipleParagraphs() || pending?.kind === 'replace-paragraph-ranges') &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      Array.from(key).length === 1 &&
-      key.isWellFormed()
-    ) {
-      event.preventDefault();
-      if (!queueReplacementTyping(key)) replaceSelection(key);
+      if (!structurePending()) replaceSelection(key);
+      else if (!queueSplitTyping(key) && !queueReplacementTyping(key))
+        queueOrderedInput('insertText', key);
       return;
     }
     if (
@@ -3473,7 +3446,7 @@ export function createCanvasEditor({
       (target?.createdCell || renderer.paragraph(target)?.tableCell)
     ) {
       event.preventDefault();
-      if (orderedInputPending() || textAwaitingCommit())
+      if (inputWaits())
         queueOrderedInput('navigation', JSON.stringify({ key: 'Tab', extend: event.shiftKey }));
       else if (
         pending ||
@@ -3496,7 +3469,7 @@ export function createCanvasEditor({
       key.toLowerCase() === 'a'
     ) {
       event.preventDefault();
-      if (orderedInputPending() || textAwaitingCommit()) {
+      if (inputWaits()) {
         queueOrderedInput('navigation', JSON.stringify({ key: 'SelectAll' }));
         return;
       }
@@ -3532,9 +3505,11 @@ export function createCanvasEditor({
     }
     if (key === 'Enter') {
       event.preventDefault();
+      enterHandled = true;
       if (event.metaKey || event.ctrlKey || event.altKey) {
         const intent = paragraphBreakShortcut(event);
-        if (intent !== null) split(intent);
+        if (intent !== null && inputWaits()) historyIntents.command(() => void split(intent));
+        else if (intent !== null) split(intent);
         else report('수정키+Enter 명령은 아직 지원하지 않습니다. 문단은 변경하지 않았습니다.');
         return;
       }
@@ -3543,14 +3518,13 @@ export function createCanvasEditor({
       else split();
       return;
     }
-    const deletion = deletionUnit(event, platform);
-    if (deletion === 'line') {
+    if (erases === 'line') {
       event.preventDefault();
       deleteToLineEdge(key === 'Backspace');
       return;
     }
     if (
-      deletion !== null &&
+      erases !== null &&
       (skipFieldMarks(key === 'Backspace'), mergeBoundary(key === 'Backspace'))
     ) {
       event.preventDefault();
@@ -3660,6 +3634,7 @@ export function createCanvasEditor({
     // Several paragraphs replace a selection, which waits for the text before it.
     const waits =
       orderedInputPending() ||
+      (structurePending() && /[\r\n]/.test(text ?? '')) ||
       (textAwaitingCommit() &&
         (kept !== null || multipleParagraphs() || /[\r\n]/.test(text ?? '')));
     if (waits && typeof text === 'string' && !composing) {
@@ -3667,9 +3642,9 @@ export function createCanvasEditor({
       queueOrderedInput(pasted, text);
       return;
     }
-    if (structureTarget?.kind === 'split' && historyPending) {
+    if (structurePending()) {
       event.preventDefault();
-      if (!queueSplitTyping(text)) report('문단 분할 반영 뒤 여러 줄을 붙여넣으세요.');
+      if (!queueSplitTyping(text) && !queueReplacementTyping(text)) queueOrderedInput(pasted, text);
       return;
     }
     if (!multipleParagraphs() && !kept && (typeof text !== 'string' || !/[\r\n]/.test(text)))

@@ -946,25 +946,47 @@ test('Canvas foreign split response cannot release queued input', async (t) => {
   });
   assert.equal(h.requests.at(-1).text, 'NEW');
 });
+test('keys that follow Enter while its paragraph is on the way keep their order', async (t) => {
+  const h = await harness(t);
+  h.controller.message({ kind: 'enable', structureAvailable: true, mergeAvailable: true });
+  h.input.setSelectionRange(1, 1);
+  const { section, paragraph } = h.paragraph;
+  const rows = (count) =>
+    Array.from({ length: count }, (_, index) => h.native.text(section, paragraph + index));
+  const [before, after] = rows(2);
+  for (const key of ['Enter', 'A', 'Enter', 'B', 'Backspace', 'Enter', 'Backspace', 'C'])
+    dispatch(h.input, 'keydown', { key });
+  assert.equal(h.requests.length, 1);
+  for (let count = 0; count !== h.requests.length;) {
+    count = h.requests.length;
+    h.ack();
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  assert.deepEqual(rows(4), [before.slice(0, 1) + '\r', 'A\r', 'C' + before.slice(1), after]);
+  assert.equal(h.input.selectionStart, 1);
+});
 test('Canvas split composition boundary does not publish intermediate IME text', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
   h.controller.message({ kind: 'enable', structureAvailable: true });
   dispatch(h.input, 'keydown', { key: 'Enter' });
   dispatch(h.input, 'compositionstart');
-  assert.equal(h.input.readOnly, true);
   dispatch(h.input, 'beforeinput', {
     inputType: 'insertCompositionText',
     data: 'ㅎ',
     isComposing: true,
   });
   dispatch(h.input, 'compositionend', { data: '한' });
+  assert.equal(h.requests.length, 1);
   h.setBusy(false);
   h.controller.message({
     kind: 'split',
     origin: 'canvas',
     splitTarget: { section: 0, paragraph: 7 },
   });
-  assert.equal(h.requests.length, 1);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(h.requests.length, 2);
+  assert.equal(h.requests.at(-1).text, '한');
+  assert.equal(h.requests.at(-1).paragraph, 7);
   assert.equal(h.input.readOnly, false);
 });
 test('Canvas split queue never publishes to a failed missing or foreign target', async (t) => {
@@ -2213,7 +2235,7 @@ test('Canvas multi paragraph beforeinput replaces selection without keydown and 
       dispatch(h.input, 'beforeinput', { inputType, data: '후속' });
       assert.equal(h.requests.length, 1);
       h.ack();
-      if (inputType === 'insertText') {
+      if (['insertText', 'insertReplacementText'].includes(inputType)) {
         assert.equal(h.requests.length, 2);
         assert.equal(h.requests[1].text, '후속');
         h.ack();
@@ -2224,7 +2246,7 @@ test('Canvas multi paragraph beforeinput replaces selection without keydown and 
           ? ' 7'
           : inputType.startsWith('delete')
             ? '문 7'
-            : inputType === 'insertText'
+            : ['insertText', 'insertReplacementText'].includes(inputType)
               ? '문한😀후속 7'
               : '문한😀 7',
       );
@@ -3956,8 +3978,7 @@ test('canvas boundary Backspace joins split paragraphs once and preserves join c
     false,
     'unrelated structural acknowledgement must not release merge transaction',
   );
-  assert.equal(h.input.readOnly, true);
-  dispatch(h.input, 'beforeinput', { inputType: 'deleteContentBackward' });
+  assert.equal(h.input.readOnly, false);
   assert.equal(h.requests.length, requests);
   h.ack();
   assert.equal(h.native.paragraphCount(h.paragraph.section), count);
@@ -4096,7 +4117,6 @@ test('canvas Enter splits actual paragraph, blocks duplicate requests and follow
   assert.equal(h.controller.settled(), false);
   assert.equal(h.input.readOnly, false);
   const requests = h.requests.length;
-  dispatch(h.input, 'keydown', { key: 'Enter' });
   dispatch(h.input, 'beforeinput', { inputType: 'insertParagraph' });
   assert.equal(h.requests.length, requests);
   h.ack();
