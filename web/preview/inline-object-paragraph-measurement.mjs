@@ -115,6 +115,12 @@ export function measureInlineObjectParagraph(
       ? { ...textMeasurement(measure('', current, unit, kind)), width: 0 }
       : measure(text, current, unit, kind);
   const anchorUnits = [...byUnit.keys()];
+  // The mark that ends the paragraph stands behind the last object and may be higher than it.
+  const last = paragraph.text.length - 1;
+  const endHeight =
+    byUnit.has(last) && paragraph.textStartUnit === undefined && !compactLines
+      ? textMeasurement(measure('', paragraph, last + 1, 'text')).height
+      : 0;
   let flow = layoutContent(
     {
       ...pictureFlow,
@@ -128,7 +134,7 @@ export function measureInlineObjectParagraph(
         kind === 'text' && text !== '' && byUnit.has(unit)
           ? {
               width: byUnit.get(unit).width,
-              height: byUnit.get(unit).height,
+              height: Math.max(byUnit.get(unit).height, unit === last ? endHeight : 0),
               ...(pictureFlow
                 ? { spacingBasisHeight: textMeasurement(measure('', current, unit, kind)).height }
                 : {}),

@@ -1,5 +1,6 @@
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { layoutContent } from './layout.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
 
 // 셀 내부 측정 높이만 결정합니다. 본문 페이지와 표 행 높이는 호출자가 소유합니다.
 export function measureTableCellColumns(
@@ -40,18 +41,22 @@ export function measureTableCellColumns(
       y = 0;
     const rows = [];
     for (const row of measured.rows) {
-      if (y + row.height > height) {
+      // The space below the last line of a column takes no room, as at the foot of any cell.
+      const shown = shownRowHeight(row);
+      if (y > 0 && y + shown > height + 1e-9) {
+        rows[rows.length - 1].height = shownRowHeight(rows.at(-1));
         column++;
         y = 0;
       }
-      if (column >= geometry.boxes.length || row.height > height) return null;
+      if (column >= geometry.boxes.length || shown > height + 1e-9) return null;
       rows.push({ ...row, x: geometry.boxes[column].x, y, columnOrdinal: column });
       y += row.height;
     }
+    rows[rows.length - 1].height = shownRowHeight(rows.at(-1));
     return rows;
   };
-  const tallest = measured.rows.reduce((height, row) => Math.max(height, row.height), 0);
-  let low = Math.max(minimumHeight, total / geometry.boxes.length, tallest);
+  const tallest = measured.rows.reduce((height, row) => Math.max(height, shownRowHeight(row)), 0);
+  let low = Math.max(minimumHeight, tallest);
   let high = Math.max(minimumHeight, total),
     rows = pack(low);
   if (rows) high = low;
