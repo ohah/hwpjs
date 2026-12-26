@@ -10,6 +10,7 @@ import { changesObject } from './extended-edit-commands.ts';
 import { fontLanguageLabels, selectionFontNameTooltip } from './formatting-observation-label.ts';
 import type { CharacterFontLanguage } from '@hwpjs/core';
 import { createShellIcon, type ShellIcon } from './shell-icons.ts';
+import { createToolScroller } from './tool-scroller.ts';
 import { createDocumentOpenUI, exampleAvailability } from './document-open-ui.ts';
 import { VIEW_ZOOM_LEVELS, isMenuZoomPercent } from './view-zoom.ts';
 import { DocumentOpenCancelledError } from './document-open-consent.ts';
@@ -626,6 +627,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     group.setAttribute('aria-label', groupLabel);
     for (const [id, label, icon] of tools) {
       const item = commandButton(id, label, icon);
+      if (label.length > 7 || /\S{5}/.test(label)) item.node.dataset.wide = '';
       group.append(item.node, item.description);
     }
     primaryTools.append(group);
@@ -648,7 +650,8 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   }
   extra.append(extraSummary, extraPopup);
   trackDisclosure(extra, extraSummary, extraPopup);
-  toolbar.append(primaryTools, extra);
+  const toolStrip = createToolScroller(primaryTools);
+  toolbar.append(toolStrip.element, extra);
   formatbar.setAttribute('role', 'group');
   formatbar.setAttribute('aria-label', '글자와 문단 서식');
   const formatGroup = (label: string) => {
@@ -892,6 +895,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     }
     for (const node of arrangeTools) node.hidden = node.disabled;
     arrangeGroup.hidden = arrangeTools.every((node) => node.hidden);
+    toolStrip.update();
     const fontAvailability = actionAvailability(state, 'font-name', Boolean(options.onAction));
     font.title = [
       state.fontNames ? selectionFontNameTooltip(state.fontNames) : state.fontNameTitle || '',
@@ -918,6 +922,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     if (closed) return;
     closed = true;
     openUI.destroy();
+    toolStrip.destroy();
     for (const remove of removals.splice(0)) remove();
     shell.remove();
   };

@@ -165,12 +165,47 @@
   border-bottom: 1px solid var(--hwp-line);
   background: #fbfcfd;
 }
+.hwp-demo-tool-strip {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: stretch;
+  gap: 4px;
+}
+/* 막대가 단추 이름의 둘째 줄을 가리지 않게 좌우 단추로 넘긴다. */
 .hwp-demo-tool-groups {
   display: flex;
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   gap: 6px;
+}
+.hwp-demo-tool-groups::-webkit-scrollbar {
+  display: none;
+}
+.hwp-demo .hwp-demo-tool-page {
+  flex: 0 0 20px;
+  width: 20px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: #2f5597;
+  background: #eef3fa;
+  border: 1px solid #c3cfe0;
+  border-radius: 3px;
+}
+.hwp-demo .hwp-demo-tool-page:hover:not(:disabled) {
+  background: #dce7f6;
+}
+.hwp-demo .hwp-demo-tool-page:disabled {
+  color: #b5bdc9;
+  background: #f7f9fb;
+  border-color: #e1e6ed;
+}
+.hwp-demo .hwp-demo-tool-page[hidden] {
+  display: none;
 }
 .hwp-demo-tool-group {
   position: relative;
@@ -189,14 +224,20 @@
   flex-direction: column;
   align-items: center;
   justify-content: start;
-  gap: 4px;
-  flex: 0 0 42px;
-  width: 42px;
-  padding: 4px 2px;
+  gap: 2px;
+  flex: 0 0 46px;
+  width: 46px;
+  padding: 2px 0;
+  line-height: 15px;
   font-size: 11px !important;
 }
+/* 이름은 두 줄까지 보인다. */
+.hwp-demo-tool[data-wide] {
+  flex-basis: 60px;
+  width: 60px;
+}
 .hwp-demo-tool > span:last-child {
-  max-width: 40px;
+  max-width: 100%;
   text-align: center;
   word-break: keep-all;
   overflow-wrap: anywhere;

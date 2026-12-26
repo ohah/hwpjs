@@ -51,6 +51,20 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
   listen(dismiss, 'click', () => {
     if (!disposed) options.onDismiss();
   });
+  // 창을 열면 첫 칸의 값이 선택되어, 치는 값이 그 자리에 들어간다. 누른 칸은 누른 자리를 지킨다.
+  let pressed = false;
+  listen(element, 'pointerdown', () => {
+    pressed = true;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'keydown'])
+    listen(element, type, () => {
+      pressed = false;
+    });
+  listen(element, 'focusin', (event: FocusEvent) => {
+    const field = event.target as HTMLInputElement;
+    if (!pressed && field.tagName === 'INPUT' && ['text', 'number', 'search'].includes(field.type))
+      field.select?.();
+  });
   listen(element, 'cancel', (event: Event) => {
     if (event.target !== element) return;
     event.preventDefault();
