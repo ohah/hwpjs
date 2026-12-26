@@ -13,6 +13,7 @@ import * as rules from '../../../web/preview/object-arrangement.mjs';
 // @ts-ignore Pure unit rules shared with the plain preview.
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 import type { CanvasObjectTarget } from './object-activation.ts';
+import type { ObjectShift } from './object-clipboard.ts';
 import {
   equalTarget,
   followObject,
@@ -23,6 +24,7 @@ import {
 
 type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
 type Point = Readonly<{ x: number; y: number }>;
+type Place = Readonly<{ section: number; paragraph: number; unit: number }>;
 type Press = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>;
 export type ObjectAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 /** Steps of one pixel, and of ten with Ctrl or Command. */
@@ -403,10 +405,14 @@ export function createObjectArrangement(options: {
     if (busy || !others.length) return;
     if (editor.getEditorState().content !== source || !options.held()) setOthers([]);
   }
+  const marksOf = () =>
+    members().map((target) => objectPlace(editor.getEditorState().content, target));
+  const canRemove = () =>
+    others.length > 0 && !busy && options.writable() && marksOf().every((mark) => mark);
   function remove(): boolean {
     const state = editor.getEditorState();
-    const marks = members().map((target) => objectPlace(state.content, target));
-    if (!others.length || busy || !options.writable() || marks.some((mark) => !mark)) return false;
+    const marks = marksOf();
+    if (!canRemove()) return false;
     const rows = (state.content as { paragraphs?: any[] }).paragraphs ?? [];
     const places = (marks as NonNullable<(typeof marks)[number]>[]).sort(
       (a, b) => b.paragraph - a.paragraph || b.unit - a.unit,
@@ -431,7 +437,65 @@ export function createObjectArrangement(options: {
     count: () => (options.held() ? others.length + 1 : 0),
     paint,
     observe,
+    canRemove,
     remove,
+    /** The selected objects for the clipboard, from the lowest to the highest. */
+    copies(): { place: Place; shift: ObjectShift }[] | null {
+      const { content } = editor.getEditorState(),
+        chosen = members();
+      const all = rules.floatingObjects(content, chosen[0]?.section) as { node: number }[];
+      const height = (target: CanvasObjectTarget) =>
+        all.findIndex(({ node }) => node === nodeOf(target));
+      const own = chosen
+        .toSorted((a, b) => height(a) - height(b))
+        .map((target) => ({
+          place: objectPlace(content, target),
+          box: options.box(target),
+          placement: options.placement(target),
+        }));
+      if (!own.length || own.some(({ place }) => !place)) return null;
+      const shifts = rules.sharedAnchorShifts(own) as ObjectShift[];
+      return own.map(({ place }, index) => ({ place: place!, shift: shifts[index] }));
+    },
+    /** Moves objects that have just been pasted. Undo takes this and the paste together. */
+    async shift(places: readonly Place[], shifts: readonly ObjectShift[]): Promise<void> {
+      const same = (a: Place | null, b: Place) =>
+        a?.section === b.section && a.paragraph === b.paragraph && a.unit === b.unit;
+      // A chart shows what it is measured from once it is painted.
+      for (let round = 0; round < 60 && !closed; round++) {
+        const state = editor.getEditorState();
+        const all = rules.floatingObjects(state.content, places[0].section) as {
+          target: CanvasObjectTarget;
+        }[];
+        const found = places.map(
+          (place) =>
+            all.find(({ target }) => same(objectPlace(state.content, target), place))?.target,
+        );
+        // In a cell or a text box they have become letters of the text.
+        if (found.some((target) => !target)) return;
+        const placements = found.map((target) => options.placement(target!));
+        if (placements.every((placement) => placement)) {
+          const edits = found.flatMap((target, index): ObjectEdit[] => {
+            const { x, y } = shifts[index];
+            const patch = rules.objectOffsetPatch(placements[index], x / 75, y / 75);
+            const selector = patch && options.selector(target!);
+            return selector ? [{ action: 'geometry', selector, patch }] : [];
+          });
+          if (!edits.length) return;
+          await options.track(
+            editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
+              token: state.token,
+              edits,
+              undoWithPrevious: true,
+            }),
+          );
+          const last = places.at(-1)!;
+          if (!closed) options.placeCaret({ ...last, unit: last.unit + 1 });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+    },
     canOrder(): boolean {
       const held = options.held();
       return held !== null && options.writable() && floating(held.target);

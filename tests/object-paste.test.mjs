@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { sourceTextChange } from '../web/preview/text-offsets.mjs';
+import { floatingObjects } from '../web/preview/object-arrangement.mjs';
+import { createDrawingSelectionObservationQuery } from '../web/preview/drawing-observation.mjs';
+
+const objectPlace = (content, { section, drawingNode }) => {
+  const { row } = createDrawingSelectionObservationQuery(content).get(section, drawingNode);
+  return [row.hostParagraph, row.anchorUnit];
+};
 
 const wasmModule = await WebAssembly.compile(
   readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
@@ -40,7 +47,14 @@ async function open(format, bytes) {
       return content.paragraphs;
     },
     copy: (paragraph, unit) => send({ kind: 'copy-object', ...place(paragraph, unit) }),
-    async paste({ object, bytes: source }, paragraph, unit) {
+    copySet: ([first, ...others], alone) =>
+      send({
+        kind: 'copy-object',
+        ...place(...first),
+        others: others.map((at) => place(...at)),
+        ...(alone && { alone }),
+      }),
+    async paste({ object, others, bytes: source }, paragraph, unit) {
       const { capabilities } = await send({ kind: 'document-insert-capabilities' });
       await send({
         kind: 'insert-document',
@@ -48,6 +62,7 @@ async function open(format, bytes) {
         binding: capabilities.binding,
         bytes: source,
         object,
+        ...(others && { others }),
       });
     },
     async save() {
@@ -128,3 +143,35 @@ for (const format of ['hwp5', 'hwpx']) {
     await assert.rejects(document.paste(copied, 1, 0), /PasteObject/);
   });
 }
+
+for (const format of ['hwp5', 'hwpx'])
+  test(`${format}: several objects go in together and one undo takes them back`, async () => {
+    const source = await file(format, 'shaperect');
+    const order = ({ content }) =>
+      floatingObjects(content, 0).map(({ target }) => {
+        const { width, height } = createDrawingSelectionObservationQuery(content).get(
+          0,
+          target.drawingNode,
+        ).row.source.geometry;
+        return [width, height];
+      });
+    const marks = floatingObjects(source.content, 0)
+      .slice(1)
+      .map(({ target }) => objectPlace(source.content, target));
+    const sizes = order(source).slice(1);
+    for (const alone of [false, true]) {
+      const copied = await source.copySet(marks, alone);
+      const document = await file(format, 'charshape');
+      const before = texts(document);
+      const { text } = document.row(1);
+      await document.paste(copied, 1, text.length);
+      assert.equal(document.row(1).text, text + '\ufffc'.repeat(marks.length));
+      assert.deepEqual(order(document), sizes);
+      const again = await open(format, await document.save());
+      assert.deepEqual(order(again), sizes);
+      await document.send({ kind: 'undo' });
+      assert.deepEqual(texts(document), before);
+      await document.send({ kind: 'redo' });
+      assert.deepEqual(order(document), sizes);
+    }
+  });

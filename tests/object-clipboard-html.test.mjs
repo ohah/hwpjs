@@ -8,6 +8,7 @@ import {
   namesObject,
 } from '../web/preview/object-clipboard-html.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+import { sharedAnchorShifts } from '../web/preview/object-arrangement.mjs';
 import { sourceTextChange } from '../web/preview/text-offsets.mjs';
 
 const object = { section: 0, paragraph: 0x80000000, unit: 16 };
@@ -33,6 +34,38 @@ test('the HTML of a copied object carries its document, and refuses what is not 
     assert.equal(carriedObject(html.replace(from, to)), null);
   const large = { object, bytes: new Uint8Array(OBJECT_HTML_BYTES + 1) };
   assert.equal(carriedObject(markObject({ ...own, alone: large })), null);
+});
+
+test('several objects keep their places and how far each has to move', () => {
+  const others = [{ ...object, unit: 24 }],
+    shifts = [
+      { x: 0, y: 0 },
+      { x: -75, y: 1200 },
+    ];
+  const alone = { object, others, bytes: Uint8Array.of(1, 2, 3) };
+  const html = markObject({ id: 'b', format: 'hwp5', alone, shifts });
+  assert.deepEqual(carriedObject(html), { format: 'hwp5', table: false, shifts, ...alone });
+  assert.equal(carriedObject(html.replace(';-75,1200', '')), null);
+});
+
+test('objects of several paragraphs lie as they did once one paragraph holds them', () => {
+  const own = (x, y, verticalOffset, verticalReference = 2) => ({
+    box: { x, y },
+    placement: {
+      verticalOffset,
+      horizontalOffset: 0,
+      verticalReference,
+      horizontalReference: 0,
+      verticalAlignment: 0,
+      horizontalAlignment: 0,
+    },
+  });
+  // The paragraphs begin at 100, 160 and 100 pixels. A place on the paper stays.
+  assert.deepEqual(sharedAnchorShifts([own(10, 110, 750), own(10, 160, 0), own(10, 90, 6750, 0)]), [
+    { x: 0, y: 0 },
+    { x: 0, y: 4500 },
+    { x: 0, y: 0 },
+  ]);
 });
 
 const wasmModule = await WebAssembly.compile(

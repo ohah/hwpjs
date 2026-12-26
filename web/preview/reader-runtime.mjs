@@ -106,6 +106,7 @@ import { attachEquations } from './equation-content.mjs';
 import { attachEquationRendering, equationBox } from './equation-render-content.mjs';
 import { equationBoxWithin, equationRoom } from './equation-room.mjs';
 import { objectDocument } from './object-document.mjs';
+import { insertObjectSet } from './object-set-insert.mjs';
 import {
   projectFieldLabelDisplay,
   projectReadOnlyDisplay,
@@ -3582,15 +3583,17 @@ export function createReaderRuntime({
         });
       } else if (message.kind === 'copy-object') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('ObjectPasteUnavailable');
-        const { section, paragraph, unit, reference, alone } = message;
-        const copied =
+        const { others, alone } = message;
+        // The engine counts paragraphs from one.
+        const copy = ({ section, paragraph, unit, reference }) =>
           format === 'hwp5'
             ? editor.copyObject({ reference, start: unit })
-            : {
-                // The engine counts paragraphs from one.
-                object: { section, paragraph: paragraph + 1, unit },
-                bytes: editor.saveForDisplay(),
-              };
+            : { object: { section, paragraph: paragraph + 1, unit } };
+        const copied = {
+          ...(format === 'hwpx' && { bytes: editor.saveForDisplay() }),
+          ...copy(message),
+          ...(others && { others: others.map((place) => copy(place).object) }),
+        };
         reply({
           kind: message.kind,
           ...(alone === true ? await objectDocument(module, format, copied) : copied),
@@ -3701,6 +3704,18 @@ export function createReaderRuntime({
           });
           return;
         }
+        const insertObjects = (insert) => {
+          if (!message.others) return insert(message.object, message.unit, 0);
+          if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+          return insertObjectSet(
+            editor,
+            format,
+            [message.object, ...message.others],
+            message.unit,
+            insert,
+            (from, to) => typingHistories.get(editor).join(from, to),
+          );
+        };
         if (format === 'hwp5') {
           if (message.binding.revision !== editor.historyRevision())
             throw Error('StaleDocumentInsertBinding');
@@ -3712,12 +3727,17 @@ export function createReaderRuntime({
             'UnsupportedInsertCaretOwner',
             ({ host }) => ['body', 'table_cell', 'drawing', 'header', 'footer'].includes(host),
           );
-          atomicOutcome = editor.insertDocument({
-            reference: message.reference,
-            start: message.unit,
-            bytes: message.bytes,
-            ...(message.object && { object: message.object }),
-          });
+          atomicOutcome = insertObjects((object, start, index) =>
+            editor.insertDocument({
+              reference: index
+                ? editor.currentReferences(message.section, { first: message.paragraph, count: 1 })
+                    .references[0]
+                : message.reference,
+              start,
+              bytes: message.bytes,
+              ...(object && { object }),
+            }),
+          );
           applied = atomicOutcome.application === 'applied';
           mutationUncertain = atomicOutcome.application === 'unknown';
           if (mutationUncertain) historyPoisoned = true;
@@ -3740,14 +3760,16 @@ export function createReaderRuntime({
           message.paragraph >= 0xffff_ffff
         )
           throw new RangeError('InvalidDocumentInsertCoordinate');
-        atomicOutcome = editor.insertDocument({
-          section: message.section,
-          paragraph: message.paragraph + 1,
-          unit: message.unit,
-          binding: message.binding,
-          bytes: message.bytes,
-          ...(message.object && { object: message.object }),
-        });
+        atomicOutcome = insertObjects((object, unit, index) =>
+          editor.insertDocument({
+            section: message.section,
+            paragraph: message.paragraph + 1,
+            unit,
+            binding: index ? editor.documentInsertionCapabilities().binding : message.binding,
+            bytes: message.bytes,
+            ...(object && { object }),
+          }),
+        );
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

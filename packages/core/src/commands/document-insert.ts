@@ -13,6 +13,8 @@ export interface InsertDocumentPayload {
   readonly bytes: Uint8Array;
   /** Takes only this object, by the numbers of a `copy-object` read, into the paragraph of the caret. */
   readonly object?: CopiedObjectPlace;
+  /** More objects of the same document, which go in behind the first. Undo takes them together. */
+  readonly others?: readonly CopiedObjectPlace[];
   /** Undo and redo take this edit and the one before it together. */
   readonly undoWithPrevious?: true;
 }
@@ -55,6 +57,7 @@ interface InsertionBinding {
 // of the (also validated) live Native capability response.
 const maxSourceBytes = 8 * 1024 * 1024;
 const maxObjectSourceBytes = 64 * 1024 * 1024;
+const maxOtherObjects = 255;
 const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
 const getByteLength = Object.getOwnPropertyDescriptor(typedArray, 'byteLength')!.get!;
 const getBuffer = Object.getOwnPropertyDescriptor(typedArray, 'buffer')!.get!;
@@ -95,22 +98,28 @@ function fields(input: unknown, keys: readonly string[], error: string) {
 export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayload {
   const single = !!input && typeof input === 'object' && Object.hasOwn(input, 'object');
   const joined = !!input && typeof input === 'object' && Object.hasOwn(input, 'undoWithPrevious');
-  const { target, selectionVersion, bytes, object, undoWithPrevious } = fields(
+  const several = single && Object.hasOwn(input, 'others');
+  const { target, selectionVersion, bytes, object, others, undoWithPrevious } = fields(
     input,
     [
       'target',
       'selectionVersion',
       'bytes',
       ...(single ? ['object'] : []),
+      ...(several ? ['others'] : []),
       ...(joined ? ['undoWithPrevious'] : []),
     ],
     'InvalidDocumentInsertPayload',
   );
   if (joined && undoWithPrevious !== true) throw Error('InvalidDocumentInsertPayload');
-  const place = single
-    ? fields(object, ['section', 'paragraph', 'unit'], 'InvalidDocumentInsertObject')
-    : undefined;
-  if (place && !Object.values(place).every((value) => Number.isInteger(value)))
+  const placeOf = (value: unknown): CopiedObjectPlace => {
+    const place = fields(value, ['section', 'paragraph', 'unit'], 'InvalidDocumentInsertObject');
+    if (!Object.values(place).every((number) => Number.isInteger(number)))
+      throw Error('InvalidDocumentInsertObject');
+    return place as unknown as CopiedObjectPlace;
+  };
+  const place = single ? placeOf(object) : undefined;
+  if (several && (!Array.isArray(others) || others.length > maxOtherObjects || joined))
     throw Error('InvalidDocumentInsertObject');
   if (!Number.isSafeInteger(selectionVersion) || (selectionVersion as number) < 0)
     throw Error('InvalidDocumentInsertSelectionVersion');
@@ -134,7 +143,8 @@ export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayl
     target: ownedTarget as unknown as SelectionTarget,
     selectionVersion: selectionVersion as number,
     bytes: new Uint8Array(bytes),
-    ...(place && { object: place as unknown as CopiedObjectPlace }),
+    ...(place && { object: place }),
+    ...(several && { others: (others as readonly unknown[]).map(placeOf) }),
     ...(joined && { undoWithPrevious: true as const }),
   };
 }
@@ -250,6 +260,7 @@ export function documentInsertMessage(
     binding: admission.binding,
     bytes: payload.bytes,
     ...(payload.object && { object: payload.object }),
+    ...(payload.others && { others: payload.others }),
     ...(payload.undoWithPrevious && { undoWithPrevious: true }),
   };
 }

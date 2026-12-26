@@ -12,6 +12,12 @@
 - 붙이기는 `INSERT_DOCUMENT_COMMAND`에 `object`를 더한 요청입니다. 문서 끼워 넣기와 같은 길로 글꼴, 모양, 그림 자료를 합치고 번호를 다시 매깁니다. 이력은 하나입니다.
 - 표 전체를 셀 블록으로 골라 오려 두면 엔진이 표를 내준 것을 확인한 뒤 `DELETE_ORIGINAL_TABLE_COMMAND`로 표를 지웁니다. 새로 만든 표처럼 내주거나 지울 수 없는 표는 셀의 글만 지웁니다.
 
+## 여러 개체
+
+- 함께 고른 개체는 아래에 있는 것부터 `copy-object`의 `others`로 함께 읽습니다. 워커가 새 문서 하나에 차례로 붙여, 같은 창에서도 다른 창에서도 이 작은 문서를 씁니다.
+- 붙일 때도 `INSERT_DOCUMENT_COMMAND`의 `others`로 차례로 넣고(`web/preview/object-set-insert.mjs`), 워커가 실행 취소 한 번으로 묶습니다. 하나라도 거절되면 모두 되돌립니다.
+- 문단에서 잰 개체는 원래 문단이 서로 다르면 자리 관계가 달라집니다. 복사할 때 문단 사이의 거리를 재어 두고(`sharedAnchorShifts`, HTML의 `data-hwpjs-shift`), 붙인 뒤 그만큼 옮깁니다. 이 옮기기도 같은 실행 취소에 묶입니다.
+
 ## 끌어서 옮기기
 
 글자처럼 놓인 개체를 끌면 놓을 자리에 세로선이 보이고, 놓으면 그 자리의 글 사이로 들어갑니다(`packages/vanilla/src/inline-object-move.ts`). 떠 있는 개체는 전과 같이 쪽 위에서 움직입니다.

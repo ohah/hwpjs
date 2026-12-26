@@ -13,6 +13,8 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 const maxSourceBytes = 8 * 1024 * 1024;
 /** A document that only gives one object is the one it was copied in, with all its pictures. */
 export const OBJECT_SOURCE_MAX_BYTES = 64 * 1024 * 1024;
+/** How many objects can go in behind the first. */
+export const MAX_OTHER_OBJECTS = 255;
 /** Names one object of a saved document by numbers that the engine gave. */
 const objectSelector = (value) => {
   const { section, paragraph, unit } = ownRecord(value, ['section', 'paragraph', 'unit']);
@@ -97,6 +99,7 @@ export function copyDocumentInsertRuntimeMessage(message) {
     unit,
     bytes,
     object,
+    others,
     undoWithPrevious,
     reference,
     origin,
@@ -104,11 +107,16 @@ export function copyDocumentInsertRuntimeMessage(message) {
   } = ownRecord(
     message,
     ['kind', 'binding', 'section', 'paragraph', 'unit', 'bytes'],
-    ['object', 'undoWithPrevious', 'reference', 'origin', 'requestId'],
+    ['object', 'others', 'undoWithPrevious', 'reference', 'origin', 'requestId'],
   );
   if (
     kind !== 'insert-document' ||
     (undoWithPrevious !== undefined && undoWithPrevious !== true) ||
+    (others !== undefined &&
+      (object === undefined ||
+        undoWithPrevious ||
+        !Array.isArray(others) ||
+        others.length > MAX_OTHER_OBJECTS)) ||
     (origin !== undefined && typeof origin !== 'string') ||
     (requestId !== undefined && typeof requestId !== 'string' && !Number.isSafeInteger(requestId))
   )
@@ -121,6 +129,7 @@ export function copyDocumentInsertRuntimeMessage(message) {
     unit: u32(unit),
     bytes: copySource(bytes, object === undefined ? undefined : OBJECT_SOURCE_MAX_BYTES),
     ...(object === undefined ? {} : { object: objectSelector(object) }),
+    ...(others === undefined ? {} : { others: Array.from(others, objectSelector) }),
     ...(undoWithPrevious === undefined ? {} : { undoWithPrevious }),
     // HWP names the paragraph of the caret by a reference as well.
     ...(reference === undefined

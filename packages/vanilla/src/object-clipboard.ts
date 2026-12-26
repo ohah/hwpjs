@@ -16,7 +16,14 @@ import { fitPicture } from '../../../web/preview/html-picture.mjs';
 
 type Place = Readonly<{ section: number; paragraph: number; unit: number }>;
 /** Without an object the whole document goes in. */
-type Copied = Readonly<{ object?: CopiedObjectPlace; bytes: Uint8Array }>;
+type Copied = Readonly<{
+  object?: CopiedObjectPlace;
+  /** The objects that were copied with it, from the lowest to the highest. */
+  others?: readonly CopiedObjectPlace[];
+  bytes: Uint8Array;
+}>;
+/** How far an object moves, in HWPUNIT, so that it lies beside the others as it did. */
+export type ObjectShift = Readonly<{ x: number; y: number }>;
 /** What a table takes over from its place: the room in HWPUNIT and the look of the text there. */
 export type TablePlace = Readonly<{
   room: number;
@@ -31,7 +38,9 @@ interface Kept {
   readonly format: string;
   readonly table: boolean;
   readonly ready: Promise<Copied>;
+  readonly shifts?: readonly ObjectShift[];
 }
+type Pasted = Pick<Kept, 'format' | 'table' | 'ready' | 'shifts'>;
 export interface ObjectClipboardTarget {
   write?(items: ClipboardItem[]): Promise<void>;
 }
@@ -57,18 +66,14 @@ function watch(view: Window | null) {
   for (const type of ['copy', 'cut']) view.document.addEventListener(type, touched, true);
 }
 
-const named = (html: string): Pick<Kept, 'format' | 'table' | 'ready'> | null => {
+const named = (html: string): Pasted | null => {
   if (kept && objectHtml.namesObject(html, kept.id)) return kept;
   const carried = objectHtml.carriedObject(html) as
-    | (Copied & { format: string; table: boolean; object: CopiedObjectPlace })
+    | (Copied & { format: string; table: boolean; shifts?: readonly ObjectShift[] })
     | null;
-  return (
-    carried && {
-      format: carried.format,
-      table: carried.table,
-      ready: Promise.resolve({ object: carried.object, bytes: carried.bytes }),
-    }
-  );
+  if (!carried) return null;
+  const { format, table, shifts, ...copied } = carried;
+  return { format, table, ...(shifts && { shifts }), ready: Promise.resolve(copied) };
 };
 
 export function createObjectClipboard(options: {
@@ -81,31 +86,47 @@ export function createObjectClipboard(options: {
   /** Runs an edit when the text that is typed has come in. */
   settled(run: () => Promise<void>): void;
   tablePlace(target: SelectionTarget): TablePlace | null;
+  /** Moves objects that have just come in, in the same step for undo. */
+  shift(places: readonly Place[], shifts: readonly ObjectShift[]): Promise<void>;
   readonly DOMParser?: typeof DOMParser;
   status(message: string): void;
 }) {
   const { editor, status } = options;
 
-  /** Reads an object by its place in the text. `alone` puts it into a document that holds only it. */
-  function read(place: Place, token: StateToken, alone = false) {
+  /**
+   * Reads an object by its place in the text, with `others` of the same document. `alone` puts them
+   * into a document that holds nothing else.
+   */
+  function read(place: Place, token: StateToken, alone = false, others: readonly Place[] = []) {
     const content = editor.getEditorState().content as
       | { format?: string; paragraphs?: readonly any[] }
       | undefined;
-    const row = content?.paragraphs?.find(
-      (item) => item?.section === place.section && item.paragraph === place.paragraph,
-    );
-    if (!row || (content!.format !== 'hwp5' && content!.format !== 'hwpx')) return null;
-    const { startUnit } = sourceTextChange(
-      { startUnit: place.unit, endUnit: place.unit },
-      row.sourceOffsets,
-    );
+    const sources = [place, ...others].map((at) => {
+      const row = content?.paragraphs?.find(
+        (item) => item?.section === at.section && item.paragraph === at.paragraph,
+      );
+      if (!row) return null;
+      const { startUnit } = sourceTextChange(
+        { startUnit: at.unit, endUnit: at.unit },
+        row.sourceOffsets,
+      );
+      return {
+        ...at,
+        unit: startUnit,
+        ...(row.currentReference && { reference: { ...row.currentReference } }),
+      };
+    });
+    if (
+      sources.some((source) => !source) ||
+      (content!.format !== 'hwp5' && content!.format !== 'hwpx')
+    )
+      return null;
     const ready = editor
       .readResource(
         {
           kind: 'copy-object',
-          ...place,
-          unit: startUnit,
-          ...(row.currentReference && { reference: { ...row.currentReference } }),
+          ...sources[0],
+          ...(others.length && { others: sources.slice(1) }),
           ...(alone && { alone }),
         },
         token,
@@ -113,7 +134,11 @@ export function createObjectClipboard(options: {
       .then((answer) => {
         if (answer.error || !(answer.bytes instanceof Uint8Array))
           throw Error(String(answer.error ?? 'ObjectCopyUnavailable'));
-        return { object: answer.object as CopiedObjectPlace, bytes: answer.bytes };
+        return {
+          object: answer.object as CopiedObjectPlace,
+          ...(others.length && { others: answer.others as readonly CopiedObjectPlace[] }),
+          bytes: answer.bytes,
+        } satisfies Copied;
       });
     ready.catch(() => {});
     return { format: content!.format!, ready };
@@ -124,6 +149,26 @@ export function createObjectClipboard(options: {
     if (!own) return null;
     const alone = read(place, token, true)!.ready.catch(() => null);
     kept = { id: crypto.randomUUID(), table, alone, ...own };
+    untouched = true;
+    watch(options.view);
+    return kept;
+  }
+
+  /** Keeps several objects, from the lowest to the highest, with how far each has to move. */
+  function keepSet(
+    objects: readonly Readonly<{ place: Place; shift: ObjectShift }>[],
+    token: StateToken,
+  ): Kept | null {
+    const [first, ...others] = objects.map(({ place }) => place);
+    const own = read(first, token, true, others);
+    if (!own) return null;
+    kept = {
+      id: crypto.randomUUID(),
+      table: false,
+      alone: own.ready,
+      shifts: objects.map(({ shift }) => shift),
+      ...own,
+    };
     untouched = true;
     watch(options.view);
     return kept;
@@ -145,16 +190,21 @@ export function createObjectClipboard(options: {
     }
     return null;
   }
-  const insertAt = (target: SelectionTarget, { object, bytes }: Copied, undoWithPrevious = false) =>
+  const insertAt = (
+    target: SelectionTarget,
+    { object, others, bytes }: Copied,
+    undoWithPrevious = false,
+  ) =>
     editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
       target,
       selectionVersion: editor.getEditorState().stateVersion,
       bytes,
       ...(object && { object }),
+      ...(others && { others }),
       ...(undoWithPrevious && { undoWithPrevious: true as const }),
     });
 
-  async function insert(own: Pick<Kept, 'format' | 'ready'>) {
+  async function insert(own: Pasted) {
     try {
       const copied = await own.ready;
       if (!options.live()) return;
@@ -172,8 +222,16 @@ export function createObjectClipboard(options: {
       if (!options.live()) return;
       if (!result.status.startsWith('committed'))
         return status(`개체를 붙이지 못했습니다. (${result.error ?? result.status})`);
+      if (own.shifts?.some(({ x, y }) => x || y)) {
+        const { section, paragraph, startUnit } = target;
+        await options.shift(
+          own.shifts.map((_, index) => ({ section, paragraph, unit: startUnit + index })),
+          own.shifts,
+        );
+        if (!options.live()) return;
+      }
       options.focus();
-      status('개체를 붙였습니다.');
+      status(own.shifts ? `개체 ${own.shifts.length}개를 붙였습니다.` : '개체를 붙였습니다.');
     } catch (error) {
       if (options.live())
         status(`개체를 붙이지 못했습니다. (${error instanceof Error ? error.message : error})`);
@@ -213,9 +271,13 @@ export function createObjectClipboard(options: {
     read,
     insertAt,
     keep,
-    /** For a selected object. The clipboard takes a promise, as a press allows it only briefly. */
-    async copy(place: Place, token: StateToken, clipboard: ObjectClipboardTarget) {
-      const own = keep(place, token);
+    /** For selected objects. The clipboard takes a promise, as a press allows it only briefly. */
+    async copy(
+      place: Place | readonly Readonly<{ place: Place; shift: ObjectShift }>[],
+      token: StateToken,
+      clipboard: ObjectClipboardTarget,
+    ) {
+      const own = 'unit' in place ? keep(place, token) : keepSet(place, token);
       if (!own || !clipboard.write) throw Error('ObjectCopyUnavailable');
       const html = own.ready.then(
         async () => new Blob([await markedHtml(own)], { type: 'text/html' }),

@@ -2371,6 +2371,7 @@ export function createCanvasSurface({
       if (!direct.whenInputSettled(run, true)) void run();
     },
     tablePlace: (target) => direct.tablePlace(target),
+    shift: async (places, shifts) => objectArrangement?.shift(places, shifts),
     DOMParser: realm.DOMParser,
     status,
   });
@@ -4519,8 +4520,20 @@ export function createCanvasSurface({
     captureSelectedObject(): SelectedObjectClipboard | null {
       const selection = objectSelection?.current();
       const state = editor.getEditorState();
-      if (closed || !selection || selection.target.kind === 'picture' || severalObjects())
-        return null;
+      if (closed || !selection) return null;
+      if (severalObjects()) {
+        const copies = objectArrangement!.copies();
+        return (
+          copies &&
+          Object.freeze({
+            canRemove: () => severalObjects() && objectArrangement!.canRemove(),
+            remove: removeSelectedSet,
+            copy: (clipboard: { write?(items: ClipboardItem[]): Promise<void> }) =>
+              objectClipboard.copy(copies, selection.token, clipboard),
+          })
+        );
+      }
+      if (selection.target.kind === 'picture') return null;
       const place = objectPlace(state.content, selection.target);
       if (!place) return null;
       return Object.freeze({
