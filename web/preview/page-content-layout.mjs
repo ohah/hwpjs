@@ -272,19 +272,24 @@ function layoutPageBody(
       return body.containers?.length
         ? layoutGroupDrawingBody(body, bodyMeasure, maxRows, layout, wrappedPolygons)
         : layoutDrawingBodyContent(body, bodyMeasure, maxRows, layout, { wrappedPolygons });
-    return layoutDrawingWrapBody(
-      wrappedPolygons,
-      content.paragraphs,
-      (flowOptions) => layout(body, bodyMeasure, maxRows, flowOptions),
-      {
-        measure: bodyMeasure,
-        resolveReservations: (page) =>
-          resolveDrawingWrapReservations(wrappedPolygons, content.paragraphs, page, {
-            ...content,
-            drawings: [...(content.drawings ?? []), ...wrappedPolygons],
-          }),
-      },
-    );
+    const flow = (options) =>
+      layoutDrawingWrapBody(
+        wrappedPolygons,
+        content.paragraphs,
+        (flowOptions) => layout(body, bodyMeasure, maxRows, flowOptions),
+        {
+          measure: bodyMeasure,
+          resolveReservations: (page) =>
+            resolveDrawingWrapReservations(wrappedPolygons, content.paragraphs, page, {
+              ...content,
+              drawings: [...(content.drawings ?? []), ...wrappedPolygons],
+            }),
+          ...options,
+        },
+      );
+    const strict = flow();
+    // A shape beside a line that did not move out of its way says more than an empty box.
+    return strict.error === 'IncompleteDrawingWrapFlow' ? flow({ placeholders: true }) : strict;
   }
   if (content.pictureCaptionErrors?.length) return unavailable('AmbiguousPictureCaptionContent');
   if (content.containerCaptionErrors?.length)

@@ -280,7 +280,9 @@ function componentTurn(content, section, node) {
     ? { angle: part.rotation_angle, flip: [1, 2].map((bit) => (part.attributes & bit) !== 0) }
     : {};
 }
-function shapeOf(content, name, row, node) {
+function shapeOf(content, listed, row, node) {
+  // A shape that the text goes around lies on the page as a polygon.
+  const name = row.source?.wrappedShape ?? listed;
   const place = placeOf(row),
     looks = looksOf(content, name, row, node),
     { source } = row;

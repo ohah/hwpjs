@@ -69,13 +69,15 @@ function pictureLook(row) {
 
 /** Where the page can show an object beside its text, and where it can be selected again. */
 function wrapsOf(content, target, row, wrap) {
+  const { source } = row;
   const free =
-    target.kind === 'picture' || row.source?.text != null || row.source?.hwpxPolygon === true;
-  const known = free
-    ? [0, 1, 2, 3]
-    : content.format === 'hwp5' && row.source?.rectangle
-      ? [2, 3]
-      : [3];
+    target.kind === 'picture' ||
+    source?.text != null ||
+    source?.container_node === target.drawingNode ||
+    (source?.hwpxPolygon === true && source.wrappedShape !== 'rectangles') ||
+    source?.hwp5Polygon === true ||
+    (content.format === 'hwp5' ? source?.rectangle != null : row.primitive === 'ellipse');
+  const known = free ? [0, 1, 2, 3] : source?.rectangle || source?.wrappedShape ? [0, 1, 3] : [3];
   return known.includes(wrap) ? known : [...known, wrap].toSorted((a, b) => a - b);
 }
 

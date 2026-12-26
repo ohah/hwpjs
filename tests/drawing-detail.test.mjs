@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
+import { layoutPageContent } from '../web/preview/page-content-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { floatingObjects, groupAround } from '../web/preview/object-arrangement.mjs';
 import { groupMembers, objectDetail, objectLocked } from '../web/preview/object-details.mjs';
 import { lookEdits, memberLook, objectLook } from '../web/preview/object-look.mjs';
-import { rewrittenFrame } from '../web/preview/object-frame.mjs';
+import { resizeEdit, rewrittenFrame } from '../web/preview/object-frame.mjs';
 import {
   dropCapAt,
   dropCapEdits,
@@ -240,4 +242,86 @@ for (const [format, extension] of formats)
       gap: 1417,
       whole: true,
     });
+  });
+
+for (const [format, extension] of formats)
+  test(format + ': shapes of every kind that turned half way take a new size', async () => {
+    const document = await open(format, fixture('charstyle.' + extension));
+    const points = [
+      [0, 0],
+      [9000, 0],
+      [4000, 5000],
+      [0, 0],
+    ];
+    const kinds = ['ellipse', 'polygon', 'line', 'rectangle'];
+    for (const kind of kinds)
+      await document.edit(
+        insert(format, {
+          kind,
+          box: {
+            width: 9000,
+            height: 5000,
+            x: 20000,
+            y: 40000,
+            ...(kind === 'polygon' && { points }),
+          },
+        }),
+      );
+    for (const [index, kind] of kinds.entries()) {
+      const own = () => rewrittenFrame(document.content, target(document, index));
+      await document.edit(
+        change('turn-to', floatingObjects(document.content, 0)[index].node, { value: 45 }),
+      );
+      assert.deepEqual([own().frame.width, own().frame.height], [9000, 5000], kind);
+      assert.equal(own().angle, 45);
+      await document.edit(resizeEdit(own(), { width: 12000 }));
+      assert.deepEqual([own().frame.width, own().frame.height], [12000, 5000], kind);
+    }
+  });
+
+for (const [format, extension] of formats)
+  test(format + ': text goes around shapes that hold none', async () => {
+    for (const kind of format === 'hwpx'
+      ? ['rectangle', 'ellipse', 'curve']
+      : ['polygon', 'curve']) {
+      const document = await open(format, fixture('parashape.' + extension));
+      await document.edit({
+        action: 'insert',
+        section: 0,
+        paragraph: 3,
+        unit: 0,
+        options: {
+          kind,
+          box: {
+            width: 6000,
+            height: 4000,
+            x: 500,
+            y: 300,
+            ...((kind === 'polygon' || kind === 'curve') && {
+              points: [
+                [0, 4000],
+                [3000, 0],
+                [6000, 4000],
+              ],
+            }),
+            look: { wrap: 'square', down: 'para', across: 'para' },
+          },
+        },
+      });
+      const measure = (text) => ({ width: [...text].length * 10, height: 13 });
+      const { content } = document;
+      const page =
+        format === 'hwpx'
+          ? layoutPageContent(content, measure, 10000)
+          : layoutHwp5PageContent(content, measure, 10000);
+      assert.equal(page.state, 'paginated', kind);
+      const width = (paragraph) =>
+        page.rows.find((row) => row.kind === 'text' && row.paragraph === paragraph).width;
+      assert.ok(width(3) < width(2), kind);
+      const look = objectLook(content, target(document));
+      assert.equal(look.wrap, 0);
+      assert.ok([0, 1, 3].every((wrap) => look.wraps.includes(wrap)));
+      // The page moves it by an edit of its own.
+      assert.equal(rewrittenFrame(content, target(document)).editable.position, true);
+    }
   });

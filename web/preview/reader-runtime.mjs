@@ -157,6 +157,7 @@ import { withOpenedTextBoxes } from './text-box-growth.mjs';
 import { attachEllipses } from './ellipse-content.mjs';
 import { attachHwpxPolygons } from './polygon-content.mjs';
 import { attachObjectDetails } from './object-details.mjs';
+import { attachWrappedShapes } from './wrapped-shapes.mjs';
 import { markGroupAnchors } from './floating-polygon-anchor-units.mjs';
 import {
   attachAutomaticNumbers,
@@ -1583,7 +1584,7 @@ export function createReaderRuntime({
     if (formulaExports.has('hwpx_edit_polygon_sources')) attachHwpxPolygons(editor, sourced);
     attachObjectDetails(editor, sourced);
     sourced.paragraphs = markGroupAnchors(sourced.paragraphs, sourced.containers);
-    const displayed = attachHwpxPageSettings(editor, sourced);
+    const displayed = attachWrappedShapes(attachHwpxPageSettings(editor, sourced));
     attachHwpxPictureCaptions(
       editor,
       displayed,

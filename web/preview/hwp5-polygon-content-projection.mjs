@@ -74,7 +74,7 @@ export function projectHwp5PolygonRoots(content, roots) {
       if (
         source.has_caption ||
         source.affect_line_spacing ||
-        (!inline && ![2, 3].includes(source.text_wrap)) ||
+        (!inline && ![0, 1, 2, 3].includes(source.text_wrap)) ||
         // The line of a curve can go past the box of its points.
         (!rows[0].anchors?.some(([, , smooth]) => smooth) &&
           rows[0].points.some(([x, y]) => x < -1 || y < -1 || x > width + 1 || y > height + 1))
@@ -87,6 +87,8 @@ export function projectHwp5PolygonRoots(content, roots) {
       Object.assign(source, path.source, {
         group_context: null,
         hwp5Polygon: true,
+        // The page finds room for one among the lines of the text as it does in HWPX.
+        ...(!inline && source.text_wrap < 2 && { hwpxPolygon: true }),
         anchors: rows[0].anchors ?? null,
         curved: root.source.kind_id === 0x24637572,
         text: null,
@@ -108,7 +110,7 @@ export function projectHwp5PolygonRoots(content, roots) {
         paint: paint.paint,
       });
       const host = hosts[0];
-      if (!inline) {
+      if (!inline && source.text_wrap > 1) {
         let units = anchors.get(host);
         if (!units) anchors.set(host, (units = new Set()));
         if (units.has(root.anchorUnit)) return fail('AmbiguousHwp5PolygonAnchor');
