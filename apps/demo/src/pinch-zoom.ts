@@ -15,8 +15,11 @@ export function zoomWithFingers(
   type Finger = Pick<Touch, 'clientX' | 'clientY'>;
   let pinch: { distance: number; percent: number } | undefined;
   let turned = 0;
-  const distance = ([a, b]: ArrayLike<Finger>) =>
-    Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY);
+  const distance = (fingers: ArrayLike<Finger>) =>
+    Math.hypot(
+      fingers[0]!.clientX - fingers[1]!.clientX,
+      fingers[0]!.clientY - fingers[1]!.clientY,
+    );
   const nearest = (percent: number) =>
     options.levels.reduce((best, level) =>
       Math.abs(Math.log(level / percent)) < Math.abs(Math.log(best / percent)) ? level : best,
