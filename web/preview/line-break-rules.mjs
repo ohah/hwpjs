@@ -3,13 +3,15 @@
 // one.
 const NEVER_FIRST = new Set('.,)]}%?!;>_’”」』》〉】〕｝）］｣、。…‧․･°℃');
 const NEVER_LAST = new Set('([{<‘“「『《〈【〔｛（［｢$#');
+/** The space as wide as a letter hangs like the other: it ends 1,305 saved lines and begins none. */
+const isSpace = (character) => character === ' ' || character === '\u3000';
 const isLatin = (character) => character > ' ' && character <= '~';
 const NEW_PARAGRAPH = { latinWord: true, hangulWord: false, condense: 0 };
 
 /** Whether a line may end between two characters that stand side by side in the text. */
 export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
-  if (after === ' ') return false;
-  if (/[ \t\u2007\ufffc]/.test(before) || /[\t\ufffc]/.test(after)) return true;
+  if (isSpace(after)) return false;
+  if (/[ \u3000\t\u2007\ufffc]/.test(before) || /[\t\ufffc]/.test(after)) return true;
   if (hangulWord) return false;
   if (NEVER_FIRST.has(after) || NEVER_LAST.has(before)) return false;
   // Hyphenated words went to the next line whole in all 69 saved cases, numbers were cut in 14.
@@ -38,7 +40,7 @@ export function createLineBreaker(paragraph, text, offset = 0) {
      * was already full at the word before.
      */
     hangs(segment, lineWidth, measured, width) {
-      if (segment !== ' ') return false;
+      if (!isSpace(segment)) return false;
       full ||= inWord && settings.condense > 0 && lineWidth.width() > width + 1e-6;
       return overflows(lineWidth, measured, width);
     },
