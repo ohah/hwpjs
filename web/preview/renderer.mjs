@@ -4166,6 +4166,7 @@ export function createRenderer(
     preview(value) {
       // Nothing was drafted, and nothing is now. The pages show the saved text already.
       if (!value && draft === null && !projectionDeferred) {
+        layoutGeneration++;
         schedule();
         return;
       }
