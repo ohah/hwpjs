@@ -70,6 +70,7 @@ import { textRangeTarget } from '../../../web/preview/text-range-target.mjs';
 import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordinates.mjs';
 import { bindObjectActivation, type CanvasObjectActivation } from './object-activation.ts';
 import {
+  DELETE_ORIGINAL_TABLE_COMMAND,
   deleteChartObject,
   createHwpxPictureDeletionEditor,
   createHwp5PictureDeletionEditor,
@@ -2260,6 +2261,30 @@ export function createCanvasSurface({
       const place = { section, paragraph: hostParagraph, unit: anchorUnit };
       const kept = objectClipboard.keep(place, editor.getEditorState().token, true);
       return kept ? markObject(kept.id, html) : html;
+    },
+    async removeKeptTable({ section, cells }) {
+      const state = editor.getEditorState();
+      if (!(await objectClipboard.saved())) return null;
+      const row = (state.content as any)?.paragraphs?.find(
+        (item: any) =>
+          item.section === section &&
+          item.tableCell?.listNode === cells[0].listNode &&
+          !item.createdCell,
+      );
+      const current = () => !closed && editor.getEditorState() === state;
+      if (!row || !current()) return null;
+      const selection = lease?.captureOriginalCellProperties?.(
+        {
+          section,
+          paragraph: row.paragraph,
+          tableNode: row.tableCell.tableNode,
+          listNode: row.tableCell.listNode,
+        },
+        current,
+      );
+      return selection
+        ? editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, { selection })
+        : null;
     },
     status,
   });

@@ -53,6 +53,8 @@ export function createCellBlockEditor(options: {
   ClipboardItem?: typeof ClipboardItem;
   /** Keeps a table whose cells are all chosen, and marks the HTML with it. */
   keepTable?(table: Table, html: string): string;
+  /** Takes a kept table out of the document. Null when that is not possible. */
+  removeKeptTable?(table: Table): Promise<CommandResult | null>;
   status(message: string): void;
 }) {
   const { editor, status } = options;
@@ -117,11 +119,18 @@ export function createCellBlockEditor(options: {
       const matrix = cellText.cellBlockMatrix(content, table, cells);
       copied = { text: cellText.tabbedText(matrix), matrix };
       const html = cellText.cellBlockHtml(content, table, cells) as string;
-      const whole = !cut && cells.length === table.cells.length && options.keepTable;
+      const whole = cells.length === table.cells.length && (!cut || writable) && options.keepTable;
       return { text: copied.text, html: whole ? whole(table, html) : html };
     };
-    const taken = (cut: boolean) =>
-      cut ? clear('셀의 글을 잘라냈습니다.') : status(`셀 ${cells.length}개를 복사했습니다.`);
+    const taken = async (cut: boolean) => {
+      if (!cut) return status(`셀 ${cells.length}개를 복사했습니다.`);
+      // A table that is cut as a whole goes, once a copy of it is there.
+      if (writable && cells.length === table.cells.length) {
+        const result = await options.removeKeptTable?.(table).catch(() => null);
+        if (result?.status.startsWith('committed')) return status('표를 잘라냈습니다.');
+      }
+      if (current()) clear('셀의 글을 잘라냈습니다.');
+    };
     return Object.freeze({
       writable,
       current,
@@ -137,13 +146,13 @@ export function createCellBlockEditor(options: {
           ]);
         else if (clipboard.writeText) await clipboard.writeText(text);
         else throw Error('ClipboardWriteUnavailable');
-        if (!cut || current()) taken(cut);
+        if (!cut || current()) await taken(cut);
       },
       copyNow(data: Pick<DataTransfer, 'setData'>, cut = false) {
         const { text, html } = take(cut);
         data.setData('text/plain', text);
         data.setData('text/html', html);
-        taken(cut);
+        void taken(cut);
       },
       clear: () => clear(),
       format({ patch, whenAll }: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>) {

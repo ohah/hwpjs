@@ -192,6 +192,14 @@ export function createObjectClipboard(options: {
       kept = null;
     },
     held: () => kept !== null,
+    /** Whether the engine gave the kept object. */
+    saved: (): Promise<boolean> =>
+      kept
+        ? kept.ready.then(
+            () => true,
+            () => false,
+          )
+        : Promise.resolve(false),
     /** Whether the copy is still in the clipboard for certain, so that nobody has to read it. */
     certain: () => kept !== null && untouched,
     /** Takes a paste when the HTML of the clipboard names the kept object. */
