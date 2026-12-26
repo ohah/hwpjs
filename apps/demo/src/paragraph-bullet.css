@@ -42,3 +42,14 @@
 .hwp-paragraph-bullet-dialog .hwp-dialog-footer {
   flex-wrap: wrap;
 }
+
+.hwp-bullet-again:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hwp-bullet-again input {
+  width: auto;
+  margin: 0;
+}

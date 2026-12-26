@@ -22,7 +22,13 @@ Native current Session의 기존 paragraph/character/font intent를 먼저 저�
 
 기존 글머리표 대화상자에 문자·정렬·간격·너비·내어쓰기·기존 글자 모양을 추가합니다. 생성·수정 action은 footer에서 실행하고 기존 정의 수정의 전체 문서 영향을 안내합니다. 현재 Surface 입력 owner·modal·stale·IME·FIFO를 재사용합니다. 정의 없는 문서에서도 새 정의 생성·적용을 제공합니다.
 
-그림 글머리표는 [개체 넣기 명령](control-insertion.md)의 `numbering.picture`로 만들고, 대화상자의 **그림 글머리표**에서 파일을 고릅니다. 화면에는 글자 하나의 크기로 비율을 지켜 그립니다. HWPX의 체크 글머리표는 문단의 `checked` 값에 따라 `checkedChar`나 `char`를 보여 주며 만들거나 바꾸지 않습니다.
+그림 글머리표는 [개체 넣기 명령](control-insertion.md)의 `numbering.picture`로 만들고, 대화상자의 **그림 글머리표**에서 파일을 고릅니다. 화면에는 글자 하나의 크기로 비율을 지켜 그립니다. `picture`에 `id`를 함께 주면 새 정의를 만들지 않고 그 정의의 그림을 바꿉니다.
+
+체크 글머리표는 같은 명령의 `numbering.check`로 붙이고 `numbering.ticked`로 체크하거나 풉니다. 화면에서는 글머리표를 누르면 바뀝니다.
+
+- HWPX는 `checkable="1"`인 정의 하나를 함께 쓰고 문단 모양의 `checked`만 바꿉니다. 화면은 그 값에 따라 `checkedChar`나 `char`를 보여 줍니다.
+- HWP5의 공개 명세에는 체크한 상태를 적는 자리가 없습니다. 체크한 문단은 글자와 체크 글자를 맞바꾼 정의(☑, □)를 씁니다. 어느 프로그램에서 열어도 보이는 모양은 같습니다.
+- 빈 상자(□, ☐)와 체크한 상자(☑, ☒, ▣, ✓, ✔)의 짝이 아닌 HWP5 글머리표는 `MissingCheckBullet`로 거절합니다.
 
 체크 글머리표 만들기, 새 font/char shape 생성, 번호 이어가기·재시작, 임의 중첩 owner는 후속 목표입니다. 이 기능의 문자 정의 범위를 전체 기안기 완료로 계산하지 않습니다.
 

@@ -33,20 +33,92 @@ pub fn picture(bytes: []const u8, id: u32) !bool {
     return false;
 }
 
-/// DocInfo with one more definition, which shows the binary data with this number.
-pub fn addPicture(a: std.mem.Allocator, bytes: []const u8, version: Version, data: u16, limit: usize) !struct { bytes: []u8, id: u32 } {
-    const info = try inspect(a, bytes, version);
-    defer info.deinit(a);
-    if (info.count >= 4096) return error.LimitExceeded;
-    var payload: [25]u8 = @splat(0);
-    // Left, with a hanging text half a letter behind, in the letters of the paragraph.
+const Added = struct { bytes: []u8, id: u32 };
+const Payload = [25]u8;
+
+/// Left, with a hanging text half a letter behind, in the letters of the paragraph.
+fn plain(letter: u16) Payload {
+    var payload: Payload = @splat(0);
     std.mem.writeInt(u32, payload[0..4], 0b1000, .little);
     std.mem.writeInt(u16, payload[6..8], 50, .little);
     std.mem.writeInt(u32, payload[8..12], 0xffffffff, .little);
+    std.mem.writeInt(u16, payload[12..14], letter, .little);
+    return payload;
+}
+
+/// DocInfo with one more definition, which shows the binary data with this number.
+pub fn addPicture(a: std.mem.Allocator, bytes: []const u8, version: Version, data: u16, limit: usize) !Added {
     // The letter is for programs that do not show the picture.
-    std.mem.writeInt(u16, payload[12..14], 0x25cf, .little);
+    var payload = plain(0x25cf);
     std.mem.writeInt(i32, payload[14..18], 1, .little);
     std.mem.writeInt(u16, payload[21..23], data, .little);
+    return add(a, bytes, version, payload, limit);
+}
+
+/// DocInfo in which the picture bullet with this number shows other binary data.
+pub fn replacePicture(a: std.mem.Allocator, bytes: []const u8, id: u32, data: u16) ![]u8 {
+    if (!try picture(bytes, id)) return error.UnsupportedBulletDeclaration;
+    const out = try a.dupe(u8, bytes);
+    errdefer a.free(out);
+    const payload = (try payloadOf(bytes, id)).?;
+    const at = @intFromPtr(payload.ptr) - @intFromPtr(bytes.ptr);
+    std.mem.writeInt(u16, out[at + 21 ..][0..2], data, .little);
+    return out;
+}
+
+fn payloadOf(bytes: []const u8, id: u32) !?[]const u8 {
+    var it = framing.Iterator.init(bytes, .{});
+    var ordinal: u32 = 0;
+    while (try it.next()) |r| if (r.tag == 24) {
+        ordinal += 1;
+        if (ordinal == id) return r.payload;
+    };
+    return null;
+}
+
+/// HWP keeps no state of a box, only the letter that stands before the paragraph and the other one.
+/// A ticked paragraph takes a twin of the definition in which the letters have changed places.
+fn isTicked(letter: u16) ?bool {
+    return switch (letter) {
+        0x25a1, 0x2610 => false,
+        0x2611, 0x2612, 0x25a3, 0x2713, 0x2714 => true,
+        else => null,
+    };
+}
+
+pub fn isBox(bytes: []const u8, id: u32) !bool {
+    const box = try Bullet.parse(try payloadOf(bytes, id) orelse return false);
+    const now = isTicked(box.character) orelse return false;
+    return now != (isTicked(box.check_character orelse return false) orelse return false) and !try picture(bytes, id);
+}
+
+/// The definition for an empty box that the paragraph can tick.
+pub fn emptyBox() Payload {
+    var payload = plain(0x25a1);
+    std.mem.writeInt(u16, payload[23..25], 0x2611, .little);
+    return payload;
+}
+
+/// The twin of a box in the other state. Null when it has the asked state.
+pub fn boxIn(bytes: []const u8, id: u32, ticked: bool) !?Payload {
+    const source = try payloadOf(bytes, id) orelse return error.InvalidBulletId;
+    const box = try Bullet.parse(source);
+    if (!try isBox(bytes, id)) return error.MissingCheckBullet;
+    if (isTicked(box.character).? == ticked) return null;
+    var payload = plain(box.check_character.?);
+    @memcpy(payload[0..12], source[0..12]);
+    std.mem.writeInt(u16, payload[23..25], box.character, .little);
+    return payload;
+}
+
+/// DocInfo with this definition, which can be there already.
+pub fn add(a: std.mem.Allocator, bytes: []const u8, version: Version, payload: Payload, limit: usize) !Added {
+    const info = try inspect(a, bytes, version);
+    defer info.deinit(a);
+    if (std.mem.readInt(i32, payload[14..18], .little) == 0) for (1..info.count + 1) |id| {
+        if (std.mem.eql(u8, (try payloadOf(bytes, @intCast(id))).?, &payload)) return .{ .bytes = try a.dupe(u8, bytes), .id = @intCast(id) };
+    };
+    if (info.count >= 4096) return error.LimitExceeded;
     return .{ .bytes = try @import("docinfo_resource_append.zig").write(a, bytes, info.insertion, info.mapping_offset, @intCast(info.count), 24, &payload, limit), .id = @intCast(info.count + 1) };
 }
 

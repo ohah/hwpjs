@@ -21,9 +21,15 @@ fn readWithDefinitions(a: std.mem.Allocator, tree: *const Tree, node: usize, def
     if (heading.kind == .number or heading.kind == .outline) return .{ .id = id, .kind = if (heading.kind == .number) .number else .outline, .level = std.math.cast(u8, level) orelse return error.UnsupportedBulletLevel };
     if (level != 0) return error.UnsupportedBulletLevel;
     if (heading.kind == .none) return .{ .id = null };
-    // Keep checkable/duplicate/unresolved declarations out of this writer.
-    if (heading.marker == null and heading.picture == null) return error.UnsupportedBulletDeclaration;
+    // Keep duplicate/unresolved declarations out of this writer.
+    if (heading.marker == null and heading.picture == null and !try isCheckBox(a, tree, id)) return error.UnsupportedBulletDeclaration;
     return .{ .id = id };
+}
+
+pub fn isCheckBox(a: std.mem.Allocator, tree: *const Tree, id: u32) !bool {
+    var boxes = try @import("paragraph_heading_display.zig").checkBoxes(a, tree);
+    defer boxes.deinit(a);
+    return boxes.get(id) orelse false;
 }
 
 pub fn validate(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bullet) !void {
@@ -31,7 +37,7 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Bul
     defer definitions.deinit(a);
     _ = try readWithDefinitions(a, tree, node, definitions);
     if (value.id) |id| switch (value.kind) {
-        .bullet => if ((definitions.get(id) orelse null) == null) return error.UnsupportedBulletDeclaration,
+        .bullet => if ((definitions.get(id) orelse null) == null and !try isCheckBox(a, tree, id)) return error.UnsupportedBulletDeclaration,
         .number => {
             if (value.level >= Bullet.levels) return error.UnsupportedBulletLevel;
             const known = try numberings(a, tree);
@@ -65,7 +71,8 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, node: usize, valu
     const selected = (try child(a, tree, node, head, "heading")) orelse return error.UnobservedParagraphHeading;
     // Change only the three defined attributes. Preserve namespace, children,
     // extensions and quoting in the surrounding immutable source fragment.
-    var changes: [3]@import("xml_source_writer.zig").Change = undefined;
+    var changes: [4]@import("xml_source_writer.zig").Change = undefined;
+    var count: usize = 3;
     const names = [_][]const u8{ "type", "idRef", "level" };
     const id = try std.fmt.allocPrint(a, "{d}", .{value.id orelse 0});
     defer a.free(id);
@@ -84,12 +91,24 @@ pub fn writeValidated(a: std.mem.Allocator, tree: *const Tree, node: usize, valu
         const start = @intFromPtr(raw.raw.ptr) - @intFromPtr(tree.source.ptr);
         changes[index] = .{ .start = start, .end = start + raw.raw.len, .text = "", .serialized_xml = replacements[index].? };
     }
-    std.mem.sort(@TypeOf(changes[0]), &changes, {}, struct {
+    if (value.checked) |checked| {
+        const text = if (checked) "\"1\"" else "\"0\"";
+        changes[count] = if (try tree.attributeValue(a, node, "", "checked")) |raw| found: {
+            const start = @intFromPtr(raw.raw.ptr) - @intFromPtr(tree.source.ptr);
+            break :found .{ .start = start, .end = start + raw.raw.len, .text = "", .serialized_xml = text };
+        } else added: {
+            const span = tree.elements[node].start_tag;
+            const at = span.end - @as(usize, if (tree.source[span.end - 2] == '/') 2 else 1);
+            break :added .{ .start = at, .end = at, .text = "", .serialized_xml = if (checked) " checked=\"1\"" else " checked=\"0\"" };
+        };
+        count += 1;
+    }
+    std.mem.sort(@TypeOf(changes[0]), changes[0..count], {}, struct {
         fn less(_: void, left: @import("xml_source_writer.zig").Change, right: @import("xml_source_writer.zig").Change) bool {
             return left.start < right.start;
         }
     }.less);
-    const bytes = try @import("xml_source_writer.zig").write(a, tree.source, &changes, limit);
+    const bytes = try @import("xml_source_writer.zig").write(a, tree.source, changes[0..count], limit);
     defer a.free(bytes);
     var parsed = try @import("header_tree.zig").parse(a, bytes, tree.item_index, .{ .max_xml_bytes = limit });
     defer parsed.deinit(a);

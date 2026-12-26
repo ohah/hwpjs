@@ -35,7 +35,7 @@ pub fn eligible(a: std.mem.Allocator, bytes: []const u8, version: Version, value
     const info = try declarations.inspect(a, bytes, version);
     defer info.deinit(a);
     if (id == 0 or id > info.count) return error.InvalidBulletId;
-    if (!info.declarations[id - 1].canApply and !try declarations.picture(bytes, id)) return error.UnsupportedBulletDeclaration;
+    if (!info.declarations[id - 1].canApply and !try declarations.picture(bytes, id) and !try declarations.isBox(bytes, id)) return error.UnsupportedBulletDeclaration;
 }
 pub fn applyReference(a: std.mem.Allocator, document: *model.Document, original: []const u8, version: Version, para_count: usize, char_count: usize, section: usize, paragraph: usize, value: Bullet, limit: usize) !void {
     try authorize(document, section, paragraph);

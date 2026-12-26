@@ -123,6 +123,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       selectDrawnShape: async (shape) =>
         (await ref.current?.surface?.selectDrawnShape?.(shape)) ?? false,
       getPageArea: (kind) => ref.current?.surface?.getPageArea?.(kind) ?? null,
+      getBulletAt: (event) => ref.current?.surface?.getBulletAt?.(event) ?? null,
       getTextSelection: () => ref.current?.surface?.getTextSelection?.() ?? null,
       closeTextSelection: (atStart) => ref.current?.surface?.closeTextSelection?.(atStart) ?? false,
       selectText: async (anchor, focus) =>
@@ -309,6 +310,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       cancelDrawing: () => surface?.cancelDrawing?.(),
       selectDrawnShape: async (shape) => (await surface?.selectDrawnShape?.(shape)) ?? false,
       getPageArea: (kind) => surface?.getPageArea?.(kind) ?? null,
+      getBulletAt: (event) => surface?.getBulletAt?.(event) ?? null,
       getTextSelection: () => surface?.getTextSelection?.() ?? null,
       closeTextSelection: (atStart) => surface?.closeTextSelection?.(atStart) ?? false,
       selectText: async (anchor, focus) => (await surface?.selectText?.(anchor, focus)) ?? false,

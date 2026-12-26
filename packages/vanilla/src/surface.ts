@@ -25,6 +25,8 @@ import {
   pageAreaPlace,
   pageOpening,
 } from '../../../web/preview/new-drawing-placement.mjs';
+// @ts-ignore 렌더러와 같은 줄 상자 규칙이다.
+import { rowItemBox, rowLeft, rowTop } from '../../../web/preview/row-geometry.mjs';
 import { listenToDesk } from './desk-pointer.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
@@ -3310,6 +3312,31 @@ export function createCanvasSurface({
       const line = lines?.findLast((row) => (row.startUnit ?? 0) <= unit) ?? lines?.[0];
       const page = layout?.pages?.find((row) => row.ordinal === line?.pageOrdinal);
       return page ? (page.number ?? countedPage(frame!.content, layout!.pages!, page)) : null;
+    },
+    /** The paragraph whose bullet is under the pointer, and the letter of the bullet. */
+    getBulletAt(event: MouseEvent): { place: BodyPlace; text: string } | null {
+      if (closed) return null;
+      const at = canvasDocumentPoint(
+        event,
+        canvas.getBoundingClientRect(),
+        viewport.scrollTop,
+        renderer.viewScale(),
+        viewport.scrollLeft,
+      );
+      const { rows = [] } = (renderer.layout() ?? {}) as { rows?: any[] };
+      const row = rows.find((one, index) => {
+        const prefix = one.numberPrefix;
+        if (prefix?.kind !== 'paragraph-marker' || !Number.isInteger(one.paragraph)) return false;
+        const x = at.x - rowLeft(one) - prefix.offset,
+          y = at.y - rowTop(one, index) - rowItemBox(one, 'prefix').top;
+        return x >= -2 && x <= prefix.glyphWidth + 2 && y >= 0 && y <= prefix.height;
+      });
+      return row
+        ? {
+            place: { section: row.section, paragraph: row.paragraph, unit: 0 },
+            text: row.numberPrefix.text,
+          }
+        : null;
     },
     /** Both ends of the selection, which can stand in different paragraphs. */
     getTextSelection(): { anchor: BodyPlace; focus: BodyPlace } | null {

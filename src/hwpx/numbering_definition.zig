@@ -98,9 +98,16 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
     var document = try @import("package.zig").inspectDocument(own, before, .{});
     const header = try document.readHeaderTree(own, .{ .tree = .{ .max_xml_bytes = limit } });
     if (value.picture) |file| {
-        const made = try pictureBullet(a, own, &document, &header, file, options);
+        const made = try pictureBullet(a, own, &document, &header, file, value.id, options);
+        if (value.id != null) return made.bytes;
         defer a.free(made.bytes);
         return applied(a, made.bytes, section, paragraph, value.paragraphs, .{ .id = made.id }, options);
+    }
+    if (value.ticked) |ticked| return tick(a, before, section, paragraph, value.paragraphs, ticked, options);
+    if (value.check) {
+        const made = try checkBullet(a, own, before, &document, &header, options);
+        defer a.free(made.bytes);
+        return applied(a, made.bytes, section, paragraph, value.paragraphs, .{ .id = made.id, .checked = false }, options);
     }
     const list = try List.read(own, &header, "numberings", "numbering", 1);
     var changes: std.ArrayList(Change) = .empty;
@@ -133,21 +140,81 @@ fn applied(a: std.mem.Allocator, bytes: []const u8, section: usize, paragraph: u
     return session.save();
 }
 
-/// The package with the file of a picture and a bullet that shows it.
-fn pictureBullet(a: std.mem.Allocator, own: std.mem.Allocator, document: *const @import("package.zig").Document, header: *const Tree, file: []const u8, options: editor.Options) !struct { bytes: []u8, id: u32 } {
+const Made = struct { bytes: []u8, id: u32 };
+
+/// Ticks or empties the boxes before the paragraphs, each of which has one.
+fn tick(a: std.mem.Allocator, bytes: []const u8, section: usize, paragraph: usize, count: usize, ticked: bool, options: editor.Options) ![]u8 {
+    var session = try editor.open(a, bytes, options);
+    defer session.deinit();
+    const preflight = @import("formatting_preflight.zig");
+    const bullets = @import("paragraph_bullet_patch.zig");
+    for (0..count) |index| {
+        var value = current: {
+            var context = try preflight.Context.init(a, &session);
+            defer context.deinit();
+            const node = try preflight.node(a, &context.tree, "paraPr", try session.paragraphShapeId(section, paragraph + index));
+            const found = try bullets.read(a, &context.tree, node);
+            const id = found.id orelse return error.MissingCheckBullet;
+            if (found.kind != .bullet or !try bullets.isCheckBox(a, &context.tree, id)) return error.MissingCheckBullet;
+            break :current found;
+        };
+        value.checked = ticked;
+        _ = try @import("paragraph_bullet_session.zig").apply(&session, section, paragraph + index, value);
+    }
+    return session.save();
+}
+
+const open_box = "\u{25a1}";
+const ticked_box = "\u{2611}";
+/// The package with a box to tick, which is there already or comes in as one more bullet.
+fn checkBullet(a: std.mem.Allocator, own: std.mem.Allocator, before: []const u8, document: *const @import("package.zig").Document, header: *const Tree, options: editor.Options) !Made {
+    const display = @import("paragraph_heading_display.zig");
+    const boxes = try display.checkBoxes(own, header);
+    for (header.elements, 0..) |_, node| {
+        if (!display.isBulletDeclaration(header, node)) continue;
+        const id = try unsigned(own, header, node, "id") orelse continue;
+        if (!(boxes.get(id) orelse false)) continue;
+        const letters = [_][]const u8{ "char", "checkedChar" };
+        const same = for (letters, [_][]const u8{ open_box, ticked_box }) |name, wanted| {
+            const raw = try header.attributeValue(own, node, "", name) orelse break false;
+            if (!std.mem.eql(u8, try raw.toUtf8(own, 16), wanted)) break false;
+        } else true;
+        if (same) return .{ .bytes = try a.dupe(u8, before), .id = id };
+    }
+    const list = try List.read(own, header, "bullets", "bullet", 1);
+    const bullet = try std.fmt.allocPrint(own, "<b:bullet xmlns:b=\"{s}\" id=\"{d}\" char=\"{s}\" checkedChar=\"{s}\" useImage=\"0\"><b:paraHead level=\"0\" align=\"LEFT\" useInstWidth=\"0\" autoIndent=\"1\" widthAdjust=\"0\" textOffsetType=\"PERCENT\" textOffset=\"50\" numFormat=\"DIGIT\" charPrIDRef=\"4294967295\" checkable=\"1\"/></b:bullet>", .{ head_uri, list.next, open_box, ticked_box });
+    var changes: std.ArrayList(Change) = .empty;
+    try addBullet(own, header, list, bullet, &changes, options.max_xml_bytes);
+    const parts = [_]Replacement{.{ .entry_index = document.manifest.items[header.item_index].entry_index orelse return error.ExternalHeaderXml, .bytes = try written(own, header.source, changes.items, options.max_xml_bytes) }};
+    return .{ .bytes = try @import("../zip/replace_writer.zig").write(a, before, &parts, .{ .max_output_bytes = options.max_output_bytes }), .id = list.next };
+}
+
+fn addBullet(own: std.mem.Allocator, header: *const Tree, list: List, bullet: []const u8, changes: *std.ArrayList(Change), limit: usize) !void {
+    if (list.last != null) return list.add(own, changes, header, bullet, 1, limit);
+    const near = list.node orelse for (header.elements, 0..) |element, node| {
+        if (element.is(head_uri, "paraProperties")) break node;
+    } else return error.UnsupportedNumberingList;
+    const at = header.elements[near];
+    try changes.append(own, .{ .start = at.start_tag.start, .end = if (list.node == null) at.start_tag.start else at.end, .text = "", .serialized_xml = try std.fmt.allocPrint(own, "<l:bullets xmlns:l=\"{s}\" itemCnt=\"1\">{s}</l:bullets>", .{ head_uri, bullet }) });
+}
+
+/// The package with the file of a picture and a bullet that shows it: one more, or that of `known`.
+fn pictureBullet(a: std.mem.Allocator, own: std.mem.Allocator, document: *const @import("package.zig").Document, header: *const Tree, file: []const u8, known: ?u32, options: editor.Options) !Made {
     const images = @import("package_image_add.zig");
     const added = try images.prepare(own, document, try @import("../model/page_border.zig").decodeFile(own, file));
     const list = try List.read(own, header, "bullets", "bullet", 1);
     // The letter is for programs that do not show the picture.
     const bullet = try std.fmt.allocPrint(own, "<b:bullet xmlns:b=\"{s}\" id=\"{d}\" char=\"\u{25cf}\" useImage=\"1\"><b:paraHead level=\"0\" align=\"LEFT\" useInstWidth=\"0\" autoIndent=\"1\" widthAdjust=\"0\" textOffsetType=\"PERCENT\" textOffset=\"50\" numFormat=\"DIGIT\" charPrIDRef=\"4294967295\" checkable=\"0\"/><c:img xmlns:c=\"{s}\" binaryItemIDRef=\"{s}\" bright=\"0\" contrast=\"0\" effect=\"REAL_PIC\" alpha=\"0\"/></b:bullet>", .{ head_uri, list.next, document_xml.core_uri, added.id });
     var changes: std.ArrayList(Change) = .empty;
-    if (list.last != null) try list.add(own, &changes, header, bullet, 1, options.max_xml_bytes) else {
-        const near = list.node orelse for (header.elements, 0..) |element, node| {
-            if (element.is(head_uri, "paraProperties")) break node;
-        } else return error.UnsupportedNumberingList;
-        const at = header.elements[near];
-        try changes.append(own, .{ .start = at.start_tag.start, .end = if (list.node == null) at.start_tag.start else at.end, .text = "", .serialized_xml = try std.fmt.allocPrint(own, "<l:bullets xmlns:l=\"{s}\" itemCnt=\"1\">{s}</l:bullets>", .{ head_uri, bullet }) });
-    }
+    if (known) |id| {
+        const node = try member(own, header, list, "bullet", id) orelse return error.UnknownNumberingDefinition;
+        const image = for (header.elements, 0..) |element, index| {
+            if (element.parent == node and element.is(document_xml.core_uri, "img")) break index;
+        } else return error.UnsupportedBulletDeclaration;
+        const raw = (try header.attributeValue(own, image, "", "binaryItemIDRef") orelse return error.UnsupportedBulletDeclaration).raw;
+        const start = @intFromPtr(raw.ptr) - @intFromPtr(header.source.ptr);
+        try changes.append(own, .{ .start = start, .end = start + raw.len, .text = "", .serialized_xml = try std.fmt.allocPrint(own, "\"{s}\"", .{added.id}) });
+    } else try addBullet(own, header, list, bullet, &changes, options.max_xml_bytes);
     const entry = document.manifest.items[header.item_index].entry_index orelse return error.ExternalHeaderXml;
     const parts = [_]images.Part{.{ .name = document.archive.entries[entry].name, .bytes = try written(own, header.source, changes.items, options.max_xml_bytes) }};
     return .{ .bytes = try images.write(a, own, document, &parts, added, options.max_output_bytes), .id = list.next };

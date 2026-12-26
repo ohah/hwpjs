@@ -3059,7 +3059,8 @@ pub const Session = opaque {
         if (request.value.numbering) |numbering| {
             const definitions = @import("numbering_definition.zig");
             if (numbering.restart) |first| return self.restartNumbers(info.bytes, request.section, index, first);
-            if (numbering.picture) |data| return self.applyPictureBullet(info.bytes, request.section, index, data, numbering.paragraphs);
+            if (numbering.picture) |data| return self.applyPictureBullet(info.bytes, request.section, index, data, numbering.paragraphs, numbering.id);
+            if (numbering.check or numbering.ticked != null) return self.applyCheckBullet(info.bytes, request.section, index, numbering.paragraphs, numbering.ticked);
             if (numbering.id != null) {
                 var changed: ?[]u8 = try definitions.change(a, info.bytes, version, numbering, max_stream);
                 defer if (changed) |bytes| a.free(bytes);
@@ -3099,17 +3100,54 @@ pub const Session = opaque {
         section.paragraphs[index].style_id = written.id;
         std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
     }
-    fn applyPictureBullet(self: *Session, info: []const u8, section: usize, index: usize, data: []const u8, count: usize) !void {
+    /// Paragraphs take an empty box, or the one that they have in the asked state.
+    fn applyCheckBullet(self: *Session, info: []const u8, section: usize, index: usize, count: usize, ticked: ?bool) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        const definitions = @import("bullet_definitions.zig");
+        const bullets = @import("bullet_apply.zig");
+        // Bullets that this session made would lose their numbers to the new one.
+        for (state.document.bullet_resources) |made| if (made.created) return error.UnsavedBulletDefinition;
+        var docinfo: ?[]u8 = null;
+        defer if (docinfo) |bytes| a.free(bytes);
+        for (index..index + count) |at| {
+            const source = docinfo orelse info;
+            const box = if (ticked) |state_of_box| current: {
+                try bullets.authorize(&state.document, section, at);
+                const now = try @import("resource_docinfo.zig").write(a, source, version, &state.document, state.para_count, state.char_count, max_stream);
+                defer a.free(now);
+                const found = try bullets.reference(a, now, version, state.document.sections[section].paragraphs[at].para_shape_id);
+                if (found.kind != .bullet) return error.MissingCheckBullet;
+                break :current try definitions.boxIn(now, found.id orelse return error.MissingCheckBullet, state_of_box) orelse continue;
+            } else definitions.emptyBox();
+            const written = try definitions.add(a, source, version, box, max_stream);
+            if (docinfo) |old| a.free(old);
+            docinfo = written.bytes;
+            try bullets.applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, section, at, .{ .id = written.id }, max_stream);
+        }
+        if (docinfo != null) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+    }
+    /// With `known` the bullet of that number shows the picture, and no paragraph changes.
+    fn applyPictureBullet(self: *Session, info: []const u8, section: usize, index: usize, data: []const u8, count: usize, known: ?u32) !void {
         const state = self.getState();
         const a = state.allocator;
         const version = state.source.header.version();
         // Bullets that this session made would lose their numbers to the new one.
-        for (state.document.bullet_resources) |made| if (made.created) return error.UnsavedBulletDefinition;
+        if (known == null) for (state.document.bullet_resources) |made| if (made.created) return error.UnsavedBulletDefinition;
         const file = try page_border.decodeFile(a, data);
         defer a.free(file);
         var assets = try @import("image_create_asset.zig").prepareImage(a, &state.source.file, state.chart_resources, info, version, file, max_bytes);
         defer assets.deinit(a);
-        const written = try @import("bullet_definitions.zig").addPicture(a, assets.values.docinfo.?, version, std.math.cast(u16, assets.ordinal) orelse return error.LimitExceeded, max_stream);
+        const ordinal = std.math.cast(u16, assets.ordinal) orelse return error.LimitExceeded;
+        if (known) |id| {
+            const changed = try @import("bullet_definitions.zig").replacePicture(a, assets.values.docinfo.?, id, ordinal);
+            a.free(assets.values.docinfo.?);
+            assets.values.docinfo = changed;
+            std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
+            return;
+        }
+        const written = try @import("bullet_definitions.zig").addPicture(a, assets.values.docinfo.?, version, ordinal, max_stream);
         a.free(assets.values.docinfo.?);
         assets.values.docinfo = written.bytes;
         for (0..count) |next| try @import("bullet_apply.zig").applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, section, index + next, .{ .id = written.id }, max_stream);

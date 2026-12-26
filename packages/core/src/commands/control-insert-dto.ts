@@ -329,6 +329,25 @@ export type NumberingInsertValues =
       readonly picture: Uint8Array;
       /** How many paragraphs take the picture. One by default. */
       readonly paragraphs?: number;
+      /** The picture bullet that shows this file from now on. No paragraph takes another one. */
+      readonly id?: number;
+      readonly restart?: undefined;
+      readonly levels?: undefined;
+    }
+  | {
+      /** The paragraphs take an empty box to tick in place of a number. */
+      readonly check: true;
+      readonly paragraphs?: number;
+      readonly picture?: undefined;
+      readonly restart?: undefined;
+      readonly levels?: undefined;
+      readonly id?: undefined;
+    }
+  | {
+      /** The boxes of the paragraphs are ticked, or empty again. */
+      readonly ticked: boolean;
+      readonly paragraphs?: number;
+      readonly picture?: undefined;
       readonly restart?: undefined;
       readonly levels?: undefined;
       readonly id?: undefined;

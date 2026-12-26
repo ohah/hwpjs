@@ -78,6 +78,7 @@ import {
   type BlockInsertionHost,
 } from './block-insertion.ts';
 import { createBookmarkTool } from './bookmark-tool.ts';
+import { createCheckBulletClick } from './check-bullet-click.ts';
 import { createContentsTool, type ContentsHost } from './contents-tool.ts';
 import { createCrossReferenceTool } from './cross-reference-tool.ts';
 import { createNavigationTool } from './navigation-tool.ts';
@@ -241,6 +242,8 @@ export interface DemoHost
     Pick<ContentsHost, 'getPlacePage'>,
     BlockInsertionHost,
     ParagraphMoveHost {
+  /** 누른 자리에 있는 글머리표. */
+  getBulletAt?: import('./check-bullet-click.ts').CheckBulletHost['getBulletAt'];
   captureInlineObjectInsertCaret(
     purpose?: 'image',
   ): import('./inline-object-insert-port.ts').InlineObjectCaretCapture | null;
@@ -557,7 +560,8 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
     onStatus: note,
     onPresentationChange: () => shell.update(),
-    onPicture: (picture) => void pictureBullet(picture).catch(reportError),
+    onPicture: (picture, id) => void pictureBullet(picture, id).catch(reportError),
+    onCheck: () => void checkBullet().catch(reportError),
   });
   const paragraphShape = createParagraphShapeTool({
     onBullet: () => requestAnimationFrame(() => paragraphBullet.open()),
@@ -1023,6 +1027,19 @@ export async function mountDemo(
     presentation: () => controlInsert.presentation('text'),
     onStatus: note,
     onClose: () => host?.focus?.(),
+  });
+  const checkBulletClick = createCheckBulletClick({
+    root,
+    host: () => host,
+    toggle: async (place, ticked) => {
+      const done = await controlInsert.insertAt(
+        place,
+        { kind: 'numbering', numbering: { ticked } },
+        ticked ? '체크했습니다.' : '체크를 풀었습니다.',
+        '체크할 수 없는 글머리표입니다.',
+      );
+      if (done) await controlInsert.moveCaret(place).catch(() => {});
+    },
   });
   const placePage = (place: Parameters<NonNullable<ContentsHost['getPlacePage']>>[0]) =>
     host?.getPlacePage?.(place);
@@ -1592,10 +1609,16 @@ export async function mountDemo(
     await paragraphNumber.remember();
     if (block && (await chooseCells(block))) await paragraphNumber.spread();
   }
-  async function pictureBullet(picture: Uint8Array) {
+  async function pictureBullet(picture: Uint8Array, id?: number) {
     const block = host?.getCellBlockPlace?.() ?? null;
     if (block && !(await closeBlockFor('paragraph-number-shape'))) return;
-    if (await controlInsert.pictureBullet(picture)) await numberCells(block);
+    if ((await controlInsert.pictureBullet(picture, id)) && id === undefined)
+      await numberCells(block);
+  }
+  async function checkBullet() {
+    const block = host?.getCellBlockPlace?.() ?? null;
+    if (block && !(await closeBlockFor('paragraph-number-shape'))) return;
+    if (await controlInsert.checkBullet()) await numberCells(block);
   }
   /** Changes the cells around the caret. It stays in its cell, or in the one that took its place. */
   async function inTableCell(change: () => Promise<import('@hwpjs/core').CommandResult>) {
@@ -2497,6 +2520,7 @@ export async function mountDemo(
     documentProperties.dispose();
     masterPage.dispose();
     contents.dispose();
+    checkBulletClick.dispose();
     crossReference.dispose();
     refreshFields.dispose();
     navigation.dispose();
@@ -2583,6 +2607,7 @@ export async function mountDemo(
       documentProperties.dispose();
       masterPage.dispose();
       contents.dispose();
+      checkBulletClick.dispose();
       crossReference.dispose();
       refreshFields.dispose();
       navigation.dispose();

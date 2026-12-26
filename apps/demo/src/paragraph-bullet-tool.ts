@@ -52,8 +52,10 @@ interface Options {
   onClose?(): void;
   onPresentationChange?(): void;
   onStatus?(message: string): void;
-  /** 고른 그림을 글머리표로 쓰는 정의를 만들어 고른 문단에 붙인다. */
-  onPicture?(picture: Uint8Array): void;
+  /** 고른 그림을 글머리표로 쓰는 정의를 만들어 고른 문단에 붙인다. `id`가 있으면 그 정의의 그림을 바꾼다. */
+  onPicture?(picture: Uint8Array, id?: number): void;
+  /** 누르면 체크하는 글머리표를 고른 문단에 붙인다. */
+  onCheck?(): void;
 }
 const maxPictureBytes = 8 * 1024 * 1024;
 
@@ -256,7 +258,34 @@ export function createParagraphBulletTool(o: Options) {
       pictureLabel.textContent = '그림 글머리표';
       pictureLabel.append(picture);
       pictureLabel.hidden = !o.onPicture;
-      scope.after(pictureLabel);
+      const unchanged = () => o.editor.getEditorState() === state;
+      const again = doc.createElement('input'),
+        againLabel = doc.createElement('label');
+      again.type = 'checkbox';
+      again.checked = true;
+      again.dataset.role = 'bullet-picture-again';
+      againLabel.append(again, '같은 그림 글머리표를 쓰는 문단 모두 바꾸기');
+      againLabel.className = 'hwp-bullet-again';
+      againLabel.hidden = true;
+      /** 커서가 있는 문단의 그림 글머리표. 문자 글머리표에는 글자가 있다. */
+      const pictured = () => {
+        const id = captured?.selected?.kind === 'existing' ? captured.selected.id : undefined;
+        return captured?.declarations.some((row) => row.id === id && row.marker === null)
+          ? id
+          : undefined;
+      };
+      const check = doc.createElement('button');
+      check.type = 'button';
+      check.dataset.role = 'bullet-check';
+      check.textContent = '체크 글머리표';
+      check.title = '문단 앞의 상자를 누르면 체크하거나 체크를 풉니다.';
+      check.hidden = !o.onCheck;
+      check.addEventListener('click', () => {
+        if (check.disabled || !unchanged()) return;
+        close();
+        o.onCheck?.();
+      });
+      scope.after(pictureLabel, againLabel);
       picture.addEventListener('change', async () => {
         const [file] = picture.files ?? [];
         if (!file || picture.disabled) return;
@@ -265,18 +294,21 @@ export function createParagraphBulletTool(o: Options) {
           return;
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
-        if (!current()) return;
+        if (closed || !unchanged()) return;
+        const id = again.checked ? pictured() : undefined;
         close();
-        o.onPicture?.(bytes);
+        o.onPicture?.(bytes, id);
       });
-      layer.footer.append(create, update, apply, remove, cancel);
+      layer.footer.append(check, create, update, apply, remove, cancel);
       const render = () => {
         if (closed) return;
         const stale = o.editor.getEditorState() !== state || (!loading && !current());
         const allowed =
           !loading && !busy && !stale && !refreshRequired && captured?.writable === true;
         select.disabled = !allowed || !captured?.choices.length;
-        picture.disabled = loading || busy || stale || refreshRequired || !captured;
+        // 여러 문단을 골랐으면 지금 글머리표는 읽지 못해도 새로 붙일 수 있다.
+        check.disabled = picture.disabled = loading || busy || refreshRequired || !unchanged();
+        againLabel.hidden = pictureLabel.hidden || pictured() === undefined;
         apply.disabled =
           !allowed || select.value === '' || select.selectedOptions[0]?.disabled === true;
         remove.disabled = !allowed || captured?.selected?.kind !== 'existing';

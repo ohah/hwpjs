@@ -95,6 +95,32 @@ pub fn shownBullets(a: Allocator, tree: *const Tree, definitions: Bullets) !Show
     return result;
 }
 
+/// The declarations of boxes that a paragraph can take and tick. False for a number used twice.
+pub fn checkBoxes(a: Allocator, tree: *const Tree) !std.AutoHashMapUnmanaged(u32, bool) {
+    var result: std.AutoHashMapUnmanaged(u32, bool) = .empty;
+    errdefer result.deinit(a);
+    for (tree.elements, 0..) |_, index| {
+        if (!isBulletDeclaration(tree, index)) continue;
+        const id = (fields.optionalUnsigned(a, tree, index, "id", 64) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => continue,
+        }) orelse continue;
+        const entry = try result.getOrPut(a, id);
+        entry.value_ptr.* = !entry.found_existing and (isCheckBox(a, tree, index) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => false,
+        });
+    }
+    return result;
+}
+
+fn isCheckBox(a: Allocator, tree: *const Tree, index: usize) !bool {
+    const settings = (try child(a, tree, index, head, "paraHead")) orelse return false;
+    const checkable = (try tree.attributeValue(a, settings, "", "checkable")) orelse return false;
+    if (!try fields.boolean(a, checkable, 64) or try child(a, tree, index, core, "img") != null) return false;
+    return try letter(a, tree, index, "char") != null and try letter(a, tree, index, "checkedChar") != null;
+}
+
 fn shownMarker(a: Allocator, tree: *const Tree, index: usize) !Shown {
     const settings = (try child(a, tree, index, head, "paraHead")) orelse return error.MissingBulletHead;
     return .{

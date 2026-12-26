@@ -63,16 +63,28 @@ const showsLevel = (text, level) =>
 
 const maxPictureBytes = 8 * 1024 * 1024;
 
+const numberingKeys = 'levels paragraphs id restart picture outline check ticked'.split(' ');
 export function checkedNumbering(input, { record, integer }) {
-  const p = record(input, [], ['levels', 'paragraphs', 'id', 'restart', 'picture', 'outline']);
+  const p = record(input, [], numberingKeys);
+  if (p.check !== undefined || p.ticked !== undefined) {
+    const given = Object.keys(p).filter((key) => p[key] !== undefined && key !== 'paragraphs');
+    if (
+      given.length !== 1 ||
+      (p.check !== undefined ? p.check !== true : typeof p.ticked !== 'boolean')
+    )
+      throw Error('InvalidControlInsertRequest');
+    return { [given[0]]: p[given[0]], paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff) };
+  }
   if (p.outline !== undefined && (p.outline !== true || !p.levels || p.id !== undefined))
     throw Error('InvalidControlInsertRequest');
   if (p.picture !== undefined) {
-    if (p.levels !== undefined || p.id !== undefined || p.restart !== undefined)
+    if (p.levels !== undefined || p.restart !== undefined)
       throw Error('InvalidControlInsertRequest');
     return {
       picture: copyFileTransformInput(p.picture, maxPictureBytes, 'BulletPicture'),
-      paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff),
+      ...(p.id === undefined
+        ? { paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff) }
+        : { id: integer(p.id, 1, 0xffff) }),
     };
   }
   if (p.restart !== undefined) {

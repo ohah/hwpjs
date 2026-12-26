@@ -1115,11 +1115,23 @@ export function createControlInsertTool(options: {
   }
 
   /** 그림을 글머리표로 쓰는 정의를 더해 고른 문단에 붙인다. */
-  async function pictureBullet(picture: Uint8Array): Promise<boolean> {
+  async function pictureBullet(picture: Uint8Array, id?: number): Promise<boolean> {
     if (dialog || !ready('text')) return false;
     const done = await define(
-      (paragraphs) => ({ kind: 'numbering', numbering: { picture, paragraphs } }),
-      '그림 글머리표를 붙였습니다.',
+      (paragraphs) => ({
+        kind: 'numbering',
+        numbering: id === undefined ? { picture, paragraphs } : { picture, id },
+      }),
+      id === undefined ? '그림 글머리표를 붙였습니다.' : '그림 글머리표의 그림을 바꿨습니다.',
+    );
+    if (!disposed) options.onClose();
+    return done;
+  }
+  async function checkBullet(): Promise<boolean> {
+    if (dialog || !ready('text')) return false;
+    const done = await define(
+      (paragraphs) => ({ kind: 'numbering', numbering: { check: true, paragraphs } }),
+      '체크 글머리표를 붙였습니다. 상자를 누르면 체크됩니다.',
     );
     if (!disposed) options.onClose();
     return done;
@@ -1173,6 +1185,7 @@ export function createControlInsertTool(options: {
     define,
     openNumbering,
     pictureBullet,
+    checkBullet,
     openNumberRestart,
     openShapes,
     openPageArea,

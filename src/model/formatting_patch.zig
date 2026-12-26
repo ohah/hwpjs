@@ -23,6 +23,8 @@ pub const Bullet = struct {
     id: ?u32,
     kind: enum { bullet, number, outline } = .bullet,
     level: u8 = 0,
+    /// Whether the box of a check bullet is ticked. Null leaves it as it is.
+    checked: ?bool = null,
 
     /// The levels that every numbering definition describes.
     pub const levels = 7;
