@@ -1,6 +1,10 @@
 import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
 import { DEFAULT_ROW_HEIGHT, DEFAULT_TEXT_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
-import { paragraphLineGeometry, paragraphLineAdvance } from './paragraph-geometry.mjs';
+import {
+  MINIMUM_LINE_ROOM,
+  paragraphLineGeometry,
+  paragraphLineAdvance,
+} from './paragraph-geometry.mjs';
 import { measureDisplayRun, textMeasurement } from './text-measurement.mjs';
 import { markerLineGeometry, paragraphMarkerPlan } from './paragraph-marker.mjs';
 import { firstLineUnit } from './paragraph-slice.mjs';
@@ -86,7 +90,7 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
           })
         : undefined,
     );
-    const available = lineGeometry(lineWidth.width()).width;
+    const available = Math.max(MINIMUM_LINE_ROOM, lineGeometry(lineWidth.width()).width);
     const hangs = breaker.hangs(part.segment, lineWidth, measurement, available);
     if (holdsWidth(boundaries) && !hangs && breaker.overflows(lineWidth, measurement, available)) {
       const end = breaker.end(boundaries, part.index);
