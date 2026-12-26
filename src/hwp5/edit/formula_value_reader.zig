@@ -15,7 +15,8 @@ pub const Reader = struct {
             if (err != error.InvalidFormulaNumber or (function != .sum and function != .average)) return err;
             if (try values.paragraphNode(tree, group) != edited) return null;
             for (self.section.paragraphs) |paragraph| {
-                if (paragraph.source_node != edited) continue;
+                const source_node = paragraph.source_node orelse continue;
+                if (source_node != edited) continue;
                 const bytes = try @import("plain_text_content.zig").textBytes(self.allocator, paragraph);
                 defer self.allocator.free(bytes);
                 var tokens = (try @import("../body/text.zig").Text.parse(bytes)).tokens();
