@@ -52,10 +52,16 @@ pub fn resolve(live: *const editor.Session, saved: *const editor.Session, proof:
             if (element.parent) |parent| if (parent >= node) return error.SourceBindingMismatch;
             excluded[node] = pending.contains(node) or (if (element.parent) |parent| excluded[parent] else false);
         }
+        // A paragraph that was split goes on right behind itself, and in the file behind the tables that
+        // it holds. In its own list it keeps its place.
+        const now = try places(a, &before.tree, current.paragraphs, null);
+        defer a.free(now);
+        const then = try places(a, &after.tree, physical.paragraphs, excluded);
+        defer a.free(then);
         var count: usize = 0;
-        for (physical.paragraphs, 0..) |p, index| {
-            if (excluded[p.template_element]) continue;
-            if (count == current_index) selected = index;
+        for (then, 0..) |place, index| {
+            const own = place orelse continue;
+            if (std.meta.eql(own, now[current_index].?)) selected = index;
             count += 1;
         }
         if (count != current.paragraphs.len) return error.SourceBindingMismatch;
@@ -103,6 +109,32 @@ pub fn resolve(live: *const editor.Session, saved: *const editor.Session, proof:
     result.anchor_insertion = target.owner != null or projected.pending or !plain;
     result.owner = null; // Internal resolved target; public binding was checked above.
     return .{ .target = result, .witness = text };
+}
+
+const ListPlace = struct { list: usize, rank: usize };
+/// The list of each paragraph, counted through the file, and its place there.
+fn places(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, paragraphs: anytype, excluded: ?[]const bool) ![]?ListPlace {
+    const counts = try a.alloc(usize, tree.elements.len);
+    defer a.free(counts);
+    @memset(counts, 0);
+    const out = try a.alloc(?ListPlace, paragraphs.len);
+    errdefer a.free(out);
+    for (paragraphs, out) |paragraph, *place| {
+        place.* = null;
+        if (excluded) |gone| if (gone[paragraph.template_element]) continue;
+        const list = tree.elements[paragraph.template_element].parent orelse return error.SourceBindingMismatch;
+        place.* = .{ .list = list, .rank = counts[list] };
+        counts[list] += 1;
+    }
+    var used: usize = 0;
+    for (counts) |*count| if (count.* != 0) {
+        count.* = used;
+        used += 1;
+    };
+    for (out) |*place| if (place.*) |*own| {
+        own.list = counts[own.list];
+    };
+    return out;
 }
 
 // Remove only serializer-proven pending table anchor units for comparison. An
