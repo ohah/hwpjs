@@ -100,7 +100,7 @@ pub fn read(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig").F
     var entries: std.ArrayList(store.Entry) = .empty;
     try entries.appendSlice(scratch, previous.entries);
     try entries.appendSlice(scratch, merge.entries.items);
-    const view: store.Values = .{ .docinfo = info, .entries = entries.items };
+    const view: store.Values = .{ .docinfo = info, .entries = entries.items, .summary = previous.summary };
     var resources = try view.clone(a, limit);
     errdefer resources.deinit(a);
     return .{ .raw = try a.dupe(u8, written.raw), .top_level = written.top_level, .resources = resources, .object = if (single) |value| .{ .marker = value.marker, .count = value.count } else null };

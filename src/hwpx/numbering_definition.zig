@@ -183,6 +183,33 @@ fn change(a: std.mem.Allocator, header: *const Tree, node: usize, levels: []cons
     if (start != 0 and start != levels[0].start) try replaceTag(a, changes, header, node, try attributes.write(a, header, node, &.{"start"}, .{try digits(a, levels[0].start)}, limit));
 }
 
+/// Adds a tab definition with one stop, which the paragraph and those behind it take.
+pub fn writeTabStop(a: std.mem.Allocator, before: []const u8, section: usize, paragraph: usize, value: @import("../model/tab_stop.zig").Values, options: editor.Options) ![]u8 {
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const own = arena.allocator();
+    const limit = options.max_xml_bytes;
+    var document = try @import("package.zig").inspectDocument(own, before, .{});
+    const header = try document.readHeaderTree(own, .{ .tree = .{ .max_xml_bytes = limit } });
+    const list = try List.read(own, &header, "tabProperties", "tabPr", 0);
+    if (list.last == null) return error.UnsupportedNumberingList;
+    const item = struct {
+        fn write(allocator: std.mem.Allocator, one: @import("../model/tab_stop.zig").Values, scale: u32, unit: []const u8) ![]const u8 {
+            return std.fmt.allocPrint(allocator, "<t:tabItem pos=\"{d}\" type=\"{s}\" leader=\"{s}\"{s}/>", .{ one.position * scale, try std.ascii.allocUpperString(allocator, @tagName(one.@"align")), try std.ascii.allocUpperString(allocator, @tagName(one.leader)), unit });
+        }
+    }.write;
+    // Older programs count twice as many units.
+    const xml = try std.fmt.allocPrint(own, "<t:tabPr xmlns:t=\"{0s}\" id=\"{1d}\" autoTabLeft=\"0\" autoTabRight=\"0\"><hp:switch xmlns:hp=\"{2s}\"><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">{3s}</hp:case><hp:default>{4s}</hp:default></hp:switch></t:tabPr>", .{ head_uri, list.next, document_xml.paragraph_uri, try item(own, value, 1, " unit=\"HWPUNIT\""), try item(own, value, 2, "") });
+    var changes: std.ArrayList(Change) = .empty;
+    try list.add(own, &changes, &header, xml, 1, limit);
+    const entry = document.manifest.items[header.item_index].entry_index orelse return error.ExternalHeaderXml;
+    const bytes = try @import("../zip/replace_writer.zig").write(own, before, &.{.{ .entry_index = entry, .bytes = try written(own, header.source, changes.items, limit) }}, .{ .max_output_bytes = options.max_output_bytes });
+    var session = try editor.open(a, bytes, options);
+    defer session.deinit();
+    for (0..value.paragraphs) |index| _ = try @import("paragraph_alignment_session.zig").applyWithBullet(&session, section, paragraph + index, null, if (value.plain) .{ .indent = 0, .left = 0, .right = 0 } else .{}, null, .{ .tabs = list.next }, .{}, if (value.plain) .{ .id = null } else null);
+    return session.save();
+}
+
 const Heading = struct { shape: usize, node: usize, id: u32, level: u32 };
 
 fn headings(a: std.mem.Allocator, header: *const Tree, shapes: List) !std.AutoHashMapUnmanaged(u32, Heading) {

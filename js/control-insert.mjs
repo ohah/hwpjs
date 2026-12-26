@@ -17,6 +17,14 @@ import {
   numberingWire,
   paragraphStyleWire,
 } from './definition-insert.mjs';
+import {
+  checkedCrossReference,
+  checkedDocumentInfo,
+  checkedSectionSettings,
+  checkedTabStop,
+  crossReferenceWire,
+  sectionSettingsWire,
+} from './document-properties.mjs';
 
 // Transport validation only. Native owns the document, its resources and history.
 const encoder = new TextEncoder();
@@ -50,6 +58,11 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'paragraph-style',
   'numbering',
   'cell-picture',
+  'tab-stop',
+  'document-info',
+  'section-settings',
+  'section-break',
+  'cross-reference',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -287,6 +300,16 @@ const ownFields = {
   ],
   numbering: ['numbering', (input) => checkedNumbering(input, { record, integer })],
   'cell-picture': ['cellPicture', (input) => checkedBackgroundImage(input, { record })],
+  'tab-stop': ['tabStop', (input) => checkedTabStop(input, { record, integer, flag })],
+  'document-info': ['documentInfo', (input) => checkedDocumentInfo(input, { record, integer })],
+  'section-settings': [
+    'sectionSettings',
+    (input) => checkedSectionSettings(input, { record, integer, flag }),
+  ],
+  'cross-reference': [
+    'crossReference',
+    (input) => checkedCrossReference(input, { record, integer, flag }),
+  ],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -298,12 +321,14 @@ const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) =>
  * about the page of the place. A caption goes into the object at the place, and a click field around
  * text or, with length 0, around its guide. Columns change the definition that holds at the place.
  * A style and a numbering are definitions that the paragraph of the place takes. A cell picture
- * goes behind the cell that holds it.
+ * goes behind the cell that holds it. A section break takes no value: the paragraph of the place
+ * begins the new section.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
   const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
   if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
+  if (kind === 'section-break') return { ...record(input, ['kind']) };
   const [field, checked] = fieldOf(kind);
   const text = kind === 'textbox' || ['area', 'memo', 'caption'].includes(field);
   const p = record(input, ['kind', field], text ? ['resources'] : []);
@@ -331,8 +356,23 @@ function wire({
   pageBorder,
   pageAreaPages,
   cellPicture,
+  tabStop,
+  documentInfo,
+  sectionSettings,
+  crossReference,
   ...rest
 }) {
+  if (rest.kind === 'section-break') return { ...rest, kind: name(rest.kind) };
+  if (tabStop) return { ...rest, kind: name(rest.kind), tab_stop: tabStop };
+  if (documentInfo) return { ...rest, kind: name(rest.kind), document_info: documentInfo };
+  if (sectionSettings)
+    return {
+      ...rest,
+      kind: name(rest.kind),
+      section_settings: sectionSettingsWire(sectionSettings),
+    };
+  if (crossReference)
+    return { ...rest, kind: name(rest.kind), ...crossReferenceWire(crossReference) };
   if (cellPicture !== undefined)
     return { ...rest, kind: name(rest.kind), cell_picture: backgroundImageWire(cellPicture) };
   if (pageAreaPages) return { ...rest, kind: name(rest.kind), page_area_pages: pageAreaPages };

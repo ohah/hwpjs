@@ -34,25 +34,35 @@ pub const Kind = enum {
     numbering,
     /// Puts a picture behind the cell that holds the paragraph of the place, or takes it away.
     cell_picture,
+    /// Gives paragraphs a tab definition with one stop.
+    tab_stop,
+    /// Changes what the file says about itself.
+    document_info,
+    /// Changes the start number of the section and what its first page hides.
+    section_settings,
+    /// Begins a new section with the paragraph of the place.
+    section_break,
+    /// A field that shows the number, the page or the text of something else in the document.
+    cross_reference,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field => false,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break => true,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field, .cross_reference => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -209,6 +219,27 @@ pub const ClickField = struct {
     help: []const u8 = "",
     name: []const u8 = "",
 };
+/// What a cross reference is about. The guide of its click field is the text that it shows.
+pub const Reference = struct {
+    object: enum(u3) { table, picture, equation, footnote, endnote, outline, bookmark },
+    content: enum(u2) { page, number, text, position } = .number,
+    /// The number of the object, or of a note among its kind.
+    id: ?u32 = null,
+    /// The name of a bookmark.
+    name: ?[]const u8 = null,
+    /// A press goes there.
+    link: bool = false,
+
+    /// What both formats write as the target, with the sign that ends it.
+    pub fn path(self: Reference, a: std.mem.Allocator) ![]u8 {
+        return if (self.name) |name| std.fmt.allocPrint(a, "?{s};", .{name}) else std.fmt.allocPrint(a, "?#{d};", .{self.id.?});
+    }
+    pub fn command(self: Reference, a: std.mem.Allocator) ![]u8 {
+        const target = try self.path(a);
+        defer a.free(target);
+        return std.fmt.allocPrint(a, "{s}{d};{d};{d};0;", .{ target, @backingInt(self.object), @backingInt(self.content), @intFromBool(self.link) });
+    }
+};
 /// A name for the place. No other bookmark of the document has it.
 pub const Bookmark = struct { name: []const u8 };
 /// Which pages show the header or the footer that holds a paragraph of the document.
@@ -245,6 +276,10 @@ pub const Values = struct {
     page_area_pages: ?PageAreaPages = null,
     paragraph_style: ?@import("paragraph_style_definition.zig").Values = null,
     numbering: ?@import("numbering_definition.zig").Values = null,
+    tab_stop: ?@import("tab_stop.zig").Values = null,
+    document_info: ?@import("document_info.zig").Values = null,
+    section_settings: ?@import("section_settings.zig").Values = null,
+    reference: ?Reference = null,
     resources: ?Resources = null,
 };
 
@@ -290,8 +325,23 @@ pub fn validate(value: Values) !void {
     const page_area = value.kind == .header or value.kind == .footer;
     if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null) or (value.kind == .columns) != (value.columns != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .new_number) != (value.new_number != null) or (value.kind == .page_hiding) != (value.page_hiding != null)) return error.InvalidControlInsertRequest;
-    if ((value.kind == .caption) != (value.caption != null) or (value.kind == .click_field) != (value.click_field != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .caption) != (value.caption != null) or (value.kind == .click_field or value.kind == .cross_reference) != (value.click_field != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .bookmark) != (value.bookmark != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .document_info) != (value.document_info != null) or (value.kind == .section_settings) != (value.section_settings != null) or (value.kind == .cross_reference) != (value.reference != null)) return error.InvalidControlInsertRequest;
+    if ((value.kind == .tab_stop) != (value.tab_stop != null)) return error.InvalidControlInsertRequest;
+    if (value.tab_stop) |stop| try @import("tab_stop.zig").validate(stop);
+    if (value.document_info) |info| try @import("document_info.zig").validate(info);
+    if (value.section_settings) |settings| if (!settings.any()) return error.InvalidControlInsertRequest;
+    if (value.reference) |reference| {
+        const own = value.click_field.?;
+        if (own.length != 0 or own.name.len != 0 or own.help.len != 0) return error.InvalidControlInsertRequest;
+        if ((reference.object == .bookmark) != (reference.name != null) or (reference.name == null) != (reference.id != null)) return error.InvalidControlInsertRequest;
+        if (reference.name) |name| {
+            if (name.len == 0 or name.len > max_field_bytes or !std.unicode.utf8ValidateSlice(name)) return error.InvalidControlInsertRequest;
+            // These signs divide the command that holds the name.
+            for (name) |byte| if (byte < ' ' or byte == ';') return error.InvalidControlInsertRequest;
+        }
+    }
     if (value.bookmark) |bookmark| {
         if (bookmark.name.len == 0 or bookmark.name.len > max_field_bytes or !std.unicode.utf8ValidateSlice(bookmark.name)) return error.InvalidControlInsertRequest;
         for (bookmark.name) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;

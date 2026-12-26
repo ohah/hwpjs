@@ -2768,6 +2768,21 @@ export function createReaderRuntime({
         });
         return;
       }
+      if (message.kind === 'reference-sources') {
+        const sources = editor?.referenceSources?.();
+        if (!sources) throw Error('ReferenceSourcesUnavailable');
+        const shown = (rows) =>
+          format === 'hwp5' ? displayBookmarks(rows, hwp5DisplayProjection()) : rows;
+        const ends = shown(sources.references.map((row) => ({ ...row, unit: row.end })));
+        reply({
+          kind: message.kind,
+          ...sources,
+          references: shown(sources.references.map((row) => ({ ...row, unit: row.start }))).map(
+            ({ unit, ...row }, index) => ({ ...row, start: unit, end: ends[index].unit }),
+          ),
+        });
+        return;
+      }
       if (message.kind === 'named-fields') {
         if (!editor || (format !== 'hwpx' && format !== 'hwp5'))
           throw new Error('NamedFieldsUnavailable');
@@ -3603,6 +3618,16 @@ export function createReaderRuntime({
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('EquationBoxUnavailable');
         const { script, font, baseUnit } = message;
         reply({ kind: message.kind, box: equationBox(editor, { script, font, baseUnit }) });
+      } else if (message.kind === 'document-properties') {
+        if (!editor || !['hwpx', 'hwp5'].includes(format))
+          throw Error('DocumentPropertiesUnavailable');
+        reply({
+          kind: message.kind,
+          info: editor.documentInfo(),
+          sections: Array.from({ length: editor.sectionCount() }, (_, section) =>
+            editor.sectionProperties(section),
+          ),
+        });
       } else if (message.kind === 'convert-object') {
         const { from, object, others } = message;
         if (!module || !['hwpx', 'hwp5'].includes(format) || from === format)

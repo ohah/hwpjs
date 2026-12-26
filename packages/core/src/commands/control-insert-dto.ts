@@ -25,7 +25,12 @@ export type ControlInsertKind =
   | 'page-area-pages'
   | 'paragraph-style'
   | 'numbering'
-  | 'cell-picture';
+  | 'cell-picture'
+  | 'tab-stop'
+  | 'document-info'
+  | 'section-settings'
+  | 'section-break'
+  | 'cross-reference';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -301,6 +306,98 @@ export type NumberingInsertValues =
       readonly paragraphs?: undefined;
       readonly id?: undefined;
     };
+/** One tab stop for the paragraph of the target and those behind it. It replaces their stops. */
+export interface TabStopInsertValues {
+  /** HWPUNIT from the left edge of the text. */
+  readonly position: number;
+  readonly align?: 'left' | 'right' | 'center' | 'decimal';
+  /** What fills the room of the tab. `dash` is a row of dots, as in a table of contents. */
+  readonly leader?: 'none' | 'solid' | 'dash';
+  readonly paragraphs?: number;
+  /** Takes their numbers and side margins away, so the stop is as far as it says. */
+  readonly plain?: boolean;
+}
+/** What the file says about itself. What is left out stays, and an empty text takes it away. */
+export interface DocumentInfoValues {
+  readonly title?: string;
+  readonly subject?: string;
+  readonly author?: string;
+  readonly keywords?: string;
+  /** This one may have several lines. */
+  readonly description?: string;
+  /** Milliseconds since 1970. */
+  readonly created?: number;
+}
+/** Settings of the section that holds the target. What is left out stays. */
+export interface SectionSettingsValues {
+  /** The number of the first page, or 0 to count on from the page before the section. */
+  readonly pageStart?: number;
+  /** What the first page of the section does not show. A part that is left out is shown. */
+  readonly hideFirst?: PageHidingInsertValues;
+  /** Empty lines at the top of a page take no room. */
+  readonly hideEmptyLine?: boolean;
+}
+/** What the `document-properties` read answers. */
+export interface DocumentProperties {
+  readonly info:
+    | (Required<Omit<DocumentInfoValues, 'created'>> & {
+        readonly created: number | null;
+        readonly modified: number | null;
+        readonly savedBy: string;
+      })
+    | null;
+  readonly sections: readonly (
+    | (Required<Omit<SectionSettingsValues, 'hideFirst'>> & {
+        readonly section: number;
+        readonly hideFirst: Required<PageHidingInsertValues>;
+      })
+    | null
+  )[];
+}
+/** What the `reference-sources` read answers, by the paragraphs of `content.paragraphs`. */
+export interface ReferenceSources {
+  readonly targets: readonly {
+    readonly kind: 'table' | 'picture' | 'equation' | 'footnote' | 'endnote';
+    /** The instance number of an object with a caption, or that of a note among its kind. */
+    readonly id: number;
+    readonly section: number;
+    /** The first paragraph of the caption or the note. */
+    readonly paragraph: number;
+  }[];
+  /** Cross references and what they show from `start` to `end`. */
+  readonly references: readonly {
+    readonly section: number;
+    readonly paragraph: number;
+    readonly start: number;
+    readonly end: number;
+    readonly command: string;
+  }[];
+  readonly styles: readonly {
+    readonly section: number;
+    readonly paragraph: number;
+    readonly styleId: number;
+  }[];
+}
+/** A field at the target that shows something else of the document. */
+export interface CrossReferenceInsertValues {
+  readonly object:
+    | 'table'
+    | 'picture'
+    | 'equation'
+    | 'footnote'
+    | 'endnote'
+    | 'outline'
+    | 'bookmark';
+  readonly content?: 'page' | 'number' | 'text' | 'position';
+  /** What the field shows until Hangul or the editor works it out again. */
+  readonly text: string;
+  /** The `id` of a target in `ReferenceSources`. Every object but a bookmark has one. */
+  readonly id?: number;
+  /** The name of a bookmark. */
+  readonly name?: string;
+  /** A press goes there. */
+  readonly link?: boolean;
+}
 /** Without them, new text takes the style Hancom Office gives it. */
 export interface ControlInsertResources {
   readonly paragraph: number;
@@ -337,6 +434,12 @@ export type ControlInsertOptions =
   | { readonly kind: 'columns'; readonly columns: ColumnsInsertValues }
   | { readonly kind: 'page-border'; readonly pageBorder: PageBorderInsertValues }
   | { readonly kind: 'page-area-pages'; readonly pageAreaPages: PageAreaPagesInsertValues }
+  | { readonly kind: 'tab-stop'; readonly tabStop: TabStopInsertValues }
+  | { readonly kind: 'document-info'; readonly documentInfo: DocumentInfoValues }
+  | { readonly kind: 'section-settings'; readonly sectionSettings: SectionSettingsValues }
+  /** The paragraph of the target begins a new section. HWPX only. */
+  | { readonly kind: 'section-break' }
+  | { readonly kind: 'cross-reference'; readonly crossReference: CrossReferenceInsertValues }
   | { readonly kind: 'paragraph-style'; readonly paragraphStyle: ParagraphStyleInsertValues }
   | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues }
   /** The picture behind the cell that holds the target, in place of its color. Null takes it away. */
@@ -359,6 +462,10 @@ export interface CheckedControlInsertOptions {
   readonly paragraphStyle?: ParagraphStyleInsertValues;
   readonly numbering?: NumberingInsertValues;
   readonly cellPicture?: BackgroundImage | null;
+  readonly tabStop?: Required<TabStopInsertValues>;
+  readonly documentInfo?: DocumentInfoValues;
+  readonly sectionSettings?: SectionSettingsValues;
+  readonly crossReference?: CrossReferenceInsertValues;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

@@ -39,7 +39,7 @@ fn applyDraftWithRetention(a: std.mem.Allocator, source: []const u8, version: Ve
     for (bindings) |binding| {
         if (binding.span.field_id != @import("../body/control_rules.zig").id("%xrf")) continue;
         const view = try @import("../body/cross_reference_command.zig").View.parse(binding.properties.command);
-        if (retain_object_numbers and try @import("cross_reference_format_retention.zig").objectNumber(view)) continue;
+        if (!try @import("../body/cross_reference_name_result.zig").supports(view) and try @import("cross_reference_format_retention.zig").local(view)) continue;
         const label = try @import("../body/cross_reference_name_result.zig").evaluate(view, sites);
         const current = try collect(a, source, version, section.*, retain_object_numbers);
         defer a.free(current);

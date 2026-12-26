@@ -40,7 +40,7 @@ fn collect(a: std.mem.Allocator, source: []const u8, version: Version, clicks: b
         var overlaps = false;
         for (spans) |span| {
             if (index < span.begin.paragraph or index > span.end.paragraph) continue;
-            const known = @import("hyperlink_source.zig").keepsMarks(span.field_id) or (clicks and span.field_id == @import("click_field_records.zig").id);
+            const known = @import("hyperlink_source.zig").keepsMarks(span.field_id) or (clicks and (span.field_id == @import("click_field_records.zig").id or span.field_id == @import("click_field_records.zig").reference_id));
             const local = span.begin.paragraph == span.end.paragraph and known;
             overlaps = overlaps or !local;
         }

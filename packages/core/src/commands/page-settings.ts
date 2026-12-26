@@ -9,6 +9,8 @@ export interface EditPageSettingsPayload {
   readonly target: PageSettingsTarget;
   readonly scope: 'section' | 'document';
   readonly values: PageSettingsValues;
+  /** One undo takes this and the edit before it back. */
+  readonly undoWithPrevious?: true;
 }
 export interface PageSettingsSource {
   readonly orientation: 'widely' | 'narrowly' | null;
@@ -38,8 +40,15 @@ export type PageSettingsRead =
       }>[];
     }>;
 export function capturePageSettingsPayload(input: unknown): EditPageSettingsPayload {
-  const p = ownPageRecord(input, ['target', 'scope', 'values']);
+  const joined = !!input && typeof input === 'object' && Object.hasOwn(input, 'undoWithPrevious');
+  const p = ownPageRecord(input, [
+    'target',
+    'scope',
+    'values',
+    ...(joined ? ['undoWithPrevious'] : []),
+  ]);
   if (
+    (joined && p.undoWithPrevious !== true) ||
     !p.target ||
     typeof p.target !== 'object' ||
     (p.scope !== 'section' && p.scope !== 'document')
@@ -49,5 +58,6 @@ export function capturePageSettingsPayload(input: unknown): EditPageSettingsPayl
     target: p.target,
     scope: p.scope,
     values: checkedPageSettingsValues(p.values),
+    ...(joined && { undoWithPrevious: true as const }),
   }) as EditPageSettingsPayload;
 }

@@ -79,6 +79,8 @@ export const SURFACE_READ_KINDS = Object.freeze([
   'compose-tables',
   'convert-object',
   'equation-box',
+  'document-properties',
+  'reference-sources',
   'table-background-bytes',
   'chart-display',
   'hwpx-chart-category-structure-capture',

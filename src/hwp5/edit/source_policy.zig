@@ -38,13 +38,13 @@ fn objectRecord(tag: u10) bool {
 }
 
 pub fn validate(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspect(a, source, version, false, false, false, false);
+    _ = try inspect(a, source, version, false, false, false);
 }
 
 /// Unchanged sections may retain validated local named fields. Formula and
 /// external/reference-result restrictions remain in force across sections.
 pub fn validateUnselectedSection(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspect(a, source, version, false, true, false, false);
+    _ = try inspect(a, source, version, false, true, false);
     if (try hasNamedFields(source)) try @import("field_source_bindings.zig").validate(a, source, version);
 }
 
@@ -91,7 +91,7 @@ test "unselected source allows validated click fields but keeps formula and unkn
 /// is unchanged by that transaction, so retain local object-number fields with
 /// the existing position-preserving checks. Never grant target/structure edits.
 pub fn validateUnselectedTextSection(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = inspect(a, source, version, false, true, true, true) catch |err| switch (err) {
+    _ = inspect(a, source, version, false, true, true) catch |err| switch (err) {
         error.UnsupportedSectionControl, error.UnsupportedSectionStructure => {
             if (try @import("unselected_memo_retention.zig").validate(a, source, version)) return;
             return err;
@@ -103,37 +103,37 @@ pub fn validateUnselectedTextSection(a: std.mem.Allocator, source: []const u8, v
 
 /// Formula-aware text/format callers and isolated body structure retain known fields.
 pub fn hasFormulas(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !bool {
-    return inspectDetailed(a, source, version, true, false, false, false, true, false);
+    return inspectDetailed(a, source, version, true, false, false, true, false);
 }
 
 /// Click fields and references stay beside memos under the rules of a section without memos. Their
 /// marks are checked once, where the open text of the section is found (memo_text_protection.zig).
 pub fn validateMemoTransaction(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
     const named = try hasNamedFields(source);
-    _ = try inspectDetailed(a, source, version, true, named, named, named, true, false);
+    _ = try inspectDetailed(a, source, version, true, named, named, true, false);
 }
 
 /// Only for section transactions that separately validate mixed field bindings.
 pub fn validateFieldTransaction(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspect(a, source, version, true, true, false, false);
+    _ = try inspect(a, source, version, true, true, false);
 }
 
 /// Text-only field transactions retain local object-number labels. The caller
 /// must separately protect derived result spans and retain object declarations.
 pub fn validateFieldTextTransaction(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspect(a, source, version, true, true, true, true);
+    _ = try inspect(a, source, version, true, true, true);
 }
 
 /// Character formatting cannot change text, object IDs or numbering declarations.
 /// Keep local object-number results byte-for-byte, including pre-existing orphans.
 pub fn validateCharacterFormat(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspect(a, source, version, true, true, true, false);
+    _ = try inspect(a, source, version, true, true, false);
     if (try hasNamedFields(source)) try @import("field_source_bindings.zig").validateCharacterFormat(a, source, version);
 }
 
 /// Unselected sections are retained unchanged during character formatting only.
 pub fn validateUnselectedCharacterFormat(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = inspect(a, source, version, false, true, true, false) catch |err| switch (err) {
+    _ = inspect(a, source, version, false, true, false) catch |err| switch (err) {
         error.UnsupportedSectionControl, error.UnsupportedSectionStructure => {
             if (try @import("unselected_memo_retention.zig").validate(a, source, version)) return;
             return err;
@@ -145,22 +145,22 @@ pub fn validateUnselectedCharacterFormat(a: std.mem.Allocator, source: []const u
 
 /// Company source 전용. 호출자는 retained_extended_field.read로 완전 binding도 검증해야 한다.
 pub fn validateCompanyTextSection(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    _ = try inspectDetailed(a, source, version, false, false, false, false, false, true);
+    _ = try inspectDetailed(a, source, version, false, false, false, false, true);
 }
 
-fn inspect(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, allow_formulas: bool, allow_named_fields: bool, retain_object_numbers: bool, retain_revision_signs: bool) !bool {
-    return inspectDetailed(a, source, version, allow_formulas, allow_named_fields, retain_object_numbers, retain_revision_signs, false, false);
+fn inspect(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, allow_formulas: bool, allow_named_fields: bool, retain_revision_signs: bool) !bool {
+    return inspectDetailed(a, source, version, allow_formulas, allow_named_fields, retain_revision_signs, false, false);
 }
-fn inspectDetailed(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, allow_formulas: bool, allow_named_fields: bool, retain_object_numbers: bool, retain_revision_signs: bool, retain_memos: bool, retain_company: bool) !bool {
-    return inspectDetailedWith(a, source, version, allow_formulas, allow_named_fields, retain_object_numbers, retain_revision_signs, retain_memos, retain_company, if (@import("builtin").is_test) null else {});
+fn inspectDetailed(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, allow_formulas: bool, allow_named_fields: bool, retain_revision_signs: bool, retain_memos: bool, retain_company: bool) !bool {
+    return inspectDetailedWith(a, source, version, allow_formulas, allow_named_fields, retain_revision_signs, retain_memos, retain_company, if (@import("builtin").is_test) null else {});
 }
 /// Test-only actual policy work; production has no work pointer or storage.
 pub const OffsetWork = @import("source_record_offset_cursor.zig").Work;
 pub fn validateOffsetMeasured(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, work: *OffsetWork) !void {
     if (!@import("builtin").is_test) @compileError("offset measurements are test-only");
-    _ = try inspectDetailedWith(a, source, version, false, false, false, false, false, false, work);
+    _ = try inspectDetailedWith(a, source, version, false, false, false, false, false, work);
 }
-fn inspectDetailedWith(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, allow_formulas: bool, allow_named_fields: bool, retain_object_numbers: bool, retain_revision_signs: bool, retain_memos: bool, retain_company: bool, work: if (@import("builtin").is_test) ?*OffsetWork else void) !bool {
+fn inspectDetailedWith(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, allow_formulas: bool, allow_named_fields: bool, retain_revision_signs: bool, retain_memos: bool, retain_company: bool, work: if (@import("builtin").is_test) ?*OffsetWork else void) !bool {
     var formulas = false;
     var memos_checked = false;
     var forms: ?@import("form_source_retention.zig").Report = null;
@@ -210,7 +210,8 @@ fn inspectDetailedWith(a: std.mem.Allocator, source: []const u8, version: @impor
                 } else if (header.id == controls.id("%xrf") and allow_named_fields) {
                     const properties = try @import("../body/field_start.zig").Properties.parse(header.properties);
                     const view = try @import("../body/cross_reference_command.zig").View.parse(properties.command);
-                    if (!(try @import("../body/cross_reference_name_result.zig").supports(view)) and !(retain_object_numbers and try @import("cross_reference_format_retention.zig").objectNumber(view))) return error.UnsupportedSectionControl;
+                    // What it shows is text until somebody works it out again, as in Hancom Office.
+                    if (!try @import("cross_reference_format_retention.zig").local(view)) return error.UnsupportedSectionControl;
                 } else if (code == 3 and header.id != controls.id("%hlk")) return error.UnsupportedSectionControl;
             },
             .memo_list => {

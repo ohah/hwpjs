@@ -10,6 +10,11 @@ import {
 } from './hwpx-table-caption-side.mjs';
 import { createHwpxEquationColorApi } from './hwp5-equation-color.mjs';
 import { readPageBorder } from './page-border.mjs';
+import {
+  readDocumentInfo,
+  readHwpxSectionProperties,
+  readReferenceSources,
+} from './document-properties.mjs';
 import { createHwpxTextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
 import { createHwpxEquationDeletionApi } from './hwpx-equation-deletion.mjs';
 import { createHwpxDrawingDeletionApi } from './hwpx-drawing-deletion.mjs';
@@ -2230,6 +2235,25 @@ export async function createHwpxEditor(source) {
     pageBorder(section) {
       ready();
       return readPageBorder(wasm, memory, 'hwpx_edit', section);
+    },
+    sectionCount() {
+      ready();
+      return wasm.hwpx_edit_section_count();
+    },
+    /** What the file says about itself, or null without support. */
+    documentInfo() {
+      ready();
+      return readDocumentInfo(wasm, memory, 'hwpx_edit');
+    },
+    /** Captions, notes, cross references and the styles of paragraphs, or null without support. */
+    referenceSources() {
+      ready();
+      return readReferenceSources(wasm, memory, 'hwpx_edit', 1);
+    },
+    /** The start number of a section and what its first page hides, or null without support. */
+    sectionProperties(section) {
+      ready();
+      return readHwpxSectionProperties(wasm, memory, section);
     },
     pageSettings() {
       ready();

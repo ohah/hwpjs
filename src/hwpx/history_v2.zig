@@ -824,6 +824,9 @@ pub const History = struct {
                 defer view.deinit(s.allocator);
                 const node = view.paragraphs[prefix.paragraph - candidate.sections[target.section].first_paragraph].template_element;
                 try transfer.verifyNoteCandidate(&saved_owner.?, &candidate, &owner_proof.?, target.section, target.paragraph, node);
+            } else if (control_receipt != null and control_receipt.?.kind == .section_break) {
+                // Tables that are not saved yet are bound to their section.
+                if (owner_proof) |proof| if (proof.owners.count() != 0) return error.UnsupportedInsertPendingTable;
             } else if (control_receipt) |receipt| {
                 const observed = try @import("control_insert.zig").observe(&candidate, receipt);
                 try transfer.verifyControlCandidate(&saved_owner.?, &candidate, &owner_proof.?, target.section, target.paragraph, if (observed.paragraph) |p| p.element else null);

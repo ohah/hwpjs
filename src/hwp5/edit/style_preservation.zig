@@ -2901,6 +2901,13 @@ pub const Session = opaque {
         for (state.decoded, state.document.sections, 0..) |raw, section, index| try @import("bookmarks.zig").read(state.allocator, owned, &rows, index, raw, state.source.header.version(), section.paragraphs);
         return rows.toOwnedSlice(owned);
     }
+    pub fn referenceSources(self: *const Session, owned: std.mem.Allocator) !@import("../../model/reference_source.zig").Sources {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        var lists: @import("reference_sources.zig").Lists = .{};
+        for (state.decoded, state.document.sections, 0..) |raw, section, index| try @import("reference_sources.zig").read(state.allocator, owned, &lists, index, raw, state.source.header.version(), section);
+        return .{ .targets = lists.targets.items, .references = lists.references.items, .styles = lists.styles.items };
+    }
     pub fn pageControlSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("page_control_sources.zig").Source {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -2959,6 +2966,17 @@ pub const Session = opaque {
         const index = try @import("created_table_anchor.zig").resolve(a, section, request.anchor);
         const info = try self.originalInfo();
         defer if (info.owned) a.free(info.bytes);
+        if (request.value.tab_stop) |stop| {
+            const written = try @import("tab_stop_definition.zig").write(a, info.bytes, version, stop, max_stream);
+            var docinfo: ?[]u8 = written.bytes;
+            defer if (docinfo) |bytes| a.free(bytes);
+            for (0..stop.paragraphs) |next| {
+                try @import("bullet_apply.zig").authorize(&state.document, request.section, index + next);
+                try @import("paragraph_alignment_apply.zig").applyWithBullet(a, &state.document, written.bytes, version, state.para_count, request.section, index + next, null, if (stop.plain) .{ .indent = 0, .left = 0, .right = 0 } else .{}, null, .{ .tabs = written.id }, .{}, if (stop.plain) .{ .id = null } else null, max_stream);
+            }
+            std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+            return;
+        }
         if (request.value.numbering) |numbering| {
             const definitions = @import("numbering_definition.zig");
             if (numbering.restart) |first| return self.restartNumbers(info.bytes, request.section, index, first);
@@ -3069,6 +3087,30 @@ pub const Session = opaque {
             if (raw) |bytes| try self.publishFixedSection(ordinal, bytes, .keep);
         }
         std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+    }
+    fn summaryStream(self: *const Session) !?[]const u8 {
+        const state = self.stateConst();
+        if (state.chart_resources.summary) |bytes| return bytes;
+        const index = try state.source.file.findExact(@import("document_info.zig").path) orelse return null;
+        const entry = state.source.file.entries[index];
+        return if (entry.kind == 2) entry.content else error.InvalidHwpEntryKind;
+    }
+    /// What the file says about itself. Everything belongs to `own`, an arena.
+    pub fn documentInfo(self: *const Session, own: std.mem.Allocator) !@import("../../model/document_info.zig").Observed {
+        return @import("document_info.zig").read(own, try self.summaryStream());
+    }
+    fn applyDocumentInfo(self: *Session, value: @import("../../model/document_info.zig").Values) !void {
+        const state = self.getState();
+        const bytes = try @import("document_info.zig").write(state.allocator, try self.summaryStream(), value);
+        if (state.chart_resources.summary) |old| state.allocator.free(old);
+        state.chart_resources.summary = bytes;
+    }
+    fn applySectionSettings(self: *Session, section: usize, value: @import("../../model/section_settings.zig").Values) !void {
+        const state = self.getState();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const raw = try @import("section_settings_write.zig").write(state.allocator, state.decoded[section], value);
+        errdefer state.allocator.free(raw);
+        try self.publishFixedSection(section, raw, .keep);
     }
     fn applyPageBorder(self: *Session, section: usize, value: page_border.Values) !void {
         if (section >= self.getState().document.sections.len) return error.InvalidSection;
@@ -3362,8 +3404,10 @@ pub const Session = opaque {
     }
 
     pub fn tabDefinitions(self: *const Session, a: std.mem.Allocator) ![]@import("tab_definition_source.zig").Definition {
-        const source = self.stateConst().source;
-        const decoded = try source.decodeDocInfo(a, max_stream);
+        // One that this session made stands in the DocInfo of the session only.
+        const state = self.stateConst();
+        const source = state.source;
+        const decoded = if (state.chart_resources.docinfo) |bytes| try a.dupe(u8, bytes) else try source.decodeDocInfo(a, max_stream);
         defer a.free(decoded);
         return @import("tab_definition_source.zig").read(a, decoded, source.header.version());
     }
@@ -4084,8 +4128,11 @@ pub const Session = opaque {
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedControlSaveFeatures;
                 if (request.value.page_border) |border| return self.applyPageBorder(request.section, border);
+                if (request.value.document_info) |info| return self.applyDocumentInfo(info);
+                if (request.value.section_settings) |settings| return self.applySectionSettings(request.section, settings);
+                if (request.value.kind == .section_break) return error.UnsupportedSectionBreak;
                 if (request.value.cell_picture) |image| return self.applyCellPicture(request.section, request.anchor, image);
-                if (request.value.paragraph_style != null or request.value.numbering != null) return self.applyDefinition(request);
+                if (request.value.paragraph_style != null or request.value.numbering != null or request.value.tab_stop != null) return self.applyDefinition(request);
                 if (request.value.bookmark) |bookmark| {
                     var arena: std.heap.ArenaAllocator = .init(state.allocator);
                     defer arena.deinit();
@@ -5011,10 +5058,15 @@ pub const Session = opaque {
         const base_resource_changed = !state.chart_resources.empty() or other_resources_changed;
         const created_resources_changed = created_resources.has(state.created_tables);
         const resource_changed = base_resource_changed or created_resources_changed;
+        const summary = state.chart_resources.summary;
         var changed = resource_changed or options.strict_layout != null;
         for (state.document.sections, 0..) |section, index| {
             changed = changed or sectionChanged(state, index, section);
         }
+        if (!changed) if (summary) |content| return .{
+            .bytes = try @import("../chart/created_resource_write.zig").rebuild(a, &state.source.file, &.{.{ .path = @import("document_info.zig").path, .content = content }}, &.{}, .{ .max_output_bytes = options.max_output_bytes }),
+            .layout_requires_reflow = false,
+        };
         if (!changed) {
             if (state.source.file.bytes.len > options.max_output_bytes) return error.LimitExceeded;
             return .{ .bytes = try a.dupe(u8, state.source.file.bytes), .layout_requires_reflow = false };
@@ -5030,6 +5082,7 @@ pub const Session = opaque {
         defer arena.deinit();
         const scratch = arena.allocator();
         var replacements: std.ArrayList(cfb.stream_replace.Replacement) = .empty;
+        if (summary) |content| try replacements.append(scratch, .{ .path = @import("document_info.zig").path, .content = content });
         var cells = try self.cellResources(scratch);
         var generated: ?created_resources.Prepared = null;
         var created_info_changed = false;

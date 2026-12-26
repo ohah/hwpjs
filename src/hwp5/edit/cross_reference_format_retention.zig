@@ -6,6 +6,12 @@ pub fn tableNumber(view: command.View) !bool {
     return localNumber(view, false);
 }
 
+/// A reference to something in this document, whatever it shows.
+pub fn local(view: command.View) !bool {
+    _ = try view.semantics();
+    return view.external_document == null;
+}
+
 pub fn objectNumber(view: command.View) !bool {
     return localNumber(view, true);
 }

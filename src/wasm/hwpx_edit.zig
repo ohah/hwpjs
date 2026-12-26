@@ -918,6 +918,49 @@ export fn hwpx_edit_page_border(section: u32) u32 {
     output = std.json.Stringify.valueAlloc(a, border, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwpx_edit_section_settings(section: u32) u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const settings = @import("../hwpx/section_settings.zig").read(a, session, section) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, settings, .{}) catch |err| return fail(err);
+    return 1;
+}
+export fn hwpx_edit_reference_sources() u32 {
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (session.history_transaction_active) return fail(error.MutationInProgress);
+    if (history) |*h| if (h.stats().poisoned) return fail(error.HistoryReloadRequired);
+    // Only a file has the styles that this session gave its paragraphs.
+    const bytes = session.save() catch |err| return fail(err);
+    defer a.free(bytes);
+    var current = @import("../hwpx/editor_session.zig").open(a, bytes, session.options) catch |err| return fail(err);
+    defer current.deinit();
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const reader = @import("../hwpx/reference_sources.zig");
+    var sources = reader.read(arena.allocator(), session) catch |err| return fail(err);
+    const saved = reader.read(arena.allocator(), &current) catch |err| return fail(err);
+    sources.styles = saved.styles;
+    // Text that was typed beside a reference moved it, which only the file tells. The session tells
+    // the paragraph.
+    if (saved.references.len == sources.references.len) {
+        const references = arena.allocator().dupe(@TypeOf(saved.references[0]), saved.references) catch |err| return fail(err);
+        for (references, sources.references) |*to, from| to.paragraph = from.paragraph;
+        sources.references = references;
+    }
+    output = std.json.Stringify.valueAlloc(a, sources, .{}) catch |err| return fail(err);
+    return 1;
+}
+export fn hwpx_edit_document_info() u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const info = @import("../hwpx/document_info.zig").read(arena.allocator(), session) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, info, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_page_settings() u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

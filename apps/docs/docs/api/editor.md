@@ -187,6 +187,10 @@ export function getTableInsertionState(editor: HeadlessEditor) {
 
 책갈피는 `{ kind: 'bookmark', bookmark: { name: '결론' } }`로 넣습니다. `await editor.listBookmarks()`는 문서의 책갈피를 `{ name, section, paragraph, unit }`으로 알려 주며, 이 자리를 `createParagraphSelection`에 넘기면 그곳으로 커서를 옮길 수 있습니다.
 
+문서 정보는 `{ kind: 'document-info', documentInfo: { title, subject, author, keywords, description, created } }`로 바꿉니다. 적지 않은 값은 그대로 남고 빈 글은 값을 지웁니다. `created`는 1970년부터 센 밀리초입니다. 구역의 시작 쪽 번호와 첫 쪽에서 감출 것은 `{ kind: 'section-settings', sectionSettings: { pageStart: 1, hideFirst: { header: true }, hideEmptyLine: true } }`로 바꿉니다. `pageStart: 0`은 앞 구역에서 이어 셉니다. 지금 값은 `await editor.readResource({ kind: 'document-properties' }, { token })`이 `{ info, sections }`로 알려 줍니다. HWPX에서는 `{ kind: 'section-break' }`로 대상 문단부터 새 구역을 시작합니다.
+
+상호 참조는 `{ kind: 'cross-reference', crossReference: { object: 'table', content: 'number', id, text: '1' } }`로 넣습니다. 책갈피는 `id` 대신 `name`을 씁니다. `text`는 필드가 보여 줄 글입니다. 참조할 수 있는 캡션과 주석, 이미 있는 상호 참조, 문단마다의 스타일은 `await editor.readResource({ kind: 'reference-sources' }, { token })`으로 읽습니다. 문단 끝에 쪽 번호를 맞추는 탭은 `{ kind: 'tab-stop', tabStop: { position, align: 'right', leader: 'dash', paragraphs: 5 } }`로 줍니다.
+
 이미 있는 머리말이나 꼬리말을 보일 쪽은 `{ kind: 'page-area-pages', pageAreaPages: { paragraph, pages: 'odd' } }`로 바꿉니다. `paragraph`는 그 머리말 안의 문단 번호이고, 대상은 같은 구역의 본문 문단입니다.
 
 쪽 테두리와 배경은 `{ kind: 'page-border', pageBorder: { lines: { left, right, top, bottom }, background: 0xfff2cc, basis: 'page', pages: 'not-first' } }`로 바꿉니다. 선은 `{ style: 'SOLID', width: 12, color: 0 }`처럼 적고 굵기 단위는 1/100 mm입니다. 적지 않은 변과 배경은 그대로 남고, `background: null`은 배경색을 없앱니다. 배경 그림은 `image: { mode: 'TOTAL', data }`로 넣습니다. `data`는 8 MiB까지의 PNG나 JPEG 파일(`Uint8Array`)이고, `mode`만 적으면 지금 그림의 채우기 방식만 바꾸며, `image: null`은 그림을 없앱니다. 표 셀의 배경 그림은 대상 문단이 그 셀 안에 있을 때 `{ kind: 'cell-picture', cellPicture: { mode: 'TOTAL', data } }`로 넣고 `cellPicture: null`로 없앱니다. 대상 문단이 있는 구역 전체에 적용합니다. 현재 값은 `content.pageBorders`에 있습니다.

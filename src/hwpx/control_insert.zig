@@ -45,9 +45,9 @@ fn elementName(kind: values.Kind) []const u8 {
         .caption => "caption",
         .page_border => "pageBorderFill",
         // The section keeps its definition whatever pages show an area.
-        .page_area_pages => "secPr",
-        .paragraph_style, .numbering, .cell_picture => "p",
-        .click_field => "fieldBegin",
+        .page_area_pages, .document_info, .section_settings, .section_break => "secPr",
+        .paragraph_style, .numbering, .cell_picture, .tab_stop => "p",
+        .click_field, .cross_reference => "fieldBegin",
         .bookmark => "bookmark",
         .columns => "colPr",
     };
@@ -64,13 +64,13 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     const owners = @import("inline_object_owner.zig");
     const in_line = value.box != null and value.box.?.in_line;
-    if (in_line or value.kind == .memo or value.kind == .click_field)
+    if (in_line or value.kind == .memo or value.kind == .click_field or value.kind == .cross_reference or value.kind == .document_info)
         try owners.validateText(a, &section.tree, p.template_element)
     else
         try owners.validate(a, &section.tree, p.template_element);
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
-        .memo, .click_field, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
+        .memo, .click_field, .cross_reference, .document_info, .tab_stop, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
         else => in_line,
     };
     if (!in_text) {
@@ -277,9 +277,11 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         _ = try observe(&reopened, receipt);
         return .{ .bytes = bytes, .receipt = receipt };
     }
-    if (request.value.paragraph_style != null or request.value.numbering != null or request.value.cell_picture != null) {
+    if (request.value.paragraph_style != null or request.value.numbering != null or request.value.cell_picture != null or request.value.tab_stop != null) {
         const bytes = if (request.value.cell_picture) |image|
             try @import("cell_picture.zig").write(a, before, &current, target.section, node, image, options)
+        else if (request.value.tab_stop) |stop|
+            try @import("numbering_definition.zig").writeTabStop(a, before, target.section, target.paragraph, stop, options)
         else if (request.value.paragraph_style) |style|
             try @import("paragraph_style_definition.zig").write(a, before, &current, target.section, node, style, options)
         else
@@ -288,6 +290,21 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         var order: u32 = 0;
         for (tree.elements[0..node]) |element| order += @intFromBool(element.is(uri, "p"));
         const receipt: Receipt = .{ .section = target.section, .kind = request.value.kind, .object_id = order, .paragraph_id = null };
+        var reopened = try editor.open(a, bytes, options);
+        defer reopened.deinit();
+        _ = try observe(&reopened, receipt);
+        return .{ .bytes = bytes, .receipt = receipt };
+    }
+    if (request.value.document_info != null or request.value.section_settings != null or request.value.kind == .section_break) {
+        const section = request.target.section;
+        const bytes = if (request.value.document_info) |info|
+            try @import("document_info.zig").write(a, before, info, options)
+        else if (request.value.section_settings) |settings|
+            try @import("section_settings.zig").write(a, before, &current, section, settings, options)
+        else
+            try @import("section_break.zig").write(a, before, &current, section, node, options);
+        errdefer a.free(bytes);
+        const receipt: Receipt = .{ .section = if (request.value.kind == .section_break) section + 1 else section, .kind = request.value.kind, .object_id = 0, .paragraph_id = null };
         var reopened = try editor.open(a, bytes, options);
         defer reopened.deinit();
         _ = try observe(&reopened, receipt);

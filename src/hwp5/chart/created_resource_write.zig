@@ -12,7 +12,12 @@ fn key(name: []const u8) !Key {
     return result;
 }
 pub fn rebuild(a: std.mem.Allocator, file: *const cfb.File, replacements: []const replace.Replacement, pending: []const Entry, options: replace.Options) ![]u8 {
-    if (pending.len == 0) return replace.rebuildManyExact(a, file, replacements, options);
+    // A file that says nothing about itself gets the stream that does.
+    const summary = @import("../edit/document_info.zig").path;
+    const adds_summary = for (replacements) |entry| {
+        if (std.mem.eql(u8, entry.path, summary)) break try file.findExact(summary) == null;
+    } else false;
+    if (pending.len == 0 and !adds_summary) return replace.rebuildManyExact(a, file, replacements, options);
     if (pending.len > 128) return error.LimitExceeded;
     const base = try file.toNodes(a);
     defer a.free(base);
@@ -23,13 +28,17 @@ pub fn rebuild(a: std.mem.Allocator, file: *const cfb.File, replacements: []cons
     defer a.free(selected);
     @memset(selected, false);
     for (replacements) |entry| {
+        if (adds_summary and std.mem.eql(u8, entry.path, summary)) {
+            try nodes.append(a, .{ .name = summary[1..], .kind = 2, .parent = 0, .content = entry.content });
+            continue;
+        }
         const index = try file.findExact(entry.path) orelse return error.StreamNotFound;
         if (file.entries[index].kind != 2) return error.NotAStream;
         if (selected[index]) return error.DuplicateStreamReplacement;
         selected[index] = true;
         nodes.items[try file.nodeIndex(index)].content = entry.content;
     }
-    const parent: usize = if (try file.findExact("/BinData")) |index| block: {
+    const parent: usize = if (pending.len == 0) std.math.maxInt(usize) else if (try file.findExact("/BinData")) |index| block: {
         if (file.entries[index].kind != 1) return error.InvalidHwpEntryKind;
         break :block try file.nodeIndex(index);
     } else block: {

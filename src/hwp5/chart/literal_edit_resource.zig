@@ -89,6 +89,6 @@ pub fn prepare(a: std.mem.Allocator, file: *const cfb.File, previous: store.Valu
     defer entries.deinit(a);
     try entries.appendSlice(a, previous.entries);
     try entries.append(a, .{ .ordinal = info.ids.ordinal, .physical = info.ids.physical, .path = path, .bytes = ole, .raster_replacement = true });
-    const view: store.Values = .{ .docinfo = info.bytes, .entries = entries.items };
+    const view: store.Values = .{ .docinfo = info.bytes, .entries = entries.items, .summary = previous.summary };
     return .{ .values = try view.clone(a, limit), .ordinal = info.ids.ordinal };
 }

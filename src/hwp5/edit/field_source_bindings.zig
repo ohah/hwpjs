@@ -1,18 +1,18 @@
 //! Validate immutable mixed field topology before position-preserving formatting.
 const std = @import("std");
 pub fn validate(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    return validateWith(a, source, version, false, false);
+    return validateWith(a, source, version, false);
 }
 
 pub fn validateCharacterFormat(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    return validateWith(a, source, version, true, false);
+    return validateWith(a, source, version, false);
 }
 
 pub fn validateText(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
-    return validateWith(a, source, version, true, true);
+    return validateWith(a, source, version, true);
 }
 
-fn validateWith(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, retain_object_numbers: bool, retain_revision_signs: bool) !void {
+fn validateWith(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, retain_revision_signs: bool) !void {
     var projection = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{source});
     defer projection.deinit(a);
     const bindings = if (retain_revision_signs) try @import("revision_sign_text_retention.zig").collect(a, source, version, projection.sections[0]) else try @import("field_bindings.zig").collect(a, source, version, projection.sections[0]);
@@ -25,7 +25,8 @@ fn validateWith(a: std.mem.Allocator, source: []const u8, version: @import("../v
         for (bindings) |binding| {
             if (binding.span.field_id != @import("../body/control_rules.zig").id("%xrf")) continue;
             const view = try @import("../body/cross_reference_command.zig").View.parse(binding.properties.command);
-            if (retain_object_numbers and try @import("cross_reference_format_retention.zig").objectNumber(view)) continue;
+            // Only the name of a bookmark follows its target at once. The rest waits until it is renewed.
+            if (!try @import("../body/cross_reference_name_result.zig").supports(view) and try @import("cross_reference_format_retention.zig").local(view)) continue;
             _ = try @import("../body/cross_reference_name_result.zig").evaluate(view, sites);
         }
     }

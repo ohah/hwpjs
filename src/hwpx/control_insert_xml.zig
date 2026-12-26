@@ -10,7 +10,7 @@ pub const Identity = struct { object: u32, instance: u32, paragraph: u32, z_orde
 pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: usize) ![]u8 {
     try values.validate(value);
     // These change what is there. A caption has a writer of its own.
-    if (value.kind == .columns or value.kind == .page_border or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture or value.kind == .caption) return error.InvalidControlInsertRequest;
+    if (value.kind == .columns or value.kind == .page_border or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture or value.kind == .tab_stop or value.kind == .caption or value.kind == .document_info or value.kind == .section_settings or value.kind == .section_break) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (id.object == 0 or id.instance == 0 or (value.kind.text() and id.paragraph == 0)) return error.InvalidControlInsertIdentity;
     var out: std.Io.Writer.Allocating = .init(a);
@@ -30,14 +30,14 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
         defer a.free(name);
         w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:bookmark name=\"{s}\"/></hp:ctrl>", .{ uri, name }) catch return error.OutOfMemory;
     } else if (value.click_field) |field| {
-        const begin = try clickBegin(a, field, id.object, limit);
+        const begin = if (value.reference) |reference| try referenceBegin(a, reference, id.object, limit) else try clickBegin(a, field, id.object, limit);
         defer a.free(begin);
         w.writeAll(begin) catch return error.OutOfMemory;
         // The guide stands in the field until someone writes over it.
         if (field.length == 0) {
             const guide = try @import("../xml/text_writer.zig").encode(a, field.guide, limit);
             defer a.free(guide);
-            const end = try fieldEnd(a, id.object, click_field);
+            const end = try fieldEnd(a, id.object, if (value.reference != null) cross_reference else click_field);
             defer a.free(end);
             w.print("<hp:t xmlns:hp=\"{s}\">{s}</hp:t>{s}", .{ uri, guide, end }) catch return error.OutOfMemory;
         }
@@ -127,6 +127,39 @@ fn clickBegin(a: std.mem.Allocator, field: values.ClickField, id: u32, limit: us
         @intFromBool(field.length != 0), click_field,                                    @as(u8, if (help.len == 0) 3 else 4),
         command_xml,                     guide,                                          if (help.len == 0) "" else "<hp:stringParam name=\"HelpState\">",
         help,                            if (help.len == 0) "" else "</hp:stringParam>",
+    });
+}
+
+const cross_reference = 0x25787266;
+
+fn referenceBegin(a: std.mem.Allocator, reference: values.Reference, id: u32, limit: usize) ![]u8 {
+    const encode = @import("../xml/text_writer.zig").encode;
+    const command = try reference.command(a);
+    defer a.free(command);
+    const command_xml = try encode(a, command, limit);
+    defer a.free(command_xml);
+    const path = try reference.path(a);
+    defer a.free(path);
+    const path_xml = try encode(a, path, limit);
+    defer a.free(path_xml);
+    return std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldBegin id=\"{d}\" type=\"CROSSREF\" name=\"\" editable=\"0\" dirty=\"0\" zorder=\"-1\" fieldid=\"{d}\"><hp:parameters cnt=\"8\" name=\"\"><hp:booleanParam name=\"Fiexde\">1</hp:booleanParam><hp:integerParam name=\"Prop\">0</hp:integerParam><hp:stringParam name=\"Command\">{s}</hp:stringParam><hp:stringParam name=\"RefPath\">{s}</hp:stringParam><hp:stringParam name=\"RefType\">TARGET_{s}</hp:stringParam><hp:stringParam name=\"RefContentType\">OBJECT_TYPE_{s}</hp:stringParam><hp:booleanParam name=\"RefHyperLink\">{s}</hp:booleanParam><hp:stringParam name=\"RefOpenType\">HWPHYPERLINK_JUMP_CURRENTTAB</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>", .{
+        uri, id, cross_reference, command_xml, path_xml,
+        switch (reference.object) {
+            .table => "TABLE",
+            .picture => "FIGURE",
+            .equation => "EQUATION",
+            .footnote => "FOOTNOTE",
+            .endnote => "ENDNOTE",
+            .outline => "OUTLINE",
+            .bookmark => "BOOKMARK",
+        },
+        switch (reference.content) {
+            .page => "PAGE",
+            .number => "NUMBER",
+            .text => "CONTENTS",
+            .position => "UPDOWNPOS",
+        },
+        if (reference.link) "true" else "false",
     });
 }
 

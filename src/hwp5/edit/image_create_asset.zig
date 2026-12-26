@@ -37,6 +37,6 @@ pub fn prepareImage(a: std.mem.Allocator, file: *const @import("../../cfb/reader
     defer entries.deinit(a);
     try entries.appendSlice(a, previous.entries);
     try entries.append(a, .{ .ordinal = info.ids.ordinal, .physical = info.ids.physical, .path = path, .bytes = @constCast(image) });
-    const view: store.Values = .{ .docinfo = info.bytes, .entries = entries.items };
+    const view: store.Values = .{ .docinfo = info.bytes, .entries = entries.items, .summary = previous.summary };
     return .{ .values = try view.clone(a, limit), .ordinal = info.ids.ordinal };
 }

@@ -3133,6 +3133,7 @@ export function createEditor(options: CreateEditorOptions) {
               targets: selected.map((r) => r.target),
               values: payload.values,
             },
+            ...(payload.undoWithPrevious && { undoWithPrevious: true }),
           },
           capture.state.token,
           true,

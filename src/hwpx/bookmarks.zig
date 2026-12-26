@@ -36,7 +36,7 @@ pub fn read(a: std.mem.Allocator, session: *const Session) ![]Row {
     return rows.toOwnedSlice(a);
 }
 
-fn unitBefore(a: std.mem.Allocator, section: anytype, paragraph: anytype, start: usize) !usize {
+pub fn unitBefore(a: std.mem.Allocator, section: anytype, paragraph: anytype, start: usize) !usize {
     if (paragraph.pieces != null or paragraph.generated_id != null) return 0;
     const locations = try @import("paragraph_structure_locations.zig").build(a, &section.tree, paragraph);
     defer a.free(locations);

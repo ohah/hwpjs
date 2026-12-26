@@ -144,13 +144,19 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     if (click) |value| if (value.length == 0) {
         guide_units = @intCast(std.unicode.calcUtf16LeLen(value.guide) catch return error.InvalidControlInsertRequest);
         guided = try @import("../../model/clone.zig").section(a, current);
-        try @import("plain_text.zig").applyHyperlinkTransaction(a, raw, version, &guided.?.paragraphs[selected], .{
+        const text = @import("plain_text.zig");
+        const splice: text.Splice = .{
             .section = req.section,
             .paragraph = selected,
             .start_unit = req.anchor.unit,
             .end_unit = req.anchor.unit,
             .utf8 = value.guide,
-        }, resources.paragraphs.char_shapes);
+        };
+        // A section with other fields checks where they begin and end.
+        if (try @import("source_policy.zig").hasNamedFields(raw))
+            try @import("field_splice.zig").apply(a, raw, version, &guided.?, splice, resources.paragraphs.char_shapes)
+        else
+            try text.applyHyperlinkTransaction(a, raw, version, &guided.?.paragraphs[selected], splice, resources.paragraphs.char_shapes);
         current = guided.?;
     };
     // Units of the text that the new field goes around.
@@ -230,15 +236,21 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             break :blk .{ .section = section };
         } else if (click) |value| blk: {
             const Fragment = @import("click_field_records.zig").Fragment;
-            var fragment = try @import("click_field_records.zig").create(a, value, try @import("hyperlink_insert.zig").nextInstance(decoded), host_level + 1, limits.max_bytes);
+            const field_records = @import("click_field_records.zig");
+            const instance = try @import("hyperlink_insert.zig").nextInstance(decoded);
+            var fragment = if (create.value.reference) |reference|
+                try field_records.createReference(a, reference, instance, host_level + 1, limits.max_bytes)
+            else
+                try field_records.create(a, value, instance, host_level + 1, limits.max_bytes);
             defer fragment.deinit();
-            field_marks = .{ Fragment.begin, Fragment.end };
+            const marks = Fragment.marks(create.value);
+            field_marks = marks;
             break :blk .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
-                .anchor = Fragment.begin,
+                .anchor = marks[0],
                 .records = fragment.records,
                 .record_count = fragment.count,
                 .field_end = std.math.add(u32, req.anchor.unit, around.?) catch return error.InvalidTextPosition,
-                .end_marker = Fragment.end,
+                .end_marker = marks[1],
             }, char_count, limits.max_bytes) };
         } else if (caption) |value| blk: {
             const owner = try normalized.paragraphs[selected].originalNode();
