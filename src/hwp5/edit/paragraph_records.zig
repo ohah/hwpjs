@@ -19,7 +19,7 @@ pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), template: framing.R
     const remaining = limit - out.items.len;
     const text = try @import("plain_text_content.zig").editableTextBytes(a, p);
     defer a.free(text);
-    try @import("plain_text_content.zig").validatePlain(text);
+    try @import("plain_text_content.zig").validateCharacters(text);
     try @import("character_runs.zig").validate(p.character_runs, text, char_count);
     const units = std.math.cast(u32, text.len / 2) orelse return error.LimitExceeded;
     if (units > 0x7fffffff) return error.LimitExceeded;

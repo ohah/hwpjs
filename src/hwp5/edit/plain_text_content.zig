@@ -28,6 +28,23 @@ pub fn boundary(bytes: []const u8, unit: u32) !void {
     }
 }
 
+/// Text of a paragraph that Enter made. It owns no record, so besides ordinary characters it can
+/// hold only the characters that HWP5 stores as controls, such as a tab.
+pub fn validateCharacters(bytes: []const u8) !void {
+    if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13)
+        return error.UnsupportedParagraphTerminator;
+    var tokens = (try @import("../body/text.zig").Text.parse(bytes)).tokens();
+    while (try tokens.next()) |token| switch (token.value) {
+        .control => |control| if (control.code == 13) {
+            if (token.start_unit + 1 != bytes.len / 2) return error.UnsupportedTextControl;
+        } else if (!@import("control_boundaries.zig").isCharacter(control.code)) return error.UnsupportedTextControl,
+        .text => |raw| {
+            var at = scalars.skipOrdinary(raw, 0);
+            while (try scalars.read(raw, at, .utf16le)) |c| at = scalars.skipOrdinary(raw, c.end);
+        },
+    };
+}
+
 pub fn validatePlain(bytes: []const u8) !void {
     if (bytes.len < 2 or std.mem.readInt(u16, bytes[bytes.len - 2 ..][0..2], .little) != 13)
         return error.UnsupportedParagraphTerminator;

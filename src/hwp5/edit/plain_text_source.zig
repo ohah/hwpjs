@@ -258,7 +258,7 @@ fn validatePrepared(a: std.mem.Allocator, source: []const u8, version: Version, 
             scope.work.template_text_bytes += text.raw.len;
         };
         try text.validateCount(h);
-        if (generated and !column_continuation and restart_count == null) try @import("plain_text_content.zig").validatePlain(text.raw);
+        if (generated and !column_continuation and restart_count == null) try @import("plain_text_content.zig").validateCharacters(text.raw);
         switch (purpose) {
             .retained_company => try @import("plain_text_content.zig").validatePlain(text.raw),
             .formula_transaction, .structure_transaction => try @import("../body/field_span.zig").validateEditable(text.raw),
@@ -293,7 +293,7 @@ fn validatePrepared(a: std.mem.Allocator, source: []const u8, version: Version, 
         if (p.range_tags) |value| if (value.len != 0) return error.UnsupportedRangeSemantics;
         const current = try @import("plain_text_content.zig").editableTextBytes(a, p);
         defer a.free(current);
-        if (restart_count == null) try @import("plain_text_content.zig").validatePlain(current);
+        if (restart_count == null) try @import("plain_text_content.zig").validateCharacters(current);
     }
     return .{ .ranges = ranges, .preserved_direct_records = restart_count orelse (if (generated) @as(usize, 0) else preserved_direct_records) };
 }
@@ -303,7 +303,7 @@ fn validateCurrent(a: std.mem.Allocator, p: model.Paragraph, plain_current: bool
     if (p.range_tags) |value| if (value.len != 0) return error.UnsupportedRangeSemantics;
     const current = try @import("plain_text_content.zig").editableTextBytes(a, p);
     defer a.free(current);
-    if (plain_current) try @import("plain_text_content.zig").validatePlain(current);
+    if (plain_current) try @import("plain_text_content.zig").validateCharacters(current);
 }
 fn validateControlsScoped(a: std.mem.Allocator, tree: Tree, source: []const u8, version: Version, character: ?*CharacterContext, ordinary: ?*OrdinaryState) !void {
     if (ordinary) |scope| {

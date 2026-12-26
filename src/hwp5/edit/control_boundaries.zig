@@ -8,7 +8,7 @@ const scalars = @import("../../text/scalars.zig");
 /// Text characters that HWP5 stores as controls: tab, line break, hyphen and the
 /// two fixed spaces. They own no record, so deleting the whole token is a text edit.
 pub const character_mask: u32 = (1 << 9) | (1 << 10) | (1 << 24) | (1 << 30) | (1 << 31);
-fn isCharacter(code: u16) bool {
+pub fn isCharacter(code: u16) bool {
     return code < 32 and character_mask & (@as(u32, 1) << @intCast(code)) != 0;
 }
 
