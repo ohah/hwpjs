@@ -8,6 +8,7 @@ import { paintedBareRectangleOutline } from '../../../web/preview/object-selecti
 import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-fill.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
 import { createDrawingGesture } from './drawing-gesture.ts';
+import type { CanvasObjectTarget } from './object-activation.ts';
 import type {
   DrawingGestureEnd,
   DrawnShape,
@@ -62,6 +63,7 @@ import {
   type CanvasSelectedObject,
 } from './object-selection.ts';
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
+import { createObjectArrangement, type ObjectAlignment } from './object-arrangement.ts';
 import { selectDocumentTextObservation } from './document-text-selection.ts';
 // @ts-ignore Pure place rules shared with their tests.
 import { placeAfterRemoval } from '../../../web/preview/object-drop-place.mjs';
@@ -130,6 +132,7 @@ import { createCanvasEditor } from '../../../web/preview/canvas-editor.mjs';
 import type { HeadlessEditor } from '@hwpjs/core';
 import type { InputSurfaceHooks, InputSurfaceLease } from '@hwpjs/core';
 import type { SelectionTarget } from '@hwpjs/core';
+import type { ObjectGeometrySelector, ObjectOrderPlace } from '@hwpjs/core';
 import type { RuntimeMessage, RuntimeReply } from '@hwpjs/core';
 import {
   SPLICE_TEXT_COMMAND,
@@ -407,6 +410,7 @@ export function createCanvasSurface({
   let checkBoxControls: any, formTextControls: any;
   let chartResizeControls: ReturnType<typeof createChartResizeControls> | undefined;
   let inlineObjectMove: ReturnType<typeof createInlineObjectMove> | undefined;
+  let objectArrangement: ReturnType<typeof createObjectArrangement> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
   let documentReadPermit: ReturnType<typeof createDocumentTextReadPermit> | undefined;
   let nonTextHistoryAdmissionReady = false;
@@ -1203,6 +1207,7 @@ export function createCanvasSurface({
     onChange: () => {
       pictureResizeControls?.cancel();
       queueMicrotask(offerObjectDelete);
+      queueMicrotask(() => objectArrangement?.observe());
       notifyObjectSelection();
     },
     async commit(request) {
@@ -1376,6 +1381,7 @@ export function createCanvasSurface({
     unbindObjectSelection();
     chartResizeControls?.close();
     inlineObjectMove?.close();
+    objectArrangement?.close();
     drawingGesture.cancel();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
@@ -1844,6 +1850,42 @@ export function createCanvasSurface({
         );
       },
     });
+    const objectSelector = (target: CanvasObjectTarget): ObjectGeometrySelector | null => {
+      const { section } = target;
+      if (target.kind === 'picture') return { kind: 'picture', section, node: target.pictureNode };
+      if (target.kind === 'drawing') return { kind: 'drawing', section, node: target.drawingNode };
+      if (target.kind === 'equation') return null;
+      const node =
+        target.kind === 'chart'
+          ? target.wrapper
+          : currentHwp5ChartTarget(editor.getEditorState().content, target)?.componentNode;
+      return typeof node === 'number' ? { kind: 'chart', section, node } : null;
+    };
+    // Ahead of the other controls, as a press can add an object to the selected one.
+    objectArrangement = createObjectArrangement({
+      canvas,
+      viewport,
+      container,
+      window: realm,
+      editor,
+      scale: () => renderer.viewScale(),
+      writable: () => !modalOpen() && rangeWritable(editor.getEditorState()),
+      held: () => (closed ? null : (objectSelection?.current() ?? null)),
+      focused: objectHostFocused,
+      hit: (x, y) => renderer.objectAtLogicalPoint(x, y),
+      box: (target) => renderer.objectBox(target),
+      placement: (target) => renderer.objectPlacement(target),
+      selector: objectSelector,
+      geometry: () => chartResizeControls?.geometry() ?? null,
+      track: trackFormattingTask,
+      resume: resumeObjectSelection,
+      placeCaret({ section, paragraph, unit }) {
+        focusSurface();
+        direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
+      },
+      changed: () => notifyObjectSelection(),
+      status,
+    });
     // Ahead of the controls that move an object over the page and keep its events.
     inlineObjectMove = createInlineObjectMove({
       canvas,
@@ -1889,14 +1931,12 @@ export function createCanvasSurface({
         const target = selection.target;
         if (target.kind === 'equation') return null;
         const scope = { state: scene.state, selection };
-        const { section } = target;
+        const selector = objectSelector(target);
+        if (!selector) return null;
         if (target.kind === 'picture' || target.kind === 'drawing')
           return {
             ...scope,
-            selector:
-              target.kind === 'picture'
-                ? { kind: 'picture', section, node: target.pictureNode }
-                : { kind: 'drawing', section, node: target.drawingNode },
+            selector,
             // The same places that select an object take hold of it.
             hit: (x, y) =>
               [
@@ -1905,15 +1945,14 @@ export function createCanvasSurface({
                 renderer.behindTextObjectAtLogicalPoint(x, y),
               ].some((found) => equalTarget(found, target)),
           };
-        const node =
-          target.kind === 'chart'
-            ? target.wrapper
-            : currentHwp5ChartTarget(scene.source, target)?.componentNode;
-        if (typeof node !== 'number') return null;
-        return { ...scope, selector: { kind: 'chart', section, node } };
+        return { ...scope, selector };
       },
     });
-    renderer.chartResizeSelection(chartResizeControls.paint);
+    const paintObjectFrame = chartResizeControls.paint;
+    renderer.chartResizeSelection((...frame: Parameters<typeof paintObjectFrame>) => {
+      objectArrangement?.paint();
+      return paintObjectFrame(...frame);
+    });
     unbindObjectSelection = bindObjectSelection();
     const resource = async (kind: string, payload: Record<string, number>, field: string) => {
       const token = editor.getEditorState().token;
@@ -2340,6 +2379,9 @@ export function createCanvasSurface({
     !direct.hasCellBlock() &&
     direct.tableCellPlace() === null &&
     objectClipboard.pasteTables(html, otherwise);
+  /** Several selected objects go together, whichever of them the command names. */
+  const severalObjects = () => (objectArrangement?.count() ?? 0) > 1;
+  const removeSelectedSet = () => severalObjects() && objectArrangement!.remove();
   const selectedObjectRemoval = (selection: CanvasSelectedObject) => {
     const [can, remove] = {
       picture: ['canRequestPictureDeletion', 'requestPictureDeletion'] as const,
@@ -4447,13 +4489,14 @@ export function createCanvasSurface({
       return objectSelection?.canRequestDrawingDeletion() ?? false;
     },
     requestDeleteSelectedDrawing() {
-      return objectSelection?.requestDrawingDeletion() ?? false;
+      return removeSelectedSet() || (objectSelection?.requestDrawingDeletion() ?? false);
     },
     /** The selected picture, for the clipboard. */
     captureSelectedPicture() {
       const selection = objectSelection?.current();
       const picture = renderer.selectedPicture?.();
-      if (closed || selection?.target.kind !== 'picture' || !picture) return null;
+      if (closed || selection?.target.kind !== 'picture' || !picture || severalObjects())
+        return null;
       const { section, pictureNode } = selection.target;
       const { width, height } = picture.geometry ?? picture.resizeGeometry ?? {};
       const removable = () =>
@@ -4476,7 +4519,8 @@ export function createCanvasSurface({
     captureSelectedObject(): SelectedObjectClipboard | null {
       const selection = objectSelection?.current();
       const state = editor.getEditorState();
-      if (closed || !selection || selection.target.kind === 'picture') return null;
+      if (closed || !selection || selection.target.kind === 'picture' || severalObjects())
+        return null;
       const place = objectPlace(state.content, selection.target);
       if (!place) return null;
       return Object.freeze({
@@ -4495,17 +4539,26 @@ export function createCanvasSurface({
     /** The HTML of the clipboard, or null for an object that is there for certain. */
     pasteObject: (html: string | null): boolean => !closed && pasteObject(html),
     forgetCopiedObject: (): void => objectClipboard.forget(),
+    /** How many objects are selected together. */
+    selectedObjectCount: (): number => objectArrangement?.count() ?? 0,
+    canOrderSelectedObject: (): boolean => objectArrangement?.canOrder() ?? false,
+    /** Changes which objects the selected one covers. */
+    orderSelectedObject: (place: ObjectOrderPlace): boolean =>
+      objectArrangement?.order(place) ?? false,
+    canAlignSelectedObjects: (): boolean => objectArrangement?.canAlign() ?? false,
+    alignSelectedObjects: (alignment: ObjectAlignment): boolean =>
+      objectArrangement?.align(alignment) ?? false,
     canDeleteSelectedPicture() {
       return objectSelection?.canRequestPictureDeletion() ?? false;
     },
     requestDeleteSelectedPicture() {
-      return objectSelection?.requestPictureDeletion() ?? false;
+      return removeSelectedSet() || (objectSelection?.requestPictureDeletion() ?? false);
     },
     canDeleteSelectedChart() {
       return objectSelection?.canRequestChartDeletion() ?? false;
     },
     requestDeleteSelectedChart() {
-      return objectSelection?.requestChartDeletion() ?? false;
+      return removeSelectedSet() || (objectSelection?.requestChartDeletion() ?? false);
     },
     /** Pairs a native contextmenu event with this Canvas's own right-button chart gesture. */
     prepareObjectContextMenu(event: MouseEvent) {

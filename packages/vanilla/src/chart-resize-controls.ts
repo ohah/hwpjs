@@ -360,6 +360,10 @@ export function createChartResizeControls(options: {
       };
       if (painted) startPending();
     },
+    /** The stored frame of the selected object and what an edit can change. Null until it is known. */
+    geometry() {
+      return capture?.read && current(capture.scope) ? capture.read.observation : null;
+    },
     /** The press belongs to an object that goes through the text instead. */
     leave() {
       pending = undefined;
