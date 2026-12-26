@@ -8,7 +8,9 @@ import { convertObjectDocument } from '../web/preview/object-conversion.mjs';
 import { describeObjects } from '../web/preview/object-description.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
-const wasm = await WebAssembly.compile(readFileSync('zig-out/bin/hwpjs.wasm'));
+const wasm = await WebAssembly.compile(
+  readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
+);
 const equation = {
   script: 'x over y',
   width: 3000,
