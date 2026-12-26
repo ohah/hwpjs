@@ -15,6 +15,7 @@ import {
   isZeroAdvanceCellAnchor,
 } from './table-cell-band.mjs';
 import { measureCellSqueezeFlow } from './cell-squeeze-flow.mjs';
+import { measureVerticalCellFlow } from './vertical-cell-flow.mjs';
 import { cellCrossesMandatoryCut } from './cell-fragment-alignment.mjs';
 import { settleStatedHeight } from './stated-table-height.mjs';
 
@@ -205,7 +206,16 @@ export function measureTableCells(
               cellPictures,
             )
           : null;
-      let flow = supplied ?? squeezed ?? defaultFlow();
+      const turned =
+        multiple || cellPictures.length
+          ? null
+          : measureVerticalCellFlow(cell, selected, {
+              width,
+              height: initial.cells[index].height - insets.top - insets.bottom,
+              measure,
+              maxRows: maxRows - measuredRows,
+            });
+      let flow = turned ?? supplied ?? squeezed ?? defaultFlow();
       if (completeCellFlow)
         flow = completeCellFlow({
           table,
@@ -318,7 +328,8 @@ export function measureTableCells(
       const flow = flows.get(cell.listNode),
         insets = tableCellInsets(padding, cell);
       try {
-        const alignment = cell.sourceVerticalAlignment ?? 0;
+        // Turned text finds its place across the cell when it is turned.
+        const alignment = flow.turned ? 0 : (cell.sourceVerticalAlignment ?? 0);
         const aligned = alignTableCellFlow(flow, grid.cells[index].height, insets, alignment);
         const box = grid.cells[index];
         const multiline = deferMultilineAlignment && cellFlowLineCount(flow, table.section) > 1;

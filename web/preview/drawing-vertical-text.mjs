@@ -11,6 +11,20 @@ const lying =
   /^[\u3008-\u3011\u3014-\u301c\u3030\u30fc\uff08\uff09\uff0d\uff3b\uff3d\uff5b-\uff60]/;
 const stop = /^[.,\u3001\u3002\uff0c\uff0e]$/;
 
+/** Sizes for a line that runs down. With `all` every letter stands and takes the room of its height. */
+export const verticalTextMeasure = (measure, all) =>
+  all
+    ? (text, paragraph, unit, kind) => {
+        const size = measure(text, paragraph, unit, kind);
+        if (kind !== 'text' || !text.trim() || upright.test(text) || text === '\ufffc') return size;
+        const { width, height } = textMeasurement(size);
+        return {
+          ...(typeof size === 'object' ? size : { height }),
+          width: Math.max(width, height),
+        };
+      }
+    : measure;
+
 /** The lines are laid out as horizontal ones and turned by a quarter. */
 export function layoutVerticalDrawingText(
   drawing,
@@ -34,14 +48,7 @@ export function layoutVerticalDrawingText(
     paragraphs,
     declaration,
     { x: 0, y: 0, width: rectangle.height, height: rectangle.width },
-    (text, paragraph, unit, kind) => {
-      const size = measure(text, paragraph, unit, kind);
-      if (!all || kind !== 'text' || !text.trim() || upright.test(text) || text === '\ufffc')
-        return size;
-      // A letter that stands takes the room of its height.
-      const { width, height } = textMeasurement(size);
-      return { ...(typeof size === 'object' ? size : { height }), width: Math.max(width, height) };
-    },
+    verticalTextMeasure(measure, all),
     options,
   );
   if (result.state !== 'placed') return result;

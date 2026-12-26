@@ -215,6 +215,7 @@ import { decodeTiff, isTiff } from './tiff-picture.mjs';
 import { decodeWmf, isWmf } from './wmf-picture.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { attachRowBaselines, lineItemDescriber } from './row-baseline.mjs';
+import { turnVerticalCells } from './vertical-cell-flow.mjs';
 import { inlineTextlessShapes } from './textless-shape-anchors.mjs';
 import { withRoundedSources } from './rounded-rectangle.mjs';
 import { layoutMemoFallback } from './memo-fallback-layout.mjs';
@@ -2990,6 +2991,7 @@ export function createRenderer(
       textlessShapes: inlineTextlessShapes(pictureDisplay),
     });
     attachRowBaselines(layout, pictureDisplay.paragraphs, describe);
+    turnVerticalCells(layout, pictureDisplay.tables);
     draftMeasurement = {
       layout,
       content,
