@@ -61,9 +61,13 @@ export function paragraphPictureFlow(
     if (picture.position?.relations?.[2] !== 0) continue;
     if (cell && picture.position.relations[1] === 2 && !context.references?.column) continue;
     const textTop = documentMetrics ? 0 : TEXT_TOP;
+    // In a cell the paragraph begins above its own space, as it does for a table on the page. The 3
+    // saved tables with such cells leave that space out of their height.
+    const above =
+      cell && documentMetrics ? 0 : paragraphSpacePixels(paragraph.paragraphShape?.before);
     const box = {
       x: originX,
-      y: y + paragraphSpacePixels(paragraph.paragraphShape?.before) + textTop,
+      y: y + above + textTop,
       width,
       height: DEFAULT_ROW_HEIGHT,
     };
