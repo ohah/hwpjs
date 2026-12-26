@@ -2,6 +2,7 @@ import { planMeasuredCellCuts } from './table-measured-cell-cuts.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { tableCellInsets } from './table-insets.mjs';
 import { tableCellRowExtent, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
+import { settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 
 const MAX_PUSHES = 400;
@@ -15,6 +16,50 @@ const EPSILON = 1e-6;
  * measurement comes back as `measured`; the caller projects that one.
  */
 export function planPageableCellCuts(table, measured, capacity, options = {}) {
+  const plan = planUnsettledCellCuts(table, measured, capacity, options);
+  return plan.state === 'planned' && options.repeatedMargins
+    ? settleSplitRows(table, plan.measured ?? measured, plan, capacity, options)
+    : plan;
+}
+
+function settleSplitRows(table, measured, plan, capacity, options) {
+  const padding = resolveTablePadding(table, options.padding);
+  if (!padding) return plan;
+  const { top, bottom } = options.repeatedMargins;
+  let current = measured,
+    cuts = plan;
+  for (let index = 0, count = 0; index < cuts.fragments.length - 1 && count < MAX_PUSHES;) {
+    const { open } = cuts.fragments[index];
+    const settled =
+      open === undefined
+        ? null
+        : settleSplitRow(
+            table,
+            current,
+            padding,
+            options.origin.y,
+            open,
+            capacity,
+            options.protectAtomicRows ? { atomic: capacity - top - bottom } : {},
+          );
+    if (!settled) {
+      index++;
+      continue;
+    }
+    count++;
+    const next = planUnsettledCellCuts(table, settled, capacity, options);
+    // The page before has to end where the lines were moved to.
+    if (next.state !== 'planned' || Math.abs(next.fragments[index].end - open) > 1e-3) {
+      index++;
+      continue;
+    }
+    current = next.measured ?? settled;
+    cuts = next;
+  }
+  return current === measured ? plan : { ...cuts, measured: current };
+}
+
+function planUnsettledCellCuts(table, measured, capacity, options) {
   const first = planMeasuredCellCuts(table, measured, capacity, options);
   const blocked = 'TableCellPageBreakIntersectsContent';
   if (!['TableCellLineTooTall', blocked].includes(first.error)) return first;

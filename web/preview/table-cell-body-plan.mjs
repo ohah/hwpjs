@@ -28,6 +28,7 @@ export function planCellTableBodyPages(
     prefixHeight = 0,
     pageCapacities,
     paginateRows,
+    repeatedMargins,
     ...pageOptions
   } = {},
 ) {
@@ -176,6 +177,7 @@ export function planCellTableBodyPages(
       maxPages: pageOptions.maxPages,
       pageCapacities,
       fragmentCapacity: cellNotes?.fragmentCapacity,
+      repeatedMargins,
     });
   };
   let cuts = cut(firstCapacity);
@@ -198,7 +200,13 @@ export function planCellTableBodyPages(
       kind: 'gap',
       section: table.section,
       paragraph: table.hostParagraph,
-      height: Math.min(body.height, fragment.height + prefixHeight),
+      height: Math.min(
+        body.height,
+        fragment.height +
+          prefixHeight +
+          (fragment.above?.outer ?? 0) +
+          (fragment.above?.inner ?? 0),
+      ),
       cellFragment,
       ...(cellNotes
         ? {

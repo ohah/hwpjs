@@ -1,3 +1,5 @@
+import { seamAbove, seamBelow, seamEnd, wholeRowStart } from './table-cut-seams.mjs';
+
 // Plan vertical CELL fragments without cutting through any measured text row.
 // Coordinates are table-local; placement and repeated headers remain separate.
 export function planCellPageCuts(
@@ -10,6 +12,7 @@ export function planCellPageCuts(
     mandatoryCuts = [],
     pageCapacities,
     fragmentCapacity,
+    seams,
   } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -129,11 +132,29 @@ export function planCellPageCuts(
     let available = pageCapacities === undefined ? capacity : pageCapacities[pageIndex];
     if (variable ? pageIndex === 0 : fragments.length === 0 && !firstPageSkipped)
       available = Math.min(available, firstCapacity);
+    const whole = available,
+      above = seams ? seamAbove(seams, start) : null;
+    let open;
+    if (above) available = Math.max(0, available - above.outer - above.inner);
     while (nextCut < cuts.length && cuts[nextCut] <= start) nextCut++;
     let end = Math.min(height, start + available, cuts[nextCut] ?? height);
     while (interval < intervals.length && intervals[interval].end <= end) interval++;
     const crossing = intervals[interval];
     if (crossing && crossing.start < end && crossing.end > end) end = crossing.start;
+    if (seams && end < height) {
+      const before = Math.min(end, seamEnd(seams, start + available), cuts[nextCut] ?? height),
+        settled = containingBand(before)?.start ?? before,
+        edge = wholeRowStart(seams, start, settled);
+      end = Math.max(start, containingBand(edge) ? settled : edge);
+      if (
+        end > start &&
+        end >= settled &&
+        before !== cuts[nextCut] &&
+        fragmentCapacity === undefined
+      )
+        open = before;
+      interval = 0;
+    }
     if (fragmentCapacity !== undefined) {
       // Capacity may decrease when a whole reference band enters the fragment.
       // Test exclusion boundaries as well as the upper bound: shrink-only
@@ -161,6 +182,12 @@ export function planCellPageCuts(
       // The ordinary forward cursor may have passed bands excluded above.
       interval = 0;
     }
+    if (end <= start && above && whole > available) {
+      // Nothing fits below the margins that are repeated.
+      const rest = Math.min(height, start + whole, cuts[nextCut] ?? height);
+      end = containingBand(rest)?.start ?? rest;
+      if (end > start) above.outer = above.inner = 0;
+    }
     if (end <= start) {
       if (variable) {
         pageIndex++;
@@ -172,7 +199,13 @@ export function planCellPageCuts(
       }
       return { ...unavailable('TableCellLineTooTall'), stuckEnd: start + available };
     }
-    fragments.push({ start, end, height: end - start });
+    fragments.push({
+      start,
+      end,
+      height: end - start,
+      ...(above ? { above, below: seamBelow(seams, end) } : {}),
+      ...(open !== undefined ? { open } : {}),
+    });
     if (variable) pageOffsets.push(pageIndex++);
     start = end;
   }

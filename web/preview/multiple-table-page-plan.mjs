@@ -204,7 +204,6 @@ export function planMultipleTablePages(entries, sequence, setting, flows, option
   for (const row of layout.rows) {
     if (row.repeatedTableHeader === true) {
       const fragment = tablePageBandFragment(prepared[row.tableIndex], row);
-      fragment.y = row.y;
       (plans[row.tableIndex].repeatedHeaderFragments ??= []).push(fragment);
       continue;
     }

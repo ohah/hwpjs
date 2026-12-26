@@ -118,7 +118,7 @@ jobs:
       - name: 한컴 조판 규칙
         run: >-
           node --test
-          tests/canvas/line-break-rules.test.mjs tests/canvas/hancom-page-flow.test.mjs tests/canvas/object-room-in-text.test.mjs
+          tests/canvas/line-break-rules.test.mjs tests/canvas/hancom-page-flow.test.mjs tests/canvas/table-page-seams.test.mjs tests/canvas/object-room-in-text.test.mjs
           tests/canvas/inline-picture-margins.test.mjs
           tests/canvas/document-character-advance.test.mjs
           tests/canvas/document-line-advance.test.mjs

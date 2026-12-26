@@ -50,6 +50,7 @@ export function paginateRepeatedTableBands(rows, setting, flows, options, prepar
         height: header.height,
         keepNextHeight: row.height,
         repeatedTableHeader: true,
+        ...(row.cutMargins ? { cutMargins: row.cutMargins } : {}),
       });
       inspections += pending.length + 1;
       if (inspections > maxInspections) return fail('RepeatedHeaderPaginationLimit');

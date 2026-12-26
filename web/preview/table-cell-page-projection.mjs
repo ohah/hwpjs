@@ -134,11 +134,14 @@ export function projectCellPageCuts(
         source.width <= 0
       )
         return unavailable('InvalidCellPageProjection');
+      // The inner margins of a cell are there again on both sides of a cut.
+      const insetTop = start > top ? (placement.cutInsets?.top ?? 0) : 0,
+        insetBottom = finish < bottom ? (placement.cutInsets?.bottom ?? 0) : 0;
       boxes.push({
         ...source,
         x,
-        y,
-        height: finish - start,
+        y: y - insetTop,
+        height: finish - start + insetTop + insetBottom,
         section: table.section,
         tableNode: table.tableNode,
         pageOrdinal: placement.pageOrdinal,

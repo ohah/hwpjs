@@ -1,6 +1,7 @@
 import { cellRowSplitPolicy } from './cell-row-split-policy.mjs';
 import { tableCellInsets } from './table-insets.mjs';
 import { planCellPageCuts } from './table-cell-page-cuts.mjs';
+import { tableCutSeams } from './table-cut-seams.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { projectNestedTableCellContent } from './nested-table-cell-projection.mjs';
 import { nestedFloatingCellCutScenes } from './nested-floating-cell-cut-scenes.mjs';
@@ -23,6 +24,7 @@ export function planMeasuredCellCuts(
     protectAtomicRows = false,
     pageCapacities,
     fragmentCapacity,
+    repeatedMargins,
   } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -244,7 +246,11 @@ export function planMeasuredCellCuts(
     const policy = cellRowSplitPolicy(table, measured, { top: frameInsets?.top ?? 0 });
     if (policy.state !== 'prepared') return policy;
     for (const band of policy.bands)
-      if (!band.splittable && band.end - band.start <= capacity)
+      if (
+        !band.splittable &&
+        band.end - band.start <=
+          capacity - (repeatedMargins ? repeatedMargins.top + repeatedMargins.bottom : 0)
+      )
         bands.push({ start: band.start, end: band.end });
   }
   if (frameInsets !== undefined) {
@@ -270,6 +276,9 @@ export function planMeasuredCellCuts(
     mandatoryCuts,
     pageCapacities,
     fragmentCapacity,
+    ...(repeatedMargins
+      ? { seams: tableCutSeams(table, measured, origin.y, padding, repeatedMargins) }
+      : {}),
   });
   if (result.state === 'unavailable' && result.error === 'TableCellPageBreakIntersectsContent') {
     const crossing = bands.find((band) => band.start < result.cellCut && result.cellCut < band.end);

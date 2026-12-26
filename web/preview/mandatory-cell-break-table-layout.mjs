@@ -248,6 +248,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
           padding: entry.padding,
           protectAtomicRows: current.protectAtomicRows,
           frameInsets: current.frameInsets,
+          repeatedMargins: { top: margins.top, bottom: margins.bottom },
           prefixHeight: current.header?.height ?? 0,
           beforeRows: rows,
           bodyFlows: flows,
@@ -380,11 +381,15 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
           cellTable,
           measured,
           cuts,
-          placements.map((row) => ({
-            ...row,
-            x: row.x + margins.left,
-            y: row.y + (header?.height ?? 0),
-          })),
+          placements.map((row, fragment) => {
+            const { above, below = 0 } = cuts.fragments[fragment];
+            return {
+              ...row,
+              x: row.x + margins.left,
+              y: row.y + (header?.height ?? 0) + (above?.outer ?? 0) + (above?.inner ?? 0),
+              cutInsets: { top: above?.inner ?? 0, bottom: below },
+            };
+          }),
           projectionOptions,
         );
     if (projected.state !== 'placed') return projected;
@@ -393,10 +398,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     flowPictures.push(...(projected.flowPictures ?? []));
     tableCaptionBounds.push(...(projected.tableCaptionBounds ?? []));
     if (bands && repeatedByTable[index].length) {
-      const fragments = repeatedByTable[index].map((row) => ({
-        ...tablePageBandFragment(bands, row),
-        y: row.y,
-      }));
+      const fragments = repeatedByTable[index].map((row) => tablePageBandFragment(bands, row));
       const replay = projectRepeatedTableHeaders(entry.table, entry.measured, fragments, {
         ...projectionOptions,
         maxRows: maxRows - output.length - repeatedTableHeaderRows.length,
@@ -409,7 +411,11 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       const headers = projectCellTableHeaders(
         entry.table,
         entry.measured,
-        placements.map((row) => ({ ...row, x: row.x + margins.left })),
+        placements.map((row, fragment) => ({
+          ...row,
+          x: row.x + margins.left,
+          y: row.y + (cuts.fragments[fragment].above?.outer ?? 0),
+        })),
         {
           origin: entry.origin,
           padding: projectionOptions.padding,

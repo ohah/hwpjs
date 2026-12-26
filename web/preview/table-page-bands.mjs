@@ -55,6 +55,17 @@ export function prepareTablePageBands(table, rowHeights, splitMode, outerInsets 
       (bandOrdinal === 0 ? margins.top : 0) +
       (bandOrdinal === selected.length - 1 ? margins.bottom : 0),
     bandOrdinal,
+    // The rest of a table begins below its outer margin on every page, and ends above the other.
+    ...(selected.length > 1 &&
+    table.sourceGeometry?.geometry?.treat_as_character === false &&
+    (margins.top > 0 || margins.bottom > 0)
+      ? {
+          cutMargins: {
+            top: margins.top,
+            bottom: bandOrdinal === selected.length - 1 ? 0 : margins.bottom,
+          },
+        }
+      : {}),
   }));
   const last = rows.at(-1);
   if (last) {
@@ -86,7 +97,8 @@ export function tablePageBandFragment(prepared, row) {
     y:
       row.y +
       (row.inlineTableAnchor ? 0 : (row.verticalReservationGap ?? 0)) +
-      (row.bandOrdinal === 0 ? prepared.margins.top : 0),
+      (row.repeatedTableHeader ? 0 : row.bandOrdinal === 0 ? prepared.margins.top : 0) +
+      (row.cutMarginTop ?? 0),
     pageOrdinal: row.pageOrdinal,
     columnOrdinal: row.columnOrdinal,
     referenceBoxes: row.referenceBoxes,

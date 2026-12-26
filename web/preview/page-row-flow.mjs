@@ -36,6 +36,17 @@ function lineBelowGap(gap, row) {
     : 0;
 }
 
+/** Rows of a table that begin a page keep the outer margin above them. */
+function belowCutMargin(source, row, cursor, column) {
+  const { top } = source.cutMargins;
+  return top > 0 &&
+    cursor === column.y &&
+    (source.bandOrdinal > 0 || source.repeatedTableHeader) &&
+    row.height + top + (row.keepNextHeight ?? 0) <= column.height
+    ? { ...row, height: row.height + top, cutMarginTop: top }
+    : row;
+}
+
 /** Paginate measured body rows. Caller owns shaping, columns and section selection. */
 export function paginateBodyRows(
   rows,
@@ -320,9 +331,12 @@ export function paginateBodyRows(
         row = measureRow(source, current.columns[columnOrdinal].width);
       if (!validRow(row)) return invalidRow(row, 'minimum-page-measure');
     }
-    let flowAnchorY;
+    let flowAnchorY,
+      unframed = row;
     while (true) {
       flowAnchorY = cursor;
+      if (source.cutMargins)
+        row = belowCutMargin(source, unframed, cursor, current.columns[columnOrdinal]);
       if (rowY && !logicalAnchor) {
         const proposed = rowY(row, {
           y: cursor,
@@ -372,6 +386,8 @@ export function paginateBodyRows(
       if (belowHeight > 0 && row.height + belowHeight <= bottom - column.y)
         requiredHeight = Math.max(requiredHeight, row.height + belowHeight);
       if (requiredHeight === null) return invalidRow(row, 'required-height');
+      if (source.cutMargins && row.height + source.cutMargins.bottom <= bottom - column.y)
+        requiredHeight = Math.max(requiredHeight, row.height + source.cutMargins.bottom);
       if (observeFit) {
         const rejection = observeFit(row, fitContext, fits);
         if (rejection !== null) {
@@ -433,6 +449,7 @@ export function paginateBodyRows(
       if (measureRow && !logicalAnchor)
         row = measureRow(source, current.columns[columnOrdinal].width);
       if (!validRow(row)) return invalidRow(row, 'next-column-measure');
+      unframed = row.cutMarginTop === undefined ? row : unframed;
     }
     if (row.tableVerticalSource) {
       let reservation;
