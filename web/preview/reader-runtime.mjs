@@ -194,6 +194,7 @@ import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
 import { composeTableDocument } from './table-document.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
+import { applyObjectEdits } from './object-edits.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
 export function copyRuntimeMessage(message) {
@@ -2646,7 +2647,7 @@ export function createReaderRuntime({
         reply({ kind: message.kind, geometry: editor.objectGeometry(message.selector) });
         return;
       }
-      if (message.kind === 'object-geometry-set') {
+      if (message.kind === 'object-geometry-set' || message.kind === 'edit-objects') {
         if (
           !['hwpx', 'hwp5'].includes(format) ||
           !historyEnabled ||
@@ -2654,13 +2655,18 @@ export function createReaderRuntime({
         )
           throw Error('ObjectGeometryUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
-        atomicOutcome = editor.setObjectGeometry(message.request);
+        if (message.kind === 'edit-objects') {
+          if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+          atomicOutcome = applyObjectEdits(editor, format, message, (from, to) =>
+            typingHistories.get(editor).join(from, to),
+          );
+        } else atomicOutcome = editor.setObjectGeometry(message.request);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
-        if (atomicOutcome.nativeCode === 2) {
+        if (atomicOutcome.nativeCode === 2 || atomicOutcome.changed === false) {
           reply({ kind: message.kind, changed: false });
           return;
         }

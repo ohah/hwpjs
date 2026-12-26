@@ -1,0 +1,152 @@
+import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
+
+const offsetDirection = (alignment) => (alignment === 2 ? -1 : 1);
+const signedOffset = (value) => value >= -0x80000000 && value <= 0x7fffffff;
+
+/**
+ * The new offsets of a floating object that moves by a distance on the page, in document pixels.
+ * `placement` tells what its offsets are measured from. Null when nothing changes.
+ */
+export function objectOffsetPatch(placement, dx, dy) {
+  if (!placement) return null;
+  const patch = {};
+  for (const [offset, alignment, distance] of [
+    ['horizontalOffset', 'horizontalAlignment', dx],
+    ['verticalOffset', 'verticalAlignment', dy],
+  ]) {
+    const units = Math.round(distance * 75) * offsetDirection(placement[alignment]);
+    const value = placement[offset] + units;
+    if (units && signedOffset(value)) patch[offset] = value;
+  }
+  return Object.keys(patch).length ? patch : null;
+}
+
+const edges = {
+  left: ({ x }) => x,
+  center: ({ x, width }) => x + width / 2,
+  right: ({ x, width }) => x + width,
+  top: ({ y }) => y,
+  middle: ({ y, height }) => y + height / 2,
+  bottom: ({ y, height }) => y + height,
+};
+export const OBJECT_ALIGNMENTS = Object.freeze(Object.keys(edges));
+
+/** How far each box moves to stand on one line with the others, within the room they take together. */
+export function alignedMoves(boxes, alignment) {
+  const edge = edges[alignment];
+  if (!edge || boxes.length < 2) return [];
+  const x = Math.min(...boxes.map((box) => box.x)),
+    y = Math.min(...boxes.map((box) => box.y));
+  const line = edge({
+    x,
+    y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  });
+  const upright = ['top', 'middle', 'bottom'].includes(alignment);
+  return boxes.map((box) => {
+    const distance = line - edge(box);
+    return upright ? { dx: 0, dy: distance } : { dx: distance, dy: 0 };
+  });
+}
+
+/** Lines, ellipses and shapes with text keep the values of their place in different parts. */
+const values = (row) => [
+  row,
+  row.source,
+  row.frame,
+  row.placement,
+  row.source?.placement,
+  row.source?.common,
+];
+function painted(row) {
+  if (!row || row.source?.group_context || row.source?.common?.group_context) return null;
+  const parts = values(row).filter(Boolean);
+  const geometry = parts.map((part) => part.geometry).find(Boolean),
+    flow = parts.map((part) => part.flow).find(Boolean);
+  const order = flow?.z_order ?? flow?.zOrder;
+  return Number.isInteger(order) &&
+    (geometry?.treat_as_character ?? geometry?.treatAsCharacter) === false
+    ? { order, behind: (flow.text_wrap ?? flow.textWrap) === 2 }
+    : null;
+}
+const shapes = [
+  ['drawings', (row) => row.drawingNode],
+  ['rectangles', (row) => row.drawingNode],
+  ['polygons', (row) => row.drawingNode],
+  ['lines', (row) => row.anchorNode],
+  ['ellipses', (row) => row.source?.node],
+  ['containers', (row) => row.containerNode],
+];
+
+const chartRow = (content, target) =>
+  target.kind === 'hwp5-chart'
+    ? content?.hwp5ChartTargets?.find(
+        (row) => row.section === target.section && row.controlNode === target.controlNode,
+      )
+    : content?.oles?.find(
+        (row) => row.section === target.section && row.chartWrapper === target.wrapper,
+      );
+/** The place in the order of a chart in front of the text. Null for any other chart. */
+export function frontChartOrder(content, target) {
+  const row = target && chartRow(content, target),
+    place = painted(row);
+  const flow = place && values(row).find((part) => part?.flow)?.flow;
+  return flow && (flow.text_wrap ?? flow.textWrap) === 3 ? place.order : null;
+}
+
+/** Floating objects of a section outside groups, with what decides which one covers another. */
+export function floatingObjects(content, section) {
+  const found = new Map();
+  const add = (target, node, row) => {
+    const place = Number.isInteger(node) && !found.has(node) && painted(row);
+    if (place) found.set(node, { target, node, ...place });
+  };
+  const rows = (name) => (content?.[name] ?? []).filter((row) => row?.section === section);
+  for (const row of rows('pictures'))
+    if (
+      row.owner?.anchorNode === undefined ||
+      row.owner.anchorNode === row.pictureNode ||
+      content.format === 'hwp5'
+    )
+      add({ kind: 'picture', section, pictureNode: row.pictureNode }, row.pictureNode, row);
+  const query = createDrawingSelectionObservationQuery(content);
+  for (const [name, read] of shapes)
+    for (const row of rows(name)) {
+      const node = read(row);
+      if (Number.isInteger(node))
+        add(
+          { kind: 'drawing', section, drawingNode: node },
+          node,
+          query.get(section, node)?.row ?? row,
+        );
+    }
+  for (const row of rows('oles')) {
+    const wrapper = row.chartWrapper;
+    if (Number.isInteger(wrapper)) add({ kind: 'chart', section, wrapper }, wrapper, row);
+  }
+  for (const chart of rows('hwp5ChartTargets')) {
+    const target = { kind: 'hwp5-chart', section, controlNode: chart.controlNode };
+    add(target, chart.controlNode, chart);
+  }
+  return [...found.values()].sort((a, b) => a.order - b.order || a.node - b.node);
+}
+
+const overlap = (a, b) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * The object that a single step in the order goes past: the nearest one over or under this object
+ * that touches it. Without one, the nearest that is painted at all. Null when there is none.
+ */
+export function neighbourInOrder(objects, node, forward, boxOf) {
+  const at = objects.findIndex((object) => object.node === node);
+  const own = objects[at] && boxOf(objects[at].target);
+  if (!own) return null;
+  const onward = forward ? objects.slice(at + 1) : objects.slice(0, at).reverse();
+  const seen = onward
+    .filter((object) => object.behind === objects[at].behind)
+    .map((object) => ({ node: object.node, box: boxOf(object.target) }))
+    .filter(({ box }) => box);
+  return (seen.find(({ box }) => overlap(own, box)) ?? seen[0])?.node ?? null;
+}

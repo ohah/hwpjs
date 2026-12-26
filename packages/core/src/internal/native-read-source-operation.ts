@@ -17,6 +17,7 @@ const reads = new Set([
   'source-table-cell-split-capabilities',
 ]);
 const mutations = new Set([
+  'edit-objects',
   'edit-page-restart',
   'hwp5-equation-script-edit',
   'insert-document',

@@ -347,6 +347,9 @@ export type {
   DocumentTextReadTarget,
 } from './state/document-text-selection.ts';
 
+export { EDIT_OBJECTS_COMMAND } from './commands/object-edits.ts';
+export type { EditObjectsPayload, ObjectEdit } from './commands/object-edits.ts';
+export type { ObjectOrderPlace } from './commands/object-geometry-dto.ts';
 export { SET_OBJECT_GEOMETRY_COMMAND } from './commands/object-geometry.ts';
 export type {
   ObjectGeometryTarget,

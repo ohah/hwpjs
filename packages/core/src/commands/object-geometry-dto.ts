@@ -12,6 +12,8 @@ export interface ObjectGeometryFrame {
   readonly treatAsCharacter: boolean;
 }
 export type ObjectGeometryPatch = Partial<ObjectGeometryFrame>;
+/** Where an object goes in the order in which objects cover each other. */
+export type ObjectOrderPlace = 'front' | 'forward' | 'backward' | 'back';
 export interface ObjectGeometryOwner {
   readonly ownerNode: number;
   readonly componentNode: number | null;

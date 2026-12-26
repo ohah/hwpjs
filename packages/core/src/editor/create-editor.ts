@@ -390,6 +390,12 @@ import {
   checkedPictureReplacementOwner,
 } from '../../../../js/live-picture-replacement.mjs';
 import {
+  EDIT_OBJECTS_COMMAND,
+  captureEditObjectsPayload,
+  editObjectsMessage,
+  type EditObjectsPayload,
+} from '../commands/object-edits.ts';
+import {
   SET_OBJECT_GEOMETRY_COMMAND,
   captureObjectGeometryPayload,
   type ObjectGeometryTarget,
@@ -2286,7 +2292,9 @@ export function createEditor(options: CreateEditorOptions) {
                                                       )
                                                     : command.id === INSERT_DOCUMENT_COMMAND.id
                                                       ? captureDocumentInsertPayload(payload)
-                                                      : copyOwned(payload);
+                                                      : command.id === EDIT_OBJECTS_COMMAND.id
+                                                        ? captureEditObjectsPayload(payload)
+                                                        : copyOwned(payload);
     return {
       command: command as EditorCommand<unknown>,
       payload: owned,
@@ -2745,6 +2753,12 @@ export function createEditor(options: CreateEditorOptions) {
           )
         )
           return result('known-no-op', ctx);
+        return await mutate(message, pending.token, false, guard);
+      }
+      if (pending.command.id === EDIT_OBJECTS_COMMAND.id) {
+        const guard = () => requireReady(pending.token, true);
+        guard();
+        const message = editObjectsMessage(pending.payload as EditObjectsPayload);
         return await mutate(message, pending.token, false, guard);
       }
       if (pending.command.id === INSERT_DOCUMENT_COMMAND.id) {
@@ -4238,6 +4252,7 @@ export function createEditor(options: CreateEditorOptions) {
         'picture-replace',
         'object-geometry-query',
         'object-geometry-set',
+        'edit-objects',
         'hwp5-equation-script-capture',
         'hwp5-equation-script-edit',
         'hwp5-equation-script-close',
