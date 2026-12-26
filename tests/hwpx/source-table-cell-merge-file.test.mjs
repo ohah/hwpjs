@@ -150,10 +150,8 @@ test('HWPX Core can merge two disjoint rows and undo only the second merge', asy
     let result = await editor.dispatchCommand(MERGE_SOURCE_TABLE_CELLS_COMMAND, first);
     assert.equal(result.status, 'committed-with-snapshot', result.error);
     const before = (await editor.save()).bytes;
-    assert.equal(
-      capture(() => true),
-      null,
-    );
+    // The merged cell can be part of a larger one.
+    assert(capture(() => true));
     const second = capture((cell) => cell.row === 1);
     assert(second);
     result = await editor.dispatchCommand(MERGE_SOURCE_TABLE_CELLS_COMMAND, second);
