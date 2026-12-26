@@ -46,7 +46,7 @@ export function paragraphLineAdvance(
  * Text fills this much before it breaks, however little room its line has. No line of 65,000 saved
  * ones is narrower, not even in a cell of 284 units with wide margins.
  */
-const MINIMUM_LINE_ROOM = hwpUnitPixels(1440);
+export const MINIMUM_LINE_ROOM = hwpUnitPixels(1440);
 const LINE_ROOM_STEP = hwpUnitPixels(4);
 /** The room of a line is counted in steps of 4 units: 169,732 of 171,714 saved lines are so wide. */
 export const lineRoom = (width) =>

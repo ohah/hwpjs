@@ -1,5 +1,6 @@
 import { signedInt32 } from './signed-int32.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { MINIMUM_LINE_ROOM } from './paragraph-geometry.mjs';
 
 // Pixel edges assembled through different sums can differ by a few ULPs.
 // Compare edges only; do not round source coordinates or absorb real overlap.
@@ -47,6 +48,8 @@ export function pictureLineRegions(line, rectangle, flow) {
         : flow.textFlow === 2
           ? [r]
           : [l.width >= r.width ? l : r];
-  const regions = selected.filter((region) => region.width > 0);
+  // Text does not go into a gap that is narrower than any line may be.
+  const least = Math.min(line.width, MINIMUM_LINE_ROOM);
+  const regions = selected.filter((region) => region.width > 0 && region.width >= least);
   return { state: 'available', regions, ...(regions.length ? {} : { nextY: y1 }) };
 }

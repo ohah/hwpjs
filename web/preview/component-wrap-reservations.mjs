@@ -1,6 +1,7 @@
 import { objectCollisionBox } from './object-collision-box.mjs';
 import { restrictDrawingPlacement } from './drawing-restricted-placement.mjs';
 import { restrictsToBody } from './object-body-restriction.mjs';
+import { fillsColumn } from './object-own-line.mjs';
 
 const pushedDown = (kind, above, below) =>
   kind === 'placeholder' && below.section === above.section && below.paragraph > above.paragraph;
@@ -94,7 +95,11 @@ export function resolveComponentWrapReservations(
     if (placed.state !== 'placed') return placed;
     const footprint = objectCollisionBox(placed.rectangle, flow.outside_margins);
     if (!footprint) return fail('InvalidOleCollisionMargins');
-    prepared.push({ component, placed, footprint });
+    const item = { component, placed, footprint };
+    const fills =
+      kind === 'placeholder' &&
+      fillsColumn(flow.text_wrap, footprint, placed.referenceBoxes?.column);
+    prepared.push({ ...item, fills });
   }
   if (
     inventory.footprints.some(
@@ -102,8 +107,8 @@ export function resolveComponentWrapReservations(
     )
   )
     return fail('AmbiguousOleCollisionInventory');
-  // The text an object pushes down takes the objects of later paragraphs with it, so they are not in
-  // its way, however close they stand before that.
+  // The text an object pushes down takes the objects and tables of later paragraphs with it, so
+  // they are not in its way, however close they stand before that.
   const tableHosts = new Map(
     (body?.tableAnchors ?? []).map((table) => [
       `${table.section}:${table.tableNode}`,
@@ -111,8 +116,12 @@ export function resolveComponentWrapReservations(
     ]),
   );
   for (const item of prepared) {
+    const isBehind = (other) => {
+      const host = other.kind === 'table' && tableHosts.get(`${other.section}:${other.node}`);
+      return Boolean(host && pushedDown(kind, item.component, host));
+    };
     const occupied = [
-      ...inventory.footprints,
+      ...inventory.footprints.filter((other) => !isBehind(other)),
       ...prepared
         .filter((other) => other !== item && !pushedDown(kind, item.component, other.component))
         .map((other) => ({
@@ -122,14 +131,7 @@ export function resolveComponentWrapReservations(
         })),
     ];
     if (kind === 'placeholder') {
-      const moved = onNextPage(
-        item,
-        occupied.filter((other) => {
-          const host = other.kind === 'table' && tableHosts.get(`${other.section}:${other.node}`);
-          return !host || !pushedDown(kind, item.component, host);
-        }),
-        body,
-      );
+      const moved = onNextPage(item, occupied, body);
       if (moved) {
         Object.assign(item, moved, { deferred: true });
         continue;
@@ -164,7 +166,7 @@ export function resolveComponentWrapReservations(
   }
   return {
     state: 'reserved',
-    reservations: prepared.map(({ component, placed, footprint, deferred }) => ({
+    reservations: prepared.map(({ component, placed, footprint, deferred, fills }) => ({
       section: component.section,
       node: component.node,
       hostParagraph: component.paragraph ?? component.hostParagraph,
@@ -172,6 +174,7 @@ export function resolveComponentWrapReservations(
       rectangle: placed.rectangle,
       ...(placed.offsetShifted && { offsetShifted: true }),
       ...(deferred && { deferred: true }),
+      ...(fills && { fillsColumn: true }),
       collisionFootprint: footprint,
       paintable: false,
       flow: {

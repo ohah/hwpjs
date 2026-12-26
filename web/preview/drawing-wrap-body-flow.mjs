@@ -63,8 +63,10 @@ export function layoutDrawingWrapBody(
       .map((paragraph) => `${paragraph.section}:${paragraph.paragraph}`),
   );
   // The empty line of its own paragraph is not pushed by such an object, so it need not be held.
-  const standsStill = ({ section, hostParagraph, source }) =>
-    placeholders && source.flow.text_wrap === 1 && bareHosts.has(`${section}:${hostParagraph}`);
+  const standsStill = ({ section, hostParagraph, source }, { fillsColumn }) =>
+    placeholders &&
+    (source.flow.text_wrap === 1 || fillsColumn) &&
+    bareHosts.has(`${section}:${hostParagraph}`);
   const deferPolygon = (failure) => {
     if (
       failure.error !== 'PolygonNeedsNextPage' ||
@@ -134,7 +136,7 @@ export function layoutDrawingWrapBody(
     if (reserved.reservations.length) {
       wrapped.forEach((drawing, index) => {
         const key = `${drawing.section}:${drawing.hostParagraph}`;
-        if (suffixPages.has(key) || standsStill(drawing)) return;
+        if (suffixPages.has(key) || standsStill(drawing, reserved.reservations[index])) return;
         // An object that moves to the next page alone leaves its paragraph on this one.
         if (reserved.reservations[index].deferred) {
           anchorPages.delete(key);

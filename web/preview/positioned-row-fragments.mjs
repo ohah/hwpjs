@@ -113,7 +113,10 @@ export function positionedRowFragments(source, row, remaining) {
     for (const [index, boundary] of fragment.boundaries.entries()) {
       // The space after the last letter is not a part of the line.
       const before = fragment.boundaries[index - 1];
-      const right = before ? before.x + boundaryGlyphWidth(before, boundary) : boundary?.x;
+      const glyph = before ? boundaryGlyphWidth(before, boundary) : 0,
+        right = before ? before.x + glyph : boundary?.x;
+      // The last letter gives up its share of narrower letter spacing, which is half of it at most.
+      const spacing = boundary?.glyphWidth === undefined ? 0 : glyph / 2;
       if (
         !boundary ||
         !boundaries.has(boundary.unit) ||
@@ -123,7 +126,7 @@ export function positionedRowFragments(source, row, remaining) {
         !Number.isFinite(boundary.x) ||
         boundary.x < 0 ||
         boundary.x < previousX ||
-        (boundary.unit <= visibleEnd && right > fragment.width + 1e-8)
+        (boundary.unit <= visibleEnd && right > fragment.width + spacing + 1e-8)
       )
         return fail('InvalidPositionedRowFragments');
       previousUnit = boundary.unit;

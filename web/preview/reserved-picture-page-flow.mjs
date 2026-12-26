@@ -4,6 +4,18 @@ import { createReservedBodyCallbacks } from './reserved-body-callbacks.mjs';
 import { picturePageReservations } from './picture-page-reservations.mjs';
 import { pictureCaptionPageFit } from './picture-caption-page-fit.mjs';
 
+/** Whether the text of a picture stands at the top of the page that was chosen for it. */
+function beginsPage(page, { section, paragraph }, ordinal) {
+  const index = page.rows.findIndex(
+    (row) => row.kind === 'text' && row.section === section && row.paragraph === paragraph,
+  );
+  return (
+    index > 0 &&
+    page.rows[index].pageOrdinal === ordinal &&
+    page.rows[index - 1].pageOrdinal === ordinal - 1
+  );
+}
+
 // 매 반복은 원문 carrier에서 시작합니다. 표 행의 형태나 수평 위치는 바꾸지 않습니다.
 export function paginateReservedPictureRows(
   rows,
@@ -55,11 +67,31 @@ export function paginateReservedPictureRows(
       ]),
     );
   const anchorPages = new Map(),
+    told = new Map(),
+    released = new Set(),
     free = new WeakMap();
+  // What the last pages left free, by the text of each picture in turn.
+  let applied = [];
   for (let iteration = 0; iteration < maxIterations; iteration++) {
+    let before = '';
     for (let i = 0; i < pictures.length; i++) {
       const key = `${pictures[i].section}:${pictures[i].paragraph}`;
       const reservation = reserved.reservations[i];
+      const basis = before;
+      before += applied[i] ?? '';
+      // The page was chosen before the pictures above had their room. The text may end higher now.
+      if (
+        !released.has(key) &&
+        told.has(key) &&
+        told.get(key) !== basis &&
+        beginsPage(page, pictures[i], anchorPages.get(key))
+      ) {
+        released.add(key);
+        anchorPages.delete(key);
+        told.set(key, basis);
+        continue;
+      }
+      if (!told.has(key)) told.set(key, basis);
       const fit = pictureCaptionPageFit(
         reservation,
         page.pages.find((p) => p.ordinal === reservation.pageOrdinal),
@@ -73,6 +105,9 @@ export function paginateReservedPictureRows(
         ),
       );
     }
+    applied = reserved.reservations.map((item) =>
+      JSON.stringify([item.pageOrdinal, item.rectangle, item.flowRectangle]),
+    );
     const callbacks = createReservedBodyCallbacks(reserved.reservations, measure, {
       rowY: options.rowY,
       maxIterations,

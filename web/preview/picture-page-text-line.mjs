@@ -54,12 +54,17 @@ export function measurePicturePageTextLine(
   if (selected === null) return { state: 'unavailable', error: 'InvalidPicturePageTextLine' };
   const equation = equationPaintAt(paragraph, startUnit);
   const owners = paragraph.equations?.filter((source) => source.unit === startUnit) ?? [];
+  const object =
+    paragraph.text[startUnit] === '\ufffc' &&
+    measure(displayRunText('\ufffc', paragraph, startUnit, 'text'), paragraph, startUnit, 'text');
+  // What is wider than the whole line fits nowhere, so it begins its line and reaches past the end.
   const allowFirstOverflow =
-    owners.length === 1 &&
-    owners[0].node === equation?.node &&
-    equation?.plan?.ready === true &&
-    Number.isFinite(equation.layout?.box?.width) &&
-    equation.layout.box.width > horizontal.width;
+    (owners.length === 1 &&
+      owners[0].node === equation?.node &&
+      equation?.plan?.ready === true &&
+      Number.isFinite(equation.layout?.box?.width) &&
+      equation.layout.box.width > horizontal.width) ||
+    (object?.spacingBasisHeight !== undefined && object.width > horizontal.width);
   const probeHeight = paragraphLineProbeHeight(
     paragraph.paragraphShape,
     (text, unit) => measure(text, paragraph, unit, 'text'),

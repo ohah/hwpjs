@@ -5,6 +5,8 @@ import { signedInt32 } from './signed-int32.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { selectPicturePageReservations } from './picture-page-selection.mjs';
 import { restrictsToBody } from './object-body-restriction.mjs';
+import { fillsColumn } from './object-own-line.mjs';
+import { objectCollisionBox } from './object-collision-box.mjs';
 
 // 배치와 줄 공간 계산은 기존 모듈이 소유합니다. 여기서는 페이지 소속만 연결합니다.
 export function picturePageReservations(
@@ -50,6 +52,10 @@ export function picturePageReservations(
       rectangle: result.rectangle,
       flow: picture.flow,
     };
+    const { textWrap, outsideMargins } = picture.flow,
+      footprint = objectCollisionBox(result.rectangle, outsideMargins);
+    if (fillsColumn(textWrap, footprint, result.referenceBoxes?.column))
+      reservation.fillsColumn = true;
     if (columnScoped) {
       const column = result.referenceBoxes?.column;
       const margins = picture.flow.outsideMargins;
