@@ -125,6 +125,7 @@ export function resolveDrawingWrapReservations(
       .map(({ drawing, result }) => ({
         section: drawing.section,
         drawingNode: drawing.drawingNode,
+        hostParagraph: drawing.hostParagraph,
         pageOrdinal: result.pageOrdinal,
         rectangle: result.rectangle,
         ...(drawing.source.hwpxPolygon === true && result.restrictedShiftY

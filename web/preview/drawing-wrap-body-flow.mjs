@@ -83,7 +83,9 @@ export function layoutDrawingWrapBody(
           );
     if (!owner) return false;
     const key = `${owner.section}:${owner.hostParagraph}`;
-    if (deferred.has(key) || (anchorPages.get(key) ?? 0) > failure.pageOrdinal) return false;
+    // Objects that came down after it may stand in the way of a placeholder on its next page too.
+    if ((deferred.has(key) && !placeholders) || (anchorPages.get(key) ?? 0) > failure.pageOrdinal)
+      return false;
     deferred.add(key);
     const anchorRows = body.rows.filter(
       (row) =>
@@ -161,6 +163,8 @@ export function layoutDrawingWrapBody(
       },
       rowY(row, context) {
         let y = context.y;
+        // A line of nothing but anchors has no height, so no object stands in its way.
+        if (shownRowHeight(row) === 0) return y;
         const local = reserved.reservations
           .filter(
             (item) =>

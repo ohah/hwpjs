@@ -381,7 +381,19 @@ function layoutPageBody(
       selectNoteSourceTables(content, { floatingNotes: true }).state === 'selected'
     )
       return layoutNoteBodyPages(content, measure, maxRows);
-    return layoutObjectFootnoteContent(content, measure, maxRows, layoutPageContent);
+    // What keeps the lines clear of an object holds for the text above footnotes too.
+    return layoutObjectFootnoteContent(
+      content,
+      measure,
+      maxRows,
+      (body, bodyMeasure, budget, own) =>
+        layoutPageContent(body, bodyMeasure, budget, {
+          rowY,
+          minimumRowPage,
+          paginateRows,
+          ...own,
+        }),
+    );
   }
   if (content.pageSettings.length > 1) {
     if (pageNumbers !== undefined) return unavailable('UnsupportedSectionPageNumbers');

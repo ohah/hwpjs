@@ -394,7 +394,7 @@ function layoutReserved(body, objects, measure, layoutBody) {
         const reservation = resolveComponentWrapReservations(
           objects.map((object) => ({ ...object, state: 'located' })),
           body.paragraphs,
-          layout,
+          withTableAnchors(body.paragraphs, withoutPaperClip(layout)),
           knownCollisionInventory(body, layout),
           projectFloatingObjectPage,
           'placeholder',

@@ -64,7 +64,8 @@ export function paginatePictureRows(
       rowY(row, context) {
         const clear = (y) => options.rowY?.(row, { ...context, y }) ?? y;
         let y = clear(context.y);
-        if (!Number.isFinite(y)) return y;
+        // A line of nothing but anchors has no height, so no picture stands in its way.
+        if (!Number.isFinite(y) || row.height === 0) return y;
         const around = reserved.reservations.filter((item) => !sharesOwnLine(row, item));
         for (let attempt = 0; attempt <= reserved.reservations.length; attempt++) {
           const region = picturePageLineRegions(

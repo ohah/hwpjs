@@ -2,6 +2,9 @@ import { objectCollisionBox } from './object-collision-box.mjs';
 import { restrictDrawingPlacement } from './drawing-restricted-placement.mjs';
 import { restrictsToBody } from './object-body-restriction.mjs';
 
+const pushedDown = (kind, above, below) =>
+  kind === 'placeholder' && below.section === above.section && below.paragraph > above.paragraph;
+
 // Geometry only. The caller proves representation ownership before this solver.
 export function resolveComponentWrapReservations(
   components,
@@ -51,11 +54,13 @@ export function resolveComponentWrapReservations(
     )
   )
     return fail('AmbiguousOleCollisionInventory');
+  // The text an object pushes down takes the objects of later paragraphs with it, so they are not in
+  // its way, however close they stand before that.
   for (const item of prepared) {
     const occupied = [
       ...inventory.footprints,
       ...prepared
-        .filter((other) => other !== item)
+        .filter((other) => other !== item && !pushedDown(kind, item.component, other.component))
         .map((other) => ({
           section: other.component.section,
           pageOrdinal: other.placed.pageOrdinal,
@@ -94,6 +99,7 @@ export function resolveComponentWrapReservations(
     reservations: prepared.map(({ component, placed, footprint }) => ({
       section: component.section,
       node: component.node,
+      hostParagraph: component.paragraph ?? component.hostParagraph,
       pageOrdinal: placed.pageOrdinal,
       rectangle: placed.rectangle,
       ...(placed.offsetShifted && { offsetShifted: true }),

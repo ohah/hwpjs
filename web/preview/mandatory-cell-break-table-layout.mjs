@@ -32,7 +32,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     return fail('InvalidMultipleTablePlan');
   if (options.paginateRows !== undefined && typeof options.paginateRows !== 'function')
     return fail('InvalidPageFlowBounds');
-  if (cellCutBodyOptionsError(options))
+  if (cellCutBodyOptionsError(options, { positionedRows: true }))
     return fail('UnsupportedTableCellPageBreakCombination', { policyReason: 'custom-body-flow' });
   const maxRows = options.maxRows ?? DISPLAY_BOUNDS.maxRows,
     maxInspections = options.maxInspections ?? 400000;
