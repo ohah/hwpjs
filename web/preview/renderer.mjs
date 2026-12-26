@@ -112,6 +112,7 @@ import {
 import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 import { paintTableBorder, paintTransparentTableLines } from './table-border-paint.mjs';
 import { paintParagraphFrame, paragraphFrames } from './paragraph-borders.mjs';
+import { characterBorderBoxes, paintCharacterBorders } from './character-borders.mjs';
 import { tableLineOrigins } from './table-border-stroke.mjs';
 import { paintTableDiagonals } from './table-diagonal-paint.mjs';
 import { createdTableWidthHint } from './created-table-width-hint.mjs';
@@ -1352,6 +1353,26 @@ export function createRenderer(
             `${anchor.section}:${anchor.pageOrdinal}:${anchor.pageArea}:${anchor.hostParagraph}:${anchor.anchorUnit}`,
         ),
     );
+    const paintLetterBorders = (row, i) => {
+      const paragraph =
+        createdCellParagraph(layout, row) ?? paintParagraphLookup.find(display.paragraphs, row);
+      const boxes = characterBorderBoxes(row, (unit) => {
+        const plan = fontAt.border(paragraph, unit);
+        return (
+          plan && {
+            plan,
+            top:
+              rowTop(row, i) +
+              rowItemBox(row, unit).top +
+              (fontAt.script(paragraph, unit)?.offset ?? 0),
+            height: fontAt.fontHeight(paragraph, unit),
+          }
+        );
+      });
+      paintCharacterBorders(ctx, boxes, rowLeft(row), viewport.scrollTop, {
+        createCanvas: createPrintPatternCanvas,
+      });
+    };
     const paintTextRow = (row, i) => {
       const textbox = output?.scene.textboxRows.get(row);
       const pictureCell = output?.pictureCellRows.get(row);
@@ -1391,6 +1412,7 @@ export function createRenderer(
             });
       }
       const painted = paintRowTransform(ctx, row, viewport.scrollTop, () => {
+        if (fontAt.hasBorders && row.kind === 'text') paintLetterBorders(row, i);
         paintTextSelectionBackground(
           ctx,
           rowSelectionRects(row, i, paintSelection.anchor, paintSelection.focus, displayRanges),

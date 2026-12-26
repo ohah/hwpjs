@@ -2066,9 +2066,15 @@ export fn hwpx_edit_paragraph_shapes() u32 {
 }
 
 export fn hwpx_edit_paragraph_border_sources() u32 {
+    return borderSources(.paragraph);
+}
+export fn hwpx_edit_character_border_sources() u32 {
+    return borderSources(.character);
+}
+fn borderSources(owner: @import("../hwpx/paragraph_border_sources.zig").Owner) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
-    var report = @import("../hwpx/paragraph_border_sources.zig").read(a, session) catch |err| return fail(err);
+    var report = @import("../hwpx/paragraph_border_sources.zig").read(a, session, owner) catch |err| return fail(err);
     defer report.deinit(a);
     output = std.json.Stringify.valueAlloc(a, .{ .shapes = report.shapes, .styles = report.styles }, .{}) catch |err| return fail(err);
     return 1;

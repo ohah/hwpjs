@@ -22,6 +22,7 @@ import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import { createMeasuredFontWidth } from './measured-font-width.mjs';
 import { paragraphMarkerStyle } from './paragraph-marker.mjs';
+import { characterBorderPlans } from './character-borders.mjs';
 /** 본문 글자처럼 상대 크기와 장평을 적용하는 것. */
 const bodyKinds = new Set(['text', 'paragraph-marker']);
 
@@ -41,6 +42,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const shapes = new Map((content.characterShapes ?? []).map((shape) => [shape.id, shape]));
   const colors = new Map((content.characterTextColors ?? []).map((row) => [row.id, row.color]));
   const shades = new Map((content.characterShades ?? []).map((row) => [row.id, row]));
+  const borders = characterBorderPlans(content);
   const effects = new Map((content.characterEffects ?? []).map((row) => [row.id, row]));
   const outlines = new Map((content.characterOutlines ?? []).map((row) => [row.id, row]));
   const shadows = new Map((content.characterShadows ?? []).map((row) => [row.id, row]));
@@ -195,6 +197,8 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       ? `#${shade.color.toString(16).padStart(6, '0')}`
       : null;
   };
+  resolve.hasBorders = borders.size > 0;
+  resolve.border = (paragraph, unit) => borders.get(shapeAt(paragraph, unit, 'text')?.id) ?? null;
   resolve.strike = (paragraph, unit) => {
     const id = shapeAt(paragraph, unit, 'text')?.id;
     return strikeStyle(strikes.get(id), strikeStyles.get(id));

@@ -14,6 +14,23 @@ pub const Shape = struct {
 const connect_mask: u32 = 1 << 28;
 const ignore_margin_mask: u32 = 1 << 29;
 
+/// The same of the current character shapes. A border of theirs has no offsets.
+pub fn readCharacters(a: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version) ![]Shape {
+    var output: std.ArrayList(Shape) = .empty;
+    defer output.deinit(a);
+    var iterator = try info.Iterator.init(bytes, version, .{});
+    var id: u32 = 0;
+    while (try iterator.next()) |record| {
+        if (record.value != .char_shape) continue;
+        defer id += 1;
+        if (id >= 100_000) return error.LimitExceeded;
+        const reference = record.value.char_shape.border_fill_id orelse continue;
+        if (reference == 0) continue;
+        try output.append(a, .{ .id = id, .border_fill_id = reference, .offsets = @splat(0), .connect = false, .ignore_margin = false });
+    }
+    return output.toOwnedSlice(a);
+}
+
 pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version) ![]Shape {
     var output: std.ArrayList(Shape) = .empty;
     defer output.deinit(a);

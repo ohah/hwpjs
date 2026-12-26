@@ -16,6 +16,7 @@ const HEADER_READS = new Set([
   'characterFontMetrics',
   'paragraphShapeIds',
   'paragraphBorderSources',
+  'characterBorderSources',
   'paragraphShapes',
   'tabDefinitions',
   'tableCreationResources',

@@ -1,5 +1,4 @@
-import { tableBorderPaintPlan } from './table-border-plan.mjs';
-import { hwp5TableBorderPaintPlan } from './hwp5-table-border-plan.mjs';
+import { visibleBorderShapes } from './border-plan.mjs';
 import { paintTableBorder } from './table-border-paint.mjs';
 import { paragraphReferenceGeometry } from './paragraph-geometry.mjs';
 
@@ -7,39 +6,13 @@ const TOP = 2,
   BOTTOM = 3;
 const pixels = (units) => units / 75;
 
-/** Shapes that draw something, by paragraph shape id. */
-function visibleShapes(content) {
-  const { shapes = [], styles, fills = [] } = content.paragraphBorders ?? {};
-  const byId = new Map(fills.map((fill) => [fill.id, fill]));
-  const plans = new Map(),
-    visible = new Map();
-  for (const shape of shapes) {
-    if (!plans.has(shape.borderFillId)) {
-      const plan = styles
-        ? tableBorderPaintPlan(styles[shape.styleIndex])
-        : hwp5TableBorderPaintPlan(byId.get(shape.borderFillId));
-      const strokes = plan.state === 'strokes' ? plan.strokes : [];
-      // 셀 배경과 달리 그림 배경은 문단에서 아직 그리지 않습니다.
-      const fill = plan.fill?.state === 'image' ? undefined : plan.fill;
-      const drawn = { strokes, fill };
-      plans.set(
-        shape.borderFillId,
-        strokes.length || fill ? { ...drawn, look: JSON.stringify(drawn) } : null,
-      );
-    }
-    const plan = plans.get(shape.borderFillId);
-    if (plan) visible.set(shape.id, { ...shape, plan });
-  }
-  return visible;
-}
-
 /**
  * Frames around paragraphs, placed on the finished layout: a border never moves the text.
  * Neighbours that share a border and ask to be connected get one frame. A frame that goes on
  * in the next column or page stays open at the break.
  */
 export function paragraphFrames(content, layout) {
-  const shapes = visibleShapes(content),
+  const shapes = visibleBorderShapes(content.paragraphBorders ?? undefined),
     owners = new Map();
   if (!shapes.size) return owners;
   const paragraphs = new Map(content.paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]));

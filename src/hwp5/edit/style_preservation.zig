@@ -3333,6 +3333,11 @@ pub const Session = opaque {
         defer a.free(current);
         return @import("paragraph_border_sources.zig").read(a, current, self.stateConst().source.header.version());
     }
+    pub fn characterBorderSources(self: *const Session, a: std.mem.Allocator) ![]@import("paragraph_border_sources.zig").Shape {
+        const current = try self.currentDocInfo(a);
+        defer a.free(current);
+        return @import("paragraph_border_sources.zig").readCharacters(a, current, self.stateConst().source.header.version());
+    }
 
     pub fn tabDefinitions(self: *const Session, a: std.mem.Allocator) ![]@import("tab_definition_source.zig").Definition {
         const source = self.stateConst().source;

@@ -612,6 +612,14 @@ export async function createExperimentalHwp5Editor(
         );
       },
     }),
+    ...(typeof wasm.hwp5_edit_character_border_sources === 'function' && {
+      characterBorderSources() {
+        check();
+        return decodeHwp5ParagraphBorders(
+          output(() => wasm.hwp5_edit_character_border_sources()).bytes,
+        );
+      },
+    }),
     /** The document's tab definitions, or null from an engine that cannot read them. */
     tabDefinitions() {
       check();

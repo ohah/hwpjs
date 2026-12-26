@@ -180,6 +180,8 @@ const ROOT_KEYS = new Set([
   'paragraphShapeOptions',
   'paragraphBorders',
   'paragraphBordersError',
+  'characterBorders',
+  'characterBordersError',
   'pageSources',
   'pageSourceErrors',
   'pageBorders',

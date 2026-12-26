@@ -1254,6 +1254,19 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
+    ...(typeof wasm.hwpx_edit_character_border_sources === 'function' && {
+      characterBorderSources() {
+        ready();
+        try {
+          if (!wasm.hwpx_edit_character_border_sources()) throw memory.error();
+          return decodeHwpxParagraphBorders(
+            memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          );
+        } finally {
+          wasm.hwpx_edit_output_free();
+        }
+      },
+    }),
     ...(typeof wasm.hwpx_edit_paragraph_border_sources === 'function' && {
       paragraphBorderSources() {
         ready();
