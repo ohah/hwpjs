@@ -357,6 +357,12 @@ fn prepareIn(a: std.mem.Allocator, before: []const u8, target: inline_insert.Tar
     const ids = try inline_insert.nextPackageIds(a, &doc, 3, options.max_xml_bytes, options.max_output_bytes);
     defer a.free(ids);
     if (value.kind == .caption) return prepareCaption(a, before, &current, .{ .section = target.section, .paragraph = node, .unit = target.unit, .text = target.expected_text }, value, ids[2], options);
+    if (value.box) |*box| {
+        const colors = @import("source_color_profile.zig");
+        const profile = try @import("document_provenance.zig").profile(&current);
+        box.look.line_color = @intCast(try colors.encodeNumber(profile, .line_color, box.look.line_color));
+        if (box.look.fill) |*color| color.* = @intCast(try colors.encodeNumber(profile, .win_brush_face_color, color.*));
+    }
     const create = @import("control_insert_xml.zig");
     const order = if (value.kind == .memo) try nextMemo(&current) else try nextOrder(&current);
     const fragment = try create.create(a, value, .{ .object = ids[0], .instance = ids[1], .paragraph = ids[2], .z_order = order }, options.max_xml_bytes);

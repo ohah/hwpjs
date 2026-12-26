@@ -21,6 +21,10 @@ pub const Colors = struct {
     pub fn stroke(self: *Colors, value: *?Values) !void {
         if (value.*) |*present| try self.line(present);
     }
+    /// The color of a shadow follows that of the line.
+    pub fn shadow(self: *Colors, value: *@import("drawing_paint_values.zig").Values) !void {
+        if (value.shadow) |*present| present.color = try policy.decodeNumber(try self.producer(), .line_color, present.color);
+    }
     fn other(self: *Colors, field: policy.Field, raw: []const u8) !?u32 {
         const color = policy.decode(try self.producer(), field, raw) orelse return null;
         return if (color == policy.decode(.{}, field, raw)) null else color;

@@ -46,6 +46,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
         errdefer local.deinit();
         var common = try @import("ellipse_common_source.zig").read(a, tree, node);
         try colors.stroke(&common.stroke);
+        try colors.shadow(&common.paint);
         try rows.append(a, .{ .node = node, .owner = .{ .paragraph = paragraph, .anchor_node = anchor_node, .anchor_unit = anchor_unit }, .local = local, .common = common });
     }
     return std.json.Stringify.valueAlloc(a, rows.items, .{});

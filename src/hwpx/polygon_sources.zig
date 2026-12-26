@@ -66,6 +66,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
         remaining_points -= points.len;
         var shared = try common.read(scratch, tree, node, .polygon);
         try colors.stroke(&shared.stroke);
+        try colors.shadow(&shared.paint);
         try rows.append(scratch, .{
             .node = node,
             .owner = .{ .paragraph = paragraph, .anchor_node = anchor_node, .anchor_unit = anchor_unit },

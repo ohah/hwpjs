@@ -50,7 +50,7 @@ const parallel = [_][]const u8{ "PARELLEL_LEFTTOP", "PARELLEL_RIGHTTOP", "PARELL
 pub fn shadow(w: *Work, request: model.Request) !void {
     const node = request.node;
     const before = try outline(w, node);
-    const values = .{ if (request.value >= 1 and request.value <= parallel.len) parallel[@intCast(request.value - 1)] else kinds[@intCast(request.value)], try w.print("#{X:0>6}", .{request.color}), try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}) };
+    const values = .{ if (request.value >= 1 and request.value <= parallel.len) parallel[@intCast(request.value - 1)] else kinds[@intCast(request.value)], try colors.encode(w.a, w.colors, .line_color, request.color), try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}) };
     if (w.child(node, "shadow")) |at| return w.add(try w.tag(at, &.{ "type", "color", "offsetX", "offsetY" }, values));
     // It follows the line and the fill.
     try w.add(w.after(core(w, node, "fillBrush") orelse before, try w.print("<hp:shadow xmlns:hp=\"{s}\" type=\"{s}\" color=\"{s}\" offsetX=\"{s}\" offsetY=\"{s}\" alpha=\"0\"/>", .{ uri, values[0], values[1], values[2], values[3] })));

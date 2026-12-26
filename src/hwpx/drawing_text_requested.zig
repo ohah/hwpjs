@@ -61,6 +61,7 @@ fn readUsing(a: std.mem.Allocator, session: *const editor.Session, section_index
             continue;
         };
         try colors.stroke(&source.stroke);
+        try colors.shadow(&source.paint);
         entry.* = .{ .node = node, .result = .{ .source = source } };
     }
     return .{ .entries = entries };

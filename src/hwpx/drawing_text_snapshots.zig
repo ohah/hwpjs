@@ -28,6 +28,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         const host = try @import("rectangle_display_host.zig").readCurrent(a, section, current.paragraphs, node);
         value.* = try snapshots.readWithHost(a, &section.tree, node, host);
         try colors.stroke(&value.stroke);
+        try colors.shadow(&value.paint);
     }
     return result;
 }

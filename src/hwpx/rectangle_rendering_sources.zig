@@ -24,6 +24,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     for (nodes.items, owners, rows) |node, owner, *row| {
         row.* = .{ .rectangle_node = node, .source = try rendering.read(a, tree, node), .owner = owner };
         try colors.stroke(&row.source.stroke);
+        try colors.shadow(&row.source.paint);
     }
     return rows;
 }

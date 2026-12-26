@@ -54,6 +54,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
     var value = try readWithHost(a, &section.tree, node, host);
     var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     try colors.stroke(&value.stroke);
+    try colors.shadow(&value.paint);
     return value;
 }
 
