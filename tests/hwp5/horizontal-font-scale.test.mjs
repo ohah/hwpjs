@@ -125,7 +125,7 @@ for (const format of ['hwp5', 'hwpx']) {
     const row = h.renderer.layout().rows.find((row) => row.kind === 'text');
     assert.deepEqual(
       row.boundaries.map((boundary) => boundary.x),
-      [0, 7.6, 15.2],
+      [0, 7.22, 14.82], // The letters stand 5% closer.
     );
     assert.ok(scales.filter(([x, y]) => x === 0.95 && y === 1).length >= 2);
     assert.deepEqual(Buffer.from((await h.send({ kind: 'save' }, false)).bytes), bytes);

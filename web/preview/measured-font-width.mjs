@@ -23,11 +23,9 @@ export function createMeasuredFontWidth(content) {
       metadata = source?.metadata;
     const advance = documentCharacterAdvance(text, source);
     if (advance !== null) return pixels() * advance || null;
-    if (typeof shape.bold !== 'boolean' || shape.italic !== false) return null;
+    if (shape.italic !== false) return null;
     const code = text.charCodeAt(0);
     if (code < 0x20 || code > 0x7e) return null;
-    // 굵은체의 직접 advance 근거는 숫자/소수점 범위입니다. 공백/라틴 전체로 확대하지 않습니다.
-    if (shape.bold && !((code >= 0x30 && code <= 0x39) || code === 0x2e)) return null;
     const selected =
       content.format === 'hwpx'
         ? metadata?.format === 'hwpx' &&

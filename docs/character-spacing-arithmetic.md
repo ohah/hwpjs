@@ -1,6 +1,6 @@
 # 글자 자간 산술 경계
 
-화면의 자간은 이 함수를 쓰지 않습니다. 저장된 줄에서 자간이 글자 폭이 아니라 글자 크기의 백분율로 확인되어 `character-font-metric-display.mjs`가 크기로 계산합니다. [근거](hancom-line-layout.md#글자-폭과-자간)
+화면의 자간은 이 함수를 쓰지 않습니다. 저장된 줄에서 자간이 그 글자 폭의 백분율로 확인되어 `character-font-metric-display.mjs`가 폭으로 계산합니다. [근거](hancom-line-layout.md#글자-폭과-자간)
 
 `character-spacing-arithmetic.mjs`는 조판 단위의 정수 glyph advance와 signed %에서 간격 delta만 계산합니다. 명목 font height나 CSS em을 advance 대신 사용하지 않습니다. 1000/-5는 -50, 500/-5는 -25이고 10/-5의 -0.5는 -1입니다.
 

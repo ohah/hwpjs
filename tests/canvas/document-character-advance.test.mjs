@@ -14,7 +14,7 @@ test('Hangul fills the square of its font and a space takes half of it', () => {
     ['HY견명조', 1],
     ['함초롬바탕', 0.97],
     ['KoPub돋움체 Light', 0.87],
-    ['나눔고딕', 0.96],
+    ['나눔고딕', 0.89],
     ['나눔명조', null],
   ])
     assert.equal(documentCharacterAdvance('가', font(name)), expected, name);
@@ -34,7 +34,8 @@ test('marks and Latin letters are known only for some fonts', () => {
   const batang = font('바탕');
   for (const [character, expected] of [
     ['ㆍ', 1],
-    ['□', 1],
+    ['□', 0.86],
+    ['○', 1],
     ['「', 1],
     ['①', 1],
     ['｢', 0.5],
@@ -52,14 +53,17 @@ test('marks and Latin letters are known only for some fonts', () => {
     assert.equal(documentCharacterAdvance(character, batang), expected, character);
   assert.equal(documentCharacterAdvance('□', font('함초롬바탕')), null);
   assert.equal(documentCharacterAdvance('·', font('함초롬바탕')), 0.35);
-  assert.equal(documentCharacterAdvance('”', font('한양신명조')), 0.64);
+  assert.equal(documentCharacterAdvance('”', font('한양신명조')), 0.45);
   for (const name of ['굴림체', '바탕체'])
-    for (const character of 'W0.(')
+    for (const character of 'W0(')
       assert.equal(documentCharacterAdvance(character, font(name)), 0.5, name);
+  assert.equal(documentCharacterAdvance('.', font('바탕체')), 0.48);
   assert.deepEqual(
     [...'0(.a'].map((character) => documentCharacterAdvance(character, font('휴먼명조'))),
-    [0.45, 0.36, 0.3, null],
+    [0.53, 0.31, 0.23, null],
   );
+  // Hancom Office's own version of it has wider marks.
+  assert.equal(documentCharacterAdvance('(', font('휴먼명조', { attributes: 2 })), 0.4);
   // The installed fonts of one width draw these as wide as a syllable. Hancom Office's own do not.
   assert.equal(documentCharacterAdvance('·', font('돋움체')), 1);
   assert.equal(documentCharacterAdvance('·', font('명조', { attributes: 2 })), 0.35);
@@ -91,7 +95,7 @@ test('a narrow mark is not stretched over the room of its letter', () => {
   assert.deepEqual(at('「', 60, 55), [['scale', 60 / 55], 0]);
 });
 
-test('letter spacing is a part of the letter size, for a narrow space as for a syllable', () => {
+test('letter spacing is a share of each letter, so a narrow space gives up less of it', () => {
   const content = {
     format: 'hwpx',
     characterShapes: [{ id: 0, height: 1500, bold: false, italic: false }],
@@ -130,6 +134,6 @@ test('letter spacing is a part of the letter size, for a narrow space as for a s
   near(syllable.width, 18);
   near(syllable.advance, 18 - 1.8);
   near(space.width, 9);
-  near(space.advance, 9 - 1.8);
+  near(space.advance, 9 - 0.9);
   assert.equal(syllable.height, 20, 'a tall glyph of another font does not raise the line');
 });

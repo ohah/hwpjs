@@ -24,8 +24,9 @@ export function createTextLineWidth(boundaries, initialWidth = 0) {
   return {
     nextX: () => nextX,
     width: () => width,
+    /** The last letter of a line gives up its share of the letter spacing too. */
     probe(measured) {
-      return Math.max(width, nextX + values(measured).glyphWidth);
+      return Math.max(width, nextX + values(measured).advance);
     },
     /** What hangs past the end of the line takes no width from it. */
     add(measured, endUnit, hangs = false) {

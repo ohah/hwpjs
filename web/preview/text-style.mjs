@@ -139,13 +139,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   resolve.characterAdvance = (paragraph, unit, kind, width) =>
     kind !== 'text'
       ? width
-      : metrics.characterAdvance(
-          shapeAt(paragraph, unit, kind)?.id,
-          paragraph?.text,
-          unit,
-          width,
-          letterSize(paragraph, unit),
-        );
+      : metrics.characterAdvance(shapeAt(paragraph, unit, kind)?.id, paragraph?.text, unit, width);
   resolve.script = script;
   resolve.relief = (paragraph, unit, kind = 'text') =>
     kind !== 'text' || paragraph?.text?.[unit] === '\ufffc'

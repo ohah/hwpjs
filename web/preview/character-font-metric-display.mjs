@@ -28,8 +28,8 @@ export function createCharacterFontMetricDisplay(content) {
       const ratio = value('ratio', id, text, unit);
       return Number.isInteger(ratio) && ratio >= 50 && ratio <= 200 ? ratio / 100 : 1;
     },
-    /** `em` is the size of the letters as they are set. The space between them is a part of it. */
-    characterAdvance(id, text, unit, width, em) {
+    /** The space between letters is a part of the width of each, so a narrow one gives up less. */
+    characterAdvance(id, text, unit, width) {
       if (!Number.isFinite(width) || width < 0) throw new RangeError('InvalidTextMeasurement');
       const percent = value('spacing', id, text, unit);
       if (
@@ -39,7 +39,7 @@ export function createCharacterFontMetricDisplay(content) {
         /[\t\r\n\ufffc]/u.test(text?.[unit] ?? '')
       )
         return width;
-      const advance = width + (em * percent) / 100;
+      const advance = width * (1 + percent / 100);
       if (!Number.isFinite(advance)) throw new RangeError('InvalidTextMeasurement');
       return Math.max(0, advance);
     },

@@ -32,12 +32,12 @@ const fonts = new Map([
   ].map((name) => [name, SQUARE]),
   ['함초롬바탕', 0.97],
   ['HCR Batang', 0.97],
-  ['함초롬돋움', 0.97],
-  ['HCR Dotum', 0.97],
-  ['나눔고딕', 0.96],
-  ['NanumGothic', 0.96],
-  ['한컴 고딕', 0.94],
-  ['한컴 윤고딕 230', 0.9],
+  ['함초롬돋움', 0.93],
+  ['HCR Dotum', 0.93],
+  ['나눔고딕', 0.89],
+  ['NanumGothic', 0.89],
+  ['한컴 고딕', 0.84],
+  ['한컴 윤고딕 230', 0.86],
 ]);
 const families = [
   [/^HY/, SQUARE],
@@ -61,17 +61,24 @@ const typewriter = new Set([
 // the comma and full stop, and the marks in pairs for each other.
 const malgun = {
   0: 0.54,
-  '(': 0.31,
-  '.': 0.24,
-  '-': 0.6,
+  '(': 0.26,
+  '.': 0.18,
+  '-': 0.35,
   ':': 0.16,
   '/': 0.37,
-  '*': 0.28,
+  '*': 0.39,
   '%': 0.76,
-  '·': 0.24,
+  '·': 0.21,
+  '‧': 0.26,
+  '“': 0.33,
+  '※': 0.87,
   '•': 0.52,
   '’': 0.2,
-  '」': 0.68,
+  '」': 0.58,
+  a: 0.59,
+  A: 0.6,
+  I: 0.27,
+  L: 0.35,
 };
 const batang = {
   0: 0.595,
@@ -85,6 +92,9 @@ const batang = {
   ':': 0.3,
   '%': 0.824,
   '°': 0.45,
+  '’': 0.27,
+  '□': 0.86,
+  I: 0.25,
   a: 0.536,
   b: 0.59,
   c: 0.526,
@@ -108,20 +118,37 @@ const batang = {
   x: 0.602,
   y: 0.605,
 };
-const hamchorom = { 0: 0.59, '(': 0.48, '.': 0.25, '-': 0.42, '·': 0.35, '’': 0.35 };
-const dotum = { 0: 0.6, '(': 0.46, '.': 0.5 };
+const hamchorom = {
+  0: 0.56,
+  '(': 0.29,
+  '.': 0.28,
+  '-': 0.49,
+  '·': 0.35,
+  '’': 0.35,
+  '“': 0.5,
+  '」': 0.63,
+};
+const dotum = { 0: 0.6, '(': 0.38, '.': 0.35 };
+const nanum = { 0: 0.53 };
 const known = new Map([
-  ['휴먼명조', { 0: 0.45, '(': 0.36, '.': 0.3, '-': 0.48 }],
-  ['HCI Poppy', { 0: 0.49, '(': 0.34, '.': 0.26, '-': 0.62 }],
+  ['휴먼명조', { 0: 0.53, '(': 0.31, '.': 0.23, '-': 0.33, ㅇ: 0.93, A: 0.52, I: 0.28 }],
+  ['HCI Poppy', { 0: 0.497, '(': 0.34, '.': 0.28, '-': 0.35 }],
   ['바탕', batang],
   ['Batang', batang],
   ['맑은 고딕', malgun],
   ['Malgun Gothic', malgun],
-  ['한컴바탕', { 0: 0.58, '(': 0.45, '.': 0.4 }],
+  ['한컴바탕', { 0: 0.56, '(': 0.49, '.': 0.22 }],
   ['함초롬바탕', hamchorom],
   ['HCR Batang', hamchorom],
   ['HYSinMyeongJo-Medium', { 0: 0.65, '(': 0.5, '.': 0.29, '-': 1 }],
-  ['HY신명조', { 0: 0.65, '(': 0.51, '.': 0.29 }],
+  ['HY신명조', { 0: 0.62, '(': 0.51, '.': 0.29 }],
+  ['HY헤드라인M', { 0: 0.4, '(': 0.38 }],
+  ['궁서', { '.': 0.22 }],
+  ['Gungsuh', { '.': 0.22 }],
+  ['바탕체', { '.': 0.48 }],
+  ['BatangChe', { '.': 0.48 }],
+  ['나눔고딕', nanum],
+  ['NanumGothic', nanum],
   ['돋움', dotum],
   ['Dotum', dotum],
 ]);
@@ -129,18 +156,22 @@ const known = new Map([
 const ownFont = ({ metadata }) =>
   metadata?.format === 'hwpx' ? metadata.font?.type === 'HFT' : (metadata?.attributes & 3) === 2;
 
+// The version of this font that only Hancom Office draws has wider marks.
+const own = new Map([['휴먼명조', { '(': 0.4, '.': 0.28, '·': 0.6 }]]);
 // Hancom Office has fonts of its own by these names too, whose letters `HFT_ASCII_METRICS` knows.
 const installed = new Map([
   ['한양신명조', { 0: 0.65, '(': 0.5, '.': 0.37 }],
-  ['한양중고딕', { 0: 0.55, '(': 0.41, '.': 0.41, '-': 0.65 }],
+  ['한양중고딕', { 0: 0.55, '(': 0.41, '.': 0.41, '-': 0.65, '·': 0.9 }],
 ]);
 const pairs = { ')': '(', ',': '.', '‘': '’', '「': '」', '>': '<', '”': '“' };
 // The marks of this font are as wide in either of its versions.
-const marks = new Map([['한양신명조', { '“': 0.64, '․': 1, '·': 0.4 }]]);
+const marks = new Map([['한양신명조', { '“': 0.45, '’': 0.22, '․': 1, '‧': 0.5, '·': 0.4 }]]);
 const knownAdvance = (character, source) => {
   const key = /[0-9]/.test(character) ? 0 : (pairs[character] ?? character);
+  const hancom = ownFont(source);
   return (
-    (known.get(source.name) ?? (ownFont(source) ? undefined : installed.get(source.name)))?.[key] ??
+    (hancom ? own.get(source.name)?.[key] : undefined) ??
+    (known.get(source.name) ?? (hancom ? undefined : installed.get(source.name)))?.[key] ??
     marks.get(source.name)?.[key]
   );
 };
