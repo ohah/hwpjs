@@ -291,7 +291,8 @@ export function projectCellPageCuts(
           const crosses = itemTop < fragment.start || itemBottom > fragment.end;
           let part = null;
           if (item.kind !== 'gap' && crosses) {
-            if (item.height <= tallest) return unavailable('SplitNestedCellContent');
+            if (item.height <= tallest && !item.divides)
+              return unavailable('SplitNestedCellContent');
             part = nestedItemPageSlice(item, itemTop, fragment.start, fragment.end);
             if (!part) continue;
           }

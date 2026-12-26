@@ -1,6 +1,7 @@
 import { tableCellInsets } from './table-insets.mjs';
 import { tableCellRowInk, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 import { cellRowSplitPolicy } from './cell-row-split-policy.mjs';
+import { dividesAt } from './nested-table-division.mjs';
 
 // Keeps a moved line on the far side of the cut when the sums round differently.
 const EPSILON = 1e-6;
@@ -66,8 +67,11 @@ export function settleSplitRow(
     const insets = tableCellInsets(padding, cell),
       flow = flows.get(cell.listNode),
       offset = boxes[index].y - originY + insets.top,
-      items = [...flow.rows, ...(flow.boxes ?? [])],
-      start = firstBehind(items, cut - offset);
+      // A table in the cell that was divided for this page has its lines in place already.
+      divided = dividesAt(flow, cut - offset),
+      items = [...flow.rows, ...(flow.boxes ?? []).filter((box) => !box.divides)],
+      start = divided ? Infinity : firstBehind(items, cut - offset);
+    if (divided) behind = true;
     if (items.some((item) => item.y < start && !isZeroAdvanceCellAnchor(item))) kept = true;
     let height = flow.height;
     if (start !== Infinity) {

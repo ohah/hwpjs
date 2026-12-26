@@ -1,4 +1,5 @@
 import { tableRowBands } from './table-row-bands.mjs';
+import { holdsDivisibleTable } from './nested-table-division.mjs';
 import { tableCellRowExtent, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 
 // Classify measured source row bands; do not select or move a page boundary.
@@ -23,7 +24,7 @@ export function cellRowSplitPolicy(table, measured, { top = 0 } = {}) {
     const flow = measured.flows.get(cell.listNode);
     const count = cellFlowLineCount(flow, table.section);
     if (count === null) return fail();
-    multiline.push(count > 1);
+    multiline.push(count > 1 || holdsDivisibleTable(flow));
   }
   const ends = [0];
   for (const height of measured.grid.rows) ends.push(ends.at(-1) + height);

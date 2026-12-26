@@ -5,6 +5,12 @@ import { prepareTablePageBands } from './table-page-bands.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { supportsSplitTableCaption } from './table-caption-fragment.mjs';
 import { statedFirstPart } from './stated-table-height.mjs';
+import { holdsDivisibleTable } from './nested-table-division.mjs';
+
+/** Whether a table in a cell takes its place from the cell alone. */
+const standsInCell = ({ table }) =>
+  table.sourceGeometry?.vertical_relative === 2 &&
+  [2, 3].includes(table.sourceGeometry.horizontal_relative);
 
 // Select measured cuts for oversized bands or splittable residual flow.
 // Capacity, glyph boundaries and atomic row protection remain in the cut planner.
@@ -40,9 +46,16 @@ export function automaticCellCutMode(entry, setting, options = {}, flows = []) {
     return 'none';
   // Out-of-cell floating references need the full-cell projection path until
   // their cross-fragment ownership can be represented without clipping them.
+  const floating =
+    entry.measured?.flows instanceof Map
+      ? [...entry.measured.flows.values()].filter((flow) => flow.floatingTables?.length)
+      : [];
   if (
-    entry.measured?.flows instanceof Map &&
-    [...entry.measured.flows.values()].some((flow) => flow.floatingTables?.length)
+    floating.length &&
+    !(
+      floating.some(holdsDivisibleTable) &&
+      floating.every(({ floatingTables }) => floatingTables.every(standsInCell))
+    )
   )
     return 'none';
   // The file tells that this table goes on over pages.

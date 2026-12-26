@@ -199,6 +199,7 @@ export function planMeasuredCellCuts(
       );
       if (nested.state !== 'placed') return nested;
       for (const nestedBox of nested.boxes) {
+        if (nestedBox.divides) continue;
         const start = nestedBox.y - origin.y;
         bands.push({ start, end: start + nestedBox.height, divisible: true });
       }

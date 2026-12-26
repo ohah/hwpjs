@@ -8,6 +8,7 @@ import {
 } from './table-cell-band.mjs';
 import { anchored, settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
+import { divideNestedTables } from './nested-table-division.mjs';
 import { statedFirstPart } from './stated-table-height.mjs';
 import { tableSourceCellMinimumHeight } from './table-source-cell-size.mjs';
 
@@ -21,20 +22,32 @@ const EPSILON = 1e-6;
  * line to the following page, and the row grows by what the longest cell needs. The changed
  * measurement comes back as `measured`; the caller projects that one.
  */
-export function planPageableCellCuts(table, measured, capacity, options = {}) {
-  const ruled = planUnsettledCellCuts(table, measured, capacity, options);
+export function planPageableCellCuts(table, source, capacity, options = {}) {
+  let measured = source,
+    ruled = planUnsettledCellCuts(table, measured, capacity, options);
   if (ruled.state !== 'planned' || !options.repeatedMargins) return ruled;
-  let raised = measured;
   const firstEnd = toldFirstEnd(table, measured, capacity, options, ruled),
-    told =
-      firstEnd === null
-        ? null
-        : planUnsettledCellCuts(
-            table,
-            (raised = raiseText(table, measured, firstEnd, options)),
-            capacity,
-            { ...options, firstEnd },
-          );
+    divided =
+      (firstEnd !== null &&
+        withDividedTables(table, measured, capacity, { ...options, firstEnd })) ||
+      withDividedTables(table, measured, capacity, options);
+  if (divided) {
+    const cuts = planUnsettledCellCuts(table, divided, capacity, options);
+    if (cuts.state === 'planned') {
+      measured = divided;
+      ruled = cuts;
+    }
+  }
+  let raised = measured;
+  const told =
+    firstEnd === null
+      ? null
+      : planUnsettledCellCuts(
+          table,
+          (raised = raiseText(table, measured, firstEnd, options)),
+          capacity,
+          { ...options, firstEnd },
+        );
   const plan = told?.state === 'planned' && !told.firstPageSkipped ? told : ruled;
   if (plan === told) {
     options = { ...options, firstEnd };
@@ -50,8 +63,25 @@ export function planPageableCellCuts(table, measured, capacity, options = {}) {
       ? trimSpaceAtCuts(table, current, padding, options.origin.y, settled.fragments)
       : current;
   if (trimmed !== current) return { ...settled, measured: trimmed };
-  return plan === told && !settled.measured ? { ...settled, measured } : settled;
+  return measured !== source && !settled.measured ? { ...settled, measured } : settled;
 }
+
+/** The same table with the tables in its cells divided where the pages end. */
+const withDividedTables = (table, measured, capacity, options) =>
+  divideNestedTables(
+    table,
+    measured,
+    capacity,
+    options,
+    (next) => planUnsettledCellCuts(table, next, capacity, options),
+    (current, cell, flow) => {
+      const { top, bottom } = tableCellInsets(resolveTablePadding(table, options.padding), cell),
+        box = current.grid.cells[table.cells.indexOf(cell)],
+        growth = Array.from({ length: table.rows }, () => 0);
+      growth[cell.row + cell.rowSpan - 1] = Math.max(0, flow.height + top + bottom - box.height);
+      return grown(table, current, new Map(current.flows).set(cell.listNode, flow), growth);
+    },
+  );
 
 /** Text in the middle or at the foot of a high cell stays on the first page when it fits there. */
 function raiseText(table, measured, end, options) {
@@ -296,7 +326,11 @@ function pushLinesPast(table, measured, padding, originY, cut, extent) {
     growth[last] = Math.max(growth[last], height + insets.top + insets.bottom - box.height);
     moved = true;
   }
-  if (!moved) return null;
+  return moved ? grown(table, measured, flows, growth) : null;
+}
+
+/** The table with other text in its cells, and with its rows higher by `growth`. */
+function grown(table, measured, flows, growth) {
   const before = [0];
   for (const value of growth) before.push(before.at(-1) + value);
   return {
