@@ -128,8 +128,8 @@ pub const Merge = struct {
             var records: std.ArrayList(BinData) = .empty;
             for (list.items) |record| try records.append(self.a, try BinData.parse(record));
             const physical = (try @import("../chart/create_single_ids.zig").plan(records.items, self.names.items)).physical;
-            const extension = target.extension_utf16 orelse std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("OLE"));
-            const path = try @import("../container/paths.zig").binary(self.a, physical, extension);
+            // An OLE object whose record names no extension is found by a name without one.
+            const path = try @import("../container/paths.zig").binary(self.a, physical, target.extension_utf16 orelse &.{});
             // The file is stored as it is, without compression.
             const own = try self.a.dupe(u8, payload);
             try put(own, 0, u16, (try get(own, 0, u16) & 15) | 0x20);
