@@ -831,7 +831,10 @@ pub const History = struct {
         const next = try E.create(self.allocator, policy_limit.max_retained_bytes, policy_limit.max_checkpoint_owned_bytes);
         var transferred = false;
         defer if (!transferred) next.deinit();
-        const charge = try document.reservation(s, &candidate, policy_limit.max_checkpoint_bytes);
+        // Either side can be the one that is parked, always as it was at this edge. Its text may have
+        // room to spare in its buffers. The limit of one state would leave space for one insertion.
+        const parked = @max(self.stack.current.payload_bytes, payload);
+        const charge = try document.reservation(s, &candidate, @min(policy_limit.max_checkpoint_bytes, parked *| 2 +| 1024 * 1024));
         // Keep later checkpoint upgrades subject to the same entry and stack budget.
         if (charge > policy_limit.max_retained_bytes) return error.HistoryEntryOwnedLimitExceeded;
         next.parked_document_bytes = charge;
