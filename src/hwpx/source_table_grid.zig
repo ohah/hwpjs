@@ -129,7 +129,7 @@ fn inspectList(a: std.mem.Allocator, t: *const Tree, list: usize) !void {
         if (try t.attributeValue(a, list, "", name)) |value| if (try fields.boolean(a, value, 4096)) return error.UnsupportedSourceTableStructure;
     }
     try allowed(t, list, &.{"p"});
-    try attributes(a, t, list, &.{ "id", "textDirection", "lineWrap", "vertAlign", "linkListIDRef", "linkListNextIDRef", "textWidth", "textHeight", "hasTextRef", "hasNumRef" });
+    try attributes(a, t, list, &.{ "id", "metatag", "textDirection", "lineWrap", "vertAlign", "linkListIDRef", "linkListNextIDRef", "textWidth", "textHeight", "hasTextRef", "hasNumRef" });
     try emptyId(a, t, list);
 }
 /// The caption keeps its own text and objects.
@@ -208,7 +208,7 @@ fn validateGridPlacement(t: *const Tree, selected: usize) !void {
 const own_children = [_][]const u8{ "sz", "pos", "outMargin", "inMargin", "tr" };
 /// These describe the whole table and keep their content. Only the caption width
 /// and the zone bounds follow the grid.
-const kept_children = [_][]const u8{ "caption", "cellzoneList", "shapeComment", "parameterset", "metaTag" };
+const kept_children = [_][]const u8{ "caption", "cellzoneList", "shapeComment", "parameterset", "metaTag", "label" };
 
 fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: u32, limit: usize) !Grid {
     try validateGridPlacement(t, table);

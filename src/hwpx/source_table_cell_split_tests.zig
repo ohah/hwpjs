@@ -165,6 +165,27 @@ test "HWPX source cell split divides cells of one column by their own sizes" {
     }
 }
 
+test "HWPX source cell split keeps an object wider than the first piece" {
+    const split = @import("source_table_cell_split.zig");
+    const object = "<hp:pic id='7'><hp:sz width='80' height='50'/><hp:pos treatAsChar='1'/></hp:pic>";
+    const source = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:hp='http://www.hancom.co.kr/hwpml/2011/paragraph'><hp:p id='0'><hp:run><hp:tbl id='1' rowCnt='1' colCnt='1'><hp:sz width='100' height='100' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/><hp:label topmargin='0'/><hp:tr><hp:tc><hp:subList id='' metatag=''><hp:p id='1'><hp:run>" ++ object ++ "</hp:run></hp:p></hp:subList><hp:cellAddr rowAddr='0' colAddr='0'/><hp:cellSpan rowSpan='1' colSpan='1'/><hp:cellSz width='100' height='100'/></hp:tc></hp:tr></hp:tbl></hp:run></hp:p></s:sec>";
+    var tree = try @import("section_tree.zig").parse(a, source, 0, 0, .{});
+    defer tree.deinit(a);
+    const table = for (tree.elements, 0..) |_, i| {
+        if (fields.childIs(&tree, i, "tbl")) break i;
+    } else return error.MissingTestTable;
+    const result = try split.prepare(a, source, .{
+        .target = .{ .element = table },
+        .expected_rows = 1,
+        .expected_columns = 1,
+        .options = .{ .rectangle = .{ .top = 0, .left = 0, .bottom = 1, .right = 1 }, .selected_cells = 1, .rows = 1, .columns = 2, .mode = .each, .equalize_rows = false },
+        .fresh_paragraph_ids = &.{1000},
+    });
+    defer a.free(result);
+    try std.testing.expectEqual(1, std.mem.count(u8, result, object));
+    try std.testing.expectEqual(2, std.mem.count(u8, result, "<hp:tc>"));
+}
+
 test "HWPX source cell split linear work for N32 N64 N128 independent source cells" {
     const split = @import("source_table_cell_split.zig");
     for ([_]u32{ 32, 64, 128 }) |n| {

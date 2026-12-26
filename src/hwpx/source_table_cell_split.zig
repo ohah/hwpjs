@@ -254,15 +254,8 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
             } else merged.items,
         });
     }
-    // The first piece keeps the content of its cells.
-    var group_index: usize = 0;
-    for (original.cells, selected) |cell, is_selected| {
-        if (!is_selected) continue;
-        const piece = groups.items[group_index];
-        if (settings.mode == .each) group_index += 1;
-        const width = piece.widths[1] - piece.widths[0];
-        if (width < cell.width) try content_rules.requireWidth(a, &tree, table, cell.node, cell.list, width);
-    }
+    // The first piece keeps the content of its cells. An object wider than it hangs over, as in
+    // Hancom Office.
     const nx = try edgeIndex(a, x, groups.items, true);
     const ny = try edgeIndex(a, y, groups.items, false);
     const rows = ny.values.len - 1;

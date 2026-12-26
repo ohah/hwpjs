@@ -23,7 +23,7 @@ const refusal = (error: string) => {
     error === 'UnsupportedSourceTableSplitSelection' ||
     error === 'UnsupportedSourceTableSplitMode'
   )
-    return 'HWP5는 원본 셀 하나를 지원합니다. 여러 셀 나누기는 후속 지원 범위입니다.';
+    return 'HWP에서는 한 번에 한 셀을 나눌 수 있습니다. 셀 하나를 고르세요.';
   if (error === 'UnsupportedSourceTableGrid')
     return '이 표에는 현재 나눌 수 없는 병합·보호·중첩 또는 복잡한 셀 구조가 있습니다.';
   if (
@@ -33,7 +33,7 @@ const refusal = (error: string) => {
       'UnsupportedSectionStructure',
     ].includes(error)
   )
-    return '구역에 지원하지 않는 필드나 개체가 있어 셀을 나눌 수 없습니다.';
+    return '구역에 이 편집기가 알지 못하는 필드나 개체가 있어 셀을 나눌 수 없습니다.';
   if (error === 'UnsupportedSourceTableSplitHeights')
     return '현재 행 높이를 유지하는 이 분할은 지원하지 않습니다. 줄 높이를 같게 하거나 나눌 줄 수를 바꾸세요.';
   if (/^UnsupportedSourceTable(?:Split)?Geometry$/.test(error))
