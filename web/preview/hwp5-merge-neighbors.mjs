@@ -17,14 +17,25 @@ export function hwp5MergeNeighbors(flows) {
   return next;
 }
 
-/** Only pairs that are not adjacent in the flat list need an explicit neighbour. */
+/**
+ * Only pairs that are not adjacent in the flat list need an explicit neighbour. The first and the
+ * last paragraph of a list have none (null), so that a key there does nothing.
+ */
 export function attachHwp5MergeNeighbors(content, section, flows) {
   const rows = new Map(
     content.paragraphs.filter((row) => row.section === section).map((row) => [row.paragraph, row]),
   );
-  for (const [left, right] of hwp5MergeNeighbors(flows)) {
+  const next = hwp5MergeNeighbors(flows),
+    followers = new Set(next.values());
+  for (const [left, right] of next) {
     if (right === left + 1) continue;
     if (rows.has(left)) rows.get(left).nextMergeParagraph = right;
     if (rows.has(right)) rows.get(right).previousMergeParagraph = left;
+  }
+  for (const flow of flows) {
+    const row = owner(flow) === null ? undefined : rows.get(flow.paragraph);
+    if (!row) continue;
+    if (!next.has(flow.paragraph)) row.nextMergeParagraph = null;
+    if (!followers.has(flow.paragraph)) row.previousMergeParagraph = null;
   }
 }

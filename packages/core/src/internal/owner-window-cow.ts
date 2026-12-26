@@ -439,7 +439,12 @@ export function isPlainOwnerBaseline(content: any, section: number, paragraph: n
         owner = row;
         if (Object.keys(row).some((k) => !OWNER_KEYS.has(k))) return false;
         for (const key of MERGE_NEIGHBOR_KEYS)
-          if (Object.hasOwn(row, key) && (!Number.isSafeInteger(row[key]) || row[key] < 0))
+          // Null is the end of its text list.
+          if (
+            Object.hasOwn(row, key) &&
+            row[key] !== null &&
+            (!Number.isSafeInteger(row[key]) || row[key] < 0)
+          )
             return false;
         for (const key of ['automaticNumbers', 'automaticNumberPrefixes', 'pageControls'])
           if (!Array.isArray(row[key]) || row[key].length) return false;

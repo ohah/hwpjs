@@ -138,8 +138,9 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
             at === 15 ? { ...row, [key]: value } : row,
           ),
         });
-      for (const value of [0, 14]) assert.equal(neighborProbe(value), true);
-      for (const value of [undefined, null, false, -1, 1.5, '14', {}])
+      // Null is the end of its text list.
+      for (const value of [0, 14, null]) assert.equal(neighborProbe(value), true);
+      for (const value of [undefined, false, -1, 1.5, '14', {}])
         assert.equal(neighborProbe(value), false);
     }
     const legacy = { ...state.content };
