@@ -72,8 +72,8 @@ export function createObjectClipboard(options: {
 }) {
   const { editor, status } = options;
 
-  /** Keeps an object by its place in the text. */
-  function keep(place: Place, token: StateToken, table = false): Kept | null {
+  /** Reads an object by its place in the text, with a small document that holds it. */
+  function read(place: Place, token: StateToken) {
     const content = editor.getEditorState().content as
       | { format?: string; paragraphs?: readonly any[] }
       | undefined;
@@ -101,7 +101,13 @@ export function createObjectClipboard(options: {
         return { object: answer.object as CopiedObjectPlace, bytes: answer.bytes };
       });
     ready.catch(() => {});
-    kept = { id: crypto.randomUUID(), format: content!.format!, table, ready };
+    return { format: content!.format!, ready };
+  }
+  /** Keeps an object for a later paste. */
+  function keep(place: Place, token: StateToken, table = false): Kept | null {
+    const own = read(place, token);
+    if (!own) return null;
+    kept = { id: crypto.randomUUID(), table, ...own };
     untouched = true;
     watch(options.view);
     return kept;
@@ -120,12 +126,13 @@ export function createObjectClipboard(options: {
     }
     return null;
   }
-  const insertAt = (target: SelectionTarget, { object, bytes }: Copied) =>
+  const insertAt = (target: SelectionTarget, { object, bytes }: Copied, undoWithPrevious = false) =>
     editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
       target,
       selectionVersion: editor.getEditorState().stateVersion,
       bytes,
       ...(object && { object }),
+      ...(undoWithPrevious && { undoWithPrevious: true as const }),
     });
 
   async function insert(own: Kept) {
@@ -184,6 +191,8 @@ export function createObjectClipboard(options: {
   }
 
   return {
+    read,
+    insertAt,
     keep,
     /** For a selected object. The clipboard takes a promise, as a press allows it only briefly. */
     async copy(place: Place, token: StateToken, clipboard: ObjectClipboardTarget) {

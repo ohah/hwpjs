@@ -13,6 +13,8 @@ export interface InsertDocumentPayload {
   readonly bytes: Uint8Array;
   /** Takes only this object, by the numbers of a `copy-object` read, into the paragraph of the caret. */
   readonly object?: CopiedObjectPlace;
+  /** Undo and redo take this edit and the one before it together. */
+  readonly undoWithPrevious?: true;
 }
 
 export interface CopiedObjectPlace {
@@ -92,11 +94,19 @@ function fields(input: unknown, keys: readonly string[], error: string) {
 
 export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayload {
   const single = !!input && typeof input === 'object' && Object.hasOwn(input, 'object');
-  const { target, selectionVersion, bytes, object } = fields(
+  const joined = !!input && typeof input === 'object' && Object.hasOwn(input, 'undoWithPrevious');
+  const { target, selectionVersion, bytes, object, undoWithPrevious } = fields(
     input,
-    ['target', 'selectionVersion', 'bytes', ...(single ? ['object'] : [])],
+    [
+      'target',
+      'selectionVersion',
+      'bytes',
+      ...(single ? ['object'] : []),
+      ...(joined ? ['undoWithPrevious'] : []),
+    ],
     'InvalidDocumentInsertPayload',
   );
+  if (joined && undoWithPrevious !== true) throw Error('InvalidDocumentInsertPayload');
   const place = single
     ? fields(object, ['section', 'paragraph', 'unit'], 'InvalidDocumentInsertObject')
     : undefined;
@@ -125,6 +135,7 @@ export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayl
     selectionVersion: selectionVersion as number,
     bytes: new Uint8Array(bytes),
     ...(place && { object: place as unknown as CopiedObjectPlace }),
+    ...(joined && { undoWithPrevious: true as const }),
   };
 }
 
@@ -239,5 +250,6 @@ export function documentInsertMessage(
     binding: admission.binding,
     bytes: payload.bytes,
     ...(payload.object && { object: payload.object }),
+    ...(payload.undoWithPrevious && { undoWithPrevious: true }),
   };
 }

@@ -58,13 +58,17 @@ import {
   createObjectSelection,
   objectPlace,
   selectedObjectMark,
+  inlineObjectPlace,
   type SelectedObjectMark,
   bindObjectSelectionEvents,
   equalTarget,
   type CanvasObjectPropertiesRequest,
   type CanvasSelectedObject,
 } from './object-selection.ts';
+import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
 import { selectDocumentTextObservation } from './document-text-selection.ts';
+// @ts-ignore Pure place rules shared with their tests.
+import { placeAfterRemoval } from '../../../web/preview/object-drop-place.mjs';
 // @ts-ignore Shared direct range namespace/unique generated-owner admission.
 import { textRangeTarget } from '../../../web/preview/text-range-target.mjs';
 // @ts-ignore Existing client/scroll/scale projection, never a synthetic hit target.
@@ -404,6 +408,7 @@ export function createCanvasSurface({
     observedStateVersion = -1;
   let checkBoxControls: any, formTextControls: any;
   let chartResizeControls: ReturnType<typeof createChartResizeControls> | undefined;
+  let inlineObjectMove: ReturnType<typeof createInlineObjectMove> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
   let documentReadPermit: ReturnType<typeof createDocumentTextReadPermit> | undefined;
   let nonTextHistoryAdmissionReady = false;
@@ -1362,13 +1367,17 @@ export function createCanvasSurface({
           renderer?.viewScale() ?? 1,
           viewport.scrollLeft,
         ),
-      drag: (press, event) => chartResizeControls?.begin(press, event),
+      drag: (press, event) => {
+        chartResizeControls?.begin(press, event);
+        inlineObjectMove?.begin(press, event);
+      },
     });
   const cleanup = () => {
     if (closed) return;
     closed = true;
     unbindObjectSelection();
     chartResizeControls?.close();
+    inlineObjectMove?.close();
     drawingGesture.cancel();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
@@ -1836,6 +1845,25 @@ export function createCanvasSurface({
           }),
         );
       },
+    });
+    // Ahead of the controls that move an object over the page and keep its events.
+    inlineObjectMove = createInlineObjectMove({
+      canvas,
+      viewport,
+      container,
+      window: realm,
+      scale: () => renderer.viewScale(),
+      selected() {
+        const state = editor.getEditorState();
+        const selection = objectSelection?.current();
+        return selection && objectHostFocused() && rangeWritable(state)
+          ? inlineObjectPlace(state.content, selection.target)
+          : null;
+      },
+      selectedBox: () => renderer.selectedObjectBox?.() ?? null,
+      dropPlace: (event) => direct.dropPlaceAt(event),
+      take: () => chartResizeControls?.leave(),
+      move: (from, to) => void moveInlineObject(from, to),
     });
     chartResizeControls = createChartResizeControls({
       canvas,
@@ -2312,6 +2340,97 @@ export function createCanvasSurface({
     !direct.hasCellBlock() &&
     direct.tableCellPlace() === null &&
     objectClipboard.pasteTables(html, otherwise);
+  const selectedObjectRemoval = (selection: CanvasSelectedObject) => {
+    const [can, remove] = {
+      picture: ['canRequestPictureDeletion', 'requestPictureDeletion'] as const,
+      drawing: ['canRequestDrawingDeletion', 'requestDrawingDeletion'] as const,
+      equation: ['canRequestEquationDeletion', 'requestEquationDeletion'] as const,
+      chart: ['canRequestChartDeletion', 'requestChartDeletion'] as const,
+      'hwp5-chart': ['canRequestChartDeletion', 'requestChartDeletion'] as const,
+    }[selection.target.kind];
+    const canRemove = () =>
+      objectSelection?.current() === selection && objectSelection[can]() === true;
+    return { canRemove, remove: () => canRemove() && objectSelection![remove]() };
+  };
+  /** Runs until it gives something, or for a while. */
+  const waitFor = async <T>(read: () => T | null | undefined | false, time: number) => {
+    for (const end = Date.now() + time; !closed && Date.now() < end;) {
+      const value = read();
+      if (value) return value;
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+    return null;
+  };
+  let movingObject = false;
+  /** An object of a line goes to another place in the text. One undo takes it back. */
+  const moveInlineObject = async (from: TextPlace, to: TextPlace) => {
+    const before = editor.getEditorState();
+    const selection = objectSelection?.current();
+    const copy = selection && objectClipboard.read(from, before.token);
+    if (movingObject || !selection || !copy) return;
+    const rows = (state: typeof before): any[] => (state.content as any)?.paragraphs ?? [];
+    const { target } = selection;
+    const inner = (row: any) =>
+      target.kind === 'drawing' &&
+      row.section === target.section &&
+      row.drawingText?.drawingNode === target.drawingNode;
+    const landing = rows(before).find(
+      (row) => row.section === to.section && row.paragraph === to.paragraph,
+    );
+    if (!landing || inner(landing)) return status('개체를 자기 안으로는 옮길 수 없습니다.');
+    movingObject = true;
+    let removed = false;
+    try {
+      const copied = await copy.ready;
+      const removal = selectedObjectRemoval(selection);
+      const ready = await waitFor(removal.canRemove, 3000);
+      if (!ready || editor.getEditorState() !== before || !removal.remove())
+        return status('이 개체는 옮길 수 없습니다.');
+      const after = await waitFor(() => {
+        const state = editor.getEditorState();
+        return (
+          state.status === 'ready' &&
+          state.nativeHistoryRevision !== before.nativeHistoryRevision &&
+          state
+        );
+      }, 30_000);
+      if (!after) return;
+      removed = true;
+      const place = placeAfterRemoval({
+        before: rows(before),
+        after: rows(after),
+        from,
+        to,
+        inner,
+      });
+      if (!place) throw Error('ObjectDropPlaceUnavailable');
+      const { section, paragraph, unit } = place;
+      const caret = await waitFor(() => {
+        const at = editor.getEditorState().selection as SelectionTarget | null | undefined;
+        if (
+          at &&
+          at.section === section &&
+          at.paragraph === paragraph &&
+          at.startUnit === unit &&
+          at.endUnit === unit
+        )
+          return at;
+        direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
+        return null;
+      }, 5000);
+      if (!caret) throw Error('ObjectDropPlaceUnavailable');
+      const result = await objectClipboard.insertAt(caret, copied, true);
+      if (!result.status.startsWith('committed')) throw Error(result.error ?? result.status);
+      focusSurface();
+      status('개체를 옮겼습니다.');
+    } catch (error) {
+      if (closed) return;
+      if (removed) await editor.undo();
+      status(`개체를 옮기지 못했습니다. (${error instanceof Error ? error.message : error})`);
+    } finally {
+      movingObject = false;
+    }
+  };
   let offered: { text: string; html: string } | null = null;
   const pasteObject = (html: string | null) =>
     objectClipboard.paste(html, direct.hasCellBlock() || direct.tableCellPlace() !== null);
@@ -4360,18 +4479,8 @@ export function createCanvasSurface({
       if (closed || !selection || selection.target.kind === 'picture') return null;
       const place = objectPlace(state.content, selection.target);
       if (!place) return null;
-      const { kind } = selection.target;
-      const [can, remove] =
-        kind === 'drawing'
-          ? (['canRequestDrawingDeletion', 'requestDrawingDeletion'] as const)
-          : kind === 'equation'
-            ? (['canRequestEquationDeletion', 'requestEquationDeletion'] as const)
-            : (['canRequestChartDeletion', 'requestChartDeletion'] as const);
-      const canRemove = () =>
-        objectSelection?.current() === selection && objectSelection[can]() === true;
       return Object.freeze({
-        canRemove,
-        remove: () => canRemove() && objectSelection![remove](),
+        ...selectedObjectRemoval(selection),
         copy: (clipboard: { write?(items: ClipboardItem[]): Promise<void> }) =>
           objectClipboard.copy(place, selection.token, clipboard),
       });

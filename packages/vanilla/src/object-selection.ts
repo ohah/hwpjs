@@ -263,6 +263,24 @@ export function selectedObjectMark(
   return text?.[place.unit] === '\ufffc' ? place : null;
 }
 
+/** The place of an object that a line of the text holds, for dragging it through the text. */
+export function inlineObjectPlace(
+  source: any,
+  target: CanvasObjectTarget,
+): SelectedObjectMark | null {
+  if (target.kind !== 'chart' && target.kind !== 'hwp5-chart')
+    return selectedObjectMark(source, target);
+  const place = objectPlace(source, target);
+  const inLine = source?.oles?.some(
+    (row: any) =>
+      row?.section === place?.section &&
+      row.paragraph === place?.paragraph &&
+      row.anchorUnit === place?.unit &&
+      standsInLine(row.source?.geometry),
+  );
+  return place && inLine ? place : null;
+}
+
 const inventories = {
   picture: [['pictures', 'pictureNode']],
   chart: [['chartTargets', 'wrapper']],

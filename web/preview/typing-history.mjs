@@ -30,6 +30,13 @@ export function createTypingHistory() {
         spaced: /\s$/.test(text),
       };
     },
+    /** The edit that led to `to` finishes the one that led to `from`. */
+    join(from, to) {
+      if (from === to) return;
+      before.set(to, from);
+      after.set(from, to);
+      run = null;
+    },
     /** Undoes or redoes once, then again while the next step belongs to the same run. */
     step(editor, kind) {
       const linked = kind === 'undo' ? before : after;

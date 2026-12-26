@@ -89,14 +89,26 @@ function copySource(bytes, limit = maxSourceBytes) {
  * @returns {DocumentInsertRuntimeRequest} The Runtime paragraph is zero-based.
  */
 export function copyDocumentInsertRuntimeMessage(message) {
-  const { kind, binding, section, paragraph, unit, bytes, object, reference, origin, requestId } =
-    ownRecord(
-      message,
-      ['kind', 'binding', 'section', 'paragraph', 'unit', 'bytes'],
-      ['object', 'reference', 'origin', 'requestId'],
-    );
+  const {
+    kind,
+    binding,
+    section,
+    paragraph,
+    unit,
+    bytes,
+    object,
+    undoWithPrevious,
+    reference,
+    origin,
+    requestId,
+  } = ownRecord(
+    message,
+    ['kind', 'binding', 'section', 'paragraph', 'unit', 'bytes'],
+    ['object', 'undoWithPrevious', 'reference', 'origin', 'requestId'],
+  );
   if (
     kind !== 'insert-document' ||
+    (undoWithPrevious !== undefined && undoWithPrevious !== true) ||
     (origin !== undefined && typeof origin !== 'string') ||
     (requestId !== undefined && typeof requestId !== 'string' && !Number.isSafeInteger(requestId))
   )
@@ -109,6 +121,7 @@ export function copyDocumentInsertRuntimeMessage(message) {
     unit: u32(unit),
     bytes: copySource(bytes, object === undefined ? undefined : OBJECT_SOURCE_MAX_BYTES),
     ...(object === undefined ? {} : { object: objectSelector(object) }),
+    ...(undoWithPrevious === undefined ? {} : { undoWithPrevious }),
     // HWP names the paragraph of the caret by a reference as well.
     ...(reference === undefined
       ? {}

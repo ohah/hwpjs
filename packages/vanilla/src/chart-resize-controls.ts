@@ -360,6 +360,10 @@ export function createChartResizeControls(options: {
       };
       if (painted) startPending();
     },
+    /** The press belongs to an object that goes through the text instead. */
+    leave() {
+      pending = undefined;
+    },
     paint(rectangle: unknown, placement?: ObjectMovePlacement | null) {
       painted = undefined;
       if (closed) return null;

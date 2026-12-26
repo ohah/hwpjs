@@ -1614,6 +1614,10 @@ export function createReaderRuntime({
           if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
           typingHistories.get(editor).record(message, typedFrom, historyRevision);
         }
+        if (applied && joinedFrom !== undefined && historyRevision !== undefined) {
+          if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+          typingHistories.get(editor).join(joinedFrom, historyRevision);
+        }
         // A reused load projection predates history enable. Re-evaluate these
         // mutation capabilities at reply publication, including that fast path.
         if (value.content?.format === 'hwpx')
@@ -1884,6 +1888,11 @@ export function createReaderRuntime({
     // Only a keyboard splice carries this mark; every other edit is a step of its own.
     const typedFrom =
       message.typing === true && historyEnabled && editor ? editor.historyRevision() : undefined;
+    // An object that moves goes out in one edit and comes in with the next.
+    const joinedFrom =
+      message.kind === 'insert-document' && message.undoWithPrevious && historyEnabled && editor
+        ? editor.historyRevision()
+        : undefined;
     let mutationUncertain = false;
     let atomicOutcome;
     let nativeTextDelta;

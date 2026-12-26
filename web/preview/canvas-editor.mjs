@@ -4914,6 +4914,17 @@ export function createCanvasEditor({
       return true;
     },
     /** Leaves the selected object for the text before or after it. */
+    /** Where something that the pointer drags would come into the text, and the caret there. */
+    dropPlaceAt(event) {
+      const location = coordinates(event);
+      const next = editablePoint(point(event) ?? blankPoint(location));
+      if (!next || next.createdCell || !renderer.paragraph(next)?.editable) return null;
+      const caret = caretGeometry(renderer.layout(), next);
+      const box = caret && (caret.screenBounds ?? caret);
+      if (!box) return null;
+      const { section, paragraph, unit } = next;
+      return { section, paragraph, unit, caret: { x: box.x, y: box.y, height: box.height } };
+    },
     placeCaretBesideObject(forward, box = renderer.selectedObjectBox?.()) {
       if (!box) return false;
       const right = box.x + box.width,
