@@ -2,7 +2,9 @@ import type {
   CanvasObjectActivation,
   CanvasObjectPropertiesRequest,
   CanvasSelectedObject,
+  ObjectAlignment,
 } from '@hwpjs/vanilla';
+import type { ObjectOrderPlace } from '@hwpjs/core';
 type Listener = (event: CanvasObjectActivation) => void;
 type PropertiesListener = (event: CanvasObjectPropertiesRequest) => void;
 type Host = {
@@ -17,6 +19,10 @@ type Host = {
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
   requestDeleteSelectedEquation?(): boolean;
+  canOrderSelectedObject?(): boolean;
+  orderSelectedObject?(place: ObjectOrderPlace): boolean;
+  canAlignSelectedObjects?(): boolean;
+  alignSelectedObjects?(alignment: ObjectAlignment): boolean;
   requestBehindTextObjectSelection?(): boolean;
   requestGroupSelection?(): boolean;
   registerObjectContextMenu?(element: HTMLElement, current: () => boolean): () => void;
@@ -153,6 +159,12 @@ export function createObjectActivationRelay() {
       const accepted = !disposed && current?.requestDeleteSelectedEquation?.() === true;
       return !disposed && host === current && accepted;
     },
+    canOrderSelectedObject: () => !disposed && host?.canOrderSelectedObject?.() === true,
+    orderSelectedObject: (place: ObjectOrderPlace) =>
+      !disposed && host?.orderSelectedObject?.(place) === true,
+    canAlignSelectedObjects: () => !disposed && host?.canAlignSelectedObjects?.() === true,
+    alignSelectedObjects: (alignment: ObjectAlignment) =>
+      !disposed && host?.alignSelectedObjects?.(alignment) === true,
     requestGroupSelection() {
       const current = host;
       const accepted = !disposed && current?.requestGroupSelection?.() === true;

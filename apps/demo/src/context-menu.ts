@@ -20,6 +20,7 @@ import {
   type ContextTargetKind,
 } from './command-support.ts';
 import { actionAvailability } from './shell-model.ts';
+import { isObjectArrangeCommand } from './object-arrange-commands.ts';
 import {
   createDocumentContextMenu,
   isContextMenuKey,
@@ -319,7 +320,8 @@ export function mountDemoContextMenu(options: {
               id !== 'edit-drawing-outline-color' &&
               id !== 'edit-drawing-outline-width' &&
               id !== 'edit-drawing-outline-style' &&
-              id !== 'edit-drawing-fill-color') ||
+              id !== 'edit-drawing-fill-color' &&
+              !isObjectArrangeCommand(id)) ||
               options.getState().actions?.[id]?.enabled === true),
         );
   const control = createDocumentContextMenu({

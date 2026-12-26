@@ -44,6 +44,7 @@ function route(log, historyHost = true, typing = {}) {
     noteDelete: { remove: async () => log.push('delete-note') },
     paragraphShape: { action: () => false },
     isMarginCommand: () => false,
+    isObjectArrangeCommand: () => false,
     isParagraphNumberCommand: () => false,
     characterQuick: { handles: () => false },
     formatDialogs: { action: () => false },

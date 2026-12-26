@@ -1,5 +1,11 @@
 // @ts-ignore The same focus policy is used by Canvas and both menus.
 import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
+import {
+  OBJECT_ALIGNMENT_COMMANDS,
+  OBJECT_ORDER_COMMANDS,
+  isObjectArrangeCommand,
+  type ObjectArrangeCommand,
+} from './object-arrange-commands.ts';
 import { fontLanguageLabels, selectionFontNameTooltip } from './formatting-observation-label.ts';
 import type { CharacterFontLanguage } from '@hwpjs/core';
 import { createShellIcon, type ShellIcon } from './shell-icons.ts';
@@ -393,7 +399,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   const objectPropertiesFocusTargets: HTMLElement[] = [];
   // These work on the selected object, so pressing them must not end its selection.
   const retainsObject = (command: DemoCommand) =>
-    ['object-properties', 'copy', 'cut'].includes(command);
+    ['object-properties', 'copy', 'cut'].includes(command) || isObjectArrangeCommand(command);
   const shapeCopyFocusTargets: HTMLElement[] = [];
   const commandButton = (
     command: DemoCommand,
@@ -539,6 +545,20 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   toolbar.setAttribute('role', 'group');
   toolbar.setAttribute('aria-label', '문서 도구');
   const primaryTools = el('div', 'hwp-demo-tool-groups');
+  // Tools for selected objects are there while they can do something.
+  const arrangeCommands = [
+    ...Object.keys(OBJECT_ORDER_COMMANDS),
+    ...Object.keys(OBJECT_ALIGNMENT_COMMANDS),
+  ] as ObjectArrangeCommand[];
+  const arrangeGroup = el('div', 'hwp-demo-tool-group');
+  arrangeGroup.setAttribute('role', 'group');
+  arrangeGroup.setAttribute('aria-label', '개체 순서와 맞춤');
+  arrangeGroup.hidden = true;
+  const arrangeTools = arrangeCommands.map((command) => {
+    const item = commandButton(command, DEMO_COMMAND_REGISTRY[command].label, command);
+    arrangeGroup.append(item.node, item.description);
+    return item.node;
+  });
   for (const [groupLabel, tools] of toolGroups) {
     const group = el('div', 'hwp-demo-tool-group');
     group.setAttribute('role', 'group');
@@ -548,6 +568,8 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
       group.append(item.node, item.description);
     }
     primaryTools.append(group);
+    // Beside the tool for the properties of an object, so that few other tools make room for it.
+    if (groupLabel === '표와 개체') primaryTools.append(arrangeGroup);
   }
   const extra = el('details', 'hwp-demo-menu hwp-demo-extra-tools');
   const extraSummary = el('summary');
@@ -807,6 +829,8 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
       if (value.pressed !== undefined) node.setAttribute('aria-pressed', String(value.pressed));
       else node.removeAttribute('aria-pressed');
     }
+    for (const node of arrangeTools) node.hidden = node.disabled;
+    arrangeGroup.hidden = arrangeTools.every((node) => node.hidden);
     const fontAvailability = actionAvailability(state, 'font-name', Boolean(options.onAction));
     font.title = [
       state.fontNames ? selectionFontNameTooltip(state.fontNames) : state.fontNameTitle || '',

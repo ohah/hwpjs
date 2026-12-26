@@ -54,6 +54,11 @@ import {
   behindTextObjectSelectionAvailability,
   requestBehindTextObjectSelection,
 } from './behind-text-object-selection.ts';
+import {
+  arrangeObjects,
+  isObjectArrangeCommand,
+  objectArrangeAvailability,
+} from './object-arrange-commands.ts';
 import { apartTextBox } from './apart-text-box.ts';
 import { createImageInsertTool } from './image-insert-tool.ts';
 import { mountStrictLayoutSaveTool } from './strict-layout-save-tool.ts';
@@ -250,6 +255,10 @@ export interface DemoHost
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
   requestDeleteSelectedEquation?(): boolean;
+  canOrderSelectedObject?(): boolean;
+  orderSelectedObject?(place: import('@hwpjs/core').ObjectOrderPlace): boolean;
+  canAlignSelectedObjects?(): boolean;
+  alignSelectedObjects?(alignment: import('@hwpjs/vanilla').ObjectAlignment): boolean;
   requestBehindTextObjectSelection?(): boolean;
   requestGroupSelection?(): boolean;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
@@ -1072,6 +1081,7 @@ export async function mountDemo(
       },
       'delete-equation-object': { enabled: host?.canDeleteSelectedEquation?.() === true },
       'delete-drawing-object': { enabled: host?.canDeleteSelectedDrawing?.() === true },
+      ...objectArrangeAvailability(host),
       'edit-equation': equation.presentation(),
       ...(host?.requestCellBlock
         ? { 'table-cell-block': cellBlock, 'table-cell-block-extend': cellBlock }
@@ -1650,6 +1660,10 @@ export async function mountDemo(
       const selected = owner?.captureSelectedEquationColor?.();
       if (selected)
         equationColorFor(selected.format).open(selected, () => host === owner && !closed);
+      return;
+    }
+    if (isObjectArrangeCommand(action.command)) {
+      arrangeObjects(host, action.command);
       return;
     }
     if (action.command === 'delete-equation-object') {

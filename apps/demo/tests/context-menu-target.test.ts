@@ -495,7 +495,9 @@ test('그림과 단일 셀은 다문단 캡처 포트가 있어도 기존 메뉴
       h.open();
       assert.deepEqual(
         h.menu.children.map((n: any) => n.dataset.commandId),
-        contextCommandIds(kind).filter((id) => !id.startsWith('align-')),
+        contextCommandIds(kind).filter(
+          (id) => !id.startsWith('align-') && !/^object(s-|-to-|-for|-back)/.test(id),
+        ),
       );
     } finally {
       h.control.close();

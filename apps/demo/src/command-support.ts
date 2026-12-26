@@ -65,6 +65,16 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'edit-drawing-outline-style': entry('윤곽선 스타일', '개체'),
   'edit-drawing-fill-color': entry('채우기 색상', '개체'),
   'delete-drawing-object': entry('도형 삭제', '개체'),
+  'object-to-front': entry('맨 앞으로', '개체'),
+  'object-forward': entry('앞으로', '개체'),
+  'object-backward': entry('뒤로', '개체'),
+  'object-to-back': entry('맨 뒤로', '개체'),
+  'objects-left': entry('왼쪽 맞춤', '개체'),
+  'objects-center': entry('가운데 맞춤', '개체'),
+  'objects-right': entry('오른쪽 맞춤', '개체'),
+  'objects-top': entry('위쪽 맞춤', '개체'),
+  'objects-middle': entry('중간 맞춤', '개체'),
+  'objects-bottom': entry('아래쪽 맞춤', '개체'),
   'edit-equation': entry('기존 수식 편집', '개체'),
   'delete-note': entry('현재 주석 삭제', '삽입', true),
   'insert-footnote': entry('각주', '삽입', true),
@@ -444,6 +454,15 @@ const contextCommandGroups = [
     'edit-drawing-fill-color',
     'edit-equation-color',
   ],
+  ['object-to-front', 'object-forward', 'object-backward', 'object-to-back'],
+  [
+    'objects-left',
+    'objects-center',
+    'objects-right',
+    'objects-top',
+    'objects-middle',
+    'objects-bottom',
+  ],
   [
     'delete-original-table',
     'delete-chart-object',
@@ -515,11 +534,28 @@ const sourceTableContextCommands: readonly ContextCommand[] = Object.freeze([
   ...tableCellContextCommands,
   ...tableGridContextCommands,
 ]);
+const objectClipboardCommands: readonly ContextCommand[] = ['cut', 'copy', 'paste'];
+const objectArrangeContextCommands: readonly ContextCommand[] = [
+  'object-to-front',
+  'object-forward',
+  'object-backward',
+  'object-to-back',
+  'objects-left',
+  'objects-center',
+  'objects-right',
+  'objects-top',
+  'objects-middle',
+  'objects-bottom',
+];
 const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...objectClipboardCommands,
+  ...objectArrangeContextCommands,
   'object-properties',
   'delete-picture-object',
 ]);
 const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...objectClipboardCommands,
+  ...objectArrangeContextCommands,
   'object-properties',
   'edit-drawing-outline-color',
   'edit-drawing-outline-width',
@@ -528,10 +564,13 @@ const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
   'delete-drawing-object',
 ]);
 const equationContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...objectClipboardCommands,
   'edit-equation-color',
   'delete-equation-object',
 ]);
 const chartContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...objectClipboardCommands,
+  ...objectArrangeContextCommands,
   'object-properties',
   'edit-chart-data',
   'delete-chart-object',

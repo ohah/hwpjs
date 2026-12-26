@@ -83,6 +83,58 @@ const icons = {
     ['rect', { x: '3', y: '3', width: '26', height: '26', 'stroke-dasharray': '2 3' }],
     line('m15 21 4 4 8-11'),
   ],
+  'object-to-front': [
+    ['rect', { x: '4', y: '4', width: '16', height: '16', rx: '1' }],
+    [
+      'rect',
+      {
+        x: '12',
+        y: '12',
+        width: '16',
+        height: '16',
+        rx: '1',
+        fill: 'var(--hwp-icon-accent, #6586ad)',
+      },
+    ],
+  ],
+  'object-to-back': [
+    [
+      'rect',
+      {
+        x: '4',
+        y: '4',
+        width: '16',
+        height: '16',
+        rx: '1',
+        fill: 'var(--hwp-icon-accent, #6586ad)',
+      },
+    ],
+    [
+      'rect',
+      {
+        x: '12',
+        y: '12',
+        width: '16',
+        height: '16',
+        rx: '1',
+        fill: 'var(--hwp-icon-paper, white)',
+      },
+    ],
+  ],
+  'object-forward': [
+    ['rect', { x: '4', y: '13', width: '15', height: '15', rx: '1' }],
+    line('M25 26V6m-4 5 4-5 4 5'),
+  ],
+  'object-backward': [
+    ['rect', { x: '4', y: '4', width: '15', height: '15', rx: '1' }],
+    line('M25 6v20m-4-5 4 5 4-5'),
+  ],
+  'objects-left': [line('M5 4v24M9 8h18v6H9zM9 18h10v6H9z')],
+  'objects-center': [line('M16 4v4m0 6v4m0 6v4M7 8h18v6H7zM11 18h10v6H11z')],
+  'objects-right': [line('M27 4v24M5 8h18v6H5zM13 18h10v6H13z')],
+  'objects-top': [line('M4 5h24M8 9h6v18H8zM18 9h6v10h-6z')],
+  'objects-middle': [line('M4 16h4m6 0h4m6 0h4M8 7h6v18H8zM18 11h6v10h-6z')],
+  'objects-bottom': [line('M4 27h24M8 5h6v18H8zM18 13h6v10h-6z')],
   'insert-symbol': [
     line(
       'M10 27H4v-4c5-2 4-6 1-9-4-6 1-11 6-11m11 24h6v-4c-5-2-4-6-1-9 4-6-1-11-6-11M11 3h10M4 6l24 21M4 27 28 6',
