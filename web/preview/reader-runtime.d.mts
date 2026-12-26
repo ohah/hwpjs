@@ -6,6 +6,7 @@ export interface ReaderRuntimeOptions {
   /** Applies patches to a content, and knows those between revisions of the edit history. */
   readonly contentPatches?: {
     apply(before: unknown, patch: ContentPatch): unknown;
+    diff(before: unknown, after: unknown): ContentPatch | null;
     path(from: number, to: number): readonly ContentPatch[] | null;
   };
   /** The caller copies each reply before the next request. */

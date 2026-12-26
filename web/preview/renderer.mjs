@@ -575,6 +575,7 @@ export function createRenderer(
     return entry?.refreshing ? { ...entry, bitmap: null } : entry;
   };
   let pictureStamp;
+  let strokeOwners, strokeOwnersOf;
   let sourceObservationState = null;
   let ownedBodyDraftProjection = null;
   // What the current layout was measured with, for a change of text that keeps its lines.
@@ -744,7 +745,9 @@ export function createRenderer(
       // Shapes in front of the text whose colour can be pressed, in the order they were painted.
       filledShapes = [],
       rectangleOutlinePaints = [];
-    let strokeOwners;
+    // A frozen content never changes, and a caret that blinks asks the same again.
+    if (strokeOwnersOf !== content || !Object.isFrozen(content)) strokeOwners = undefined;
+    strokeOwnersOf = content;
     const selectionObservation = (section, node) =>
       (strokeOwners ??= createDrawingSelectionObservationQuery(content)).get(section, node);
     const strokeOwner = (section, node) => selectionObservation(section, node)?.row;

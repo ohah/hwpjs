@@ -2,8 +2,10 @@ import { invertContentPatch, type ContentPatch } from './content-sharing.ts';
 
 /** More steps than this are read from the document instead. */
 const MOST_STEPS = 64;
-/** The number of items a patch holds in itself. What it only counts on costs nothing. */
-const MOST_ITEMS = 20_000;
+/** The number of items a step holds in itself, and all steps together. What a patch only counts on
+ * costs nothing. */
+const MOST_ITEMS = 100_000;
+const MOST_TOGETHER = 400_000;
 
 /** Parts that a patch brings along; it stops counting where there are too many. */
 function weight(value: unknown, left: number): number {
@@ -24,10 +26,11 @@ function weight(value: unknown, left: number): number {
 export function createContentJournal() {
   // The steps that lead away from a revision, by the revision they lead to.
   const steps = new Map<number, Map<number, ContentPatch>>();
-  const order: [number, number][] = [];
+  const order: [number, number, number][] = [];
+  let together = 0;
   const clear = () => {
     steps.clear();
-    order.length = 0;
+    order.length = together = 0;
   };
   const add = (from: number, to: number, patch: ContentPatch) => {
     if (!steps.has(from)) steps.set(from, new Map());
@@ -44,12 +47,15 @@ export function createContentJournal() {
       }
       if (steps.get(from)?.has(to)) return;
       const back = invertContentPatch(before, after, patch);
-      if (weight(back, MOST_ITEMS) > MOST_ITEMS || weight(patch, MOST_ITEMS) > MOST_ITEMS) return;
+      const held = weight(back, MOST_ITEMS) + weight(patch, MOST_ITEMS);
+      if (held > MOST_ITEMS) return;
       add(from, to, patch);
       add(to, from, back);
-      order.push([from, to]);
-      if (order.length > MOST_STEPS) {
-        const [one, other] = order.shift()!;
+      order.push([from, to, held]);
+      together += held;
+      while (order.length > MOST_STEPS || together > MOST_TOGETHER) {
+        const [one, other, gone] = order.shift()!;
+        together -= gone;
         steps.get(one)?.delete(other);
         steps.get(other)?.delete(one);
       }

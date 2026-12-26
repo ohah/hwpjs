@@ -4,6 +4,7 @@ import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 import { hitPictureLayers } from './picture-hit-test.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 
@@ -26,9 +27,7 @@ export function directGroupOwner(content, section, node) {
     !uint(row.anchorUnit)
   )
     return null;
-  const hosts = (content.paragraphs ?? []).filter(
-    (host) => host.section === section && host.paragraph === row.hostParagraph,
-  );
+  const hosts = rowsOfParagraph(content.paragraphs ?? [], section, row.hostParagraph);
   if (
     hosts.length !== 1 ||
     hosts[0].clipped ||

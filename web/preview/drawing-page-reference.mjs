@@ -1,5 +1,6 @@
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { nestedParagraphReference } from './nested-paragraph-reference.mjs';
+import { rowsOfParagraph } from './paragraph-row-index.mjs';
 
 // 예약과 실제 도형 배치는 같은 현재 앵커·문단 기준 영역을 사용합니다.
 export function drawingPageReference(drawing, paragraphs, pageRows) {
@@ -9,25 +10,20 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
     relations = drawing.source?.position?.relations;
   let boxes = host.referenceBoxes;
   if (relations?.[0] === 2 || relations?.[1] === 3) {
-    const owner = paragraphs.find(
-      (row) => row.section === drawing.section && row.paragraph === drawing.hostParagraph,
-    );
+    const { section, hostParagraph } = drawing;
+    const [owner] = rowsOfParagraph(paragraphs, section, hostParagraph);
+    // Nothing but the lines of its paragraph is asked below.
+    const ownRows = rowsOfParagraph(pageRows, section, hostParagraph);
     let anchoredRows =
       [0, 1].includes(drawing.source?.flow?.text_wrap) && relations?.[2] === 0
-        ? pageRows.map((row) =>
-            row.section === drawing.section &&
-            row.paragraph === drawing.hostParagraph &&
-            row.flowAnchorY !== undefined
-              ? { ...row, y: row.flowAnchorY }
-              : row,
+        ? ownRows.map((row) =>
+            row.flowAnchorY === undefined ? row : { ...row, y: row.flowAnchorY },
           )
-        : pageRows;
+        : ownRows;
     if ([0, 1].includes(drawing.source?.flow?.text_wrap)) {
       const members = anchoredRows.filter(
         (row) =>
           row.kind === 'text' &&
-          row.section === drawing.section &&
-          row.paragraph === drawing.hostParagraph &&
           row.pageOrdinal === host.pageOrdinal &&
           row.columnOrdinal === host.columnOrdinal,
       );

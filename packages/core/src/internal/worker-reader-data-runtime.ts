@@ -28,7 +28,7 @@ export function createWorkerReaderDataRuntime(options: {
   const backend = createReaderRuntime({
     ...options,
     copiesReplies: true,
-    contentPatches: { apply: applyContentPatch, path: journal.path },
+    contentPatches: { apply: applyContentPatch, diff: diffContent, path: journal.path },
   });
   const shared = new WeakMap<object, SharedReplyContent>();
   let last: { id: number; content: unknown; revision: unknown } | undefined;

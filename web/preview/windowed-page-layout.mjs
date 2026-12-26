@@ -612,6 +612,12 @@ function compareLists(whole, laid, range, { outline, nodes }, part, report) {
   return owned;
 }
 
+/** The room of all sheets side by side. Those of a narrow section stand in the middle of it. */
+const sheetBounds = ({ pages }) => ({
+  left: pages.reduce((edge, { paper }) => Math.min(edge, paper.x), Infinity),
+  right: pages.reduce((edge, { paper }) => Math.max(edge, paper.x + paper.width), -Infinity),
+});
+
 /** Sections of the pages in front of a page, one entry for each page. */
 const pageSections = (layout, page) => layout.pages.slice(0, page).map((item) => item.section);
 
@@ -802,6 +808,7 @@ function layoutStretch(work, { oldFirst, newFirst, from, newFrom, to, sections, 
     { layout, spans, outline } = basis,
     finalPage = layout.pages.length - 1,
     open = to === outline.starts.length - 1;
+  const inPlace = ({ content: own }) => ({ ...own, sheetBounds: sheetBounds(layout) });
   const behind = (own) => (own > to ? own + more : own);
   const key = [oldFirst, from, to, extra.join()].join('|');
   let old, before;
@@ -815,7 +822,7 @@ function layoutStretch(work, { oldFirst, newFirst, from, newFrom, to, sections, 
       extra,
     });
     if (!old) return report('empty');
-    const placed = work.layoutPart(old.content, basis.measure, null);
+    const placed = work.layoutPart(inPlace(old), basis.measure, null);
     if (placed?.state !== 'paginated') return report(`before:${placed?.error}`, placed);
     before = finishPart(old, placed, basis);
   }
@@ -833,7 +840,7 @@ function layoutStretch(work, { oldFirst, newFirst, from, newFrom, to, sections, 
     extra: extra.map(behind),
   });
   if (!part) return report('empty');
-  const laid = work.layoutPart(part.content, work.measure, moves);
+  const laid = work.layoutPart(inPlace(part), work.measure, moves);
   if (laid?.state !== 'paginated' || laid.limited) return report(`after:${laid?.error}`, laid);
   const after = finishPart(part, laid, basis);
   // The new part may lack an object of the old one, and is then laid out in another way.

@@ -5,6 +5,7 @@ import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-l
 import { createPageLayoutSession } from '../web/preview/page-layout-session.mjs';
 import { inlinePictureIndex } from '../web/preview/picture-inline.mjs';
 import { createPreviewTextMeasure } from '../web/preview/preview-text-measure.mjs';
+import { layoutPageSections } from '../web/preview/page-section-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { withStatedTables } from '../web/preview/stated-table-height.mjs';
 import { createTextStyle } from '../web/preview/text-style.mjs';
@@ -137,4 +138,30 @@ test('another size of the letters lays out the whole document', async () => {
   assert.equal(count, 1);
   layout(['two']);
   assert.equal(count, 2);
+});
+
+test('a part of narrow pages stands in the middle of the widest sheet', () => {
+  const box = (x, width) => ({ x, y: 20, width, height: 100 });
+  const section = ({ pageSettings: [{ width }], paragraphs }) => ({
+    state: 'paginated',
+    height: 120,
+    rows: paragraphs.map((row) => ({ ...row, x: 20, y: 20, pageOrdinal: 0 })),
+    pages: [{ ordinal: 0, paper: box(20, width), page: box(20, width), columns: [] }],
+  });
+  const content = (widths) => ({
+    format: 'hwpx',
+    pageSettings: widths.map((width, section_ordinal) => ({ section_ordinal, width })),
+    paragraphs: widths.map((_, own) => ({ section: own, paragraph: own, text: '' })),
+  });
+  const measure = () => 0;
+  const whole = layoutPageSections(content([100, 100, 300]), measure, 100, section);
+  const part = layoutPageSections(
+    { ...content([100, 100]), sheetBounds: { left: 20, right: 320 } },
+    measure,
+    100,
+    section,
+  );
+  assert.equal(whole.pages[0].paper.x, 120);
+  assert.deepEqual(part.pages, whole.pages.slice(0, 2));
+  assert.deepEqual(part.rows, whole.rows.slice(0, 2));
 });

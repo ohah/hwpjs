@@ -4,14 +4,24 @@ export function groupedPaintOrder(content, layout, rectangles, pictures, lines =
   const entries = [];
   const rootFor = (section, node) =>
     content.containers?.find((c) => c.section === section && c.containerNode === node)?.source;
+  // The shapes of a group ask for the same lines one after the other.
+  const reservations = new Map();
+  const isReserved = (section, page, rootNode) => {
+    const key = `${section}:${page}:${rootNode}`;
+    if (!reservations.has(key))
+      reservations.set(
+        key,
+        layout.rows?.some(
+          (row) =>
+            row.pageOrdinal === page && row.section === section && reservesGroup(row, rootNode),
+        ),
+      );
+    return reservations.get(key);
+  };
   const add = (kind, item, section, node, rootNode) => {
     const root = rootFor(section, rootNode);
-    const reserved = layout.rows?.some(
-      (row) =>
-        row.section === section &&
-        row.pageOrdinal === item.pageOrdinal &&
-        reservesGroup(row, rootNode),
-    );
+    if (!root) return;
+    const reserved = isReserved(section, item.pageOrdinal, rootNode);
     if (!root || groupedPaintLayer(root, reserved) !== 'front') return;
     entries.push({ kind, item, section, node, rootNode, zOrder: root.flow.z_order });
   };

@@ -147,7 +147,12 @@ const fieldsStay = (editor, rows, { section, last, shift }) =>
  * of them become one. All others only count one more or one less, so nothing else is read again.
  * Null when more could have changed; the caller then reads the whole display.
  */
-export function paragraphPatch(editor, before, { kind, section, paragraph, atUnit, endUnit }) {
+export function paragraphPatch(
+  editor,
+  before,
+  { kind, section, paragraph, atUnit, endUnit },
+  difference,
+) {
   if (
     before.format !== 'hwpx' ||
     before.window ||
@@ -288,7 +293,10 @@ export function paragraphPatch(editor, before, { kind, section, paragraph, atUni
         (mark) => mark?.paragraph === null,
       ),
   );
-  if (uncounted) fields.push(['hwpxPageNumberSource', { value: editor.pageNumberDisplaySource() }]);
+  if (uncounted) {
+    const patch = difference(before.hwpxPageNumberSource, editor.pageNumberDisplaySource());
+    if (patch) fields.push(['hwpxPageNumberSource', patch]);
+  }
   for (const name of Object.keys(before)) {
     if (uncounted && name === 'hwpxPageNumberSource') continue;
     if (name === 'paragraphs' || name === 'paragraphFlows' || HEADER.test(name)) continue;

@@ -6049,7 +6049,7 @@ export function createReaderRuntime({
             paragraphBreakIntent(message) === null &&
             (message.rightParagraph === undefined ||
               message.rightParagraph === message.paragraph + 1)
-              ? paragraphPatch(editor, shown, message)
+              ? paragraphPatch(editor, shown, message, contentPatches.diff)
               : null;
           await refreshHwpxText(false, patch !== null);
           const content = patch ? follow(shown, [patch]) : hwpxDisplay();

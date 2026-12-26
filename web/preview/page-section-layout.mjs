@@ -49,8 +49,8 @@ export function layoutPageSections(
   const parts = [];
   let usedRows = 0,
     pageCount = 0;
-  let left = Infinity,
-    right = -Infinity,
+  // Some pages of a document stand where they do among its widest ones.
+  let { left, right } = content.sheetBounds ?? { left: Infinity, right: -Infinity },
     nextPageNumber;
   for (const [section, setting] of [...settings].sort(([a], [b]) => a - b)) {
     if (usedRows >= maxRows) {
