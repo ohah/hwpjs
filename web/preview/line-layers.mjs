@@ -8,6 +8,7 @@ import { placeGroupedLine } from './grouped-line-placement.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
 import { eachPageInstance } from './repeated-shapes.mjs';
 import { lineShapeSource } from './textless-shape-anchors.mjs';
+import { underTextTableOrder } from './cell-object-layer.mjs';
 
 export function previewLineLayers(content, layout, columnWidth) {
   const result = { behind: [], front: [], unavailable: [], height: layout.height };
@@ -89,8 +90,10 @@ export function previewLineLayers(content, layout, columnWidth) {
       reject(placed.error ?? placed.state);
       continue;
     }
-    const layer =
+    const flowLayer =
       grouped && !kept ? placed.paintLayer : !inline && flow.textWrap === 2 ? 'behind' : 'front';
+    const tableOrder = inline ? underTextTableOrder(anchorRow.row) : null;
+    const layer = tableOrder === null ? flowLayer : 'behind';
     if (layer == null) {
       reject('UnsupportedLineFlow');
       continue;
@@ -108,7 +111,8 @@ export function previewLineLayers(content, layout, columnWidth) {
     }
     result[layer].push({
       line,
-      zOrder,
+      zOrder: tableOrder ?? zOrder,
+      ...(tableOrder === null ? {} : { inTable: true }),
       origin: placed.rectangle,
       pageOrdinal: kept?.pageOrdinal ?? anchorRow.row.pageOrdinal,
     });

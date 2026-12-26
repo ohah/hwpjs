@@ -13,6 +13,7 @@ import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
 import { drawingPlace, eachPageInstance } from './repeated-shapes.mjs';
+import { underTextTableOrder } from './cell-object-layer.mjs';
 
 export function previewRectangleLayers(content, layout) {
   const result = { behind: [], front: [], unavailable: [] };
@@ -51,7 +52,11 @@ export function previewRectangleLayers(content, layout) {
       reject(selected.error);
       continue;
     }
-    const layer = grouped
+    const tableOrder =
+      inline || (grouped && root.geometry?.treat_as_character === true)
+        ? underTextTableOrder(selected.host)
+        : null;
+    const flowLayer = grouped
       ? groupedPaintLayer(root, reservesGroup(selected.host, roots[0].containerNode))
       : !inline && flow.text_wrap === 2
         ? 'behind'
@@ -60,6 +65,7 @@ export function previewRectangleLayers(content, layout) {
             (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap))
           ? 'front'
           : null;
+    const layer = flowLayer !== null && tableOrder !== null ? 'behind' : flowLayer;
     if (
       (!grouped &&
         source.hwpxPolygon !== true &&
@@ -72,7 +78,7 @@ export function previewRectangleLayers(content, layout) {
       reject('UnsupportedRectangleLayerPolicy');
       continue;
     }
-    const zOrder = signedInt32(flow.z_order);
+    const zOrder = tableOrder ?? signedInt32(flow.z_order);
     if (zOrder === null) {
       reject('MissingRectanglePaintOrder');
       continue;
@@ -152,6 +158,7 @@ export function previewRectangleLayers(content, layout) {
       origin,
       fill,
       zOrder,
+      ...(tableOrder === null ? {} : { inTable: true }),
       pageOrdinal: selected.host.pageOrdinal,
     });
   }

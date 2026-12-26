@@ -1069,7 +1069,7 @@ export function createRenderer(
         }
     }
     for (const item of output?.scene.behindPolygons ?? rectangleLayers.behind)
-      behindObjects.add(item.zOrder, () => paintRectangles([item]));
+      behindObjects.add(item.zOrder, () => paintRectangles([item]), item.inTable);
     for (const item of (output ? [] : (layout.placedEllipses ?? [])).filter(
       (p) => p.layer === 'behind',
     ))
@@ -1115,8 +1115,10 @@ export function createRenderer(
     for (const item of pagePictures.behind)
       behindObjects.add(item.zOrder, () => paintPictures([item], true));
     for (const item of output ? [] : lineLayers.behind)
-      behindObjects.add(item.zOrder, () =>
-        paintLine(ctx, item.line, item.origin, viewport.scrollTop),
+      behindObjects.add(
+        item.zOrder,
+        () => paintLine(ctx, item.line, item.origin, viewport.scrollTop),
+        item.inTable,
       );
     for (const item of output ? [] : drawingOutlineLayers.behind)
       if (!behindTextboxes.owners.has(`${item.drawing.section}:${item.drawing.drawingNode}`))

@@ -9,6 +9,8 @@ import {
 } from '../../web/preview/overlay-table-scene.mjs';
 import { neighbourInOrder, objectsInOrder } from '../../web/preview/object-arrangement.mjs';
 import { rowAtPoint } from '../../web/preview/row-geometry.mjs';
+import { createObjectPaintQueue } from '../../web/preview/object-paint-queue.mjs';
+import { underTextTableOrder } from '../../web/preview/cell-object-layer.mjs';
 
 const owned = (tableNode, layer, order) => ({
   section: 0,
@@ -144,4 +146,18 @@ test('tables and OLE objects count when an object goes one step forward', () => 
         : null;
   assert.deepEqual(boxOf(all[1].target), { x: 5, y: 5, width: 20, height: 10 });
   assert.equal(neighbourInOrder(all, 3, true, boxOf), 5);
+});
+
+test('a shape in a line of a table under the text is painted right after that table', () => {
+  const painted = [],
+    queue = createObjectPaintQueue(),
+    add = (name, order, inTable) => queue.add(order, () => painted.push(name), inTable);
+  const order = underTextTableOrder({ tablePaintLayer: 'behind', tablePaintZOrder: 0 });
+  add('bar of the lower table', order, true);
+  add('lower table', 0);
+  add('upper table', 9);
+  queue.paint();
+  assert.deepEqual(painted, ['lower table', 'bar of the lower table', 'upper table']);
+  assert.equal(underTextTableOrder({ tablePaintLayer: 'front', tablePaintZOrder: 3 }), null);
+  assert.equal(underTextTableOrder({}), null);
 });
