@@ -3,7 +3,7 @@ const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const uri = @import("document_xml.zig").head_uri;
 
-pub const Shape = struct { id: ?u32, height: ?i32, bold: bool = false, italic: bool = false, effects: @import("character_effect_flags.zig").Flags = .{}, outline: ?@import("character_outline_display.zig").Value = null, text_color: ?u32 = null, shade: ?@import("../model/shade_color.zig").Value = null, font_ids: ?@import("character_font_references.zig").Values = null, shadow: @import("../model/character_shadow.zig").Patch = .{} };
+pub const Shape = struct { id: ?u32, height: ?i32, bold: bool = false, italic: bool = false, effects: @import("character_effect_flags.zig").Flags = .{}, outline: ?@import("character_outline_display.zig").Value = null, text_color: ?u32 = null, shade: ?@import("../model/shade_color.zig").Value = null, font_ids: ?@import("character_font_references.zig").Values = null, shadow: @import("../model/character_shadow.zig").Patch = .{}, emphasis: @import("../model/character_emphasis_mark.zig").Mark = .none };
 
 pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_limit: usize) !Shape {
     if (tree.part_kind != .header) return error.InvalidPartKind;
@@ -34,6 +34,11 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_lim
         result.text_color = @import("../model/rgb_color.zig").xml(decoded);
     }
     var child = element.first_child;
+    if (try tree.attributeValue(a, index, "", "symMark")) |raw| {
+        const decoded = try raw.toUtf8(a, attribute_limit);
+        defer a.free(decoded);
+        result.emphasis = @import("../model/character_emphasis_mark.zig").hwpx(decoded);
+    }
     if (try tree.attributeValue(a, index, "", "shadeColor")) |raw| {
         const decoded = try raw.toUtf8(a, attribute_limit);
         defer a.free(decoded);

@@ -28,6 +28,11 @@ export function createCharacterFontMetricDisplay(content) {
       const ratio = value('ratio', id, text, unit);
       return Number.isInteger(ratio) && ratio >= 50 && ratio <= 200 ? ratio / 100 : 1;
     },
+    /** How far the letter stands below its line, as a part of its size. Above it is negative. */
+    position(id, text, unit) {
+      const percent = value('offset', id, text, unit);
+      return Number.isInteger(percent) && percent >= -100 && percent <= 100 ? percent / 100 : 0;
+    },
     /** The space between letters is a part of the width of each, so a narrow one gives up less. */
     characterAdvance(id, text, unit, width) {
       if (!Number.isFinite(width) || width < 0) throw new RangeError('InvalidTextMeasurement');

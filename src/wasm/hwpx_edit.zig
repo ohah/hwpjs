@@ -2221,6 +2221,19 @@ export fn hwpx_edit_character_effects() u32 {
     output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
     return 1;
 }
+// Optional: only the shapes that have a mark.
+export fn hwpx_edit_character_emphasis_marks() u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const shapes = @import("../hwpx/character_style_resources.zig").displayShapes(session) catch |err| return fail(err);
+    defer a.free(shapes);
+    const Row = @import("../model/character_emphasis_mark.zig").Row;
+    var rows: std.ArrayList(Row) = .empty;
+    defer rows.deinit(a);
+    for (shapes) |shape| if (shape.emphasis != .none) rows.append(a, .{ .id = shape.id.?, .mark = shape.emphasis }) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, rows.items, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_character_outlines() u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

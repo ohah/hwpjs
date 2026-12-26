@@ -78,6 +78,7 @@ import { decodeCharacterOutlines } from './character-outlines.mjs';
 import { decodeCharacterShadows } from './character-shadows.mjs';
 import { decodeHwp5StructuralAnchors } from './hwp5-structural-anchors.mjs';
 import { decodeHwp5PageAreaSources } from './hwp5-page-area-sources.mjs';
+import { decodeCharacterEmphasisMarks } from './character-emphasis-marks.mjs';
 import { decodeHwp5MasterPages } from './hwp5-master-pages.mjs';
 import { decodeHwp5MasterPageSources } from './hwp5-master-page-sources.mjs';
 import { decodeHwp5DocumentProperties } from './hwp5-document-properties.mjs';
@@ -693,6 +694,14 @@ export async function createExperimentalHwp5Editor(
       if (typeof wasm.hwp5_edit_character_effects !== 'function')
         throw new Error('Hwp5CharacterEffectsAbiUnavailable');
       return decodeCharacterEffects(output(() => wasm.hwp5_edit_character_effects()).bytes);
+    },
+    /** Null where the engine does not tell them. */
+    characterEmphasisMarks() {
+      check();
+      if (typeof wasm.hwp5_edit_character_emphasis_marks !== 'function') return null;
+      return decodeCharacterEmphasisMarks(
+        output(() => wasm.hwp5_edit_character_emphasis_marks()).bytes,
+      );
     },
     characterOutlines() {
       check();

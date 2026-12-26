@@ -160,6 +160,7 @@ const ROOT_KEYS = new Set([
   'characterShades',
   'characterShadesError',
   'characterEffects',
+  'characterEmphasisMarks',
   'characterEffectsError',
   'characterOutlines',
   'characterOutlinesError',

@@ -1,7 +1,7 @@
 //! Read-only display projection; original DocInfo remains authoritative.
 const std = @import("std");
 const info = @import("../docinfo/reader.zig");
-pub const Shape = struct { id: u32, height: i32, bold: bool, italic: bool, effects: @import("../../model/character_effect_flags.zig").Flags = .{}, outline_kind_raw: u3 = 0, strike_kind_raw: u3 = 0, strike_style_raw: u4 = 0, strike_color_raw: ?u32 = null, underline_kind_raw: u2 = 0, underline_style_raw: u4 = 0, underline_color_raw: u32 = 0, text_color_raw: u32 = 0, shade_color_raw: u32 = 0xffffffff, font_ids: [7]u16 = @splat(0), shadow: ?@import("../../model/character_shadow.zig").Value = null, font_metrics: @import("character_font_metrics.zig").Values = .{} };
+pub const Shape = struct { id: u32, height: i32, bold: bool, italic: bool, effects: @import("../../model/character_effect_flags.zig").Flags = .{}, outline_kind_raw: u3 = 0, strike_kind_raw: u3 = 0, strike_style_raw: u4 = 0, strike_color_raw: ?u32 = null, underline_kind_raw: u2 = 0, underline_style_raw: u4 = 0, underline_color_raw: u32 = 0, text_color_raw: u32 = 0, shade_color_raw: u32 = 0xffffffff, font_ids: [7]u16 = @splat(0), shadow: ?@import("../../model/character_shadow.zig").Value = null, font_metrics: @import("character_font_metrics.zig").Values = .{}, emphasis: @import("../../model/character_emphasis_mark.zig").Mark = .none };
 
 /// 원시 모양의 기존 표시 투영만 공유한다. payload를 변경하지 않는다.
 pub fn fromRaw(id: u32, shape: info.CharShape) Shape {
@@ -9,6 +9,7 @@ pub fn fromRaw(id: u32, shape: info.CharShape) Shape {
     output.font_ids = shape.font_ids;
     output.font_metrics = @import("character_font_metrics.zig").Values.fromRaw(shape);
     output.outline_kind_raw = shape.outlineKindRaw();
+    output.emphasis = @import("../../model/character_emphasis_mark.zig").hwp5(@truncate(shape.attributes >> 21));
     output.effects = .{ .emboss = shape.embossed(), .engrave = shape.engraved(), .superscript = shape.superscript(), .subscript = shape.subscript() };
     output.shade_color_raw = shape.shade_color;
     output.strike_kind_raw = shape.strikeKindRaw();

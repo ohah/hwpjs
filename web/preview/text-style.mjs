@@ -46,6 +46,9 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const shades = new Map((content.characterShades ?? []).map((row) => [row.id, row]));
   const borders = characterBorderPlans(content);
   const effects = new Map((content.characterEffects ?? []).map((row) => [row.id, row]));
+  const emphasisMarks = new Map(
+    (content.characterEmphasisMarks ?? []).map((row) => [row.id, row.mark]),
+  );
   const outlines = new Map((content.characterOutlines ?? []).map((row) => [row.id, row]));
   const shadows = new Map((content.characterShadows ?? []).map((row) => [row.id, row]));
   const underlines = new Map((content.characterUnderlines ?? []).map((row) => [row.id, row.kind]));
@@ -141,6 +144,16 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       ? width
       : metrics.characterAdvance(shapeAt(paragraph, unit, kind)?.id, paragraph?.text, unit, width);
   resolve.script = script;
+  /** The way down from the line to the letter. Lines under the text keep their place. */
+  resolve.letterShift = (paragraph, unit) => {
+    const shape = shapeAt(paragraph, unit, 'text'),
+      size = points(shape);
+    return size === null
+      ? 0
+      : metrics.position(shape.id, paragraph?.text, unit) * size * (96 / 72) || 0;
+  };
+  resolve.emphasis = (paragraph, unit) =>
+    emphasisMarks.size ? (emphasisMarks.get(shapeAt(paragraph, unit, 'text')?.id) ?? null) : null;
   resolve.relief = (paragraph, unit, kind = 'text') =>
     kind !== 'text' || paragraph?.text?.[unit] === '\ufffc'
       ? null

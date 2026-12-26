@@ -126,6 +126,7 @@ import {
   decodeFormSourceLayout,
 } from './hwpx-form-source.mjs';
 import { decodeCharacterEffects } from './character-effects.mjs';
+import { decodeCharacterEmphasisMarks } from './character-emphasis-marks.mjs';
 import { characterEffectArgs, characterEffectMode } from './character-effect-args.mjs';
 import { characterOutlineArg } from './character-outline-args.mjs';
 import { decodeCharacterOutlines } from './character-outlines.mjs';
@@ -1439,6 +1440,19 @@ export async function createHwpxEditor(source) {
       try {
         if (!wasm.hwpx_edit_character_effects()) throw memory.error();
         return decodeCharacterEffects(
+          memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+        );
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
+    /** Null where the engine does not tell them. */
+    characterEmphasisMarks() {
+      ready();
+      if (typeof wasm.hwpx_edit_character_emphasis_marks !== 'function') return null;
+      try {
+        if (!wasm.hwpx_edit_character_emphasis_marks()) throw memory.error();
+        return decodeCharacterEmphasisMarks(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
         );
       } finally {

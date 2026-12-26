@@ -272,6 +272,7 @@ import {
 } from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
 import { paintPagePaper } from './page-paper-paint.mjs';
+import { emphasisedLetters, paintEmphasisMarks } from './character-emphasis-paint.mjs';
 import { createMasterPageUnderlay } from './master-page-underlay.mjs';
 import { paintPageNumberGlyphs } from './page-number-glyphs.mjs';
 import { checkBoxProxyBoxes, hitCheckBoxProxy } from './checkbox-proxy-geometry.mjs';
@@ -1909,7 +1910,8 @@ export function createRenderer(
               // Shading covers the advance box at glyphY. Only the ink origin
               // moves within the row, including when the source sets a white shade.
               // A different line of this cell can own the inline picture.
-              const inkY =
+              const letterShift = fontAt.letterShift(paragraph, start.unit);
+              const lineY =
                 paragraph?.tableCell &&
                 (!script || script.state === 'none') &&
                 !relief &&
@@ -1921,6 +1923,7 @@ export function createRenderer(
                       fontAt.fontHeight(paragraph, start.unit),
                     )
                   : glyphY;
+              const inkY = lineY + letterShift;
               const paintGlyph = (paintX, paintY, glyphText = text) => {
                 if (shadow) paintCharacterShadow(ctx, shadow, glyphText, paintX, paintY);
                 if (relief) paintCharacterRelief(ctx, relief, glyphText, paintX, paintY);
@@ -1943,12 +1946,22 @@ export function createRenderer(
                 text,
                 {
                   x,
-                  y: glyphY,
+                  y: glyphY + letterShift,
                   width: end.x - start.x,
                   height: fontAt.fontHeight(paragraph, start.unit),
                 },
                 () => paintCanvasGlyph(ctx, geometry, x, inkY, paintGlyph),
               );
+              const mark = row.vertical ? null : fontAt.emphasis(paragraph, start.unit);
+              if (mark)
+                paintEmphasisMarks(
+                  ctx,
+                  mark,
+                  emphasisedLetters(row, start.unit, end.unit),
+                  rowLeft(row),
+                  inkY,
+                  fontAt.fontHeight(paragraph, start.unit),
+                );
             }
             const underline = fontAt.underline(paragraph, start.unit);
             if (underline && paintBounds)

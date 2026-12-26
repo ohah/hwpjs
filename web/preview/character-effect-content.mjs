@@ -9,5 +9,12 @@ export function attachCharacterEffects(editor, content) {
       content.characterEffectsError = error?.message ?? 'CharacterEffectsUnavailable';
     }
   }
+  // A mark at every letter is only drawn, so one that cannot be read is left out.
+  try {
+    const marks = editor?.characterEmphasisMarks?.();
+    if (marks?.length) content.characterEmphasisMarks = marks;
+  } catch {
+    /* The letters are shown without it. */
+  }
   return content;
 }
