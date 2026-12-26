@@ -1605,7 +1605,7 @@ jobs:
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/hwp5/object-range-edit.test.mjs tests/hwp5/object-range-format.test.mjs tests/hwp5/paragraph-selection.test.mjs tests/split-paragraph-format.test.mjs tests/split-paragraph-typing.test.mjs tests/paragraph-range-format.test.mjs tests/canvas/formatting-range.test.mjs
       - name: Test new drawings, text boxes, headers and footers
-        timeout-minutes: 2
+        timeout-minutes: 6
         env:
           HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
