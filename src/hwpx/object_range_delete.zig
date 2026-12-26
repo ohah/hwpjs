@@ -508,7 +508,12 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const result = try hostUnits(scratch, &candidate.sections[index], try hostOf(scratch, &candidate, index, ranges[0].paragraph));
     if (!std.mem.eql(u16, result, try draft.expected(texts, text))) return error.SourceBindingMismatch;
     if (following.len == 0) return candidate;
-    _ = try history.History.applyCommandsUnchecked(&candidate, following, limit);
+    {
+        var batch: @import("formatting_batch_context.zig").Context = .{};
+        if (session.formatting_batch != null) try candidate.beginFormattingBatch(&batch);
+        defer candidate.endFormattingBatch(&batch);
+        _ = try history.History.applyCommandsUnchecked(&candidate, following, limit);
+    }
     const edited = try candidate.save();
     defer a.free(edited);
     const reopened = try editor.open(a, edited, session.options);

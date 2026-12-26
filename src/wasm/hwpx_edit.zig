@@ -1745,6 +1745,18 @@ export fn hwpx_edit_replace_object_ranges(ptr: [*]const u8, length: usize, text_
     @import("object_range_request.zig").apply(.hwpx, a, s, ptr[0..length], text_ptr[0..text_length], style, applyBatch) catch |err| return fail(err);
     return 1;
 }
+/// The same edit with a look for each run and each line of the text.
+export fn hwpx_edit_replace_styled_ranges(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize, look_ptr: [*]const u8, look_length: usize) u32 {
+    if (length > @import("character_range_batch.zig").max_ranges * 16 or text_length > 4 * 1024 * 1024) return fail(error.LimitExceeded);
+    const s = if (active) |*value| value else return fail(error.EditorNotOpen);
+    var look = @import("styled_paste_request.zig").decode(a, look_ptr[0..look_length]) catch |err| return fail(err);
+    defer look.deinit();
+    var batch: @import("../hwpx/formatting_batch_context.zig").Context = .{};
+    s.beginFormattingBatch(&batch) catch |err| return fail(err);
+    defer s.endFormattingBatch(&batch);
+    @import("object_range_request.zig").apply(.hwpx, a, s, ptr[0..length], text_ptr[0..text_length], &look, applyBatch) catch |err| return fail(err);
+    return 1;
+}
 export fn hwpx_edit_replace_paragraph_ranges(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize) u32 {
     if (length > @import("character_range_batch.zig").max_ranges * 16 or text_length > 4 * 1024 * 1024) return fail(error.LimitExceeded);
     const s = if (active) |*value| value else return fail(error.EditorNotOpen);

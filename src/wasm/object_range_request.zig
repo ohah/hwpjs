@@ -7,8 +7,9 @@ const Range = @import("../model/object_range.zig").Range;
 const plans = @import("paragraph_replace_commands.zig");
 const wire = @import("character_range_batch.zig");
 
-/// `run` applies the commands as one edit or leaves the document as it was.
-pub fn apply(comptime format: Format, a: std.mem.Allocator, session: anytype, bytes: []const u8, text: []const u8, style: Style, comptime run: fn (@TypeOf(session), []const plans.Command(format)) anyerror!void) !void {
+/// `run` applies the commands as one edit or leaves the document as it was. `style` adds the
+/// look of the inserted text to the plan with its `build`.
+pub fn apply(comptime format: Format, a: std.mem.Allocator, session: anytype, bytes: []const u8, text: []const u8, style: anytype, comptime run: fn (@TypeOf(session), []const plans.Command(format)) anyerror!void) !void {
     if (text.len > 4 * 1024 * 1024) return error.LimitExceeded;
     const decoded = try wire.decode(a, bytes);
     defer a.free(decoded);
@@ -27,15 +28,15 @@ pub fn apply(comptime format: Format, a: std.mem.Allocator, session: anytype, by
     return replace(format, a, session, ranges, text, style, run);
 }
 
-fn ordinary(comptime format: Format, a: std.mem.Allocator, session: anytype, bytes: []const u8, text: []const u8, style: Style, comptime run: anytype) !void {
+fn ordinary(comptime format: Format, a: std.mem.Allocator, session: anytype, bytes: []const u8, text: []const u8, style: anytype, comptime run: anytype) !void {
     const plan = try @import("paragraph_replace_request.zig").prepare(format, a, session, bytes, text);
     defer plan.deinit(a);
-    const commands = try styled(format, a, plan.commands, style);
+    const commands = try style.build(format, a, plan.commands);
     defer a.free(commands);
     return run(session, commands);
 }
 
-fn replace(comptime format: Format, a: std.mem.Allocator, session: anytype, ranges: []const Range, text: []const u8, style: Style, comptime run: anytype) !void {
+fn replace(comptime format: Format, a: std.mem.Allocator, session: anytype, ranges: []const Range, text: []const u8, style: anytype, comptime run: anytype) !void {
     const first = ranges[0];
     for (ranges) |range| if (range.end < range.start) return error.InvalidTextPosition;
     const at = try (if (format == .hwp5) session.objectRangeCaret(a, ranges) else @import("../hwpx/object_range_delete.zig").caret(a, session, ranges));
@@ -48,7 +49,7 @@ fn replace(comptime format: Format, a: std.mem.Allocator, session: anytype, rang
         .{ .replace_object_ranges = .{ .ranges = ranges, .utf8 = plan.text, .at = at } }
     else
         .{ .kind = .object_ranges, .section = first.section, .paragraph = first.paragraph, .start = at, .deleted = 0, .inserted = plan.text, .object_ranges = ranges };
-    const commands = try styled(format, a, plan.commands, style);
+    const commands = try style.build(format, a, plan.commands);
     defer a.free(commands);
     // The later lines can stand next to objects that stay in the paragraph.
     if (format == .hwpx) for (commands[1..]) |*command| switch (command.kind) {
@@ -60,7 +61,18 @@ fn replace(comptime format: Format, a: std.mem.Allocator, session: anytype, rang
 }
 
 /// A style for the inserted text. No name keeps the font and an empty patch the rest.
-pub const Style = struct { language: u32, name: []const u8, mask: u32, size: i32, bold: u32, italic: u32 };
+pub const Style = struct {
+    language: u32,
+    name: []const u8,
+    mask: u32,
+    size: i32,
+    bold: u32,
+    italic: u32,
+
+    pub fn build(style: Style, comptime format: Format, a: std.mem.Allocator, commands: []const plans.Command(format)) ![]plans.Command(format) {
+        return styled(format, a, commands, style);
+    }
+};
 
 /// The plan with its style commands. Caller frees the list.
 fn styled(comptime format: Format, a: std.mem.Allocator, commands: []const plans.Command(format), style: Style) ![]plans.Command(format) {

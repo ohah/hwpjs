@@ -375,7 +375,11 @@ pub const History = struct {
     fn applyCommand(session: *editor.Session, command: Command, font_cache: *@import("../model/batch_font_lookup.zig").Cache) !bool {
         switch (command.kind) {
             .character_font_name, .character_properties, .format, .paragraph_format, .paragraph_style, .paragraph_alignment, .paragraph_bullet, .paragraph_flags, .paragraph_border_fill, .paragraph_margins, .paragraph_spacing, .paragraph_shape => {},
-            else => font_cache.clear(),
+            else => {
+                font_cache.clear();
+                // Text and paragraphs that a formatting batch has read change here.
+                if (session.formatting_batch) |context| context.invalidateSections();
+            },
         }
         return switch (command.kind) {
             .object_ranges, .insert_document, .source_table_insert, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .control_insert, .field_remove, .paragraph_move, .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block => error.InvalidInsertDocumentBatch,

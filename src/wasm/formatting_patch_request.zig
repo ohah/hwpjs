@@ -72,7 +72,7 @@ pub fn decodeCharacterInsertion(root: V) !m.Patch {
     try keys(root, &.{"character"});
     return decodePatch(root);
 }
-fn decodePatch(root: V) !m.Patch {
+pub fn decodePatch(root: V) !m.Patch {
     try keys(root, &.{ "character", "paragraph", "reset" });
     var result: m.Patch = .{};
     if (get(root, "character")) |c| {

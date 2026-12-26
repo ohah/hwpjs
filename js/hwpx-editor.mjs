@@ -696,6 +696,19 @@ export async function createHwpxEditor(source) {
         ),
       );
     },
+    /** The same edit with a look for the runs and lines of the text, as `pasteLook` writes it. */
+    replaceStyledRanges({ ranges, text, look }) {
+      ready();
+      const action = wasm.hwpx_edit_replace_styled_ranges;
+      if (typeof action !== 'function') throw new Error('StyledReplacementAbiUnavailable');
+      memory.withBytes(encodeCharacterRanges(ranges), (ptr, size) =>
+        memory.withBytes(encodeParagraphReplacement(text), (tp, ts) =>
+          memory.withBytes(new TextEncoder().encode(JSON.stringify(look)), (lp, ls) => {
+            if (!action(ptr, size, tp, ts, lp, ls)) throw memory.error();
+          }),
+        ),
+      );
+    },
     replaceParagraphRanges({ ranges, text, properties }) {
       ready();
       const bytes = encodeCharacterRanges(ranges),
