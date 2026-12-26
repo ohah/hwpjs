@@ -1,12 +1,4 @@
-export type SectionRewriteAction =
-  | 'table-divide'
-  | 'table-join'
-  | 'turn-by'
-  | 'turn-to'
-  | 'flip-horizontal'
-  | 'flip-vertical'
-  | 'group'
-  | 'ungroup';
+import type { SectionRewriteAction } from '../packages/core/src/commands/object-geometry-dto.ts';
 export interface SectionRewrite {
   readonly section: number;
   readonly action: SectionRewriteAction;

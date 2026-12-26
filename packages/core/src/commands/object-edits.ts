@@ -6,6 +6,7 @@ import type {
   ObjectGeometryPatch,
   ObjectGeometrySelector,
   ObjectOrderPlace,
+  SectionRewriteAction,
 } from './object-geometry-dto.ts';
 import {
   OBJECT_ORDER_PLACES,
@@ -15,7 +16,6 @@ import {
 } from '../../../../js/object-geometry-edit.mjs';
 import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
 import { checkedSectionRewrite } from '../../../../js/section-rewrite.mjs';
-import type { SectionRewriteAction } from '../../../../js/section-rewrite.mjs';
 
 export type ObjectEdit =
   | Readonly<{

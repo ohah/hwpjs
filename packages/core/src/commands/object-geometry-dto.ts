@@ -14,6 +14,16 @@ export interface ObjectGeometryFrame {
 export type ObjectGeometryPatch = Partial<ObjectGeometryFrame>;
 /** Where an object goes in the order in which objects cover each other. */
 export type ObjectOrderPlace = 'front' | 'forward' | 'backward' | 'back';
+/** A change that writes the records of a table or an object anew. */
+export type SectionRewriteAction =
+  | 'table-divide'
+  | 'table-join'
+  | 'turn-by'
+  | 'turn-to'
+  | 'flip-horizontal'
+  | 'flip-vertical'
+  | 'group'
+  | 'ungroup';
 export interface ObjectGeometryOwner {
   readonly ownerNode: number;
   readonly componentNode: number | null;
