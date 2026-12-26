@@ -14,6 +14,12 @@ const rect = (a, b) => ['x', 'y', 'width', 'height'].every((k) => near(a?.[k], b
 const fits = (a, b) =>
   a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
 const positive = (n) => Number.isSafeInteger(n) && n > 0 && n <= 0x7fffffff;
+const spacedInCell = ({ paragraphShape: shape, characterRanges }, ink, index) =>
+  shape.legacySpacingKind === 0
+    ? hwp5LineSpacing(0, shape.legacySpacing, ink, {
+        basisHeight: index.fonts.get(characterRanges[0]?.charShapeId),
+      })?.advance
+    : NaN;
 function onPage(item, page) {
   const ref = item.referenceBoxes;
   return (
@@ -127,7 +133,8 @@ function hostMatches(t, grid, page, index, parent) {
       rows.length === 1 &&
       row.pageOrdinal === index.byParagraph.get(parent.hostParagraph).at(-1).pageOrdinal &&
       row.positionOwnerTableNode === parent.tableNode &&
-      near(row.height, px(ink)) &&
+      // The space below the line stands before the paragraph that follows in the cell.
+      (near(row.height, px(ink)) || near(row.height, px(spacedInCell(p, ink, index)))) &&
       near(row.paragraphX, paragraphLineGeometry(p.paragraphShape, row.width, advance, true).x)
     );
 
