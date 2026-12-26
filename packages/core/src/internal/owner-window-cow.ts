@@ -282,7 +282,6 @@ const EMPTY_KEYS = [
   'containers',
   'pageAreaSources',
   'masterPageSources',
-  'masterPageRanges',
   'hwp5PolygonPoints',
   'hwp5CurvePoints',
 ];
@@ -378,6 +377,12 @@ export function isPlainOwnerBaseline(content: any, section: number, paragraph: n
         return false;
     for (const key of EMPTY_KEYS)
       if (!Array.isArray(content[key]) || content[key].length !== 0) return false;
+    // Snapshots made before master pages were read apart do not have this list.
+    if (
+      Object.hasOwn(content, 'masterPageRanges') &&
+      (!Array.isArray(content.masterPageRanges) || content.masterPageRanges.length !== 0)
+    )
+      return false;
     for (const [key, value] of Object.entries(content))
       if (
         /note|memo|caption|formula|field|formpropert|container|polygon|curve/i.test(key) &&
