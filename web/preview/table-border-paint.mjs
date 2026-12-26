@@ -4,6 +4,7 @@ import { validDrawingFill } from './drawing-fill-validation.mjs';
 // 행의 변환/clip은 호출자가 공유 paintRowTransform으로 적용합니다.
 import { paintTableBackground } from './table-background-paint.mjs';
 import { validTableImageFill } from './table-image-fill.mjs';
+import { deviceLines } from './device-lines.mjs';
 import { cornerReach, tableBorderStrokeParts } from './table-border-stroke.mjs';
 function tableEdgeEndpoints(x, y, right, bottom) {
   return [
@@ -49,7 +50,7 @@ export function paintTableBorder(
   box,
   plan,
   scrollTop,
-  { bitmap, showTableGrid = false, createCanvas, origin } = {},
+  { bitmap, showTableGrid = false, createCanvas, origin, onScreen = false } = {},
 ) {
   if (
     !box ||
@@ -95,8 +96,10 @@ export function paintTableBorder(
     )
   )
     return false;
-  const parts = strokes.map(tableBorderStrokeParts);
+  let parts = strokes.map(tableBorderStrokeParts);
   if (parts.some((value) => value === null)) return false;
+  const lines = onScreen ? deviceLines(ctx) : null;
+  if (lines) parts = strokes.map(({ line = 'SOLID', width }) => lines.parts(line, width));
   if (plan.state === 'none' && !diagonals.length && showTableGrid !== true)
     return (
       !plan.fill ||
@@ -147,13 +150,15 @@ export function paintTableBorder(
               : x1 - before - (origin?.x ?? box.x);
         }
         ctx.lineWidth = part.width;
+        const center = (vertical ? x1 : y1) + part.offset,
+          at = (vertical ? lines?.across : lines?.down)?.(center, part.width) ?? center;
         ctx.beginPath();
         if (vertical) {
-          ctx.moveTo(x1 + part.offset, y1 - before);
-          ctx.lineTo(x2 + part.offset, y2 + after);
+          ctx.moveTo(at, y1 - before);
+          ctx.lineTo(at, y2 + after);
         } else {
-          ctx.moveTo(x1 - before, y1 + part.offset);
-          ctx.lineTo(x2 + after, y2 + part.offset);
+          ctx.moveTo(x1 - before, at);
+          ctx.lineTo(x2 + after, at);
         }
         ctx.stroke();
       }

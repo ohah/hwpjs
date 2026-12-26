@@ -4,7 +4,7 @@ import { drawingFillStyle } from './drawing-fill-paint.mjs';
 import { bindHwpxPageControls, hwpxPageControlOwners } from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
-import { lineStrokeParts } from './line-strokes.mjs';
+import { deviceLines } from './device-lines.mjs';
 import { paintTableImageFill } from './table-image-fill.mjs';
 import { tableImageToneOf } from './table-image-tone.mjs';
 
@@ -201,8 +201,9 @@ export function paintPageBorders(ctx, plan, scrollTop, height, bitmapOf = () => 
 
 function paintLine(ctx, { side, style, width, color }, { x, y, width: across, height: down }) {
   const pixels = Math.max((width / 100 / 25.4) * 96, 0.5);
+  const lines = deviceLines(ctx);
   ctx.strokeStyle = css(color);
-  for (const part of lineStrokeParts(style, pixels) ?? []) {
+  for (const part of lines.parts(style, pixels) ?? []) {
     ctx.lineWidth = part.width;
     ctx.lineCap = part.round ? 'round' : 'butt';
     ctx.setLineDash(part.dash);
@@ -211,11 +212,13 @@ function paintLine(ctx, { side, style, width, color }, { x, y, width: across, he
     const reach = part.dash.length ? 0 : pixels / 2;
     ctx.beginPath();
     if (side === 'left' || side === 'right') {
-      const at = (side === 'left' ? x : x + across) + inwards;
+      const center = (side === 'left' ? x : x + across) + inwards,
+        at = lines.across?.(center, part.width) ?? center;
       ctx.moveTo(at, y - reach);
       ctx.lineTo(at, y + down + reach);
     } else {
-      const at = (side === 'top' ? y : y + down) + inwards;
+      const center = (side === 'top' ? y : y + down) + inwards,
+        at = lines.down?.(center, part.width) ?? center;
       ctx.moveTo(x - reach, at);
       ctx.lineTo(x + across + reach, at);
     }

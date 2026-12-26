@@ -1,4 +1,5 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { pixelWidth } from './device-lines.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 import { cornerRatio, traceRoundedRectangle, uprightCorners } from './rounded-rectangle.mjs';
@@ -54,7 +55,11 @@ export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
   ctx.save();
   try {
     ctx.strokeStyle = `#${source.stroke.color.toString(16).padStart(6, '0')}`;
-    const width = source.stroke.width === 0 ? 0.5 : hwpUnitPixels(source.stroke.width);
+    // A thin line and its dashes are as large as those of a line of one pixel.
+    const width = Math.max(
+      source.stroke.width === 0 ? 0.5 : hwpUnitPixels(source.stroke.width),
+      pixelWidth(ctx),
+    );
     const closed = source.rendering_polygon === undefined || source.polygon_closed;
     const ratio = cornerRatio(source);
     ctx.lineJoin = 'miter';

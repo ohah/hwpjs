@@ -65,3 +65,7 @@
 ## 검증
 
 [선 비율](../tests/line-strokes.test.mjs), [HWP와 HWPX 짝의 셀 510개](../tests/table-paint-formats.test.mjs), [테두리 선](../tests/hwpx/table-border-paint.test.mjs), [대각선](../tests/hwpx/table-diagonal-paint.test.mjs), [인쇄](../tests/hwpx/print-nested-table.test.mjs) 회귀가 있습니다. 편집 범위는 [셀 테두리 편집](cell-border-editing.md)과 [대각선](table-cell-diagonal.md)을 따릅니다.
+
+## 화면의 가는 선
+
+한글은 화면에서 한 픽셀보다 가는 선도 한 픽셀로 긋고, 파선과 점선의 토막도 그 굵기에 맞춥니다. HWPX에 든 첫 쪽 그림(`Preview/PrvImage.png`)과 견줘 확인했습니다. [device-lines.mjs](../web/preview/device-lines.mjs)가 표 테두리와 쪽 테두리를 화면 픽셀에 맞추고, 이중선은 두 줄 사이를 한 픽셀 이상 띄웁니다. 도형 윤곽선과 직선은 굵기만 한 픽셀 이상으로 합니다. 인쇄에서는 저장된 굵기를 그대로 씁니다.

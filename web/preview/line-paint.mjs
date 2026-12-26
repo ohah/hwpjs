@@ -1,4 +1,5 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { pixelWidth } from './device-lines.mjs';
 import { paintDecoratedLine } from './decorated-line-paint.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
 
@@ -46,7 +47,7 @@ export function paintLine(ctx, line, origin, scrollTop = 0) {
     // The first stroke of a compound line is the upper or the left one.
     const [down, across] = x2 < x1 ? [x1 - x2, y2 - y1] : [x2 - x1, y1 - y2];
     const [nx, ny] = x1 === x2 ? [1, 0] : [across / length, down / length];
-    for (const part of drawingStrokeParts(style, hwpUnitPixels(width))) {
+    for (const part of drawingStrokeParts(style, Math.max(hwpUnitPixels(width), pixelWidth(ctx)))) {
       ctx.lineWidth = part.width;
       ctx.lineCap = part.round ? 'round' : 'butt';
       ctx.setLineDash(part.dash);

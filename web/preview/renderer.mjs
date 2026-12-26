@@ -1330,6 +1330,7 @@ export function createRenderer(
             const transformed = paintRowTransform(ctx, box, viewport.scrollTop, () => {
               painted =
                 paintTableBorder(ctx, box, inkBorder, viewport.scrollTop, {
+                  onScreen: !output,
                   bitmap,
                   createCanvas: createPrintPatternCanvas,
                   origin: border.strokes?.some((stroke) => stroke.line)
