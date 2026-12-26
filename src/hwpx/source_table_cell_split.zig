@@ -49,33 +49,53 @@ pub const Request = struct {
     max_cells: usize = 4096,
 };
 
-fn lines(a: std.mem.Allocator, cells: []const grid.Cell, selected: []const bool, mode: Mode, count: u32, extent: u32, horizontal: bool) ![]const u32 {
+const Lines = struct {
+    edges: []const u32,
+    /// The sizes of the cells do not follow these lines, which only give an order.
+    ordinal: bool = false,
+};
+fn lines(a: std.mem.Allocator, cells: []const grid.Cell, selected: []const bool, mode: Mode, count: u32, extent: u32, horizontal: bool) !Lines {
     const counter = if (builtin.is_test) &Work.axis_links else null;
-    return @import("source_table_grid_axis.zig").axis(a, cells, count, extent, horizontal, counter) catch |reason| switch (reason) {
-        error.UnsupportedSourceTableGeometry, error.UnsupportedSourceTableSplitGeometry => try separateTracks(a, cells, selected, mode, count, horizontal) orelse reason,
-        else => reason,
+    const edges = @import("source_table_grid_axis.zig").axis(a, cells, count, extent, horizontal, counter) catch |reason| switch (reason) {
+        error.UnsupportedSourceTableGeometry, error.UnsupportedSourceTableSplitGeometry => return .{
+            .edges = try separateTracks(a, cells, selected, mode, count, horizontal) orelse return reason,
+            .ordinal = true,
+        },
+        else => return reason,
     };
+    return .{ .edges = edges };
 }
 
-/// Hangul can store sizes that do not form one set of tracks. A cell on a single
-/// track has no grid line inside, so its division needs only its own size. The
-/// other lines give an order; every other cell keeps its stored size.
+/// Hangul can store sizes that do not form one set of tracks. Each cell is then
+/// divided by its own size, and cells that share a track share the new lines in
+/// it. The lines give an order; every other cell keeps its stored size.
 fn separateTracks(a: std.mem.Allocator, cells: []const grid.Cell, selected: []const bool, mode: Mode, count: u32, horizontal: bool) !?[]const u32 {
     if (mode != .each) return null;
     const sizes = try a.alloc(u32, count);
     @memset(sizes, 0);
-    for (cells, selected) |cell, is_selected| {
-        if (!is_selected) continue;
-        if ((if (horizontal) cell.column_span else cell.row_span) != 1) return null;
-        const size = if (horizontal) cell.width else cell.height;
+    // The tracks of the selected cells first, then what other cells tell of the rest.
+    for ([_]bool{ true, false }) |wanted| for (cells, selected) |cell, is_selected| {
+        if (is_selected != wanted or (if (horizontal) cell.column_span else cell.row_span) != 1) continue;
         const track = &sizes[if (horizontal) cell.column else cell.row];
-        if (track.* != 0 and track.* != size) return null;
-        track.* = size;
-    }
+        const size = if (horizontal) cell.width else cell.height;
+        if (wanted or track.* == 0) track.* = @max(track.*, size);
+    };
     const result = try a.alloc(u32, sizes.len + 1);
     result[0] = 0;
-    for (sizes, 1..) |size, i| result[i] = std.math.add(u32, result[i - 1], @max(size, 1)) catch return null;
+    // Room for as many lines as one track can get.
+    for (sizes, 1..) |size, i| result[i] = std.math.add(u32, result[i - 1], @max(size, 63)) catch return null;
     return result;
+}
+
+/// The sizes of the pieces of one cell, as lines from zero.
+fn ownDivisions(a: std.mem.Allocator, edges: []const u32, size: u32, equal: bool) ![]const u32 {
+    const parts = edges.len - 1;
+    const values = try a.alloc(u32, edges.len);
+    const extent = edges[parts] - edges[0];
+    for (values, edges, 0..) |*value, edge, i|
+        value.* = @intCast(if (equal) @as(u64, size) * i / parts else @as(u64, size) * (edge - edges[0]) / extent);
+    for (values[1..], values[0..parts]) |value, before| if (value <= before) return error.UnsupportedSourceTableSplitGeometry;
+    return values;
 }
 
 fn divisions(a: std.mem.Allocator, edges: []const u32, start: u32, end: u32, parts: u32, preserve: bool) ![]const u32 {
@@ -90,7 +110,7 @@ fn divisions(a: std.mem.Allocator, edges: []const u32, start: u32, end: u32, par
     for (values, 0..) |*value, i| value.* = edges[start] + @as(u32, @intCast(@as(u64, width) * i / parts));
     return values;
 }
-const Pieces = struct { cell: grid.Cell, x: []const u32, y: []const u32, content: []const u8 = &.{} };
+const Pieces = struct { cell: grid.Cell, x: []const u32, y: []const u32, widths: []const u32, heights: []const u32, content: []const u8 = &.{} };
 const EdgeIndex = struct {
     values: []u32,
     index: std.AutoHashMapUnmanaged(u32, u32),
@@ -211,16 +231,22 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
         if (settings.mode == .merge_then_split) try cache.appendListWithoutCaches(a, &tree, cell.list, &merged, request.max_bytes);
     }
     if (anchor == null or count != settings.selected_cells) return error.StaleSourceTableSplitSelection;
-    const x = try lines(a, original.cells, selected, settings.mode, request.expected_columns, original.width, true);
-    const y = try lines(a, original.cells, selected, settings.mode, request.expected_rows, original.height, false);
+    const x_lines = try lines(a, original.cells, selected, settings.mode, request.expected_columns, original.width, true);
+    const y_lines = try lines(a, original.cells, selected, settings.mode, request.expected_rows, original.height, false);
+    const x = x_lines.edges;
+    const y = y_lines.edges;
     var groups: std.ArrayList(Pieces) = .empty;
     for (original.cells, 0..) |cell, i| {
         if (!selected[i] or (settings.mode == .merge_then_split and i != anchor.?)) continue;
         const r = if (settings.mode == .each) grid.Rectangle{ .top = cell.row, .left = cell.column, .bottom = cell.row + cell.row_span, .right = cell.column + cell.column_span } else rect;
+        const across = try divisions(a, x, r.left, r.right, settings.columns, false);
+        const down = try divisions(a, y, r.top, r.bottom, settings.rows, !settings.equalize_rows);
         try groups.append(a, .{
             .cell = cell,
-            .x = try divisions(a, x, r.left, r.right, settings.columns, false),
-            .y = try divisions(a, y, r.top, r.bottom, settings.rows, !settings.equalize_rows),
+            .x = across,
+            .y = down,
+            .widths = if (x_lines.ordinal) try ownDivisions(a, across, cell.width, true) else across,
+            .heights = if (y_lines.ordinal) try ownDivisions(a, down, cell.height, settings.equalize_rows or cell.row_span == 1) else down,
             .content = if (settings.mode == .each) contents: {
                 var own: std.ArrayList(u8) = .empty;
                 try cache.appendListWithoutCaches(a, &tree, cell.list, &own, request.max_bytes);
@@ -234,7 +260,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
         if (!is_selected) continue;
         const piece = groups.items[group_index];
         if (settings.mode == .each) group_index += 1;
-        const width = piece.x[1] - piece.x[0];
+        const width = piece.widths[1] - piece.widths[0];
         if (width < cell.width) try content_rules.requireWidth(a, &tree, table, cell.node, cell.list, width);
     }
     const nx = try edgeIndex(a, x, groups.items, true);
@@ -262,7 +288,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
             };
             const row = ny.index.get(group.y[r]).?;
             const col = nx.index.get(group.x[c]).?;
-            try output.put(row, col, try render(a, &tree, group.cell, row, col, ny.index.get(group.y[r + 1]).?, nx.index.get(group.x[c + 1]).?, group.x[c + 1] - group.x[c], group.y[r + 1] - group.y[r], content, request.max_bytes));
+            try output.put(row, col, try render(a, &tree, group.cell, row, col, ny.index.get(group.y[r + 1]).?, nx.index.get(group.x[c + 1]).?, group.widths[c + 1] - group.widths[c], group.heights[r + 1] - group.heights[r], content, request.max_bytes));
         }
     };
     if (fresh != added) return error.InvalidSourceTableSplitResult;
