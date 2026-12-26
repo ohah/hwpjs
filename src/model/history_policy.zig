@@ -13,7 +13,9 @@ pub const Policy = struct {
     max_retained_bytes: u32,
 };
 pub const default_entries: u32 = 256;
-pub const default_payload: u32 = 8 * 1024 * 1024;
+/// Editing a table rewrites its section, so one state holds the text of all its XML. Large
+/// documents have more than 8 MiB of it. The memory of all states stays bound by `default_retained`.
+pub const default_payload: u32 = 64 * 1024 * 1024;
 pub const default_retained: u32 = 128 * 1024 * 1024;
 pub const maximum_entries: u32 = 65535;
 pub const maximum_bytes: u32 = 128 * 1024 * 1024;
