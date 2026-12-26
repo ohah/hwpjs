@@ -21,7 +21,7 @@ export function withoutSpaceBelowTables(sequence, entries) {
         source.vertical_relative === 2;
       return true;
     }
-    if (below && row.kind === 'gap') return false;
+    if (below && row.kind === 'gap' && !row.ownLine) return false;
     below = false;
     return true;
   });

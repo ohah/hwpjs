@@ -1,3 +1,4 @@
+import { ownLineBelowTable } from './own-line-below-table.mjs';
 import { lineAboveWideTable } from './line-above-wide-table.mjs';
 import { pageSequenceReference } from './page-sequence-reference.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
@@ -441,6 +442,13 @@ export function layoutFloatingTableBody(
           x: current.page.x,
           y: cursor,
         });
+        const below = ownLineBelowTable(paragraph, table, measure);
+        if (below) {
+          if (!advanceTableAnchor()) return unavailable('FloatingTableCursorLimit');
+          if (cursor + below.pageFitHeight > current.page.y + current.page.height && !nextPage())
+            return unavailable('PageFlowLimit');
+          cursor += below.height;
+        }
         if (!spaceBelow(paragraphSpacePixels(paragraph.paragraphShape?.after)))
           return unavailable('UnsupportedPageSpacing');
         continue;
