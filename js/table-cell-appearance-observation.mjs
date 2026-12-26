@@ -456,6 +456,11 @@ export function createTableCellAppearanceObserver(content) {
   };
 }
 /** Pure current DTO observation; no mutation, resource permission or cross-call cache. */
+const observers = new WeakMap();
 export function observeTableCellAppearance(content, target) {
-  return createTableCellAppearanceObserver(content)(target);
+  if (!content || !Object.isFrozen(content))
+    return createTableCellAppearanceObserver(content)(target);
+  let observe = observers.get(content);
+  if (!observe) observers.set(content, (observe = createTableCellAppearanceObserver(content)));
+  return observe(target);
 }

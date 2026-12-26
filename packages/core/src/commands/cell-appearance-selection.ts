@@ -1,5 +1,6 @@
 import type { EditorState } from '../state/editor-state.ts';
 import { getSelectionFormatting } from '../state/formatting-state.ts';
+import { uniqueParagraphRow } from '../internal/paragraph-index.ts';
 import {
   sourceTableCellBlockPlan,
   type SourceTableCellBlockWitness,
@@ -33,14 +34,13 @@ export function planCellAppearanceSelection(
   const cells = tables[0].cells.filter((c: any) => selected.has(c.listNode));
   if (cells.some((c: any) => c.protected === true)) throw Error('ProtectedCell');
   const target = getSelectionFormatting(state).target;
-  const rows = content.paragraphs.filter(
-    (p: any) => p.section === target?.section && p.paragraph === target?.paragraph,
-  );
+  const row =
+    target && uniqueParagraphRow<any>(content.paragraphs, target.section, target.paragraph);
   if (
-    rows.length !== 1 ||
-    rows[0].tableCell?.tableNode !== witness.tableNode ||
-    target?.section !== witness.section ||
-    !selected.has(rows[0].tableCell?.listNode)
+    !row ||
+    row.tableCell?.tableNode !== witness.tableNode ||
+    target.section !== witness.section ||
+    !selected.has(row.tableCell?.listNode)
   )
     throw Error('CellAppearanceSelectionMismatch');
   return Object.freeze({

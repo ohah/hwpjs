@@ -18,6 +18,7 @@ import {
   type OriginalCellVerticalAlignmentTarget,
   type OriginalCellAlignment,
 } from '@hwpjs/core';
+import { paragraphRows } from '../../../js/paragraph-rows.mjs';
 // @ts-ignore Canonical structured cell-style mutation validation.
 import { validateCellStylesMessage } from '../../../js/cell-style-command.mjs';
 // @ts-ignore Structured cell payload admission shares the SDK wire validators.
@@ -258,9 +259,7 @@ export function createTableCellPropertiesPort(
         throw Error('FullTableObservationRequired');
       target = core.getSelectionFormatting(state).target;
       if (!target) throw Error('SelectOriginalTableCell');
-      const rows = content.paragraphs?.filter(
-        (p: any) => p.section === target!.section && p.paragraph === target!.paragraph,
-      );
+      const rows = paragraphRows(content.paragraphs, target.section, target.paragraph);
       if (!Array.isArray(rows) || rows.length !== 1) throw Error('AmbiguousCellParagraph');
       const row = rows[0],
         binding = row.tableCell;

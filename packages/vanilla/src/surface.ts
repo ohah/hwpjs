@@ -32,6 +32,7 @@ import {
 import { captureCreatedCellClipboard } from './created-cell-clipboard.ts';
 import type { PictureSelectionCapture } from '../../../web/preview/picture-selection-capture.mjs';
 import { displayDocumentParagraph } from '../../../js/document-text-coordinates.mjs';
+import { paragraphRows } from '../../../js/paragraph-rows.mjs';
 import { createDocumentTextReadPermit } from './document-text-read-permit.ts';
 import { createCellBlockEditor, type CellBlockEdit } from './cell-block-edit.ts';
 import { prepareDocumentTextReadView } from './document-text-read-view.ts';
@@ -3299,8 +3300,10 @@ export function createCanvasSurface({
       const state = editor.getEditorState();
       const selected = getSelectionFormatting(state).target;
       if (!selected || selected.startUnit !== selected.endUnit || modalOpen()) return null;
-      const rows = (state.content as any)?.paragraphs?.filter(
-        (r: any) => r.section === selected.section && r.paragraph === selected.paragraph,
+      const rows = paragraphRows(
+        (state.content as any)?.paragraphs,
+        selected.section,
+        selected.paragraph,
       );
       if (rows?.length !== 1 || !rows[0].tableCell || rows[0].createdCell) return null;
       const selector = Object.freeze({

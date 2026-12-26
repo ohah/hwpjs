@@ -1,3 +1,4 @@
+import { paragraphRows } from '../../js/paragraph-rows.mjs';
 import { paragraphSelectionOwner } from './paragraph-selection.mjs';
 
 const own = (object, key) => Object.getOwnPropertyDescriptor(object ?? {}, key)?.value;
@@ -28,8 +29,9 @@ function sourceCell(content, paragraph, point) {
   )
     return null;
   const source = unique(
-    content.paragraphs,
-    (p) => p.section === point.section && p.paragraph === point.paragraph,
+    Array.isArray(content.paragraphs) &&
+      paragraphRows(content.paragraphs, point.section, point.paragraph),
+    () => true,
   );
   if (
     !source ||

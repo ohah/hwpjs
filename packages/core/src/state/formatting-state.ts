@@ -12,6 +12,7 @@ import { isUtf16Boundary } from '../../../../web/preview/utf16-boundary.mjs';
 import { insertionFormattingObservation } from '../../../../web/preview/range-formatting-observation.mjs';
 import { characterTextColorObservation } from './text-color-state.ts';
 import type { EditorState } from './editor-state.ts';
+import { isOwnedImmutableObservation } from './owned.ts';
 import type { SelectionTarget } from '../commands/commands.ts';
 import { validateSelection } from '../commands/selection.ts';
 import { validateFormattingTarget, type FormattingCapability } from '../commands/formatting.ts';
@@ -45,7 +46,18 @@ export interface SelectionFormatting {
 }
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** Pure owned projection. It does not rebase stale selections or manufacture a cursor. */
+const observed = new WeakMap<object, SelectionFormatting>();
+
+/** The state never changes, and every tool of an editor asks for this after each letter. */
 export function getSelectionFormatting(state: EditorState): SelectionFormatting {
+  if (!Object.isFrozen(state) || !isOwnedImmutableObservation(state.content))
+    return readSelectionFormatting(state);
+  let formatting = observed.get(state);
+  if (!formatting) observed.set(state, (formatting = readSelectionFormatting(state)));
+  return formatting;
+}
+
+function readSelectionFormatting(state: EditorState): SelectionFormatting {
   const unavailable = (reason: string): SelectionFormatting =>
     Object.freeze({
       target: null,
