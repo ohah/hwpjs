@@ -1,7 +1,11 @@
 import { planMeasuredCellCuts } from './table-measured-cell-cuts.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { tableCellInsets } from './table-insets.mjs';
-import { tableCellRowExtent, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
+import {
+  tableCellRowExtent,
+  tableCellRowInk,
+  isZeroAdvanceCellAnchor,
+} from './table-cell-band.mjs';
 import { settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 
@@ -17,9 +21,38 @@ const EPSILON = 1e-6;
  */
 export function planPageableCellCuts(table, measured, capacity, options = {}) {
   const plan = planUnsettledCellCuts(table, measured, capacity, options);
-  return plan.state === 'planned' && options.repeatedMargins
-    ? settleSplitRows(table, plan.measured ?? measured, plan, capacity, options)
-    : plan;
+  if (plan.state !== 'planned' || !options.repeatedMargins) return plan;
+  const settled = settleSplitRows(table, plan.measured ?? measured, plan, capacity, options),
+    padding = resolveTablePadding(table, options.padding),
+    current = settled.measured ?? measured,
+    trimmed = padding
+      ? trimSpaceAtCuts(table, current, padding, options.origin.y, settled.fragments)
+      : current;
+  return trimmed === current ? settled : { ...settled, measured: trimmed };
+}
+
+/** The space below the last line of a page stays behind with that page, as far as there is room. */
+function trimSpaceAtCuts(table, measured, padding, originY, fragments) {
+  const ends = fragments.slice(0, -1).map((fragment) => fragment.end);
+  if (!ends.length) return measured;
+  let flows = null;
+  for (const [index, cell] of table.cells.entries()) {
+    const flow = measured.flows.get(cell.listNode),
+      box = measured.grid.cells[index],
+      top = box.y - originY + tableCellInsets(padding, cell).top;
+    if (!ends.some((end) => box.y - originY < end && end < box.y - originY + box.height)) continue;
+    let changed = false;
+    const rows = flow.rows.map((row) => {
+      if (row.kind !== 'text' || isZeroAdvanceCellAnchor(row)) return row;
+      const start = top + row.y,
+        end = ends.find((end) => start < end && end < start + tableCellRowExtent(row));
+      if (end === undefined || start + tableCellRowInk(row) > end) return row;
+      changed = true;
+      return { ...row, height: Math.max(0, end - start - EPSILON) };
+    });
+    if (changed) (flows ??= new Map(measured.flows)).set(cell.listNode, { ...flow, rows });
+  }
+  return flows ? { ...measured, flows } : measured;
 }
 
 function settleSplitRows(table, measured, plan, capacity, options) {
@@ -76,7 +109,14 @@ function planUnsettledCellCuts(table, measured, capacity, options) {
     const pushed =
       cuts.error === blocked
         ? dropPageBreak(table, current, padding, options.origin.y, cuts.cellCut)
-        : pushLinesPast(table, current, padding, options.origin.y, cuts.stuckEnd);
+        : pushLinesPast(
+            table,
+            current,
+            padding,
+            options.origin.y,
+            cuts.stuckEnd,
+            options.repeatedMargins ? tableCellRowInk : tableCellRowExtent,
+          );
     if (!pushed) return first;
     current = pushed;
     cuts = planMeasuredCellCuts(table, current, capacity, options);
@@ -117,7 +157,7 @@ function dropPageBreak(table, measured, padding, originY, cut) {
   return null;
 }
 
-function pushLinesPast(table, measured, padding, originY, cut) {
+function pushLinesPast(table, measured, padding, originY, cut, extent) {
   const flows = new Map(measured.flows),
     growth = Array.from({ length: table.rows }, () => 0);
   let moved = false;
@@ -133,7 +173,7 @@ function pushLinesPast(table, measured, padding, originY, cut) {
     for (let limit = cut; ; limit = top + start) {
       const crossing = items.reduce((least, item) => {
         const y = top + item.y,
-          end = y + (item.kind ? tableCellRowExtent(item) : item.height);
+          end = y + (item.kind ? extent(item) : item.height);
         return y < limit && end > limit && !isZeroAdvanceCellAnchor(item)
           ? Math.min(least, item.y)
           : least;

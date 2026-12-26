@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layoutFloatingTableBody } from '../../web/preview/floating-table-body-layout.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
+import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-table-flow.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
 import { prepareTablePageBands } from '../../web/preview/table-page-bands.mjs';
@@ -209,7 +210,8 @@ test('rows that go on by themselves begin below the outer margin and end above i
   );
 });
 
-test('the space below the last line of a page does not leave an empty page before the next break', () => {
+// A table in its own paragraph, a paragraph with room below, and one on a new page.
+function tableBody() {
   const flow = (paragraph, page_break = false) => ({
     section: 0,
     paragraph,
@@ -227,7 +229,7 @@ test('the space below the last line of a page does not leave an empty page befor
     paragraphShape: { spacingFormat: 'hwpx', modernSpacing: { attributes: 0, value: 100 } },
     ...more,
   });
-  const content = {
+  return {
     format: 'hwpx',
     limited: false,
     // A page of 100 pixels of text.
@@ -319,6 +321,10 @@ test('the space below the last line of a page does not leave an empty page befor
       },
     ],
   };
+}
+
+test('the space below the last line of a page does not leave an empty page before the next break', () => {
+  const content = tableBody();
   const layout = layoutFloatingTableBody(
     content,
     (text) => ({ width: [...text].length * 10, height: 20 }),
@@ -332,5 +338,60 @@ test('the space below the last line of a page does not leave an empty page befor
       ['글', 0],
       ['새 쪽', 1],
     ],
+  );
+});
+
+test('text beside a table begins below the line of the paragraph that holds the table', () => {
+  const measure = (text) => ({ width: [...text].length * 10, height: 20 }),
+    top = (text_wrap) => {
+      const content = tableBody();
+      content.tables[0].sourceGeometry.text_wrap = text_wrap;
+      const layout = layoutFloatingTableBody(content, measure, 100);
+      assert.equal(layout.state, 'paginated', JSON.stringify(layout));
+      return layout.rows.find((row) => row.text === '글').y - layout.pages[0].page.y;
+    };
+  // The table is 50 pixels high and the page is wide enough for both.
+  near(top(0), 20);
+  near(top(1), 50);
+});
+
+test('the last line of a page needs room for its letters, not for the space below them', () => {
+  const source = oneRow([6]),
+    flow = source.measured.flows.get(1);
+  flow.rows = flow.rows.map((row) => ({ ...row, height: 20 }));
+  flow.height = 120;
+  source.measured.grid.rows[0] = source.measured.grid.cells[0].height = 126;
+  source.measured.grid.height = 130;
+  // The letters of the third line end at 55, and its space at 65. Margins of 5 follow.
+  const plan = cuts(source, 63);
+  assert.equal(plan.state, 'planned', plan.error);
+  const [first] = plan.fragments,
+    rows = plan.measured.flows.get(1).rows;
+  near(first.end, 63 - 5);
+  assert.ok(2 + 3 + rows[2].y + rows[2].height <= first.end, 'the space ends with the page');
+  near(2 + 3 + rows[3].y, first.end);
+  // Without a hair of room below the letters the line goes on with the rest.
+  near(2 + 3 + cuts(source, 61).measured.flows.get(1).rows[2].y, 61 - 5);
+});
+
+test('a paragraph below a table keeps the space above it only on a page of its own', () => {
+  const entries = [
+      {
+        table: {
+          sourceGeometry: {
+            geometry: { treat_as_character: false },
+            text_wrap: 1,
+            vertical_relative: 2,
+          },
+        },
+      },
+    ],
+    gap = { kind: 'gap', paragraph: 1 },
+    line = { kind: 'text', paragraph: 1 },
+    sequence = [{ tableIndex: 0 }, gap, line];
+  assert.deepEqual(withoutSpaceBelowTables(sequence, entries), [{ tableIndex: 0 }, line]);
+  assert.deepEqual(
+    withoutSpaceBelowTables(sequence, entries, [{ paragraph: 1, page_break: true }]),
+    sequence,
   );
 });

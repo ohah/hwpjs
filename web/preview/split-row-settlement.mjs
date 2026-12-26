@@ -1,5 +1,5 @@
 import { tableCellInsets } from './table-insets.mjs';
-import { tableCellRowExtent, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
+import { tableCellRowInk, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 import { cellRowSplitPolicy } from './cell-row-split-policy.mjs';
 
 // Keeps a moved line on the far side of the cut when the sums round differently.
@@ -24,7 +24,7 @@ function firstBehind(items, limit) {
   for (let edge = limit; ; edge = start) {
     const next = items.reduce((least, item) => {
       if (isZeroAdvanceCellAnchor(item)) return least;
-      const end = item.y + (item.kind ? tableCellRowExtent(item) : item.height);
+      const end = item.y + (item.kind ? tableCellRowInk(item) : item.height);
       return end > edge + EPSILON && item.y < least ? item.y : least;
     }, start);
     if (next === start) return start;

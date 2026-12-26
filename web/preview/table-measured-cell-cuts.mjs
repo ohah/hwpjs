@@ -5,7 +5,12 @@ import { tableCutSeams } from './table-cut-seams.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { projectNestedTableCellContent } from './nested-table-cell-projection.mjs';
 import { nestedFloatingCellCutScenes } from './nested-floating-cell-cut-scenes.mjs';
-import { tableCellBand, tableCellRowExtent, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
+import {
+  tableCellBand,
+  tableCellRowExtent,
+  tableCellRowInk,
+  isZeroAdvanceCellAnchor,
+} from './table-cell-band.mjs';
 import { cellFloatingDrawingBands } from './cell-floating-drawing-bands.mjs';
 import { pictureAnchorRows, pictureAnchorRow } from './picture-anchor-row-index.mjs';
 
@@ -203,7 +208,8 @@ export function planMeasuredCellCuts(
           const start = row.y - origin.y;
           bands.push({
             start,
-            end: start + row.height,
+            end:
+              start + (repeatedMargins ? Math.min(row.height, tableCellRowInk(row)) : row.height),
             ...(row.inlineTables?.length ? { divisible: true } : {}),
           });
         }
@@ -236,7 +242,11 @@ export function planMeasuredCellCuts(
       if (row.kind !== 'text' && row.createdHost === undefined) continue;
       if (isZeroAdvanceCellAnchor(row)) continue;
       bands.push({
-        ...tableCellBand(box.y - origin.y + insets.top, row),
+        ...tableCellBand(
+          box.y - origin.y + insets.top,
+          row,
+          repeatedMargins ? tableCellRowInk : tableCellRowExtent,
+        ),
         listNode: cell.listNode,
         paragraph: row.paragraph,
       });
