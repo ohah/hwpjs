@@ -1,3 +1,4 @@
+import { inlinePictureBox } from './inline-picture-box.mjs';
 import { inlinePictureIndex } from './picture-inline.mjs';
 import { hasPictureSourceErrors } from './picture-source-validation.mjs';
 
@@ -26,8 +27,7 @@ export function measureCreatedCellPictures(input) {
     entries.push({
       pictureNode: picture.pictureNode,
       unit: picture.anchorUnit,
-      width: item.width,
-      height: item.height,
+      ...inlinePictureBox(item),
     });
     hosts.set(key, entries);
   }

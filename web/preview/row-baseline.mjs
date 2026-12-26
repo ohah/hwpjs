@@ -1,3 +1,4 @@
+import { inlinePictureBox } from './inline-picture-box.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
 import { floatingEquationFrame } from './floating-equation.mjs';
@@ -106,7 +107,8 @@ export function lineItemDescriber({
     }
     const key = picturePositionKey(row.section, row.paragraph, unit);
     const item = pictures.get(key) ?? forms.get(key) ?? checkBoxes.get(key) ?? charts.get(key);
-    if (item) return { height: item.height, text: fontAt.fontHeight(paragraph, unit) };
+    if (item)
+      return { height: inlinePictureBox(item).height, text: fontAt.fontHeight(paragraph, unit) };
     const textless = textlessShapes.get(key);
     if (textless)
       return {

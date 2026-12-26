@@ -3,6 +3,7 @@ import { pictureCropRect } from './picture-crop-geometry.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { pictureCropSourceOptions } from './picture-crop-source.mjs';
 import { hasFinitePictureCrop } from './picture-source-validation.mjs';
+import { inlinePictureMargins } from './inline-picture-box.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { paintPictureBorder } from './picture-border-paint.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
@@ -50,6 +51,7 @@ export function inlinePictureIndex(content) {
       width: paintPlan.width ?? hwpUnitPixels(geometry.width),
       // A layout may give the picture one box together with its caption.
       height: picture.frameHeight ?? paintPlan.height ?? hwpUnitPixels(geometry.height),
+      ...inlinePictureMargins(picture),
     });
   }
   return index;

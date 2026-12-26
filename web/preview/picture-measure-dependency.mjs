@@ -1,3 +1,5 @@
+import { inlinePictureBox } from './inline-picture-box.mjs';
+
 // 실제 표시 측정값만 읽으며 권위와 선택 참조는 저장하지 않습니다.
 const unknown = () => Symbol('UnknownPictureMeasureDependency');
 const ownData = (value, key) => {
@@ -25,7 +27,12 @@ export function pictureMeasureDependency(inline, floating) {
         height = ownData(item, 'height');
       if (!width || !height || !Number.isFinite(width.value) || !Number.isFinite(height.value))
         return unknown();
-      rows.push([key, width.value, height.value]);
+      const box = inlinePictureBox({
+        width: width.value,
+        height: height.value,
+        outside: ownData(item, 'outside')?.value,
+      });
+      rows.push([key, box.width, box.height]);
     }
     return {
       kind: 'picture-measure',

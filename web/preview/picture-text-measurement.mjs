@@ -2,6 +2,7 @@ import { withParagraphFlowReuse } from './paragraph-flow-reuse.mjs';
 import { pictureMeasureDependency } from './picture-measure-dependency.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { inlinePictureBox } from './inline-picture-box.mjs';
 
 export function pictureTextMeasure(inlineIndex, floatingPictures, measure) {
   const floating = new Set(
@@ -15,9 +16,10 @@ export function pictureTextMeasure(inlineIndex, floatingPictures, measure) {
       if (item) {
         // Large text makes a high line even where only a picture stands in it.
         const text = textMeasurement(measure('', paragraph, unit, kind)).height;
+        const box = inlinePictureBox(item);
         return {
-          width: item.width,
-          height: Math.max(text, item.height),
+          width: box.width,
+          height: Math.max(text, box.height),
           spacingBasisHeight: text,
         };
       }

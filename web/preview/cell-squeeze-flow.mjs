@@ -1,3 +1,4 @@
+import { inlinePictureBox } from './inline-picture-box.mjs';
 import { trailingCellPictures } from '../../js/picture-cell-members.mjs';
 import { layoutContent } from './layout.mjs';
 import { squeezeCaptionRow } from './caption-squeeze-row.mjs';
@@ -82,10 +83,10 @@ function withPictures(row, items) {
     if (
       start.unit !== item.picture.anchorUnit ||
       end.unit !== start.unit + 1 ||
-      Math.abs(end.x - start.x - item.width) > 1e-7
+      Math.abs(end.x - start.x - inlinePictureBox(item).width) > 1e-7
     )
       return null;
-    reserved += item.width;
+    reserved += inlinePictureBox(item).width;
   }
   const available = row.width - reserved;
   if (available < -1e-7) return null;
@@ -104,7 +105,7 @@ function withPictures(row, items) {
   if (extent.right > last.x) boundaries[split] = { ...last, x: extent.right };
   let x = extent.right;
   for (const [i, item] of items.entries()) {
-    x += item.width;
+    x += inlinePictureBox(item).width;
     boundaries.push({ ...row.boundaries[split + i + 1], x });
   }
   return { ...row, boundaries };

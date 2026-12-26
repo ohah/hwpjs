@@ -1,4 +1,5 @@
 import { measureInlineObjectParagraph } from './inline-object-paragraph-measurement.mjs';
+import { inlinePictureBox } from './inline-picture-box.mjs';
 import { inlinePictureCaptionFrame } from './inline-picture-caption-flow.mjs';
 
 // Only complete picture-anchor ownership uses this path; other hosts keep
@@ -20,8 +21,7 @@ export function measureInlinePictureParagraph(
     .map((item) => ({
       objectNode: item.picture.pictureNode,
       unit: item.picture.anchorUnit,
-      width: item.width,
-      height: item.height,
+      ...inlinePictureBox(item),
     }));
   if (!entries.length || paragraph.text.split('\ufffc').length - 1 !== entries.length) return null;
   if (captionParagraphs)
@@ -33,7 +33,7 @@ export function measureInlinePictureParagraph(
       );
       const frame = inlinePictureCaptionFrame(item, captionParagraphs, measure, maxRows);
       if (frame.state === 'unavailable') return frame;
-      entry.height = frame.height;
+      entry.height = inlinePictureBox({ ...item, height: frame.height }).height;
     }
   return measureInlineObjectParagraph(paragraph, entries, width, measure, {
     maxRows,
