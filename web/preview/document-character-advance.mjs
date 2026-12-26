@@ -75,6 +75,7 @@ const malgun = {
   '•': 0.52,
   '’': 0.2,
   '」': 0.58,
+  '[': 0.41,
   a: 0.59,
   A: 0.6,
   I: 0.27,
@@ -93,6 +94,7 @@ const batang = {
   '%': 0.824,
   '°': 0.45,
   '’': 0.27,
+  '·': 0.34,
   '□': 0.86,
   I: 0.25,
   a: 0.536,
@@ -127,11 +129,12 @@ const hamchorom = {
   '’': 0.35,
   '“': 0.5,
   '」': 0.63,
+  A: 0.72,
 };
 const dotum = { 0: 0.6, '(': 0.38, '.': 0.35 };
 const nanum = { 0: 0.53 };
 const known = new Map([
-  ['휴먼명조', { 0: 0.53, '(': 0.31, '.': 0.23, '-': 0.33, ㅇ: 0.93, A: 0.52, I: 0.28 }],
+  ['휴먼명조', { 0: 0.52, '(': 0.31, '.': 0.23, '-': 0.33, ㅇ: 0.93, A: 0.52, I: 0.23 }],
   ['HCI Poppy', { 0: 0.497, '(': 0.34, '.': 0.28, '-': 0.35 }],
   ['바탕', batang],
   ['Batang', batang],
@@ -149,6 +152,8 @@ const known = new Map([
   ['BatangChe', { '.': 0.48 }],
   ['나눔고딕', nanum],
   ['NanumGothic', nanum],
+  ['굴림', dotum],
+  ['Gulim', dotum],
   ['돋움', dotum],
   ['Dotum', dotum],
 ]);
@@ -157,15 +162,15 @@ const ownFont = ({ metadata }) =>
   metadata?.format === 'hwpx' ? metadata.font?.type === 'HFT' : (metadata?.attributes & 3) === 2;
 
 // The version of this font that only Hancom Office draws has wider marks.
-const own = new Map([['휴먼명조', { '(': 0.4, '.': 0.28, '·': 0.6 }]]);
+const own = new Map([['휴먼명조', { '(': 0.4, '.': 0.28, '·': 0.58 }]]);
 // Hancom Office has fonts of its own by these names too, whose letters `HFT_ASCII_METRICS` knows.
 const installed = new Map([
   ['한양신명조', { 0: 0.65, '(': 0.5, '.': 0.37 }],
   ['한양중고딕', { 0: 0.55, '(': 0.41, '.': 0.41, '-': 0.65, '·': 0.9 }],
 ]);
-const pairs = { ')': '(', ',': '.', '‘': '’', '「': '」', '>': '<', '”': '“' };
+const pairs = { ')': '(', ',': '.', '‘': '’', '「': '」', '>': '<', '”': '“', ']': '[' };
 // The marks of this font are as wide in either of its versions.
-const marks = new Map([['한양신명조', { '“': 0.45, '’': 0.22, '․': 1, '‧': 0.5, '·': 0.4 }]]);
+const marks = new Map([['한양신명조', { '“': 0.45, '’': 0.235, '․': 1, '‧': 0.5, '·': 0.395 }]]);
 const knownAdvance = (character, source) => {
   const key = /[0-9]/.test(character) ? 0 : (pairs[character] ?? character);
   const hancom = ownFont(source);

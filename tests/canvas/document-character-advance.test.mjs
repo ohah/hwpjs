@@ -39,7 +39,7 @@ test('marks and Latin letters are known only for some fonts', () => {
     ['「', 1],
     ['①', 1],
     ['｢', 0.5],
-    ['·', 0.35],
+    ['·', 0.34],
     ['“', 0.55],
     ['0', 0.595],
     [')', 0.377],
@@ -60,7 +60,7 @@ test('marks and Latin letters are known only for some fonts', () => {
   assert.equal(documentCharacterAdvance('.', font('바탕체')), 0.48);
   assert.deepEqual(
     [...'0(.a'].map((character) => documentCharacterAdvance(character, font('휴먼명조'))),
-    [0.53, 0.31, 0.23, null],
+    [0.52, 0.31, 0.23, null],
   );
   // Hancom Office's own version of it has wider marks.
   assert.equal(documentCharacterAdvance('(', font('휴먼명조', { attributes: 2 })), 0.4);
