@@ -435,6 +435,11 @@ test('navigation keys name one movement on each platform', () => {
     ['Win32', { key: 'ArrowRight', ctrlKey: true }, { key: 'ArrowRight', word: true }],
     ['Win32', { key: 'ArrowDown', ctrlKey: true }, { key: 'ArrowDown', paragraphEdge: true }],
     ['Win32', { key: 'PageUp', ctrlKey: true }, { key: 'Home', documentEdge: true }],
+    ['MacIntel', { key: 'PageDown', altKey: true }, { key: 'PageDown' }],
+    ['MacIntel', { key: 'ArrowUp', ctrlKey: true }, { key: 'ArrowUp', paragraphEdge: true }],
+    ['MacIntel', { key: 'ArrowLeft', ctrlKey: true }, { key: 'ArrowLeft', word: true }],
+    ['MacIntel', { key: 'PageDown', ctrlKey: true }, { key: 'End', documentEdge: true }],
+    ['macOS', { key: 'Home', ctrlKey: true }, { key: 'Home', documentEdge: true }],
   ])
     assert.deepEqual(
       navigationIntent(event, platform),
@@ -442,7 +447,8 @@ test('navigation keys name one movement on each platform', () => {
       JSON.stringify([platform, event]),
     );
   for (const [platform, event] of [
-    ['MacIntel', { key: 'ArrowUp', ctrlKey: true }],
+    ['MacIntel', { key: 'ArrowUp', ctrlKey: true, metaKey: true }],
+    ['MacIntel', { key: 'Home', altKey: true }],
     ['Linux', { key: 'ArrowRight', altKey: true }],
     ['MacIntel', { key: 'ArrowRight', altKey: true, ctrlKey: true }],
     ['Win32', { key: 'ArrowRight', getModifierState: () => true }],
@@ -456,7 +462,7 @@ test('deletion keys name a character, a word or a line on each platform', () => 
     ['MacIntel', {}, 'character'],
     ['MacIntel', { altKey: true }, 'word'],
     ['MacIntel', { metaKey: true }, 'line'],
-    ['MacIntel', { ctrlKey: true }, null],
+    ['MacIntel', { ctrlKey: true }, 'word'],
     ['Win32', { ctrlKey: true }, 'word'],
     ['Win32', { altKey: true }, null],
     ['Win32', { metaKey: true }, null],
@@ -517,19 +523,6 @@ test('a point beside or below the text takes the nearest line of its page', () =
   assert.equal(nearestPage({ rows: [] }, 0, 0), -1);
 });
 
-test('macOS Control navigation stays available to the host', () => {
-  for (const platform of ['MacIntel', 'macOS']) {
-    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']) {
-      for (const shiftKey of [false, true]) {
-        assert.equal(
-          navigationIntent({ key, ctrlKey: true, shiftKey }, platform),
-          null,
-          `${platform}/${key}/${shiftKey}`,
-        );
-      }
-    }
-  }
-});
 test('word navigation skips punctuation without cutting Unicode and retains selection', () => {
   const text = '한글  😀 e\u0301 끝';
   const layout = layoutContent({ paragraphs: [paragraph(text)], limited: false }, 500, () => 10);

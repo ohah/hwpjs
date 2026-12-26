@@ -4,7 +4,7 @@ const std = @import("std");
 const affine = @import("../geometry/affine_row.zig");
 pub const Matrix = affine.Matrix;
 pub const identity: Matrix = .{ 1, 0, 0, 0, 1, 0 };
-pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins };
+pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins };
 /// An object of a new group and its place in the group.
 pub const Member = struct { node: usize, x: i32, y: i32 };
 pub const Request = struct {
@@ -49,7 +49,7 @@ pub fn validate(request: Request) !void {
         for (request.members[0..index]) |other| if (other.node == member.node) return error.InvalidSectionRewrite;
     }
     if (request.members.len != 0 and request.members[0].node != request.node) return error.InvalidSectionRewrite;
-    if (request.action != .margins and request.action != .line_look and (request.action == .resize) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite;
+    if (request.action != .margins and request.action != .line_look and (request.action == .resize or request.action == .table_size) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite;
     if (request.action == .resize and (request.x < 0 or request.x > 2 or request.y < 0 or request.y > 2 or @max(request.width, request.height) > std.math.maxInt(i32))) return error.InvalidSectionRewrite;
 }
 

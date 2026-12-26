@@ -63,6 +63,7 @@ import {
 } from './paragraph-selection.mjs';
 import { paragraphCompositionProjection } from './paragraph-composition.mjs';
 import { deletionUnit, navigationIntent } from './navigation-intent.mjs';
+import { TABLE_RESIZE_STEP, tableResizeScope } from './source-table-resize.mjs';
 import { characterFontNameArgs } from '../../js/character-font-name-args.mjs';
 import { characterShadeArgs } from '../../js/character-shade-args.mjs';
 import { characterEffectArgs, characterEffectMode } from '../../js/character-effect-args.mjs';
@@ -185,6 +186,8 @@ export function createCanvasEditor({
     hangParagraph: hostControls.hangParagraph,
     cellBlock: hostControls.cellBlock,
     pasteCells: hostControls.pasteCells,
+    resizeCells: hostControls.resizeCells,
+    resizesCells: hostControls.resizesCells,
     pasteObject: hostControls.pasteObject,
     pressObject: hostControls.pressObject,
   };
@@ -2073,8 +2076,26 @@ export function createCanvasEditor({
     if (next && next.anchor.unit === next.focus.unit) return mergeBoundary(backward);
     return replaceSelectedText('');
   };
-  /** Hangul's keys that erase without a selection: the next word, the line, or the rest of it. */
+  /** Out of a cell to the text that holds its table, behind the table. */
+  const leaveTable = () => {
+    const own = renderer.paragraph(target)?.tableCell;
+    const table = own
+      ? renderer
+          .viewContent?.()
+          ?.tables?.find(
+            (item) => item.section === target.section && item.tableNode === own.tableNode,
+          )
+      : null;
+    if (!Number.isInteger(table?.hostParagraph) || inputWaits()) return false;
+    const host = { section: table.section, paragraph: table.hostParagraph };
+    const { length } = renderer.paragraph(host)?.text ?? '';
+    const unit = Math.min(length, (table.anchorUnit ?? 0) + 1);
+    return Boolean(selectTextRangeInternal({ ...host, startUnit: unit, endUnit: unit }));
+  };
+  /** Hangul's keys that erase: what is selected or comes next, a word, the line, or the rest of it. */
   const erasure = (event) => {
+    if (event.code === 'KeyE' && !event.altKey && !event.shiftKey)
+      return Boolean(event.ctrlKey) !== Boolean(event.metaKey) ? 'next' : null;
     if (event.shiftKey || event.metaKey || event.ctrlKey === event.altKey) return null;
     if (event.altKey) return event.code === 'KeyY' ? 'line-end' : null;
     if (event.code === 'KeyT') return 'word';
@@ -2085,6 +2106,7 @@ export function createCanvasEditor({
     const run = (inputType, data = '') =>
       inputWaits() ? queueOrderedInput(inputType, data) : applyOrderedInput({ inputType, data });
     if (kind === 'word') return run('deleteWordForward');
+    if (kind === 'next') return run('deleteContentForward');
     if (kind === 'line') run('navigation', JSON.stringify({ key: 'Home', extend: false }));
     return deleteToLineEdge(false);
   };
@@ -3327,6 +3349,35 @@ export function createCanvasEditor({
       if (!event.repeat) requestCellBlock(event.shiftKey);
       return;
     }
+    // The block goes away while its cells change and comes back for the next press.
+    if (
+      (cellBlock || controls.resizesCells?.()) &&
+      event.key?.startsWith('Arrow') &&
+      tableResizeScope(event)
+    ) {
+      event.preventDefault();
+      if (cellBlock?.created) report('저장한 뒤 셀 크기를 바꾸세요.');
+      else
+        void controls.resizeCells?.({
+          axis: ['ArrowLeft', 'ArrowRight'].includes(event.key) ? 'width' : 'height',
+          scope: tableResizeScope(event),
+          delta: ['ArrowRight', 'ArrowDown'].includes(event.key)
+            ? TABLE_RESIZE_STEP
+            : -TABLE_RESIZE_STEP,
+        });
+      return;
+    }
+    if (
+      event.key === 'Escape' &&
+      event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      leaveTable()
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (cellBlock && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if ((!event.shiftKey && event.key === 'Escape') || event.key === 'Enter') {
         event.preventDefault();
@@ -3346,10 +3397,11 @@ export function createCanvasEditor({
         return;
       }
     }
-    const erased = cellBlock ? null : erasure(event);
-    if (erased) {
+    const erased = erasure(event);
+    if (erased && (!cellBlock || erased === 'next')) {
       event.preventDefault();
-      erase(erased);
+      if (!cellBlock) erase(erased);
+      else if (!event.repeat) controls.cellBlock?.()?.clear();
       return;
     }
     const navigation = navigationIntent(event, platform);

@@ -60,6 +60,13 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
         .place => try @import("object_frame.zig").place(&sheet, own),
         .resize => try @import("object_frame.zig").resize(&sheet, own),
         .table_flip_rows, .table_flip_columns, .table_transpose => try @import("table_flip.zig").flip(&sheet, own.node, request.action),
+        .table_size => {
+            const common = try sheet.own(own.node);
+            if (try get(u32, common, 0) != @import("../body/control_rules.zig").table_id) return error.InvalidSourceTableTarget;
+            if (common.len < Common.size) return error.UnsupportedObjectStructure;
+            put(u32, common, Common.width, own.width);
+            put(u32, common, Common.height, own.height);
+        },
         .picture_look => try @import("object_look.zig").picture(&sheet, own),
         .shadow => try @import("object_look.zig").shadow(&sheet, own),
         .fix_size => try @import("object_look.zig").fixSize(&sheet, own),

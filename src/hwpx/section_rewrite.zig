@@ -39,6 +39,13 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         .place => try @import("object_frame.zig").place(&work, own),
         .resize => try @import("object_frame.zig").resize(&work, own),
         .table_flip_rows, .table_flip_columns, .table_transpose => try @import("table_flip.zig").flip(&work, own.node, request.action),
+        .table_size => {
+            if (!fields.childIs(tree, own.node, "tbl")) return error.InvalidSourceTableTarget;
+            const guards = try @import("object_geometry_owner.zig").protection(scratch, tree, own.node);
+            if (guards.size or guards.locked) return error.ObjectGeometryReadOnly;
+            try work.add(try work.tag(try work.need(own.node, "sz"), &.{ "width", "height" }, .{ try work.print("{d}", .{own.width}), try work.print("{d}", .{own.height}) }));
+            try work.flow(own.node);
+        },
         .picture_look => try @import("object_look.zig").picture(&work, own),
         .shadow => try @import("object_look.zig").shadow(&work, own),
         .fix_size => try @import("object_look.zig").fixSize(&work, own),

@@ -31,6 +31,8 @@ export type SectionRewriteAction =
   | 'table-flip-rows'
   | 'table-flip-columns'
   | 'table-transpose'
+  /** The size that a table names for itself. Its cells keep theirs. */
+  | 'table-size'
   /** The brightness, the contrast and the colors of a picture. */
   | 'picture-look'
   | 'shadow'

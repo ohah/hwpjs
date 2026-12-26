@@ -7,13 +7,15 @@ export function navigationIntent(event, platform = '') {
   if (!horizontal && !vertical && !paging && !['Home', 'End'].includes(key)) return null;
   if (event.getModifierState?.('AltGraph') || (event.altKey && event.ctrlKey)) return null;
   const mac = /mac/i.test(platform);
-  if (mac && event.ctrlKey) return null;
-  if (event.altKey && !(mac && (horizontal || vertical) && !event.metaKey)) return null;
+  if (mac && event.ctrlKey && event.metaKey) return null;
+  // Option and Page Up or Down move the caret on a Mac, as the plain keys do here.
+  if (event.altKey && (!mac || event.metaKey || ['Home', 'End'].includes(key))) return null;
   const command = Boolean(event.ctrlKey || event.metaKey);
   const edge = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Home'].includes(key) ? 'Home' : 'End';
   const intent = { key, paragraphEdge: false, documentEdge: false, word: false };
-  if (mac && command && horizontal) return { ...intent, key: edge };
-  if (command && (mac || !vertical) && !horizontal)
+  // Hangul's own keys: Control works on a Mac as it does elsewhere.
+  if (mac && command && horizontal && !event.ctrlKey) return { ...intent, key: edge };
+  if (command && ((mac && !event.ctrlKey) || !vertical) && !horizontal)
     return { ...intent, key: edge, documentEdge: true };
   return {
     ...intent,
@@ -22,7 +24,7 @@ export function navigationIntent(event, platform = '') {
   };
 }
 
-/** 지우기 키가 지우는 단위. 맥은 Option이 단어, Command가 줄이고 그 밖은 Ctrl이 단어다. */
+/** 지우기 키가 지우는 단위. Ctrl은 단어고, 맥에서는 Option도 단어, Command는 줄이다. */
 export function deletionUnit(event, platform = '') {
   if (!['Backspace', 'Delete'].includes(event.key) || event.getModifierState?.('AltGraph'))
     return null;
@@ -30,6 +32,6 @@ export function deletionUnit(event, platform = '') {
   const held = ['ctrlKey', 'altKey', 'metaKey'].filter((name) => event[name]);
   if (!held.length) return 'character';
   if (held.length > 1) return null;
-  if (held[0] === (mac ? 'altKey' : 'ctrlKey')) return 'word';
+  if (held[0] === 'ctrlKey' || (mac && held[0] === 'altKey')) return 'word';
   return mac && held[0] === 'metaKey' ? 'line' : null;
 }

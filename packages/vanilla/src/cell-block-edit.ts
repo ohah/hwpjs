@@ -16,9 +16,23 @@ import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 import { blockFormulas } from '../../../web/preview/cell-block-formula.mjs';
 // @ts-ignore Pure rules shared with their tests.
 import { filledMatrix } from '../../../web/preview/cell-block-fill.mjs';
+// @ts-ignore Pure rules shared with their tests.
+import * as sizes from '../../../web/preview/source-table-resize.mjs';
+// @ts-ignore Pure rules shared with their tests.
+import { sourceTableBlockRectangle } from '../../../web/preview/source-table-cell-band.mjs';
 
 type Cells = Readonly<{ row: number; column: number; listNode: number }>[];
 type Table = Readonly<{ section: number; tableNode: number; rows: number; cells: Cells }>;
+/** Whole columns or rows with their table, or the line beside a block. */
+export interface TableResize {
+  readonly axis: 'width' | 'height';
+  readonly scope: 'grid' | 'fixed';
+  /** In HWPUNIT. */
+  readonly delta: number;
+}
+type TableResizeRequest = TableResize &
+  Readonly<{ top: number; bottom: number }> &
+  Readonly<Record<string, unknown>>;
 export type BlockCalculation = 'SUM' | 'AVG' | 'PRODUCT';
 export type TableChange =
   | 'table-divide'
@@ -62,6 +76,8 @@ export interface CellBlockEdit {
   calculate(name: BlockCalculation): void;
   /** The table around the caret divides above its row, takes in the next table, or turns over. */
   changeTable(change: TableChange): void;
+  /** Other sizes for the cells. The block stays for the next press. */
+  resize(change: TableResize): Promise<void>;
   /** The block stays, so that the next format goes to the same cells. */
   format(request: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>): void;
 }
@@ -92,6 +108,7 @@ const refusals: Readonly<Record<string, string>> = {
   UnsupportedJoinedCaption: '캡션이 있는 표는 붙일 수 없습니다.',
   UnsupportedTableZones: '셀 영역 속성이 있는 표는 나누거나 붙이거나 뒤집을 수 없습니다.',
   ProtectedSourceTable: '보호된 표입니다.',
+  ProtectedSourceTableSize: '크기가 고정된 표입니다.',
 };
 /** The edits from the end of the text on, so that none moves the place of the next. */
 function singleEdits(content: unknown, edits: ReplaceTextRangesRequest['edits']): ObjectEdit[] {
@@ -128,11 +145,66 @@ export function createCellBlockEditor(options: {
   keepTable?(table: Table, html: string, text: string): string;
   /** Takes a kept table out of the document. Null when that is not possible. */
   removeKeptTable?(table: Table): Promise<CommandResult | null>;
+  /** The heights that the cells of some rows need for their content. */
+  cellHeights?(table: Table, rectangle: unknown): unknown;
   status(message: string): void;
 }) {
   const { editor, status } = options;
   // Plain text has no line breaks inside a cell. The copy of this document keeps them.
   let copied: { text: string; matrix: string[][] } | null = null;
+  // Presses that come while a size goes in join into the next one.
+  let sizing = false,
+    waiting: TableResize | null = null;
+
+  function planResize(table: Table, request: TableResizeRequest) {
+    const minimums =
+      request.axis === 'height' &&
+      options.cellHeights?.(table, {
+        ...request,
+        top: Math.max(0, request.top - 1),
+        bottom: Math.min(table.rows, request.bottom + 1),
+      });
+    return sizes.sourceTableResizePlan(table, { ...request, minimums: minimums || [] }) as {
+      cells: unknown[];
+      size: unknown;
+      delta: number;
+    } | null;
+  }
+  async function resizeTable(table: Table, request: TableResizeRequest, done?: () => void) {
+    const state = editor.getEditorState();
+    if (!options.writable(state)) return status('읽기 전용 문서입니다.');
+    try {
+      const plan = planResize(table, request);
+      if (!plan) return status('셀 크기를 더 바꿀 수 없습니다.');
+      const { error, status: outcome } = await editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
+        token: state.token,
+        edits: sizes.sourceTableResizeEdits(table, plan) as ObjectEdit[],
+      });
+      if (!outcome.startsWith('committed') && outcome !== 'known-no-op')
+        throw Error(String(error ?? outcome));
+      done?.();
+      status(request.axis === 'width' ? '셀 너비를 바꿨습니다.' : '셀 높이를 바꿨습니다.');
+    } catch (error) {
+      const name = error instanceof Error ? error.message : String(error);
+      status(refusals[name] ?? `셀 크기를 바꾸지 못했습니다: ${name}`);
+    }
+  }
+  async function resizeBlock(change: TableResize) {
+    if (sizing) {
+      const same = waiting?.axis === change.axis && waiting.scope === change.scope;
+      waiting = same ? { ...change, delta: waiting!.delta + change.delta } : change;
+      return;
+    }
+    sizing = true;
+    try {
+      for (let next: TableResize | null = change; next; next = waiting) {
+        waiting = null;
+        await capture()?.resize(next);
+      }
+    } finally {
+      sizing = false;
+    }
+  }
 
   function capture(caret = false): CellBlockEdit | null {
     const direct = options.direct(),
@@ -345,6 +417,14 @@ export function createCellBlockEditor(options: {
           },
         );
       },
+      resize: (change: TableResize) =>
+        resizeTable(
+          table,
+          { ...sourceTableBlockRectangle(table, block.witness), ...change },
+          () => {
+            if (!held || !direct.selectCellBlock(held)) direct.placeCaretInCell(place);
+          },
+        ),
       paste(text: string) {
         const matrix = text === copied?.text ? copied.matrix : cellText.parseTabbedText(text);
         const { edits, left } = cellText.filledCells(content, table, cells, matrix);
@@ -359,6 +439,15 @@ export function createCellBlockEditor(options: {
     capture: () => capture(),
     /** The table around the caret or the block. */
     captureTable: () => capture(true),
+    resizeBlock,
+    /** Whether a size still goes in, and the keys for the next one with it. */
+    sizing: () => sizing,
+    planResize,
+    resizeTable: (table: Table, request: TableResizeRequest) => {
+      const direct = options.direct(),
+        held = direct.cellBlockPlace();
+      return resizeTable(table, request, () => held && direct.selectCellBlock(held));
+    },
     /** Cells copied here go back into cells, also when only the caret is in one. */
     paste(text: string): boolean {
       const own =

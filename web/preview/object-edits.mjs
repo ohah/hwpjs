@@ -40,7 +40,8 @@ function perform(editor, format, edit) {
       ranges: [{ section, paragraph: paragraph + (format === 'hwpx' ? 1 : 0), startUnit, endUnit }],
       text: edit.text ?? '',
     });
-  } else throw Error('InvalidObjectEdit');
+  } else if (edit.action === 'cell-sizes') editor.setCellSizes(edit.cells);
+  else throw Error('InvalidObjectEdit');
   return { application: 'applied' };
 }
 

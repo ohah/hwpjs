@@ -38,6 +38,16 @@ export type ObjectEdit =
       /** The object that a single step goes past. */
       past?: number | null;
     }>
+  /** The sizes of cells that a file keeps, in HWPUNIT. */
+  | Readonly<{
+      action: 'cell-sizes';
+      cells: readonly Readonly<{
+        section: number;
+        listNode: number;
+        width: number;
+        height: number;
+      }>[];
+    }>
   /** The mark of an object in the text, in units of the source. */
   | Readonly<{
       action: 'remove';
@@ -115,6 +125,18 @@ function checkedEdit(value: unknown): ObjectEdit {
     // The revision is that of the worker. Any number passes the check.
     checkedSectionRewrite({ ...request, action: change, historyRevision: 0 });
     return Object.freeze(edit) as ObjectEdit;
+  }
+  if (action === 'cell-sizes') {
+    const { cells } = own(['cells']);
+    if (!Array.isArray(cells) || !cells.length || cells.length > 4096)
+      throw Error('InvalidObjectEdit');
+    const keys = ['section', 'listNode', 'width', 'height'];
+    return Object.freeze({
+      action,
+      cells: Object.freeze(
+        cells.map((cell) => Object.freeze(numbers(ownObjectGeometryRecord(cell, keys), keys))),
+      ),
+    }) as ObjectEdit;
   }
   if (action === 'insert') {
     const edit = numbers(own(['section', 'paragraph', 'unit', 'options']), [

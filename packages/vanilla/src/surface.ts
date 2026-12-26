@@ -42,6 +42,7 @@ import { paragraphRows } from '../../../js/paragraph-rows.mjs';
 import { createDocumentTextReadPermit } from './document-text-read-permit.ts';
 import {
   createCellBlockEditor,
+  type TableResize,
   type CellBlockEdit,
   type CellBlockPlace,
   type CellBlockReach,
@@ -74,6 +75,7 @@ import {
   type CanvasSelectedObject,
 } from './object-selection.ts';
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
+import { createTableBorderDrag } from './table-border-drag.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { groupAround } from '../../../web/preview/object-arrangement.mjs';
 import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
@@ -434,6 +436,7 @@ export function createCanvasSurface({
   let checkBoxControls: any, formTextControls: any;
   let chartResizeControls: ReturnType<typeof createChartResizeControls> | undefined;
   let inlineObjectMove: ReturnType<typeof createInlineObjectMove> | undefined;
+  let tableBorderDrag: ReturnType<typeof createTableBorderDrag> | undefined;
   let objectArrangement: ReturnType<typeof createObjectArrangement> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
   let documentReadPermit: ReturnType<typeof createDocumentTextReadPermit> | undefined;
@@ -1438,6 +1441,7 @@ export function createCanvasSurface({
     unbindObjectSelection();
     chartResizeControls?.close();
     inlineObjectMove?.close();
+    tableBorderDrag?.close();
     objectArrangement?.close();
     drawingGesture.cancel();
     pictureResizeControls?.close();
@@ -1609,6 +1613,8 @@ export function createCanvasSurface({
         hangParagraph: async (offset: number, firstLine: boolean) =>
           (await hangParagraph?.(offset, firstLine)) === true,
         cellBlock: () => cellBlockEditor.capture(),
+        resizeCells: (change: TableResize) => cellBlockEditor.resizeBlock(change),
+        resizesCells: () => cellBlockEditor.sizing(),
         pasteCells: (text: string) => cellBlockEditor.paste(text),
         pasteObject: (html: string, otherwise: () => void) =>
           pasteObject(html) || pasteTables(html, otherwise),
@@ -1981,7 +1987,10 @@ export function createCanvasSurface({
       onHandle: (event) => chartResizeControls?.onHandle(event) ?? false,
       track: trackFormattingTask,
       resume: resumeObjectSelection,
-      adopt: (target) => adoptObject(() => target),
+      adopt(target) {
+        objectSelection?.clear('step');
+        return adoptObject(() => target);
+      },
       placeCaret({ section, paragraph, unit }) {
         focusSurface();
         direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
@@ -2052,6 +2061,32 @@ export function createCanvasSurface({
           };
         return { ...scope, selector };
       },
+    });
+    // Behind the handles of a selected object.
+    tableBorderDrag = createTableBorderDrag({
+      canvas,
+      viewport,
+      container,
+      window: realm,
+      scale: () => renderer.viewScale(),
+      layout: () => renderer.layout(),
+      tables() {
+        const state = editor.getEditorState(),
+          content = renderer.viewContent?.();
+        return !closed &&
+          state.status === 'ready' &&
+          content?.sourceTableCellWidthAvailable === true &&
+          rangeWritable(state) &&
+          bridge?.busy() === false &&
+          !cellBlockEditor.sizing() &&
+          !modalOpen()
+          ? content.tables
+          : null;
+      },
+      plan: (table, request) => cellBlockEditor.planResize(table as never, request as never),
+      resize: (table, request) =>
+        void cellBlockEditor.resizeTable(table as never, request as never),
+      status,
     });
     const paintObjectFrame = chartResizeControls.paint;
     renderer.chartResizeSelection((...frame: Parameters<typeof paintObjectFrame>) => {
@@ -2433,6 +2468,8 @@ export function createCanvasSurface({
       !bridge?.busy() &&
       !modalOpen(),
     writable: rangeWritable,
+    cellHeights: (table, rectangle) =>
+      renderer.captureSourceTableCellHeightMinimums(table, rectangle).minimums,
     ClipboardItem: realm.ClipboardItem,
     keepTable(table, html, text) {
       const { section, hostParagraph, anchorUnit } = table as unknown as Record<string, number>;

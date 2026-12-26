@@ -4,7 +4,7 @@ import { cellsInBand, equalParts, sourceTableCellBand, sum } from './source-tabl
 const storedHeight = (cell) => (cell.height > 0 && cell.height <= 0x7fffffff ? cell.height : 0);
 
 /** Row heights from cells of one row. A row covered only by merged cells shares their rest. */
-function rowHeights(table, minimums) {
+export function rowHeights(table, minimums) {
   const heights = Array.from({ length: table.rows }, () => null);
   const needed = (cell) => Math.max(storedHeight(cell), minimums.get(cell.listNode) ?? 0);
   const merged = [];
