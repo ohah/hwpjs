@@ -304,13 +304,14 @@ test('문서가 바뀐 뒤 늦은 ACK는 기존 bridge 세대 규칙으로 폐�
   assert.equal(h.renderer.paragraph({ section: 0, paragraph: 0 }).text, 'NEW DOC');
   assert.equal(bridge.pendingKind(), undefined);
 });
-test('잘못된 draft 투영 후에도 pointer는 닫혀 있고 명시 reset은 최신 ACK 모델로 복구', (t) => {
+test('그릴 수 없는 draft는 버리고 pointer를 닫은 채 최신 ACK 모델을 그린다', (t) => {
   const h = harness(t);
   show(h, 'OLD');
   h.paint();
   show(h, 'ACK', { deferLayout: true });
-  assert.throws(() => h.renderer.preview({ section: 0, paragraph: 0, text: null }));
+  h.renderer.preview({ section: 0, paragraph: 0, text: null });
   assert.equal(h.renderer.isPaintedFrameCurrent(), false);
+  assert.equal(h.renderer.layout().rows.find((r) => r.kind === 'text').text, 'ACK');
   h.renderer.preview(null);
   h.renderer.flushProjection();
   h.paint();

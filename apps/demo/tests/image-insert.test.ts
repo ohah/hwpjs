@@ -1045,6 +1045,8 @@ function paste(
   const clipboardData = {
     files,
     getData(type: string) {
+      // The HTML can name a picture that was copied here.
+      if (type === 'text/html') return '';
       assert.equal(type, 'text/plain');
       return text;
     },
