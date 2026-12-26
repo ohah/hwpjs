@@ -103,8 +103,9 @@ export function createNoteDeleteTool(options: {
           // Typing goes on where the mark of the note stood.
           const state = options.editor.getEditorState();
           const { section, paragraph } = current.selector;
-          const place = { section, paragraph: paragraph - 1, startUnit: current.unit };
           try {
+            if (paragraph === undefined) throw Error('MissingNotePlace');
+            const place = { section, paragraph: paragraph - 1, startUnit: current.unit };
             await options.editor.setSelection(createParagraphSelection(state, place), {
               stateVersion: state.stateVersion,
             });
