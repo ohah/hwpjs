@@ -30,8 +30,13 @@ fn trial(root: std.mem.Allocator, input: []const u8, kind: Kind, failure: ?usize
     const count = failing.alloc_index - start;
     const induced = failing.has_induced_failure;
     failing.fail_index = std.math.maxInt(usize);
-    if (induced) {
-        try std.testing.expectError(error.OutOfMemory, result);
+    // Only what makes later saves faster may be left out when memory runs short.
+    const applied = result catch |err| applied: {
+        try std.testing.expectEqual(error.OutOfMemory, err);
+        break :applied false;
+    };
+    if (!applied) {
+        try std.testing.expect(induced);
         try std.testing.expectEqual(pointer, session.source.ptr);
         try std.testing.expectEqual(rev, h.revision());
         try std.testing.expectEqual(serial, session.mutation_serial);
@@ -43,7 +48,6 @@ fn trial(root: std.mem.Allocator, input: []const u8, kind: Kind, failure: ?usize
         defer a.free(text);
         try std.testing.expectEqualStrings("AB", text);
     } else {
-        try std.testing.expect(try result);
         const after = try session.save();
         defer a.free(after);
         try std.testing.expect(try h.undo(&session));

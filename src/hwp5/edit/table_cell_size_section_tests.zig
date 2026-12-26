@@ -145,7 +145,10 @@ test "HWP5 cell size section patches only dimensions and composes with cell para
     const record = tree.nodes[selected.list_node].record.framing;
     const at = record.offset + record.raw.len - record.payload.len + 16;
     try std.testing.expectEqualSlices(u8, before[0..at], changed[0..at]);
-    try std.testing.expectEqualSlices(u8, before[at + 8 ..], changed[at + 8 ..]);
+    // The margins and the border stay, and the width stands once more behind them.
+    try std.testing.expectEqualSlices(u8, before[at + 8 .. at + 18], changed[at + 8 .. at + 18]);
+    try std.testing.expectEqual(@as(u32, 1234), std.mem.readInt(u32, changed[at + 18 ..][0..4], .little));
+    try std.testing.expectEqualSlices(u8, before[at + 22 ..], changed[at + 22 ..]);
     try std.testing.expectEqual(@as(u32, 1234), std.mem.readInt(u32, changed[at..][0..4], .little));
     try std.testing.expectEqual(@as(u32, 5678), std.mem.readInt(u32, changed[at + 4 ..][0..4], .little));
     section.table_cell_sizes.?[0].source_list_node = 0;

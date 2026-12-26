@@ -287,7 +287,9 @@ test "HWPX new equation package every allocation failure leaves input intact" {
     const original = try @import("../new_document/hwpx.zig").create(a);
     defer a.free(original);
     const hash = request(original).expected_source_sha256;
-    try t.checkAllAllocationFailures(a, struct {
+    // Growth in place depends on what stands behind a buffer, and each run has to allocate alike.
+    var fixed: @import("../testing/no_resize_allocator.zig").NoResize = .{ .backing = a };
+    try t.checkAllAllocationFailures(fixed.allocator(), struct {
         fn run(alloc: std.mem.Allocator, input: []const u8, sha: [32]u8) !void {
             var result = try eq.prepare(alloc, input, request(input), .{});
             defer result.deinit(alloc);

@@ -105,7 +105,7 @@ test "HWPX typed tab style projection preserves separate provenance and allocati
         }
     };
     try Probe.run(a, &tree, &sites, positions);
-    try std.testing.checkAllAllocationFailures(a, Probe.run, .{ &tree, &sites, positions });
+    try @import("../testing/allocation_failures.zig").check(Probe.run, .{ &tree, &sites, positions });
     const original = try build(a, &tree, &sites, positions, 3);
     defer a.free(original);
     const run_index = tree.elements[sites.items[0].element_index].parent.?;
