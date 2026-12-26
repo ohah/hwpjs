@@ -252,6 +252,8 @@ export const examples: readonly ControlInsertOptions[] = [
 
 HWP5·HWPX의 `editor.listParagraphBulletDefinitions({ token? })`는 본문에서 사용하지 않는 선언도 포함한 현재 DocInfo/헤더 전체 목록을 반환합니다. `state: 'available'`와 `coverage: 'complete'`를 확인하세요. `definitionWriter: 'character-definitions-v1'`이면 새 정의 쓰기를 지원하며 각 선언의 nullable `definition`에서 편집 가능한 모양을 읽습니다.
 
+<!-- example:paragraph-bullet-definition.ts -->
+
 ```ts
 import { EDIT_PARAGRAPH_BULLET_DEFINITION_COMMAND, createParagraphSelection } from '@ohah/hwpjs';
 
@@ -329,6 +331,8 @@ export async function setA4Page(editor: HeadlessEditor) {
 
 `getPageRestarts({ section })`은 HWP5·HWPX 구역에 이미 있는 쪽 번호 다시 시작 항목을 조회합니다. 편집할 수 있는 항목에는 현재 문서 상태에 연결된 `target`이 있고, 편집할 수 없는 항목에는 사유가 있습니다. 값을 바꾼 뒤 추가로 편집하려면 대상을 다시 조회하세요.
 
+<!-- example:page-restart.ts -->
+
 ```ts
 import { EDIT_PAGE_RESTART_COMMAND } from '@ohah/hwpjs';
 
@@ -346,6 +350,8 @@ if (read.state === 'available') {
 ## 기존 셀의 안쪽 여백 편집
 
 `getOriginalCellInsets(selection)`에 현재 표 선택에서 발급한 `OriginalCellSelectionTarget`을 전달합니다. 읽기 결과에서 현재 여백과 표 기본값을 확인할 수 있습니다. `state`가 `available`이면 발급된 `target`으로 여백을 변경할 수 있습니다.
+
+<!-- example:original-cell-insets.ts -->
 
 ```ts
 import { SET_ORIGINAL_CELL_INSETS_COMMAND } from '@ohah/hwpjs';
@@ -366,6 +372,8 @@ if (read.state === 'available') {
 현재 GitHub 소스와 웹 데모는 `CREATE_CHART_COMMAND`, `INSERT_EQUATION_COMMAND`, `getInlineObjectInsertAvailability()`를 제공합니다. npm 릴리스 반영은 별도입니다. 새 생성 ABI가 있는 엔진과 Native history v2가 필요합니다.
 
 다음 예시는 새 HWPX 문서의 첫 본문에 차트를 만듭니다.
+
+<!-- example:create-chart.ts -->
 
 ```ts
 import {
@@ -400,6 +408,8 @@ export async function createChartDocument(editor: HeadlessEditor) {
 위 예시는 첫 구역의 일반 본문에 적용합니다. 차트 뒤에서 Enter로 만든 빈 본문에도 삽입할 수 있습니다. 선택 영역이나 기존 개체가 섞인 문단은 제외합니다.
 
 HWPX의 `inlineObjectPlacementVersion`이 1이면 기존 셀과 저장 전 새 표의 셀에서도 삽입 위치를 조회할 수 있습니다. 기존 셀은 `{ section, paragraph }`를 사용하며 이 조회에서는 문서 전체의 첫 문단을 1로 셉니다. 새 셀은 아래처럼 현재 표의 식별자와 0부터 시작하는 행·열을 지정합니다. 아래 함수는 첫 구역에 새로 만든 표의 첫 셀에 수식을 넣습니다. `identity`에는 현재 `content.createdTables`에서 선택한 표의 식별자를 전달합니다.
+
+<!-- example:insert-equation.ts -->
 
 ```ts
 import { INSERT_EQUATION_COMMAND, type HeadlessEditor } from '@ohah/hwpjs';
@@ -439,6 +449,8 @@ HWPX 차트의 `options.title`은 선택 사항입니다. 지원하는 엔진은
 `CREATE_CHART_COMMAND`는 HWP5 본문의 편집 가능한 커서에서도 사용할 수 있습니다. 현재 `EditorState`의 `selection`과 `stateVersion`을 각각 `target`과 `selectionVersion`으로 전달하고, 먼저 `getInlineObjectInsertAvailability(state, 'chart')`로 편집 가능 여부를 확인합니다.
 
 `state.content.cellChartInsertionAvailable === true`인 HWP5 문서에서는 일반 표 셀의 커서도 사용할 수 있습니다. 저장 전인 새 표에서는 `editor.getCreatedCellTextTarget`으로 셀과 커서 범위를 지정합니다. 시작과 끝은 같은 UTF-16 위치여야 합니다. 반환된 객체를 복사하지 않고 다음과 같이 사용합니다.
+
+<!-- example:created-cell-chart.ts -->
 
 ```ts
 const target = await editor.getCreatedCellTextTarget(
@@ -482,6 +494,8 @@ HWP5에서 `state.content.cellChartDeletionAvailable === true`이면 일반 표 
 
 검증한 격리 소스의 `createHwp5ChartDataEditor(editor)`는 내장 Worker에서 현재 Native 소유권과 원문이 확인된 표준 2D 세로·가로 묶은 막대, 꺾은선, 원형·도넛·영역 차트의 값과 기존 범주 이름을 편집합니다. npm 게시 상태와는 별개입니다. 먼저 `presentation().enabled`를 확인하고, `targets()`로 얻은 현재 대상을 `capture()`한 뒤 같은 capture에 변경 목록을 한 번 적용합니다.
 
+<!-- example:chart-data.ts -->
+
 ```ts
 import { createHwp5ChartDataEditor, type HeadlessEditor } from '@ohah/hwpjs';
 
@@ -506,6 +520,8 @@ export async function editChartValue(editor: HeadlessEditor) {
 ## 차트·도형·그림의 크기와 위치 {#object-geometry}
 
 최신 소스의 `getObjectGeometry(selector)`는 현재 Native 소유자와 크기·위치를 조회하고 불투명한 편집 대상을 반환합니다. 선택자에는 현재 문서에서 관측한 `kind`, `section`, `node`를 사용합니다. 이전 파일의 번호나 Canvas 사각형을 수정 권한으로 사용하지 않습니다. npm 게시 상태는 소스 지원과 별도로 확인하세요.
+
+<!-- example:object-geometry.ts -->
 
 ```ts
 import {
@@ -536,6 +552,8 @@ export async function resizeObject(editor: HeadlessEditor, selector: ObjectGeome
 ## HWPX 글상자의 바깥 여백
 
 `getObjectOuterMargins(selector)`는 지원되는 본문 글상자의 네 방향 여백과 편집 대상을 조회합니다. 사각형 어울림에서는 네 방향을 변경할 수 있습니다. 위아래 배치에서는 `observation.verticalOnly`가 `true`이며, 위쪽과 아래쪽 여백만 바꿀 수 있습니다. 문서에 네 방향 값이 저장돼 있어야 합니다.
+
+<!-- example:object-outer-margins.ts -->
 
 ```ts
 import {
@@ -570,6 +588,8 @@ export async function editTextBoxMargins(
 ## 생성 셀을 DOM 없이 편집하기
 
 새 정상 엔진을 포함한 공개 패키지 소스에서는 `getCreatedCellTextTarget`으로 현재 논리 셀의 입력 권한을 발급받습니다. 셀의 십진 u64 `identity`와 구역·행·열은 실제 표 생성 결과에서 가져옵니다. 임의 Native 문단 번호나 Surface 선택을 만들지 않습니다. 구형 엔진이나 사용할 수 없는 셀은 명시적인 오류로 거부합니다.
+
+<!-- example:created-cell-text.ts -->
 
 ```ts
 import {
@@ -622,11 +642,13 @@ export async function typeInCreatedCell(
 
 두 형식 모두 새 표에서 `content.createdCellImageInsertionAvailable`이 참인지 확인하세요. HWP5는 해당 구역에 새 표가 하나일 때 지원합니다. 현재 `content.createdTables`에서 고른 표의 `identity`와 0부터 시작하는 행·열 번호를 사용합니다. 아래 예시는 첫 셀의 맨 앞에 그림을 넣습니다.
 
+<!-- example:created-cell-image.ts -->
+
 ```ts
 const state = editor.getEditorState();
 const cell = { identity: table.identity, row: 0, column: 0 };
 const target =
-  state.content.format === 'hwp5'
+  (state.content as { format: string }).format === 'hwp5'
     ? await editor.getCreatedCellTextTarget(
         { section: table.section, ...cell },
         { startUnit: 0, endUnit: 0 },
@@ -651,6 +673,8 @@ await editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
 
 `getAnchoredPictureResize({ section, pictureNode })`로 현재 그림의 크기와 위치를 조회합니다. HWP5의 `pictureNode`에는 화면 컴포넌트 번호와 구분되는 물리 그림 레코드 번호를 전달합니다. HWPX는 현재 섹션의 그림 노드 번호를 사용합니다. 지원하는 배치이면 반환값의 `target`을 같은 편집기에서 한 번 사용할 수 있습니다. 문서나 편집 상태가 달라지면 다시 조회합니다.
 
+<!-- example:picture-resize.ts -->
+
 ```ts
 import { RESIZE_PICTURE_ANCHORED_COMMAND } from '@ohah/hwpjs';
 
@@ -670,6 +694,8 @@ if (read.state === 'available') {
 ## 새 HWP5 수식 삽입
 
 기존 표의 셀에서는 커서를 놓은 뒤 현재 상태의 `selection`을 전달합니다. 저장 전 새 표의 셀에서는 `content.createdCellEquationInsertionAvailable`이 참인지 확인하고 `getCreatedCellTextTarget`으로 커서를 발급받으세요. 해당 구역에 저장 전인 새 표가 하나 있어야 합니다. 다음 예제는 첫 구역에 새로 만든 표의 첫 셀 맨 앞에 분수를 넣습니다. `identity`에는 현재 `content.createdTables`에 있는 표의 식별자를 전달합니다.
+
+<!-- example:hwp5-cell-equation.ts -->
 
 ```ts
 import { INSERT_EQUATION_COMMAND, type HeadlessEditor } from '@ohah/hwpjs';
@@ -702,6 +728,8 @@ export async function insertHwp5CellEquation(editor: HeadlessEditor, identity: s
 ## 기존 HWP5 수식 편집
 
 현재 소스의 `@ohah/hwpjs`에서 전체 HWP5 문서를 편집 모드로 열면 본문과 [지원되는 표 셀](../guide/limitations.md)의 수식 스크립트를 바꿀 수 있습니다. 머리말은 지원하지 않습니다.
+
+<!-- example:hwp5-equation-script.ts -->
 
 ```ts
 import {

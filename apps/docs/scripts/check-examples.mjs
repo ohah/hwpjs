@@ -18,7 +18,9 @@ for (const path of await walk(resolve(root, 'docs'))) {
   const text = await readFile(path, 'utf8');
   const matches = [...text.matchAll(/<!-- example:([^\s]+) -->\s*```(?:ts|tsx)\n([\s\S]*?)\n```/g)];
   for (const [, name, code] of matches) {
-    const source = await readFile(resolve(root, 'examples', name), 'utf8');
+    const file = await readFile(resolve(root, 'examples', name), 'utf8');
+    // What a fragment takes for granted stands above this line and only serves the types.
+    const source = file.split('// 여기부터 문서에 보입니다.\n').at(-1);
     if (code.trimEnd() !== source.trimEnd())
       throw Error(`예제와 문서 불일치: ${relative(root, path)} / ${name}`);
     included.add(name);
