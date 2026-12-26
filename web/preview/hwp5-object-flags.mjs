@@ -38,7 +38,8 @@ export function hwp5ObjectFlags(flags, options) {
     has_caption: Boolean(flags & (1 << 29)),
     affect_line_spacing: Boolean(flags & 4),
     flow_with_text,
-    allow_overlap: flow_with_text ? false : Boolean(flags & (1 << 14)),
+    // Kept beside the restriction, as HWPX does: such an object sends its own empty line below it.
+    allow_overlap: Boolean(flags & (1 << 14)),
     hold_anchor: null,
     ...(options?.allowObservedLock === true ? { locked: Boolean(flags & 0x40000000) } : {}),
   };

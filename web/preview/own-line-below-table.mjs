@@ -1,4 +1,5 @@
 import { paragraphLineAdvance } from './paragraph-geometry.mjs';
+import { holdsOnlyTables } from './tables-only-paragraph.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 
@@ -10,7 +11,7 @@ import { textMeasurement } from './text-measurement.mjs';
 export function ownLineBelowTable(paragraph, table, measure) {
   const source = table?.sourceGeometry;
   if (
-    paragraph?.text !== '\ufffc' ||
+    !holdsOnlyTables(paragraph, 1) ||
     source?.geometry?.treat_as_character !== false ||
     source.flow_with_text !== true ||
     source.allow_overlap !== true ||
@@ -39,7 +40,7 @@ export function tableDeferral(paragraph, table, measure) {
     return null;
   return {
     line:
-      paragraph?.text === '\ufffc' && !ownLineBelowTable(paragraph, table, measure)
+      holdsOnlyTables(paragraph, 1) && !ownLineBelowTable(paragraph, table, measure)
         ? emptyOwnLine(paragraph, measure)
         : null,
   };
@@ -68,7 +69,7 @@ function emptyOwnLine(paragraph, measure, taken = 0) {
  */
 export function ownLineBelowTables(paragraph, entries, measure) {
   if (
-    paragraph?.text !== '\ufffc'.repeat(entries.length) ||
+    !holdsOnlyTables(paragraph, entries.length) ||
     entries.some(({ table }) => {
       const source = table.sourceGeometry;
       return (

@@ -64,6 +64,7 @@ import { blockTable } from './block-table-source.mjs';
 import { withLinesAboveTables } from './lines-above-table.mjs';
 import { measureWholeTableHost } from './whole-table-host-flow.mjs';
 import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
+import { holdsOnlyTables } from './tables-only-paragraph.mjs';
 import { lineAboveWideTable, tableOuterWidth } from './line-above-wide-table.mjs';
 
 // Source-ordered block tables; inline, captions and nested flow are separate.
@@ -597,7 +598,7 @@ export function layoutTableBodyContent(
       }
       if (
         !entries[siblings[0]].inlineFlow &&
-        paragraph.text !== '\ufffc'.repeat(siblings.length) &&
+        !holdsOnlyTables(paragraph, siblings.length) &&
         !(siblings.length === 1 && isSingleInlineTableHost(paragraph, entries[siblings[0]].table))
       ) {
         const hostEntries = siblings.map((tableIndex) => ({

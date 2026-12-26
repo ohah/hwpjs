@@ -1,3 +1,4 @@
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { nestedPictureTableSeparation } from './nested-picture-table-separation.mjs';
 import { validateNestedTableOwnership } from './nested-table-ownership.mjs';
 import { tableGeometryFailureEvidence } from './table-geometry-failure-evidence.mjs';
@@ -286,7 +287,7 @@ export function measureNestedTable(
               };
           }
           const compactTerminalAdvance =
-            paragraph.paragraphShape?.spacingFormat !== 'hwpx' ||
+            !usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat) ||
             paragraph === input.paragraphs.at(-1) ||
             paragraphFloats.length > 0;
           let flow = pictureFlow

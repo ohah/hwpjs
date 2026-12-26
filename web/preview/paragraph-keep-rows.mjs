@@ -1,3 +1,5 @@
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
+
 // Soft paragraph constraints for already measured, single-column ordinary text.
 // Explicit page breaks and object rows remain owned by their existing planners.
 export function paragraphKeepRows(rows, flows, capacity) {
@@ -14,7 +16,10 @@ export function paragraphKeepRows(rows, flows, capacity) {
     const eligible =
       flow?.top_level === true &&
       text.length > 0 &&
-      text.every((r) => typeof r.text === 'string' && r.paragraphShape?.spacingFormat === 'hwpx') &&
+      text.every(
+        (r) =>
+          typeof r.text === 'string' && usesDocumentFontMetrics(r.paragraphShape?.spacingFormat),
+      ) &&
       part.every(
         (r) =>
           ['text', 'gap'].includes(r.kind) &&

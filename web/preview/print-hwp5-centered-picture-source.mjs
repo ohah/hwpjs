@@ -290,7 +290,9 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
     g.verticalOffset !== 0 ||
     g.horizontalOffset !== source.offset_x ||
     !same(picture.position?.relations, [2, singleInline || (inline && cellOwner) ? 3 : 2, 0, 0]) ||
-    !same(picture.position.flags, [false, true, false, null]) ||
+    // Whether others may lie over the picture changes nothing where it stands alone.
+    typeof picture.position.flags[2] !== 'boolean' ||
+    !same(picture.position.flags.toSpliced(2, 1), [false, true, null]) ||
     picture.transform?.unknownComponentAttributes !== source.component_attributes ||
     picture.transform.angle !== 0 ||
     picture.transform.identity !== false ||

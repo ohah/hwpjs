@@ -1,4 +1,5 @@
 import { keepsTextBelow, tableTop } from './below-host-floating-table-flow.mjs';
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { inlineTableHostAnchors } from './inline-table-host-anchors.mjs';
 import { layoutContent } from './layout.mjs';
 import { shownRowHeight } from './page-row-extents.mjs';
@@ -16,7 +17,7 @@ export function measureWholeTableHost(paragraph, entries, width, measure, maxRow
     unit = table.anchorUnit;
   if (
     entries.length !== 1 ||
-    paragraph.paragraphShape?.spacingFormat !== 'hwpx' ||
+    !usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat) ||
     !keepsTextBelow({ table }) ||
     table.sourceGeometry.vertical_alignment !== 0 ||
     !/[^\ufffc]/.test(paragraph.text.slice(0, unit))

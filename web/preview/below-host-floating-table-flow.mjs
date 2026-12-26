@@ -1,6 +1,7 @@
 import { numberMarks } from './automatic-number-text.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { shownRowHeight } from './page-row-extents.mjs';
@@ -81,7 +82,11 @@ export function tableTop(table) {
  * end before it begins: 3 of 3 saved paragraphs. `plan` is the measured order of the paragraph.
  */
 export function inlineTablesAboveTable(paragraph, entries, plan) {
-  if (plan?.state !== 'measured' || paragraph.paragraphShape?.spacingFormat !== 'hwpx') return plan;
+  if (
+    plan?.state !== 'measured' ||
+    !usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat)
+  )
+    return plan;
   const floating = entries.filter(({ entry }) => !entry.inline);
   const at = plan.sequence.findIndex((row) => row.tableIndex !== undefined);
   const before = plan.sequence.slice(0, at),
@@ -124,7 +129,7 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     entries?.length !== 1 ||
     !entries[0] ||
     typeof entries[0] !== 'object' ||
-    paragraph?.paragraphShape?.spacingFormat !== 'hwpx' ||
+    !usesDocumentFontMetrics(paragraph?.paragraphShape?.spacingFormat) ||
     typeof paragraph.text !== 'string' ||
     !paragraph.text.startsWith('\ufffc') ||
     marksAfter(paragraph)
@@ -144,7 +149,8 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     source.geometry.treat_as_character !== false ||
     source.text_wrap !== 1 ||
     source.text_flow !== 0 ||
-    source.hold_anchor !== false ||
+    // HWP5 does not say whether the anchor is held.
+    ![false, null].includes(source.hold_anchor) ||
     !Number.isSafeInteger(tableIndex) ||
     tableIndex < 0
   )

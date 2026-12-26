@@ -1,3 +1,4 @@
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { inlinePictureBox } from './inline-picture-box.mjs';
 import { trailingCellPictures } from '../../js/picture-cell-members.mjs';
 import { layoutContent } from './layout.mjs';
@@ -126,7 +127,7 @@ export function measureCellSqueezeFlow(
     const first = trailingCellPictures(p?.text);
     if (
       paragraphs.length !== 1 ||
-      p.paragraphShape?.spacingFormat !== 'hwpx' ||
+      !usesDocumentFontMetrics(p.paragraphShape?.spacingFormat) ||
       first < 0 ||
       p.text.length - first !== pictures.length
     )
