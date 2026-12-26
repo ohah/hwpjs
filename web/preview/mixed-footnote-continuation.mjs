@@ -11,6 +11,12 @@ const containedRectangle = (rectangle, bounds) =>
   pageContainsPoint(bounds, rectangle.x, rectangle.y) &&
   pageContainsPoint(bounds, rectangle.x + rectangle.width, rectangle.y + rectangle.height);
 
+/** The space that ends a justified line stands outside its room. */
+function hangingSpace({ kind, text, boundaries }) {
+  if (kind !== 'text' || !text?.endsWith(' ') || !(boundaries?.length > 1)) return 0;
+  return Math.max(0, boundaries.at(-1).x - boundaries.at(-2).x) || 0;
+}
+
 // 측정된 표시 geometry만 다루며 Native 참조를 발급하지 않습니다.
 export function prepareMixedFootnoteContinuation(
   notes,
@@ -198,7 +204,7 @@ export function prepareMixedFootnoteContinuation(
     const rectangle = {
       x: row.kind === 'gap' ? (row.x ?? 0) : row.x,
       y: row.y,
-      width: row.kind === 'gap' ? (row.width ?? 0) : row.width,
+      width: row.kind === 'gap' ? (row.width ?? 0) : row.width - hangingSpace(row),
       height: row.height,
     };
     // 비셀 host의 nominal 폭은 원 측정값을 유지합니다. 셀만 실제 사각형 전체를 검사합니다.

@@ -4,7 +4,6 @@
 const NEVER_FIRST = new Set('.,)]}%?!;>_’”」』》〉】〕｝）］｣、。…‧․･°℃');
 const NEVER_LAST = new Set('([{<‘“「『《〈【〔｛（［｢$#');
 const isLatin = (character) => character > ' ' && character <= '~';
-const isLetterOrDigit = (character) => /[A-Za-z0-9]/.test(character);
 const NEW_PARAGRAPH = { latinWord: true, hangulWord: false, condense: 0 };
 
 /** Whether a line may end between two characters that stand side by side in the text. */
@@ -13,8 +12,8 @@ export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
   if (/[ \t\u2007\ufffc]/.test(before) || /[\t\ufffc]/.test(after)) return true;
   if (hangulWord) return false;
   if (NEVER_FIRST.has(after) || NEVER_LAST.has(before)) return false;
-  if (latinWord && isLatin(before) && isLatin(after))
-    return before === '-' && isLetterOrDigit(after);
+  // Hyphenated words went to the next line whole in all 69 saved cases, numbers were cut in 14.
+  if (latinWord && isLatin(before) && isLatin(after)) return before === '-' && /[0-9]/.test(after);
   return true;
 }
 

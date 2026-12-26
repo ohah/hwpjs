@@ -3,7 +3,7 @@ import { createLetterSegmenter, segmentTexts } from './text-boundary-platform.mj
 // Logical grapheme flow consumed by page layout; not full Hancom text shaping.
 import { DEFAULT_ROW_HEIGHT, DEFAULT_TEXT_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
 import {
-  MINIMUM_LINE_ROOM,
+  lineRoom,
   paragraphLineGeometry,
   paragraphSpacePixels,
   paragraphLineAdvance,
@@ -279,7 +279,7 @@ export function layoutContent(
               : undefined,
           );
         let measured = measureSegment(lineWidth.nextX(), { naturalX: tabs.naturalX() });
-        const available = Math.max(MINIMUM_LINE_ROOM, geometry().width);
+        const available = lineRoom(geometry().width);
         const hangs = kind === 'text' && breaker.hangs(segment, lineWidth, measured, available);
         const ends =
           unit >= lineEnd ||

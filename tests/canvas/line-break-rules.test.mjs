@@ -22,7 +22,7 @@ const paragraph = (text, lineBreak) => ({
 // The three places that break lines have to agree on every one of them.
 function lines(text, characters, lineBreak) {
   const p = paragraph(text, lineBreak),
-    width = characters * 10;
+    width = (Math.ceil((characters * 750) / 4) * 4) / 75;
   const whole = layoutContent({ format: 'hwpx', paragraphs: [p] }, width, measure, 100, {
     documentBody: true,
   }).rows.map((row) => row.text);
@@ -76,7 +76,8 @@ test('numbers and Latin words stay whole, and marks stay with what they belong t
   assert.deepEqual(lines('과학기술(정부)', 5, letters), ['과학기술', '(정부)']);
   assert.deepEqual(lines('사회 “정부”', 4, letters), ['사회 ', '“정부”']);
   for (const [before, after, expected] of [
-    ['-', 'a', true],
+    ['-', 'a', false],
+    ['-', '1', true],
     ['a', '-', false],
     ['가', 'a', true],
     ['1', '%', false],

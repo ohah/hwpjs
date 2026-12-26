@@ -5,6 +5,7 @@ import { textMeasurement } from './text-measurement.mjs';
 import { createTabRowState } from './tab-row-state.mjs';
 import { createTextLineWidth } from './text-line-width.mjs';
 import { createLineBreaker } from './line-break-rules.mjs';
+import { lineRoom } from './paragraph-geometry.mjs';
 export function regionTextFragments(
   text,
   startUnit,
@@ -61,7 +62,8 @@ export function regionTextFragments(
     const prefix = pendingPrefix;
     if (prefix && prefix.width > region.width) continue;
     const begin = unit,
-      first = next;
+      first = next,
+      stepped = Math.min(region.width, lineRoom(region.width));
     // Read again when the line turns out to end before the character that no longer fits.
     const read = (lineEnd) => {
       let value = '',
@@ -109,8 +111,10 @@ export function regionTextFragments(
         const basis =
           measured?.spacingBasisHeight === undefined ? height : measured.spacingBasisHeight;
         if (!Number.isFinite(basis) || basis <= 0) throw new RangeError('InvalidTextMeasurement');
-        const hangs = breaker.hangs(segment, lineWidth, measured, region.width);
-        if (!hangs && breaker.overflows(lineWidth, measured, region.width)) {
+        // An object as wide as the column is alone on its line and fits there.
+        const room = value ? stepped : region.width;
+        const hangs = breaker.hangs(segment, lineWidth, measured, room);
+        if (!hangs && breaker.overflows(lineWidth, measured, room)) {
           const end = value ? breaker.end(boundaries, unit) : unit;
           if (end < unit) return read(end);
           if (!allowFirstOverflow || value || unit !== startUnit) break;

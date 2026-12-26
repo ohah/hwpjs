@@ -1,4 +1,4 @@
-import { paragraphLineGeometry, paragraphMarginPixels } from './paragraph-geometry.mjs';
+import { lineRoom, paragraphLineGeometry, paragraphMarginPixels } from './paragraph-geometry.mjs';
 import { firstLineUnit } from './paragraph-slice.mjs';
 /** Same unaligned column frame as ordinary paragraph wrapping. */
 export function tabLineContext(
@@ -20,7 +20,7 @@ export function tabLineContext(
 ) {
   return {
     x: naturalX ?? frame.x + size,
-    rightEdge: frame.x + frame.width,
+    rightEdge: frame.x + Math.min(frame.width, lineRoom(frame.width)),
     autoLeftPosition: paragraphMarginPixels(paragraph.paragraphShape?.left),
     endUnit,
   };
