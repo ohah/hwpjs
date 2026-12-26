@@ -189,6 +189,12 @@ export function createHistoryInputIntentQueue({
     get running() {
       return running !== null;
     },
+    /** Keeps what comes next waiting for work that has begun already. False when something waits. */
+    hold(task) {
+      if (running || active || processing || entries.length) return false;
+      runCommand(() => task);
+      return true;
+    },
     command(run) {
       return typeof run === 'function' && append({ kind: 'command', run });
     },

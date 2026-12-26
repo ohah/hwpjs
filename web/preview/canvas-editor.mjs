@@ -353,7 +353,11 @@ export function createCanvasEditor({
     input: (intent) => applyOrderedInput(intent),
     error: (error) => report(`대기 명령을 적용할 수 없습니다: ${error.message}`),
     commandFinished: () => {
-      if (!(composing && deferredComposition)) applyHeldUpdate();
+      if (composing && deferredComposition) return;
+      const focused = heldUpdate !== null && activeElement() === input;
+      applyHeldUpdate();
+      // The keys keep going to the document when the command leaves no caret.
+      if (focused && !target) canvas.focus({ preventScroll: true });
     },
   });
   // A running command reads the settled document, whatever was typed behind it meanwhile.
@@ -1696,6 +1700,7 @@ export function createCanvasEditor({
       selectTextRangeInternal({ ...next, startUnit: next.unit, endUnit: next.unit });
   };
   listen(canvas, 'pointerdown', (event) => {
+    leavesOnTab = false;
     if (event.button === 2) contextPress(event);
     if (event.button !== 0) return;
     if (historyPaintBarrier.pending) {
@@ -2939,6 +2944,14 @@ export function createCanvasEditor({
       event.preventDefault();
       return;
     }
+    // The undo key in a window reaches the text field that was edited last, which is this one.
+    if (
+      ['historyUndo', 'historyRedo'].includes(event.inputType) &&
+      activeElement()?.closest?.('dialog')
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (
       ['historyUndo', 'historyRedo'].includes(event.inputType) &&
       !composing &&
@@ -3753,6 +3766,9 @@ export function createCanvasEditor({
     return true;
   };
   listen(input, 'focus', focusedSelection);
+  listen(input, 'focus', () => {
+    leavesOnTab = false;
+  });
   listen(input, 'blur', (event) => {
     blockSelection = null;
     if (cellBlock && allowsCellBlockMenuFocus(event.relatedTarget, input))
@@ -4415,6 +4431,9 @@ export function createCanvasEditor({
     readToken = null,
   ) => {
     if (!range || events.signal.aborted) return false;
+    // A command that ends with its caret meets a composition that began meanwhile.
+    if (!heldUpdate && historyIntents.running && composing && deferredComposition)
+      controller.external({ kind: 'external-update', origin });
     if (heldUpdate) {
       // Changing the input now would break off the composition.
       if (composing && deferredComposition) {
@@ -5614,21 +5633,25 @@ export function createCanvasEditor({
      */
     whenInputSettled(run, hold = false) {
       if (composing) return false;
-      if (!(orderedInputPending() || textAwaitingCommit()) && !(hold && nativeHistoryReady()))
-        return false;
-      return historyIntents.command(run);
+      if (orderedInputPending() || textAwaitingCommit()) return historyIntents.command(run);
+      if (!hold) return false;
+      if (nativeHistoryReady()) return historyIntents.command(run);
+      // The page still reads something about the last edit. The typing waits, the command does not.
+      let begin;
+      if (!controller.holdInput(new Promise((resolve) => (begin = resolve)))) return false;
+      begin(Promise.resolve().then(run));
+      return true;
     },
     /**
      * Keeps what is typed from now on until `task` ends, and writes it at the caret that the task
      * leaves. False when the typing waits already, or when there is no settled caret to hold.
      */
     holdInput(task) {
-      if (!target || input.disabled || historyIntents.running || historyIntents.size) return false;
-      if (!nativeHistoryReady() || historyPaintBarrier?.pending) return false;
-      return historyIntents.command(() => task);
+      if (!target || input.disabled || !controller.settled()) return false;
+      return historyIntents.hold(task);
     },
     /** A held command has changed the document, and nothing has placed the caret yet. */
-    awaitsCaret: () => heldUpdate !== null && historyIntents.running,
+    awaitsCaret: () => heldUpdate !== null && !heldRange && historyIntents.running,
     flushComposition() {
       if (composing || pending || historyPending || inputIntents.size || historyInputPending())
         return 'blocked';
@@ -5666,6 +5689,12 @@ export function createCanvasEditor({
       !historyPending &&
       !historyInputPending() &&
       (!target || input.value === committed),
+    /**
+     * An edit from outside may go on. A composition that a running command holds back has not
+     * reached the document, and it is written behind the command.
+     */
+    admitsEdit: () =>
+      (historyIntents.running && composing && deferredComposition !== null) || controller.settled(),
     canHistory: () =>
       historyAvailable &&
       !composing &&

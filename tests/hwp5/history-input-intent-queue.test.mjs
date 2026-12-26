@@ -273,3 +273,32 @@ test('반복 complete의 기존 누적 예산은 관측만 하고 변경하지 �
   assert.equal(queue.completeComposition(token, 'y'), false);
   queue.clear();
 });
+
+test('밖에서 시작한 편집은 대기열에 자리를 남기지 않고 뒤 입력만 세운다', async () => {
+  let ready = true,
+    finish;
+  const seen = [];
+  const queue = createHistoryInputIntentQueue({
+    ready: () => ready,
+    history: () => true,
+    input: (entry) => seen.push(entry.data) > 0,
+    error: (cause) => {
+      throw cause;
+    },
+  });
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await tick();
+  };
+  // The page may be busy with the very edit that is held.
+  ready = false;
+  assert.equal(queue.hold(new Promise((resolve) => (finish = resolve))), true);
+  assert.deepEqual([queue.running, queue.size], [true, 0]);
+  assert.equal(queue.hold(Promise.resolve()), false);
+  queue.input('insertText', '가');
+  ready = true;
+  await settle();
+  assert.deepEqual(seen, []);
+  finish();
+  await settle();
+  assert.deepEqual([seen, queue.running, queue.size], [['가'], false, 0]);
+});

@@ -127,8 +127,8 @@ export function createNoteInsertTool(options: {
             affinity: captured.affinity ?? 'forward',
           });
       if (disposed) return;
-      if (editor.getEditorState() !== state || !captured.current())
-        throw Error('StaleNoteInsertSelection');
+      // What is typed meanwhile is held back, so a composition that has just begun changes nothing.
+      if (editor.getEditorState() !== state) throw Error('StaleNoteInsertSelection');
       const value = {
         target,
         selectionVersion: state.stateVersion,

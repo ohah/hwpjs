@@ -485,7 +485,8 @@ export function createCanvasSurface({
     outsideEdits.add(edit);
     const goOn = (turn: number) => {
       if (outsideEdits.size) return;
-      if (closed || turn >= 30 || direct?.awaitsCaret?.() !== true) releaseTyping?.();
+      const waits = direct?.awaitsCaret?.() === true && !objectSelection?.current();
+      if (closed || turn >= 30 || !waits) releaseTyping?.();
       else setTimeout(goOn, 16, turn + 1);
     };
     const ended = () =>
@@ -1499,11 +1500,11 @@ export function createCanvasSurface({
         // A qualified object deletion still needs its painted selection after input settlement.
         if (objectDeletePending?.operation !== operation || !objectDeletePending?.current())
           objectSelection?.clear('external-admission');
-        if (direct?.compositionActive()) return 'blocked';
+        if (direct?.compositionActive() && !direct.admitsEdit()) return 'blocked';
         // Start any ready input, then drain the acknowledgements before admission.
         direct?.flushComposition();
         await bridge?.flush();
-        return !closed && direct?.settled() ? 'unchanged' : 'blocked';
+        return !closed && direct?.admitsEdit() ? 'unchanged' : 'blocked';
       },
       isOutputInputSettled,
       editStarted: holdTyping,
@@ -1817,7 +1818,9 @@ export function createCanvasSurface({
         selectionPublication = lease
           .publishSelection(target)
           .catch((error) => {
-            if (!closed) status(String(error));
+            // The document went on meanwhile, and its newer caret follows.
+            const outrun = error instanceof Error && error.message === 'StaleTarget';
+            if (!closed && !outrun) status(String(error));
           })
           .finally(() => {
             publishedSelections.delete(key);
