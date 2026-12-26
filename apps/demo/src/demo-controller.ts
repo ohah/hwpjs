@@ -136,6 +136,7 @@ import type {
 import { createViewOptionsBridge } from './view-options-bridge.ts';
 import { VIEW_ZOOM_LEVELS, isMenuZoomPercent, stepViewZoom } from './view-zoom.ts';
 import { zoomWithFingers } from './pinch-zoom.ts';
+import { openingError } from './opening-error.ts';
 import { mountShortcutSettings } from './shortcut-settings.ts';
 import {
   getHistoryAvailability,
@@ -2275,7 +2276,7 @@ export async function mountDemo(
       await opening;
     } catch (error) {
       if (!closed && editor.getEditorState().status === 'ready') focusDocument();
-      throw error;
+      throw openingError(error);
     }
   }
   async function refreshFixtures() {
