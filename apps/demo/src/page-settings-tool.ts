@@ -50,6 +50,8 @@ const reason = (v: string | null) =>
 export function createPageSettingsTool(o: {
   root: HTMLElement;
   editor: HeadlessEditor;
+  /** Begins a new section at the caret, and puts the caret there. */
+  breakSection?: () => Promise<boolean>;
   onStatus: (s: string) => void;
   onClose: () => void;
 }) {
@@ -120,6 +122,9 @@ export function createPageSettingsTool(o: {
             : `현재 구역 (${captured.currentSection + 1}구역)`,
         ],
         ['document', `문서 전체 (${captured.sections.length}구역)`],
+        ...(o.breakSection && (state.content as any)?.format === 'hwpx'
+          ? [['new', '새 구역으로 (커서 자리부터)']]
+          : []),
       ]) {
         const option = d.createElement('option');
         option.value = value;
@@ -270,7 +275,9 @@ export function createPageSettingsTool(o: {
           status.textContent =
             scope.value === 'document'
               ? '모든 구역에 한 번에 적용합니다.'
-              : '선택한 현재 구역에 적용합니다.';
+              : scope.value === 'new'
+                ? '커서 자리에서 구역을 나누고 새 구역에 적용합니다.'
+                : '선택한 현재 구역에 적용합니다.';
         inputs.get('left')!.parentElement!.firstChild!.textContent =
           gutter.value === 'left_right' ? '안쪽 (mm) ' : '왼쪽 (mm) ';
         inputs.get('right')!.parentElement!.firstChild!.textContent =
@@ -299,11 +306,30 @@ export function createPageSettingsTool(o: {
             gutter_type: gutter.value,
             margin,
           } as PageSettingsValues;
+          let target = captured.target;
+          const divide = scope.value === 'new';
+          if (divide) {
+            busy = false;
+            destroy();
+            if (!(await o.breakSection!())) return;
+            const fresh = await o.editor.getPageSettings();
+            if (fresh.state !== 'available') return;
+            target = fresh.target;
+          }
           const result = await o.editor.dispatchCommand(EDIT_PAGE_SETTINGS_COMMAND, {
-            target: captured.target,
-            scope: scope.value as 'section' | 'document',
+            target,
+            scope: divide ? 'section' : (scope.value as 'section' | 'document'),
             values,
+            ...(divide && { undoWithPrevious: true as const }),
           });
+          if (divide) {
+            o.onStatus(
+              result.status === 'committed-with-snapshot' || result.status === 'known-no-op'
+                ? '새 구역에 편집 용지를 설정했습니다.'
+                : '구역은 나눴지만 편집 용지는 설정하지 못했습니다.',
+            );
+            return;
+          }
           if (result.status === 'committed-with-snapshot' || result.status === 'known-no-op') {
             busy = false;
             destroy();

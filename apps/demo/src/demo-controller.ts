@@ -73,6 +73,10 @@ import {
   type BlockInsertionHost,
 } from './block-insertion.ts';
 import { createBookmarkTool } from './bookmark-tool.ts';
+import { createContentsTool, type ContentsHost } from './contents-tool.ts';
+import { createCrossReferenceTool } from './cross-reference-tool.ts';
+import { createParagraphShapeApi } from './paragraph-shape-api.ts';
+import { createDocumentPropertiesTool } from './document-properties-tool.ts';
 import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
 import { createChartPropertiesTool } from './chart-properties-tool.ts';
 import { connectObjectActivation } from './object-activation-bridge.ts';
@@ -223,6 +227,7 @@ export interface DemoHost
     TableGridHost,
     CreatedCellPropertiesHost,
     ControlInsertHost,
+    Pick<ContentsHost, 'getPlacePage'>,
     BlockInsertionHost,
     ParagraphMoveHost {
   captureInlineObjectInsertCaret(
@@ -501,6 +506,7 @@ export async function mountDemo(
   const pageSettingsTool = createPageSettingsTool({
     root,
     editor,
+    breakSection: () => documentProperties.breakSection(),
     onStatus: note,
     onClose: () => host?.focus?.(),
   });
@@ -931,6 +937,49 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
     onPresentationChange: () => shell.update(),
   });
+  async function breakPage(command: typeof INSERT_PAGE_BREAK_COMMAND): Promise<boolean> {
+    const target = paragraphBreakTarget(editor.getEditorState());
+    if (!target) return false;
+    const result = await editor.dispatchCommand(command, { target });
+    return result.status === 'committed-with-snapshot';
+  }
+  const documentProperties = createDocumentPropertiesTool({
+    root,
+    editor,
+    insert: controlInsert.insertAt,
+    moveCaret: controlInsert.moveCaret,
+    pagePlace: () => host?.getPageOpening?.() ?? host?.getPageArea?.('footer')?.anchor,
+    breakPage: () => breakPage(INSERT_PAGE_BREAK_COMMAND),
+    openStatistics: () => void textTools.action({ command: 'word-count' }),
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
+  const crossReference = createCrossReferenceTool({
+    root,
+    editor,
+    placePage: (place) => host?.getPlacePage?.(place),
+    insert: controlInsert.insertAt,
+    moveCaret: controlInsert.moveCaret,
+    presentation: () => controlInsert.presentation('text'),
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
+  const contents = createContentsTool({
+    root,
+    editor,
+    host: () => host,
+    insert: controlInsert.insertAt,
+    moveCaret: controlInsert.moveCaret,
+    undo: () => editor.undo(),
+    async styles() {
+      const api = createParagraphShapeApi(editor, paragraphShapeCore, () => host);
+      const found = await api.capabilities({ token: editor.getEditorState().token });
+      return found.atomic ? (found.styles ?? []) : [];
+    },
+    presentation: () => controlInsert.presentation('text'),
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const chartData = createChartDataTool({
     hwp5SeriesPort: createHwp5ChartSeriesStructureEditor(editor),
     hwp5CategoryPort: createHwp5ChartCategoryStructureEditor(editor),
@@ -1075,6 +1124,11 @@ export async function mountDemo(
       'insert-caption': controlInsert.presentation('caption'),
       'insert-click-field': controlInsert.presentation('text'),
       'insert-bookmark': bookmark.presentation(),
+      'document-info': controlInsert.presentation('text'),
+      'make-contents': contents.presentation(),
+      'cross-reference': crossReference.presentation(),
+      'section-break': controlInsert.presentation('text'),
+      'section-settings': controlInsert.presentation('page'),
       'insert-band': controlInsert.presentation('text'),
       'delete-comment': fieldRemove.presentation(),
       'delete-page-area': fieldRemove.presentation('page-area'),
@@ -1804,6 +1858,26 @@ export async function mountDemo(
       await controlInsert.insertBand();
       return;
     }
+    if (action.command === 'make-contents') {
+      await contents.open();
+      return;
+    }
+    if (action.command === 'cross-reference') {
+      await crossReference.open();
+      return;
+    }
+    if (action.command === 'document-info') {
+      await documentProperties.openInfo();
+      return;
+    }
+    if (action.command === 'section-break') {
+      await documentProperties.breakSection();
+      return;
+    }
+    if (action.command === 'section-settings') {
+      await documentProperties.openSection();
+      return;
+    }
     if (action.command === 'insert-bookmark') {
       await bookmark.open();
       return;
@@ -1862,12 +1936,9 @@ export async function mountDemo(
     if (action.command === 'format-copy' && (await shapeCopy.action(action.command))) return;
     if (textColor.action(action.command)) return;
     if (action.command === 'insert-page-break' || action.command === 'insert-column-break') {
-      const target = paragraphBreakTarget(editor.getEditorState());
-      if (!target) return;
+      if (!paragraphBreakTarget(editor.getEditorState())) return;
       const column = action.command === 'insert-column-break';
-      const command = column ? INSERT_COLUMN_BREAK_COMMAND : INSERT_PAGE_BREAK_COMMAND;
-      const result = await editor.dispatchCommand(command, { target });
-      if (result.status === 'committed-with-snapshot') {
+      if (await breakPage(column ? INSERT_COLUMN_BREAK_COMMAND : INSERT_PAGE_BREAK_COMMAND)) {
         note(column ? '단을 나눴습니다.' : '쪽을 나눴습니다.');
         host?.focus?.();
       } else note(column ? '단을 나누지 못했습니다.' : '쪽을 나누지 못했습니다.');
@@ -2299,6 +2370,9 @@ export async function mountDemo(
     noteInsert.dispose();
     controlInsert.dispose();
     bookmark.dispose();
+    documentProperties.dispose();
+    contents.dispose();
+    crossReference.dispose();
     noteDelete.dispose();
     chartData.dispose();
     equation.dispose();
@@ -2377,6 +2451,9 @@ export async function mountDemo(
       noteInsert.dispose();
       controlInsert.dispose();
       bookmark.dispose();
+      documentProperties.dispose();
+      contents.dispose();
+      crossReference.dispose();
       noteDelete.dispose();
       chartData.dispose();
       equation.dispose();

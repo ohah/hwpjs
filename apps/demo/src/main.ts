@@ -127,6 +127,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       selectText: async (anchor, focus) =>
         (await ref.current?.surface?.selectText?.(anchor, focus)) ?? false,
       getPageOpening: () => ref.current?.surface?.getPageOpening?.() ?? null,
+      getPlacePage: (place) => ref.current?.surface?.getPlacePage?.(place) ?? null,
       getObjectPlace: () => ref.current?.surface?.getObjectPlace?.() ?? null,
       getCaretLineWidth: () => ref.current?.surface?.getCaretLineWidth?.() ?? null,
       capturePictureReplacementSelection: () =>
@@ -307,6 +308,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       closeTextSelection: (atStart) => surface?.closeTextSelection?.(atStart) ?? false,
       selectText: async (anchor, focus) => (await surface?.selectText?.(anchor, focus)) ?? false,
       getPageOpening: () => surface?.getPageOpening?.() ?? null,
+      getPlacePage: (place) => surface?.getPlacePage?.(place) ?? null,
       getObjectPlace: () => surface?.getObjectPlace?.() ?? null,
       getCaretLineWidth: () => surface?.getCaretLineWidth?.() ?? null,
       capturePictureReplacementSelection: () =>

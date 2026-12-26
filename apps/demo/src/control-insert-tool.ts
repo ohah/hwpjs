@@ -104,6 +104,8 @@ const numberFormats = {
   ideograph: '一, 二, 三',
 } as const satisfies Record<NonNullable<PageNumberInsertValues['format']>, string>;
 
+type Tail<List extends unknown[]> = List extends [unknown, ...infer Rest] ? Rest : never;
+
 /** Drawings, headers, footers and memos. The surface finds the place, Core makes one edit. */
 export function createControlInsertTool(options: {
   root: HTMLElement;
@@ -1039,6 +1041,9 @@ export function createControlInsertTool(options: {
 
   return {
     presentation,
+    insertAt: (place: BodyPlace, ...rest: Tail<Parameters<typeof insert>>) =>
+      insert(at(place), ...rest),
+    moveCaret,
     define,
     openNumbering,
     pictureBullet,

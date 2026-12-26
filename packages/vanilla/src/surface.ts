@@ -7,6 +7,7 @@ import { paintedBareRectangleOutline } from '../../../web/preview/object-selecti
 // @ts-ignore Existing completed fill frame and exact brush projection.
 import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-fill.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
+import { countedPage, type NumberedPage } from './page-count.ts';
 import { createDrawingGesture } from './drawing-gesture.ts';
 import type { CanvasObjectTarget } from './object-activation.ts';
 import type {
@@ -3186,6 +3187,30 @@ export function createCanvasSurface({
       return frame
         ? pageOpening(frame.content, frame.layout, caret, (getPageStatus()?.current ?? 1) - 1)
         : null;
+    },
+    /** The number of the page that shows a place in the text, as its page number prints it. */
+    getPlacePage({ section, paragraph, unit }: BodyPlace): number | null {
+      const frame = paintedLayout();
+      const layout = frame?.layout as
+        | {
+            rows?: {
+              section: number;
+              paragraph: number;
+              startUnit?: number;
+              pageOrdinal?: number;
+            }[];
+            pages?: NumberedPage[];
+          }
+        | undefined;
+      const lines = layout?.rows?.filter(
+        (row) =>
+          row.section === section &&
+          row.paragraph === paragraph &&
+          Number.isInteger(row.pageOrdinal),
+      );
+      const line = lines?.findLast((row) => (row.startUnit ?? 0) <= unit) ?? lines?.[0];
+      const page = layout?.pages?.find((row) => row.ordinal === line?.pageOrdinal);
+      return page ? (page.number ?? countedPage(frame!.content, layout!.pages!, page)) : null;
     },
     /** Both ends of the selection, which can stand in different paragraphs. */
     getTextSelection(): { anchor: BodyPlace; focus: BodyPlace } | null {

@@ -14,6 +14,7 @@ const mac = ['mac'] as const;
 const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chords: Chord[]]>> = {
   'insert-page-break': ['쪽 나누기', 'Insert page break', ['Enter', ['Meta'], mac]],
   'insert-column-break': ['단 나누기', 'Insert column break', ['Enter', ['Mod', 'Shift']]],
+  'section-break': ['구역 나누기', 'Insert section break', ['Enter', ['Alt', 'Shift']]],
   'print-preview': ['인쇄 미리보기', 'Print preview', ['KeyP', ['Mod']]],
   'page-settings': ['편집 용지', 'Page setup', ['F7', []]],
   'character-properties': [

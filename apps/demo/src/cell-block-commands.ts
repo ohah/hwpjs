@@ -36,6 +36,7 @@ const insertions: ReadonlySet<string> = new Set([
   'insert-symbol',
   'insert-comment',
   'insert-bookmark',
+  'cross-reference',
   'insert-caption',
   'restart-paragraph-number',
 ]);
