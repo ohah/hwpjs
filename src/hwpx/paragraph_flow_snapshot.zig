@@ -114,6 +114,23 @@ fn emptyLineAt(tree: *const Tree, paragraph: @import("paragraph_structure_values
     return tree.elements[parent].is(@import("document_xml.zig").section_uri, "sec") and @import("empty_paragraph_source.zig").eligible(tree, paragraph);
 }
 
+/// Gives the lines between columns their red in the lowest byte. One build of Hangul writes the text
+/// of a color in that order already, and only a line that is no gray has to know which one wrote it.
+fn settleLineColors(session: *const editor.Session, rows: []Row) !void {
+    var standard: ?bool = null;
+    for (rows) |*row| {
+        if (row.column_declaration) |*column| try settleLineColor(session, &standard, column);
+        if (row.column_start_declaration) |*column| try settleLineColor(session, &standard, column);
+        for (row.column_changes) |*change| try settleLineColor(session, &standard, &change.declaration);
+    }
+}
+fn settleLineColor(session: *const editor.Session, standard: *?bool, column: *@import("column_context.zig").Context) !void {
+    const line = if (column.line) |*value| value else return;
+    if (line.color >> 16 == line.color & 0xff) return;
+    if (standard.* == null) standard.* = (try @import("table_cell_background_session.zig").profile(session)).encoding == .rgb24;
+    if (standard.*.?) line.color = @import("../model/rgb_color.zig").hwp5(line.color);
+}
+
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Row {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
@@ -175,6 +192,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         row.column_changes = try a.dupe(@import("column_current_context.zig").Change, current_columns[index].changes);
         for (row.column_changes) |*change| change.declaration.sizes = try @import("column_context.zig").copySizes(a, &columns, change.declaration.declaration_node, section_index);
     }
+    try settleLineColors(session, rows);
     var previous: ?@import("memo_paragraph_context.zig").Context = null;
     for (rows) |*row| if (row.memo_context) |*memo| {
         // The paragraphs of a memo stand side by side.

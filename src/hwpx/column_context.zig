@@ -7,8 +7,8 @@ pub const Direction = enum { left, right, mirror };
 pub const Kind = enum { newspaper, balanced_newspaper, parallel };
 pub const Size = struct { width: ?u32, gap: ?u32 };
 pub const Separator = enum { solid_black_0_12mm, unsupported };
-/// The line between two columns, for any style. The color keeps the byte order of the file, where
-/// red is the last byte, unlike other colors of the format.
+/// The line between two columns, for any style. The color is that of the file, and the paragraph flow
+/// puts its red into the lowest byte.
 pub const Line = struct {
     style: @import("../model/border_fill_patch.zig").Style,
     /// Hundredths of a millimeter.
