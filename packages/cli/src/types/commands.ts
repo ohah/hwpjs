@@ -85,7 +85,7 @@ export type ExtendedCommandOptions =
       NewOutput & {
         readonly command: 'convert';
         readonly to: DocumentFormat;
-        readonly lossPolicy: 'reject' | 'text-only';
+        readonly lossPolicy: 'reject' | 'report' | 'text-only';
       })
   | (InputOption & {
       readonly command: 'ocr';

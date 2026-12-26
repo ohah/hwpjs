@@ -94,6 +94,46 @@ test('기본 reject는 전체 의미 변환 불가와 손실 영역을 보고하
   assert.equal(h.calls.includes('collect'), false);
 });
 
+test('HWP는 서식과 개체까지 HWPX로 바꾸고 빠지는 것은 정책에 따라 막거나 알린다', async () => {
+  const losses = [{ kind: 'video', count: 2, section: 0, paragraph: 3 }],
+    whole = (list) => {
+      const h = setup();
+      h.deps.toHwpx = async (wasm, bytes) => {
+        assert.deepEqual([wasm, bytes], [hx, h5]);
+        return { bytes: hx, losses: list };
+      };
+      return h;
+    };
+  const complete = whole([]);
+  const result = await convertDocument({ bytes: h5, wasm: hx, to: 'hwpx' }, complete.deps);
+  assert.deepEqual([result.format, result.lossPolicy, result.bytes], ['hwpx', 'reject', hx]);
+  assert.deepEqual(result.report.losses, []);
+  assert.equal(result.paragraphCount, undefined);
+  assert.equal(complete.closed, 1);
+  const refused = whole(losses);
+  await assert.rejects(
+    convertDocument({ bytes: h5, wasm: hx, to: 'hwpx' }, refused.deps),
+    (e) => e.code === 'ConversionLossRejected' && e.report.losses === losses,
+  );
+  assert.equal(refused.closed, 1);
+  const told = await convertDocument(
+    { bytes: h5, wasm: hx, to: 'hwpx', lossPolicy: 'report' },
+    whole(losses).deps,
+  );
+  assert.deepEqual(told.report.notPreserved, ['video 2']);
+  await assert.rejects(
+    convertDocument({ bytes: h5, wasm: hx, to: 'hwp5', lossPolicy: 'report' }, whole([]).deps),
+  );
+  const protectedDocument = setup();
+  protectedDocument.deps.toHwpx = async () => {
+    throw Error('DistributionDocument');
+  };
+  await assert.rejects(
+    convertDocument({ bytes: h5, wasm: hx, to: 'hwpx' }, protectedDocument.deps),
+    (e) => e.code === 'DistributionDocument',
+  );
+});
+
 test('명시 text-only는 본문·빈 문단·Unicode만 공통 생성기로 전달한다', async () => {
   const h = setup();
   const result = await convertDocument(
@@ -264,10 +304,14 @@ for (const from of ['hwp5', 'hwpx'])
         to = from === 'hwp5' ? 'hwpx' : 'hwp5';
       const source = await createDocument({ format: from, text, wasm, allowStaleLayout: true }),
         before = sha(source.bytes);
-      await assert.rejects(
-        convertDocument({ bytes: source.bytes, wasm, to }),
-        (e) => e.code === 'UnsupportedDocumentConversion' && e.report.lossless === false,
-      );
+      if (to === 'hwpx') {
+        const whole = await convertDocument({ bytes: source.bytes, wasm, to });
+        assert.deepEqual([whole.format, whole.report.losses], ['hwpx', []]);
+      } else
+        await assert.rejects(
+          convertDocument({ bytes: source.bytes, wasm, to }),
+          (e) => e.code === 'UnsupportedDocumentConversion' && e.report.lossless === false,
+        );
       const result = await convertDocument({
         bytes: source.bytes,
         wasm,

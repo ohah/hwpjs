@@ -3,6 +3,7 @@ import { readDocumentModel } from './document-model.ts';
 import { LIMITS } from './model/common.ts';
 import { createDocument, DOCUMENT_CREATE_LIMITS } from './document-create.ts';
 import { detectDocumentFormat } from '../../../js/document-format.mjs';
+import { convertHwp5ToHwpx } from '../../../js/hwpx-convert.mjs';
 
 import type {
   DocumentFormat,
@@ -11,25 +12,29 @@ import type {
 } from './types/native-document.ts';
 import type { DocumentBlock, DocumentView, DocumentReadContext } from './types/document-view.ts';
 import type { CreatedDocumentResult, DocumentCreateOptions } from './document-create.ts';
+import type { ConversionLoss } from '../../core/src/conversion-losses.ts';
+
+/** reject는 빠지는 것이 있으면 실패하고, report는 빼고 바꾼 뒤 목록을 남긴다. */
+export type ConversionLossPolicy = 'reject' | 'report' | 'text-only';
 
 export interface DocumentConvertOptions {
   bytes: Uint8Array;
   wasm: Uint8Array;
   to: DocumentFormat;
-  lossPolicy?: 'reject' | 'text-only';
+  lossPolicy?: ConversionLossPolicy;
   allowStaleLayout?: boolean;
   expectedSha256?: string;
 }
 export interface DocumentConversionReport {
-  lossPolicy: 'reject' | 'text-only';
+  lossPolicy: ConversionLossPolicy;
   lossless: false;
   sourceFormat: DocumentFormat | null;
   targetFormat: DocumentFormat;
   preserved: string;
   notPreserved: string[];
   tableTraversal: string;
-  bodyParagraphs: number;
-  emptyParagraphs: number;
+  bodyParagraphs?: number;
+  emptyParagraphs?: number;
   flattenedTables: number;
   droppedObjectCount: number;
   lineBreakPolicy: string;
@@ -38,11 +43,15 @@ export interface DocumentConversionReport {
   warningCount?: number | null;
   warningCodes?: string[];
   warningDetailsOmitted?: number;
+  /** HWPX에 옮기지 못한 것의 종류, 개수, 처음 나온 자리. */
+  losses?: readonly ConversionLoss[];
 }
-export interface ConvertedDocumentResult extends CreatedDocumentResult {
+export interface ConvertedDocumentResult extends Omit<CreatedDocumentResult, 'paragraphCount'> {
+  /** 본문 글만 옮겼을 때의 문단 수. */
+  paragraphCount?: number;
   sourceFormat: DocumentFormat;
   sourceSha256: string;
-  lossPolicy: 'text-only';
+  lossPolicy: ConversionLossPolicy;
   lossless: false;
   report: DocumentConversionReport;
 }
@@ -50,6 +59,10 @@ export interface DocumentConvertDependencies {
   openDocument?: (options: DocumentOpenOptions) => Promise<OpenedDocument>;
   readDocumentModel?: (context: DocumentReadContext) => Promise<DocumentView>;
   createDocument?: (options: DocumentCreateOptions) => Promise<CreatedDocumentResult>;
+  toHwpx?: (
+    wasm: Uint8Array,
+    bytes: Uint8Array,
+  ) => Promise<{ bytes: Uint8Array; losses: readonly ConversionLoss[] }>;
 }
 
 const OMITTED = Object.freeze([
@@ -107,7 +120,7 @@ function bodyText(model: DocumentView, report: DocumentConversionReport): string
       lines.push(block.displayText);
       if (lines.length > DOCUMENT_CREATE_LIMITS.maxParagraphs)
         throw new DocumentConversionError('ConversionParagraphLimitExceeded', report);
-      if (block.displayText === '') report.emptyParagraphs++;
+      if (block.displayText === '') report.emptyParagraphs = (report.emptyParagraphs ?? 0) + 1;
     } else if (block.type === 'table') {
       report.flattenedTables++;
       if (!Array.isArray(block.cells))
@@ -130,6 +143,48 @@ function bodyText(model: DocumentView, report: DocumentConversionReport): string
   return lines.join('\n');
 }
 
+/** 서식과 개체를 함께 옮기는 변환. 엔진에 없으면 지원하지 않는 변환으로 알린다. */
+async function wholeDocument(
+  convert: NonNullable<DocumentConvertDependencies['toHwpx']>,
+  wasm: Uint8Array,
+  bytes: Uint8Array,
+  report: DocumentConversionReport,
+): Promise<Uint8Array> {
+  let converted;
+  try {
+    converted = await convert(wasm, bytes);
+  } catch (error) {
+    const known =
+      error instanceof Error &&
+      ['DistributionDocument', 'UnsupportedEncryption', 'LimitExceeded'].includes(error.message);
+    throw new DocumentConversionError(
+      known ? error.message : 'UnsupportedDocumentConversion',
+      report,
+      { cause: error },
+    );
+  }
+  const { losses } = converted;
+  // 문단을 세는 것은 본문 글만 옮길 때다.
+  delete report.bodyParagraphs;
+  delete report.emptyParagraphs;
+  Object.assign(report, {
+    preserved:
+      '글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽·단 설정, 표, 그림, 도형, 수식, 각주·미주, 필드',
+    notPreserved: losses.map(({ kind, count }) => `${kind} ${count}`),
+    tableTraversal: '표의 행·열·병합·셀 영역을 그대로 옮김',
+    lineBreakPolicy: '저장된 줄 배치 기록을 그대로 옮김',
+    losses,
+  });
+  if (losses.length && report.lossPolicy === 'reject')
+    throw new DocumentConversionError('ConversionLossRejected', report);
+  if (
+    !converted.bytes.byteLength ||
+    converted.bytes.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes
+  )
+    throw new DocumentConversionError('InvalidConvertedDocumentOutput', report);
+  return converted.bytes;
+}
+
 // 표시용 본문 문자열만 새 공통 문서에 이관합니다. 편집 좌표나 전체 의미 변환기가 아닙니다.
 export async function convertDocument(
   input: unknown = {},
@@ -145,7 +200,7 @@ export async function convertDocument(
     expectedSha256,
   } = input as Record<string, unknown>;
   if (to !== 'hwp5' && to !== 'hwpx') throw new TypeError('InvalidDocumentFormat');
-  if (lossPolicy !== 'reject' && lossPolicy !== 'text-only')
+  if (lossPolicy !== 'reject' && lossPolicy !== 'report' && lossPolicy !== 'text-only')
     throw new TypeError('InvalidLossPolicy');
   if (typeof allowStaleLayout !== 'boolean') throw new TypeError('InvalidAllowStaleLayout');
   if (!(wasm instanceof Uint8Array)) throw new TypeError('ExpectedWasmUint8Array');
@@ -158,6 +213,8 @@ export async function convertDocument(
   const open = dependencies.openDocument ?? openDocument;
   const collect = dependencies.readDocumentModel ?? readDocumentModel;
   const create = dependencies.createDocument ?? createDocument;
+  const toHwpx = dependencies.toHwpx ?? convertHwp5ToHwpx;
+  const sourceBytes = Uint8Array.from(bytes);
   const document = await open({ bytes, wasm: binary, expectedSha256 });
   let source: { format: DocumentFormat; sourceSha256: string } | undefined;
   const report: DocumentConversionReport = {
@@ -176,7 +233,7 @@ export async function convertDocument(
   };
   let failed = false,
     failure: unknown;
-  let text: string | undefined;
+  let text: string | undefined, whole: Uint8Array | undefined;
   try {
     const { format: sourceFormat, sourceSha256, sectionCount, sdk } = document;
     source = { format: sourceFormat, sourceSha256 };
@@ -184,24 +241,23 @@ export async function convertDocument(
     if (!['hwp5', 'hwpx'].includes(sourceFormat))
       throw new DocumentConversionError('InvalidConversionSourceFormat', report);
     if (sourceFormat === to) throw new DocumentConversionError('SameDocumentFormat', report);
-    if (lossPolicy === 'reject')
-      throw new DocumentConversionError('UnsupportedDocumentConversion', report);
-    const model = await collect({
-      format: sourceFormat,
-      sourceSha256,
-      sectionCount,
-      sdk,
-    });
-    if (model?.format !== sourceFormat || model.sourceSha256 !== sourceSha256)
-      throw new DocumentConversionError('InvalidConversionModel', report);
-    report.sourceInventoryComplete = model.coverage?.inventoryComplete ?? null;
-    report.sourceObjectsKnown = model.coverage?.objectsKnown ?? null;
-    report.warningCount = Array.isArray(model.warnings) ? model.warnings.length : null;
-    report.warningCodes = Array.isArray(model.warnings)
-      ? model.warnings.slice(0, 64).map((row) => row.code)
-      : [];
-    report.warningDetailsOmitted = Math.max(0, (report.warningCount ?? 0) - 64);
-    text = bodyText(model, report);
+    if (lossPolicy !== 'text-only') {
+      if (sourceFormat !== 'hwp5' || to !== 'hwpx')
+        throw new DocumentConversionError('UnsupportedDocumentConversion', report);
+      whole = await wholeDocument(toHwpx, binary, sourceBytes, report);
+    } else {
+      const model = await collect({ format: sourceFormat, sourceSha256, sectionCount, sdk });
+      if (model?.format !== sourceFormat || model.sourceSha256 !== sourceSha256)
+        throw new DocumentConversionError('InvalidConversionModel', report);
+      report.sourceInventoryComplete = model.coverage?.inventoryComplete ?? null;
+      report.sourceObjectsKnown = model.coverage?.objectsKnown ?? null;
+      report.warningCount = Array.isArray(model.warnings) ? model.warnings.length : null;
+      report.warningCodes = Array.isArray(model.warnings)
+        ? model.warnings.slice(0, 64).map((row) => row.code)
+        : [];
+      report.warningDetailsOmitted = Math.max(0, (report.warningCount ?? 0) - 64);
+      text = bodyText(model, report);
+    }
   } catch (error) {
     failed = true;
     failure = error;
@@ -216,6 +272,18 @@ export async function convertDocument(
     throw new Error('DocumentConversionCloseFailed', { cause: error });
   }
   if (failed) throw failure;
+  if (source && whole)
+    return {
+      schemaVersion: 1,
+      bytes: whole,
+      format: to,
+      layoutRequiresReflow: true,
+      sourceFormat: source.format,
+      sourceSha256: source.sourceSha256,
+      lossPolicy,
+      lossless: false,
+      report,
+    };
   if (!source || text === undefined || lossPolicy !== 'text-only')
     throw new DocumentConversionError('MissingConversionText', report);
   let output: CreatedDocumentResult;

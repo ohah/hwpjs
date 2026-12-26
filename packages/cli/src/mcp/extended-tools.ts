@@ -594,13 +594,13 @@ export function extendedDocumentTools({
       config: {
         title: '문서 내용을 다른 형식의 새 문서로 이관',
         description:
-          '기본 lossPolicy reject는 전체 보존 변환을 지원하지 않으면 실패합니다. text-only를 명시하면 관측 본문 문자열·빈 문단·Unicode를 새 문서에 이관하며 표 구조·서식·개체·머리말·꼬리말 등은 보존하지 않습니다. 손실 보고서를 함께 반환합니다. 원본 조판이나 무손실 변환으로 간주하지 마세요.',
+          'HWP를 HWPX로 바꾸면 서식·표·그림·개체를 함께 옮깁니다. 기본 lossPolicy reject는 빠지는 것이 하나라도 있으면 파일을 만들지 않고 목록과 함께 실패하며, report는 빼고 바꾼 뒤 목록을 보고합니다. HWPX를 HWP로 바꾸는 전체 변환은 지원하지 않습니다. text-only를 명시하면 관측 본문 문자열·빈 문단·Unicode를 새 문서에 이관하며 표 구조·서식·개체·머리말·꼬리말 등은 보존하지 않습니다. 손실 보고서를 함께 반환합니다. 원본 조판이나 무손실 변환으로 간주하지 마세요.',
         inputSchema: z.strictObject({
           inputPath: path(),
           outputPath: path(),
           to: z.enum(['hwp5', 'hwpx']),
           expectedSha256: sha().optional(),
-          lossPolicy: z.enum(['reject', 'text-only']).default('reject'),
+          lossPolicy: z.enum(['reject', 'report', 'text-only']).default('reject'),
           allowStaleLayout: z.boolean().default(false),
         }),
         annotations: writeNew,
