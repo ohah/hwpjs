@@ -24,12 +24,7 @@ export function previewLineLayers(content, layout, columnWidth) {
     const grouped =
       line.groupContext || (content.format === 'hwpx' && line.anchorNode !== line.lineNode);
     const inline = grouped ? null : inlineShapeBox(lineShapeSource(line.placement));
-    if (
-      !paragraph ||
-      paragraph.clipped ||
-      (paragraph.tableCell && !inline) ||
-      paragraph.text?.[line.anchorUnit] !== '\ufffc'
-    ) {
+    if (!paragraph || paragraph.clipped || paragraph.text?.[line.anchorUnit] !== '\ufffc') {
       reject('UnsupportedLineHost');
       continue;
     }
@@ -59,6 +54,8 @@ export function previewLineLayers(content, layout, columnWidth) {
         height: rowTop(last.row, last.index) + rowHeight(last.row) - rowTop(first.row, first.index),
       },
     };
+    // The column of a line in a cell is the cell, which its paragraph fills.
+    if (paragraph.tableCell) boxes.column = boxes.paragraph;
     const { geometry, position, flow } = line.placement;
     const zOrder = signedInt32(flow.zOrder);
     // Text goes around this one, and its place is known already.
