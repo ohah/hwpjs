@@ -7,6 +7,7 @@ import {
   PLAIN,
   styleRules,
 } from './styled-html.mjs';
+import { pictureOf } from './html-picture.mjs';
 import { CELL_BORDER_WIDTHS } from '../../js/cell-border-command.mjs';
 
 /** Tables of copied HTML, as rows of cells with what a document can show of them. */
@@ -309,23 +310,28 @@ export function fitColumns({ columns, cells, widths }, room, size) {
 }
 
 /**
- * Lines and tables of HTML in their order: `{ lines }` and `{ table }`. Null without a table.
+ * Lines, tables and pictures of HTML in their order: `{ lines }`, `{ table }` and `{ picture }`.
+ * Null when there are only lines.
  */
 export function blocksFromHtml(html, Parser = globalThis.DOMParser) {
-  if (typeof html !== 'string' || !/<table[\s>]/i.test(html) || typeof Parser !== 'function')
-    return null;
+  if (typeof html !== 'string' || typeof Parser !== 'function') return null;
+  if (!/<table[\s>]|<img[^>]+data:image/i.test(html)) return null;
   const document = parseHtml(html, Parser);
   if (!document) return null;
   const styleOf = styleRules(document);
   const lines = linesOfNodes([document.body], styleOf, PLAIN, {}, (node, css, character) => {
+    if (node.localName === 'img') {
+      const picture = pictureOf(node, css, cssLength);
+      return picture && { picture };
+    }
     const table = readTable(node, css, character, styleOf);
     return table && { table };
   });
-  while (lines.length && !lines.at(-1).table && !lines.at(-1).runs.length) lines.pop();
-  if (!lines.some((line) => line.table)) return null;
+  while (lines.at(-1)?.runs?.length === 0) lines.pop();
+  if (!lines.some((line) => !line.runs)) return null;
   const blocks = [];
   for (const line of lines)
-    if (line.table) blocks.push(line);
+    if (!line.runs) blocks.push(line);
     else if (blocks.at(-1)?.lines) blocks.at(-1).lines.push(line);
     else blocks.push({ lines: [line] });
   return blocks;

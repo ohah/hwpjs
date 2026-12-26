@@ -9,6 +9,8 @@ import {
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 // @ts-ignore Pure HTML reader shared with the plain preview.
 import { blocksFromHtml, fitColumns } from '../../../web/preview/html-table.mjs';
+// @ts-ignore Shared pictures of copied HTML.
+import { fitPicture } from '../../../web/preview/html-picture.mjs';
 
 type Place = Readonly<{ section: number; paragraph: number; unit: number }>;
 /** Without an object the whole document goes in. */
@@ -16,6 +18,8 @@ type Copied = Readonly<{ object?: CopiedObjectPlace; bytes: Uint8Array }>;
 /** What a table takes over from its place: the room in HWPUNIT and the look of the text there. */
 export type TablePlace = Readonly<{
   room: number;
+  /** The height that a page has for its text. */
+  tall: number;
   base: Readonly<{ character: Readonly<{ size?: number }>; paragraph: object }>;
 }>;
 interface Kept {
@@ -155,15 +159,17 @@ export function createObjectClipboard(options: {
     const target = await caretTarget();
     const place = target && options.tablePlace(target);
     if (!place) return false;
-    const { room, base } = place;
+    const { room, tall, base } = place;
     const answer = await editor.readResource(
       {
         kind: 'compose-tables',
         base,
-        blocks: blocks.map(({ lines, table }) =>
+        blocks: blocks.map(({ lines, table, picture }) =>
           table
             ? { table: { ...table, widths: fitColumns(table, room, base.character.size ?? 1000) } }
-            : { lines },
+            : picture
+              ? { picture: { ...picture, ...fitPicture(picture, { room, tall }) } }
+              : { lines },
         ),
       },
       editor.getEditorState().token,
@@ -211,7 +217,7 @@ export function createObjectClipboard(options: {
       return true;
     },
     /**
-     * Takes a paste when the HTML holds tables. Where they cannot go, `otherwise` puts in the text.
+     * Takes a paste when the HTML holds tables or pictures. Where they cannot go, `otherwise` puts in the text.
      */
     pasteTables(html: string, otherwise: () => void): boolean {
       const { content } = editor.getEditorState() as { content?: { readOnly?: boolean } };
@@ -227,7 +233,9 @@ export function createObjectClipboard(options: {
           return;
         }
         options.focus();
-        status('표를 붙였습니다.');
+        status(
+          blocks.some((block: any) => block.table) ? '표를 붙였습니다.' : '그림을 붙였습니다.',
+        );
       });
       return true;
     },

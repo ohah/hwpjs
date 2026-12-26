@@ -4004,13 +4004,13 @@ export function createRenderer(
         (item) => item.kind === 'text' && item.section === section && item.paragraph === paragraph,
       );
       // A paragraph of the body that only holds objects has no line of its own.
-      const page =
-        owner === `section:${section}:body` &&
-        pages?.find((item) => (item.section ?? section) === section)?.page;
-      const width = row?.width ?? page?.width;
+      const page = pages?.find((item) => (item.section ?? section) === section)?.page;
+      const width = row?.width ?? (owner === `section:${section}:body` ? page?.width : null);
       const base = caretLook(content, { section, paragraph, unit: startUnit });
       // A pixel is 75 HWPUNIT.
-      return width > 0 && base ? { room: Math.floor(width * 75), base } : null;
+      return width > 0 && base
+        ? { room: Math.floor(width * 75), tall: Math.floor((page?.height ?? 700) * 75), base }
+        : null;
     },
     tableCellPoint: (place) => {
       flushProjection();

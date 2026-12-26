@@ -92,8 +92,13 @@ async function hwp5TableDocument(module, template, { blocks, base }) {
     replace(LEAD, LEAD + 1, lines, lookOf(lines, around));
 
     let line = lines.length;
-    for (const { table, lines: text } of blocks.toReversed()) {
+    for (const { table, picture, lines: text } of blocks.toReversed()) {
       line -= text?.length ?? 1;
+      if (picture) {
+        const { bytes: imageBytes, width, height } = picture;
+        const [reference] = editor.currentReferences(0, { first: line, count: 1 }).references;
+        done(editor.insertImage({ reference, start: line ? 0 : LEAD, imageBytes, width, height }));
+      }
       if (table)
         insertTable(editor, table, line, around, {
           paragraph: around.paragraphId,

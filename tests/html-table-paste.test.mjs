@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fitPicture } from '../web/preview/html-picture.mjs';
 import { blocksFromHtml, fitColumns } from '../web/preview/html-table.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { caretLook } from '../web/preview/styled-clipboard.mjs';
@@ -25,7 +26,7 @@ const element = (localName, attributes, ...children) => {
 };
 const read = (nodes, style = '') =>
   blocksFromHtml(
-    '<table>',
+    '<table><img src="data:image/png;base64,">',
     class {
       parseFromString() {
         return {
@@ -132,6 +133,27 @@ test('one cell alone and a table for the layout of a page are text', () => {
   assert.equal(inner.table.cells.length, 7);
 });
 
+// One pixel.
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const image = (attributes) =>
+  element('img', { src: `data:image/png;base64,${PNG}`, ...attributes });
+
+test('a picture comes with the HTML, and none from an address', () => {
+  const [before, { picture }, after] = read([
+    element('p', {}, '앞', image({ width: '40', style: 'height:30px' }), '뒤'),
+  ]);
+  assert.deepEqual([shown(before), shown(after)], [['앞'], ['뒤']]);
+  const { pixels, mime, width, height } = picture;
+  assert.deepEqual(
+    [pixels, mime, width, height],
+    [{ width: 1, height: 1 }, 'image/png', 3000, 2250],
+  );
+  assert.deepEqual(fitPicture(picture, { room: 1500, tall: 9000 }), { width: 1500, height: 1125 });
+  assert.equal(read([image({ src: 'https://example.com/a.png' })]), null);
+  assert.equal(read([image({ src: 'data:image/png;base64,AAAA' })]), null);
+});
+
 const fixtures = 'legacy/rust/crates/hwp-core/tests/fixtures/';
 async function open(format, bytes) {
   const runtime = createReaderRuntime({ wasmModule });
@@ -156,10 +178,10 @@ async function open(format, bytes) {
     const { object, bytes: source } = await document.send({
       kind: 'compose-tables',
       base,
-      blocks: blocks.map(({ lines, table }) =>
+      blocks: blocks.map(({ table, ...block }) =>
         table
           ? { table: { ...table, widths: fitColumns(table, 42520, base.character.size) } }
-          : { lines },
+          : block,
       ),
     });
     const { capabilities } = await document.send({ kind: 'document-insert-capabilities' });
@@ -221,6 +243,19 @@ for (const format of ['hwp5', 'hwpx']) {
       '\ufffc',
       ...cells,
     ]);
+    await document.send({ kind: 'undo' });
+    assert.deepEqual(document.texts(), before);
+  });
+  test(`${format}: pictures go in alone and between text`, async () => {
+    const document = await open(format, new Uint8Array(readFileSync(file)));
+    const before = document.texts();
+    await document.paste(read([image({ width: '40' })]), 1);
+    assert.equal(document.texts()[1], `${before[1]}\ufffc`);
+    await document.send({ kind: 'undo' });
+    await document.paste(read([element('p', {}, '앞', image({ width: '40' }), '뒤')]), 1);
+    assert.deepEqual(document.texts().slice(2, 5), ['앞', '\ufffc', '뒤']);
+    const again = await open(format, await document.save());
+    assert.deepEqual(again.texts(), document.texts());
     await document.send({ kind: 'undo' });
     assert.deepEqual(document.texts(), before);
   });

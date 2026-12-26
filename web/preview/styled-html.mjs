@@ -250,9 +250,9 @@ export function parseHtml(html, Parser) {
 
 /**
  * The lines of some nodes. Cells of a row stand between tabs, and lists keep their marks. A table
- * that `takeTable` reads stands between the lines as what it returns.
+ * that `takeObject` reads stands between the lines as what it returns.
  */
-export function linesOfNodes(nodes, styleOf, outer = PLAIN, outerLook = {}, takeTable = null) {
+export function linesOfNodes(nodes, styleOf, outer = PLAIN, outerLook = {}, takeObject = null) {
   const lines = [];
   let line = null;
   const open = (look) =>
@@ -293,11 +293,11 @@ export function linesOfNodes(nodes, styleOf, outer = PLAIN, outerLook = {}, take
       return;
     }
     const next = elementCharacter(name, node, css, character);
-    if (name === 'table') {
-      const table = takeTable?.(node, css, character, look);
-      if (table) {
+    if (name === 'table' || name === 'img') {
+      const object = takeObject?.(node, css, character, look);
+      if (object) {
         close();
-        lines.push(table);
+        lines.push(object);
         return;
       }
     }
@@ -336,7 +336,7 @@ export function linesOfNodes(nodes, styleOf, outer = PLAIN, outerLook = {}, take
       ? /^(pre|break-spaces)/.test(css['white-space'])
       : pre || name === 'pre';
     const empty = lines.length;
-    if (name === 'tr' && takeTable) {
+    if (name === 'tr' && takeObject) {
       // Rows that only lay out a page. Their cells hold text, and maybe tables, of their own.
       for (const cell of node.children) {
         close();

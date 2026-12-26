@@ -1,7 +1,8 @@
 import { readStoredZip, writeStoredZip } from './stored-zip.mjs';
 
 /** Lines and tables as an HWPX document, written into the parts of a new one. */
-const HEADER = 'Contents/header.xml',
+const PACKAGE = 'Contents/content.hpf',
+  HEADER = 'Contents/header.xml',
   SECTION = 'Contents/section0.xml';
 const LANGUAGES = ['hangul', 'latin', 'hanja', 'japanese', 'other', 'symbol', 'user'];
 /** Left and right, top and bottom, as a new table of Hangul has them. */
@@ -147,6 +148,32 @@ export function hwpxTableDocument(template, { blocks, base, colors }) {
       line.runs.map(runXml).join('') || runXml({ text: '', character: null }),
     );
 
+  const pictures = [];
+  function pictureXml({ bytes, mime, pixels, width, height }) {
+    const name = `picture${pictures.length + 1}`;
+    const id = ++count;
+    pictures.push({
+      name,
+      bytes,
+      mime,
+      path: `BinData/${name}.${mime === 'image/png' ? 'png' : 'jpg'}`,
+    });
+    const same = '<hc:NAME e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/>';
+    const sides = 'left="0" right="0" top="0" bottom="0"';
+    // As the engine writes a new picture. The part that shows counts 75 for a pixel.
+    return [
+      `<hp:pic id="${id}" zOrder="0" numberingType="PICTURE" textWrap="SQUARE" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core" groupLevel="0" instid="${id}" reverse="0">`,
+      `<hp:offset x="0" y="0"/><hp:orgSz width="${width}" height="${height}"/><hp:curSz width="${width}" height="${height}"/><hp:flip horizontal="0" vertical="0"/>`,
+      `<hp:rotationInfo angle="0" centerX="${width >> 1}" centerY="${height >> 1}" rotateimage="1"/>`,
+      `<hp:renderingInfo>${['transMatrix', 'scaMatrix', 'rotMatrix'].map((name) => same.replace('NAME', name)).join('')}</hp:renderingInfo>`,
+      `<hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="${width}" y="0"/><hc:pt2 x="${width}" y="${height}"/><hc:pt3 x="0" y="${height}"/></hp:imgRect>`,
+      `<hp:imgClip left="0" right="${pixels.width * 75}" top="0" bottom="${pixels.height * 75}"/><hp:inMargin ${sides}/>`,
+      `<hc:img binaryItemIDRef="${name}" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/><hp:effects/>`,
+      `<hp:sz width="${width}" widthRelTo="ABSOLUTE" height="${height}" heightRelTo="ABSOLUTE" protect="0"/>`,
+      `<hp:pos treatAsChar="1" affectLSpacing="1" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/><hp:outMargin ${sides}/></hp:pic>`,
+    ].join('');
+  }
+
   function tableXml({ rows, columns, widths, heights, cells }) {
     const across = (list, from, size) =>
       list.slice(from, from + size).reduce((sum, value) => sum + value, 0);
@@ -179,12 +206,12 @@ export function hwpxTableDocument(template, { blocks, base, colors }) {
   }
   const xml = blocks
     .flatMap((block) =>
-      block.table
-        ? paragraphXml(
+      block.lines
+        ? block.lines.map(lineXml)
+        : paragraphXml(
             {},
-            `<hp:run charPrIDRef="${characters.of(base.character)}">${tableXml(block.table)}</hp:run>`,
-          )
-        : block.lines.map(lineXml),
+            `<hp:run charPrIDRef="${characters.of(base.character)}">${block.table ? tableXml(block.table) : pictureXml(block.picture)}</hp:run>`,
+          ),
     )
     .join('');
   // The first paragraph takes over the settings of the section.
@@ -207,6 +234,17 @@ export function hwpxTableDocument(template, { blocks, base, colors }) {
   }
   parts.set(HEADER, header);
   parts.set(SECTION, section);
+  const items = pictures.map(
+    ({ name, path, mime }) =>
+      `<opf:item id="${name}" href="${path}" media-type="${mime}" isEmbeded="1"/>`,
+  );
+  parts.set(
+    PACKAGE,
+    decoder
+      .decode(parts.get(PACKAGE))
+      .replace('</opf:manifest>', () => `${items.join('')}</opf:manifest>`),
+  );
+  for (const { path, bytes } of pictures) parts.set(path, bytes);
   const bytes = writeStoredZip([...parts]);
   // The engine counts paragraphs from one.
   return blocks.length > 1 ? { bytes } : { object: { section: 0, paragraph: 1, unit: 0 }, bytes };
