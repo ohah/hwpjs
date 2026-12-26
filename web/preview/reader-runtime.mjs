@@ -164,6 +164,7 @@ import {
   retainedAutomaticNumberPlainText,
 } from './automatic-number-content.mjs';
 import { createAutomaticNumberDisplaySnapshot } from './automatic-number-display-snapshot.mjs';
+import { shownTextSelection, storedCaretRequest } from './note-number-places.mjs';
 import { attachNoteReferences } from './note-reference-content.mjs';
 import { attachHwpxPictures, attachHwpxPictureWatermarks } from './hwpx-picture-content.mjs';
 import { attachHwpxPictureCaptions } from './hwpx-picture-captions.mjs';
@@ -2928,7 +2929,9 @@ export function createReaderRuntime({
           throw Error('DocumentTextAnchorUnavailable');
         reply({
           kind: message.kind,
-          documentTextAnchor: source.documentTextAnchor(message.request),
+          documentTextAnchor: source.documentTextAnchor(
+            format === 'hwpx' ? storedCaretRequest(source, message.request) : message.request,
+          ),
         });
         return;
       }
@@ -2937,9 +2940,10 @@ export function createReaderRuntime({
         if (historyPoisoned) throw Error('HistoryReloadRequired');
         if (!source || source.supportsDocumentTextSelection?.() !== true)
           throw Error('DocumentTextSelectionUnavailable');
+        const found = source.documentTextSelection(message.request);
         reply({
           kind: message.kind,
-          documentTextSelection: source.documentTextSelection(message.request),
+          documentTextSelection: format === 'hwpx' ? shownTextSelection(source, found) : found,
         });
         return;
       }
