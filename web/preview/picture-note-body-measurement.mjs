@@ -3,6 +3,7 @@ import { notePageScenes } from './note-page-scenes.mjs';
 import { notePlanningFrame, columnNotePictureReference } from './note-planning-frame.mjs';
 import { previewPictureLayers } from './picture-layers.mjs';
 import { equationTextAnchors, equationTextMeasure } from './equation-text-anchors.mjs';
+import { textMeasurement } from './text-measurement.mjs';
 import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 
 /** Scope independent note pictures before adapting their proven list to body flow. */
@@ -23,6 +24,15 @@ export function measurePictureNoteBody(
   );
   if (!pictures.length || tables.length || createdTables.length) return null;
   const fail = (error) => ({ state: 'unavailable', error });
+  // The measure knows the box of a shape that stands in the line. The page places it afterwards.
+  const holdsBox = (p, unit) =>
+    p?.text[unit] === '\ufffc' &&
+    textMeasurement(measure('\ufffc', p, unit, 'text')).spacingBasisHeight !== undefined;
+  const inLine = ({ hostParagraph, anchorUnit }) =>
+    holdsBox(
+      paragraphs.find((p) => p.paragraph === hostParagraph),
+      anchorUnit,
+    );
   if (content.pageSettings?.length !== 1) return fail('UnsupportedPictureNoteScope');
   for (const [key, host] of [
     ['drawings', 'hostParagraph'],
@@ -32,7 +42,14 @@ export function measurePictureNoteBody(
     ['polygons', 'paragraph'],
     ['ellipses', 'paragraph'],
   ])
-    if (content[key]?.some((item) => item.section === note.section && ids.has(item[host])))
+    if (
+      content[key]?.some(
+        (item) =>
+          item.section === note.section &&
+          ids.has(item[host]) &&
+          !(key === 'rectangles' && inLine(item)),
+      )
+    )
       return fail('UnsupportedPictureNoteObjects');
   const pictureIds = new Set(),
     positions = new Set();
@@ -102,7 +119,7 @@ export function measurePictureNoteBody(
     )
       return fail('InvalidPictureNoteAnchor');
     for (let unit = 0; unit < p.text.length; unit++)
-      if (p.text[unit] === '\ufffc' && !anchors.includes(unit))
+      if (p.text[unit] === '\ufffc' && !anchors.includes(unit) && !holdsBox(p, unit))
         return fail('UnsupportedPictureNoteAnchor');
     flows.push({ ...flow, host: 'body', top_level: true, single_column: true });
   }
@@ -154,6 +171,9 @@ export function measurePictureNoteBody(
     numberPrefixes: [],
     atomicScene: true,
     rowCount: scenes.rows.length,
+    ownedRectangles: (content.rectangles ?? [])
+      .filter((item) => item.section === note.section && ids.has(item.hostParagraph))
+      .map(({ section, drawingNode }) => ({ section, drawingNode })),
     ownedPictures: pictures.map((p) => ({
       section: p.section,
       pictureNode: p.pictureNode,

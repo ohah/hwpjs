@@ -3,6 +3,7 @@ import { drawingColumnContext } from './drawing-column-context.mjs';
 import { layoutDrawingText } from './drawing-text-layout.mjs';
 import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { inlineShapeBoxes, measureInlineShapes } from './inline-shape-measure.mjs';
 import { liftListTables } from './list-tables.mjs';
 
 const at = (section, number) => `${section}:${number}`;
@@ -23,12 +24,16 @@ function boxesOf(content) {
 }
 
 /** What decides how high the text of a box is, as one string. */
-function describer(content) {
+function describer(content, shapes = inlineShapeBoxes(content)) {
   const heights = new Map((content.characterShapes ?? []).map((shape) => [shape.id, shape.height]));
   const pictures = new Map();
   for (const { section, paragraph, hostParagraph, geometry } of content.pictures ?? []) {
     const key = at(section, hostParagraph ?? paragraph);
     pictures.set(key, `${pictures.get(key) ?? ''}${geometry?.width}x${geometry?.height} `);
+  }
+  for (const [place, { width, height }] of shapes) {
+    const key = place.slice(0, place.lastIndexOf(':'));
+    pictures.set(key, `${pictures.get(key) ?? ''}${width}x${height} `);
   }
   return (rows) =>
     rows
@@ -109,7 +114,8 @@ export function growTextBoxes(content, measure, maxRows = 20000) {
   let texts = known.get(opened);
   if (!texts) known.set(opened, (texts = new Set(opened)));
   const boxes = boxesOf(content),
-    describe = describer(content),
+    shapes = inlineShapeBoxes(content),
+    describe = describer(content, shapes),
     heights = new Map();
   let inner = null,
     flows = null;
@@ -132,8 +138,11 @@ export function growTextBoxes(content, measure, maxRows = 20000) {
     flows ??= columnFlows(content);
     const columns = drawingColumnContext(drawing, rows, flows);
     if (columns.state !== 'selected' || (columns.declaration?.count ?? 1) !== 1) continue;
-    // Tables in the text take the room of their lines.
-    inner ??= liftListTables(content, measure, maxRows)?.measure ?? measure;
+    // Tables and shapes in the text take the room of their lines.
+    inner ??= measureInlineShapes(
+      shapes,
+      liftListTables(content, measure, maxRows)?.measure ?? measure,
+    );
     const [, , top, bottom] = source.text.margins,
       text = layoutDrawingText(
         drawing,

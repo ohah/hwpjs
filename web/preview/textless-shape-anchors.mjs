@@ -88,14 +88,10 @@ export function withoutTextlessShapes(content) {
   for (const shape of textlessShapes(content)) {
     const { section, paragraph, anchorUnit, node, source } = shape,
       host = paragraphs.get(`${section}:${paragraph}`);
-    if (
-      host?.text?.[anchorUnit] !== '\ufffc' ||
-      host.clipped ||
-      host.drawingText ||
-      host.drawingCaption
-    )
-      continue;
+    if (host?.text?.[anchorUnit] !== '\ufffc' || host.clipped) continue;
     const box = inlineShapeBox(source);
+    const inner = Boolean(host.drawingText || host.drawingCaption);
+    if (inner && !box) continue;
     // The painter finds no page boxes for a floating line in a table cell.
     const layered =
       composed &&
@@ -109,8 +105,8 @@ export function withoutTextlessShapes(content) {
     if (known.has(key)) continue;
     known.add(key);
     if (box) boxes.set(key, box);
-    // A cell measures its own lines, and only the boxes count there.
-    if (box && host.tableCell) continue;
+    // A cell and a box measure their own lines, and only the shapes count there.
+    if (box && (host.tableCell || inner)) continue;
     (box ? inline : floating).push({
       section,
       paragraph,

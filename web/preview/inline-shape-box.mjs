@@ -23,11 +23,16 @@ export function inlineShapeBox(source) {
   )
     return null;
   const [left, right, top, bottom] = margins.map(hwpUnitPixels);
+  const inner = {
+    width: hwpUnitPixels(geometry.width || 1),
+    height: hwpUnitPixels(geometry.height || 1),
+  };
   return {
     left,
     top,
-    width: hwpUnitPixels(geometry.width || 1) + left + right,
-    height: hwpUnitPixels(geometry.height || 1) + top + bottom,
+    inner,
+    width: inner.width + left + right,
+    height: inner.height + top + bottom,
   };
 }
 
@@ -51,5 +56,8 @@ export function placeInlineShape({ section, hostParagraph: paragraph, anchorUnit
   const { x, y } = placed.rectangle;
   // A shape lower than its place keeps the base line of the text.
   const free = Math.max(0, rowItemBox(hosts[0], anchorUnit).height - box.height);
-  return { ...placed, rectangle: { x: x + box.left, y: y + free * LINE_ASCENT + box.top } };
+  return {
+    ...placed,
+    rectangle: { x: x + box.left, y: y + free * LINE_ASCENT + box.top, ...box.inner },
+  };
 }
