@@ -4473,7 +4473,12 @@ pub const Session = opaque {
                     break :chart (try @import("chart_object_geometry.zig").write(state.allocator, self, &state.source, !state.chart_resources.empty(), current orelse state.decoded[section_index], state.decoded, state.source.header.version(), section.*, request.*, read_only)) orelse return;
                 } else (try @import("object_geometry.zig").write(state.allocator, state.decoded, state.source.header.version(), section.*, request.*, read_only)) orelse return;
                 errdefer state.allocator.free(bytes);
+                const lines = @import("inline_object_lines.zig");
+                const resized = request.expected.treatAsCharacter and (request.patch.width != null or request.patch.height != null);
+                const retired = if (resized) try lines.read(state.allocator, state.decoded[section_index], state.source.header.version(), section.*, request.owner.paragraph, self.characterShapeCount()) else null;
+                errdefer if (retired) |values| lines.discard(state.allocator, values);
                 try self.publishFixedSection(section_index, bytes, .keep);
+                if (retired) |values| lines.apply(state.allocator, section, values);
             },
             .edit_page_restart => |request| {
                 const state = self.getState();

@@ -78,7 +78,8 @@ pub fn frame(a: std.mem.Allocator, tree: *const Tree, node: usize, family: Kind)
             placement.relations[1] != null and placement.relations[1].? <= 3 and placement.relations[2] == 0 and placement.relations[3] == 0
     else
         std.meta.eql(placement.relations, [4]?u32{ 0, 0, 0, 0 });
-    if (result.treatAsCharacter or !permitted_wrap or !position_supported)
+    // The line of the text places an inline shape, whatever its other values say.
+    if (!result.treatAsCharacter and (!permitted_wrap or !position_supported))
         return error.InvalidObjectGeometryTarget;
     return result;
 }

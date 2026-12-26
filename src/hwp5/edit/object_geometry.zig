@@ -75,10 +75,14 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             .polygon, .arc => .polygon,
         } else .rectangle;
         if (owner.component != selector.node or owner.kind != expected_kind or owner.body != null or shape.second_id != shape.id or
-            frame.treatAsCharacter or source.paragraph_node >= tree.nodes.len or tree.nodes[source.paragraph_node].parent != null or
-            host.paragraph >= paragraphs.len or paragraphs[host.paragraph].parent_node != null or
+            source.paragraph_node >= tree.nodes.len or host.paragraph >= paragraphs.len or
             try paragraphs[host.paragraph].originalNode() != source.paragraph_node)
             return error.UnsupportedObjectGeometryOwner;
+        if (tree.nodes[source.paragraph_node].parent != null) {
+            // Only a line of the text gives a place in other text than that of the body.
+            if (!frame.treatAsCharacter) return error.UnsupportedObjectGeometryOwner;
+            _ = try @import("cell_object_host.zig").findText(a, tree, source.paragraph_node);
+        } else if (paragraphs[host.paragraph].parent_node != null) return error.UnsupportedObjectGeometryOwner;
         for (sources) |peer| {
             if (peer.control_node != source.control_node and peer.instance_id == source.instance_id)
                 return error.AmbiguousObjectGeometryOwner;
@@ -102,8 +106,8 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         const leaf = tree.nodes[owner.component + 1].record.framing.payload;
         if (stroke) |kind| {
             const wrap = (common.flags >> 21) & 7;
-            if ((common.flags >> 5) & 7 != 0 or (common.flags >> 10) & 7 != 0 or
-                (wrap != 3 and !((kind == .polygon or kind == .arc) and wrap == 2)) or (common.flags >> 3) & 3 > 2)
+            if (!frame.treatAsCharacter and ((common.flags >> 5) & 7 != 0 or (common.flags >> 10) & 7 != 0 or
+                (wrap != 3 and !((kind == .polygon or kind == .arc) and wrap == 2)) or (common.flags >> 3) & 3 > 2))
                 return error.UnsupportedObjectGeometryOwner;
             _ = try strokes.project(shape, try strokes.bounds(kind, leaf), frame);
         } else if (!try exactBareFrame(leaf, shape, matrix, frame)) return error.UnsupportedObjectGeometryTransform;
@@ -131,7 +135,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
     const serial_binding = try a.dupe(u8, binding.serial);
-    return .{ .format = .hwp5, .selector = selector, .frame = frame, .owner = .{ .ownerNode = @intCast(source.control_node), .componentNode = @intCast(source.component_node), .paragraph = @intCast(host.paragraph), .anchorUnit = host.current_unit, .sourceSha256 = digest, .link = link }, .editable = .{ .size = editable and !picture and !common.sizeProtected(), .position = editable, .inlinePlacement = if (bare or picture) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (read_only or protected_field) "ObjectGeometryReadOnly" else if (picture) null else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+    return .{ .format = .hwp5, .selector = selector, .frame = frame, .owner = .{ .ownerNode = @intCast(source.control_node), .componentNode = @intCast(source.component_node), .paragraph = @intCast(host.paragraph), .anchorUnit = host.current_unit, .sourceSha256 = digest, .link = link }, .editable = .{ .size = editable and !picture and !common.sizeProtected(), .position = editable and !(bare and frame.treatAsCharacter), .inlinePlacement = if (bare or picture) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (read_only or protected_field) "ObjectGeometryReadOnly" else if (picture) null else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
 }
 fn exactBareFrame(rectangle: []const u8, shape: component.Component, matrix: affine.Matrix, frame: t.Frame) !bool {
     if (shape.current_width != frame.width or shape.current_height != frame.height) return false;
