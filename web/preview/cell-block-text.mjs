@@ -1,6 +1,7 @@
 // Text of a block of table cells: what a copy takes, what Delete removes and where a paste goes.
 import { selectionLines } from './styled-clipboard.mjs';
 import { linesToHtml } from './styled-html.mjs';
+import { sourceTextChange } from './text-offsets.mjs';
 
 const OBJECT = '\ufffc';
 const span = (cell) => [cell.rowSpan ?? 1, cell.columnSpan ?? 1];
@@ -145,6 +146,28 @@ export const cellRanges = (content, table, cells) =>
       endUnit: text.length,
     })),
   );
+
+/** The same ranges as the engine names them. Letters are asked for only where there are any. */
+export function cellSelectors(content, ranges, letters) {
+  const rows = new Map(
+    content.paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row.sourceOffsets]),
+  );
+  const written = letters && ranges.some((range) => range.endUnit > range.startUnit);
+  return ranges.flatMap(({ section, paragraph, startUnit, endUnit }) => {
+    if (!written) return [{ kind: 'original-paragraph', section, paragraph }];
+    if (startUnit === endUnit) return [];
+    const offsets = content.format === 'hwp5' ? rows.get(`${section}:${paragraph}`) : undefined;
+    const range = sourceTextChange({ startUnit, endUnit }, offsets);
+    return [
+      {
+        kind: 'original-paragraph',
+        section,
+        paragraph,
+        ranges: [{ startUnit: range.startUnit, endUnit: range.endUnit }],
+      },
+    ];
+  });
+}
 
 /** The paragraphs of a cell that can become one. Pictures and tables keep theirs. */
 const joinedCells = (content, table, cells) =>

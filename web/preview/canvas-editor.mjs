@@ -1611,7 +1611,7 @@ export function createCanvasEditor({
     if (cellBlock)
       return (renderer.layout().boxes ?? []).some(
         (box) =>
-          tableCellBlockContainsBox(cellBlock, box) &&
+          tableCellBlockContainsBox(cellBlock.paint, box) &&
           location.x >= box.x &&
           location.x <= box.x + box.width &&
           location.y >= box.y &&
@@ -4904,7 +4904,14 @@ export function createCanvasEditor({
       setSelection(at(from), at(to));
       return true;
     },
-    closeTextSelection() {
+    closeTextSelection(atStart = false) {
+      if (cellBlock) {
+        const reach = this.cellBlockReach();
+        const end = atStart ? reach && { ...reach.cells[0], unit: 0 } : reach?.end;
+        return Boolean(
+          end && selectTextRangeInternal({ ...end, startUnit: end.unit, endUnit: end.unit }),
+        );
+      }
       const point = settledSelection(true) && paragraphSelectionEdge(anchor, focus, true);
       const row = point && renderer.paragraph(point);
       if (!row) return false;
@@ -4953,6 +4960,33 @@ export function createCanvasEditor({
       return Boolean(
         point && selectTextRangeInternal({ ...point, startUnit: point.unit, endUnit: point.unit }),
       );
+    },
+    /** The rows and columns that the cell block covers, and where the text of its last cell ends. */
+    cellBlockReach() {
+      if (!cellBlock || cellBlock.created) return null;
+      const { table, paint } = cellBlock;
+      const cells = table.cells.filter((cell) => paint.cells.has(cell.listNode));
+      if (!cells.length) return null;
+      const row = Math.min(...cells.map((cell) => cell.row)),
+        column = Math.min(...cells.map((cell) => cell.column));
+      const last = cells.reduce((a, b) =>
+        b.row > a.row || (b.row === a.row && b.column > a.column) ? b : a,
+      );
+      const place = { section: table.section, paragraph: last.paragraphs.at(-1) };
+      const { text } = renderer.paragraph(place) ?? {};
+      return {
+        row,
+        column,
+        rows: table.rows,
+        columns: table.columns,
+        rowSpan: Math.max(...cells.map((cell) => cell.row + (cell.rowSpan ?? 1))) - row,
+        columnSpan: Math.max(...cells.map((cell) => cell.column + (cell.columnSpan ?? 1))) - column,
+        end: text === undefined ? null : { ...place, unit: text.length },
+        cells: cells.map(({ paragraphs }) => ({
+          section: table.section,
+          paragraph: paragraphs[0],
+        })),
+      };
     },
     /** Where the cell block is in its table, which outlives a change of the document. */
     cellBlockPlace() {

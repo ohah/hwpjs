@@ -28,6 +28,19 @@ export interface CellBlockEdit {
   /** The block stays, so that the next format goes to the same cells. */
   format(request: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>): void;
 }
+/** What a block of cells covers in its table. */
+export interface CellBlockReach {
+  readonly row: number;
+  readonly column: number;
+  readonly rowSpan: number;
+  readonly columnSpan: number;
+  /** The rows and columns of the whole table. */
+  readonly rows: number;
+  readonly columns: number;
+  readonly end: Readonly<{ section: number; paragraph: number; unit: number }> | null;
+  /** Where the text of each chosen cell begins, from the first cell on. */
+  readonly cells: readonly Readonly<{ section: number; paragraph: number }>[];
+}
 export interface CellBlockPlace {
   readonly place: Place;
   readonly stage: string;

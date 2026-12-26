@@ -35,7 +35,13 @@ import type { PictureSelectionCapture } from '../../../web/preview/picture-selec
 import { displayDocumentParagraph } from '../../../js/document-text-coordinates.mjs';
 import { paragraphRows } from '../../../js/paragraph-rows.mjs';
 import { createDocumentTextReadPermit } from './document-text-read-permit.ts';
-import { createCellBlockEditor, type CellBlockEdit } from './cell-block-edit.ts';
+import {
+  createCellBlockEditor,
+  type CellBlockEdit,
+  type CellBlockPlace,
+  type CellBlockReach,
+} from './cell-block-edit.ts';
+import { createCellBlockFormatting } from './cell-block-formatting.ts';
 import { prepareDocumentTextReadView } from './document-text-read-view.ts';
 import { readNativeReadSourceEvidence } from '@hwpjs/core/_internal/native-read-source';
 import { captureDocumentTextCaret } from './document-text-caret.ts';
@@ -191,7 +197,12 @@ export type SurfaceFormattingIntent =
     }
   | { readonly kind: 'alignment'; readonly alignment: string }
   /** 글자 모양·문단 모양 창에서 모은 변경을 선택한 문단 전체에 한 번에 적용한다. */
-  | { readonly kind: 'patch'; readonly patch: import('@hwpjs/core').FormattingPatch };
+  | {
+      readonly kind: 'patch';
+      readonly patch: import('@hwpjs/core').FormattingPatch;
+      /** For chosen cells: undo and redo take this change and the one before it together. */
+      readonly undoWithPrevious?: true;
+    };
 const ATOMIC_RANGE_INTENTS = ['alignment', 'font-names', 'patch'];
 /** 이 변경이 글자 범위와 문단 가운데 무엇을 대상으로 하는가. */
 const intentScope = (intent: SurfaceFormattingIntent): readonly [boolean, boolean] =>
@@ -2356,6 +2367,21 @@ export function createCanvasSurface({
     },
     status,
   });
+  const cellBlockFormatting = createCellBlockFormatting({
+    editor,
+    read: (message, token) => editor.readResource(message, token),
+    direct: () => direct,
+    live: () => !closed && !nonTextHistoryPending && lease?.isActive() === true && !bridge?.busy(),
+    writable: rangeWritable,
+    unavailable: (state) =>
+      atomicProfile?.documentId !== state.documentId ||
+      atomicProfile.generation !== state.generation ||
+      atomicProfile.pending
+        ? 'AtomicCapabilitiesPending'
+        : atomicProfile.shape,
+    prepare: (state) => prepareAtomicProfile(state),
+    status,
+  });
   const objectClipboard = createObjectClipboard({
     view: realm,
     editor,
@@ -3169,8 +3195,8 @@ export function createCanvasSurface({
       return { anchor: place(points.anchor), focus: place(points.focus) };
     },
     /** Closes the selected text and leaves the caret at its later end. */
-    closeTextSelection(): boolean {
-      return !closed && lease?.isActive() === true && direct.closeTextSelection() === true;
+    closeTextSelection(atStart = false): boolean {
+      return !closed && lease?.isActive() === true && direct.closeTextSelection(atStart) === true;
     },
     /** Selects between two places of one text as soon as the current text is on screen. */
     async selectText(anchor: BodyPlace, focus: BodyPlace): Promise<boolean> {
@@ -3819,6 +3845,7 @@ export function createCanvasSurface({
       });
     },
     captureSelectionFormatting() {
+      if (direct.hasCellBlock()) return cellBlockFormatting.capture();
       const state = rangeViewState();
       if (!state) return null;
       const modal = formattingModalOwner();
@@ -4379,6 +4406,14 @@ export function createCanvasSurface({
     hasCellBlock(): boolean {
       return !closed && lease?.isActive() === true && direct.hasCellBlock();
     },
+    /** The rows and columns that chosen cells cover, and where the text of the last one ends. */
+    getCellBlockReach: (): CellBlockReach | null =>
+      closed || lease?.isActive() !== true ? null : (direct.cellBlockReach() ?? null),
+    /** Where the chosen cells are, to choose them again after a change of the document. */
+    getCellBlockPlace: (): CellBlockPlace | null =>
+      closed || lease?.isActive() !== true ? null : (direct.cellBlockPlace() ?? null),
+    selectCellBlock: (block: CellBlockPlace): boolean =>
+      !closed && lease?.isActive() === true && direct.selectCellBlock(block) === true,
     focusForPaste(): boolean {
       if (!closed && direct.hasCellBlock()) return direct.focusInput();
       if (closed || !direct.canPasteInput()) return false;

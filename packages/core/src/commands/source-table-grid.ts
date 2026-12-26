@@ -18,6 +18,8 @@ export interface EditSourceTableGridPayload {
   readonly action: SourceTableGridAction;
   readonly index: number;
   readonly layout?: 'spec6' | 'observed8';
+  /** Undo and redo take this edit and the one before it together. */
+  readonly undoWithPrevious?: true;
 }
 
 /** Source node addresses are fenced by the dispatch snapshot; Native validates ownership. */

@@ -10,7 +10,7 @@ const actions = Object.freeze({
   'insert-row-before': CREATED_TABLE_GRID_ACTION.insert_row_before,
   'insert-column-before': CREATED_TABLE_GRID_ACTION.insert_column_before,
 });
-/** @typedef {{section: number, tableNode: number, expectedRows: number, expectedColumns: number, action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column' | 'insert-row-before' | 'insert-column-before', index: number, layout?: 'spec6' | 'observed8'}} SourceTableGridRequest */
+/** @typedef {{section: number, tableNode: number, expectedRows: number, expectedColumns: number, action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column' | 'insert-row-before' | 'insert-column-before', index: number, layout?: 'spec6' | 'observed8', undoWithPrevious?: true}} SourceTableGridRequest */
 /** Capture only owned data; never invoke getters or caller conversion hooks. */
 export function captureSourceTableGridRequest(input, format) {
   if (
@@ -22,7 +22,7 @@ export function captureSourceTableGridRequest(input, format) {
     throw new TypeError('InvalidSourceTableGridRequest');
   const captured = Object.create(null);
   for (const key of Reflect.ownKeys(input)) {
-    if (!fields.includes(key) && key !== 'layout')
+    if (!fields.includes(key) && key !== 'layout' && key !== 'undoWithPrevious')
       throw new TypeError('InvalidSourceTableGridRequest');
     const descriptor = Object.getOwnPropertyDescriptor(input, key);
     if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value'))
@@ -50,6 +50,8 @@ export function captureSourceTableGridRequest(input, format) {
     !(captured.layout === 'observed8' && format === 'hwp5')
   )
     throw new TypeError('InvalidSourceTableGridLayout');
+  if (Object.hasOwn(captured, 'undoWithPrevious') && captured.undoWithPrevious !== true)
+    throw new TypeError('InvalidSourceTableGridRequest');
   const row = captured.action.includes('-row');
   const insert = captured.action.startsWith('insert-');
   const before = captured.action.endsWith('-before');

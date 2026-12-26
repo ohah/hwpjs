@@ -16,7 +16,7 @@ export type {
   CanvasPrintRasterPage,
   TableCellPlace,
 } from './surface.ts';
-export type { CellBlockEdit } from './cell-block-edit.ts';
+export type { CellBlockEdit, CellBlockPlace, CellBlockReach } from './cell-block-edit.ts';
 export type {
   BodyPlace,
   DrawingGestureEnd,

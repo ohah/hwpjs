@@ -45,12 +45,21 @@ export interface InsertControlPayload {
   readonly target: InlineObjectCreateTarget | SelectionTarget;
   readonly selectionVersion: number;
   readonly options: ControlInsertOptions;
+  /** Undo and redo take this edit and the one before it together. */
+  readonly undoWithPrevious?: true;
 }
 /** Insert a drawing, a header, a footer, a field, a caption or a setting of a page. */
 export const INSERT_CONTROL_COMMAND = createCommand<InsertControlPayload>('insert-control');
 
 export function captureControlInsertPayload(input: unknown): InsertControlPayload {
-  const p = inlineInsertRecord(input, ['target', 'selectionVersion', 'options']);
+  const joined = !!input && typeof input === 'object' && Object.hasOwn(input, 'undoWithPrevious');
+  const p = inlineInsertRecord(input, [
+    'target',
+    'selectionVersion',
+    'options',
+    ...(joined ? ['undoWithPrevious'] : []),
+  ]);
+  if (joined && p.undoWithPrevious !== true) throw Error('InvalidControlInsertPayload');
   if (
     typeof p.selectionVersion !== 'number' ||
     !Number.isSafeInteger(p.selectionVersion) ||
@@ -62,6 +71,7 @@ export function captureControlInsertPayload(input: unknown): InsertControlPayloa
     target: hwp5 ? captureHwp5NoteSelection(p.target) : captureInlineObjectCreateTarget(p.target),
     selectionVersion: p.selectionVersion,
     options: checkedControlInsertOptions(p.options) as ControlInsertOptions,
+    ...(joined && { undoWithPrevious: true as const }),
   };
 }
 
@@ -119,7 +129,11 @@ export function controlInsertCaret(
 export function controlInsertMessage(
   p: InsertControlPayload,
   state: EditorState,
-): ControlInsertMessage {
+): ControlInsertMessage & { readonly undoWithPrevious?: true } {
+  const message = insertMessage(p, state);
+  return p.undoWithPrevious ? { ...message, undoWithPrevious: true } : message;
+}
+function insertMessage(p: InsertControlPayload, state: EditorState): ControlInsertMessage {
   const available = getControlInsertAvailability(state);
   if (!available.enabled) throw Error(available.reason);
   const options = checkedControlInsertOptions(p.options);
