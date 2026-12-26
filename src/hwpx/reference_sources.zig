@@ -24,7 +24,7 @@ pub fn read(own: std.mem.Allocator, session: *const editor.Session) !model.Sourc
         };
         for (tree.elements, 0..) |element, node| {
             if (element.is(uri, "p")) {
-                try styles.append(own, .{ .section = index, .paragraph = orders[node] orelse continue, .style = try fields.optionalUnsigned(own, tree, node, "styleIDRef", 4096) orelse 0 });
+                try styles.append(own, .{ .section = index, .paragraph = orders[node] orelse continue, .style = try fields.optionalUnsigned(own, tree, node, "styleIDRef", 4096) orelse 0, .id = try fields.optionalUnsigned(own, tree, node, "id", 4096) orelse 0 });
                 continue;
             }
             if (element.is(uri, "fieldBegin") and std.mem.eql(u8, try token(own, tree, node, "type"), "CROSSREF")) {

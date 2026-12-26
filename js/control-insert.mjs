@@ -556,6 +556,13 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       const request = { target: owned, ...wire(checkedControlInsertOptions(options)) };
       // Native counts paragraphs from one.
       if (request.field_texts) request.field_texts = fieldTextsWire(request.field_texts, 1);
+      if (request.reference?.paragraph) {
+        const { section, paragraph } = request.reference.paragraph;
+        request.reference = {
+          ...request.reference,
+          paragraph: { section, paragraph: paragraph + 1 },
+        };
+      }
       if (request.page_area_pages)
         request.page_area_pages = {
           ...request.page_area_pages,

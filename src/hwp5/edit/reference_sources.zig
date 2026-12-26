@@ -15,7 +15,7 @@ pub const Lists = struct {
 /// Adds the rows of a section with memory of `owned`, an arena. `start` and `end` of a reference count
 /// the stored text, where a mark takes eight units.
 pub fn read(a: std.mem.Allocator, owned: std.mem.Allocator, lists: *Lists, index: usize, raw: []const u8, version: @import("../version.zig").Version, section: @import("../../model/document.zig").Section) !void {
-    for (section.paragraphs, 0..) |paragraph, order| try lists.styles.append(owned, .{ .section = index, .paragraph = order, .style = paragraph.style_id });
+    for (section.paragraphs, 0..) |paragraph, order| try lists.styles.append(owned, .{ .section = index, .paragraph = order, .style = paragraph.style_id, .id = paragraph.instance_id });
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     var links = try @import("../body/control_links.zig").Links.build(a, tree);

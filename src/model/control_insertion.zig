@@ -235,6 +235,8 @@ pub const Reference = struct {
     id: ?u32 = null,
     /// The name of a bookmark.
     name: ?[]const u8 = null,
+    /// A paragraph of the outline, which gets a number of its own when it has none.
+    paragraph: ?struct { section: u32, paragraph: u32 } = null,
     /// A press goes there.
     link: bool = false,
 
@@ -400,7 +402,7 @@ pub fn validate(value: Values) !void {
     if (value.reference) |reference| {
         const own = value.click_field.?;
         if (own.length != 0 or own.name.len != 0 or own.help.len != 0) return error.InvalidControlInsertRequest;
-        if ((reference.object == .bookmark) != (reference.name != null) or (reference.name == null) != (reference.id != null)) return error.InvalidControlInsertRequest;
+        if ((reference.object == .bookmark) != (reference.name != null) or (reference.name == null) != (reference.id != null or reference.paragraph != null) or (reference.paragraph != null and (reference.object != .outline or reference.id != null))) return error.InvalidControlInsertRequest;
         if (reference.name) |name| {
             if (name.len == 0 or name.len > max_field_bytes or !std.unicode.utf8ValidateSlice(name)) return error.InvalidControlInsertRequest;
             // These signs divide the command that holds the name.

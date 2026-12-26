@@ -254,6 +254,21 @@ fn prepareCaption(a: std.mem.Allocator, before: []const u8, current: *const edit
 
 /// `target` is the internal resolver's saved physical target, not public wire.
 pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.Target, request: Request, options: editor.Options) !Prepared {
+    const place = (request.value.reference orelse return prepareIn(a, before, target, request, options)).paragraph orelse return prepareIn(a, before, target, request, options);
+    try values.validate(request.value);
+    if (before.len > options.max_input_bytes) return error.InvalidControlInsertOwner;
+    const named = named: {
+        var current = try editor.open(a, before, options);
+        defer current.deinit();
+        break :named try @import("paragraph_id.zig").give(a, before, &current, place.section, place.paragraph, options);
+    };
+    defer if (named.bytes) |bytes| a.free(bytes);
+    var own = request;
+    own.value.reference.?.paragraph = null;
+    own.value.reference.?.id = named.id;
+    return prepareIn(a, named.bytes orelse before, target, own, options);
+}
+fn prepareIn(a: std.mem.Allocator, before: []const u8, target: inline_insert.Target, request: Request, options: editor.Options) !Prepared {
     if (target.owner != null or target.physical_paragraph == null or target.section != request.target.section or before.len > options.max_input_bytes) return error.InvalidControlInsertOwner;
     try values.validate(request.value);
     var current = try editor.open(a, before, options);

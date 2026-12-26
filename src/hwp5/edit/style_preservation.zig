@@ -3161,6 +3161,40 @@ pub const Session = opaque {
         errdefer state.allocator.free(raw);
         try self.publishFixedSection(section, raw, .keep);
     }
+    const Named = struct { section: usize, index: usize, id: u32, changes: bool };
+    /// The number by which a reference in `host` finds a paragraph. Many files give all of them the same one.
+    fn referenceParagraph(self: *const Session, host: usize, section: usize, index: usize) !Named {
+        const sections = self.stateConst().document.sections;
+        if (section >= sections.len) return error.InvalidSection;
+        if (index >= sections[section].paragraphs.len) return error.InvalidParagraph;
+        // The insertion writes the paragraphs of its own section only.
+        if (section != host and sections[section].paragraphs[index].source_node == null) return error.UnsupportedControlInsertOwner;
+        const own = sections[section].paragraphs[index].instance_id;
+        var same: usize = 0;
+        var last: u32 = 0;
+        for (sections) |part| for (part.paragraphs) |one| {
+            same += @intFromBool(one.instance_id == own);
+            last = @max(last, one.instance_id & 0x3fffffff);
+        };
+        const kept = own != 0 and same == 1;
+        return .{ .section = section, .index = index, .id = if (kept) own else last + 1, .changes = !kept };
+    }
+    fn nameParagraph(self: *Session, section: usize, index: usize, id: u32) !void {
+        const state = self.getState();
+        const node = try state.document.sections[section].paragraphs[index].originalNode();
+        const raw = try state.allocator.dupe(u8, state.decoded[section]);
+        errdefer state.allocator.free(raw);
+        var it = @import("../record.zig").Iterator.init(state.decoded[section], .{});
+        var order: u32 = 0;
+        while (try it.next()) |record| : (order += 1) if (order == node) {
+            const at = @import("../body/paragraph_header.zig").Header.instance_id_offset;
+            if (record.tag != 66 or record.payload.len < at + 4) return error.SourceBindingMismatch;
+            std.mem.writeInt(u32, raw[record.offset + record.raw.len - record.payload.len + at ..][0..4], id, .little);
+            break;
+        } else return error.SourceBindingMismatch;
+        try self.publishFixedSection(section, raw, .keep);
+        state.document.sections[section].paragraphs[index].instance_id = id;
+    }
     /// The text of cross references changes in the records, with what the section holds now.
     fn applyFieldTexts(self: *Session, section: usize, texts: []const @import("../../model/field_text.zig").Value) !void {
         const state = self.getState();
@@ -4314,12 +4348,18 @@ pub const Session = opaque {
                     for (try self.bookmarks(arena.allocator())) |row| if (std.mem.eql(u8, row.name, bookmark.name)) return error.BookmarkNameExists;
                 }
                 var resolved = request;
+                const named = if (request.value.reference) |reference| if (reference.paragraph) |place| try self.referenceParagraph(request.section, place.section, place.paragraph) else null else null;
+                if (named) |heading| {
+                    resolved.value.reference.?.paragraph = null;
+                    resolved.value.reference.?.id = heading.id;
+                }
                 if (request.value.kind.text() and request.value.resources == null) resolved.value.resources = try @import("control_style_resources.zig").read(self, state.allocator, request.value.kind);
                 var prepared = try @import("note_create_session.zig").prepareControl(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), resolved, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(state.allocator);
                 prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
                 if (request.placed) |placed| placed.* = prepared.paragraph;
                 state.refreshSourceViews();
+                if (named) |heading| if (heading.changes) try self.nameParagraph(heading.section, heading.index, heading.id);
             },
             .remove_field => |request| {
                 const state = self.getState();

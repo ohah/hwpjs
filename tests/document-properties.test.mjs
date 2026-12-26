@@ -196,6 +196,33 @@ for (const format of ['hwpx', 'hwp5'])
   });
 
 for (const format of ['hwpx', 'hwp5'])
+  test(`${format}: 개요를 가리키는 상호 참조는 그 문단의 번호로 찾는다`, async () => {
+    const name = format === 'hwpx' ? 'outline.hwpx' : 'outline.hwp';
+    const { editor, insert, save } = await formats[format](fixture(name));
+    const source = save();
+    const heading = { section: 0, paragraph: 4 };
+    const crossReference = { object: 'outline', paragraph: heading, text: '1' };
+    const result = insert(1, { kind: 'cross-reference', crossReference });
+    assert.equal(result.application, 'applied', result.error);
+    const [{ command }] = editor.referenceSources().references;
+    const id = Number(/^\?#(\d+);5;1;0;/.exec(command)[1]);
+    const { styles } = editor.referenceSources();
+    assert.deepEqual(
+      styles
+        .filter((row) => row.id === id)
+        .map(({ section, paragraph }) => ({ section, paragraph })),
+      [heading],
+    );
+    // The heading keeps its number for the next reference.
+    const again = insert(2, { kind: 'cross-reference', crossReference });
+    assert.equal(again.application, 'applied', again.error);
+    assert.equal(editor.referenceSources().references[1].command, command);
+    editor.undo();
+    editor.undo();
+    assert.deepEqual(save(), source);
+  });
+
+for (const format of ['hwpx', 'hwp5'])
   test(`${format}: 구역의 개요 번호 모양을 정한다`, async () => {
     const name = format === 'hwpx' ? 'outline.hwpx' : 'outline.hwp';
     const { editor, insert, save } = await formats[format](fixture(name));

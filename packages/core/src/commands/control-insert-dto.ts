@@ -419,6 +419,8 @@ export interface ReferenceSources {
     readonly section: number;
     readonly paragraph: number;
     readonly styleId: number;
+    /** The number by which a reference finds the paragraph. Many files give several the same. */
+    readonly id: number;
   }[];
 }
 /** A field at the target that shows something else of the document. */
@@ -438,6 +440,8 @@ export interface CrossReferenceInsertValues {
   readonly id?: number;
   /** The name of a bookmark. */
   readonly name?: string;
+  /** A heading by its place, in place of an `id`. It gets one of its own when it has none. */
+  readonly paragraph?: { readonly section: number; readonly paragraph: number };
   /** A press goes there. */
   readonly link?: boolean;
 }

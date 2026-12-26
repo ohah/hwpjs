@@ -55,7 +55,7 @@ export function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine, outli
 
 /** A bookmark goes by its name, and the others by their number. */
 export function checkedCrossReference(input, { record, integer, flag }) {
-  const p = record(input, ['object', 'text'], ['content', 'id', 'name', 'link']);
+  const p = record(input, ['object', 'text'], ['content', 'id', 'name', 'link', 'paragraph']);
   const content = p.content ?? 'number';
   if (!objects.includes(p.object) || !contents.includes(content)) throw invalid();
   // oxlint-disable-next-line no-control-regex
@@ -66,14 +66,27 @@ export function checkedCrossReference(input, { record, integer, flag }) {
   if (p.text.length > 1000 || (p.name?.length ?? 0) > 1000) throw Error('LimitExceeded');
   const named = p.object === 'bookmark';
   // This sign divides the command that holds the name.
-  if (named !== (p.name !== undefined) || named === (p.id !== undefined) || p.name?.includes(';'))
+  const placed = p.paragraph !== undefined;
+  if (named !== (p.name !== undefined) || p.name?.includes(';')) throw invalid();
+  if (named === (placed || p.id !== undefined) || (placed && p.object !== 'outline'))
     throw invalid();
+  if (placed && p.id !== undefined) throw invalid();
+  const place = placed && record(p.paragraph, ['section', 'paragraph']);
   return {
     object: p.object,
     content,
     text: p.text,
     link: flag(p.link),
-    ...(named ? { name: p.name } : { id: integer(p.id, 0, 0xffffffff) }),
+    ...(named
+      ? { name: p.name }
+      : place
+        ? {
+            paragraph: {
+              section: integer(place.section, 0, 0xffffffff),
+              paragraph: integer(place.paragraph, 0, 0xfffffffe),
+            },
+          }
+        : { id: integer(p.id, 0, 0xffffffff) }),
   };
 }
 export const crossReferenceWire = ({ text, ...reference }) => ({
@@ -187,7 +200,11 @@ export function readReferenceSources(wasm, memory, name, firstParagraph) {
       if (typeof row.command !== 'string') throw Error('InvalidReferenceSources');
       return { ...place(row), start: uint(row.start), end: uint(row.end), command: row.command };
     }),
-    styles: rows.styles.map((row) => ({ ...place(row), styleId: uint(row.style) })),
+    styles: rows.styles.map((row) => ({
+      ...place(row),
+      styleId: uint(row.style),
+      id: uint(row.id),
+    })),
   };
 }
 
