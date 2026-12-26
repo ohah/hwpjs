@@ -19568,13 +19568,13 @@ var init_cell_style_command = __esmMin((() => {
 	init_cell_fill_command();
 }));
 // ../../js/source-table-grid.mjs
-/** @typedef {{section: number, tableNode: number, expectedRows: number, expectedColumns: number, action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column' | 'insert-row-before' | 'insert-column-before', index: number, layout?: 'spec6' | 'observed8'}} SourceTableGridRequest */
+/** @typedef {{section: number, tableNode: number, expectedRows: number, expectedColumns: number, action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column' | 'insert-row-before' | 'insert-column-before', index: number, layout?: 'spec6' | 'observed8', undoWithPrevious?: true}} SourceTableGridRequest */
 /** Capture only owned data; never invoke getters or caller conversion hooks. */
 function captureSourceTableGridRequest(input, format) {
 	if (!input || typeof input !== "object" || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) throw new TypeError("InvalidSourceTableGridRequest");
 	const captured = Object.create(null);
 	for (const key of Reflect.ownKeys(input)) {
-		if (!fields$8.includes(key) && key !== "layout") throw new TypeError("InvalidSourceTableGridRequest");
+		if (!fields$8.includes(key) && key !== "layout" && key !== "undoWithPrevious") throw new TypeError("InvalidSourceTableGridRequest");
 		const descriptor = Object.getOwnPropertyDescriptor(input, key);
 		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value")) throw new TypeError("InvalidSourceTableGridRequest");
 		captured[key] = descriptor.value;
@@ -19592,6 +19592,7 @@ function captureSourceTableGridRequest(input, format) {
 	if (!captured.expectedRows || !captured.expectedColumns) throw new RangeError("InvalidSourceTableGridDimensions");
 	if (typeof captured.action !== "string" || !Object.hasOwn(actions$2, captured.action)) throw new TypeError("InvalidSourceTableGridAction");
 	if (Object.hasOwn(captured, "layout") && captured.layout !== "spec6" && !(captured.layout === "observed8" && format === "hwp5")) throw new TypeError("InvalidSourceTableGridLayout");
+	if (Object.hasOwn(captured, "undoWithPrevious") && captured.undoWithPrevious !== true) throw new TypeError("InvalidSourceTableGridRequest");
 	const row = captured.action.includes("-row");
 	const insert = captured.action.startsWith("insert-");
 	const before = captured.action.endsWith("-before");
@@ -21403,8 +21404,13 @@ function createDocumentTextApi({ wasm, memory, check, prefix }) {
 				"query",
 				"replacement",
 				"match",
-				"within"
-			].includes(key)) || !binding || typeof binding !== "object" || Array.isArray(binding) || Object.keys(binding).some((key) => !["session", "revision"].includes(key)) || typeof binding.session !== "string" || !binding.session || !Number.isSafeInteger(binding.revision) || binding.revision < 0 || binding.revision >= 4294967295 || typeof value.query !== "string" || !value.query || value.query.length > 2e5 || typeof value.replacement !== "string" || !validMatch(value.match) || value.within !== void 0 && ![value.within?.from, value.within?.to].every((point) => Number.isSafeInteger(point?.row) && Number.isSafeInteger(point?.unit)) || new TextEncoder().encode(value.replacement).length > 4194304) throw Error("InvalidDocumentReplaceAllRequest");
+				"within",
+				"edits"
+			].includes(key)) || !binding || typeof binding !== "object" || Array.isArray(binding) || Object.keys(binding).some((key) => !["session", "revision"].includes(key)) || typeof binding.session !== "string" || !binding.session || !Number.isSafeInteger(binding.revision) || binding.revision < 0 || binding.revision >= 4294967295 || typeof value.query !== "string" || !value.query || value.query.length > 2e5 || typeof value.replacement !== "string" || !validMatch(value.match) || value.edits !== void 0 && !(Array.isArray(value.edits) && value.edits.length <= 4096 && Array.from(value.edits).every((edit) => [
+				edit?.row,
+				edit?.startUnit,
+				edit?.endUnit
+			].every((at) => Number.isSafeInteger(at) && at >= 0) && typeof edit.text === "string")) || value.within !== void 0 && ![value.within?.from, value.within?.to].every((point) => Number.isSafeInteger(point?.row) && Number.isSafeInteger(point?.unit)) || new TextEncoder().encode(value.replacement).length > 4194304) throw Error("InvalidDocumentReplaceAllRequest");
 			return applyNativeEdit(memory, owned.bytes, (ptr, length) => wasm[`${prefix}_replace_document_text`](ptr, length), "InvalidDocumentReplaceAllResult");
 		},
 		documentTextSnapshot() {
@@ -22346,7 +22352,7 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 }
 var init_table_placements_wire = __esmMin((() => {}));
 // ../../js/paragraph-shapes-wire.mjs
-/** HPS1 to HPS8 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1 to HPS9 resources; raw absence and effective heading levels stay distinct. */
 function decodeParagraphShapes(bytes) {
 	const fail = () => {
 		throw new Error("InvalidParagraphShapes");
@@ -22355,7 +22361,7 @@ function decodeParagraphShapes(bytes) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const count = view.getUint32(4, true);
 	const magic = view.getUint32(0, true);
-	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : magic === 928206920 ? 104 : magic === 944984136 ? 108 : 0;
+	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : magic === 928206920 ? 104 : magic === 944984136 ? 108 : magic === 961761352 ? 112 : 0;
 	if (!stride || count > 1e5 || bytes.length !== 8 + count * stride) return fail();
 	return Array.from({ length: count }, (_, index) => {
 		const at = 8 + index * stride, uint = (offset) => view.getUint32(at + offset, true), int = (offset) => view.getInt32(at + offset, true);
@@ -22390,7 +22396,11 @@ function decodeParagraphShapes(bytes) {
 			if (marker > 65535 || marker > 0 && (shape.headingKind !== 3 || shape.headingId === 0 || marker <= 32 || marker >= 127 && marker <= 159 || marker >= 55296 && marker <= 57343)) return fail();
 			shape.headingMarker = marker || null;
 		}
-		if (stride >= 92 && shape.headingMarker) {
+		if (stride >= 112 && uint(108) !== 0) {
+			if (uint(108) > 65535 || shape.headingKind !== 3 || shape.headingMarker) return fail();
+			shape.headingPicture = uint(108);
+		}
+		if (stride >= 92 && (shape.headingMarker || shape.headingPicture)) {
 			const width = int(80), distance = int(84);
 			if (width < -32768 || width > 32767 || distance < -32768 || distance > 32767) return fail();
 			shape.headingPlacement = {
@@ -22410,7 +22420,7 @@ function decodeParagraphShapes(bytes) {
 			shape.tabDefinitionId = uint(96);
 		}
 		if (stride >= 104) shape.attributes = uint(100);
-		if (stride === 108) shape.secondAttributes = uint(104);
+		if (stride >= 108) shape.secondAttributes = uint(104);
 		return shape;
 	});
 }
@@ -23627,8 +23637,16 @@ function checkedNumbering(input, { record, integer }) {
 		"levels",
 		"paragraphs",
 		"id",
-		"restart"
+		"restart",
+		"picture"
 	]);
+	if (p.picture !== void 0) {
+		if (p.levels !== void 0 || p.id !== void 0 || p.restart !== void 0) throw Error("InvalidControlInsertRequest");
+		return {
+			picture: copyFileTransformInput(p.picture, maxPictureBytes, "BulletPicture"),
+			paragraphs: integer(p.paragraphs ?? 1, 1, 65535)
+		};
+	}
 	if (p.restart !== void 0) {
 		if (p.levels !== void 0 || p.id !== void 0 || p.paragraphs !== void 0) throw Error("InvalidControlInsertRequest");
 		return { restart: integer(p.restart, 1, 65535) };
@@ -23647,7 +23665,11 @@ function checkedNumbering(input, { record, integer }) {
 		...p.id === void 0 ? { paragraphs: integer(p.paragraphs ?? 1, 1, 65535) } : { id: integer(p.id, 1, 65535) }
 	};
 }
-function numberingWire({ levels: given, ...rest }) {
+function numberingWire({ levels: given, picture, ...rest }) {
+	if (picture) return {
+		...rest,
+		picture: base64$1(picture)
+	};
 	return given ? {
 		...rest,
 		levels: given.map(({ format, ...level }) => ({
@@ -23683,8 +23705,10 @@ function checkedColumnWidths(input, count, { record, integer }) {
 		return parts;
 	});
 }
-var levels, wholeWidth, NUMBERING_FORMATS, showsLevel;
+var levels, wholeWidth, NUMBERING_FORMATS, showsLevel, maxPictureBytes;
 var init_definition_insert = __esmMin((() => {
+	init_file_transform_input();
+	init_page_border();
 	levels = 7;
 	wholeWidth = 32768;
 	NUMBERING_FORMATS = Object.freeze([
@@ -23710,6 +23734,7 @@ var init_definition_insert = __esmMin((() => {
 		"n",
 		"N"
 	].some((sign) => text.includes(`^${sign}`));
+	maxPictureBytes = 8388608;
 }));
 // ../../js/control-insert.mjs
 function integer$2(value, min, max) {
@@ -23726,6 +23751,19 @@ function flag(value) {
 	if (typeof value !== "boolean") throw Error("InvalidControlInsertRequest");
 	return value;
 }
+/** The line and the inside of a drawing, and what its place is measured from. */
+function checkedLook(input) {
+	const look = { ...record$21(input, [], [
+		"lineColor",
+		"lineWidth",
+		"fill",
+		...Object.keys(LOOKS)
+	]) };
+	for (const [key, value] of Object.entries(look)) if (key in LOOKS) {
+		if (!LOOKS[key].includes(value)) throw Error("InvalidControlInsertRequest");
+	} else if (key !== "fill" || value !== null) integer$2(value, 0, key === "lineWidth" ? maxSize : 16777215);
+	return look;
+}
 function checkedBox(input, kind) {
 	const p = record$21(input, ["width", "height"], [
 		"x",
@@ -23735,7 +23773,8 @@ function checkedBox(input, kind) {
 		"arrow",
 		"corner",
 		"quadrant",
-		"points"
+		"points",
+		"look"
 	]);
 	const least = kind === "line" ? 0 : 1;
 	const box = {
@@ -23747,7 +23786,8 @@ function checkedBox(input, kind) {
 		rising: flag(p.rising),
 		...p.arrow !== void 0 && { arrow: p.arrow },
 		...p.corner !== void 0 && { corner: integer$2(p.corner, 0, 50) },
-		...p.quadrant !== void 0 && { quadrant: p.quadrant }
+		...p.quadrant !== void 0 && { quadrant: p.quadrant },
+		...p.look !== void 0 && { look: checkedLook(p.look) }
 	};
 	if (kind === "polygon") box.points = checkedPoints(p.points, box);
 	else if (p.points !== void 0) throw Error("InvalidControlInsertRequest");
@@ -24002,13 +24042,14 @@ function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBo
 		};
 	}
 	if (!box) return rest;
-	const { inLine, quadrant, ...values } = box;
+	const { inLine, quadrant, look, ...values } = box;
 	return {
 		...rest,
 		box: {
 			...values,
 			in_line: inLine,
-			...quadrant && { quadrant: name(quadrant) }
+			...quadrant && { quadrant: name(quadrant) },
+			...look && { look: Object.fromEntries(Object.entries(look).map(([key, value]) => [key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`), typeof value === "string" ? name(value) : value])) }
 		}
 	};
 }
@@ -24136,7 +24177,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 		}
 	};
 }
-var encoder$17, maxSize, drawings, quadrants, maxPoints, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, pageParts, ownFields, fieldOf, valueFields, name;
+var encoder$17, maxSize, drawings, quadrants, maxPoints, pageAreas, CONTROL_INSERT_KINDS, PAGE_NUMBER_POSITIONS, PAGE_NUMBER_FORMATS, maxTime, LOOKS, pageParts, ownFields, fieldOf, valueFields, name;
 var init_control_insert = __esmMin((() => {
 	init_hwpx_inline_object_record();
 	init_hwpx_inline_object_placement();
@@ -24204,6 +24245,43 @@ var init_control_insert = __esmMin((() => {
 		"ideograph"
 	]);
 	maxTime = 0xe677d21fdbff;
+	LOOKS = {
+		lineStyle: [
+			"none",
+			"solid",
+			"dash",
+			"dot",
+			"dash-dot",
+			"dash-dot-dot"
+		],
+		wrap: [
+			"square",
+			"top-and-bottom",
+			"behind-text",
+			"in-front-of-text"
+		],
+		down: [
+			"paper",
+			"page",
+			"para"
+		],
+		across: [
+			"paper",
+			"page",
+			"column",
+			"para"
+		],
+		downFrom: [
+			"top",
+			"center",
+			"bottom"
+		],
+		acrossFrom: [
+			"left",
+			"center",
+			"right"
+		]
+	};
 	pageParts = [
 		"header",
 		"footer",
@@ -26209,7 +26287,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		paragraphShapes() {
 			check();
 			if (typeof wasm.hwp5_edit_paragraph_shapes !== "function") throw new Error("Hwp5ParagraphShapesAbiUnavailable");
-			const query = wasm.hwp5_edit_paragraph_shapes_with_second_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
+			const query = wasm.hwp5_edit_paragraph_shapes_with_heading_picture ?? wasm.hwp5_edit_paragraph_shapes_with_second_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
 			return decodeParagraphShapes(output(query).bytes);
 		},
 		...typeof wasm.hwp5_edit_paragraph_border_sources === "function" && { paragraphBorderSources() {
@@ -30883,7 +30961,11 @@ function decodeHwpxParagraphShapes(bytes) {
 		"outline",
 		"number",
 		"bullet"
-	].includes(value.kind) && ["id", "level"].every((key) => !Object.hasOwn(value, key) || value[key] === null || Number.isInteger(value[key]) && value[key] >= 0 && value[key] <= 4294967295) && (value.marker === null || value.kind === "bullet" && Number.isInteger(value.marker) && value.marker > 32 && value.marker <= 1114111 && !(value.marker >= 127 && value.marker <= 159) && !(value.marker >= 55296 && value.marker <= 57343));
+	].includes(value.kind) && [
+		"id",
+		"level",
+		"picture"
+	].every((key) => !Object.hasOwn(value, key) || value[key] === null || Number.isInteger(value[key]) && value[key] >= 0 && value[key] <= 4294967295) && (value.marker === null || value.kind === "bullet" && Number.isInteger(value.marker) && value.marker > 32 && value.marker <= 1114111 && !(value.marker >= 127 && value.marker <= 159) && !(value.marker >= 55296 && value.marker <= 57343));
 	if (!Array.isArray(result)) invalid();
 	const ids = /* @__PURE__ */ new Set();
 	for (const row of result) {
