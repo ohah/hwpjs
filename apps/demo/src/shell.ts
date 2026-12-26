@@ -110,7 +110,21 @@ const extraTools: readonly Tool[] = [
 const commands = [...toolGroups.flatMap(([, tools]) => tools), ...extraTools];
 const menus: readonly [string, readonly DemoCommand[]][] = [
   ['파일', ['new-document', 'insert-document', 'save', 'document-info', 'print-preview']],
-  ['편집', ['undo', 'redo', 'cut', 'copy', 'paste', 'format-copy', 'find', 'find-next', 'replace']],
+  [
+    '편집',
+    [
+      'undo',
+      'redo',
+      'cut',
+      'copy',
+      'paste',
+      'format-copy',
+      'find',
+      'find-next',
+      'replace',
+      'go-to',
+    ],
+  ],
   [
     '보기',
     [
@@ -120,6 +134,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'toggle-paragraph-marks',
       'toggle-transparent-lines',
       'toggle-grid',
+      'outline-view',
     ],
   ],
   [
@@ -158,6 +173,8 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'paragraph-number',
       'paragraph-number-shape',
       'restart-paragraph-number',
+      'paragraph-outline',
+      'outline-shape',
       'deepen-number',
       'raise-number',
       'move-paragraph-up',
@@ -230,7 +247,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
     ],
   ],
   ['검토', ['insert-comment', 'delete-comment']],
-  ['도구', ['make-contents', 'edit-chart-data', 'edit-equation', 'word-count']],
+  ['도구', ['make-contents', 'refresh-fields', 'edit-chart-data', 'edit-equation', 'word-count']],
 ];
 const labels = new Map<DemoCommand, string>([
   ...commands.map(([id, label]) => [id, label] as [DemoCommand, string]),
@@ -302,6 +319,16 @@ const labels = new Map<DemoCommand, string>([
   ['document-info', DEMO_COMMAND_REGISTRY['document-info'].label],
   ['make-contents', DEMO_COMMAND_REGISTRY['make-contents'].label],
   ['cross-reference', DEMO_COMMAND_REGISTRY['cross-reference'].label],
+  ...(
+    [
+      'refresh-fields',
+      'follow-link',
+      'go-to',
+      'outline-view',
+      'outline-shape',
+      'paragraph-outline',
+    ] as const
+  ).map((id) => [id, DEMO_COMMAND_REGISTRY[id].label] as [DemoCommand, string]),
   ['section-break', DEMO_COMMAND_REGISTRY['section-break'].label],
   ['section-settings', DEMO_COMMAND_REGISTRY['section-settings'].label],
   ['delete-page-area', '머리말/꼬리말 지우기'],

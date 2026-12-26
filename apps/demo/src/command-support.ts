@@ -123,6 +123,12 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'document-info': entry('문서 정보', '문서'),
   'make-contents': entry('차례 만들기', '문서'),
   'cross-reference': entry('상호 참조', '삽입'),
+  'refresh-fields': entry('모두 새로 고침', '문서'),
+  'follow-link': entry('링크로 이동', '문서', true),
+  'go-to': entry('찾아가기', '문서'),
+  'outline-view': entry('개요 보기', '보기'),
+  'outline-shape': entry('개요 번호 모양', '서식'),
+  'paragraph-outline': entry('개요 적용/해제', '서식', true),
   'column-settings': entry('다단 설정', '쪽'),
   'toggle-paragraph-marks': entry('문단 부호', '보기'),
   'toggle-marks': entry('조판 부호', '보기'),
@@ -444,6 +450,7 @@ export type ContextCommand = Exclude<DemoCommand, 'set-font-size' | 'set-zoom'>;
 const contextCommandGroups = [
   ['undo', 'redo'],
   ['cut', 'copy', 'paste'],
+  ['follow-link'],
   ['bold', 'italic', 'underline'],
   ['character-properties', 'paragraph-properties', 'paragraph-style'],
   [
@@ -527,6 +534,7 @@ const editableContextCommands: readonly ContextCommand[] = Object.freeze([
   'cut',
   'copy',
   'paste',
+  'follow-link',
   'bold',
   'italic',
   'underline',

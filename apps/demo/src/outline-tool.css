@@ -1,0 +1,31 @@
+.hwp-dialog-layer[data-role='outline-view'] {
+  inset: 200px auto auto 12px;
+  width: 260px;
+  margin: 0;
+}
+.hwp-outline-list {
+  display: grid;
+  max-height: min(60vh, 560px);
+  margin: 0;
+  overflow: auto;
+}
+.hwp-outline-list button {
+  overflow: hidden;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hwp-outline-list button:hover {
+  background: #e9edf6;
+}
+.hwp-outline-list button[aria-current='true'] {
+  background: #d6e2f8;
+  font-weight: 600;
+}

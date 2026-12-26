@@ -117,6 +117,7 @@ export function createContentsTool(options: {
     pick: (row: Row) => number,
     leader: keyof typeof leaders,
     again: boolean,
+    ifChanged = false,
   ): Promise<string> {
     const old = again ? findContents(rows()) : [];
     const place = old.length
@@ -153,6 +154,8 @@ export function createContentsTool(options: {
       const lines = found.map(
         ({ level, title }, index) => `${'  '.repeat(level - 1)}${title}\t${pages![index]}`,
       );
+      const same = (line: string, index: number) => line === old[index + 1].text;
+      if (ifChanged && !round && lines.length === old.length - 1 && lines.every(same)) return '';
       if (old.length) {
         const last = old.at(-1)!;
         const end = { section: last.section, paragraph: last.paragraph, unit: last.text.length };
@@ -200,6 +203,24 @@ export function createContentsTool(options: {
 
   return {
     presentation: options.presentation,
+    /** Writes the lines again. False when they are right, and null without lines or headings. */
+    async refresh(): Promise<boolean | null> {
+      const old = findContents(rows());
+      if (!old.length || busy || dialog || disposed) return null;
+      const deepest = Math.max(...old.slice(1).map((row) => /^ */.exec(row.text)![0].length / 2));
+      const pick = (row: Row) => (outlineLevel(row) <= deepest + 1 ? outlineLevel(row) : 0);
+      // Lines made from a style are left to the window, which knows the style.
+      if (!rows().some((row) => !old.includes(row) && !row.tableCell && pick(row))) return null;
+      const { tabDefinition } = old[1] as { tabDefinition?: { items?: { leader?: string }[] } };
+      const leader = tabDefinition?.items?.[0]?.leader?.toLowerCase() ?? '';
+      busy = true;
+      try {
+        const filled = Object.hasOwn(leaders, leader) ? (leader as keyof typeof leaders) : 'dash';
+        return (await make(pick, filled, true, true)) !== '';
+      } finally {
+        busy = false;
+      }
+    },
     async open() {
       if (dialog || busy || disposed) return;
       if (options.root.querySelector('dialog[open]')) {

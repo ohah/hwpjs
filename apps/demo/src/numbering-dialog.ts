@@ -51,13 +51,16 @@ export function readParagraphNumbering(editor: HeadlessEditor): ParagraphNumberi
   const shape = content?.paragraphs?.find(
     (row) => row.section === selection?.section && row.paragraph === selection?.paragraph,
   )?.paragraphShape;
+  return readNumbering(content, shape);
+}
+function readNumbering(content: any, shape: any): ParagraphNumbering | null {
   const heading = shape?.heading ?? {
     kind: shape?.headingKind === 2 ? 'number' : 'none',
     id: shape?.headingId,
     level: shape?.headingLevel,
   };
   if (heading.kind !== 'number' || !Number.isInteger(heading.id)) return null;
-  const saved = content?.numberingDefinitions?.find(({ id }) => id === heading.id)?.levels;
+  const saved = content?.numberingDefinitions?.find(({ id }: any) => id === heading.id)?.levels;
   const levels = Array.from({ length: 7 }, (_, index) => {
     const level = saved?.[index];
     const format = formats.find((name) => nativeName(name) === level?.format);
@@ -116,12 +119,21 @@ export function openNumberingDialog(options: {
   /** 적용을 눌렀다. 창을 닫고 결과를 기다린다. */
   onApply(): void;
   onDone(placed: boolean): void;
+  /** 문단 대신 구역의 개요에 쓰는 정의를 정한다. */
+  outline?: { readonly id: number | null; readonly levels: readonly NumberingLevel[] };
 }): ReturnType<typeof createDialogLayer> {
   const doc = options.root.ownerDocument;
-  const current = readParagraphNumbering(options.editor);
+  const { outline } = options;
+  const saved =
+    outline?.id != null
+      ? readNumbering(options.editor.getEditorState().content, {
+          heading: { kind: 'number', id: outline.id, level: 0 },
+        })
+      : null;
+  const current = outline ? null : readParagraphNumbering(options.editor);
   const layer = createDialogLayer(options.root, {
     role: 'numbering-dialog',
-    title: '문단 번호 모양',
+    title: outline ? '개요 번호 모양' : '문단 번호 모양',
     mode: 'modal',
     onDismiss: options.onDismiss,
   });
@@ -237,8 +249,9 @@ export function openNumberingDialog(options: {
         shape.value = own;
         refresh();
       });
-  if (current?.levels) shape.value = own;
-  fill(current?.levels ?? numberingShapes[shape.value]);
+  const shown = outline ? (saved?.levels ?? outline.levels) : current?.levels;
+  if (shown) shape.value = own;
+  fill(shown ?? numberingShapes[shape.value]);
   apply.addEventListener('click', () => {
     const levels = values();
     const id = current && all.checked ? current.id : undefined;
@@ -247,9 +260,17 @@ export function openNumberingDialog(options: {
       .define(
         (paragraphs) => ({
           kind: 'numbering',
-          numbering: id === undefined ? { levels, paragraphs } : { levels, id },
+          numbering: outline
+            ? { levels, outline: true }
+            : id === undefined
+              ? { levels, paragraphs }
+              : { levels, id },
         }),
-        id === undefined ? '정한 모양의 문단 번호를 붙였습니다.' : '문단 번호 모양을 바꿨습니다.',
+        outline
+          ? '이 구역의 개요 번호 모양을 바꿨습니다.'
+          : id === undefined
+            ? '정한 모양의 문단 번호를 붙였습니다.'
+            : '문단 번호 모양을 바꿨습니다.',
       )
       .then(options.onDone);
   });

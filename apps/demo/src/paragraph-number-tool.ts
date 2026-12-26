@@ -6,7 +6,12 @@ import { numberingShapes, type DefineParagraph } from './definition-tools.ts';
 
 const field = 'paragraph.bullet';
 const lastLevel = 6;
-const commands = ['paragraph-number', 'deepen-number', 'raise-number'] as const;
+const commands = [
+  'paragraph-number',
+  'paragraph-outline',
+  'deepen-number',
+  'raise-number',
+] as const;
 export type ParagraphNumberCommand = (typeof commands)[number];
 export const isParagraphNumberCommand = (command: string): command is ParagraphNumberCommand =>
   (commands as readonly string[]).includes(command);
@@ -16,7 +21,7 @@ const reasons: Readonly<Record<string, string>> = {
   MissingNumberingDefinition: '이 문서에는 문단 번호 정의가 없어 번호를 붙일 수 없습니다.',
   NotNumbered: '문단 번호가 있는 문단에서 수준을 바꿀 수 있습니다.',
 };
-type Numbered = Extract<ParagraphBullet, { kind: 'number' }>;
+type Numbered = Extract<ParagraphBullet, { kind: 'number' | 'outline' }>;
 
 /** 문단 번호를 붙이거나 떼고 수준을 바꾼다. 번호 모양은 마지막에 고른 것이나 문서의 첫 번호 정의를 쓴다. */
 export function createParagraphNumberTool(options: {
@@ -25,6 +30,8 @@ export function createParagraphNumberTool(options: {
   getHost(): SurfaceFormattingHost | undefined;
   /** 문서에 번호 정의를 더하고 고른 문단에 붙인다. */
   define?: DefineParagraph;
+  /** 개요 번호 모양이 없는 구역에 하나 만든다. */
+  prepareOutline?(): Promise<boolean>;
   onStatus(message: string): void;
 }) {
   const { editor } = options;
@@ -40,9 +47,12 @@ export function createParagraphNumberTool(options: {
     current: unknown,
     numberings: readonly number[],
   ): ParagraphBullet {
-    const numbered = (current as Numbered | null)?.kind === 'number' ? (current as Numbered) : null;
+    const kind = (current as Numbered | null)?.kind;
+    const numbered = kind === 'number' || kind === 'outline' ? (current as Numbered) : null;
+    if (command === 'paragraph-outline')
+      return kind === 'outline' ? { kind: 'none' } : { kind: 'outline', id: 0, level: 0 };
     if (command === 'paragraph-number') {
-      if (numbered) return { kind: 'none' };
+      if (kind === 'number') return { kind: 'none' };
       const id =
         preferred !== undefined && numberings.includes(preferred) ? preferred : numberings[0];
       if (id === undefined) throw Error('MissingNumberingDefinition');
@@ -81,6 +91,7 @@ export function createParagraphNumberTool(options: {
     },
     async run(command: ParagraphNumberCommand) {
       try {
+        if (command === 'paragraph-outline' && !(await options.prepareOutline?.())) return;
         const state = editor.getEditorState();
         const target = api.target(state);
         if (state.status !== 'ready' || !target) throw Error('MissingSelection');
@@ -108,10 +119,11 @@ export function createParagraphNumberTool(options: {
         });
         if (disposed) return;
         if (result.error) throw Error(result.error);
+        const outline = bullet.kind === 'outline' || command === 'paragraph-outline';
         options.onStatus(
           bullet.kind === 'none'
-            ? '문단 번호를 없앴습니다.'
-            : `문단 번호 ${((bullet as Numbered).level ?? 0) + 1}수준을 적용했습니다.`,
+            ? `${outline ? '개요를' : '문단 번호를'} 없앴습니다.`
+            : `${outline ? '개요' : '문단 번호'} ${((bullet as Numbered).level ?? 0) + 1}수준을 적용했습니다.`,
         );
       } catch (error) {
         const code = error instanceof Error ? error.message : '';

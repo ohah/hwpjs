@@ -1096,12 +1096,16 @@ export function createControlInsertTool(options: {
   }
 
   /** 문서에 없어도 되는 번호 모양을 고르거나 수준마다 정한다. */
-  function openNumbering(then?: () => void) {
+  function openNumbering(
+    then?: () => void,
+    outline?: Parameters<typeof openNumberingDialog>[0]['outline'],
+  ) {
     if (dialog || !ready('text')) return;
     dialog = openNumberingDialog({
       root: options.root,
       editor,
       define,
+      ...(outline && { outline }),
       onDismiss() {
         close();
         options.onClose();

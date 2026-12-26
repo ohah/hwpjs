@@ -530,6 +530,7 @@ test('정렬은 셀 블록에서만 나오고 구분선은 묶음이 바뀌는 �
       .filter((row: any) => row.separated !== undefined)
       .map((row: any) => row.commandId);
     assert.deepEqual(separated, [
+      'follow-link',
       'bold',
       'character-properties',
       'align-left',
@@ -547,6 +548,7 @@ test('글의 메뉴에는 우클릭한 글에 하는 일만 있다', () => {
     'cut',
     'copy',
     'paste',
+    'follow-link',
     'bold',
     'italic',
     'underline',

@@ -1,42 +1,31 @@
 import type {
-  Bookmark,
   ControlInsertOptions,
   CrossReferenceInsertValues,
   HeadlessEditor,
-  ReferenceSources,
   SelectionTarget,
 } from '@hwpjs/core';
+import {
+  createReferenceTargets,
+  visibleText,
+  type ReferenceContent,
+  type ReferencePlace,
+  type ReferenceTarget,
+} from './reference-targets.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 
-type Place = Omit<Bookmark, 'name'>;
-type Content = NonNullable<CrossReferenceInsertValues['content']>;
-type Kind = CrossReferenceInsertValues['object'];
-interface Row {
-  readonly section: number;
-  readonly paragraph: number;
-  readonly text: string;
-  readonly automaticNumbers?: readonly { readonly source?: { values?: { num?: number } } }[];
-}
-interface Target extends Place {
-  readonly kind: Kind;
-  readonly id?: number;
-  readonly name?: string;
-}
+type Place = ReferencePlace;
+type Content = ReferenceContent;
 const kinds = {
   table: '표',
   picture: '그림',
   equation: '수식',
   footnote: '각주',
   endnote: '미주',
+  outline: '개요',
   bookmark: '책갈피',
 } as const;
 type Listed = keyof typeof kinds;
-const visible = (text: string) =>
-  text
-    .replace(/[\ufffc\ufffb]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 
 /** Fields that show the number, the page or the text of something else in the document. */
 export function createCrossReferenceTool(options: {
@@ -62,51 +51,16 @@ export function createCrossReferenceTool(options: {
     dialog?.destroy();
     dialog = undefined;
   };
-  const content = () =>
-    editor.getEditorState().content as { format?: string; paragraphs?: readonly Row[] } | undefined;
-  const rowOf = ({ section, paragraph }: Omit<Place, 'unit'>) =>
-    content()?.paragraphs?.find((row) => row.section === section && row.paragraph === paragraph);
-
-  async function read() {
-    const sources = (await editor.readResource(
-      { kind: 'reference-sources' },
-      { token: editor.getEditorState().token },
-    )) as unknown as ReferenceSources;
-    const bookmarks = await editor.listBookmarks();
-    const targets: Target[] = [
-      ...sources.targets.map((row) => ({ ...row, unit: 0 })),
-      ...bookmarks.map((row) => ({ ...row, kind: 'bookmark' as const })),
-    ];
-    return targets;
-  }
-  const numberOf = (target: Target) =>
-    target.kind === 'footnote' || target.kind === 'endnote'
-      ? target.id
-      : rowOf(target)?.automaticNumbers?.[0]?.source?.values?.num;
-  /** What a reference at that place shows, or null when the target cannot say it. */
-  function shown(target: Target, what: Content, from: Omit<Place, 'unit'>): string | null {
-    if (what === 'page') {
-      const page = options.placePage(target);
-      return page ? String(page) : null;
-    }
-    if (what === 'number') {
-      const number = numberOf(target);
-      return target.kind === 'bookmark' ? target.name! : number ? String(number) : null;
-    }
-    if (what === 'position') {
-      const above =
-        target.section < from.section ||
-        (target.section === from.section && target.paragraph <= from.paragraph);
-      return above ? '위' : '아래';
-    }
-    return visible(rowOf(target)?.text.slice(target.unit) ?? '').slice(0, 200) || null;
-  }
-  const label = (target: Target) => {
+  const references = createReferenceTargets({ editor, placePage: options.placePage });
+  const { rowOf, numberOf, shown } = references;
+  const label = (target: ReferenceTarget) => {
     if (target.kind === 'bookmark') return target.name!;
     const row = rowOf(target);
+    if (target.kind === 'outline')
+      return [row?.numberingLabel?.text, visibleText(row?.text ?? '')].filter(Boolean).join(' ');
     const number = numberOf(target);
     const text = (row?.text ?? '').replace('\ufffc', number ? String(number) : '');
-    const title = visible(text).slice(0, 60);
+    const title = visibleText(text).slice(0, 60);
     return target.kind === 'footnote' || target.kind === 'endnote'
       ? `${number}) ${title.replace(/^\d+\s*/, '')}`
       : title || `${kinds[target.kind as Listed]} ${number ?? ''}`;
@@ -122,7 +76,10 @@ export function createCrossReferenceTool(options: {
       }
       const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
       busy = true;
-      const targets = await read().catch(() => null);
+      const targets = await references.read().then(
+        (found) => found.targets,
+        () => null,
+      );
       busy = false;
       if (disposed) return;
       if (!targets) return options.onStatus('이 문서의 참조 대상을 읽을 수 없습니다.');
@@ -187,7 +144,11 @@ export function createCrossReferenceTool(options: {
             content,
             text,
             link: link.checked,
-            ...(target.name === undefined ? { id: target.id } : { name: target.name }),
+            ...(target.kind === 'outline'
+              ? { paragraph: { section: target.section, paragraph: target.paragraph } }
+              : target.name === undefined
+                ? { id: target.id }
+                : { name: target.name }),
           };
           const done = await options.insert(
             place,
@@ -214,7 +175,7 @@ export function createCrossReferenceTool(options: {
         status.textContent = !enabled
           ? (reason ?? '')
           : !present.length
-            ? '참조할 캡션, 주석, 책갈피가 없습니다. 먼저 캡션이나 책갈피를 넣으세요.'
+            ? '참조할 캡션, 주석, 개요, 책갈피가 없습니다. 먼저 캡션이나 책갈피를 넣으세요.'
             : text
               ? `넣을 글: ${text}`
               : target
@@ -228,7 +189,13 @@ export function createCrossReferenceTool(options: {
           ...(chosenKind === 'bookmark' ? [] : [['number', `${kinds[chosenKind]} 번호`] as const]),
           ...(note
             ? []
-            : [['text', chosenKind === 'bookmark' ? '책갈피 내용' : '캡션 내용'] as const]),
+            : [
+                [
+                  'text',
+                  { bookmark: '책갈피 내용', outline: '개요 내용' }[chosenKind as string] ??
+                    '캡션 내용',
+                ] as const,
+              ]),
           ['page', '쪽 번호'],
           ['position', '위/아래'],
         ];
@@ -243,7 +210,8 @@ export function createCrossReferenceTool(options: {
         list.selectedIndex = list.options.length ? 0 : -1;
         refresh();
       };
-      const editorFormat = () => content()?.format;
+      const editorFormat = () =>
+        (editor.getEditorState().content as { format?: string } | undefined)?.format;
       kind.addEventListener('change', relist);
       what.addEventListener('change', refresh);
       list.addEventListener('change', refresh);

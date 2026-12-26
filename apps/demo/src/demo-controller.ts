@@ -80,6 +80,9 @@ import {
 import { createBookmarkTool } from './bookmark-tool.ts';
 import { createContentsTool, type ContentsHost } from './contents-tool.ts';
 import { createCrossReferenceTool } from './cross-reference-tool.ts';
+import { createNavigationTool } from './navigation-tool.ts';
+import { createOutlineTool, outlineDefinition, outlineLevels } from './outline-tool.ts';
+import { createRefreshFieldsTool } from './refresh-fields-tool.ts';
 import { createParagraphShapeApi } from './paragraph-shape-api.ts';
 import { createDocumentPropertiesTool } from './document-properties-tool.ts';
 import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
@@ -533,6 +536,7 @@ export async function mountDemo(
     core: paragraphShapeCore,
     getHost: () => host,
     define: (make, done) => controlInsert.define(make, done),
+    prepareOutline: () => outline.prepare(),
     onStatus: note,
   });
   const paragraphMove = createParagraphMoveTool({ editor, getHost: () => host, onStatus: note });
@@ -988,6 +992,40 @@ export async function mountDemo(
     onStatus: note,
     onClose: () => host?.focus?.(),
   });
+  const placePage = (place: Parameters<NonNullable<ContentsHost['getPlacePage']>>[0]) =>
+    host?.getPlacePage?.(place);
+  const refreshFields = createRefreshFieldsTool({
+    editor,
+    placePage,
+    insert: controlInsert.insertAt,
+    moveCaret: controlInsert.moveCaret,
+    contents: () => contents.refresh(),
+    presentation: () => controlInsert.presentation('page'),
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
+  const navigation = createNavigationTool({
+    root,
+    editor,
+    placePage,
+    pageCount: () => host?.getPageStatus?.()?.total ?? 1,
+    moveCaret: controlInsert.moveCaret,
+    async link() {
+      const target = editor.canDiscoverHyperlink() ? await editor.discoverHyperlink() : null;
+      return target ? { operation: 'retarget', target } : null;
+    },
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
+  const outline = createOutlineTool({
+    root,
+    editor,
+    placePage,
+    define: controlInsert.define,
+    moveCaret: controlInsert.moveCaret,
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const chartData = createChartDataTool({
     hwp5SeriesPort: createHwp5ChartSeriesStructureEditor(editor),
     hwp5CategoryPort: createHwp5ChartCategoryStructureEditor(editor),
@@ -1135,6 +1173,11 @@ export async function mountDemo(
       'document-info': controlInsert.presentation('text'),
       'make-contents': contents.presentation(),
       'cross-reference': crossReference.presentation(),
+      'refresh-fields': refreshFields.presentation(),
+      'outline-shape': controlInsert.presentation('text'),
+      'follow-link': { enabled: ready },
+      'go-to': { enabled: ready },
+      'outline-view': { enabled: ready },
       'section-break': controlInsert.presentation('text'),
       'section-settings': controlInsert.presentation('page'),
       'insert-date': controlInsert.presentation('text'),
@@ -1892,6 +1935,15 @@ export async function mountDemo(
       await crossReference.open();
       return;
     }
+    if (action.command === 'refresh-fields') return refreshFields.run();
+    if (action.command === 'follow-link') return navigation.follow();
+    if (action.command === 'go-to') return navigation.open();
+    if (action.command === 'outline-view') return outline.toggle();
+    if (action.command === 'outline-shape') {
+      const id = await outlineDefinition(editor).catch(() => null);
+      controlInsert.openNumbering(undefined, { id, levels: outlineLevels });
+      return;
+    }
     if (action.command === 'document-info') {
       await documentProperties.openInfo();
       return;
@@ -2411,6 +2463,9 @@ export async function mountDemo(
     documentProperties.dispose();
     contents.dispose();
     crossReference.dispose();
+    refreshFields.dispose();
+    navigation.dispose();
+    outline.dispose();
     noteDelete.dispose();
     chartData.dispose();
     equation.dispose();
@@ -2492,6 +2547,9 @@ export async function mountDemo(
       documentProperties.dispose();
       contents.dispose();
       crossReference.dispose();
+      refreshFields.dispose();
+      navigation.dispose();
+      outline.dispose();
       noteDelete.dispose();
       chartData.dispose();
       equation.dispose();
