@@ -8,6 +8,16 @@ export function automaticNumberSource(paragraph, unit, kind = 'text') {
   const rows = paragraph?.automaticNumbers?.filter((number) => number.unit === unit) ?? [];
   return rows.length === 1 ? rows[0].source : null;
 }
+const noteReferences = new Set(['note-reference', 'hwp5-note-reference']);
+/**
+ * The number of a note in the text it belongs to is small and raised, whatever the number in the
+ * note itself looks like: with its full size 15 of 69 saved lines break elsewhere, so small 8 do.
+ */
+export const isNoteReference = (paragraph, unit, kind = 'text') =>
+  kind === 'text' &&
+  paragraph?.automaticNumbers?.some(
+    (number) => number.unit === unit && noteReferences.has(number.kind),
+  ) === true;
 /** A HWPX file keeps the number of the page that it was last laid out on. */
 export const showsPage = (source) =>
   source?.hwp5PageNumber === true ||

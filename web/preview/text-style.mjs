@@ -12,7 +12,11 @@ import { createCharacterFontMetricDisplay } from './character-font-metric-displa
 import { characterScriptStyle } from './character-script-style.mjs';
 import { characterReliefStyle } from './character-relief-style.mjs';
 import { characterShadowStyle } from './character-shadow-style.mjs';
-import { automaticNumberSource, storedAutomaticNumberText } from './automatic-number-text.mjs';
+import {
+  isNoteReference,
+  automaticNumberSource,
+  storedAutomaticNumberText,
+} from './automatic-number-text.mjs';
 import { createFontLanguageResolver } from './font-language-context.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
@@ -82,7 +86,10 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const source = automaticNumberSource(paragraph, unit, kind);
     if (source && storedAutomaticNumberText(source) !== null)
       return characterScriptStyle(
-        { superscript: source.format.supscript, subscript: false },
+        {
+          superscript: source.format.supscript || isNoteReference(paragraph, unit, kind),
+          subscript: false,
+        },
         baseResolve(paragraph, unit, kind),
       );
     return kind !== 'text' || paragraph?.text?.[unit] === '\ufffc'
