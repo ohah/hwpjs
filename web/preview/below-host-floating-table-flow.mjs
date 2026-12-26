@@ -3,6 +3,7 @@ import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { signedInt32 } from './signed-int32.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
 
 /** Whether a table stands between the paragraphs and has the text go on below it. */
 export function keepsTextBelow({ table, inline, paperFlow } = {}) {
@@ -64,7 +65,7 @@ function marksAfter(paragraph) {
 }
 
 // How far below its paragraph a table begins, counted before the space above the paragraph.
-function tableTop(table) {
+export function tableTop(table) {
   const source = table?.sourceGeometry,
     offset = signedInt32(source?.geometry?.vertical_offset);
   return (
@@ -73,6 +74,41 @@ function tableTop(table) {
       ? hwpUnitPixels(offset)
       : null)
   );
+}
+
+/**
+ * Tables that stand in the lines of a paragraph go above a table that floats lower in it, when they
+ * end before it begins: 3 of 3 saved paragraphs. `plan` is the measured order of the paragraph.
+ */
+export function inlineTablesAboveTable(paragraph, entries, plan) {
+  if (plan?.state !== 'measured' || paragraph.paragraphShape?.spacingFormat !== 'hwpx') return plan;
+  const floating = entries.filter(({ entry }) => !entry.inline);
+  const at = plan.sequence.findIndex((row) => row.tableIndex !== undefined);
+  const before = plan.sequence.slice(0, at),
+    [lines, ...after] = plan.sequence.slice(at + 1);
+  const [{ entry, tableIndex } = {}] = floating;
+  const top = keepsTextBelow(entry) ? tableTop(entry.table) : null;
+  if (
+    floating.length !== 1 ||
+    plan.inlineFlows.length !== 1 ||
+    plan.sequence[at]?.tableIndex !== tableIndex ||
+    lines?.inlineTableIndices === undefined ||
+    [...before, ...after].some((row) => row.kind !== 'gap') ||
+    !(top > 0)
+  )
+    return plan;
+  const [{ indices, flow }] = plan.inlineFlows,
+    above = before.reduce((sum, row) => sum + row.height, 0),
+    last = flow.rows.at(-1);
+  const start = flow.rows.slice(0, -1).reduce((sum, row) => sum + row.height, above);
+  if (!last || !(start + shownRowHeight(last) <= top)) return plan;
+  // Only the space below the last line gives way to the table.
+  const rows = [...flow.rows.slice(0, -1), { ...last, height: Math.min(last.height, top - start) }];
+  return {
+    ...plan,
+    sequence: [...before, lines, plan.sequence[at]],
+    inlineFlows: [{ indices, flow: { ...flow, rows } }],
+  };
 }
 
 /**

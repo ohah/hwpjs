@@ -1,6 +1,8 @@
 // The table host projection already owns these units. Paint and pointer ink
 // must skip the same host runs; other U+FFFC display glyphs stay ordinary ink.
 export function isInlineTableHostUnit(row, unit) {
+  // The mark of a floating table may stand in the middle of a line.
+  if (row.floatingTableUnits?.includes(unit)) return true;
   return row.inlineTables?.some((table) => table.unit === unit) === true;
 }
 

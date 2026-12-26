@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { inlineTablesAboveTable } from '../../web/preview/below-host-floating-table-flow.mjs';
+import { withLinesAboveTables } from '../../web/preview/lines-above-table.mjs';
+import { measureWholeTableHost } from '../../web/preview/whole-table-host-flow.mjs';
+
+const px = (units) => units / 75;
+const table = (vertical_offset, anchorUnit = 0) => ({
+  section: 0,
+  tableNode: 9,
+  hostParagraph: 0,
+  anchorUnit,
+  parentTableNode: null,
+  pagination: { page_break: 'cell', cell_spacing: 0 },
+  sourceGeometry: {
+    geometry: { treat_as_character: false, vertical_offset },
+    text_wrap: 1,
+    vertical_relative: 2,
+    vertical_alignment: 0,
+    flow_with_text: true,
+    allow_overlap: false,
+  },
+});
+const paragraph = (text) => ({
+  section: 0,
+  paragraph: 0,
+  text,
+  paragraphShape: { spacingFormat: 'hwpx', legacySpacingKind: 0, legacySpacing: 160 },
+});
+const measure = () => ({ width: 10, height: px(1000) });
+const row = (number, units, kind = 'text') => ({
+  kind,
+  text: 'x',
+  section: 0,
+  paragraph: number,
+  height: px(units),
+  pageFitHeight: px(units - 600),
+});
+const order = (sequence) =>
+  sequence.map((item) =>
+    item.tableIndex !== undefined ? 'table' : `${item.paragraph ?? 'tables'}`,
+  );
+
+test('the mark of a floating table does not break the line that holds it', () => {
+  const host = (offset) =>
+    measureWholeTableHost(
+      paragraph('  \ufffc 글'),
+      [{ table: table(offset, 2), tableIndex: 0 }],
+      600,
+      measure,
+      10,
+      {},
+    ).sequence;
+  const [first, line] = host(0);
+  assert.deepEqual(
+    [first, line.text, line.floatingTableUnits],
+    [{ tableIndex: 0 }, '  \ufffc 글', [2]],
+  );
+  // It ends above a table that begins 2,000 below, which takes nothing but the space of the line.
+  assert.deepEqual(order(host(2000)), ['0', 'table']);
+  assert.equal(Math.round(host(1200)[0].height * 75), 1200);
+  assert.equal(
+    measureWholeTableHost(
+      paragraph('\ufffc글'),
+      [{ table: table(0), tableIndex: 0 }],
+      600,
+      measure,
+      10,
+      {},
+    ),
+    null,
+  );
+});
+
+test('a table in the line goes above a table that floats lower in the paragraph', () => {
+  const entries = (offset) => [
+    { tableIndex: 0, entry: { table: table(offset), inline: false } },
+    { tableIndex: 1, entry: { table: table(0, 1), inline: true } },
+  ];
+  const plan = {
+    state: 'measured',
+    sequence: [{ tableIndex: 0 }, { inlineTableIndices: [1] }],
+    inlineFlows: [{ indices: [1], flow: { rows: [row(0, 2371)] } }],
+    rowCount: 1,
+  };
+  const at = (offset) => inlineTablesAboveTable(paragraph('\ufffc\ufffc'), entries(offset), plan);
+  assert.equal(at(1700), plan);
+  const { sequence, inlineFlows } = at(2346);
+  assert.deepEqual(sequence, [{ inlineTableIndices: [1] }, { tableIndex: 0 }]);
+  assert.equal(Math.round(inlineFlows[0].flow.rows[0].height * 75), 2346);
+});
+
+test('the paragraphs behind it fill the room above a table that floats lower', () => {
+  const entries = [{ table: table(5000), inline: false }];
+  const lines = [row(0, 1600), { tableIndex: 0 }, row(1, 1600), row(2, 1600), row(3, 1600)];
+  const flows = (turned) =>
+    [1, 2, 3].map((number) => ({ paragraph: number, page_break: number === turned }));
+  assert.deepEqual(order(withLinesAboveTables(lines, entries, flows())), [
+    '0',
+    '1',
+    '2',
+    'table',
+    '3',
+  ]);
+  assert.deepEqual(order(withLinesAboveTables(lines, entries, flows(2))), [
+    '0',
+    '1',
+    'table',
+    '2',
+    '3',
+  ]);
+  // The empty line of the paragraph itself makes no such room.
+  assert.deepEqual(order(withLinesAboveTables(lines.slice(1), entries, flows())), [
+    'table',
+    '1',
+    '2',
+    '3',
+  ]);
+});

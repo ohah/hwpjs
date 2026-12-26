@@ -30,6 +30,7 @@ import { paginatePictureRows } from './picture-page-flow.mjs';
 import { tableBodyFlowFailure } from './table-body-flow-policy.mjs';
 import { measureTableColumnParagraph, remeasureTableColumnRow } from './table-column-content.mjs';
 import {
+  inlineTablesAboveTable,
   belowHostFloatingTableFlow,
   pageFootTableFlow,
   withoutSpaceBelowTables,
@@ -60,6 +61,8 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
 import { blockTable } from './block-table-source.mjs';
+import { withLinesAboveTables } from './lines-above-table.mjs';
+import { measureWholeTableHost } from './whole-table-host-flow.mjs';
 import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
 import { lineAboveWideTable, tableOuterWidth } from './line-above-wide-table.mjs';
 
@@ -466,13 +469,14 @@ export function layoutTableBodyContent(
       );
       if (sourceFlow?.single_column === false)
         return unavailable('UnsupportedMixedTableHostColumns');
-      const plan = measureMixedTableHost(
+      const members = siblings.map((tableIndex) => ({ entry: entries[tableIndex], tableIndex }));
+      const plan = inlineTablesAboveTable(
         host,
-        siblings.map((tableIndex) => ({ entry: entries[tableIndex], tableIndex })),
-        reference.boxes.page.width,
-        measure,
-        remaining,
-        { overlays: hostOverlays, textAnchors },
+        members,
+        measureMixedTableHost(host, members, reference.boxes.page.width, measure, remaining, {
+          overlays: hostOverlays,
+          textAnchors,
+        }),
       );
       if (plan.state !== 'measured') return plan;
       for (const { indices, flow } of plan.inlineFlows) {
@@ -628,6 +632,16 @@ export function layoutTableBodyContent(
             ),
           ],
         };
+        const whole = columnZones
+          ? null
+          : measureWholeTableHost(
+              paragraph,
+              hostEntries,
+              reference.boxes.page.width,
+              measure,
+              remaining,
+              hostAnchors,
+            );
         const hostFlow = columnZones
           ? measureBlockTableColumnHost(
               paragraph,
@@ -638,14 +652,15 @@ export function layoutTableBodyContent(
               remaining,
               hostAnchors,
             )
-          : measureBlockTableHost(
+          : (whole ??
+            measureBlockTableHost(
               paragraph,
               hostEntries,
               reference.boxes.page.width,
               measure,
               remaining,
               hostAnchors,
-            );
+            ));
         if (hostFlow.state !== 'measured') return hostFlow;
         remaining -= hostFlow.rowCount;
         const lines = pageFootTableFlow(hostEntries, hostFlow);
@@ -781,7 +796,11 @@ export function layoutTableBodyContent(
               paginatePictureRows(rows, setting, flows, picturesIn(rows), body, options),
           }
         : {};
-  const flowing = withoutSpaceBelowTables(sequence, entries, flows);
+  const flowing = withoutSpaceBelowTables(
+    columnZones ? sequence : withLinesAboveTables(sequence, entries, flows),
+    entries,
+    flows,
+  );
   let result = layoutMeasuredMultipleTables(entries, flowing, setting, flows, {
     maxRows,
     rowFitsColumn: inlineTableRowFitsPaper,
