@@ -82,6 +82,7 @@ export const SURFACE_READ_KINDS = Object.freeze([
   'document-properties',
   'reference-sources',
   'table-background-bytes',
+  'ole-preview',
   'master-pages',
   'master-page-content',
   'master-page-bytes',

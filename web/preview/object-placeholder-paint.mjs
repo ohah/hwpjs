@@ -38,8 +38,41 @@ export function undrawnObjectPlaceholders(layout, drawn) {
   );
 }
 
-export function paintObjectPlaceholders(ctx, items, scrollTop, height) {
-  for (const { rectangle, kind } of items)
-    if (rectangle && rectangle.y + rectangle.height > scrollTop && rectangle.y < scrollTop + height)
-      paintPlaceholderBox(ctx, rectangle, scrollTop, labels[kind] ?? '개체');
+/** `previewOf` gives the picture that an object keeps of itself. A box stands in for the others. */
+export function paintObjectPlaceholders(ctx, items, scrollTop, height, previewOf = () => null) {
+  for (const item of items) {
+    const { rectangle, kind } = item;
+    if (
+      !rectangle ||
+      rectangle.y + rectangle.height <= scrollTop ||
+      rectangle.y >= scrollTop + height
+    )
+      continue;
+    const preview = previewOf(item);
+    if (preview)
+      ctx.drawImage(
+        preview,
+        rectangle.x,
+        rectangle.y - scrollTop,
+        rectangle.width,
+        rectangle.height,
+      );
+    else paintPlaceholderBox(ctx, rectangle, scrollTop, labels[kind] ?? '개체');
+  }
+}
+
+/** The objects of a list under the text, over it and among it. */
+export function placeholderLayers(items, oles = []) {
+  const layers = { behind: [], front: [], page: [] };
+  for (const item of items) {
+    const source =
+      item.kind === 'oles'
+        ? (oles.find((ole) => ole.section === item.section && ole.oleNode === item.node)?.source ??
+          null)
+        : null;
+    const flow = source?.flow;
+    const layer = { 2: 'behind', 3: 'front' }[flow?.text_wrap] ?? 'page';
+    layers[layer].push({ item, source, order: flow?.z_order });
+  }
+  return layers;
 }

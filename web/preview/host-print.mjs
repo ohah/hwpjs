@@ -227,6 +227,9 @@ export async function capturePrintPages(
       renderer.tableBackgroundReader((section, listNode) =>
         read({ kind: 'table-background-bytes', section, listNode }),
       );
+      renderer.olePreviewReader((section, oleNode) =>
+        read({ kind: 'ole-preview', section, oleNode }),
+      );
       renderer.masterPageReader(masterPageReader(read));
       if (!chartOptions) return;
       if (content.format === 'hwp5')

@@ -233,6 +233,7 @@ import { createPageLayoutSession } from './page-layout-session.mjs';
 import {
   paintedObjectKeys,
   paintObjectPlaceholders,
+  placeholderLayers,
   undrawnObjectPlaceholders,
 } from './object-placeholder-paint.mjs';
 import { layoutHwp5PageContent } from './hwp5-page-layout.mjs';
@@ -280,6 +281,7 @@ import {
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
 import { paintPagePaper } from './page-paper-paint.mjs';
 import { emphasisedLetters, paintEmphasisMarks } from './character-emphasis-paint.mjs';
+import { createOlePreviews } from './ole-previews.mjs';
 import { createMasterPageUnderlay } from './master-page-underlay.mjs';
 import { paintPageNumberGlyphs } from './page-number-glyphs.mjs';
 import { checkBoxProxyBoxes, hitCheckBoxProxy } from './checkbox-proxy-geometry.mjs';
@@ -550,6 +552,7 @@ export function createRenderer(
       schedule();
     },
   });
+  const olePreviews = createOlePreviews({ decode: decodePicture, changed: () => schedule() });
   const masterPages = documentOutput
     ? null
     : createMasterPageUnderlay({
@@ -1159,6 +1162,19 @@ export function createRenderer(
         failed(error?.message || 'ChartPreviewPaintFailed');
       }
     };
+    const placeholders = placeholderLayers(objectPlaceholders, pictureDisplay.oles);
+    const previewOf = ({ item, source }) => olePreviews.bitmap(resourceDocument, item, source);
+    const paintPlaceholder = (placeholder) =>
+      paintObjectPlaceholders(ctx, [placeholder.item], viewport.scrollTop, height, () =>
+        previewOf(placeholder),
+      );
+    layout.undrawnObjectCount = Object.values(placeholders)
+      .flat()
+      .filter((placeholder) => !previewOf(placeholder)).length;
+    if (olePreviews.pending()) canvas.dataset.olePending = 'true';
+    else delete canvas.dataset.olePending;
+    for (const placeholder of placeholders.behind)
+      behindObjects.add(placeholder.order, () => paintPlaceholder(placeholder));
     const pageCharts = [];
     for (const item of output?.scene.charts ?? chartLayers.items) {
       const order = chartLayerOrder(content, item.target, 'behind');
@@ -1396,7 +1412,7 @@ export function createRenderer(
         ctx.fillStyle = '#bad9f4';
       }
       for (const item of pageCharts) paintChart(item);
-      paintObjectPlaceholders(ctx, objectPlaceholders, viewport.scrollTop, height);
+      for (const placeholder of placeholders.page) paintPlaceholder(placeholder);
       const chartPreviews = paintedCharts.filter((item) => !item.placeholder);
       const sourceSpacing = chartPreviews.filter(
         (item) =>
@@ -2265,6 +2281,8 @@ export function createRenderer(
     for (const item of output?.scene.rectangles ??
       rectangleLayers.front.filter((item) => !inLine(item) && !grouped.has(item)))
       frontObjects.add(item.zOrder, () => paintRectangles([item]));
+    for (const placeholder of placeholders.front)
+      frontObjects.add(placeholder.order, () => paintPlaceholder(placeholder));
     // A chart in front of the text was painted with the page, and covers what is below it now.
     for (const item of paintedCharts) {
       const order = chartLayerOrder(content, item.target, 'front');
@@ -3430,6 +3448,10 @@ export function createRenderer(
       queuedTypingHold = null;
       pictureRefreshGate.clear();
       tableBackgroundReader = read;
+    },
+    olePreviewReader(read) {
+      olePreviews.connect(read);
+      schedule();
     },
     masterPageReader(read) {
       masterPages?.connect(read);

@@ -2071,6 +2071,9 @@ export function createCanvasSurface({
     renderer.tableBackgroundReader((section: number, listNode: number) =>
       resource('table-background-bytes', { section, listNode }, 'bytes'),
     );
+    renderer.olePreviewReader((section: number, oleNode: number) =>
+      resource('ole-preview', { section, oleNode }, 'bytes'),
+    );
     renderer.masterPageReader(
       masterPageReader(({ kind, ...payload }: { kind: string }, field: string) =>
         resource(kind, payload, field),

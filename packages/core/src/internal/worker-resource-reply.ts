@@ -20,6 +20,7 @@ export function workerResourceReply(
       'convert-object',
       'table-background-bytes',
       'master-page-bytes',
+      'ole-preview',
     ].includes(reply.kind) ||
     reply.error !== undefined ||
     typeof Object.getOwnPropertyDescriptor(reply, 'bytes')?.get !== 'function'

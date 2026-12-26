@@ -208,6 +208,7 @@ export function fixture() {
     pictureReader() {},
     tableBackgroundReader() {},
     masterPageReader() {},
+    olePreviewReader() {},
     chartReader() {},
     hwp5ChartReader() {},
     chartResizeSelection() {},

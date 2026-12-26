@@ -199,6 +199,7 @@ import { createTypingHistory } from './typing-history.mjs';
 import { composeTableDocument } from './table-document.mjs';
 import { convertObjectDocument } from './object-conversion.mjs';
 import { createMasterPageRuntime, masterPagesOf } from './master-page-runtime.mjs';
+import { olePresentation } from './ole-presentation.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 import { applyObjectEdits } from './object-edits.mjs';
 
@@ -3615,6 +3616,16 @@ export function createReaderRuntime({
           section: message.section,
           listNode: message.listNode,
           bytes: backgroundBytes,
+        });
+      } else if (message.kind === 'ole-preview') {
+        if (!editor || format !== 'hwpx') throw Error('OlePreviewUnavailable');
+        const { section, oleNode } = message;
+        reply({
+          kind: message.kind,
+          bytes: olePresentation(
+            editor.oleBytes(section, oleNode, { allowExternalPackagedCopy: true }).bytes,
+            editor.oleSource(section, oleNode).draw_aspect,
+          ),
         });
       } else if (message.kind === 'copy-object') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('ObjectPasteUnavailable');
