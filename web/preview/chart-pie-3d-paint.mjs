@@ -33,6 +33,17 @@ export function validChartPie3D(value) {
   }
   return true;
 }
+/** The wall is lit like a cylinder: brightest in front and dark at both ends. */
+function wallShade(ctx, center, radius) {
+  if (typeof ctx.createLinearGradient !== 'function') return 'rgba(0,0,0,0.25)';
+  const shade = ctx.createLinearGradient(center - radius, 0, center + radius, 0);
+  for (let step = 0; step <= 16; step++) {
+    const share = step / 8 - 1;
+    const light = 0.17 + 0.695 * Math.sqrt(1 - share ** 2);
+    shade.addColorStop(step / 16, `rgba(0,0,0,${(1 - light).toFixed(3)})`);
+  }
+  return shade;
+}
 export function paintChartPie3D(ctx, value, plot, x, y, color) {
   if (
     !validChartPie3D(value) ||
@@ -41,8 +52,9 @@ export function paintChartPie3D(ctx, value, plot, x, y, color) {
     plot.height <= 0
   )
     return false;
-  const size = Math.min(plot.width, plot.height),
-    fit = 1 / Math.max(1, value.ratio + value.wall_ratio / 2);
+  // Hangul leaves the height of the wall free above the pie as well, so the pie stands in the middle.
+  const size = Math.min(plot.width, plot.height / (value.ratio + value.wall_ratio)),
+    fit = 1;
   const rows = value.pie.slices.map((slice) => {
     const radius = slice.radius * size * fit,
       thickness = radius * value.wall_ratio;
@@ -76,7 +88,7 @@ export function paintChartPie3D(ctx, value, plot, x, y, color) {
       ctx.ellipse(cx, cy + thickness, radius, ry, 0, wall.end_angle, wall.start_angle, true);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillStyle = wallShade(ctx, cx, radius);
       ctx.fill();
     }
     for (const { slice, cx, cy, radius } of rows) {

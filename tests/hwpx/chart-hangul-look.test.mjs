@@ -9,7 +9,11 @@ import { placeOfPieGroups } from '../../web/preview/chart-of-pie-paint.mjs';
 import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
-import { context } from './chart-family-model.mjs';
+import { chartFirstCircularSeries } from '../../web/preview/chart-circular-series.mjs';
+import { paintChartPie3D } from '../../web/preview/chart-pie-3d-paint.mjs';
+import { chartPiePrimitives } from '../../web/preview/chart-pie-primitives.mjs';
+import { chartStockPrimitives } from '../../web/preview/chart-stock-primitives.mjs';
+import { context, model } from './chart-family-model.mjs';
 import { basicChart, boxChart } from './print-chart-model.mjs';
 
 // The pictures that Hangul stores in HWPX files show a chart of 430 by 250
@@ -235,6 +239,77 @@ test('both circles of a split pie and their connecting lines match the picture',
     near((x2 - x1) * (x2 - secondary.x) + (y2 - y1) * (y2 - secondary.y), 0, 1e-6, '직각');
     near(Math.hypot(x1 - primary.x, y1 - primary.y), primary.radius, 1e-6, '시작 점');
   }
+});
+
+test('a pie beside a bar is as large as in the picture, and a solid pie fills the height', () => {
+  const split = basicChart('pieChart', [[10, 3.5, 1.5, 1.2]], 'col', QUARTERS);
+  split.plots[0].kind = 'ofPieChart';
+  Object.assign(split.plot_settings[0], {
+    first_slice_angle: null,
+    of_pie_type: { node: 5, value: 'bar' },
+    second_pie_size: { node: 6, value: 75 },
+    gap_width: { node: 7, value: 100 },
+  });
+  const { layout, primitives } = draw(hangul(split, ['판매']));
+  const { plot } = layout;
+  const { primary, secondary } = placeOfPieGroups(primitives.of_pie, plot, plot.x, plot.y);
+  near(primary.radius, 86.3, 1.5, '첫 원 반지름');
+  near(secondary.radius * 2, 129.3, 2, '막대 높이');
+  near(secondary.x - secondary.radius / 2 - primary.x - primary.radius, 43.5, 2, '사이');
+
+  const { pie } = chartPiePrimitives(basicChart('pieChart', [[10, 3.5, 1.5, 1.2]]), 3);
+  const solid = { pie, ratio: 0.483, wall_ratio: 0.2, rotation: 0, walls: [] };
+  const calls = [];
+  const ctx = new Proxy(
+    {},
+    {
+      get:
+        (_, name) =>
+        (...args) =>
+          void calls.push([name, ...args]),
+    },
+  );
+  assert.equal(
+    paintChartPie3D(ctx, solid, { width: 340, height: 183 }, 0, 0, () => '#000000'),
+    true,
+  );
+  const [, x, y, radius, height] = calls.find(([name]) => name === 'ellipse');
+  near(x, 170, 0.1, '가운데');
+  near(radius, 134.5, 1.5, '반지름');
+  near(height, 65, 1, '세로 반지름');
+  near(y + (0.2 * radius) / 2, 91.5, 0.1, '높이의 가운데');
+});
+
+test('a series without a value is passed over in a pie and counts as zero among prices', () => {
+  const rows = [
+    [null, null],
+    [10, 3.5],
+  ].map((values, i) => ({
+    series_node: i + 1,
+    points: values.map((value) => ({ value })),
+  }));
+  const chosen = (kind) => chartFirstCircularSeries({ kind, rows }).row.series_node;
+  assert.equal(chosen('pieChart'), 2);
+  assert.equal(chosen('ofPieChart'), 1);
+
+  const prices = model('stockChart', [[44], [55], [11], [null], [32]]);
+  prices.blank_policy = { node: 6, value: 'gap' };
+  prices.plot_settings[0].stock = {
+    high_low_node: 600,
+    up_down_node: 601,
+    up_node: 602,
+    down_node: 603,
+    gap_width: { node: 604, value: 150 },
+  };
+  for (const [index, settings] of prices.series_settings.entries()) {
+    settings.index = { value: index };
+    settings.order = { value: index };
+    settings.stroke = { no_fill_node: 900 + index };
+  }
+  const { stock } = chartStockPrimitives(prices, 3);
+  assert.deepEqual([stock.high_low[0].minimum, stock.high_low[0].maximum], [0, 55]);
+  assert.equal(stock.bodies[0].direction, 'down');
+  assert.equal(stock.bodies[0].last_y, stock.high_low[0].y1);
 });
 
 test('a column chart with depth keeps its front and depth in the measured proportion', () => {

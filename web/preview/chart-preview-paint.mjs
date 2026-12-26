@@ -80,7 +80,6 @@ export function paintChartPreview(
         'bar_3d',
         'family_geometry',
         'categories',
-        'legend',
       ].some((key) => item.primitives[key] !== undefined))
   )
     return false;
@@ -211,16 +210,6 @@ export function paintChartPreview(
     const left = item.x + data.x;
     const top = item.y - scrollTop + data.y;
 
-    if (empty) {
-      ctx.font = chartFont(look.label);
-      ctx.fillStyle = '#666';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        '표시 계열에 숫자 데이터 없음',
-        item.x + item.width / 2,
-        item.y - scrollTop + item.height / 2,
-      );
-    }
     if (presentation.grid) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
     const drawing = { fill, slice, style, label: look.label };
     if (family && !paintChartFamily(ctx, family, data, left, top, drawing)) return false;

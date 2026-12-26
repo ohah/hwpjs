@@ -2,7 +2,7 @@ import { chartCircularData } from './chart-circular-data.mjs';
 import { chartFirstCircularSeries } from './chart-circular-series.mjs';
 import { chartBlankPolicy } from './chart-blank-policy.mjs';
 
-// Explicit no-data preview, never substitute later series or invent zeroes.
+// Only the title and the names of the slices show, as in Hangul.
 export function emptyCircularPreview(display, plotNode, rejected) {
   if (!['MissingPieValue', 'MissingOfPieValue'].includes(rejected?.reason)) return rejected;
   const data = chartCircularData(display, plotNode);
@@ -25,6 +25,12 @@ export function emptyCircularPreview(display, plotNode, rejected) {
       category_count: row.points.length,
       non_displayed_series_nodes: selected.non_displayed_series_nodes,
     },
+    legend: row.points.map((point, index) => ({
+      series_node: row.series_node,
+      color_key: index,
+      point_index: point.index,
+      text: point.category,
+    })),
     warnings: [
       ...selected.warnings,
       ...policy.warnings,

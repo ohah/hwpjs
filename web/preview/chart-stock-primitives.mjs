@@ -10,8 +10,8 @@ export function chartStockPrimitives(display, plotNode) {
   if (data.ordering.state !== 'ready') return data.ordering;
   const settings = data.settings;
   if (!settings) return unavailable('MissingStockSettings');
-  if (settings.up_down_node !== null && data.empty_value_series_nodes.length)
-    return unavailable('UnsupportedStockBlankSeriesWithBodies');
+  // Hangul counts a series without any value as zero, for the lines and as the last price.
+  const zeroSeries = data.empty_value_series_nodes.length > 0;
   const warnings = ['PreviewStockEndpoints', 'SourceStylesNotApplied', ...data.blank_warnings],
     highLow = [],
     bodies = [],
@@ -24,7 +24,10 @@ export function chartStockPrimitives(display, plotNode) {
     if (settings.gap_width === null) warnings.push('PreviewDefaultStockGap');
   }
   const scale = createChartValueScale(
-    data.rows.flatMap((row) => row.values.map((point) => point.value)),
+    [
+      ...data.rows.flatMap((row) => row.values.map((point) => point.value)),
+      ...(zeroSeries ? [0] : []),
+    ],
     data.value_scaling,
     { includeZero: false },
   );
@@ -74,8 +77,8 @@ export function chartStockPrimitives(display, plotNode) {
     }
     const present = ordered.filter(Boolean);
     if (settings.high_low_node !== null && present.length) {
-      let minimum = Infinity,
-        maximum = -Infinity;
+      let minimum = zeroSeries ? 0 : Infinity,
+        maximum = zeroSeries ? 0 : -Infinity;
       for (const point of present) {
         minimum = Math.min(minimum, point.value);
         maximum = Math.max(maximum, point.value);
@@ -91,9 +94,10 @@ export function chartStockPrimitives(display, plotNode) {
         maximum,
       });
     }
-    if (gap !== null && points[0] && points.at(-1)) {
+    const closing = zeroSeries ? { value: 0, value_ordinal: null, y: project(0) } : points.at(-1);
+    if (gap !== null && points[0] && closing) {
       const first = points[0],
-        last = points.at(-1),
+        last = closing,
         width = 1 / data.rows.length / (1 + gap / 100);
       if (first.value !== last.value && first.y === last.y)
         return unavailable('UnrepresentableStockBody');

@@ -2,17 +2,34 @@ import { validChartCircularGroup, paintChartCircularGroup } from './chart-pie-pa
 
 /** Share of the plot width that both groups and the gap take up. */
 const FILL = 0.96;
-const BAR_WIDTH = 0.45;
+const BAR_WIDTH = 0.5;
 const CONNECTOR = '#000000';
 
-/** The gap is a percentage of the radius of the first pie. */
+/** The gap is a percentage of the radius of the first pie, and half of that before a bar. */
 export function placeOfPieGroups(value, plot, x, y) {
   const ratio = value.second_pie_size / 100;
   const shares = 1 + ratio + value.gap_width / 200;
   const size = Math.min(plot.height, (plot.width * FILL) / shares);
-  const left = x + (plot.width - size * shares) / 2;
   const middle = y + plot.height / 2;
   const second = (size * ratio) / 2;
+  if (value.plot_type === 'bar') {
+    const barSize = Math.min(
+      plot.height,
+      (plot.width * FILL) / (1 + ratio * BAR_WIDTH + value.gap_width / 200),
+    );
+    const bar = barSize * ratio * BAR_WIDTH,
+      gap = (barSize * value.gap_width) / 400,
+      start = x + (plot.width - barSize - gap - bar) / 2;
+    return {
+      primary: { x: start + barSize / 2, y: middle, radius: barSize / 2 },
+      secondary: {
+        x: start + barSize + gap + bar / 2,
+        y: middle,
+        radius: (barSize * ratio) / 2,
+      },
+    };
+  }
+  const left = x + (plot.width - size * shares) / 2;
   return {
     primary: { x: left + size / 2, y: middle, radius: size / 2 },
     secondary: { x: left + size * shares - second, y: middle, radius: second },
