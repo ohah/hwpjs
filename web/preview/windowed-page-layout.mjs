@@ -488,7 +488,7 @@ function ownerOf(item, outline, nodes) {
  * The items of a list that the part lays out again: those on its pages, or of its paragraphs for
  * lists that name no page. Undefined when an item tells neither.
  */
-function ownItems(items, { first, last, from, to }, outline, nodes) {
+function ownItems(items, { first, last, from, to }, outline, nodes, stale = false) {
   const own = [];
   for (const [index, item] of items.entries()) {
     if (!item || typeof item !== 'object') return undefined;
@@ -498,7 +498,9 @@ function ownItems(items, { first, last, from, to }, outline, nodes) {
     // The separator of the notes stands on its page without a name.
     if (owner === undefined && !paged) return undefined;
     // A header, and what hangs in it, belongs to a paragraph on another page.
-    if (first > 0 && (owner === null || owner < from || owner > to)) continue;
+    // Pages that are still as before the change may show again what is in front of the part by now.
+    if (first > 0 && (owner === null || (!(stale && paged) && (owner < from || owner > to))))
+      continue;
     if (!paged && (owner < from || owner > to)) continue;
     own.push(index);
   }
@@ -572,12 +574,12 @@ function freshItems(items, { first, last }, { inside, behindNodes }) {
 }
 
 /** Which items of each list the pages of a part take the place of. */
-function ownedItems(whole, laid, range, { outline, nodes }) {
+function ownedItems(whole, laid, range, { outline, nodes, stale }) {
   const owned = new Map();
   for (const key of new Set([...Object.keys(whole), ...Object.keys(laid)])) {
     const items = whole[key] ?? [];
     if (key === 'pages' || !Array.isArray(items) || !Array.isArray(laid[key] ?? [])) continue;
-    const own = ownItems(items, range, outline, nodes);
+    const own = ownItems(items, range, outline, nodes, stale);
     if (!own) return null;
     owned.set(key, own);
   }
@@ -653,6 +655,18 @@ function itemOwners(work, { outline, nodes, content: shown = work.content }) {
   };
 }
 
+/** What the new part says of all its pages, where neither the old part nor the whole says so. */
+function unknownValue(layout, before, after) {
+  return Object.keys({ ...layout, ...after }).find(
+    (key) =>
+      !Array.isArray(layout[key] ?? after[key]) &&
+      !COUNTS.test(key) &&
+      key !== 'height' &&
+      !sameValue(before[key], after[key]) &&
+      !sameValue(layout[key], after[key]),
+  );
+}
+
 /** Takes the pages between from the part, and the rest from the layout of the text before. */
 function joinPages(
   basis,
@@ -674,13 +688,7 @@ function joinPages(
       );
       if (!next) return report(`order:${key}`);
       if (items || next.length) result[key] = next;
-    } else if (
-      !COUNTS.test(key) &&
-      key !== 'height' &&
-      !sameValue(before[key], fresh) &&
-      !sameValue(items, fresh)
-    )
-      return report(`value:${key}`);
+    }
   }
   const { pages } = layout,
     more = count - pages.length;
@@ -828,6 +836,9 @@ function layoutStretch(work, { oldFirst, newFirst, from, newFrom, to, sections, 
   const laid = work.layoutPart(part.content, work.measure, moves);
   if (laid?.state !== 'paginated' || laid.limited) return report(`after:${laid?.error}`, laid);
   const after = finishPart(part, laid, basis);
+  // The new part may lack an object of the old one, and is then laid out in another way.
+  const unknown = unknownValue(layout, before, after);
+  if (unknown) return report(`value:${unknown}`);
   const count = filledPages(part, after, open);
   const moved = (page) =>
     Object.fromEntries(
@@ -977,10 +988,11 @@ export function continuePages(rest) {
   while (newFirst > seam - BACK_PAGES && !begins(newFirst)) newFirst--;
   if (!begins(newFirst)) return report('start');
   const newFrom = newFirst ? placed[newFirst - 1].last + 1 : 0;
-  let oldFirst = Math.min(newFirst, finalPage);
+  // The same paragraphs may have stood some pages further on, or in front.
+  let oldFirst = finalPage;
   while (oldFirst > 0 && !(spans[oldFirst].clean && spans[oldFirst].before + 1 <= newFrom - more))
     oldFirst--;
-  const last = Math.min(Math.max(seam, oldFirst) + STEP_PAGES, finalPage);
+  const last = Math.min(oldFirst + (seam - newFirst) + STEP_PAGES, finalPage);
   if (last - oldFirst > MAX_PAGES) return report('far');
   const place = {
     oldFirst,
@@ -1018,7 +1030,7 @@ export function continuePages(rest) {
     to: stretch.range.to + more,
   };
   if (range.last < seam) return report('flow');
-  const whole = { layout: rest.layout, outline: now, nodes: rest.nodes };
+  const whole = { layout: rest.layout, outline: now, nodes: rest.nodes, stale: true };
   const owned = ownedItems(rest.layout, after, range, whole);
   const joined =
     owned &&

@@ -6,6 +6,7 @@ import { createPageLayoutSession } from '../web/preview/page-layout-session.mjs'
 import { inlinePictureIndex } from '../web/preview/picture-inline.mjs';
 import { createPreviewTextMeasure } from '../web/preview/preview-text-measure.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+import { withStatedTables } from '../web/preview/stated-table-height.mjs';
 import { createTextStyle } from '../web/preview/text-style.mjs';
 
 const wasmModule = await WebAssembly.compile(
@@ -81,7 +82,7 @@ async function openLongDocument() {
   const rows = plain();
   for (let at = 0; at < rows.length; at += Math.ceil(rows.length / 10))
     await type(rows[at], '글이 여러 쪽에 걸치도록 넣은 문장입니다. '.repeat(70));
-  return { send, type, plain, content: () => content };
+  return { send, type, plain, content: () => withStatedTables(content) };
 }
 
 test('an edit lays out the pages around it like the whole document', async () => {

@@ -45,6 +45,8 @@ export function compareContents(before, after, report = () => {}) {
   const moves = { paragraphs: shift, from: Infinity, section: null, nodes: 0, firstNode: Infinity };
   const same = (one, two, key, section, moved) => {
     if (Object.is(one, two)) return true;
+    // What a table tells of its height follows from its cells, and those are compared as well.
+    if (typeof one === 'function' && typeof two === 'function') return true;
     if (typeof one === 'number' && typeof two === 'number') {
       if (moved && PARAGRAPH.has(key)) return two - one === shift;
       if (!NODE.test(key) && !NODES.has(key)) return false;
