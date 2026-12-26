@@ -4,7 +4,7 @@ import { displayDocumentParagraph } from '../../js/document-text-coordinates.mjs
 import { clipText } from './content.mjs';
 const inlineText = {
   tab: '\t',
-  fw_space: '\u3000',
+  fw_space: '\u2007',
   nb_space: '\u00a0',
   line_break: '↵',
   hypen: '\u00ad',

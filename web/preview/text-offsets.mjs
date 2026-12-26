@@ -30,9 +30,9 @@ export function retainedTextView(paragraph) {
       chunks.push('\u00ad');
       display++;
     } else if ((t.code === 30 || t.code === 31) && t.raw.length === 2) {
-      // A nonbreaking display placeholder, not a claim of Hangul fixed-space metrics.
-      // The source control remains one unit and native deletion policy is unchanged.
-      chunks.push('\u00a0');
+      // 30 keeps words together and 31 is the space of a fixed width. The source control remains one
+      // unit and native deletion policy is unchanged.
+      chunks.push(t.code === 30 ? '\u00a0' : '\u2007');
       display++;
     } else if (retained(t.code) && t.raw.length === 16) {
       chunks.push(t.code === 9 ? '\t' : t.code === 3 ? '«' : t.code === 4 ? '»' : '\ufffc');

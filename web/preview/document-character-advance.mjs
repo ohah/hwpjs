@@ -100,10 +100,13 @@ const squareOf = (source) =>
 
 /**
  * Null for a letter or a font of which nothing is known. `source` names the font of the letter. A
- * space is half a square in every font, the one that keeps words together and the fixed one too.
+ * space is half a square in every font, the one that keeps words together too. The one of a fixed
+ * width is a quarter: side by side in the title of a saved first page, two of them are as wide as a
+ * space.
  */
 export function documentCharacterAdvance(character, source) {
-  if (/[ \u00a0\u2007]/.test(character)) return 0.5;
+  if (character === ' ' || character === '\u00a0') return 0.5;
+  if (character === '\u2007') return 0.25;
   if (!source) return null;
   const code = character.charCodeAt(0);
   if (code < 0x7f) return code > 0x20 ? latinAdvance(character, source.name) : null;

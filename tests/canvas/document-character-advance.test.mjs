@@ -22,8 +22,9 @@ test('Hangul fills the square of its font and a space takes half of it', () => {
   );
   assert.equal(documentCharacterAdvance('가', font('신명 태고딕', { attributes: 2 })), 1);
   assert.equal(documentCharacterAdvance('가', font('신명 태고딕', { attributes: 1 })), null);
-  for (const space of [' ', '\u00a0', '\u2007'])
+  for (const space of [' ', '\u00a0'])
     assert.equal(documentCharacterAdvance(space, font('나눔고딕')), 0.5);
+  assert.equal(documentCharacterAdvance('\u2007', font('나눔고딕')), 0.25, 'a fixed space');
   assert.equal(documentCharacterAdvance('가', null), null);
 });
 

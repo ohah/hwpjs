@@ -10,7 +10,7 @@ const NEW_PARAGRAPH = { latinWord: true, hangulWord: false, condense: 0 };
 /** Whether a line may end between two characters that stand side by side in the text. */
 export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
   if (after === ' ') return false;
-  if (/[ \t\ufffc]/.test(before) || /[\t\ufffc]/.test(after)) return true;
+  if (/[ \t\u2007\ufffc]/.test(before) || /[\t\ufffc]/.test(after)) return true;
   if (hangulWord) return false;
   if (NEVER_FIRST.has(after) || NEVER_LAST.has(before)) return false;
   if (latinWord && isLatin(before) && isLatin(after))
