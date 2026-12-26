@@ -65,8 +65,8 @@ test "HWP5 note fragment endnote numbering, invalid body, limits and allocation 
     for ([_]u32{ 0x05000107, 0x05000300 }, [_]usize{ 16, 20 }, [_]usize{ 8, 16 }) |raw, control_size, list_size| {
         var early = try records.create(a, .{ .raw = raw }, opts, 0, 4096);
         defer early.deinit();
-        var it = @import("../record.zig").Iterator.init(early.records, .{});
-        for ([_]usize{ control_size, list_size, 22 }) |size| try std.testing.expectEqual(size, (try it.next()).?.payload.len);
+        var fields = @import("../record.zig").Iterator.init(early.records, .{});
+        for ([_]usize{ control_size, list_size, 22 }) |size| try std.testing.expectEqual(size, (try fields.next()).?.payload.len);
     }
     try std.testing.expectError(error.LimitExceeded, records.create(a, modern, opts, 1022, 4096));
     try std.testing.expectError(error.LimitExceeded, records.create(a, modern, opts, 0, fragment.records.len - 1));

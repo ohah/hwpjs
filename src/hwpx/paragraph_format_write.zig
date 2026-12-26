@@ -117,7 +117,7 @@ test "HWPX paragraph format writer keeps all actual fixture paragraphs unchanged
     try std.testing.expect(count > 0);
 }
 
-test "HWPX paragraph format structural save patches only reference and survives split reopen" {
+test "HWPX paragraph format structural save patches the reference, drops the old lines and survives split reopen" {
     const a = std.testing.allocator;
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/parashape.hwpx", a, .limited(4_000_000));
     defer a.free(bytes);
@@ -138,7 +138,12 @@ test "HWPX paragraph format structural save patches only reference and survives 
     const span = section.tree.elements[paragraph.template_element].start_tag;
     const opening = try write(a, &section.tree, paragraph.template_element, 0, 4096);
     defer a.free(opening);
-    const expected = try std.mem.concat(a, u8, &.{ section.tree.source[0..span.start], opening, section.tree.source[span.end..] });
+    // The saved lines of a changed paragraph no longer hold.
+    const cache = "<hp:linesegarray";
+    const cache_end = "</hp:linesegarray>";
+    const lines = std.mem.indexOfPos(u8, section.tree.source, span.end, cache).?;
+    const after = std.mem.indexOfPos(u8, section.tree.source, lines, cache_end).? + cache_end.len;
+    const expected = try std.mem.concat(a, u8, &.{ section.tree.source[0..span.start], opening, section.tree.source[span.end..lines], section.tree.source[after..] });
     defer a.free(expected);
     const saved = try session.save();
     defer a.free(saved);
