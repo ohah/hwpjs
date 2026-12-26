@@ -54,9 +54,34 @@ pub fn readTrees(a: std.mem.Allocator, section: *const Tree, header: *const Tree
         if (cells.items.len >= 100000) return error.LimitExceeded;
         try cells.append(a, .{ .table_node = table, .cell_node = node, .list_node = list, .border_fill_id = id, .style_index = index });
     }
+    try tableFills(a, section, header, &styles, &indices, &source_index);
     const owned = try cells.toOwnedSlice(a);
     errdefer a.free(owned);
     return .{ .cells = owned, .styles = try styles.toOwnedSlice(a) };
+}
+/// A table can have a fill of its own, which shows where its cells have none. Its style joins those
+/// of the cells. One that cannot be read leaves the cells as they are.
+fn tableFills(a: std.mem.Allocator, section: *const Tree, header: *const Tree, styles: *std.ArrayList(borders.Source), indices: *std.AutoHashMap(u32, usize), source_index: *?borders.Index) !void {
+    for (section.elements, 0..) |_, node| {
+        if (!fields.childIs(section, node, "tbl")) continue;
+        const id = (fields.optionalUnsigned(a, section, node, "borderFillIDRef", 4096) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => continue,
+        }) orelse continue;
+        if (id == 0 or indices.contains(id) or styles.items.len >= 4096) continue;
+        if (source_index.* == null) source_index.* = borders.Index.init(a, header);
+        var style = borders.readWithIndex(a, header, id, &source_index.*.?) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => continue,
+        };
+        if (style.fill_node == null) {
+            style.deinit();
+            continue;
+        }
+        errdefer style.deinit();
+        try indices.put(id, styles.items.len);
+        try styles.append(a, style);
+    }
 }
 pub fn read(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, section: usize) !Report {
     if (section >= session.sections.len) return error.InvalidSectionIndex;

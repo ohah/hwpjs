@@ -10,7 +10,7 @@ import { tableSemanticFaceFill } from './table-semantic-face-fill.mjs';
 import { OPAQUE_TOTAL_JPEG, selectedTableImageFill } from './table-image-fill.mjs';
 // 원본 선 종류와 단위를 Canvas 정책으로 변환합니다. 미지원 효과는 대체하지 않습니다.
 import { selectedFillPlan } from './selected-fill-plan.mjs';
-import { hwp5TableBorderPaintIndex } from './hwp5-table-border-plan.mjs';
+import { hwp5TableBorderPaintIndex, hwp5TableBorderPaintPlan } from './hwp5-table-border-plan.mjs';
 import { tableBorderStroke } from './table-border-stroke.mjs';
 export function tableBorderPaintPlan(style) {
   let fill, diagonal;
@@ -130,9 +130,33 @@ function hwpxBorderStroke(edge, index) {
   return tableBorderStroke({ edge: index, line: edge?.style, widthMm: width, color: edge?.color });
 }
 const key = (box) => `${box.section}:${box.tableNode}:${box.listNode}`;
+/** The colour of a table shows in those of its cells that have none. `fillOf` gives that colour. */
+function underTableFills(index, content, fillOf) {
+  for (const table of content.tables ?? []) {
+    const fill = fillOf(table);
+    if (fill?.state !== 'solid') continue;
+    for (const cell of table.cells ?? []) {
+      const key = `${table.section}:${table.tableNode}:${cell.listNode}`,
+        plan = index.cells.get(key);
+      if (plan && !plan.fill && ['none', 'strokes'].includes(plan.state))
+        index.cells.set(key, { ...plan, fill });
+    }
+  }
+  return index;
+}
+
 export function tableBorderPaintIndex(content) {
-  if (Array.isArray(content.hwp5BorderFillSources))
-    return addCreatedCellPaintIndex(hwp5TableBorderPaintIndex(content), content);
+  if (Array.isArray(content.hwp5BorderFillSources)) {
+    const styles = new Map(content.hwp5BorderFillSources.map((style) => [style.id, style]));
+    const fillOf = ({ layoutSource }) =>
+      layoutSource?.border_fill_id && styles.has(layoutSource.border_fill_id)
+        ? hwp5TableBorderPaintPlan(styles.get(layoutSource.border_fill_id)).fill
+        : null;
+    return addCreatedCellPaintIndex(
+      underTableFills(hwp5TableBorderPaintIndex(content), content, fillOf),
+      content,
+    );
+  }
   const index = {
     available: Array.isArray(content.tableBorderSources),
     cells: new Map(),
@@ -148,7 +172,20 @@ export function tableBorderPaintIndex(content) {
       index.cells.set(identity, plan);
     }
   }
-  return addCreatedCellPaintIndex(index, content);
+  const fills = new Map();
+  const fillOf = ({ section, pagination }) => {
+    const id = pagination?.border_fill_id;
+    if (!id) return null;
+    const key = `${section}:${id}`;
+    if (!fills.has(key)) {
+      const style = content.tableBorderSources
+        ?.find((report) => report.section === section)
+        ?.styles.find((row) => row.id === id);
+      fills.set(key, style ? tableBorderPaintPlan(style).fill : null);
+    }
+    return fills.get(key);
+  };
+  return addCreatedCellPaintIndex(underTableFills(index, content, fillOf), content);
 }
 export function tableBorderPlanForBox(index, box) {
   if (box.createdCell) return createdCellPlanForBox(index, box);
