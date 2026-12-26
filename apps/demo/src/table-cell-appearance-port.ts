@@ -11,7 +11,7 @@ import type { TableCellAppearanceDraft } from './table-cell-fill-draft.ts';
 export type { TableCellAppearanceDraft } from './table-cell-fill-draft.ts';
 import { tableCellStyleValues } from './table-cell-style-values.ts';
 // @ts-ignore Native source reports own current appearance, including unknown/none distinctions.
-import { observeTableCellAppearance } from '../../../js/table-cell-appearance-observation.mjs';
+import { createTableCellAppearanceObserver } from '../../../js/table-cell-appearance-observation.mjs';
 // @ts-ignore The shared planner owns rectangle coverage, merged boundaries and per-cell edges.
 import { tableBorderPlan } from '../../../js/table-border-plan.mjs';
 // @ts-ignore The runtime boundary owns exact batch/background wire validation.
@@ -155,6 +155,17 @@ export function tableCellAppearanceValues(
     };
   }
   return validateCellAppearance({ cells, background });
+}
+/** Core replaces the content of a document that changed. It never edits one. */
+const observers = new WeakMap<object, ReturnType<typeof createTableCellAppearanceObserver>>();
+function observeTableCellAppearance(
+  content: EditorState['content'],
+  target: { section: number; tableNode: number; listNode: number },
+) {
+  if (!content) return createTableCellAppearanceObserver(content)(target);
+  let observe = observers.get(content);
+  if (!observe) observers.set(content, (observe = createTableCellAppearanceObserver(content)));
+  return observe(target);
 }
 function readCurrent(state: EditorState, cell: TableCellAppearanceCapture['cell']) {
   const observed = cell

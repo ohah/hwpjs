@@ -97,10 +97,11 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   /** What the size and the font of a letter depend on besides the letter itself. */
   resolve.letterKey = (paragraph, unit) => {
     const shape = shapeAt(paragraph, unit, 'text');
-    if (!Number.isSafeInteger(shape?.id)) return null;
+    if (!Number.isSafeInteger(shape?.id) || !Number.isSafeInteger(shape.height)) return null;
     const language = languageAt(paragraph.text, unit);
     if (language === null) return null;
-    return (shape.id * 8 + language) * 2 + (paragraph.drawingText || paragraph.tableCell ? 1 : 0);
+    const place = paragraph.drawingText || paragraph.tableCell ? 1 : 0;
+    return ((shape.id * 8 + language) * 2 + place) * 1e6 + shape.height;
   };
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
