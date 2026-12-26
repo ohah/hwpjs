@@ -115,6 +115,18 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
         else => return err,
     };
     const shape = geometry.shape;
+    // The text of a memo stands outside the table, so it cannot go with its cell here.
+    const stays = try scratch.alloc(bool, cells.len);
+    @memset(stays, false);
+    for (shape.cells) |output| if (!output.fresh) {
+        stays[output.source] = true;
+    };
+    const rules = @import("../body/control_rules.zig");
+    for (cells, stays) |cell, kept| if (!kept) for (tree.nodes[cell.group.begin..cell.group.end]) |node| {
+        if (node.record.value != .control_header) continue;
+        const id = node.record.value.control_header.id;
+        if (id == rules.id("%%me") or id == rules.id("%unk")) return error.UnsupportedSourceTableGrid;
+    };
     for (shape.cells) |output| {
         if (output.fresh) continue;
         // The stored height is only a minimum. A narrower cell must still hold its objects.
@@ -349,8 +361,8 @@ pub fn retainedRuns(tree: Tree, paragraph: usize, end: usize) !usize {
     return result.runs;
 }
 
-/// Nested tables, column settings, drawings, numbers and links do not depend on
-/// the cell address. Formulas and unknown controls do or might, so they refuse.
+/// Nested tables, column settings, drawings, numbers, notes, memos and links do not
+/// depend on the cell address. Formulas and unknown controls do or might, so they refuse.
 fn keptRuns(tree: Tree, paragraph: usize, end: usize) !?usize {
     const rules = @import("../body/control_rules.zig");
     const node = tree.nodes[paragraph];
@@ -379,11 +391,19 @@ fn keptRuns(tree: Tree, paragraph: usize, end: usize) !?usize {
         if (control.kind != .extended) continue;
         while (direct < node.subtree_end and tree.nodes[direct].record.value != .control_header) : (direct = tree.nodes[direct].subtree_end) {}
         if (direct == node.subtree_end) return null;
-        const id = tree.nodes[direct].record.value.control_header.id;
-        if (id != std.mem.readInt(u32, control.data[0..4], .little) or rules.expectedCode(id) != control.code) return null;
+        const start = tree.nodes[direct].record.value.control_header;
+        const written = std.mem.readInt(u32, control.data[0..4], .little);
+        // Hangul writes the header of a memo field under the id of an unknown field.
+        const id = switch (@import("../body/control_identity.zig").resolve(written, start.id, control.code, start.properties) catch return null) {
+            .exact => start.id,
+            .observed_memo => written,
+            else => return null,
+        };
+        if (rules.expectedCode(id) != control.code) return null;
         switch (id) {
             rules.table_id, rules.column_id, rules.drawing_id, rules.equation_id, rules.id("atno"), rules.id("nwno"), rules.id("bokm") => {},
-            rules.id("%hlk") => fields += 1,
+            rules.id("fn  "), rules.id("en  "), rules.id("tcmt"), rules.id("idxm"), rules.id("tcps"), rules.id("tdut") => {},
+            rules.id("%hlk"), rules.id("%clk"), rules.id("%%me"), rules.id("%bmk"), rules.id("%xrf"), rules.id("%dte"), rules.id("%ddt"), rules.id("%pat"), rules.id("%mmg"), rules.id("%usr"), rules.id("%smr") => fields += 1,
             else => return null,
         }
         direct = tree.nodes[direct].subtree_end;

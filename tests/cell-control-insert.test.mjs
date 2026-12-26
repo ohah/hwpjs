@@ -40,6 +40,7 @@ const formats = {
       save: () => editor.save(),
       insert: (row, unit, options) =>
         editor.insertControl({ target: target(row, unit), ...options }),
+      grid: (request) => editor.editSourceTableGrid(request),
       note: (row, unit, body) =>
         editor.insertNote({
           target: target(row, unit),
@@ -69,6 +70,7 @@ const formats = {
         return saved.bytes ?? saved;
       },
       insert: (row, unit, options) => editor.insertControl({ ...place(row, unit), ...options }),
+      grid: (request) => editor.editSourceTableGrid({ ...request, layout: 'observed8' }),
       note: (row, unit, body) =>
         editor.insertNote({ ...place(row, unit), kind: 'footnote', body, resources }),
       deleteNote: (row, unit) => editor.deleteNote(place(row, unit)),
@@ -175,6 +177,42 @@ for (const [format, create] of Object.entries(formats)) {
     assert.equal((await document.content()).paragraphs[cell.paragraph].text, cell.text);
     for (let left = 3; left > 0; left--) document.undo();
     document.unchanged();
+  });
+
+  test(`${format}: a table with a note, a memo or a click field in a cell takes a row`, async () => {
+    const document = await open('noori');
+    const before = await document.content();
+    const cell = before.paragraphs.find((row) => row.tableCell && /^[가-힣]{4}$/.test(row.text));
+    const table = before.tables.find(({ cells }) =>
+      cells.some(({ paragraphs }) => paragraphs.includes(cell.paragraph)),
+    );
+    const clickField = { length: 1, name: '이름', guide: '안내' };
+    for (const add of [
+      () => document.note(cell, 2, '주석'),
+      () => document.insert(cell, 2, { kind: 'memo', memo: { length: 1 } }),
+      () => document.insert(cell, 2, { kind: 'click-field', clickField }),
+    ]) {
+      const added = add();
+      assert.equal(added.application, 'applied', added.error);
+      const place = (await document.content()).tables.find(
+        ({ anchorUnit, hostParagraph }) =>
+          anchorUnit === table.anchorUnit && hostParagraph === table.hostParagraph,
+      );
+      document.grid({
+        section: 0,
+        tableNode: place.tableNode,
+        expectedRows: place.rows,
+        expectedColumns: place.columns,
+        action: 'insert-row',
+        index: 1,
+      });
+      const { paragraphs, tables } = await document.content();
+      assert.ok(tables.some(({ rows }) => rows === place.rows + 1));
+      assert.equal(paragraphs[cell.paragraph].text.replace(/[«»\ufffc]/g, ''), cell.text);
+      document.undo();
+      document.undo();
+      document.unchanged();
+    }
   });
 
   for (const [name, kind] of [
