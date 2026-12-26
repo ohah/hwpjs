@@ -11,7 +11,16 @@ const css = (color) =>
   `#${[0, 8, 16].map((shift) => ((color >>> shift) & 255).toString(16).padStart(2, '0')).join('')}`;
 
 function hwp5Definitions(content) {
-  return (content.columnDisplaySources ?? []).map((source) => ({
+  // Cells and boxes can set columns of their own, which leave those of the page alone.
+  const body =
+    content.currentParagraphFlows &&
+    new Set(
+      content.currentParagraphFlows
+        .filter((flow) => flow.top_level === true)
+        .map((flow) => `${flow.section}:${flow.paragraph}`),
+    );
+  const ofBody = (source) => !body || body.has(`${source.section}:${source.current_paragraph}`);
+  return (content.columnDisplaySources ?? []).filter(ofBody).map((source) => ({
     section: source.section,
     paragraph: source.current_paragraph,
     unit: source.display_unit ?? 0,
