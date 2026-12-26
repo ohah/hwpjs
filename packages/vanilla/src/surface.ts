@@ -1537,7 +1537,8 @@ export function createCanvasSurface({
           (await hangParagraph?.(offset, firstLine)) === true,
         cellBlock: () => cellBlockEditor.capture(),
         pasteCells: (text: string) => cellBlockEditor.paste(text),
-        pasteObject: (html: string) => pasteObject(html),
+        pasteObject: (html: string, otherwise: () => void) =>
+          pasteObject(html) || pasteTables(html, otherwise),
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
@@ -2276,8 +2277,16 @@ export function createCanvasSurface({
     settled(run) {
       if (!direct.whenInputSettled(run, true)) void run();
     },
+    tablePlace: (target) => direct.tablePlace(target),
+    DOMParser: realm.DOMParser,
     status,
   });
+  /** Cells take the rows of a table one by one. */
+  const pasteTables = (html: string, otherwise: () => void) =>
+    !direct.hasCellBlock() &&
+    direct.tableCellPlace() === null &&
+    objectClipboard.pasteTables(html, otherwise);
+  let offered: { text: string; html: string } | null = null;
   const pasteObject = (html: string | null) =>
     objectClipboard.paste(html, direct.hasCellBlock() || direct.tableCellPlace() !== null);
   const surfaceClipboard = () =>
@@ -3903,14 +3912,30 @@ export function createCanvasSurface({
     keepSelection: (): { text: string; html: string } | null =>
       closed ? null : direct.keepSelection(),
     /** HTML that a clipboard gives with a text. Pasting that text takes its look along. */
-    offerPaste: (text: string, html: string): boolean => !closed && direct.offerPaste(text, html),
+    offerPaste(text: string, html: string): boolean {
+      if (closed) return false;
+      offered = { text, html };
+      return direct.offerPaste(text, html);
+    },
     /** A paste of text copied here or offered with HTML. Other text is not taken. */
     captureStyledPaste() {
       const state = editor.getEditorState();
       const capture = direct.captureStyledPaste();
-      return editor.getEditorState() === state
-        ? captureSurfacePaste(capture, (state.selection as SelectionTarget | undefined) ?? null)
-        : null;
+      if (editor.getEditorState() !== state) return null;
+      const captured = captureSurfacePaste(
+        capture,
+        (state.selection as SelectionTarget | undefined) ?? null,
+      );
+      offered = null;
+      return (
+        captured && {
+          ...captured,
+          paste: (text: string) =>
+            (offered?.text === text &&
+              pasteTables(offered.html, () => void captured.paste(text))) ||
+            captured.paste(text),
+        }
+      );
     },
     canPasteInput(): boolean {
       return !closed && (direct.canPasteInput() || cellBlockEditor.capture()?.writable === true);

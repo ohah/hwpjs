@@ -181,7 +181,7 @@ import {
   ownerSelectionRanges,
   selectionHoldsObject,
 } from './paragraph-selection.mjs';
-import { pasteLook, selectionLines } from './styled-clipboard.mjs';
+import { caretLook, pasteLook, selectionLines } from './styled-clipboard.mjs';
 import { observedParagraphHeading, unavailableHeading } from './paragraph-heading.mjs';
 import { adjacentOwnedParagraph } from './paragraph-navigation.mjs';
 import { paintUnderline } from './underline-paint.mjs';
@@ -3998,6 +3998,14 @@ export function createRenderer(
       return adjacentCell(content, layout, point, backward);
     },
     tableCellPlace: (point) => tableCellPlace(content, point),
+    tablePlace({ section, paragraph, startUnit }) {
+      const row = flushProjection().rows.find(
+        (item) => item.kind === 'text' && item.section === section && item.paragraph === paragraph,
+      );
+      const base = caretLook(content, { section, paragraph, unit: startUnit });
+      // A pixel is 75 HWPUNIT.
+      return row?.width > 0 && base ? { room: Math.floor(row.width * 75), base } : null;
+    },
     tableCellPoint: (place) => {
       flushProjection();
       return tableCellPoint(content, layout, place);

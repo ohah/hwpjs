@@ -9,4 +9,11 @@
 - 엔진이 서식을 거부하면 문서는 그대로이고, 글만 넣는 기존 편집으로 한 번 더 시도합니다.
 - HWPX에서는 서식 묶음 문맥(`formatting_batch_context.zig`)을 함께 써서 줄마다 머리 정보를 다시 읽지 않습니다. 모양이 번갈아 바뀌는 60줄이 21초에서 2초로 줄었습니다.
 
-확인: `tests/styled-paste.test.mjs`, `tests/styled-html.test.mjs`.
+## 바깥 표
+
+- `web/preview/html-table.mjs`가 HTML의 `<table>`을 줄과 칸으로 읽습니다. `rowspan`·`colspan`, 배경색, 테두리, 정렬, 열 너비를 봅니다. 맞닿은 두 칸은 보이는 쪽, 더 굵은 쪽의 선을 함께 씁니다. 너비가 적히지 않은 열은 글 길이로 정하고, 들어갈 자리보다 넓으면 줄입니다. 칸이 하나뿐인 표와 다른 표를 품은 표는 글로 봅니다.
+- 읽기 요청 `compose-tables`가 그 내용으로 작은 문서를 만듭니다(`web/preview/table-document.mjs`). HWP는 새 문서에 편집 명령을 실행해 만들고, HWPX는 새 문서의 XML에 직접 씁니다(`table-document-hwpx.mjs`). HWPX에서 셀 크기 명령은 칸 수의 제곱으로 느려지기 때문입니다. 색은 받는 문서가 바이트를 적는 순서로 씁니다.
+- 표 하나만 있으면 [개체 붙이기](object-clipboard.md)처럼 커서가 있는 문단에 넣고, 앞뒤에 글이 있으면 [문서 끼워 넣기](hwpx-document-insert.md)로 순서대로 넣습니다. 어느 쪽이든 이력은 하나입니다.
+- 고른 글이 있으면 그 끝에 넣습니다. 표를 넣을 수 없는 자리에서는 탭으로 나눈 글을 넣습니다.
+
+확인: `tests/html-table-paste.test.mjs`, `tests/styled-paste.test.mjs`, `tests/styled-html.test.mjs`.

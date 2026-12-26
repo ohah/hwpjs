@@ -3640,7 +3640,11 @@ export function createCanvasEditor({
         : null;
     const pasted = plainPaste ? 'insertText' : 'insertFromPaste';
     plainPaste = false;
-    if (html && !composing && controls.pasteObject?.(html) === true) {
+    if (
+      html &&
+      !composing &&
+      controls.pasteObject?.(html, () => pasteText(text ?? '', null, html)) === true
+    ) {
       event.preventDefault();
       return;
     }
@@ -4929,6 +4933,8 @@ export function createCanvasEditor({
     },
     /** Where the caret is in its table. Null outside a table. */
     tableCellPlace: () => (target && renderer.tableCellPlace?.(target)) || null,
+    /** The room and the look of the text for a table that comes in here. */
+    tablePlace: (point) => renderer.tablePlace?.(point) ?? null,
     placeCaretInCell(place) {
       const point = renderer.tableCellPoint?.(place);
       return Boolean(

@@ -66,12 +66,12 @@ const BLOCKS = new Set(
     ' ',
   ),
 );
-const HIDDEN = new Set('head script style title template noscript meta link'.split(' '));
+export const HIDDEN = new Set('head script style title template noscript meta link'.split(' '));
 const HEADING = { h1: 2, h2: 1.5, h3: 1.17, h4: 1, h5: 0.83, h6: 0.67 };
 const FONT_SIZES = [0, 750, 1000, 1200, 1350, 1800, 2400, 3600];
 const SYSTEM_FONT =
   /^(-|system-ui|ui-|blinkmac|sans-serif|serif|monospace|cursive|fantasy|inherit|initial|unset|var\()/i;
-const ALIGNED = {
+export const ALIGNED = {
   left: 'LEFT',
   start: 'LEFT',
   right: 'RIGHT',
@@ -161,7 +161,7 @@ const declarations = (css) =>
   );
 
 /** Rules for one tag or class, as spreadsheets and word processors write them. */
-function styleRules(document) {
+export function styleRules(document) {
   const rules = new Map();
   for (const element of document.querySelectorAll('style')) {
     const text = element.textContent.replace(/<!--|-->|\/\*[\s\S]*?\*\//g, '');
@@ -187,7 +187,7 @@ function styleRules(document) {
   };
 }
 
-function elementCharacter(name, element, css, outer) {
+export function elementCharacter(name, element, css, outer) {
   const next = { ...outer };
   const em = outer.size ?? 1200;
   if (['b', 'strong', 'th'].includes(name) || HEADING[name]) next.bold = true;
@@ -232,24 +232,27 @@ function elementCharacter(name, element, css, outer) {
 }
 
 // Text without marks of its own does not take those of the text around the caret.
-const PLAIN = {
+export const PLAIN = {
   bold: false,
   italic: false,
   underline: { kind: 'none' },
   strike: { enabled: false },
 };
 
-/** The lines of HTML text. Cells of a row stand between tabs, and lists keep their marks. */
-export function linesFromHtml(html, Parser) {
-  let document;
+export function parseHtml(html, Parser) {
   try {
-    document = new Parser().parseFromString(html, 'text/html');
+    const document = new Parser().parseFromString(html, 'text/html');
+    return document?.body ? document : null;
   } catch {
     return null;
   }
-  const body = document?.body;
-  if (!body) return null;
-  const styleOf = styleRules(document);
+}
+
+/**
+ * The lines of some nodes. Cells of a row stand between tabs, and lists keep their marks. A table
+ * that `takeTable` reads stands between the lines as what it returns.
+ */
+export function linesOfNodes(nodes, styleOf, outer = PLAIN, outerLook = {}, takeTable = null) {
   const lines = [];
   let line = null;
   const open = (look) =>
@@ -290,6 +293,14 @@ export function linesFromHtml(html, Parser) {
       return;
     }
     const next = elementCharacter(name, node, css, character);
+    if (name === 'table') {
+      const table = takeTable?.(node, css, character, look);
+      if (table) {
+        close();
+        lines.push(table);
+        return;
+      }
+    }
     const align =
       ALIGNED[
         (
@@ -325,7 +336,14 @@ export function linesFromHtml(html, Parser) {
       ? /^(pre|break-spaces)/.test(css['white-space'])
       : pre || name === 'pre';
     const empty = lines.length;
-    if (name === 'tr') {
+    if (name === 'tr' && takeTable) {
+      // Rows that only lay out a page. Their cells hold text, and maybe tables, of their own.
+      for (const cell of node.children) {
+        close();
+        walk(cell, next, inner, false, null);
+        close();
+      }
+    } else if (name === 'tr') {
       [...node.children].forEach((cell, index) => {
         if (index) add('\t', next, inner, true);
         // The paragraphs of a cell stay on the line of its row.
@@ -353,8 +371,17 @@ export function linesFromHtml(html, Parser) {
     };
     for (const child of cell.childNodes) visit(child, character);
   };
-  walk(body, PLAIN, {}, false, null);
+  for (const node of nodes) walk(node, outer, outerLook, false, null);
   close();
+  return lines;
+}
+
+/** The lines of HTML text. */
+export function linesFromHtml(html, Parser) {
+  const document = parseHtml(html, Parser);
+  if (!document) return null;
+  const { body } = document;
+  const lines = linesOfNodes([body], styleRules(document));
   while (lines.length && !lines.at(-1).runs.length) lines.pop();
   if (lines.length === 1 && !body.querySelector('p,div,li,h1,h2,h3,h4,h5,h6,tr'))
     lines[0].closed = false;

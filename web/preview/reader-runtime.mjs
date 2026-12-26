@@ -186,6 +186,7 @@ import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
 import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
+import { composeTableDocument } from './table-document.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
@@ -3631,6 +3632,17 @@ export function createReaderRuntime({
                 object: { section, paragraph: paragraph + 1, unit },
                 bytes: editor.saveForDisplay(),
               }),
+        });
+      } else if (message.kind === 'compose-tables') {
+        if (!module || !['hwpx', 'hwp5'].includes(format)) throw Error('TablePasteUnavailable');
+        const { blocks, base } = message;
+        reply({
+          kind: message.kind,
+          ...(await composeTableDocument(module, format, {
+            blocks,
+            base,
+            colors: editor?.documentProvenance?.().sourceColorProfile.encoding,
+          })),
         });
       } else if (message.kind === 'picture-bytes') {
         if (!editor || !['hwpx', 'hwp5'].includes(format))

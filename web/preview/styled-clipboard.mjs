@@ -1,5 +1,5 @@
 import { normalizeParagraphReplacement } from '../../js/paragraph-replacement.mjs';
-import { linesFromHtml, linesToHtml } from './styled-html.mjs';
+import { linesFromHtml, linesToHtml, PLAIN } from './styled-html.mjs';
 
 /**
  * The look of copied text, by the ids of its shapes and by their values. Text goes back into the
@@ -131,6 +131,24 @@ export function selectionLines(content, ranges) {
     }
   }
   return lines;
+}
+
+/** How plain text at a place looks: what text from outside keeps where it says nothing. */
+export function caretLook(content, { unit, ...place }) {
+  const row = rowOf(content, place);
+  if (!row) return null;
+  const run =
+    row.characterRanges?.find((item) => unit > item.start && unit <= item.end) ??
+    row.characterRanges?.[0];
+  return {
+    character: {
+      ...characterLooks(content)(run?.charShapeId),
+      ...PLAIN,
+      shade: { kind: 'none' },
+      effects: { script: 'normal' },
+    },
+    paragraph: paragraphLook(row.paragraphShape),
+  };
 }
 
 const lineText = (line) => line.runs.map((run) => run.text).join('');

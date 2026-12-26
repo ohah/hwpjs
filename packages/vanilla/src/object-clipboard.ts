@@ -7,9 +7,17 @@ import {
 } from '@hwpjs/core';
 // @ts-ignore Pure unit rules shared with the plain preview.
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
+// @ts-ignore Pure HTML reader shared with the plain preview.
+import { blocksFromHtml, fitColumns } from '../../../web/preview/html-table.mjs';
 
 type Place = Readonly<{ section: number; paragraph: number; unit: number }>;
-type Copied = Readonly<{ object: CopiedObjectPlace; bytes: Uint8Array }>;
+/** Without an object the whole document goes in. */
+type Copied = Readonly<{ object?: CopiedObjectPlace; bytes: Uint8Array }>;
+/** What a table takes over from its place: the room in HWPUNIT and the look of the text there. */
+export type TablePlace = Readonly<{
+  room: number;
+  base: Readonly<{ character: Readonly<{ size?: number }>; paragraph: object }>;
+}>;
 interface Kept {
   readonly id: string;
   readonly format: string;
@@ -54,6 +62,8 @@ export function createObjectClipboard(options: {
   focus(): void;
   /** Runs an edit when the text that is typed has come in. */
   settled(run: () => Promise<void>): void;
+  tablePlace(target: SelectionTarget): TablePlace | null;
+  readonly DOMParser?: typeof DOMParser;
   status(message: string): void;
 }) {
   const { editor, status } = options;
@@ -93,38 +103,42 @@ export function createObjectClipboard(options: {
     return kept;
   }
 
+  /** The caret, beside what is selected. */
+  async function caretTarget(): Promise<SelectionTarget | null> {
+    const caret = editor.getEditorState().selection as SelectionTarget | null | undefined;
+    if ((!caret || caret.startUnit !== caret.endUnit) && !options.placeCaret()) return null;
+    // A caret that has just been placed shows in the state a little later.
+    for (let round = 0; round < 40; round++) {
+      const at = editor.getEditorState().selection as SelectionTarget | null | undefined;
+      if (at && at.startUnit === at.endUnit) return at;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      if (!options.live()) return null;
+    }
+    return null;
+  }
+  const insertAt = (target: SelectionTarget, { object, bytes }: Copied) =>
+    editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
+      target,
+      selectionVersion: editor.getEditorState().stateVersion,
+      bytes,
+      ...(object && { object }),
+    });
+
   async function insert(own: Kept) {
     try {
-      const { object, bytes } = await own.ready;
+      const copied = await own.ready;
       if (!options.live()) return;
-      const before = editor.getEditorState();
-      const { format, readOnly } = (before.content ?? {}) as {
+      const { format, readOnly } = (editor.getEditorState().content ?? {}) as {
         format?: string;
         readOnly?: boolean;
       };
       if (readOnly) return status('읽기 전용 문서입니다.');
       if (format !== own.format)
         return status('HWP와 HWPX 문서 사이에는 개체를 복사해 붙일 수 없습니다.');
-      const caret = before.selection as SelectionTarget | null | undefined;
-      if ((!caret || caret.startUnit !== caret.endUnit) && !options.placeCaret())
-        return status('붙일 자리에 커서를 놓으세요.');
-      let state = editor.getEditorState();
-      // A caret that has just been placed shows in the state a little later.
-      for (let round = 0; round < 40; round++) {
-        const at = state.selection as SelectionTarget | null | undefined;
-        if (at && at.startUnit === at.endUnit) break;
-        await new Promise((resolve) => setTimeout(resolve, 25));
-        if (!options.live()) return;
-        state = editor.getEditorState();
-      }
-      const target = state.selection as SelectionTarget | null | undefined;
+      const target = await caretTarget();
+      if (!options.live()) return;
       if (!target) return status('붙일 자리에 커서를 놓으세요.');
-      const result = await editor.dispatchCommand(INSERT_DOCUMENT_COMMAND, {
-        target,
-        selectionVersion: state.stateVersion,
-        bytes,
-        object,
-      });
+      const result = await insertAt(target, copied);
       if (!options.live()) return;
       if (!result.status.startsWith('committed'))
         return status(`개체를 붙이지 못했습니다. (${result.error ?? result.status})`);
@@ -134,6 +148,33 @@ export function createObjectClipboard(options: {
       if (options.live())
         status(`개체를 붙이지 못했습니다. (${error instanceof Error ? error.message : error})`);
     }
+  }
+
+  /** Tables of HTML, as a small document that the engine makes for this place. */
+  async function insertTables(blocks: readonly any[]): Promise<boolean> {
+    const target = await caretTarget();
+    const place = target && options.tablePlace(target);
+    if (!place) return false;
+    const { room, base } = place;
+    const answer = await editor.readResource(
+      {
+        kind: 'compose-tables',
+        base,
+        blocks: blocks.map(({ lines, table }) =>
+          table
+            ? { table: { ...table, widths: fitColumns(table, room, base.character.size ?? 1000) } }
+            : { lines },
+        ),
+      },
+      editor.getEditorState().token,
+    );
+    if (answer.error || !(answer.bytes instanceof Uint8Array)) return false;
+    if (!options.live() || editor.getEditorState().selection !== target) return false;
+    const result = await insertAt(target, {
+      bytes: answer.bytes,
+      ...(answer.object ? { object: answer.object as CopiedObjectPlace } : {}),
+    });
+    return result.status.startsWith('committed');
   }
 
   return {
@@ -159,6 +200,27 @@ export function createObjectClipboard(options: {
       // Cells go into cells one by one.
       if (!own || (own.table && inCell) || !options.live()) return false;
       options.settled(() => insert(own));
+      return true;
+    },
+    /**
+     * Takes a paste when the HTML holds tables. Where they cannot go, `otherwise` puts in the text.
+     */
+    pasteTables(html: string, otherwise: () => void): boolean {
+      const { content } = editor.getEditorState() as { content?: { readOnly?: boolean } };
+      if (!options.live() || content?.readOnly) return false;
+      const blocks = blocksFromHtml(html, options.DOMParser);
+      if (!blocks) return false;
+      options.settled(async () => {
+        const done = await insertTables(blocks).catch(() => false);
+        if (!options.live()) return;
+        if (!done) {
+          // The input opens again when this ends.
+          setTimeout(otherwise, 0);
+          return;
+        }
+        options.focus();
+        status('표를 붙였습니다.');
+      });
       return true;
     },
   };
