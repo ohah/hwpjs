@@ -42,6 +42,17 @@ fn holdsTypedTextOnly(current: *const model.Values, index: usize) bool {
     return false;
 }
 
+fn leadingColumns(values: *const model.Values, index: usize) bool {
+    const row = &values.paragraphs[index];
+    if (row.column_structure_changed) return false;
+    for (row.column_boundaries orelse return false) |column| if (column.unit != 0) return false;
+    // The parts of a paragraph that is split already list their columns together.
+    for (values.paragraphs, 0..) |other, ordinal| {
+        if (ordinal != index and other.template_element == row.template_element) return false;
+    }
+    return true;
+}
+
 fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, start: u32, deleted: u32, requested: bool, publish: bool, intent: ?@import("../model/paragraph_break.zig").Kind) !bool {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
@@ -93,8 +104,14 @@ fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, s
     var page_current: ?model.Values = null;
     defer if (page_current) |*values| values.deinit(a);
     const page_source = &column_values.paragraphs[selected_index];
-    if (page_source.page_area_positions == null and page_source.generated_id == null and page_source.source_ordinal != null and page_source.column_boundaries == null and page_source.protected_positions == null and page_source.pieces == null and page_source.character_styles == null and page_source.field_positions == null and !try @import("field_split_session_candidate.zig").hasSourceField(&section.tree, page_source.template_element) and @import("page_area_source_positions.zig").hasForParagraph(&section.tree, page_source.template_element)) {
+    // Typing lists the columns that open the paragraph. They stay with its first part, like those of
+    // a paragraph that nobody has typed in, so that a header in the text goes the same way.
+    const leading_columns = leadingColumns(column_values, selected_index);
+    if (page_source.page_area_positions == null and page_source.generated_id == null and page_source.source_ordinal != null and (page_source.column_boundaries == null or leading_columns) and page_source.protected_positions == null and page_source.pieces == null and page_source.character_styles == null and page_source.field_positions == null and !try @import("field_split_session_candidate.zig").hasSourceField(&section.tree, page_source.template_element) and @import("page_area_source_positions.zig").hasForParagraph(&section.tree, page_source.template_element)) {
         page_current = try column_values.clone(a);
+        const page_row = &page_current.?.paragraphs[selected_index];
+        if (page_row.column_boundaries) |columns| a.free(columns);
+        page_row.column_boundaries = null;
         try @import("page_area_materialize.zig").install(a, &section.tree, &page_current.?.paragraphs[selected_index], session.options.max_sites);
         var interior = false;
         for (page_current.?.paragraphs[selected_index].page_area_positions.?) |area| {

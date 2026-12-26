@@ -12,6 +12,8 @@ pub fn splice(session: *editor.Session, section_index: usize, paragraph: usize, 
         // Continuations do not own source column metadata removed by their writer.
         // Do not infer ownership merely from a shared immutable template.
         if (current.generated_id != null and current.source_ordinal == null and current.column_boundaries == null) return null;
+        // The split beside a header left the columns with the first part without listing them.
+        if (current.page_area_positions != null and current.column_boundaries == null) return null;
     }
     const owner = if (section.structure_values) |values| values.paragraphs[index].template_element else try @import("paragraph_site_owner.zig").resolve(&section.tree, &section.sites, section.locations, try section.sourceParagraph(paragraph));
     const identities = try @import("column_boundary_collect.zig").collect(a, &section.tree, owner, &.{}, .right, session.options.max_sites);

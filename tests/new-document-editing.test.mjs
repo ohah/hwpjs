@@ -50,7 +50,7 @@ const formats = {
     open: openHwpx,
     save: (editor) => editor.save(),
     target: (editor) => ({ target: place(editor) }),
-    type: (editor, paragraph, unit, text) => editor.splice(0, paragraph, unit, unit, text),
+    type: (editor, paragraph, unit, text) => editor.splice(0, paragraph, unit, 0, text),
   },
 };
 const line = { style: 'SOLID', width: 12, color: 0 };
@@ -105,4 +105,19 @@ test('hwpx: a paragraph that holds a header takes an equation', async () => {
   const style = { version: 'Equation Version 60', font: 'HancomEQN' };
   const result = editor.insertEquation({ ...target, start, expectedText, ...equation, ...style });
   assert.equal(result.application, 'applied', result.error);
+});
+
+test('hwpx: the first paragraph beside a header splits after typing and keeps the header', async () => {
+  const editor = await openHwpx(await createNewDocumentBytes(wasm, 'hwpx'));
+  editor.splice(0, 1, 0, 0, '제목글');
+  const target = { ...place(editor), unit: 1 };
+  const area = { width: 42520, height: 4252 };
+  assert.equal(editor.insertControl({ target, kind: 'header', area }).application, 'applied');
+  editor.spliceAnchored(0, 1, 2, 0, '가');
+  editor.spliceAnchored(0, 2, 0, 0, '머리');
+  editor.splitParagraph({ section: 0, paragraph: 1, atUnit: 3 });
+  editor.spliceAnchored(0, 1, 3, 0, '나');
+  const saved = await openHwpx(editor.save());
+  const texts = [1, 2, 3].map((paragraph) => saved.anchorText(0, paragraph));
+  assert.deepEqual(texts, ['제목가나', '머리', '글']);
 });
