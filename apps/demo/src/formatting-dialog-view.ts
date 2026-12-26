@@ -74,7 +74,7 @@ export function createFormattingDialogView(
     const group = doc.createElement('section');
     group.className = 'hwp-format-unavailable';
     const title = doc.createElement('h3');
-    title.textContent = '아직 이 창에서 적용하지 않는 항목';
+    title.textContent = '이 창에서 바꾸지 않는 항목';
     group.append(title);
     const list = doc.createElement('ul');
     for (const label of entries) {
@@ -183,7 +183,7 @@ export function createFormattingDialogView(
     unsupported(
       basic,
       ['언어·글꼴', '상대 크기·장평·자간·글자 위치', '글자 색·음영 색'],
-      '이 창에서는 크기·굵게·기울임을 변경할 수 있습니다. 나머지 항목은 준비 중입니다.',
+      '현재 엔진에서는 크기·굵게·기울임만 이 창에서 바꿉니다. 글꼴과 글자 색은 도구 모음에 있습니다.',
     );
     unsupported(
       extension,
@@ -194,7 +194,7 @@ export function createFormattingDialogView(
         '테두리 종류·굵기·색',
         '배경 면·무늬 색·무늬 모양',
       ],
-      '밑줄·취소선은 도구 모음에서 사용할 수 있습니다. 이 창의 나머지 항목은 준비 중입니다.',
+      '밑줄·취소선은 도구 모음에 있습니다. 나머지는 현재 엔진이 제공하지 않습니다.',
     );
   } else {
     layer.body.append(body);
@@ -231,15 +231,13 @@ export function createFormattingDialogView(
         '편집 용지 줄 격자',
         '문단 테두리 연결·테두리·배경',
       ],
-      '이 창에서는 문단 정렬을 변경할 수 있습니다. 여백·간격 등은 준비 중입니다.',
+      '현재 엔진에서는 문단 정렬만 이 창에서 바꿉니다.',
     );
   }
   layer.body.append(status);
   const scope = doc.createElement('p');
   scope.className = 'hwp-format-scope';
-  scope.textContent = character
-    ? '크기·굵게·기울임 외 항목은 준비 중입니다.'
-    : '정렬 외 항목은 준비 중입니다.';
+  scope.textContent = character ? '크기·굵게·기울임만 바꿉니다.' : '정렬만 바꿉니다.';
   layer.body.append(scope);
   const apply = doc.createElement('button'),
     cancel = doc.createElement('button');

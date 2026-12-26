@@ -28,7 +28,7 @@ export function createEquationView(
     fields = doc.createElement('fieldset');
   const scope = doc.createElement('p');
   scope.textContent =
-    '기존 HWPX 수식의 script 목록·조회·수정 도구입니다. 새 수식 삽입은 지원하지 않습니다. 다시 조회하면 미적용 초안은 폐기됩니다.';
+    '문서에 있는 수식의 script를 찾아 고칩니다. 새 수식은 입력 → 수식에서 넣습니다. 다시 조회하면 적용하지 않은 내용은 사라집니다.';
   const label = <T extends HTMLElement>(text: string, element: T) => {
     const row = doc.createElement('label');
     row.textContent = text;

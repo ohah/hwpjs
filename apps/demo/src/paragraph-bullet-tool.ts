@@ -24,7 +24,8 @@ import './paragraph-bullet.css';
 
 export function bulletReason(reason: string): string {
   if (reason.includes('Stale')) return '문서 또는 선택이 바뀌었습니다. 닫고 다시 열어주세요.';
-  if (reason === 'Hwp5BulletWriterUnavailable') return 'HWP5 글머리표 편집은 준비 중입니다.';
+  if (reason === 'Hwp5BulletWriterUnavailable')
+    return '현재 엔진은 HWP 글머리표 편집을 제공하지 않습니다.';
   if (reason.includes('BulletDefinitions'))
     return '현재 편집 엔진에서 전체 글머리표 선언 조회를 사용할 수 없습니다.';
   if (reason === 'ParagraphBulletWriterUnavailable')
@@ -32,7 +33,7 @@ export function bulletReason(reason: string): string {
   if (reason === 'MissingSelection' || reason === 'InputOwnerUnavailable')
     return '본문의 편집 위치를 선택한 뒤 다시 열어주세요.';
   if (reason.includes('Owner') || reason.includes('Heading') || reason.includes('Level'))
-    return '원본 일반 문단의 문자 글머리표를 선택해주세요. 번호·개요와 개체 내부 문단은 지원 준비 중입니다.';
+    return '본문 문단의 문자 글머리표를 선택해주세요. 번호와 개요는 문단 번호 도구에서 바꿉니다.';
   return `글머리표를 편집할 수 없습니다. ${reason}`;
 }
 function choiceLabel(choice: BulletChoice): string {
@@ -135,7 +136,7 @@ export function createParagraphBulletTool(o: Options) {
       status.setAttribute('role', 'status');
       const support = doc.createElement('p');
       support.textContent =
-        '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 그림·체크 글머리표·번호 이어가기는 준비 중입니다.';
+        '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 번호 이어 가기와 새 번호로 시작은 문단 번호 도구에 있습니다. 그림·체크 글머리표는 만들 수 없습니다.';
       support.className = 'hwp-bullet-scope';
       const apply = doc.createElement('button'),
         remove = doc.createElement('button'),
@@ -258,7 +259,7 @@ export function createParagraphBulletTool(o: Options) {
         support.textContent =
           captured && captured.definitionWriter !== 'character-definitions-v1'
             ? '현재 엔진은 새 글머리표 정의 쓰기를 제공하지 않습니다. 새 Native 엔진 결합 후 사용할 수 있습니다.'
-            : '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 그림·체크 글머리표·번호 이어가기는 준비 중입니다.';
+            : '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 번호 이어 가기와 새 번호로 시작은 문단 번호 도구에 있습니다. 그림·체크 글머리표는 만들 수 없습니다.';
         create.disabled = !writer;
         update.disabled =
           !writer ||
@@ -431,7 +432,7 @@ export function createParagraphBulletTool(o: Options) {
                   ? ''
                   : declaration.reason === 'DuplicateBulletId'
                     ? ' · 중복 ID로 사용 불가'
-                    : ' · 현재 편집 미지원');
+                    : ' · 그림·체크 글머리표는 바꿀 수 없음');
               select.append(option);
             }
             select.value =

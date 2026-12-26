@@ -230,7 +230,7 @@ test('둘 이상의 명령군은 확인 거부·초안 보존이며 여러 sette
   f.input('character-size', '24');
   f.input('character-color', '#abcdef');
   expect(f.role('character-confirm').disabled).toBe(true);
-  expect(f.text()).toContain('동시 적용');
+  expect(f.text()).toContain('한 번에 한 종류씩');
   fire(f.role('character-confirm'), 'click');
   await tick();
   expect(f.calls.length).toBe(0);

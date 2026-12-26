@@ -300,7 +300,7 @@ test('view exposes current values and remaining fields without development jargo
   const f = fixture();
   f.open();
   expect(f.text()).toContain('12pt');
-  expect(f.text()).toContain('준비 중');
+  expect(f.text()).toContain('이 창에서 바꾸지 않는 항목');
   expect(f.text()).not.toMatch(/Native|공개 관측|원자.*계약|임시 연속|1차 연결/);
   f.dispose();
 });

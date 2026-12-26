@@ -264,7 +264,7 @@ export function createCharacterShapeView(
     ],
   ] as const) {
     const group = el('fieldset', 'character-unavailable'),
-      legend = el('legend', 'character-unavailable-title', '아직 통합 적용하지 않는 항목');
+      legend = el('legend', 'character-unavailable-title', '이 엔진에서 바꿀 수 없는 항목');
     group.append(legend);
     group.dataset.role = 'character-legacy-unavailable';
     for (const name of names) {
@@ -273,8 +273,7 @@ export function createCharacterShapeView(
       input.disabled = true;
       input.value = name;
       input.setAttribute('aria-label', name);
-      input.title =
-        '현행 공개 typed 글자 명령에 연결되지 않았습니다. Native 미지원으로 단정하지 않습니다.';
+      input.title = '현재 엔진은 이 항목의 변경을 제공하지 않습니다.';
       group.append(input);
     }
     panel.append(group);
@@ -284,7 +283,7 @@ export function createCharacterShapeView(
   const limit = el(
     'p',
     'character-temporary-limit',
-    '임시 연결: 기본 3속성 또는 색 또는 한 언어의 글꼴 또는 밑줄 또는 취소선 중 한 명령군만 확인할 수 있습니다. 여러 군의 동시 원자 적용은 준비 중입니다.',
+    '현재 엔진에서는 한 번에 한 종류씩 적용할 수 있습니다.',
   );
   const status = el('p', 'character-status');
   status.setAttribute('role', 'status');
@@ -352,7 +351,7 @@ export function createCharacterShapeView(
     );
     limit.textContent = current.atomicDetails
       ? '지원하는 글자 모양의 변경분을 한 번에 적용합니다.'
-      : '이 엔진에서는 한 명령군씩 적용할 수 있습니다. 여러 군의 동시 적용은 지원하지 않습니다.';
+      : '현재 엔진에서는 한 번에 한 종류씩 적용할 수 있습니다.';
     const f = current.observation.formatting,
       locked = current.pending || current.stale || current.refreshRequired;
     for (const c of controls) {
@@ -395,7 +394,7 @@ export function createCharacterShapeView(
       : current.stale
         ? '선택 또는 문서 상태가 바뀌었습니다. 닫고 다시 열어주세요.'
         : current.error === 'AtomicCharacterMultiGroupUnavailable'
-          ? '여러 명령군의 동시 적용은 아직 지원하지 않습니다. 초안을 지우지 않았습니다.'
+          ? '현재 엔진에서는 한 번에 한 종류씩 적용할 수 있습니다. 입력한 값은 그대로 있습니다.'
           : statusText(current.error ?? '');
   }
   return {
