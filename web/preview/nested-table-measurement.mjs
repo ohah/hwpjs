@@ -285,6 +285,10 @@ export function measureNestedTable(
                 paragraph: paragraph.paragraph,
               };
           }
+          const compactTerminalAdvance =
+            paragraph.paragraphShape?.spacingFormat !== 'hwpx' ||
+            paragraph === input.paragraphs.at(-1) ||
+            paragraphFloats.length > 0;
           let flow = pictureFlow
             ? measureNestedCellPictureParagraph(
                 {
@@ -305,6 +309,7 @@ export function measureNestedTable(
                   maxRows: input.maxRows - rows.length,
                   allowLineOverflow: overflow !== 'reject',
                   compactLines: true,
+                  compactTerminalAdvance,
                   includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
                   zeroWidthUnits: [...floatingUnits],
                 })
@@ -317,10 +322,7 @@ export function measureNestedTable(
                     documentBody: true,
                     compactLines: true,
                     // These standalone measurements are consecutive paragraphs in one cell.
-                    compactTerminalAdvance:
-                      paragraph.paragraphShape?.spacingFormat !== 'hwpx' ||
-                      paragraph === input.paragraphs.at(-1) ||
-                      paragraphFloats.length > 0,
+                    compactTerminalAdvance,
                     includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
                   },
                 );

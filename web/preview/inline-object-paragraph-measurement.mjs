@@ -27,6 +27,8 @@ export function measureInlineObjectParagraph(
     allowLineOverflow = false,
     compactLines = false,
     includeTerminalAfter = true,
+    // The space below the last line goes on where another paragraph of the cell follows.
+    compactTerminalAdvance = true,
     zeroWidthUnits = [],
     textAnchorUnits = [],
     pictureFlow = null,
@@ -135,7 +137,12 @@ export function measureInlineObjectParagraph(
       { kind: 'inline-object-geometry', entries, overlays: [...overlays] },
     ),
     maxRows,
-    { documentBody: true, compactLines: pictureFlow ? false : compactLines, includeTerminalAfter },
+    {
+      documentBody: true,
+      compactLines: pictureFlow ? false : compactLines,
+      compactTerminalAdvance,
+      includeTerminalAfter,
+    },
   );
   if (pictureFlow && !flow.spatialRows) return unavailable('UnsupportedInlinePictureFlow');
   if (pictureFlow && compactLines) {
@@ -154,7 +161,7 @@ export function measureInlineObjectParagraph(
   }
   if (flow.limited) return unavailable('InlineObjectMeasurementLimit');
   let y = 0;
-  const terminalLine = compactLines ? terminalTextLine(flow.rows) : null;
+  const terminalLine = compactLines && compactTerminalAdvance ? terminalTextLine(flow.rows) : null;
   const rows = flow.rows.map((row, index) => {
     if (pictureFlow && flow.spatialRows) return row;
     let current = { ...row, y };
