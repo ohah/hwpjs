@@ -5,6 +5,7 @@ import { dutmalAt, dutmalPaintPlan } from './dutmal-paint.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { checkBoxPositionKey } from './checkbox-inline-layout.mjs';
 import { canvasGlyphGeometry } from './canvas-glyph-geometry.mjs';
+import { endMarkHeight } from './paragraph-end-mark.mjs';
 
 // Canvas와 진단이 같은 원자/글꼴 측정을 사용합니다. 빈 문자열은 글꼴 기준 조회입니다.
 export function createPreviewTextMeasure(
@@ -32,7 +33,7 @@ export function createPreviewTextMeasure(
     const size = { width, height: Math.max(text, height) };
     return item?.affectLineSpacing === true ? size : { ...size, spacingBasisHeight: text };
   };
-  return (text, paragraph, unit, kind) => {
+  const measure = (text, paragraph, unit, kind) => {
     const font = fontAt(paragraph, unit, kind);
     if (projection) projection.setFont(font);
     else ctx.font = font;
@@ -112,6 +113,20 @@ export function createPreviewTextMeasure(
             fontAt.fontHeight(paragraph, unit, kind),
             Number.isFinite(inkHeight) ? inkHeight : 0,
           ),
+    };
+  };
+  if (!fontAt.documentMetrics) return measure;
+  return (text, paragraph, unit, kind) => {
+    const size = measure(text, paragraph, unit, kind);
+    if (kind !== 'text' || !text) return size;
+    const end = endMarkHeight(fontAt.fontHeight, paragraph, unit + text.length);
+    if (!end || (end <= size.height && !(end > size.spacingBasisHeight))) return size;
+    return {
+      ...size,
+      height: Math.max(size.height, end),
+      ...(size.spacingBasisHeight === undefined
+        ? {}
+        : { spacingBasisHeight: Math.max(size.spacingBasisHeight, end) }),
     };
   };
 }

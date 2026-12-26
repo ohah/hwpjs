@@ -2,6 +2,7 @@ import { automaticNumberSource } from './automatic-number-text.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
 import { floatingEquationFrame } from './floating-equation.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
+import { endMarkHeight } from './paragraph-end-mark.mjs';
 
 // Hancom stores a line's baseline at 85% of its height for text, pictures,
 // tables and shapes. An equation brings its own ascent.
@@ -22,7 +23,9 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     if (row.lineItems !== undefined) delete row.lineItems;
     if (row.kind !== 'text' || !(row.boundaries?.length > 1) || !finite(row.textHeight)) continue;
     const paragraph = owners.get(`${row.section}:${row.paragraph}`);
-    if (!paragraph || !isMixed(row, paragraph)) continue;
+    if (!paragraph) continue;
+    const mark = describe.endMark?.(paragraph, row) ?? 0;
+    if (!mark && !isMixed(row, paragraph)) continue;
     const items = [];
     if (row.numberPrefix) {
       const { height } = row.numberPrefix;
@@ -41,6 +44,7 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     }
     // The text size where an object stands keeps its place in the line without a letter to show it.
     const baseline = Math.max(
+      mark * LINE_ASCENT,
       ...items.map(({ ascent, text = 0 }) => Math.max(ascent, text * LINE_ASCENT)),
     );
     const limit = Math.max(
@@ -85,7 +89,7 @@ export function lineItemDescriber({
   const shapes = Map.groupBy(drawings, (d) =>
     picturePositionKey(d.section, d.hostParagraph, d.anchorUnit),
   );
-  return (paragraph, unit, row) => {
+  const describe = (paragraph, unit, row) => {
     if (row.text[unit - row.startUnit] !== '\ufffc')
       return { height: fontAt.fontHeight(paragraph, unit) };
     const table = [
@@ -123,4 +127,7 @@ export function lineItemDescriber({
       ? { height: shape.y + shape.height - row.y, fixed: true }
       : null;
   };
+  describe.endMark = (paragraph, row) =>
+    fontAt.documentMetrics ? endMarkHeight(fontAt.fontHeight, paragraph, row.endUnit) : 0;
+  return describe;
 }
