@@ -16,6 +16,10 @@ interface Row {
   readonly text: string;
   readonly tableCell?: unknown;
   readonly numberingLabel?: { readonly text?: string } | null;
+  readonly automaticNumbers?: readonly {
+    readonly unit?: number;
+    readonly source?: { readonly values?: { readonly num?: number } };
+  }[];
   readonly paragraphShape?: {
     readonly heading?: { readonly kind?: string; readonly level?: number };
     readonly headingKind?: number;
@@ -30,7 +34,11 @@ export interface ContentsHost {
   captureBodyMultilinePaste?(): { paste(text: string): boolean } | null;
   captureParagraphRangePaste?(): { paste(text: string): boolean } | null;
 }
-const heading = '<제목 차례>';
+/** What the lines are collected from, with the title above them. */
+const kinds = { heading: '제목', table: '표', picture: '그림', equation: '수식' } as const;
+export type ContentsKind = keyof typeof kinds;
+const captionKinds = ['table', 'picture', 'equation'] as const;
+const titleOf = (kind: ContentsKind) => `<${kinds[kind]} 차례>`;
 const leaders = { dash: '점선', solid: '실선', none: '없음' } as const;
 
 /** The outline level of a paragraph from one, or 0. */
@@ -41,9 +49,17 @@ export function outlineLevel({ paragraphShape: shape }: Row): number {
 // oxlint-disable-next-line no-control-regex
 const visible = (text: string) => text.replace(/[\u0000-\u001f\ufffc\ufffb]/g, ' ').trim();
 
+/** The words of a caption with its number in place of the sign for it. */
+export function captionTitle({ text, automaticNumbers }: Row): string {
+  const numbers = new Map(
+    automaticNumbers?.map(({ unit, source }) => [unit, source?.values?.num] as const),
+  );
+  return visible([...text].map((letter, unit) => numbers.get(unit) ?? letter).join(''));
+}
+
 /** Rows of the table of contents that the document has, from its title to its last line. */
-export function findContents(rows: readonly Row[]): readonly Row[] {
-  const first = rows.findIndex((row) => visible(row.text) === heading);
+export function findContents(rows: readonly Row[], kind: ContentsKind = 'heading'): readonly Row[] {
+  const first = rows.findIndex((row) => visible(row.text) === titleOf(kind));
   if (first < 0) return [];
   let end = first + 1;
   while (rows[end]?.section === rows[first].section && /\t\d+\s*$/.test(rows[end].text)) end++;
@@ -114,13 +130,26 @@ export function createContentsTool(options: {
     return null;
   }
 
+  /** The objects that have a caption, by the place of it. */
+  async function readCaptions(): Promise<ReadonlyMap<string, string>> {
+    const sources = (await editor.readResource(
+      { kind: 'reference-sources' },
+      { token: editor.getEditorState().token },
+    )) as unknown as ReferenceSources;
+    return new Map(sources.targets.map((row) => [`${row.section}:${row.paragraph}`, row.kind]));
+  }
+  const pickCaption = (captions: ReadonlyMap<string, string>, kind: ContentsKind) => (row: Row) =>
+    captions.get(`${row.section}:${row.paragraph}`) === kind ? 1 : 0;
+
   async function make(
+    kind: ContentsKind,
     pick: (row: Row) => number,
     leader: keyof typeof leaders,
     again: boolean,
     ifChanged = false,
   ): Promise<string> {
-    const old = again ? findContents(rows()) : [];
+    const heading = titleOf(kind);
+    const old = again ? findContents(rows(), kind) : [];
     const place = old.length
       ? { section: old[0].section, paragraph: old[0].paragraph, unit: 0 }
       : caret() && {
@@ -134,11 +163,18 @@ export function createContentsTool(options: {
     // A line of a narrow column is much shorter than the text of the page.
     const width = line && line < page * 0.6 ? line : page;
     const found = rows().flatMap((row) => {
+      if (kind !== 'heading') {
+        const title = pick(row) ? captionTitle(row) : '';
+        return title ? [{ row, level: 1, title }] : [];
+      }
       const level = old.includes(row) || row.tableCell ? 0 : pick(row);
       const title = [row.numberingLabel?.text, visible(row.text)].filter(Boolean).join(' ');
       return level && visible(row.text) ? [{ row, level, title }] : [];
     });
-    if (!found.length) return '차례에 넣을 제목이 없습니다. 개요나 스타일을 먼저 적용하세요.';
+    if (!found.length)
+      return kind === 'heading'
+        ? '차례에 넣을 제목이 없습니다. 개요나 스타일을 먼저 적용하세요.'
+        : `캡션이 있는 ${kinds[kind]}이 없습니다. 캡션을 먼저 넣으세요.`;
     const places = (moved: number) =>
       found.map(({ row }) => ({
         section: row.section,
@@ -165,10 +201,16 @@ export function createContentsTool(options: {
       }
       const count = rows().length;
       const text = [heading, ...lines, ...(old.length ? [] : [''])].join('\n');
-      if (!(await paste(text, old.length > 1)))
-        return '이 자리에는 차례를 넣을 수 없습니다. 빈 본문 문단에서 다시 해 보세요.';
+      let pasted = await paste(text, old.length > 1);
+      // The caret comes back a little after the lines of the round before are gone.
+      for (let turn = 0; round && !pasted && !old.length && turn < 60 && !disposed; turn++) {
+        await options.moveCaret(place).catch(() => {});
+        await pause();
+        pasted = await paste(text, false);
+      }
+      if (!pasted) return '이 자리에는 차례를 넣을 수 없습니다. 빈 본문 문단에서 다시 해 보세요.';
       const undoLines = takesBack(editor);
-      const first = findContents(rows())[0];
+      const first = findContents(rows(), kind)[0];
       if (!first) return '차례를 넣었지만 줄을 확인하지 못했습니다.';
       const done = await options.insert(
         { section: first.section, paragraph: first.paragraph, unit: 0 },
@@ -194,7 +236,7 @@ export function createContentsTool(options: {
       pages = now;
       await options.undo();
     }
-    const title = findContents(rows())[0];
+    const title = findContents(rows(), kind)[0];
     if (title)
       await options
         .moveCaret({
@@ -206,22 +248,39 @@ export function createContentsTool(options: {
     return old.length ? '차례를 다시 만들었습니다.' : '차례를 만들었습니다.';
   }
 
-  return {
-    presentation: options.presentation,
-    /** Writes the lines again. False when they are right, and null without lines or headings. */
-    async refresh(): Promise<boolean | null> {
-      const old = findContents(rows());
-      if (!old.length || busy || dialog || disposed) return null;
+  /** Writes the lines of one kind again. False when they are right, null without them. */
+  async function renew(kind: ContentsKind): Promise<boolean | null> {
+    const old = findContents(rows(), kind);
+    if (!old.length) return null;
+    let pick: (row: Row) => number;
+    if (kind === 'heading') {
       const deepest = Math.max(...old.slice(1).map((row) => /^ */.exec(row.text)![0].length / 2));
-      const pick = (row: Row) => (outlineLevel(row) <= deepest + 1 ? outlineLevel(row) : 0);
+      pick = (row) => (outlineLevel(row) <= deepest + 1 ? outlineLevel(row) : 0);
       // Lines made from a style are left to the window, which knows the style.
       if (!rows().some((row) => !old.includes(row) && !row.tableCell && pick(row))) return null;
-      const { tabDefinition } = old[1] as { tabDefinition?: { items?: { leader?: string }[] } };
-      const leader = tabDefinition?.items?.[0]?.leader?.toLowerCase() ?? '';
+    } else {
+      pick = pickCaption(await readCaptions(), kind);
+      if (!rows().some(pick)) return null;
+    }
+    const { tabDefinition } = old[1] as { tabDefinition?: { items?: { leader?: string }[] } };
+    const leader = tabDefinition?.items?.[0]?.leader?.toLowerCase() ?? '';
+    const filled = Object.hasOwn(leaders, leader) ? (leader as keyof typeof leaders) : 'dash';
+    return (await make(kind, pick, filled, true, true)) !== '';
+  }
+
+  return {
+    presentation: options.presentation,
+    /** Writes all lines again. False when they are right, and null without lines or headings. */
+    async refresh(): Promise<boolean | null> {
+      if (busy || dialog || disposed) return null;
       busy = true;
       try {
-        const filled = Object.hasOwn(leaders, leader) ? (leader as keyof typeof leaders) : 'dash';
-        return (await make(pick, filled, true, true)) !== '';
+        let changed: boolean | null = null;
+        for (const kind of ['heading', ...captionKinds] as const) {
+          const own = await renew(kind);
+          if (own !== null) changed = own || changed === true;
+        }
+        return changed;
       } finally {
         busy = false;
       }
@@ -235,7 +294,9 @@ export function createContentsTool(options: {
       busy = true;
       const styleIds = new Map<string, number>();
       let named: readonly { id: number; name?: string }[] = [];
+      let captions: ReadonlyMap<string, string> = new Map();
       try {
+        captions = await readCaptions();
         const sources = (await editor.readResource(
           { kind: 'reference-sources' },
           { token: editor.getEditorState().token },
@@ -271,6 +332,11 @@ export function createContentsTool(options: {
       };
       const used = new Set(styleIds.values());
       const styles = named.filter(({ id }) => used.has(id));
+      const target = select(
+        '만들 차례',
+        Object.entries(kinds).map(([value, name]) => [value, `${name} 차례`] as const),
+      );
+      const kindOf = () => target.value as ContentsKind;
       const by = select('모을 제목', [
         ['outline', '개요 수준으로 모으기'],
         ...(styles.length ? [['style', '스타일로 모으기'] as const] : []),
@@ -297,6 +363,7 @@ export function createContentsTool(options: {
         return made;
       };
       const pick = (): ((row: Row) => number) => {
+        if (kindOf() !== 'heading') return pickCaption(captions, kindOf());
         if (by.value === 'style') {
           const id = Number(style.value);
           return (row) => (styleIds.get(`${row.section}:${row.paragraph}`) === id ? 1 : 0);
@@ -305,12 +372,13 @@ export function createContentsTool(options: {
         return (row) => (outlineLevel(row) <= most ? outlineLevel(row) : 0);
       };
       const run = (again: boolean) => {
-        const chosen = pick(),
+        const kind = kindOf(),
+          chosen = pick(),
           filled = leader.value as keyof typeof leaders;
         close();
         options.onClose();
         busy = true;
-        void make(chosen, filled, again)
+        void make(kind, chosen, filled, again)
           .catch(() => '차례를 만들지 못했습니다.')
           .then((message) => {
             busy = false;
@@ -324,26 +392,35 @@ export function createContentsTool(options: {
       button('취소', dismiss);
       view.setDefaultButton(add);
       const refresh = () => {
-        const own = by.value === 'style';
-        depth.disabled = own;
-        style.disabled = !own;
-        const old = findContents(rows());
+        const own = by.value === 'style',
+          kind = kindOf(),
+          headings = kind === 'heading';
+        by.disabled = !headings;
+        depth.disabled = own || !headings;
+        style.disabled = !own || !headings;
+        const old = findContents(rows(), kind);
         const chosen = pick();
-        const count = rows().filter(
-          (row) => !row.tableCell && !old.includes(row) && visible(row.text) && chosen(row),
+        const count = rows().filter((row) =>
+          headings
+            ? !row.tableCell && !old.includes(row) && visible(row.text) && chosen(row)
+            : chosen(row) && captionTitle(row),
         ).length;
         const { enabled, reason } = options.presentation();
         add.disabled = !enabled || !count;
         again.disabled = add.disabled || !old.length;
         status.textContent = !enabled
           ? (reason ?? '')
-          : count
-            ? `제목 ${count}개를 커서 자리에 차례로 넣습니다.`
-            : '모을 제목이 없습니다. 문단에 개요나 스타일을 먼저 적용하세요.';
+          : !headings
+            ? count
+              ? `${kinds[kind]} 캡션 ${count}개를 커서 자리에 차례로 넣습니다.`
+              : `캡션이 있는 ${kinds[kind]}이 없습니다. 캡션을 먼저 넣으세요.`
+            : count
+              ? `제목 ${count}개를 커서 자리에 차례로 넣습니다.`
+              : '모을 제목이 없습니다. 문단에 개요나 스타일을 먼저 적용하세요.';
       };
-      for (const field of [by, depth, style]) field.addEventListener('change', refresh);
+      for (const field of [target, by, depth, style]) field.addEventListener('change', refresh);
       refresh();
-      view.show(by);
+      view.show(target);
     },
     dispose() {
       disposed = true;
