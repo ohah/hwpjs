@@ -35,8 +35,8 @@ export function validChartPie3D(value) {
 }
 /** The wall is lit like a cylinder: brightest in front and dark at both ends. */
 function wallShade(ctx, center, radius) {
-  if (typeof ctx.createLinearGradient !== 'function') return 'rgba(0,0,0,0.25)';
-  const shade = ctx.createLinearGradient(center - radius, 0, center + radius, 0);
+  const shade = ctx.createLinearGradient?.(center - radius, 0, center + radius, 0);
+  if (typeof shade?.addColorStop !== 'function') return 'rgba(0,0,0,0.25)';
   for (let step = 0; step <= 16; step++) {
     const share = step / 8 - 1;
     const light = 0.17 + 0.695 * Math.sqrt(1 - share ** 2);
