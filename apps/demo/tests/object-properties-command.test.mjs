@@ -201,8 +201,8 @@ test('shell admits only buttons for a selected object and their containing menu 
   );
   assert.equal(buttons.length, 6);
   // The ten buttons for the order and the lines of objects are there too, three that give them one
-  // size, and seven in a menu that turn, mirror and group them.
-  assert.equal(targets.length, 28);
+  // size, and eight in a menu that turn, mirror, group and protect them.
+  assert.equal(targets.length, 29);
   assert(buttons.every((n) => targets.includes(n)));
   assert.equal(
     targets.filter((n) => /^object(s-|-to-|-for|-back)/.test(n.dataset.command)).length,
