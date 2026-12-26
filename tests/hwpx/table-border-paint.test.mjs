@@ -73,10 +73,11 @@ test('table solid fill retains exact header owner and paints before strokes', ()
   }
   // Unsupported diagonal geometry is a separate diagnostic: verified fill and
   // ordinary edges survive. 3D/shadow effects above still reject the border plan.
-  for (const patch of [
-    { center_line: 'HORIZONTAL' },
-    { slash: 'SLASH' },
-    { back_slash: 'BACK_SLASH' },
+  for (const [patch, reason] of [
+    // The shape is known, and the file names no pen for it.
+    [{ center_line: 'HORIZONTAL' }, 'UnsupportedTableDiagonalStroke'],
+    [{ slash: 'SLASH' }, 'UnsupportedTableDiagonalShape'],
+    [{ back_slash: 'BACK_SLASH' }, 'UnsupportedTableDiagonalShape'],
   ]) {
     const decorated = { ...structuredClone(style), ...patch };
     decorated.edges[0] = { style: 'SOLID', width: '0.12 mm', color: '#2973a1' };
@@ -84,7 +85,7 @@ test('table solid fill retains exact header owner and paints before strokes', ()
       state: 'strokes',
       strokes: [{ edge: 0, width: (0.12 * 96) / 25.4, color: '#2973a1' }],
       fill: { state: 'solid', color: '#123456' },
-      diagonalDiagnostic: { state: 'unsupported', reason: 'UnsupportedTableDiagonalShape' },
+      diagonalDiagnostic: { state: 'unsupported', reason },
     });
   }
   const calls = [],
@@ -143,13 +144,14 @@ test('source table borders keep inactive diagonal defaults and refuse unproven p
     { three_d: null },
   ])
     assert.equal(tableBorderPaintPlan({ ...source(), ...patch }).state, 'unavailable');
-  // Unknown/missing diagonal shape must remain visible as a diagnostic even
+  // An unknown diagonal shape must remain visible as a diagnostic even
   // when the independent orthogonal plan correctly contains no strokes.
-  for (const patch of [{ slash: 'SLASH' }, { center_line: null }])
-    assert.deepEqual(tableBorderPaintPlan({ ...source(), ...patch }), {
-      state: 'none',
-      diagonalDiagnostic: { state: 'unsupported', reason: 'UnsupportedTableDiagonalShape' },
-    });
+  assert.deepEqual(tableBorderPaintPlan({ ...source(), slash: 'SLASH' }), {
+    state: 'none',
+    diagonalDiagnostic: { state: 'unsupported', reason: 'UnsupportedTableDiagonalShape' },
+  });
+  // A center line that is not named is none.
+  assert.deepEqual(tableBorderPaintPlan({ ...source(), center_line: null }), { state: 'none' });
   for (const edge of [
     { style: 'DOUBLE' },
     { style: 'SOLID', width: '0.1 cm', color: '#000000' },

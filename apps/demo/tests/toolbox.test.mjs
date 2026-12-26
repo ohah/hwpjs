@@ -55,6 +55,16 @@ test('기본 순서와 추가 도구 및 장식 SVG 접근성을 보존한다', 
       'insert-image',
       'object-properties',
       'select-behind-text-object',
+      'object-to-front',
+      'object-forward',
+      'object-backward',
+      'object-to-back',
+      'objects-left',
+      'objects-center',
+      'objects-right',
+      'objects-top',
+      'objects-middle',
+      'objects-bottom',
       'insert-symbol',
       'insert-link',
       'insert-footnote',
@@ -66,7 +76,7 @@ test('기본 순서와 추가 도구 및 장식 SVG 접근성을 보존한다', 
       'replace',
     ],
   );
-  assert.equal(h.primary.children.length, 9);
+  assert.equal(h.primary.children.length, 10);
   assert.ok(
     h.primary.children.every(
       (n) => n.getAttribute('role') === 'group' && n.getAttribute('aria-label'),

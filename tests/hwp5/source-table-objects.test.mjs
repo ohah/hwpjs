@@ -285,7 +285,7 @@ test('the data of a chart stays editable right after its cell is merged', async 
   assert.equal((await data.capture(saved)).barGrouping, 'stacked');
 });
 
-test('a cell with a picture can be split while the picture still fits', async (t) => {
+test('a cell with a picture can be split, also into cells narrower than the picture', async (t) => {
   const { editor, state, load, save, run } = await open(t, 'hwp5-table-merge.hwp');
   const [before] = state().content.tables;
   const row = state().content.paragraphs.find((p) => p.tableCell);
@@ -301,8 +301,11 @@ test('a cell with a picture can be split while the picture still fits', async (t
     const [table] = state().content.tables;
     return [table, table.cells.find((c) => c.paragraphs.includes(paragraph))];
   };
-  const denied = await split(editor, ...cellOf(), 1, 2);
-  assert.equal(denied.status, 'rejected-unapplied');
+  // The picture keeps its size and reaches over the edge of its cell.
+  const narrow = await split(editor, ...cellOf(), 1, 2);
+  assert.equal(narrow.status, 'committed-with-snapshot', String(narrow.error));
+  assert.equal(list(state().content).length, 1);
+  await editor.undo();
   assert.deepEqual(await save(), inserted);
   const result = await split(editor, ...cellOf(), 2, 1);
   assert.equal(result.status, 'committed-with-snapshot', String(result.error));

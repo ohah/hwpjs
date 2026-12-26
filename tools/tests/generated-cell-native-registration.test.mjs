@@ -57,6 +57,8 @@ test('geometry keeps its existing filter and also registers HWP5 outer margins',
         path: 'src/object_geometry_probe.zig',
         filters: [
           'object geometry',
+          'object order',
+          'objects with one value',
           'HWPX TOP margins',
           'H5 outer margins',
           'H5 margins top bottom',
