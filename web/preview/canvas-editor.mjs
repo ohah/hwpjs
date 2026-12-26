@@ -4837,6 +4837,22 @@ export function createCanvasEditor({
         point && selectTextRangeInternal({ ...point, startUnit: point.unit, endUnit: point.unit }),
       );
     },
+    /** Where the cell block is in its table, which outlives a change of the document. */
+    cellBlockPlace() {
+      const place = cellBlock && renderer.tableCellPlace?.(focus);
+      if (!place) return null;
+      const at = ({ row, column }) => ({ row, column });
+      return { place, stage: cellBlock.stage, from: at(cellBlock.start), to: at(cellBlock.cell) };
+    },
+    selectCellBlock({ place, stage, from, to }) {
+      if (!this.placeCaretInCell({ ...place, ...to })) return false;
+      const context = currentCellBlockContext();
+      const cell = (at) =>
+        context?.table.cells.find((next) => next.row === at.row && next.column === at.column);
+      const start = cell(from),
+        end = cell(to);
+      return Boolean(start && end && applyCellBlock(context, stage, start, end, focus, false));
+    },
     selectDocumentReadRange(range, token) {
       return selectTextRangeInternal(
         range,

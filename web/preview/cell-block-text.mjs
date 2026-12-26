@@ -90,6 +90,17 @@ const cellEdits = (content, table, cell, value) =>
     }));
   });
 
+/** The whole text of each paragraph in the cells. */
+export const cellRanges = (content, table, cells) =>
+  cells.flatMap((cell) =>
+    cellRows(content, table, cell).map(({ section, paragraph, text }) => ({
+      section,
+      paragraph,
+      startUnit: 0,
+      endUnit: text.length,
+    })),
+  );
+
 /** What empties the cells, and whether something in them has no text and stays. */
 export function clearedCells(content, table, cells) {
   return {

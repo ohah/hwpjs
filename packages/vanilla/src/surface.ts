@@ -33,7 +33,7 @@ import { captureCreatedCellClipboard } from './created-cell-clipboard.ts';
 import type { PictureSelectionCapture } from '../../../web/preview/picture-selection-capture.mjs';
 import { displayDocumentParagraph } from '../../../js/document-text-coordinates.mjs';
 import { createDocumentTextReadPermit } from './document-text-read-permit.ts';
-import { createCellBlockClipboard, type CellBlockClipboard } from './cell-block-clipboard.ts';
+import { createCellBlockEditor, type CellBlockEdit } from './cell-block-edit.ts';
 import { prepareDocumentTextReadView } from './document-text-read-view.ts';
 import { readNativeReadSourceEvidence } from '@hwpjs/core/_internal/native-read-source';
 import { captureDocumentTextCaret } from './document-text-caret.ts';
@@ -1530,8 +1530,8 @@ export function createCanvasSurface({
         extendTable: async () => (await extendTable?.()) === true,
         hangParagraph: async (offset: number, firstLine: boolean) =>
           (await hangParagraph?.(offset, firstLine)) === true,
-        cellBlock: () => cellBlockClipboard.capture(),
-        pasteCells: (text: string) => cellBlockClipboard.paste(text),
+        cellBlock: () => cellBlockEditor.capture(),
+        pasteCells: (text: string) => cellBlockEditor.paste(text),
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
@@ -2236,7 +2236,7 @@ export function createCanvasSurface({
       },
     });
   };
-  const cellBlockClipboard = createCellBlockClipboard({
+  const cellBlockEditor = createCellBlockEditor({
     editor,
     direct: () => direct,
     live: () =>
@@ -3869,10 +3869,10 @@ export function createCanvasSurface({
         : null;
     },
     canPasteInput(): boolean {
-      return !closed && (direct.canPasteInput() || cellBlockClipboard.capture()?.writable === true);
+      return !closed && (direct.canPasteInput() || cellBlockEditor.capture()?.writable === true);
     },
     /** The text of the selected block of table cells, for copy, cut and paste. */
-    captureCellBlockClipboard: (): CellBlockClipboard | null => cellBlockClipboard.capture(),
+    captureCellBlockEdit: (): CellBlockEdit | null => cellBlockEditor.capture(),
     canRequestBlockSelection(): boolean {
       return (
         !closed && lease?.isActive() === true && !modalOpen() && direct.canRequestBlockSelection()

@@ -1,26 +1,41 @@
-import { REPLACE_TEXT_RANGES_COMMAND, type HeadlessEditor } from '@hwpjs/core';
+import {
+  FORMAT_TEXT_RANGES_COMMAND,
+  REPLACE_TEXT_RANGES_COMMAND,
+  type CommandResult,
+  type FormatTextRangesRequest,
+  type HeadlessEditor,
+  type ReplaceTextRangesRequest,
+} from '@hwpjs/core';
 // @ts-ignore Pure text rules shared with the plain preview.
 import * as cellText from '../../../web/preview/cell-block-text.mjs';
 
 type Cells = Readonly<{ row: number; column: number; listNode: number }>[];
 type Table = Readonly<{ section: number; cells: Cells }>;
 type Place = Readonly<{ section: number; row: number; column: number }>;
-export interface CellBlockClipboardTarget {
+export interface CellClipboardTarget {
   write?: (items: ClipboardItem[]) => Promise<void>;
   writeText?: (text: string) => Promise<void>;
 }
-/** The text of the chosen cells. A change is one undo step and leaves pictures and tables alone. */
-export interface CellBlockClipboard {
+/** What the keyboard does to chosen cells. Each change is one undo step and leaves objects alone. */
+export interface CellBlockEdit {
   readonly writable: boolean;
   current(): boolean;
-  copy(clipboard: CellBlockClipboardTarget, cut?: boolean): Promise<void>;
+  copy(clipboard: CellClipboardTarget, cut?: boolean): Promise<void>;
   /** For the clipboard of a key press, which is open only during that event. */
   copyNow(data: Pick<DataTransfer, 'setData'>, cut?: boolean): void;
   clear(): void;
   paste(text: string): void;
+  /** The block stays, so that the next format goes to the same cells. */
+  format(request: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>): void;
+}
+export interface CellBlockPlace {
+  readonly place: Place;
+  readonly stage: string;
+  readonly from: Readonly<{ row: number; column: number }>;
+  readonly to: Readonly<{ row: number; column: number }>;
 }
 
-export function createCellBlockClipboard(options: {
+export function createCellBlockEditor(options: {
   editor: Pick<HeadlessEditor, 'getEditorState' | 'dispatchCommand'>;
   direct(): {
     hasCellBlock(): boolean;
@@ -29,6 +44,8 @@ export function createCellBlockClipboard(options: {
     ): { table: Table; witness: { cells: Cells }; current(): boolean } | null;
     tableCellPlace(): Place | null;
     placeCaretInCell(place: Place): boolean;
+    cellBlockPlace(): CellBlockPlace | null;
+    selectCellBlock(block: CellBlockPlace): boolean;
     whenInputSettled(run: () => Promise<void>, hold: boolean): boolean;
   };
   live(): boolean;
@@ -40,7 +57,7 @@ export function createCellBlockClipboard(options: {
   // Plain text has no line breaks inside a cell. The copy of this document keeps them.
   let copied: { text: string; matrix: string[][] } | null = null;
 
-  function capture(caret = false): CellBlockClipboard | null {
+  function capture(caret = false): CellBlockEdit | null {
     const direct = options.direct(),
       state = editor.getEditorState();
     if (!options.live() || state.status !== 'ready' || (!caret && !direct.hasCellBlock()))
@@ -56,29 +73,37 @@ export function createCellBlockClipboard(options: {
     const current = () =>
       options.live() && editor.getEditorState() === state && block.current() === true;
 
-    const change = (edits: unknown[], done: string) => {
+    const run = (dispatch: () => Promise<CommandResult>, done: () => void) => {
+      const guarded = async () => {
+        try {
+          const { error, status: outcome } = await dispatch();
+          if (outcome.startsWith('committed') || outcome === 'known-no-op') done();
+          else status(`셀을 바꾸지 못했습니다: ${error ?? outcome}`);
+        } catch (error) {
+          status(String(error));
+        }
+      };
+      // What is typed meanwhile waits for the caret that the change leaves.
+      if (!direct.whenInputSettled(guarded, true)) void guarded();
+    };
+    const request = {
+      schemaVersion: 1 as const,
+      layoutToken: state.token,
+      stateVersion: state.stateVersion,
+    };
+    const change = (edits: ReplaceTextRangesRequest['edits'], done: string) => {
       if (!writable) return status('읽기 전용 문서입니다.');
       if (!edits.length) return;
-      const run = async () => {
-        const { error, status: outcome } = await editor.dispatchCommand(
-          REPLACE_TEXT_RANGES_COMMAND,
-          {
-            schemaVersion: 1,
-            edits: edits as never,
-            layoutToken: state.token,
-            stateVersion: state.stateVersion,
-          },
-        );
-        if (outcome.startsWith('committed') || outcome === 'known-no-op') {
+      run(
+        () => editor.dispatchCommand(REPLACE_TEXT_RANGES_COMMAND, { ...request, edits }),
+        () => {
           const first = cells.reduce((a, b) =>
             b.row < a.row || (b.row === a.row && b.column < a.column) ? b : a,
           );
           direct.placeCaretInCell({ ...place, row: first.row, column: first.column });
           status(done);
-        } else status(`셀의 글을 바꾸지 못했습니다: ${error ?? outcome}`);
-      };
-      const guarded = () => run().catch((error) => status(String(error)));
-      if (!direct.whenInputSettled(guarded, true)) void guarded();
+        },
+      );
     };
     const clear = (done = '셀의 글을 지웠습니다.') => {
       const { edits, objects } = cellText.clearedCells(content, table, cells);
@@ -94,7 +119,7 @@ export function createCellBlockClipboard(options: {
     return Object.freeze({
       writable,
       current,
-      async copy(clipboard: CellBlockClipboardTarget, cut = false) {
+      async copy(clipboard: CellClipboardTarget, cut = false) {
         const { text, html } = take();
         const Item = options.ClipboardItem;
         if (clipboard.write && Item)
@@ -115,6 +140,24 @@ export function createCellBlockClipboard(options: {
         taken(cut);
       },
       clear: () => clear(),
+      format({ patch, whenAll }: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>) {
+        if (!writable) return status('읽기 전용 문서입니다.');
+        const kept = direct.cellBlockPlace();
+        const ranges = cellText.cellRanges(content, table, cells);
+        run(
+          () =>
+            editor.dispatchCommand(FORMAT_TEXT_RANGES_COMMAND, {
+              ...request,
+              ranges,
+              patch,
+              ...(whenAll && { whenAll }),
+            }),
+          () => {
+            if (!kept || !direct.selectCellBlock(kept)) direct.placeCaretInCell(place);
+            status(`셀 ${cells.length}개의 서식을 바꿨습니다.`);
+          },
+        );
+      },
       paste(text: string) {
         const matrix = text === copied?.text ? copied.matrix : cellText.parseTabbedText(text);
         const { edits, left } = cellText.filledCells(content, table, cells, matrix);

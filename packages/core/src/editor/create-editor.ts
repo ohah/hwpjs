@@ -504,6 +504,10 @@ import { planReplaceAll, planReplaceTextRanges } from '../commands/replace-all.t
 import { planDocumentReplaceAll } from '../commands/document-replace-all.ts';
 import { textMatchOptions } from '../state/text-matcher.ts';
 import { validateLiteralQuery } from '../state/literal-matches.ts';
+import {
+  formatTextRangeSelectors,
+  type FormatTextRangesRequest,
+} from '../commands/format-text-ranges.ts';
 import type {
   ReplaceAllPlanRequest,
   ReplaceAllCapabilities,
@@ -602,6 +606,7 @@ import {
   APPLY_FORMATTING_PATCH_COMMAND,
   REPLACE_ALL_COMMAND,
   REPLACE_TEXT_RANGES_COMMAND,
+  FORMAT_TEXT_RANGES_COMMAND,
   INSERT_DOCUMENT_COMMAND,
 } from '../commands/commands.ts';
 import type {
@@ -2746,6 +2751,47 @@ export function createEditor(options: CreateEditorOptions) {
         return await mutate(
           documentInsertMessage(payload, admission, state),
           payload.target,
+          false,
+          guard,
+        );
+      }
+      if (pending.command.id === FORMAT_TEXT_RANGES_COMMAND.id) {
+        const payload = pending.payload as FormatTextRangesRequest;
+        const { layoutToken, whenAll } = payload;
+        const guard = () => {
+          requireReady(layoutToken, true);
+          if (state.stateVersion !== payload.stateVersion) throw Error('StaleFormattingSelection');
+        };
+        guard();
+        validateFormattingPatch(payload.patch);
+        if (whenAll) validateFormattingPatch(whenAll.patch);
+        const selectors = formatTextRangeSelectors(state, payload);
+        const capability = await readFormattingCapabilities(layoutToken, guard);
+        if (!capability.atomic) throw Error(capability.reason);
+        if (selectors.length > capability.limits.targets) throw Error('FormattingTargetLimit');
+        const { formatting } = await readRequest(
+          { kind: 'query-formatting', selectors, fields: whenAll ? [whenAll.field] : [] },
+          layoutToken,
+          guard,
+          true,
+        );
+        guard();
+        const value = formatting as FormattingQueryResult;
+        if (
+          value?.binding?.session !== capability.binding.session ||
+          value.binding.revision === null ||
+          value.targets?.length !== selectors.length
+        )
+          throw Error('MalformedFormattingQuery');
+        const now = whenAll && value.observations.aggregate[whenAll.field];
+        const patch =
+          now?.state === 'known' && now.value === whenAll!.value ? whenAll!.patch : payload.patch;
+        return await mutate(
+          {
+            kind: 'formatting-patch',
+            request: { schemaVersion: 1, binding: value.binding, targets: value.targets, patch },
+          },
+          layoutToken,
           false,
           guard,
         );

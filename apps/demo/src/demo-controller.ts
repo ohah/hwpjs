@@ -83,6 +83,7 @@ import { createGeneratedTableGridTool } from './generated-table-grid-tool.ts';
 import { createPresentationRefresh, observeSelectionPresentation } from './presentation-refresh.ts';
 import { pageStatusLabel, type DemoPageStatusHost } from './page-status.ts';
 import { captureFormattingPresentation } from './surface-formatting-capture.ts';
+import { cellBlockFormat, cellBlockFormats } from './cell-block-format.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 import type { SurfaceClipboardPort } from './clipboard-bridge.ts';
 import { createCharacterQuickTool } from './character-quick-tool.ts';
@@ -104,6 +105,7 @@ import type {
   CanvasPrintAvailability,
   CanvasPrintPreview,
   CanvasPrintPreviewOptions,
+  CellBlockEdit,
   TableCellPlace,
 } from '@hwpjs/vanilla';
 import { createViewOptionsBridge } from './view-options-bridge.ts';
@@ -285,6 +287,7 @@ export interface DemoHost
   captureTableCell?(): TableCellPlace | null;
   placeCaretInTableCell?(place: TableCellPlace): boolean;
   hasCellBlock?(): boolean;
+  captureCellBlockEdit?(): CellBlockEdit | null;
   captureCellAppearanceSelection?(): import('./shape-copy-cell-port.ts').CellCopySelection | null;
   registerObjectContextMenu?(menu: HTMLElement, current: () => boolean): () => void;
   registerCellBlockMenu?(menu: HTMLElement, ownsInput?: (input: HTMLElement) => boolean): void;
@@ -1230,6 +1233,14 @@ export async function mountDemo(
             [command]: { enabled: false, reason: '셀 블록을 해제한 뒤 실행하세요.' },
           });
       }
+    const chosenCells = host?.captureCellBlockEdit?.();
+    if (chosenCells)
+      for (const command of cellBlockFormats)
+        Object.assign(availability, {
+          [command]: chosenCells.writable
+            ? { enabled: true, surfaceSelection: true }
+            : { enabled: false, reason: 'ReadOnlyDocument' },
+        });
     for (const [command, value] of Object.entries(availability)) {
       const { reason } = value as { reason?: string };
       if (reason)
@@ -1435,6 +1446,11 @@ export async function mountDemo(
         note(atEnd?.reason ?? '블록이 끝나는 자리에는 넣을 수 없습니다.');
         return;
       }
+      }
+    if (cellBlockFormats.includes(action.command) && host?.hasCellBlock?.()) {
+      const format = cellBlockFormat(action);
+      if (format) host.captureCellBlockEdit?.()?.format(format);
+      return;
     }
     if (action.command === 'print-preview') {
       if (!host?.openPrintPreview) throw Error('PrintSurfaceDetached');

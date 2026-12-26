@@ -57,14 +57,14 @@ interface TextPasteCapture {
   current(): boolean;
   paste(text: string): boolean;
 }
-interface CellBlockClipboard {
+interface CellBlockEdit {
   readonly writable: boolean;
   current(): boolean;
   copy(clipboard: ClipboardPort, cut?: boolean): Promise<void>;
   paste(text: string): void;
 }
 export interface SurfaceClipboardPort {
-  captureCellBlockClipboard?(): CellBlockClipboard | null;
+  captureCellBlockEdit?(): CellBlockEdit | null;
   captureCreatedCellPaste?(): TextPasteCapture | null;
   captureParagraphRangePaste?(): TextPasteCapture | null;
   captureBodyMultilinePaste?(): TextPasteCapture | null;
@@ -164,7 +164,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     return { surface, target, clipboard, created: !!created };
   }
   /** A block of table cells takes all three commands itself. */
-  function cellBlockReason(command: 'copy' | 'cut' | 'paste', block: CellBlockClipboard) {
+  function cellBlockReason(command: 'copy' | 'cut' | 'paste', block: CellBlockEdit) {
     const clipboard = platform();
     if (closed) return 'ClipboardDisposed';
     if (pending) return 'ClipboardPending';
@@ -176,7 +176,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
   function getPresentation(): Pick<DemoShellState, 'actions'> {
     const selection = getSelectionClipboard(editor.getEditorState());
     const actions: Partial<Record<DemoCommand, ActionAvailability>> = {};
-    const block = options.getSurface?.()?.captureCellBlockClipboard?.();
+    const block = options.getSurface?.()?.captureCellBlockEdit?.();
     for (const command of ['copy', 'cut', 'paste'] as const) {
       if (block) {
         const why = cellBlockReason(command, block);
@@ -214,7 +214,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       statusReported = true;
       onStatus(message);
     };
-    const block = options.getSurface?.()?.captureCellBlockClipboard?.();
+    const block = options.getSurface?.()?.captureCellBlockEdit?.();
     if (block) {
       const why = cellBlockReason(command, block);
       if (why) {

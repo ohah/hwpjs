@@ -147,6 +147,11 @@ export const REPLACE_ALL_COMMAND = createCommand<ReplaceAllPlanRequest>('replace
 export const REPLACE_TEXT_RANGES_COMMAND =
   createCommand<ReplaceTextRangesRequest>('replace-text-ranges');
 
+import type { FormatTextRangesRequest } from './format-text-ranges.ts';
+/** Formats several paragraphs, such as the cells of a block, with one undo step. */
+export const FORMAT_TEXT_RANGES_COMMAND =
+  createCommand<FormatTextRangesRequest>('format-text-ranges');
+
 import type { InsertDocumentPayload } from './document-insert.ts';
 export const INSERT_DOCUMENT_COMMAND = createCommand<InsertDocumentPayload>('insert-document');
 

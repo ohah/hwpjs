@@ -16,6 +16,7 @@ function route(log, historyHost = true, typing = {}) {
   const deps = {
     closed: false,
     holdsInput,
+    cellBlockFormats: [],
     waitsForInput,
     presentation: () => ({ actions: new Proxy({}, { get: () => ({ enabled: true }) }) }),
     note: () => {},
