@@ -66,6 +66,11 @@ for (const [place, target, donor, find, unit] of [
   ['the middle of a cell', 'table-bug.hwp', 'lists.hwp', (row) => row.text === '차기', 1],
   ['a text box', 'textbox.hwp', 'table.hwp', (row) => row.text === '글상자', 1],
   ['a header', 'headerfooter.hwp', 'lists.hwp', (row) => row.text.startsWith('Header'), 0],
+  // Tables with captions, and tables and pictures that floated on their own page.
+  ['a text box', 'textbox.hwp', 'table-caption.hwp', (row) => row.text === '글상자', 0],
+  ['a text box', 'textbox.hwp', 'sample-5017-pics.hwp', (row) => row.text === '글상자', 0],
+  ['a header', 'headerfooter.hwp', 'table2.hwp', (row) => row.text.startsWith('Header'), 0],
+  ['a cell', 'table-bug.hwp', 'table-position.hwp', (row) => row.tableCell && row.text === '', 0],
 ])
   test(`${donor} goes into ${place}`, async () => {
     const editor = await createExperimentalHwp5Editor(wasm, fixture(target));

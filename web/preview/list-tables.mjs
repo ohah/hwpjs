@@ -1,11 +1,9 @@
-import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
+import { layoutInlineTablePageContent } from './inline-table-page-content.mjs';
+import { measureNestedInlineTableObject } from './nested-inline-table-object-measurement.mjs';
 import { measureNestedTable } from './nested-table-measurement.mjs';
 import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { isSingleInlineTableHost } from './single-inline-table-host.mjs';
-import { prepareTablePageBands, tablePageBandFragment } from './table-page-bands.mjs';
-import { projectTablePageFragments } from './table-page-fragments.mjs';
-import { resolveTablePadding } from './table-source-insets.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 
 const at = (section, number) => `${section}:${number}`;
@@ -61,7 +59,6 @@ export function liftListTables(content, measure, maxRows) {
       !host ||
       host.row.clipped ||
       host.row.text?.[table.anchorUnit] !== '\ufffc' ||
-      table.sourceCaption ||
       (host.area && alone(host.area) && isSingleInlineTableHost(host.row, table))
     )
       continue;
@@ -130,15 +127,18 @@ export function liftListTables(content, measure, maxRows) {
       pictureReferences: singleCellPictureColumn,
     });
     if (measured.state !== 'measured') return { failure: measured };
-    used += measured.rowCount ?? 0;
-    const [left, right, top, bottom] = table.sourceGeometry.out_margin.map(hwpUnitPixels);
-    const box = {
-      left,
-      top,
-      width: measured.grid.width + left + right,
-      height: measured.grid.height + top + bottom,
-    };
-    entries.push({ table, measured, box, margins: { left, right, top, bottom } });
+    const object = measureNestedInlineTableObject(
+      table,
+      measured,
+      content.paragraphs,
+      measure,
+      Math.max(1, maxRows - used),
+    );
+    if (object.state !== 'object-measured') return { failure: object };
+    used += object.rowCount;
+    const { width, height, outerInsets: margins } = object;
+    const box = { left: margins.left, top: margins.top, width, height };
+    entries.push({ table, measured, box, margins, captionReservation: object.captionReservation });
     boxes.set(mark(table), box);
   }
   const outside = (row) => !inside.has(at(row.section, row.paragraph));
@@ -149,6 +149,11 @@ export function liftListTables(content, measure, maxRows) {
       paragraphs: content.paragraphs.filter(outside),
       ...(content.paragraphFlows && { paragraphFlows: content.paragraphFlows.filter(outside) }),
       ...(content.pictures && { pictures: content.pictures.filter(outside) }),
+      ...(content.hwp5Drawings && {
+        hwp5Drawings: content.hwp5Drawings.filter(
+          (row) => !inside.has(at(row.section, row.hostParagraph)),
+        ),
+      }),
     },
     measure: (text, paragraph, unit, kind) => {
       const box =
@@ -175,8 +180,9 @@ function placeListTables(layout, entries, maxRows) {
   const placedLines = new Map(),
     rows = [],
     boxes = [...(layout.boxes ?? [])],
+    captions = [...(layout.tableCaptionBounds ?? [])],
     flowPictures = [...(layout.flowPictures ?? [])];
-  for (const { table, measured, box, margins } of entries) {
+  for (const { table, measured, box, margins, captionReservation } of entries) {
     // A header repeats on its pages, so every line that holds the mark gets the table.
     const hosts = layout.rows.filter(
       (row) =>
@@ -187,8 +193,6 @@ function placeListTables(layout, entries, maxRows) {
         table.anchorUnit < row.endUnit,
     );
     if (!hosts.length) return unavailable('MissingListTableHost', table);
-    const prepared = prepareTablePageBands(table, measured.grid.rows, 'whole', margins);
-    if (prepared.state !== 'prepared') return prepared;
     for (const host of hosts) {
       if (host.transform !== undefined) return unavailable('UnsupportedTurnedListTable', table);
       const placed = placeInlineShape(table, box, [host]);
@@ -199,28 +203,29 @@ function placeListTables(layout, entries, maxRows) {
         { tableNode: table.tableNode, unit: table.anchorUnit },
       ]);
       const { x, y } = placed.rectangle;
-      const projected = projectTablePageFragments(
+      const projected = layoutInlineTablePageContent(
         table,
-        measured.grid,
-        measured.flows,
+        measured,
         {
-          state: 'planned',
-          pages: layout.pages,
-          fragments: [
-            tablePageBandFragment(prepared, {
-              x: x - margins.left,
-              y: y - margins.top,
-              bandOrdinal: 0,
-              pageOrdinal: host.pageOrdinal,
-              columnOrdinal: host.columnOrdinal,
-              referenceBoxes: host.referenceBoxes,
-            }),
-          ],
+          objectNode: table.tableNode,
+          section: table.section,
+          paragraph: table.hostParagraph,
+          unit: table.anchorUnit,
+          pageOrdinal: host.pageOrdinal,
+          columnOrdinal: host.columnOrdinal,
+          referenceBoxes: host.referenceBoxes,
+          rectangle: {
+            x: x - margins.left,
+            y: y - margins.top,
+            width: box.width,
+            height: box.height,
+          },
         },
+        margins,
         {
-          origin: { x: 0, y: 0 },
-          padding: resolveTablePadding(table, 'source'),
           maxRows: Math.max(1, maxRows - layout.rows.length - rows.length),
+          captionReservation,
+          bounded: false,
         },
       );
       if (projected.state !== 'placed') return projected;
@@ -231,6 +236,7 @@ function placeListTables(layout, entries, maxRows) {
       );
       rows.push(...projected.rows.map((row) => ({ ...row, ...owner })));
       boxes.push(...projected.boxes.map((cell) => ({ ...cell, ...owner })));
+      captions.push(...(projected.tableCaptionBounds ?? []));
       flowPictures.push(
         ...(projected.flowPictures ?? []).map((picture) => ({ ...picture, ...owner })),
       );
@@ -245,6 +251,7 @@ function placeListTables(layout, entries, maxRows) {
     rows: rows.toSorted((a, b) => a.pageOrdinal - b.pageOrdinal || a.y - b.y || a.x - b.x),
     boxes,
     ...(flowPictures.length ? { flowPictures } : {}),
+    ...(captions.length ? { tableCaptionBounds: captions } : {}),
     spatialRows: true,
   };
 }

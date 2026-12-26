@@ -62,9 +62,8 @@ export function projectNestedInlineCaption(
   if (
     !valid(rectangle) ||
     !valid(bounds) ||
-    bounds.x < inner.x - 1e-8 ||
+    // A table wider than its cell runs over the side of it, and its caption with it.
     bounds.y < inner.y - 1e-8 ||
-    bounds.x + bounds.width > inner.x + inner.width + 1e-8 ||
     bounds.y + bounds.height > inner.y + inner.height + 1e-8
   )
     return fail('NestedCaptionParentOverflow');

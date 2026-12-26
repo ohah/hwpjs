@@ -205,8 +205,11 @@ export function layoutMixedInlineBody(
       return unavailable('AmbiguousMixedInlineObjects');
   }
   for (const paragraph of content.paragraphs) {
+    // The cell around a table keeps the room of its caption.
     if (
-      paragraph.tableCaption ||
+      (paragraph.tableCaption &&
+        ownership?.tables.get(`${paragraph.section}:${paragraph.tableCaption.tableNode}`)
+          ?.parentTableNode == null) ||
       paragraph.drawingCaption ||
       (paragraph.tableCell && paragraph.drawingText)
     )

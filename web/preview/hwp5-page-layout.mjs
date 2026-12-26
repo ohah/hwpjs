@@ -26,6 +26,7 @@ import { layoutMasterPageRows } from './master-page-flow.mjs';
 import { selectHwp5MemoPane } from './hwp5-memo-pane-content.mjs';
 import { attachMemoPane } from './memo-pane-layout.mjs';
 import { withListDrawings } from './list-drawings.mjs';
+import { createPlaceholderPageLayout } from './object-placeholder-layout.mjs';
 import { withHwp5LineOverlayAnchors } from './hwp5-line-overlay-anchors.mjs';
 import { hasObservedDrawingObjectExtension } from './hwp5-drawing-object-extension.mjs';
 import { withHwp5PageAreaDeclarations } from './hwp5-page-area-declarations.mjs';
@@ -208,6 +209,11 @@ export function layoutHwp5PageContent(
       const frames = captionedPictureFrames(pageContent, measure, maxRows);
       const framed = frames && layoutPageContent(frames.content, measure, maxRows, options);
       if (framed?.state === 'paginated') layout = frames.complete(framed);
+      else {
+        // Pages with a box in place of a few objects say more than no pages at all.
+        const boxed = createPlaceholderPageLayout()(pageContent, measure, maxRows, options);
+        if (boxed.state === 'paginated') layout = boxed;
+      }
     }
     if (layout.state === 'paginated' && masterProjection.groups.length) {
       for (const group of masterProjection.groups) {

@@ -399,6 +399,7 @@ export function measureNestedTable(
             const projected = layoutInlineTablePageContent(child, childFlow, placement, margins, {
               maxRows: input.maxRows - rows.length,
               captionReservation,
+              bounded: false,
             });
             if (projected.state !== 'placed') return projected;
             if (captionReservation) inlineCaptions.push({ table: child, projection: projected });

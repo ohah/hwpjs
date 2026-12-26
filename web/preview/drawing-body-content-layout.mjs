@@ -215,7 +215,8 @@ function layoutDrawingBodyAttempt(
   const bodyContent = {
     ...content,
     cellFloatingDrawingSources: cellDrawings.filter((d) =>
-      [0, 1].includes(d.source.flow.text_wrap),
+      // A member of a group has no flow of its own.
+      [0, 1].includes(d.source.flow?.text_wrap),
     ),
     floatingDrawingAnchors: [
       ...(content.floatingDrawingAnchors ?? []),

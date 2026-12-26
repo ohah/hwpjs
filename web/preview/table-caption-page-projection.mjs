@@ -1,7 +1,14 @@
 import { tableCaptionFragment } from './table-caption-fragment.mjs';
 
 // Translate a premeasured caption after the owning physical fragment is placed.
-export function projectTablePageCaption(table, reservation, layout, { maxRows = 20000 } = {}) {
+// A table inside of a cell or a box is not bounded by the page. It runs over the edge of its list
+// as the table itself does there.
+export function projectTablePageCaption(
+  table,
+  reservation,
+  layout,
+  { maxRows = 20000, bounded = true } = {},
+) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
     reservation?.state !== 'reserved' ||
@@ -66,13 +73,14 @@ export function projectTablePageCaption(table, reservation, layout, { maxRows = 
       : column;
   if (
     ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) ||
-    (!reference.paper?.wideTables &&
-      (bounds.x < horizontal.x - 1e-8 ||
-        bounds.x + bounds.width > horizontal.x + horizontal.width + 1e-8)) ||
-    bounds.y < column.y - 1e-8 ||
-    (bounds.y + bounds.height > column.y + column.height + 1e-8 &&
-      // A table that no page can hold takes its caption along.
-      !(reference.paper?.wideTables && bounds.height > column.height))
+    (bounded &&
+      ((!reference.paper?.wideTables &&
+        (bounds.x < horizontal.x - 1e-8 ||
+          bounds.x + bounds.width > horizontal.x + horizontal.width + 1e-8)) ||
+        bounds.y < column.y - 1e-8 ||
+        (bounds.y + bounds.height > column.y + column.height + 1e-8 &&
+          // A table that no page can hold takes its caption along.
+          !(reference.paper?.wideTables && bounds.height > column.height))))
   )
     return unavailable('TableCaptionPageOverflow');
   if (layout.rows.length + caption.rows.length > maxRows)

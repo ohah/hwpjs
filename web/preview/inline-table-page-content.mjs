@@ -83,5 +83,6 @@ export function layoutInlineTablePageContent(
   if (projected.state !== 'placed' || !table.sourceCaption) return projected;
   return projectTablePageCaption(table, options.captionReservation, projected, {
     maxRows: options.maxRows,
+    bounded: options.bounded,
   });
 }
