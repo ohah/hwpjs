@@ -1446,7 +1446,7 @@ export async function mountDemo(
         note(atEnd?.reason ?? '블록이 끝나는 자리에는 넣을 수 없습니다.');
         return;
       }
-      }
+    }
     if (cellBlockFormats.includes(action.command) && host?.hasCellBlock?.()) {
       const format = cellBlockFormat(action);
       if (format) host.captureCellBlockEdit?.()?.format(format);
