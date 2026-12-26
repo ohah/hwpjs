@@ -3,6 +3,7 @@ import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 import { equationBox } from './equation-render-content.mjs';
 import { describeObjects, shapeNodeAt } from './object-description.mjs';
+import { groupMembers } from './object-details.mjs';
 import { objectUnits } from './object-set-insert.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { readStoredZip, writeStoredZip } from './stored-zip.mjs';
@@ -35,11 +36,17 @@ export async function convertObjectDocument(
   } finally {
     source.close();
   }
-  const kept = specs.filter(Boolean);
-  if (!kept.length) throw Error('ObjectHasNoOtherFormat');
   const build = to === 'hwp5' ? hwp5Objects : hwpxObjects;
-  const skipped = specs.length - kept.length;
-  return { ...(await build(module, kept, read)), ...(skipped && { skipped }) };
+  const make = async (kept) => {
+    if (!kept.length) throw Error('ObjectHasNoOtherFormat');
+    const skipped = specs.length - kept.length;
+    return { ...(await build(module, kept, read)), ...(skipped && { skipped }) };
+  };
+  const kept = specs.filter(Boolean),
+    plain = kept.filter(({ members }) => !members?.some(({ picture }) => picture));
+  if (plain.length === kept.length) return make(kept);
+  // A picture whose file is damaged or lies turned stays out with its group.
+  return make(kept).catch(() => make(plain));
 }
 
 async function open(module, format, bytes) {
@@ -102,12 +109,26 @@ function boxOf({ box, place, stroke, fill }) {
   };
 }
 
+/**
+ * A group stands where one of its shapes stood, and a new picture cannot say from where its place is
+ * measured. So a group of pictures gets a rectangle for a while.
+ */
+const helper = {
+  kind: 'rectangle',
+  box: {},
+  stroke: { style: 0, color: 0, width: 0 },
+  fill: null,
+  place: { x: 0, y: 0, width: 1000, height: 1000 },
+};
+const needsHelper = ({ kind, members, place }) =>
+  kind === 'group' && !place.inLine && members.every((member) => member.kind === 'picture');
 /** The objects of a group go in one by one, where the group shows them. */
 function apart(specs) {
   return specs.flatMap((spec) => {
     if (spec.kind !== 'group') return [spec];
     const { x, y, relations, wrap } = spec.place;
-    return spec.members.map((member) => ({
+    const members = needsHelper(spec) ? [...spec.members, helper] : spec.members;
+    return members.map((member) => ({
       ...member,
       place: {
         ...member.place,
@@ -119,6 +140,18 @@ function apart(specs) {
       },
     }));
   });
+}
+/** Leaves out the part of a new picture that the old one did not show. */
+function cropPicture(editor, content, node, { crop, sides }) {
+  const { recordNode = node } = content.pictures.find((row) => row.pictureNode === node);
+  const { bounds, leaseKey } = editor.capturePictureCrop({ section: 0, pictureNode: recordNode });
+  const [left, top, right, bottom] = crop.map((value, at) => {
+    const side = at % 2 ? bounds.height : bounds.width;
+    return Math.round(Math.min(side, Math.max(0, (value * side) / sides[at % 2])));
+  });
+  if (left || top || right < bounds.width || bottom < bounds.height)
+    done(editor.commitPictureCrop({ leaseKey, crop: { left, top, right, bottom } }));
+  else editor.releasePictureCrop(leaseKey);
 }
 /** Turns the shapes that lay turned, and makes groups of those that were one. */
 async function arrange(editor, format, specs, content) {
@@ -136,7 +169,16 @@ async function arrange(editor, format, specs, content) {
     if (outcome.application === 'unknown' || outcome.error)
       throw Error(outcome.error ?? 'ObjectConversionFailed');
   };
-  for (const [index, { place }] of apart(specs).entries()) {
+  for (const [index, { place, picture }] of apart(specs).entries()) {
+    if (picture) {
+      const { crop, light } = picture;
+      if (crop) await cropPicture(editor, await content(), await node(index), picture);
+      const [x, y, value] = light;
+      if (x || y || value) await rewrite(index, 'picture-look', { x, y, value });
+      await rewrite(index, 'stand', { value: 0 });
+      await rewrite(index, 'flow', { value: place.wrap });
+      await rewrite(index, 'place', { x: signedInt32(place.x), y: signedInt32(place.y) });
+    }
     if (!place?.turn) continue;
     const { angle, flip } = place.turn;
     if (flip[0]) await rewrite(index, 'flip-horizontal');
@@ -149,26 +191,45 @@ async function arrange(editor, format, specs, content) {
   for (const [index, spec] of specs.entries()) {
     if (spec.kind !== 'group') continue;
     const { x, y, inLine } = spec.place;
-    const nodes = [];
-    for (const [member] of spec.members.entries()) nodes.push(await node(index + member));
-    if (nodes.length > 1)
+    const own = needsHelper(spec) ? [...spec.members, helper] : spec.members;
+    const members = [];
+    for (const [member, { place, kind }] of own.entries())
+      members.push({
+        kind,
+        node: await node(index + member),
+        // The corner of a turned group can be a unit off.
+        x: Math.max(0, place.x),
+        y: Math.max(0, place.y),
+      });
+    // The group takes its place from the first one.
+    const first = Math.max(
+      0,
+      members.findIndex(({ kind }) => kind !== 'picture'),
+    );
+    members.unshift(...members.splice(first, 1));
+    if (members.length > 1)
       await rewrite(
         index,
         'group',
-        {
-          members: spec.members.map(({ place }, member) => ({
-            node: nodes[member],
-            // The corner of a turned group can be a unit off.
-            x: Math.max(0, place.x),
-            y: Math.max(0, place.y),
-          })),
-        },
-        nodes[0],
+        { members: members.map(({ node, x, y }) => ({ node, x, y })) },
+        members[0].node,
       );
+    if (own !== spec.members) {
+      const shown = await content(),
+        group = await node(index);
+      const inside = groupMembers(shown, { section: 0, drawingNode: group }).at(-1).nodes[0];
+      await rewrite(index, 'part-remove', { inside }, group);
+    }
     if (inLine) await rewrite(index, 'stand', { value: 1 });
     else await rewrite(index, 'place', { x: signedInt32(x), y: signedInt32(y) });
   }
 }
+
+const imageOf = ({ place: { width, height }, picture }) => ({
+  imageBytes: picture.bytes,
+  width,
+  height,
+});
 
 async function hwp5Objects(module, specs, read) {
   const editor = await open(module, 'hwp5', await createNewDocumentBytes(module, 'hwp5'));
@@ -184,7 +245,9 @@ async function hwp5Objects(module, specs, read) {
       done(
         spec.kind === 'equation'
           ? editor.insertEquation({ ...place, ...spec.values })
-          : editor.insertControl({ ...place, kind: spec.kind, box: boxOf(spec) }),
+          : spec.kind === 'picture'
+            ? editor.insertImage({ ...place, ...imageOf(spec) })
+            : editor.insertControl({ ...place, kind: spec.kind, box: boxOf(spec) }),
       );
     }
     await fillBoxes(editor, all, content);
@@ -230,7 +293,9 @@ async function hwpxObjects(module, specs, read) {
         const { expected_text: expectedText, ...place } = owner;
         const { colorRgb: _color, lineMode: _mode, ...values } = spec.values;
         done(editor.insertEquation({ ...place, start: unit, expectedText, ...values }));
-      } else
+      } else if (spec.kind === 'picture')
+        done(editor.insertImage({ target: { ...owner, unit }, ...imageOf(spec) }));
+      else
         done(
           editor.insertControl({ target: { ...owner, unit }, kind: spec.kind, box: boxOf(spec) }),
         );

@@ -1,4 +1,5 @@
 import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
+import { readHwp5PictureBytes } from './hwp5-picture-content.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 import { objectDetail } from './object-details.mjs';
@@ -7,7 +8,7 @@ import { sourceDisplayPosition } from './text-offsets.mjs';
 
 /**
  * What an equation, a shape or a group of shapes is, without the words of one format. Null for an
- * object that only its own format can hold: a chart, or a group with a picture in it.
+ * object that only its own format can hold, such as a chart.
  */
 const at = (row) => [row.drawingNode, row.hostParagraph, row.anchorUnit];
 const SHAPES = [
@@ -208,7 +209,57 @@ const MEMBERS = [
   ['drawings', (row) => [row.drawingNode]],
   ['rectangles', (row) => [row.drawingNode]],
 ];
-function memberOf(content, detail) {
+const PNG = [0x89, 0x50, 0x4e, 0x47],
+  JPEG = [0xff, 0xd8, 0xff];
+/** The points of a PNG or JPEG file across and down, or null. */
+function pointsOfImage(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes[0] === PNG[0])
+    return bytes.length > 24 ? [view.getUint32(16), view.getUint32(20)] : null;
+  for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff; at += 2 + view.getUint16(at + 2)) {
+    const mark = bytes[at + 1];
+    // The frame of the picture, but for the tables that have marks among them.
+    if (mark >= 0xc0 && mark <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mark))
+      return [view.getUint16(at + 7), view.getUint16(at + 5)];
+  }
+  return null;
+}
+/** The file of a picture, the part of it that shows, and its light. */
+function pictureOf(content, editor, { section, pictureNode, crop, imageSource, source }) {
+  const bytes =
+    content.format === 'hwp5'
+      ? readHwp5PictureBytes(editor, section, pictureNode)
+      : editor.pictureBytes(section, pictureNode);
+  if (![PNG, JPEG].some((mark) => mark.every((byte, at) => bytes[at] === byte))) return null;
+  const effects = ['REAL_PIC', 'GRAY_SCALE', 'BLACK_WHITE'];
+  const [left, right, top, bottom] = crop?.clip ?? [],
+    stored = crop?.imageDimensions ?? [];
+  // Files that do not tell the size of a picture count 75 units for each of its points.
+  const sides =
+    stored[0] > 0 && stored[1] > 0 ? stored : pointsOfImage(bytes)?.map((points) => points * 75);
+  if (!sides) return null;
+  const whole = left <= 0 && top <= 0 && right >= sides[0] && bottom >= sides[1];
+  return {
+    bytes,
+    crop: right > left && bottom > top && !whole ? [left, top, right, bottom] : null,
+    sides,
+    light: imageSource
+      ? [
+          Number(imageSource.brightRaw ?? 0),
+          Number(imageSource.contrastRaw ?? 0),
+          Math.max(0, effects.indexOf(imageSource.effectRaw)),
+        ]
+      : [source.brightness, source.contrast, source.effect < 3 ? source.effect : 0],
+  };
+}
+function memberOf(content, editor, detail) {
+  const shown = content.pictures?.find(
+    (row) => row.section === detail.section && detail.nodes.includes(row.pictureNode),
+  );
+  if (shown) {
+    const picture = detail.corners ? pictureOf(content, editor, shown) : null;
+    return picture && { kind: 'picture', place: layOf(detail.corners), picture, lines: null };
+  }
   for (const [name, nodesOf] of MEMBERS) {
     const row = content[name]?.find(
       (item) =>
@@ -240,14 +291,14 @@ function memberOf(content, detail) {
   return null;
 }
 /** The shapes of a group in the order that they lie on each other. A group in it falls apart. */
-function groupOf(content, row) {
+function groupOf(content, editor, row) {
   const place = placeOf(row);
   const inside = (parent) =>
     (content.objectDetails ?? [])
       .filter((item) => item.section === row.section && item.parent === parent)
       .flatMap((item) => {
         const own = inside(item.nodes[0]);
-        return own.length ? own : [memberOf(content, item)];
+        return own.length ? own : [memberOf(content, editor, item)];
       });
   const members = inside(row.containerNode);
   return place && members.length && members.every(Boolean)
@@ -373,6 +424,10 @@ export function shapeNodeAt(content, unit) {
     (item) => item.section === 0 && item.hostParagraph === 0 && item.anchorUnit === shown,
   );
   if (group) return group.containerNode;
+  const picture = content.pictures?.find(
+    (item) => item.section === 0 && item.paragraph === 0 && item.anchorUnit === shown,
+  );
+  if (picture) return picture.pictureNode;
   for (const [name, placed] of SHAPES)
     for (const shape of content[name] ?? []) {
       const [node, paragraph, anchor] = placed(shape);
@@ -402,7 +457,7 @@ export function describeObjects(content, editor, units, measure) {
     const group = content.containers?.find(
       (item) => item.section === 0 && item.hostParagraph === 0 && item.anchorUnit === shown,
     );
-    if (group) return groupOf(content, group);
+    if (group) return groupOf(content, editor, group);
     for (const [name, placed] of SHAPES)
       for (const shape of content[name] ?? []) {
         const [node, paragraph, anchor] = placed(shape);
