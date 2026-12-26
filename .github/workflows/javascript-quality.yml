@@ -238,7 +238,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-activation-target.test.mjs tests/canvas/drawing-observation.test.mjs tests/canvas/drawing-observation-body-completeness.test.mjs packages/vanilla/tests/object-activation.test.mjs apps/demo/tests/object-activation-relay.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/drawing-properties.test.mjs apps/demo/tests/drawing-properties-view.test.mjs apps/demo/tests/chart-properties.test.mjs tests/object-property-read.test.mjs apps/demo/tests/editor-error.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-activation.tap"
-          object_expected_tests=124
+          object_expected_tests=125
           grep -Eq "^# tests ${object_expected_tests}$" "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-activation.tap"
@@ -317,7 +317,7 @@ jobs:
           export HWPJS_TEST_CORE_DIST="$PWD/packages/core/dist"
           export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap packages/vanilla/tests/object-selection.test.ts tests/canvas/object-selection-paint.test.mjs tests/canvas/hwpx-polygon-content.test.mjs tests/canvas/object-selection-direct-input.test.mjs tests/canvas/hwp5-chart-selection.test.mjs tests/canvas/chart-resize-geometry.test.mjs packages/vanilla/tests/chart-pointer-controls.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-p.tap"
-          grep -Eq '^# tests 80$' "$RUNNER_TEMP/object-selection-p.tap"
+          grep -Eq '^# tests 83$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-selection-p.tap"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-selection-frame-currentness.test.mjs tests/canvas/picture-resize-completed-paint.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-frame10.tap"
@@ -1276,8 +1276,8 @@ jobs:
             exit 1
           fi
           cat "$log"
-          grep -qx '# tests 91' "$log"
-          grep -qx '# pass 91' "$log"
+          grep -qx '# tests 93' "$log"
+          grep -qx '# pass 93' "$log"
           grep -qx '# fail 0' "$log"
           grep -qx '# skipped 0' "$log"
       - name: Test multi-paragraph formatting history selection lifecycle
@@ -1609,7 +1609,7 @@ jobs:
           node --experimental-transform-types --import ./tools/object-properties-test-css.mjs --test --test-concurrency=1 \
             tests/control-insert-wasm.test.mjs tests/control-insert-core.test.ts packages/core/tests/field-insert-owner.test.ts apps/demo/tests/control-insert-tool.test.ts \
             tests/field-remove-wasm.test.mjs tests/field-remove-core.test.ts apps/demo/tests/field-remove-tool.test.ts \
-            tests/table-insert-before.test.mjs tests/paragraph-style.test.mjs tests/paragraph-number.test.mjs tests/body-column-rules.test.mjs tests/inline-shape-geometry.test.mjs tests/chart-cell-page.test.mjs tests/vertical-text-box.test.mjs tests/apart-text-objects.test.mjs tests/cell-picture.test.mjs tests/hwp5-document-insert.test.mjs tests/hwpx-document-insert.test.mjs tests/hwpx/caption-text-flow.test.mjs tests/field-in-other-text.test.mjs tests/bookmark-note-versions.test.mjs tests/caption-field-insert.test.mjs tests/cell-control-insert.test.mjs tests/paragraph-move.test.mjs tests/page-border.test.mjs tests/style-definition.test.mjs \ tests/hwp5/new-paragraph-tab.test.mjs tests/merge-merged-cells.test.mjs tests/cell-block-text.test.mjs tests/hwpx/new-paragraph-tab.test.mjs
+            tests/table-insert-before.test.mjs tests/paragraph-style.test.mjs tests/paragraph-number.test.mjs tests/body-column-rules.test.mjs tests/inline-shape-geometry.test.mjs tests/chart-cell-page.test.mjs tests/vertical-text-box.test.mjs tests/apart-text-objects.test.mjs tests/cell-picture.test.mjs tests/hwp5-document-insert.test.mjs tests/hwpx-document-insert.test.mjs tests/hwpx/caption-text-flow.test.mjs tests/field-in-other-text.test.mjs tests/bookmark-note-versions.test.mjs tests/caption-field-insert.test.mjs tests/cell-control-insert.test.mjs tests/paragraph-move.test.mjs tests/page-border.test.mjs tests/style-definition.test.mjs tests/hwp5/new-paragraph-tab.test.mjs tests/merge-merged-cells.test.mjs tests/cell-block-text.test.mjs tests/hwpx/new-paragraph-tab.test.mjs \
             tests/canvas/new-drawing-placement.test.mjs tests/canvas/front-textboxes.test.mjs tests/canvas/textless-shapes.test.mjs tests/canvas/page-area-point.test.mjs \
             tests/hwp5/structural-edit-boundary.test.mjs tests/hwpx/draft-content.test.mjs
       - name: Test that a letter in a large document costs only its paragraph

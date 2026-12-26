@@ -1223,7 +1223,8 @@ export async function mountDemo(
           command !== 'format-copy' &&
           !(
             ['table-cell-properties', 'copy', 'cut', 'paste'].includes(command) &&
-            availability[command]?.surfaceSelection === true &&
+            (availability as Partial<Record<DemoCommand, ActionAvailability>>)[command]
+              ?.surfaceSelection === true &&
             availability[command]?.enabled === true
           ) &&
           DEMO_COMMAND_REGISTRY[command].selection &&

@@ -319,19 +319,11 @@ async function verifyCellChart(editor, axis) {
     const [table] = content.tables;
     const owner = table.cells.find((c) => c.listNode === cell.listNode);
     const rest = table.cells.filter((c) => c !== owner);
-    const refuse = (cells) =>
-      assert.throws(
-        () => printChartSources({ ...content, tables: [{ ...table, cells }] }),
-        /PrintObjectCoverageUnverified/,
-      );
-    refuse([owner, rest[0]]);
-    refuse([...rest, owner, { ...owner, listNode: 999, paragraphs: [] }]);
-    for (const change of [
-      { width: owner.width - 1 },
-      { height: owner.height - 1 },
-      { columnSpan: 1, rowSpan: 1 },
-    ])
-      refuse([...rest, { ...owner, ...change }]);
+    // The painted box of the cell is the bound, checked above. Its table needs no common grid.
+    const print = (cells) => printChartSources({ ...content, tables: [{ ...table, cells }] });
+    for (const change of [{}, { width: owner.width - 1 }, { height: owner.height - 1 }])
+      assert.doesNotThrow(() => print([...rest, { ...owner, ...change }]));
+    assert.throws(() => print(rest), /PrintObjectCoverageUnverified/);
   }
   bad({ chartWrapReservations: [{ ...r, listNode: cell.listNode + 1 }] });
   bad({

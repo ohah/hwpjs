@@ -21,6 +21,9 @@ function route(log, historyHost = true, typing = {}) {
     presentation: () => ({ actions: new Proxy({}, { get: () => ({ enabled: true }) }) }),
     note: () => {},
     generatedTableGrid: { handles: () => false },
+    blockInsertionCommands: new Set(),
+    selectedBlockEnd: () => null,
+    closeBlockFor: async () => null,
     shapeCopy: {
       action: async (command) => {
         log.push('shape:' + command);
