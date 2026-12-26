@@ -2972,14 +2972,15 @@ export function createCanvasSurface({
     /**
      * Runs a command in its place among the typing: after the text that is still being saved and
      * before what is typed next. False when nothing is pending; the caller then runs it at once.
+     * With `hold` a command that can run now holds back what is typed until it has finished.
      */
-    whenInputSettled: (run: () => void | Promise<void>): boolean =>
+    whenInputSettled: (run: () => void | Promise<void>, hold = false): boolean =>
       !closed &&
       direct.whenInputSettled(async () => {
         // The saved text is shown before the editor state says where its caret is.
         await selectionPublication;
         if (!closed) await run();
-      }) === true,
+      }, hold) === true,
     canRequestHistory(kind: 'undo' | 'redo'): boolean {
       if (!historyKind(kind) || closed || nonTextHistoryPending) return false;
       const route = direct.historyRoute();

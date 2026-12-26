@@ -277,6 +277,19 @@ export function createCanvasEditor({
     structureTarget = null;
   let deferredComposition = null,
     deferredReplies = [];
+  // A command of the ordered queue changes the document while the user may already type what
+  // comes after it. The input stays open until that command has placed the caret.
+  let heldUpdate = null,
+    heldRange = null;
+  const applyHeldUpdate = () => {
+    if (!heldUpdate) return;
+    const { origin } = heldUpdate;
+    heldUpdate = null;
+    resetExternalSelection(controller, origin, {
+      rememberSelection: false,
+      preserveHistoryIntents: true,
+    });
+  };
   let ackProjectionSequence = 0,
     deferredTypingCheck = null;
   let historyModelWitness = null;
@@ -332,6 +345,9 @@ export function createCanvasEditor({
     history: (kind) => performHistory(kind),
     input: (intent) => applyOrderedInput(intent),
     error: (error) => report(`대기 명령을 적용할 수 없습니다: ${error.message}`),
+    commandFinished: () => {
+      if (!(composing && deferredComposition)) applyHeldUpdate();
+    },
   });
   // A running command reads the settled document, whatever was typed behind it meanwhile.
   const historyInputPending = () =>
@@ -3128,6 +3144,10 @@ export function createCanvasEditor({
       const replies = deferredReplies;
       deferredReplies = [];
       for (const reply of replies) controller.message(reply);
+      const placed = heldRange;
+      heldRange = null;
+      if (placed) selectTextRangeInternal(...placed);
+      else if (!historyIntents.running) applyHeldUpdate();
       if (!historyIntents.completeComposition(capture.token, data)) {
         historyIntents.clear();
         report('조합 입력의 대기 문서를 확인할 수 없습니다.');
@@ -4266,6 +4286,14 @@ export function createCanvasEditor({
     readToken = null,
   ) => {
     if (!range || events.signal.aborted) return false;
+    if (heldUpdate) {
+      // Changing the input now would break off the composition.
+      if (composing && deferredComposition) {
+        heldRange = [range, { focusInput, selectionOrigin: origin, show }, readToken];
+        return true;
+      }
+      applyHeldUpdate();
+    }
     const { startUnit, endUnit, affinity = 'forward', expectedText } = range;
     if (readToken && !controls.admitDocumentReadSelection(readToken, range)) return false;
     if (!['forward', 'backward'].includes(affinity)) return false;
@@ -5374,9 +5402,13 @@ export function createCanvasEditor({
     /**
      * Gives a command its place among the typing: after what is still being saved, before what is
      * typed next. False when there is nothing to wait for, and the caller runs it at once.
+     * With `hold` it also takes its place when it can run now, so that what is typed while the
+     * document changes is written at the caret that the command leaves.
      */
-    whenInputSettled(run) {
-      if (composing || !(orderedInputPending() || textAwaitingCommit())) return false;
+    whenInputSettled(run, hold = false) {
+      if (composing) return false;
+      if (!(orderedInputPending() || textAwaitingCommit()) && !(hold && nativeHistoryReady()))
+        return false;
       return historyIntents.command(run);
     },
     flushComposition() {
@@ -5474,6 +5506,7 @@ export function createCanvasEditor({
       historyPaintBarrier.reset();
       canvas.dataset.selectionAuthority = 'current';
       if (!preserveHistoryIntents) historyIntents.clear();
+      heldUpdate = heldRange = null;
       deferredComposition = null;
       deferredReplies = [];
       if (!preserveHistory) pictureResizeAvailable = false;
@@ -5520,7 +5553,16 @@ export function createCanvasEditor({
       if (events.signal.aborted) return;
       if (message.kind === 'set-edit-window') return;
       if (message.origin !== 'canvas' && !['enable', 'save'].includes(message.kind)) {
-        resetExternalSelection(this, message.origin === 'core' ? 'core' : 'canvas');
+        const origin = message.origin === 'core' ? 'core' : 'canvas';
+        if (historyIntents.running && target && !input.disabled) {
+          if (!heldUpdate && historyRevision !== null && anchor && focus)
+            historySelections.remember(historyRevision, { anchor, focus });
+          heldUpdate = { origin };
+          return;
+        }
+        resetExternalSelection(this, origin, {
+          preserveHistoryIntents: historyIntents.running,
+        });
       }
     },
     message(message) {

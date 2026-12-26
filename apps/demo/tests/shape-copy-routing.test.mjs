@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
-import { waitsForInput } from '../src/command-support.ts';
+import { holdsInput, waitsForInput } from '../src/command-support.ts';
 // Execute the exact controller function, without mounting the controller/browser.
 // Dependencies below are controlled callbacks, not a Native or GUI test.
 const filename =
@@ -15,6 +15,7 @@ const functionSource = stripTypeScriptTypes(source.slice(start, end));
 function route(log, historyHost = true, typing = {}) {
   const deps = {
     closed: false,
+    holdsInput,
     waitsForInput,
     presentation: () => ({ actions: new Proxy({}, { get: () => ({ enabled: true }) }) }),
     note: () => {},
@@ -35,6 +36,7 @@ function route(log, historyHost = true, typing = {}) {
       },
     },
     pageSettingsTool: { open: () => log.push('page-settings') },
+    noteDelete: { remove: async () => log.push('delete-note') },
     paragraphShape: { action: () => false },
     isMarginCommand: () => false,
     isParagraphNumberCommand: () => false,
@@ -61,6 +63,28 @@ function route(log, historyHost = true, typing = {}) {
     ...Object.values(deps),
   );
 }
+test('exact controller routing: a command that moves the caret holds what is typed until it ends', async () => {
+  const log = [],
+    holds = [];
+  let turn;
+  const run = route(log, true, {
+    commitComposition: () => log.push('commit'),
+    whenInputSettled: (next, hold = false) => {
+      holds.push(hold);
+      turn = next;
+      return true;
+    },
+  });
+  let ended = false;
+  const outcome = run({ command: 'delete-note' }).then(() => (ended = true));
+  await Promise.resolve();
+  assert.deepEqual([holds, ended], [[true], false]);
+  await turn();
+  await outcome;
+  assert.deepEqual(log, ['commit', 'delete-note']);
+  await run({ command: 'text-color' });
+  assert.deepEqual(holds, [true, false]);
+});
 for (const command of ['text-color', 'page-settings', 'undo', 'redo'])
   test(
     'exact controller routing: ' +

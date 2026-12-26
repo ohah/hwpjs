@@ -172,6 +172,51 @@ const immediate: ReadonlySet<string> = new Set([
 /** 방금 친 글자에 작용하므로 그 글자가 저장된 뒤에 실행해야 하는 명령인지. */
 export const waitsForInput = (command: string): boolean =>
   Object.hasOwn(DEMO_COMMAND_REGISTRY, command) && !immediate.has(command);
+// 창 없이 곧바로 문서의 구조나 문단 모양을 바꾸는 명령이다.
+const holding: ReadonlySet<string> = new Set([
+  'generated-table-insert-row',
+  'generated-table-insert-row-before',
+  'generated-table-delete-row',
+  'generated-table-insert-column',
+  'generated-table-insert-column-before',
+  'generated-table-delete-column',
+  'table-cell-merge',
+  'table-cell-width-equal',
+  'table-cell-height-equal',
+  'delete-original-table',
+  'insert-footnote',
+  'insert-endnote',
+  'delete-note',
+  'insert-page-break',
+  'insert-column-break',
+  'insert-header',
+  'insert-footer',
+  'insert-caption',
+  'insert-band',
+  'delete-comment',
+  'delete-page-area',
+  'move-paragraph-up',
+  'move-paragraph-down',
+  'align-left',
+  'align-center',
+  'align-right',
+  'align-justify',
+  'narrow-line-spacing',
+  'widen-line-spacing',
+  'paragraph-number',
+  'deepen-number',
+  'raise-number',
+  'widen-left-margin',
+  'narrow-left-margin',
+  'widen-right-margin',
+  'narrow-right-margin',
+  'widen-side-margins',
+  'narrow-side-margins',
+  'indent-first-line',
+  'outdent-first-line',
+]);
+/** 끝날 때까지 뒤에 친 글을 세워 두었다가 옮겨진 커서에 넣어야 하는 명령인지. */
+export const holdsInput = (command: string): boolean => holding.has(command);
 export type CommandSupportKind =
   | 'available'
   | 'disposed'

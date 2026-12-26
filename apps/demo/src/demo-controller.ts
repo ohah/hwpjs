@@ -146,6 +146,7 @@ import {
   DEMO_COMMANDS,
   DEMO_COMMAND_REGISTRY,
   waitsForInput,
+  holdsInput,
 } from './command-support.ts';
 import {
   mountDemoContextMenu,
@@ -269,7 +270,7 @@ export interface DemoHost
   requestHistory?(kind: 'undo' | 'redo'): boolean;
   commitComposition?(): boolean;
   isInputSettling?(): boolean;
-  whenInputSettled?(run: () => void | Promise<void>): boolean;
+  whenInputSettled?(run: () => void | Promise<void>, hold?: boolean): boolean;
   focus?(): boolean;
   canPasteInput?(): boolean;
   focusForPaste?(): boolean;
@@ -1381,6 +1382,30 @@ export async function mountDemo(
     if (closed) return;
     // A toolbar button that leaves the focus in the document does not end a composition by itself.
     if (!inOrder && waitsForInput(action.command)) host?.commitComposition?.();
+    if (!inOrder && !fromContext && holdsInput(action.command)) {
+      let finish!: () => void, fail!: (reason: unknown) => void;
+      const outcome = new Promise<void>((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      });
+      if (
+        host?.whenInputSettled?.(
+          () =>
+            runAction(
+              action,
+              false,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              true,
+            ).then(finish, fail),
+          true,
+        )
+      )
+        return outcome;
+    }
     if (
       !inOrder &&
       !fromContext &&
@@ -1617,11 +1642,11 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'delete-note') {
-      void noteDelete.remove();
+      await noteDelete.remove();
       return;
     }
     if (action.command === 'insert-footnote' || action.command === 'insert-endnote') {
-      void noteInsert.insert(action.command === 'insert-footnote' ? 'foot' : 'end');
+      await noteInsert.insert(action.command === 'insert-footnote' ? 'foot' : 'end');
       return;
     }
     if (action.command === 'insert-shape') {
@@ -1633,7 +1658,7 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'delete-comment' || action.command === 'delete-page-area') {
-      void fieldRemove.remove(action.command === 'delete-comment' ? 'memo' : 'page-area');
+      await fieldRemove.remove(action.command === 'delete-comment' ? 'memo' : 'page-area');
       return;
     }
     if (action.command === 'table-cell-picture') {
@@ -1649,11 +1674,11 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'insert-caption') {
-      void controlInsert.insertCaption();
+      await controlInsert.insertCaption();
       return;
     }
     if (action.command === 'insert-band') {
-      void controlInsert.insertBand();
+      await controlInsert.insertBand();
       return;
     }
     if (action.command === 'insert-bookmark') {
@@ -1685,7 +1710,7 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'insert-header' || action.command === 'insert-footer') {
-      void controlInsert.openPageArea(action.command === 'insert-header' ? 'header' : 'footer');
+      await controlInsert.openPageArea(action.command === 'insert-header' ? 'header' : 'footer');
       return;
     }
     if (action.command === 'edit-chart-data') {

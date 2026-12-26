@@ -7,6 +7,7 @@ export function createHistoryInputIntentQueue({
   history,
   input,
   error,
+  commandFinished,
   maxOperations = 1024,
   maxUnits = 16 * 1024 * 1024,
   maxOperationsPerYield = nativeReady === undefined && readyForKind === undefined
@@ -94,6 +95,7 @@ export function createHistoryInputIntentQueue({
     const ticket = {};
     running = ticket;
     const finish = (cause) => {
+      commandFinished?.();
       if (running !== ticket) return;
       running = null;
       if (cause !== undefined) error(cause);
