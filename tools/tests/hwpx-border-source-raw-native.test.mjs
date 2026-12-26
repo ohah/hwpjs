@@ -64,7 +64,9 @@ for x in elements:
  if x.tag!=P+'tc':continue
  row=parents[x];table=parents[row];assert row.tag==P+'tr' and table.tag==P+'tbl';lists=[c for c in x if c.tag==P+'subList'];assert len(lists)==1
  cells.append({'table_node':indices[table],'cell_node':indices[x],'list_node':indices[lists[0]],'border_fill_id':int(x.attrib['borderFillIDRef'])})
-print(json.dumps({'classification':'original' if mode=='original' else 'derived-header-only-'+mode,'bytes':base64.b64encode(raw).decode(),'styles':styles,'cells':cells,'headerStyles':len(styles),'otherZipEntriesPreserved':True}))
+filled={x.attrib['id'] for x in fills if any(c.tag.endswith('}fillBrush') for c in x)}
+tables=sorted({int(x.attrib['borderFillIDRef']) for x in elements if x.tag==P+'tbl' and x.get('borderFillIDRef') in filled})
+print(json.dumps({'tableFills':tables,'classification':'original' if mode=='original' else 'derived-header-only-'+mode,'bytes':base64.b64encode(raw).decode(),'styles':styles,'cells':cells,'headerStyles':len(styles),'otherZipEntriesPreserved':True}))
 `;
 let childOutput = 0;
 function independent(input, mode, shift) {
@@ -82,9 +84,10 @@ function independent(input, mode, shift) {
   return JSON.parse(child.stdout);
 }
 function compare(report, expected) {
-  const expectedIds = [...new Set(expected.cells.map((cell) => cell.border_fill_id))].sort(
-    (a, b) => a - b,
-  );
+  // A table shows its own fill behind cells that have none, so that style comes along.
+  const expectedIds = [
+    ...new Set([...expected.cells.map((cell) => cell.border_fill_id), ...expected.tableFills]),
+  ].sort((a, b) => a - b);
   assert.equal(report.sourceOnly, true);
   assert.deepEqual(
     report.styles.map((style) => style.id).sort((a, b) => a - b),
