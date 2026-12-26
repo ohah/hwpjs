@@ -5961,6 +5961,12 @@ export function createCanvasEditor({
       renderer.preview(null);
       paint();
     },
+    /** A command selects an object, so the text gets no caret from it. */
+    leaveText() {
+      if (events.signal.aborted) return;
+      if (heldUpdate) applyHeldUpdate();
+      else resetExternalSelection(this, 'core', { preserveHistoryIntents: true });
+    },
     external(message) {
       if (events.signal.aborted) return;
       if (message.kind === 'set-edit-window') return;

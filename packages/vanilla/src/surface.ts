@@ -1404,11 +1404,17 @@ export function createCanvasSurface({
     if (typeof requestFrame !== 'function' || state.selection != null || modalOpen()) return false;
     const nextFrame = () => new Promise<void>((resolve) => requestFrame(() => resolve()));
     const live = () => !closed && editor.getEditorState() === state;
-    for (let frame = 0; live() && !captureObjectScene(); frame++) {
-      if (frame === 60) return false;
-      await nextFrame();
-    }
-    if (!live() || !objectSelection) return false;
+    const painted = async () => {
+      for (let frame = 0; live() && !captureObjectScene(); frame++) {
+        if (frame === 60) return false;
+        await nextFrame();
+      }
+      return live();
+    };
+    if (!(await painted()) || !objectSelection || !find()) return false;
+    // The caret of the text would take the selection back as soon as the canvas has the focus.
+    direct.leaveText();
+    if (!(await painted())) return false;
     canvas.focus({ preventScroll: true });
     return objectSelection.adopt(find, async (target) => {
       renderer.selectObject(target);
