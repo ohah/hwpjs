@@ -56,20 +56,22 @@ pub fn split(a: std.mem.Allocator, raw: []const u8, ordinal: usize) !Parts {
     const rows = records.items;
     var seen: usize = 0;
     const host = for (rows, 0..) |record, index| {
-        // The text of a memo stands behind the body, and nothing there names its paragraph.
-        if (record.tag == tag.memo) return error.UnsupportedSectionBreakMemo;
         if (record.level != 0 or record.tag != tag.header) continue;
         if (seen == ordinal) break index;
         seen += 1;
     } else return error.InvalidParagraph;
-    for (rows[host..]) |record| if (record.tag == tag.memo) return error.UnsupportedSectionBreakMemo;
     // A section holds a paragraph at least.
     if (ordinal == 0) return error.EmptySectionBeforeBreak;
     const section = control(rows[0..host], rules.section_id, .first) orelse return error.MissingSectionDefinition;
     const columns = control(rows[0..host], rules.column_id, .last) orelse return error.MissingColumnDefinition;
 
+    const memos = try leftMemos(own, rows, host);
     const at = rows[host].offset;
-    const left = try a.dupe(u8, raw[0..at]);
+    var before_break: std.ArrayList(u8) = .empty;
+    errdefer before_break.deinit(a);
+    try before_break.appendSlice(a, raw[0..at]);
+    for (rows[host..], memos) |record, moves| if (moves) try before_break.appendSlice(a, record.raw);
+    const left = try before_break.toOwnedSlice(a);
     errdefer a.free(left);
     // This bit marks the last paragraph of a list.
     const last = for (0..host) |back| {
@@ -103,7 +105,8 @@ pub fn split(a: std.mem.Allocator, raw: []const u8, ordinal: usize) !Parts {
     try text.appendSlice(own, old);
     try append(&out, a, tag.text, 1, text.items);
     var defined = false;
-    for (body) |record| {
+    for (body, memos[1..][0..body.len]) |record, moves| {
+        if (moves) continue;
         if (record.level == 1) switch (record.tag) {
             // The lines get other places.
             tag.text, tag.lines => continue,
@@ -133,8 +136,35 @@ pub fn split(a: std.mem.Allocator, raw: []const u8, ordinal: usize) !Parts {
         try out.appendSlice(a, record.raw);
     }
     if (!defined) try define(&out, a, own, section, columns);
-    if (end < rows.len) try out.appendSlice(a, raw[rows[end].offset..]);
+    for (rows[end..], memos[end - host ..]) |record, moves| if (!moves) try out.appendSlice(a, record.raw);
     return .{ .left = left, .right = try out.toOwnedSlice(a) };
+}
+/// The texts of the memos stand behind the last paragraph of a section. Tells for every record from
+/// `host` on whether it is of a memo that begins before `host`.
+fn leftMemos(own: std.mem.Allocator, rows: []const wire.Record, host: usize) ![]bool {
+    const moves = try own.alloc(bool, rows.len - host);
+    @memset(moves, false);
+    const first = for (rows, 0..) |record, index| {
+        if (record.tag == tag.memo) break index;
+    } else return moves;
+    // Only the end of the section holds them.
+    if (first < host) return error.UnsupportedSectionBreakMemo;
+    for (rows[first..]) |record| if (record.level == 0) return error.UnsupportedSectionBreakMemo;
+    var begun: std.AutoHashMap(u32, void) = .init(own);
+    for (rows[0..host]) |record| {
+        if (record.tag != tag.control) continue;
+        const value = try @import("../body/control_header.zig").Header.parse(record.payload);
+        if (value.id != rules.id("%%me") and value.id != rules.id("%unk")) continue;
+        const properties = @import("../body/field_start.zig").Properties.parse(value.properties) catch continue;
+        const reference = (try @import("../body/memo_field.zig").fromField(value.id, properties)) orelse continue;
+        try begun.put(reference.index orelse return error.UnsupportedSectionBreakMemo, {});
+    }
+    var moving = false;
+    for (rows[first..], first..) |record, index| {
+        if (record.tag == tag.memo) moving = begun.contains((try @import("../body/memo_list.zig").Header.parse(record.payload)).memo_index);
+        moves[index - host] = moving;
+    }
+    return moves;
 }
 fn shift(position: *[4]u8) !void {
     const value = std.mem.readInt(u32, position, .little);

@@ -8,7 +8,10 @@ pub fn inspect(a: std.mem.Allocator, source: []const u8, version: Version) !bool
     return @import("source_policy.zig").hasFormulas(a, source, version) catch |err| switch (err) {
         error.UnsupportedSectionControl, error.UnsupportedSectionStructure => {
             // Existing immutable topology validation, not generic unknown retention.
-            try @import("source_policy.zig").validateUnselectedSection(a, source, version);
+            @import("source_policy.zig").validateUnselectedSection(a, source, version) catch |other| switch (other) {
+                error.UnsupportedSectionControl, error.UnsupportedSectionStructure => return @import("source_policy.zig").validateFieldsBesideOthers(a, source, version),
+                else => return other,
+            };
             return false;
         },
         else => return err,

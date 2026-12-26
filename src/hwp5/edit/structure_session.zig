@@ -28,8 +28,10 @@ pub fn splitWithReservedIds(a: std.mem.Allocator, decoded: []const []u8, documen
     var draft = try @import("../../model/clone.zig").section(a, document.sections[edit.section]);
     defer draft.deinit(a);
     const formulas = try @import("structure_source_policy.zig").inspect(a, decoded[edit.section], version);
-    if (edit.end_unit) |end| {
+    if (edit.end_unit) |end| cut: {
         if (end < edit.at_unit) return error.InvalidTextPosition;
+        // Nothing to take away: the text keeps the rules of a split.
+        if (end == edit.at_unit) break :cut;
         const splice = if (formulas) &@import("plain_text.zig").applyFormulaTransaction else &@import("plain_text.zig").apply;
         try splice(a, decoded[edit.section], version, &draft.paragraphs[edit.paragraph], .{ .section = edit.section, .paragraph = edit.paragraph, .start_unit = edit.at_unit, .end_unit = end, .utf8 = "" }, char_count);
     }

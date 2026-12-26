@@ -5078,6 +5078,7 @@ pub const Session = opaque {
                 else => return err,
             },
             .split_paragraph => |edit| self.applyPlainStructure(.{ .split = edit }) catch |err| switch (err) {
+                error.UnsupportedSectionControl, error.UnsupportedSectionStructure => if (edit.end_unit != null and edit.end_unit.? > edit.at_unit) try self.splitObjectParagraph(edit) else return err,
                 error.UnsupportedStructuralControl, error.UnsupportedTextControl, error.UnsupportedRangeSemantics => try self.splitObjectParagraph(edit),
                 else => return err,
             },

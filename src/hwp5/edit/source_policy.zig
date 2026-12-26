@@ -113,6 +113,14 @@ pub fn validateMemoTransaction(a: std.mem.Allocator, source: []const u8, version
     _ = try inspectDetailed(a, source, version, true, named, named, true, false);
 }
 
+/// Named fields beside memos and table formulas, when a paragraph elsewhere is divided or joined.
+/// Tells whether there are formulas.
+pub fn validateFieldsBesideOthers(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !bool {
+    const formulas = try inspectDetailed(a, source, version, true, true, true, true, false);
+    try @import("field_source_bindings.zig").validateText(a, source, version);
+    return formulas;
+}
+
 /// Only for section transactions that separately validate mixed field bindings.
 pub fn validateFieldTransaction(a: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version) !void {
     _ = try inspect(a, source, version, true, true, false);
