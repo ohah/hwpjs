@@ -196,6 +196,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'section-break',
       'page-settings',
       'section-settings',
+      'master-page',
       'edit-page-restart',
       'insert-header',
       'insert-footer',
@@ -332,6 +333,7 @@ const labels = new Map<DemoCommand, string>([
   ).map((id) => [id, DEMO_COMMAND_REGISTRY[id].label] as [DemoCommand, string]),
   ['section-break', DEMO_COMMAND_REGISTRY['section-break'].label],
   ['section-settings', DEMO_COMMAND_REGISTRY['section-settings'].label],
+  ['master-page', DEMO_COMMAND_REGISTRY['master-page'].label],
   ['delete-page-area', '머리말/꼬리말 지우기'],
   ['word-count', '문서 통계'],
 ]);

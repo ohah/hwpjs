@@ -54,24 +54,26 @@ pub const Kind = enum {
     field_texts,
     /// Works the calculations in the tables of the section out again.
     recalculate,
+    /// Makes, changes or takes away what stands behind the pages of the section.
+    master_page,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .dutmal, .overlap, .field_texts, .recalculate => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .dutmal, .overlap, .field_texts, .recalculate, .master_page => true,
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field, .cross_reference, .result_field => false,
         };
     }
@@ -333,6 +335,7 @@ pub const Values = struct {
     dutmal: ?Dutmal = null,
     overlap: ?Overlap = null,
     field_texts: ?[]const @import("field_text.zig").Value = null,
+    master_page: ?@import("master_page.zig").Values = null,
     resources: ?Resources = null,
 
     /// The text that a new field brings along when it goes around nothing.
@@ -398,6 +401,8 @@ pub fn validate(value: Values) !void {
     if ((value.kind == .tab_stop) != (value.tab_stop != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .field_texts) != (value.field_texts != null)) return error.InvalidControlInsertRequest;
     if (value.field_texts) |texts| try @import("field_text.zig").validate(texts);
+    if ((value.kind == .master_page) != (value.master_page != null)) return error.InvalidControlInsertRequest;
+    if (value.master_page) |page| try @import("master_page.zig").validate(page);
     if (value.tab_stop) |stop| try @import("tab_stop.zig").validate(stop);
     if (value.document_info) |info| try @import("document_info.zig").validate(info);
     if (value.section_settings) |settings| if (!settings.any()) return error.InvalidControlInsertRequest;

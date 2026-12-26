@@ -15,6 +15,7 @@ import {
   readHwpxSectionProperties,
   readReferenceSources,
 } from './document-properties.mjs';
+import { readHwpxMasterPages } from './master-page-edit.mjs';
 import { createHwpxTextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
 import { createHwpxEquationDeletionApi } from './hwpx-equation-deletion.mjs';
 import { createHwpxDrawingDeletionApi } from './hwpx-drawing-deletion.mjs';
@@ -2268,6 +2269,16 @@ export async function createHwpxEditor(source) {
     sectionProperties(section) {
       ready();
       return readHwpxSectionProperties(wasm, memory, section);
+    },
+    /** The master pages of a section and the words in them, or null without support. */
+    masterPages(section) {
+      ready();
+      return readHwpxMasterPages(wasm, memory, section);
+    },
+    /** Zero without master pages, and otherwise another number whenever they change. */
+    masterPageStamp() {
+      ready();
+      return (wasm.hwpx_edit_master_page_stamp?.() ?? 0) >>> 0;
     },
     pageSettings() {
       ready();

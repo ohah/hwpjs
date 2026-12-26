@@ -10,6 +10,15 @@ import { readPackageParts } from './package-parts.mjs';
 
 const KEPT_DOCUMENTS = 4;
 
+/** The master pages of every section with their words, or null where they cannot change. */
+export function masterPagesOf(editor) {
+  if (typeof editor.masterPages !== 'function') return null;
+  const pages = Array.from({ length: editor.sectionCount() }, (_, section) =>
+    editor.masterPages(section),
+  );
+  return pages.every(Boolean) ? pages : null;
+}
+
 /** Whether a package can have master pages at all, without copying the document. */
 const hasMasterParts = (bytes) =>
   [...readPackageParts(bytes).keys()].some((name) => /masterpage/i.test(name));
@@ -56,10 +65,13 @@ export function createMasterPageRuntime(open) {
   }
   return {
     reset,
-    /** `opened` is the document as it was opened, `current` makes the package of its present state. */
-    async read(opened, current) {
+    /**
+     * `opened` is the document as it was opened, `current` makes the package of its present state.
+     * `added` tells that master pages may have come since.
+     */
+    async read(opened, current, added = false) {
       reset();
-      if (!hasMasterParts(opened)) return { sections: [], masters: [] };
+      if (!added && !hasMasterParts(opened)) return { sections: [], masters: [] };
       const found = await readMasterPages(current());
       const make = (key, lengths) => masterPagePackage(found, key, lengths);
       source = { masters: found.masters, format: 'hwpx', make };

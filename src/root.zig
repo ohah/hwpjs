@@ -48,6 +48,7 @@ test {
     _ = @import("hwp5/edit/field_text_write.zig");
     _ = @import("hwp5/edit/section_settings_write.zig");
     _ = @import("model/document_info.zig");
+    _ = @import("model/master_page.zig");
     _ = @import("hwp5/edit/source_grid_line_cache_leaf_tests.zig");
     _ = @import("compat/stack_fallback_tests.zig");
     _ = @import("testing/repeated_bytes.zig");

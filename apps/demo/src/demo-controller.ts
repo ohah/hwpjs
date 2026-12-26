@@ -86,6 +86,7 @@ import { createRefreshFieldsTool } from './refresh-fields-tool.ts';
 import { createParagraphShapeApi } from './paragraph-shape-api.ts';
 import { createDocumentPropertiesTool } from './document-properties-tool.ts';
 import { takesBack } from './edit-steps.ts';
+import { createMasterPageTool } from './master-page-tool.ts';
 import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
 import { createChartPropertiesTool } from './chart-properties-tool.ts';
 import { connectObjectActivation } from './object-activation-bridge.ts';
@@ -972,6 +973,15 @@ export async function mountDemo(
     onStatus: note,
     onClose: () => host?.focus?.(),
   });
+  const masterPage = createMasterPageTool({
+    root,
+    editor,
+    insert: controlInsert.insertAt,
+    moveCaret: controlInsert.moveCaret,
+    pagePlace: () => host?.getPageOpening?.() ?? host?.getPageArea?.('footer')?.anchor,
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const crossReference = createCrossReferenceTool({
     root,
     editor,
@@ -1186,6 +1196,7 @@ export async function mountDemo(
       'outline-view': { enabled: ready },
       'section-break': controlInsert.presentation('text'),
       'section-settings': controlInsert.presentation('page'),
+      'master-page': controlInsert.presentation('page'),
       'insert-date': controlInsert.presentation('text'),
       'insert-dutmal': controlInsert.presentation('text'),
       'insert-overlap': controlInsert.presentation('text'),
@@ -1962,6 +1973,10 @@ export async function mountDemo(
       await documentProperties.openSection();
       return;
     }
+    if (action.command === 'master-page') {
+      await masterPage.open();
+      return;
+    }
     if (action.command === 'insert-bookmark') {
       await bookmark.open();
       return;
@@ -2469,6 +2484,7 @@ export async function mountDemo(
     controlInsert.dispose();
     bookmark.dispose();
     documentProperties.dispose();
+    masterPage.dispose();
     contents.dispose();
     crossReference.dispose();
     refreshFields.dispose();
@@ -2553,6 +2569,7 @@ export async function mountDemo(
       controlInsert.dispose();
       bookmark.dispose();
       documentProperties.dispose();
+      masterPage.dispose();
       contents.dispose();
       crossReference.dispose();
       refreshFields.dispose();

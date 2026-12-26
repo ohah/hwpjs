@@ -120,6 +120,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'page-border': entry('쪽 테두리/배경', '쪽'),
   'section-break': entry('구역 나누기', '쪽'),
   'section-settings': entry('구역 설정', '쪽'),
+  'master-page': entry('바탕쪽', '쪽'),
   'document-info': entry('문서 정보', '문서'),
   'make-contents': entry('차례 만들기', '문서'),
   'cross-reference': entry('상호 참조', '삽입'),

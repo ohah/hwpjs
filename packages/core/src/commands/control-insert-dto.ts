@@ -35,7 +35,8 @@ export type ControlInsertKind =
   | 'dutmal'
   | 'overlap'
   | 'field-texts'
-  | 'recalculate';
+  | 'recalculate'
+  | 'master-page';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -381,6 +382,34 @@ export interface FieldText {
   readonly end: number;
   readonly text: string;
 }
+export type MasterPageSide = 'both' | 'odd' | 'even';
+export type MasterPageValues = { readonly pages: MasterPageSide } & (
+  | { readonly remove: true }
+  | {
+      /** One paragraph each, in place of everything there. U+FFFC stands for the page number. */
+      readonly lines: readonly string[];
+      readonly alignment?: 'left' | 'center' | 'right';
+      /** Above the header, in the middle of the paper or below the footer. */
+      readonly position?: 'top' | 'center' | 'bottom';
+    }
+  | {
+      /** New words for paragraphs that are there, by the `index` of `MasterPageProperties`. */
+      readonly texts: readonly MasterPageText[];
+    }
+);
+export interface MasterPageText {
+  readonly index: number;
+  readonly text: string;
+}
+/** A master page that a section has. */
+export interface MasterPageProperties {
+  readonly pages: MasterPageSide;
+  /** Null for one that holds more than lines of text. */
+  readonly lines: readonly string[] | null;
+  readonly alignment: 'left' | 'center' | 'right';
+  readonly position: 'top' | 'center' | 'bottom';
+  readonly texts: readonly MasterPageText[];
+}
 /** What the `document-properties` read answers. */
 export interface DocumentProperties {
   readonly info:
@@ -397,6 +426,8 @@ export interface DocumentProperties {
       })
     | null
   )[];
+  /** The master pages of each section, or null in a document whose master pages cannot change. */
+  readonly masterPages: readonly (readonly MasterPageProperties[])[] | null;
 }
 /** What the `reference-sources` read answers, by the paragraphs of `content.paragraphs`. */
 export interface ReferenceSources {
@@ -494,6 +525,8 @@ export type ControlInsertOptions =
   | { readonly kind: 'cross-reference'; readonly crossReference: CrossReferenceInsertValues }
   /** Changes what cross references in the section of the target show. */
   | { readonly kind: 'field-texts'; readonly fieldTexts: readonly FieldText[] }
+  /** What stands behind the pages of the section of the target. HWPX only. */
+  | { readonly kind: 'master-page'; readonly masterPage: MasterPageValues }
   | { readonly kind: 'paragraph-style'; readonly paragraphStyle: ParagraphStyleInsertValues }
   | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues }
   /** The picture behind the cell that holds the target, in place of its color. Null takes it away. */
@@ -527,6 +560,7 @@ export interface CheckedControlInsertOptions {
   readonly dutmal?: Required<DutmalInsertValues>;
   readonly overlap?: Required<OverlapInsertValues>;
   readonly fieldTexts?: readonly FieldText[];
+  readonly masterPage?: MasterPageValues;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

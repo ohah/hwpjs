@@ -198,7 +198,7 @@ import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
 import { composeTableDocument } from './table-document.mjs';
 import { convertObjectDocument } from './object-conversion.mjs';
-import { createMasterPageRuntime } from './master-page-runtime.mjs';
+import { createMasterPageRuntime, masterPagesOf } from './master-page-runtime.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 import { applyObjectEdits } from './object-edits.mjs';
 
@@ -3646,6 +3646,7 @@ export function createReaderRuntime({
           sections: Array.from({ length: editor.sectionCount() }, (_, section) =>
             editor.sectionProperties(section),
           ),
+          masterPages: masterPagesOf(editor),
         });
       } else if (message.kind === 'convert-object') {
         const { from, object, others } = message;
@@ -3665,7 +3666,11 @@ export function createReaderRuntime({
             !editor || !bytes
               ? { sections: [], masters: [] }
               : format === 'hwpx'
-                ? await masterPages.read(bytes, () => editor.saveForDisplay())
+                ? await masterPages.read(
+                    bytes,
+                    () => editor.saveForDisplay(),
+                    editor.masterPageStamp() !== 0,
+                  )
                 : masterPages.readHwp5(editor),
         });
       } else if (message.kind === 'master-page-content') {

@@ -27,6 +27,7 @@ import {
   fieldTextsWire,
   sectionSettingsWire,
 } from './document-properties.mjs';
+import { checkedMasterPage } from './master-page-edit.mjs';
 import { compositionFrames } from './character-composition-wire.mjs';
 
 // Transport validation only. Native owns the document, its resources and history.
@@ -71,6 +72,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'overlap',
   'field-texts',
   'recalculate',
+  'master-page',
 ]);
 export const RESULT_FIELDS = Object.freeze(['formula', 'doc-date']);
 export const DUTMAL_ALIGNMENTS = Object.freeze([
@@ -363,6 +365,7 @@ const ownFields = {
   dutmal: ['dutmal', checkedDutmal],
   overlap: ['overlap', checkedOverlap],
   'field-texts': ['fieldTexts', (input) => checkedFieldTexts(input, { record, integer })],
+  'master-page': ['masterPage', (input) => checkedMasterPage(input, { record, integer })],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -416,10 +419,12 @@ function wire({
   resultField,
   dutmal,
   fieldTexts,
+  masterPage,
   ...rest
 }) {
   if (rest.kind === 'section-break') return { ...rest, kind: name(rest.kind) };
   if (fieldTexts) return { ...rest, kind: name(rest.kind), field_texts: fieldTexts };
+  if (masterPage) return { ...rest, kind: name(rest.kind), master_page: masterPage };
   if (tabStop) return { ...rest, kind: name(rest.kind), tab_stop: tabStop };
   if (documentInfo) return { ...rest, kind: name(rest.kind), document_info: documentInfo };
   if (sectionSettings)
@@ -617,6 +622,7 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
       const refBytes = encode(reference);
       if (!['original', 'generated'].includes(reference.kind))
         throw Error('UnsupportedControlInsertOwner');
+      if (options.kind === 'master-page') throw Error('MasterPageEditUnavailable');
       const request = {
         start: integer(start, 0, 0xffffffff),
         ...wire(checkedControlInsertOptions(options)),

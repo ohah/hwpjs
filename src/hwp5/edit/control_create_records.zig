@@ -32,7 +32,7 @@ pub fn controlId(kind: values.Kind) u32 {
         .new_number => rules.id("nwno"),
         .page_hiding => rules.id("pghd"),
         .columns => rules.column_id,
-        .page_border, .page_area_pages, .section_settings, .section_break, .field_texts, .recalculate => rules.section_id,
+        .page_border, .page_area_pages, .section_settings, .section_break, .field_texts, .recalculate, .master_page => rules.section_id,
         // These add no record to a section.
         .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info => 0,
         .caption => rules.id("atno"),
@@ -267,7 +267,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at += 4;
             break :blk 82;
         },
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -279,7 +279,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .line => rules.id("$lin"),
         .triangle, .diamond, .polygon => rules.id("$pol"),
         .arc => rules.id("$arc"),
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

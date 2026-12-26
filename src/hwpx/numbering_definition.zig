@@ -55,13 +55,14 @@ fn copyOf(a: std.mem.Allocator, tree: *const Tree, node: usize, changes: []Chang
 }
 
 /// A list of the header, its last member and the next free number.
-const List = struct {
+/// The members of a list in the header.
+pub const List = struct {
     node: ?usize = null,
     last: ?usize = null,
     count: u32 = 0,
     next: u32,
 
-    fn read(a: std.mem.Allocator, header: *const Tree, list: []const u8, name: []const u8, first: u32) !List {
+    pub fn read(a: std.mem.Allocator, header: *const Tree, list: []const u8, name: []const u8, first: u32) !List {
         var out: List = .{ .next = first };
         for (header.elements, 0..) |element, node| {
             if (element.is(head_uri, list)) out.node = node;
@@ -73,7 +74,7 @@ const List = struct {
         return out;
     }
 
-    fn add(self: List, a: std.mem.Allocator, changes: *std.ArrayList(Change), header: *const Tree, xml: []const u8, added: u32, limit: usize) !void {
+    pub fn add(self: List, a: std.mem.Allocator, changes: *std.ArrayList(Change), header: *const Tree, xml: []const u8, added: u32, limit: usize) !void {
         const at = header.elements[self.last.?].end;
         try replaceTag(a, changes, header, self.node.?, try attributes.write(a, header, self.node.?, &.{"itemCnt"}, .{try digits(a, self.count + added)}, limit));
         try changes.append(a, .{ .start = at, .end = at, .text = "", .serialized_xml = xml });

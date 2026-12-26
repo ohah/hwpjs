@@ -28,10 +28,11 @@ pub const Request = struct {
     dutmal: ?values.Dutmal = null,
     overlap: ?values.Overlap = null,
     field_texts: ?[]const @import("../model/field_text.zig").Value = null,
+    master_page: ?@import("../model/master_page.zig").Values = null,
     resources: ?values.Resources = null,
 
     pub fn value(self: Request) values.Values {
-        return .{ .kind = self.kind, .tab_stop = self.tab_stop, .document_info = self.document_info, .section_settings = self.section_settings, .reference = self.reference, .bookmark = self.bookmark, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .new_number = self.new_number, .page_hiding = self.page_hiding, .caption = self.caption, .click_field = self.click_field, .columns = self.columns, .page_border = self.page_border, .cell_picture = self.cell_picture, .page_area_pages = self.page_area_pages, .paragraph_style = self.paragraph_style, .numbering = self.numbering, .result_field = self.result_field, .dutmal = self.dutmal, .overlap = self.overlap, .field_texts = self.field_texts, .resources = self.resources };
+        return .{ .kind = self.kind, .tab_stop = self.tab_stop, .document_info = self.document_info, .section_settings = self.section_settings, .reference = self.reference, .bookmark = self.bookmark, .box = self.box, .area = self.area, .memo = self.memo, .page_number = self.page_number, .new_number = self.new_number, .page_hiding = self.page_hiding, .caption = self.caption, .click_field = self.click_field, .columns = self.columns, .page_border = self.page_border, .cell_picture = self.cell_picture, .page_area_pages = self.page_area_pages, .paragraph_style = self.paragraph_style, .numbering = self.numbering, .result_field = self.result_field, .dutmal = self.dutmal, .overlap = self.overlap, .field_texts = self.field_texts, .master_page = self.master_page, .resources = self.resources };
     }
 };
 

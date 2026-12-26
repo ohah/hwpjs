@@ -39,6 +39,7 @@ export function attachHwpxPageSettings(editor, content) {
     content.pageSettingsError = error.message;
   }
   content.pageBorders = readPageBorders(editor, sections);
+  content.masterPageStamp = editor.masterPageStamp?.() ?? 0;
   content.paragraphFlows = [];
   content.paragraphFlowErrors = [];
   for (const section of sections) {

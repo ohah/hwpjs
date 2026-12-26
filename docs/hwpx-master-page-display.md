@@ -7,7 +7,7 @@
 - `web/preview/master-page-selection-hwpx.mjs`: 쪽마다 그릴 바탕쪽을 고릅니다. 마지막 쪽과 임의 쪽(구역 안의 순서)은 겹침 설정이 없으면 기본 바탕쪽을 대신합니다. 구역의 첫 쪽 감추기와 쪽 감추기(`hideMasterPage`)를 따릅니다.
 - `web/preview/master-page-underlay.mjs`: 렌더러 안에서 보이는 쪽의 그림만 만들고 최근 여섯 장을 기억합니다. 확대 배율이 바뀌면 새로 그릴 때까지 앞의 그림을 늘려 보입니다. `pageFront`가 있으면 본문 앞에 그립니다.
 
-바탕쪽이 있는 문서는 개체별 인쇄 검사 대신 화면과 같은 그림으로 인쇄합니다(`UnsupportedPrintMasterPage`). 용지나 구역 설정이 바뀌면 바탕쪽을 다시 읽습니다.
+바탕쪽이 있는 문서는 개체별 인쇄 검사 대신 화면과 같은 그림으로 인쇄합니다(`UnsupportedPrintMasterPage`). 용지나 구역 설정, 바탕쪽이 바뀌면 바탕쪽을 다시 읽습니다. 만들고 고치는 방법은 [바탕쪽 만들기](hwpx-master-page-edit.md)에 있습니다.
 
 ## HWP
 

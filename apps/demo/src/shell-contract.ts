@@ -101,6 +101,7 @@ export type DemoCommand =
   | 'paragraph-outline'
   | 'section-break'
   | 'section-settings'
+  | 'master-page'
   | 'toggle-marks'
   | 'toggle-grid'
   | 'toggle-transparent-lines'

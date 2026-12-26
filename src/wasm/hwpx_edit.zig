@@ -961,6 +961,20 @@ export fn hwpx_edit_document_info() u32 {
     output = std.json.Stringify.valueAlloc(a, info, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwpx_edit_master_pages(section: u32) u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const pages = @import("../hwpx/master_page_edit.zig").read(arena.allocator(), session, section) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, pages, .{}) catch |err| return fail(err);
+    return 1;
+}
+/// Zero without master pages, and otherwise another number whenever they change.
+export fn hwpx_edit_master_page_stamp() u32 {
+    const session = if (active) |*value| value else return 0;
+    return @import("../hwpx/master_page_edit.zig").stamp(a, session) catch 0;
+}
 export fn hwpx_edit_page_settings() u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
