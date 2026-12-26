@@ -78,13 +78,23 @@ test('positioned fragments own their alignment diagnostic instead of copying the
   );
 });
 
-test('actual controls remain unsupported where spacing is required', () => {
-  for (const text of ['a\tb', 'a\ufffcb']) {
-    const p = { ...paragraph(text), paragraphShape: { alignment: 4 } };
-    const result = measurePicturePageTextLine(p, 0, { ...line, width: 80 }, 0, [], () => 8);
-    assert.equal(result.rows[0].alignmentUnavailable, 'UnsupportedAlignmentControl');
-    assert.deepEqual(xs(result.rows[0]), [0, 8, 16, 24]);
-  }
+test('a tab without a known place keeps the line, and an object in the line counts as a letter', () => {
+  const spread = (text, width = () => 8) =>
+    measurePicturePageTextLine(
+      { ...paragraph(text), paragraphShape: { alignment: 4 } },
+      0,
+      { ...line, width: 80 },
+      0,
+      [],
+      width,
+    ).rows[0];
+  const tab = spread('a\tb');
+  assert.equal(tab.alignmentUnavailable, 'UnsupportedAlignmentControl');
+  assert.deepEqual(xs(tab), [0, 8, 16, 24]);
+  assert.deepEqual(xs(spread('a\ufffcb')), [0, 36, 72, 80]);
+  // The mark of a section or of a floating object takes no room, so it is no letter.
+  const marked = spread('\ufffcab\ufffc', (text) => (text === '\ufffc' ? 0 : 8));
+  assert.deepEqual(xs(marked), [0, 0, 72, 80, 80]);
 });
 
 test('fragment width validation permits trailing blank overhang but never visible ink overflow', () => {
