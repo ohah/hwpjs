@@ -68,7 +68,7 @@ export function inlineTextlessShapes(content) {
 export function withoutTextlessShapes(content) {
   if (!(content.lines?.length || content.rectangles?.length) || content.lineErrors?.length)
     return null;
-  // The plain body already goes around the layered shapes.
+  // The plain body already goes around the layered shapes. Only their marks take no width.
   const composed =
     ['tables', 'pictures', 'drawings', 'containers'].some((key) => content[key]?.length) ||
     content.paragraphFlows?.some((flow) => ['footnote', 'endnote'].includes(flow.host));
@@ -94,14 +94,14 @@ export function withoutTextlessShapes(content) {
     if (inner && !box) continue;
     // The painter finds no page boxes for a floating line in a table cell.
     const layered =
-      composed &&
       !(shape.line && host.tableCell) &&
       source.geometry.treat_as_character === false &&
       [2, 3].includes(source.flow?.text_wrap);
     if (!box && !layered) continue;
-    if (shape.line) lines.add(shape.line);
     const key = place(shape);
     if (!box) marks.add(key);
+    if (!box && !composed) continue;
+    if (shape.line) lines.add(shape.line);
     if (known.has(key)) continue;
     known.add(key);
     if (box) boxes.set(key, box);
@@ -115,7 +115,7 @@ export function withoutTextlessShapes(content) {
       ...(box ? { placedLater: true } : {}),
     });
   }
-  if (!floating.length && !boxes.size && !lines.size) return null;
+  if (!floating.length && !boxes.size && !lines.size && !marks.size) return null;
   const lineNodes = new Set([...lines].map((line) => `${line.section}:${line.anchorNode}`));
   return {
     content: {

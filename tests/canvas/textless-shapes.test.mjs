@@ -60,8 +60,11 @@ test('a line over the text leaves the body beside a table, and its mark keeps no
   );
   assert.equal(known.content.floatingDrawingAnchors.length, 1);
   assert.equal(known.measure(measure)(MARK, host, 0, 'text').width, 0);
-  // The plain body goes around such a line by itself.
-  assert.equal(withoutTextlessShapes(content([line(0)], { tables: [] })), null);
+  // The plain body goes around such a line by itself, and its mark keeps no width there either.
+  const plain = withoutTextlessShapes(content([line(0)], { tables: [] }));
+  assert.equal(plain.content.lines.length, 1);
+  assert.deepEqual(plain.content.floatingDrawingAnchors, []);
+  assert.equal(plain.measure(measure)(MARK, host, 0, 'text').width, 0);
 });
 
 test('a line treated as a character takes its box in the text line', () => {
