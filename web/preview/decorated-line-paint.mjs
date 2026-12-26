@@ -1,5 +1,6 @@
 import { paintArrowHead } from './arrow-head-paint.mjs';
 import { arrowHeadGeometry } from './arrow-head-geometry.mjs';
+import { paintStrokeParts } from './stroke-parts-paint.mjs';
 import { decoratedLineBounds } from './decorated-line-bounds.mjs';
 export function paintDecoratedLine(ctx, plan, origin, scrollTop = 0) {
   if (
@@ -47,12 +48,15 @@ export function paintDecoratedLine(ctx, plan, origin, scrollTop = 0) {
   try {
     ctx.strokeStyle = `#${plan.color.toString(16).padStart(6, '0')}`;
     ctx.lineWidth = plan.strokeWidth;
+    paintStrokeParts(
+      ctx,
+      endpoints,
+      plan.parts ?? [{ width: plan.strokeWidth, dash: [], offset: 0 }],
+    );
+    // The heads themselves have no dashes.
+    ctx.lineWidth = plan.strokeWidth;
     ctx.lineCap = 'butt';
     ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.moveTo(...endpoints[0]);
-    ctx.lineTo(...endpoints[1]);
-    ctx.stroke();
     for (const arrow of arrows) paintArrowHead(ctx, arrow);
   } finally {
     ctx.restore();

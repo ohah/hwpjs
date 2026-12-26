@@ -2,6 +2,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { pixelWidth } from './device-lines.mjs';
 import { paintDecoratedLine } from './decorated-line-paint.mjs';
 import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
+import { paintStrokeParts } from './stroke-parts-paint.mjs';
 
 /** Endpoints already carry renderingInfo; never apply display size scaling twice. */
 export function linePaintPoints(line, origin, scrollTop = 0) {
@@ -41,21 +42,9 @@ export function paintLine(ctx, line, origin, scrollTop = 0) {
   ctx.save();
   try {
     ctx.strokeStyle = `#${color.toString(16).padStart(6, '0')}`;
-    ctx.lineDashOffset = 0;
-    const [[x1, y1], [x2, y2]] = points;
-    const length = Math.hypot(x2 - x1, y2 - y1) || 1;
-    // The first stroke of a compound line is the upper or the left one.
-    const [down, across] = x2 < x1 ? [x1 - x2, y2 - y1] : [x2 - x1, y1 - y2];
-    const [nx, ny] = x1 === x2 ? [1, 0] : [across / length, down / length];
-    for (const part of drawingStrokeParts(style, Math.max(hwpUnitPixels(width), pixelWidth(ctx)))) {
-      ctx.lineWidth = part.width;
-      ctx.lineCap = part.round ? 'round' : 'butt';
-      ctx.setLineDash(part.dash);
-      ctx.beginPath();
-      ctx.moveTo(x1 + nx * part.offset, y1 + ny * part.offset);
-      ctx.lineTo(x2 + nx * part.offset, y2 + ny * part.offset);
-      ctx.stroke();
-    }
+    // A thin line and its dashes are as large as those of a line of one pixel.
+    const thick = Math.max(hwpUnitPixels(width), pixelWidth(ctx));
+    paintStrokeParts(ctx, points, drawingStrokeParts(style, thick));
   } finally {
     ctx.restore();
   }

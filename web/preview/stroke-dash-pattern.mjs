@@ -16,6 +16,8 @@ const lines = Object.freeze([
   'SLIM_THICK_SLIM',
 ]);
 
+/** The name of a style in the files. */
+export const strokeStyleName = (style) => lines[style] ?? null;
 /** The dash of an outline that is one stroke, `width` pixels wide; null for any other. */
 export const strokeDashPattern = (style, width = 1) => lineDash(lines[style], width);
 /** The strokes of a straight outline. A negative offset is outside a closed one. */

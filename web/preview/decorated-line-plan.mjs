@@ -1,5 +1,6 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { arrowReferenceDimensions } from './arrow-reference-dimensions.mjs';
+import { lineStrokeParts } from './line-strokes.mjs';
 // Explicit reference-rendering plan, independent of document editing rights.
 export function decoratedLinePlan(geometry, source) {
   const attr = source?.attributes;
@@ -7,8 +8,7 @@ export function decoratedLinePlan(geometry, source) {
   if (!geometry || !source || source.sourceOnly !== true || geometry.node !== source.node || !attr)
     return fail('LineSourceBindingMismatch');
   if (
-    attr.style !== 'SOLID' ||
-    attr.endCap !== 'FLAT' ||
+    !['FLAT', 'ROUND'].includes(attr.endCap) ||
     attr.outlineStyle !== 'NORMAL' ||
     attr.alpha !== '0'
   )
@@ -35,6 +35,8 @@ export function decoratedLinePlan(geometry, source) {
   // A line without a width is still drawn, as thin as the outline of a shape without one.
   const width = rawWidth === 0 ? 0.5 : hwpUnitPixels(rawWidth),
     arrows = [];
+  const parts = lineStrokeParts(attr.style, width);
+  if (!parts) return fail('UnsupportedDecoratedLineStyle');
   for (const [side, index] of [
     ['head', 0],
     ['tail', 1],
@@ -64,6 +66,7 @@ export function decoratedLinePlan(geometry, source) {
     endpoints,
     color: parseInt(attr.color.slice(1), 16),
     strokeWidth: width,
+    ...(attr.style !== 'SOLID' && { parts }),
     arrows,
   };
 }

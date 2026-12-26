@@ -3,7 +3,7 @@ import { validateHwp5DrawingLineEndpoints } from '../../js/hwp5-drawing-line-end
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
-import { drawingStrokeParts } from './stroke-dash-pattern.mjs';
+import { drawingStrokeParts, strokeStyleName } from './stroke-dash-pattern.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
 import { decoratedLinePlan } from './decorated-line-plan.mjs';
 
@@ -21,7 +21,7 @@ function arrowPlan(endpoint, attributes, stroke) {
     sourceOnly: true,
     node: endpoint.line_node,
     attributes: {
-      style: stroke.style === 1 ? 'SOLID' : null,
+      style: strokeStyleName(stroke.style),
       endCap: 'FLAT',
       outlineStyle: 'NORMAL',
       alpha: '0',
