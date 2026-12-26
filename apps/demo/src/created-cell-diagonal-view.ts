@@ -1,15 +1,17 @@
-import type { CellBorderStyle } from '@hwpjs/core';
+import type { CellBorderStyle, CellDiagonalDirections } from '@hwpjs/core';
 import { borderLineLabels } from './border-line-labels.ts';
 import { createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
 // @ts-ignore Reuse the normalized projection, width and RGB vocabularies.
 import { validateCreatedCellAppearance } from '../../../js/created-cell-properties-projection.mjs';
+// @ts-ignore Shared direction vocabulary.
+import { TABLE_DIAGONAL_DIRECTIONS } from '../../../js/table-diagonal-directions.mjs';
 // @ts-ignore Supported width enum.
 import { CELL_BORDER_WIDTHS } from '../../../js/cell-border-command.mjs';
 // @ts-ignore Shared RGB parser.
 import { parseCharacterColor } from '../../../js/character-color-args.mjs';
 
 export type CreatedDiagonalPatch = {
-  directions?: 'none' | 'rising' | 'falling' | 'cross';
+  directions?: CellDiagonalDirections;
   style?: CellBorderStyle;
   width?: number;
   color?: number;
@@ -95,7 +97,7 @@ export function createCreatedCellDiagonalView(
     changed,
     patch(): CreatedDiagonalPatch {
       const [d, s, w, c] = values();
-      if (d && !['none', 'rising', 'falling', 'cross'].includes(d))
+      if (d && !TABLE_DIAGONAL_DIRECTIONS.includes(d as CellDiagonalDirections))
         throw Error('대각선 방향을 확인하세요.');
       if (s && !Object.hasOwn(borderLineLabels, s)) throw Error('대각선 선 종류를 확인하세요.');
       if (w && !CELL_BORDER_WIDTHS.includes(Number(w))) throw Error('대각선 굵기를 확인하세요.');

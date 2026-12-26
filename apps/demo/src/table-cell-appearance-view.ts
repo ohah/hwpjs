@@ -1,5 +1,5 @@
 import { tableCellHatchOptions } from './table-cell-fill-draft.ts';
-import { createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
+import { cellDiagonalLabels, createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
 import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { statusText } from './status-text.ts';
@@ -327,17 +327,11 @@ export function createTableCellAppearanceView(
     width: diagonalWidth,
   } = createCellDiagonalSelectors(diagonalFields, 'appearance-diagonal', select);
   const diagonalColor = colors(diagonalFields, 'appearance-diagonal', '색');
-  const diagonalComplex = doc.createElement('button');
-  diagonalComplex.type = 'button';
-  diagonalComplex.disabled = true;
-  diagonalComplex.dataset.role = 'appearance-diagonal-complex';
-  diagonalComplex.textContent = '복합 모양·중심선 (미지원)';
-  diagonalComplex.title = '꺾인 대각선·회전·중심선은 아직 편집할 수 없습니다.';
   const diagonalNote = doc.createElement('p');
   diagonalNote.className = 'hwp-cell-appearance-note';
   diagonalNote.textContent =
-    '복합 모양과 중심선은 아직 지원하지 않습니다. 방향 없음은 대각선 방향만 끄고, 선 없음은 방향 설정을 유지한 채 선을 숨깁니다.';
-  diagonalFields.append(diagonalCurrent, diagonalComplex, diagonalNote);
+    '대각선 없음은 방향만 끄고, 선 없음은 방향 설정을 유지한 채 선을 숨깁니다. 중심선은 대각선과 함께 쓸 수 없습니다.';
+  diagonalFields.append(diagonalCurrent, diagonalNote);
   const diagonalControls = [
     diagonalEnabled,
     diagonalDirections,
@@ -493,11 +487,9 @@ export function createTableCellAppearanceView(
       input.disabled = locked || !advanced || fillKind.value !== 'hatch';
     for (const input of [endColor.picker, endColor.hex, ...Object.values(linearInputs)])
       input.disabled = locked || !advanced || fillKind.value !== 'linear';
-    fillNote.textContent = advanced
-      ? diagonalAvailable()
-        ? '그림은 지원하지 않습니다. 그라데이션은 제품의 추가 기능입니다.'
-        : '그림·대각선은 지원하지 않습니다. 그라데이션은 제품의 추가 기능입니다.'
-      : '배경은 현재 셀의 단색만 바꿀 수 있습니다. 무늬·그림·대각선은 지원하지 않습니다.';
+    fillNote.textContent =
+      (advanced ? '' : '이 창에서는 현재 셀의 단색만 바꿀 수 있습니다. ') +
+      '그림은 표 → 셀 배경 그림에서 넣습니다.';
     // Do not silently apply bulk background to just one of the requested cells.
     backgroundColor.picker.disabled = backgroundColor.hex.disabled =
       locked || (!advanced && mode.value !== 'cell') || (advanced && fillKind.value === 'none');
@@ -675,10 +667,7 @@ export function createTableCellAppearanceView(
     }
     const diagonal = observed.diagonal,
       stroke = diagonal?.stroke;
-    if (
-      diagonal?.directions &&
-      ['none', 'rising', 'falling', 'cross'].includes(diagonal.directions)
-    )
+    if (diagonal?.directions && Object.hasOwn(cellDiagonalLabels, diagonal.directions))
       diagonalDirections.value = diagonal.directions;
     if (stroke && ['known', 'none'].includes(stroke.state ?? '')) {
       if (CELL_BORDER_STYLES.includes(stroke.style)) diagonalStyle.value = stroke.style!;
@@ -686,21 +675,15 @@ export function createTableCellAppearanceView(
       if (typeof stroke.color === 'string' && parseCharacterColor(stroke.color) !== null)
         diagonalColor.hex.value = diagonalColor.picker.value = stroke.color;
     }
-    const directionsText = {
-      none: '없음',
-      rising: '오른쪽 위로 (/)',
-      falling: '오른쪽 아래로 (\\)',
-      cross: '교차 (X)',
-    };
     diagonalCurrent.textContent =
       '현재 대각선: ' +
       (diagonal?.directions
-        ? directionsText[diagonal.directions as keyof typeof directionsText]
-        : '미확인·복합 모양') +
+        ? cellDiagonalLabels[diagonal.directions as keyof typeof cellDiagonalLabels]
+        : '미확인') +
       ' · 선: ' +
       (stroke && ['known', 'none'].includes(stroke.state ?? '')
         ? [
-            borderLineLabels[stroke.style ?? ''] ?? '미지원',
+            borderLineLabels[stroke.style ?? ''] ?? '그 밖의 선',
             typeof stroke.width === 'number' ? (stroke.width / 100).toFixed(2) + 'mm' : '',
             stroke.color,
           ]
@@ -796,7 +779,7 @@ export function createTableCellAppearanceView(
         : fill?.state === 'known'
           ? (({ solid: '단색', hatch: '무늬', linear: '그라데이션' } as Record<string, string>)[
               fill.kind ?? ''
-            ] ?? '미지원')
+            ] ?? '그 밖의 채우기')
           : '미확인';
     current.textContent =
       '현재 배경: ' +

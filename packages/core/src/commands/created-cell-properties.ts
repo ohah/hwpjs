@@ -1,5 +1,5 @@
 import type { EditorState } from '../state/editor-state.ts';
-import type { CellBorderStyle } from './formatting-resource-intent.ts';
+import type { CellBorderStyle, CellDiagonalDirections } from './formatting-resource-intent.ts';
 import { createdCellPropertiesMessage as admitCreatedCellPropertiesRequest } from '../../../../js/created-cell-properties.mjs';
 export interface CreatedCellPropertiesPayload {
   section: number;
@@ -18,7 +18,7 @@ export interface CreatedCellPropertiesPayload {
     >;
     fill?: unknown;
     diagonal?: {
-      directions?: 'none' | 'rising' | 'falling' | 'cross';
+      directions?: CellDiagonalDirections;
       style?: CellBorderStyle;
       width?: number;
       color?: number;

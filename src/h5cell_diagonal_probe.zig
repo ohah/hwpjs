@@ -14,7 +14,7 @@ const Request = @import("hwp5/edit/h5cell_style_batch.zig").Request;
 const Source = @import("hwp5/text_source.zig").Source;
 const records = @import("hwp5/record.zig");
 const resources = @import("hwp5/edit/border_fill_docinfo_patch.zig");
-const directions = [_]p.DiagonalDirections{ .none, .rising, .falling, .cross };
+const directions = std.enums.values(p.DiagonalDirections);
 const Raw = struct { bytes: [44]u8, len: usize };
 fn raw(attributes: u16, kind: u8, width: u8, color: u32, opaque_fill: bool) Raw {
     var out: Raw = .{ .bytes = @splat(0), .len = if (opaque_fill) 44 else 36 };
@@ -164,24 +164,22 @@ test "H5 diagonal common sparse presence explicit zero and foreground canonical 
     try t.expectEqualDeep(p.canonical(original, merged), values.canonical(original, merged));
 }
 
-test "H5 diagonal all attribute bit patterns basic geometry gate and low effects preservation" {
-    var basic: usize = 0;
+test "H5 diagonal all attribute bit patterns geometry gate and low effects preservation" {
+    var known: usize = 0;
     for (0..65536) |number| {
         const attributes: u16 = @intCast(number);
-        const slash = (attributes >> 2) & 7;
-        const back = (attributes >> 5) & 7;
-        const allowed = attributes & 0xff00 == 0 and (slash == 0 or slash == 2) and (back == 0 or back == 2);
+        const allowed = attributes & 0xc000 == 0;
         try t.expectEqual(allowed, codec.fromHwp5(attributes) != null);
         if (allowed) {
-            basic += 1;
+            known += 1;
             for (directions) |to| {
                 const next = try codec.writeHwp5(attributes, to);
-                try t.expectEqual(attributes & ~@as(u16, 0xfc), next & ~@as(u16, 0xfc));
+                try t.expectEqual(attributes & 3, next & ~codec.hwp5_mask);
                 try t.expectEqual(@as(?p.DiagonalDirections, to), codec.fromHwp5(next));
             }
         } else try t.expectError(error.UnsupportedHwp5DiagonalDirections, codec.writeHwp5(attributes, .none));
     }
-    try t.expectEqual(@as(usize, 16), basic);
+    try t.expectEqual(@as(usize, 1 << 14), known);
     try t.expectEqual(@as(u16, 8), codec.hwp5Bits(.rising));
     try t.expectEqual(@as(u16, 0x40), codec.hwp5Bits(.falling));
     try t.expectEqual(@as(u16, 0x48), codec.hwp5Bits(.cross));
@@ -198,12 +196,12 @@ test "H5 diagonal fifth stroke known styles widths RGB and nullable source obser
         try t.expectEqual(@as(?u32, 0x112233), observed.diagonal.stroke.color);
         try t.expect(observed.background == null);
     };
-    const unknown = raw(0x2104, 255, 255, 0xffffffff, true);
+    const unknown = raw(0xa104, 255, 255, 0xffffffff, true);
     const observed = try payloads.observe(unknown.bytes[0..unknown.len]);
     try t.expectEqualDeep(p.DiagonalValue{}, observed.diagonal);
 }
 
-test "H5 diagonal sixteen transitions patch only direction fifth stroke and preserve opaque fill" {
+test "H5 diagonal transitions patch only direction fifth stroke and preserve opaque fill" {
     for (directions) |from| for (directions) |to| {
         const input = raw(codec.hwp5Bits(from) | 3, 1, 0, 0x123456, true);
         const patch: p.Patch = .{ .diagonal = .{ .directions = to, .stroke = .{ .style = .DOUBLE_SLIM, .width_hundredth_mm = 50, .color = 0 } } };
@@ -227,7 +225,8 @@ test "H5 diagonal stroke only preserves advanced attributes unknown stroke sibli
         var expected = input.bytes;
         @memset(expected[28..32], 0);
         try t.expectEqualSlices(u8, expected[0..input.len], output);
-        try t.expectError(error.UnsupportedHwp5DiagonalDirections, payloads.write(a, input.bytes[0..input.len], .{ .diagonal = .{ .directions = .none } }, 4096));
+        const plain = payloads.write(a, input.bytes[0..input.len], .{ .diagonal = .{ .directions = .none } }, 4096);
+        if (attributes & 0xc000 != 0) try t.expectError(error.UnsupportedHwp5DiagonalDirections, plain) else a.free(try plain);
         const reset = try payloads.write(a, input.bytes[0..input.len], .{ .diagonal = .{ .stroke = .{ .style = .NONE } } }, 4096);
         defer a.free(reset);
         expected = input.bytes;
@@ -382,7 +381,7 @@ test "H5 diagonal protected and unsupported trailing geometry rollback but strok
     defer blocked.close();
     try t.expectError(error.ProtectedCell, blocked.applyCellStyles(&req));
     try expectBytes(blocked, protected);
-    const advanced = try deriveAttributes(input, try currentId(initial, req[1]), 0x2104);
+    const advanced = try deriveAttributes(input, try currentId(initial, req[1]), 0xa104);
     defer a.free(advanced);
     const session = try editor.Session.open(a, advanced);
     defer session.close();
@@ -402,7 +401,7 @@ test "H5 diagonal protected and unsupported trailing geometry rollback but strok
     var info = try session.formattingSource(a);
     defer info.deinit();
     const payload = try resources.resource(info.bytes, id);
-    try t.expectEqual(@as(u16, 0x2104), std.mem.readInt(u16, payload[0..2], .little));
+    try t.expectEqual(@as(u16, 0xa104), std.mem.readInt(u16, payload[0..2], .little));
     try t.expectEqual(@as(u32, 0x030201), std.mem.readInt(u32, payload[28..32], .little));
 }
 

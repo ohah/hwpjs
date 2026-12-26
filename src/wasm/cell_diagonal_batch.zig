@@ -22,10 +22,10 @@ pub fn build(comptime format: Format, a: std.mem.Allocator, bytes: []const u8) !
         if (mask == 0 or mask > 15) return error.InvalidCellDiagonal;
         for (fields[8..]) |reserved| if (reserved != 0) return error.InvalidCellDiagonal;
         for (fields[4..8], 0..) |value, bit| if (mask & (@as(u32, 1) << @intCast(bit)) == 0 and value != 0) return error.InvalidCellDiagonal;
-        if (fields[4] > 3) return error.InvalidCellDiagonal;
+        const directions = std.enums.fromInt(p.DiagonalDirections, fields[4]) orelse return error.InvalidCellDiagonal;
         const normalized = try @import("cell_border.zig").parse(1, fields[5], if (mask & 4 != 0) fields[6] else p.widths[0], fields[7]);
         const diagonal: p.DiagonalPatch = .{
-            .directions = if (mask & 1 != 0) @fromBackingInt(@as(u2, @intCast(fields[4]))) else null,
+            .directions = if (mask & 1 != 0) directions else null,
             .stroke = .{
                 .style = if (mask & 2 != 0) normalized.style else null,
                 .width_hundredth_mm = if (mask & 4 != 0) normalized.width else null,

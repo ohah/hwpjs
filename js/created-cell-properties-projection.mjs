@@ -1,3 +1,4 @@
+import { TABLE_DIAGONAL_DIRECTIONS } from './table-diagonal-directions.mjs';
 import { validateCreatedTables } from './hwpx-created-tables.mjs';
 import { decodeHwp5CreatedTables } from './hwp5-created-tables.mjs';
 import {
@@ -41,7 +42,7 @@ export function validateCreatedCellAppearance(value) {
   )
     throw Error('InvalidCreatedCellProjection');
   const d = value.diagonal.directions;
-  if (d !== null && !['none', 'rising', 'falling', 'cross'].includes(d))
+  if (d !== null && !TABLE_DIAGONAL_DIRECTIONS.includes(d))
     throw Error('InvalidCreatedCellProjection');
   if (value.background !== null) {
     const keys = Object.keys(value.background);

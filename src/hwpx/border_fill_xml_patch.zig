@@ -146,7 +146,7 @@ pub fn observeSelectedWithDiagonal(a: std.mem.Allocator, tree: *const Tree, node
         }
     }
     if (diagonal) |selected| {
-        if (selected.directions != null) out.diagonal.directions = try basicDiagonalDirections(a, tree, node);
+        if (selected.directions != null) out.diagonal.directions = try diagonalDirections(a, tree, node);
         if (try direct(tree, node, head, "diagonal")) |stroke| {
             if (selected.stroke.style != null) if (try readText(a, tree, stroke, "type")) |token| {
                 defer a.free(token);
@@ -219,19 +219,18 @@ fn textIs(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8
     defer a.free(value);
     return std.mem.eql(u8, value, expected);
 }
-/// Only independently proven straight directions. The schema makes both elements
-/// optional: a resource without one draws no line in that direction.
-fn basicDiagonalDirections(a: std.mem.Allocator, tree: *const Tree, node: usize) !?p.DiagonalDirections {
-    if (!try textIs(a, tree, node, "centerLine", "NONE")) return null;
-    const rising = (try straightLine(a, tree, try direct(tree, node, head, "slash"))) orelse return null;
-    const falling = (try straightLine(a, tree, try direct(tree, node, head, "backSlash"))) orelse return null;
-    return if (rising) (if (falling) .cross else .rising) else (if (falling) .falling else .none);
-}
-fn straightLine(a: std.mem.Allocator, tree: *const Tree, child: ?usize) !?bool {
-    const line = child orelse return false;
-    if (!try textIs(a, tree, line, "Crooked", "0") or !try textIs(a, tree, line, "isCounter", "0")) return null;
-    if (try textIs(a, tree, line, "type", "CENTER")) return true;
-    return if (try textIs(a, tree, line, "type", "NONE")) false else null;
+const diagonal_values = @import("../model/table_diagonal_values.zig");
+/// The schema makes both elements optional: a resource without one draws no line in that direction.
+fn diagonalDirections(a: std.mem.Allocator, tree: *const Tree, node: usize) !?p.DiagonalDirections {
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const scratch = arena.allocator();
+    var values: [5]?[]const u8 = .{ try readText(scratch, tree, node, "centerLine"), null, null, null, null };
+    for ([_][]const u8{ "slash", "backSlash" }, 0..) |name, index| if (try direct(tree, node, head, name)) |child| {
+        values[1 + index * 2] = try readText(scratch, tree, child, "type");
+        values[2 + index * 2] = try readText(scratch, tree, child, "Crooked");
+    };
+    return diagonal_values.fromHwpx(values[0], values[1], values[2], values[3], values[4]);
 }
 fn emptyDirection(comptime name: []const u8) []const u8 {
     return "<" ++ name ++ " xmlns=\"" ++ head ++ "\" type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/>";
@@ -333,21 +332,42 @@ pub fn write(a: std.mem.Allocator, whole: *const Tree, source_node: usize, patch
         if (diagonal.directions) |directions| {
             var parsed = try parse(a, current, tree, limit);
             defer parsed.deinit(a);
-            const before = try basicDiagonalDirections(a, &parsed, node) orelse return error.UnsupportedCellDiagonalGeometry;
+            const before = try diagonalDirections(a, &parsed, node) orelse return error.UnsupportedCellDiagonalGeometry;
             if (directions != .none and (try direct(&parsed, node, head, "diagonal")) == null and
                 (diagonal.stroke.style == null or diagonal.stroke.width_hundredth_mm == null or diagonal.stroke.color == null)) return error.IncompleteCellDiagonalStroke;
             if (before != directions) {
                 const seeded = try withDirections(a, &parsed, node, limit);
                 a.free(current);
                 current = seeded;
-                for ([_][]const u8{ "slash", "backSlash" }, [_]bool{ directions == .rising or directions == .cross, directions == .falling or directions == .cross }) |name, drawn| {
-                    var selected = try parse(a, current, tree, limit);
-                    defer selected.deinit(a);
-                    const child = (try direct(&selected, node, head, name)).?;
-                    const next = try attribute(a, &selected, child, "type", if (drawn) "CENTER" else "NONE", limit);
-                    a.free(current);
-                    current = next;
+                const shape = diagonal_values.hwpx(directions);
+                var target = try parse(a, current, tree, limit);
+                defer target.deinit(a);
+                var written: std.ArrayList(Assignment) = .empty;
+                defer {
+                    for (written.items) |item| a.free(item.text);
+                    written.deinit(a);
                 }
+                const slash = (try direct(&target, node, head, "slash")).?;
+                const back = (try direct(&target, node, head, "backSlash")).?;
+                for ([_]struct { usize, []const u8, []const u8 }{
+                    .{ node, "centerLine", shape.center_line },
+                    .{ slash, "type", if (shape.slash) "CENTER" else "NONE" },
+                    .{ slash, "Crooked", shape.slash_crooked },
+                    .{ slash, "isCounter", "0" },
+                    .{ back, "type", if (shape.back_slash) "CENTER" else "NONE" },
+                    .{ back, "Crooked", shape.back_slash_crooked },
+                    .{ back, "isCounter", "0" },
+                }) |field| {
+                    if (try textIs(a, &target, field[0], field[1], field[2])) continue;
+                    const text = try a.dupe(u8, field[2]);
+                    written.append(a, .{ .node = field[0], .name = field[1], .text = text }) catch |err| {
+                        a.free(text);
+                        return err;
+                    };
+                }
+                const next = try attributes(a, &target, written.items, limit);
+                a.free(current);
+                current = next;
             }
         }
         if (p.edgeHas(diagonal.stroke)) {

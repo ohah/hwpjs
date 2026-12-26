@@ -1,5 +1,43 @@
 import { tableBorderStrokeParts } from './table-border-stroke.mjs';
 
+/** The lines of each direction, as points in parts of the width and the height of the cell. */
+const PATHS = {
+  rising: [
+    [0, 1],
+    [1, 0],
+  ],
+  falling: [
+    [0, 0],
+    [1, 1],
+  ],
+  // Hancom Office keeps the middle fifth of a bent diagonal level.
+  rising_bent: [
+    [0, 1],
+    [0.4, 0.5],
+    [0.6, 0.5],
+    [1, 0],
+  ],
+  falling_bent: [
+    [0, 0],
+    [0.4, 0.5],
+    [0.6, 0.5],
+    [1, 1],
+  ],
+  center_horizontal: [
+    [0, 0.5],
+    [1, 0.5],
+  ],
+  center_vertical: [
+    [0.5, 0],
+    [0.5, 1],
+  ],
+};
+const PAIRS = {
+  cross: ['rising', 'falling'],
+  cross_bent: ['rising_bent', 'falling_bent'],
+  center_cross: ['center_horizontal', 'center_vertical'],
+};
+
 // Source adapters own raw styles; only strokes that can be drawn reach this painter.
 export function tableDiagonalPaintPlan(direction, stroke) {
   if (direction === 'none') return {};
@@ -7,12 +45,12 @@ export function tableDiagonalPaintPlan(direction, stroke) {
     return {
       diagonalDiagnostic: { state: 'unsupported', reason: 'UnsupportedTableDiagonalShape' },
     };
-  if (!['rising', 'falling', 'cross'].includes(direction) || !stroke)
+  const directions = PAIRS[direction] ?? [direction];
+  if (!directions.every((name) => Object.hasOwn(PATHS, name)) || !stroke)
     return {
       diagonalDiagnostic: { state: 'unsupported', reason: 'UnsupportedTableDiagonalStroke' },
     };
   if (stroke.none) return {};
-  const directions = direction === 'cross' ? ['rising', 'falling'] : [direction];
   const diagonals = directions.map((direction) => ({ ...stroke, direction }));
   return validTableDiagonals(diagonals)
     ? { diagonals }
@@ -27,7 +65,7 @@ export function validTableDiagonals(diagonals) {
     Array.from(diagonals).every(
       (s) =>
         s &&
-        ['rising', 'falling'].includes(s.direction) &&
+        Object.hasOwn(PATHS, s.direction) &&
         Number.isFinite(s.width) &&
         s.width > 0 &&
         typeof s.color === 'string' &&
@@ -58,9 +96,7 @@ export function paintTableDiagonals(ctx, box, diagonals, scrollTop) {
     return false;
   if (!diagonals.length) return true;
   const x = box.x,
-    y = box.y - scrollTop,
-    right = x + box.width,
-    bottom = y + box.height;
+    y = box.y - scrollTop;
   // This clip intersects the caller's row/scroll clip in its current transform.
   ctx.save();
   try {
@@ -70,20 +106,26 @@ export function paintTableDiagonals(ctx, box, diagonals, scrollTop) {
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
     ctx.lineDashOffset = 0;
-    const length = Math.hypot(box.width, box.height);
     for (const stroke of diagonals) {
-      const [from, to] = stroke.direction === 'rising' ? [bottom, y] : [y, bottom];
+      const points = PATHS[stroke.direction].map(([across, down]) => [
+        x + across * box.width,
+        y + down * box.height,
+      ]);
       ctx.strokeStyle = stroke.color;
       for (const part of tableBorderStrokeParts(stroke)) {
-        const across = (part.offset * (from - to)) / length,
-          down = (part.offset * box.width) / length;
         ctx.setLineDash(part.dash);
         ctx.lineCap = part.round ? 'round' : 'butt';
         ctx.lineWidth = part.width;
-        ctx.beginPath();
-        ctx.moveTo(x + across, from + down);
-        ctx.lineTo(right + across, to + down);
-        ctx.stroke();
+        for (let index = 1; index < points.length; index++) {
+          const [from, to] = [points[index - 1], points[index]];
+          const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+          const across = (part.offset * (from[1] - to[1])) / length,
+            down = (part.offset * (to[0] - from[0])) / length;
+          ctx.beginPath();
+          ctx.moveTo(from[0] + across, from[1] + down);
+          ctx.lineTo(to[0] + across, to[1] + down);
+          ctx.stroke();
+        }
       }
     }
   } finally {

@@ -627,7 +627,7 @@ pub const Session = opaque {
                 const resolved = memo.get(id) orelse resolved: {
                     const payload = (try resources.resource(std.math.cast(u16, id) orelse return error.InvalidBorderFillReference)).payload;
                     const source = try @import("../docinfo/border_fill.zig").BorderFill.parseWithAdditionalPolicy(payload, .observed_absent);
-                    const supported = source.attributes & ~@as(u16, @import("../../model/table_diagonal_values.zig").hwp5_direction_mask) == 0;
+                    const supported = source.attributes & ~@as(u16, @import("../../model/table_diagonal_values.zig").hwp5_mask) == 0;
                     break :resolved try memo.resolve(id, try @import("border_fill_payload_patch.zig").observe(payload), payload, supported, if (id == 0) .owned_absent_profile else .save_materialized_resource);
                 };
                 try @import("../../model/created_cell_properties_projection.zig").append(allocator, &rows, &memo, @intCast(section), table.identity, row, column, resolved);
@@ -3196,9 +3196,13 @@ pub const Session = opaque {
             var it = try @import("../docinfo/reader.zig").Iterator.init(source.bytes, source.version, .{});
             var id: usize = 0;
             var found = false;
+            var tabs: u32 = 0;
             while (try it.next()) |record| {
+                tabs += @intFromBool(record.value == .tab_def);
                 if (record.value != .para_shape) continue;
                 if (id == paragraph_id) {
+                    // Tab definitions stand before the paragraph shapes of DocInfo.
+                    if (patch.paragraph.flags.tabs) |tab| if (tab >= tabs) return error.UnknownTabDefinition;
                     const verified = try @import("paragraph_flags_payload.zig").write(a, record.framing.payload, source.version, patch.paragraph.flags, max_stream);
                     a.free(verified);
                     found = true;

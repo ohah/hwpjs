@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { validateCellDiagonals, encodeCellDiagonals } from '../js/cell-diagonal-command.mjs';
 import { validateCellStyles, validateCellStylesMessage } from '../js/cell-style-command.mjs';
 import {
+  TABLE_DIAGONAL_DIRECTIONS,
   hwp5DiagonalDirections,
   hwpxDiagonalDirections,
 } from '../js/table-diagonal-directions.mjs';
@@ -22,6 +23,17 @@ test('official simple geometry maps literal rising/falling endpoints domains, no
     [8, 'rising'],
     [64, 'falling'],
     [72, 'cross'],
+    // Only the middle bit of a shape draws, and a turned shape draws the same.
+    [4, 'none'],
+    [12, 'rising'],
+    [0x1848, 'cross'],
+    [0x108, 'rising_bent'],
+    [0x240, 'falling_bent'],
+    [0x440, 'falling_bent'],
+    [0x348, 'cross_bent'],
+    [0x2300, 'center_horizontal'],
+    [0x2400, 'center_vertical'],
+    [0x2700, 'center_cross'],
   ]) {
     assert.equal(hwp5DiagonalDirections(raw), expected);
     assert.equal(
@@ -30,28 +42,33 @@ test('official simple geometry maps literal rising/falling endpoints domains, no
       'unrelated effects do not change source geometry',
     );
   }
-  for (const raw of [-1, 0x10000, 4, 12, 0x100, 0x800, 0x2000, 0x4000, null, '8'])
+  for (const raw of [-1, 0x10000, 0x4000, 0x8000, null, '8'])
     assert.equal(hwp5DiagonalDirections(raw), null);
   assert.equal(hwpxDiagonalDirections(xml), 'none');
   assert.equal(hwpxDiagonalDirections({ ...xml, slash: 'CENTER' }), 'rising');
   assert.equal(hwpxDiagonalDirections({ ...xml, back_slash: 'CENTER' }), 'falling');
   assert.equal(hwpxDiagonalDirections({ ...xml, slash: 'CENTER', back_slash: 'CENTER' }), 'cross');
 });
-test('missing, curved, rotated and center geometry is never defaulted to none', () => {
-  for (const key of [
-    'slash_crooked',
-    'slash_is_counter',
-    'back_slash_crooked',
-    'back_slash_is_counter',
-  ]) {
+test('bent and centre lines are read, and values the format does not have stay unknown', () => {
+  for (const [patch, expected] of [
+    [{ slash: 'CENTER', slash_crooked: '1' }, 'rising_bent'],
+    [{ back_slash: 'CENTER', slash_crooked: '2' }, 'falling_bent'],
+    [{ slash: 'CENTER_BELOW', slash_is_counter: '1' }, 'rising'],
+    [{ slash_crooked: '3', center_line: 'VERTICAL' }, 'center_horizontal'],
+    [{ back_slash_crooked: '1', center_line: 'HORIZONTAL' }, 'center_vertical'],
+    [{ center_line: 'CROSS' }, 'center_cross'],
+    [{ slash_crooked: null, slash_is_counter: null }, 'none'],
+  ])
+    assert.equal(hwpxDiagonalDirections({ ...xml, ...patch }), expected);
+  for (const key of ['slash_crooked', 'back_slash_crooked']) {
     const missing = { ...xml };
     delete missing[key];
     assert.equal(hwpxDiagonalDirections(missing), null);
-    for (const value of ['1', 'false', '', null, 0])
+    for (const value of ['4', 'odd', '', 0])
       assert.equal(hwpxDiagonalDirections({ ...xml, [key]: value }), null);
   }
   assert.equal(hwpxDiagonalDirections({ ...xml, center_line: 'BOTH' }), null);
-  assert.equal(hwpxDiagonalDirections({ ...xml, slash: 'CENTER_BELOW' }), null);
+  assert.equal(hwpxDiagonalDirections({ ...xml, slash: 'ROTATED' }), null);
 });
 test('all fifteen presence masks preserve explicit no directions, no stroke and black separately from omitted', () => {
   for (let mask = 1; mask < 16; mask++) {
@@ -80,9 +97,8 @@ test('all fifteen presence masks preserve explicit no directions, no stroke and 
     assert.ok(Object.isFrozen(normalized));
   }
 });
-test('four geometric codes and shared stroke codec occupy independent exact wire words', () => {
-  const directions = ['none', 'rising', 'falling', 'cross'];
-  for (const [index, direction] of directions.entries()) {
+test('every geometric code and shared stroke codec occupy independent exact wire words', () => {
+  for (const [index, direction] of TABLE_DIAGONAL_DIRECTIONS.entries()) {
     const b = encodeCellDiagonals([
         { ...owner, directions: direction, style: 'DOUBLE_SLIM', width: 50, color: 0x123456 },
       ]),

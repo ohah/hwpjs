@@ -5,6 +5,7 @@ import { createTableCellAppearanceView } from '../src/table-cell-appearance-view
 import { createTableCellAppearancePort } from '../src/table-cell-appearance-port.ts';
 import { createTableCellAppearanceController } from '../src/table-cell-appearance-tool.ts';
 import { createTableInsertDialog } from '../src/table-insert-dialog.ts';
+import { TABLE_DIAGONAL_DIRECTIONS } from '../../../js/table-diagonal-directions.mjs';
 import { borderLineOptions } from '../src/border-line-labels.ts';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
 import { fixture } from './table-cell-properties-fixture.mjs';
@@ -738,7 +739,7 @@ for (const cap of [undefined, false, 1, 'true', {}])
     s.view.destroy();
   });
 
-test('new diagonal tab exposes only proven directions and no fabricated current/default edit intent', () => {
+test('new diagonal tab exposes every direction and no fabricated current/default edit intent', () => {
   const s = setup(true, { styleBatch: true, diagonalCap: true });
   const tabs = all(s.dom.root).filter((n) => n.getAttribute('role') === 'tab');
   assert.deepEqual(
@@ -751,10 +752,8 @@ test('new diagonal tab exposes only proven directions and no fabricated current/
   assert.equal(s.role('apply').disabled, true);
   assert.deepEqual(
     s.role('diagonal-directions').children.map((n) => n.value),
-    ['', 'none', 'rising', 'falling', 'cross'],
+    ['', ...TABLE_DIAGONAL_DIRECTIONS],
   );
-  assert.equal(s.role('diagonal-complex').disabled, true);
-  assert.match(s.role('diagonal-complex').title, /꺾인.*중심선/);
   assert.deepEqual(
     s.role('diagonal-style').children.map((n) => n.value),
     ['', ...borderLineOptions.map(([value]) => value)],
@@ -840,12 +839,12 @@ test('unsupported complex geometry stays unselected while independently known st
     styleBatch: true,
     diagonalCap: true,
     actualFormat: 'hwp5',
-    diagonalSource: { attributes: 0x248 },
+    diagonalSource: { attributes: 0x4048 },
   });
   assert.equal(s.role('diagonal-directions').value, '');
   assert.equal(s.role('diagonal-style').value, 'SOLID');
   assert.equal(s.role('diagonal-hex').value, '#112233');
-  assert.match(s.role('diagonal-current').textContent, /미확인·복합/);
+  assert.match(s.role('diagonal-current').textContent, /현재 대각선: 미확인/);
   assert.equal(s.role('apply').disabled, true);
   s.view.destroy();
 });
@@ -965,7 +964,7 @@ test('unknown/complex direction with only enable checkbox still requires explici
     styleBatch: true,
     diagonalCap: true,
     actualFormat: 'hwp5',
-    diagonalSource: { attributes: 0x248 },
+    diagonalSource: { attributes: 0x4048 },
   });
   s.role('diagonal-enabled').checked = true;
   fire(s.role('diagonal-enabled'), 'change');
@@ -1312,8 +1311,9 @@ test('diagonal guidance explains supported choices and direction versus stroke w
     const text = all(s.dom.root)
       .map((n) => n.textContent)
       .join(' ');
-    assert.match(text, /복합 모양과 중심선은 아직 지원하지 않습니다/);
-    assert.match(text, /방향 없음은 대각선 방향만 끄고/);
+    assert.match(text, /그림은 표 → 셀 배경 그림에서 넣습니다/);
+    assert.doesNotMatch(text, /아직 지원하지 않습니다/);
+    assert.match(text, /대각선 없음은 방향만 끄고/);
     assert.match(text, /선 없음은 방향 설정을 유지한 채 선을 숨깁니다/);
     assert.doesNotMatch(text, /미검증|픽셀|Native|SDK/);
   } finally {

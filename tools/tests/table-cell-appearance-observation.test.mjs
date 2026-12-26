@@ -669,6 +669,8 @@ for (const [raw, directions] of [
   [0x8, 'rising'],
   [0x40, 'falling'],
   [0x48, 'cross'],
+  [0x248, 'cross_bent'],
+  [0x2700, 'center_cross'],
 ])
   test(
     'diagonal HWP5 official attribute ' +
@@ -734,7 +736,7 @@ test('direction absence and stroke NONE are independent observations', () => {
 });
 
 test('complex HWP5 directions preserve verified fifth stroke and do not downgrade existing outer observation', () => {
-  for (const raw of [0x248, 0x10e8, 0x11e8, 0x2100, 0x4]) {
+  for (const raw of [0x4048, 0x8000]) {
     const f = fixture('hwp5');
     f.style.attributes = raw;
     f.style.borders[4] = { kind: 1, width: 7, color: 0x332211 };
@@ -747,25 +749,19 @@ test('complex HWP5 directions preserve verified fifth stroke and do not downgrad
   }
 });
 
-test('curved/counter/center or missing HX metadata never become direction none; stroke remains independent', () => {
+test('unknown or missing HX metadata never become direction none; stroke remains independent', () => {
   for (const change of [
     (s) => {
-      s.slash_crooked = '1';
+      s.slash_crooked = '4';
     },
     (s) => {
-      s.back_slash_is_counter = '1';
+      s.center_line = 'FUTURE';
     },
     (s) => {
-      s.center_line = 'VERTICAL';
-    },
-    (s) => {
-      s.slash = 'ALL';
+      s.slash = 'ROTATED';
     },
     (s) => {
       delete s.slash_crooked;
-    },
-    (s) => {
-      s.slash_is_counter = null;
     },
   ]) {
     const f = fixture('hwpx');

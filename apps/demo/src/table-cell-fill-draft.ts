@@ -1,3 +1,4 @@
+import type { CellDiagonalDirections } from '@hwpjs/core';
 import type { TableCellBorderDraft } from './table-cell-border-port.ts';
 
 export type TableCellFillKind = 'none' | 'solid' | 'hatch' | 'linear';
@@ -34,7 +35,7 @@ export type TableCellAppearanceTargetDraft = {
   startColumn: string;
   endColumn: string;
 };
-export type TableCellDiagonalDirections = '' | 'none' | 'rising' | 'falling' | 'cross';
+export type TableCellDiagonalDirections = '' | CellDiagonalDirections;
 export type TableCellDiagonalDraft = {
   dirty: { directions: boolean; style: boolean; width: boolean; color: boolean };
   directions: TableCellDiagonalDirections;

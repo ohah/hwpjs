@@ -1302,6 +1302,7 @@ test {
     _ = @import("model/rgb_color.zig");
     _ = @import("model/shade_color.zig");
     _ = @import("model/character_shade_snapshot.zig");
+    _ = @import("model/table_diagonal_values.zig");
     _ = @import("model/character_underline_color_session_tests.zig");
     _ = @import("hwp5/docinfo/char_shape.zig");
     _ = @import("hwpx/character_style_snapshot.zig");

@@ -152,6 +152,7 @@ export type {
 export type {
   BorderLineStyle,
   CellBorderStyle,
+  CellDiagonalDirections,
   BorderEdgePatch,
   BorderPatch,
   BackgroundPatch,

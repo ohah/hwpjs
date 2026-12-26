@@ -15,7 +15,7 @@ const profile: @import("hwpx/source_color_profile.zig").Profile = .{};
 const prefix = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:refList><h:borderFills itemCnt='1'>";
 const suffix = "</h:borderFills></h:refList></h:head>";
 const basic = "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/><h:diagonal type='SOLID' width='0.1 mm' color='#000000'/></h:borderFill>";
-const directions = [_]p.DiagonalDirections{ .none, .rising, .falling, .cross };
+const directions = std.enums.values(p.DiagonalDirections);
 const all_diagonal: p.DiagonalPatch = .{ .directions = .none, .stroke = .{ .style = .SOLID, .width_hundredth_mm = 10, .color = 0 } };
 const fixture_path = "legacy/rust/crates/hwp-core/tests/fixtures/noori.hwpx";
 fn fixture() ![]u8 {
@@ -107,7 +107,7 @@ fn preservedOriginalResources(before: []const u8, after: []const u8) !void {
     }
 }
 
-test "HX basic diagonal four directions sixteen XML transitions and legacy observer isolation" {
+test "HX diagonal every direction XML transitions and legacy observer isolation" {
     var base = try header.parse(a, prefix ++ basic ++ suffix, 0, .{});
     defer base.deinit(a);
     for (directions) |before| {
@@ -133,8 +133,9 @@ test "HX basic diagonal four directions sixteen XML transitions and legacy obser
             defer a.free(slash_text);
             const back_text = try (try next.attributeValue(a, back, "", "type")).?.toUtf8(a, 16);
             defer a.free(back_text);
-            try t.expectEqualStrings(if (after == .rising or after == .cross) "CENTER" else "NONE", slash_text);
-            try t.expectEqualStrings(if (after == .falling or after == .cross) "CENTER" else "NONE", back_text);
+            const shape = @import("model/table_diagonal_values.zig").hwpx(after);
+            try t.expectEqualStrings(if (shape.slash) "CENTER" else "NONE", slash_text);
+            try t.expectEqualStrings(if (shape.back_slash) "CENTER" else "NONE", back_text);
         }
     }
     const old = try xml.observeSelected(a, &base, 3, profile, @splat(false), false);
@@ -157,14 +158,12 @@ test "HX basic diagonal color only preserves unknown geometry namespaces and spa
     try t.expectEqual(@as(?u32, 0x123456), observed.diagonal.stroke.color);
 }
 
-test "HX basic diagonal geometry rejects complex shapes and incomplete elements" {
+test "HX diagonal geometry rejects values that the format does not have" {
     const variants = [_][]const u8{
-        "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='1' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
-        "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='0' isCounter='1'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
-        "<h:borderFill id='3' centerLine='VERTICAL'><h:slash type='NONE' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
-        "<h:borderFill id='3' centerLine='NONE'><h:slash type='ALL' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
-        "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
-        "<h:borderFill id='3'><h:slash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
+        "<h:borderFill id='3' centerLine='FUTURE'><h:slash type='NONE' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
+        "<h:borderFill id='3' centerLine='NONE'><h:slash type='UNKNOWN' Crooked='0' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
+        "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='0' isCounter='0'/><h:backSlash type='UNKNOWN' Crooked='0' isCounter='0'/></h:borderFill>",
+        "<h:borderFill id='3' centerLine='NONE'><h:slash type='NONE' Crooked='odd' isCounter='0'/><h:backSlash type='NONE' Crooked='0' isCounter='0'/></h:borderFill>",
     };
     for (variants) |fragment| {
         const input = try wrapped(a, fragment);

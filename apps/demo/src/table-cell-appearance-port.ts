@@ -58,9 +58,11 @@ export function tableCellAppearanceReason(code: string) {
     CellDiagonalAbiUnavailable: '현재 엔진은 대각선 변경을 제공하지 않습니다.',
     CellDiagonalChoiceRequired: '바꿀 대각선 방향 또는 선 속성을 직접 선택하세요.',
     InvalidCellDiagonal: '대각선 방향·종류·굵기·색을 확인하세요.',
-    UnsupportedHwp5DiagonalDirections: '이 원본의 복합 대각선 방향은 아직 변경할 수 없습니다.',
-    UnsupportedHwpxDiagonalDirections: '이 원본의 복합 대각선 방향은 아직 변경할 수 없습니다.',
-    UnsupportedCellDiagonalGeometry: '이 원본의 복합 대각선 방향은 아직 변경할 수 없습니다.',
+    UnsupportedHwp5DiagonalDirections:
+      '문서에 적힌 대각선 값을 알 수 없어 방향을 바꿀 수 없습니다.',
+    UnsupportedHwpxDiagonalDirections:
+      '문서에 적힌 대각선 값을 알 수 없어 방향을 바꿀 수 없습니다.',
+    UnsupportedCellDiagonalGeometry: '문서에 적힌 대각선 값을 알 수 없어 방향을 바꿀 수 없습니다.',
     IncompleteCellDiagonalStroke: '새 대각선의 선 종류·굵기·색을 모두 선택하세요.',
     AmbiguousCellStyleOwner: '같은 셀의 소유 정보가 서로 다릅니다.',
   };

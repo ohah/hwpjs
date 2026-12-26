@@ -146,13 +146,10 @@ test('official literal HWPX slash/backSlash pairs preserve canonical RGB and sep
 });
 test('HWPX unsupported shape and missing scalars keep regular edges and validated fill', () => {
   for (const patch of [
-    { slash_crooked: '1' },
+    { slash_crooked: '4' },
     { slash_crooked: undefined },
-    { slash_is_counter: '1' },
-    { back_slash_crooked: '1' },
-    { back_slash_is_counter: undefined },
+    { back_slash_crooked: 'odd' },
     { center_line: 'BOTH' },
-    { slash: 'ALL' },
     { back_slash: 'ROTATED' },
     { diagonal: { style: 'WAVE', width: '0.5 mm', color: '#123456' } },
     { diagonal: { style: 'SOLID', width: '0 mm', color: '#123456' } },
@@ -203,8 +200,9 @@ test('a border without slash elements has no diagonal and keeps its four edges',
   assert.deepEqual(plan(style), { state: 'strokes', strokes });
   // A line style alone draws nothing: the slash elements say which way it runs.
   assert.deepEqual(plan({ ...style, diagonal: source().diagonal }), { state: 'strokes', strokes });
-  // An element that is present without its attributes stays unknown.
-  const unknown = plan({ ...style, slash_node: 13 });
+  // So does an element that is present without its attributes.
+  assert.deepEqual(plan({ ...style, slash_node: 13 }), { state: 'strokes', strokes });
+  const unknown = plan({ ...style, slash_node: 13, slash: 'FUTURE' });
   assert.equal(unknown.diagonalDiagnostic.reason, 'UnsupportedTableDiagonalShape');
   assert.deepEqual(unknown.strokes, strokes);
 });
@@ -243,6 +241,57 @@ test('legacy missing shape scalars preserve regular paint but report unknown geo
       tableBorderPaintPlan(withSolidFill({ ...source('CENTER'), ...patch })).state,
       'unavailable',
     );
+});
+test('bent diagonals go level in the middle and centre lines halve the cell', () => {
+  for (const [patch, expected] of [
+    [
+      { slash: 'CENTER', slash_crooked: '1' },
+      [
+        [0, 1],
+        [0.4, 0.5],
+        [0.6, 0.5],
+        [1, 0],
+      ],
+    ],
+    [
+      { center_line: 'VERTICAL', slash_crooked: '3' },
+      [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    ],
+    [
+      { center_line: 'HORIZONTAL', back_slash_crooked: '1' },
+      [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+    ],
+  ]) {
+    const raw = { ...source(), ...patch };
+    raw.edges.forEach((edge) => {
+      edge.style = 'NONE';
+    });
+    const points = [];
+    const ctx = new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          name === 'moveTo' || name === 'lineTo' ? (x, y) => points.push([x, y]) : () => {},
+        set: () => true,
+      },
+    );
+    const area = { x: 10, y: 20, width: 100, height: 40 };
+    assert.equal(paintTableBorder(ctx, area, tableBorderPaintPlan(raw), 0), true);
+    // Every part between two points is a stroke of its own.
+    assert.deepEqual(
+      points,
+      expected
+        .slice(1)
+        .flatMap((point, index) => [expected[index], point])
+        .map(([x, y]) => [10 + x * 100, 20 + y * 40]),
+    );
+  }
 });
 test('diagonal only cross uses scrolled endpoints inside inherited transform and intersected clip', () => {
   const s = source('CENTER', 'CENTER');
@@ -469,7 +518,7 @@ test('renderer counts supported diagonal-only cells as source and explicit empty
   assert.equal(f.ctx.calls.filter((c) => c[0] === 'stroke').length, 2);
 });
 test('renderer reports unsupported diagonal and paints all four edges plus fill only as partial coverage', () => {
-  const f = rendererTableFixture([withSolidFill({ ...source('CENTER'), slash_crooked: '1' })]);
+  const f = rendererTableFixture([withSolidFill({ ...source('CENTER'), slash_crooked: '4' })]);
   f.paint(f.boxes[0]);
   assert.deepEqual(f.coverage, {
     none: 0,
@@ -535,7 +584,7 @@ test('renderer bounds diagnostic detail to 100 while retaining every incomplete 
   assert.equal(f.coverage.unavailable.at(-1).listNode, 102);
 });
 test('renderer verifies painter result separately from transform acceptance without double counting diagnostics', () => {
-  for (const raw of [source(), { ...source('CENTER'), slash_crooked: '1' }]) {
+  for (const raw of [source(), { ...source('CENTER'), slash_crooked: '4' }]) {
     for (const options of [{ painter: () => false }, { transform: () => false }]) {
       const f = rendererTableFixture([raw], options);
       f.paint(f.boxes[0]);
@@ -548,7 +597,7 @@ test('renderer verifies painter result separately from transform acceptance with
       assert.equal(f.ctx.stack.length, 0);
       assert.equal(
         f.coverage.unavailable[0].error,
-        raw.slash_crooked === '1' ? 'UnsupportedTableDiagonalShape' : 'TableBorderPaintFailed',
+        raw.slash_crooked === '4' ? 'UnsupportedTableDiagonalShape' : 'TableBorderPaintFailed',
       );
     }
   }
@@ -610,10 +659,9 @@ test('HWPX partial diagonal preservation keeps fill, effect, structure and unkno
     { edges: null },
     { fill_node: 2, fill_report: { brushes: [], nodes: [] } },
     { slash_crooked: undefined },
-    { slash_crooked: '1' },
-    { slash_is_counter: '1' },
-    { center_line: 'VERTICAL' },
-    { slash: 'ALL' },
+    { slash_crooked: '4' },
+    { center_line: 'BOTH' },
+    { slash: 'ROTATED' },
     { diagonal: { style: 'WAVE', width: '0.5 mm', color: '#2973a1' } },
     { diagonal: { style: 'NONE' } },
     { diagonal: null },

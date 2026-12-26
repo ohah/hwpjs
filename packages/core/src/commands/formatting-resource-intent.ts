@@ -1,5 +1,17 @@
 // @ts-ignore Shared wire resource values; Native validates the same domain.
 import * as borderValues from '../../../../js/border-fill-values.mjs';
+/** The lines across a cell. A bent diagonal goes level in the middle, a centre line halves the cell. */
+export type CellDiagonalDirections =
+  | 'none'
+  | 'rising'
+  | 'falling'
+  | 'cross'
+  | 'rising_bent'
+  | 'falling_bent'
+  | 'cross_bent'
+  | 'center_horizontal'
+  | 'center_vertical'
+  | 'center_cross';
 /** 원본 BorderFill을 clone하는 명시 intent. shade/table-cell intent와 다릅니다. */
 export type BorderLineStyle =
   | 'NONE'

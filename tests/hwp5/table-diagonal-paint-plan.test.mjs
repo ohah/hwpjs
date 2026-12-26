@@ -52,7 +52,7 @@ test('official literal HWP5 attributes select independent diagonal geometry and 
   }
 });
 test('unsupported HWP5 diagonal shape or stroke preserves known edges and fill', () => {
-  for (const attrs of [0x04, 0x10, 0x80, 0x100, 0x8000]) {
+  for (const attrs of [0x4000, 0x8000]) {
     const plan = hwp5TableBorderPaintPlan(source(attrs));
     assert.equal(plan.diagonalDiagnostic.state, 'unsupported');
     assert.equal(plan.diagonals, undefined);
@@ -205,7 +205,7 @@ test('HWP5 partial diagonal preservation does not bypass fill, effect, prefix or
     { attributes: -1 },
     { attributes: 0x10000 },
     { borders: null },
-    { attributes: 0x148 },
+    { attributes: 0x4048 },
   ]) {
     const raw = source(0x48);
     raw.borders[0].kind = 12;
