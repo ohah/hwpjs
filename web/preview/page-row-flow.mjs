@@ -42,6 +42,18 @@ function lineBelowGap(gap, row) {
     : 0;
 }
 
+/**
+ * The space below a paragraph ends with its page. In all 25 saved paragraphs whose space runs past
+ * the end of the page, the next one begins at the top of the page as if there were none.
+ */
+const endsParagraph = (gap, previous, next) =>
+  gap.kind === 'gap' &&
+  gap.keepNextHeight === undefined &&
+  gap.height > 0 &&
+  tableFields.every((field) => gap[field] === undefined) &&
+  previous === `${gap.section}:${gap.paragraph}` &&
+  !(next && next.section === gap.section && next.paragraph === gap.paragraph);
+
 /** Rows of a table that begin a page keep the outer margin above them. */
 function belowCutMargin(source, row, cursor, column) {
   const { top } = source.cutMargins;
@@ -208,7 +220,9 @@ export function paginateBodyRows(
     zoneBottom,
     zoneOrdinal = 0;
   let hiddenEmptyLines = 0,
-    pageHasContent = false;
+    pageHasContent = false,
+    // The space above an empty line that is about to be hidden with it.
+    hiddenSpace = 0;
   // Tables that did not fit where they stand. They begin the next page, and the text goes on here.
   const deferred = [];
   const placeDeferred = () => {
@@ -374,7 +388,9 @@ export function paginateBodyRows(
     }
     let flowAnchorY,
       unframed = row,
-      defers = false;
+      defers = false,
+      endsPage = false;
+    const spaceBelow = endsParagraph(source, previous, ahead?.value);
     const deferrable = () => {
       const column = current.columns[columnOrdinal];
       return (
@@ -460,14 +476,10 @@ export function paginateBodyRows(
         }
       }
 
-      if (fits && cursor + requiredHeight <= bottom) break;
-      if (fits && deferrable()) {
-        defers = true;
-        break;
-      }
-      if (
+      if (fits && cursor + hiddenSpace + requiredHeight <= bottom) break;
+      const hides = (candidate) =>
         flowAnchorY === cursor &&
-        canHideOverflowEmptyLine(row, flow, setting, {
+        canHideOverflowEmptyLine(candidate, flow, setting, {
           singleColumn: current.columns.length === 1,
           hasContent: pageHasContent,
           hiddenCount: hiddenEmptyLines,
@@ -479,8 +491,30 @@ export function paginateBodyRows(
           paper: current.paper,
           pageOrdinal: current.ordinal,
           allowAtomicOverflow: columnBottom === undefined,
-        })
+        });
+      if (
+        belowHeight > 0 &&
+        ahead.value.text === '' &&
+        hides({ ...ahead.value, height: row.height + ahead.value.height })
       ) {
+        hiddenSpace = row.height;
+        endsPage = true;
+        break;
+      }
+      if (spaceBelow) {
+        cursor = Math.max(cursor, bottom);
+        endsPage = true;
+        break;
+      }
+      if (fits && deferrable()) {
+        defers = true;
+        break;
+      }
+      if (hides(hiddenSpace > 0 ? { ...row, height: row.height + hiddenSpace } : row)) {
+        // The hidden line stands below its space, as its saved place says.
+        cursor += hiddenSpace;
+        flowAnchorY = cursor;
+        hiddenSpace = 0;
         row = { ...row, height: 0, hiddenEmptyLine: true };
         hiddenEmptyLines++;
         break;
@@ -507,6 +541,7 @@ export function paginateBodyRows(
       if (!validRow(row)) return invalidRow(row, 'next-column-measure');
       unframed = row.cutMarginTop === undefined ? row : unframed;
     }
+    if (endsPage) continue;
     if (row.tableVerticalSource && !defers) {
       let reservation;
       for (let attempt = 0; attempt < 2; attempt++) {

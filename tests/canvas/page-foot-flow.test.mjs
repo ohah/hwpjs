@@ -236,3 +236,31 @@ test('an equation takes the box of the file however wide it is, and none is draw
   assert.equal(sliver.hidden, true);
   assert.deepEqual([sliver.box.width, sliver.box.ascent], [1291, 0.3]);
 });
+
+test('the space below a paragraph ends with its page, and an empty line is hidden with its space', () => {
+  const gap = (paragraph, height) => ({ kind: 'gap', text: '', section: 0, paragraph, height });
+  const lines = places([line(0, 50), line(1, 40), gap(1, 20), gap(2, 5), line(2), line(3)]);
+  assert.deepEqual(
+    lines.places.filter(([paragraph]) => paragraph > 1),
+    [
+      [2, 1, 0],
+      [2, 1, 5],
+      [3, 1, 21],
+    ],
+  );
+  const empty = { ...line(2), text: '', endUnit: 0, boundaries: [{ unit: 0, x: 0 }] };
+  const hiding = paginateBodyRows(
+    [line(0, 50), line(1, 40), gap(2, 5), empty, line(3)],
+    { ...setting, hide_first_empty_line: true },
+    flows.map((item) => ({ ...item, empty_line_eligible: true })),
+  );
+  assert.deepEqual(
+    hiding.rows.map((row) => [row.paragraph, row.pageOrdinal, row.hiddenEmptyLine === true]),
+    [
+      [0, 0, false],
+      [1, 0, false],
+      [2, 0, true],
+      [3, 1, false],
+    ],
+  );
+});

@@ -69,7 +69,10 @@ export function prepareTablePageBands(table, rowHeights, splitMode, outerInsets 
   }));
   const last = rows.at(-1);
   if (last) {
-    const fit = inlineTablePageFitHeight(table, last.height, margins);
+    const fit = inlineTablePageFitHeight(table, last.height, {
+      ...margins,
+      after: outerInsets?.after ?? 0,
+    });
     if (fit < last.height) last.pageFitHeight = fit;
   }
   if (

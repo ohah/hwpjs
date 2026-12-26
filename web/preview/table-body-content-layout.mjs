@@ -361,7 +361,9 @@ export function layoutTableBodyContent(
       captionReservation;
     if (inline && !mixedInline) {
       outerInsets.top += paragraphSpacePixels(host.paragraphShape?.before);
-      outerInsets.bottom += paragraphSpacePixels(host.paragraphShape?.after);
+      // The space below the paragraph may run past the end of the page.
+      outerInsets.after = paragraphSpacePixels(host.paragraphShape?.after);
+      outerInsets.bottom += outerInsets.after;
     }
     const inlineFlow = undefined;
     if (table.sourceCaption) {
@@ -408,12 +410,16 @@ export function layoutTableBodyContent(
       host,
       inlineFlow,
     });
+    // A table that stands in the line like a letter stays whole past the end of the body, as in all
+    // six saved ones. What would leave the paper goes on to the next page, where it can be read.
+    const { paper, page } = reference.boxes;
     if (
       inline &&
       isSingleInlineTableHost(host, table) &&
       table.pagination.page_break === 'cell' &&
       !captionReservation &&
-      measured.grid.height + outerInsets.top + outerInsets.bottom > reference.boxes.page.height
+      measured.grid.height + outerInsets.top + outerInsets.bottom >
+        paper.y + paper.height - page.y + 1e-6
     )
       entries.at(-1).splitMode = 'row-bands';
     if (source.vertical_relative === 0 && !inline) {
