@@ -111,6 +111,8 @@ import {
 } from './table-border-plan.mjs';
 import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 import { paintTableBorder, paintTransparentTableLines } from './table-border-paint.mjs';
+import { createObjectPaintQueue } from './object-paint-queue.mjs';
+import { frontChartOrder } from './object-arrangement.mjs';
 import { paintParagraphFrame, paragraphFrames } from './paragraph-borders.mjs';
 import { characterBorderBoxes, paintCharacterBorders } from './character-borders.mjs';
 import { tableLineOrigins } from './table-border-stroke.mjs';
@@ -366,6 +368,7 @@ export function createRenderer(
     );
     return pressedInstance(items, selectionPress) ?? items[0] ?? null;
   };
+  let selectableFrames = [];
   let chartResizeSelection = null;
   let pictureResizeSelection = null,
     pictureResizeGuide = null,
@@ -2070,30 +2073,47 @@ export function createRenderer(
           covered(row)
         )
           paintTextRow(row, i);
-    for (const item of coveringShapes) {
-      paintPlacedFill(item);
-      for (const [i, row] of layout.rows.entries())
-        if (row.section === item.section && row.drawingNode === item.drawingNode)
-          paintTextRow(row, i);
-    }
-    paintPictures(pagePictures.front.filter((item) => !groupCommands.some((c) => c.item === item)));
-    paintRectangles(
-      output?.scene.rectangles ??
-        rectangleLayers.front.filter(
-          (item) => !inLine(item) && !groupCommands.some((c) => c.item === item),
-        ),
+    // Objects of every kind in front of the text cover each other by their order in the document.
+    const frontObjects = createObjectPaintQueue();
+    const grouped = new Set(groupCommands.map((command) => command.item));
+    const textboxOrder = new Map(
+      (pictureDisplay.drawings ?? []).map(({ section, drawingNode, source }) => [
+        `${section}:${drawingNode}`,
+        source?.flow?.z_order,
+      ]),
     );
+    for (const item of coveringShapes)
+      frontObjects.add(textboxOrder.get(`${item.section}:${item.drawingNode}`), () => {
+        paintPlacedFill(item);
+        for (const [i, row] of layout.rows.entries())
+          if (row.section === item.section && row.drawingNode === item.drawingNode)
+            paintTextRow(row, i);
+      });
+    for (const item of pagePictures.front)
+      if (!grouped.has(item)) frontObjects.add(item.zOrder, () => paintPictures([item]));
+    for (const item of output?.scene.rectangles ??
+      rectangleLayers.front.filter((item) => !inLine(item) && !grouped.has(item)))
+      frontObjects.add(item.zOrder, () => paintRectangles([item]));
+    // A chart in front of the text was painted with the page, and covers what is below it now.
+    for (const item of output ? [] : paintedCharts) {
+      const order = frontChartOrder(content, item.target);
+      if (order !== null)
+        frontObjects.add(order, () =>
+          paintChartPreview(ctx, item, viewport.scrollTop, () => {}, {}),
+        );
+    }
     const printedEllipses = output ? [] : null;
     for (const item of output?.scene.ellipses ??
-      (layout.placedEllipses ?? [])
-        .filter((p) => p.layer === 'front' && !groupCommands.some((c) => c.item === p))
-        .toSorted((a, b) => a.zOrder - b.zOrder)) {
-      if (!paintEllipse(ctx, item, viewport.scrollTop)) continue;
-      if (printedEllipses) printedEllipses.push(printEllipseKey(item.section, item.node));
-      else
-        recordStrokeFrame(paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)));
-    }
-    for (const command of groupCommands) {
+      (layout.placedEllipses ?? []).filter((p) => p.layer === 'front' && !grouped.has(p)))
+      frontObjects.add(item.zOrder, () => {
+        if (!paintEllipse(ctx, item, viewport.scrollTop)) return;
+        if (printedEllipses) printedEllipses.push(printEllipseKey(item.section, item.node));
+        else
+          recordStrokeFrame(
+            paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)),
+          );
+      });
+    const paintGroupCommand = (command) => {
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') {
         const receipt = output?.scene.groups.pictureReceipt;
@@ -2132,7 +2152,37 @@ export function createRenderer(
           if (item.drawing.section === command.section && item.drawing.drawingNode === command.node)
             paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
       }
+    };
+    for (const command of groupCommands)
+      frontObjects.add(command.zOrder, () => paintGroupCommand(command));
+    for (const item of output?.scene.lines ?? lineLayers.front) {
+      if (grouped.has(item)) continue;
+      frontObjects.add(item.zOrder, () => {
+        if (!paintLine(ctx, item.line, item.origin, viewport.scrollTop)) return;
+        if (paintedPrintLines) paintedPrintLines.add(printLineKey(item.line));
+        else
+          recordStrokeFrame(
+            paintedLineSelectionFrame(
+              item,
+              strokeOwner(item.line.section, lineDrawingNode(item.line, content.format)),
+            ),
+          );
+      });
     }
+    for (const item of output?.scene.drawingOutlines ?? drawingOutlineLayers.front) {
+      if (groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`)) continue;
+      frontObjects.add(item.zOrder, () => {
+        if (
+          paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop) &&
+          printedDrawingParts
+        )
+          printedDrawingParts.push(
+            output.scene.textboxOutlineParts.get(item) ??
+              `${printDrawingKey(item.drawing)}:outline`,
+          );
+      });
+    }
+    frontObjects.paint();
     if (
       !output &&
       (floatingEquationPreview?.layout !== layout || floatingEquationPreview.display !== display)
@@ -2215,31 +2265,6 @@ export function createRenderer(
         ctx.restore();
       }
     }
-    for (const item of output?.scene.lines ?? lineLayers.front) {
-      if (
-        groupCommands.some((command) => command.item === item) ||
-        !paintLine(ctx, item.line, item.origin, viewport.scrollTop)
-      )
-        continue;
-      if (paintedPrintLines) paintedPrintLines.add(printLineKey(item.line));
-      else
-        recordStrokeFrame(
-          paintedLineSelectionFrame(
-            item,
-            strokeOwner(item.line.section, lineDrawingNode(item.line, content.format)),
-          ),
-        );
-    }
-    for (const item of output?.scene.drawingOutlines ?? drawingOutlineLayers.front) {
-      if (groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`)) continue;
-      if (
-        paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop) &&
-        printedDrawingParts
-      )
-        printedDrawingParts.push(
-          output.scene.textboxOutlineParts.get(item) ?? `${printDrawingKey(item.drawing)}:outline`,
-        );
-    }
     if (output && display.format === 'hwpx') {
       for (const [key, receipt] of output.scene.checkBoxes) {
         if (!printedCheckBoxes.has(key)) throw Error(`PrintCheckBoxPaintIncomplete:${key}`);
@@ -2307,6 +2332,7 @@ export function createRenderer(
       paintedGroupEllipses,
       paintedGroupCurves,
     );
+    selectableFrames = [...paintedDrawingFrames, ...groupFrames];
     const selectionShown = !draft && !interaction.historyPending && !interaction.composition;
     const selectedRectangle =
       selectionShown && selectedObjectSource === content && selectedObjectEpoch === resourceEpoch
@@ -2314,7 +2340,7 @@ export function createRenderer(
             selectedObject,
             content,
             paintedCharts,
-            [...paintedDrawingFrames, ...groupFrames],
+            selectableFrames,
             paintedEquations,
             selectionPress,
           )
@@ -3370,6 +3396,23 @@ export function createRenderer(
     },
     selectedPicturePaint() {
       return selectedPicture ? paintedSelectedPicture() : null;
+    },
+    /** Where any object was last painted, in document coordinates. Null for one out of view. */
+    objectBox(target) {
+      if (!target || !isPaintedFrameCurrent() || draft) return null;
+      if (target.kind !== 'picture')
+        return objectSelectionRectangle(target, content, paintedCharts, selectableFrames, [], null);
+      const items = [...paintedPictures.front, ...paintedPictures.behind].filter(
+        ({ picture }) =>
+          picture.section === target.section && picture.pictureNode === target.pictureNode,
+      );
+      return items.length === 1 ? pictureMoveRectangle(items[0]) : null;
+    },
+    /** What the offsets of a floating object are measured from. Null for one in a line of text. */
+    objectPlacement(target) {
+      return target?.kind === 'chart' || target?.kind === 'hwp5-chart'
+        ? (this.objectBox(target)?.movePlacement ?? null)
+        : objectMovePlacement(content, target);
     },
     /** Where the selected object was last painted, in document coordinates. */
     selectedObjectBox() {
