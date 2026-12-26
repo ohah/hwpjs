@@ -117,10 +117,11 @@ export function measureInlineObjectParagraph(
   const anchorUnits = [...byUnit.keys()];
   // The mark that ends the paragraph stands behind the last object and may be higher than it.
   const last = paragraph.text.length - 1;
-  const endHeight =
-    byUnit.has(last) && paragraph.textStartUnit === undefined && !compactLines
+  const markHeight =
+    byUnit.has(last) && paragraph.textStartUnit === undefined
       ? textMeasurement(measure('', paragraph, last + 1, 'text')).height
       : 0;
+  const endHeight = compactLines ? 0 : markHeight;
   let flow = layoutContent(
     {
       ...pictureFlow,
@@ -192,7 +193,10 @@ export function measureInlineObjectParagraph(
       const pitch = inlineObjectLineAdvance(
         paragraph.paragraphShape,
         row.textHeight,
-        glyphHeight,
+        // The space of a percentage is that of the highest letter, which the mark can be.
+        row.startUnit <= last && row.endUnit > last
+          ? Math.max(glyphHeight, markHeight)
+          : glyphHeight,
         minimum,
         { terminal },
       );

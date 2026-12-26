@@ -1,4 +1,5 @@
 import { measureInlineObjectParagraph } from './inline-object-paragraph-measurement.mjs';
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { layoutContent } from './layout.mjs';
 import { inlinePictureIndex } from './picture-inline.mjs';
 import { pictureTextMeasure } from './picture-text-measurement.mjs';
@@ -71,6 +72,8 @@ export function measureInlineDrawingCellFlow(input, entries, content) {
     );
     const budget = input.maxRows - rows.length - internalRows;
     if (budget < 1) return fail('TableCellMeasurementLimit');
+    const last = paragraph === input.paragraphs.at(-1),
+      ends = last || !usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat);
     const measured = local.length
       ? measureInlineObjectParagraph(
           paragraph,
@@ -86,7 +89,9 @@ export function measureInlineDrawingCellFlow(input, entries, content) {
             maxRows: budget,
             compactLines: true,
             allowLineOverflow: true,
-            includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
+            includeTerminalAfter: !last,
+            // The space below the last line goes on where another paragraph of the cell follows.
+            compactTerminalAdvance: ends,
             textAnchorUnits: input.pictures
               .filter((p) => p.section === paragraph.section && p.paragraph === paragraph.paragraph)
               .map((p) => p.anchorUnit),
@@ -106,7 +111,9 @@ export function measureInlineDrawingCellFlow(input, entries, content) {
           {
             documentBody: true,
             compactLines: true,
-            includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
+            includeTerminalAfter: !last,
+            // The space below the last line goes on where another paragraph of the cell follows.
+            compactTerminalAdvance: ends,
           },
         );
     if (measured.state === 'unavailable') return measured;

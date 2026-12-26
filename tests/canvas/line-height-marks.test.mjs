@@ -80,3 +80,22 @@ test('the text size at an object knows the mark that ends its paragraph', () => 
   assert.equal(height('\ufffc'), 1500);
   assert.equal(height('가'), 1400);
 });
+
+test('개체로 끝나는 줄의 간격은 문단 끝 글자까지 본 가장 큰 글자를 따른다', async () => {
+  const { measureInlineObjectParagraph } =
+    await import('../../web/preview/inline-object-paragraph-measurement.mjs');
+  const height = (percent) => {
+    const paragraph = {
+      section: 0,
+      paragraph: 0,
+      text: '\ufffc',
+      paragraphShape: { spacingFormat: 'hwpx', legacySpacingKind: 0, legacySpacing: percent },
+    };
+    const measure = (text, _, unit) => ({ width: text.length * 10, height: unit ? 40 : 20 });
+    const options = { compactLines: true, compactTerminalAdvance: false };
+    const object = { objectNode: 1, width: 30, height: 50 };
+    return measureInlineObjectParagraph(paragraph, [object], 200, measure, options).height;
+  };
+  assert.equal(height(160), 74);
+  assert.equal(height(0), 10);
+});
