@@ -4164,6 +4164,11 @@ export function createRenderer(
     },
     formula: (point) => formulaAtParagraph(content, point),
     preview(value) {
+      // Nothing was drafted, and nothing is now. The pages show the saved text already.
+      if (!value && draft === null && !projectionDeferred) {
+        schedule();
+        return;
+      }
       if (value && patchDraft(value)) return;
       draft = value;
       reflow();
