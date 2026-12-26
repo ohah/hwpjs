@@ -91,8 +91,7 @@ fn applyMode(session: *editor.Session, section: usize, paragraph: usize, start: 
         changed = (try @import("character_style_session.zig").applyInTransaction(session, section, paragraph, std.math.cast(u32, low) orelse return error.InvalidTextPosition, std.math.cast(u32, high) orelse return error.InvalidTextPosition, id, ids.items)) or changed;
     }
     if (changed and validate_save) {
-        const output = try session.save();
-        a.free(output);
+        @import("checked_save.zig").offer(session, try session.save());
     }
     return changed;
 }

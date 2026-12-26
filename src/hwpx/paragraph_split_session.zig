@@ -173,7 +173,7 @@ fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, s
     if (pending_resources) |values| proxy.paragraph_resources = values;
     if (!publish or !session.split_checks_deferred) {
         const checked_zip = try proxy.save();
-        a.free(checked_zip);
+        if (publish) @import("checked_save.zig").offer(session, checked_zip) else a.free(checked_zip);
     }
     if (!publish) return true;
     // No allocation or fallible operation follows this commit boundary.

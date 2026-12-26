@@ -134,7 +134,13 @@ export fn hwpx_edit_created_cell_soft_line_breaks() u32 {
     return 1;
 }
 
+/// Every change of the session starts here.
+fn enterMutation() !void {
+    @import("../hwpx/checked_save.zig").drop();
+    try document_text_generation.enterMutation();
+}
 fn fail(err: anyerror) u32 {
+    @import("../hwpx/checked_save.zig").drop();
     _ = errors.fail(err);
     return 0;
 }
@@ -197,6 +203,7 @@ export fn hwpx_edit_close() void {
     dropDocumentTextReading();
     closeReadScope();
     formatting_lifetime.close();
+    @import("../hwpx/checked_save.zig").drop();
     hwpx_edit_output_free();
     if (history) |*value| value.deinit();
     history = null;
@@ -221,6 +228,7 @@ fn openWithChartPolicy(ptr: [*]const u8, size: usize, allow_observed_deviations:
     hwpx_edit_close();
     formatting_lifetime = next_formatting;
     active = next;
+    @import("../hwpx/checked_save.zig").enabled = true;
     @import("../hwpx/display_resource_generation.zig").openOwned(&active.?);
     return 1;
 }
@@ -493,7 +501,7 @@ export fn hwpx_edit_merge_source_table_cells(section: u32, table_node: u32, rows
         return fail(error.StaleSourceTableMergeBinding);
     const rectangle: @import("../hwpx/source_table_grid_session.zig").Rectangle = .{ .top = top, .left = left, .bottom = bottom, .right = right };
     rectangle.validate(rows, columns, 4096) catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{
         .kind = .source_table_cell_merge,
         .section = section,
@@ -533,7 +541,7 @@ export fn hwpx_edit_split_source_table_cells(section: u32, table_node: u32, rows
         .equalize_rows = equalize == 1,
     };
     settings.validate(rows, columns, 4096) catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{
         .kind = .source_table_cell_split,
         .section = section,
@@ -1277,7 +1285,7 @@ export fn hwpx_edit_history_enable_options(ptr: [*]const u8, size: usize) u32 {
     const options = @import("../model/history_policy.zig").parse(a, ptr[0..size]) catch |err| return fail(err);
     // Protocol2 owns the live Native serial/watch ticket used by atomic services.
     // Legacy history_enable stays on its existing V1 path.
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const previous_managed = s.history_delta_managed;
     s.history_delta_managed = true;
     history = histories.History.initV2(s, options) catch |err| {
@@ -1297,12 +1305,12 @@ export fn hwpx_edit_history_enable(entries: u32, checkpoint_bytes: u32) u32 {
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     if (history != null) return fail(error.HistoryAlreadyEnabled);
     if (@as(u64, entries) * checkpoint_bytes > 128 * 1024 * 1024) return fail(error.LimitExceeded);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     history = histories.History.init(session, entries, checkpoint_bytes) catch |err| return fail(err);
     return 1;
 }
 fn travel(redo: bool) u32 {
-    document_text_generation.enterMutation() catch |err| {
+    enterMutation() catch |err| {
         _ = fail(err);
         return 2;
     };
@@ -1333,7 +1341,7 @@ export fn hwpx_edit_redo() u32 {
     return travel(true);
 }
 fn apply(command: histories.Command) !void {
-    try document_text_generation.enterMutation();
+    try enterMutation();
     try requireNoReadScope();
     const session = if (active) |*value| value else return error.EditorNotOpen;
     errdefer @import("../hwpx/display_resource_generation.zig").pauseReceipt(session);
@@ -1600,7 +1608,7 @@ export fn hwpx_edit_picture_resize_anchor_set(ptr: [*]const u8, len: usize) u32 
     const expected = value.expected.native() catch |err| return fail(err);
     const intent: @import("../hwpx/picture_anchored_resize.zig").Intent = .{ .anchor = value.anchor, .expected = expected };
     _ = @import("../hwpx/picture_anchored_resize.zig").build(session, value.section, value.pictureNode, .{ value.width, value.height }, intent) catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .picture_resize, .section = value.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .picture_node = value.pictureNode, .picture_size = .{ value.width, value.height }, .picture_resize_anchor = intent }}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -1642,7 +1650,7 @@ export fn hwpx_edit_set_character_properties_ranges(ptr: [*]const u8, length: us
     return 1;
 }
 fn applyBatch(s: *editor.Session, commands: []const histories.Command) !void {
-    try document_text_generation.enterMutation();
+    try enterMutation();
     try requireNoReadScope();
     errdefer @import("../hwpx/display_resource_generation.zig").pauseReceipt(s);
     if (history == null) @import("../hwpx/display_resource_generation.zig").block(s);
@@ -2675,7 +2683,7 @@ export fn hwpx_edit_set_named_field_parameters(ptr: [*]const u8, len: usize) u32
     if (value.expectedName.len == 0 or value.expectedName.len > @import("../hwpx/named_field_rename.zig").max_name_bytes)
         return fail(error.InvalidNamedFieldName);
     const update: parameters.Update = .{ .expected = value.expected, .direction = value.direction, .memo = value.memo };
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{
         .kind = .named_field_parameters,
         .section = value.section,
@@ -2699,7 +2707,7 @@ export fn hwpx_edit_create_named_field(section: u32, paragraph: u32, start: u32,
     if (expected_len > session.options.max_text_bytes or name_len > creation.max_name_bytes or
         direction_len > creation.max_parameter_bytes or memo_len > creation.max_parameter_bytes)
         return fail(error.LimitExceeded);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{
         .kind = .named_field_create,
         .section = section,
@@ -2719,7 +2727,7 @@ export fn hwpx_edit_rename_named_field(section: u32, paragraph: u32, begin_eleme
     const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
     const limit = @import("../hwpx/named_field_rename.zig").max_name_bytes;
     if (expected_len > limit or name_len > limit) return fail(error.LimitExceeded);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{
         .kind = .named_field_rename,
         .section = section,
@@ -2851,7 +2859,7 @@ export fn hwpx_edit_apply_formatting_patch(ptr: [*]const u8, size: usize) u32 {
     const service = formattingService() catch |err| return fail(err);
     var request = @import("formatting_patch_request.zig").decode(a, ptr[0..size]) catch |err| return fail(err);
     defer request.deinit();
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = service.apply(a, request.value) catch |err| {
         const poisoned = if (history) |*h| h.stats().poisoned else false;
         if (poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) {
@@ -2959,7 +2967,7 @@ export fn hwpx_edit_replace_document_text(ptr: [*]const u8, size: usize) u32 {
     };
     var request = @import("document_replace_all_request.zig").decode(a, ptr[0..size]) catch |err| return fail(err);
     defer request.deinit();
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = service.apply(a, request.value) catch |err| {
         const poisoned = if (history) |*h| h.stats().poisoned else false;
         if (poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) {
@@ -3000,7 +3008,7 @@ export fn hwpx_edit_apply_text_transaction(ptr: [*]const u8, size: usize) u32 {
     // Hx uses the existing owned Native mutation serial, not a transport epoch.
     // Check exhaustion before write; History reserves/bump-checks it again.
     _ = service.currentRevision() catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = service.apply(a, request.value) catch |err| {
         const poisoned = if (history) |*h| h.stats().poisoned else false;
         if (poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) {
@@ -3039,7 +3047,7 @@ fn applyRichCharacter(input: @import("text_transaction_commands.zig").Input, req
     var batch: @import("../hwpx/formatting_batch_context.zig").Context = .{};
     try service.session.beginFormattingBatch(&batch);
     defer service.session.endFormattingBatch(&batch);
-    try document_text_generation.enterMutation();
+    try enterMutation();
     return @import("../hwpx/display_resource_generation.zig").applyOwned(service.history, service.session, commands);
 }
 
@@ -3096,7 +3104,7 @@ fn insertDocument(section: u32, paragraph: u32, unit: u32, revision: u32, epoch_
     if (!formatting_lifetime.opened or formatting_lifetime.epoch != epoch or
         h.revision() != revision or session.mutation_serial != serial)
         return fail(error.StaleDocumentInsertBinding);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = h.apply(session, .{
         .kind = .insert_document,
         .section = section,
@@ -3127,7 +3135,7 @@ export fn hwpx_edit_bullet_definition_write(ptr: [*]const u8, len: usize) u32 {
     if (len > 4096) return fail(error.LimitExceeded);
     const parsed = std.json.parseFromSlice(@import("../hwpx/bullet_definition_write.zig").Request, a, ptr[0..len], .{ .allocate = .alloc_always, .ignore_unknown_fields = false }) catch |err| return fail(err);
     defer parsed.deinit();
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .bullet_definition, .bullet_definition = &parsed.value, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| return fail(err);
     return if (changed) 1 else 2;
 }
@@ -3161,7 +3169,7 @@ export fn hwpx_edit_write_page_settings(ptr: [*]const u8, len: usize) u32 {
     formatting_lifetime.check(.{ .session = request.binding.session, .revision = request.binding.revision }, h.revision()) catch return fail(error.StalePageSettingsBinding);
     const serial = @import("../model/formatting_binding.zig").decimal(request.binding.serial) catch |err| return fail(err);
     if (serial != session.mutation_serial) return fail(error.StalePageSettingsBinding);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .page_settings, .page_settings = &request, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -3361,7 +3369,7 @@ export fn hwpx_edit_set_object_body_flow(ptr: [*]const u8, len: usize) u32 {
     const serial = @import("../model/formatting_binding.zig").decimal(request.geometry.binding.serial) catch |err| return fail(err);
     if (serial != session.mutation_serial) return fail(error.StaleObjectGeometryBinding);
     @import("../hwpx/object_body_flow.zig").validate(a, session, request) catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .object_body_flow, .object_body_flow = &request, .section = request.geometry.selector.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -3403,7 +3411,7 @@ export fn hwpx_edit_set_object_outer_margins(ptr: [*]const u8, len: usize) u32 {
     const serial = @import("../model/formatting_binding.zig").decimal(request.geometry.binding.serial) catch |err| return fail(err);
     if (serial != session.mutation_serial) return fail(error.StaleObjectGeometryBinding);
     @import("../hwpx/object_outer_margins.zig").validate(a, session, request) catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .object_outer_margins, .object_outer_margins = &request, .section = request.geometry.selector.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -3442,7 +3450,7 @@ export fn hwpx_edit_set_object_geometry(ptr: [*]const u8, len: usize) u32 {
     formatting_lifetime.check(.{ .session = request.binding.session, .revision = @as(u32, @intCast(request.historyRevision)) }, h.revision()) catch return fail(error.StaleObjectGeometryBinding);
     const serial = @import("../model/formatting_binding.zig").decimal(request.binding.serial) catch |err| return fail(err);
     if (serial != session.mutation_serial) return fail(error.StaleObjectGeometryBinding);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .object_geometry, .object_geometry = &request, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -3789,7 +3797,7 @@ export fn hwpx_edit_replace_picture(ptr: [*]const u8, size: usize, image_ptr: [*
     const serial = @import("../model/formatting_binding.zig").decimal(owner.binding.serial) catch |err| return fail(err);
     if (serial != s.mutation_serial) return fail(error.StalePictureReplacementOwner);
     const request: @import("../model/picture_replacement.zig").Request = .{ .owner = owner, .image = image_ptr[0..image_size] };
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, s, &.{.{ .kind = .picture_replace, .picture_replace = &request, .section = owner.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
@@ -4054,7 +4062,7 @@ export fn hwpx_edit_write_page_restart(ptr: [*]const u8, len: usize) u32 {
     if (serial != s.mutation_serial) return fail(error.StalePageRestartBinding);
     const observed = page_restart_leases.take(request.before.lease) catch |err| return fail(err);
     const native_request: @import("../hwpx/page_restart_history.zig").Request = .{ .before = observed, .number = request.number };
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, s, &.{.{ .kind = .page_restart, .page_restart = &native_request, .section = observed.target.section, .paragraph = observed.paragraph, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain or err == error.MutationUncertain or h.stats().poisoned) 3 else 0;
@@ -4876,7 +4884,7 @@ export fn hwpx_edit_apply_hyperlink(ptr: [*]const u8, len: usize) u32 {
         .session = epoch,
         .serial = serial,
     }) catch |err| return fail(err);
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{command}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -4923,7 +4931,7 @@ export fn hwpx_edit_set_textbox_inner_insets(ptr: [*]const u8, size: u32) u32 {
     const h = requireManagedHistory() catch |err| return fail(err);
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     const request: textbox_inner_insets.Request = .{ .binding = lease.binding, .expected = values.expected, .margins = values.margins };
-    document_text_generation.enterMutation() catch |err| return fail(err);
+    enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{
         .kind = .textbox_inner_insets,
         .section = lease.binding.section,

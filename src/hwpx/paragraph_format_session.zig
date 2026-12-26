@@ -80,8 +80,7 @@ fn assign(session: *editor.Session, section_index: usize, paragraph: usize, comp
         sections[section_index].sites = .{ .items = empty };
         var candidate = session.*;
         candidate.sections = sections;
-        const output = try candidate.save();
-        defer a.free(output);
+        @import("checked_save.zig").offer(session, try candidate.save());
     }
     if (!borrowed) {
         if (section.structure_values) |*old| old.deinit(a);

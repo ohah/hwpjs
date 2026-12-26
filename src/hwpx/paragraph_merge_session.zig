@@ -62,8 +62,7 @@ fn mergeMode(session: *editor.Session, section_index: usize, paragraph: usize, r
     try @import("paragraph_structure_budget.zig").validate(projected, session.options);
     var proxy = session.*;
     proxy.sections = projected;
-    const checked = try proxy.save();
-    defer a.free(checked);
+    @import("checked_save.zig").offer(session, try proxy.save());
     // Commit: no allocations or fallible operations remain.
     section.sites.deinit(a);
     section.sites = .{ .items = &.{} };
