@@ -58,6 +58,22 @@ test('지우기는 고른 셀의 글만 비우고 그림은 남긴다', () => {
   assert.equal(clearedCells(content, table, [table.cells[1]]).objects, false);
 });
 
+test('지운 셀에는 빈 문단 하나만 남기고, 그림이 있는 셀의 문단은 그대로 둔다', () => {
+  const several = table.cells.filter(({ paragraphs }) => paragraphs.length > 1);
+  const plain = several.filter(({ paragraphs }) =>
+    paragraphs.every((at) => !content.paragraphs[at].text.includes('\ufffc')),
+  );
+  assert.ok(plain.length > 0);
+  assert.deepEqual(
+    clearedCells(content, table, table.cells).joined,
+    plain.map(({ paragraphs }) => ({
+      section: 0,
+      first: paragraphs[0],
+      last: paragraphs.at(-1),
+    })),
+  );
+});
+
 test('붙이기는 블록 첫 칸부터 채우고 남는 글은 센다', () => {
   assert.deepEqual(parseTabbedText('가\t"나\t""다""\n라"\r\n마\t"바\r\n'), [
     ['가', '나\t"다"\n라'],

@@ -97,11 +97,26 @@ export function createCellBlockEditor(options: {
       layoutToken: state.token,
       stateVersion: state.stateVersion,
     };
-    const change = (edits: ReplaceTextRangesRequest['edits'], done: string) => {
+    const change = (
+      edits: ReplaceTextRangesRequest['edits'],
+      done: string,
+      joined: NonNullable<ReplaceTextRangesRequest['joined']> = [],
+    ) => {
       if (!writable) return status('읽기 전용 문서입니다.');
-      if (!edits.length) return;
+      if (!edits.length && !joined.length) return;
       run(
-        () => editor.dispatchCommand(REPLACE_TEXT_RANGES_COMMAND, { ...request, edits }),
+        async () => {
+          if (joined.length) {
+            const whole = await editor.dispatchCommand(REPLACE_TEXT_RANGES_COMMAND, {
+              ...request,
+              edits,
+              joined,
+            });
+            // Paragraphs that cannot join stay, and only their text goes.
+            if (!edits.length || editor.getEditorState() !== state) return whole;
+          }
+          return editor.dispatchCommand(REPLACE_TEXT_RANGES_COMMAND, { ...request, edits });
+        },
         () => {
           const first = cells.reduce((a, b) =>
             b.row < a.row || (b.row === a.row && b.column < a.column) ? b : a,
@@ -112,8 +127,8 @@ export function createCellBlockEditor(options: {
       );
     };
     const clear = (done = '셀의 글을 지웠습니다.') => {
-      const { edits, objects } = cellText.clearedCells(content, table, cells);
-      change(edits, objects ? `${done} 그림과 표는 남겼습니다.` : done);
+      const { edits, objects, joined } = cellText.clearedCells(content, table, cells);
+      change(edits, objects ? `${done} 그림과 표는 남겼습니다.` : done, joined);
     };
     const take = (cut: boolean) => {
       const matrix = cellText.cellBlockMatrix(content, table, cells);

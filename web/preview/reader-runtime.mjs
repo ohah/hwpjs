@@ -4262,6 +4262,22 @@ export function createReaderRuntime({
           kind: 'replace-paragraph-ranges',
           content: format === 'hwpx' ? hwpxDisplay() : hwp5Display(),
         });
+      } else if (message.kind === 'empty-paragraph-groups') {
+        if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
+        editor.emptyParagraphGroups(
+          message.groups.map((group) =>
+            group.map((range) => ({
+              ...range,
+              paragraph: range.paragraph + (format === 'hwpx' ? 1 : 0),
+            })),
+          ),
+        );
+        applied = true;
+        if (format === 'hwpx') {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+        } else await refreshHwp5PreviewFallback();
+        reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
       } else if (message.kind === 'character-font-name-ranges') {
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedCharacterFontNameEditing');

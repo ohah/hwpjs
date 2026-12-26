@@ -166,6 +166,7 @@ export const SURFACE_MUTATION_KINDS = Object.freeze([
   'merge',
   'format',
   'replace-paragraph-ranges',
+  'empty-paragraph-groups',
   'character-properties',
   'character-properties-ranges',
   'character-font',

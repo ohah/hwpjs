@@ -667,6 +667,19 @@ export async function createHwpxEditor(source) {
       );
     },
     /** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+    /** Each group is a list of neighbouring ranges that becomes one empty paragraph. */
+    emptyParagraphGroups(groups) {
+      ready();
+      const bytes = encodeCharacterRanges(groups.flat()),
+        counts = new Uint8Array(Uint32Array.from(groups, (group) => group.length).buffer);
+      if (typeof wasm.hwpx_edit_empty_paragraph_groups !== 'function')
+        throw new Error('ParagraphGroupAbiUnavailable');
+      memory.withBytes(bytes, (ptr, size) =>
+        memory.withBytes(counts, (cp, cs) => {
+          if (!wasm.hwpx_edit_empty_paragraph_groups(ptr, size, cp, cs)) throw memory.error();
+        }),
+      );
+    },
     replaceObjectRanges({ ranges, text, language, name, properties }) {
       ready();
       const bytes = encodeCharacterRanges(ranges),

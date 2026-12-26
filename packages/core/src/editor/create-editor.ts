@@ -500,7 +500,11 @@ import type {
   DocumentInsertionCapabilityOptions,
   InsertDocumentPayload,
 } from '../commands/document-insert.ts';
-import { planReplaceAll, planReplaceTextRanges } from '../commands/replace-all.ts';
+import {
+  planReplaceAll,
+  joinedParagraphGroups,
+  planReplaceTextRanges,
+} from '../commands/replace-all.ts';
 import { planDocumentReplaceAll } from '../commands/document-replace-all.ts';
 import { textMatchOptions } from '../state/text-matcher.ts';
 import { validateLiteralQuery } from '../state/literal-matches.ts';
@@ -2808,6 +2812,16 @@ export function createEditor(options: CreateEditorOptions) {
         };
         guard();
         const plan = planReplaceTextRanges(state, payload);
+        if (payload.joined?.length)
+          return await mutate(
+            {
+              kind: 'empty-paragraph-groups',
+              groups: joinedParagraphGroups(state, plan, payload.joined),
+            },
+            payload.layoutToken,
+            false,
+            guard,
+          );
         const prepared = await readRequest(
           { kind: 'prepare-replace-all', plan },
           payload.layoutToken,

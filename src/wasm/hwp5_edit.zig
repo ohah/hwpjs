@@ -1766,6 +1766,14 @@ export fn hwp5_edit_replace_styled_ranges(ptr: [*]const u8, length: usize, text_
     @import("object_range_request.zig").apply(.hwp5, a, s, ptr[0..length], text_ptr[0..text_length], &look, applyBatch) catch |err| return fail(err);
     return 1;
 }
+/// Empties groups of neighbouring paragraphs, such as the cells of a block, as one change.
+export fn hwp5_edit_empty_paragraph_groups(ptr: [*]const u8, length: usize, counts_ptr: [*]const u8, counts_length: usize) u32 {
+    const limit = @import("character_range_batch.zig").max_ranges;
+    if (length > limit * 16 or counts_length > limit * 4) return fail(error.LimitExceeded);
+    const s = session() catch |err| return fail(err);
+    @import("paragraph_group_request.zig").apply(.hwp5, a, s, ptr[0..length], counts_ptr[0..counts_length], applyBatch) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_replace_paragraph_ranges(ptr: [*]const u8, length: usize, text_ptr: [*]const u8, text_length: usize) u32 {
     if (length > @import("character_range_batch.zig").max_ranges * 16 or text_length > 4 * 1024 * 1024) return fail(error.LimitExceeded);
     const s = session() catch |err| return fail(err);

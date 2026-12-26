@@ -323,8 +323,62 @@ export interface ReplaceTextRangesRequest {
     endUnit: number;
     text: string;
   }>[];
+  /**
+   * Neighbouring paragraphs that become one, such as those of a cell. All edits must then remove
+   * the text, and every joined paragraph must be left empty.
+   */
+  readonly joined?: readonly Readonly<{ section: number; first: number; last: number }>[];
   readonly layoutToken: StateToken;
   readonly stateVersion: number;
+}
+type SourceRange = Readonly<{
+  section: number;
+  paragraph: number;
+  startUnit: number;
+  endUnit: number;
+}>;
+/** The ranges of each change in document order: a joined stretch, or one piece of text. */
+export function joinedParagraphGroups(
+  state: EditorState,
+  plan: ReplaceAllPlan,
+  joined: NonNullable<ReplaceTextRangesRequest['joined']>,
+): readonly (readonly SourceRange[])[] {
+  const invalid = () => Error('InvalidReplaceTextRangesRequest');
+  if (plan.edits.some((edit) => edit.replacement !== '')) throw invalid();
+  const texts = new Map<string, string>();
+  for (const row of (state.content as Record<string, any>).paragraphs)
+    texts.set(`${row.section}:${row.paragraph}`, row.text);
+  const pieces = new Map<string, SourceRange[]>();
+  for (const { source, target } of plan.edits) {
+    const { section, paragraph, startUnit, endUnit } = source;
+    const key = `${target.section}:${target.paragraph}`;
+    pieces.set(key, [
+      ...(pieces.get(key) ?? []),
+      Object.freeze({ section, paragraph, startUnit, endUnit }),
+    ]);
+  }
+  const groups: SourceRange[][] = [];
+  for (const { section, first, last } of joined) {
+    if (![section, first, last].every((n) => Number.isSafeInteger(n) && n >= 0) || last <= first)
+      throw invalid();
+    const group: SourceRange[] = [];
+    for (let paragraph = first; paragraph <= last; paragraph++) {
+      const key = `${section}:${paragraph}`,
+        text = texts.get(key),
+        own = pieces.get(key) ?? [];
+      const whole = plan.edits.find(
+        ({ target }) => target.section === section && target.paragraph === paragraph,
+      )?.expectedOriginal;
+      if (text === undefined || own.length > 1 || (text !== '' && whole !== text)) throw invalid();
+      group.push(own[0] ?? Object.freeze({ section, paragraph, startUnit: 0, endUnit: 0 }));
+      pieces.delete(key);
+    }
+    groups.push(group);
+  }
+  for (const own of pieces.values()) for (const range of own) groups.push([range]);
+  return groups.sort(
+    ([a], [b]) => a.section - b.section || a.paragraph - b.paragraph || a.startUnit - b.startUnit,
+  );
 }
 /** Text of several paragraphs, such as the cells of a block, as one change with one undo step. */
 export function planReplaceTextRanges(
@@ -334,10 +388,14 @@ export function planReplaceTextRanges(
   const request = copyOwned(input);
   record(
     request,
-    ['schemaVersion', 'edits', 'layoutToken', 'stateVersion'],
+    ['schemaVersion', 'edits', 'joined', 'layoutToken', 'stateVersion'],
     'InvalidReplaceTextRangesRequest',
   );
-  if (request.schemaVersion !== 1 || !Array.isArray(request.edits))
+  if (
+    request.schemaVersion !== 1 ||
+    !Array.isArray(request.edits) ||
+    (request.joined !== undefined && !Array.isArray(request.joined))
+  )
     throw Error('InvalidReplaceTextRangesRequest');
   const changes = new Map<string, TextChange[]>();
   for (const edit of request.edits) {

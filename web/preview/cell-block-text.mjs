@@ -101,9 +101,22 @@ export const cellRanges = (content, table, cells) =>
     })),
   );
 
+/** The paragraphs of a cell that can become one. Pictures and tables keep theirs. */
+const joinedCells = (content, table, cells) =>
+  cells.flatMap((cell) => {
+    const rows = cellRows(content, table, cell);
+    if (rows.length < 2 || rows.some((row) => row.text.includes(OBJECT))) return [];
+    const [first] = rows,
+      last = rows.at(-1);
+    return last.paragraph - first.paragraph === rows.length - 1
+      ? [{ section: first.section, first: first.paragraph, last: last.paragraph }]
+      : [];
+  });
+
 /** What empties the cells, and whether something in them has no text and stays. */
 export function clearedCells(content, table, cells) {
   return {
+    joined: joinedCells(content, table, cells),
     edits: cells.flatMap((cell) => cellEdits(content, table, cell, '')),
     objects: cells.some((cell) =>
       cellRows(content, table, cell).some((row) => row.text.includes(OBJECT)),

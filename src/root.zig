@@ -107,6 +107,7 @@ test {
     _ = @import("wasm/character_range_commands.zig");
     _ = @import("wasm/paragraph_replace_commands.zig");
     _ = @import("wasm/paragraph_replace_request.zig");
+    _ = @import("wasm/paragraph_group_request.zig");
     _ = @import("wasm/paragraph_replace_failure_tests.zig");
     _ = @import("hwp5/edit/character_display_shapes.zig");
     _ = @import("hwp5/edit/compatibility_projection_tests.zig");
