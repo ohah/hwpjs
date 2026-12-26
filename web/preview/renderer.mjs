@@ -218,7 +218,7 @@ import { previewLineLayers } from './line-layers.mjs';
 import { paintLine } from './line-paint.mjs';
 import { previewDrawingOutlineLayers } from './drawing-outline-layers.mjs';
 import { paintDrawingOutline as paintSourceDrawingOutline } from './drawing-outline-paint.mjs';
-import { createPlaceholderPageLayout } from './object-placeholder-layout.mjs';
+import { createPageLayoutSession } from './page-layout-session.mjs';
 import {
   paintedObjectKeys,
   paintObjectPlaceholders,
@@ -453,7 +453,7 @@ export function createRenderer(
   let lineLayers = { behind: [], front: [], unavailable: [] };
   let objectPlaceholders = [];
   let paragraphFrameOwners = new Map();
-  const layoutPageWithPlaceholders = createPlaceholderPageLayout();
+  const pageLayoutSession = createPageLayoutSession();
   let columnSeparators = new Map();
   let bodyColumns = [];
   let pageBorders = [];
@@ -2701,10 +2701,12 @@ export function createRenderer(
             undefined,
             windowFragment ? { wideTables: true } : { wideTables: true, documentOutput },
           )
-        : layoutPageWithPlaceholders(pictureDisplay, measure, undefined, {
-            chartDisplay: chartPreviewRead,
-            wideTables: true,
-          });
+        : pageLayoutSession.layout(
+            pictureDisplay,
+            measure,
+            { chartDisplay: chartPreviewRead, wideTables: true },
+            [...measuredEnvironment, decodedResourceGeometry.value],
+          );
     const logicalWidth = Math.max(1, viewport.clientWidth / viewScale - 2 * TEXT_LEFT);
     const fallbackLayout =
       pictureDisplay.hwp5Memos?.length ||
@@ -2841,6 +2843,25 @@ export function createRenderer(
     projectionDeferred = false;
     onLayout(layout, content);
     if (scheduleFrame) schedule();
+    if (pageLayoutSession.pending()) continuePages();
+  };
+  // The pages in front of the reader are laid out first. Those behind follow while nothing else runs.
+  const WHOLE_LAYOUT_DELAY = 3000;
+  let pageStep = 0,
+    pageWait = 0;
+  const continuePages = (delay = 0) => {
+    if (documentOutput) return;
+    clearTimeout(pageStep);
+    pageWait = delay;
+    pageStep = setTimeout(() => {
+      pageStep = 0;
+      if (closed || !pageLayoutSession.pending()) return;
+      prepareMeasuring();
+      const done = pageLayoutSession.step();
+      if (done === null) continuePages(WHOLE_LAYOUT_DELAY);
+      else if (done) reflow();
+      else continuePages();
+    }, delay);
   };
   // Most typing keeps the lines of its paragraph: then only their text is new, and a page with ten
   // thousand paragraphs does not have to be laid out for a letter.
@@ -2934,6 +2955,7 @@ export function createRenderer(
           );
     if (!rows) return false;
     adoptRows(rows, paragraph ? [paragraph] : []);
+    pageLayoutSession.adopt(laidOut.content, content, rows);
     ownedBodyDraftProjection = null;
     display = pictureDisplay = content;
     draftMeasurement.content = content;
@@ -2948,6 +2970,8 @@ export function createRenderer(
     queuedTypingHold = null;
     layoutGeneration++;
     const changed = rows.filter((row, index) => row !== layout.rows[index]);
+    pageLayoutSession.setLines(layout.rows, rows);
+    if (pageStep && pageWait) continuePages(pageWait);
     layout = { ...layout, rows };
     draftMeasurement.layout = layout;
     attachRowBaselines({ rows: changed }, paragraphs, draftMeasurement.describe);
@@ -4222,6 +4246,8 @@ export function createRenderer(
       cellHeightMeasurement = cellHeightCapture = null;
       queuedTypingHold = null;
       rendererGlyphMetrics.close();
+      clearTimeout(pageStep);
+      pageLayoutSession.clear();
       nativeGeometry.clear();
       paragraphFlowReuse.clear();
       geometryEvidence = undefined;

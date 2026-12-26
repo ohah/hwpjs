@@ -33,13 +33,13 @@ function hide(item, box) {
   };
 }
 
+/** Whether a table runs past the paper. Then the lines beside it are cut there as well. */
+export const hasBoxBeyondPaper = (layout) =>
+  layout.boxes?.some((box) => crosses(box.referenceBoxes?.paper, box)) ?? false;
+
 /** Clips only what crosses the paper edge, so everything else stays as it was. */
-export function hideBeyondPaper(layout) {
-  if (
-    layout?.state !== 'paginated' ||
-    !layout.boxes?.some((box) => crosses(box.referenceBoxes?.paper, box))
-  )
-    return layout;
+export function hideBeyondPaper(layout, cut = hasBoxBeyondPaper) {
+  if (layout?.state !== 'paginated' || !cut(layout)) return layout;
   const result = { ...layout };
   const project = (name, clip) => {
     if (Array.isArray(layout[name])) result[name] = layout[name].map(clip);

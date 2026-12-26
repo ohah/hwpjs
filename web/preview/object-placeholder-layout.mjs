@@ -64,27 +64,57 @@ const objectSignature = (content, objects) =>
  */
 export function createPlaceholderPageLayout() {
   const layoutObjects = createPlaceholderBodyLayout();
+  // How the last pages were made, so that a part of the document can be laid out the same way.
+  let choice = null;
   const layoutBody = (content, measure, maxRows, options) => {
     const frames = captionedPictureFrames(content, measure, maxRows);
-    if (!frames) return layoutObjects(content, measure, maxRows, options);
+    if (!frames) {
+      const layout = layoutObjects(content, measure, maxRows, options);
+      choice = { way: 'objects', selected: layoutObjects.selected() };
+      return layout;
+    }
     const layout = layoutPageContent(content, measure, maxRows, options);
+    choice = { way: 'plain', selected: new Set() };
     if (paginated(layout) || layout.error?.startsWith('Pending')) return layout;
     const framed = layoutObjects(frames.content, measure, maxRows, options);
-    return paginated(framed) ? frames.complete(framed) : layout;
+    if (!paginated(framed)) return layout;
+    choice = { way: 'framed', selected: layoutObjects.selected() };
+    return frames.complete(framed);
   };
-  return (source, measure, maxRows, options) => {
+  const layoutPages = (source, measure, maxRows, options) => {
+    choice = null;
     const content = chartCaptionsInFlow(captionTablesInFlow(source));
     const memos = selectMemoPane(content);
     if (memos.state !== 'selected' || !memos.groups.length)
       return layoutBody(content, measure, maxRows, options);
     const layout = layoutBody(memos.content, measure, maxRows, options);
+    choice = null;
     return paginated(layout) ? attachMemoPane(layout, memos, measure, { maxRows }) : layout;
   };
+  layoutPages.choice = () => choice;
+  return layoutPages;
+}
+
+/** Lays out a part of a document as `choice` says the whole one was. */
+export function layoutPlaceholderPart(source, measure, options, { way, selected }) {
+  const content = chartCaptionsInFlow(captionTablesInFlow(source));
+  if (way === 'plain') return layoutPageContent(content, measure, undefined, options);
+  const frames = way === 'framed' ? captionedPictureFrames(content, measure) : null,
+    body = frames ? frames.content : content;
+  const objects = selected.size
+    ? unplacedObjectCandidates(body).filter((object) => selected.has(object.id))
+    : [];
+  const layout = objects.length
+    ? layoutAround(body, objects, measure, undefined, options)
+    : layoutStrict(body, measure, undefined, options);
+  return frames && paginated(layout) ? frames.complete(layout) : layout;
 }
 
 function createPlaceholderBodyLayout() {
-  let known;
-  return (content, measure, maxRows, options) => {
+  let known,
+    selected = new Set();
+  const layoutObjects = (content, measure, maxRows, options) => {
+    selected = new Set();
     // 모든 개체를 놓을 수 있는 문서는 고르는 비용 없이 지나갑니다.
     if (known?.paginated && !known.selected.size) {
       const layout = layoutStrict(content, measure, maxRows, options);
@@ -105,6 +135,7 @@ function createPlaceholderBodyLayout() {
     const signature = objectSignature(content, objects);
     if (known?.signature === signature) {
       const layout = attempt(known.selected);
+      selected = known.selected;
       if (paginated(layout) || !known.paginated) return layout;
     }
     const bare = objects.filter((object) => !object.texts),
@@ -116,8 +147,11 @@ function createPlaceholderBodyLayout() {
     if (!result.paginated && !result.pending && bare.length < objects.length)
       result = searchLayout(objects, attempt, budget, result);
     known = result.pending ? undefined : { signature, ...result, layout: undefined };
+    selected = result.selected;
     return result.layout;
   };
+  layoutObjects.selected = () => selected;
+  return layoutObjects;
 }
 
 const SEARCH_MILLISECONDS = 4000;
