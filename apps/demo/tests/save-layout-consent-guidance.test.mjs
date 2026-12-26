@@ -30,6 +30,7 @@ const runSave = new AsyncFunction(
   'Blob',
   'setTimeout',
   'confirmLayoutSave',
+  'settleUnsaved',
   saveBody,
 );
 function harness() {
@@ -143,6 +144,8 @@ function harness() {
           asked++;
           return answer();
         },
+        // Nothing is carried over to another example here.
+        () => {},
       );
     },
   };
