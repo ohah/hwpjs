@@ -94,3 +94,23 @@ test('coverage never accepts duplicate or interior insertion rows or fake termin
   );
   assert.deepEqual(rows, before);
 });
+
+test('a line stays at the foot of the page when its letters fit without the space below them', () => {
+  const p = {
+    ...paragraph(''),
+    paragraphShape: { spacingFormat: 'hwpx', modernSpacing: { attributes: 0, value: 160 } },
+  };
+  const measure = () => ({ width: 0, height: 20 }),
+    foot = 20 + 100;
+  for (const [startY, page] of [
+    [foot - 20, 0],
+    [foot - 19, 1],
+  ]) {
+    const result = paginatePictureParagraph(p, setting, [], measure, { x: 20, y: 20, startY });
+    assert.equal(result.state, 'paginated', result.error);
+    assert.deepEqual(
+      result.rows.map((r) => [r.pageOrdinal, r.height]),
+      [[page, 32]],
+    );
+  }
+});

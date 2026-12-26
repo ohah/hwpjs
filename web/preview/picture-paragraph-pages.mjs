@@ -1,7 +1,7 @@
 import { pageSequenceReference } from './page-sequence-reference.mjs';
 import { layoutPicturePageParagraph } from './picture-page-paragraph.mjs';
 import { paragraphReferenceGeometry } from './paragraph-geometry.mjs';
-import { paragraphLineProbeHeight } from './paragraph-line-probe-height.mjs';
+import { paragraphLineFootHeight } from './paragraph-line-probe-height.mjs';
 import { DEFAULT_ROW_HEIGHT } from './row-geometry.mjs';
 
 // 단일 문단의 페이지 이어받기입니다. 문서 문단 간 간격/강제 나눔은 호출자가 소유합니다.
@@ -47,7 +47,7 @@ export function paginatePictureParagraph(
     const y = offset === 0 && startY !== null ? startY : body.y;
     if (y < body.y || y > body.y + body.height)
       return unavailable('InvalidPictureParagraphPageStart');
-    const probe = paragraphLineProbeHeight(
+    const probe = paragraphLineFootHeight(
       paragraph.paragraphShape,
       (text, at) => measure(text, paragraph, at, 'text'),
       unit,

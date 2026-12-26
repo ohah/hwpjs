@@ -8,3 +8,10 @@ export function paragraphLineProbeHeight(shape, measure, unit, fallback) {
   const font = textMeasurement(measure('', unit)).height;
   return Math.max(font, paragraphLineAdvance(shape, font, font));
 }
+
+/** At the foot of a page only the letters have to fit, not the space below them. */
+export function paragraphLineFootHeight(shape, measure, unit, fallback) {
+  return usesDocumentFontMetrics(shape?.spacingFormat)
+    ? textMeasurement(measure('', unit)).height
+    : fallback;
+}
