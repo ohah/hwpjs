@@ -92,6 +92,7 @@ test {
     _ = @import("hwp5_normalized_distribution_probe.zig");
     _ = @import("text_range_disjoint_probe.zig");
     _ = @import("xml_scalar_ascii_probe.zig");
+    _ = @import("wasm/styled_paste_request.zig");
     _ = @import("wasm/character_outline_args.zig");
     _ = @import("hwpx/character_outline_display.zig");
     _ = @import("hwpx/character_outline_patch.zig");

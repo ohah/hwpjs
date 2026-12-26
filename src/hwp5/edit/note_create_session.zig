@@ -60,7 +60,13 @@ pub const FieldRemoval = struct {
     place: ?*?@import("../../model/field_removal.zig").Place = null,
 };
 const field_remove = @import("field_remove_section.zig");
-const Edit = union(enum) { insert: Request, control: ControlRequest, remove, unwrap: field_remove.Found };
+/// A table, a drawing or an equation with everything in it, ready for this document.
+pub const Object = struct { marker: [16]u8, records: []const u8, count: u32 };
+const Edit = union(enum) { insert: Request, control: ControlRequest, object: Object, remove, unwrap: field_remove.Found };
+
+pub fn prepareObject(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, object: Object, resources: records.Resources, limits: records.Limits) !Prepared {
+    return prepareEdit(a, decoded, document, pending, backgrounds, version, req, .{ .object = object }, resources, limits);
+}
 
 pub fn prepareFieldRemoval(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: FieldRemoval, resources: records.Resources, limits: records.Limits) !Prepared {
     if (req.section >= document.sections.len or decoded.len != document.sections.len) return error.InvalidSection;
@@ -77,7 +83,7 @@ pub fn prepareControl(a: std.mem.Allocator, decoded: []const []u8, document: *co
 }
 
 /// The new drawing stands above every drawing that is already in the document.
-fn nextOrder(decoded: []const []u8) !i32 {
+pub fn nextOrder(decoded: []const []u8) !i32 {
     const common = @import("../body/object_common.zig");
     var next: i32 = 0;
     for (decoded) |raw| {
@@ -104,7 +110,7 @@ pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *con
 fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !Prepared {
     if (req.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
-    if (edit != .control and edit != .unwrap and note.Profile.of(version) == null)
+    if (edit != .control and edit != .object and edit != .unwrap and note.Profile.of(version) == null)
         return if (edit == .insert) error.UnsupportedNoteCreationProfile else error.UnsupportedNoteDeletionProfile;
     if (edit == .control) if (edit.control.value.resources) |v| {
         if (v.paragraph >= resources.paragraphs.para_shapes or v.character >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
@@ -129,7 +135,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const page_area_pages = if (new_value) |value| value.page_area_pages else null;
     const same_text = columns != null or caption != null or page_area_pages != null;
     // What stands in a text line may stand in a table cell. The writers prove that the host is one.
-    const in_line = edit == .insert or edit == .remove or caption != null or
+    const in_line = edit == .insert or edit == .object or edit == .remove or caption != null or
         (new_value != null and (new_value.?.bookmark != null or (new_value.?.box != null and new_value.?.box.?.in_line)));
     // A click field around no text holds its guide, which becomes text of the paragraph first.
     var guided: ?model.Section = null;
@@ -262,6 +268,12 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
                 .in_cell = in_line,
             }, char_count, limits.max_bytes) };
         },
+        .object => |object| .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
+            .anchor = object.marker,
+            .records = object.records,
+            .record_count = object.count,
+            .in_cell = true,
+        }, char_count, limits.max_bytes) },
         .unwrap => |found| blk: {
             const removed = try field_remove.write(a, emitted, version, normalized, found, char_count, limits.max_bytes);
             break :blk .{ .section = removed.section, .removed = removed.paragraphs };
@@ -299,6 +311,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             const id = controls.controlId(create.value.kind);
             break :blk try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, @import("../body/object_anchor_write.zig").extended(@import("../body/control_rules.zig").expectedCode(id).?, id));
         },
+        .object => |object| try draft_mod.prepareExtended(a, host, unit, parts.metadata.ranges, char_count, limits.max_bytes, object.marker),
         .unwrap => |found| try found.draft(a, host, parts.metadata.ranges, char_count, limits.max_bytes),
         .remove => blk: {
             const raw_text = emitted_tree.nodes[parts.text_node orelse return error.MissingNoteAnchor].record.framing.payload;
@@ -331,6 +344,16 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             for (projected.paragraphs, 0..) |paragraph, i| {
                 const parent = paragraph.parent_node orelse continue;
                 if (parent == changed.control_node or (create.value.kind == .textbox and parent == changed.control_node + 1)) break :blk .{ .insert = .{ .first = i, .end = i + 1 } };
+            }
+            return error.InvalidCreatedControl;
+        },
+        .object => |object| blk: {
+            // The paragraphs of its cells and boxes stand together, in the order of the records.
+            const added = projected.paragraphs.len - normalized.paragraphs.len;
+            if (added == 0) break :blk .none;
+            for (projected.paragraphs, 0..) |paragraph, i| {
+                const node = try paragraph.originalNode();
+                if (node > changed.control_node and node < changed.control_node + object.count) break :blk .{ .insert = .{ .first = i, .end = i + added } };
             }
             return error.InvalidCreatedControl;
         },

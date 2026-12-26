@@ -2526,10 +2526,45 @@ export fn hwp5_edit_document_insert_version() u32 {
 }
 export fn hwp5_edit_insert_document(ref_ptr: [*]const u8, ref_size: usize, start: u32, ptr: [*]const u8, size: usize) u32 {
     hwp5_edit_output_free();
+    if (size > @import("../hwp5/edit/document_insert_session.zig").max_source_bytes) return fail(error.LimitExceeded);
+    return insertDocument(ref_ptr, ref_size, start, ptr, size, null);
+}
+
+const body_order: u32 = 1 << 31;
+/// The saved document behind three numbers that name one object in it: the section, the paragraph
+/// and the unit. A paragraph of the body has the top bit and counts without those of tables and boxes.
+export fn hwp5_edit_copy_object(ref_ptr: [*]const u8, ref_size: usize, start: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
+    const source = switch (reference) {
+        .source => |value| value,
+        else => return fail(error.UnsupportedPasteObject),
+    };
+    const paragraph = s.anchorParagraph(a, source.section, .{ .host = source.host, .unit = start }) catch |err| return fail(err);
+    const order = s.savedOrder(source.section, paragraph, start) catch |err| return fail(err);
+    const saved = s.save(a, .{ .allow_stale_layout = true }) catch |err| return fail(err);
+    defer a.free(saved.bytes);
+    const bytes = a.alloc(u8, 12 + saved.bytes.len) catch |err| return fail(err);
+    std.mem.writeInt(u32, bytes[0..4], @intCast(source.section), .little);
+    std.mem.writeInt(u32, bytes[4..8], @as(u32, @intCast(order.paragraph)) | if (order.body) body_order else 0, .little);
+    std.mem.writeInt(u32, bytes[8..12], start, .little);
+    @memcpy(bytes[12..], saved.bytes);
+    output = bytes;
+    return 1;
+}
+/// One object of a saved document at a caret, by the numbers of `hwp5_edit_copy_object`.
+export fn hwp5_edit_paste_object(ref_ptr: [*]const u8, ref_size: usize, start: u32, from_section: u32, from_paragraph: u32, from_unit: u32, ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    if (size > @import("../hwp5/edit/document_insert_session.zig").max_object_source_bytes) return fail(error.LimitExceeded);
+    return insertDocument(ref_ptr, ref_size, start, ptr, size, .{ .section = from_section, .paragraph = from_paragraph & ~body_order, .body = from_paragraph & body_order != 0, .unit = from_unit });
+}
+fn insertDocument(ref_ptr: [*]const u8, ref_size: usize, start: u32, ptr: [*]const u8, size: usize, object: ?@import("../hwp5/edit/document_insert_source.zig").Selector) u32 {
     const s = session() catch |err| return fail(err);
     const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
     if (h.owned == null) return fail(error.HistoryV2Required);
-    if (size == 0 or size > @import("../hwp5/edit/document_insert_session.zig").max_source_bytes) return fail(error.LimitExceeded);
+    if (size == 0) return fail(error.LimitExceeded);
     const epoch = view_epoch.current() catch |err| return fail(err);
     const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
     const source = switch (reference) {
@@ -2538,7 +2573,7 @@ export fn hwp5_edit_insert_document(ref_ptr: [*]const u8, ref_size: usize, start
     };
     const paragraph = s.anchorParagraph(a, source.section, .{ .host = source.host, .unit = start }) catch |err| return fail(err);
     var placed: ?usize = null;
-    apply(.{ .insert_document = .{ .section = source.section, .paragraph = paragraph, .unit = start, .bytes = ptr[0..size], .placed = &placed } }) catch |err| {
+    apply(.{ .insert_document = .{ .section = source.section, .paragraph = paragraph, .unit = start, .bytes = ptr[0..size], .object = object, .placed = &placed } }) catch |err| {
         _ = fail(err);
         return if (h.owned.?.poisoned) 3 else 0;
     };

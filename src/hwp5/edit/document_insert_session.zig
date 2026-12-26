@@ -12,6 +12,8 @@ const Backgrounds = @import("cell_background_values.zig").Values;
 const Source = @import("../text_source.zig").Source;
 
 pub const max_source_bytes: usize = 8 * 1024 * 1024;
+/// A document that only gives an object is the one it was copied in, with all its pictures.
+pub const max_object_source_bytes: usize = 64 * 1024 * 1024;
 /// Later versions only add fields at the ends of the records, and readers go by the length.
 const first_version: u32 = 0x05000100;
 
@@ -21,6 +23,8 @@ pub const Request = struct {
     paragraph: usize,
     unit: u32,
     bytes: []const u8,
+    /// Only this object of the document comes in, into the paragraph of the caret.
+    object: ?@import("document_insert_source.zig").Selector = null,
     /// The place behind the inserted text, written after publication.
     placed: ?*?usize = null,
 };
@@ -63,6 +67,7 @@ pub const Donor = struct {
     raw: []u8,
     top_level: usize,
     resources: store.Values,
+    object: ?struct { marker: [16]u8, count: u32 } = null,
 
     pub fn deinit(self: *Donor, a: std.mem.Allocator) void {
         a.free(self.raw);
@@ -70,8 +75,9 @@ pub const Donor = struct {
     }
 };
 
-pub fn read(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig").File, decoded: []const []u8, previous: store.Values, docinfo: []const u8, version: Version, bytes: []const u8, host: @import("document_insert_source.zig").Host, limit: usize) !Donor {
-    if (bytes.len == 0 or bytes.len > max_source_bytes) return error.LimitExceeded;
+pub const Selected = struct { object: @import("document_insert_source.zig").Selector, level: u10, z_order: i32 };
+pub fn read(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig").File, decoded: []const []u8, previous: store.Values, docinfo: []const u8, version: Version, bytes: []const u8, host: @import("document_insert_source.zig").Host, selected: ?Selected, limit: usize) !Donor {
+    if (bytes.len == 0 or bytes.len > @as(usize, if (selected == null) max_source_bytes else max_object_source_bytes)) return error.LimitExceeded;
     var arena: std.heap.ArenaAllocator = .init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
@@ -86,7 +92,8 @@ pub fn read(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig").F
     var merge = try @import("document_insert_docinfo.zig").Merge.init(scratch, docinfo, version, &source, names.items);
     const content = @import("document_insert_source.zig");
     var instance = try content.nextInstance(decoded);
-    const written = try content.write(&merge, &instance, host, limit);
+    const single = if (selected) |value| try content.object(&merge, &instance, host, value.object, value.level, value.z_order, limit) else null;
+    const written: content.Written = if (single) |value| .{ .raw = value.raw, .top_level = 0 } else try content.write(&merge, &instance, host, limit);
     const info = try merge.write(docinfo, limit);
     const report = try @import("../docinfo/resources.zig").inspect(info, version, .{});
     try report.validateKnownCounts();
@@ -96,7 +103,7 @@ pub fn read(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig").F
     const view: store.Values = .{ .docinfo = info, .entries = entries.items };
     var resources = try view.clone(a, limit);
     errdefer resources.deinit(a);
-    return .{ .raw = try a.dupe(u8, written.raw), .top_level = written.top_level, .resources = resources };
+    return .{ .raw = try a.dupe(u8, written.raw), .top_level = written.top_level, .resources = resources, .object = if (single) |value| .{ .marker = value.marker, .count = value.count } else null };
 }
 
 pub const Prepared = struct {
@@ -105,6 +112,13 @@ pub const Prepared = struct {
     first: usize,
     end: usize,
 };
+
+pub fn levelOf(a: std.mem.Allocator, raw: []const u8, version: Version, node: usize) !u10 {
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    if (node >= tree.nodes.len) return error.SourceBindingMismatch;
+    return tree.nodes[node].record.framing.level;
+}
 
 /// How the text around a paragraph takes that of another document.
 pub fn hostOf(a: std.mem.Allocator, raw: []const u8, version: Version, node: usize) !@import("document_insert_source.zig").Host {

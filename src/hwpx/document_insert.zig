@@ -87,25 +87,30 @@ pub fn prepare(allocator: std.mem.Allocator, destination: []const u8, donor: []c
     if (declarations.len != 0) try edits.append(a, resources.atOpening(tree, declarations));
     var text = try resources.compose(a, tree.source, 0, tree.source.len, edits.items, limit);
 
+    var written = try trees.parse(a, text, .section, caret.section, tree.item_index, .{ .max_xml_bytes = limit });
+    if (nested) {
+        const inserted = try written.startTagIndex(written.source[at + declarations.len ..][0..openingLength(written.source[at + declarations.len ..])]);
+        text = try lists.retireLines(a, &written, inserted, limit);
+        written = try trees.parse(a, text, .section, caret.section, tree.item_index, .{ .max_xml_bytes = limit });
+    }
+    const ordinal = first_paragraph + before(tree, behind) + count(&written) - count(tree);
+    return .{ .bytes = try assemble(allocator, a, basis, header, &own_package, &merge, caret.section, written, options), .behind = ordinal };
+}
+
+/// The package with the new text of one section and all that came along. `a` is an arena.
+pub fn assemble(allocator: std.mem.Allocator, a: std.mem.Allocator, basis: *const editor.Session, header: *const Tree, own_package: *const package.Document, merge: *resources.Merge, index_of_text: usize, written: Tree, options: editor.Options) ![]u8 {
+    const limit = options.max_xml_bytes;
     const sections = try a.alloc(Tree, basis.sections.len);
     for (basis.sections, sections) |*own, *value| value.* = own.tree;
     const rows = try notes.read(a, header, sections);
-    sections[caret.section] = try trees.parse(a, text, .section, caret.section, tree.item_index, .{ .max_xml_bytes = limit });
-    if (nested) {
-        const inserted = try sections[caret.section].startTagIndex(sections[caret.section].source[at + declarations.len ..][0..openingLength(sections[caret.section].source[at + declarations.len ..])]);
-        text = try lists.retireLines(a, &sections[caret.section], inserted, limit);
-        sections[caret.section] = try trees.parse(a, text, .section, caret.section, tree.item_index, .{ .max_xml_bytes = limit });
-    }
-    const added = count(&sections[caret.section]) - count(tree);
-    const ordinal = first_paragraph + before(tree, behind) + added;
-
+    sections[index_of_text] = written;
     var parts: std.ArrayList(@import("package_image_add.zig").Part) = .empty;
     const entries = own_package.archive.entries;
     var next = rows;
     for (sections, basis.sections, 0..) |*value, *own, index| {
         var numbers: std.ArrayList(Edit) = .empty;
         try notes.renumber(a, value, &next, &numbers);
-        if (numbers.items.len == 0 and index != caret.section) continue;
+        if (numbers.items.len == 0 and index != index_of_text) continue;
         try parts.append(a, .{ .name = entries[own.entry_index].name, .bytes = try resources.compose(a, value.source, 0, value.source.len, numbers.items, limit) });
     }
     const new_header = try merge.header();
@@ -113,8 +118,8 @@ pub fn prepare(allocator: std.mem.Allocator, destination: []const u8, donor: []c
         const entry = own_package.manifest.items[header.item_index].entry_index orelse return error.UnsupportedInsertHeader;
         try parts.append(a, .{ .name = entries[entry].name, .bytes = new_header });
     }
-    if (merge.items.items.len != 0) try parts.append(a, .{ .name = own_package.container.path, .bytes = try manifest(a, &own_package, merge.items.items, limit) });
-    return .{ .bytes = try publish(allocator, a, basis.source, parts.items, merge.parts.items, options), .behind = ordinal };
+    if (merge.items.items.len != 0) try parts.append(a, .{ .name = own_package.container.path, .bytes = try manifest(a, own_package, merge.items.items, limit) });
+    return publish(allocator, a, basis.source, parts.items, merge.parts.items, options);
 }
 
 /// Whether the paragraph has to be parted at the caret. At its end nothing is parted as long as
@@ -162,7 +167,7 @@ fn leadingSettings(a: std.mem.Allocator, tree: *const Tree, paragraph: usize, ed
     return std.fmt.allocPrint(a, "{s}</{s}>", .{ out.items, name });
 }
 
-fn inCells(tree: *const Tree, paragraph: usize) bool {
+pub fn inCells(tree: *const Tree, paragraph: usize) bool {
     var at = paragraph;
     while (lists.find(tree, at)) |owner| : (at = owner.host) if (owner.kind != .table) return false;
     return true;

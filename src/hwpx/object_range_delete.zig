@@ -522,7 +522,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
 }
 
 /// The characters of a paragraph, also of one with the marks of a field.
-fn characters(session: *const editor.Session, section: usize, paragraph: usize) ![]u8 {
+pub fn characters(session: *const editor.Session, section: usize, paragraph: usize) ![]u8 {
     return session.anchorText(section, paragraph) catch |err| switch (err) {
         error.UnsupportedParagraphControl, error.UnsupportedStructuralFieldEdit => @import("field_label_display_text.zig").read(session, section, paragraph),
         else => err,
@@ -542,7 +542,7 @@ fn hostUnits(a: std.mem.Allocator, section: *const editor.Section, host: Host) !
     return out.items;
 }
 
-fn hostOf(a: std.mem.Allocator, session: *const editor.Session, index: usize, paragraph: usize) !Host {
+pub fn hostOf(a: std.mem.Allocator, session: *const editor.Session, index: usize, paragraph: usize) !Host {
     const section = &session.sections[index];
     const source = try section.sourceParagraph(paragraph);
     return .{

@@ -1446,6 +1446,21 @@ pub const Session = opaque {
         return @import("created_table_anchor.zig").resolve(a, &state.document.sections[section], anchor);
     }
 
+    /// Where a paragraph stands in the saved document. New tables put the paragraphs of their cells in.
+    pub fn savedOrder(self: *const Session, section: usize, index: usize, unit: u32) !struct { paragraph: usize, body: bool } {
+        const state = self.stateConst();
+        const current = state.document.sections[section];
+        if (current.paragraphs[index].parent_node == null) {
+            for (state.created_tables[section].entries) |entry| {
+                const host = try @import("created_table_anchor.zig").resolve(state.allocator, &state.document.sections[section], entry.anchor);
+                if (host == index and entry.anchor.unit <= unit) return error.UnsupportedInsertPendingTable;
+            }
+            return .{ .paragraph = @import("document_insert_session.zig").bodyOrdinal(current, index), .body = true };
+        }
+        if (state.created_tables[section].entries.len != 0) return error.UnsupportedInsertPendingTable;
+        return .{ .paragraph = index, .body = false };
+    }
+
     pub fn webHyperlinkAddress(self: *const Session, a: std.mem.Allocator, selector: @import("hyperlink_retarget.zig").Selector) ![]u8 {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         try self.materializeLiveText();
@@ -1826,6 +1841,7 @@ pub const Session = opaque {
             @import("table_checkpoint.zig").rollbackWithCharts(checkpoint, a, self, &state.document, &state.created_tables, &state.cell_backgrounds, &state.chart_resources) catch unreachable;
             state.refreshSourceViews();
         }
+        if (request.object) |object| return self.pasteObject(request, object, nested);
         const ordinal = insertion.bodyOrdinal(section.*, request.paragraph);
         // Unsaved tables and looks of cells become records first.
         for (0..state.document.sections.len) |index| {
@@ -1853,23 +1869,8 @@ pub const Session = opaque {
         }
 
         const around: @import("document_insert_source.zig").Host = if (nested) try self.insertHost(request.section, host) else .{};
-        const info = try self.originalInfo();
-        defer if (info.owned) a.free(info.bytes);
-        // Shapes that this session made get their place in front of those of the donor.
-        const own = try @import("resource_docinfo.zig").write(a, info.bytes, version, &state.document, state.para_count, state.char_count, max_stream);
-        defer a.free(own);
-        var donor = try insertion.read(a, &state.source.file, state.decoded, state.chart_resources, own, version, request.bytes, around, max_stream);
+        var donor = try self.takeDonor(request.bytes, around, null);
         defer donor.deinit(a);
-        std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &donor.resources);
-        a.free(state.document.bullet_resources);
-        state.document.bullet_resources = &.{};
-        a.free(state.document.paragraph_resources);
-        state.document.paragraph_resources = &.{};
-        a.free(state.document.character_resources);
-        state.document.character_resources = &.{};
-        state.document.font_resources.deinit(a);
-        state.document.font_resources = .{};
-        state.refreshSourceViews();
         const target = if (!nested) insertion.bodyParagraph(section.*, before) orelse return error.SourceBindingMismatch else if (request.unit == 0) host else for (section.paragraphs[host + 1 ..], host + 1..) |p, index| {
             // The other half stands behind the objects of this one, in the same list.
             if (p.parent_node == section.paragraphs[host].parent_node) break index;
@@ -1894,6 +1895,50 @@ pub const Session = opaque {
             behind -= 1;
         }
         if (request.placed) |placed| placed.* = insertion.bodyParagraph(section.*, behind);
+    }
+    /// Reads a donor and takes over the resources that it brings.
+    fn takeDonor(self: *Session, bytes: []const u8, around: @import("document_insert_source.zig").Host, selected: ?@import("document_insert_session.zig").Selected) !@import("document_insert_session.zig").Donor {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        const info = try self.originalInfo();
+        defer if (info.owned) a.free(info.bytes);
+        // Shapes that this session made get their place in front of those of the donor.
+        const own = try @import("resource_docinfo.zig").write(a, info.bytes, version, &state.document, state.para_count, state.char_count, max_stream);
+        defer a.free(own);
+        var donor = try @import("document_insert_session.zig").read(a, &state.source.file, state.decoded, state.chart_resources, own, version, bytes, around, selected, max_stream);
+        std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &donor.resources);
+        a.free(state.document.bullet_resources);
+        state.document.bullet_resources = &.{};
+        a.free(state.document.paragraph_resources);
+        state.document.paragraph_resources = &.{};
+        a.free(state.document.character_resources);
+        state.document.character_resources = &.{};
+        state.document.font_resources.deinit(a);
+        state.document.font_resources = .{};
+        state.refreshSourceViews();
+        return donor;
+    }
+    /// The caller rolls back when this fails.
+    fn pasteObject(self: *Session, request: @import("document_insert_session.zig").Request, object: @import("document_insert_source.zig").Selector, nested: bool) !void {
+        const notes = @import("note_create_session.zig");
+        const state = self.getState();
+        const a = state.allocator;
+        const host = state.document.sections[request.section].paragraphs[request.paragraph];
+        const node = host.source_node orelse host.header_template orelse return error.SourceBindingMismatch;
+        const level = try @import("document_insert_session.zig").levelOf(a, state.decoded[request.section], state.source.header.version(), node);
+        const around: @import("document_insert_source.zig").Host = if (nested) try self.insertHost(request.section, request.paragraph) else .{};
+        var donor = try self.takeDonor(request.bytes, around, .{ .object = object, .level = level + 1, .z_order = try notes.nextOrder(state.decoded) });
+        defer donor.deinit(a);
+        const made = donor.object orelse return error.MissingPasteObject;
+        var prepared = try notes.prepareObject(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), .{
+            .section = request.section,
+            .anchor = .{ .host = try @import("created_table_anchor.zig").identity(host), .unit = request.unit },
+        }, .{ .marker = made.marker, .records = donor.raw, .count = made.count }, self.createdTableResources(), created_table_limits);
+        defer prepared.deinit(a);
+        prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
+        state.refreshSourceViews();
+        if (request.placed) |placed| placed.* = request.paragraph;
     }
     fn insertHost(self: *Session, section: usize, index: usize) !@import("document_insert_source.zig").Host {
         const state = self.getState();

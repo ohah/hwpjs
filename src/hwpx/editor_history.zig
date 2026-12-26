@@ -9,6 +9,8 @@ pub const Command = struct {
     document_text_intent: ?*const @import("document_replace_all.zig").Intent = null,
     /// The paragraph behind a document that came in, written before publication.
     document_behind: ?*usize = null,
+    /// Only this object of the document comes in, into the paragraph of the caret.
+    document_object: ?@import("object_paste.zig").Selector = null,
     independent_text_edits: []const @import("../model/independent_text_edits.zig").Edit = &.{},
     /// Borrowed only for the owned independent-text batch.
     independent_text_insertion: ?*const @import("../model/formatting_patch.zig").Patch = null,

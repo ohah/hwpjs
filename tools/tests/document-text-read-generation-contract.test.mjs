@@ -25,7 +25,7 @@ for (const format of ['hwp5', 'hwpx']) {
     ...(format === 'hwp5'
       ? ['applyRichCharacter', 'hwp5_edit_split_source_table_cells']
       : [
-          'hwpx_edit_insert_document',
+          'insertDocument',
           'hwpx_edit_merge_source_table_cells',
           'hwpx_edit_split_source_table_cells',
           'hwpx_edit_set_named_field_parameters',

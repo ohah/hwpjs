@@ -82,6 +82,15 @@ pub fn write(merge: *resources.Merge, trees: []const Tree, identities: *Identiti
     return count;
 }
 
+/// One object of a paragraph without the text around it.
+pub fn single(merge: *resources.Merge, tree: *const Tree, identities: *Identities, place: Place, node: usize, out: *std.ArrayList(u8)) !void {
+    if (tree.elements[0].name.local.encoding != .utf8) return error.UnsupportedInsertEncoding;
+    const memos: std.StringHashMapUnmanaged(void) = .empty;
+    var copy: Copy = .{ .merge = merge, .tree = tree, .identities = identities, .memos = &memos, .place = place, .out = out };
+    var edits: std.ArrayList(Edit) = .empty;
+    try copy.elements(node, false, &edits);
+}
+
 const Copy = struct {
     merge: *resources.Merge,
     tree: *const Tree,
@@ -100,6 +109,14 @@ const Copy = struct {
             if (whole.end_tag == null) return error.UnsupportedInsertBody;
             try edits.append(a, .{ .start = whole.start_tag.end, .end = whole.start_tag.end, .text = self.place.settings });
         }
+        try self.elements(node, new_page, &edits);
+    }
+
+    /// Writes an element with everything in it.
+    fn elements(self: *Copy, node: usize, new_page: bool, edits: *std.ArrayList(Edit)) !void {
+        const a = self.merge.a;
+        const tree = self.tree;
+        const whole = tree.elements[node];
         // Everything up to here is gone, or belongs to a paragraph inside of this one.
         var gone: usize = 0;
         var inside: usize = 0;
@@ -107,7 +124,7 @@ const Copy = struct {
             if (element.start_tag.start >= whole.end) break;
             if (element.start_tag.start < gone) continue;
             if (element.is(hp, "p")) {
-                if (index == node) try self.breaks(node, new_page, &edits) else inside = @max(inside, element.end);
+                if (index == node) try self.breaks(node, new_page, edits) else inside = @max(inside, element.end);
             }
             const nested = element.start_tag.start < inside;
             if (try self.staysBehind(index, nested)) {
@@ -126,7 +143,7 @@ const Copy = struct {
                 edit.text = "1";
                 try edits.append(a, edit);
             };
-            try self.attributes(index, &edits);
+            try self.attributes(index, edits);
         }
         try resources.append(a, self.out, try resources.compose(a, tree.source, whole.start_tag.start, whole.end, edits.items, self.merge.limit), self.merge.limit);
     }

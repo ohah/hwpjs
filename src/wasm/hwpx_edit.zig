@@ -3074,8 +3074,18 @@ export fn hwpx_edit_document_insert_capabilities() u32 {
 }
 
 export fn hwpx_edit_insert_document(section: u32, paragraph: u32, unit: u32, revision: u32, epoch_lo: u32, epoch_hi: u32, serial_lo: u32, serial_hi: u32, ptr: [*]const u8, size: usize) u32 {
+    if (size > document_insert_bytes) return fail(error.LimitExceeded);
+    return insertDocument(section, paragraph, unit, revision, epoch_lo, epoch_hi, serial_lo, serial_hi, ptr, size, null);
+}
+
+/// One object of the document instead of its text. Its paragraph counts through the document, from one.
+export fn hwpx_edit_paste_object(section: u32, paragraph: u32, unit: u32, revision: u32, epoch_lo: u32, epoch_hi: u32, serial_lo: u32, serial_hi: u32, from_section: u32, from_paragraph: u32, from_unit: u32, ptr: [*]const u8, size: usize) u32 {
+    if (size > @import("../hwpx/object_paste.zig").max_source_bytes) return fail(error.LimitExceeded);
+    return insertDocument(section, paragraph, unit, revision, epoch_lo, epoch_hi, serial_lo, serial_hi, ptr, size, .{ .section = from_section, .paragraph = from_paragraph, .unit = from_unit });
+}
+fn insertDocument(section: u32, paragraph: u32, unit: u32, revision: u32, epoch_lo: u32, epoch_hi: u32, serial_lo: u32, serial_hi: u32, ptr: [*]const u8, size: usize, object: ?@import("../hwpx/object_paste.zig").Selector) u32 {
     requireNoReadScope() catch |err| return fail(err);
-    if (size == 0 or size > document_insert_bytes) return fail(error.LimitExceeded);
+    if (size == 0) return fail(error.LimitExceeded);
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     const h = requireManagedHistory() catch |err| {
         _ = fail(err);
@@ -3095,6 +3105,7 @@ export fn hwpx_edit_insert_document(section: u32, paragraph: u32, unit: u32, rev
         .deleted = 0,
         .inserted = ptr[0..size],
         .document_behind = &document_insert_behind,
+        .document_object = object,
     }) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;

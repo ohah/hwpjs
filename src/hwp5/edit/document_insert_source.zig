@@ -13,6 +13,10 @@ const last_of_list = 0x80000000;
 const Run = struct { at: u32, id: u32 };
 const Cut = struct { at: u32, units: u32 };
 
+/// An object by the paragraph that holds it, counted in the body or in the whole section, and its place in the text.
+pub const Selector = struct { section: usize, paragraph: usize, body: bool, unit: u32 };
+pub const Object = struct { raw: []u8, marker: [16]u8, count: u32 };
+
 /// Where the text goes. A cell or a box has no pages of its own, and only cells and the body hold notes.
 pub const Host = struct { nested: bool = false, notes: bool = true };
 
@@ -41,6 +45,45 @@ pub fn write(merge: *Merge, instance: *u32, host: Host, limit: usize) !Written {
         if (fields.items.len != 0) return error.UnsupportedInsertField;
     }
     return .{ .raw = out.items, .top_level = top_level };
+}
+
+/// One table, drawing or equation with everything in it, as deep as the controls of its new paragraph.
+/// Memory belongs to the arena of `merge`.
+pub fn object(merge: *Merge, instance: *u32, host: Host, selector: Selector, level: u10, z_order: i32, limit: usize) !Object {
+    if (selector.section >= merge.source.section_count) return error.InvalidSection;
+    const raw = try merge.source.decodeSection(merge.a, selector.section);
+    const tree = try @import("source_tree.zig").parse(merge.a, raw, merge.source.header.version(), .{});
+    var count: usize = 0;
+    const owner = for (tree.nodes, 0..) |node, index| {
+        if (node.record.value != .header or (selector.body and node.parent != null)) continue;
+        if (count == selector.paragraph) break index;
+        count += 1;
+    } else return error.InvalidParagraph;
+    const links = try @import("../body/control_links.zig").Links.build(merge.a, tree);
+    const link = for (links.items) |link| {
+        if (link.paragraph_node == owner and link.start_unit == selector.unit and link.identity == .exact) break link;
+    } else return error.MissingPasteObject;
+    if (link.code != 11 or !@import("../body/object_common.zig").supports(link.id)) return error.UnsupportedPasteObject;
+    var out: std.ArrayList(u8) = .empty;
+    var copy: Copy = .{ .merge = merge, .tree = tree, .out = &out, .instance = instance, .limit = limit, .host = host };
+    try copy.record(link.control_node);
+    var result: Object = .{ .raw = out.items, .marker = tree.nodes[link.text_node].record.framing.payload[link.start_unit * 2 ..][0..16].*, .count = 0 };
+    const from = tree.nodes[link.control_node].record.framing.level;
+    var items = @import("../record.zig").Iterator.init(out.items, .{});
+    while (try items.next()) |item| {
+        const head = std.mem.readInt(u32, result.raw[item.offset..][0..4], .little);
+        const own = std.math.cast(u10, @as(u32, item.level) - from + level) orelse return error.LimitExceeded;
+        std.mem.writeInt(u32, result.raw[item.offset..][0..4], (head & ~(@as(u32, 0x3ff) << 10)) | (@as(u32, own) << 10), .little);
+        if (result.count == 0) {
+            if (item.payload.len < 28) return error.UnexpectedEnd;
+            const payload = result.raw[item.offset + item.raw.len - item.payload.len ..];
+            // A box or a header has no page to place an object on.
+            if (host.nested and !host.notes) payload[4] |= 1;
+            std.mem.writeInt(i32, payload[24..28], z_order, .little);
+        }
+        result.count += 1;
+    }
+    return result;
 }
 
 const Copy = struct {

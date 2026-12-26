@@ -799,6 +799,10 @@ pub const History = struct {
         } else if (command.kind == .bullet_definition) blk: {
             const request = command.bullet_definition orelse return error.InvalidBulletDefinitionRequest;
             break :blk (try @import("bullet_definition_write.zig").prepare(s.allocator, before, request.*, s.options)) orelse return false;
+        } else if (command.document_object) |selector| blk: {
+            const bytes = try @import("object_paste.zig").prepare(self.allocator, before, command.inserted, selector, .{ .section = command.section, .paragraph = command.paragraph, .unit = command.start }, s.options);
+            defer self.allocator.free(bytes);
+            break :blk try editor.open(s.allocator, bytes, s.options);
         } else blk: {
             var prepared = try @import("document_insert.zig").prepare(self.allocator, before, command.inserted, .{ .section = command.section, .paragraph = command.paragraph, .unit = command.start }, s.options);
             defer prepared.deinit(self.allocator);
