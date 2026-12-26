@@ -89,7 +89,7 @@ import { paragraphMarkPlan, paintParagraphMark } from './paragraph-mark-paint.mj
 import { formattingMarkPlans } from './formatting-mark-plan.mjs';
 import { createFormattingMarkCellScope } from './formatting-mark-cell-scope.mjs';
 import { paintFormattingMarks } from './formatting-mark-paint.mjs';
-import { decodeTableImageTone } from './table-image-tone.mjs';
+import { decodeTableImageTone, tableImageLook } from './table-image-tone.mjs';
 import { decodeLegacyWatermarkTone, LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import {
   tableBackgroundTargets,
@@ -290,6 +290,8 @@ import { paintCheckBoxProxy } from './checkbox-proxy-paint.mjs';
 import { rowPageClipContains } from './row-page-clip.mjs';
 import { inlineCheckBoxIndex, checkBoxPositionKey } from './checkbox-inline-layout.mjs';
 import { paintSourceCheckBox } from './checkbox-source-paint.mjs';
+/** The curve of a watermark for pictures without the white edge that was measured. */
+const WATERMARK_LOOK = tableImageLook({ brightness: 70, contrast: -50, gray: true });
 export function createRenderer(
   canvas,
   viewportElement,
@@ -534,7 +536,12 @@ export function createRenderer(
     },
     decode: (bytes, source) => {
       if (source.kind === 'picture' && source.identity === LEGACY_WATERMARK_TONE)
-        return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions);
+        // The measured raster has a white edge. The others take the same curve.
+        return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions).catch(() =>
+          decodeTableImageTone(bytes, WATERMARK_LOOK, bitmapDecodeOptions),
+        );
+      if (source.kind === 'picture' && source.identity)
+        return decodeTableImageTone(bytes, source.identity, bitmapDecodeOptions);
       if (source.kind === 'table-background') {
         // What lies under a picture that covers it is not painted, so the picture must be opaque.
         const opaque = source.identity?.startsWith(OPAQUE_TOTAL_JPEG);

@@ -1,3 +1,4 @@
+import { LEGACY_WATERMARK_TONE } from '../../web/preview/legacy-watermark-tone.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -60,7 +61,7 @@ test('only missing optional picture-owner ABI permits the legacy scalar path', (
   assert.equal(scalar, 2);
 });
 
-test('an observed HWPX watermark attaches only to a direct, uncropped body image', () => {
+test('the measured HWPX watermark is for a direct, uncropped body image and others take its look', () => {
   const picture = {
     section: 0,
     pictureNode: 277,
@@ -95,6 +96,6 @@ test('an observed HWPX watermark attaches only to a direct, uncropped body image
     pictures: [picture, negative],
     pictureCaptionAvailable: true,
   });
-  assert.equal(typeof picture.bitmapTone, 'string');
-  assert.equal(negative.bitmapTone, undefined);
+  assert.equal(picture.bitmapTone, LEGACY_WATERMARK_TONE);
+  assert.equal(negative.bitmapTone, 'look:70:-50:gray');
 });

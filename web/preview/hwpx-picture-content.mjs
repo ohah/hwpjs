@@ -1,4 +1,6 @@
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
+import { pictureOpacity } from './picture-opacity.mjs';
+import { pictureToneOf } from './table-image-tone.mjs';
 
 /** Native-derived picture locations only; image decoding and layout stay separate. */
 /** A picture without a clip shows the whole image. */
@@ -147,7 +149,28 @@ export function attachHwpxPictures(editor, content) {
   return content;
 }
 
+const effects = ['REAL_PIC', 'GRAY_SCALE', 'BLACK_WHITE'];
+/** The light of a picture that is not the watermark of a page, and what shows through it. */
+function attachPictureTones(content) {
+  for (const picture of content.pictures ?? []) {
+    const { state, brightRaw, contrastRaw, effectRaw, alphaRaw } = picture.imageSource ?? {};
+    if (state !== 'observed') continue;
+    const opacity = pictureOpacity(alphaRaw);
+    if (opacity < 1) picture.opacity = opacity;
+    if (picture.bitmapTone) continue;
+    const tone = pictureToneOf({
+      brightness: Number(brightRaw ?? 0),
+      contrast: Number(contrastRaw ?? 0),
+      effect: effects.indexOf(effectRaw ?? 'REAL_PIC'),
+    });
+    if (tone) picture.bitmapTone = tone;
+  }
+}
 export function attachHwpxPictureWatermarks(content) {
+  attachWatermarks(content);
+  attachPictureTones(content);
+}
+function attachWatermarks(content) {
   const holders = new Map(
     content.paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row]),
   );

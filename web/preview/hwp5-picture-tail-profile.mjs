@@ -9,8 +9,8 @@ export function hwp5PictureTailLayout(version) {
         : null;
 }
 export function hwp5PictureTailAlphaSupported(tail) {
-  // 명시적0 alpha의 기존 판정은 유지하고 부재 허용만 버전 프로필로 제한합니다.
-  if (tail?.image_alpha === 0) return true;
+  // 적힌 alpha는 그대로 그리고 부재 허용만 버전 프로필로 제한합니다.
+  if (Number.isInteger(tail?.image_alpha)) return true;
   const layout = hwp5PictureTailLayout(tail?.fileVersion);
   if (layout === null || tail.layout !== layout) return false;
   return ['dimensions8', 'effects_only'].includes(layout) && tail.image_alpha === null;

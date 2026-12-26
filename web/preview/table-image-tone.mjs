@@ -17,6 +17,14 @@ export function tableImageToneOf({ brightness: light, contrast, gray }) {
   if (contrast === 0 && light === 0) return 'grayscale601';
   return tableImageLook({ brightness: light, contrast, gray });
 }
+/** The tone of a picture on the page. Black and white leaves no level between the two. */
+export function pictureToneOf({ brightness: light, contrast, effect }) {
+  return effect === 2
+    ? tableImageToneOf({ brightness: light, contrast: 100, gray: true })
+    : effect === 0 || effect === 1
+      ? tableImageToneOf({ brightness: light, contrast, gray: effect === 1 })
+      : undefined;
+}
 export function validTableImageTone(tone) {
   return (
     typeof tone === 'string' &&

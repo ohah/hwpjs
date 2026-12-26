@@ -67,17 +67,24 @@ export function paintInlinePicture(ctx, bitmap, item, x, y) {
   const source = crop.rectangle;
   if (shadow.state === 'outer')
     return paintPictureShadow(ctx, bitmap, item, x, y, source, border, shadow);
-  ctx.drawImage(
-    bitmap,
-    source.x,
-    source.y,
-    source.width,
-    source.height,
-    x,
-    y,
-    item.width,
-    item.height,
-  );
+  const { opacity = 1 } = item.picture;
+  const { globalAlpha } = ctx;
+  if (opacity < 1) ctx.globalAlpha = globalAlpha * opacity;
+  try {
+    ctx.drawImage(
+      bitmap,
+      source.x,
+      source.y,
+      source.width,
+      source.height,
+      x,
+      y,
+      item.width,
+      item.height,
+    );
+  } finally {
+    if (opacity < 1) ctx.globalAlpha = globalAlpha;
+  }
   paintPictureBorder(ctx, border, item, x, y);
   return true;
 }
