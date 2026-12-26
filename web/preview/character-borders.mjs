@@ -17,8 +17,7 @@ export function characterBorderBoxes(row, letterAt) {
   for (let index = 0; index < row.boundaries.length - 1; index++) {
     const start = row.boundaries[index],
       end = row.boundaries[index + 1];
-    const letter =
-      row.text[start.unit - row.startUnit] === '\ufffc' ? null : letterAt(start.unit);
+    const letter = row.text[start.unit - row.startUnit] === '\ufffc' ? null : letterAt(start.unit);
     // Spaces that hang past the end of the line stay without a border.
     const right = row.width > 0 ? Math.min(end.x, Math.max(row.width, start.x)) : end.x;
     if (!letter || !(right > start.x)) {
@@ -44,9 +43,7 @@ export function paintCharacterBorders(ctx, boxes, left, scrollTop, options) {
       ctx,
       { x: left + x, y: top, width: right - x, height: bottom - top },
       {
-        ...(plan.strokes.length
-          ? { state: 'strokes', strokes: plan.strokes }
-          : { state: 'none' }),
+        ...(plan.strokes.length ? { state: 'strokes', strokes: plan.strokes } : { state: 'none' }),
         ...(plan.fill ? { fill: plan.fill } : {}),
       },
       scrollTop,
