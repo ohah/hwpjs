@@ -96,7 +96,7 @@ pub fn cloneTo(checkpoint: *const Checkpoint, a: std.mem.Allocator, owner: *cons
 }
 
 fn bind(state: *const State, a: std.mem.Allocator, owner: *const anyopaque, document: *const model.Document, tables: []const Values) !void {
-    if (state.owner != owner or state.allocator.ptr != a.ptr or state.allocator.vtable != a.vtable or tables.len != state.tables.len or tables.len != document.sections.len) return error.SourceBindingMismatch;
+    if (state.owner != owner or state.allocator.ptr != a.ptr or state.allocator.vtable != a.vtable or tables.len != document.sections.len) return error.SourceBindingMismatch;
 }
 
 fn matchesBase(checkpoint: *const Checkpoint, a: std.mem.Allocator, owner: *const anyopaque, document: *const model.Document, tables: []const Values, backgrounds: Backgrounds) !bool {

@@ -135,6 +135,8 @@ const State = struct {
     source: Source,
     has_source_rebases: bool = false,
     original_decoded: [][]u8,
+    /// Room for the views of every section. Undo can leave fewer sections than there is room for.
+    views: Views,
     decoded: [][]u8,
     document: model.Document,
     created_tables: []@import("created_table_values.zig").Values,
@@ -150,9 +152,32 @@ const State = struct {
     memo_shape_count: usize,
     observed_docinfo: ?@import("observed_docinfo.zig").Diagnostics = null,
 
+    const Views = struct {
+        decoded: [][]u8,
+        style_offsets: [][]usize,
+        fn init(a: std.mem.Allocator, count: usize) !Views {
+            const decoded = try a.alloc([]u8, count);
+            errdefer a.free(decoded);
+            return .{ .decoded = decoded, .style_offsets = try a.alloc([]usize, count) };
+        }
+        fn deinit(self: Views, a: std.mem.Allocator) void {
+            a.free(self.decoded);
+            a.free(self.style_offsets);
+        }
+    };
+    fn useViews(self: *State, views: Views) void {
+        self.views = views;
+        self.decoded = &.{};
+        self.refreshSourceViews();
+    }
     // Views never own source bytes. A restored model carries its exact source basis.
     fn refreshSourceViews(self: *State) void {
         self.has_source_rebases = false;
+        // A private copy of the state has views of its own. They already have the right length.
+        if (self.decoded.len != self.document.sections.len) {
+            self.decoded = self.views.decoded[0..self.document.sections.len];
+            self.style_offsets = self.views.style_offsets[0..self.document.sections.len];
+        }
         self.char_count = self.original_char_count;
         self.para_count = self.original_para_count;
         if (self.chart_resources.docinfo) |bytes| if (shapeCounts(bytes, self.source.header.version())) |counts| {
@@ -184,7 +209,6 @@ const State = struct {
         if (self.live_text) |*backing| backing.deinit();
         for (self.original_style_offsets) |offsets| a.free(offsets);
         a.free(self.original_style_offsets);
-        a.free(self.style_offsets);
         self.cell_backgrounds.deinit(a);
         self.chart_resources.deinit(a);
         self.document.deinit(a);
@@ -192,7 +216,7 @@ const State = struct {
         a.free(self.created_tables);
         for (self.original_decoded) |bytes| a.free(bytes);
         a.free(self.original_decoded);
-        a.free(self.decoded);
+        self.views.deinit(a);
         self.source.deinit();
     }
 };
@@ -929,13 +953,12 @@ pub const Session = opaque {
         const created_tables = try a.alloc(@import("created_table_values.zig").Values, document.sections.len);
         errdefer a.free(created_tables);
         for (created_tables) |*tables| tables.* = .{};
-        const decoded_views = try a.dupe([]u8, decoded);
-        errdefer a.free(decoded_views);
-        const offset_views = try a.dupe([]usize, offsets);
-        errdefer a.free(offset_views);
+        const views = try State.Views.init(a, decoded.len);
+        errdefer views.deinit(a);
         const owned = try a.create(State);
-        owned.* = .{ .allocator = a, .source = source, .original_decoded = decoded, .decoded = decoded_views, .document = document, .created_tables = created_tables, .original_style_offsets = offsets, .style_offsets = offset_views, .style_count = style_count, .char_count = resources.count(.char_shape), .para_count = resources.count(.para_shape), .original_char_count = resources.count(.char_shape), .original_para_count = resources.count(.para_shape), .border_count = resources.count(.border_fill), .memo_shape_count = resources.memo_shape_count };
+        owned.* = .{ .allocator = a, .source = source, .original_decoded = decoded, .views = views, .decoded = views.decoded, .document = document, .created_tables = created_tables, .original_style_offsets = offsets, .style_offsets = views.style_offsets, .style_count = style_count, .char_count = resources.count(.char_shape), .para_count = resources.count(.para_shape), .original_char_count = resources.count(.char_shape), .original_para_count = resources.count(.para_shape), .border_count = resources.count(.border_fill), .memo_shape_count = resources.memo_shape_count };
         owned.observed_docinfo = observed;
+        owned.refreshSourceViews();
         return @ptrCast(owned);
     }
 
@@ -3133,6 +3156,99 @@ pub const Session = opaque {
         errdefer state.allocator.free(raw);
         try self.publishFixedSection(section, raw, .keep);
     }
+    /// The records of the section move into two, and the ones behind it move on by one place.
+    fn applySectionBreak(self: *Session, section: usize, anchor: @import("created_table_anchor.zig").Anchor) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        const Tables = @import("created_table_values.zig").Values;
+        const rebase = @import("page_settings_rebase.zig").project;
+        const count = state.document.sections.len;
+        if (section >= count) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        const paragraphs = state.document.sections[section].paragraphs;
+        const host = try @import("created_table_anchor.zig").resolve(a, &state.document.sections[section], anchor);
+        if (paragraphs[host].parent_node != null) return error.UnsupportedControlInsertOwner;
+        var ordinal: usize = 0;
+        for (paragraphs[0..host]) |one| ordinal += @intFromBool(one.parent_node == null);
+        // Pending values become records first, as the paragraphs find another section.
+        var settled = try self.settle(a, section, .write);
+        defer if (settled) |*value| value.deinit(a);
+        const raw = if (settled) |value| value.section.rebased_source.?.bytes else state.decoded[section];
+        const records = @import("editor_checkpoint.zig").originalRecordCount(state.document.sections[section]);
+        const parts = try @import("section_break.zig").split(a, raw, ordinal);
+        var left = rebase(a, parts.left, version, records, self.styleCount()) catch |err| {
+            a.free(parts.left);
+            a.free(parts.right);
+            return err;
+        };
+        errdefer left.deinit(a);
+        var right = rebase(a, parts.right, version, records, self.styleCount()) catch |err| {
+            a.free(parts.right);
+            return err;
+        };
+        errdefer right.deinit(a);
+        // The sections behind have no place of their own in the file any more.
+        const bases = try a.alloc(?@import("../../model/section_source_basis.zig").Basis, count);
+        defer a.free(bases);
+        @memset(bases, null);
+        errdefer for (bases) |*basis| if (basis.*) |*value| value.deinit(a);
+        for (state.document.sections[section + 1 ..], section + 1..) |other, index| {
+            if (other.rebased_source != null) continue;
+            const own: @import("../../model/section_source_basis.zig").Basis = .{ .bytes = state.decoded[index], .style_offsets = state.style_offsets[index], .original_record_count = other.source_record_count };
+            bases[index] = try own.clone(a);
+        }
+        const sections = try a.alloc(model.Section, count + 1);
+        errdefer a.free(sections);
+        const tables = try a.alloc(Tables, count + 1);
+        errdefer a.free(tables);
+        for (sections, tables, 0..) |*to, *values, index| {
+            if (index == section or index == section + 1) {
+                to.* = if (index == section) left else right;
+                values.* = .{};
+                continue;
+            }
+            const from = if (index < section) index else index - 1;
+            to.* = state.document.sections[from];
+            if (bases[from]) |basis| to.rebased_source = basis;
+            values.* = state.created_tables[from];
+        }
+        var backgrounds = try (if (settled) |value| value.backgrounds else state.cell_backgrounds).clone(a);
+        errdefer backgrounds.deinit(a);
+        for (backgrounds.entries) |*entry| if (entry.edit.section > section) {
+            entry.edit.section += 1;
+        };
+        const settled_info = if (settled) |value| if (value.replaces_docinfo) value.docinfo else null else null;
+        const info = if (settled_info orelse state.chart_resources.docinfo) |bytes| try a.dupe(u8, bytes) else try state.source.decodeDocInfo(a, max_stream);
+        errdefer a.free(info);
+        const place = try @import("../docinfo/section_count.zig").locate(info, version);
+        std.mem.writeInt(u16, info[place.payload_offset..][0..2], std.math.cast(u16, count + 1) orelse return error.LimitExceeded, .little);
+        const views = try State.Views.init(a, count + 1);
+        errdefer views.deinit(a);
+        // The whole file has to hold together before anything of the session changes.
+        {
+            var draft = state.*;
+            draft.document.sections = sections;
+            draft.created_tables = tables;
+            draft.cell_backgrounds = backgrounds;
+            draft.chart_resources.docinfo = info;
+            draft.useViews(views);
+            const saved = try @as(*const Session, @ptrCast(&draft)).save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+            a.free(saved.bytes);
+        }
+        state.document.sections[section].deinit(a);
+        state.created_tables[section].deinit(a);
+        a.free(state.document.sections);
+        a.free(state.created_tables);
+        state.cell_backgrounds.deinit(a);
+        if (state.chart_resources.docinfo) |bytes| a.free(bytes);
+        state.document.sections = sections;
+        state.created_tables = tables;
+        state.cell_backgrounds = backgrounds;
+        state.chart_resources.docinfo = info;
+        state.views.deinit(a);
+        state.useViews(views);
+    }
     fn applyPageBorder(self: *Session, section: usize, value: page_border.Values) !void {
         if (section >= self.getState().document.sections.len) return error.InvalidSection;
         return self.applyFill(section, .{ .pages = value }, value.image);
@@ -4151,7 +4267,10 @@ pub const Session = opaque {
                 if (request.value.page_border) |border| return self.applyPageBorder(request.section, border);
                 if (request.value.document_info) |info| return self.applyDocumentInfo(info);
                 if (request.value.section_settings) |settings| return self.applySectionSettings(request.section, settings);
-                if (request.value.kind == .section_break) return error.UnsupportedSectionBreak;
+                if (request.value.kind == .section_break) {
+                    if (request.placed) |placed| placed.* = null;
+                    return self.applySectionBreak(request.section, request.anchor);
+                }
                 if (request.value.cell_picture) |image| return self.applyCellPicture(request.section, request.anchor, image);
                 if (request.value.paragraph_style != null or request.value.numbering != null or request.value.tab_stop != null) return self.applyDefinition(request);
                 if (request.value.bookmark) |bookmark| {
@@ -5126,7 +5245,8 @@ pub const Session = opaque {
         }
         const chart_layout = @import("../chart/literal_edit_layout.zig");
         const requires_proof = !options.allow_stale_layout and options.strict_layout == null;
-        const chart_ordinals = if (requires_proof and !other_resources_changed and !created_resources_changed)
+        const same_sections = state.document.sections.len == state.source.section_count;
+        const chart_ordinals = if (requires_proof and same_sections and !other_resources_changed and !created_resources_changed)
             chart_layout.pendingOrdinals(state.chart_resources.entries)
         else
             null;

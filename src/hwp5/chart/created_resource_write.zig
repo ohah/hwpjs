@@ -11,13 +11,17 @@ fn key(name: []const u8) !Key {
     for (parsed.units[0..parsed.len], 0..) |unit, i| result.units[i] = @import("../../cfb/simple_uppercase.zig").upper(unit);
     return result;
 }
+const sections = "/BodyText/Section";
 pub fn rebuild(a: std.mem.Allocator, file: *const cfb.File, replacements: []const replace.Replacement, pending: []const Entry, options: replace.Options) ![]u8 {
     // A file that says nothing about itself gets the stream that does.
     const summary = @import("../edit/document_info.zig").path;
-    const adds_summary = for (replacements) |entry| {
-        if (std.mem.eql(u8, entry.path, summary)) break try file.findExact(summary) == null;
-    } else false;
-    if (pending.len == 0 and !adds_summary) return replace.rebuildManyExact(a, file, replacements, options);
+    var adds_summary = false;
+    var adds_section = false;
+    for (replacements) |entry| {
+        if (std.mem.eql(u8, entry.path, summary)) adds_summary = try file.findExact(summary) == null;
+        if (std.mem.startsWith(u8, entry.path, sections)) adds_section = adds_section or try file.findExact(entry.path) == null;
+    }
+    if (pending.len == 0 and !adds_summary and !adds_section) return replace.rebuildManyExact(a, file, replacements, options);
     if (pending.len > 128) return error.LimitExceeded;
     const base = try file.toNodes(a);
     defer a.free(base);
@@ -32,7 +36,14 @@ pub fn rebuild(a: std.mem.Allocator, file: *const cfb.File, replacements: []cons
             try nodes.append(a, .{ .name = summary[1..], .kind = 2, .parent = 0, .content = entry.content });
             continue;
         }
-        const index = try file.findExact(entry.path) orelse return error.StreamNotFound;
+        const index = try file.findExact(entry.path) orelse {
+            // A divided section leaves one more than the file had.
+            if (!std.mem.startsWith(u8, entry.path, sections)) return error.StreamNotFound;
+            const storage = try file.findExact(sections[0 .. sections.len - "/Section".len]) orelse return error.StreamNotFound;
+            if (file.entries[storage].kind != 1) return error.InvalidHwpEntryKind;
+            try nodes.append(a, .{ .name = entry.path[std.mem.lastIndexOfScalar(u8, entry.path, '/').? + 1 ..], .kind = 2, .parent = std.math.cast(u32, try file.nodeIndex(storage)) orelse return error.LimitExceeded, .content = entry.content });
+            continue;
+        };
         if (file.entries[index].kind != 2) return error.NotAStream;
         if (selected[index]) return error.DuplicateStreamReplacement;
         selected[index] = true;

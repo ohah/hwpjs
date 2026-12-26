@@ -210,18 +210,17 @@ export function createDocumentPropertiesTool(options: {
     fields.title.select();
   }
 
+  /** HWP5 counts paragraphs from the start of a section, whose own marks stand first in the text. */
+  const behind = (place: BodyPlace): BodyPlace =>
+    content()?.format === 'hwp5'
+      ? { section: place.section + 1, paragraph: 0, unit: 2 }
+      : { ...place, section: place.section + 1 };
   /** The paragraph at the caret begins a new section. In the middle of one, the text behind it does. */
   async function breakSection(): Promise<boolean> {
     if (busy || disposed) return false;
     let place = caret();
     if (!place) {
       options.onStatus('새 구역을 시작할 자리에 커서를 놓으세요.');
-      return false;
-    }
-    if (content()?.format === 'hwp5') {
-      options.onStatus(
-        'HWP 문서에서는 아직 구역을 나눌 수 없습니다. HWPX 문서에서 나눌 수 있습니다.',
-      );
       return false;
     }
     const { section, paragraph, unit } = place;
@@ -245,8 +244,7 @@ export function createDocumentPropertiesTool(options: {
       refused,
       divided,
     );
-    if (done && !disposed)
-      await options.moveCaret({ ...place, section: place.section + 1 }).catch(() => {});
+    if (done && !disposed) await options.moveCaret(behind(place)).catch(() => {});
     if (!disposed) options.onClose();
     return done;
   }
@@ -291,7 +289,7 @@ export function createDocumentPropertiesTool(options: {
         ...(sections.length > 1
           ? [['document', `문서 전체 (${sections.length}구역)`] as const]
           : []),
-        ...(content()?.format === 'hwp5' ? [] : [['new', '새 구역으로 (커서 자리부터)'] as const]),
+        ['new', '새 구역으로 (커서 자리부터)'],
       ]),
     );
     view.body.append(status);

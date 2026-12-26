@@ -46,6 +46,8 @@ const formats = {
     };
   },
 };
+// The marks of a section and its columns stand in the text of its first paragraph.
+const visible = (text) => text.replaceAll('\ufffc', '');
 async function show(format, bytes) {
   const reader = createReaderRuntime({ wasmModule });
   const content = (await reader.request({ kind: 'load', format, bytes: bytes.slice() })).content;
@@ -137,6 +139,32 @@ test('hwpx: 문단부터 새 구역으로 나누고 한 번에 되돌린다', as
   editor.undo();
   assert.equal(editor.sectionCount(), 1);
   assert.deepEqual(save(), source);
+});
+
+test('hwp5: 문단부터 새 구역으로 나누고 한 번에 되돌린다', async () => {
+  const { editor, insert, save } = await formats.hwp5(fixture('noori.hwp'));
+  const texts = async (bytes) =>
+    (await show('hwp5', bytes)).content.paragraphs.map((row) => row.text);
+  const source = save();
+  const before = await texts(source);
+  const { content: shown, sections: old } = await show('hwp5', source);
+  assert.equal(insert(0, { kind: 'section-break' }).application, 'unapplied');
+  const target = shown.paragraphs.findIndex((row, index) => index > 0 && !row.tableCell);
+  const result = insert(target, { kind: 'section-break' });
+  assert.equal(result.application, 'applied', result.error);
+  assert.equal(editor.sectionCount(), 2);
+  const saved = save();
+  const { content, sections } = await show('hwp5', saved);
+  assert.equal(sections.length, 2);
+  assert.deepEqual(sections[1], { ...old[0], section: 1, pageStart: 0 });
+  assert.equal(content.paragraphs[target].section, 1);
+  assert.deepEqual((await texts(saved)).map(visible), before.map(visible));
+  editor.undo();
+  assert.equal(editor.sectionCount(), 1);
+  assert.deepEqual(save(), source);
+  editor.redo();
+  assert.equal(editor.sectionCount(), 2);
+  assert.deepEqual(save(), saved);
 });
 
 for (const format of ['hwpx', 'hwp5'])

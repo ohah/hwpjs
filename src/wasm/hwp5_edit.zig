@@ -2555,7 +2555,7 @@ export fn hwp5_edit_insert_control(ref_ptr: [*]const u8, ref_size: usize, ptr: [
         _ = fail(err);
         return if (h.owned.?.poisoned) 3 else 0;
     };
-    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .section = source.section, .paragraph = placed }, .{}) catch |err| {
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = @as(u32, 1), .section = source.section + @intFromBool(w.kind == .section_break), .paragraph = placed }, .{}) catch |err| {
         _ = fail(err);
         return 3;
     };

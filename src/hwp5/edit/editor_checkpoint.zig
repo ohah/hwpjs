@@ -245,11 +245,12 @@ pub fn rollback(checkpoint: *Checkpoint, a: std.mem.Allocator, owner: *const any
 }
 
 fn bind(state: *const State, a: std.mem.Allocator, owner: *const anyopaque, current: *const model.Document) !void {
-    if (state.owner != owner or state.allocator.ptr != a.ptr or state.allocator.vtable != a.vtable or state.document.format != current.format or state.document.coverage != current.coverage or state.document.sections.len != current.sections.len) return error.SourceBindingMismatch;
+    if (state.owner != owner or state.allocator.ptr != a.ptr or state.allocator.vtable != a.vtable or state.document.format != current.format or state.document.coverage != current.coverage) return error.SourceBindingMismatch;
+    for ([_][]const model.Section{ state.document.sections, current.sections }) |sections| for (sections) |section| try validateProvenance(section);
+    // Dividing a section gives the ones behind it other places.
+    if (state.document.sections.len != current.sections.len) return;
     for (state.document.sections, current.sections) |before, after| {
         if (originalRecordCount(before) != originalRecordCount(after)) return error.SourceBindingMismatch;
-        try validateProvenance(before);
-        try validateProvenance(after);
     }
 }
 

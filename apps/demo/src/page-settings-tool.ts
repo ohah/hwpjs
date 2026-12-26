@@ -122,9 +122,7 @@ export function createPageSettingsTool(o: {
             : `현재 구역 (${captured.currentSection + 1}구역)`,
         ],
         ['document', `문서 전체 (${captured.sections.length}구역)`],
-        ...(o.breakSection && (state.content as any)?.format === 'hwpx'
-          ? [['new', '새 구역으로 (커서 자리부터)']]
-          : []),
+        ...(o.breakSection ? [['new', '새 구역으로 (커서 자리부터)']] : []),
       ]) {
         const option = d.createElement('option');
         option.value = value;
