@@ -365,6 +365,19 @@ npx -y @ohah/hwpjs create --format hwpx \
 
 HWP5 초기 텍스트 저장이 조판 갱신을 요구하면 기본적으로 거부합니다. 사용자가 저장된 줄 배치 무효화를 수용한 경우에만 `--allow-stale-layout`을 명시합니다. 이 옵션은 새 조판을 만들지 않습니다.
 
+## HWP를 HWPX로 바꾸기
+
+```bash
+npx -y @ohah/hwpjs convert ./document.hwp --to hwpx --output ./document.hwpx
+```
+
+글꼴과 글자·문단 모양, 스타일, 쪽 설정, 표, 그림, 도형, 수식, 차트, 머리말·꼬리말, 각주·미주, 메모, 필드를 함께 옮깁니다. 저장된 줄 배치 기록도 그대로 옮깁니다. 공개 npm 0.1.1에는 아직 없는 기능입니다.
+
+- 기본 `--loss-policy reject`는 HWPX에 옮길 수 없는 것이 하나라도 있으면 `ConversionLossRejected`와 목록(`losses`)을 내고 파일을 만들지 않습니다.
+- `--loss-policy report`는 그것을 빼고 파일을 만든 뒤 같은 목록을 보고합니다.
+- 배포용 문서는 `DistributionDocument`, 암호 문서는 `UnsupportedEncryption`으로 거절합니다.
+- HWPX를 HWP로 바꾸는 전체 변환은 없으며 `UnsupportedDocumentConversion`을 냅니다.
+
 ## 명시 text-only 교차 변환
 
 ```bash
@@ -374,7 +387,7 @@ npx -y @ohah/hwpjs convert ./document.hwp --to hwpx \
 
 이는 관측한 본문 문자열·빈 문단·Unicode를 타형식 새 문서로 재생성하는 손실 있는 변환입니다. 표의 셀 본문은 관측 순서로 평탄화하고 **표 구조·서식·그림·차트·수식·OLE·머리말/꼬리말·페이지 설정·메타데이터를 보존하지 않습니다.** 원본은 유지하고 결과의 미보존 보고를 확인합니다.
 
-기본 `--loss-policy reject`는 전체 보존 변환이 미구현이므로 `UnsupportedDocumentConversion`과 보고를 반환하고 새 파일을 만들지 않습니다. text-only로 자동 대체하지 않습니다. 같은 형식 요청과 미관측·미배치 본문은 거부하며, HWP5 출력의 조판 허용도 별도 명시가 필요할 수 있습니다. 이 읽기 뷰는 HTML/PDF·완전한 원본 조판·무손실 교차 변환이 아닙니다. 별도 의미 HTML 파일 내보내기는 아래 신규 명령을 따릅니다.
+HWPX를 HWP로 바꾸는 방향은 기본 `--loss-policy reject`에서 `UnsupportedDocumentConversion`과 보고를 반환하고 새 파일을 만들지 않습니다. 어느 방향에서도 text-only로 자동 대체하지 않습니다. 같은 형식 요청과 미관측·미배치 본문은 거부하며, HWP5 출력의 조판 허용도 별도 명시가 필요할 수 있습니다. 이 읽기 뷰는 HTML/PDF·완전한 원본 조판·무손실 교차 변환이 아닙니다. 별도 의미 HTML 파일 내보내기는 아래 신규 명령을 따릅니다.
 
 ## 그림의 로컬 OCR
 

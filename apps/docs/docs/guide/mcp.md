@@ -67,7 +67,7 @@ npx -y --package=@ohah/hwpjs hwpjs-mcp
 | `get_document_paragraph` | `inputPath`, `target`, 선택적 `expectedSha256`, `format`                                                    | 선택한 Native 원문을 ASCII JSON과 UTF-16 길이로 조회                             |
 | `apply_document_changes` | `inputPath`, `outputPath`, `expectedSha256`, `operations`, 선택적 `allowStaleLayout`                        | 명시한 지원 작업을 적용해 새 파일 게시                                           |
 | `create_document`        | `outputPath`, `format`: `hwp5` 또는 `hwpx`, 선택적 `text`, `allowStaleLayout`                               | Native 새 문서와 초기 본문 저장                                                  |
-| `convert_document`       | `inputPath`, `outputPath`, `to`, 선택적 `expectedSha256`, `lossPolicy`, `allowStaleLayout`                  | 명시 text-only 변환의 새 파일·미보존 보고 또는 기본 거부                         |
+| `convert_document`       | `inputPath`, `outputPath`, `to`, 선택적 `expectedSha256`, `lossPolicy`, `allowStaleLayout`                  | HWP→HWPX 변환이나 명시 text-only 변환의 새 파일·미보존 보고                      |
 | `ocr_document`           | `inputPath`, 선택적 `reference`, `provider`, `languages`, `executable`, `format`                            | 로컬 그림 인식 텍스트·이미지별 상태·실패 사유                                    |
 
 `format` 기본값은 `text`, 읽기 `view` 기본값은 `content`, `allowStaleLayout` 기본값은 `false`입니다. 도구에서 CLI 실행이 실패하면 `isError: true`와 text content가 포함됩니다. `apply_document_changes`의 지원 작업은 [CLI의 명시 작업 계약](./cli.md#문단-원문-조회와-명시-작업-적용)을 따릅니다. 공개 npm 0.1.0에는 표 전체 삭제와 이미지 삽입·교체가 없습니다. 의미 HTML 내보내기도 공개 npm 0.1.0에는 없습니다. 0.1.1의 16도구 중 추가 도구는 아래에서 별도로 구분합니다. 이 도구들은 문서 전체 JSON 객체를 반환하는 변환 API가 아닙니다. 프로토콜 JSON과 사용자가 읽는 논리 뷰는 구분합니다.
@@ -204,7 +204,7 @@ HWPX 조합 차트는 [CLI와 같은 `chart-create` 작업](./cli.md#hwpx-조합
 }
 ```
 
-`convert_document`의 기본 `lossPolicy: "reject"`는 미구현 전체 보존 변환을 거부하며 새 파일을 만들지 않습니다. 사용자가 본문만 이관하는 손실을 선택한 경우 `text-only`를 명시합니다.
+`convert_document`는 HWP를 HWPX로 바꿀 때 서식·표·그림·개체를 함께 옮깁니다. 기본 `lossPolicy: "reject"`는 옮기지 못하는 것이 하나라도 있으면 목록과 함께 거부하고, `report`는 빼고 바꾼 뒤 목록을 보고합니다. HWPX를 HWP로 바꾸는 전체 변환은 거부합니다. 사용자가 본문만 이관하는 손실을 선택한 경우 `text-only`를 명시합니다. 공개 npm 0.1.1에는 전체 변환이 아직 없습니다.
 
 ```json
 {

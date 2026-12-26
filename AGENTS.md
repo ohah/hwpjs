@@ -19,5 +19,6 @@
 - [HWP5 모듈 계약 인덱스](docs/hwp5-modules.md) — 해당 주제 문서를 읽고 수정합니다.
 - [HWP5 구현·검증 기록](docs/hwp5-foundation.md)
 - [CFB 읽기](docs/cfb-reader.md) · [호환성·검증](docs/cfb-compatibility.md)
+- [HWP를 HWPX로 바꾸기](docs/hwp-to-hwpx.md)
 - [마이그레이션](docs/migration.md)
 - [커밋 메시지](commit-rules.md)

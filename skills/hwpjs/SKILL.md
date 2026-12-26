@@ -170,7 +170,7 @@ stdio 서버 명령을 받는 클라이언트에는 실제 설치된 절대 스�
 - `get_document_paragraph`: `inputPath`, `target`, 선택 사항 `expectedSha256`, `format`. 같은 문서의 Native 원문과 UTF-16 길이를 조회합니다.
 - `apply_document_changes`: `inputPath`, `outputPath`, `expectedSha256`, `operations`, 선택 사항 `allowStaleLayout`. 위 명시 작업을 적용합니다.
 - `create_document`: `outputPath`, `format`(`hwp5` 또는 `hwpx`), 선택 사항 `text`, `allowStaleLayout`.
-- `convert_document`: `inputPath`, `outputPath`, `to`, 선택 사항 `expectedSha256`, `lossPolicy`(`reject` 기본 또는 명시 `text-only`), `allowStaleLayout`.
+- `convert_document`: `inputPath`, `outputPath`, `to`, 선택 사항 `expectedSha256`, `lossPolicy`(`reject` 기본, `report`, 명시 `text-only`), `allowStaleLayout`.
 - `ocr_document`: `inputPath`, 선택 사항 `reference`, `provider`, `languages`, `format`. 요청 인수 `executable`은 거부하며, 서버 운영자가 시작할 때 `--ocr-executable PATH`로 Tesseract 경로를 고정합니다. Vision은 기존 OS 실행파일을 사용합니다.
 
 - `edit_document_table_grid`: `inputPath`, `outputPath`, 표 `reference`, `action`, `expectedRows`, `expectedColumns`, `index` 또는 병합용 `range`, 선택 사항 `layout`, `allowStaleLayout`. 행 또는 열 하나를 추가·삭제하거나 셀을 병합합니다.

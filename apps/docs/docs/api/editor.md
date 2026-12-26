@@ -13,7 +13,7 @@
 | 명령         | `dispatchCommand(command, payload)`                                                    | 결과 status/error를 반드시 확인                             |
 | 명령 handler | `registerCommand(command, handler, priority?)`                                         | 동기 Boolean 처리·우선순위·해제 함수                        |
 | 묶음 수집    | `update(collector)`                                                                    | 동기 명령 수집, 전체를 무조건 원자적 성공으로 보장하지 않음 |
-| 저장         | `save(options?)`                                                                       | 현재 문서 형식의 bytes 반환                                 |
+| 저장         | `save(options?)`                                                                       | 현재 문서 형식의 bytes 반환. HWP 문서는 `{ format: 'hwpx' }`로 HWPX bytes와 `losses` 반환 |
 | 이력         | `undo()`, `redo()`, `getHistoryAvailability(state)`                                    | Native 이력과 capability에 따른 사용 가능 상태              |
 | 전체 바꾸기  | `getReplaceAllCapabilities()`, `planReplaceAll(state, request)`, `REPLACE_ALL_COMMAND` | 현재 main·웹 데모의 리터럴 일괄 교체. npm 게시는 별도       |
 | 편집 용지    | `getPageSettings()`, `EDIT_PAGE_SETTINGS_COMMAND`                                      | 구역·문서 범위의 방향·크기·여백 변경                        |

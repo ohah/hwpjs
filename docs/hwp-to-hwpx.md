@@ -1,0 +1,65 @@
+# HWP 문서를 HWPX로 바꾸기
+
+`src/convert/`는 HWP 5.0 파일의 바이트를 받아 HWPX 꾸러미를 만듭니다. 편집 세션은 건드리지 않고, 편집 중인 문서는 먼저 HWP로 저장한 바이트를 넘깁니다. 반대 방향(HWPX → HWP)은 없습니다.
+
+## 쓰는 곳
+
+| 자리   | 부르는 방법                                                                       |
+| ------ | --------------------------------------------------------------------------------- |
+| 엔진   | `hwpx_convert(ptr, len)`, 결과는 `hwpx_convert_ptr/len`과 `hwpx_convert_losses_*` |
+| JS     | `js/hwpx-convert.mjs`의 `convertHwp5ToHwpx(source, bytes)`                        |
+| 런타임 | `{ kind: 'save', format: 'hwpx' }`                                                |
+| SDK    | `editor.save({ format: 'hwpx' })`, `toHwpx(bytes, { wasm })`                      |
+| CLI    | `hwpjs convert INPUT --to hwpx --output OUTPUT [--loss-policy reject\|report]`    |
+| 데모   | **파일 → 다른 이름으로 저장**                                                     |
+
+## 나눈 파일
+
+| 파일                           | 맡은 일                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| `root.zig`                     | 열기, 구역마다 변환, 그림과 OLE, 문서 정보, 꾸러미 묶기                           |
+| `doc_info.zig`, `header.zig`   | 글꼴, 테두리/배경, 글자·문단 모양, 탭, 번호, 글머리표, 스타일, 메모 모양          |
+| `section.zig`                  | 쪽 모양, 각주·미주 모양, 쪽 테두리, 바탕쪽, 단                                    |
+| `body.zig`                     | 문단, 글자 모양이 바뀌는 자리, 형광펜, 제어 문자, 줄 배치 기록                    |
+| `fields.zig`                   | 필드 명령을 매개변수로 풀기                                                       |
+| `objects.zig`, `shapes.zig` 등 | 개체 공통 속성, 캡션, 표, 수식, 도형, 묶음, 그림, OLE, 차트, 양식 개체, 그림 효과 |
+| `losses.zig`                   | 옮기지 못한 것                                                                    |
+
+## 따른 모습
+
+한글이 같은 문서를 HWPX로 저장한 모습을 기준으로 삼았습니다. 짝이 되는 표본 44쌍과 요소·속성을 하나씩 견주어 정했습니다.
+
+- 문단 여백, 줄 간격, 탭 자리는 `hp:switch`의 두 갈래에 적습니다. `HwpUnitChar` 갈래에는 실제 거리, `hp:default`에는 HWP가 저장한 두 배 값을 둡니다.
+- 색은 언제나 `#RRGGBB`이고, 색 없음은 `none`입니다. 투명 값이 있으면 앞에 두 자리를 더합니다.
+- 선 종류는 [한글의 이름](hwpx-line-style-names.md)을 따라 긴 점선이 `DOT`, 점선이 `DASH`입니다.
+- HWP의 가운데 밑줄은 취소선으로 적습니다.
+- 테두리 번호 0을 쓰는 옛 문서에는 빈 테두리 하나를 끝에 더하고 그 번호를 가리키게 합니다.
+- 크기가 처음과 같은 개체의 `curSz`는 0입니다. 크기를 적지 않은 그림(`0 × 0`)에는 `imgDim`을 쓰지 않습니다.
+- 줄 배치 기록은 HWP의 것을 그대로 옮깁니다. 고친 문단처럼 기록이 없으면 비워 두어 여는 프로그램이 다시 계산합니다.
+- 차트는 OLE 안의 `OOXMLChartContents`를 `Chart/chartN.xml`로 꺼내고, 옛 한글을 위해 OLE도 함께 둡니다.
+- 그림 번호는 DocInfo의 순번 그대로 `image3`, OLE는 `ole3`입니다.
+- XML은 압축하고, 이미 압축된 그림은 그대로 둡니다.
+
+## 옮기지 못한 것
+
+조용히 버리지 않고 종류, 개수, 처음 나온 자리를 돌려줍니다. 읽지 못한 개체나 조판 부호는 그것만 빼고 나머지를 바꿉니다.
+
+| 종류                                                  | 뜻                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------- |
+| `linked_picture`                                      | 파일 밖에 연결한 그림                                |
+| `missing_binary`                                      | 번호는 있으나 파일에 없는 그림이나 OLE               |
+| `video`                                               | 동영상 개체                                          |
+| `unknown_object`, `unknown_form`                      | 종류를 모르는 개체와 양식 개체                       |
+| `unknown_control`, `unknown_field`                    | 종류를 모르는 조판 부호와 필드                       |
+| `damaged_object`, `damaged_control`                   | 읽지 못한 개체와 조판 부호                           |
+| `word_layout`                                         | MS 워드 호환 문서의 배치 설정                        |
+| `gradient_position`                                   | 세 색이 넘는 그러데이션에서 색이 놓인 자리           |
+| `tracked_change`, `history`, `script`, `xml_template` | 변경 추적, 문서 이력, 읽지 못한 스크립트, XML 템플릿 |
+
+배포용 문서는 `DistributionDocument`, 암호 문서는 `UnsupportedEncryption`으로 거절합니다. 암호를 풀어 연 문서는 암호가 풀린 사본으로 저장하는 데 동의한 뒤에 바꿀 수 있습니다.
+
+## 확인
+
+- `tests/hwpx-convert.test.mjs`: HWP를 연 화면과 바꾼 HWPX를 연 화면의 모든 줄 자리가 같은지 봅니다.
+- `src/convert/root.zig`, `src/zip/deflate_writer.zig`의 검사.
+- 우리 화면끼리 견준 결과입니다. 바꾼 파일을 한글에서 열어 본 확인은 아직 없습니다.

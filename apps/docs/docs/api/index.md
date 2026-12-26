@@ -33,4 +33,16 @@ export async function exportHTML(
 
 `wasm`은 필수이며 함수가 파일이나 네트워크에서 자동으로 읽지 않습니다. `embedImages`는 `supported`(기본) 또는 `none`, 선택 옵션은 `title`과 `fragment`입니다. 반환값은 HTML 문자열이며 파일 저장 영수증을 반환하는 CLI `export-html`과 구분합니다. 의미 HTML은 원본 서식·페이지 배치 동등성이나 무손실 변환을 보장하지 않습니다. 미지원 이미지와 미관측 내용은 경고·참조로 남깁니다.
 
+HWP 파일을 HWPX로 바꿀 때는 `toHwpx`를 씁니다. 결과의 `losses`는 HWPX에 옮기지 못한 것의 종류(`kind`), 개수(`count`), 처음 나온 자리(`section`, `paragraph`)이며 모두 옮겼으면 비어 있습니다. 열어 둔 문서는 `editor.save({ format: 'hwpx' })`로 같은 결과를 얻습니다. 배포용 문서와 암호 문서는 거절합니다.
+
+```ts
+import { toHwpx } from '@ohah/hwpjs';
+
+export async function convertToHwpx(documentBytes: Uint8Array, wasmBytes: Uint8Array) {
+  const { bytes, losses } = await toHwpx(documentBytes, { wasm: wasmBytes });
+  for (const { kind, count } of losses) console.warn(kind, count);
+  return bytes;
+}
+```
+
 현재 파일 명령은 웹 UI·열린 헤드리스 편집 세션 undo와 연결되지 않았습니다. 참조·원문 SHA·크기 단위와 안전한 새 파일 게시의 제약은 [문서 파일 변환 계약](https://github.com/ohah/hwpjs/blob/main/docs/document-file-transforms.md)이 단일 출처입니다.
