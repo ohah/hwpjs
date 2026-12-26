@@ -202,6 +202,12 @@ import { createMasterPageRuntime, masterPagesOf } from './master-page-runtime.mj
 import { olePresentation } from './ole-presentation.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 import { applyObjectEdits } from './object-edits.mjs';
+import { joinedEdits } from './joined-edits.mjs';
+import {
+  hwp5CellSplitCapabilities,
+  hwp5CellSplitProfile,
+  splitHwp5Cells,
+} from './hwp5-cell-block-split.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
 export function copyRuntimeMessage(message) {
@@ -902,7 +908,8 @@ export function createReaderRuntime({
       editor?.supportsSourceTableCellMergeWithSpans?.() === true;
     content.sourceTableCellSplitAvailable = editor?.supportsSourceTableCellSplit?.() === true;
     if (content.sourceTableCellSplitAvailable && historyEnabled)
-      content.sourceTableCellSplitProfile = editor.sourceTableCellSplitProfile();
+      content.sourceTableCellSplitProfile =
+        format === 'hwp5' ? hwp5CellSplitProfile(editor) : editor.sourceTableCellSplitProfile();
     const observedDocInfoAvailable = [
       'hwp5_edit_open_observed_docinfo',
       'hwp5_edit_observed_docinfo_diagnostics',
@@ -1619,7 +1626,8 @@ export function createReaderRuntime({
     result.sourceTableGridAvailable = editor?.supportsSourceTableGrid?.() === true;
     result.sourceTableCellSplitAvailable = editor?.supportsSourceTableCellSplit?.() === true;
     if (result.sourceTableCellSplitAvailable)
-      result.sourceTableCellSplitProfile = editor.sourceTableCellSplitProfile();
+      result.sourceTableCellSplitProfile =
+        format === 'hwp5' ? hwp5CellSplitProfile(editor) : editor.sourceTableCellSplitProfile();
     result.sourceTableCellMergeAvailable = editor?.supportsSourceTableCellMerge?.() === true;
     result.sourceTableCellMergeWithSpansAvailable =
       editor?.supportsSourceTableCellMergeWithSpans?.() === true;
@@ -3044,7 +3052,13 @@ export function createReaderRuntime({
         if (!historyEnabled || editor?.supportsSourceTableCellSplit?.() !== true)
           throw Error('SourceTableCellSplitUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
-        reply({ kind: message.kind, capabilities: editor.sourceTableCellSplitCapabilities() });
+        reply({
+          kind: message.kind,
+          capabilities:
+            format === 'hwp5'
+              ? hwp5CellSplitCapabilities(editor)
+              : editor.sourceTableCellSplitCapabilities(),
+        });
         return;
       }
       if (message.kind === 'source-table-cell-split') {
@@ -3055,7 +3069,13 @@ export function createReaderRuntime({
         )
           throw Error('SourceTableCellSplitUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
-        atomicOutcome = editor.splitSourceTableCells(message.request);
+        if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+        atomicOutcome =
+          format === 'hwp5'
+            ? splitHwp5Cells(editor, message.request, (from, to) =>
+                typingHistories.get(editor).join(from, to),
+              )
+            : editor.splitSourceTableCells(message.request);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

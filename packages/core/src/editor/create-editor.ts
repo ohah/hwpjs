@@ -8205,7 +8205,8 @@ export function createEditor(options: CreateEditorOptions) {
                     state.content as {
                       sourceTableCellSplitProfile:
                         | 'single-unmerged-source-cell'
-                        | 'single-source-cell-with-spans';
+                        | 'single-source-cell-with-spans'
+                        | 'source-cells-with-spans';
                     }
                   ).sourceTableCellSplitProfile
                 : ('static-source-cell-rectangle' as const),

@@ -79,6 +79,10 @@ J499 exports/arity와 H5 bullet API는 보존한다. Native 파일은 기존 spl
 `tests/hwp5/source-table-merged-cell-split.test.mjs`는 현재 Native로 다시 생성한 full/vertical/horizontal/unselected-span/offset 입력 5개와 SHA를 사용한다. SDK와 Core의 전체 span·문단 소유권, 단일 이력, 부분/foreign/undo ABA 거절, 구형 비병합 엔진의 제한을 검사한다. 독립 CFB·레코드 검사는 일반 Python과 `-O`에서 원본 보존·격자·크기·본문/서식/ID를 대조하며 무변경 파일과 틀린 형태를 거절한다. 정규 원래 셀 나누기 10건도 확장된 profile과 다시 선택 가능한 분할 결과를 검사한다. 실제 Vanilla/React/Svelte의 F5·메뉴·모달·저장·이력·재열기는 별도의 공개 번들 GUI 검증이다.
 
 
+## 여러 셀
+
+엔진은 한 번에 한 셀을 나눈다. Worker 런타임은 고른 셀이 여럿이면 이 연산을 되풀이하고 한 이력으로 묶어 `source-cells-with-spans` profile로 알린다. 직접 SDK와 CLI는 한 셀 조건을 그대로 따른다. `tests/hwp-cell-block-split.test.mjs`가 나누기, 이력, 저장과 재열기를 검사한다.
+
 ## CLI/MCP 원본 병합 셀 한 개 나누기
 
 현재 GitHub 구현 기준이며 npm 게시 버전의 지원 선언이 아닙니다. 단일 `npm install @ohah/hwpjs` 빌드의 기존 `hwpjs apply` / `apply_document_changes`에서 `source-table-cell-split` 연산을 사용합니다. optional Native capability의 `supportsMergedInput === true`일 때 HWP5의 full-span 단일 물리 셀을 허용합니다. false인 기존 엔진은 표 전체 비병합 제한을 그대로 유지합니다. Native/SDK profile을 임의로 확대하거나 자동 fallback하지 않습니다.

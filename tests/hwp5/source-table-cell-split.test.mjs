@@ -171,11 +171,11 @@ test('actual public Core capability and common split command H5 one undo redo', 
   const { editor, lease } = await core(t);
   const cap = await editor.getSourceTableCellSplitCapabilities();
   assert(cap.available);
-  assert.equal(cap.maxSelectedCells, 1);
+  assert.equal(cap.maxSelectedCells, 4096);
   const input = (await editor.save({ allowStaleLayout: true })).bytes;
   const capture = lease.captureSourceTableCellSplit(witness(editor), () => true);
   assert(capture);
-  assert.equal(capture.selection.profile, 'single-source-cell-with-spans');
+  assert.equal(capture.selection.profile, 'source-cells-with-spans');
   const result = await editor.dispatchCommand(SPLIT, payload(capture));
   assert.equal(result.status, 'committed-with-snapshot', result.error);
   assert.equal(editor.getEditorState().nativeHistoryRevision, 1);
@@ -187,10 +187,10 @@ test('actual public Core capability and common split command H5 one undo redo', 
   const currentState = editor.getEditorState();
   const nextCapture = lease.captureSourceTableCellSplit(witness(editor), () => true);
   assert(nextCapture);
-  assert.equal(nextCapture.selection.profile, 'single-source-cell-with-spans');
+  assert.equal(nextCapture.selection.profile, 'source-cells-with-spans');
   assert.equal(editor.getEditorState(), currentState);
 });
-test('Core refuses multi-cell capture foreign target and delayed input stale witness', async (t) => {
+test('Core takes a block of cells and refuses a foreign target and delayed input stale witness', async (t) => {
   const gate = Promise.withResolvers(),
     entered = Promise.withResolvers();
   let live = true;
@@ -201,10 +201,8 @@ test('Core refuses multi-cell capture foreign target and delayed input stale wit
       },
     }),
     b = await core(t);
-  assert.equal(
-    a.lease.captureSourceTableCellSplit(witness(a.editor, [0, 1]), () => true),
-    null,
-  );
+  const block = a.lease.captureSourceTableCellSplit(witness(a.editor, [0, 1]), () => true);
+  assert.equal(block?.selection.selectedCells, 2);
   const target = a.lease.captureSourceTableCellSplit(witness(a.editor), () => live);
   assert(target);
   assert.equal(

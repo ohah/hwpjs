@@ -1263,13 +1263,7 @@ export async function mountDemo(
         : {}),
       'table-cell-split': {
         enabled: host?.captureSourceTableCellSplit?.() != null,
-        reason:
-          (state.content as { format?: string })?.format === 'hwp5'
-            ? (state.content as { sourceTableCellSplitProfile?: string })
-                ?.sourceTableCellSplitProfile === 'single-source-cell-with-spans'
-              ? 'HWP5 원본 셀 하나를 병합 여부와 관계없이 나눕니다. 여러 셀은 후속 지원 범위입니다.'
-              : '현재 엔진은 비병합 원본 표의 셀 하나를 지원합니다. 병합 입력은 지원하지 않습니다.'
-            : '편집 가능한 HWPX 원본 표의 셀이나 직사각형 셀 블록을 선택하세요.',
+        reason: '문서에서 연 표의 셀이나 직사각형 셀 블록을 고르세요.',
       },
       'table-cell-height-equal': {
         enabled: height?.available === true,

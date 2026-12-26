@@ -350,8 +350,11 @@ export function isPlainOwnerBaseline(content: any, section: number, paragraph: n
       (Object.hasOwn(content, 'sourceTableCellSplitAvailable') &&
         typeof content.sourceTableCellSplitAvailable !== 'boolean') ||
       (Object.hasOwn(content, 'sourceTableCellSplitProfile') &&
-        content.sourceTableCellSplitProfile !== 'single-unmerged-source-cell' &&
-        content.sourceTableCellSplitProfile !== 'single-source-cell-with-spans') ||
+        ![
+          'single-unmerged-source-cell',
+          'single-source-cell-with-spans',
+          'source-cells-with-spans',
+        ].includes(content.sourceTableCellSplitProfile)) ||
       (Object.hasOwn(content, 'hwp5ChartCreateProfileVersion') &&
         ((content.hwp5ChartCreateProfileVersion !== 0 &&
           !isHwp5ChartCreateProfileVersion(content.hwp5ChartCreateProfileVersion)) ||

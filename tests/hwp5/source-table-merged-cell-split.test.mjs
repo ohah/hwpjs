@@ -138,7 +138,7 @@ for (const [kind, rows, columns, index] of cases)
       const { editor, lease } = await core(t, input);
       const captured = lease.captureSourceTableCellSplit(witness(editor, index), () => true);
       assert(captured);
-      assert.equal(captured.selection.profile, 'single-source-cell-with-spans');
+      assert.equal(captured.selection.profile, 'source-cells-with-spans');
       const result = await editor.dispatchCommand(SPLIT_SOURCE_TABLE_CELLS_COMMAND, {
         target: captured.target,
         rows,

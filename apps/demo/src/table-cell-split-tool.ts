@@ -23,7 +23,7 @@ const refusal = (error: string) => {
     error === 'UnsupportedSourceTableSplitSelection' ||
     error === 'UnsupportedSourceTableSplitMode'
   )
-    return 'HWP에서는 한 번에 한 셀을 나눌 수 있습니다. 셀 하나를 고르세요.';
+    return '이 셀들은 한꺼번에 나눌 수 없습니다. 셀을 하나씩 골라 나누세요.';
   if (error === 'UnsupportedSourceTableGrid')
     return '이 표에는 현재 나눌 수 없는 병합·보호·중첩 또는 복잡한 셀 구조가 있습니다.';
   if (
@@ -59,9 +59,9 @@ export function createTableCellSplitTool(
         note('지원되는 원본 표에서 셀이나 직사각형 셀 블록을 선택하세요.');
         return;
       }
-      const hwp5 =
-        capture.selection.profile === 'single-unmerged-source-cell' ||
-        capture.selection.profile === 'single-source-cell-with-spans';
+      // An older engine divides one cell of an HWP table, and no engine keeps its row heights.
+      const hwp5 = capture.selection.profile !== 'static-source-cell-rectangle',
+        single = hwp5 && capture.selection.profile !== 'source-cells-with-spans';
       const doc = root.ownerDocument;
       const openingState = editor.getEditorState();
       const layer = createDialogLayer(root, {
@@ -77,7 +77,7 @@ export function createTableCellSplitTool(
       description.textContent = `${capture.selection.selectedCells}개 셀 선택 · 기존 내용은 각 분할의 첫 셀에 보존됩니다.`;
       description.className = 'hwp-cell-split-description';
       layer.body.append(description);
-      if (hwp5) {
+      if (single) {
         const scope = doc.createElement('p');
         scope.dataset.role = 'cell-split-scope';
         scope.textContent =
@@ -133,7 +133,7 @@ export function createTableCellSplitTool(
         input.value = value;
         input.checked = value === 'each';
         input.disabled =
-          value === 'merge-then-split' && (hwp5 || capture.selection.selectedCells < 2);
+          value === 'merge-then-split' && (single || capture.selection.selectedCells < 2);
         label.className = 'hwp-cell-split-choice';
         label.append(input, doc.createTextNode(text));
         modes.append(label);

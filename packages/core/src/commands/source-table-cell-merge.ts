@@ -81,13 +81,13 @@ function sourceTableCellPlan(
     const table = content.tables?.find(
       (value) => value.section === witness.section && value.tableNode === witness.tableNode,
     );
+    const profile = content.sourceTableCellSplitProfile ?? '';
     if (
-      !['single-unmerged-source-cell', 'single-source-cell-with-spans'].includes(
-        content.sourceTableCellSplitProfile ?? '',
-      ) ||
-      plan.selectedCells !== 1 ||
-      (content.sourceTableCellSplitProfile === 'single-unmerged-source-cell' &&
-        table?.cells.some((cell) => cell.rowSpan !== 1 || cell.columnSpan !== 1))
+      profile !== 'source-cells-with-spans' &&
+      (!['single-unmerged-source-cell', 'single-source-cell-with-spans'].includes(profile) ||
+        plan.selectedCells !== 1 ||
+        (profile === 'single-unmerged-source-cell' &&
+          table?.cells.some((cell) => cell.rowSpan !== 1 || cell.columnSpan !== 1)))
     )
       throw Error('UnsupportedSourceTableSplitSelection');
   }

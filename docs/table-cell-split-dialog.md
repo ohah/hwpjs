@@ -27,6 +27,9 @@ H 합본의 제공된 실제 dialog.png에는 기본 HTML 버튼, 검은 3px dia
   공식 도움말의 분할 방향 2~63과 혼동하여 1 sentinel을 제거하지 않는다.
 - 기존 `each`/`merge-then-split` 값, `equalizeRows` 값과 선택 capture를 그대로 전달한다.
 - HWP5는 현재 원본 셀 하나의 전체 span을 검증해 병합 셀을 포함한 균등 분할을 지원한다.
+- HWP5에서 여러 셀을 고르면 화면 런타임(`web/preview/hwp5-cell-block-split.mjs`)이 뒤 셀부터 하나씩 나누고
+  이력을 한 단계로 묶는다. 합친 뒤 나누기는 병합을 먼저 한다. 중간에 거절되면 앞에서 나눈 것을 되돌린다.
+  capability의 profile은 `source-cells-with-spans`이고 최대 4,096셀이다.
   합친 뒤 나누기와 균등 높이 해제는 비활성 상태로 유지한다. 여러 셀과 복잡한 구조는 후속이다.
   구형 엔진의 비병합 profile에서는 그 엔진이 선언한 제한을 유지한다.
 - 기존 HWPX 지원 intent를 UI가 축소하지 않는다. 이 후보는 지원 범위를 넓히지 않는다.

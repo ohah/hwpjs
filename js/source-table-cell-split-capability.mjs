@@ -32,6 +32,18 @@ const descriptors = Object.freeze({
     maxAxis: 63,
     maxGridCells: 4096,
   }),
+  // The runtime divides several cells of an HWP table one by one.
+  hwp5Cells: Object.freeze({
+    schemaVersion: 1,
+    format: 'hwp5',
+    sourceProfile: 'source-cells-with-spans',
+    maxSelectedCells: 4096,
+    supportsMergedInput: true,
+    supportsMergeThenSplit: true,
+    supportsPreserveRowHeights: false,
+    maxAxis: 63,
+    maxGridCells: 4096,
+  }),
 });
 export function sourceTableCellSplitProfile(format) {
   return descriptors[format];
