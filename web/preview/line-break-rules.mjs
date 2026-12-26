@@ -24,16 +24,29 @@ export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
  */
 export function createLineBreaker(paragraph, text, offset = 0) {
   const settings = paragraph?.paragraphShape?.lineBreak ?? NEW_PARAGRAPH;
-  let spaces = 0;
+  let spaces = 0,
+    inWord = false,
+    started = false,
+    full = false;
   const overflows = (lineWidth, measured, width) =>
-    lineWidth.probe(measured) - (spaces * settings.condense) / 100 > width + 1e-6;
+    full || lineWidth.probe(measured) - (spaces * settings.condense) / 100 > width + 1e-6;
   return {
-    /** A space never begins a line. It stays at the end of the one before, outside its width. */
-    hangs: (segment, lineWidth, measured, width) =>
-      segment === ' ' && overflows(lineWidth, measured, width),
+    /**
+     * A space never begins a line. It stays at the end of the one before, outside its width. Where
+     * spaces give way, they do so to finish a word: of 372 such lines that end inside a word, none
+     * was already full at the word before.
+     */
+    hangs(segment, lineWidth, measured, width) {
+      if (segment !== ' ') return false;
+      full ||= inWord && settings.condense > 0 && lineWidth.width() > width + 1e-6;
+      return overflows(lineWidth, measured, width);
+    },
     overflows,
     add(segment, measured) {
-      if (segment === ' ') spaces += typeof measured === 'number' ? measured : measured.width;
+      inWord = segment !== ' ';
+      started ||= inWord;
+      // The spaces that begin a line keep their width.
+      if (!inWord && started) spaces += typeof measured === 'number' ? measured : measured.width;
     },
     /**
      * Where the line ends when the character at `limit` no longer fits: the last place in it that

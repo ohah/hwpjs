@@ -17,7 +17,7 @@ function slotsAfter(parts, visible, alignment, boundary) {
     : spaces;
 }
 
-/** A line that was filled by narrowing its spaces gives each of them the same share of the rest. */
+/** The spaces between the words of a line that was filled by narrowing them share the rest. */
 function narrowSpaces(row) {
   const points = row.boundaries;
   const visibleEnd = lineVisibleEndUnit(row.text, row.startUnit);
@@ -28,6 +28,7 @@ function narrowSpaces(row) {
     const before = points[index - 1];
     const text = row.text.slice(before.unit - row.startUnit, points[index].unit - row.startUnit);
     if (text === ' ') {
+      if (!right) continue;
       spaces.set(index, points[index].x - before.x);
       total += points[index].x - before.x;
     } else if (text.trim())

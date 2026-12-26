@@ -99,6 +99,10 @@ test('spaces give way before a line breaks, each of them by the same share', () 
     row.boundaries.map((point) => point.x),
     [0, 10, 17.5, 27.5, 35, 45],
   );
+  // The spaces at the start of the line do not, and a line that is full at the end of a word ends
+  // there although a part of the next word would fit.
+  assert.deepEqual(lines('  가 나다', 5.4, tight), ['  가 나', '다']);
+  assert.deepEqual(lines('가 나 다 라 마 바 사아', 10.5, tight), ['가 나 다 라 마 바 ', '사아']);
 });
 
 test('both formats say the same, although HWPX names the Hangul setting the other way round', () => {
