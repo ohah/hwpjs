@@ -21,6 +21,7 @@ import type {
   DemoShellOptions,
   DemoTraceEntry,
 } from './shell-contract.ts';
+import { moveThroughMenus } from './menu-keyboard.ts';
 import { actionAvailability, demoRoute, fontSizePoints } from './shell-model.ts';
 
 const frameworks: readonly [DemoFramework, string][] = [
@@ -490,6 +491,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   formatbar.id = `${prefix}-format-toolbar`;
   const menuNav = el('nav', 'hwp-demo-menus');
   menuNav.setAttribute('aria-label', '문서 메뉴');
+  listen(menuNav, 'keydown', (event) => moveThroughMenus(menuNav, event as KeyboardEvent));
   const zoomChoices: { node: HTMLButtonElement; percent: number }[] = [];
   const disclosures: { details: HTMLDetailsElement; summary: HTMLElement; popup: HTMLElement }[] =
     [];
