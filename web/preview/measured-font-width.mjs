@@ -5,7 +5,30 @@ import { canvasFontSize } from './canvas-font-size.mjs';
 
 export function createMeasuredFontWidth(content) {
   const sourceAt = createCharacterFontSource(content);
+  // The number of a note or of the page is shown in the place of its mark.
+  const numberWidth = (shape, text, cssFont) => {
+    let em = 0;
+    for (let at = 0; at < text.length; at++) {
+      const advance = documentCharacterAdvance(text[at], sourceAt(shape.id, text, at));
+      if (advance === null) return null;
+      em += advance;
+    }
+    const css = typeof cssFont === 'function' ? cssFont() : cssFont;
+    return canvasFontSize(css)?.pixels * em || null;
+  };
   return (shape, paragraph, unit, kind, text, cssFont) => {
+    // The boxed and circled numbers that Hancom Office keeps in a plane of its own fill a square.
+    if (/^[\u{f0000}-\u{ffffd}]$/u.test(text) && paragraph?.text?.startsWith(text, unit))
+      return numberWidth(shape, '①', cssFont);
+    if (
+      ['hwp5', 'hwpx'].includes(content.format) &&
+      kind === 'text' &&
+      typeof text === 'string' &&
+      /^[0-9a-zA-Z*)(.]+$/.test(text) &&
+      paragraph?.text?.[unit] === '\ufffc' &&
+      shape?.height > 0
+    )
+      return numberWidth(shape, text, cssFont);
     if (
       !['hwp5', 'hwpx'].includes(content.format) ||
       kind !== 'text' ||

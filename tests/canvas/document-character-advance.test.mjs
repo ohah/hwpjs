@@ -47,11 +47,12 @@ test('marks and Latin letters are known only for some fonts', () => {
     [',', 0.2939],
     ['-', 0.634],
     ['e', 0.599],
-    ['z', null],
-    ['…', null],
+    ['…', 1],
+    ['∼', 1],
   ])
     assert.equal(documentCharacterAdvance(character, batang), expected, character);
-  assert.equal(documentCharacterAdvance('□', font('함초롬바탕')), null);
+  assert.equal(documentCharacterAdvance('□', font('함초롬바탕')), 0.97);
+  assert.equal(documentCharacterAdvance('∼', font('맑은 고딕')), 0.4);
   assert.equal(documentCharacterAdvance('·', font('함초롬바탕')), 0.35);
   assert.equal(documentCharacterAdvance('”', font('한양신명조')), 0.45);
   for (const name of ['굴림체', '바탕체'])
@@ -59,8 +60,8 @@ test('marks and Latin letters are known only for some fonts', () => {
       assert.equal(documentCharacterAdvance(character, font(name)), 0.5, name);
   assert.equal(documentCharacterAdvance('.', font('바탕체')), 0.48);
   assert.deepEqual(
-    [...'0(.a'].map((character) => documentCharacterAdvance(character, font('휴먼명조'))),
-    [0.52, 0.31, 0.23, null],
+    [...'0(.'].map((character) => documentCharacterAdvance(character, font('휴먼명조'))),
+    [0.52, 0.31, 0.23],
   );
   // Hancom Office's own version of it has wider marks.
   assert.equal(documentCharacterAdvance('(', font('휴먼명조', { attributes: 2 })), 0.4);
@@ -70,6 +71,31 @@ test('marks and Latin letters are known only for some fonts', () => {
   // One name, two fonts: the letters of Hancom Office's own are in another table.
   assert.equal(documentCharacterAdvance('0', font('한양중고딕')), 0.55);
   assert.equal(documentCharacterAdvance('0', font('한양중고딕', { attributes: 2 })), null);
+});
+
+test('no letter of a known font is left to the font that a browser puts in its place', () => {
+  const ascii = Array.from({ length: 94 }, (_, index) => String.fromCharCode(0x21 + index));
+  for (const name of [
+    '바탕',
+    '맑은 고딕',
+    '함초롬바탕',
+    '함초롬돋움',
+    '돋움',
+    '굴림',
+    '휴먼명조',
+    'HCI Poppy',
+    'HY헤드라인M',
+    '나눔고딕',
+  ])
+    for (const character of [...ascii, ...'×±→Ⅱ➊θ'])
+      assert.ok(documentCharacterAdvance(character, font(name)) > 0, `${name} ${character}`);
+  // They have the shape of a font of the same kind, and the small letters of some a scale.
+  const width = (character, name) => documentCharacterAdvance(character, font(name)).toFixed(3);
+  assert.deepEqual(
+    [width('z', '바탕'), width('Z', '바탕'), width('z', '맑은 고딕'), width('Z', '맑은 고딕')],
+    ['0.472', '0.600', '0.527', '0.582'],
+  );
+  assert.equal(documentCharacterAdvance('A', font('Arial')), null);
 });
 
 test('a narrow mark is not stretched over the room of its letter', () => {
