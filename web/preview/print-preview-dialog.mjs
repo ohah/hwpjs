@@ -52,6 +52,7 @@ export function openPrintPreview(
     ended = false;
 
   dialog.setAttribute('aria-label', '인쇄 미리보기');
+  dialog.className = 'hwpjs-print-preview';
   dialog.style.cssText = 'width:min(800px,90vw);max-height:90vh;padding:1rem;overflow:auto';
   toolbar.style.cssText =
     'display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin-bottom:.75rem';
