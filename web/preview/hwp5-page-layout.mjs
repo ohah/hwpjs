@@ -8,6 +8,7 @@ import { projectOpaqueHwp5Tables } from './hwp5-opaque-table-preview.mjs';
 import { hwp5PageGeometry } from './hwp5-page-geometry.mjs';
 import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
+import { equationCaptionsInFlow } from './equation-caption-flow.mjs';
 import {
   hwp5EffectivePageNumberSource,
   hwp5EffectiveSectionPageNumberSource,
@@ -68,6 +69,7 @@ export function layoutHwp5PageContent(
       return { state: 'unavailable', error: 'IncompleteHwp5PageNumberControls' };
     if (content.pageControlSources?.length && options.pageNumbers !== undefined)
       return { state: 'unavailable', error: 'UnsupportedHwp5ControlledPageOverride' };
+    content = equationCaptionsInFlow(content);
     const masterProjection = projectHwp5MasterPages(content);
     content = masterProjection.content;
     let unrenderedObjects = [];

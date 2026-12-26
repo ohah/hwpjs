@@ -1878,7 +1878,7 @@ export function createEditor(options: CreateEditorOptions) {
                     (item) => item.section === caret.section && item.paragraph === caret.paragraph,
                   )
                 : undefined;
-            // The caption of an equation has no lines to type in yet.
+            // A caption that no line can be typed in leaves the caret where it was.
             selection = caretAt(next, { ...caret, startUnit: row?.text?.length ?? 0 });
           }
         }

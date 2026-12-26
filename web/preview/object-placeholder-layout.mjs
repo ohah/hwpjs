@@ -2,6 +2,7 @@ import { withListDrawings } from './list-drawings.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
 import { captionTablesInFlow } from './caption-table-flow.mjs';
 import { chartCaptionsInFlow } from './chart-caption-flow.mjs';
+import { equationCaptionsInFlow } from './equation-caption-flow.mjs';
 import { selectMemoPane } from './memo-pane-content.mjs';
 import { attachMemoPane } from './memo-pane-layout.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
@@ -83,7 +84,7 @@ export function createPlaceholderPageLayout() {
   };
   const layoutPages = (source, measure, maxRows, options) => {
     choice = null;
-    const content = chartCaptionsInFlow(captionTablesInFlow(source));
+    const content = equationCaptionsInFlow(chartCaptionsInFlow(captionTablesInFlow(source)));
     const memos = selectMemoPane(content);
     if (memos.state !== 'selected' || !memos.groups.length)
       return layoutBody(content, measure, maxRows, options);
@@ -97,7 +98,7 @@ export function createPlaceholderPageLayout() {
 
 /** Lays out a part of a document as `choice` says the whole one was. */
 export function layoutPlaceholderPart(source, measure, options, { way, selected }) {
-  const content = chartCaptionsInFlow(captionTablesInFlow(source));
+  const content = equationCaptionsInFlow(chartCaptionsInFlow(captionTablesInFlow(source)));
   if (way === 'plain') return layoutPageContent(content, measure, undefined, options);
   const frames = way === 'framed' ? captionedPictureFrames(content, measure) : null,
     body = frames ? frames.content : content;

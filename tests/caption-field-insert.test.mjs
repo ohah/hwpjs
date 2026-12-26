@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { createHwpxEditor } from '../js/hwpx-editor.mjs';
+import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
+import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
@@ -84,6 +86,24 @@ for (const format of Object.keys(formats)) {
     assert.deepEqual(captions.map(number), [1, 3]);
     const again = document.insert(place, { kind: 'caption', caption: { side: 'top' } });
     assert.deepEqual([again.application, again.error], ['unapplied', 'ControlCaptionExists']);
+    document.undo();
+    assert.deepEqual(Buffer.from(document.save()), Buffer.from(document.source));
+  });
+
+  test(`${format}: the pages show the caption of an equation behind its paragraph`, async () => {
+    const document = await open(format, 'latex');
+    const before = await document.content();
+    const row = before.paragraphs.find((item) => item.equations?.length);
+    const place = { ...row, unit: row.equations[0].unit };
+    const result = document.insert(place, { kind: 'caption', caption: {} });
+    assert.equal(result.application, 'applied', result.error);
+    const after = await document.content();
+    assert.match(rowAt(after, result.controlCaret).text, /^수식 \ufffc $/);
+    const layoutPages = format === 'hwp5' ? layoutHwp5PageContent : createPlaceholderPageLayout();
+    const layout = layoutPages(after, () => ({ width: 9, height: 13 }));
+    assert.equal(layout.state, 'paginated', layout.error);
+    const shown = layout.rows.map(({ paragraph }) => paragraph);
+    assert.ok(shown.indexOf(row.paragraph) < shown.indexOf(row.paragraph + 1));
     document.undo();
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(document.source));
   });

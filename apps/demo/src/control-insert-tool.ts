@@ -126,15 +126,6 @@ export function createControlInsertTool(options: {
     busy = false,
     disposed = false;
 
-  // The pages cannot be laid out with a caption of an equation yet.
-  const equationCaption = '수식에는 아직 캡션을 달 수 없습니다.';
-  const holdsEquation = ({ section, paragraph, unit }: BodyPlace) => {
-    const { content } = editor.getEditorState() as { content?: any };
-    const row = content?.paragraphs?.find(
-      (item: any) => item.section === section && item.paragraph === paragraph,
-    );
-    return row?.equations?.some((item: any) => item.unit === unit) === true;
-  };
   function presentation(
     kind:
       | 'shape'
@@ -152,13 +143,10 @@ export function createControlInsertTool(options: {
     const available = getControlInsertAvailability(editor.getEditorState());
     if (!available.enabled)
       return { enabled: false, reason: reasons[available.reason ?? ''] ?? available.reason };
-    if (kind === 'caption') {
-      const place = options.host()?.getObjectPlace?.();
-      if (!place) return { enabled: false, reason: '개체를 고르거나 표 안에 커서를 두세요.' };
-      return holdsEquation(place)
-        ? { enabled: false, reason: equationCaption }
-        : { enabled: true, surfaceSelection: true };
-    }
+    if (kind === 'caption')
+      return options.host()?.getObjectPlace?.()
+        ? { enabled: true, surfaceSelection: true }
+        : { enabled: false, reason: '개체를 고르거나 표 안에 커서를 두세요.' };
     if (kind === 'cell' && !caretCell())
       return { enabled: false, reason: '표의 셀 안에 커서를 두세요.' };
     if (kind !== 'shape' && kind !== 'header' && kind !== 'footer') return { enabled: true };
@@ -837,7 +825,6 @@ export function createControlInsertTool(options: {
   async function insertCaption() {
     const place = options.host()?.getObjectPlace?.();
     if (!place) options.onStatus('캡션을 달 개체를 고르거나 표 안에 커서를 두세요.');
-    else if (holdsEquation(place)) options.onStatus(equationCaption);
     else
       await insert(
         at(place),
