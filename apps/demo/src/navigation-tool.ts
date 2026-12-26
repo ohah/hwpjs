@@ -164,7 +164,7 @@ export function createNavigationTool(options: {
     },
     async open() {
       if (dialog || busy || disposed) return;
-      if (options.root.querySelector('dialog[open]')) {
+      if (options.root.querySelector('dialog:modal')) {
         options.onStatus('열린 창을 먼저 닫아주세요.');
         return;
       }

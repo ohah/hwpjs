@@ -36,19 +36,21 @@ function fixture() {
 test('Enter in an input presses the default button and returns to the field', () => {
   const { doc, layer, control, button, pressed } = fixture();
   const field = control('input', 'text'),
-    check = control('input', 'checkbox');
+    check = control('input', 'checkbox'),
+    list = control('select');
   layer.show(field);
   assert.equal(press(layer.element, field), false, 'no default button yet');
   layer.setDefaultButton(button);
   assert.equal(press(layer.element, field), true);
   assert.equal(press(layer.element, check), true);
+  assert.equal(press(layer.element, list), true);
   // The field loses focus before the click, so its pending change is committed.
-  assert.deepEqual(pressed, [button, button]);
-  assert.equal(doc.activeElement, check);
+  assert.deepEqual(pressed, [button, button, button]);
+  assert.equal(doc.activeElement, list);
 
   button.disabled = true;
   assert.equal(press(layer.element, field), true);
-  assert.equal(pressed.length, 2);
+  assert.equal(pressed.length, 3);
 });
 
 test('Enter keeps its own meaning during composition and in other controls', () => {
@@ -60,7 +62,6 @@ test('Enter keeps its own meaning during composition and in other controls', () 
   assert.equal(press(layer.element, field, { keyCode: 229 }), false);
   assert.equal(press(layer.element, field, { repeat: true }), false);
   for (const other of [
-    control('select'),
     control('textarea'),
     control('button', 'button'),
     control('input', 'color'),

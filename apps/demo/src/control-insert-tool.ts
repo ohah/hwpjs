@@ -304,7 +304,7 @@ export function createControlInsertTool(options: {
   }
   function openShapes() {
     if (dialog || !presentation('shape').enabled) return;
-    if (options.root.querySelector('dialog[open]')) {
+    if (options.root.querySelector('dialog:modal')) {
       options.onStatus('열린 창을 먼저 닫아주세요.');
       return;
     }
@@ -495,7 +495,7 @@ export function createControlInsertTool(options: {
     action = '넣기',
   ) {
     if (dialog || busy || disposed) return;
-    if (options.root.querySelector('dialog[open]')) {
+    if (options.root.querySelector('dialog:modal')) {
       options.onStatus('열린 창을 먼저 닫아주세요.');
       return;
     }
@@ -1159,7 +1159,7 @@ export function createControlInsertTool(options: {
 
   function ready(kind: Parameters<typeof presentation>[0]): boolean {
     const { enabled, reason } = presentation(kind);
-    const open = options.root.querySelector('dialog[open]');
+    const open = options.root.querySelector('dialog:modal');
     if (enabled && !open) return true;
     options.onStatus(open ? '열린 창을 먼저 닫아주세요.' : (reason ?? ''));
     return false;

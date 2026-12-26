@@ -68,9 +68,15 @@ export function createDocumentPropertiesTool(options: {
       : null;
   }
 
+  /** Settings of a section belong to its body, also when the caret is in a cell. */
+  const opening = (section = 0): BodyPlace | null => {
+    const row = content()?.paragraphs?.find((one) => one.section === section);
+    return row ? { section, paragraph: row.paragraph, unit: 0 } : null;
+  };
+
   async function read(): Promise<DocumentProperties | null> {
     if (dialog || busy || disposed) return null;
-    if (options.root.querySelector('dialog[open]')) {
+    if (options.root.querySelector('dialog:modal')) {
       options.onStatus('열린 창을 먼저 닫아주세요.');
       return null;
     }
@@ -185,7 +191,7 @@ export function createDocumentPropertiesTool(options: {
       else
         void (async () => {
           const done = await options.insert(
-            place,
+            opening() ?? place,
             { kind: 'document-info', documentInfo },
             '문서 정보를 바꿨습니다.',
             '이 문서의 정보는 바꿀 수 없습니다.',
@@ -310,7 +316,7 @@ export function createDocumentPropertiesTool(options: {
       close();
       void (async () => {
         let back = place;
-        let targets: BodyPlace[] = [place];
+        let targets: BodyPlace[] = [opening(place.section) ?? place];
         let undoSteps: (() => Promise<boolean>) | undefined;
         if (range === 'new') {
           if (!(await breakSection())) return;
@@ -318,10 +324,7 @@ export function createDocumentPropertiesTool(options: {
           back = caret() ?? place;
           targets = [back];
         } else if (range === 'document')
-          targets = sections.flatMap((_, section) => {
-            const row = content()?.paragraphs?.find((one) => one.section === section);
-            return row ? [{ section, paragraph: row.paragraph, unit: 0 }] : [];
-          });
+          targets = sections.flatMap((_, section) => opening(section) ?? []);
         for (const [index, target] of targets.entries()) {
           const done = await options.insert(
             target,

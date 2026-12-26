@@ -45,7 +45,7 @@ export function keepTypingFocus(
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
-        doc.querySelector('dialog[open]') ||
+        doc.querySelector('dialog:modal') ||
         !options.ready()
       )
         return;

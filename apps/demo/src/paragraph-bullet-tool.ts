@@ -480,6 +480,7 @@ export function createParagraphBulletTool(o: Options) {
           if (!closed) {
             loading = false;
             render();
+            layer.focusFirstField();
             o.onPresentationChange?.();
           }
         });

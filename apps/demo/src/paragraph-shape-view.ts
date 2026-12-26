@@ -306,6 +306,7 @@ export function createParagraphShapeView(
           : next.loading
             ? '문단 서식을 불러오는 중…'
             : reasonText(next.error);
+      if (!next.loading) layer.focusFirstField();
     },
     isComposing: () => composing,
     dispose() {

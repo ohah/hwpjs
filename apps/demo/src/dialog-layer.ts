@@ -6,7 +6,8 @@ export interface DialogLayerOptions {
   onDismiss: () => void;
 }
 const submitsOnEnter = (field: HTMLInputElement) =>
-  field.tagName === 'INPUT' && !['button', 'color', 'file', 'image'].includes(field.type);
+  field.tagName === 'SELECT' ||
+  (field.tagName === 'INPUT' && !['button', 'color', 'file', 'image'].includes(field.type));
 /** Common window lifecycle. Modeless search never makes the document inert or traps focus. */
 export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions) {
   const doc = root.ownerDocument,
@@ -147,7 +148,7 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
     element,
     body,
     footer,
-    /** Enter in an input field presses this button. Selects, text areas and buttons keep their own Enter. */
+    /** Enter in a field or a list presses this button. Text areas and buttons keep their own Enter. */
     setDefaultButton(button: HTMLButtonElement) {
       defaultButton = button;
     },
@@ -164,6 +165,16 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
         else element.show();
       }
       focus?.focus();
+    },
+    /** For a window that fills in its fields after it opened: from the title bar to the first one. */
+    focusFirstField() {
+      const now = doc.activeElement;
+      if (disposed || (now && now !== dismiss && now !== element && element.contains(now))) return;
+      body
+        .querySelector<HTMLElement>(
+          'input:not(:disabled),select:not(:disabled),textarea:not(:disabled)',
+        )
+        ?.focus();
     },
     /** Out of the way while its edit runs, so that what is typed next goes to the document. */
     setAside(aside: boolean) {

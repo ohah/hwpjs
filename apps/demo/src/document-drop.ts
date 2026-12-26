@@ -18,7 +18,7 @@ export function acceptDroppedFiles(
   // A field that takes files, in the window of a tool, takes them itself.
   const own = (event: DragEvent) =>
     (event.target as Element | null)?.closest?.('input[type="file"]') != null;
-  const accepts = () => options.ready() && !root.ownerDocument.querySelector('dialog[open]');
+  const accepts = () => options.ready() && !root.ownerDocument.querySelector('dialog:modal');
   const highlight = (on: boolean) => {
     if (on) root.dataset.dropping = '';
     else delete root.dataset.dropping;
