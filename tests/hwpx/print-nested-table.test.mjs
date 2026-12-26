@@ -157,7 +157,7 @@ for (const format of ['hwp5', 'hwpx']) {
           ['falling_bent'],
         );
         for (const change of [
-          { slash: 'CENTER_BELOW' },
+          { slash: 'SLASH' },
           { diagonal: undefined },
           { diagonal: { ...source.edges[2], style: 'WAVE' } },
         ])
