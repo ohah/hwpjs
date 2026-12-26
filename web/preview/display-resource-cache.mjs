@@ -27,6 +27,7 @@ const TABLE_READS = new Set([
   'tableCaption',
   'tablePagination',
 ]);
+const KEPT_GENERATIONS = 4;
 const READ_ONLY_REQUESTS = new Set([
   'picture-bytes',
   'table-background-bytes',
@@ -39,9 +40,47 @@ export function createDisplayResourceCache() {
     facade = null,
     failed = false,
     textOnlyHistory = false,
-    pendingHistoryRoot = null;
+    pendingHistoryRoot = null,
+    moved = false,
+    currentKey = null;
   const values = new Map();
-  const invalidate = () => values.clear();
+  // Header values of earlier generations, which undoing brings back.
+  const generations = new Map();
+  const forget = () => {
+    generations.clear();
+    currentKey = null;
+  };
+  const invalidate = () => {
+    values.clear();
+    forget();
+  };
+  const headerValues = () => [...values].filter(([key]) => HEADER_READS.has(key));
+  const resourceKey = (editor) => {
+    try {
+      return editor.displayResourceKey?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  /** Keeps the header values when the engine names the same resources, or ones known from before. */
+  const follow = (editor) => {
+    const key = resourceKey(editor);
+    if (moved) {
+      moved = false;
+      if (key === null || key !== currentKey) {
+        const known = key === null ? undefined : generations.get(key);
+        for (const [name] of headerValues()) values.delete(name);
+        for (const [name, value] of known ?? []) values.set(name, value);
+      }
+    }
+    currentKey = key;
+  };
+  const remember = () => {
+    if (currentKey === null) return;
+    generations.delete(currentKey);
+    generations.set(currentKey, headerValues());
+    while (generations.size > KEPT_GENERATIONS) generations.delete(generations.keys().next().value);
+  };
   return {
     invalidate() {
       invalidate();
@@ -64,13 +103,28 @@ export function createDisplayResourceCache() {
         pendingHistoryRoot = editor;
       else if (!textSplice && !textHistoryTravel && !READ_ONLY_REQUESTS.has(message.kind))
         textOnlyHistory = false;
-      if (!textSplice && !textHistoryTravel && !READ_ONLY_REQUESTS.has(message.kind)) invalidate();
+      if (textSplice || textHistoryTravel || READ_ONLY_REQUESTS.has(message.kind)) return;
+      if (
+        format === 'hwpx' &&
+        owner === editor &&
+        editor &&
+        historyEnabled &&
+        currentKey !== null
+      ) {
+        // The engine names its header resources anew whenever an edit may have changed them.
+        for (const key of [...values.keys()]) if (!HEADER_READS.has(key)) values.delete(key);
+        moved = true;
+      } else invalidate();
     },
     finishRequest(error = false, metadata) {
       if (error || failed) {
         invalidate();
         textOnlyHistory = false;
-      } else if (
+        pendingHistoryRoot = null;
+        return;
+      }
+      remember();
+      if (
         pendingHistoryRoot &&
         owner === pendingHistoryRoot &&
         Number.isInteger(metadata?.historyRevision) &&
@@ -100,6 +154,7 @@ export function createDisplayResourceCache() {
         facade = null;
       }
       if (!editor) return editor;
+      follow(editor);
       if (!facade)
         facade = new Proxy(Object.create(null), {
           get(_, key) {

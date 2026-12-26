@@ -158,6 +158,8 @@ pub const Session = struct {
     // 표시 자원 증명 전용이며 원시 Session 사용자는 기본적으로 허용하지 않는다.
     display_resource_document: u64 = 0,
     display_resource_generation: u64 = 0,
+    /// The header resources before the running command.
+    display_resource_mark: u64 = 0,
     display_resource_trusted: bool = false,
     // 원시 변경/소유권 불확실은 재인증하지 않고 정상 owned 이력만 재검사한다.
     display_resource_recoverable: bool = false,

@@ -35,8 +35,29 @@ pub fn observedOwnedMatch(session: anytype, same: bool) void {
     if (session.display_resource_recoverable and session.display_resource_document != 0 and session.display_resource_generation != 0)
         session.display_resource_trusted = true;
 }
+/// How many header resources of its own the session has. They only ever come at the end.
+fn resourceMark(session: anytype) u64 {
+    const Session = @TypeOf(session.*);
+    if (comptime !@hasField(Session, "display_resource_mark")) return 0;
+    var hash = std.hash.Wyhash.init(0);
+    for ([_]usize{
+        session.paragraph_resources.entries.items.len,
+        session.character_resources.entries.items.len,
+        session.font_resources.entries.items.len,
+        session.cell_backgrounds.items.len,
+    }) |count| hash.update(std.mem.asBytes(&count));
+    return hash.final();
+}
+/// Splitting and joining paragraphs moves text. They add a resource only for a protected paragraph.
+fn onlyMovesText(command: anytype) bool {
+    const name = @tagName(command.kind);
+    for ([_][]const u8{ "plain", "split", "split_anchored", "merge" }) |kind|
+        if (std.mem.eql(u8, name, kind)) return true;
+    return false;
+}
 // 실제 WASM history 분기와 Native 집중 검사가 같은 오류 경계를 사용한다.
 pub fn applyOwned(history: anytype, session: anytype, commands: []const @import("editor_history.zig").Command) anyerror!bool {
+    session.display_resource_mark = resourceMark(session);
     // 실패한 foreign 호출은 그 Session의 표시 상태도 바꾸지 않는다.
     errdefer if (history.ownsSession(session)) pauseReceipt(session);
     return history.applyBatch(session, commands);
@@ -52,8 +73,9 @@ pub fn afterCommands(session: anytype, commands: anytype, changed: bool) void {
         return;
     }
     // 단순 텍스트 경로의 실제 쓰기 범위 감사에 의존한다. JS 메시지 kind를 신뢰하지 않는다.
+    const kept = if (comptime @hasField(@TypeOf(session.*), "display_resource_mark")) session.display_resource_mark == resourceMark(session) else false;
     for (commands) |command| {
-        if (command.kind != .plain) {
+        if (command.kind != .plain and !(kept and onlyMovesText(command))) {
             session.display_resource_generation = clock.issue();
             if (session.display_resource_generation == 0) block(session);
             return;

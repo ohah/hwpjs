@@ -1213,6 +1213,21 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
+    /** Names the header resources as they are now. Null while nothing vouches for them. */
+    displayResourceKey() {
+      ready();
+      if (typeof wasm.hwpx_edit_display_resource_receipt_v1 !== 'function') return null;
+      try {
+        if (!wasm.hwpx_edit_display_resource_receipt_v1()) return null;
+        const bytes = memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len());
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        if (bytes.length !== 24 || view.getUint32(0, true) !== 1 || view.getUint32(4, true) !== 1)
+          return null;
+        return `${view.getBigUint64(8, true)}:${view.getBigUint64(16, true)}`;
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
     paragraphShapes() {
       ready();
       if (typeof wasm.hwpx_edit_paragraph_shapes !== 'function')
