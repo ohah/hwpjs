@@ -15,10 +15,11 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, comptime name
     var missing: std.ArrayList(u8) = .empty;
     for (attrs, names, values) |attribute, name, value| {
         if (value.len == 0 or value.len > 64) return error.InvalidXmlScalar;
-        for (value) |c| if (!std.ascii.isAlphanumeric(c) and c != '_') return error.InvalidXmlScalar;
+        // Colors and negative numbers begin with a sign.
+        for (value, 0..) |c, index| if (!std.ascii.isAlphanumeric(c) and c != '_' and !(index == 0 and value.len > 1 and (c == '#' or c == '-'))) return error.InvalidXmlScalar;
         if (attribute) |existing| {
             const decoded = try existing.toUtf8(scratch, 4096);
-            const equal = if (std.ascii.isDigit(value[0]))
+            const equal = if (std.ascii.isDigit(value[0]) and !std.mem.startsWith(u8, decoded, "-"))
                 try @import("xml_values.zig").unsigned32(decoded) == try std.fmt.parseInt(u32, value, 10)
             else
                 std.mem.eql(u8, std.mem.trim(u8, decoded, " \t\r\n"), value);

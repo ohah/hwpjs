@@ -3,37 +3,53 @@ const model = @import("../model/section_rewrite.zig");
 const fields = @import("table_xml_fields.zig");
 const Work = @import("section_rewrite.zig").Work;
 const uri = @import("document_xml.zig").paragraph_uri;
+const colors = @import("source_color_profile.zig");
+const core_uri = @import("document_xml.zig").core_uri;
 const kinds = @import("drawing_paint_values.zig").shadow_types;
 
 pub fn picture(w: *Work, request: model.Request) !void {
     if (!fields.childIs(w.tree, request.node, "pic")) return error.UnsupportedObjectLook;
     try w.unlocked(request.node);
-    // The image itself is an element of another namespace.
-    var next = w.tree.elements[request.node].first_child;
-    const image = while (next) |at| : (next = w.tree.elements[at].next_sibling) {
-        if (w.tree.elements[at].is("http://www.hancom.co.kr/hwpml/2011/core", "img")) break at;
-    } else return error.UnsupportedObjectLook;
+    const image = core(w, request.node, "img") orelse return error.UnsupportedObjectLook;
     try w.add(try w.tag(image, &.{ "bright", "contrast", "effect" }, .{ try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}), ([_][]const u8{ "REAL_PIC", "GRAY_SCALE", "BLACK_WHITE" })[@intCast(request.value)] }));
 }
 pub fn fixSize(w: *Work, request: model.Request) !void {
     try w.unlocked(request.node);
     try w.add(try w.tag(try w.need(request.node, "sz"), &.{"protect"}, .{if (request.value == 0) "0" else "1"}));
 }
-pub fn shadow(w: *Work, request: model.Request) !void {
-    const node = request.node;
+/// The line of a shape, which every drawing of the format has.
+fn outline(w: *Work, node: usize) !usize {
     for ([_][]const u8{ "rect", "ellipse", "line", "arc", "polygon", "curve" }) |name| {
         if (fields.childIs(w.tree, node, name)) break;
     } else return error.UnsupportedObjectLook;
     try w.unlocked(node);
+    return w.need(node, "lineShape");
+}
+fn core(w: *const Work, node: usize, name: []const u8) ?usize {
+    var next = w.tree.elements[node].first_child;
+    while (next) |at| : (next = w.tree.elements[at].next_sibling) if (w.tree.elements[at].is(core_uri, name)) return at;
+    return null;
+}
+pub fn line(w: *Work, request: model.Request) !void {
+    const names = [_][]const u8{ "NONE", "SOLID", "DOT", "DASH", "DASH_DOT", "DASH_DOT_DOT" };
+    try w.add(try w.tag(try outline(w, request.node), &.{ "color", "width", "style" }, .{
+        try colors.encode(w.a, w.colors, .line_color, request.color),
+        try w.print("{d}", .{request.width}),
+        @import("line_style_values.zig").exchanged(names[@intCast(request.value)]),
+    }));
+}
+pub fn fill(w: *Work, request: model.Request) !void {
+    const before = try outline(w, request.node);
+    const brush = if (request.value == 0) "" else try w.print("<hc:fillBrush xmlns:hc=\"{s}\"><hc:winBrush faceColor=\"{s}\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>", .{ core_uri, try colors.encode(w.a, w.colors, .win_brush_face_color, request.color) });
+    if (core(w, request.node, "fillBrush")) |at| {
+        try w.add(w.whole(at, brush));
+    } else if (brush.len != 0) try w.add(w.after(before, brush));
+}
+pub fn shadow(w: *Work, request: model.Request) !void {
+    const node = request.node;
+    const before = try outline(w, node);
     const values = .{ kinds[@intCast(request.value)], try w.print("#{X:0>6}", .{request.color}), try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}) };
     if (w.child(node, "shadow")) |at| return w.add(try w.tag(at, &.{ "type", "color", "offsetX", "offsetY" }, values));
     // It follows the line and the fill.
-    var before = try w.need(node, "lineShape");
-    var next = w.tree.elements[before].next_sibling;
-    while (next) |at| : (next = w.tree.elements[at].next_sibling) {
-        if (!w.tree.elements[at].is("http://www.hancom.co.kr/hwpml/2011/core", "fillBrush")) continue;
-        before = at;
-        break;
-    }
-    try w.add(w.after(before, try w.print("<hp:shadow xmlns:hp=\"{s}\" type=\"{s}\" color=\"{s}\" offsetX=\"{s}\" offsetY=\"{s}\" alpha=\"0\"/>", .{ uri, values[0], values[1], values[2], values[3] })));
+    try w.add(w.after(core(w, node, "fillBrush") orelse before, try w.print("<hp:shadow xmlns:hp=\"{s}\" type=\"{s}\" color=\"{s}\" offsetX=\"{s}\" offsetY=\"{s}\" alpha=\"0\"/>", .{ uri, values[0], values[1], values[2], values[3] })));
 }

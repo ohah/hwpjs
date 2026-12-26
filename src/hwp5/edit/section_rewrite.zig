@@ -64,6 +64,9 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
         .shadow => try @import("object_look.zig").shadow(&sheet, own),
         .fix_size => try @import("object_look.zig").fixSize(&sheet, own),
         .lock => return error.UnsupportedObjectLock,
+        .line_look => try @import("object_look.zig").line(&sheet, own),
+        .fill => try @import("object_look.zig").fill(&sheet, own),
+        .flow, .stand, .margins => try @import("object_frame.zig").flow(&sheet, own),
         .group => try @import("object_group.zig").group(&sheet, own),
         .ungroup => try @import("object_group.zig").ungroup(&sheet, own.node),
     }

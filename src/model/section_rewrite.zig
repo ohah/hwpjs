@@ -4,7 +4,7 @@ const std = @import("std");
 const affine = @import("../geometry/affine_row.zig");
 pub const Matrix = affine.Matrix;
 pub const identity: Matrix = .{ 1, 0, 0, 0, 1, 0 };
-pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, picture_look, shadow, fix_size, lock };
+pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins };
 /// An object of a new group and its place in the group.
 pub const Member = struct { node: usize, x: i32, y: i32 };
 pub const Request = struct {
@@ -15,15 +15,15 @@ pub const Request = struct {
     /// The first row of the second table, or degrees.
     value: i32 = 0,
     members: []const Member = &.{},
-    /// The new size of an object before it turns.
+    /// The new size of an object before it turns, the width of its line, or the margins above and below it.
     width: u32 = 0,
     height: u32 = 0,
     /// The new distances of a floating object, the side that a new size leaves alone (0 is the start,
-    /// 1 the middle and 2 the end), the brightness and the contrast of a picture, or the distances of
-    /// a shadow.
+    /// 1 the middle and 2 the end), the brightness and the contrast of a picture, the distances of a
+    /// shadow, or the margins to the left and the right.
     x: i32 = 0,
     y: i32 = 0,
-    /// Of a shadow, as 0xRRGGBB.
+    /// Of a shadow, a line or a fill, as 0xRRGGBB.
     color: u32 = 0,
     revision: u64,
 };
@@ -34,7 +34,13 @@ pub fn validate(request: Request) !void {
         .turn_by, .turn_to => if (request.value < -360 or request.value > 360) return error.InvalidSectionRewrite,
         // The effects of a picture, and the kinds of a shadow.
         .picture_look => if (request.value < 0 or request.value > 2 or @abs(request.x) > 100 or @abs(request.y) > 100) return error.InvalidSectionRewrite,
-        .fix_size, .lock => if (request.value < 0 or request.value > 1) return error.InvalidSectionRewrite,
+        // Beside the text, above and below it, behind it or in front of it.
+        .flow => if (request.value < 0 or request.value > 3) return error.InvalidSectionRewrite,
+        // None, solid, dots, dashes, and dashes with one or two dots.
+        .line_look => if (request.value < 0 or request.value > 5 or request.color > 0xffffff) return error.InvalidSectionRewrite,
+        .fill => if (request.value < 0 or request.value > 1 or request.color > 0xffffff) return error.InvalidSectionRewrite,
+        .margins => if (request.x < 0 or request.y < 0 or @max(request.x, request.y) > std.math.maxInt(i16) or @max(request.width, request.height) > std.math.maxInt(i16)) return error.InvalidSectionRewrite,
+        .stand, .fix_size, .lock => if (request.value < 0 or request.value > 1) return error.InvalidSectionRewrite,
         .shadow => if (request.value < 0 or request.value > 8 or request.color > 0xffffff) return error.InvalidSectionRewrite,
         else => if (request.value != 0) return error.InvalidSectionRewrite,
     }
@@ -43,7 +49,7 @@ pub fn validate(request: Request) !void {
         for (request.members[0..index]) |other| if (other.node == member.node) return error.InvalidSectionRewrite;
     }
     if (request.members.len != 0 and request.members[0].node != request.node) return error.InvalidSectionRewrite;
-    if ((request.action == .resize) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite;
+    if (request.action != .margins and request.action != .line_look and (request.action == .resize) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite;
     if (request.action == .resize and (request.x < 0 or request.x > 2 or request.y < 0 or request.y > 2 or @max(request.width, request.height) > std.math.maxInt(i32))) return error.InvalidSectionRewrite;
 }
 

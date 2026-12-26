@@ -34,6 +34,20 @@ pub fn place(s: *rewrite.Sheet, request: model.Request) !void {
     put(i32, common, Common.down, request.y);
 }
 
+/// How the text goes around an object, whether a line of the text holds it, and the room around it.
+pub fn flow(s: *rewrite.Sheet, request: model.Request) !void {
+    const common = try s.own(request.node);
+    if (!@import("../body/object_common.zig").supports(try get(u32, common, 0))) return error.UnsupportedObjectGeometryKind;
+    const flags = try get(u32, common, Common.flags);
+    const value: u32 = @intCast(request.value);
+    switch (request.action) {
+        .flow => put(u32, common, Common.flags, flags & ~@as(u32, 7 << 21) | value << 21),
+        .stand => put(u32, common, Common.flags, flags & ~@as(u32, 1) | value),
+        else => for ([_]i32{ request.x, request.y, @intCast(request.width), @intCast(request.height) }, 0..) |margin, index|
+            put(i16, common, Common.order + 4 + index * 2, @intCast(margin)),
+    }
+}
+
 pub fn resize(s: *rewrite.Sheet, request: model.Request) !void {
     const control = request.node;
     if (try get(u32, s.payload(control), 0) != rules.drawing_id) return error.UnsupportedObjectGeometryKind;

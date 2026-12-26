@@ -19,6 +19,11 @@ export const SECTION_REWRITES = Object.freeze([
   'shadow',
   'fix-size',
   'lock',
+  'line-look',
+  'fill',
+  'flow',
+  'stand',
+  'margins',
 ]);
 export const SECTION_REWRITE_VALUES = Object.freeze([
   'value',
@@ -42,7 +47,10 @@ const node = (value) => within(value, 0, 0xffffffff);
  * `width` and `height` are the size of an object before it turns. `x` and `y` are the new distances of
  * a floating object, the side that a new size leaves alone (0 is the start, 1 the middle, 2 the
  * end), the brightness and the contrast of a picture, or the distances of a shadow, whose kind is
- * `value`.
+ * `value`. A line has its width in `width` and its style in `value`, and a fill is 0 for none or 1
+ * for one color. `flow` puts the text beside an object (0), above and below it (1), before it (2) or
+ * behind it (3), and `stand` puts it into a line of the text. Margins are `x` and `y` for the left and
+ * the right, `width` and `height` for the top and the bottom.
  */
 export function checkedSectionRewrite(input) {
   const own = Object.keys(Object.getOwnPropertyDescriptors(input ?? {}));

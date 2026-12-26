@@ -54,6 +54,24 @@ pub fn place(w: *Work, request: model.Request) !void {
     try w.flow(request.node);
 }
 
+/// How the text goes around an object, whether a line of the text holds it, and the room around it.
+pub fn flow(w: *Work, request: model.Request) !void {
+    const node = request.node;
+    if (!known(w, node) and !fields.childIs(w.tree, node, "equation")) return error.UnsupportedObjectGeometryKind;
+    try w.unlocked(node);
+    switch (request.action) {
+        .flow => try w.add(try w.tag(node, &.{"textWrap"}, .{([_][]const u8{ "SQUARE", "TOP_AND_BOTTOM", "BEHIND_TEXT", "IN_FRONT_OF_TEXT" })[@intCast(request.value)]})),
+        .stand => try w.add(try w.tag(try w.need(node, "pos"), &.{"treatAsChar"}, .{if (request.value == 0) "0" else "1"})),
+        else => {
+            const values = .{ try w.print("{d}", .{request.x}), try w.print("{d}", .{request.y}), try w.print("{d}", .{request.width}), try w.print("{d}", .{request.height}) };
+            if (w.child(node, "outMargin")) |at| {
+                try w.add(try w.tag(at, &.{ "left", "right", "top", "bottom" }, values));
+            } else try w.add(w.after(try w.need(node, "pos"), try w.print("<hp:outMargin xmlns:hp=\"{s}\" left=\"{s}\" right=\"{s}\" top=\"{s}\" bottom=\"{s}\"/>", .{ @import("document_xml.zig").paragraph_uri, values[0], values[1], values[2], values[3] })));
+        },
+    }
+    try w.flow(node);
+}
+
 pub fn resize(w: *Work, request: model.Request) !void {
     const node = request.node;
     if (!known(w, node)) return error.UnsupportedObjectGeometryKind;

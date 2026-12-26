@@ -27,8 +27,10 @@ pub fn fixSize(s: *rewrite.Sheet, request: model.Request) !void {
     if ((flags >> 3) & 3 != 2) return error.UnsupportedObjectSizeProtection;
     put(u32, common, rewrite.Common.flags, if (request.value == 0) flags & ~@as(u32, 1 << 20) else flags | 1 << 20);
 }
-pub fn shadow(s: *rewrite.Sheet, request: model.Request) !void {
-    const node = try component(s, request.node);
+const Look = struct { node: usize, bytes: []u8, extra: usize, style: @import("../body/drawing_style.zig").Style, rest: []const u8 };
+/// The line, the fill and the shadow of a shape. `rest` follows the shadow.
+fn look(s: *rewrite.Sheet, control: usize) !Look {
+    const node = try component(s, control);
     const bytes = try s.own(node);
     const shape = try @import("../body/shape_component.zig").Component.parse(bytes, .double_id);
     switch (shape.id) {
@@ -36,13 +38,44 @@ pub fn shadow(s: *rewrite.Sheet, request: model.Request) !void {
         else => return error.UnsupportedObjectLook,
     }
     const style = try @import("../body/drawing_style.zig").Style.parseWithTail(shape.extra, .observed13, .alpha_shadow);
-    const extra = switch (style.tail) {
+    return .{ .node = node, .bytes = bytes, .extra = bytes.len - shape.extra.len, .style = style, .rest = switch (style.tail) {
         .known => |known| known.extra,
         else => return error.UnsupportedObjectLook,
-    };
-    const at = bytes.len - extra.len - 16;
-    put(u32, bytes, at, @intCast(request.value));
-    put(u32, bytes, at + 4, @byteSwap(request.color) >> 8);
-    put(i32, bytes, at + 8, request.x);
-    put(i32, bytes, at + 12, request.y);
+    } };
+}
+fn bgr(color: u32) u32 {
+    return @byteSwap(color) >> 8;
+}
+pub fn line(s: *rewrite.Sheet, request: model.Request) !void {
+    const own = try look(s, request.node);
+    // The format counts dashes before dots.
+    const style = ([_]u32{ 0, 1, 3, 2, 4, 5 })[@intCast(request.value)];
+    put(u32, own.bytes, own.extra, bgr(request.color));
+    put(u32, own.bytes, own.extra + 4, request.width);
+    // A line that was not there has no ends of its own yet.
+    const old = try rewrite.get(u32, own.bytes, own.extra + 8);
+    const ends: u32 = if (old & 63 == 0 and style != 0) 1 << 6 else old & (15 << 6);
+    put(u32, own.bytes, own.extra + 8, old & ~@as(u32, 1023) | ends | style);
+}
+pub fn fill(s: *rewrite.Sheet, request: model.Request) !void {
+    const own = try look(s, request.node);
+    var out: std.ArrayList(u8) = .empty;
+    // After the color, the width, the style and the outline of the line.
+    try out.appendSlice(s.a, own.bytes[0 .. own.extra + 13]);
+    if (request.value == 0) {
+        for (0..2) |_| try rewrite.number(s.a, &out, u32, 0);
+    } else {
+        for ([_]u32{ 1, bgr(request.color), 0, std.math.maxInt(u32), 0 }) |value| try rewrite.number(s.a, &out, u32, value);
+        try out.append(s.a, 0);
+    }
+    try out.appendSlice(s.a, own.bytes[own.bytes.len - own.rest.len - 16 ..]);
+    try s.set(own.node, out.items);
+}
+pub fn shadow(s: *rewrite.Sheet, request: model.Request) !void {
+    const own = try look(s, request.node);
+    const at = own.bytes.len - own.rest.len - 16;
+    put(u32, own.bytes, at, @intCast(request.value));
+    put(u32, own.bytes, at + 4, bgr(request.color));
+    put(i32, own.bytes, at + 8, request.x);
+    put(i32, own.bytes, at + 12, request.y);
 }

@@ -29,7 +29,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     defer doc.deinit(a);
     try @import("file_transform_security.zig").validate(a, &doc, options.max_xml_bytes);
     const ids = try @import("inline_object_insert.zig").nextPackageIds(scratch, &doc, 600, options.max_xml_bytes, options.max_output_bytes);
-    var work: Work = .{ .a = scratch, .tree = tree, .limit = options.max_xml_bytes, .ids = ids, .order = try @import("control_insert.zig").nextOrder(&saved) };
+    var work: Work = .{ .a = scratch, .tree = tree, .limit = options.max_xml_bytes, .ids = ids, .order = try @import("control_insert.zig").nextOrder(&saved), .colors = try @import("document_provenance.zig").profile(&saved) };
     var raised: ?Tree = null;
     defer if (raised) |*value| value.deinit(a);
     switch (request.action) {
@@ -42,6 +42,9 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         .picture_look => try @import("object_look.zig").picture(&work, own),
         .shadow => try @import("object_look.zig").shadow(&work, own),
         .fix_size => try @import("object_look.zig").fixSize(&work, own),
+        .line_look => try @import("object_look.zig").line(&work, own),
+        .fill => try @import("object_look.zig").fill(&work, own),
+        .flow, .stand, .margins => try @import("object_frame.zig").flow(&work, own),
         .lock => try work.add(try work.tag(own.node, &.{"lock"}, .{if (own.value == 0) "0" else "1"})),
         .group => try @import("object_group.zig").group(&work, own),
         .ungroup => {
@@ -82,6 +85,8 @@ pub const Work = struct {
     limit: usize,
     ids: []const u32,
     order: u32,
+    /// How the document writes its colors.
+    colors: @import("source_color_profile.zig").Profile = .{},
     used: usize = 0,
     changes: std.ArrayList(writer.Change) = .empty,
     flowed: std.ArrayList(usize) = .empty,

@@ -35,7 +35,15 @@ export type SectionRewriteAction =
   | 'picture-look'
   | 'shadow'
   | 'fix-size'
-  | 'lock';
+  | 'lock'
+  /** The color, the width and the style of a line. */
+  | 'line-look'
+  | 'fill'
+  /** How the text goes around an object. */
+  | 'flow'
+  /** Whether a line of the text holds an object like a letter. */
+  | 'stand'
+  | 'margins';
 export interface ObjectGeometryOwner {
   readonly ownerNode: number;
   readonly componentNode: number | null;

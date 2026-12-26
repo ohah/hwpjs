@@ -2,7 +2,9 @@ const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
 pub const shadow_types = [_][]const u8{ "NONE", "PARALLEL_LEFTTOP", "PARALLEL_RIGHTTOP", "PARALLEL_LEFTBOTTOM", "PARALLEL_RIGHTBOTTOM", "SHEAR_LEFTTOP", "SHEAR_RIGHTTOP", "SHEAR_LEFTBOTTOM", "SHEAR_RIGHTBOTTOM", "PERS_LEFTTOP", "PERS_RIGHTTOP", "PERS_LEFTBOTTOM", "PERS_RIGHTBOTTOM", "SCALE_NARROW", "SCALE_ENLARGE" };
-pub const Values = struct { fill_node: ?usize, shadow_node: ?usize, shadow_type: ?u32 };
+/// The color is 0xRRGGBB. A shadow that is not there has none.
+pub const Shadow = struct { color: u32, x: i32, y: i32 };
+pub const Values = struct { fill_node: ?usize, shadow_node: ?usize, shadow_type: ?u32, shadow: ?Shadow = null };
 
 fn child(tree: *const Tree, node: usize, name: []const u8) !?usize {
     if (std.mem.eql(u8, name, "fillBrush")) {
@@ -60,8 +62,23 @@ fn readComponent(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
             }
             if (result.shadow_type == null) return error.UnsupportedDrawingShadowType;
         }
+        if ((result.shadow_type orelse 0) != 0) result.shadow = shadowValues(a, tree, shadow) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => null,
+        };
     }
     return result;
+}
+
+fn shadowValues(a: std.mem.Allocator, tree: *const Tree, node: usize) !Shadow {
+    var numbers: [3]i64 = undefined;
+    for ([_][]const u8{ "color", "offsetX", "offsetY" }, &numbers) |name, *number| {
+        const raw = try tree.attributeValue(a, node, "", name) orelse return error.MissingDrawingShadowValue;
+        const text = try raw.toUtf8(a, 4096);
+        defer a.free(text);
+        number.* = if (number == &numbers[0]) try std.fmt.parseInt(u24, std.mem.trimStart(u8, text, "#"), 16) else try std.fmt.parseInt(i64, text, 10);
+    }
+    return .{ .color = @intCast(numbers[0]), .x = @truncate(numbers[1]), .y = @truncate(numbers[2]) };
 }
 
 fn allocationCase(a: std.mem.Allocator) !void {
