@@ -769,7 +769,7 @@ export function layoutTableBodyContent(
               paginatePictureRows(rows, setting, flows, picturesIn(rows), body, options),
           }
         : {};
-  const flowing = withoutSpaceBelowTables(sequence, entries);
+  const flowing = withoutSpaceBelowTables(sequence, entries, flows);
   let result = layoutMeasuredMultipleTables(entries, flowing, setting, flows, {
     maxRows,
     rowFitsColumn: inlineTableRowFitsPaper,

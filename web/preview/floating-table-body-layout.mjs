@@ -449,7 +449,18 @@ export function layoutFloatingTableBody(
             return unavailable('PageFlowLimit');
           cursor += below.height;
         }
-        if (!spaceBelow(paragraphSpacePixels(paragraph.paragraphShape?.after)))
+        // Text beside or over a table keeps the line of the paragraph that holds the table.
+        const line =
+          below || table.sourceGeometry?.text_wrap === 1
+            ? 0
+            : above +
+              paragraphLineProbeHeight(
+                paragraph.paragraphShape,
+                (text, at) => measure(text, paragraph, at, 'text'),
+                0,
+                DEFAULT_ROW_HEIGHT,
+              );
+        if (!spaceBelow(line + paragraphSpacePixels(paragraph.paragraphShape?.after)))
           return unavailable('UnsupportedPageSpacing');
         continue;
       }

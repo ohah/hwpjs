@@ -6,8 +6,12 @@ import { signedInt32 } from './signed-int32.mjs';
 /**
  * Text goes on right below a table that keeps it above and below. The space after its paragraph and
  * the space before the next one were used up above the table: 24 of 24 saved paragraphs start there.
+ * A paragraph that turns the page is not below the table, and keeps its space.
  */
-export function withoutSpaceBelowTables(sequence, entries) {
+export function withoutSpaceBelowTables(sequence, entries, flows = []) {
+  const turned = new Set(
+    flows.filter((flow) => flow.page_break === true).map((flow) => flow.paragraph),
+  );
   let below = false;
   return sequence.filter((row) => {
     if (row.tableIndex !== undefined) {
@@ -21,7 +25,7 @@ export function withoutSpaceBelowTables(sequence, entries) {
         source.vertical_relative === 2;
       return true;
     }
-    if (below && row.kind === 'gap' && !row.ownLine) return false;
+    if (below && row.kind === 'gap' && !row.ownLine && !turned.has(row.paragraph)) return false;
     below = false;
     return true;
   });
