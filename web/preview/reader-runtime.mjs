@@ -77,6 +77,7 @@ import {
 import { validateCellStylesMessage } from '../../js/cell-style-command.mjs';
 import { formattingCapabilities, queryAtomicFormatting } from './atomic-formatting-command.mjs';
 import { createDisplayResourceCache } from './display-resource-cache.mjs';
+import { hasWasmFunction, wasmModuleExports } from './wasm-module-exports.mjs';
 import { createHwp5Reader } from '../../js/hwp5.mjs';
 import {
   availableSectionsCapability,
@@ -284,9 +285,7 @@ export function createReaderRuntime({
     consent: (value) => requirePasswordRemovalConsent(protectionRemoved, value),
   });
   function normalizationMetadataAvailable() {
-    return WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_normalization_info' && entry.kind === 'function',
-    );
+    return hasWasmFunction(module, 'hwp5_edit_normalization_info');
   }
   // The range of one message, replaced together with the objects in it.
   function replaceObjects(message) {
@@ -343,9 +342,8 @@ export function createReaderRuntime({
   function outsideFieldRange(section, paragraph, start, end) {
     if (hwpxCreatedTablesPending && !editor.createdTableHostMode(section)) return false;
     return (
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === 'hwpx_edit_can_edit_outside_field' && entry.kind === 'function',
-      ) && editor.canEditOutsideField(section, paragraph, start, end)
+      hasWasmFunction(module, 'hwpx_edit_can_edit_outside_field') &&
+      editor.canEditOutsideField(section, paragraph, start, end)
     );
   }
   function hwp5DisplayProjection() {
@@ -361,11 +359,7 @@ export function createReaderRuntime({
       'hwp5_edit_para_shape_count',
       'hwp5_edit_para_shape_id',
       'hwp5_edit_set_paragraph_format',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
   }
   async function refreshHwp5PreviewFallback() {
     if (historyEnabled && editor?.supportsCurrentTextPreview?.()) return;
@@ -388,11 +382,7 @@ export function createReaderRuntime({
         'hwp5_edit_current_references',
         'hwp5_edit_copy_current_text',
         'hwp5_edit_splice_current',
-      ].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
-      )
+      ].every((name) => hasWasmFunction(module, name))
     );
   }
   function refreshCurrentHwp5Preview() {
@@ -842,11 +832,7 @@ export function createReaderRuntime({
         'hwp5_edit_table_bindings',
         'hwp5_edit_cell_layout_sources',
         'hwp5_edit_table_layout_sources',
-      ].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
-      );
+      ].every((name) => hasWasmFunction(module, name));
     content.sourceTableCellHeightAvailable = content.sourceTableCellWidthAvailable;
     content.sourceTableGridAvailable = editor?.supportsSourceTableGrid?.() === true;
     content.sourceTableCellMergeAvailable = editor?.supportsSourceTableCellMerge?.() === true;
@@ -859,9 +845,7 @@ export function createReaderRuntime({
       'hwp5_edit_open_observed_docinfo',
       'hwp5_edit_observed_docinfo_diagnostics',
     ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.kind === 'function' && entry.name === name,
-      ),
+      wasmModuleExports(module).some((entry) => entry.kind === 'function' && entry.name === name),
     );
     if (observedDocInfoAvailable) {
       content.observedDocInfoEditingAvailable =
@@ -882,161 +866,132 @@ export function createReaderRuntime({
     content.normalizationEditingAvailable =
       normalizationMetadataAvailable() &&
       hwp5StyleOpenError === 'RepairedSourceUnsupported' &&
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === normalizationExport && entry.kind === 'function',
-      );
+      hasWasmFunction(module, normalizationExport);
     if (editor?.supportsNormalizationInfo()) content.normalizationInfo = editor.normalizationInfo();
-    content.documentWindowAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_field_spans' && entry.kind === 'function',
-    );
+    content.documentWindowAvailable = hasWasmFunction(module, 'hwp5_edit_field_spans');
     if (preview.primarySource === 'distribution_viewtext')
       content.primarySource = preview.primarySource;
     content.distributionEditingAvailable =
       preview.primarySource === 'distribution_viewtext' &&
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === 'hwp5_edit_open_distribution' && entry.kind === 'function',
-      ) &&
+      hasWasmFunction(module, 'hwp5_edit_open_distribution') &&
       (hwp5StyleOpenError !== 'RepairedSourceUnsupported' || content.normalizationEditingAvailable);
-    content.paragraphAlignmentAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_paragraph_alignment' && entry.kind === 'function',
+    content.paragraphAlignmentAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_paragraph_alignment',
     );
-    content.paragraphMarginsAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_paragraph_margins' && entry.kind === 'function',
+    content.paragraphMarginsAvailable = hasWasmFunction(module, 'hwp5_edit_set_paragraph_margins');
+    content.paragraphSpacingAvailable = hasWasmFunction(module, 'hwp5_edit_set_paragraph_spacing');
+    content.characterPropertiesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_properties',
     );
-    content.paragraphSpacingAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_paragraph_spacing' && entry.kind === 'function',
+    content.characterPropertiesRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_properties_ranges',
     );
-    content.characterPropertiesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_properties' && entry.kind === 'function',
-    );
-    content.characterPropertiesRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_properties_ranges' && entry.kind === 'function',
-    );
-    content.paragraphReplacementAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_replace_paragraph_ranges' && entry.kind === 'function',
+    content.paragraphReplacementAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_replace_paragraph_ranges',
     );
     content.objectRangeReplacementAvailable = objectRangesAvailable(module, format);
     content.characterUnderlineAvailable = [
       'hwp5_edit_set_character_underline',
       'hwp5_edit_character_underlines',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
     content.characterStrikeAvailable = [
       'hwp5_edit_set_character_strike',
       'hwp5_edit_character_strikes',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
     content.characterStrikeRangesAvailable =
       content.characterStrikeAvailable &&
-      WebAssembly.Module.exports(module).some(
-        (entry) =>
-          entry.name === 'hwp5_edit_set_character_strike_ranges' && entry.kind === 'function',
-      );
+      hasWasmFunction(module, 'hwp5_edit_set_character_strike_ranges');
     content.characterUnderlineRangesAvailable =
       content.characterUnderlineAvailable &&
-      WebAssembly.Module.exports(module).some(
-        (entry) =>
-          entry.name === 'hwp5_edit_set_character_underline_ranges' && entry.kind === 'function',
-      );
-    content.characterUnderlineColorAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_underline_color' && entry.kind === 'function',
+      hasWasmFunction(module, 'hwp5_edit_set_character_underline_ranges');
+    content.characterUnderlineColorAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_underline_color',
     );
     content.characterStrikeColorAvailable =
       content.characterStrikeAvailable &&
       ['hwp5_edit_set_character_strike_color', 'hwp5_edit_character_strike_styles'].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
+        hasWasmFunction(module, name),
       );
-    content.characterTextColorAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_text_color' && entry.kind === 'function',
+    content.characterTextColorAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_text_color',
     );
-    content.characterShadeAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_shade' && entry.kind === 'function',
+    content.characterShadeAvailable = hasWasmFunction(module, 'hwp5_edit_set_character_shade');
+    content.characterEffectAvailable = hasWasmFunction(module, 'hwp5_edit_set_character_effect');
+    content.characterEffectExclusiveAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_effect_exclusive',
     );
-    content.characterEffectAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_effect' && entry.kind === 'function',
-    );
-    content.characterEffectExclusiveAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_effect_exclusive' && entry.kind === 'function',
-    );
-    content.characterEffectRangesExclusiveAvailable = WebAssembly.Module.exports(module).some(
+    content.characterEffectRangesExclusiveAvailable = wasmModuleExports(module).some(
       (entry) =>
         entry.name === 'hwp5_edit_set_character_effect_ranges_exclusive' &&
         entry.kind === 'function',
     );
-    content.characterOutlineAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_outline' && entry.kind === 'function',
+    content.characterOutlineAvailable = hasWasmFunction(module, 'hwp5_edit_set_character_outline');
+    content.characterOutlineRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_outline_ranges',
     );
-    content.characterOutlineRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_outline_ranges' && entry.kind === 'function',
+    content.characterOutlineExtendedAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_outline_extended',
     );
-    content.characterOutlineExtendedAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_outline_extended' && entry.kind === 'function',
-    );
-    content.characterOutlineRangesExtendedAvailable = WebAssembly.Module.exports(module).some(
+    content.characterOutlineRangesExtendedAvailable = wasmModuleExports(module).some(
       (entry) =>
         entry.name === 'hwp5_edit_set_character_outline_ranges_extended' &&
         entry.kind === 'function',
     );
-    content.characterEffectRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_effect_ranges' && entry.kind === 'function',
+    content.characterEffectRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_effect_ranges',
     );
-    content.characterFontAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_font' && entry.kind === 'function',
+    content.characterFontAvailable = hasWasmFunction(module, 'hwp5_edit_set_character_font');
+    content.characterFontNameAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_font_name',
     );
-    content.characterFontNameAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_font_name' && entry.kind === 'function',
+    content.namedFontTextAvailable = hasWasmFunction(module, 'hwp5_edit_splice_font_name');
+    content.characterPropertyTextAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_splice_character_properties',
     );
-    content.namedFontTextAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_splice_font_name' && entry.kind === 'function',
+    content.namedFontPropertyTextAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_splice_font_name_properties',
     );
-    content.characterPropertyTextAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_splice_character_properties' && entry.kind === 'function',
+    content.namedFontReplacementAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_replace_paragraph_ranges_font_name',
     );
-    content.namedFontPropertyTextAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_splice_font_name_properties' && entry.kind === 'function',
+    content.characterPropertyReplacementAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_replace_paragraph_ranges_properties',
     );
-    content.namedFontReplacementAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_replace_paragraph_ranges_font_name' && entry.kind === 'function',
-    );
-    content.characterPropertyReplacementAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_replace_paragraph_ranges_properties' && entry.kind === 'function',
-    );
-    content.namedFontPropertyReplacementAvailable = WebAssembly.Module.exports(module).some(
+    content.namedFontPropertyReplacementAvailable = wasmModuleExports(module).some(
       (entry) =>
         entry.name === 'hwp5_edit_replace_paragraph_ranges_font_name_properties' &&
         entry.kind === 'function',
     );
-    content.characterFontNameRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_font_name_ranges' && entry.kind === 'function',
+    content.characterFontNameRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_font_name_ranges',
     );
-    content.characterFontRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_font_ranges' && entry.kind === 'function',
+    content.characterFontRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_font_ranges',
     );
-    content.characterTextColorRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwp5_edit_set_character_text_color_ranges' && entry.kind === 'function',
+    content.characterTextColorRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_text_color_ranges',
     );
-    content.characterShadeRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwp5_edit_set_character_shade_ranges' && entry.kind === 'function',
+    content.characterShadeRangesAvailable = hasWasmFunction(
+      module,
+      'hwp5_edit_set_character_shade_ranges',
     );
     if (protectionRemoved) content.passwordProtectionRemoved = true;
     attachHwp5TextSourcePolicy(editor, content);
@@ -1085,9 +1040,7 @@ export function createReaderRuntime({
       editor,
       prepared,
       ['hwp5_edit_formula_sources', 'hwp5_edit_set_formula_definition'].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
+        hasWasmFunction(module, name),
       ),
     );
     // Bind each EQEDIT before resolving a neighboring chart's physical
@@ -1177,11 +1130,12 @@ export function createReaderRuntime({
       content.hwpxHyperlinkDiscoveryAvailable = true;
     content.paragraphBreakAvailable = editor?.supportsParagraphBreaks?.() === true;
     if (!content.window) attachHwpxFormulas(editor, content);
-    content.formulaDefinitionAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_formula_definition' && entry.kind === 'function',
+    content.formulaDefinitionAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_formula_definition',
     );
     const formulaExports = new Set(
-      WebAssembly.Module.exports(module)
+      wasmModuleExports(module)
         .filter((entry) => entry.kind === 'function')
         .map((entry) => entry.name),
     );
@@ -1201,139 +1155,116 @@ export function createReaderRuntime({
     );
     const formulaResultParagraph = createFormulaResultParagraphFilter(editor, formulaExports);
     const formulaDisplay = createFormulaResultDisplayLookup(editor, formulaExports);
-    content.paragraphAlignmentAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_paragraph_alignment' && entry.kind === 'function',
+    content.paragraphAlignmentAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_paragraph_alignment',
     );
-    content.paragraphMarginsAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_paragraph_margins' && entry.kind === 'function',
+    content.paragraphMarginsAvailable = hasWasmFunction(module, 'hwpx_edit_set_paragraph_margins');
+    content.paragraphSpacingAvailable = hasWasmFunction(module, 'hwpx_edit_set_paragraph_spacing');
+    content.characterPropertiesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_properties',
     );
-    content.paragraphSpacingAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_paragraph_spacing' && entry.kind === 'function',
+    content.characterPropertiesRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_properties_ranges',
     );
-    content.characterPropertiesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_properties' && entry.kind === 'function',
-    );
-    content.characterPropertiesRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_properties_ranges' && entry.kind === 'function',
-    );
-    content.paragraphReplacementAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_replace_paragraph_ranges' && entry.kind === 'function',
+    content.paragraphReplacementAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_replace_paragraph_ranges',
     );
     content.objectRangeReplacementAvailable = objectRangesAvailable(module, format);
     content.characterUnderlineAvailable = [
       'hwpx_edit_set_character_underline',
       'hwpx_edit_character_underlines',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
     content.characterStrikeAvailable = [
       'hwpx_edit_set_character_strike',
       'hwpx_edit_character_strikes',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
     content.characterStrikeRangesAvailable =
       content.characterStrikeAvailable &&
-      WebAssembly.Module.exports(module).some(
-        (entry) =>
-          entry.name === 'hwpx_edit_set_character_strike_ranges' && entry.kind === 'function',
-      );
+      hasWasmFunction(module, 'hwpx_edit_set_character_strike_ranges');
     content.characterUnderlineRangesAvailable =
       content.characterUnderlineAvailable &&
-      WebAssembly.Module.exports(module).some(
-        (entry) =>
-          entry.name === 'hwpx_edit_set_character_underline_ranges' && entry.kind === 'function',
-      );
-    content.characterUnderlineColorAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_underline_color' && entry.kind === 'function',
+      hasWasmFunction(module, 'hwpx_edit_set_character_underline_ranges');
+    content.characterUnderlineColorAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_underline_color',
     );
     content.characterStrikeColorAvailable =
       content.characterStrikeAvailable &&
       ['hwpx_edit_set_character_strike_color', 'hwpx_edit_character_strike_styles'].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
+        hasWasmFunction(module, name),
       );
-    content.characterTextColorAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_text_color' && entry.kind === 'function',
+    content.characterTextColorAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_text_color',
     );
-    content.characterShadeAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_shade' && entry.kind === 'function',
+    content.characterShadeAvailable = hasWasmFunction(module, 'hwpx_edit_set_character_shade');
+    content.characterEffectAvailable = hasWasmFunction(module, 'hwpx_edit_set_character_effect');
+    content.characterEffectExclusiveAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_effect_exclusive',
     );
-    content.characterEffectAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_effect' && entry.kind === 'function',
-    );
-    content.characterEffectExclusiveAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_effect_exclusive' && entry.kind === 'function',
-    );
-    content.characterEffectRangesExclusiveAvailable = WebAssembly.Module.exports(module).some(
+    content.characterEffectRangesExclusiveAvailable = wasmModuleExports(module).some(
       (entry) =>
         entry.name === 'hwpx_edit_set_character_effect_ranges_exclusive' &&
         entry.kind === 'function',
     );
-    content.characterOutlineAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_outline' && entry.kind === 'function',
-    );
-    content.characterOutlineRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_outline_ranges' && entry.kind === 'function',
+    content.characterOutlineAvailable = hasWasmFunction(module, 'hwpx_edit_set_character_outline');
+    content.characterOutlineRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_outline_ranges',
     );
     content.characterOutlineExtendedAvailable = false;
     content.characterOutlineRangesExtendedAvailable = false;
-    content.characterEffectRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_effect_ranges' && entry.kind === 'function',
+    content.characterEffectRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_effect_ranges',
     );
-    content.characterFontAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_font' && entry.kind === 'function',
+    content.characterFontAvailable = hasWasmFunction(module, 'hwpx_edit_set_character_font');
+    content.characterFontNameAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_font_name',
     );
-    content.characterFontNameAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_font_name' && entry.kind === 'function',
+    content.namedFontTextAvailable = hasWasmFunction(module, 'hwpx_edit_splice_font_name');
+    content.characterPropertyTextAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_splice_character_properties',
     );
-    content.namedFontTextAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_splice_font_name' && entry.kind === 'function',
+    content.namedFontPropertyTextAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_splice_font_name_properties',
     );
-    content.characterPropertyTextAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_splice_character_properties' && entry.kind === 'function',
+    content.namedFontReplacementAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_replace_paragraph_ranges_font_name',
     );
-    content.namedFontPropertyTextAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_splice_font_name_properties' && entry.kind === 'function',
+    content.characterPropertyReplacementAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_replace_paragraph_ranges_properties',
     );
-    content.namedFontReplacementAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_replace_paragraph_ranges_font_name' && entry.kind === 'function',
-    );
-    content.characterPropertyReplacementAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_replace_paragraph_ranges_properties' && entry.kind === 'function',
-    );
-    content.namedFontPropertyReplacementAvailable = WebAssembly.Module.exports(module).some(
+    content.namedFontPropertyReplacementAvailable = wasmModuleExports(module).some(
       (entry) =>
         entry.name === 'hwpx_edit_replace_paragraph_ranges_font_name_properties' &&
         entry.kind === 'function',
     );
-    content.characterFontNameRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_font_name_ranges' && entry.kind === 'function',
+    content.characterFontNameRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_font_name_ranges',
     );
-    content.characterFontRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_font_ranges' && entry.kind === 'function',
+    content.characterFontRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_font_ranges',
     );
-    content.characterTextColorRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) =>
-        entry.name === 'hwpx_edit_set_character_text_color_ranges' && entry.kind === 'function',
+    content.characterTextColorRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_text_color_ranges',
     );
-    content.characterShadeRangesAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_character_shade_ranges' && entry.kind === 'function',
+    content.characterShadeRangesAvailable = hasWasmFunction(
+      module,
+      'hwpx_edit_set_character_shade_ranges',
     );
     let units = 0;
     const fieldLinkGuard = createFieldLinkDisplayGuard();
@@ -1341,9 +1272,7 @@ export function createReaderRuntime({
     const automaticNumberSnapshot = createAutomaticNumberDisplaySnapshot(editor);
     const nextMerge = new Map(),
       previousMerge = new Map();
-    const neighborAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_paragraph_neighbors' && entry.kind === 'function',
-    );
+    const neighborAvailable = hasWasmFunction(module, 'hwpx_edit_paragraph_neighbors');
     for (const section of new Set(content.paragraphs.map((p) => p.section))) {
       for (const row of editor.paragraphTextSnapshot(section))
         currentText.set(`${section}:${row.paragraph - 1}`, row);
@@ -1442,10 +1371,7 @@ export function createReaderRuntime({
       const readOnly = !paragraph.clipped && !paragraph.plainEditable && !paragraph.anchorEditable;
       if (
         (paragraph.fieldLabels.length || (readOnly && !paragraph.fieldReadOnlyReason)) &&
-        WebAssembly.Module.exports(module).some(
-          (entry) =>
-            entry.name === 'hwpx_edit_field_label_display_text' && entry.kind === 'function',
-        )
+        hasWasmFunction(module, 'hwpx_edit_field_label_display_text')
       )
         units += (paragraph.fieldLabels.length ? projectFieldLabelDisplay : projectReadOnlyDisplay)(
           editor,
@@ -1458,9 +1384,7 @@ export function createReaderRuntime({
         (paragraph.anchorEditable ||
           ((paragraph.plainEditable || paragraph.fieldLabels.length > 0) &&
             /[\t\r\n\ufffc]/.test(paragraph.text))) &&
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwpx_edit_split_anchored' && entry.kind === 'function',
-        );
+        hasWasmFunction(module, 'hwpx_edit_split_anchored');
       units += fieldLinkGuard.read(
         paragraph.section,
         () => {
@@ -1525,31 +1449,16 @@ export function createReaderRuntime({
         'hwpx_edit_dutmal_sites',
         'hwpx_edit_dutmal_text',
         'hwpx_edit_dutmal_display_text',
-      ].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
-      ),
+      ].every((name) => hasWasmFunction(module, name)),
     );
     attachCharacterCompositions(editor, content);
-    attachEquations(
-      editor,
-      content,
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === 'hwpx_edit_equation_sites' && entry.kind === 'function',
-      ),
-    );
+    attachEquations(editor, content, hasWasmFunction(module, 'hwpx_edit_equation_sites'));
     attachEquationRendering(
       editor,
       content,
-      content.equationAvailable &&
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'equation_process' && entry.kind === 'function',
-        ),
+      content.equationAvailable && hasWasmFunction(module, 'equation_process'),
       undefined,
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === 'hwpx_edit_equation_styles' && entry.kind === 'function',
-      ),
+      hasWasmFunction(module, 'hwpx_edit_equation_styles'),
     );
     attachNoteReferences(editor, content);
     attachDrawingTextBindings(editor, content);
@@ -1561,28 +1470,17 @@ export function createReaderRuntime({
         'hwpx_edit_form_source_attributes',
         'hwpx_edit_checkbox_state',
         'hwpx_edit_set_checkbox_state',
-      ].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
-      ),
+      ].every((name) => hasWasmFunction(module, name)),
     );
     if (protectionRemoved) content.passwordProtectionRemoved = true;
     const styleAvailable = ['hwpx_edit_character_shapes', 'hwpx_edit_character_ranges'].every(
-      (name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
+      (name) => hasWasmFunction(module, name),
     );
     const paragraphAvailable = [
       'hwpx_edit_paragraph_shape_ids',
       'hwpx_edit_paragraph_shape_refs',
       'hwpx_edit_set_paragraph_format',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
     const tableContent = attachHwpxTables(
       resources,
       attachHwpxStyles(resources, content, styleAvailable),
@@ -1612,9 +1510,7 @@ export function createReaderRuntime({
       editor,
       displayed,
       ['hwpx_edit_picture_caption', 'hwpx_edit_picture_caption_bindings'].every((name) =>
-        WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === name && entry.kind === 'function',
-        ),
+        hasWasmFunction(module, name),
       ),
     );
     attachHwpxPictureWatermarks(displayed);
@@ -1638,16 +1534,9 @@ export function createReaderRuntime({
       'hwpx_edit_insert_table',
       'hwpx_edit_set_created_cell_text',
       'hwpx_edit_save_for_display',
-    ].every((name) =>
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === 'function',
-      ),
-    );
+    ].every((name) => hasWasmFunction(module, name));
     displayed.tableCreationResources =
-      creationAvailable &&
-      WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === 'hwpx_edit_table_creation_resources' && entry.kind === 'function',
-      )
+      creationAvailable && hasWasmFunction(module, 'hwpx_edit_table_creation_resources')
         ? resources.tableCreationResources()
         : null;
     const result = attachCreatedTables(
@@ -1665,9 +1554,7 @@ export function createReaderRuntime({
     result.sourceTableCellMergeAvailable = editor?.supportsSourceTableCellMerge?.() === true;
     result.sourceTableCellMergeWithSpansAvailable =
       editor?.supportsSourceTableCellMergeWithSpans?.() === true;
-    result.sourceTableCellWidthAvailable = WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === 'hwpx_edit_set_cell_sizes' && entry.kind === 'function',
-    );
+    result.sourceTableCellWidthAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_sizes');
     result.sourceTableCellHeightAvailable = result.sourceTableCellWidthAvailable;
     hwpxCreatedTablesPending = result.createdTableHostPending;
     return attachParagraphNumbering(editor, result);
@@ -1697,7 +1584,7 @@ export function createReaderRuntime({
         if (
           historyEnabled &&
           editor &&
-          WebAssembly.Module.exports(module).some(
+          wasmModuleExports(module).some(
             (entry) => entry.name === `${format}_edit_history_revision`,
           )
         )
@@ -1706,7 +1593,7 @@ export function createReaderRuntime({
           historyEnabled &&
           editor &&
           ['count', 'at'].every((suffix) =>
-            WebAssembly.Module.exports(module).some(
+            wasmModuleExports(module).some(
               (entry) => entry.name === `${format}_edit_history_revision_${suffix}`,
             ),
           )
@@ -3592,9 +3479,7 @@ export function createReaderRuntime({
         if (
           !editor &&
           preview.primarySource === 'distribution_viewtext' &&
-          WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwp5_edit_open_distribution' && entry.kind === 'function',
-          )
+          hasWasmFunction(module, 'hwp5_edit_open_distribution')
         ) {
           // Probe capability without retaining a session or lifting read-only.
           try {
@@ -5562,27 +5447,15 @@ export function createReaderRuntime({
             editor.enableHistoryDefault(message.history);
             historyEnabled = true;
           }
-          const structureAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_split' && entry.kind === 'function',
-          );
-          const splitQueryAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_can_split' && entry.kind === 'function',
-          );
-          const mergeAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_merge' && entry.kind === 'function',
-          );
+          const structureAvailable = hasWasmFunction(module, 'hwpx_edit_split');
+          const splitQueryAvailable = hasWasmFunction(module, 'hwpx_edit_can_split');
+          const mergeAvailable = hasWasmFunction(module, 'hwpx_edit_merge');
           const formattingAvailable = [
             'hwpx_edit_set_character_format',
             'hwpx_edit_character_shape_ids',
-          ].every((name) =>
-            WebAssembly.Module.exports(module).some(
-              (entry) => entry.name === name && entry.kind === 'function',
-            ),
-          );
+          ].every((name) => hasWasmFunction(module, name));
           const charShapeIds = formattingAvailable ? editor.characterShapeIds() : [];
-          const displayAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_character_shapes' && entry.kind === 'function',
-          );
+          const displayAvailable = hasWasmFunction(module, 'hwpx_edit_character_shapes');
           let characterShapes = null,
             characterShapesError = null;
           if (displayAvailable) {
@@ -5593,58 +5466,32 @@ export function createReaderRuntime({
             }
           }
           // Optional display metadata must not disable otherwise valid editing.
-          const cellSizeAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_size' && entry.kind === 'function',
+          const cellSizeAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_size');
+          const cellBackgroundAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_background');
+          const cellBorderAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_border');
+          const cellBorderBatchAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_borders');
+          const cellAppearanceAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_appearance');
+          const cellStyleBatchAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_styles');
+          const cellDiagonalAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_styles_v2');
+          const cellSizeBatchAvailable = hasWasmFunction(module, 'hwpx_edit_set_cell_sizes');
+          const pictureDimensionsAvailable = hasWasmFunction(
+            module,
+            'hwpx_edit_set_picture_dimensions',
           );
-          const cellBackgroundAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_background' && entry.kind === 'function',
-          );
-          const cellBorderAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_border' && entry.kind === 'function',
-          );
-          const cellBorderBatchAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_borders' && entry.kind === 'function',
-          );
-          const cellAppearanceAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_appearance' && entry.kind === 'function',
-          );
-          const cellStyleBatchAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_styles' && entry.kind === 'function',
-          );
-          const cellDiagonalAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_styles_v2' && entry.kind === 'function',
-          );
-          const cellSizeBatchAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_set_cell_sizes' && entry.kind === 'function',
-          );
-          const pictureDimensionsAvailable = WebAssembly.Module.exports(module).some(
-            (entry) =>
-              entry.name === 'hwpx_edit_set_picture_dimensions' && entry.kind === 'function',
-          );
-          const pictureResizeAvailable = WebAssembly.Module.exports(module).some(
-            (entry) => entry.name === 'hwpx_edit_resize_picture' && entry.kind === 'function',
-          );
+          const pictureResizeAvailable = hasWasmFunction(module, 'hwpx_edit_resize_picture');
           const dutmalTextAvailable = [
             'hwpx_edit_inline_string_sources',
             'hwpx_edit_dutmal_text',
             'hwpx_edit_set_dutmal_text',
             'hwpx_edit_dutmal_text_max_bytes',
-          ].every((name) =>
-            WebAssembly.Module.exports(module).some(
-              (entry) => entry.name === name && entry.kind === 'function',
-            ),
-          );
+          ].every((name) => hasWasmFunction(module, name));
           const equationScriptAvailable = [
             'hwpx_edit_equation_sources',
             'hwpx_edit_equation_script',
             'hwpx_edit_set_equation_script',
             'hwpx_edit_equation_script_max_bytes',
             'hwpx_edit_history_revision',
-          ].every((name) =>
-            WebAssembly.Module.exports(module).some(
-              (entry) => entry.name === name && entry.kind === 'function',
-            ),
-          );
+          ].every((name) => hasWasmFunction(module, name));
           reply({
             kind: 'enable',
             paragraphBreakAvailable: editor.supportsParagraphBreaks(),
@@ -5715,12 +5562,8 @@ export function createReaderRuntime({
           editor.enableHistoryDefault(message.history);
           historyEnabled = true;
         }
-        const structureAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_split' && entry.kind === 'function',
-        );
-        const mergeAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_merge' && entry.kind === 'function',
-        );
+        const structureAvailable = hasWasmFunction(module, 'hwp5_edit_split');
+        const mergeAvailable = hasWasmFunction(module, 'hwp5_edit_merge');
         let characterShapes = null,
           characterShapesError = null;
         try {
@@ -5728,37 +5571,19 @@ export function createReaderRuntime({
         } catch (error) {
           characterShapesError = error.message;
         }
-        const cellSizeAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_size' && entry.kind === 'function',
+        const cellSizeAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_size');
+        const cellBackgroundAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_background');
+        const cellBorderAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_border');
+        const cellBorderBatchAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_borders');
+        const cellAppearanceAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_appearance');
+        const cellStyleBatchAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_styles');
+        const cellDiagonalAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_styles_v2');
+        const cellSizeBatchAvailable = hasWasmFunction(module, 'hwp5_edit_set_cell_sizes');
+        const pictureCurrentSizeAvailable = hasWasmFunction(
+          module,
+          'hwp5_edit_set_picture_current_size',
         );
-        const cellBackgroundAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_background' && entry.kind === 'function',
-        );
-        const cellBorderAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_border' && entry.kind === 'function',
-        );
-        const cellBorderBatchAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_borders' && entry.kind === 'function',
-        );
-        const cellAppearanceAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_appearance' && entry.kind === 'function',
-        );
-        const cellStyleBatchAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_styles' && entry.kind === 'function',
-        );
-        const cellDiagonalAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_styles_v2' && entry.kind === 'function',
-        );
-        const cellSizeBatchAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_set_cell_sizes' && entry.kind === 'function',
-        );
-        const pictureCurrentSizeAvailable = WebAssembly.Module.exports(module).some(
-          (entry) =>
-            entry.name === 'hwp5_edit_set_picture_current_size' && entry.kind === 'function',
-        );
-        const pictureResizeAvailable = WebAssembly.Module.exports(module).some(
-          (entry) => entry.name === 'hwp5_edit_resize_picture' && entry.kind === 'function',
-        );
+        const pictureResizeAvailable = hasWasmFunction(module, 'hwp5_edit_resize_picture');
         reply({
           kind: 'enable',
           formTextAvailable: editor.supportsFormTextEdit(),
