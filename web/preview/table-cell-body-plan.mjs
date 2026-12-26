@@ -78,7 +78,11 @@ export function planCellTableBodyPages(
   if (prefix.limited) return unavailable('TablePagePlanLimit');
   const reference = pageReferenceBoxes(setting, { x: pageOptions.x ?? 20, y: pageOptions.y ?? 20 });
   if (reference.state !== 'placed') return unavailable(reference.state);
-  const last = prefix.rows.at(-1),
+  // A table that waited for this page stands below the rows that were placed after it.
+  const last = prefix.rows.reduce(
+      (low, row) => (low && low.pageOrdinal > row.pageOrdinal ? low : row),
+      undefined,
+    ),
     body = last?.referenceBoxes.page ?? reference.boxes.page;
   const forceBreak =
     last &&

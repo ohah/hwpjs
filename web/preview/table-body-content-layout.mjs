@@ -60,7 +60,7 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
 import { blockTable } from './block-table-source.mjs';
-import { ownLineBelowTable } from './own-line-below-table.mjs';
+import { ownLineBelowTable, tableDeferral } from './own-line-below-table.mjs';
 import { lineAboveWideTable, tableOuterWidth } from './line-above-wide-table.mjs';
 
 // Source-ordered block tables; inline, captions and nested flow are separate.
@@ -683,6 +683,11 @@ export function layoutTableBodyContent(
         remaining--;
         sequence.push(below);
       }
+      const deferral =
+        siblings.length === 1 && !first.inline && !columnZones
+          ? tableDeferral(paragraph, first.table, measure)
+          : null;
+      if (deferral) first.deferral = deferral;
     } else {
       if (remaining < 1) return unavailable('TablePagePlanLimit');
       const supplied = measureBodyParagraph?.({

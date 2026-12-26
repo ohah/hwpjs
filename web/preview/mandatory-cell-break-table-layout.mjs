@@ -235,6 +235,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
           ...bands.rows.map((row) => ({
             ...row,
             tableIndex: index,
+            ...(entry.deferral ? { deferral: entry.deferral } : {}),
             ...(entry.inline
               ? {
                   inlineTableFit: {

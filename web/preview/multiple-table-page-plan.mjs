@@ -153,6 +153,7 @@ export function planMultipleTablePages(entries, sequence, setting, flows, option
         ...prepared[index].rows.map((row) => ({
           ...row,
           tableIndex: index,
+          ...(entries[index].deferral ? { deferral: entries[index].deferral } : {}),
           ...(entries[index].inline
             ? {
                 inlineTableFit: {

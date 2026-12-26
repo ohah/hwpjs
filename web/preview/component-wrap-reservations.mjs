@@ -5,6 +5,54 @@ import { restrictsToBody } from './object-body-restriction.mjs';
 const pushedDown = (kind, above, below) =>
   kind === 'placeholder' && below.section === above.section && below.paragraph > above.paragraph;
 
+/**
+ * An object that keeps text above and below it, and keeps to the body itself, is not pulled up when
+ * the page ends before it does. It begins the next page alone, whatever its distance from the
+ * paragraph, and the text goes on where it stood.
+ */
+function onNextPage({ component, placed, footprint }, occupied, body) {
+  const { flow, position } = component.source,
+    { page } = placed.referenceBoxes;
+  if (flow.text_wrap !== 1 || !restrictsToBody(position)) return null;
+  const [vertical, , alignment] = position.relations ?? [];
+  if (vertical !== 2 || alignment !== 0) return null;
+  const place = (rectangle, pageOrdinal, boxes) =>
+    restrictDrawingPlacement(rectangle, boxes, occupied, {
+      section: component.section,
+      pageOrdinal,
+      restrictToBody: false,
+      allowOverlap: false,
+    });
+  const here = place(footprint, placed.pageOrdinal, page);
+  if (here.state !== 'placed' || here.rectangle.y + footprint.height <= page.y + page.height)
+    return null;
+  const next = body.pages?.find((item) => item.ordinal === placed.pageOrdinal + 1);
+  if (!next || footprint.height > next.page.height) return null;
+  const x = next.page.x - page.x;
+  const there = place(
+    { ...footprint, x: footprint.x + x, y: next.page.y },
+    next.ordinal,
+    next.page,
+  );
+  if (
+    there.state !== 'placed' ||
+    there.rectangle.y + footprint.height > next.page.y + next.page.height
+  )
+    return null;
+  return {
+    footprint: there.rectangle,
+    placed: {
+      ...placed,
+      pageOrdinal: next.ordinal,
+      rectangle: {
+        ...placed.rectangle,
+        x: placed.rectangle.x + x,
+        y: placed.rectangle.y + there.rectangle.y - footprint.y,
+      },
+    },
+  };
+}
+
 // Geometry only. The caller proves representation ownership before this solver.
 export function resolveComponentWrapReservations(
   components,
@@ -56,6 +104,12 @@ export function resolveComponentWrapReservations(
     return fail('AmbiguousOleCollisionInventory');
   // The text an object pushes down takes the objects of later paragraphs with it, so they are not in
   // its way, however close they stand before that.
+  const tableHosts = new Map(
+    (body?.tableAnchors ?? []).map((table) => [
+      `${table.section}:${table.tableNode}`,
+      { section: table.section, paragraph: table.hostParagraph },
+    ]),
+  );
   for (const item of prepared) {
     const occupied = [
       ...inventory.footprints,
@@ -67,6 +121,20 @@ export function resolveComponentWrapReservations(
           rectangle: other.footprint,
         })),
     ];
+    if (kind === 'placeholder') {
+      const moved = onNextPage(
+        item,
+        occupied.filter((other) => {
+          const host = other.kind === 'table' && tableHosts.get(`${other.section}:${other.node}`);
+          return !host || !pushedDown(kind, item.component, host);
+        }),
+        body,
+      );
+      if (moved) {
+        Object.assign(item, moved, { deferred: true });
+        continue;
+      }
+    }
     const flags = item.component.source.position.flags;
     const restricted = restrictDrawingPlacement(
       item.footprint,
@@ -96,13 +164,14 @@ export function resolveComponentWrapReservations(
   }
   return {
     state: 'reserved',
-    reservations: prepared.map(({ component, placed, footprint }) => ({
+    reservations: prepared.map(({ component, placed, footprint, deferred }) => ({
       section: component.section,
       node: component.node,
       hostParagraph: component.paragraph ?? component.hostParagraph,
       pageOrdinal: placed.pageOrdinal,
       rectangle: placed.rectangle,
       ...(placed.offsetShifted && { offsetShifted: true }),
+      ...(deferred && { deferred: true }),
       collisionFootprint: footprint,
       paintable: false,
       flow: {

@@ -209,6 +209,36 @@ export function paginateBodyRows(
     zoneOrdinal = 0;
   let hiddenEmptyLines = 0,
     pageHasContent = false;
+  // Tables that did not fit where they stand. They begin the next page, and the text goes on here.
+  const deferred = [];
+  const placeDeferred = () => {
+    const column = current.columns[0];
+    while (
+      deferred.length &&
+      (cursor === column.y || cursor + deferred[0].height <= column.y + column.height)
+    ) {
+      const row = deferred.shift();
+      const clear = rowY?.(row, {
+        y: cursor,
+        column,
+        pageOrdinal: current.ordinal,
+        columnOrdinal,
+      });
+      if (clear > cursor && clear + row.height <= column.y + column.height) cursor = clear;
+      result.push({
+        ...row,
+        x: column.x,
+        y: cursor,
+        columnOrdinal,
+        zoneOrdinal,
+        pageOrdinal: current.ordinal,
+        referenceBoxes: { paper: current.paper, page: current.page, column },
+      });
+      cursor += row.height;
+      zoneBottom = cursor;
+      pageHasContent = true;
+    }
+  };
   const next = () => {
     if (pages.length >= maxPages) return false;
     const placed = pageSequenceReference(setting, pages.length, { x, y, gap });
@@ -222,6 +252,7 @@ export function paginateBodyRows(
     zoneBottom = cursor;
     hiddenEmptyLines = 0;
     pageHasContent = false;
+    placeDeferred();
     return true;
   };
   const nextColumn = () => {
@@ -240,7 +271,7 @@ export function paginateBodyRows(
     if (!pending) ahead = undefined;
     pending = undefined;
     if (source === undefined) break;
-    if (source.kind === 'gap') ahead = { value: input.next().value };
+    if (source.kind === 'gap') ahead ??= { value: input.next().value };
     const belowHeight = ahead ? lineBelowGap(source, ahead.value) : 0;
     if (result.length + flowAnchors.length >= maxRows) {
       limited = true;
@@ -342,7 +373,17 @@ export function paginateBodyRows(
       if (!validRow(row)) return invalidRow(row, 'minimum-page-measure');
     }
     let flowAnchorY,
-      unframed = row;
+      unframed = row,
+      defers = false;
+    const deferrable = () => {
+      const column = current.columns[columnOrdinal];
+      return (
+        source.deferral !== undefined &&
+        current.columns.length === 1 &&
+        cursor > column.y &&
+        row.height <= column.height
+      );
+    };
     while (true) {
       flowAnchorY = cursor;
       if (source.cutMargins)
@@ -419,6 +460,10 @@ export function paginateBodyRows(
       }
 
       if (fits && cursor + requiredHeight <= bottom) break;
+      if (fits && deferrable()) {
+        defers = true;
+        break;
+      }
       if (
         flowAnchorY === cursor &&
         canHideOverflowEmptyLine(row, flow, setting, {
@@ -461,7 +506,7 @@ export function paginateBodyRows(
       if (!validRow(row)) return invalidRow(row, 'next-column-measure');
       unframed = row.cutMarginTop === undefined ? row : unframed;
     }
-    if (row.tableVerticalSource) {
+    if (row.tableVerticalSource && !defers) {
       let reservation;
       for (let attempt = 0; attempt < 2; attempt++) {
         const column = current.columns[columnOrdinal],
@@ -478,14 +523,25 @@ export function paginateBodyRows(
         });
         if (reservation.state === 'reserved') break;
         if (reservation.state !== 'next-page') return unavailable(reservation.error);
+        if (deferrable()) {
+          defers = true;
+          break;
+        }
         if (attempt === 1) return unavailable('TableVerticalFlowPageOverflow');
         if (!nextColumn()) return unavailable('PageFlowLimit');
       }
-      row = {
-        ...row,
-        height: row.height + reservation.gap,
-        verticalReservationGap: reservation.gap,
-      };
+      if (!defers)
+        row = {
+          ...row,
+          height: row.height + reservation.gap,
+          verticalReservationGap: reservation.gap,
+        };
+    }
+    if (defers) {
+      deferred.push(row);
+      pending = source.deferral.line ?? undefined;
+      previous = key;
+      continue;
     }
     const column = current.columns[columnOrdinal];
     if (columnBottom && !logicalAnchor) {
@@ -547,6 +603,12 @@ export function paginateBodyRows(
     if (source.paragraphSource && (row.endUnit < sourceEnd || terminalBreak)) {
       pending = { ...source, startUnit: row.endUnit };
     }
+  }
+  if (deferred.length) {
+    // The last row stays last: what is measured next goes on below it.
+    const last = result.pop();
+    while (deferred.length) if (!next()) return unavailable('PageFlowLimit');
+    if (last) result.push(last);
   }
   return {
     state: 'paginated',
