@@ -632,10 +632,23 @@ export function createCanvasEditor({
     if (next) return { ...next, unit: 0, affinity: 'forward' };
     return { ...focus, unit: forward ? renderer.paragraph(focus).text.length : start };
   };
+  // In text that runs down, the next letter is below and the next line to the left.
+  const turnedKeys = {
+    ArrowDown: 'ArrowRight',
+    ArrowUp: 'ArrowLeft',
+    ArrowLeft: 'ArrowDown',
+    ArrowRight: 'ArrowUp',
+  };
   const extendedNavigation = (
-    { key, paragraphEdge = false, documentEdge: toDocumentEdge = false, word = false },
+    { key: pressed, paragraphEdge = false, documentEdge: toDocumentEdge = false, word = false },
     extend = true,
   ) => {
+    const layout = renderer.layout(),
+      line = focus && layout?.rows[caretGeometry(layout, focus)?.row];
+    const key =
+      line?.vertical && !paragraphEdge && !toDocumentEdge && !word
+        ? (turnedKeys[pressed] ?? pressed)
+        : pressed;
     if (
       pending ||
       historyPending ||
