@@ -1,5 +1,6 @@
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { floatingEquationSource } from './floating-equation.mjs';
 import { chartMovePlacement, chartResizeBasis } from './chart-resize-geometry.mjs';
 import { pictureResizeBasis } from './picture-resize-geometry.mjs';
 
@@ -32,12 +33,13 @@ export function objectMovePlacement(content, target) {
     );
     return rows.length === 1 ? placementOf(rows[0].geometry, rows[0].position) : null;
   }
+  if (target?.kind === 'equation')
+    return componentPlacement(floatingEquationSource(content, target));
   if (target?.kind !== 'drawing') return null;
   const source = createDrawingSelectionObservationQuery(content).get(
     target.section,
     target.drawingNode,
   )?.row?.source;
-  if (source?.container_node !== undefined) return null; // Native does not move a group.
   // Lines carry a prepared placement, ellipses their common part, other shapes the values.
   return source?.placement !== undefined
     ? placementOf(source.placement?.geometry, source.placement?.position)

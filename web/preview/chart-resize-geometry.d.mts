@@ -30,6 +30,10 @@ export function chartResizeHit(
   basis: ChartResizeBasis,
   point: readonly number[],
 ): ChartResizeHandle | null;
+export function resizeCursor(
+  basis: ChartResizeBasis,
+  handle: Pick<ChartResizeHandle, 'xSide' | 'ySide'>,
+): string;
 export function chartResizePatch(
   basis: ChartResizeBasis,
   handle: ChartResizeHandle,

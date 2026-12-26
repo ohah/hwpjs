@@ -155,6 +155,7 @@ export function previewRectangleLayers(content, layout) {
     result[layer].push({
       drawing,
       rectangle,
+      ...(placement.quad && { quad: placement.quad }),
       origin,
       fill,
       zOrder,

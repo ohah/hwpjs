@@ -6,6 +6,9 @@ import { drawingScaledGeometry } from './drawing-scaled-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { isVerticalText, layoutVerticalDrawingText } from './drawing-vertical-text.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
+import { drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
+import { drawingPathPoints } from './drawing-path-points.mjs';
+import { pageQuad } from './turned-quad.mjs';
 
 // 기준 영역과 내부 단 선언은 호출자가 제공합니다.
 export function layoutFloatingDrawingContent(
@@ -62,7 +65,11 @@ export function layoutFloatingDrawingContent(
         height: hwpUnitPixels(drawing.source.rendering_corners[3][1]),
       }
     : placement.rectangle;
-  if (!drawing.source.caption) return { ...text, rectangle, captionRectangle: null };
+  const quad = drawingRotatedGeometry(drawing.source)
+    ? pageQuad(drawingPathPoints(drawing.source, rectangle))?.quad
+    : null;
+  if (!drawing.source.caption)
+    return { ...text, rectangle, ...(quad && { quad }), captionRectangle: null };
   const remaining = maxRows - text.rows.length;
   if (remaining < 1) return unavailable('DrawingContentLayoutLimit');
   const caption = layoutDrawingCaption(drawing, paragraphs, rectangle, measure, {

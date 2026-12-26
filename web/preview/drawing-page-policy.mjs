@@ -27,7 +27,11 @@ export function drawingPagePolicyError(
   if (
     !grouped &&
     fill !== 'none' &&
-    !(drawingAxisGeometry(source) || drawingScaledGeometry(source))
+    !(
+      drawingAxisGeometry(source) ||
+      drawingScaledGeometry(source) ||
+      drawingRotatedGeometry(source)
+    )
   )
     return 'UnsupportedDrawingPageFill';
   if (!drawingHasNoShadow(source.paint)) return 'UnsupportedDrawingPageShadow';

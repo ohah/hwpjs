@@ -1,0 +1,157 @@
+import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
+import { floatingEquationSource } from './floating-equation.mjs';
+import { groupAround } from './object-arrangement.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+import { signedInt32 } from './signed-int32.mjs';
+
+const nodeOf = (target) => target.pictureNode ?? target.drawingNode ?? target.equationNode;
+const stored = (geometry) =>
+  geometry && {
+    width: geometry.width,
+    height: geometry.height,
+    horizontalOffset: signedInt32(geometry.horizontal_offset ?? geometry.horizontalOffset),
+    verticalOffset: signedInt32(geometry.vertical_offset ?? geometry.verticalOffset),
+    treatAsCharacter: geometry.treat_as_character ?? geometry.treatAsCharacter,
+  };
+
+/** The sides of an object before it turned, from the upright box around it. Null close to 45 degrees. */
+function sidesInBox({ width, height }, angle) {
+  const radians = (angle * Math.PI) / 180;
+  const c = Math.abs(Math.cos(radians)),
+    s = Math.abs(Math.sin(radians));
+  const size = c * c - s * s;
+  if (Math.abs(size) < 0.02) return null;
+  const sides = [(width * c - height * s) / size, (height * c - width * s) / size];
+  return sides.every((side) => side >= 0) ? sides : null;
+}
+const cornerSides = (corners) =>
+  Array.isArray(corners) && corners.length === 4
+    ? [corners[1], corners[3]].map((corner) =>
+        Math.hypot(corner[0] - corners[0][0], corner[1] - corners[0][1]),
+      )
+    : null;
+
+function turnedRow(content, target) {
+  if (target.kind === 'picture') {
+    const row = content.pictures?.find(
+      (item) => item.section === target.section && item.pictureNode === target.pictureNode,
+    );
+    const { angle, flip } = row?.transform ?? {};
+    return row && { geometry: row.geometry, angle, flip, corners: row.renderingCorners, row };
+  }
+  const row = createDrawingSelectionObservationQuery(content).get(
+    target.section,
+    target.drawingNode,
+  )?.row;
+  const source = row?.source?.common ?? row?.source;
+  const { angle, flip } = source?.rendering ?? source?.transform ?? {};
+  const corners = row?.source?.rendering_corners;
+  return row && { geometry: source?.geometry, angle, flip, corners, row: source, source };
+}
+
+/**
+ * The frame of an object that only a rewrite of its section can move or resize: a group, a
+ * floating formula, and a drawing or a picture that turned or became its mirror image. `width` and
+ * `height` are its sides before it turned. Null for the others.
+ */
+export function rewrittenFrame(content, target) {
+  if (!content || content.limited || content.readOnly || !target) return null;
+  const { section } = target,
+    node = nodeOf(target);
+  if (target.kind === 'equation') {
+    const source = floatingEquationSource(content, target);
+    return source
+      ? {
+          section,
+          node,
+          angle: 0,
+          frame: stored(source.geometry),
+          editable: { size: false, position: true },
+        }
+      : null;
+  }
+  if (target.kind !== 'picture' && target.kind !== 'drawing') return null;
+  const found = turnedRow(content, target);
+  if (!found?.geometry) return null;
+  const group = target.kind === 'drawing' && found.row?.container_node === node;
+  if (!group && groupAround(content, section, node)) return null;
+  const angle = found.angle ?? 0,
+    turned = angle % 360 !== 0 || found.flip?.some(Boolean) === true;
+  if (!group && !turned) return null;
+  const frame = stored(found.geometry);
+  const absolute =
+    (found.geometry.width_relative ?? found.geometry.widthRelative) === 4 &&
+    (found.geometry.height_relative ?? found.geometry.heightRelative) === 2;
+  const component = found.source?.component;
+  const sides = !turned
+    ? [frame.width, frame.height]
+    : (cornerSides(found.corners) ??
+      sidesInBox(frame, angle) ??
+      (component && [component.current_width, component.current_height]));
+  const guarded = (found.row?.size_protected ?? found.row?.sizeProtected) === true;
+  return {
+    section,
+    node,
+    angle,
+    frame: {
+      ...frame,
+      ...(sides && {
+        width: Math.max(1, Math.round(sides[0])),
+        height: Math.max(1, Math.round(sides[1])),
+      }),
+    },
+    editable: {
+      size: absolute && !guarded && sides !== null && sides !== undefined,
+      position: frame.treatAsCharacter === false,
+    },
+  };
+}
+
+/** The sides of an object as they lie on the page, around the middle of its painted box. */
+export function turnedBasis(rectangle, { frame, angle }) {
+  if (!rectangle || rectangle.transform !== undefined) return null;
+  const { width, height } = frame;
+  if (!(width > 0) || !(height > 0)) return null;
+  const radians = (angle * Math.PI) / 180,
+    c = angle % 90 === 0 ? Math.round(Math.cos(radians)) : Math.cos(radians),
+    s = angle % 90 === 0 ? Math.round(Math.sin(radians)) : Math.sin(radians);
+  const across = hwpUnitPixels(width),
+    down = hwpUnitPixels(height);
+  const x = [across * c, across * s],
+    y = [-down * s, down * c];
+  const origin = [
+    rectangle.x + rectangle.width / 2 - (x[0] + y[0]) / 2,
+    rectangle.y + rectangle.height / 2 - (x[1] + y[1]) / 2,
+  ];
+  return {
+    width,
+    height,
+    origin,
+    x,
+    y,
+    determinant: across * down,
+    corner: [origin[0] + x[0] + y[0], origin[1] + x[1] + y[1]],
+    pageClip: rectangle.pageClip,
+  };
+}
+
+/** The edit that puts a floating object at other distances. */
+export const placeEdit = ({ section, node, frame }, patch) => ({
+  action: 'rewrite',
+  change: 'place',
+  section,
+  node,
+  x: patch.horizontalOffset ?? frame.horizontalOffset,
+  y: patch.verticalOffset ?? frame.verticalOffset,
+});
+/** The edit that gives an object other sides. What lies across from the handle stays where it is. */
+export const resizeEdit = ({ section, node, frame }, patch, { xSide = 1, ySide = 1 } = {}) => ({
+  action: 'rewrite',
+  change: 'resize',
+  section,
+  node,
+  width: patch.width ?? frame.width,
+  height: patch.height ?? frame.height,
+  x: 1 - xSide,
+  y: 1 - ySide,
+});

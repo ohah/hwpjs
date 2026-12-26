@@ -38,6 +38,30 @@ export function chartResizePatch(basis, handle, point) {
   return Object.keys(patch).length ? patch : null;
 }
 
+const turned = ({ x, y }) => x[1] !== 0 || y[0] !== 0 || x[0] < 0 || y[1] < 0;
+const outline = ({ origin, x, y }) => [
+  origin,
+  [origin[0] + x[0], origin[1] + x[1]],
+  [origin[0] + x[0] + y[0], origin[1] + x[1] + y[1]],
+  [origin[0] + y[0], origin[1] + y[1]],
+];
+/** The upright box around an object. */
+function upright(basis) {
+  const points = outline(basis);
+  const [left, top] = [0, 1].map((axis) => Math.min(...points.map((point) => point[axis])));
+  const [right, bottom] = [0, 1].map((axis) => Math.max(...points.map((point) => point[axis])));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** The pointer over a handle, which turns with the object. */
+export function resizeCursor({ x, y }, { xSide, ySide }) {
+  const direction = [0, 1].map(
+    (axis) => (x[axis] / Math.hypot(...x)) * xSide + (y[axis] / Math.hypot(...y)) * ySide,
+  );
+  const eighth = Math.round((Math.atan2(direction[1], direction[0]) / Math.PI) * 4);
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][(eighth + 8) % 4];
+}
+
 const signedOffset = (value) =>
   Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
 
@@ -89,6 +113,7 @@ export function chartMoveBasis(rectangle, frame) {
 }
 
 export function chartMoveHit(basis, point) {
+  if (turned(basis)) return false; // The painted shape itself tells.
   return (
     basis &&
     point[0] > basis.origin[0] &&
@@ -117,14 +142,28 @@ export function chartMovePatch(basis, start, end) {
 export const objectMoving = (patch) =>
   patch?.horizontalOffset !== undefined || patch?.verticalOffset !== undefined;
 
-/** `paintPreview(from, to)` shows the object itself at the place or size a drag would give it. */
-export function paintChartResize(ctx, basis, patch, scrollTop, handles = true, paintPreview) {
-  const from = {
-    x: basis.origin[0],
-    y: basis.origin[1],
-    width: basis.x[0],
-    height: basis.y[1],
-  };
+function strokeOutline(ctx, basis, dx, dy) {
+  ctx.beginPath();
+  for (const [index, [x, y]] of outline(basis).entries())
+    ctx[index ? 'lineTo' : 'moveTo'](x + dx, y + dy);
+  ctx.closePath();
+  ctx.stroke();
+}
+
+/**
+ * `paintPreview(from, to)` shows the object itself at the place or size a drag would give it.
+ * `anchor` names the side that a new size leaves alone.
+ */
+export function paintChartResize(
+  ctx,
+  basis,
+  patch,
+  scrollTop,
+  handles = true,
+  paintPreview,
+  anchor = null,
+) {
+  const from = upright(basis);
   ctx.save();
   try {
     ctx.strokeStyle = '#145b96';
@@ -138,11 +177,19 @@ export function paintChartResize(ctx, basis, patch, scrollTop, handles = true, p
         offsetDirection(basis.verticalAlignment);
       paintPreview?.(from, { ...from, x: from.x + dx, y: from.y + dy });
       ctx.setLineDash([4, 2]);
-      ctx.strokeRect(from.x + dx, from.y + dy - scrollTop, from.width, from.height);
+      if (turned(basis)) strokeOutline(ctx, basis, dx, dy - scrollTop);
+      else ctx.strokeRect(from.x + dx, from.y + dy - scrollTop, from.width, from.height);
     } else if (patch) {
       const size = { width: basis.width, height: basis.height, ...patch };
-      const guide = pictureResizeGuideGeometry({ basis, size });
-      if (guide) {
+      const guide = pictureResizeGuideGeometry({
+        basis,
+        size,
+        ...(anchor && { mode: 'anchored', anchor }),
+      });
+      if (guide && turned(basis)) {
+        ctx.setLineDash([4, 2]);
+        strokeOutline(ctx, guide, 0, -scrollTop);
+      } else if (guide) {
         paintPreview?.(from, {
           x: guide.origin[0],
           y: guide.origin[1],

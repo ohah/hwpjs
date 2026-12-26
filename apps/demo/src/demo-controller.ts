@@ -275,6 +275,8 @@ export interface DemoHost
   requestDeleteSelectedEquation?(): boolean;
   canOrderSelectedObject?(): boolean;
   orderSelectedObject?(place: import('@hwpjs/core').ObjectOrderPlace): boolean;
+  /** Selects the same objects again after a dialog. */
+  holdSelectedObjects?(): (() => Promise<boolean>) | null;
   canAlignSelectedObjects?(): boolean;
   alignSelectedObjects?(alignment: import('@hwpjs/vanilla').ObjectAlignment): boolean;
   canChangeSelectedObjects?(change: import('@hwpjs/vanilla').ObjectChange): boolean;
@@ -1863,11 +1865,11 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'object-turn') {
-      const selected = host?.getSelectedObject?.();
+      const again = host?.holdSelectedObjects?.();
       controlInsert.openTurn(async (degrees) => {
         // The dialog closes after this call and has taken the selection with it.
         await new Promise((resolve) => setTimeout(resolve));
-        if (closed || !selected || !(await host?.resumeObjectSelection?.(selected))) return;
+        if (closed || !(await again?.())) return;
         host?.changeSelectedObjects?.('turn-to', degrees);
       });
       return;

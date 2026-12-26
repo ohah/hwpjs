@@ -153,7 +153,7 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
     if (placed.state !== 'placed') return placed;
     placements.push({
       ...withPaint(content, item, placed),
-      ...(group && content.format === 'hwp5' ? { rootNode: group.root_anchor } : {}),
+      ...(group ? { rootNode: group.root_anchor } : {}),
     });
   }
   const pending = placements.filter((p) => p.paintPlan.state !== 'planned');

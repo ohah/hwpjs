@@ -12,6 +12,7 @@ import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordin
 import * as rules from '../../../web/preview/object-arrangement.mjs';
 // @ts-ignore Pure unit rules shared with the plain preview.
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
+import { placeEdit, resizeEdit, rewrittenFrame } from '../../../web/preview/object-frame.mjs';
 import type { CanvasObjectTarget } from './object-activation.ts';
 import type { ObjectShift } from './object-clipboard.ts';
 import {
@@ -46,7 +47,6 @@ const arrows = new Map<string, readonly [number, number]>([
   ['ArrowDown', [0, 1]],
 ]);
 const refusals: Readonly<Record<string, string>> = {
-  UnsupportedMirrorText: '글이 든 글상자는 뒤집을 수 없습니다.',
   UnsupportedTurnObject: '이 개체는 돌리거나 뒤집을 수 없습니다.',
   UnsupportedGroupCaption: '캡션이 있는 개체는 묶거나 풀 수 없습니다.',
   UnsupportedGroupObject: '차트와 수식, 필드가 달린 개체는 묶을 수 없습니다.',
@@ -162,8 +162,9 @@ export function createObjectArrangement(options: {
     options.changed();
   }
   const floating = (target: CanvasObjectTarget) =>
-    target.kind !== 'equation' &&
     inlineObjectPlace(editor.getEditorState().content, target) === null;
+  const ownFrame = (target: CanvasObjectTarget) =>
+    rewrittenFrame(editor.getEditorState().content, target);
 
   /** Runs edits of the selected objects and keeps them selected. False when they were refused. */
   async function edit(edits: ObjectEdit[], joined = false): Promise<boolean> {
@@ -231,14 +232,17 @@ export function createObjectArrangement(options: {
     }
   }
   function moves(steps: readonly Readonly<{ dx: number; dy: number }>[]): ObjectEdit[] {
-    return members().flatMap((target, index) => {
+    return members().flatMap((target, index): ObjectEdit[] => {
       const patch = rules.objectOffsetPatch(
         options.placement(target),
         steps[index].dx,
         steps[index].dy,
       );
+      if (!patch) return [];
+      const own = ownFrame(target);
+      if (own) return [placeEdit(own, patch)];
       const selector = options.selector(target);
-      return patch && selector ? [{ action: 'geometry' as const, selector, patch }] : [];
+      return selector ? [{ action: 'geometry' as const, selector, patch }] : [];
     });
   }
   const moveBy = (dx: number, dy: number) => moves(members().map(() => ({ dx, dy })));
@@ -248,6 +252,13 @@ export function createObjectArrangement(options: {
     if (!target) return [];
     const grown = (size: number, distance: number) =>
       Math.max(75, Math.round(size + distance * 75));
+    const own = ownFrame(target);
+    if (own) {
+      const { width, height } = own.frame;
+      return own.editable.size
+        ? [resizeEdit(own, { width: grown(width, dx), height: grown(height, dy) })]
+        : [];
+    }
     if (target.kind === 'picture') {
       const content = editor.getEditorState().content as { pictures?: any[] } | undefined;
       const row = content?.pictures?.find(
@@ -468,6 +479,19 @@ export function createObjectArrangement(options: {
     observe,
     canRemove,
     remove,
+    /** Selects the same objects again after a dialog, which takes the selection away. */
+    hold(): (() => Promise<boolean>) | null {
+      const selection = options.held();
+      if (!selection) return null;
+      const kept = others,
+        { content } = editor.getEditorState();
+      return async () => {
+        if (closed || editor.getEditorState().content !== content) return false;
+        if (!(await options.resume(selection))) return false;
+        if (kept.length) setOthers(kept);
+        return true;
+      };
+    },
     /** The selected objects for the clipboard, from the lowest to the highest. */
     copies(): { place: Place; shift: ObjectShift }[] | null {
       const { content } = editor.getEditorState(),
@@ -584,8 +608,6 @@ export function createObjectArrangement(options: {
       if (!held || !options.writable()) return false;
       const chosen = members();
       if (change === 'group') return others.length > 0;
-      // Its dialog comes back to one object.
-      if (change === 'turn-to' && others.length) return false;
       const { content } = editor.getEditorState();
       if (change === 'ungroup')
         return (
@@ -594,7 +616,7 @@ export function createObjectArrangement(options: {
       return chosen.every(
         (target) =>
           (target.kind === 'picture' || target.kind === 'drawing') &&
-          !rules.groupAround(content, target.section, nodeOf(target)),
+          !rules.insideGroup(content, target.section, nodeOf(target)),
       );
     },
     /** Turns or mirrors the selected objects, makes one object of them, or takes a group apart. */

@@ -3,6 +3,7 @@ import { currentEquationObjectOwner } from '../../../web/preview/equation-object
 import { createDrawingSelectionObservationQuery } from '../../../web/preview/drawing-observation.mjs';
 // @ts-ignore Shared values of a shape in a line of the text.
 import { standsInLine } from '../../../web/preview/inline-shape-host.mjs';
+import { floatingEquationSource } from '../../../web/preview/floating-equation.mjs';
 // @ts-ignore The group inventory also drives the painted group selection.
 import { directGroupOwner } from '../../../web/preview/group-selection.mjs';
 // @ts-ignore Shared structural group membership.
@@ -220,8 +221,11 @@ export function objectPlace(
               ? [equationPlaces(source, target), 'equationNode']
               : [];
   if (!Array.isArray(rows)) return null;
+  // The row of a group has the node of its container.
+  const node = (r: any) =>
+    r?.[field as string] ?? (target.kind === 'drawing' ? r?.containerNode : undefined);
   const matches = rows.filter(
-    (r: any) => r?.section === target.section && r?.[field as string] === (target as any)[field!],
+    (r: any) => r?.section === target.section && node(r) === (target as any)[field!],
   );
   if (matches.length !== 1) return null;
   const row = matches[0],
@@ -256,7 +260,7 @@ export function selectedObjectMark(
       )
     )
       return null;
-  } else if (target.kind !== 'equation') return null;
+  } else if (target.kind !== 'equation' || floatingEquationSource(source, target)) return null;
   const text = source.paragraphs?.find(
     (row: any) => row?.section === place.section && row.paragraph === place.paragraph,
   )?.text;
@@ -291,6 +295,7 @@ const inventories = {
     ['polygons', 'drawingNode'],
     ['lines', 'anchorNode'],
     ['ellipses', 'source'],
+    ['containers', 'containerNode'],
   ],
   equation: [],
 } as const;

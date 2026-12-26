@@ -74,6 +74,7 @@ import {
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { groupAround } from '../../../web/preview/object-arrangement.mjs';
+import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
 import {
   createObjectArrangement,
   type ObjectAlignment,
@@ -1848,6 +1849,8 @@ export function createCanvasSurface({
           !rangeWritable(scene.state)
         )
           return null;
+        // The handles of a turned picture lie on its own sides.
+        if (rewrittenFrame(scene.state.content, selected.target)) return null;
         const content = scene.state.content as { format?: unknown; limited?: unknown };
         if (!['hwp5', 'hwpx'].includes(String(content.format)) || content.limited === true)
           return null;
@@ -2025,11 +2028,11 @@ export function createCanvasSurface({
         const selection = objectSelection?.current();
         if (!selection) return null;
         const target = selection.target;
-        if (target.kind === 'equation') return null;
-        const scope = { state: scene.state, selection };
-        const selector = objectSelector(target);
-        if (!selector) return null;
-        if (target.kind === 'picture' || target.kind === 'drawing')
+        const own = rewrittenFrame(scene.state.content, target);
+        const scope = { state: scene.state, selection, own };
+        const selector = own ? null : objectSelector(target);
+        if (!own && !selector) return null;
+        if (target.kind === 'picture' || target.kind === 'drawing' || target.kind === 'equation')
           return {
             ...scope,
             selector,
@@ -4721,6 +4724,7 @@ export function createCanvasSurface({
     forgetCopiedObject: (): void => objectClipboard.forget(),
     /** How many objects are selected together. */
     selectedObjectCount: (): number => objectArrangement?.count() ?? 0,
+    holdSelectedObjects: (): (() => Promise<boolean>) | null => objectArrangement?.hold() ?? null,
     canOrderSelectedObject: (): boolean => objectArrangement?.canOrder() ?? false,
     /** Changes which objects the selected one covers. */
     orderSelectedObject: (place: ObjectOrderPlace): boolean =>

@@ -220,7 +220,8 @@ for (const [format, extension] of formats) {
     assert.deepEqual(rest, []);
     const { geometry } = document.content.containers[0].source;
     assert.deepEqual([geometry.horizontal_offset, geometry.vertical_offset], [left, top]);
-    assert.equal(objectMovePlacement(document.content, group.target), null);
+    const placement = objectMovePlacement(document.content, group.target);
+    assert.deepEqual([placement.horizontalOffset, placement.verticalOffset], [left, top]);
     assert.equal(groupAround(document.content, 0, group.node), true);
     assert.equal(floatingObjects((await document.again()).content, 0).length, 1);
     await document.edit(rewrite('ungroup', group.node));

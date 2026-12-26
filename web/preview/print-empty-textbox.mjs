@@ -36,6 +36,7 @@ export function emptyTextboxFrame(source, paragraph) {
     rendering?.matrix_error != null ||
     rendering?.rotate_image === true ||
     (!drawingAxisGeometry(source) && !drawingRotatedGeometry(source)) ||
+    rendering.flip.some(Boolean) ||
     drawingTextTransform(source, { x: 0, y: 0 }).state !== 'mapped' ||
     !Array.isArray(rendering.matrix) ||
     rendering.matrix.length !== 6 ||

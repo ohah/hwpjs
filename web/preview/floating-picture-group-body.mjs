@@ -424,10 +424,11 @@ export function layoutFloatingPictureGroupBody(
             anchorUnit: drawing.anchorUnit,
             pageOrdinal: text.pageOrdinal,
             rectangle: text.rectangle,
+            ...(text.quad && { quad: text.quad }),
             fill,
           });
           textRows.push(...text.rows);
-          const bounds = text.textBounds;
+          const bounds = text.quad ? text.rectangle : text.textBounds;
           left = Math.min(left, bounds.x);
           top = Math.min(top, bounds.y);
           right = Math.max(right, bounds.x + bounds.width);

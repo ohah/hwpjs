@@ -4,7 +4,7 @@ import type {
   ObjectGeometryPatch,
   ObjectGeometrySelector,
 } from '@hwpjs/core';
-import { SET_OBJECT_GEOMETRY_COMMAND } from '@hwpjs/core';
+import { EDIT_OBJECTS_COMMAND, SET_OBJECT_GEOMETRY_COMMAND } from '@hwpjs/core';
 // @ts-ignore Canonical Canvas projection and handle geometry.
 import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordinates.mjs';
 import {
@@ -14,29 +14,50 @@ import {
   chartResizeBasis,
   chartResizeHit,
   chartResizePatch,
+  resizeCursor,
 } from '../../../web/preview/chart-resize-geometry.mjs';
 import {
   objectMoveBasis,
   objectResizeBasis,
   type ObjectMovePlacement,
 } from '../../../web/preview/object-move-geometry.mjs';
+import {
+  placeEdit,
+  resizeEdit,
+  turnedBasis,
+  type RewrittenFrame,
+} from '../../../web/preview/object-frame.mjs';
+// @ts-ignore Shared corner names of the Canvas geometry.
+import { pictureResizeFixedAnchor } from '../../../web/preview/picture-resize-geometry.mjs';
 
 type Scope = {
   state: EditorState;
   selection: object;
-  selector: ObjectGeometrySelector;
+  selector: ObjectGeometrySelector | null;
+  /** An object that only a rewrite of its section moves or resizes. */
+  own?: RewrittenFrame | null;
   /** Where pressing takes hold of this object. Charts are solid over their whole frame. */
   hit?(x: number, y: number): boolean;
 };
 /** The press that selected an object, handed on when the pointer keeps moving. */
 type Press = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>;
-type Read = Extract<
+type Stored = Extract<
   Awaited<ReturnType<HeadlessEditor['getObjectGeometry']>>,
   { state: 'available' }
 >;
+type Read = {
+  observation: Pick<Stored['observation'], 'frame' | 'editable'>;
+  target: Stored['target'] | null;
+};
 type Basis = NonNullable<ReturnType<typeof chartResizeBasis>>;
 type MoveBasis = NonNullable<ReturnType<typeof chartMoveBasis>>;
 type Handle = NonNullable<ReturnType<typeof chartResizeHit>>;
+
+/** The frame of a turned object as wide and high as the box that is painted around it. */
+const upright = (rectangle: unknown, frame: Read['observation']['frame']) => {
+  const { width, height } = rectangle as { width: number; height: number };
+  return { ...frame, width: Math.round(width * 75) || 1, height: Math.round(height * 75) || 1 };
+};
 
 export function createChartResizeControls(options: {
   canvas: HTMLCanvasElement;
@@ -140,14 +161,13 @@ export function createChartResizeControls(options: {
     value.move !== null &&
     // A press selects an object by its line, half of which lies outside of the frame.
     (value.capture.scope.hit?.(position[0], position[1]) ?? chartMoveHit(value.move, position));
-  const handleCursor = ({ horizontal, vertical, xSide, ySide }: Handle) =>
-    !vertical
-      ? 'ew-resize'
-      : !horizontal
-        ? 'ns-resize'
-        : xSide === ySide
-          ? 'nwse-resize'
-          : 'nesw-resize';
+  /** A handle on the left or the top moves that side. A chart only knows the other two. */
+  const anchorOf = ({ painted: { capture }, handle }: NonNullable<typeof drag>) =>
+    handle &&
+    (capture.scope.own || (capture.scope.selector?.kind === 'drawing' && handleMoves(handle)))
+      ? pictureResizeFixedAnchor(handle)
+      : null;
+  const handleMoves = ({ xSide, ySide }: Handle) => xSide < 0 || ySide < 0;
   function patch(next: number[], active: NonNullable<typeof drag>) {
     if (!active.handle)
       return active.painted.move ? chartMovePatch(active.painted.move, active.point, next) : null;
@@ -222,7 +242,7 @@ export function createChartResizeControls(options: {
     const position = point(event);
     const handle = painted.handles ? chartResizeHit(painted.basis, position) : null;
     if ((!handle && !movable(painted, position)) || !samePaint(painted)) return;
-    canvas.style.cursor = handle ? handleCursor(handle) : 'move';
+    canvas.style.cursor = handle ? resizeCursor(painted.basis, handle) : 'move';
     event.stopImmediatePropagation();
   }
   /** Waits for the geometry of the object this press selected, then moves it from the start. */
@@ -300,9 +320,17 @@ export function createChartResizeControls(options: {
     committing = true;
     const task = Promise.resolve().then(() => {
       if (closed || !currentDrag(active)) throw Error('StaleObjectGeometryTarget');
-      return editor.dispatchCommand(SET_OBJECT_GEOMETRY_COMMAND, {
-        target: read.target,
-        patch: change,
+      const { scope } = active.painted.capture;
+      const anchor = anchorOf(active);
+      if (!scope.own && !anchor && read.target)
+        return editor.dispatchCommand(SET_OBJECT_GEOMETRY_COMMAND, {
+          target: read.target,
+          patch: change,
+        });
+      const own = scope.own ?? { ...scope.selector!, frame: read.observation.frame };
+      return editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
+        token: scope.state.token,
+        edits: [active.handle ? resizeEdit(own, change, active.handle) : placeEdit(own, change)],
       });
     });
     options.track(
@@ -381,40 +409,50 @@ export function createChartResizeControls(options: {
         capture.scope.selection !== scope.selection ||
         capture.scope.state !== scope.state
       ) {
-        const waiting = { scope, read: undefined as Read | undefined };
+        const waiting = {
+          scope,
+          read: scope.own
+            ? { observation: scope.own, target: null }
+            : (undefined as Read | undefined),
+        };
         capture = waiting;
-        void Promise.resolve()
-          .then(async () => {
-            if (closed || capture !== waiting || !current(scope)) return;
-            const read = await editor.getObjectGeometry(scope.selector, {
-              token: scope.state.token,
-            });
-            if (closed || capture !== waiting || !current(scope)) return;
-            if (
-              read.state !== 'available' ||
-              (!read.observation.editable.size && !read.observation.editable.position)
-            ) {
-              pending = undefined;
-              return;
-            }
-            waiting.read = read;
-            options.repaint(false);
-          })
-          .catch(() => {});
+        const { selector } = scope;
+        if (selector && !scope.own)
+          void Promise.resolve()
+            .then(async () => {
+              if (closed || capture !== waiting || !current(scope)) return;
+              const read = await editor.getObjectGeometry(selector, {
+                token: scope.state.token,
+              });
+              if (closed || capture !== waiting || !current(scope)) return;
+              if (
+                read.state !== 'available' ||
+                (!read.observation.editable.size && !read.observation.editable.position)
+              ) {
+                pending = undefined;
+                return;
+              }
+              waiting.read = read;
+              options.repaint(false);
+            })
+            .catch(() => {});
       }
       if (!capture.read) return null;
       const { frame, editable } = capture.read.observation;
       const chart = placement === undefined;
+      const { own } = capture.scope;
       const size = !editable.size
         ? null
-        : chart
-          ? chartResizeBasis(rectangle, frame)
-          : objectResizeBasis(rectangle, frame);
+        : own
+          ? turnedBasis(rectangle, own)
+          : chart
+            ? chartResizeBasis(rectangle, frame)
+            : objectResizeBasis(rectangle, frame);
       const move = !editable.position
         ? null
         : chart
           ? chartMoveBasis(rectangle, frame)
-          : objectMoveBasis(rectangle, frame, placement);
+          : objectMoveBasis(rectangle, own ? upright(rectangle, frame) : frame, placement);
       const basis = size ?? move;
       if (!basis) return null;
       const handles = size !== null;
@@ -424,6 +462,7 @@ export function createChartResizeControls(options: {
       return {
         basis: shown && !shown.handle && move ? move : basis,
         handles,
+        anchor: shown ? anchorOf(shown) : null,
         patch: !shown || !currentDrag(shown) ? undefined : drag ? drag.patch : dropped?.patch,
       };
     },

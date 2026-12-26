@@ -20,6 +20,7 @@ type Host = {
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
   requestDeleteSelectedEquation?(): boolean;
+  holdSelectedObjects?(): (() => Promise<boolean>) | null;
   canOrderSelectedObject?(): boolean;
   orderSelectedObject?(place: ObjectOrderPlace): boolean;
   canAlignSelectedObjects?(): boolean;
@@ -162,6 +163,7 @@ export function createObjectActivationRelay() {
       const accepted = !disposed && current?.requestDeleteSelectedEquation?.() === true;
       return !disposed && host === current && accepted;
     },
+    holdSelectedObjects: () => (disposed ? null : (host?.holdSelectedObjects?.() ?? null)),
     canOrderSelectedObject: () => !disposed && host?.canOrderSelectedObject?.() === true,
     orderSelectedObject: (place: ObjectOrderPlace) =>
       !disposed && host?.orderSelectedObject?.(place) === true,

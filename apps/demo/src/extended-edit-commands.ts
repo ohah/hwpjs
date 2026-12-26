@@ -55,7 +55,7 @@ export function extendedEditAvailability(host: ExtendedEditHost | undefined) {
     surfaceSelection: true,
     reason,
   });
-  const turn = '떠 있는 그림이나 도형을 고르세요. 묶인 개체는 먼저 푸세요.';
+  const turn = '떠 있는 그림이나 도형을 고르세요.';
   return {
     ...Object.fromEntries(
       [...Object.keys(calculations), 'table-fill'].map((command) => [command, cells]),

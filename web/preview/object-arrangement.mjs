@@ -1,4 +1,5 @@
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
+import { floatingEquationSource } from './floating-equation.mjs';
 
 const offsetDirection = (alignment) => (alignment === 2 ? -1 : 1);
 const signedOffset = (value) => value >= -0x80000000 && value <= 0x7fffffff;
@@ -113,7 +114,10 @@ const values = (row) => [
 function painted(row) {
   if (!row || row.source?.group_context || row.source?.common?.group_context) return null;
   const parts = values(row).filter(Boolean);
-  const geometry = parts.map((part) => part.geometry).find(Boolean),
+  // Ellipses and lines keep their points under the same name.
+  const geometry = parts
+      .map((part) => part.geometry)
+      .find((item) => (item?.treat_as_character ?? item?.treatAsCharacter) !== undefined),
     flow = parts.map((part) => part.flow).find(Boolean);
   const order = flow?.z_order ?? flow?.zOrder;
   return Number.isInteger(order) &&
@@ -181,6 +185,11 @@ export function floatingObjects(content, section) {
     const target = { kind: 'hwp5-chart', section, controlNode: chart.controlNode };
     add(target, chart.controlNode, chart);
   }
+  for (const row of rows('paragraphs'))
+    for (const { node, place } of row.floatingEquationFrames ?? []) {
+      const target = { kind: 'equation', section, equationNode: node };
+      if (place) add(target, node, floatingEquationSource(content, target));
+    }
   return [...found.values()].sort((a, b) => a.order - b.order || a.node - b.node);
 }
 
@@ -207,6 +216,14 @@ export function objectsInOrder(content, section) {
   return found.sort((a, b) => a.order - b.order || a.node - b.node);
 }
 
+const isGroup = (content, section, node) =>
+  (content?.containers ?? []).some(
+    (row) =>
+      row?.section === section && row.containerNode === node && row.source?.group_context === null,
+  );
+/** Whether an object belongs to a group, which it only leaves when the group is taken apart. */
+export const insideGroup = (content, section, node) =>
+  !isGroup(content, section, node) && groupAround(content, section, node);
 /** Whether an object is a group or belongs to one. */
 export function groupAround(content, section, node) {
   const rows = (name) => (content?.[name] ?? []).filter((row) => row?.section === section);

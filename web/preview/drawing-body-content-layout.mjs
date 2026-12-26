@@ -353,6 +353,7 @@ function layoutDrawingBodyAttempt(
       hostParagraph: drawing.hostParagraph,
       anchorUnit: drawing.anchorUnit,
       rectangle: result.rectangle,
+      ...(result.quad && { quad: result.quad }),
       ...(result.captionRectangle ? { captionRectangle: result.captionRectangle } : {}),
       pageOrdinal: result.pageOrdinal,
       ...(overTheText(root.source) ? { overText: true } : {}),

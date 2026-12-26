@@ -63,8 +63,9 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
       : drawingPathPoints(source, drawing.origin, scrollTop);
   if (source?.rendering_polygon !== undefined && (!polygon || polygon.length < 3)) return false;
   // A rectangle at an angle fills its own sides, not the box around it.
-  const quad =
-    !polygon && shape?.rendering?.angle % 90 && drawingRotatedGeometry(shape)
+  const quad = drawing.quad
+    ? drawing.quad.map(([x, y]) => [x, y - scrollTop])
+    : !polygon && shape?.rendering?.angle % 90 && drawingRotatedGeometry(shape)
       ? drawingPathPoints(shape, turnedOrigin(shape, r), scrollTop)
       : null;
   ctx.save();
