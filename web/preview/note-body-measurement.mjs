@@ -94,7 +94,8 @@ export function measureNoteBodies(
     )
       return unavailable('ForeignEndnoteMeasurementContext');
     const noteWidth =
-      note.kind === 'endnote' && endnoteContext !== undefined ? endnoteContext.width : width;
+      measurementOptions.widthOf?.(note) ??
+      (note.kind === 'endnote' && endnoteContext !== undefined ? endnoteContext.width : width);
     const context =
       note.kind === 'endnote' && endnoteContext !== undefined
         ? {

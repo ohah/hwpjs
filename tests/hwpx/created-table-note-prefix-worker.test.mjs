@@ -9,7 +9,7 @@ import { rowAtPoint } from '../../web/preview/row-geometry.mjs';
 import { measureNoteBodies } from '../../web/preview/note-body-measurement.mjs';
 import { pageReferenceBoxes } from '../../web/preview/page-reference-boxes.mjs';
 
-test('two footnote tables referenced on one line reject impossible joint reservation early', async (t) => {
+test('two high footnote tables of one line go on at the foot of the next page', async (t) => {
   const h = await workerCanvasHarness(t);
   assert.equal(
     (
@@ -54,7 +54,12 @@ test('two footnote tables referenced on one line reject impossible joint reserva
         h.renderer.layout().pageLayoutError,
       );
   }
-  assert.equal(h.renderer.layout().pageLayoutError, 'CreatedNotePageHeightOverflow');
+  const layout = h.renderer.layout();
+  assert.equal(layout.pageLayoutMode, 'notes-apart', layout.pageLayoutError);
+  const pages = targets.map(
+    ({ paragraph }) => layout.rows.find((row) => row.paragraph === paragraph).pageOrdinal,
+  );
+  assert.equal(pages[1], pages[0] + 1);
 });
 
 test('actual footnote and endnote tables share reservations without cross-note corner hits', async (t) => {

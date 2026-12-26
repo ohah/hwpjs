@@ -313,6 +313,7 @@
 - [생성 표 페이지 앵커 식별](generated-table-page-anchors.md)
 - [생성 표 호스트의 저장된 번호 접두사](generated-table-number-prefix.md)
 - [생성 표의 각주·미주 페이지 배치](generated-table-note-pages.md)
+- [다단 문서와 중첩 표의 각주 배치](notes-apart-layout.md)
 - [HWP5 본문 표·주석 저장 후 재열기](hwp5-source-note-table-roundtrip.md)
 - [HWP5 본문 주석 참조의 저장 번호 표시](hwp5-note-reference-display.md)
 - [HWP5 생성 표의 native/표시 앵커 단위](hwp5-created-table-anchor-display.md)

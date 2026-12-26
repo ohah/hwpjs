@@ -417,6 +417,7 @@ export function paginateBodyRows(
               column,
               pageOrdinal: current.ordinal,
               columnOrdinal,
+              columnCount: current.columns.length,
               placedRows: result,
             })
           : fullBottom;
@@ -549,6 +550,7 @@ export function paginateBodyRows(
         column,
         pageOrdinal: current.ordinal,
         columnOrdinal,
+        columnCount: current.columns.length,
         placedRows: result,
       });
       if (!Number.isFinite(bottom) || bottom < column.y || bottom > column.y + column.height)

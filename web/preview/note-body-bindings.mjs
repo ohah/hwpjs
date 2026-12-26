@@ -22,7 +22,7 @@ export function bindSourceNoteBodies(content, sourceTables, maxNotes = 10000, op
 export function bindNoteBodies(
   content,
   maxNotes = 10000,
-  { bodyCellTables = [], allowDrawingReferences = false } = {},
+  { bodyCellTables = [], allowDrawingReferences = false, anyReference = false } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
@@ -120,6 +120,7 @@ export function bindNoteBodies(
     note.paragraphs.push(paragraph.paragraph);
   }
   const referenceAllowed = (section, paragraph) => {
+    if (anyReference) return true;
     const flow = flows.get(key(section, paragraph));
     return (
       (flow?.host === 'body' && flow.top_level === true) ||

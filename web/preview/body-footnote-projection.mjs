@@ -60,7 +60,7 @@ import { shownRowHeight } from './page-row-extents.mjs';
 }
 
 const PAGE_GAP = 20;
-function pageAfter(pages) {
+export function pageAfter(pages) {
   const last = pages.at(-1),
     previous = pages.at(-2) ?? last;
   const step = previous === last ? last.paper.height + PAGE_GAP : last.paper.y - previous.paper.y;

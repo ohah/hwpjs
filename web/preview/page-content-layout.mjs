@@ -17,6 +17,7 @@ import { layoutMixedTableDrawingBody } from './mixed-table-drawing-body.mjs';
 import { layoutDocumentEndnoteSections } from './document-endnote-sections.mjs';
 import { layoutNoteBodyPages } from './note-body-page-layout.mjs';
 import { layoutObjectFootnoteContent } from './object-footnote-content-layout.mjs';
+import { layoutNotesApart } from './notes-apart-layout.mjs';
 import { layoutHwp5ControlledPages } from './hwp5-controlled-page-layout.mjs';
 import { layoutCreatedTableInlinePages } from './created-table-inline-page-layout.mjs';
 import { selectNoteSourceTables } from './note-source-table-owners.mjs';
@@ -80,9 +81,26 @@ export function layoutPageContent(
         layoutPageContent(listTables.content, listTables.measure, maxRows, options),
       )
     );
-  return wideTables
+  const layout = wideTables
     ? hideBeyondPaper(layoutPageBody(allowWideTables(content), measure, maxRows, rest))
     : layoutPageBody(content, measure, maxRows, rest);
+  if (
+    layout.state === 'paginated' ||
+    layout.error?.startsWith('Pending') ||
+    options.columnBottom ||
+    options.paginateRows ||
+    !content.pageSettings?.length ||
+    !content.paragraphFlows?.some((flow) => ['footnote', 'endnote'].includes(flow.host))
+  )
+    return layout;
+  const apart = layoutNotesApart(
+    { ...content, pageSettings: sectionPageSettings(content).pageSettings },
+    measure,
+    maxRows,
+    (body, bodyMeasure, budget, own) =>
+      layoutPageContent(body, bodyMeasure, budget, { ...options, ...own }),
+  );
+  return apart.state === 'paginated' ? apart : layout;
 }
 
 function layoutPageBody(
