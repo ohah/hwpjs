@@ -42776,6 +42776,7 @@ function decodeParagraphFlow(bytes) {
 			].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295) || !(anchor_node < field_node && field_node < list_node && list_node < row.source_node) || row.host !== "other" || row.top_level !== false || !isMemoText(row.memo_context.text) || !isMemoWriter(row.memo_context.writer)) throw new Error("InvalidParagraphFlow");
 		}
 		if (row.single_column !== void 0 && typeof row.single_column !== "boolean") throw new Error("InvalidParagraphFlow");
+		if (row.column_zone_gap != null && !(Number.isInteger(row.column_zone_gap) && row.column_zone_gap >= 0)) throw new Error("InvalidParagraphFlow");
 		if (row.host !== void 0 && ![
 			"body",
 			"header",
@@ -46353,14 +46354,15 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 		const [tableNode, paragraph, parentTable, parentList, flags] = Array.from({ length: 5 }, (_, column) => view.getUint32(at + column * 4, true));
 		if (format === "hwpx" && !paragraph || flags > 1 || seen.has(tableNode) || !flags && (parentTable || parentList) || flags && parentTable === tableNode) return fail();
 		seen.add(tableNode);
-		const anchorUnit = hasAnchor ? view.getUint32(at + 20, true) : 0, anchorPresent = hasAnchor ? view.getUint32(at + 24, true) : 0;
-		if (anchorPresent > 1 || !anchorPresent && anchorUnit !== 0) return fail();
+		const anchorUnit = hasAnchor ? view.getUint32(at + 20, true) : 0, anchorFlags = hasAnchor ? view.getUint32(at + 24, true) : 0, anchorPresent = (anchorFlags & 1) === 1;
+		if (anchorFlags > 3 || anchorFlags === 2 || !anchorPresent && anchorUnit !== 0) return fail();
 		return {
 			tableNode,
 			paragraph,
 			parentTableNode: flags ? parentTable : null,
 			parentListNode: flags ? parentList : null,
-			...hasAnchor ? { anchorUnit: anchorPresent ? anchorUnit : null } : {}
+			...hasAnchor ? { anchorUnit: anchorPresent ? anchorUnit : null } : {},
+			...anchorFlags & 2 ? { afterControl: true } : {}
 		};
 	});
 	const byNode = new Map(rows.map((row) => [row.tableNode, row])), checked = /* @__PURE__ */ new Set();
@@ -46380,7 +46382,7 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 }
 var init_table_placements_wire = __esmMin((() => {}));
 // ../../js/paragraph-shapes-wire.mjs
-/** HPS1 to HPS7 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1 to HPS8 resources; raw absence and effective heading levels stay distinct. */
 function decodeParagraphShapes(bytes) {
 	const fail = () => {
 		throw new Error("InvalidParagraphShapes");
@@ -46389,7 +46391,7 @@ function decodeParagraphShapes(bytes) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const count = view.getUint32(4, true);
 	const magic = view.getUint32(0, true);
-	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : magic === 928206920 ? 104 : 0;
+	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : magic === 911429704 ? 100 : magic === 928206920 ? 104 : magic === 944984136 ? 108 : 0;
 	if (!stride || count > 1e5 || bytes.length !== 8 + count * stride) return fail();
 	return Array.from({ length: count }, (_, index) => {
 		const at = 8 + index * stride, uint = (offset) => view.getUint32(at + offset, true), int = (offset) => view.getInt32(at + offset, true);
@@ -46443,7 +46445,8 @@ function decodeParagraphShapes(bytes) {
 			if (uint(96) > 65535) return fail();
 			shape.tabDefinitionId = uint(96);
 		}
-		if (stride === 104) shape.attributes = uint(100);
+		if (stride >= 104) shape.attributes = uint(100);
+		if (stride === 108) shape.secondAttributes = uint(104);
 		return shape;
 	});
 }
@@ -50242,7 +50245,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		paragraphShapes() {
 			check();
 			if (typeof wasm.hwp5_edit_paragraph_shapes !== "function") throw new Error("Hwp5ParagraphShapesAbiUnavailable");
-			const query = wasm.hwp5_edit_paragraph_shapes_with_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
+			const query = wasm.hwp5_edit_paragraph_shapes_with_second_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_attributes ?? wasm.hwp5_edit_paragraph_shapes_with_tabs ?? wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
 			return decodeParagraphShapes(output(query).bytes);
 		},
 		...typeof wasm.hwp5_edit_paragraph_border_sources === "function" && { paragraphBorderSources() {
@@ -54902,7 +54905,11 @@ function decodeHwpxParagraphShapes(bytes) {
 		"KEEP_WORD",
 		"HYPHENATION",
 		"BREAK_WORD"
-	].includes(value[key]));
+	].includes(value[key])) && (value.line_wrap == null || [
+		"BREAK",
+		"SQUEEZE",
+		"KEEP"
+	].includes(value.line_wrap));
 	const heading = (value) => value === null || value && [
 		"none",
 		"outline",
