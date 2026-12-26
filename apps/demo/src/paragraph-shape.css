@@ -29,4 +29,8 @@
   .hwp-paragraph-shape-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+  .hwp-paragraph-shape-fields label {
+    grid-template-columns: 6.5em minmax(0, 1fr) auto;
+    align-items: center;
+  }
 }

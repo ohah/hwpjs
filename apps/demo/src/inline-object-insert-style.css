@@ -29,6 +29,9 @@
   gap: 1rem;
   margin-top: 1rem;
 }
+.inline-object-insert-dialog * {
+  min-width: 0;
+}
 .inline-object-insert-dialog fieldset {
   min-width: 0;
   display: grid;
