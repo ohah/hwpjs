@@ -93,3 +93,7 @@ Native는 지원되는 원본 표에서 선택 셀의 문단을 행 우선 순�
 `bun tools/run-source-grid-regressions.mjs --wasm /absolute/current.wasm --out /absolute/new-evidence`는 새 문서·3×3 표를 현재 Native로 작성하고 명시적인 합성 병합/중첩/캡션 반례를 만든다. 현재 형식·저장 계약 104건을 정규 CI에서 독립 CFB/XML 일반/최적화·잘못된 기대값 반례와 검사한다. 실제 `table-caption` 두 입력은 추적된 공개 픽스처의 고정 경로를 사용한다. 해당 복합 자동번호/캐시 파일의 지원 확대는 별도 후보이며, 단순 캡션 검증으로 대체하지 않는다.
 
 과거 미배포 R1/R2/중간 Native의 실제 비교 13건은 `source-grid-unreleased-compatibility.test.mjs`에 그대로 보존한다. `--legacy-compat`를 켜면 네 개의 명시적인 과거 WASM 환경변수가 모두 필요하며, 없으면 실패한다. 현재 입력 검증과 과거 바이너리 비교의 분모를 합쳐 정규 CI 117건이라고 보고하지 않는다. Main 통합에서는 104건과 같은 13건을 모두 실행해 이전 117건의 동작 범위를 유지한다.
+
+## 메모가 든 줄 지우기
+
+HWP5는 메모의 글을 본문 뒤에 따로 저장합니다. 엔진은 메모가 든 셀을 지우지 않으므로, 읽기 런타임이 그 줄의 메모를 먼저 지운 뒤 줄을 지웁니다(`web/preview/memo-line-delete.mjs`). 실행 취소 한 번으로 메모와 줄이 함께 돌아옵니다. 줄을 지울 수 없으면 메모도 그대로 둡니다.

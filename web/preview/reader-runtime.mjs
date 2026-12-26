@@ -191,6 +191,7 @@ import { attachHwp5CreatedTables } from './hwp5-created-table-content.mjs';
 import { setHwp5CreatedCellText } from './hwp5-table-creation-command.mjs';
 import { insertTable } from './source-table-insert-command.mjs';
 import { selectionEditQuery, selectionSplitQuery } from './selection-edit-query.mjs';
+import { deleteLineWithMemos } from './memo-line-delete.mjs';
 import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
 import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
@@ -3180,7 +3181,22 @@ export function createReaderRuntime({
         return;
       }
       if (message.kind === 'source-table-grid') {
-        applySourceTableGridCommand(editor, format, historyEnabled, message);
+        const remove = (request) =>
+          applySourceTableGridCommand(editor, format, historyEnabled, request);
+        if (format === 'hwp5' && historyEnabled) {
+          if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+          await deleteLineWithMemos({
+            editor,
+            message,
+            remove,
+            join: (from, to) => typingHistories.get(editor).join(from, to),
+            async content() {
+              hwp5PreviewDirty = true;
+              await refreshHwp5PreviewFallback();
+              return hwp5Display();
+            },
+          });
+        } else remove(message);
         // Native committed: every later failure requires refresh, never another edit.
         applied = true;
         documentWindow = null;
