@@ -16,12 +16,7 @@ const escaped = (text) =>
       letter > '\x7e' && letter < '\ufffe' ? letter : '',
     )
     .replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
-/** Some HWPX documents write the bytes of a color the other way round. */
-const colorWriter = (encoding) => (color) => {
-  const value =
-    encoding === 'colorref24' ? ((color & 0xff) << 16) | (color & 0xff00) | (color >>> 16) : color;
-  return `#${value.toString(16).padStart(6, '0')}`;
-};
+const hex = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
 /** Resources of one kind. A look that comes again keeps its number. */
 function numbered(first, write) {
@@ -68,26 +63,24 @@ function characterXml(faces, hex) {
     ].join('');
   };
 }
-const borderXml =
-  (hex) =>
-  ({ edges, fill }, id) => {
-    const [left, right, top, bottom] = edges.map(
-      (edge) => edge ?? { style: 'NONE', width: 12, color: 0 },
-    );
-    const line = (name, { style, width, color }) =>
-      `<hh:${name}Border type="${style}" width="${width < 100 ? width / 100 : (width / 100).toFixed(1)} mm" color="${hex(color)}"/>`;
-    return [
-      `<hh:borderFill id="${id}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0">`,
-      line('left', left),
-      line('right', right),
-      line('top', top),
-      line('bottom', bottom),
-      Number.isInteger(fill)
-        ? `<hc:fillBrush><hc:winBrush faceColor="${hex(fill)}" hatchColor="#000000" alpha="0"/></hc:fillBrush>`
-        : '',
-      '</hh:borderFill>',
-    ].join('');
-  };
+const borderXml = ({ edges, fill }, id) => {
+  const [left, right, top, bottom] = edges.map(
+    (edge) => edge ?? { style: 'NONE', width: 12, color: 0 },
+  );
+  const line = (name, { style, width, color }) =>
+    `<hh:${name}Border type="${style}" width="${width < 100 ? width / 100 : (width / 100).toFixed(1)} mm" color="${hex(color)}"/>`;
+  return [
+    `<hh:borderFill id="${id}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0">`,
+    line('left', left),
+    line('right', right),
+    line('top', top),
+    line('bottom', bottom),
+    Number.isInteger(fill)
+      ? `<hc:fillBrush><hc:winBrush faceColor="${hex(fill)}" hatchColor="#000000" alpha="0"/></hc:fillBrush>`
+      : '',
+    '</hh:borderFill>',
+  ].join('');
+};
 /** Adds resources behind those of the new document. */
 function withResources(header, group, written) {
   if (!written.length) return header;
@@ -100,11 +93,10 @@ function withResources(header, group, written) {
 }
 
 /**
- * `template` is the new document of the engine. The colors are written as in the document that
- * takes over the resources.
+ * `template` is the new document of the engine. A document that writes its colors in another order
+ * turns them as it takes over the resources.
  */
-export function hwpxTableDocument(template, { blocks, base, colors }) {
-  const hex = colorWriter(colors);
+export function hwpxTableDocument(template, { blocks, base }) {
   const parts = new Map(readStoredZip(template)),
     decoder = new TextDecoder();
   let header = decoder.decode(parts.get(HEADER)),
@@ -124,7 +116,7 @@ export function hwpxTableDocument(template, { blocks, base, colors }) {
     own.of = (name) => (name ? of(name) : 0);
   }
   const characters = numbered(1, characterXml(faces, hex)),
-    borders = numbered(2, borderXml(hex));
+    borders = numbered(2, borderXml);
   const [, shape] = /(<hh:paraPr id="0".*?<\/hh:paraPr>)/s.exec(header);
   const paragraphs = numbered(1, ({ alignment, spacing }, id) =>
     shape

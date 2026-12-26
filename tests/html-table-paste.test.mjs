@@ -228,6 +228,19 @@ for (const format of ['hwp5', 'hwpx']) {
     await document.send({ kind: 'undo' });
     assert.deepEqual(document.texts(), before);
   });
+  test(`${format}: the color of a cell stays the one of the page`, async () => {
+    const document = await open(format, new Uint8Array(readFileSync(file)));
+    await document.paste(
+      read([element('table', {}, tr(td({ style: 'color:#c00000' }, '빨강'), td({}, '검정')))]),
+      1,
+    );
+    const { paragraphs, characterTextColors } = (await open(format, await document.save())).content;
+    const color = (text) => {
+      const { charShapeId } = paragraphs.find((row) => row.text === text).characterRanges[0];
+      return characterTextColors.find(({ id }) => id === charShapeId).color;
+    };
+    assert.deepEqual([color('빨강'), color('검정')], [0xc00000, 0]);
+  });
   test(`${format}: text around the tables comes in its order`, async () => {
     const document = await open(format, new Uint8Array(readFileSync(file)));
     const before = document.texts();

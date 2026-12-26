@@ -3638,11 +3638,7 @@ export function createReaderRuntime({
         const { blocks, base } = message;
         reply({
           kind: message.kind,
-          ...(await composeTableDocument(module, format, {
-            blocks,
-            base,
-            colors: editor?.documentProvenance?.().sourceColorProfile.encoding,
-          })),
+          ...(await composeTableDocument(module, format, { blocks, base })),
         });
       } else if (message.kind === 'picture-bytes') {
         if (!editor || !['hwpx', 'hwp5'].includes(format))

@@ -52,7 +52,7 @@ function lookOf(lines, base) {
  * The document of `blocks`, each `{ lines }` or `{ table }`, whose text looks like `base` where it
  * says nothing else. With one table alone, `object` names its place as a copied object has it.
  */
-export async function composeTableDocument(module, format, { blocks, base, colors }) {
+export async function composeTableDocument(module, format, { blocks, base }) {
   const tables = blocks.map((block) =>
     block.table
       ? {
@@ -65,7 +65,7 @@ export async function composeTableDocument(module, format, { blocks, base, color
   );
   const template = await createNewDocumentBytes(module, format);
   return format === 'hwpx'
-    ? hwpxTableDocument(template, { blocks: tables, base, colors })
+    ? hwpxTableDocument(template, { blocks: tables, base })
     : hwp5TableDocument(module, template, { blocks: tables, base });
 }
 
