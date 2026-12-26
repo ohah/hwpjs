@@ -8,6 +8,7 @@ import type {
   SelectionTarget,
 } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
+import { takesBack } from './edit-steps.ts';
 
 interface BodyPlace {
   readonly section: number;
@@ -36,7 +37,7 @@ export function createDocumentPropertiesTool(options: {
     place: BodyPlace,
     value: ControlInsertOptions,
     done: string,
-    refused: string,
+    refused: string | ((reason: string) => string),
     undoWithPrevious?: boolean,
   ): Promise<boolean>;
   moveCaret(place: BodyPlace): Promise<void>;
@@ -229,11 +230,13 @@ export function createDocumentPropertiesTool(options: {
     );
     const refused = '이 자리에서는 구역을 나눌 수 없습니다. 표나 글상자 밖의 본문에 커서를 두세요.';
     const divided = first || unit > 0;
+    let undoPage: (() => Promise<boolean>) | undefined;
     if (divided) {
       if (!(await options.breakPage())) {
         options.onStatus(refused);
         return false;
       }
+      undoPage = takesBack(editor);
       place = caret();
       if (!place) return false;
     }
@@ -241,9 +244,13 @@ export function createDocumentPropertiesTool(options: {
       place,
       { kind: 'section-break' },
       '구역을 나눴습니다.',
-      refused,
+      (reason) =>
+        reason === 'UnsupportedSectionBreakMemo'
+          ? '메모가 있는 구역은 나눌 수 없습니다. 메모를 지운 뒤 다시 해 보세요.'
+          : refused,
       divided,
     );
+    if (!done) await undoPage?.();
     if (done && !disposed) await options.moveCaret(behind(place)).catch(() => {});
     if (!disposed) options.onClose();
     return done;
@@ -304,8 +311,10 @@ export function createDocumentPropertiesTool(options: {
       void (async () => {
         let back = place;
         let targets: BodyPlace[] = [place];
+        let undoSteps: (() => Promise<boolean>) | undefined;
         if (range === 'new') {
           if (!(await breakSection())) return;
+          undoSteps = takesBack(editor);
           back = caret() ?? place;
           targets = [back];
         } else if (range === 'document')
@@ -313,17 +322,20 @@ export function createDocumentPropertiesTool(options: {
             const row = content()?.paragraphs?.find((one) => one.section === section);
             return row ? [{ section, paragraph: row.paragraph, unit: 0 }] : [];
           });
-        for (const [index, target] of targets.entries())
-          if (
-            !(await options.insert(
-              target,
-              { kind: 'section-settings', sectionSettings },
-              '구역 설정을 바꿨습니다.',
-              '이 구역의 설정은 바꿀 수 없습니다.',
-              index > 0 || range === 'new',
-            ))
-          )
+        for (const [index, target] of targets.entries()) {
+          const done = await options.insert(
+            target,
+            { kind: 'section-settings', sectionSettings },
+            '구역 설정을 바꿨습니다.',
+            '이 구역의 설정은 바꿀 수 없습니다.',
+            index > 0 || range === 'new',
+          );
+          if (!done) {
+            if (await undoSteps?.()) back = place;
             break;
+          }
+          undoSteps = takesBack(editor);
+        }
         if (disposed) return;
         await options.moveCaret(back).catch(() => {});
         options.onClose();

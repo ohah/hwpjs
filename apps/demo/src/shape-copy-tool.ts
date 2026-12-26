@@ -1,6 +1,7 @@
 import type { HeadlessEditor } from '@hwpjs/core';
 import { FORMAT_TEXT_RANGES_COMMAND, getSelectionFormatting } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
+import { takesBack } from './edit-steps.ts';
 import { createShapeCopyPort } from './shape-copy-port.ts';
 import type { FormattingPresentation } from './surface-formatting-capture.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
@@ -83,11 +84,13 @@ export function createShapeCopyTool(o: {
     const { witness } = selection,
       cell = o.caret?.capture();
     const token = o.editor.getEditorState().token;
-    let result: Awaited<ReturnType<typeof cellPort.apply>> | null = null;
+    let result: Awaited<ReturnType<typeof cellPort.apply>> | null = null,
+      undoCells: (() => Promise<boolean>) | undefined;
     if (cellPort.hasCopy()) {
       result = await cellPort.apply(active, selection);
       if (!['committed-with-snapshot', 'known-no-op'].includes(String(result.status)))
         return result;
+      if (result.status === 'committed-with-snapshot') undoCells = takesBack(o.editor);
     }
     const patch = port.patch();
     if (!patch) return result!;
@@ -122,6 +125,7 @@ export function createShapeCopyTool(o: {
       layoutToken: state.token,
       stateVersion: state.stateVersion,
     });
+    if (formatted.status === 'rejected-unapplied') await undoCells?.();
     // 여러 범위를 바꾸면 선택이 풀리므로 커서를 원래 셀에 다시 놓는다.
     if (formatted.status === 'committed-with-snapshot' && cell && active()) o.caret?.place(cell);
     return formatted;

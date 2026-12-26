@@ -4,6 +4,7 @@ import {
   createReferenceTargets,
   type ReferencePlace as Place,
 } from './reference-targets.ts';
+import { takesBack } from './edit-steps.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 
 /** Works the text of cross references out again, and the lines of the table of contents. */
@@ -64,6 +65,7 @@ export function createRefreshFieldsTool(options: {
         const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
         const { formulas } = await targets.read();
         const contents = await options.contents();
+        let undoSteps = contents === true ? takesBack(editor) : undefined;
         let joined = contents === true,
           calculated = false,
           changed = 0,
@@ -73,6 +75,7 @@ export function createRefreshFieldsTool(options: {
           if (!row || !(await options.insert(row, { kind: 'recalculate' }, '', '', joined)))
             continue;
           joined = calculated = true;
+          undoSteps = takesBack(editor);
         }
         // Text of another length can move what is behind it to the next page.
         for (let round = 0; round < 3 && !disposed; round++) {
@@ -83,9 +86,14 @@ export function createRefreshFieldsTool(options: {
             const fieldTexts = found.texts.filter((text) => text.section === section);
             const { paragraph, start } = fieldTexts[0];
             const place = { section, paragraph, unit: start };
-            if (!(await options.insert(place, { kind: 'field-texts', fieldTexts }, '', '', joined)))
+            if (
+              !(await options.insert(place, { kind: 'field-texts', fieldTexts }, '', '', joined))
+            ) {
+              await undoSteps?.();
               return options.onStatus('상호 참조를 새로 고치지 못했습니다.');
+            }
             joined = true;
+            undoSteps = takesBack(editor);
             if (round === 0) changed += fieldTexts.length;
           }
         }

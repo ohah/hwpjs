@@ -6,6 +6,7 @@ import {
   type PageSettingsValues,
 } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
+import { sendFresh, takesBack } from './edit-steps.ts';
 const numeric = [
   'width',
   'height',
@@ -305,26 +306,37 @@ export function createPageSettingsTool(o: {
             margin,
           } as PageSettingsValues;
           let target = captured.target;
+          let undoSection: (() => Promise<boolean>) | undefined;
           const divide = scope.value === 'new';
           if (divide) {
             busy = false;
             destroy();
             if (!(await o.breakSection!())) return;
-            const fresh = await o.editor.getPageSettings();
-            if (fresh.state !== 'available') return;
-            target = fresh.target;
+            undoSection = takesBack(o.editor);
           }
-          const result = await o.editor.dispatchCommand(EDIT_PAGE_SETTINGS_COMMAND, {
-            target,
-            scope: divide ? 'section' : (scope.value as 'section' | 'document'),
-            values,
-            ...(divide && { undoWithPrevious: true as const }),
-          });
+          const send = async () => {
+            if (divide) {
+              const fresh = await o.editor.getPageSettings();
+              if (fresh.state === 'available') target = fresh.target;
+            }
+            return o.editor.dispatchCommand(EDIT_PAGE_SETTINGS_COMMAND, {
+              target,
+              scope: divide ? 'section' : (scope.value as 'section' | 'document'),
+              values,
+              ...(divide && { undoWithPrevious: true as const }),
+            });
+          };
+          const result = await (divide ? sendFresh(o.editor, send) : send());
           if (divide) {
+            const done =
+              result.status === 'committed-with-snapshot' || result.status === 'known-no-op';
+            const undone = result.status === 'rejected-unapplied' && (await undoSection?.());
             o.onStatus(
-              result.status === 'committed-with-snapshot' || result.status === 'known-no-op'
+              done
                 ? '새 구역에 편집 용지를 설정했습니다.'
-                : '구역은 나눴지만 편집 용지는 설정하지 못했습니다.',
+                : undone
+                  ? '이 용지 설정은 새 구역에 쓸 수 없어 구역을 나누지 않았습니다.'
+                  : '구역은 나눴지만 편집 용지는 설정하지 못했습니다.',
             );
             return;
           }

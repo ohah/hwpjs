@@ -49,6 +49,8 @@ export function createGeneratedTableGridTool<
   block?():
     | (CellPlace & { rowSpan: number; columnSpan: number; rows: number; columns: number })
     | null;
+  /** What takes the edit just made back, for when a later line is refused. */
+  takesBack?(): () => Promise<boolean>;
   /** Takes the table itself away when every row or column of it is chosen. */
   removeTable?(): void | Promise<void>;
   onStatus: (message: string) => void;
@@ -109,6 +111,7 @@ export function createGeneratedTableGridTool<
         column: block.column,
         ...(byRow ? { row: line } : { column: line }),
       });
+      let undoLines: (() => Promise<boolean>) | undefined;
       for (let done = 0; done < lines; done++) {
         // The new lines go before the block or behind it, and what goes away is always at its start.
         const line = action.endsWith('-before')
@@ -117,10 +120,15 @@ export function createGeneratedTableGridTool<
             ? first + lines - 1
             : first;
         if (!options.caret!.place(at(line)) || !(await caretInState())) {
+          await undoLines?.();
           options.onStatus('표의 행·열을 변경하지 못했습니다. 셀을 다시 선택하세요.');
           return;
         }
-        if (!(await this.execute(command, false, done > 0))) return;
+        if (!(await this.execute(command, false, done > 0))) {
+          await undoLines?.();
+          return;
+        }
+        undoLines = options.takesBack?.();
       }
       const name = byRow ? '행' : '열';
       options.onStatus(

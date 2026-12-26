@@ -6,6 +6,7 @@ import type {
   SelectionTarget,
 } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
+import { takesBack } from './edit-steps.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 
 type Place = Omit<Bookmark, 'name'>;
@@ -166,6 +167,7 @@ export function createContentsTool(options: {
       const text = [heading, ...lines, ...(old.length ? [] : [''])].join('\n');
       if (!(await paste(text, old.length > 1)))
         return '이 자리에는 차례를 넣을 수 없습니다. 빈 본문 문단에서 다시 해 보세요.';
+      const undoLines = takesBack(editor);
       const first = findContents(rows())[0];
       if (!first) return '차례를 넣었지만 줄을 확인하지 못했습니다.';
       const done = await options.insert(
@@ -183,7 +185,10 @@ export function createContentsTool(options: {
         '',
         true,
       );
-      if (!done) return '차례를 넣었지만 쪽 번호 자리를 맞추지 못했습니다.';
+      if (!done)
+        return (await undoLines())
+          ? '이 자리에는 차례를 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.'
+          : '차례를 넣었지만 쪽 번호 자리를 맞추지 못했습니다.';
       const now = await pagesOf(places(rows().length - count));
       if (!now || now.every((page, index) => page === pages![index]) || round === 2) break;
       pages = now;

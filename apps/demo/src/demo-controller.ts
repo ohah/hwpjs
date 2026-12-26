@@ -85,6 +85,7 @@ import { createOutlineTool, outlineDefinition, outlineLevels } from './outline-t
 import { createRefreshFieldsTool } from './refresh-fields-tool.ts';
 import { createParagraphShapeApi } from './paragraph-shape-api.ts';
 import { createDocumentPropertiesTool } from './document-properties-tool.ts';
+import { takesBack } from './edit-steps.ts';
 import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
 import { createChartPropertiesTool } from './chart-properties-tool.ts';
 import { connectObjectActivation } from './object-activation-bridge.ts';
@@ -596,6 +597,7 @@ export async function mountDemo(
       place: (cell) => host?.placeCaretInTableCell?.(cell as TableCellPlace) === true,
     },
     block: () => host?.getCellBlockReach?.() ?? null,
+    takesBack: () => takesBack(editor),
     // 이미 순서를 얻어 도는 명령이라 다시 기다리지 않는다.
     removeTable: () =>
       runAction(

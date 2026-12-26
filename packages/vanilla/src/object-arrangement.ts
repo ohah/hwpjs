@@ -523,13 +523,16 @@ export function createObjectArrangement(options: {
             return selector ? [{ action: 'geometry', selector, patch }] : [];
           });
           if (!edits.length) return;
-          await options.track(
+          const moved = await options.track(
             editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
               token: state.token,
               edits,
               undoWithPrevious: true,
             }),
           );
+          // The page was still putting its caret behind the objects.
+          if (moved.status === 'rejected-unapplied' && String(moved.error).startsWith('Stale'))
+            continue;
           const last = places.at(-1)!;
           if (!closed) options.placeCaret({ ...last, unit: last.unit + 1 });
           return;

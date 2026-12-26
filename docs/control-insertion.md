@@ -16,7 +16,8 @@
 - **책갈피**는 `bookmark`(`name`)입니다. 본문이나 표 셀 문단의 글자 사이에 넣습니다. 문서에 같은 이름이 있으면 `BookmarkNameExists`로 거부합니다. HWPX는 `hp:bookmark`, HWP5는 `bokm` 컨트롤과 그 아래 `CTRL_DATA`의 이름으로 저장합니다. HWP5에서는 부호가 글자 하나를 차지합니다. `editor.listBookmarks()`가 이름과 지금 자리(`section`, `paragraph`, `unit`)를 글 순서대로 돌려줍니다(`src/hwpx/bookmarks.zig`, `src/hwp5/edit/bookmarks.zig`).
 - **문서 정보**는 `document-info`입니다. HWPX는 `content.hpf`의 `opf:title`과 `opf:meta`, HWP5는 `\005HwpSummaryInformation`의 속성 2~6과 12를 바꿉니다. 나머지 속성은 바이트 그대로 두고, 스트림이 없는 HWP5 문서에는 새로 만듭니다. 만든 날짜를 바꾸면 HWPX의 글로 된 `date`는 옛 날짜가 남지 않게 지웁니다.
 - **구역 설정**은 `section-settings`입니다. HWPX는 `startNum`의 `page`와 `visibility`, HWP5는 구역 정의의 속성 비트 0~5·19와 쪽 시작 번호를 바꿉니다.
-- **구역 나누기**는 `section-break`이고 HWPX만 됩니다. 대상 문단부터 뒤를 새 `sectionN.xml`로 옮기고, 그 자리에 걸려 있던 `secPr`와 단 정의를 첫 문단에 복사합니다. HWP5 편집 세션은 구역 수가 고정되어 있어 `UnsupportedSectionBreak`로 거부합니다.
+- **구역 나누기**는 `section-break`입니다. HWPX는 대상 문단부터 뒤를 새 `sectionN.xml`로 옮기고, HWP5는 레코드를 두 구역으로 나눕니다. 그 자리에 걸려 있던 구역 설정과 단 정의를 새 구역의 첫 문단에 복사합니다. HWP5에서 메모가 있는 구역은 `UnsupportedSectionBreakMemo`로 거부합니다.
+- 데모에서 여러 편집으로 된 명령(문단 중간의 구역 나누기, 새 구역 편집 용지, 차례, 여러 행·열)은 `edit-steps.ts`를 씁니다. 커서만 옮겨져 `Stale…`로 거절된 편집은 다시 보내고, 뒤 편집이 거절되면 앞 편집을 되돌립니다.
 - **상호 참조**는 `cross-reference`입니다. 명령은 `?대상;종류;내용;하이퍼링크;0;`이고 HWPX는 `CROSSREF`, HWP5는 `%xrf` 필드로 저장합니다. HWPX의 모양은 저장된 문서의 필드와 같습니다. HWP5로 저장된 표본은 없어 필드 표와 끝 부호 규칙을 따랐습니다. 이 문서 안을 가리키는 상호 참조가 있는 HWP5 구역은 이제 계속 편집할 수 있습니다.
 - **탭 자리**는 `tab-stop`입니다. 탭 하나짜리 탭 정의를 더해 대상 문단부터 `paragraphs`개에 줍니다. `plain`은 문단 번호와 좌우 여백도 없앱니다. 차례가 이 명령으로 쪽 번호를 오른쪽 끝에 맞춥니다.
 - **쪽 테두리와 배경**은 `page-border`입니다. 새 부호를 넣지 않고 대상 문단이 있는 구역의 정의를 바꿉니다. 배경 그림도 이 명령의 `image`로 넣습니다. 값과 근거는 [쪽 테두리와 배경](page-border.md)에 있습니다.

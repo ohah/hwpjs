@@ -30,6 +30,7 @@ import { apartTextBox } from './apart-text-box.ts';
 import { cellPictureForm } from './background-image-fields.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { dateForm, dutmalForm, overlapForm, turnForm } from './letter-insert-forms.ts';
+import { sendFresh } from './edit-steps.ts';
 // @ts-ignore Pure unit rules shared with the plain preview.
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
@@ -169,19 +170,25 @@ export function createControlInsertTool(options: {
     target: () => InsertControlPayload['target'] | Promise<InsertControlPayload['target']>,
     value: ControlInsertOptions,
     done: string,
-    refused = '이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.',
+    refused:
+      | string
+      | ((
+          reason: string,
+        ) => string) = '이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.',
     undoWithPrevious = false,
   ): Promise<boolean> {
     busy = true;
     options.onPresentationChange();
     try {
-      const payload = {
-        target: await target(),
-        selectionVersion: editor.getEditorState().stateVersion,
-        options: value,
-        ...(undoWithPrevious && { undoWithPrevious: true as const }),
-      };
-      const result = await editor.dispatchCommand(INSERT_CONTROL_COMMAND, payload);
+      const result = await sendFresh(editor, async () => {
+        const payload = {
+          target: await target(),
+          selectionVersion: editor.getEditorState().stateVersion,
+          options: value,
+          ...(undoWithPrevious && { undoWithPrevious: true as const }),
+        };
+        return editor.dispatchCommand(INSERT_CONTROL_COMMAND, payload);
+      });
       if (disposed) return false;
       const committed = result.status === 'committed-with-snapshot';
       options.onStatus(
@@ -189,11 +196,13 @@ export function createControlInsertTool(options: {
           ? done
           : result.status === 'committed-refresh-required'
             ? '넣은 결과를 화면에서 확인해야 합니다. 다시 넣지 마세요.'
-            : refused,
+            : typeof refused === 'string'
+              ? refused
+              : refused(String(result.error ?? '')),
       );
       return committed;
     } catch {
-      if (!disposed) options.onStatus(refused);
+      if (!disposed) options.onStatus(typeof refused === 'string' ? refused : refused(''));
       return false;
     } finally {
       busy = false;

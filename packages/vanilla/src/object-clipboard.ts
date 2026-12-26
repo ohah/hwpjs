@@ -246,10 +246,16 @@ export function createObjectClipboard(options: {
       const { readOnly } = (editor.getEditorState().content ?? {}) as { readOnly?: boolean };
       if (readOnly) return status('읽기 전용 문서입니다.');
       if (!copied) return status('이 개체는 HWP와 HWPX 문서 사이에 복사해 붙일 수 없습니다.');
-      const target = await caretTarget();
+      let target = await caretTarget();
       if (!options.live()) return;
       if (!target) return status('붙일 자리에 커서를 놓으세요.');
-      const result = await insertAt(target, copied);
+      let result = await insertAt(target, copied);
+      // The page may still be putting the caret of the last edit in place.
+      for (let turn = 0; turn < 4 && String(result.error ?? '').startsWith('Stale'); turn++) {
+        target = await caretTarget();
+        if (!target || !options.live()) return;
+        result = await insertAt(target, copied);
+      }
       if (!options.live()) return;
       if (!result.status.startsWith('committed'))
         return status(`개체를 붙이지 못했습니다. (${result.error ?? result.status})`);
