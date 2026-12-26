@@ -120,19 +120,24 @@ function createPlaceholderBodyLayout() {
   };
 }
 
-const SEARCH_MILLISECONDS = 3000;
+const SEARCH_MILLISECONDS = 2000;
 
 function searchLayout(objects, layoutWithout, budget, previous) {
   const attempts = new Map(),
     started = performance.now();
-  let best = null;
-  // A long document is shown with more boxes rather than searched for the fewest.
+  let best = null,
+    longest = 0;
+  // A long document is shown with more boxes rather than searched for the fewest. An attempt that
+  // would end after the time is not begun.
   const affordable = () =>
-    attempts.size < budget && !(best && performance.now() - started > SEARCH_MILLISECONDS);
+    attempts.size < budget &&
+    !(best && performance.now() - started + longest > SEARCH_MILLISECONDS);
   const attempt = (selected) => {
     const id = [...selected].join();
     if (!attempts.has(id)) {
-      const layout = layoutWithout(selected);
+      const begun = performance.now(),
+        layout = layoutWithout(selected);
+      longest = Math.max(longest, performance.now() - begun);
       attempts.set(id, layout);
       if (paginated(layout) && (!best || selected.size < best.selected.size))
         best = { layout, selected: new Set(selected), paginated: true };
