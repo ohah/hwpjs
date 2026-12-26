@@ -1878,10 +1878,8 @@ export function createEditor(options: CreateEditorOptions) {
                     (item) => item.section === caret.section && item.paragraph === caret.paragraph,
                   )
                 : undefined;
-            selection = createParagraphSelection(next, {
-              ...caret,
-              startUnit: row?.text?.length ?? 0,
-            });
+            // The caption of an equation has no lines to type in yet.
+            selection = caretAt(next, { ...caret, startUnit: row?.text?.length ?? 0 });
           }
         }
         if (message.kind === 'move-paragraphs') {
