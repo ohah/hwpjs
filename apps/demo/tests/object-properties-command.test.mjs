@@ -206,7 +206,7 @@ test('shell admits only buttons for a selected object and their containing menu 
   assert(buttons.every((n) => targets.includes(n)));
   assert.equal(
     targets.filter((n) => /^object(s-|-to-|-for|-back)/.test(n.dataset.command)).length,
-    10,
+    13,
   );
   assert.equal(
     targets.filter((n) => /^object-(group|ungroup|turn|flip)/.test(n.dataset.command)).length,
