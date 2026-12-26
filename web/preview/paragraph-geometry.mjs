@@ -9,6 +9,11 @@ export const paragraphSpacing = (shape) =>
 export const paragraphMarginPixels = (value) =>
   Number.isInteger(value) ? hwpUnitPixels(value) / 2 : 0;
 export const paragraphSpacePixels = (value) => Math.max(0, paragraphMarginPixels(value));
+/** The space of a percentage counts in steps of 4 units, in HWPX as in HWP: 14 points at 145% keep 632. */
+function percentSpacing(basisHeight, value) {
+  const spacing = hwp5LineSpacing(0, value, Math.round(basisHeight * 75));
+  return spacing ? hwpUnitPixels(spacing.extra) : (basisHeight * (value - 100)) / 100;
+}
 export function paragraphLineAdvance(
   shape,
   textHeight,
@@ -20,12 +25,7 @@ export function paragraphLineAdvance(
   if (!Number.isInteger(value) || value < 0) return baselineHeight;
   if (!Number.isFinite(textHeight) || textHeight < 0) return baselineHeight;
   if (shape.spacingFormat === 'hwpx') {
-    if (kind === 0) {
-      // The space is a whole number of 4 units here too: 2,324 of 2,472 saved lines round this way.
-      const basis = Math.round(spacingBasisHeight * 75);
-      const spacing = hwp5LineSpacing(0, value, basis);
-      return Math.max(0, textHeight + (spacing ? hwpUnitPixels(spacing.extra) : 0));
-    }
+    if (kind === 0) return Math.max(0, textHeight + percentSpacing(spacingBasisHeight, value));
     // 거리로 정한 줄 간격은 문단 여백처럼 두 배로 저장된다. 홀수는 글자 비율이라 거리로 쓰지 않는다.
     if (kind > 3 || value % 2) return baselineHeight;
     const distance = hwpUnitPixels(value) / 2;
