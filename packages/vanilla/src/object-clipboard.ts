@@ -9,6 +9,8 @@ import {
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 // @ts-ignore Pure HTML reader shared with the plain preview.
 import { blocksFromHtml, fitColumns } from '../../../web/preview/html-table.mjs';
+// @ts-ignore Pure HTML of a copied object.
+import * as objectHtml from '../../../web/preview/object-clipboard-html.mjs';
 // @ts-ignore Shared pictures of copied HTML.
 import { fitPicture } from '../../../web/preview/html-picture.mjs';
 
@@ -24,6 +26,8 @@ export type TablePlace = Readonly<{
 }>;
 interface Kept {
   readonly id: string;
+  /** The object in a small document of its own, for other windows. Null when there is none. */
+  readonly alone: Promise<Copied | null>;
   readonly format: string;
   readonly table: boolean;
   readonly ready: Promise<Copied>;
@@ -38,8 +42,7 @@ export interface SelectedObjectClipboard {
   copy(clipboard: ObjectClipboardTarget): Promise<void>;
 }
 
-// The clipboard carries only a mark. The object stays in the page, for every editor on it.
-const MARK = 'data-hwpjs-object';
+// The object stays in the page, for every editor on it. The clipboard names it and carries a copy.
 let kept: Kept | null = null;
 /** Nothing else can have come into the clipboard since the copy. */
 let untouched = false;
@@ -54,8 +57,19 @@ function watch(view: Window | null) {
   for (const type of ['copy', 'cut']) view.document.addEventListener(type, touched, true);
 }
 
-export const markObject = (id: string, html = ''): string => `<span ${MARK}="${id}"></span>${html}`;
-const named = (html: string) => (kept && html.includes(`${MARK}="${kept.id}"`) ? kept : null);
+const named = (html: string): Pick<Kept, 'format' | 'table' | 'ready'> | null => {
+  if (kept && objectHtml.namesObject(html, kept.id)) return kept;
+  const carried = objectHtml.carriedObject(html) as
+    | (Copied & { format: string; table: boolean; object: CopiedObjectPlace })
+    | null;
+  return (
+    carried && {
+      format: carried.format,
+      table: carried.table,
+      ready: Promise.resolve({ object: carried.object, bytes: carried.bytes }),
+    }
+  );
+};
 
 export function createObjectClipboard(options: {
   readonly view: Window | null;
@@ -72,8 +86,8 @@ export function createObjectClipboard(options: {
 }) {
   const { editor, status } = options;
 
-  /** Reads an object by its place in the text, with a small document that holds it. */
-  function read(place: Place, token: StateToken) {
+  /** Reads an object by its place in the text. `alone` puts it into a document that holds only it. */
+  function read(place: Place, token: StateToken, alone = false) {
     const content = editor.getEditorState().content as
       | { format?: string; paragraphs?: readonly any[] }
       | undefined;
@@ -92,6 +106,7 @@ export function createObjectClipboard(options: {
           ...place,
           unit: startUnit,
           ...(row.currentReference && { reference: { ...row.currentReference } }),
+          ...(alone && { alone }),
         },
         token,
       )
@@ -107,11 +122,15 @@ export function createObjectClipboard(options: {
   function keep(place: Place, token: StateToken, table = false): Kept | null {
     const own = read(place, token);
     if (!own) return null;
-    kept = { id: crypto.randomUUID(), table, ...own };
+    const alone = read(place, token, true)!.ready.catch(() => null);
+    kept = { id: crypto.randomUUID(), table, alone, ...own };
     untouched = true;
     watch(options.view);
     return kept;
   }
+
+  const markedHtml = async (own: Kept, html = ''): Promise<string> =>
+    objectHtml.markObject({ ...own, alone: await own.alone }, html);
 
   /** The caret, beside what is selected. */
   async function caretTarget(): Promise<SelectionTarget | null> {
@@ -135,7 +154,7 @@ export function createObjectClipboard(options: {
       ...(undoWithPrevious && { undoWithPrevious: true as const }),
     });
 
-  async function insert(own: Kept) {
+  async function insert(own: Pick<Kept, 'format' | 'ready'>) {
     try {
       const copied = await own.ready;
       if (!options.live()) return;
@@ -198,9 +217,33 @@ export function createObjectClipboard(options: {
     async copy(place: Place, token: StateToken, clipboard: ObjectClipboardTarget) {
       const own = keep(place, token);
       if (!own || !clipboard.write) throw Error('ObjectCopyUnavailable');
-      const html = own.ready.then(() => new Blob([markObject(own.id)], { type: 'text/html' }));
+      const html = own.ready.then(
+        async () => new Blob([await markedHtml(own)], { type: 'text/html' }),
+      );
       await clipboard.write([new ClipboardItem({ 'text/html': html })]);
       untouched = kept === own;
+    },
+    /**
+     * The key that copies a table writes at once. A little later the clipboard gets the same with
+     * the table in it, for other windows, unless something else has gone in.
+     */
+    async carry(
+      own: Kept,
+      clipboard: ObjectClipboardTarget | null | undefined,
+      text: string,
+      html: string,
+    ) {
+      if (!clipboard?.write || !(await own.alone) || kept !== own || !untouched) return;
+      const marked = await markedHtml(own, html);
+      if (kept !== own || !untouched || !options.live()) return;
+      await clipboard
+        .write([
+          new ClipboardItem({
+            'text/plain': new Blob([text], { type: 'text/plain' }),
+            'text/html': new Blob([marked], { type: 'text/html' }),
+          }),
+        ])
+        .catch(() => {});
     },
     /** Another copy went into the clipboard. */
     forget() {

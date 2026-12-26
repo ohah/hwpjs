@@ -52,7 +52,7 @@ export function createCellBlockEditor(options: {
   writable(state: ReturnType<HeadlessEditor['getEditorState']>): boolean;
   ClipboardItem?: typeof ClipboardItem;
   /** Keeps a table whose cells are all chosen, and marks the HTML with it. */
-  keepTable?(table: Table, html: string): string;
+  keepTable?(table: Table, html: string, text: string): string;
   /** Takes a kept table out of the document. Null when that is not possible. */
   removeKeptTable?(table: Table): Promise<CommandResult | null>;
   status(message: string): void;
@@ -135,7 +135,7 @@ export function createCellBlockEditor(options: {
       copied = { text: cellText.tabbedText(matrix), matrix };
       const html = cellText.cellBlockHtml(content, table, cells) as string;
       const whole = cells.length === table.cells.length && (!cut || writable) && options.keepTable;
-      return { text: copied.text, html: whole ? whole(table, html) : html };
+      return { text: copied.text, html: whole ? whole(table, html, copied.text) : html };
     };
     const taken = async (cut: boolean) => {
       if (!cut) return status(`셀 ${cells.length}개를 복사했습니다.`);

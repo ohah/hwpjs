@@ -105,6 +105,7 @@ import { attachCharacterCompositions } from './character-composition-content.mjs
 import { attachEquations } from './equation-content.mjs';
 import { attachEquationRendering, equationBox } from './equation-render-content.mjs';
 import { equationBoxWithin, equationRoom } from './equation-room.mjs';
+import { objectDocument } from './object-document.mjs';
 import {
   projectFieldLabelDisplay,
   projectReadOnlyDisplay,
@@ -3551,16 +3552,18 @@ export function createReaderRuntime({
         });
       } else if (message.kind === 'copy-object') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('ObjectPasteUnavailable');
-        const { section, paragraph, unit, reference } = message;
-        reply({
-          kind: message.kind,
-          ...(format === 'hwp5'
+        const { section, paragraph, unit, reference, alone } = message;
+        const copied =
+          format === 'hwp5'
             ? editor.copyObject({ reference, start: unit })
             : {
                 // The engine counts paragraphs from one.
                 object: { section, paragraph: paragraph + 1, unit },
                 bytes: editor.saveForDisplay(),
-              }),
+              };
+        reply({
+          kind: message.kind,
+          ...(alone === true ? await objectDocument(module, format, copied) : copied),
         });
       } else if (message.kind === 'equation-box') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('EquationBoxUnavailable');

@@ -49,11 +49,7 @@ import {
   anchoredPictureResizeDisplayTarget,
   isInlineResizePicture,
 } from '../../../web/preview/picture-resize-target.mjs';
-import {
-  createObjectClipboard,
-  markObject,
-  type SelectedObjectClipboard,
-} from './object-clipboard.ts';
+import { createObjectClipboard, type SelectedObjectClipboard } from './object-clipboard.ts';
 import {
   createObjectSelection,
   objectPlace,
@@ -69,6 +65,8 @@ import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts'
 import { selectDocumentTextObservation } from './document-text-selection.ts';
 // @ts-ignore Pure place rules shared with their tests.
 import { placeAfterRemoval } from '../../../web/preview/object-drop-place.mjs';
+// @ts-ignore Pure HTML of a copied object.
+import { markObject } from '../../../web/preview/object-clipboard-html.mjs';
 // @ts-ignore Shared direct range namespace/unique generated-owner admission.
 import { textRangeTarget } from '../../../web/preview/text-range-target.mjs';
 // @ts-ignore Existing client/scroll/scale projection, never a synthetic hit target.
@@ -2284,12 +2282,14 @@ export function createCanvasSurface({
       !modalOpen(),
     writable: rangeWritable,
     ClipboardItem: realm.ClipboardItem,
-    keepTable(table, html) {
+    keepTable(table, html, text) {
       const { section, hostParagraph, anchorUnit } = table as unknown as Record<string, number>;
       if (!Number.isInteger(hostParagraph) || !Number.isInteger(anchorUnit)) return html;
       const place = { section, paragraph: hostParagraph, unit: anchorUnit };
       const kept = objectClipboard.keep(place, editor.getEditorState().token, true);
-      return kept ? markObject(kept.id, html) : html;
+      if (!kept) return html;
+      void objectClipboard.carry(kept, surfaceClipboard(), text, html);
+      return markObject({ id: kept.id }, html);
     },
     async removeKeptTable({ section, cells }) {
       const state = editor.getEditorState();
