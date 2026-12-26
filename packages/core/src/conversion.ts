@@ -7,7 +7,8 @@ export type { HTMLConversionOptions } from '../../document/src/public-html.mjs';
 export type { ConversionLoss, ConversionLossKind } from './conversion-losses.ts';
 
 export interface HwpxConversionOptions {
-  readonly wasm: Uint8Array | WebAssembly.Module;
+  /** The bytes of `hwpjs.wasm`, or the `WebAssembly.Module` compiled from them. */
+  readonly wasm: object;
 }
 export interface HwpxConversionResult {
   readonly bytes: Uint8Array;
