@@ -113,6 +113,15 @@ test('구역을 나눈 뒤에는 바꾼 구역의 바탕쪽만 달라진다', as
   assert.equal(refused.error, 'MissingMasterPage');
 });
 
+test('HWP 문서의 바탕쪽은 고칠 수 없다고 답한다', async () => {
+  const reader = createReaderRuntime({ wasmModule });
+  const file = 'legacy/rust/crates/hwp-core/tests/fixtures/table-bug.hwp';
+  await reader.request({ kind: 'load', format: 'hwp5', bytes: new Uint8Array(readFileSync(file)) });
+  const reply = await reader.request({ kind: 'document-properties' });
+  assert.equal(reply.error, undefined);
+  assert.equal(reply.masterPages, null);
+});
+
 test('화면은 새로 넣은 바탕쪽을 종이의 여백에 그린다', async () => {
   const { editor, change } = await open();
   change({ pages: 'both', lines: [`- ${NUMBER} -`], alignment: 'center', position: 'bottom' });

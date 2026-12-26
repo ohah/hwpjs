@@ -16,7 +16,8 @@ export function masterPagesOf(editor) {
   const pages = Array.from({ length: editor.sectionCount() }, (_, section) =>
     editor.masterPages(section),
   );
-  return pages.every(Boolean) ? pages : null;
+  // An HWP document answers how its pages are drawn, not what can change in them.
+  return pages.every(Array.isArray) ? pages : null;
 }
 
 /** Whether a package can have master pages at all, without copying the document. */
