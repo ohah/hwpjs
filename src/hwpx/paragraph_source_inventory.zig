@@ -7,6 +7,8 @@ const Piece = @import("paragraph_joined_values.zig").Piece;
 pub const Cursor = struct {
     consumed: []bool,
     next: usize = 0,
+    /// Whether the paragraphs stand in the order of their elements. Then each is found at once.
+    ordered: ?bool = null,
 
     pub fn init(a: std.mem.Allocator, count: usize) !Cursor {
         const consumed = try a.alloc(bool, count);
@@ -19,14 +21,38 @@ pub const Cursor = struct {
         self.* = undefined;
     }
 
-    pub fn take(self: *Cursor, tree: *const Tree, original: *const model.Values, element: usize, previous: []const Piece) !*const model.Paragraph {
-        if (original.paragraphs.len != self.consumed.len or element >= tree.elements.len) return error.SourceBindingMismatch;
+    fn inOrder(paragraphs: []const model.Paragraph) bool {
+        for (paragraphs[@min(1, paragraphs.len)..], 0..) |paragraph, index|
+            if (paragraph.template_element <= paragraphs[index].template_element) return false;
+        return true;
+    }
+
+    fn find(self: *Cursor, paragraphs: []const model.Paragraph, element: usize) !?usize {
+        const ordered = self.ordered orelse block: {
+            self.ordered = inOrder(paragraphs);
+            break :block self.ordered.?;
+        };
+        if (ordered) {
+            var low: usize = 0;
+            var high = paragraphs.len;
+            while (low < high) {
+                const middle = low + (high - low) / 2;
+                if (paragraphs[middle].template_element < element) low = middle + 1 else high = middle;
+            }
+            return if (low < paragraphs.len and paragraphs[low].template_element == element) low else null;
+        }
         var found: ?usize = null;
-        for (original.paragraphs, 0..) |paragraph, index| if (paragraph.template_element == element) {
+        for (paragraphs, 0..) |paragraph, index| if (paragraph.template_element == element) {
             if (found != null) return error.SourceBindingMismatch;
             found = index;
         };
-        const selected = found orelse return error.SourceBindingMismatch;
+        return found;
+    }
+
+    /// Every call has to pass the same paragraphs.
+    pub fn take(self: *Cursor, tree: *const Tree, original: *const model.Values, element: usize, previous: []const Piece) !*const model.Paragraph {
+        if (original.paragraphs.len != self.consumed.len or element >= tree.elements.len) return error.SourceBindingMismatch;
+        const selected = try self.find(original.paragraphs, element) orelse return error.SourceBindingMismatch;
         if (self.consumed[selected] or selected < self.next) return error.SourceBindingMismatch;
         for (self.next..selected) |index| {
             if (self.consumed[index]) continue;
@@ -37,11 +63,8 @@ pub const Cursor = struct {
             while (ancestor) |parent| {
                 if (parent >= child or parent >= tree.elements.len) return error.SourceBindingMismatch;
                 for (previous) |piece| if (piece.owns_source and piece.template_element == parent) {
-                    var owned = false;
-                    for (original.paragraphs, 0..) |paragraph, source_index| if (paragraph.template_element == parent and self.consumed[source_index]) {
-                        owned = true;
-                    };
-                    if (!owned) return error.SourceBindingMismatch;
+                    const host = try self.find(original.paragraphs, parent) orelse return error.SourceBindingMismatch;
+                    if (!self.consumed[host]) return error.SourceBindingMismatch;
                     nested = true;
                 };
                 const next_parent = tree.elements[parent].parent;
