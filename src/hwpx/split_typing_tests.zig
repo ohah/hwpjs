@@ -382,3 +382,46 @@ test "joining the parts of a paragraph releases everything on every allocation f
         }
     }.run, .{ &section.tree, &section.structure_values.? });
 }
+
+test "a new line takes a tab and a line break and splits around them" {
+    // Enter, Tab, text and Enter again, as somebody indents each line.
+    for ([_]u32{ 0, 1, 2, 3, 4 }) |unit| for ([_]bool{ false, true }) |anchored| {
+        var session = try open("<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='1'><p:t>가나</p:t></p:run></p:p>");
+        defer session.deinit();
+        try std.testing.expect(try session.splitParagraph(0, 1, 2, 0));
+        try std.testing.expect(try session.splice(0, 2, 0, 0, "\t다\n라"));
+        // The editor asks for the anchored split wherever a paragraph can hold something inline.
+        const split = @import("paragraph_split_session.zig");
+        try std.testing.expect(try if (anchored) split.splitAnchored(&session, 0, 2, unit, 0) else split.split(&session, 0, 2, unit, 0));
+        try std.testing.expect(try session.splice(0, 3, 0, 0, "\t새"));
+        const xml = try saved(&session);
+        defer a.free(xml);
+        try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, xml, "<p:p "));
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, "tab "));
+        try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "lineBreak"));
+        try std.testing.expect(try session.mergeParagraph(0, 2));
+        try std.testing.expect(try session.mergeParagraph(0, 1));
+        const joined = try saved(&session);
+        defer a.free(joined);
+        try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, joined, "<p:p "));
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, joined, "tab "));
+    };
+}
+
+test "a new line with another alignment joins the line of an object" {
+    var session = try open("<p:p id='1' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='1'><p:t>가</p:t></p:run><p:run charPrIDRef='1'><p:rect/><p:t/></p:run></p:p>");
+    defer session.deinit();
+    const before = try saved(&session);
+    defer a.free(before);
+    const split = @import("paragraph_split_session.zig");
+    try std.testing.expect(try split.splitAnchored(&session, 0, 1, 2, 0));
+    session.sections[0].structure_values.?.paragraphs[1].paragraph_shape_id = 1;
+    try std.testing.expect(try session.splice(0, 2, 0, 0, "나"));
+    try std.testing.expect(try session.mergeParagraph(0, 1));
+    try std.testing.expectEqual(@as(usize, 1), session.sections[0].structure_values.?.paragraphs.len);
+    const joined = try saved(&session);
+    defer a.free(joined);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, joined, "paraPrIDRef="));
+    try std.testing.expect(std.mem.indexOf(u8, joined, "paraPrIDRef='0'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, joined, "나") != null);
+}

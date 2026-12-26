@@ -4,7 +4,8 @@ const model = @import("paragraph_structure_values.zig");
 const positions = @import("paragraph_protected_positions.zig");
 
 pub fn prepare(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, left: *const model.Paragraph, right: *const model.Paragraph, limit: usize) !model.Paragraph {
-    if (left.template_element != right.template_element or left.protected_positions == null or right.protected_positions == null or left.paragraph_shape_id != right.paragraph_shape_id) return error.UnsupportedAnchoredStructure;
+    // The joined paragraph keeps the shape of the left one, as it does without objects.
+    if (left.template_element != right.template_element or left.protected_positions == null or right.protected_positions == null) return error.UnsupportedAnchoredStructure;
     if (left.pieces != null or right.pieces != null) {
         const left_pieces = left.pieces orelse return error.UnsupportedAnchoredStructure;
         const right_pieces = right.pieces orelse return error.UnsupportedAnchoredStructure;

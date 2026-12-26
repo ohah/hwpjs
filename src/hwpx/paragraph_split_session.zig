@@ -30,7 +30,19 @@ fn canSplitMode(session: *editor.Session, section_index: usize, paragraph: usize
     };
 }
 
-fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, start: u32, deleted: u32, anchored: bool, publish: bool, intent: ?@import("../model/paragraph_break.zig").Kind) !bool {
+/// Part of a split or joined paragraph that keeps no inline element of the source. A tab typed
+/// there is text, so the split needs no anchors, also when the caller allows for them.
+fn holdsTypedTextOnly(current: *const model.Values, index: usize) bool {
+    const selected = &current.paragraphs[index];
+    if (selected.protected_positions != null) return false;
+    if (selected.pieces != null or selected.generated_id != null) return true;
+    for (current.paragraphs, 0..) |other, ordinal| {
+        if (ordinal != index and other.template_element == selected.template_element) return true;
+    }
+    return false;
+}
+
+fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, start: u32, deleted: u32, requested: bool, publish: bool, intent: ?@import("../model/paragraph_break.zig").Kind) !bool {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
     if (paragraph < section.first_paragraph or paragraph > section.last_paragraph) return error.InvalidParagraphIndex;
@@ -50,6 +62,7 @@ fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, s
     defer if (column_current) |*values| values.deinit(a);
     const selected_index = paragraph - section.first_paragraph;
     const selected = &current.paragraphs[selected_index];
+    const anchored = requested and !holdsTypedTextOnly(current, selected_index);
     if (intent != null) {
         if (selected.template_element >= section.tree.elements.len) return error.SourceBindingMismatch;
         const owner = section.tree.elements[selected.template_element].parent orelse return error.UnsupportedParagraphBreakOwner;
