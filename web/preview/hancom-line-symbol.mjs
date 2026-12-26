@@ -5,11 +5,14 @@ import { compositionPlan } from './character-composition-paint.mjs';
 // Model text and UTF-16 units stay untouched by display projections.
 export function createHancomLineSymbol(content) {
   const sourceAt = createCharacterFontSource(content);
-  const body = new Set(
-    (content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows)
-      ?.filter((row) => row.host === 'body' && row.top_level === true)
-      .map((row) => `${row.section}:${row.paragraph}`) ?? [],
-  );
+  let places;
+  // Few documents have such a symbol, so the list waits for the first.
+  const inBody = (key) =>
+    (places ??= new Set(
+      (content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows)
+        ?.filter((row) => row.host === 'body' && row.top_level === true)
+        .map((row) => `${row.section}:${row.paragraph}`) ?? [],
+    )).has(key);
   const metrics = new Map((content.characterFontMetrics ?? []).map((row) => [row.id, row.values]));
   return (resolveShape, resolveFont, paragraph, unit, kind, text) => {
     if (
@@ -52,7 +55,7 @@ export function createHancomLineSymbol(content) {
     if (seal || code === 0xf081c) {
       const simpleCell = paragraph.tableCell?.rowSpan === 1 && paragraph.tableCell.columnSpan === 1;
       if (
-        (!body.has(`${paragraph.section}:${paragraph.paragraph}`) && !(seal && simpleCell)) ||
+        (!inBody(`${paragraph.section}:${paragraph.paragraph}`) && !(seal && simpleCell)) ||
         !hancomSymbolFont(content.format, source) ||
         shape.height !== 1000 ||
         !neutralMetrics(metrics.get(shape.id)) ||

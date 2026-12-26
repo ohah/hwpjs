@@ -31,15 +31,16 @@ export function createFootnoteColumnReservation(notes, policy, separatorHeight) 
   const byParagraph = new Map();
   for (const note of notes)
     byParagraph.set(note.hostParagraph, [...(byParagraph.get(note.hostParagraph) ?? []), note]);
+  // Each new line asks for all lines of its page again, and hardly any of them has a note.
+  const collectFrom = (source, row, found) => {
+    const own = byParagraph.get(source?.paragraph);
+    if (own) for (const note of own) if (!found.has(note) && references(row, note)) found.add(note);
+  };
   const collect = (row, found) => {
-    for (const source of [
-      row,
-      ...(Array.isArray(row?.referenceRows) ? row.referenceRows : []),
-      ...(Array.isArray(row?.cellReferenceRows) ? row.cellReferenceRows : []),
-      ...(Array.isArray(row?.sourceTableReferenceRows) ? row.sourceTableReferenceRows : []),
-    ])
-      for (const note of byParagraph.get(source?.paragraph) ?? [])
-        if (!found.has(note) && references(row, note)) found.add(note);
+    collectFrom(row, row, found);
+    if (!row) return;
+    for (const sources of [row.referenceRows, row.cellReferenceRows, row.sourceTableReferenceRows])
+      if (Array.isArray(sources)) for (const source of sources) collectFrom(source, row, found);
   };
   const notesFor = (rows, pageOrdinal, columnOrdinal, candidate) => {
     const found = new Set();
