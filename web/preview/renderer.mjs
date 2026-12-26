@@ -1081,15 +1081,16 @@ export function createRenderer(
         const visual = item.visualBounds ?? item;
         if (visual.y + visual.height < viewport.scrollTop || visual.y > viewport.scrollTop + height)
           continue;
+        const shown = item.cellClip ? { pageClip: item.cellClip } : item;
         if (!bitmap) {
-          paintRowTransform(ctx, item, viewport.scrollTop, () =>
+          paintRowTransform(ctx, shown, viewport.scrollTop, () =>
             paintPendingPicture(item, item.x, item.y - viewport.scrollTop, resource?.refreshing),
           );
           continue;
         }
         try {
           let painted = false;
-          paintRowTransform(ctx, item, viewport.scrollTop, () => {
+          paintRowTransform(ctx, shown, viewport.scrollTop, () => {
             painted =
               item.paintPlan.state === 'quad'
                 ? paintPictureQuad(ctx, bitmap, item.picture, item.paintPlan.corners, {

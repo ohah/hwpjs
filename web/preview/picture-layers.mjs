@@ -6,6 +6,27 @@ import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs
 import { inlinePictureIndex } from './picture-inline.mjs';
 import { pictureVisualBounds, inlinePictureShadowExtent } from './picture-visual-bounds.mjs';
 
+/** A picture that is kept inside its cell shows only as far as the cell goes. */
+function cellPictureClip(layout, picture, flowed, visual) {
+  const { tableNode, listNode } = flowed?.cell ?? {};
+  if (listNode === undefined || picture.position?.flags?.[1] !== true) return null;
+  const box = layout.boxes?.find(
+    (item) =>
+      item.section === picture.section &&
+      item.tableNode === tableNode &&
+      item.listNode === listNode &&
+      item.pageOrdinal === flowed.pageOrdinal &&
+      item.transform === undefined,
+  );
+  if (!box) return null;
+  const inside =
+    visual.x >= box.x - 1 &&
+    visual.y >= box.y - 1 &&
+    visual.x + visual.width <= box.x + box.width + 1 &&
+    visual.y + visual.height <= box.y + box.height + 1;
+  return inside ? null : { x: box.x, y: box.y, width: box.width, height: box.height };
+}
+
 // 현재 세로 텍스트 미리보기의 논리 영역입니다. 원본 페이지/다단 영역은 아닙니다.
 export function previewPictureLayers(content, layout, columnWidth) {
   const result = { behind: [], front: [], height: layout.height };
@@ -144,8 +165,10 @@ export function previewPictureLayers(content, layout, columnWidth) {
       }
       const visualBounds = pictureVisualBounds(picture, rectangle);
       if (!visualBounds) continue;
+      const cellClip = cellPictureClip(layout, picture, flowed, visualBounds);
       result[picture.flow.textWrap === 2 ? 'behind' : 'front'].push({
         picture,
+        ...(cellClip ? { cellClip } : {}),
         paintPlan,
         zOrder,
         ...rectangle,

@@ -7,6 +7,7 @@ function contains(item, x, y) {
   if (item.pageClip !== undefined) {
     if (!pageContainsPoint(item.pageClip, x, y)) return false;
   }
+  if (item.cellClip && !pageContainsPoint(item.cellClip, x, y)) return false;
   if (item.transform !== undefined) {
     const inverse = inverseAffine(item.transform);
     const point = inverse && affinePoint(inverse, [x, y]);
