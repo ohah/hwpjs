@@ -13,6 +13,7 @@ import { characterScriptStyle } from './character-script-style.mjs';
 import { characterReliefStyle } from './character-relief-style.mjs';
 import { characterShadowStyle } from './character-shadow-style.mjs';
 import { automaticNumberSource, storedAutomaticNumberText } from './automatic-number-text.mjs';
+import { createFontLanguageResolver } from './font-language-context.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import { createMeasuredFontWidth } from './measured-font-width.mjs';
@@ -52,6 +53,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const range = rangeAt(paragraph, unit);
     return range?.charShapeId === null ? null : shapes.get(range?.charShapeId);
   };
+  const languageAt = createFontLanguageResolver();
   const points = (shape) =>
     Number.isInteger(shape?.height) && shape.height > 0 ? shape.height / 100 : null;
   const baseResolve = (paragraph, unit, kind = 'text') => {
@@ -92,6 +94,14 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   };
   const resolve = (paragraph, unit, kind = 'text') =>
     script(paragraph, unit, kind)?.font ?? baseResolve(paragraph, unit, kind);
+  /** What the size and the font of a letter depend on besides the letter itself. */
+  resolve.letterKey = (paragraph, unit) => {
+    const shape = shapeAt(paragraph, unit, 'text');
+    if (!Number.isSafeInteger(shape?.id)) return null;
+    const language = languageAt(paragraph.text, unit);
+    if (language === null) return null;
+    return (shape.id * 8 + language) * 2 + (paragraph.drawingText || paragraph.tableCell ? 1 : 0);
+  };
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
   resolve.measuredWidth = (paragraph, unit, kind, text) =>

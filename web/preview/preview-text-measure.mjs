@@ -33,6 +33,34 @@ export function createPreviewTextMeasure(
     const size = { width, height: Math.max(text, height) };
     return item?.affectLineSpacing === true ? size : { ...size, spacingBasisHeight: text };
   };
+  // A letter is as wide and high wherever its shape and language are the same. A long document has a
+  // few hundred of them and measures each hundreds of thousands of times.
+  const letters = projection && fontAt.letterKey ? new Map() : null;
+  const placed = [pictures, charts, checkBoxes, forms].some((items) => items.size);
+  const letterStore = (text, paragraph, unit) => {
+    if (text.length !== 1 || paragraph?.text?.[unit] !== text) return null;
+    const code = text.charCodeAt(0);
+    if (code < 0x20 || code === 0xfffc || (code >= 0xd800 && code <= 0xf8ff)) return null;
+    // An object behind the letter or at its place changes the room it needs.
+    if (paragraph.text[unit + 1] === '\ufffc' && paragraph.tableCell && pictures.size) return null;
+    if (placed) {
+      const { section, paragraph: number } = paragraph;
+      const object = picturePositionKey(section, number, unit);
+      const control = checkBoxPositionKey(section, number, unit);
+      if (
+        pictures.has(object) ||
+        charts.has(object) ||
+        checkBoxes.has(control) ||
+        forms.has(control)
+      )
+        return null;
+    }
+    const key = fontAt.letterKey(paragraph, unit);
+    if (key === null) return null;
+    let store = letters.get(key);
+    if (!store) letters.set(key, (store = new Map()));
+    return store;
+  };
   const measure = (text, paragraph, unit, kind) => {
     const font = fontAt(paragraph, unit, kind);
     if (projection) projection.setFont(font);
@@ -115,9 +143,19 @@ export function createPreviewTextMeasure(
           ),
     };
   };
-  if (!fontAt.documentMetrics) return measure;
+  const letter = !letters
+    ? measure
+    : (text, paragraph, unit, kind) => {
+        const store = kind === 'text' ? letterStore(text, paragraph, unit) : null;
+        if (!store) return measure(text, paragraph, unit, kind);
+        let measured = store.get(text);
+        if (!measured)
+          store.set(text, (measured = Object.freeze(measure(text, paragraph, unit, kind))));
+        return measured;
+      };
+  if (!fontAt.documentMetrics) return letter;
   return (text, paragraph, unit, kind) => {
-    const size = measure(text, paragraph, unit, kind);
+    const size = letter(text, paragraph, unit, kind);
     if (kind !== 'text' || !text) return size;
     const end = endMarkHeight(fontAt.fontHeight, paragraph, unit + text.length);
     if (!end || (end <= size.height && !(end > size.spacingBasisHeight))) return size;
