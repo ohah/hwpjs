@@ -23,6 +23,8 @@ pub const Row = struct {
     empty_line_eligible: bool = false,
     /// False in the text of a drawing that has no lines in the file, as after an edit.
     stored_lines: bool = true,
+    /// Controls that show nothing but whose character shape makes their line higher.
+    control_shapes: []@import("hidden_control_shapes.zig").Mark = &.{},
 };
 
 fn storedLines(tree: *const Tree, node: usize) bool {
@@ -38,6 +40,7 @@ fn freeRow(a: std.mem.Allocator, row: Row) void {
     if (row.column_start_declaration) |column| a.free(column.sizes);
     for (row.column_changes) |change| a.free(change.declaration.sizes);
     a.free(row.column_changes);
+    a.free(row.control_shapes);
 }
 
 pub fn free(a: std.mem.Allocator, rows: []Row) void {
@@ -142,6 +145,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         row.empty_line_eligible = row.top_level and @import("empty_paragraph_source.zig").eligible(&section.tree, paragraph);
         row.host = try host(&section.tree, node);
         row.stored_lines = row.host != .drawing or (!continuation and storedLines(&section.tree, node));
+        row.control_shapes = try @import("hidden_control_shapes.zig").read(a, &section.tree, &view.paragraphs[index]);
         row.note_context = try @import("note_paragraph_context.zig").read(&section.tree, node);
         row.memo_context = try @import("memo_paragraph_context.zig").read(a, &section.tree, node);
         row.page_area = try @import("page_area_context.zig").read(a, &section.tree, node);

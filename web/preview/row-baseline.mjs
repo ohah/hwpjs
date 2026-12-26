@@ -4,6 +4,7 @@ import { equationPaintAt } from './equation-render-content.mjs';
 import { floatingEquationFrame } from './floating-equation.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { endMarkHeight } from './paragraph-end-mark.mjs';
+import { controlHeight } from './control-line-height.mjs';
 
 // Hancom stores a line's baseline at 85% of its height for text, pictures,
 // tables and shapes. An equation brings its own ascent.
@@ -132,7 +133,12 @@ export function lineItemDescriber({
       : null;
   };
   describe.endMark = (paragraph, row) =>
-    fontAt.documentMetrics ? endMarkHeight(fontAt.fontHeight, paragraph, row.endUnit) : 0;
+    fontAt.documentMetrics
+      ? Math.max(
+          endMarkHeight(fontAt.fontHeight, paragraph, row.endUnit),
+          controlHeight(fontAt.fontHeight, paragraph, row.startUnit, row.endUnit),
+        )
+      : 0;
   describe.fontAscent = (paragraph, row) =>
     paragraph.paragraphShape?.fontLineHeight === true
       ? Math.max(

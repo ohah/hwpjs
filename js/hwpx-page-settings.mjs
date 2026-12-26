@@ -69,6 +69,18 @@ export function decodeParagraphFlow(bytes) {
     if (row.single_column !== undefined && typeof row.single_column !== 'boolean')
       throw new Error('InvalidParagraphFlow');
     if (
+      row.control_shapes !== undefined &&
+      !(
+        Array.isArray(row.control_shapes) &&
+        row.control_shapes.every((mark) =>
+          [mark?.unit, mark?.char_shape_id].every(
+            (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff,
+          ),
+        )
+      )
+    )
+      throw new Error('InvalidParagraphFlow');
+    if (
       row.column_zone_gap != null &&
       !(Number.isInteger(row.column_zone_gap) && row.column_zone_gap >= 0)
     )

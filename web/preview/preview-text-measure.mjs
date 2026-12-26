@@ -6,6 +6,7 @@ import { picturePositionKey } from './picture-inline.mjs';
 import { checkBoxPositionKey } from './checkbox-inline-layout.mjs';
 import { canvasGlyphGeometry } from './canvas-glyph-geometry.mjs';
 import { endMarkHeight } from './paragraph-end-mark.mjs';
+import { controlHeight } from './control-line-height.mjs';
 
 const raised = (size, height) => ({
   ...size,
@@ -168,8 +169,13 @@ export function createPreviewTextMeasure(
     if (kind !== 'text') return own;
     const line = fontAt.fontLine?.(paragraph, unit);
     const size = line ? raised(own, line.height) : own;
-    if (!text) return size;
-    const end = endMarkHeight(fontAt.fontHeight, paragraph, unit + text.length);
+    // Whoever measures an object itself asks for the text size at its place with an empty string.
+    if (!text && paragraph?.text?.[unit - (paragraph.textStartUnit ?? 0)] !== '\ufffc') return size;
+    const next = unit + (text.length || 1);
+    const end = Math.max(
+      endMarkHeight(fontAt.fontHeight, paragraph, next),
+      controlHeight(fontAt.fontHeight, paragraph, unit, next),
+    );
     if (!end || (end <= size.height && !(end > size.spacingBasisHeight))) return size;
     return raised(size, end);
   };

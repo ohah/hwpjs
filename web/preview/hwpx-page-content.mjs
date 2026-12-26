@@ -6,6 +6,7 @@ import { attachContainerCaptions } from './container-caption-content.mjs';
 import { attachFillBrushSources } from './fill-brush-content.mjs';
 import { attachRectangleSources } from './rectangle-content.mjs';
 import { readPageBorders } from './page-border.mjs';
+import { attachControlShapes } from './control-line-height.mjs';
 /** Source page declarations and note ownership; no physical page count. */
 export function attachHwpxPageSettings(editor, content) {
   const sections = new Set(content.paragraphs.map((row) => row.section));
@@ -51,6 +52,7 @@ export function attachHwpxPageSettings(editor, content) {
       content.paragraphFlowErrors.push({ section, error: error.message });
     }
   }
+  attachControlShapes(content);
   attachHwpxListSelectionOwners(content);
   if (!content.window && !content.limited) {
     try {
