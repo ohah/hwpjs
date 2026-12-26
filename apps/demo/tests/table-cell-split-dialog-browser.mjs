@@ -44,7 +44,7 @@ const run = (...args) => {
 const ev = (x) => JSON.parse(run('eval', x)),
   q = (x) => 'document.querySelector(' + JSON.stringify(x) + ')',
   wait = (x) => run('wait', '--fn', x);
-const input = 'textarea[aria-label="Document text input"]',
+const input = 'textarea[aria-label="문서 본문 입력"]',
   file = 'nav.hwp-demo-menus > details:first-child',
   table = 'nav.hwp-demo-menus > details:has([data-command="table-cell-split"])';
 const menu = table + ' [data-command="table-cell-split"]',

@@ -28,7 +28,7 @@ const run = (...args) => {
   ev = (x) => JSON.parse(run('eval', x)),
   q = (x) => 'document.querySelector(' + JSON.stringify(x) + ')',
   wait = (x) => run('wait', '--fn', x);
-const input = 'textarea[aria-label="Document text input"]',
+const input = 'textarea[aria-label="문서 본문 입력"]',
   size = 'input[aria-label="글자 크기 (pt)"]',
   font = '[data-role=format-font-picker]',
   file = 'nav.hwp-demo-menus>details:first-child',

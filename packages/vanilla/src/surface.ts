@@ -411,7 +411,7 @@ export function createCanvasSurface({
   spacer.style.cssText = 'pointer-events:none';
   input.style.cssText =
     'position:absolute;opacity:0.01;width:2px;resize:none;overflow:hidden;padding:0;border:0';
-  input.setAttribute('aria-label', 'Document text input');
+  input.setAttribute('aria-label', '문서 본문 입력');
   input.dataset.hwpjsDocumentInput = '';
   input.spellcheck = false;
   input.maxLength = 4194304;

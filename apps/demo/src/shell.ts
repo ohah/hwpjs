@@ -521,7 +521,8 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     });
     summary.setAttribute('aria-expanded', 'false');
     listen(details, 'keydown', (event) => {
-      if ((event as KeyboardEvent).key === 'Escape') {
+      // A closed menu leaves the key to the way back to the document.
+      if ((event as KeyboardEvent).key === 'Escape' && details.open) {
         event.preventDefault();
         details.open = false;
         summary.focus();
