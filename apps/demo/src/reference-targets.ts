@@ -55,6 +55,11 @@ export function createReferenceTargets(options: {
     rowOf,
     numberOf,
     outline,
+    /** The first paragraph of a section. */
+    first(section: number): ReferencePlace | null {
+      const row = rows().find((one) => one.section === section);
+      return row ? { section, paragraph: row.paragraph, unit: 0 } : null;
+    },
     async read() {
       const sources = (await editor.readResource(
         { kind: 'reference-sources' },
@@ -75,7 +80,7 @@ export function createReferenceTargets(options: {
         })),
         ...bookmarks.map((row) => ({ ...row, kind: 'bookmark' as const })),
       ];
-      return { targets, references: sources.references };
+      return { targets, references: sources.references, formulas: sources.formulas };
     },
     /** What a reference at that place shows, or null when the target cannot say it. */
     shown(target: ReferenceTarget, what: ReferenceContent, from: From): string | null {

@@ -62,10 +62,18 @@ export function createRefreshFieldsTool(options: {
       busy = true;
       try {
         const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
+        const { formulas } = await targets.read();
         const contents = await options.contents();
         let joined = contents === true,
+          calculated = false,
           changed = 0,
           lost = 0;
+        for (const section of formulas) {
+          const row = targets.first(section);
+          if (!row || !(await options.insert(row, { kind: 'recalculate' }, '', '', joined)))
+            continue;
+          joined = calculated = true;
+        }
         // Text of another length can move what is behind it to the next page.
         for (let round = 0; round < 3 && !disposed; round++) {
           const found = await changes();
@@ -91,12 +99,13 @@ export function createRefreshFieldsTool(options: {
             })
             .catch(() => {});
         const done = [
-          ...(changed ? [`상호 참조 ${changed}개`] : []),
+          ...(calculated ? ['표 계산식'] : []),
           ...(contents ? ['차례'] : []),
-        ].join('와 ');
+          ...(changed ? [`상호 참조 ${changed}개`] : []),
+        ].join(', ');
         options.onStatus(
           [
-            done ? `${done}를 새로 고쳤습니다.` : '새로 고칠 내용이 없습니다.',
+            done ? `새로 고쳤습니다: ${done}` : '새로 고칠 내용이 없습니다.',
             ...(lost ? [`대상이 없는 상호 참조가 ${lost}개 있습니다.`] : []),
           ].join(' '),
         );

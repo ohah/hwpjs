@@ -12,4 +12,10 @@ pub const Target = struct {
 pub const Reference = struct { section: usize, paragraph: usize, start: usize, end: usize, command: []const u8 };
 /// `id` is the number by which a cross reference finds the paragraph, when no other one has it.
 pub const Paragraph = struct { section: usize, paragraph: usize, style: u32, id: u32 = 0 };
-pub const Sources = struct { targets: []const Target, references: []const Reference, styles: []const Paragraph };
+pub const Sources = struct {
+    targets: []const Target,
+    references: []const Reference,
+    styles: []const Paragraph,
+    /// The sections that hold calculations.
+    formulas: []const usize,
+};

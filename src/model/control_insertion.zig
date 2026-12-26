@@ -52,24 +52,26 @@ pub const Kind = enum {
     overlap,
     /// Changes what cross references of the section show.
     field_texts,
+    /// Works the calculations in the tables of the section out again.
+    recalculate,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .dutmal, .overlap, .field_texts => true,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .dutmal, .overlap, .field_texts, .recalculate => true,
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field, .cross_reference, .result_field => false,
         };
     }

@@ -108,6 +108,29 @@ for (const [format, extension] of formats) {
     assert.equal(document.text(last), '');
   });
 
+  test(`${format}: a refresh works a calculation out again`, async () => {
+    const document = await open(format, fixture('chart' + extension));
+    const last = document.content.tables[0].cells.at(-1).paragraphs[0];
+    const result = () => document.text(last).replace(/[«»]/g, '');
+    const at = (paragraph, options) => ({
+      action: 'insert',
+      section: 0,
+      paragraph,
+      unit: 0,
+      options,
+    });
+    const resultField = { field: 'formula', expression: '=SUM(B5:E5)', text: '1' };
+    await document.edit(at(last, { kind: 'result-field', resultField }));
+    assert.equal(result(), '1');
+    await document.edit(at(1, { kind: 'recalculate' }));
+    assert.equal(result(), '98.2');
+    const again = await document.again();
+    assert.equal(again.text(last).replace(/[«»]/g, ''), '98.2');
+    assert.match(await document.refuse(at(1, { kind: 'recalculate' })), /FormulasAreCurrent/);
+    await document.undo();
+    assert.equal(result(), '1');
+  });
+
   test(`${format}: calculations, click fields and cross references share a section`, async () => {
     const document = await open(format, fixture('chart' + extension));
     const { cells } = document.content.tables[0];

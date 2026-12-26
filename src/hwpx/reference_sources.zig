@@ -11,9 +11,11 @@ pub fn read(own: std.mem.Allocator, session: *const editor.Session) !model.Sourc
     var targets: std.ArrayList(model.Target) = .empty;
     var references: std.ArrayList(model.Reference) = .empty;
     var styles: std.ArrayList(model.Paragraph) = .empty;
+    var formulas: std.ArrayList(usize) = .empty;
     var notes: [2]u32 = @splat(0);
     for (session.sections, 0..) |*section, index| {
         const tree = &section.tree;
+        if (try @import("formula_source_query.zig").hasFormula(own, tree)) try formulas.append(own, index);
         const orders = try own.alloc(?usize, tree.elements.len);
         @memset(orders, null);
         var view = try @import("display_current_paragraphs.zig").read(session.allocator, section, session.options);
@@ -48,7 +50,7 @@ pub fn read(own: std.mem.Allocator, session: *const editor.Session) !model.Sourc
             try targets.append(own, .{ .kind = kind, .id = id, .section = index, .paragraph = orders[first] orelse continue });
         }
     }
-    return .{ .targets = targets.items, .references = references.items, .styles = styles.items };
+    return .{ .targets = targets.items, .references = references.items, .styles = styles.items, .formulas = formulas.items };
 }
 
 fn child(tree: *const @import("xml_part_tree.zig").Tree, node: usize, name: []const u8) ?usize {

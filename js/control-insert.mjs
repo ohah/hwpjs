@@ -70,6 +70,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'dutmal',
   'overlap',
   'field-texts',
+  'recalculate',
 ]);
 export const RESULT_FIELDS = Object.freeze(['formula', 'doc-date']);
 export const DUTMAL_ALIGNMENTS = Object.freeze([
@@ -374,13 +375,13 @@ const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) =>
  * text or, with length 0, around its guide. Columns change the definition that holds at the place.
  * A style and a numbering are definitions that the paragraph of the place takes. A cell picture
  * goes behind the cell that holds it. A section break takes no value: the paragraph of the place
- * begins the new section. A result field brings its text along.
+ * begins the new section. Neither does a recalculation of the tables in the section of the place. A result field brings its text along.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
   const kind = Object.getOwnPropertyDescriptor(input ?? {}, 'kind')?.value;
   if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error('InvalidControlInsertKind');
-  if (kind === 'section-break') return { ...record(input, ['kind']) };
+  if (kind === 'section-break' || kind === 'recalculate') return { ...record(input, ['kind']) };
   const [field, checked] = fieldOf(kind);
   const text = kind === 'textbox' || ['area', 'memo', 'caption'].includes(field);
   const p = record(input, ['kind', field], text ? ['resources'] : []);

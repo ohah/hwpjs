@@ -34,7 +34,8 @@ export type ControlInsertKind =
   | 'result-field'
   | 'dutmal'
   | 'overlap'
-  | 'field-texts';
+  | 'field-texts'
+  | 'recalculate';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -422,6 +423,8 @@ export interface ReferenceSources {
     /** The number by which a reference finds the paragraph. Many files give several the same. */
     readonly id: number;
   }[];
+  /** The sections whose tables hold calculations. */
+  readonly formulas: readonly number[];
 }
 /** A field at the target that shows something else of the document. */
 export interface CrossReferenceInsertValues {
@@ -486,6 +489,8 @@ export type ControlInsertOptions =
   | { readonly kind: 'section-settings'; readonly sectionSettings: SectionSettingsValues }
   /** The paragraph of the target begins a new section. */
   | { readonly kind: 'section-break' }
+  /** Works the calculations in the tables of the section out again. Refused when all are right. */
+  | { readonly kind: 'recalculate' }
   | { readonly kind: 'cross-reference'; readonly crossReference: CrossReferenceInsertValues }
   /** Changes what cross references in the section of the target show. */
   | { readonly kind: 'field-texts'; readonly fieldTexts: readonly FieldText[] }

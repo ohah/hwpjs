@@ -2944,7 +2944,7 @@ pub const Session = opaque {
         const state = self.stateConst();
         var lists: @import("reference_sources.zig").Lists = .{};
         for (state.decoded, state.document.sections, 0..) |raw, section, index| try @import("reference_sources.zig").read(state.allocator, owned, &lists, index, raw, state.source.header.version(), section);
-        return .{ .targets = lists.targets.items, .references = lists.references.items, .styles = lists.styles.items };
+        return .{ .targets = lists.targets.items, .references = lists.references.items, .styles = lists.styles.items, .formulas = lists.formulas.items };
     }
     pub fn pageControlSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("page_control_sources.zig").Source {
         try self.materializeLiveText();
@@ -3194,6 +3194,25 @@ pub const Session = opaque {
         } else return error.SourceBindingMismatch;
         try self.publishFixedSection(section, raw, .keep);
         state.document.sections[section].paragraphs[index].instance_id = id;
+    }
+    /// Typing works out only the calculations that read the edited cell.
+    fn recalculate(self: *Session, section: usize) !void {
+        const state = self.getState();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        try self.materializeLiveText();
+        const Context = struct {
+            source: []const u8,
+            version: @import("../version.zig").Version,
+            char_count: usize,
+            original: *const model.Section,
+            fn prepare(a: std.mem.Allocator, draft: *model.Section, own: @This()) !void {
+                _ = try @import("formula_recalculate.zig").applyDraft(a, own.source, own.version, draft, own.char_count, .{});
+                if (@import("../../model/equality.zig").semantic(model.Section, own.original.*, draft.*)) return error.FormulasAreCurrent;
+            }
+        };
+        const target = &state.document.sections[section];
+        try @import("../../model/transaction.zig").apply(state.allocator, target, Context{ .source = state.decoded[section], .version = state.source.header.version(), .char_count = self.characterShapeCount(), .original = target }, Context.prepare);
+        state.refreshSourceViews();
     }
     /// The text of cross references changes in the records, with what the section holds now.
     fn applyFieldTexts(self: *Session, section: usize, texts: []const @import("../../model/field_text.zig").Value) !void {
@@ -4335,6 +4354,10 @@ pub const Session = opaque {
                 if (request.value.kind == .section_break) {
                     if (request.placed) |placed| placed.* = null;
                     return self.applySectionBreak(request.section, request.anchor);
+                }
+                if (request.value.kind == .recalculate) {
+                    if (request.placed) |placed| placed.* = null;
+                    return self.recalculate(request.section);
                 }
                 if (request.value.field_texts) |texts| {
                     if (request.placed) |placed| placed.* = null;

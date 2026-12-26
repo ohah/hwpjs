@@ -205,6 +205,7 @@ export function readReferenceSources(wasm, memory, name, firstParagraph) {
       styleId: uint(row.style),
       id: uint(row.id),
     })),
+    formulas: rows.formulas.map(uint),
   };
 }
 

@@ -9,6 +9,7 @@ pub const Lists = struct {
     targets: std.ArrayList(model.Target) = .empty,
     references: std.ArrayList(model.Reference) = .empty,
     styles: std.ArrayList(model.Paragraph) = .empty,
+    formulas: std.ArrayList(usize) = .empty,
     notes: [2]u32 = @splat(0),
 };
 
@@ -22,6 +23,10 @@ pub fn read(a: std.mem.Allocator, owned: std.mem.Allocator, lists: *Lists, index
     defer links.deinit(a);
     var owners = try @import("current_paragraph_sources.zig").build(a, section.paragraphs);
     defer owners.deinit(a);
+    for (links.items) |link| if (link.header_id == rules.id("%fmu")) {
+        try lists.formulas.append(owned, index);
+        break;
+    };
     for (links.items, 0..) |link, order| {
         const owner = owners.get(@intCast(link.paragraph_node)) orelse continue;
         const header = tree.nodes[link.control_node].record.framing.payload;
