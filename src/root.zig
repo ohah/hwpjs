@@ -44,6 +44,7 @@ test {
     _ = @import("hwp5/edit/outside_field.zig");
     _ = @import("hwp5/edit/document_info.zig");
     _ = @import("hwp5/edit/section_break.zig");
+    _ = @import("hwp5/edit/master_page_document.zig");
     _ = @import("hwp5/edit/field_text_write.zig");
     _ = @import("hwp5/edit/section_settings_write.zig");
     _ = @import("model/document_info.zig");
