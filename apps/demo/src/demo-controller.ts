@@ -436,7 +436,9 @@ export async function mountDemo(
   const editor = createEditor({
     runtimeFactory,
     onError: (event) => {
-      if (!closed && isFailedOperation(event)) note('문서 작업에 실패했습니다.');
+      if (closed || !isFailedOperation(event)) return;
+      const reason = event.error instanceof Error ? event.error.message : String(event.error);
+      note(`문서 작업에 실패했습니다. (${reason.slice(0, 80)})`);
     },
   });
   const formatting = createFormattingBridge({
