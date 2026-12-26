@@ -1,4 +1,5 @@
 import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
+import { knownTurn } from './drawing-rotated-geometry.mjs';
 
 function projectedPolygon(paragraph, value) {
   const source = value.common;
@@ -32,9 +33,7 @@ function projectedPolygon(paragraph, value) {
       : value.owner.anchor_node !== group?.root_anchor) ||
     ![0, 1, 2, 3].includes(wrap) ||
     rendering.matrix_error !== null ||
-    rendering.angle !== 0 ||
-    rendering.reverse !== null ||
-    !rendering.flip.every((flip) => flip === false) ||
+    !knownTurn(rendering) ||
     value.points.length < 3 ||
     value.points.some(({ x, y }) => x === null || y === null)
   )

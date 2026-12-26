@@ -80,6 +80,9 @@ test('HX resized positive source axes reopen without manufacturing transform ide
     paragraphs: [],
   };
   assert.equal(get(c)?.activationSafe, true);
+  // A turned shape can be picked. Native decides what may change about it.
   c.drawings[0].source.rendering.angle = 30;
+  assert.equal(get(c)?.activationSafe, true);
+  c.drawings[0].source.rendering.angle = null;
   assert.notEqual(get(c)?.activationSafe, true);
 });

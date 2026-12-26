@@ -120,7 +120,7 @@ export function attachHwp5Lines(editor, content) {
           ![0, 2].includes(endpoint.extra_bytes) ||
           (group
             ? group.component.attributes !== 0 || group.component.rotation_angle !== 0
-            : root.source.component_attributes !== 0 &&
+            : (root.source.component_attributes & ~3) !== 0 &&
               !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
           style.borderLayout !== 'observed13' ||
           tail.state !== 'selected' ||

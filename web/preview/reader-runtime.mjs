@@ -155,6 +155,7 @@ import { withOpenedTables } from './stated-table-height.mjs';
 import { withOpenedTextBoxes } from './text-box-growth.mjs';
 import { attachEllipses } from './ellipse-content.mjs';
 import { attachHwpxPolygons } from './polygon-content.mjs';
+import { markGroupAnchors } from './floating-polygon-anchor-units.mjs';
 import {
   attachAutomaticNumbers,
   retainedAutomaticNumberPlainText,
@@ -1567,6 +1568,7 @@ export function createReaderRuntime({
     attachSectionTabSources(editor, sourced);
     attachEllipses(editor, sourced, formulaExports.has('hwpx_edit_ellipse_sources'));
     if (formulaExports.has('hwpx_edit_polygon_sources')) attachHwpxPolygons(editor, sourced);
+    sourced.paragraphs = markGroupAnchors(sourced.paragraphs, sourced.containers);
     const displayed = attachHwpxPageSettings(editor, sourced);
     attachHwpxPictureCaptions(
       editor,

@@ -1,3 +1,4 @@
+import { markGroupAnchors } from './floating-polygon-anchor-units.mjs';
 import { queryCurveOwner } from './curve-owner-content.mjs';
 /** Native container sources only; no coordinate inheritance or page placement. */
 export function attachGroupedShapeSources(editor, content) {
@@ -213,5 +214,6 @@ export function attachGroupedShapeSources(editor, content) {
       container.anchorUnit = owner.unit;
     }
   }
+  content.paragraphs = markGroupAnchors(content.paragraphs, content.containers);
   return content;
 }

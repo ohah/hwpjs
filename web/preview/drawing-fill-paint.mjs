@@ -2,6 +2,8 @@ import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingPattern } from './drawing-pattern-fill.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
 import { cornerRatio, traceRoundedRectangle } from './rounded-rectangle.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+import { drawingRotatedBounds, drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
 /** What to fill a shape with that is as large as the box on the canvas. Null when it cannot be made. */
 export function drawingFillStyle(ctx, fill, box, createPatternCanvas) {
   if (fill.state === 'solid') return fill.color;
@@ -34,6 +36,12 @@ function centerGradient(ctx, { center: [atX, atY] }, { x, y, width, height }) {
   return ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
 }
 
+/** The place that the corners are measured from, for a box that is known to go around them. */
+function turnedOrigin(source, box) {
+  const { x, y } = drawingRotatedBounds(source);
+  return { x: box.x - hwpUnitPixels(x), y: box.y - hwpUnitPixels(y) };
+}
+
 export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
   if (!validDrawingFill(drawing.fill)) return false;
   const r = drawing.rectangle;
@@ -53,14 +61,19 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
       ? null
       : drawingPathPoints(source, drawing.origin, scrollTop);
   if (source?.rendering_polygon !== undefined && (!polygon || polygon.length < 3)) return false;
+  // A rectangle at an angle fills its own sides, not the box around it.
+  const quad =
+    !polygon && shape?.rendering?.angle % 90 && drawingRotatedGeometry(shape)
+      ? drawingPathPoints(shape, turnedOrigin(shape, r), scrollTop)
+      : null;
   ctx.save();
   try {
-    if (polygon) {
-      traceDrawingPath(ctx, polygon);
+    if (polygon ?? quad) {
+      traceDrawingPath(ctx, polygon ?? quad);
       ctx.clip();
     }
     const box = { x: r.x, y: r.y - scrollTop, width: r.width, height: r.height };
-    if (ratio) {
+    if (ratio && !quad) {
       const right = box.x + box.width,
         bottom = box.y + box.height;
       traceRoundedRectangle(

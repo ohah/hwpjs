@@ -9,6 +9,7 @@ import { validateHwp5DrawingSources } from '../../js/hwp5-drawing-sources.mjs';
 import { validateHwp5DrawingListSources } from '../../js/hwp5-drawing-list-sources.mjs';
 import { sourceDisplayPosition, sourceTextChanges } from './text-offsets.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
+import { turnedRendering } from './drawing-rotated-geometry.mjs';
 import { holdsShape, standsInLine } from './inline-shape-host.mjs';
 
 const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff && !Object.is(n, -0);
@@ -163,8 +164,9 @@ function drawingObservations(content, forPrint) {
       let root = null,
         geometry = source.geometry;
       let activationSafe =
-        (source.transform_identity === true || drawingAxisGeometry(source)) &&
-        source.rendering?.angle === 0 &&
+        (((source.transform_identity === true || drawingAxisGeometry(source)) &&
+          source.rendering?.angle === 0) ||
+          turnedRendering(source.rendering)) &&
         source.group_context === null;
       if (!h5) {
         if (
@@ -238,8 +240,14 @@ function drawingObservations(content, forPrint) {
           raw.current_width === raw.width &&
           raw.component_offset_x === 0 &&
           raw.component_offset_y === 0;
-        const compatibleFrame =
-          rotated || scaled
+        const turns =
+          !rotated &&
+          raw.matrix_pairs === 1 &&
+          component.matrix_pairs === 1 &&
+          (raw.rotation_angle !== 0 || (raw.component_attributes & 3) !== 0);
+        const compatibleFrame = turns
+          ? true
+          : rotated || scaled
             ? raw.matrix_pairs === 1 &&
               component.matrix_pairs === 1 &&
               raw.component_attributes === 0x01000000 &&
@@ -266,7 +274,10 @@ function drawingObservations(content, forPrint) {
           component.group_count === 0 &&
           component.kind_id === raw.kind_id &&
           component.attributes === raw.component_attributes &&
-          (raw.component_attributes & 3) === 0 &&
+          [1, 2].every(
+            (bit, index) =>
+              source.rendering?.flip?.[index] === ((raw.component_attributes & bit) !== 0),
+          ) &&
           source.rendering?.unknown_component_attributes ===
             (raw.component_attributes & ~3) >>> 0 &&
           component.offset_x === raw.component_offset_x &&
@@ -419,8 +430,11 @@ function createBareHwpxRectangleQuery(content) {
         (source.stroke?.style !== 0 && !drawingStrokeParts(source.stroke?.style)) ||
         (!inLine && source.flow?.text_wrap !== 3) ||
         source.group_context !== null ||
-        source.rendering?.angle !== 0 ||
-        !(source.transform_identity === true || drawingAxisGeometry(source))
+        !(
+          ((source.transform_identity === true || drawingAxisGeometry(source)) &&
+            source.rendering?.angle === 0) ||
+          turnedRendering(source.rendering)
+        )
       )
         return null;
       const host = unique(paragraphs, section, row.hostParagraph);

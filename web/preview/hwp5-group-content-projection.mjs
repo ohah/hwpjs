@@ -1,3 +1,4 @@
+import { markGroupAnchors } from './floating-polygon-anchor-units.mjs';
 import { projectHwp5GroupCurves } from './hwp5-group-curve-content.mjs';
 import { projectHwp5GroupGeometry } from './hwp5-group-geometry-projection.mjs';
 import { projectHwp5DrawingText } from './hwp5-drawing-text-projection.mjs';
@@ -159,7 +160,7 @@ export function assembleHwp5GroupContent(content) {
     state: 'projected',
     content: {
       ...content,
-      paragraphs: text.paragraphs,
+      paragraphs: markGroupAnchors(text.paragraphs, captionedGroups.containers),
       containers: captionedGroups.containers,
       groupCurves: projectHwp5GroupCurves(content, captionedGroups.containers),
       rectangles,

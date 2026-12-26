@@ -28,64 +28,61 @@ for (const format of ['hwp5', 'hwpx']) {
     for (const row of content.drawings) Object.freeze(row);
     return printTextboxSources(content);
   }
-  test(
-    fixture + ' prints three empty frames in z order and grants no rotation editing rights',
-    () => {
-      const boxes = expected(source);
-      assert.equal(boxes.size, 3);
-      const rotated = source.drawings[1];
-      assert.equal(rotated.source.rendering.angle, 30);
-      assert.notEqual(
-        createDrawingObservationQuery(source).get(0, rotated.drawingNode)?.activationSafe,
-        true,
-      );
-      const layout = (h5 ? layoutHwp5PageContent : layoutPageContent)(
-        source,
-        (t) => t.length * 7,
-        20000,
-        { documentOutput: true },
-      );
-      const layers = previewDrawingOutlineLayers(source, layout);
-      const { pages } = planPrintRaster(layout, 2, 0, source);
-      const index = ({ pages, placed, outlines, rows }) =>
-        indexPrintTextboxes(pages, boxes, placed, outlines, rows, layout);
-      const scene = {
-        pages,
-        placed: layout.placedDrawings,
-        outlines: layers.front,
-        rows: layout.rows,
-      };
-      const [page] = index(scene);
-      assert.deepEqual(
-        [...page.outlineParts.values()],
-        (h5 ? [27, 20, 13] : [83, 57, 31]).map((n) => '0:' + n + ':outline'),
-      );
-      assert.equal(page.fills.length, 0);
-      assert.equal(page.rows.size, 0);
-      assert.equal(page.emptyRows.size, 3);
-      for (const row of layout.rows.filter((row) => row.drawingNode !== undefined))
-        assert(page.emptyRows.has(row));
-      for (const change of [
-        (s) => s.outlines.pop(),
-        (s) => s.outlines.push(s.outlines[0]),
-        (s) => s.placed[0].pageOrdinal++,
-        (s) => s.rows.find((r) => r.transform).transform[4]++,
-        (s) => s.rows.find((r) => r.transform).listNode++,
-        (s) => (s.rows.find((r) => r.transform).text = 'x'),
-        (s) => (s.rows[0].text = ''),
-        (s) => s.rows[0].pageOrdinal++,
-        (s) => (s.pages[0].width = 300),
-        (s) => {
-          s.placed[0].rectangle.x++;
-        },
-      ]) {
-        const bad = structuredClone(scene);
-        bad.outlines.forEach((o, i) => (o.drawing = scene.outlines[i].drawing));
-        change(bad);
-        assert.throws(() => index(bad), /PrintTextbox/);
-      }
-    },
-  );
+  test(fixture + ' prints three empty frames in z order and lets the rotated one be picked', () => {
+    const boxes = expected(source);
+    assert.equal(boxes.size, 3);
+    const rotated = source.drawings[1];
+    assert.equal(rotated.source.rendering.angle, 30);
+    assert.equal(
+      createDrawingObservationQuery(source).get(0, rotated.drawingNode)?.activationSafe,
+      true,
+    );
+    const layout = (h5 ? layoutHwp5PageContent : layoutPageContent)(
+      source,
+      (t) => t.length * 7,
+      20000,
+      { documentOutput: true },
+    );
+    const layers = previewDrawingOutlineLayers(source, layout);
+    const { pages } = planPrintRaster(layout, 2, 0, source);
+    const index = ({ pages, placed, outlines, rows }) =>
+      indexPrintTextboxes(pages, boxes, placed, outlines, rows, layout);
+    const scene = {
+      pages,
+      placed: layout.placedDrawings,
+      outlines: layers.front,
+      rows: layout.rows,
+    };
+    const [page] = index(scene);
+    assert.deepEqual(
+      [...page.outlineParts.values()],
+      (h5 ? [27, 20, 13] : [83, 57, 31]).map((n) => '0:' + n + ':outline'),
+    );
+    assert.equal(page.fills.length, 0);
+    assert.equal(page.rows.size, 0);
+    assert.equal(page.emptyRows.size, 3);
+    for (const row of layout.rows.filter((row) => row.drawingNode !== undefined))
+      assert(page.emptyRows.has(row));
+    for (const change of [
+      (s) => s.outlines.pop(),
+      (s) => s.outlines.push(s.outlines[0]),
+      (s) => s.placed[0].pageOrdinal++,
+      (s) => s.rows.find((r) => r.transform).transform[4]++,
+      (s) => s.rows.find((r) => r.transform).listNode++,
+      (s) => (s.rows.find((r) => r.transform).text = 'x'),
+      (s) => (s.rows[0].text = ''),
+      (s) => s.rows[0].pageOrdinal++,
+      (s) => (s.pages[0].width = 300),
+      (s) => {
+        s.placed[0].rectangle.x++;
+      },
+    ]) {
+      const bad = structuredClone(scene);
+      bad.outlines.forEach((o, i) => (o.drawing = scene.outlines[i].drawing));
+      change(bad);
+      assert.throws(() => index(bad), /PrintTextbox/);
+    }
+  });
   test(
     fixture + ' rejects nonempty, unowned, decorated and inconsistent transformed frames',
     () => {

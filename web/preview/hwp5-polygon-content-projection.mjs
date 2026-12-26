@@ -59,15 +59,13 @@ export function projectHwp5PolygonRoots(content, roots) {
       if (path.state !== 'planned') return path;
       const matrix = locals[0].matrix;
       if (
-        root.source.rotation_angle !== 0 ||
-        root.source.component_attributes !== 0 ||
+        (root.source.component_attributes & ~3) !== 0 ||
         !Array.isArray(matrix) ||
         matrix.length !== 6 ||
         !Array.from(matrix).every(Number.isFinite) ||
-        matrix[0] <= 0 ||
-        matrix[4] <= 0 ||
-        matrix[1] !== 0 ||
-        matrix[3] !== 0
+        (root.source.rotation_angle === 0 &&
+          root.source.component_attributes === 0 &&
+          (matrix[0] <= 0 || matrix[4] <= 0 || matrix[1] !== 0 || matrix[3] !== 0))
       )
         return fail('UnsupportedHwp5GroupedPolygonTransform');
       const source = hwp5DrawingGeometry(root.source),
@@ -91,8 +89,8 @@ export function projectHwp5PolygonRoots(content, roots) {
         caption: null,
         rendering: {
           matrix: [...matrix],
-          angle: 0,
-          flip: [false, false],
+          angle: root.source.rotation_angle,
+          flip: [1, 2].map((bit) => (root.source.component_attributes & bit) !== 0),
           reverse: null,
           unknown_component_attributes: 0,
         },
@@ -126,7 +124,14 @@ export function projectHwp5PolygonRoots(content, roots) {
     }
     const paragraphs = content.paragraphs.map((paragraph) => {
       const units = anchors.get(paragraph);
-      return units ? { ...paragraph, floatingPolygonUnits: [...units] } : paragraph;
+      return units
+        ? {
+            ...paragraph,
+            floatingPolygonUnits: [
+              ...new Set([...(paragraph.floatingPolygonUnits ?? []), ...units]),
+            ],
+          }
+        : paragraph;
     });
     return {
       state: 'projected',

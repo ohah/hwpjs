@@ -2152,6 +2152,8 @@ export function createRenderer(
       (layout.placedEllipses ?? []).filter((p) => p.layer === 'front' && !grouped.has(p)))
       frontObjects.add(item.zOrder, () => {
         if (!paintEllipse(ctx, item, viewport.scrollTop)) return;
+        if (item.rootNode !== undefined && item.rootNode !== item.node)
+          paintedGroupEllipses.push(item);
         if (printedEllipses) printedEllipses.push(printEllipseKey(item.section, item.node));
         else
           recordStrokeFrame(

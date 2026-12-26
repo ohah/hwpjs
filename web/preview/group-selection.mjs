@@ -167,10 +167,10 @@ export function groupAtPaintedChild(frames, pictures, paintOrder, x, y, toleranc
     if (picture) return frame.pictures.includes(picture);
     return (
       frame.curves?.some((curve) => curve.hit(x, y, tolerance)) ||
-      frame.ellipses?.some((ellipse) => ellipse.hit(x, y, tolerance)) ||
+      frame.ellipses?.some((ellipse) => ellipse.hit(x, y, tolerance) || ellipse.inside?.(x, y)) ||
       frame.lines?.some((line) => line.hit(x, y, tolerance)) ||
-      frame.rectangles.some(({ rectangle: r, filled, hit }) => {
-        if (hit) return hit(x, y, tolerance);
+      frame.rectangles.some(({ rectangle: r, filled, hit, inside }) => {
+        if (hit) return hit(x, y, tolerance) || inside?.(x, y) === true;
         if (x < r.x || y < r.y || x > r.x + r.width || y > r.y + r.height) return false;
         return (
           filled || Math.min(x - r.x, y - r.y, r.x + r.width - x, r.y + r.height - y) <= tolerance

@@ -37,7 +37,7 @@ export function objectMovePlacement(content, target) {
     target.section,
     target.drawingNode,
   )?.row?.source;
-  if (source?.rendering?.angle) return null; // Native does not move a rotated shape.
+  if (source?.container_node !== undefined) return null; // Native does not move a group.
   // Lines carry a prepared placement, ellipses their common part, other shapes the values.
   return source?.placement !== undefined
     ? placementOf(source.placement?.geometry, source.placement?.position)

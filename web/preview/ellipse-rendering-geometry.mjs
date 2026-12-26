@@ -1,4 +1,5 @@
 import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
+import { knownTurn } from './drawing-rotated-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 // A transformed ellipse is a center plus two radius vectors, not a rectangle.
@@ -15,11 +16,7 @@ export function ellipseRenderingGeometry(row) {
     !Array.isArray(rendering.matrix) ||
     rendering.matrix.length !== 6 ||
     !Array.from(rendering.matrix).every(Number.isFinite) ||
-    rendering.angle !== 0 ||
-    rendering.reverse !== null ||
-    !Array.isArray(rendering.flip) ||
-    rendering.flip.length !== 2 ||
-    !Array.from(rendering.flip).every((value) => value === false)
+    !knownTurn(rendering)
   )
     return fail('UnsupportedEllipseRendering');
   const points = local.points?.slice(0, 3);

@@ -70,7 +70,7 @@ test('a floating picture moves by its stored offsets and an inline one does not'
   assert.equal(objectMovePlacement(content, target), null);
 });
 
-test('a floating shape moves unless it is rotated', () => {
+test('a floating shape moves, also one that is rotated', () => {
   const content = (angle) => ({
     format: 'hwpx',
     paragraphs: [{ section: 0, paragraph: 0 }],
@@ -93,7 +93,7 @@ test('a floating shape moves unless it is rotated', () => {
   });
   const target = { kind: 'drawing', section: 0, drawingNode: 5 };
   assert.deepEqual(objectMovePlacement(content(0), target), placement);
-  assert.equal(objectMovePlacement(content(30), target), null);
+  assert.deepEqual(objectMovePlacement(content(30), target), placement);
 });
 
 test('moving needs current offsets while handles need the stored size', () => {

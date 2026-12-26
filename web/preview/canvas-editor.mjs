@@ -5445,7 +5445,7 @@ export function createCanvasEditor({
         ? renderer.groupAtLogicalPoint?.(x, y)
         : behindTextOnly
           ? renderer.behindTextObjectAtLogicalPoint?.(x, y)
-          : renderer.objectAtLogicalPoint?.(x, y);
+          : (renderer.objectAtLogicalPoint?.(x, y) ?? renderer.groupAtLogicalPoint?.(x, y));
       const field =
         identity?.kind === 'chart'
           ? 'wrapper'

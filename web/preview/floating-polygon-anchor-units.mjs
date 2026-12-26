@@ -42,3 +42,30 @@ export function layeredPolygonAnchors(content) {
       node: polygon.drawingNode,
     }));
 }
+
+/** The paragraphs with the anchors of groups in front of or behind the text, which take no room. */
+export function markGroupAnchors(paragraphs, containers) {
+  const units = new Map();
+  for (const { section, hostParagraph, anchorUnit, source } of containers ?? [])
+    if (
+      source?.group_context === null &&
+      source.geometry?.treat_as_character === false &&
+      [2, 3].includes(source.flow?.text_wrap ?? source.text_wrap) &&
+      Number.isSafeInteger(anchorUnit)
+    ) {
+      const key = `${section}:${hostParagraph}`;
+      units.set(key, [...(units.get(key) ?? []), anchorUnit]);
+    }
+  if (!units.size) return paragraphs;
+  return paragraphs.map((paragraph) => {
+    const own = units
+      .get(`${paragraph.section}:${paragraph.paragraph}`)
+      ?.filter((unit) => paragraph.text?.[unit] === '\ufffc');
+    return own?.length
+      ? {
+          ...paragraph,
+          floatingPolygonUnits: [...new Set([...(paragraph.floatingPolygonUnits ?? []), ...own])],
+        }
+      : paragraph;
+  });
+}

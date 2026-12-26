@@ -1,4 +1,5 @@
 import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
+import { knownTurn } from './drawing-rotated-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { curveSamplePath } from './curve-sample-path.mjs';
 import { curveSplinePath } from './curve-spline-path.mjs';
@@ -39,15 +40,7 @@ export function offsetPlacedCurveGeometry(geometry, offset) {
 export function curveRenderingMatrix(source) {
   const r = source?.common?.rendering,
     matrix = hwpRenderingMatrix(r?.matrix);
-  return matrix &&
-    r.matrix_error === null &&
-    r.angle === 0 &&
-    r.reverse === null &&
-    Array.isArray(r.flip) &&
-    r.flip.length === 2 &&
-    Array.from(r.flip).every((value) => value === false)
-    ? matrix
-    : null;
+  return matrix && r.matrix_error === null && knownTurn(r) ? matrix : null;
 }
 
 // Rendering matrices already target the root group frame; do not apply parent matrices again.

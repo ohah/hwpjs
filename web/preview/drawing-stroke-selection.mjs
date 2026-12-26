@@ -151,7 +151,7 @@ export function paintedGroupedPolygonFrame(item, filled, outlined) {
   // A clipped fill may close visually, but it cannot certify an open source stroke.
   if (open && outlined !== true) return null;
   const polygon = paintedPolygonSelectionFrame(item, item.drawing, open ? false : filled, outlined);
-  return polygon ? { ...item, hit: polygon.hit } : null;
+  return polygon ? { ...item, hit: polygon.hit, inside: polygon.inside } : null;
 }
 
 export function paintedLineSelectionFrame(item, row) {

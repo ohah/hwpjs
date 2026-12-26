@@ -3,6 +3,7 @@ import { drawingPageReference } from './drawing-page-reference.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
+import { drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingPathPoints } from './drawing-path-points.mjs';
@@ -63,7 +64,8 @@ export function previewRectangleLayers(content, layout) {
       (!grouped &&
         source.hwpxPolygon !== true &&
         source.hwp5Polygon !== true &&
-        !drawingAxisGeometry(source)) ||
+        !drawingAxisGeometry(source) &&
+        !drawingRotatedGeometry(source)) ||
       !drawingHasNoShadow(source.paint) ||
       layer === null
     ) {

@@ -133,10 +133,10 @@ export function previewDrawingOutlineLayers(content, layout) {
     }
     const inline = source?.geometry?.treat_as_character === true;
     if (
-      (source?.rendering?.angle !== 0 && !drawingRotatedGeometry(source)) ||
-      !Array.isArray(source.rendering.flip) ||
+      !Array.isArray(source?.rendering?.flip) ||
       source.rendering.flip.length !== 2 ||
-      !source.rendering.flip.every((v) => v === false) ||
+      ((source.rendering.angle !== 0 || source.rendering.flip.some((v) => v !== false)) &&
+        !drawingRotatedGeometry(source)) ||
       source.rendering.reverse === true
     ) {
       reject('UnsupportedDrawingOutlineTransform');
