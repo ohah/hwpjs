@@ -44,25 +44,31 @@ pub const Kind = enum {
     section_break,
     /// A field that shows the number, the page or the text of something else in the document.
     cross_reference,
+    /// A field whose text comes from somewhere else.
+    result_field,
+    /// Small letters above or below a word.
+    dutmal,
+    /// Letters in one place or in one frame.
+    overlap,
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
             .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
-            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference => false,
+            .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap => false,
         };
     }
     /// These controls own a paragraph that takes the caret.
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
-            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field, .cross_reference => false,
+            .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .dutmal, .overlap => true,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field, .cross_reference, .result_field => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -240,6 +246,43 @@ pub const Reference = struct {
         return std.fmt.allocPrint(a, "{s}{d};{d};{d};0;", .{ target, @backingInt(self.object), @backingInt(self.content), @intFromBool(self.link) });
     }
 };
+/// A field that shows what a calculation or the clock gave.
+pub const ResultField = struct {
+    field: enum { formula, doc_date },
+    /// A calculation begins with `=`. A date names its parts, as in `YYYY-MM-DD`.
+    expression: []const u8,
+    /// How the result of a calculation is written.
+    format: []const u8 = "%g,",
+    text: []const u8,
+
+    /// The calculation, its format and its last result in one line. Both formats keep it so.
+    pub fn command(self: ResultField, a: std.mem.Allocator) ![]u8 {
+        return switch (self.field) {
+            .formula => std.fmt.allocPrint(a, "{s}??{s};;{s}", .{ self.expression, self.format, self.text }),
+            .doc_date => a.dupe(u8, self.expression),
+        };
+    }
+};
+/// Both formats list the places and the alignments in this order.
+pub const Dutmal = struct {
+    main: []const u8,
+    sub: []const u8,
+    position: enum(u2) { top, bottom } = .top,
+    alignment: enum(u3) { justify, left, right, center, distribute, distribute_space } = .center,
+};
+pub const Overlap = struct {
+    text: []const u8,
+    /// The frame around the letters, in the order of the files.
+    frame: u8 = 0,
+    /// Tenths that the letters inside grow or shrink by.
+    size: i8 = 0,
+    /// The letters lie on each other, or side by side in the frame.
+    stacked: bool = true,
+
+    pub const frames = [_][]const u8{ "CHAR", "SHAPE_CIRCLE", "SHAPE_REVERSAL_CIRCLE", "SHAPE_RECTANGLE", "SHAPE_REVERSAL_RECTANGLE", "SHAPE_TRIANGLE", "SHAPE_REVERSAL_TIRANGLE", "SHAPE_LIGHT", "SHAPE_RHOMBUS", "SHAPE_REVERSAL_RHOMBUS", "SHAPE_ROUNDED_RECTANGLE", "SHAPE_EMPTY_CIRCULATE_TRIANGLE", "SHAPE_THIN_CIRCULATE_TRIANGLE", "SHAPE_THICK_CIRCULATE_TRIANGLE" };
+    /// Saved files name the shape of ten letters, whether they are there or not.
+    pub const shapes = 10;
+};
 /// A name for the place. No other bookmark of the document has it.
 pub const Bookmark = struct { name: []const u8 };
 /// Which pages show the header or the footer that holds a paragraph of the document.
@@ -280,7 +323,17 @@ pub const Values = struct {
     document_info: ?@import("document_info.zig").Values = null,
     section_settings: ?@import("section_settings.zig").Values = null,
     reference: ?Reference = null,
+    result_field: ?ResultField = null,
+    dutmal: ?Dutmal = null,
+    overlap: ?Overlap = null,
     resources: ?Resources = null,
+
+    /// The text that a new field brings along when it goes around nothing.
+    pub fn fieldText(self: Values) ?struct { length: u32, text: []const u8 } {
+        if (self.click_field) |field| return .{ .length = field.length, .text = field.guide };
+        if (self.result_field) |field| return .{ .length = 0, .text = field.text };
+        return null;
+    }
 };
 
 /// A line whose ends do not meet has nothing to fill.
@@ -321,6 +374,13 @@ const max_field_bytes = 4096;
 /// The end of the year 9999.
 const max_created = 253402300799999;
 
+fn plainText(text: []const u8, required: bool) !void {
+    if (required and text.len == 0) return error.InvalidControlInsertRequest;
+    if (text.len > max_field_bytes) return error.LimitExceeded;
+    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidControlInsertRequest;
+    for (text) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;
+}
+
 pub fn validate(value: Values) !void {
     const page_area = value.kind == .header or value.kind == .footer;
     if (value.kind.drawing() != (value.box != null) or page_area != (value.area != null) or (value.kind == .memo) != (value.memo != null) or (value.kind == .page_number) != (value.page_number != null) or (value.kind == .columns) != (value.columns != null)) return error.InvalidControlInsertRequest;
@@ -345,6 +405,17 @@ pub fn validate(value: Values) !void {
     if (value.bookmark) |bookmark| {
         if (bookmark.name.len == 0 or bookmark.name.len > max_field_bytes or !std.unicode.utf8ValidateSlice(bookmark.name)) return error.InvalidControlInsertRequest;
         for (bookmark.name) |byte| if (byte < ' ') return error.InvalidControlInsertRequest;
+    }
+    if ((value.kind == .result_field) != (value.result_field != null) or (value.kind == .dutmal) != (value.dutmal != null) or (value.kind == .overlap) != (value.overlap != null)) return error.InvalidControlInsertRequest;
+    if (value.result_field) |field| {
+        for ([_][]const u8{ field.expression, field.format, field.text }) |text| try plainText(text, true);
+        if ((field.expression[0] == '=') != (field.field == .formula)) return error.InvalidControlInsertRequest;
+    }
+    if (value.dutmal) |dutmal| for ([_][]const u8{ dutmal.main, dutmal.sub }) |text| try plainText(text, true);
+    if (value.overlap) |overlap| {
+        try plainText(overlap.text, true);
+        if (overlap.frame >= Overlap.frames.len or overlap.size < -9 or overlap.size > 9) return error.InvalidControlInsertRequest;
+        if ((std.unicode.utf8CountCodepoints(overlap.text) catch return error.InvalidControlInsertRequest) > Overlap.shapes - 1) return error.LimitExceeded;
     }
     if ((value.kind == .page_border) != (value.page_border != null)) return error.InvalidControlInsertRequest;
     if ((value.kind == .page_area_pages) != (value.page_area_pages != null)) return error.InvalidControlInsertRequest;

@@ -3,6 +3,7 @@ import type {
   ObjectGeometrySelector,
   objectGeometryMessage,
 } from './object-geometry-edit.mjs';
+import type { SectionRewrite } from './section-rewrite.mjs';
 import type { ObjectOrderPlace } from '../packages/core/src/commands/object-geometry-dto.ts';
 import type { NativeEditOutcome, NativeEditMemory } from './native-edit-outcome.mjs';
 export interface ObjectGeometryApi {
@@ -23,6 +24,8 @@ export interface ObjectGeometryApi {
     past?: number | null;
     historyRevision: number;
   }): NativeEditOutcome;
+  /** Divides or joins tables, turns an object, and makes or takes apart a group. */
+  rewriteSection(request: SectionRewrite): NativeEditOutcome;
 }
 export function createObjectGeometryApi(options: {
   wasm: Record<string, any>;

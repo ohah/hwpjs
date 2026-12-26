@@ -2,6 +2,12 @@
 const std = @import("std");
 const model = @import("../../model/document.zig");
 pub fn plan(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const @import("created_table_values.zig").Values) !u32 {
+    var ids: [1]u32 = undefined;
+    try several(a, decoded, document, pending, &ids);
+    return ids[0];
+}
+/// The smallest free numbers, in order.
+pub fn several(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const @import("created_table_values.zig").Values, ids: []u32) !void {
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
     var used: std.AutoHashMapUnmanaged(u32, void) = .empty;
     defer used.deinit(a);
@@ -26,9 +32,12 @@ pub fn plan(a: std.mem.Allocator, decoded: []const []u8, document: *const model.
         try reserve(a, &used, entry.value.table.instance_id);
         for (entry.value.table.cells) |cell| try reserve(a, &used, cell.paragraph_id);
     };
-    var id: u32 = 1;
-    while (used.contains(id)) id = std.math.add(u32, id, 1) catch return error.EquationInstanceIdsExhausted;
-    return id;
+    var next: u32 = 1;
+    for (ids) |*id| {
+        while (used.contains(next)) next = std.math.add(u32, next, 1) catch return error.EquationInstanceIdsExhausted;
+        id.* = next;
+        next = std.math.add(u32, next, 1) catch return error.EquationInstanceIdsExhausted;
+    }
 }
 
 fn reserve(a: std.mem.Allocator, used: *std.AutoHashMapUnmanaged(u32, void), id: u32) !void {

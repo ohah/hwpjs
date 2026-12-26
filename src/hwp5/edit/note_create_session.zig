@@ -126,7 +126,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const selected = try anchor.resolve(a, &current, req.anchor);
     const new_value = if (edit == .control) edit.control.value else null;
     // A memo is a field, which text in a table cell takes like any other.
-    const click = if (new_value) |value| value.click_field else null;
+    const click = if (new_value) |value| value.fieldText() else null;
     const field = edit == .unwrap or click != null or (new_value != null and new_value.?.memo != null);
     // Columns change a definition that is already there, and a caption goes into an object. Neither
     // changes the text.
@@ -136,13 +136,13 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const same_text = columns != null or caption != null or page_area_pages != null;
     // What stands in a text line may stand in a table cell. The writers prove that the host is one.
     const in_line = edit == .insert or edit == .object or edit == .remove or caption != null or
-        (new_value != null and (new_value.?.bookmark != null or (new_value.?.box != null and new_value.?.box.?.in_line)));
-    // A click field around no text holds its guide, which becomes text of the paragraph first.
+        (new_value != null and (new_value.?.bookmark != null or new_value.?.dutmal != null or new_value.?.overlap != null or (new_value.?.box != null and new_value.?.box.?.in_line)));
+    // A field around no text brings a text of its own, which becomes text of the paragraph first.
     var guided: ?model.Section = null;
     defer if (guided) |*value| value.deinit(a);
     var guide_units: u32 = 0;
     if (click) |value| if (value.length == 0) {
-        guide_units = @intCast(std.unicode.calcUtf16LeLen(value.guide) catch return error.InvalidControlInsertRequest);
+        guide_units = @intCast(std.unicode.calcUtf16LeLen(value.text) catch return error.InvalidControlInsertRequest);
         guided = try @import("../../model/clone.zig").section(a, current);
         const text = @import("plain_text.zig");
         const splice: text.Splice = .{
@@ -150,13 +150,13 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             .paragraph = selected,
             .start_unit = req.anchor.unit,
             .end_unit = req.anchor.unit,
-            .utf8 = value.guide,
+            .utf8 = value.text,
         };
-        // A section with other fields checks where they begin and end.
+        // A section with named fields checks where they begin and end. Calculations need no such check.
         if (try @import("source_policy.zig").hasNamedFields(raw))
             try @import("field_splice.zig").apply(a, raw, version, &guided.?, splice, resources.paragraphs.char_shapes)
         else
-            try text.applyHyperlinkTransaction(a, raw, version, &guided.?.paragraphs[selected], splice, resources.paragraphs.char_shapes);
+            try text.applyFieldTransaction(a, raw, version, &guided.?.paragraphs[selected], splice, resources.paragraphs.char_shapes);
         current = guided.?;
     };
     // Units of the text that the new field goes around.
@@ -234,7 +234,19 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             section.raw = raw_with_list;
             if (section.raw.len > limits.max_bytes) return error.LimitExceeded;
             break :blk .{ .section = section };
-        } else if (click) |value| blk: {
+        } else if (create.value.result_field) |value| blk: {
+            const result = @import("result_field_records.zig");
+            const record = try result.create(a, value, try @import("hyperlink_insert.zig").nextInstance(decoded), host_level + 1, limits.max_bytes);
+            defer a.free(record);
+            field_marks = .{ result.begin, result.end };
+            break :blk .{ .section = try @import("inline_create_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, .{
+                .anchor = result.begin,
+                .records = record,
+                .record_count = 1,
+                .field_end = std.math.add(u32, req.anchor.unit, around.?) catch return error.InvalidTextPosition,
+                .end_marker = result.end,
+            }, char_count, limits.max_bytes) };
+        } else if (create.value.click_field) |value| blk: {
             const Fragment = @import("click_field_records.zig").Fragment;
             const field_records = @import("click_field_records.zig");
             const instance = try @import("hyperlink_insert.zig").nextInstance(decoded);

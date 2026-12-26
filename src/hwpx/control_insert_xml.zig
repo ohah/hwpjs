@@ -29,6 +29,28 @@ pub fn create(a: std.mem.Allocator, value: values.Values, id: Identity, limit: u
         const name = try @import("../xml/attribute_writer.zig").encode(a, bookmark.name, limit);
         defer a.free(name);
         w.print("<hp:ctrl xmlns:hp=\"{s}\"><hp:bookmark name=\"{s}\"/></hp:ctrl>", .{ uri, name }) catch return error.OutOfMemory;
+    } else if (value.result_field) |field| {
+        const begin = try resultBegin(a, field, id.object, limit);
+        defer a.free(begin);
+        const text = try @import("../xml/text_writer.zig").encode(a, field.text, limit);
+        defer a.free(text);
+        const end = try fieldEnd(a, id.object, resultNumber(field));
+        defer a.free(end);
+        w.print("{s}<hp:t xmlns:hp=\"{s}\">{s}</hp:t>{s}", .{ begin, uri, text, end }) catch return error.OutOfMemory;
+    } else if (value.dutmal) |dutmal| {
+        const main = try @import("../xml/text_writer.zig").encode(a, dutmal.main, limit);
+        defer a.free(main);
+        const sub = try @import("../xml/text_writer.zig").encode(a, dutmal.sub, limit);
+        defer a.free(sub);
+        var names: [2][24]u8 = undefined;
+        w.print("<hp:dutmal xmlns:hp=\"{s}\" posType=\"{s}\" szRatio=\"0\" option=\"0\" styleIDRef=\"0\" align=\"{s}\"><hp:mainText>{s}</hp:mainText><hp:subText>{s}</hp:subText></hp:dutmal>", .{ uri, upper(@tagName(dutmal.position), &names[0]), upper(@tagName(dutmal.alignment), &names[1]), main, sub }) catch return error.OutOfMemory;
+    } else if (value.overlap) |overlap| {
+        const text = try @import("../xml/attribute_writer.zig").encode(a, overlap.text, limit);
+        defer a.free(text);
+        w.print("<hp:compose xmlns:hp=\"{s}\" circleType=\"{s}\" charSz=\"{d}\" composeType=\"{s}\" charPrCnt=\"{d}\" composeText=\"{s}\">", .{ uri, values.Overlap.frames[overlap.frame], overlap.size, if (overlap.stacked) "OVERLAP" else "SPREAD", values.Overlap.shapes, text }) catch return error.OutOfMemory;
+        // No letter has a shape of its own.
+        for (0..values.Overlap.shapes) |_| w.writeAll("<hp:charPr prIDRef=\"4294967295\"/>") catch return error.OutOfMemory;
+        w.writeAll("</hp:compose>") catch return error.OutOfMemory;
     } else if (value.click_field) |field| {
         const begin = if (value.reference) |reference| try referenceBegin(a, reference, id.object, limit) else try clickBegin(a, field, id.object, limit);
         defer a.free(begin);
@@ -161,6 +183,28 @@ fn referenceBegin(a: std.mem.Allocator, reference: values.Reference, id: u32, li
         },
         if (reference.link) "true" else "false",
     });
+}
+/// The number of a field is the letters of its control in HWP5.
+fn resultNumber(field: values.ResultField) u32 {
+    return switch (field.field) {
+        .formula => 0x25666d75,
+        .doc_date => 0x25646474,
+    };
+}
+fn resultBegin(a: std.mem.Allocator, field: values.ResultField, id: u32, limit: usize) ![]u8 {
+    const encode = @import("../xml/text_writer.zig").encode;
+    const expression = try encode(a, field.expression, limit);
+    defer a.free(expression);
+    if (field.field == .doc_date) return std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldBegin id=\"{d}\" type=\"DOC_DATE\" name=\"\" editable=\"0\" dirty=\"0\" zorder=\"-1\" fieldid=\"{d}\"><hp:parameters cnt=\"2\" name=\"\"><hp:stringParam name=\"DateNation\">KOR</hp:stringParam><hp:stringParam name=\"DateFormat\">{s}</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>", .{ uri, id, resultNumber(field), expression });
+    const line = try field.command(a);
+    defer a.free(line);
+    const command = try encode(a, line, limit);
+    defer a.free(command);
+    const format = try encode(a, field.format, limit);
+    defer a.free(format);
+    const text = try encode(a, field.text, limit);
+    defer a.free(text);
+    return std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldBegin id=\"{d}\" type=\"FORMULA\" name=\"\" editable=\"0\" dirty=\"0\" zorder=\"-1\" fieldid=\"{d}\"><hp:parameters cnt=\"5\" name=\"\"><hp:integerParam name=\"Prop\">8</hp:integerParam><hp:stringParam name=\"Command\">{s}</hp:stringParam><hp:stringParam name=\"Formula\">{s}</hp:stringParam><hp:stringParam name=\"ResultFormat\">{s}</hp:stringParam><hp:stringParam name=\"LastResult\">{s}</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>", .{ uri, id, resultNumber(field), command, expression, format, text });
 }
 
 fn fieldEnd(a: std.mem.Allocator, id: u32, number: u32) ![]u8 {

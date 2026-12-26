@@ -43,7 +43,6 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
                 if (!group_valid) continue;
             },
         }
-        if (shape.rotation_angle != 0 or shape.horizontalFlip() or shape.verticalFlip()) continue;
         const geometry = fullGeometry(shape, node.record.framing.payload) catch continue;
         try out.append(a, .{
             .owner_node = owner_node,

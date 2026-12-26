@@ -156,7 +156,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             if (code >= 32 or rules.expectedCode(id) != code or fragment.record_count == 0) return error.InvalidInlineFragment;
             mask |= @as(u32, 1) << @intCast(code);
             if (fragment.field_end) |end| {
-                const expected = if (fragment.end_marker == null) id == @import("hyperlink_web.zig").id else id == @import("memo_create_records.zig").field_id or id == @import("click_field_records.zig").id or id == @import("click_field_records.zig").reference_id;
+                const expected = if (fragment.end_marker == null) id == @import("hyperlink_web.zig").id else id == @import("memo_create_records.zig").field_id or id == @import("click_field_records.zig").id or id == @import("click_field_records.zig").reference_id or id == @import("result_field_records.zig").formula_id;
                 if (code != 3 or !expected or end <= unit) return error.InvalidInlineFragment;
                 mask |= 1 << 4;
                 if (fragment.end_marker) |last| break :blk try draft_mod.wrapField(a, p, unit, end, parts.metadata.ranges, char_count, limit, fragment.anchor, last);

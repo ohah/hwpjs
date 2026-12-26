@@ -39,6 +39,9 @@ pub fn controlId(kind: values.Kind) u32 {
         .click_field => @import("click_field_records.zig").id,
         .cross_reference => @import("click_field_records.zig").reference_id,
         .bookmark => rules.id("bokm"),
+        .result_field => @import("result_field_records.zig").formula_id,
+        .dutmal => rules.id("tdut"),
+        .overlap => rules.id("tcps"),
     };
 }
 
@@ -47,13 +50,13 @@ pub fn create(a: std.mem.Allocator, version: Version, value: values.Values, id: 
     try values.validate(value);
     // Fields stand in two places, and a caption or columns change what is already there. They have
     // writers of their own.
-    if (value.kind == .memo or value.kind == .click_field or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture or value.kind == .tab_stop or value.kind == .document_info or value.kind == .section_settings or value.kind == .section_break or value.kind == .cross_reference) return error.InvalidControlInsertRequest;
+    if (value.kind == .memo or value.fieldText() != null or value.kind == .caption or value.kind == .columns or value.kind == .page_border or value.kind == .page_area_pages or value.kind == .paragraph_style or value.kind == .numbering or value.kind == .cell_picture or value.kind == .tab_stop or value.kind == .document_info or value.kind == .section_settings or value.kind == .section_break) return error.InvalidControlInsertRequest;
     if (value.kind.text() and value.resources == null) return error.MissingControlInsertStyle;
     if (value.kind.drawing() and id.instance == 0) return error.InvalidControlInsertIdentity;
     if (host_level > std.math.maxInt(u10) - 4) return error.LimitExceeded;
     var out: Records = .{ .a = a, .limit = limit, .version = version };
     errdefer out.bytes.deinit(a);
-    if (value.bookmark) |mark| try bookmark(&out, mark, host_level) else if (value.page_number) |number| try pageNumber(&out, number, host_level) else if (value.new_number) |new| try newNumber(&out, new, host_level) else if (value.page_hiding) |hiding| try pageHiding(&out, hiding, host_level) else if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
+    if (value.bookmark) |mark| try bookmark(&out, mark, host_level) else if (value.dutmal) |letters| try dutmal(&out, letters, host_level) else if (value.overlap) |letters| try overlap(&out, letters, host_level) else if (value.page_number) |number| try pageNumber(&out, number, host_level) else if (value.new_number) |new| try newNumber(&out, new, host_level) else if (value.page_hiding) |hiding| try pageHiding(&out, hiding, host_level) else if (value.kind.drawing()) try drawing(&out, value, id, host_level) else try pageArea(&out, value, host_level);
     const control = controlId(value.kind);
     return .{
         .allocator = a,
@@ -140,6 +143,41 @@ fn bookmark(out: *Records, value: values.Bookmark, host_level: u10) !void {
     const data = try @import("click_field_records.zig").nameData(out.a, value.name);
     defer out.a.free(data);
     try out.add(87, host_level + 2, data);
+}
+
+/// Two texts, then the place, the size, the options, the style and the alignment.
+fn dutmal(out: *Records, value: values.Dutmal, host_level: u10) !void {
+    var control: std.ArrayList(u8) = .empty;
+    defer control.deinit(out.a);
+    try appendNumber(out.a, &control, u32, controlId(.dutmal));
+    for ([_][]const u8{ value.main, value.sub }) |text| try string(out.a, &control, text);
+    for ([_]u32{ @backingInt(value.position), 0, 0, 0, @backingInt(value.alignment) }) |word| try appendNumber(out.a, &control, u32, word);
+    try out.add(71, host_level + 1, control.items);
+}
+
+/// Before 5.0.3.0 a file holds the letters only.
+fn overlap(out: *Records, value: values.Overlap, host_level: u10) !void {
+    var control: std.ArrayList(u8) = .empty;
+    defer control.deinit(out.a);
+    try appendNumber(out.a, &control, u32, controlId(.overlap));
+    try string(out.a, &control, value.text);
+    if (out.version.raw >= 0x05000300) {
+        for ([_]u8{ value.frame, @bitCast(value.size), @intFromBool(value.stacked), values.Overlap.shapes }) |byte| try appendNumber(out.a, &control, u8, byte);
+        // No letter has a shape of its own.
+        for (0..values.Overlap.shapes) |_| try appendNumber(out.a, &control, u32, std.math.maxInt(u32));
+    }
+    try out.add(71, host_level + 1, control.items);
+}
+fn appendNumber(a: std.mem.Allocator, bytes: *std.ArrayList(u8), comptime T: type, value: T) !void {
+    var wire: [@sizeOf(T)]u8 = undefined;
+    std.mem.writeInt(T, &wire, value, .little);
+    try bytes.appendSlice(a, &wire);
+}
+fn string(a: std.mem.Allocator, bytes: *std.ArrayList(u8), text: []const u8) !void {
+    const units = try std.unicode.utf8ToUtf16LeAlloc(a, text);
+    defer a.free(units);
+    try appendNumber(a, bytes, u16, std.math.cast(u16, units.len) orelse return error.LimitExceeded);
+    try bytes.appendSlice(a, std.mem.sliceAsBytes(units));
 }
 
 fn newNumber(out: *Records, value: values.NewNumber, host_level: u10) !void {
@@ -229,7 +267,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at += 4;
             break :blk 82;
         },
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
 }
@@ -241,7 +279,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .line => rules.id("$lin"),
         .triangle, .diamond, .polygon => rules.id("$pol"),
         .arc => rules.id("$arc"),
-        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference => unreachable,
+        .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap => unreachable,
     };
     var at: usize = 0;
     put(u32, bytes, &at, id);

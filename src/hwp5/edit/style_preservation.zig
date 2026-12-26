@@ -80,6 +80,7 @@ pub const Command = union(enum) {
     set_paragraph_bullet: struct { section: usize, paragraph: usize, value: @import("../../model/formatting_patch.zig").Bullet },
     edit_object_geometry: *const @import("../../model/object_geometry.zig").Request,
     edit_object_order: *const @import("../../model/object_order.zig").Request,
+    rewrite_section: *const @import("../../model/section_rewrite.zig").Request,
     edit_object_outer_margins: @import("object_outer_margins.zig").Request,
     edit_object_vertical_margins: @import("object_outer_margins.zig").Request,
     edit_drawing_fill_color: @import("drawing_outline_color.zig").Request,
@@ -1749,6 +1750,7 @@ pub const Session = opaque {
             // The grid writer reads a complete save. Only a pending style needs
             // its border resource and record first.
             .edit_source_table_grid => |edit| return if (!state.source.header.has(.distribution) and state.cell_backgrounds.hasSection(edit.section)) edit.section else null,
+            .rewrite_section => |request| return if (!state.source.header.has(.distribution) and state.cell_backgrounds.hasSection(request.section)) request.section else null,
             else => return null,
         }
     }
@@ -1774,7 +1776,20 @@ pub const Session = opaque {
         };
         defer other.deinit(a);
         var direct = command;
+        var rewritten: @import("../../model/section_rewrite.zig").Request = undefined;
+        var members: []@import("../../model/section_rewrite.zig").Member = &.{};
+        defer a.free(members);
         switch (direct) {
+            .rewrite_section => |request| {
+                const follow = @import("settled_section.zig").follow;
+                const settled = other.section.rebased_source.?.bytes;
+                rewritten = request.*;
+                members = try a.dupe(@import("../../model/section_rewrite.zig").Member, request.members);
+                rewritten.node = try follow(state.decoded[index], settled, request.node);
+                for (members) |*member| member.node = try follow(state.decoded[index], settled, member.node);
+                rewritten.members = members;
+                direct = .{ .rewrite_section = &rewritten };
+            },
             inline .delete_picture, .delete_equation, .delete_chart, .delete_table => |*request| request.settled = false,
             inline .insert_image, .insert_equation, .insert_chart => |*request| {
                 const anchors = @import("created_table_anchor.zig");
@@ -2929,6 +2944,12 @@ pub const Session = opaque {
         const state = self.stateConst();
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("character_overlap_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
+    }
+    pub fn rubySources(self: *const Session, a: std.mem.Allocator, section: usize) !@import("ruby_sources.zig").Report {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        return @import("ruby_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
     }
     pub fn documentProperties(self: *const Session, a: std.mem.Allocator) !@import("document_properties_snapshot.zig").Snapshot {
         try self.materializeLiveText();
@@ -4578,6 +4599,38 @@ pub const Session = opaque {
                 section.rebased_source = .{ .bytes = bytes, .style_offsets = offsets, .original_record_count = if (old) |basis| basis.original_record_count else section.source_record_count };
                 state.refreshSourceViews();
                 if (old) |*basis| basis.deinit(state.allocator);
+            },
+            .rewrite_section => |request| {
+                const state = self.getState();
+                if (request.section >= state.document.sections.len) return error.InvalidSection;
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                const header = &state.source.header;
+                if (header.has(.distribution) or header.has(.history) or header.has(.digital_signature) or header.has(.signature_preview)) return error.ObjectOrderReadOnly;
+                const rebind = @import("created_table_rebind.zig");
+                const pending = &state.created_tables[request.section];
+                if (!try rebind.inBody(state.allocator, pending, &state.document.sections[request.section])) return error.UnsupportedSourceTableGridPendingObjects;
+                if (state.cell_backgrounds.hasSection(request.section)) return error.UnsupportedSourceTableGridPendingCellStyle;
+                var bare = try self.withoutCreatedTables(state.allocator, request.section);
+                defer state.allocator.free(bare.created_tables);
+                const saved = try @as(*const Session, @ptrCast(&bare)).save(state.allocator, .{ .allow_stale_layout = true });
+                defer state.allocator.free(saved.bytes);
+                const current = state.document.sections[request.section];
+                const original_count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
+                var candidate = blk: {
+                    var source = try @import("../text_source.zig").Source.open(state.allocator, saved.bytes);
+                    defer source.deinit();
+                    const serialized = try source.decodeSection(state.allocator, request.section);
+                    defer state.allocator.free(serialized);
+                    var ids: [600]u32 = undefined;
+                    try @import("equation_create_ids.zig").several(state.allocator, state.decoded, &state.document, state.created_tables, &ids);
+                    const raw = try @import("section_rewrite.zig").write(state.allocator, state.decoded[request.section], serialized, header.version(), request.*, &ids);
+                    errdefer state.allocator.free(raw);
+                    break :blk try @import("source_table_grid_session.zig").project(state.allocator, raw, header.version(), original_count, self.styleCount());
+                };
+                defer candidate.deinit(state.allocator);
+                var tables = try rebind.body(state.allocator, pending, &current, &candidate, .none, max_stream);
+                defer tables.deinit(state.allocator);
+                try self.publishSectionWithTables(request.section, &candidate, &tables);
             },
             .edit_object_order => |request| {
                 const state = self.getState();

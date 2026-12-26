@@ -83,6 +83,7 @@ import { decodeHwp5DocumentProperties } from './hwp5-document-properties.mjs';
 import { decodeHwp5AutomaticNumberSources } from './hwp5-automatic-number-sources.mjs';
 import { decodeHwp5PageControlSources } from './hwp5-page-control-sources.mjs';
 import { decodeCharacterCompositions } from './character-composition-wire.mjs';
+import { decodeRubySources } from './hwp5-ruby-sources.mjs';
 import { decodeHwp5NoteSources } from './hwp5-note-sources.mjs';
 import { decodeHwp5FormSources, decodeHwp5FormAnchors } from './hwp5-form-sources.mjs';
 import { decodeHwp5FormProperties } from './hwp5-form-properties.mjs';
@@ -1244,6 +1245,13 @@ export async function createExperimentalHwp5Editor(
       return decodeHwp5PageControlSources(
         output(() => wasm.hwp5_edit_page_control_sources(index)).bytes,
       );
+    },
+    /** Words with small letters above or below them. */
+    rubySources(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_ruby_sources !== 'function') return [];
+      return decodeRubySources(output(() => wasm.hwp5_edit_ruby_sources(index)).bytes);
     },
     characterCompositions(section) {
       check();

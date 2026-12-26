@@ -80,6 +80,11 @@ pub fn prepare(a: std.mem.Allocator, current_file: []const u8, active_source: []
         break :lines try @import("text_list_owner.zig").retireLines(a, written, version, try editedSite(written, site), max_section);
     };
     errdefer a.free(raw);
+    return project(a, raw, version, original_record_count, style_count);
+}
+
+/// The section of new records. It takes `raw` over when it succeeds.
+pub fn project(a: std.mem.Allocator, raw: []u8, version: Version, original_record_count: usize, style_count: usize) !model.Section {
     var projected = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{raw});
     defer projected.deinit(a);
     if (projected.sections.len != 1) return error.SourceBindingMismatch;

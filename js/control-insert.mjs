@@ -25,6 +25,7 @@ import {
   crossReferenceWire,
   sectionSettingsWire,
 } from './document-properties.mjs';
+import { compositionFrames } from './character-composition-wire.mjs';
 
 // Transport validation only. Native owns the document, its resources and history.
 const encoder = new TextEncoder();
@@ -63,6 +64,18 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'section-settings',
   'section-break',
   'cross-reference',
+  'result-field',
+  'dutmal',
+  'overlap',
+]);
+export const RESULT_FIELDS = Object.freeze(['formula', 'doc-date']);
+export const DUTMAL_ALIGNMENTS = Object.freeze([
+  'justify',
+  'left',
+  'right',
+  'center',
+  'distribute',
+  'distribute-space',
 ]);
 export const PAGE_NUMBER_POSITIONS = Object.freeze([
   'none',
@@ -233,22 +246,54 @@ function checkedCaption(input) {
   return { side };
 }
 
+function plain(value = '') {
+  // oxlint-disable-next-line no-control-regex
+  if (typeof value !== 'string' || !value.isWellFormed() || /[\u0000-\u001f]/.test(value))
+    throw Error('InvalidControlInsertRequest');
+  if (value.length > 1000) throw Error('LimitExceeded');
+  return value;
+}
+function written(value) {
+  if (!plain(value)) throw Error('InvalidControlInsertRequest');
+  return value;
+}
 function checkedClickField(input) {
   const p = record(input, ['guide'], ['length', 'help', 'name']);
-  const text = (value = '') => {
-    // oxlint-disable-next-line no-control-regex
-    if (typeof value !== 'string' || !value.isWellFormed() || /[\u0000-\u001f]/.test(value))
-      throw Error('InvalidControlInsertRequest');
-    if (value.length > 1000) throw Error('LimitExceeded');
-    return value;
-  };
-  const guide = text(p.guide);
-  if (!guide) throw Error('InvalidControlInsertRequest');
+  const text = plain;
+  const guide = written(p.guide);
   return {
     length: integer(p.length ?? 0, 0, maxSize),
     guide,
     help: text(p.help),
     name: text(p.name),
+  };
+}
+
+/** A field whose text is the result of a calculation or a date. */
+function checkedResultField(input) {
+  const p = record(input, ['field', 'expression', 'text'], ['format']);
+  const expression = written(p.expression);
+  if (!RESULT_FIELDS.includes(p.field) || (expression[0] === '=') !== (p.field === 'formula'))
+    throw Error('InvalidControlInsertRequest');
+  return { field: p.field, expression, format: written(p.format ?? '%g,'), text: written(p.text) };
+}
+function checkedDutmal(input) {
+  const p = record(input, ['main', 'sub'], ['position', 'alignment']);
+  const { position = 'top', alignment = 'center' } = p;
+  if (!['top', 'bottom'].includes(position) || !DUTMAL_ALIGNMENTS.includes(alignment))
+    throw Error('InvalidControlInsertRequest');
+  return { main: written(p.main), sub: written(p.sub), position, alignment };
+}
+/** Up to nine letters. The number of the frame is its place in `compositionFrames`. */
+function checkedOverlap(input) {
+  const p = record(input, ['text'], ['frame', 'size', 'stacked']);
+  const text = written(p.text);
+  if ([...text].length > 9) throw Error('LimitExceeded');
+  return {
+    text,
+    frame: integer(p.frame ?? 0, 0, compositionFrames.length - 1),
+    size: integer(p.size ?? 0, -9, 9),
+    stacked: flag(p.stacked ?? true),
   };
 }
 
@@ -310,6 +355,9 @@ const ownFields = {
     'crossReference',
     (input) => checkedCrossReference(input, { record, integer, flag }),
   ],
+  'result-field': ['resultField', checkedResultField],
+  dutmal: ['dutmal', checkedDutmal],
+  overlap: ['overlap', checkedOverlap],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -322,7 +370,7 @@ const valueFields = ['box', 'area', ...Object.values(ownFields).map(([field]) =>
  * text or, with length 0, around its guide. Columns change the definition that holds at the place.
  * A style and a numbering are definitions that the paragraph of the place takes. A cell picture
  * goes behind the cell that holds it. A section break takes no value: the paragraph of the place
- * begins the new section.
+ * begins the new section. A result field brings its text along.
  * Without resources, new text takes the style Hancom Office gives it.
  */
 export function checkedControlInsertOptions(input) {
@@ -360,6 +408,8 @@ function wire({
   documentInfo,
   sectionSettings,
   crossReference,
+  resultField,
+  dutmal,
   ...rest
 }) {
   if (rest.kind === 'section-break') return { ...rest, kind: name(rest.kind) };
@@ -373,6 +423,13 @@ function wire({
     };
   if (crossReference)
     return { ...rest, kind: name(rest.kind), ...crossReferenceWire(crossReference) };
+  if (resultField)
+    return {
+      ...rest,
+      kind: name(rest.kind),
+      result_field: { ...resultField, field: name(resultField.field) },
+    };
+  if (dutmal) return { ...rest, dutmal: { ...dutmal, alignment: name(dutmal.alignment) } };
   if (cellPicture !== undefined)
     return { ...rest, kind: name(rest.kind), cell_picture: backgroundImageWire(cellPicture) };
   if (pageAreaPages) return { ...rest, kind: name(rest.kind), page_area_pages: pageAreaPages };

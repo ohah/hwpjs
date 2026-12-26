@@ -1404,7 +1404,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .object_ranges, .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_order, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .source_table_insert, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .control_insert, .field_remove, .paragraph_move, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .object_ranges, .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_order, .section_rewrite, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .source_table_insert, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .control_insert, .field_remove, .paragraph_move, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3565,6 +3565,29 @@ export fn hwpx_edit_set_object_order(section: u32, node: u32, place: u32, past: 
     if (revision != h.revision()) return fail(error.StaleObjectOrderTarget);
     enterMutation() catch |err| return fail(err);
     const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .object_order, .object_order = &request, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (changed) 1 else 2;
+}
+
+/// Divides or joins tables, turns an object, and makes or takes apart a group. The request is JSON.
+export fn hwpx_edit_rewrite_section(ptr: [*]const u8, len: usize) u32 {
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const h = requireManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    const rewrite = @import("../model/section_rewrite.zig");
+    if (len == 0 or len > 65536) return fail(error.LimitExceeded);
+    const parsed = std.json.parseFromSlice(rewrite.Request, a, ptr[0..len], .{}) catch return fail(error.InvalidSectionRewrite);
+    defer parsed.deinit();
+    rewrite.validate(parsed.value) catch |err| return fail(err);
+    if (parsed.value.revision != h.revision()) return fail(error.StaleObjectOrderTarget);
+    enterMutation() catch |err| return fail(err);
+    const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{.{ .kind = .section_rewrite, .section_rewrite = &parsed.value, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }}) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
     };

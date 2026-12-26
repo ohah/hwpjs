@@ -66,6 +66,8 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const safe = picture or shape.group_count == 0 and shape.rotation_angle == 0 and !shape.horizontalFlip() and !shape.verticalFlip() and
         shape.offset_x == 0 and shape.offset_y == 0 and (matrix[0] > 0 or (line and matrix[0] == 0)) and (matrix[4] > 0 or (line and matrix[4] == 0)) and matrix[1] == 0 and matrix[3] == 0 and (stroke != null or (matrix[2] == 0 and matrix[5] == 0));
     const common = try @import("../body/object_common.zig").parseControl(tree.nodes[source.control_node].record.value.control_header);
+    // An object that turned keeps its size, but it can go elsewhere.
+    const turned = !picture and shape.group_count == 0 and shape.rendering.pairs.count() == 1 and (shape.rotation_angle != 0 or shape.horizontalFlip() or shape.verticalFlip());
     if (bare) {
         const drawing = @import("drawing_delete_session.zig");
         const owner = try drawing.shape(tree, source.control_node);
@@ -102,15 +104,15 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             error.UnsupportedDrawingDeletionConnectorDependency => return error.UnsupportedObjectGeometryConnectorDependency,
             else => return err,
         };
-        if (!safe or shape.rendering.pairs.count() == 0) return error.UnsupportedObjectGeometryTransform;
+        if ((!safe and !turned) or shape.rendering.pairs.count() == 0) return error.UnsupportedObjectGeometryTransform;
         const leaf = tree.nodes[owner.component + 1].record.framing.payload;
         if (stroke) |kind| {
             const wrap = (common.flags >> 21) & 7;
             if (!frame.treatAsCharacter and ((common.flags >> 5) & 7 != 0 or (common.flags >> 10) & 7 != 0 or
                 (wrap != 3 and !((kind == .polygon or kind == .arc) and wrap == 2)) or (common.flags >> 3) & 3 > 2))
                 return error.UnsupportedObjectGeometryOwner;
-            _ = try strokes.project(shape, try strokes.bounds(kind, leaf), frame);
-        } else if (!try exactBareFrame(leaf, shape, matrix, frame)) return error.UnsupportedObjectGeometryTransform;
+            if (!turned) _ = try strokes.project(shape, try strokes.bounds(kind, leaf), frame);
+        } else if (!turned and !try exactBareFrame(leaf, shape, matrix, frame)) return error.UnsupportedObjectGeometryTransform;
     }
     if (picture) {
         var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, part);
@@ -135,7 +137,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
     const serial_binding = try a.dupe(u8, binding.serial);
-    return .{ .format = .hwp5, .selector = selector, .frame = frame, .owner = .{ .ownerNode = @intCast(source.control_node), .componentNode = @intCast(source.component_node), .paragraph = @intCast(host.paragraph), .anchorUnit = host.current_unit, .sourceSha256 = digest, .link = link }, .editable = .{ .size = editable and !picture and !common.sizeProtected(), .position = editable and !(bare and frame.treatAsCharacter), .inlinePlacement = if (bare or picture) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (read_only or protected_field) "ObjectGeometryReadOnly" else if (picture) null else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+    return .{ .format = .hwp5, .selector = selector, .frame = frame, .owner = .{ .ownerNode = @intCast(source.control_node), .componentNode = @intCast(source.component_node), .paragraph = @intCast(host.paragraph), .anchorUnit = host.current_unit, .sourceSha256 = digest, .link = link }, .editable = .{ .size = editable and !picture and !common.sizeProtected(), .position = (editable or (turned and !read_only and !protected_field)) and !(bare and frame.treatAsCharacter), .inlinePlacement = if (bare or picture) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (read_only or protected_field) "ObjectGeometryReadOnly" else if (picture) null else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
 }
 fn exactBareFrame(rectangle: []const u8, shape: component.Component, matrix: affine.Matrix, frame: t.Frame) !bool {
     if (shape.current_width != frame.width or shape.current_height != frame.height) return false;

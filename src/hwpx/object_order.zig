@@ -56,6 +56,22 @@ pub fn ordinal(a: std.mem.Allocator, tree: *const Tree, node: usize) !?usize {
     defer a.free(objects);
     return find(objects, node);
 }
+pub fn count(a: std.mem.Allocator, tree: *const Tree) !usize {
+    const objects = try collect(a, tree);
+    defer a.free(objects);
+    return objects.len;
+}
+/// New values that leave `room` places above an object.
+pub fn above(a: std.mem.Allocator, tree: *const Tree, node: usize, room: u32) ![]model.Item {
+    const objects = try collect(a, tree);
+    defer a.free(objects);
+    const own = objects[find(objects, node) orelse return error.InvalidObjectOrderTarget].order;
+    var items: std.ArrayList(model.Item) = .empty;
+    errdefer items.deinit(a);
+    if (room != 0) for (objects) |object| if (object.order > own)
+        try items.append(a, .{ .node = object.node, .order = try std.math.add(i32, object.order, std.math.cast(i32, room) orelse return error.LimitExceeded) });
+    return items.toOwnedSlice(a);
+}
 pub fn nodeAt(a: std.mem.Allocator, tree: *const Tree, place: usize) !?usize {
     const objects = try collect(a, tree);
     defer a.free(objects);
@@ -91,7 +107,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     defer a.free(package);
     return try editor.open(a, package, options);
 }
-fn write(a: std.mem.Allocator, tree: *const Tree, changes: []const model.Item, limit: usize) ![]u8 {
+pub fn write(a: std.mem.Allocator, tree: *const Tree, changes: []const model.Item, limit: usize) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const scratch = arena.allocator();

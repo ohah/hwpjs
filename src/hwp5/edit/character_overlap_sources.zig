@@ -25,7 +25,7 @@ pub const Report = struct {
 /// Files before 5.0.3.0 hold the characters only.
 const framed_version = 0x05000300;
 
-fn utf8(a: std.mem.Allocator, raw: []const u8) ![]u8 {
+pub fn utf8(a: std.mem.Allocator, raw: []const u8) ![]u8 {
     const units = try a.alloc(u16, raw.len / 2);
     defer a.free(units);
     for (units, 0..) |*unit, index| unit.* = std.mem.readInt(u16, raw[index * 2 ..][0..2], .little);

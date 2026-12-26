@@ -48,6 +48,9 @@ fn elementName(kind: values.Kind) []const u8 {
         .page_area_pages, .document_info, .section_settings, .section_break => "secPr",
         .paragraph_style, .numbering, .cell_picture, .tab_stop => "p",
         .click_field, .cross_reference => "fieldBegin",
+        .result_field => "fieldBegin",
+        .dutmal => "dutmal",
+        .overlap => "compose",
         .bookmark => "bookmark",
         .columns => "colPr",
     };
@@ -64,13 +67,13 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     const owners = @import("inline_object_owner.zig");
     const in_line = value.box != null and value.box.?.in_line;
-    if (in_line or value.kind == .memo or value.kind == .click_field or value.kind == .cross_reference or value.kind == .document_info)
+    if (in_line or value.kind == .memo or value.fieldText() != null or value.kind == .document_info)
         try owners.validateText(a, &section.tree, p.template_element)
     else
         try owners.validate(a, &section.tree, p.template_element);
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
-        .memo, .click_field, .cross_reference, .document_info, .tab_stop, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
+        .memo, .click_field, .cross_reference, .result_field, .dutmal, .overlap, .document_info, .tab_stop, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
         else => in_line,
     };
     if (!in_text) {
@@ -114,7 +117,7 @@ fn nextMemo(session: *const editor.Session) !u32 {
 }
 
 /// The new drawing stands above every drawing that is already in the document.
-fn nextOrder(session: *const editor.Session) !u32 {
+pub fn nextOrder(session: *const editor.Session) !u32 {
     var next: u32 = 0;
     for (session.sections) |*section| for (section.tree.elements, 0..) |_, node| {
         const raw = try section.tree.attributeValue(session.allocator, node, "", "zOrder") orelse continue;

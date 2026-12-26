@@ -165,6 +165,8 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     var component_node: ?u32 = null;
     var current: t.Frame = undefined;
     var safe = true;
+    // An object that turned keeps its size, but it can go elsewhere.
+    var turned = false;
     var size_protected = false;
     var locked = false;
     var fixed_placement = false;
@@ -220,7 +222,8 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         if (host.anchor_node != selector.node) return error.InvalidObjectGeometryTarget;
         paragraph = host.paragraph;
         unit = host.anchor_unit;
-        _ = try stroke.projection(a, tree, selector.node, family, current);
+        turned = try isTurned(a, tree, selector.node);
+        if (turned) safe = false else _ = try stroke.projection(a, tree, selector.node, family, current);
         const guards = try protection(a, tree, selector.node);
         size_protected = guards.size;
         locked = guards.locked or !ancestors_writable;
@@ -237,6 +240,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         var transform = try @import("picture_transform_values.zig").readRectangle(a, tree, selector.node, 1024);
         defer transform.deinit(a);
         safe = source.group_context == null and try supportedTransform(&transform);
+        turned = !safe and source.group_context == null and try isTurned(a, tree, selector.node);
         fixed_placement = (try @import("drawing_text_values.zig").read(a, tree, selector.node)) == null;
         if (fixed_placement) {
             if (host.anchor_node != selector.node) return error.InvalidObjectGeometryTarget;
@@ -265,7 +269,17 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
     const serial_binding = try a.dupe(u8, binding.serial);
-    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected and selector.kind != .picture, .position = editable and !(fixed_placement and selector.kind == .drawing and current.treatAsCharacter), .inlinePlacement = if (fixed_placement) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected and selector.kind != .picture, .position = (editable or (turned and !locked)) and !(fixed_placement and selector.kind == .drawing and current.treatAsCharacter), .inlinePlacement = if (fixed_placement) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+}
+pub fn isTurned(a: std.mem.Allocator, tree: *const Tree, node: usize) !bool {
+    for ([_][]const u8{ "rotationInfo", "flip", "flip" }, [_][]const u8{ "angle", "horizontal", "vertical" }) |name, field| {
+        var missing: usize = 0;
+        var duplicate: usize = 0;
+        const child = fields.uniqueChild(tree, node, name, &missing, &duplicate) orelse continue;
+        const raw = try tree.attributeValue(a, child, "", field) orelse continue;
+        if (try fields.margin(a, raw, 4096) != 0) return true;
+    }
+    return false;
 }
 /// Known non-grouped, non-rotated transforms use the existing affine resize math.
 /// Unknown rotation/group is never treated as identity or granted write authority.

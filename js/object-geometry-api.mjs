@@ -9,6 +9,7 @@ import {
   checkedObjectOrder,
   OBJECT_ORDER_PLACES,
 } from './object-geometry-edit.mjs';
+import { checkedSectionRewrite } from './section-rewrite.mjs';
 let scopes = 0n;
 export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }) {
   if (!['hwpx', 'hwp5'].includes(format)) throw Error('InvalidObjectGeometryFormat');
@@ -94,6 +95,19 @@ export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }
             historyRevision,
           ),
         'InvalidObjectOrderCompletion',
+      );
+    },
+    /** Divides or joins tables, turns an object, and makes or takes apart a group. */
+    rewriteSection(input) {
+      check();
+      const rewrite = wasm[prefix + 'rewrite_section'];
+      if (typeof rewrite !== 'function') throw Error('SectionRewriteUnavailable');
+      const bytes = new TextEncoder().encode(JSON.stringify(checkedSectionRewrite(input)));
+      return applyNativeEdit(
+        memory,
+        bytes,
+        (ptr, size) => rewrite(ptr, size),
+        'InvalidSectionRewriteCompletion',
       );
     },
     setObjectGeometry(input) {

@@ -168,7 +168,8 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, request: t.Request, opt
     var candidate = try editor.open(a, package, options);
     errdefer candidate.deinit();
     if (selector.kind == .drawing) {
-        if (stroke.kind(tree, selector.node)) |family| {
+        // A turned object keeps its matrices, which this check does not read.
+        if (stroke.kind(tree, selector.node)) |family| if (!try owners.isTurned(a, tree, selector.node)) {
             var expected = request;
             expected.expected = after;
             expected.patch = .{};
@@ -176,7 +177,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, request: t.Request, opt
             const original = try stroke.projection(a, tree, selector.node, family, request.expected);
             const updated = try stroke.projection(a, &candidate.sections[selector.section].tree, rebound.node, family, after);
             try stroke.verify(original, updated, request.expected, after);
-        }
+        };
     }
     return candidate;
 }
