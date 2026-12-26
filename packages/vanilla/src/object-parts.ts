@@ -255,8 +255,9 @@ export function createObjectParts(options: {
           section: mode!.target.section,
           node: own.group!,
           inside: own.nodes[0],
-          x: Math.round(x * UNITS),
-          y: Math.round(y * UNITS),
+          // A hair to the left is no negative zero.
+          x: Math.round(x * UNITS) + 0,
+          y: Math.round(y * UNITS) + 0,
         },
       ],
       '묶음 안의 개체를 옮겼습니다.',

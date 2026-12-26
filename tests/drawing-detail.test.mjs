@@ -83,11 +83,13 @@ for (const [format, extension] of formats)
       const own = pointsOf(document.content, target(document));
       assert.deepEqual(own.points, points);
       assert.equal(own.curved, kind === 'curve');
-      const box = { x: 0, y: 0, width: 120, height: 80 };
+      // The page puts it at places that a computer cannot write down exactly.
+      const box = { x: 436.8 + 1e-9, y: 103.1, width: 120, height: 80 };
       const placed = pagePoints(own, box);
       // A new point on the last part, 10 pixels above the box.
-      const at = [100, -10],
-        edge = nearestEdge(placed, [100, 40]);
+      const [left, top] = [placed[0][0], placed[1][1]];
+      const at = [left + 100, top - 10],
+        edge = nearestEdge(placed, [left + 100, top + 40]);
       assert.equal(edge, 2);
       placed.splice(edge + 1, 0, at);
       await document.edit(editedPoints(own, box, placed, own.modes.toSpliced(3, 0, own.modes[2])));

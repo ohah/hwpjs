@@ -10,6 +10,8 @@ export interface ObjectPoints {
   readonly closed: boolean;
   readonly points: readonly PagePoint[];
   readonly modes: readonly number[];
+  /** Where the painted box begins, in HWPUNIT from the upper left corner of the object. */
+  readonly lead: readonly number[];
 }
 export function pointsOf(content: unknown, target: unknown): ObjectPoints | null;
 export function pagePoints(own: ObjectPoints, box: Box): PagePoint[];

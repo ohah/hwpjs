@@ -15,6 +15,7 @@ export function pointsOf(content, target) {
   if (rendering?.angle % 360 !== 0 || rendering.flip?.some(Boolean) || b !== 0 || d !== 0)
     return null;
   const [first, last] = [anchors[0], anchors.at(-1)];
+  const line = row.source.rendering_polygon;
   return {
     section: target.section,
     node: target.drawingNode,
@@ -23,11 +24,13 @@ export function pointsOf(content, target) {
     /** HWPUNIT from the upper left corner of the object. */
     points: anchors.map(([x, y]) => [a * x + c, e * y + f]),
     modes: anchors.map(([, , smooth]) => smooth),
+    // The painted box goes around the line, which can go past the points of a curve.
+    lead: [0, 1].map((axis) => Math.min(...line.map((point) => point[axis]))),
   };
 }
 /** The points in pixels of the document. */
-export const pagePoints = ({ points }, box) =>
-  points.map(([x, y]) => [box.x + x / UNITS, box.y + y / UNITS]);
+export const pagePoints = ({ points, lead }, box) =>
+  points.map(([x, y]) => [box.x + (x - lead[0]) / UNITS, box.y + (y - lead[1]) / UNITS]);
 
 /** The part of the line that is nearest to a place, by the number of its first point. */
 export function nearestEdge(points, [x, y]) {
@@ -48,7 +51,8 @@ export function nearestEdge(points, [x, y]) {
 
 /** The box around points in HWPUNIT and the points in it. Null when they have no room in one. */
 export function boxedPoints(points) {
-  const whole = points.map((point) => point.map(Math.round));
+  // A place just before zero must not become a negative one.
+  const whole = points.map((point) => point.map((value) => Math.round(value) + 0));
   const [x, y] = [0, 1].map((axis) => Math.min(...whole.map((point) => point[axis])));
   const [width, height] = [0, 1].map(
     (axis) => Math.max(...whole.map((point) => point[axis])) - [x, y][axis],
@@ -60,7 +64,10 @@ export function boxedPoints(points) {
 /** The edit that gives an object these points, in pixels of the document. */
 export function editedPoints(own, box, points, modes = own.modes) {
   if (points.length < 3) return null;
-  const boxed = boxedPoints(points.map(([x, y]) => [(x - box.x) * UNITS, (y - box.y) * UNITS]));
+  const { lead } = own;
+  const boxed = boxedPoints(
+    points.map(([x, y]) => [(x - box.x) * UNITS + lead[0], (y - box.y) * UNITS + lead[1]]),
+  );
   if (!boxed) return null;
   return {
     action: 'rewrite',

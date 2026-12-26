@@ -294,8 +294,9 @@ export function lookEdits(look, chosen) {
       add('shadow', {
         value: shadow.kind,
         color: rgb(shadow.color),
-        x: shadow.kind ? shadow.x * right : 0,
-        y: shadow.kind ? shadow.y * down : 0,
+        // No distance to the left is no negative zero.
+        x: shadow.kind ? shadow.x * right + 0 : 0,
+        y: shadow.kind ? shadow.y * down + 0 : 0,
       });
     }
   }
