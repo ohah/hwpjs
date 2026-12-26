@@ -67,6 +67,10 @@ export function mountShortcutSettings(options: {
   const focusOut = (event: FocusEvent) => {
     if (!options.surface.contains(event.relatedTarget as Node | null)) composing = false;
   };
+  // A field that does not take the text ends its composition without an event of its own.
+  const plainKey = (event: KeyboardEvent) => {
+    if (!event.isComposing && event.keyCode !== 229) composing = false;
+  };
   const openButton = () =>
     shell?.querySelector<HTMLButtonElement>('[data-role="open-document-direct"]');
   const reportUnavailable = (command: DemoCommand) =>
@@ -147,6 +151,7 @@ export function mountShortcutSettings(options: {
     },
     onError: (error) => options.onStatus(error instanceof Error ? error.message : String(error)),
   });
+  (shell ?? options.surface).addEventListener('keydown', plainKey, true);
   const marksKeyboard = mountSequenceShortcuts({
     root: options.surface,
     altPrefix: platform !== 'mac',
@@ -439,6 +444,7 @@ export function mountShortcutSettings(options: {
       options.surface.removeEventListener('compositionend', compositionEnd, true);
       options.surface.removeEventListener('focusout', focusOut);
       cellKeyboard.dispose();
+      (shell ?? options.surface).removeEventListener('keydown', plainKey, true);
       marksKeyboard.dispose();
       keyboard.dispose();
       tableKeyboard.dispose();

@@ -12,7 +12,8 @@ const override = (code = 'F9') => ({
 function fixture() {
   const doc = new Document(),
     values = new Map<string, string>(),
-    statuses: string[] = [];
+    statuses: string[] = [],
+    executed: string[] = [];
   let fails = false;
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
@@ -39,7 +40,7 @@ function fixture() {
       root,
       surface,
       available: () => true,
-      execute: () => {},
+      execute: ({ command }) => executed.push(command),
       onStatus: (message: string) => statuses.push(message),
     });
   const settings = mount();
@@ -51,6 +52,8 @@ function fixture() {
   };
   return {
     doc,
+    surface,
+    executed,
     settings,
     mount,
     values,
@@ -107,6 +110,14 @@ test('successful import persists F9 and reports success once; remount restores i
     const remounted = f.mount();
     try {
       expect(code(remounted)).toBe('F9');
+      // A composition that lost its field ends with the next plain key.
+      const key = { code: 'F9', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false };
+      const press = (patch = {}) => fire(f.surface, 'keydown', { ...key, key: 'F9', ...patch });
+      fire(f.surface, 'compositionstart');
+      press({ keyCode: 229, isComposing: true });
+      expect(f.executed).toEqual([]);
+      press({ keyCode: 120 });
+      expect(f.executed).toEqual(['new-document']);
     } finally {
       remounted.dispose();
     }
