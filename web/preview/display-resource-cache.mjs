@@ -112,7 +112,7 @@ export function createDisplayResourceCache() {
         currentKey !== null
       ) {
         // The engine names its header resources anew whenever an edit may have changed them.
-        for (const key of [...values.keys()]) if (!HEADER_READS.has(key)) values.delete(key);
+        for (const key of values.keys()) if (!HEADER_READS.has(key)) values.delete(key);
         moved = true;
       } else invalidate();
     },
