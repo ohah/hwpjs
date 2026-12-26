@@ -28110,9 +28110,9 @@ var init_chart_display_data = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-display-api.mjs
 function envelope(bytes, kind) {
-	if (!(bytes instanceof Uint8Array) || bytes.length > 16777216) invalid$24();
+	if (!(bytes instanceof Uint8Array) || bytes.length > 16777216) invalid$25();
 	const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-	if (!value || value.format !== "hwp5" || value.version !== 1 || value.kind !== kind || typeof value.source_epoch !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.source_epoch) || BigInt(value.source_epoch) > 18446744073709551615n || value.history_revision !== null && !uint$89(value.history_revision)) invalid$24();
+	if (!value || value.format !== "hwp5" || value.version !== 1 || value.kind !== kind || typeof value.source_epoch !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.source_epoch) || BigInt(value.source_epoch) > 18446744073709551615n || value.history_revision !== null && !uint$89(value.history_revision)) invalid$25();
 	return value;
 }
 function owner$2(value, allowUnresolved = false) {
@@ -28126,46 +28126,46 @@ function owner$2(value, allowUnresolved = false) {
 		"current_unit",
 		"attributes",
 		"opaque_tail_bytes"
-	].every((key) => uint$89(value[key])) || !uint$89(value.ordinal, 65535) || !allowUnresolved && value.ordinal === 0 || !["spec24", "observed26"].includes(value.ole_layout) || ![value.extent_x, value.extent_y].every((number) => Number.isInteger(number) && number >= -2147483648 && number <= 2147483647) || !(value.paragraph_node < value.control_node && value.control_node < value.component_node && value.component_node < value.ole_node)) invalid$24();
-	if (!digest$6(value.section_source_sha256)) invalid$24();
+	].every((key) => uint$89(value[key])) || !uint$89(value.ordinal, 65535) || !allowUnresolved && value.ordinal === 0 || !["spec24", "observed26"].includes(value.ole_layout) || ![value.extent_x, value.extent_y].every((number) => Number.isInteger(number) && number >= -2147483648 && number <= 2147483647) || !(value.paragraph_node < value.control_node && value.control_node < value.component_node && value.component_node < value.ole_node)) invalid$25();
+	if (!digest$6(value.section_source_sha256)) invalid$25();
 	validateHwp5DrawingSources([value.geometry]);
 	if (value.geometry.kind_id !== 611282021 || [
 		"control_node",
 		"component_node",
 		"paragraph_node"
-	].some((key) => value[key] !== value.geometry[key])) invalid$24();
+	].some((key) => value[key] !== value.geometry[key])) invalid$25();
 	return value;
 }
 function decodeHwp5ChartCandidates(bytes) {
 	const value = envelope(bytes, "hwp5_chart_candidates");
-	if (!Array.isArray(value.candidates) || value.candidates.length > 4096) invalid$24();
+	if (!Array.isArray(value.candidates) || value.candidates.length > 4096) invalid$25();
 	const seen = /* @__PURE__ */ new Map();
 	for (const row of value.candidates) {
-		if (!row || !uint$89(row.section)) invalid$24();
+		if (!row || !uint$89(row.section)) invalid$25();
 		owner$2(row.owner, true);
 		const key = row.section + ":" + row.owner.control_node;
-		if (seen.has(key)) invalid$24();
+		if (seen.has(key)) invalid$25();
 		seen.set(key, row);
 		const r = row.resource;
 		if (!r || ![
 			"modern_chart",
 			"unresolved_ole",
 			"unavailable"
-		].includes(r.state)) invalid$24();
+		].includes(r.state)) invalid$25();
 		if (r.state === "modern_chart") {
-			if (row.owner.ordinal === 0 || !uint$89(r.physical_id, 65535) || !digest$6(r.resource_sha256) || !uint$89(r.stream_entry) || typeof r.legacy_backup_present !== "boolean" || !uint$89(r.presentation_streams) || r.error_name !== null) invalid$24();
-		} else if (typeof r.error_name !== "string" || !r.error_name.length || r.physical_id !== null || r.resource_sha256 !== null || r.stream_entry !== null || r.legacy_backup_present !== null || r.presentation_streams !== null) invalid$24();
+			if (row.owner.ordinal === 0 || !uint$89(r.physical_id, 65535) || !digest$6(r.resource_sha256) || !uint$89(r.stream_entry) || typeof r.legacy_backup_present !== "boolean" || !uint$89(r.presentation_streams) || r.error_name !== null) invalid$25();
+		} else if (typeof r.error_name !== "string" || !r.error_name.length || r.physical_id !== null || r.resource_sha256 !== null || r.stream_entry !== null || r.legacy_backup_present !== null || r.presentation_streams !== null) invalid$25();
 	}
 	return value;
 }
 function decodeHwp5ChartDisplay(bytes, options = {}) {
 	const value = envelope(bytes, "hwp5_chart_display");
 	owner$2(value.owner);
-	if (!uint$89(value.section) || !uint$89(value.physical_id, 65535) || !digest$6(value.resource_sha256) || !uint$89(value.stream_entry) || typeof value.legacy_backup_present !== "boolean" || !uint$89(value.presentation_streams) || Object.hasOwn(value, "pair") || Object.hasOwn(value, "host")) invalid$24();
+	if (!uint$89(value.section) || !uint$89(value.physical_id, 65535) || !digest$6(value.resource_sha256) || !uint$89(value.stream_entry) || typeof value.legacy_backup_present !== "boolean" || !uint$89(value.presentation_streams) || Object.hasOwn(value, "pair") || Object.hasOwn(value, "host")) invalid$25();
 	const data = validateChartDisplayData(value.data);
 	const shared = Object.hasOwn(data, "combo_between_category_axes");
 	const distinct = Object.hasOwn(data, "combo_distinct_value_axes");
-	if (shared && data.combo_between_category_axes !== true || distinct && data.combo_distinct_value_axes !== true || shared && distinct || (shared || distinct) && (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart")) invalid$24();
+	if (shared && data.combo_between_category_axes !== true || distinct && data.combo_distinct_value_axes !== true || shared && distinct || (shared || distinct) && (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart")) invalid$25();
 	projectChartPrintTitle(data, options);
 	return value;
 }
@@ -28191,18 +28191,18 @@ function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
 			ready();
 			const s = u32(section, "section"), c = u32(control, "control");
 			const value = decodeHwp5ChartDisplay(output(() => wasm.hwp5_edit_chart_display(s, c)).bytes, options);
-			if (value.section !== s || value.owner.control_node !== c) invalid$24();
+			if (value.section !== s || value.owner.control_node !== c) invalid$25();
 			return value;
 		}
 	};
 }
-var invalid$24, uint$89, digest$6;
+var invalid$25, uint$89, digest$6;
 var init_hwp5_chart_display_api = __esmMin((() => {
 	init_chart_print_title_source();
 	init_abi_schema();
 	init_hwp5_drawing_sources();
 	init_chart_display_data();
-	invalid$24 = () => {
+	invalid$25 = () => {
 		throw Error("InvalidHwp5ChartReply");
 	};
 	uint$89 = (value, maximum = 4294967295) => Number.isInteger(value) && value >= 0 && value <= maximum;
@@ -28239,7 +28239,7 @@ function validateDisplayWitness(detail, packet, row, target) {
 		stream_entry: row.resource.stream_entry,
 		legacy_backup_present: row.resource.legacy_backup_present,
 		presentation_streams: row.resource.presentation_streams
-	})) return invalid$23();
+	})) return invalid$24();
 }
 /** Internal per-read resolver. No public SDK methods or reference grammar added. */
 function createHwp5ChartDetailReader(sdk) {
@@ -28284,13 +28284,13 @@ function createHwp5ChartDetailReader(sdk) {
 		}
 	};
 	return (target, block) => {
-		if (target.format !== "hwp5" || target.kind !== "drawing" || block.type !== "unknown" || block.kind !== "drawing" || block.nativeKind !== 611282021 || block.source?.section !== target.section || block.source?.node !== target.node) return invalid$23();
+		if (target.format !== "hwp5" || target.kind !== "drawing" || block.type !== "unknown" || block.kind !== "drawing" || block.nativeKind !== 611282021 || block.source?.section !== target.section || block.source?.node !== target.node) return invalid$24();
 		if (block.detailUnavailable || block.diagnostic?.code !== "ObjectDetailsDeferred") return unavailable$17("Hwp5ChartInventoryOwnerUnverified");
 		const state = initialize();
 		if (state.state !== "ready") return state;
 		const row = state.byComponent.get(key(target.section, target.node));
 		if (row === void 0) return unavailable$17("Hwp5ChartCandidateNotFound");
-		if (row === null) return invalid$23();
+		if (row === null) return invalid$24();
 		if (row.resource.state !== "modern_chart") return unavailable$17(row.resource.error_name);
 		let raw;
 		try {
@@ -28310,7 +28310,7 @@ function createHwp5ChartDetailReader(sdk) {
 function readHwp5ChartObjectDetail(sdk, target, block) {
 	return createHwp5ChartDetailReader(sdk)(target, block);
 }
-var unavailable$17, record$24, invalid$23, key;
+var unavailable$17, record$24, invalid$24, key;
 var init_hwp5_chart_object_detail = __esmMin((() => {
 	init_hwp5_chart_display_api();
 	unavailable$17 = (reason) => ({
@@ -28318,7 +28318,7 @@ var init_hwp5_chart_object_detail = __esmMin((() => {
 		reason
 	});
 	record$24 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-	invalid$23 = () => {
+	invalid$24 = () => {
 		throw Error("InvalidObjectDetail");
 	};
 	key = (section, component) => `${section}:${component}`;
@@ -28684,7 +28684,7 @@ function applyNativeEdit(memory, bytes, invoke, invalidResult) {
 var init_native_edit_outcome = __esmMin((() => {}));
 // ../../js/hwpx-picture-deletion.mjs
 function checkedLease(value) {
-	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") invalid$22();
+	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") invalid$23();
 	return value;
 }
 function checkedHwpxPictureDeletionTarget(input) {
@@ -28693,7 +28693,7 @@ function checkedHwpxPictureDeletionTarget(input) {
 		"section",
 		"pictureNode"
 	]);
-	if (kind !== "picture" || ![section, pictureNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) invalid$22();
+	if (kind !== "picture" || ![section, pictureNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) invalid$23();
 	return Object.freeze({
 		kind,
 		section,
@@ -28702,7 +28702,7 @@ function checkedHwpxPictureDeletionTarget(input) {
 }
 function checkedHwpxPictureDeletionLease(input) {
 	const { schemaVersion, leaseKey } = ownObjectGeometryRecord(input, ["schemaVersion", "leaseKey"]);
-	if (schemaVersion !== 1) invalid$22();
+	if (schemaVersion !== 1) invalid$23();
 	return Object.freeze({
 		schemaVersion,
 		leaseKey: checkedLease(leaseKey)
@@ -28741,7 +28741,7 @@ function createStandaloneObjectDeletionApi({ wasm, memory, check }, format, obje
 				try {
 					if (wasm[prefix + "capture"](target.section, target[object + "Node"]) !== 1) throw memory.error();
 					const len = wasm[base + "output_len"]();
-					if (!Number.isInteger(len) || len < 1 || len > 4096) invalid$22();
+					if (!Number.isInteger(len) || len < 1 || len > 4096) invalid$23();
 					const raw = JSON.parse(decoder$24.decode(memory.copy(wasm[base + "output_ptr"](), len)));
 					observedKey = checkedLease(raw?.leaseKey);
 					captured = checkedHwpxPictureDeletionLease(raw);
@@ -28787,13 +28787,13 @@ function createHwp5PictureDeletionApi(options) {
 		releaseHwp5PictureDeletion: api.release
 	};
 }
-var encoder$43, decoder$24, invalid$22, encode;
+var encoder$43, decoder$24, invalid$23, encode;
 var init_hwpx_picture_deletion = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
 	encoder$43 = new TextEncoder();
 	decoder$24 = new TextDecoder("utf-8", { fatal: true });
-	invalid$22 = () => {
+	invalid$23 = () => {
 		throw Error("InvalidHwpxPictureDeletionWire");
 	};
 	encode = (key) => encoder$43.encode(JSON.stringify({
@@ -29686,13 +29686,13 @@ function checkedDocumentInfo(input, { record, integer }) {
 	for (const key of texts) {
 		if (p[key] === void 0) continue;
 		const value = p[key];
-		if (typeof value !== "string" || !value.isWellFormed()) throw invalid$21();
+		if (typeof value !== "string" || !value.isWellFormed()) throw invalid$22();
 		if (value.length > 4e3) throw Error("LimitExceeded");
-		if ((key === "description" ? /[\u0000-\u0009\u000b-\u001f]/ : /[\u0000-\u001f]/).test(value)) throw invalid$21();
+		if ((key === "description" ? /[\u0000-\u0009\u000b-\u001f]/ : /[\u0000-\u001f]/).test(value)) throw invalid$22();
 		info[key] = value;
 	}
 	if (p.created !== void 0) info.created = integer(p.created, 0, maxTime$1);
-	if (!Object.keys(info).length) throw invalid$21();
+	if (!Object.keys(info).length) throw invalid$22();
 	return info;
 }
 /** A page start of 0 counts on from the page before the section. */
@@ -29711,7 +29711,7 @@ function checkedSectionSettings(input, { record, integer, flag }) {
 	}
 	if (p.hideEmptyLine !== void 0) settings.hideEmptyLine = flag(p.hideEmptyLine);
 	if (p.outline !== void 0) settings.outline = integer(p.outline, 1, 65535);
-	if (!Object.keys(settings).length) throw invalid$21();
+	if (!Object.keys(settings).length) throw invalid$22();
 	return settings;
 }
 function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine, outline }) {
@@ -29737,15 +29737,15 @@ function checkedCrossReference(input, { record, integer, flag }) {
 		"paragraph"
 	]);
 	const content = p.content ?? "number";
-	if (!objects.includes(p.object) || !contents.includes(content)) throw invalid$21();
+	if (!objects.includes(p.object) || !contents.includes(content)) throw invalid$22();
 	const controls = /[\u0000-\u001f]/;
-	for (const value of [p.text, p.name ?? "name"]) if (typeof value !== "string" || !value.isWellFormed() || !value || controls.test(value)) throw invalid$21();
+	for (const value of [p.text, p.name ?? "name"]) if (typeof value !== "string" || !value.isWellFormed() || !value || controls.test(value)) throw invalid$22();
 	if (p.text.length > 1e3 || (p.name?.length ?? 0) > 1e3) throw Error("LimitExceeded");
 	const named = p.object === "bookmark";
 	const placed = p.paragraph !== void 0;
-	if (named !== (p.name !== void 0) || p.name?.includes(";")) throw invalid$21();
-	if (named === (placed || p.id !== void 0) || placed && p.object !== "outline") throw invalid$21();
-	if (placed && p.id !== void 0) throw invalid$21();
+	if (named !== (p.name !== void 0) || p.name?.includes(";")) throw invalid$22();
+	if (named === (placed || p.id !== void 0) || placed && p.object !== "outline") throw invalid$22();
+	if (placed && p.id !== void 0) throw invalid$22();
 	const place = placed && record(p.paragraph, ["section", "paragraph"]);
 	return {
 		object: p.object,
@@ -29760,7 +29760,7 @@ function checkedCrossReference(input, { record, integer, flag }) {
 }
 /** What cross references of one section show from now on. The places are those of the read. */
 function checkedFieldTexts(input, { record, integer }) {
-	if (!Array.isArray(input) || !input.length) throw invalid$21();
+	if (!Array.isArray(input) || !input.length) throw invalid$22();
 	if (input.length > 4096) throw Error("LimitExceeded");
 	const controls = /[\u0000-\u001f]/;
 	return input.map((value) => {
@@ -29771,10 +29771,10 @@ function checkedFieldTexts(input, { record, integer }) {
 			"end",
 			"text"
 		]);
-		if (typeof p.text !== "string" || !p.text || !p.text.isWellFormed() || controls.test(p.text)) throw invalid$21();
+		if (typeof p.text !== "string" || !p.text || !p.text.isWellFormed() || controls.test(p.text)) throw invalid$22();
 		if (p.text.length > 1e3) throw Error("LimitExceeded");
 		const start = integer(p.start, 0, 4294967295);
-		if (p.section !== input[0].section) throw invalid$21();
+		if (p.section !== input[0].section) throw invalid$22();
 		return {
 			section: integer(p.section, 0, 4294967295),
 			paragraph: integer(p.paragraph, 0, 4294967294),
@@ -29798,12 +29798,12 @@ function checkedTabStop(input, { record, integer, flag }) {
 		"right",
 		"center",
 		"decimal"
-	].includes(align)) throw invalid$21();
+	].includes(align)) throw invalid$22();
 	if (![
 		"none",
 		"solid",
 		"dash"
-	].includes(leader)) throw invalid$21();
+	].includes(leader)) throw invalid$22();
 	return {
 		position: integer(p.position, 1, 1073741823),
 		align,
@@ -29907,7 +29907,7 @@ function hwp5SectionProperties(section, { flags, page_start: pageStart, numberin
 		outline
 	};
 }
-var texts, parts, objects, contents, maxTime$1, invalid$21, crossReferenceWire, fieldTextsWire, targetKinds;
+var texts, parts, objects, contents, maxTime$1, invalid$22, crossReferenceWire, fieldTextsWire, targetKinds;
 var init_document_properties = __esmMin((() => {
 	texts = [
 		"title",
@@ -29940,7 +29940,7 @@ var init_document_properties = __esmMin((() => {
 		"position"
 	];
 	maxTime$1 = 0xe677d21fdbff;
-	invalid$21 = () => Error("InvalidControlInsertRequest");
+	invalid$22 = () => Error("InvalidControlInsertRequest");
 	crossReferenceWire = ({ text, ...reference }) => ({
 		click_field: {
 			guide: text,
@@ -30180,29 +30180,29 @@ function compareChartDecimals(left, right) {
 var init_chart_create_decimal = __esmMin((() => {}));
 // ../../js/hwpx-chart-series-structure.mjs
 function leaseKey(value) {
-	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") invalid$20();
+	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") invalid$21();
 	return value;
 }
 function uint$84(value) {
-	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) invalid$20();
+	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) invalid$21();
 	return value;
 }
-function list$2(value, max, check) {
-	if (!Array.isArray(value) || value.length === 0 || value.length > max) invalid$20();
+function list$3(value, max, check) {
+	if (!Array.isArray(value) || value.length === 0 || value.length > max) invalid$21();
 	const descriptors = Object.getOwnPropertyDescriptors(value);
-	if (Reflect.ownKeys(descriptors).length !== value.length + 1) invalid$20();
+	if (Reflect.ownKeys(descriptors).length !== value.length + 1) invalid$21();
 	return Object.freeze(Array.from({ length: value.length }, (_, i) => {
 		const entry = descriptors[i];
-		if (!entry || !("value" in entry)) invalid$20();
+		if (!entry || !("value" in entry)) invalid$21();
 		return check(entry.value, i);
 	}));
 }
 function text$4(value) {
-	if (typeof value !== "string" || value.length > 4096 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\uD800-\uDFFF]/u.test(value) || encoder$38.encode(value).length > 4096) invalid$20();
+	if (typeof value !== "string" || value.length > 4096 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\uD800-\uDFFF]/u.test(value) || encoder$38.encode(value).length > 4096) invalid$21();
 	return value;
 }
 function numeric(value) {
-	if (typeof value !== "string" || value.length > 128 || !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(value) || /\s/u.test(value) || !Number.isFinite(Number(value))) invalid$20();
+	if (typeof value !== "string" || value.length > 128 || !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(value) || /\s/u.test(value) || !Number.isFinite(Number(value))) invalid$21();
 	return value;
 }
 function checkedChartSeriesStructureTarget(input) {
@@ -30214,12 +30214,12 @@ function checkedChartSeriesStructureTarget(input) {
 }
 function checkedChartSeriesStructureChange(input) {
 	const change = ownObjectGeometryRecord(input, ["add", "remove"], []);
-	if (Object.keys(change).length !== 1) invalid$20();
+	if (Object.keys(change).length !== 1) invalid$21();
 	if (Object.hasOwn(change, "remove")) return Object.freeze({ remove: uint$84(change.remove) });
 	const { name, values } = ownObjectGeometryRecord(change.add, ["name", "values"]);
 	return Object.freeze({ add: Object.freeze({
 		name: text$4(name),
-		values: list$2(values, 4096, numeric)
+		values: list$3(values, 4096, numeric)
 	}) });
 }
 function checkedChartSeriesXYCapture(input) {
@@ -30240,16 +30240,16 @@ function checkedChartSeriesXYCapture(input) {
 		"lineMarker",
 		"smooth",
 		"smoothMarker"
-	].includes(scatterStyle))) invalid$20();
+	].includes(scatterStyle))) invalid$21();
 	let used = 0;
 	const seen = /* @__PURE__ */ new Set();
-	const rows = list$2(series, 64, (entry) => {
+	const rows = list$3(series, 64, (entry) => {
 		const { idx, name, pointCount } = ownObjectGeometryRecord(entry, [
 			"idx",
 			"name",
 			"pointCount"
 		]);
-		if (seen.has(uint$84(idx)) || uint$84(pointCount) < 1 || pointCount > 4096) invalid$20();
+		if (seen.has(uint$84(idx)) || uint$84(pointCount) < 1 || pointCount > 4096) invalid$21();
 		seen.add(idx);
 		used += pointCount * stride;
 		return Object.freeze({
@@ -30259,7 +30259,7 @@ function checkedChartSeriesXYCapture(input) {
 		});
 	});
 	const limit = rows.length === 64 || seen.has(4294967295) ? 0 : Math.min(4096, Math.floor((16384 - used) / stride));
-	if (used > 16384 || uint$84(maxAdditionalPoints) > limit) invalid$20();
+	if (used > 16384 || uint$84(maxAdditionalPoints) > limit) invalid$21();
 	return Object.freeze({
 		schemaVersion,
 		leaseKey: leaseKey(key),
@@ -30271,17 +30271,17 @@ function checkedChartSeriesXYCapture(input) {
 }
 function checkedChartSeriesXYChange(input, capture) {
 	const change = ownObjectGeometryRecord(input, ["add", "remove"], []);
-	if (Object.keys(change).length !== 1) invalid$20();
+	if (Object.keys(change).length !== 1) invalid$21();
 	if (Object.hasOwn(change, "remove")) {
 		const remove = uint$84(change.remove);
-		if (capture.series.length < 2 || !capture.series.some((row) => row.idx === remove)) invalid$20();
+		if (capture.series.length < 2 || !capture.series.some((row) => row.idx === remove)) invalid$21();
 		return Object.freeze({ remove });
 	}
 	const { name, points } = ownObjectGeometryRecord(change.add, ["name", "points"]);
 	const bubble = capture.plotKind === "bubbleChart";
 	return Object.freeze({ add: Object.freeze({
 		name: text$4(name),
-		points: list$2(points, capture.maxAdditionalPoints, (inputPoint) => {
+		points: list$3(points, capture.maxAdditionalPoints, (inputPoint) => {
 			const point = ownObjectGeometryRecord(inputPoint, bubble ? [
 				"x",
 				"y",
@@ -30294,7 +30294,7 @@ function checkedChartSeriesXYChange(input, capture) {
 				y
 			});
 			const size = numeric(point.size);
-			if (parseChartDecimal(size).negative) invalid$20();
+			if (parseChartDecimal(size).negative) invalid$21();
 			return Object.freeze({
 				x,
 				y,
@@ -30305,7 +30305,7 @@ function checkedChartSeriesXYChange(input, capture) {
 }
 function checkedChartSeriesStructureChangeForCapture(input, capture) {
 	const change = checkedChartSeriesStructureChange(input);
-	if (isExtendedCategorical(capture.plotKind) && ("add" in change ? change.add.values.length !== capture.categories.length : capture.series.length <= minSeries(capture.plotKind) || !capture.series.some((row) => row.idx === change.remove))) invalid$20();
+	if (isExtendedCategorical(capture.plotKind) && ("add" in change ? change.add.values.length !== capture.categories.length : capture.series.length <= minSeries(capture.plotKind) || !capture.series.some((row) => row.idx === change.remove))) invalid$21();
 	return change;
 }
 function checkedCapture(input, plotScoped) {
@@ -30322,20 +30322,20 @@ function checkedCapture(input, plotScoped) {
 		"lineChart",
 		"areaChart",
 		"doughnutChart"
-	].includes(capture.plotKind) || isExtendedCategorical(capture.plotKind))) invalid$20();
-	const categories = list$2(capture.categories, 4096, text$4);
+	].includes(capture.plotKind) || isExtendedCategorical(capture.plotKind))) invalid$21();
+	const categories = list$3(capture.categories, 4096, text$4);
 	const seen = /* @__PURE__ */ new Set();
-	const series = list$2(capture.series, 64, (entry) => {
+	const series = list$3(capture.series, 64, (entry) => {
 		const { idx, name } = ownObjectGeometryRecord(entry, ["idx", "name"]);
 		uint$84(idx);
-		if (seen.has(idx)) invalid$20();
+		if (seen.has(idx)) invalid$21();
 		seen.add(idx);
 		return Object.freeze({
 			idx,
 			name: text$4(name)
 		});
 	});
-	if (isExtendedCategorical(capture.plotKind) && (categories.length < extendedCategoryMinimum[capture.plotKind] || series.length < minSeries(capture.plotKind))) invalid$20();
+	if (isExtendedCategorical(capture.plotKind) && (categories.length < extendedCategoryMinimum[capture.plotKind] || series.length < minSeries(capture.plotKind))) invalid$21();
 	return Object.freeze({
 		schemaVersion: 1,
 		leaseKey: leaseKey(capture.leaseKey),
@@ -30346,8 +30346,8 @@ function checkedCapture(input, plotScoped) {
 	});
 }
 function digest$5(value) {
-	const bytes = list$2(value, 32, uint$84);
-	if (bytes.length !== 32 || bytes.some((byte) => byte > 255)) invalid$20();
+	const bytes = list$3(value, 32, uint$84);
+	if (bytes.length !== 32 || bytes.some((byte) => byte > 255)) invalid$21();
 	return bytes;
 }
 function checkedChartSeriesPlotTarget(input) {
@@ -30370,8 +30370,8 @@ function checkedChartSeriesPlotDiscovery(input) {
 		"chartSha256",
 		"plots"
 	]);
-	if (schemaVersion !== 1) invalid$20();
-	const offers = list$2(plots, 2, (item) => {
+	if (schemaVersion !== 1) invalid$21();
+	const offers = list$3(plots, 2, (item) => {
 		const row = ownObjectGeometryRecord(item, [
 			"plotNode",
 			"kind",
@@ -30379,10 +30379,10 @@ function checkedChartSeriesPlotDiscovery(input) {
 			"canRemove"
 		]);
 		uint$84(row.plotNode);
-		if (!["barChart", "lineChart"].includes(row.kind) || typeof row.canAdd !== "boolean" || typeof row.canRemove !== "boolean") invalid$20();
+		if (!["barChart", "lineChart"].includes(row.kind) || typeof row.canAdd !== "boolean" || typeof row.canRemove !== "boolean") invalid$21();
 		return Object.freeze(row);
 	});
-	if (offers.length !== 2 || offers[0].kind !== "barChart" || offers[1].kind !== "lineChart" || offers[0].plotNode === offers[1].plotNode) invalid$20();
+	if (offers.length !== 2 || offers[0].kind !== "barChart" || offers[1].kind !== "lineChart" || offers[0].plotNode === offers[1].plotNode) invalid$21();
 	return Object.freeze({
 		schemaVersion,
 		chartSha256: digest$5(chartSha256),
@@ -30432,7 +30432,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		try {
 			if (invoke() !== 1) throw memory.error();
 			const len = wasm.hwpx_edit_output_len();
-			if (!Number.isInteger(len) || len <= 0 || len > maxCapture) invalid$20();
+			if (!Number.isInteger(len) || len <= 0 || len > maxCapture) invalid$21();
 			return decode(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), len))));
 		} finally {
 			wasm.hwpx_edit_output_free();
@@ -30488,7 +30488,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 			boundCapture = void 0;
 			return capture(() => memory.withBytes(Uint8Array.from(chartSha256), (ptr, len) => wasm[plotPrefix + "capture"](section, wrapper, plotNode, ptr, len)), (decoded) => {
 				const result = checkedChartSeriesPlotCapture(decoded);
-				if (result.plotNode !== plotNode) invalid$20();
+				if (result.plotNode !== plotNode) invalid$21();
 				return result;
 			});
 		},
@@ -30511,7 +30511,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 				schemaVersion: 1,
 				...change
 			}));
-			if (bytes.length > maxWire$2) invalid$20();
+			if (bytes.length > maxWire$2) invalid$21();
 			let keyPtr, keyLen;
 			return applyNativeEdit({
 				error: memory.error,
@@ -30531,7 +30531,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		releaseChartSeriesStructure: release
 	};
 }
-var prefix$1, encoder$38, maxWire$2, maxCapture, invalid$20, extendedCategoryMinimum, isExtendedCategorical, minSeries, checkedChartSeriesStructureCapture, checkedChartSeriesPlotCapture;
+var prefix$1, encoder$38, maxWire$2, maxCapture, invalid$21, extendedCategoryMinimum, isExtendedCategorical, minSeries, checkedChartSeriesStructureCapture, checkedChartSeriesPlotCapture;
 var init_hwpx_chart_series_structure = __esmMin((() => {
 	init_chart_create_decimal();
 	init_object_geometry_edit();
@@ -30540,7 +30540,7 @@ var init_hwpx_chart_series_structure = __esmMin((() => {
 	encoder$38 = new TextEncoder();
 	maxWire$2 = 4194304;
 	maxCapture = 33554432;
-	invalid$20 = () => {
+	invalid$21 = () => {
 		throw Error("InvalidChartSeriesStructureWire");
 	};
 	extendedCategoryMinimum = Object.freeze({
@@ -31121,7 +31121,7 @@ function text$3(value, max, empty = false) {
 	if (typeof value !== "string" || !empty && !value.length || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\uD800-\uDFFF]/u.test(value) || new TextEncoder().encode(value).length > max) throw Error("InvalidInlineObjectText");
 	return value;
 }
-function list$1(input, limit, convert, empty = false) {
+function list$2(input, limit, convert, empty = false) {
 	if (!Array.isArray(input) || input.length < (empty ? 0 : 1) || input.length > limit) throw Error("InvalidInlineObjectArray");
 	const entries = inlineInsertRecord(inputRecord(input), Array.from({ length: input.length }, (_, i) => String(i)));
 	return Array.from({ length: input.length }, (_, i) => convert(entries[String(i)]));
@@ -31158,10 +31158,10 @@ function legacyChartCreateOptions(input) {
 		"categories",
 		"series"
 	]);
-	const categories = list$1(p.categories, 4096, (value) => text$3(value, 4096));
-	const series = list$1(p.series, 64, (value) => {
+	const categories = list$2(p.categories, 4096, (value) => text$3(value, 4096));
+	const series = list$2(p.series, 64, (value) => {
 		const s = inlineInsertRecord(value, ["name", "values"]);
-		const values = list$1(s.values, 4096, (number) => {
+		const values = list$2(s.values, 4096, (number) => {
 			if (typeof number !== "number" || !Number.isFinite(number)) throw Error("InvalidChartNumber");
 			return number;
 		});
@@ -31211,11 +31211,11 @@ function legacyChartCreatePayload(input) {
 	const p = inlineInsertRecord(input, ["size", "data"]);
 	const size = inlineInsertRecord(p.size, ["width", "height"]);
 	const data = inlineInsertRecord(p.data, ["categories", "series"]);
-	const series = list$1(data.series, 64, (value) => {
+	const series = list$2(data.series, 64, (value) => {
 		const s = inlineInsertRecord(value, ["name", "values"]);
 		return {
 			name: s.name,
-			values: list$1(s.values, 4096, (value) => {
+			values: list$2(s.values, 4096, (value) => {
 				if (typeof value !== "string" || value.length > 32 || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value) || !Number.isFinite(Number(value))) throw Error("InvalidChartNumber");
 				return Number(value);
 			})
@@ -31233,11 +31233,11 @@ function legacyChartCreatePayload(input) {
 		},
 		data: {
 			categories: options.categories,
-			series: list$1(data.series, 64, (value) => {
+			series: list$2(data.series, 64, (value) => {
 				const s = inlineInsertRecord(value, ["name", "values"]);
 				return {
 					name: s.name,
-					values: list$1(s.values, 4096, (value) => value)
+					values: list$2(s.values, 4096, (value) => value)
 				};
 			})
 		}
@@ -31290,7 +31290,7 @@ function profileData(input, chart, strings, combination) {
 		"low",
 		"close"
 	];
-	const categories = list$1(p.categories, 4096, (v) => text$3(v, 4096), xy);
+	const categories = list$2(p.categories, 4096, (v) => text$3(v, 4096), xy);
 	if (xy && categories.length !== 0) throw Error("InvalidChartCreateShape");
 	let points = 0, bytes = categories.reduce((n, s) => n + new TextEncoder().encode(s).length, 0);
 	const numeric = (value, nonnegative = false) => {
@@ -31300,7 +31300,7 @@ function profileData(input, chart, strings, combination) {
 		bytes += String(value).length;
 		return value;
 	};
-	const series = list$1(p.series, 64, (item) => {
+	const series = list$2(p.series, 64, (item) => {
 		const row = inlineInsertRecord(item, [
 			"name",
 			"values",
@@ -31311,7 +31311,7 @@ function profileData(input, chart, strings, combination) {
 		]);
 		const name = text$3(row.name, 4096);
 		bytes += new TextEncoder().encode(name).length;
-		const values = list$1(row.values, 4096, (n) => numeric(n, pie));
+		const values = list$2(row.values, 4096, (n) => numeric(n, pie));
 		points += values.length * (kind === "bubbleChart" ? 3 : 2);
 		if (points > 16384) throw Error("ChartPointLimitExceeded");
 		if (!xy && values.length !== categories.length) throw Error("ChartCategoryCountMismatch");
@@ -31320,11 +31320,11 @@ function profileData(input, chart, strings, combination) {
 			values
 		};
 		if (xy) {
-			result.x_values = list$1(row.x_values, 4096, (n) => numeric(n));
+			result.x_values = list$2(row.x_values, 4096, (n) => numeric(n));
 			if (result.x_values.length !== values.length) throw Error("InvalidChartCreateShape");
 		}
 		if (kind === "bubbleChart") {
-			result.bubble_sizes = list$1(row.bubble_sizes, 4096, (n) => numeric(n, true));
+			result.bubble_sizes = list$2(row.bubble_sizes, 4096, (n) => numeric(n, true));
 			if (result.bubble_sizes.length !== values.length) throw Error("InvalidChartCreateShape");
 		}
 		if (stock) result.stock_role = row.stock_role;
@@ -37727,12 +37727,12 @@ var init_hwp5_chart_create_preview = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-point-structure.mjs
 function uint$82(value) {
-	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) invalid$19();
+	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) invalid$20();
 	return value;
 }
 function coordinate$4(value, nonnegative = false) {
 	const parsed = parseChartDecimal(value);
-	if (nonnegative && parsed.negative || !Number.isFinite(Number(value))) invalid$19();
+	if (nonnegative && parsed.negative || !Number.isFinite(Number(value))) invalid$20();
 	return value;
 }
 function point$1(input, bubble) {
@@ -37749,14 +37749,14 @@ function point$1(input, bubble) {
 }
 function checkedHwp5ChartPointCapture(input) {
 	const { profile, series } = ownObjectGeometryRecord(input, captureFields$1);
-	if (typeof profile !== "string" || !isHwp5CoordinateLiteralProfile(profile)) invalid$19();
+	if (typeof profile !== "string" || !isHwp5CoordinateLiteralProfile(profile)) invalid$20();
 	const bubble = profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
 	const stride = bubble ? 3 : 2;
 	const style = hwp5ChartLiteralScatterStyle(profile);
 	const minimum = style === "line" || style === "smooth" ? 2 : 1;
 	const seen = /* @__PURE__ */ new Set();
 	let used = 0;
-	const rows = list$2(series, 64, (entry) => {
+	const rows = list$3(series, 64, (entry) => {
 		const { seriesNode, name, points, minPoints, maxPoints } = ownObjectGeometryRecord(entry, [
 			"seriesNode",
 			"name",
@@ -37764,10 +37764,10 @@ function checkedHwp5ChartPointCapture(input) {
 			"minPoints",
 			"maxPoints"
 		]);
-		if (seen.has(uint$82(seriesNode))) invalid$19();
+		if (seen.has(uint$82(seriesNode))) invalid$20();
 		seen.add(seriesNode);
-		const checked = list$2(points, 4096, (value) => point$1(value, bubble));
-		if (minPoints !== minimum || checked.length < minimum || uint$82(maxPoints) < checked.length || maxPoints > 4096) invalid$19();
+		const checked = list$3(points, 4096, (value) => point$1(value, bubble));
+		if (minPoints !== minimum || checked.length < minimum || uint$82(maxPoints) < checked.length || maxPoints > 4096) invalid$20();
 		used += checked.length * stride;
 		return Object.freeze({
 			seriesNode,
@@ -37777,7 +37777,7 @@ function checkedHwp5ChartPointCapture(input) {
 			maxPoints
 		});
 	});
-	if (used > 16384 || rows.some(({ points, maxPoints }) => used + (maxPoints - points.length) * stride > 16384)) invalid$19();
+	if (used > 16384 || rows.some(({ points, maxPoints }) => used + (maxPoints - points.length) * stride > 16384)) invalid$20();
 	return Object.freeze({
 		profile,
 		series: rows
@@ -37800,14 +37800,14 @@ function checkedHwp5ChartPointChange(input, capture) {
 		]);
 		const node = uint$82(raw.seriesNode);
 		const row = capture.series.find(({ seriesNode }) => seriesNode === node);
-		if (!row || row.points.length >= row.maxPoints) invalid$19();
+		if (!row || row.points.length >= row.maxPoints) invalid$20();
 		return Object.freeze({
 			kind,
 			seriesNode: row.seriesNode,
 			point: point$1(raw.point, bubble)
 		});
 	}
-	if (kind !== "remove_point") invalid$19();
+	if (kind !== "remove_point") invalid$20();
 	const { seriesNode, pointIndex, expected } = ownObjectGeometryRecord(input, [
 		"kind",
 		"seriesNode",
@@ -37818,7 +37818,7 @@ function checkedHwp5ChartPointChange(input, capture) {
 	const row = capture.series.find((entry) => entry.seriesNode === node);
 	const witnessed = row?.points[uint$82(pointIndex)];
 	const lexical = point$1(expected, bubble);
-	if (!row || row.points.length <= row.minPoints || !witnessed || witnessed.x !== lexical.x || witnessed.y !== lexical.y || witnessed.size !== lexical.size) invalid$19();
+	if (!row || row.points.length <= row.minPoints || !witnessed || witnessed.x !== lexical.x || witnessed.y !== lexical.y || witnessed.size !== lexical.size) invalid$20();
 	return Object.freeze({
 		kind,
 		seriesNode,
@@ -37843,7 +37843,7 @@ function createHwp5ChartPointStructureApi(options) {
 		releaseHwp5ChartPoints: api.release
 	};
 }
-var captureFields$1, invalid$19;
+var captureFields$1, invalid$20;
 var init_hwp5_chart_point_structure = __esmMin((() => {
 	init_hwpx_chart_series_structure();
 	init_chart_create_decimal();
@@ -37852,29 +37852,29 @@ var init_hwp5_chart_point_structure = __esmMin((() => {
 	init_hwp5_chart_structure_api();
 	init_hwp5_chart_create_preview();
 	captureFields$1 = ["profile", "series"];
-	invalid$19 = () => {
+	invalid$20 = () => {
 		throw Error("InvalidHwp5ChartPointWire");
 	};
 }));
 // ../../js/hwp5-chart-category-structure.mjs
 function uint$81(value) {
-	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) invalid$18();
+	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) invalid$19();
 	return value;
 }
 function checkedHwp5ChartCategoryCapture(input) {
 	const { profile, categories, series, minCategories, maxCategories } = ownObjectGeometryRecord(input, captureFields);
-	if (typeof profile !== "string" || isHwp5CoordinateLiteralProfile(profile)) invalid$18();
+	if (typeof profile !== "string" || isHwp5CoordinateLiteralProfile(profile)) invalid$19();
 	const kind = hwp5ChartLiteralKind(profile);
-	const labels = list$2(categories, 4096, text$4);
+	const labels = list$3(categories, 4096, text$4);
 	const nodes = /* @__PURE__ */ new Set();
 	const plots = /* @__PURE__ */ new Set();
-	const rows = list$2(series, 64, (entry) => {
+	const rows = list$3(series, 64, (entry) => {
 		const { seriesNode, plotNode, name } = ownObjectGeometryRecord(entry, [
 			"seriesNode",
 			"plotNode",
 			"name"
 		]);
-		if (nodes.has(uint$81(seriesNode))) invalid$18();
+		if (nodes.has(uint$81(seriesNode))) invalid$19();
 		nodes.add(seriesNode);
 		plots.add(uint$81(plotNode));
 		return Object.freeze({
@@ -37883,7 +37883,7 @@ function checkedHwp5ChartCategoryCapture(input) {
 			name: text$4(name)
 		});
 	});
-	if (uint$81(minCategories) < 1 || labels.length < minCategories || labels.length > uint$81(maxCategories) || maxCategories > 4096 || labels.length * rows.length > 16384 || plots.size !== (kind === "comboChart" ? 2 : 1) || [...plots].some((node) => nodes.has(node))) invalid$18();
+	if (uint$81(minCategories) < 1 || labels.length < minCategories || labels.length > uint$81(maxCategories) || maxCategories > 4096 || labels.length * rows.length > 16384 || plots.size !== (kind === "comboChart" ? 2 : 1) || [...plots].some((node) => nodes.has(node))) invalid$19();
 	return Object.freeze({
 		profile,
 		categories: labels,
@@ -37906,28 +37906,28 @@ function checkedHwp5ChartCategoryChange(input, capture) {
 			"categoryIndex",
 			"expectedLabel"
 		]);
-		if (capture.categories.length <= capture.minCategories || capture.categories[uint$81(categoryIndex)] !== text$4(expectedLabel)) invalid$18();
+		if (capture.categories.length <= capture.minCategories || capture.categories[uint$81(categoryIndex)] !== text$4(expectedLabel)) invalid$19();
 		return Object.freeze({
 			kind,
 			categoryIndex,
 			expectedLabel
 		});
 	}
-	if (kind !== "append_category" || capture.categories.length >= capture.maxCategories) invalid$18();
+	if (kind !== "append_category" || capture.categories.length >= capture.maxCategories) invalid$19();
 	const { label, values } = ownObjectGeometryRecord(input, [
 		"kind",
 		"label",
 		"values"
 	]);
-	const entries = list$2(values, 64, (entry, index) => {
+	const entries = list$3(values, 64, (entry, index) => {
 		const { seriesNode, value } = ownObjectGeometryRecord(entry, ["seriesNode", "value"]);
-		if (uint$81(seriesNode) !== capture.series[index]?.seriesNode) invalid$18();
+		if (uint$81(seriesNode) !== capture.series[index]?.seriesNode) invalid$19();
 		return {
 			seriesNode,
 			value
 		};
 	});
-	if (entries.length !== capture.series.length) invalid$18();
+	if (entries.length !== capture.series.length) invalid$19();
 	const lexical = checkedChartSeriesStructureChange({ add: {
 		name: text$4(label),
 		values: entries.map((entry) => entry.value)
@@ -37958,14 +37958,14 @@ function createHwp5ChartCategoryStructureApi(options) {
 		releaseHwp5ChartCategories: api.release
 	};
 }
-var invalid$18, captureFields;
+var invalid$19, captureFields;
 var init_hwp5_chart_category_structure = __esmMin((() => {
 	init_hwpx_chart_series_structure();
 	init_hwp5_chart_literal_profiles();
 	init_object_geometry_edit();
 	init_hwp5_chart_structure_api();
 	init_hwp5_chart_create_preview();
-	invalid$18 = () => {
+	invalid$19 = () => {
 		throw Error("InvalidHwp5ChartCategoryWire");
 	};
 	captureFields = [
@@ -38351,10 +38351,10 @@ function checkedHwp5ChartSeriesDiscovery(input) {
 	const nodes = /* @__PURE__ */ new Set();
 	let ordinal = 0;
 	const emptyCategories = Array.isArray(categories) && categories.length === 0 && Reflect.ownKeys(categories).length === 1;
-	const ownedCategories = emptyCategories ? Object.freeze([]) : list$2(categories, 4096, text$4);
+	const ownedCategories = emptyCategories ? Object.freeze([]) : list$3(categories, 4096, text$4);
 	if (!Array.isArray(plots) || plots.length < 1 || plots.length > 2) fail$5();
 	const combination = plots.length === 2;
-	const ownedPlots = list$2(plots, 2, (plot, position) => {
+	const ownedPlots = list$3(plots, 2, (plot, position) => {
 		const xy = !combination && xyKind(Object.getOwnPropertyDescriptor(plot ?? {}, "kind")?.value);
 		const { plotNode, kind, canAdd, series, profile, maxAppendPoints } = ownObjectGeometryRecord(plot, [
 			"plotNode",
@@ -38370,7 +38370,7 @@ function checkedHwp5ChartSeriesDiscovery(input) {
 		if (nodes.has(plotNode) || (combination ? kind !== (position === 0 ? "barChart" : "lineChart") : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) || (xy ? !emptyCategories : ownedCategories.length < minCategories) || !Array.isArray(series) || series.length < minSeries || typeof canAdd !== "boolean") fail$5();
 		if (xy && (uint$77(maxAppendPoints) > 4096 || maxAppendPoints > 0 && maxAppendPoints < xyMinPoints(profile) || canAdd !== maxAppendPoints > 0 || series.length === 64 && canAdd)) fail$5();
 		nodes.add(plotNode);
-		const rows = list$2(series, 64, (row) => {
+		const rows = list$3(series, 64, (row) => {
 			const { seriesNode, index, order, name, canRemove } = ownObjectGeometryRecord(row, [
 				"seriesNode",
 				"index",
@@ -38684,14 +38684,14 @@ var init_chart_object_delete = __esmMin((() => {
 // ../../js/object-body-flow.mjs
 function checkedObjectBodyFlow(value) {
 	const flow = ownObjectGeometryRecord(value, ["textWrap", "textFlow"]);
-	if (!flowWraps.includes(flow.textWrap) || !flowSides.includes(flow.textFlow)) invalid$17();
+	if (!flowWraps.includes(flow.textWrap) || !flowSides.includes(flow.textFlow)) invalid$18();
 	return Object.freeze(flow);
 }
 function binding$3(value) {
 	const b = ownObjectGeometryRecord(value, ["session", "serial"]);
-	if (typeof b.session !== "string" || !/^[A-Za-z0-9:._-]{1,512}$/.test(b.session) || typeof b.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(b.serial) || b.serial.length === 20 && b.serial > "18446744073709551615") invalid$17();
+	if (typeof b.session !== "string" || !/^[A-Za-z0-9:._-]{1,512}$/.test(b.session) || typeof b.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(b.serial) || b.serial.length === 20 && b.serial > "18446744073709551615") invalid$18();
 	const raw = b.session.replace(scoped$1, "");
-	if (raw.length < 2 || raw.length > 256) invalid$17();
+	if (raw.length < 2 || raw.length > 256) invalid$18();
 	return Object.freeze(b);
 }
 function checkedObjectBodyFlowObservation(value) {
@@ -38714,7 +38714,7 @@ function checkedObjectBodyFlowObservation(value) {
 			session: b.session.replace(scoped$1, "")
 		}
 	});
-	if (raw.format !== "hwpx" || raw.selector.kind !== "drawing" || raw.frame.treatAsCharacter || !raw.editable.position) invalid$17();
+	if (raw.format !== "hwpx" || raw.selector.kind !== "drawing" || raw.frame.treatAsCharacter || !raw.editable.position) invalid$18();
 	return Object.freeze({
 		geometry: Object.freeze({
 			...raw,
@@ -38738,11 +38738,11 @@ function checkedObjectBodyFlowRequest(value) {
 		"patch"
 	]);
 	const selector = checkedObjectGeometrySelector(g.selector), expected = checkedObjectGeometryFrame(g.expected);
-	if (selector.kind !== "drawing" || expected.treatAsCharacter || !Number.isSafeInteger(g.historyRevision) || Object.is(g.historyRevision, -0) || g.historyRevision < 0) invalid$17();
+	if (selector.kind !== "drawing" || expected.treatAsCharacter || !Number.isSafeInteger(g.historyRevision) || Object.is(g.historyRevision, -0) || g.historyRevision < 0) invalid$18();
 	ownObjectGeometryRecord(g.patch, []);
 	const expectedFlow = checkedObjectBodyFlow(p.expectedFlow);
 	const flow = checkedObjectBodyFlow(p.flow);
-	if (flow.textWrap !== "SQUARE" && flow.textFlow !== expectedFlow.textFlow) invalid$17();
+	if (flow.textWrap !== "SQUARE" && flow.textFlow !== expectedFlow.textFlow) invalid$18();
 	return Object.freeze({
 		geometry: Object.freeze({
 			selector,
@@ -38782,12 +38782,12 @@ function createObjectBodyFlowApi({ wasm, memory, check }) {
 			check();
 			requireSupported();
 			const selector = checkedObjectGeometrySelector(value);
-			if (selector.kind !== "drawing") invalid$17();
+			if (selector.kind !== "drawing") invalid$18();
 			let observation;
 			try {
 				if (wasm[read](selector.section, selector.node) !== 1) throw memory.error();
 				const size = wasm.hwpx_edit_output_len();
-				if (!Number.isSafeInteger(size) || size <= 0 || size > 16384) invalid$17();
+				if (!Number.isSafeInteger(size) || size <= 0 || size > 16384) invalid$18();
 				observation = checkedObjectBodyFlowObservation(JSON.parse(utf8$12.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size))));
 			} finally {
 				wasm.hwpx_edit_output_free();
@@ -38820,18 +38820,18 @@ function createObjectBodyFlowApi({ wasm, memory, check }) {
 					}
 				}
 			}));
-			if (bytes.length > 16384) invalid$17();
+			if (bytes.length > 16384) invalid$18();
 			return applyNativeEdit(memory, bytes, (ptr, len) => wasm[write](ptr, len), "InvalidObjectBodyFlowResult");
 		}
 	};
 }
-var utf8$12, encoder$32, invalid$17, uuid$1, scoped$1, flowWraps, flowSides;
+var utf8$12, encoder$32, invalid$18, uuid$1, scoped$1, flowWraps, flowSides;
 var init_object_body_flow = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
 	utf8$12 = new TextDecoder("utf-8", { fatal: true });
 	encoder$32 = new TextEncoder();
-	invalid$17 = () => {
+	invalid$18 = () => {
 		throw Error("InvalidObjectBodyFlow");
 	};
 	uuid$1 = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -38880,12 +38880,12 @@ function checkedHwp5TextboxBodyFlow(value) {
 	const source = decodeHwp5TextboxBodyFlow(w.flags);
 	const flow = w.flow === null ? null : checkedObjectBodyFlow(w.flow);
 	const validWrap = source.rawWrap === 0 || source.rawWrap === 3;
-	if (w.schemaVersion !== 1 || w.format !== "hwp5" || selector.kind !== "textbox" || !uint$76(selector.section) || !uint$76(selector.node) || !ownerKeys.every((key) => uint$76(owner[key])) || owner.component_node !== selector.node || !uint$76(w.historyRevision) || w.historyRevision === 4294967295 || typeof w.editable !== "boolean" || w.reason !== null && (typeof w.reason !== "string" || w.reason.length > 256) || validWrap && (!flow || flow.textWrap !== source.textWrap || flow.textFlow !== source.textFlow) || !validWrap && flow !== null || w.editable && (!flow || w.reason !== null || w.flags & 1)) invalid$16();
+	if (w.schemaVersion !== 1 || w.format !== "hwp5" || selector.kind !== "textbox" || !uint$76(selector.section) || !uint$76(selector.node) || !ownerKeys.every((key) => uint$76(owner[key])) || owner.component_node !== selector.node || !uint$76(w.historyRevision) || w.historyRevision === 4294967295 || typeof w.editable !== "boolean" || w.reason !== null && (typeof w.reason !== "string" || w.reason.length > 256) || validWrap && (!flow || flow.textWrap !== source.textWrap || flow.textFlow !== source.textFlow) || !validWrap && flow !== null || w.editable && (!flow || w.reason !== null || w.flags & 1)) invalid$17();
 	const sha = owner.source_sha256;
-	if (!Array.isArray(sha) || sha.length !== 32 || Reflect.ownKeys(sha).length !== 33) invalid$16();
+	if (!Array.isArray(sha) || sha.length !== 32 || Reflect.ownKeys(sha).length !== 33) invalid$17();
 	const digest = Array.from({ length: 32 }, (_, i) => {
 		const entry = Object.getOwnPropertyDescriptor(sha, String(i));
-		if (!entry || !uint$76(entry.value) || entry.value > 255) invalid$16();
+		if (!entry || !uint$76(entry.value) || entry.value > 255) invalid$17();
 		return entry.value;
 	});
 	return Object.freeze({
@@ -38896,8 +38896,8 @@ function checkedHwp5TextboxBodyFlow(value) {
 			...owner,
 			source_sha256: Object.freeze(digest)
 		}),
-		ticket: Object.freeze(Object.fromEntries(Object.entries(ticket).map(([k, v]) => [k, words$3(v)]))),
-		viewEpoch: words$3(w.viewEpoch)
+		ticket: Object.freeze(Object.fromEntries(Object.entries(ticket).map(([k, v]) => [k, words$4(v)]))),
+		viewEpoch: words$4(w.viewEpoch)
 	});
 }
 function checkedHwp5TextboxBodyFlowRequest(value) {
@@ -38908,7 +38908,7 @@ function checkedHwp5TextboxBodyFlowRequest(value) {
 	]);
 	const witness = checkedHwp5TextboxBodyFlow(request.witness);
 	const flow = checkedObjectBodyFlow(request.flow);
-	if (request.schemaVersion !== 1 || !witness.editable || !witness.flow || !["SQUARE", "TOP_AND_BOTTOM"].includes(flow.textWrap) || (flow.textWrap !== "SQUARE" || witness.flow.textWrap !== "SQUARE") && flow.textFlow !== witness.flow.textFlow) invalid$16();
+	if (request.schemaVersion !== 1 || !witness.editable || !witness.flow || !["SQUARE", "TOP_AND_BOTTOM"].includes(flow.textWrap) || (flow.textWrap !== "SQUARE" || witness.flow.textWrap !== "SQUARE") && flow.textFlow !== witness.flow.textFlow) invalid$17();
 	return Object.freeze({
 		schemaVersion: 1,
 		witness,
@@ -38938,14 +38938,14 @@ function createHwp5TextboxBodyFlowApi({ wasm, memory, check }) {
 		supportsTextboxBodyFlow,
 		textboxBodyFlow(section, componentNode) {
 			ready();
-			if (!uint$76(section) || !uint$76(componentNode)) invalid$16();
+			if (!uint$76(section) || !uint$76(componentNode)) invalid$17();
 			try {
 				if (wasm[read](section, componentNode) !== 1) throw memory.error();
 				const length = wasm.hwp5_edit_output_len();
-				if (!uint$76(length) || length < 1 || length > 16384) invalid$16();
+				if (!uint$76(length) || length < 1 || length > 16384) invalid$17();
 				const bytes = memory.copy(wasm.hwp5_edit_output_ptr(), length);
 				const witness = checkedHwp5TextboxBodyFlow(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
-				if (witness.selector.section !== section || witness.selector.node !== componentNode) invalid$16();
+				if (witness.selector.section !== section || witness.selector.node !== componentNode) invalid$17();
 				return witness;
 			} finally {
 				wasm.hwp5_edit_output_free();
@@ -38958,7 +38958,7 @@ function createHwp5TextboxBodyFlowApi({ wasm, memory, check }) {
 		}
 	};
 }
-var wraps, sides, keys$9, ownerKeys, uint$76, invalid$16, words$3;
+var wraps, sides, keys$9, ownerKeys, uint$76, invalid$17, words$4;
 var init_hwp5_textbox_body_flow = __esmMin((() => {
 	init_object_body_flow();
 	init_native_edit_outcome();
@@ -38999,19 +38999,19 @@ var init_hwp5_textbox_body_flow = __esmMin((() => {
 		"instance_id"
 	];
 	uint$76 = (n) => Number.isInteger(n) && !Object.is(n, -0) && n >= 0 && n <= 4294967295;
-	invalid$16 = () => {
+	invalid$17 = () => {
 		throw Error("InvalidHwp5TextboxBodyFlow");
 	};
-	words$3 = (value) => {
+	words$4 = (value) => {
 		const result = ownObjectGeometryRecord(value, ["lo", "hi"]);
-		if (!uint$76(result.lo) || !uint$76(result.hi)) invalid$16();
+		if (!uint$76(result.lo) || !uint$76(result.hi)) invalid$17();
 		return Object.freeze(result);
 	};
 }));
 // ../../js/picture-crop-edit.mjs
 function checkedPictureCropSelector(input) {
 	const p = ownObjectGeometryRecord(input, ["section", "pictureNode"]);
-	if (!uint$75(p.section) || !uint$75(p.pictureNode)) invalid$15();
+	if (!uint$75(p.section) || !uint$75(p.pictureNode)) invalid$16();
 	return Object.freeze(p);
 }
 function checkedPictureCropRect(input, bounds) {
@@ -39021,11 +39021,11 @@ function checkedPictureCropRect(input, bounds) {
 		"right",
 		"bottom"
 	]);
-	if (!Object.values(p).every(uint$75) || p.left >= p.right || p.top >= p.bottom || bounds && (p.right > bounds.width || p.bottom > bounds.height)) invalid$15();
+	if (!Object.values(p).every(uint$75) || p.left >= p.right || p.top >= p.bottom || bounds && (p.right > bounds.width || p.bottom > bounds.height)) invalid$16();
 	return Object.freeze(p);
 }
 function checkedPictureCropLease(value) {
-	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/.test(value) || value.length === 20 && value > "18446744073709551615") invalid$15();
+	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/.test(value) || value.length === 20 && value > "18446744073709551615") invalid$16();
 	return value;
 }
 function checkedPictureCropCapture(input) {
@@ -39039,21 +39039,21 @@ function checkedPictureCropCapture(input) {
 		"bounds",
 		"historyRevision"
 	]);
-	if (p.profileVersion !== 1 || !["hwp5", "hwpx"].includes(p.format) || !uint$75(p.historyRevision)) invalid$15();
+	if (p.profileVersion !== 1 || !["hwp5", "hwpx"].includes(p.format) || !uint$75(p.historyRevision)) invalid$16();
 	const bounds = ownObjectGeometryRecord(p.bounds, [
 		"width",
 		"height",
 		"basis"
 	]);
-	if (!uint$75(bounds.width) || !bounds.width || !uint$75(bounds.height) || !bounds.height || !["explicit_pair", "absent_75_policy"].includes(bounds.basis)) invalid$15();
-	if (p.format === "hwp5" && (bounds.width > 2147483647 || bounds.height > 2147483647)) invalid$15();
+	if (!uint$75(bounds.width) || !bounds.width || !uint$75(bounds.height) || !bounds.height || !["explicit_pair", "absent_75_policy"].includes(bounds.basis)) invalid$16();
+	if (p.format === "hwp5" && (bounds.width > 2147483647 || bounds.height > 2147483647)) invalid$16();
 	const crop = ownObjectGeometryRecord(p.crop, [
 		"left",
 		"top",
 		"right",
 		"bottom"
 	]);
-	if (!Object.values(crop).every((n) => Number.isSafeInteger(n) && n >= -2147483648 && n <= 4294967295)) invalid$15();
+	if (!Object.values(crop).every((n) => Number.isSafeInteger(n) && n >= -2147483648 && n <= 4294967295)) invalid$16();
 	return Object.freeze({
 		...checkedPictureCropSelector({
 			section: p.section,
@@ -39069,7 +39069,7 @@ function checkedPictureCropCapture(input) {
 }
 /** Optional ABI, separate from the existing read-only HPC1 query. */
 function createPictureCropEditApi({ wasm, memory, check, prefix }) {
-	if (!["hwp5_edit", "hwpx_edit"].includes(prefix)) invalid$15();
+	if (!["hwp5_edit", "hwpx_edit"].includes(prefix)) invalid$16();
 	const format = prefix === "hwp5_edit" ? "hwp5" : "hwpx";
 	const entry = (name) => `${prefix}_picture_crop_edit_${name}`;
 	let retained;
@@ -39089,7 +39089,7 @@ function createPictureCropEditApi({ wasm, memory, check, prefix }) {
 				retained = void 0;
 				if (wasm[entry("capture")](selected.section, selected.pictureNode) !== 1) throw memory.error();
 				const len = wasm[`${prefix}_output_len`]();
-				if (!Number.isSafeInteger(len) || len < 1 || len > 4096) invalid$15();
+				if (!Number.isSafeInteger(len) || len < 1 || len > 4096) invalid$16();
 				const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm[`${prefix}_output_ptr`](), len)));
 				try {
 					cleanupKey = checkedPictureCropLease(Object.getOwnPropertyDescriptor(decoded ?? {}, "leaseKey")?.value);
@@ -39146,11 +39146,11 @@ function createPictureCropEditApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var invalid$15, uint$75, PICTURE_CROP_EDIT_EXPORTS;
+var invalid$16, uint$75, PICTURE_CROP_EDIT_EXPORTS;
 var init_picture_crop_edit = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
-	invalid$15 = () => {
+	invalid$16 = () => {
 		throw Error("InvalidPictureCrop");
 	};
 	uint$75 = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 4294967295;
@@ -39315,15 +39315,15 @@ var init_hwp5_equation_script_edit = __esmMin((() => {
 }));
 // ../../js/page-restart-api.mjs
 function record$23(value, keys) {
-	if (!value || typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return invalid$14();
+	if (!value || typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return invalid$15();
 	const descriptors = Object.getOwnPropertyDescriptors(value);
-	if (Reflect.ownKeys(descriptors).length !== keys.length || keys.some((key) => !descriptors[key] || !Object.hasOwn(descriptors[key], "value"))) return invalid$14();
+	if (Reflect.ownKeys(descriptors).length !== keys.length || keys.some((key) => !descriptors[key] || !Object.hasOwn(descriptors[key], "value"))) return invalid$15();
 	return value;
 }
 function decimal$5(value, max, nonzero = false) {
-	if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(value)) return invalid$14();
+	if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(value)) return invalid$15();
 	const number = BigInt(value);
-	if (number > max || nonzero && number === 0n) return invalid$14();
+	if (number > max || nonzero && number === 0n) return invalid$15();
 	return value;
 }
 function binding$2(value) {
@@ -39332,7 +39332,7 @@ function binding$2(value) {
 		"revision",
 		"serial"
 	]);
-	if (typeof value.session !== "string" || !value.session.length || value.session.length > 1024) return invalid$14();
+	if (typeof value.session !== "string" || !value.session.length || value.session.length > 1024) return invalid$15();
 	decimal$5(value.revision, 4294967295n);
 	decimal$5(value.serial, 18446744073709551615n);
 	return Object.freeze({ ...value });
@@ -39344,7 +39344,7 @@ function packet(value, format) {
 		"binding",
 		"rows"
 	]);
-	if (value.schemaVersion !== 1 || value.format !== format || !Array.isArray(value.rows) || value.rows.length > 2e4) return invalid$14();
+	if (value.schemaVersion !== 1 || value.format !== format || !Array.isArray(value.rows) || value.rows.length > 2e4) return invalid$15();
 	const current = binding$2(value.binding);
 	const seen = /* @__PURE__ */ new Set();
 	const leases = /* @__PURE__ */ new Set();
@@ -39357,12 +39357,12 @@ function packet(value, format) {
 			"observation",
 			"reason"
 		]);
-		if (!index(input.section) || input.section >= 512 || !(input.controlNode === null || index(input.controlNode)) || !(input.paragraph === null || index(input.paragraph)) || !(input.number === null || index(input.number) && input.number <= 65535)) return invalid$14();
+		if (!index(input.section) || input.section >= 512 || !(input.controlNode === null || index(input.controlNode)) || !(input.paragraph === null || index(input.paragraph)) || !(input.number === null || index(input.number) && input.number <= 65535)) return invalid$15();
 		const identity = `${input.section}:${input.controlNode}`;
-		if (seen.has(identity)) return invalid$14();
+		if (seen.has(identity)) return invalid$15();
 		seen.add(identity);
 		if (input.observation === null) {
-			if (typeof input.reason !== "string" || !input.reason.length || input.reason.length > 256) return invalid$14();
+			if (typeof input.reason !== "string" || !input.reason.length || input.reason.length > 256) return invalid$15();
 			return Object.freeze({ ...input });
 		}
 		const before = record$23(input.observation, [
@@ -39375,9 +39375,9 @@ function packet(value, format) {
 			"session",
 			"revision",
 			"serial"
-		].some((key) => before[key] !== current[key])) return invalid$14();
+		].some((key) => before[key] !== current[key])) return invalid$15();
 		decimal$5(before.lease, 18446744073709551615n, true);
-		if (leases.has(before.lease)) return invalid$14();
+		if (leases.has(before.lease)) return invalid$15();
 		leases.add(before.lease);
 		return Object.freeze({
 			...input,
@@ -39393,7 +39393,7 @@ function packet(value, format) {
 }
 /** Actual SDK issuer identity stays private. Native owns current-state admission. */
 function createPageRestartApi({ wasm, memory, check, prefix }) {
-	if (!["hwp5_edit", "hwpx_edit"].includes(prefix)) return invalid$14();
+	if (!["hwp5_edit", "hwpx_edit"].includes(prefix)) return invalid$15();
 	const format = prefix === "hwp5_edit" ? "hwp5" : "hwpx";
 	const names = Object.keys(PAGE_RESTART_EDIT_ABI).filter((name) => name.startsWith(prefix + "_"));
 	const query = `${prefix}_page_restart_capabilities`;
@@ -39413,7 +39413,7 @@ function createPageRestartApi({ wasm, memory, check, prefix }) {
 			try {
 				if (wasm[query]() !== 1) throw memory.error();
 				const length = wasm[`${prefix}_output_len`]();
-				if (!Number.isSafeInteger(length) || length < 1 || length > 16777216) return invalid$14();
+				if (!Number.isSafeInteger(length) || length < 1 || length > 16777216) return invalid$15();
 				result = packet(JSON.parse(decoder$14.decode(memory.copy(wasm[`${prefix}_output_ptr`](), length))), format);
 			} finally {
 				wasm[`${prefix}_output_free`]();
@@ -39440,26 +39440,26 @@ function createPageRestartApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var encoder$30, decoder$14, invalid$14, index;
+var encoder$30, decoder$14, invalid$15, index;
 var init_page_restart_api = __esmMin((() => {
 	init_abi_schema();
 	init_native_edit_outcome();
 	encoder$30 = new TextEncoder();
 	decoder$14 = new TextDecoder("utf-8", { fatal: true });
-	invalid$14 = () => {
+	invalid$15 = () => {
 		throw Error("InvalidPageRestartWire");
 	};
 	index = (value) => Number.isSafeInteger(value) && !Object.is(value, -0) && value >= 0 && value <= 4294967295;
 }));
 // ../../js/picture-anchored-resize-transport.mjs
 function vector(input, length, valid) {
-	if (!Array.isArray(input)) return invalid$13();
+	if (!Array.isArray(input)) return invalid$14();
 	const desc = Object.getOwnPropertyDescriptors(input);
-	if (desc.length?.value !== length || Reflect.ownKeys(desc).length !== length + 1) return invalid$13();
+	if (desc.length?.value !== length || Reflect.ownKeys(desc).length !== length + 1) return invalid$14();
 	const out = [];
 	for (let i = 0; i < length; i++) {
 		const cell = desc[i];
-		if (!cell || !Object.hasOwn(cell, "value") || !valid(cell.value)) return invalid$13();
+		if (!cell || !Object.hasOwn(cell, "value") || !valid(cell.value)) return invalid$14();
 		out.push(cell.value);
 	}
 	return Object.freeze(out);
@@ -39481,7 +39481,7 @@ function h5Observation(input) {
 		o.section,
 		o.pictureNode,
 		o.historyRevision
-	].every(uint$73) || ![o.width, o.height].every(size) || ![o.horizontalOffset, o.verticalOffset].every(signed$1) || !decimal$4(o.lease) || o.lease === "0") return invalid$13();
+	].every(uint$73) || ![o.width, o.height].every(size) || ![o.horizontalOffset, o.verticalOffset].every(signed$1) || !decimal$4(o.lease) || o.lease === "0") return invalid$14();
 	return Object.freeze({
 		profileVersion: 1,
 		format: "hwp5",
@@ -39514,7 +39514,7 @@ function hxObservation(input) {
 		e.section,
 		e.pictureNode,
 		b.revision
-	].every(uint$73) || !decimal$4(e.serial) || typeof b.session !== "string" || !b.session.length || b.session.length > 256) return invalid$13();
+	].every(uint$73) || !decimal$4(e.serial) || typeof b.session !== "string" || !b.session.length || b.session.length > 256) return invalid$14();
 	return Object.freeze({
 		profileVersion: 1,
 		expected: Object.freeze({
@@ -39533,7 +39533,7 @@ function hxObservation(input) {
 }
 function checkedPictureResizeSelector(input) {
 	const s = ownObjectGeometryRecord(input, ["section", "pictureNode"]);
-	if (!uint$73(s.section) || !uint$73(s.pictureNode)) return invalid$13();
+	if (!uint$73(s.section) || !uint$73(s.pictureNode)) return invalid$14();
 	return Object.freeze(s);
 }
 function checkedPictureResizeDimensions(input) {
@@ -39542,13 +39542,13 @@ function checkedPictureResizeDimensions(input) {
 		"height",
 		"anchor"
 	]);
-	if (!size(p.width) || !size(p.height) || !anchors.has(p.anchor)) return invalid$13();
+	if (!size(p.width) || !size(p.height) || !anchors.has(p.anchor)) return invalid$14();
 	return Object.freeze(p);
 }
 function checkedPictureResizeBefore(input, format) {
 	if (format === "hwp5") return h5Observation(input);
 	if (format === "hwpx") return hxObservation(input);
-	return invalid$13();
+	return invalid$14();
 }
 function checkedPictureResizeRequest(input, format) {
 	const p = ownObjectGeometryRecord(input, [
@@ -39567,7 +39567,7 @@ function checkedPictureResizeRequest(input, format) {
 		...dimensions
 	});
 }
-var PICTURE_RESIZE_ANCHORS, anchors, uint$73, size, signed$1, decimal$4, invalid$13;
+var PICTURE_RESIZE_ANCHORS, anchors, uint$73, size, signed$1, decimal$4, invalid$14;
 var init_picture_anchored_resize_transport = __esmMin((() => {
 	init_object_geometry_edit();
 	PICTURE_RESIZE_ANCHORS = Object.freeze([
@@ -39585,13 +39585,13 @@ var init_picture_anchored_resize_transport = __esmMin((() => {
 	size = (value) => uint$73(value) && value > 0;
 	signed$1 = (value) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
 	decimal$4 = (value) => typeof value === "string" && /^(?:0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= 18446744073709551615n;
-	invalid$13 = () => {
+	invalid$14 = () => {
 		throw Error("InvalidAnchoredPictureResize");
 	};
 }));
 // ../../js/picture-anchored-resize-api.mjs
 function createPictureAnchoredResizeApi({ wasm, memory, check, prefix }) {
-	if (prefix !== "hwp5_edit" && prefix !== "hwpx_edit") return invalid$12();
+	if (prefix !== "hwp5_edit" && prefix !== "hwpx_edit") return invalid$13();
 	const format = prefix === "hwp5_edit" ? "hwp5" : "hwpx";
 	const entry = (name) => `${prefix}_picture_resize_anchor_${name}`;
 	const [version, query, set] = [
@@ -39619,7 +39619,7 @@ function createPictureAnchoredResizeApi({ wasm, memory, check, prefix }) {
 			try {
 				if (wasm[query](section, pictureNode) !== 1) throw memory.error();
 				const len = wasm[`${prefix}_output_len`]();
-				if (!Number.isSafeInteger(len) || len < 1 || len > 16384) return invalid$12();
+				if (!Number.isSafeInteger(len) || len < 1 || len > 16384) return invalid$13();
 				native = checkedPictureResizeBefore(JSON.parse(decoder$13.decode(memory.copy(wasm[`${prefix}_output_ptr`](), len))), format);
 			} finally {
 				wasm[`${prefix}_output_free`]();
@@ -39654,14 +39654,14 @@ function createPictureAnchoredResizeApi({ wasm, memory, check, prefix }) {
 		}
 	};
 }
-var encoder$29, decoder$13, invalid$12;
+var encoder$29, decoder$13, invalid$13;
 var init_picture_anchored_resize_api = __esmMin((() => {
 	init_abi_schema();
 	init_picture_anchored_resize_transport();
 	init_native_edit_outcome();
 	encoder$29 = new TextEncoder();
 	decoder$13 = new TextDecoder("utf-8", { fatal: true });
-	invalid$12 = () => {
+	invalid$13 = () => {
 		throw Error("InvalidAnchoredPictureResize");
 	};
 }));
@@ -39798,15 +39798,15 @@ var init_original_cell_vertical_alignment = __esmMin((() => {
 }));
 // ../../js/original-cell-vertical-alignment-batch.mjs
 function ownArray(input, limit) {
-	if (!Array.isArray(input)) return invalid$11();
+	if (!Array.isArray(input)) return invalid$12();
 	const length = Object.getOwnPropertyDescriptor(input, "length")?.value;
-	if (!Number.isSafeInteger(length) || length < 1 || length > limit) return invalid$11();
+	if (!Number.isSafeInteger(length) || length < 1 || length > limit) return invalid$12();
 	const descriptors = Object.getOwnPropertyDescriptors(input);
-	if (Reflect.ownKeys(descriptors).length !== length + 1) return invalid$11();
+	if (Reflect.ownKeys(descriptors).length !== length + 1) return invalid$12();
 	const out = [];
 	for (let i = 0; i < length; i++) {
 		const row = descriptors[String(i)];
-		if (!row || !Object.hasOwn(row, "value")) return invalid$11();
+		if (!row || !Object.hasOwn(row, "value")) return invalid$12();
 		out.push(row.value);
 	}
 	return out;
@@ -39825,14 +39825,14 @@ function checkedOriginalCellBlockWitness(input) {
 		p.tableNode,
 		p.rows,
 		p.columns
-	].every(uint$71) || !p.rows || !p.columns || p.rows * p.columns > 4096) return invalid$11();
+	].every(uint$71) || !p.rows || !p.columns || p.rows * p.columns > 4096) return invalid$12();
 	const rectangle = ownObjectGeometryRecord(p.rectangle, [
 		"top",
 		"left",
 		"bottom",
 		"right"
 	]);
-	if (!Object.values(rectangle).every(uint$71) || rectangle.top >= rectangle.bottom || rectangle.left >= rectangle.right || rectangle.bottom > p.rows || rectangle.right > p.columns) return invalid$11();
+	if (!Object.values(rectangle).every(uint$71) || rectangle.top >= rectangle.bottom || rectangle.left >= rectangle.right || rectangle.bottom > p.rows || rectangle.right > p.columns) return invalid$12();
 	const owners = /* @__PURE__ */ new Set(), paragraphs = /* @__PURE__ */ new Set();
 	let total = 0;
 	const cells = ownArray(p.cells, 4096).map((input) => {
@@ -39846,13 +39846,13 @@ function checkedOriginalCellBlockWitness(input) {
 			cell.listNode,
 			cell.row,
 			cell.column
-		].every(uint$71) || cell.row >= p.rows || cell.column >= p.columns || owners.has(cell.listNode)) return invalid$11();
+		].every(uint$71) || cell.row >= p.rows || cell.column >= p.columns || owners.has(cell.listNode)) return invalid$12();
 		owners.add(cell.listNode);
 		const members = ownArray(cell.paragraphs, 1e5);
 		total += members.length;
-		if (total > 1e5) return invalid$11();
+		if (total > 1e5) return invalid$12();
 		for (const paragraph of members) {
-			if (!uint$71(paragraph) || paragraphs.has(paragraph)) return invalid$11();
+			if (!uint$71(paragraph) || paragraphs.has(paragraph)) return invalid$12();
 			paragraphs.add(paragraph);
 		}
 		return Object.freeze({
@@ -39881,7 +39881,7 @@ function checkedOriginalCellBlockObservation(input) {
 		"editable"
 	];
 	const p = ownObjectGeometryRecord(input, [...names, "scope"], names);
-	if (p.schemaVersion !== 1 || !["hwp5", "hwpx"].includes(p.format) || !uint$71(p.historyRevision) || typeof p.editable !== "boolean" || typeof p.lease !== "string" || !/^[1-9][0-9]{0,19}$/.test(p.lease) || BigInt(p.lease) > 18446744073709551615n || p.scope !== void 0 && (typeof p.scope !== "string" || !/^[0-9a-f-]{36}$/i.test(p.scope))) return invalid$11();
+	if (p.schemaVersion !== 1 || !["hwp5", "hwpx"].includes(p.format) || !uint$71(p.historyRevision) || typeof p.editable !== "boolean" || typeof p.lease !== "string" || !/^[1-9][0-9]{0,19}$/.test(p.lease) || BigInt(p.lease) > 18446744073709551615n || p.scope !== void 0 && (typeof p.scope !== "string" || !/^[0-9a-f-]{36}$/i.test(p.scope))) return invalid$12();
 	const rawCells = ownArray(p.cells, 4096).map((row) => ownObjectGeometryRecord(row, [
 		"listNode",
 		"row",
@@ -39901,14 +39901,14 @@ function checkedOriginalCellBlockObservation(input) {
 	const cells = witness.cells.map((cell, index) => {
 		const raw = rawCells[index];
 		if (raw.value !== null) checkedOriginalCellAlignment(raw.value);
-		if (typeof raw.editable !== "boolean") return invalid$11();
+		if (typeof raw.editable !== "boolean") return invalid$12();
 		return Object.freeze({
 			...cell,
 			value: raw.value,
 			editable: raw.editable
 		});
 	});
-	if (p.editable !== cells.every((cell) => cell.editable)) return invalid$11();
+	if (p.editable !== cells.every((cell) => cell.editable)) return invalid$12();
 	return Object.freeze({
 		...p,
 		rectangle: witness.rectangle,
@@ -40018,7 +40018,7 @@ function createOriginalCellVerticalAlignmentBatchApi({ wasm, memory, check, pref
 		}
 	};
 }
-var encoder$27, decoder$12, uint$71, invalid$11;
+var encoder$27, decoder$12, uint$71, invalid$12;
 var init_original_cell_vertical_alignment_batch = __esmMin((() => {
 	init_object_geometry_edit();
 	init_original_cell_vertical_alignment();
@@ -40027,7 +40027,7 @@ var init_original_cell_vertical_alignment_batch = __esmMin((() => {
 	encoder$27 = new TextEncoder();
 	decoder$12 = new TextDecoder("utf-8", { fatal: true });
 	uint$71 = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295 && !Object.is(value, -0);
-	invalid$11 = () => {
+	invalid$12 = () => {
 		throw Error("InvalidOriginalCellBlock");
 	};
 }));
@@ -40181,14 +40181,14 @@ function checkedObjectOuterMargins(value) {
 		"top",
 		"bottom"
 	]);
-	if (Object.values(margins).some((v) => !Number.isSafeInteger(v) || Object.is(v, -0) || v < 0 || v > 32767)) invalid$10();
+	if (Object.values(margins).some((v) => !Number.isSafeInteger(v) || Object.is(v, -0) || v < 0 || v > 32767)) invalid$11();
 	return Object.freeze(margins);
 }
 function binding$1(value) {
 	const b = ownObjectGeometryRecord(value, ["session", "serial"]);
-	if (typeof b.session !== "string" || !/^[A-Za-z0-9:._-]{1,512}$/.test(b.session) || typeof b.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(b.serial) || b.serial.length === 20 && b.serial > "18446744073709551615") invalid$10();
+	if (typeof b.session !== "string" || !/^[A-Za-z0-9:._-]{1,512}$/.test(b.session) || typeof b.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(b.serial) || b.serial.length === 20 && b.serial > "18446744073709551615") invalid$11();
 	const raw = b.session.replace(scoped, "");
-	if (raw.length < 2 || raw.length > 256) invalid$10();
+	if (raw.length < 2 || raw.length > 256) invalid$11();
 	return Object.freeze(b);
 }
 function checkedObjectOuterMarginsObservation(value) {
@@ -40197,7 +40197,7 @@ function checkedObjectOuterMarginsObservation(value) {
 		"margins",
 		"verticalOnly"
 	], ["geometry", "margins"]);
-	if (Object.hasOwn(p, "verticalOnly") && p.verticalOnly !== true) invalid$10();
+	if (Object.hasOwn(p, "verticalOnly") && p.verticalOnly !== true) invalid$11();
 	const g = ownObjectGeometryRecord(p.geometry, [
 		"format",
 		"selector",
@@ -40216,7 +40216,7 @@ function checkedObjectOuterMarginsObservation(value) {
 			session: b.session.replace(scoped, "")
 		}
 	});
-	if (raw.format !== "hwpx" || raw.selector.kind !== "drawing" || raw.frame.treatAsCharacter || !raw.editable.position) invalid$10();
+	if (raw.format !== "hwpx" || raw.selector.kind !== "drawing" || raw.frame.treatAsCharacter || !raw.editable.position) invalid$11();
 	return Object.freeze({
 		geometry: Object.freeze({
 			...raw,
@@ -40241,7 +40241,7 @@ function checkedObjectOuterMarginsRequest(value) {
 		"patch"
 	]);
 	const selector = checkedObjectGeometrySelector(g.selector), expected = checkedObjectGeometryFrame(g.expected);
-	if (selector.kind !== "drawing" || expected.treatAsCharacter || !Number.isSafeInteger(g.historyRevision) || Object.is(g.historyRevision, -0) || g.historyRevision < 0) invalid$10();
+	if (selector.kind !== "drawing" || expected.treatAsCharacter || !Number.isSafeInteger(g.historyRevision) || Object.is(g.historyRevision, -0) || g.historyRevision < 0) invalid$11();
 	ownObjectGeometryRecord(g.patch, []);
 	return Object.freeze({
 		geometry: Object.freeze({
@@ -40282,12 +40282,12 @@ function createObjectOuterMarginsApi({ wasm, memory, check }) {
 			check();
 			requireSupported();
 			const selector = checkedObjectGeometrySelector(value);
-			if (selector.kind !== "drawing") invalid$10();
+			if (selector.kind !== "drawing") invalid$11();
 			let observation;
 			try {
 				if (wasm[read](selector.section, selector.node) !== 1) throw memory.error();
 				const size = wasm.hwpx_edit_output_len();
-				if (!Number.isSafeInteger(size) || size <= 0 || size > 16384) invalid$10();
+				if (!Number.isSafeInteger(size) || size <= 0 || size > 16384) invalid$11();
 				observation = checkedObjectOuterMarginsObservation(JSON.parse(utf8$8.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size))));
 			} finally {
 				wasm.hwpx_edit_output_free();
@@ -40320,18 +40320,18 @@ function createObjectOuterMarginsApi({ wasm, memory, check }) {
 					}
 				}
 			}));
-			if (bytes.length > 16384) invalid$10();
+			if (bytes.length > 16384) invalid$11();
 			return applyNativeEdit(memory, bytes, (ptr, len) => wasm[write](ptr, len), "InvalidObjectOuterMarginsResult");
 		}
 	};
 }
-var utf8$8, encoder$25, invalid$10, uuid, scoped;
+var utf8$8, encoder$25, invalid$11, uuid, scoped;
 var init_object_outer_margins = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
 	utf8$8 = new TextDecoder("utf-8", { fatal: true });
 	encoder$25 = new TextEncoder();
-	invalid$10 = () => {
+	invalid$11 = () => {
 		throw Error("InvalidObjectOuterMargins");
 	};
 	uuid = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -40398,8 +40398,8 @@ function checkedHwp5OuterMarginsObservation(value) {
 			...owner,
 			source_sha256: Object.freeze([...owner.source_sha256])
 		}),
-		ticket: Object.freeze(Object.fromEntries(Object.entries(t).map(([k, n]) => [k, words$2(n)]))),
-		viewEpoch: words$2(v.viewEpoch),
+		ticket: Object.freeze(Object.fromEntries(Object.entries(t).map(([k, n]) => [k, words$3(n)]))),
+		viewEpoch: words$3(v.viewEpoch),
 		margins: Object.freeze(margins)
 	});
 }
@@ -40484,7 +40484,7 @@ function createHwp5OuterMarginsApi({ wasm, memory, check }) {
 		}
 	};
 }
-var fail$3, uint$69, record$22, keys$7, words$2;
+var fail$3, uint$69, record$22, keys$7, words$3;
 var init_hwp5_object_outer_margins = __esmMin((() => {
 	init_object_geometry_edit();
 	init_object_outer_margins();
@@ -40500,7 +40500,7 @@ var init_hwp5_object_outer_margins = __esmMin((() => {
 		"top",
 		"bottom"
 	];
-	words$2 = (value) => {
+	words$3 = (value) => {
 		const v = record$22(value, ["lo", "hi"]);
 		if (!uint$69(v.lo) || !uint$69(v.hi)) fail$3();
 		return Object.freeze(v);
@@ -40573,12 +40573,12 @@ function witness$1(value) {
 			source_sha256: digest$4(owner.source_sha256)
 		}),
 		ticket: Object.freeze({
-			document: words$1(t.document),
-			generation: words$1(t.generation),
-			owner: words$1(t.owner),
-			epoch: words$1(t.epoch)
+			document: words$2(t.document),
+			generation: words$2(t.generation),
+			owner: words$2(t.owner),
+			epoch: words$2(t.epoch)
 		}),
-		viewEpoch: words$1(w.viewEpoch),
+		viewEpoch: words$2(w.viewEpoch),
 		margins: Object.freeze(margins)
 	});
 }
@@ -40695,7 +40695,7 @@ function createHwp5VerticalMarginsApi({ wasm, memory, check }) {
 		}
 	};
 }
-var fail$2, uint$68, word, words$1;
+var fail$2, uint$68, word, words$2;
 var init_hwp5_vertical_outer_margins = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwp5_object_outer_margins();
@@ -40705,7 +40705,7 @@ var init_hwp5_vertical_outer_margins = __esmMin((() => {
 	};
 	uint$68 = (n) => Number.isInteger(n) && !Object.is(n, -0) && n >= 0 && n <= 4294967295;
 	word = (n) => Number.isInteger(n) && !Object.is(n, -0) && n >= -32768 && n <= 32767;
-	words$1 = (value) => {
+	words$2 = (value) => {
 		const v = ownObjectGeometryRecord(value, ["lo", "hi"]);
 		if (!uint$68(v.lo) || !uint$68(v.hi)) fail$2();
 		return Object.freeze(v);
@@ -41407,30 +41407,30 @@ var init_created_cell_properties_projection = __esmMin((() => {
 // ../../js/created-cell-properties.mjs
 function own$3(value, depth = 0) {
 	if (value === null || typeof value !== "object") return value;
-	if (depth > 6) return invalid$9();
+	if (depth > 6) return invalid$10();
 	const array = Array.isArray(value);
-	if (!array && ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return invalid$9();
+	if (!array && ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return invalid$10();
 	const keys = Reflect.ownKeys(value);
-	if (keys.length > 32 || keys.some((key) => typeof key !== "string")) return invalid$9();
+	if (keys.length > 32 || keys.some((key) => typeof key !== "string")) return invalid$10();
 	const out = array ? [] : Object.create(null);
 	for (const key of keys) {
 		const field = Object.getOwnPropertyDescriptor(value, key);
-		if (!field || !Object.hasOwn(field, "value")) return invalid$9();
+		if (!field || !Object.hasOwn(field, "value")) return invalid$10();
 		if (array && key === "length") continue;
-		if (!field.enumerable) return invalid$9();
-		if (array && !/^(0|[1-9][0-9]*)$/.test(key)) return invalid$9();
+		if (!field.enumerable) return invalid$10();
+		if (array && !/^(0|[1-9][0-9]*)$/.test(key)) return invalid$10();
 		Object.defineProperty(out, key, {
 			value: own$3(field.value, depth + 1),
 			enumerable: true
 		});
 	}
-	if (array && (out.length !== value.length || keys.length !== out.length + 1)) return invalid$9();
+	if (array && (out.length !== value.length || keys.length !== out.length + 1)) return invalid$10();
 	return Object.freeze(out);
 }
 function shape$1(value, allowed, required = []) {
-	if (!value || typeof value !== "object" || Array.isArray(value)) return invalid$9();
+	if (!value || typeof value !== "object" || Array.isArray(value)) return invalid$10();
 	const keys = Reflect.ownKeys(value);
-	if (keys.some((key) => !allowed.includes(key)) || required.some((key) => !Object.hasOwn(value, key))) return invalid$9();
+	if (keys.some((key) => !allowed.includes(key)) || required.some((key) => !Object.hasOwn(value, key))) return invalid$10();
 	return keys;
 }
 function uint$65(value, positive = false, max = 4294967295) {
@@ -41438,8 +41438,8 @@ function uint$65(value, positive = false, max = 4294967295) {
 	return value;
 }
 function validateStroke(stroke) {
-	if (Object.hasOwn(stroke, "style") && !CELL_BORDER_STYLES.includes(stroke.style)) return invalid$9();
-	if (Object.hasOwn(stroke, "width") && !CELL_BORDER_WIDTHS.includes(stroke.width)) return invalid$9();
+	if (Object.hasOwn(stroke, "style") && !CELL_BORDER_STYLES.includes(stroke.style)) return invalid$10();
+	if (Object.hasOwn(stroke, "width") && !CELL_BORDER_WIDTHS.includes(stroke.width)) return invalid$10();
 	if (Object.hasOwn(stroke, "color")) uint$65(stroke.color, false, 16777215);
 }
 /** Distinct generated identity address. No source tableNode/listNode is accepted. */
@@ -41473,7 +41473,7 @@ function captureCreatedCellPropertiesRequest(input) {
 	let changed = Object.hasOwn(value, "verticalAlignment");
 	if (changed) uint$65(value.verticalAlignment, false, 2);
 	if (Object.hasOwn(value, "size")) {
-		if (!shape$1(value.size, ["width", "height"]).length) return invalid$9();
+		if (!shape$1(value.size, ["width", "height"]).length) return invalid$10();
 		for (const key of Reflect.ownKeys(value.size)) uint$65(value.size[key], true);
 		changed = true;
 	}
@@ -41483,7 +41483,7 @@ function captureCreatedCellPropertiesRequest(input) {
 			"borders",
 			"fill",
 			"diagonal"
-		]).length) return invalid$9();
+		]).length) return invalid$10();
 		appearance = { ...value.appearance };
 		if (Object.hasOwn(appearance, "borders")) {
 			const edges = shape$1(appearance.borders, [
@@ -41492,14 +41492,14 @@ function captureCreatedCellPropertiesRequest(input) {
 				"top",
 				"bottom"
 			]);
-			if (!edges.length) return invalid$9();
+			if (!edges.length) return invalid$10();
 			for (const edge of edges) {
 				const stroke = appearance.borders[edge];
 				if (!shape$1(stroke, [
 					"style",
 					"width",
 					"color"
-				]).length) return invalid$9();
+				]).length) return invalid$10();
 				validateStroke(stroke);
 			}
 		}
@@ -41510,27 +41510,27 @@ function captureCreatedCellPropertiesRequest(input) {
 				"style",
 				"width",
 				"color"
-			]).length) return invalid$9();
-			if (Object.hasOwn(diagonal, "directions") && !TABLE_DIAGONAL_DIRECTIONS.includes(diagonal.directions)) return invalid$9();
+			]).length) return invalid$10();
+			if (Object.hasOwn(diagonal, "directions") && !TABLE_DIAGONAL_DIRECTIONS.includes(diagonal.directions)) return invalid$10();
 			validateStroke(diagonal);
 		}
 		if (Object.hasOwn(appearance, "fill")) appearance.fill = validateCellFill(appearance.fill);
 		appearance = Object.freeze(appearance);
 		changed = true;
 	}
-	if (!changed) return invalid$9();
+	if (!changed) return invalid$10();
 	return Object.freeze({
 		...value,
 		...appearance ? { appearance } : {}
 	});
 }
-var invalid$9;
+var invalid$10;
 var init_created_cell_properties = __esmMin((() => {
 	init_created_table_identity();
 	init_cell_fill_command();
 	init_cell_border_command();
 	init_table_diagonal_directions();
-	invalid$9 = () => {
+	invalid$10 = () => {
 		throw TypeError("InvalidCreatedCellProperties");
 	};
 }));
@@ -42559,10 +42559,10 @@ var init_equation_print_frame = __esmMin((() => {
 }));
 // ../../js/hwp5-equation-sources.mjs
 function keys$5(value, required) {
-	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== required.length || required.some((key) => !Object.hasOwn(value, key))) invalid$8();
+	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== required.length || required.some((key) => !Object.hasOwn(value, key))) invalid$9();
 }
 function parse$5(bytes) {
-	if (!(bytes instanceof Uint8Array) || bytes.length > 16777216) invalid$8();
+	if (!(bytes instanceof Uint8Array) || bytes.length > 16777216) invalid$9();
 	return JSON.parse(utf8$7.decode(bytes));
 }
 function site(value) {
@@ -42575,7 +42575,7 @@ function site(value) {
 		"current_unit"
 	];
 	keys$5(value, fields);
-	if (fields.some((key) => !uint$63(value[key])) || value.control_node <= value.paragraph_node || value.equation_node <= value.control_node) invalid$8();
+	if (fields.some((key) => !uint$63(value[key])) || value.control_node <= value.paragraph_node || value.equation_node <= value.control_node) invalid$9();
 	return Object.freeze({
 		controlNode: value.control_node,
 		equationNode: value.equation_node,
@@ -42588,11 +42588,11 @@ function site(value) {
 function decodeHwp5EquationSites(bytes) {
 	const value = parse$5(bytes);
 	keys$5(value, ["schemaVersion", "sites"]);
-	if (value.schemaVersion !== 1 || !Array.isArray(value.sites) || value.sites.length > 1e4) invalid$8();
+	if (value.schemaVersion !== 1 || !Array.isArray(value.sites) || value.sites.length > 1e4) invalid$9();
 	const controls = /* @__PURE__ */ new Set(), equations = /* @__PURE__ */ new Set();
 	return Object.freeze(value.sites.map((row) => {
 		const result = site(row);
-		if (controls.has(result.controlNode) || equations.has(result.equationNode)) invalid$8();
+		if (controls.has(result.controlNode) || equations.has(result.equationNode)) invalid$9();
 		controls.add(result.controlNode);
 		equations.add(result.equationNode);
 		return result;
@@ -42600,10 +42600,10 @@ function decodeHwp5EquationSites(bytes) {
 }
 function rawArray(value, max, budget, byteWidth) {
 	const maxLength = byteWidth === 2 ? 65535 : MAX_DETAIL;
-	if (!Array.isArray(value) || value.length > maxLength) invalid$8();
+	if (!Array.isArray(value) || value.length > maxLength) invalid$9();
 	budget.bytes += value.length * byteWidth;
-	if (budget.bytes > MAX_DETAIL) invalid$8();
-	if (value.some((item) => !uint$63(item, max))) invalid$8();
+	if (budget.bytes > MAX_DETAIL) invalid$9();
+	if (value.some((item) => !uint$63(item, max))) invalid$9();
 	return Object.freeze(value);
 }
 function text$2(words) {
@@ -42636,7 +42636,7 @@ function decodeSource(value) {
 		"fontUtf16LE",
 		"extraBytes"
 	]);
-	if (value.schemaVersion !== 1 || !["version-only", "with-font"].includes(value.layout) || !uint$63(value.attributes) || !uint$63(value.fontSize) || !uint$63(value.color) || !uint$63(value.unknown, 65535) || !Number.isInteger(value.baseline) || Object.is(value.baseline, -0) || value.baseline < -32768 || value.baseline > 32767 || (value.layout === "version-only" ? value.fontUtf16LE !== null : value.fontUtf16LE === null)) invalid$8();
+	if (value.schemaVersion !== 1 || !["version-only", "with-font"].includes(value.layout) || !uint$63(value.attributes) || !uint$63(value.fontSize) || !uint$63(value.color) || !uint$63(value.unknown, 65535) || !Number.isInteger(value.baseline) || Object.is(value.baseline, -0) || value.baseline < -32768 || value.baseline > 32767 || (value.layout === "version-only" ? value.fontUtf16LE !== null : value.fontUtf16LE === null)) invalid$9();
 	const metadata = site(value.site), budget = { bytes: 0 };
 	const scriptRaw = rawArray(value.scriptUtf16LE, 65535, budget, 2), versionRaw = rawArray(value.versionUtf16LE, 65535, budget, 2), fontRaw = value.fontUtf16LE === null ? null : rawArray(value.fontUtf16LE, 65535, budget, 2), extraRaw = rawArray(value.extraBytes, 255, budget, 1);
 	const script = text$2(scriptRaw), version = text$2(versionRaw), font = fontRaw === null ? {
@@ -42673,11 +42673,11 @@ function decodeHwp5EquationSource(bytes) {
 function decodeHwp5EquationSnapshot(bytes) {
 	const value = parse$5(bytes);
 	keys$5(value, ["schemaVersion", "sources"]);
-	if (value.schemaVersion !== 1 || !Array.isArray(value.sources) || value.sources.length > 1e4) invalid$8();
+	if (value.schemaVersion !== 1 || !Array.isArray(value.sources) || value.sources.length > 1e4) invalid$9();
 	const controls = /* @__PURE__ */ new Set(), equations = /* @__PURE__ */ new Set();
 	return Object.freeze(value.sources.map((source) => {
 		const row = decodeSource(source);
-		if (controls.has(row.site.controlNode) || equations.has(row.site.equationNode)) invalid$8();
+		if (controls.has(row.site.controlNode) || equations.has(row.site.equationNode)) invalid$9();
 		controls.add(row.site.controlNode);
 		equations.add(row.site.equationNode);
 		return row;
@@ -42705,7 +42705,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (typeof wasm.hwp5_edit_equation_inline_print_sources !== "function") return [];
 			const value = parse$5(output(() => wasm.hwp5_edit_equation_inline_print_sources(index)).bytes);
 			keys$5(value, ["schemaVersion", "nodes"]);
-			if (value.schemaVersion !== 1 || !Array.isArray(value.nodes) || value.nodes.length > 1e4 || value.nodes.some((node, i) => !uint$63(node) || i > 0 && node <= value.nodes[i - 1])) invalid$8();
+			if (value.schemaVersion !== 1 || !Array.isArray(value.nodes) || value.nodes.length > 1e4 || value.nodes.some((node, i) => !uint$63(node) || i > 0 && node <= value.nodes[i - 1])) invalid$9();
 			return Object.freeze(value.nodes);
 		},
 		supportsInlineCellFrames() {
@@ -42720,7 +42720,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (typeof read !== "function") return [];
 			const value = parse$5(output(() => read(index)).bytes);
 			keys$5(value, ["schemaVersion", "rows"]);
-			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$8();
+			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$9();
 			const fields = [
 				"node",
 				"paragraph_node",
@@ -42730,7 +42730,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (frames) fields.push("width", "height");
 			return Object.freeze(value.rows.map((row, i) => {
 				keys$5(row, fields);
-				if (fields.some((field) => !uint$63(row[field])) || frames && (!row.width || !row.height) || row.node <= (value.rows[i - 1]?.node ?? 0) || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.paragraph_node >= row.node) invalid$8();
+				if (fields.some((field) => !uint$63(row[field])) || frames && (!row.width || !row.height) || row.node <= (value.rows[i - 1]?.node ?? 0) || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.paragraph_node >= row.node) invalid$9();
 				return Object.freeze({
 					node: row.node,
 					paragraphNode: row.paragraph_node,
@@ -42749,7 +42749,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (typeof wasm.hwp5_edit_equation_floating_print_sources !== "function") return [];
 			const value = parse$5(output(() => wasm.hwp5_edit_equation_floating_print_sources(index)).bytes);
 			keys$5(value, ["schemaVersion", "rows"]);
-			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$8();
+			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$9();
 			return Object.freeze(value.rows.map((row, i) => {
 				keys$5(row, [
 					"node",
@@ -42757,7 +42757,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 					"height",
 					"margins"
 				]);
-				if (!uint$63(row.node) || i > 0 && row.node <= value.rows[i - 1].node || !validEquationPrintFrame(row)) invalid$8();
+				if (!uint$63(row.node) || i > 0 && row.node <= value.rows[i - 1].node || !validEquationPrintFrame(row)) invalid$9();
 				Object.freeze(row.margins);
 				return Object.freeze(row);
 			}));
@@ -42769,14 +42769,14 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (typeof wasm.hwp5_edit_equation_boxes !== "function") return [];
 			const value = parse$5(output(() => wasm.hwp5_edit_equation_boxes(index)).bytes);
 			keys$5(value, ["schemaVersion", "rows"]);
-			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$8();
+			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$9();
 			return Object.freeze(value.rows.map((row, i) => {
 				keys$5(row, [
 					"node",
 					"width",
 					"height"
 				]);
-				if (!uint$63(row.node) || !uint$63(row.width) || !uint$63(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$8();
+				if (!uint$63(row.node) || !uint$63(row.width) || !uint$63(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$9();
 				return Object.freeze(row);
 			}));
 		},
@@ -42801,7 +42801,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 		}
 	};
 }
-var utf8$7, utf16$1, MAX_DETAIL, uint$63, invalid$8;
+var utf8$7, utf16$1, MAX_DETAIL, uint$63, invalid$9;
 var init_hwp5_equation_sources = __esmMin((() => {
 	init_equation_print_frame();
 	utf8$7 = new TextDecoder("utf-8", { fatal: true });
@@ -42811,7 +42811,7 @@ var init_hwp5_equation_sources = __esmMin((() => {
 	});
 	MAX_DETAIL = 2097152;
 	uint$63 = (value, max = 4294967295) => Number.isInteger(value) && !Object.is(value, -0) && value >= 0 && value <= max;
-	invalid$8 = () => {
+	invalid$9 = () => {
 		throw Error("InvalidHwp5EquationSources");
 	};
 }));
@@ -43629,7 +43629,7 @@ function createSourceTableCellMergeApi({ wasm, memory, check, documentInsert, fo
 			return applyNativeEdit({
 				withBytes: (_, invoke) => invoke(0, 0),
 				error: () => memory.error()
-			}, null, () => wasm[mergeExport](...coordinates.map((key) => value[key]), current.revision, ...words(current.session.slice(current.session.lastIndexOf(":") + 2)), ...words(current.serial)), "InvalidSourceTableMergeCompletion");
+			}, null, () => wasm[mergeExport](...coordinates.map((key) => value[key]), current.revision, ...words$1(current.session.slice(current.session.lastIndexOf(":") + 2)), ...words$1(current.serial)), "InvalidSourceTableMergeCompletion");
 		}
 	};
 }
@@ -43697,11 +43697,11 @@ function createSourceTableCellSplitApi({ wasm, memory, check, documentInsert, fo
 			return applyNativeEdit({
 				withBytes: (_, invoke) => invoke(0, 0),
 				error: () => memory.error()
-			}, null, () => wasm[`${format}_edit_split_source_table_cells`](...numeric.map((key) => value[key]), value.mode === "each" ? 0 : 1, value.equalizeRows ? 1 : 0, current.revision, ...words(current.session.slice(current.session.lastIndexOf(":") + 2)), ...words(current.serial)), "InvalidSourceTableSplitCompletion");
+			}, null, () => wasm[`${format}_edit_split_source_table_cells`](...numeric.map((key) => value[key]), value.mode === "each" ? 0 : 1, value.equalizeRows ? 1 : 0, current.revision, ...words$1(current.session.slice(current.session.lastIndexOf(":") + 2)), ...words$1(current.serial)), "InvalidSourceTableSplitCompletion");
 		}
 	};
 }
-var coordinates, isU32, words;
+var coordinates, isU32, words$1;
 var init_source_table_cell_merge = __esmMin((() => {
 	init_source_table_cell_split_capability();
 	init_abi_schema();
@@ -43717,7 +43717,7 @@ var init_source_table_cell_merge = __esmMin((() => {
 		"right"
 	];
 	isU32 = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295 && !Object.is(value, -0);
-	words = (text) => {
+	words$1 = (text) => {
 		const value = BigInt(text);
 		return [Number(value & 4294967295n), Number(value >> 32n)];
 	};
@@ -44301,7 +44301,7 @@ function prepareIndependentTextRequest(input, limits) {
 		"requestStructure"
 	]) if (!Number.isSafeInteger(limits?.[key]) || limits[key] <= 0) throw Error("InvalidTextTransactionLimits");
 	if (limits.requestDepth > 64) throw Error("InvalidTextTransactionLimits");
-	if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid$7();
+	if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid$8();
 	let bytes = 0, structure = 0;
 	const active = /* @__PURE__ */ new Set();
 	const addBytes = (amount) => {
@@ -44349,11 +44349,11 @@ function prepareIndependentTextRequest(input, limits) {
 			addBytes(JSON.stringify(value).length);
 			return value;
 		}
-		if (typeof value !== "object" || active.has(value)) throw invalid$7();
+		if (typeof value !== "object" || active.has(value)) throw invalid$8();
 		if (depth > limits.requestDepth) throw Error("LimitExceeded");
 		const array = Array.isArray(value);
 		const proto = Object.getPrototypeOf(value);
-		if (!array && proto !== Object.prototype && proto !== null) throw invalid$7();
+		if (!array && proto !== Object.prototype && proto !== null) throw invalid$8();
 		const keys = Reflect.ownKeys(value);
 		if (keys.length > limits.requestStructure) throw Error("LimitExceeded");
 		addStructure(2);
@@ -44363,12 +44363,12 @@ function prepareIndependentTextRequest(input, limits) {
 			let count = 0;
 			for (const key of keys) {
 				if (array && key === "length") continue;
-				if (typeof key !== "string") throw invalid$7();
-				if (array && !/^(0|[1-9][0-9]*)$/.test(key)) throw invalid$7();
+				if (typeof key !== "string") throw invalid$8();
+				if (array && !/^(0|[1-9][0-9]*)$/.test(key)) throw invalid$8();
 				const descriptor = Object.getOwnPropertyDescriptor(value, key);
 				if (!descriptor || !Object.hasOwn(descriptor, "value")) throw Error("AccessorPayloadUnsupported");
 				if (descriptor.value === void 0) {
-					if (array) throw invalid$7();
+					if (array) throw invalid$8();
 					continue;
 				}
 				if (count++) addStructure(1);
@@ -44380,8 +44380,8 @@ function prepareIndependentTextRequest(input, limits) {
 			}
 			if (array) {
 				const length = Object.getOwnPropertyDescriptor(value, "length")?.value;
-				if (count !== length || output.length !== length) throw invalid$7();
-				for (let index = 0; index < length; index++) if (!Object.hasOwn(output, index)) throw invalid$7();
+				if (count !== length || output.length !== length) throw invalid$8();
+				for (let index = 0; index < length; index++) if (!Object.hasOwn(output, index)) throw invalid$8();
 			}
 			return output;
 		} finally {
@@ -44396,9 +44396,9 @@ function prepareIndependentTextRequest(input, limits) {
 		bytes: encoded
 	};
 }
-var invalid$7;
+var invalid$8;
 var init_independent_text_request = __esmMin((() => {
-	invalid$7 = () => Error("InvalidTextTransactionDTO");
+	invalid$8 = () => Error("InvalidTextTransactionDTO");
 }));
 // ../../js/text-transaction-args.mjs
 function textTransactionArgs({ section, paragraph, startUnit, endUnit, text }) {
@@ -47026,6 +47026,7 @@ function validateHwp5TableLayoutSources(rows) {
 	for (const row of rows) {
 		if (row && Object.hasOwn(row, "object_extra_u16") && row.object_extra_u16 !== null && (!uint(row.object_extra_u16, 65535) || row.object_extra_bytes !== 2)) throw new Error("InvalidHwp5TableLayoutSources");
 		if (row?.single_zone_border_fill_id != null && (row.zone_count !== 1 || !uint(row.single_zone_border_fill_id, 65535))) throw new Error("InvalidHwp5TableLayoutSources");
+		if (row?.zones !== void 0 && (!Array.isArray(row.zones) || row.zones.some((zone) => !Array.isArray(zone) || zone.length !== 5 || !zone.every((value) => uint(value, 65535))))) throw new Error("InvalidHwp5TableLayoutSources");
 		if (!row || ![
 			"table_node",
 			"table_record_node",
@@ -47423,7 +47424,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 		if (!supportsWebHyperlink()) throw Error("Hwp5WebHyperlinkUnavailable");
 	}
 	function write(operation, request) {
-		if (typeof request.address !== "string" || request.address.length === 0 || request.address.length > 2048) invalid$6();
+		if (typeof request.address !== "string" || request.address.length === 0 || request.address.length > 2048) invalid$7();
 		const bytes = encoder$21.encode(JSON.stringify({
 			...request,
 			schemaVersion: 1
@@ -47435,7 +47436,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 		return supportsWebHyperlink() && typeof wasm.hwp5_edit_web_hyperlink_at_selection === "function";
 	}
 	function observation(bytes, section, controlNode) {
-		if (bytes.length === 0 || bytes.length > 16384) invalid$6();
+		if (bytes.length === 0 || bytes.length > 16384) invalid$7();
 		const decoded = JSON.parse(utf8$5.decode(bytes));
 		if (decoded === null && controlNode === void 0) return null;
 		const value = ownObjectGeometryRecord(decoded, [
@@ -47448,7 +47449,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 			"historyRevision"
 		]);
 		const epoch = ownObjectGeometryRecord(value.viewEpoch, ["lo", "hi"]);
-		if (value.schemaVersion !== 1 || value.format !== "hwp5" || value.section !== section || !isUint(value.controlNode) || controlNode !== void 0 && value.controlNode !== controlNode || typeof value.address !== "string" || value.address.length === 0 || value.address.length > 2048 || !isUint(epoch.lo) || !isUint(epoch.hi) || epoch.lo === 0 && epoch.hi === 0 || !isUint(value.historyRevision)) invalid$6();
+		if (value.schemaVersion !== 1 || value.format !== "hwp5" || value.section !== section || !isUint(value.controlNode) || controlNode !== void 0 && value.controlNode !== controlNode || typeof value.address !== "string" || value.address.length === 0 || value.address.length > 2048 || !isUint(epoch.lo) || !isUint(epoch.hi) || epoch.lo === 0 && epoch.hi === 0 || !isUint(value.historyRevision)) invalid$7();
 		const witness = Object.freeze({
 			...value,
 			viewEpoch: Object.freeze(epoch)
@@ -47461,7 +47462,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 		supportsWebHyperlinkDiscovery,
 		webHyperlink(section, controlNode) {
 			ready();
-			if (!isUint(section) || !isUint(controlNode)) invalid$6();
+			if (!isUint(section) || !isUint(controlNode)) invalid$7();
 			const { bytes } = output(() => wasm[names$1.query](section, controlNode));
 			return observation(bytes, section, controlNode);
 		},
@@ -47473,9 +47474,9 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 				"startUnit",
 				"endUnit"
 			]);
-			if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit) invalid$6();
+			if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit) invalid$7();
 			const wire = referenceWire(reference);
-			if (wire.kind === "cell") invalid$6();
+			if (wire.kind === "cell") invalid$7();
 			const data = encoder$21.encode(JSON.stringify({
 				schemaVersion: 1,
 				reference: wire,
@@ -47488,7 +47489,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 		retargetWebHyperlink(request) {
 			ready();
 			const { witness, address } = ownObjectGeometryRecord(request, ["witness", "address"]);
-			if (!witnesses.has(witness)) invalid$6();
+			if (!witnesses.has(witness)) invalid$7();
 			return write("retarget", {
 				witness,
 				address
@@ -47503,9 +47504,9 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 				"label",
 				"address"
 			]);
-			if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit || typeof label !== "string" || label.length === 0 || label.length > 4096 || /[\ud800-\udfff]/u.test(label)) invalid$6();
+			if (!isUint(startUnit) || !isUint(endUnit) || startUnit > endUnit || typeof label !== "string" || label.length === 0 || label.length > 4096 || /[\ud800-\udfff]/u.test(label)) invalid$7();
 			const wire = referenceWire(reference);
-			if (wire.kind === "cell") invalid$6();
+			if (wire.kind === "cell") invalid$7();
 			return write("insert", {
 				reference: wire,
 				startUnit,
@@ -47516,7 +47517,7 @@ function createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire 
 		}
 	};
 }
-var names$1, utf8$5, encoder$21, isUint, invalid$6;
+var names$1, utf8$5, encoder$21, isUint, invalid$7;
 var init_hwp5_web_hyperlink = __esmMin((() => {
 	init_native_edit_outcome();
 	init_object_geometry_edit();
@@ -47529,7 +47530,7 @@ var init_hwp5_web_hyperlink = __esmMin((() => {
 	utf8$5 = new TextDecoder("utf-8", { fatal: true });
 	encoder$21 = new TextEncoder();
 	isUint = (value) => Number.isInteger(value) && !Object.is(value, -0) && value >= 0 && value <= 4294967295;
-	invalid$6 = () => {
+	invalid$7 = () => {
 		throw Error("InvalidHwp5WebHyperlink");
 	};
 }));
@@ -47546,13 +47547,13 @@ var init_picture_replacement_input = __esmMin((() => {
 }));
 // ../../js/live-picture-replacement.mjs
 function digest$3(value) {
-	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length !== 32) invalid$5();
+	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length !== 32) invalid$6();
 	const descriptors = Object.getOwnPropertyDescriptors(value);
-	if (Reflect.ownKeys(descriptors).length !== 33) invalid$5();
+	if (Reflect.ownKeys(descriptors).length !== 33) invalid$6();
 	const bytes = [];
 	for (let index = 0; index < 32; index++) {
 		const entry = descriptors[index];
-		if (!entry || !Object.hasOwn(entry, "value") || !uint$45(entry.value) || entry.value > 255) invalid$5();
+		if (!entry || !Object.hasOwn(entry, "value") || !uint$45(entry.value) || entry.value > 255) invalid$6();
 		bytes.push(entry.value);
 	}
 	return Object.freeze(bytes);
@@ -47578,9 +47579,9 @@ function checkedPictureReplacementOwner(value) {
 		p.section,
 		p.pictureNode,
 		p.historyRevision
-	].every(uint$45)) invalid$5();
+	].every(uint$45)) invalid$6();
 	const binding = ownObjectGeometryRecord(p.binding, ["session", "serial"]);
-	if (typeof binding.session !== "string" || !/^[\x20-\x7e]{1,512}$/.test(binding.session) || typeof binding.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(binding.serial) || binding.serial.length === 20 && binding.serial > "18446744073709551615") invalid$5();
+	if (typeof binding.session !== "string" || !/^[\x20-\x7e]{1,512}$/.test(binding.session) || typeof binding.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(binding.serial) || binding.serial.length === 20 && binding.serial > "18446744073709551615") invalid$6();
 	return Object.freeze({
 		...p,
 		pictureIdentity: boundedString(p.pictureIdentity),
@@ -47668,7 +47669,7 @@ function createLivePictureReplacementApi({ format, wasm, memory, check, output }
 		}
 	};
 }
-var utf8$4, encoder$20, maxImageBytes, uint$45, invalid$5, boundedString;
+var utf8$4, encoder$20, maxImageBytes, uint$45, invalid$6, boundedString;
 var init_live_picture_replacement = __esmMin((() => {
 	init_object_geometry_edit();
 	init_picture_replacement_input();
@@ -47677,11 +47678,11 @@ var init_live_picture_replacement = __esmMin((() => {
 	encoder$20 = new TextEncoder();
 	maxImageBytes = 8388608;
 	uint$45 = (value) => Number.isSafeInteger(value) && !Object.is(value, -0) && value >= 0 && value <= 4294967295;
-	invalid$5 = () => {
+	invalid$6 = () => {
 		throw Error("InvalidPictureReplacementOwner");
 	};
 	boundedString = (value) => {
-		if (typeof value !== "string" || !value || value.includes("\0") || !value.isWellFormed() || encoder$20.encode(value).length > 4096) invalid$5();
+		if (typeof value !== "string" || !value || value.includes("\0") || !value.isWellFormed() || encoder$20.encode(value).length > 4096) invalid$6();
 		return value;
 	};
 }));
@@ -48249,6 +48250,97 @@ var init_definition_insert = __esmMin((() => {
 	].some((sign) => text.includes(`^${sign}`));
 	maxPictureBytes = 8388608;
 }));
+// ../../js/master-page-edit.mjs
+function words(value) {
+	if (typeof value !== "string" || !value.isWellFormed() || /[\u0000-\u001f]/.test(value)) throw invalid$5();
+	if (value.length > 4e3) throw Error("LimitExceeded");
+	return value;
+}
+/** One of the three: `remove`, `lines` in place of everything there, or `texts` that are there. */
+function checkedMasterPage(input, { record, integer }) {
+	const p = record(input, ["pages"], [
+		"remove",
+		"lines",
+		"alignment",
+		"position",
+		"texts"
+	]);
+	if (!pages.includes(p.pages)) throw invalid$5();
+	if ([
+		p.remove === true,
+		p.lines !== void 0,
+		p.texts !== void 0
+	].filter(Boolean).length !== 1) throw invalid$5();
+	if (p.remove !== void 0 && typeof p.remove !== "boolean") throw invalid$5();
+	if (p.remove) return {
+		pages: p.pages,
+		remove: true
+	};
+	if (p.texts !== void 0) {
+		const texts = list$1(p.texts).map((value) => {
+			const one = record(value, ["index", "text"]);
+			if (words(one.text).includes("￼")) throw invalid$5();
+			return {
+				index: integer(one.index, 0, 4294967295),
+				text: one.text
+			};
+		});
+		if (new Set(texts.map((one) => one.index)).size !== texts.length) throw invalid$5();
+		return {
+			pages: p.pages,
+			texts
+		};
+	}
+	const { alignment = "left", position = "top" } = p;
+	if (!alignments.includes(alignment) || !positions.includes(position)) throw invalid$5();
+	return {
+		pages: p.pages,
+		lines: list$1(p.lines).map(words),
+		alignment,
+		position
+	};
+}
+/**
+* The master pages of an HWPX section, or null without support. `lines` is null for one that holds
+* more than lines of text; `texts` are the paragraphs whose words can change, by their order.
+*/
+function readHwpxMasterPages(wasm, memory, section) {
+	if (typeof wasm.hwpx_edit_master_pages !== "function") return null;
+	let rows;
+	try {
+		if (!wasm.hwpx_edit_master_pages(section)) throw memory.error();
+		rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len())));
+	} finally {
+		wasm.hwpx_edit_output_free();
+	}
+	const isText = (value) => typeof value === "string";
+	for (const row of rows) if (!pages.includes(row.pages) || !alignments.includes(row.alignment) || !positions.includes(row.position) || !(row.lines === null || Array.isArray(row.lines) && row.lines.every(isText)) || !Array.isArray(row.texts) || !row.texts.every((one) => Number.isSafeInteger(one.index) && isText(one.text))) throw Error("InvalidMasterPages");
+	return rows;
+}
+var pages, alignments, positions, invalid$5, list$1;
+var init_master_page_edit = __esmMin((() => {
+	pages = [
+		"both",
+		"odd",
+		"even"
+	];
+	alignments = [
+		"left",
+		"center",
+		"right"
+	];
+	positions = [
+		"top",
+		"center",
+		"bottom"
+	];
+	invalid$5 = () => Error("InvalidControlInsertRequest");
+	list$1 = (value) => {
+		if (!Array.isArray(value) || !value.length) throw invalid$5();
+		if (value.length > 200) throw Error("LimitExceeded");
+		return value;
+	};
+}));
 // ../../js/control-insert.mjs
 function integer$2(value, min, max) {
 	if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0)) throw Error("InvalidControlInsertInteger");
@@ -48534,7 +48626,7 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, cellPicture, tabStop, documentInfo, sectionSettings, crossReference, resultField, dutmal, fieldTexts, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, cellPicture, tabStop, documentInfo, sectionSettings, crossReference, resultField, dutmal, fieldTexts, masterPage, ...rest }) {
 	if (rest.kind === "section-break") return {
 		...rest,
 		kind: name(rest.kind)
@@ -48543,6 +48635,11 @@ function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBo
 		...rest,
 		kind: name(rest.kind),
 		field_texts: fieldTexts
+	};
+	if (masterPage) return {
+		...rest,
+		kind: name(rest.kind),
+		master_page: masterPage
 	};
 	if (tabStop) return {
 		...rest,
@@ -48765,6 +48862,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 			], [...valueFields, "resources"]);
 			const refBytes = encode(reference);
 			if (!["original", "generated"].includes(reference.kind)) throw Error("UnsupportedControlInsertOwner");
+			if (options.kind === "master-page") throw Error("MasterPageEditUnavailable");
 			const request = {
 				start: integer$2(start, 0, 4294967295),
 				...wire(checkedControlInsertOptions(options))
@@ -48803,6 +48901,7 @@ var init_control_insert = __esmMin((() => {
 	init_page_border();
 	init_definition_insert();
 	init_document_properties();
+	init_master_page_edit();
 	init_character_composition_wire();
 	encoder$17 = new TextEncoder();
 	maxSize = 2147483647;
@@ -48849,7 +48948,8 @@ var init_control_insert = __esmMin((() => {
 		"dutmal",
 		"overlap",
 		"field-texts",
-		"recalculate"
+		"recalculate",
+		"master-page"
 	]);
 	RESULT_FIELDS = Object.freeze(["formula", "doc-date"]);
 	DUTMAL_ALIGNMENTS = Object.freeze([
@@ -48976,6 +49076,10 @@ var init_control_insert = __esmMin((() => {
 		dutmal: ["dutmal", checkedDutmal],
 		overlap: ["overlap", checkedOverlap],
 		"field-texts": ["fieldTexts", (input) => checkedFieldTexts(input, {
+			record: record$21,
+			integer: integer$2
+		})],
+		"master-page": ["masterPage", (input) => checkedMasterPage(input, {
 			record: record$21,
 			integer: integer$2
 		})]
@@ -52944,7 +53048,7 @@ function checkedChartXYPointCapture(input) {
 		"smoothMarker"
 	].includes(scatterStyle)) || typeof canAdd !== "boolean" || typeof canRemove !== "boolean") invalid$2();
 	const { idx, name } = ownObjectGeometryRecord(series, ["idx", "name"]);
-	const observed = list$2(points, 4096, (entry) => point(entry, bubble));
+	const observed = list$3(points, 4096, (entry) => point(entry, bubble));
 	if (canRemove && observed.length < 2 || canAdd && observed.length === 4096) invalid$2();
 	return Object.freeze({
 		schemaVersion: 1,
@@ -53032,7 +53136,7 @@ function checkedChartCategoryCapture(input) {
 	]);
 	if (capture.schemaVersion !== 1 || typeof capture.canAdd !== "boolean" || typeof capture.canRemove !== "boolean") invalid$1();
 	const seen = /* @__PURE__ */ new Set();
-	const series = list$2(capture.series, 128, (inputRow) => {
+	const series = list$3(capture.series, 128, (inputRow) => {
 		const { idx, name } = ownObjectGeometryRecord(inputRow, ["idx", "name"]);
 		if (seen.has(uint$38(idx))) invalid$1();
 		seen.add(idx);
@@ -53044,7 +53148,7 @@ function checkedChartCategoryCapture(input) {
 	return Object.freeze({
 		schemaVersion: 1,
 		leaseKey: checkedChartStructureLeaseKey(capture.leaseKey),
-		categories: list$2(capture.categories, 4096, text$4),
+		categories: list$3(capture.categories, 4096, text$4),
 		series,
 		canAdd: capture.canAdd,
 		canRemove: capture.canRemove
@@ -53065,7 +53169,7 @@ function checkedChartCategoryChange(input, capture) {
 	if (!capture.canAdd) invalid$1();
 	const { label, values } = ownObjectGeometryRecord(change.add, ["label", "values"]);
 	const remaining = new Set(capture.series.map(({ idx }) => idx));
-	const checked = list$2(values, capture.series.length, (inputRow) => {
+	const checked = list$3(values, capture.series.length, (inputRow) => {
 		const { idx, value } = ownObjectGeometryRecord(inputRow, ["idx", "value"]);
 		if (!remaining.delete(uint$38(idx)) || typeof value !== "string" || value.length > 128 || !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(value) || /\s/u.test(value) || !Number.isFinite(Number(value))) invalid$1();
 		return Object.freeze({
@@ -54216,6 +54320,16 @@ function decodeTableBorderSources(bytes) {
 		previous = cell.cell_node;
 		lists.add(cell.list_node);
 	}
+	if (value.zones !== void 0 && (!Array.isArray(value.zones) || value.zones.some((zone) => !zone || ![
+		"table_node",
+		"zone_node",
+		"start_row",
+		"start_column",
+		"end_row",
+		"end_column",
+		"border_fill_id",
+		"style_index"
+	].every((name) => uint(zone[name])) || zone.table_node >= zone.zone_node || zone.end_row < zone.start_row || zone.end_column < zone.start_column || value.styles[zone.style_index]?.id !== zone.border_fill_id))) fail();
 	return value;
 }
 var init_hwpx_table_border_sources = __esmMin((() => {
@@ -58383,6 +58497,16 @@ async function createHwpxEditor(source) {
 			ready();
 			return readHwpxSectionProperties(wasm, memory, section);
 		},
+		/** The master pages of a section and the words in them, or null without support. */
+		masterPages(section) {
+			ready();
+			return readHwpxMasterPages(wasm, memory, section);
+		},
+		/** Zero without master pages, and otherwise another number whenever they change. */
+		masterPageStamp() {
+			ready();
+			return (wasm.hwpx_edit_master_page_stamp?.() ?? 0) >>> 0;
+		},
 		pageSettings() {
 			ready();
 			if (typeof wasm.hwpx_edit_page_settings !== "function") throw new Error("HwpxPageSettingsAbiUnavailable");
@@ -59369,6 +59493,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_hwp5_equation_color();
 	init_page_border();
 	init_document_properties();
+	init_master_page_edit();
 	init_hwpx_textbox_inner_insets();
 	init_hwpx_equation_deletion();
 	init_hwpx_drawing_deletion();
