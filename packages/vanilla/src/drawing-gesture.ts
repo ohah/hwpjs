@@ -11,7 +11,13 @@ import type { DrawingGestureEnd, NewDrawingKind } from './new-drawing.ts';
 // @ts-ignore Canonical Canvas projection.
 import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordinates.mjs';
 
+// @ts-ignore Shared smooth line of the painted curves.
+import { catmullRomCommands } from '../../../web/preview/catmull-rom-commands.mjs';
+
 const svg = 'http://www.w3.org/2000/svg';
+/** Presses this close to each other, in document pixels, are on one place. */
+const SAME = 3,
+  MEET = 8;
 type Frame = { readonly content: unknown; readonly layout: unknown };
 
 /** A quarter of an ellipse around the corner of its box that the quadrant points away from. */
@@ -21,6 +27,22 @@ function arcPath(quadrant: string, x: number, y: number, width: number, height: 
   const center = [right ? x : x + width, down ? y : y + height];
   const end = [right ? x + width : x, down ? y + height : y];
   return `M${center[0]} ${end[1]}A${width} ${height} 0 0 ${right === down ? 0 : 1} ${end[0]} ${center[1]}`;
+}
+
+/** The smooth line that the document will have through these points. */
+function curvePath(points: readonly (readonly number[])[]) {
+  const line = catmullRomCommands(points) as {
+    state: string;
+    commands: { kind: string; [key: string]: unknown }[];
+  };
+  if (line.state !== 'ready') return '';
+  return line.commands
+    .map((c) =>
+      c.kind === 'moveTo'
+        ? `M${c.x} ${c.y}`
+        : `C${c.cp1x} ${c.cp1y} ${c.cp2x} ${c.cp2y} ${c.x} ${c.y}`,
+    )
+    .join('');
 }
 
 /** One press and drag on a page. The cover keeps the press from moving the caret. */
@@ -51,7 +73,9 @@ export function createDrawingGesture(options: {
     const line = kind === 'line' || kind === 'arrow';
     const polygon = kind === 'triangle' || kind === 'diamond';
     const arc = kind === 'arc';
-    const byHand = kind === 'polygon';
+    /** A press for every point. */
+    const byPresses = kind === 'corners' || kind === 'curve';
+    const byHand = kind === 'polygon' || kind === 'corners';
     const shape = doc.createElementNS(
       svg,
       line
@@ -60,14 +84,14 @@ export function createDrawingGesture(options: {
           ? 'polygon'
           : byHand
             ? 'polyline'
-            : arc
+            : arc || kind === 'curve'
               ? 'path'
               : kind === 'ellipse'
                 ? 'ellipse'
                 : 'rect',
     );
     for (const [name, value] of Object.entries({
-      fill: arc || byHand ? 'none' : 'rgba(26,95,180,.08)',
+      fill: arc || byHand || byPresses ? 'none' : 'rgba(26,95,180,.08)',
       stroke: '#1a5fb4',
       'stroke-width': '1',
     }))
@@ -115,6 +139,15 @@ export function createDrawingGesture(options: {
         scale = options.scale();
       const left = base.left - origin.left - viewport.scrollLeft,
         top = base.top - origin.top - viewport.scrollTop;
+      if (byPresses) {
+        const own = [...drag.trail, point(last)].map((at) => [
+          at.x * scale + left,
+          at.y * scale + top,
+        ]);
+        if (kind === 'curve') shape.setAttribute('d', curvePath(own));
+        else shape.setAttribute('points', own.map((at) => at.join(',')).join(' '));
+        return;
+      }
       if (byHand) {
         const points = drag.trail.map((at) => `${at.x * scale + left},${at.y * scale + top}`);
         shape.setAttribute('points', points.join(' '));
@@ -155,10 +188,47 @@ export function createDrawingGesture(options: {
                 };
       for (const [name, value] of Object.entries(values)) shape.setAttribute(name, String(value));
     };
+    const drawn = (trail: { x: number; y: number }[]): DrawingGestureEnd => {
+      const { page, frame } = drag!;
+      // An edit or a new page view since the press moves what is below the pointer.
+      if (options.frame()?.layout !== frame.layout) return { kind: 'cancelled' };
+      const box = drawnPolygon(page.paper, trail, { exact: byPresses });
+      if (!box) return { kind: 'cancelled' };
+      const top = Math.min(...trail.map(({ y }) => y));
+      const place = drawingAnchor(frame.content, frame.layout, page, top);
+      return place
+        ? { kind: 'drawn', shape: { kind, page: page.ordinal, box, place } }
+        : { kind: 'no-place' };
+    };
+    const finishPresses = () => {
+      if (!drag) return;
+      stop(drag.trail.length > 1 ? drawn(drag.trail) : { kind: 'cancelled' });
+    };
+    cover.addEventListener(
+      'dblclick',
+      (event) => {
+        event.preventDefault();
+        if (byPresses) finishPresses();
+      },
+      listen,
+    );
     cover.addEventListener(
       'pointerdown',
       (event) => {
         event.preventDefault();
+        if (byPresses && drag && event.button === 0) {
+          const at = point(event),
+            { trail } = drag;
+          const far = (from: { x: number; y: number }) => Math.hypot(at.x - from.x, at.y - from.y);
+          last = event;
+          if (trail.length > 2 && far(trail[0]) <= MEET) {
+            trail.push({ ...trail[0] });
+            return finishPresses();
+          }
+          if (far(trail.at(-1)!) > SAME) trail.push(at);
+          paint();
+          return;
+        }
         if (event.button !== 0 || drag) return;
         const frame = options.frame();
         const from = point(event);
@@ -167,7 +237,7 @@ export function createDrawingGesture(options: {
         if (!page) return;
         drag = { id: event.pointerId, page, frame, from, trail: [from] };
         last = event;
-        cover.setPointerCapture(event.pointerId);
+        if (!byPresses) cover.setPointerCapture(event.pointerId);
         paint();
       },
       listen,
@@ -177,6 +247,7 @@ export function createDrawingGesture(options: {
       (event) => {
         if (event.pointerId !== drag?.id) return;
         last = event;
+        if (byPresses) return paint();
         // A fast pointer has been in more places than the one of this event.
         const passed = byHand ? (event.getCoalescedEvents?.() ?? []) : [];
         if (byHand) drag.trail.push(...(passed.length ? passed : [event]).map(point));
@@ -189,17 +260,16 @@ export function createDrawingGesture(options: {
       (event) => {
         if (event.pointerId !== drag?.id) return;
         event.preventDefault();
+        if (byPresses) return;
+        if (byHand) return stop(drawn([...drag.trail, point(event)]));
         const { page, frame } = drag;
         // An edit or a new page view since the press moves what is below the pointer.
         if (options.frame()?.layout !== frame.layout) return stop({ kind: 'cancelled' });
-        const drawn = rectangle(event);
-        const box = byHand
-          ? drawnPolygon(page.paper, [...drag.trail, point(event)])
-          : newDrawingBox(kind, page.paper, drawn);
+        const own = rectangle(event);
+        const box = newDrawingBox(kind, page.paper, own);
         // A press draws no line.
         if (!box) return stop({ kind: 'cancelled' });
-        const top = byHand ? Math.min(...drag.trail.map(({ y }) => y)) : drawn.y;
-        const place = drawingAnchor(frame.content, frame.layout, page, top);
+        const place = drawingAnchor(frame.content, frame.layout, page, own.y);
         stop(
           place
             ? {
@@ -241,6 +311,15 @@ export function createDrawingGesture(options: {
       'keydown',
       (event) => {
         if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+        if (byPresses && drag && (event.key === 'Enter' || event.key === 'Backspace')) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (event.key === 'Enter') return finishPresses();
+          // The last place goes back.
+          if (drag.trail.length > 1) drag.trail.pop();
+          paint();
+          return;
+        }
         if (event.key === 'Escape' || event.key === 'Enter') {
           event.preventDefault();
           event.stopImmediatePropagation();

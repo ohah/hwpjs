@@ -9,6 +9,7 @@ const calculations = Object.freeze({
 const objectChanges = Object.freeze({
   'object-group': ['group'],
   'object-ungroup': ['ungroup'],
+  'object-points': ['edit-points'],
   'object-turn-right': ['turn-by', 90],
   'object-turn-left': ['turn-by', -90],
   'object-flip-horizontal': ['flip-horizontal'],
@@ -69,6 +70,7 @@ export function extendedEditAvailability(host: ExtendedEditHost | undefined) {
     ...Object.fromEntries(tableChanges.map((command) => [command, table])),
     'object-group': object('group', 'Shift를 누른 채 떠 있는 개체를 두 개 이상 고르세요.'),
     'object-ungroup': object('ungroup', '묶인 개체를 고르세요.'),
+    'object-points': object('edit-points', '돌리지 않은 다각형이나 곡선을 고르세요.'),
     'object-turn': object('turn-to', turn),
     'object-turn-right': object('turn-by', turn),
     'object-turn-left': object('turn-by', turn),

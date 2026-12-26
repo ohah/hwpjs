@@ -11,6 +11,8 @@ import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-
 import { createChartResizeControls } from './chart-resize-controls.ts';
 import { countedPage, type NumberedPage } from './page-count.ts';
 import { createDrawingGesture } from './drawing-gesture.ts';
+import { createObjectParts } from './object-parts.ts';
+import { objectLocked } from '../../../web/preview/object-details.mjs';
 import type { CanvasObjectTarget } from './object-activation.ts';
 import type {
   DrawingGestureEnd,
@@ -77,7 +79,7 @@ import {
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
 import { createTableBorderDrag } from './table-border-drag.ts';
 // @ts-ignore Pure rules shared with their tests.
-import { groupAround } from '../../../web/preview/object-arrangement.mjs';
+import { floatingObjects, groupAround } from '../../../web/preview/object-arrangement.mjs';
 import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
 import {
   createObjectArrangement,
@@ -438,6 +440,7 @@ export function createCanvasSurface({
   let inlineObjectMove: ReturnType<typeof createInlineObjectMove> | undefined;
   let tableBorderDrag: ReturnType<typeof createTableBorderDrag> | undefined;
   let objectArrangement: ReturnType<typeof createObjectArrangement> | undefined;
+  let objectParts: ReturnType<typeof createObjectParts> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
   let documentReadPermit: ReturnType<typeof createDocumentTextReadPermit> | undefined;
   let nonTextHistoryAdmissionReady = false;
@@ -869,6 +872,7 @@ export function createCanvasSurface({
       isPaintedFrameCurrent: () => renderer?.isPaintedFrameCurrent() === true,
       objectAtLogicalPoint: (x, y) => renderer?.objectAtLogicalPoint(x, y) ?? null,
     },
+    enter: (target, point) => objectParts?.openGroup(target, [point.x, point.y]) === true,
     capture() {
       if (
         closed ||
@@ -1215,7 +1219,9 @@ export function createCanvasSurface({
         .catch((error) => status(`차트를 삭제하지 못했습니다: ${String(error)}`));
       return true;
     },
-    canDeleteQualifiedObject: canDeleteObject,
+    canDeleteQualifiedObject: (selection) =>
+      !objectLocked(editor.getEditorState().content, selection.target) &&
+      canDeleteObject(selection),
     deleteQualifiedObject(selection) {
       const offer = objectDeleteOffer;
       const qualified = offer?.qualified;
@@ -1267,7 +1273,10 @@ export function createCanvasSurface({
     onChange: () => {
       pictureResizeControls?.cancel();
       queueMicrotask(offerObjectDelete);
-      queueMicrotask(() => objectArrangement?.observe());
+      queueMicrotask(() => {
+        objectArrangement?.observe();
+        objectParts?.observe();
+      });
       notifyObjectSelection();
     },
     async commit(request) {
@@ -1365,6 +1374,15 @@ export function createCanvasSurface({
       state.content,
     );
   };
+  const placeObjectCaret = (at: { section: number; paragraph: number; unit: number }) => {
+    focusSurface();
+    direct.selectTextRange({
+      section: at.section,
+      paragraph: at.paragraph,
+      startUnit: at.unit,
+      endUnit: at.unit,
+    });
+  };
   /** The painted layout, only while it shows the current state. */
   const paintedLayout = () => (getPageStatus() ? renderer.pageGeometryFrame() : null);
   const drawingGesture = createDrawingGesture({
@@ -1399,12 +1417,25 @@ export function createCanvasSurface({
     });
   };
   /** A drawing without text is selected, ready to be moved or resized. */
-  const selectDrawnShape = (shape: DrawnShape): Promise<boolean> =>
-    adoptObject(() => {
+  const selectDrawnShape = async (shape: DrawnShape): Promise<boolean> => {
+    const find = () => {
+      // A new drawing lies on all others. Its line can be too thin to find it by a place.
+      const { target } =
+        floatingObjects(editor.getEditorState().content, shape.place.section).findLast(
+          ({ behind }: { behind: boolean }) => !behind,
+        ) ?? {};
+      if (target?.kind === 'drawing' && renderer.objectBox(target)) return target;
       const page = paintedLayout()?.layout?.pages?.[shape.page];
       const center = page && drawingCenter(page, shape.box);
       return center ? renderer.objectAtLogicalPoint(center.x, center.y) : null;
-    });
+    };
+    // The page can still be on its way to the state that the drawing made.
+    for (let round = 0; round < 3; round++) {
+      if (await adoptObject(find)) return true;
+      if (closed || objectSelection?.current() || editor.getEditorState().selection != null) break;
+    }
+    return false;
+  };
   const objectPropertiesControls = createObjectPropertiesControls(
     canvas.ownerDocument,
     () => !closed && objectHostFocused() && objectSelection?.current() != null,
@@ -1443,6 +1474,7 @@ export function createCanvasSurface({
     inlineObjectMove?.close();
     tableBorderDrag?.close();
     objectArrangement?.close();
+    objectParts?.close();
     drawingGesture.cancel();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
@@ -1968,6 +2000,24 @@ export function createCanvasSurface({
           : currentHwp5ChartTarget(editor.getEditorState().content, target)?.componentNode;
       return typeof node === 'number' ? { kind: 'chart', section, node } : null;
     };
+    // Ahead of all other controls: its presses and keys are for a part of the selected object.
+    objectParts = createObjectParts({
+      canvas,
+      viewport,
+      container,
+      window: realm,
+      content: () => editor.getEditorState().content,
+      scale: () => renderer.viewScale(),
+      writable: () => !modalOpen() && rangeWritable(editor.getEditorState()),
+      focused: objectHostFocused,
+      held: () => (closed ? null : (objectSelection?.current() ?? null)),
+      box: (target) => renderer.objectBox(target),
+      hold: (selection) => objectArrangement?.hold(selection) ?? null,
+      apply: async (edits, done) => (await objectArrangement?.apply(edits, done)) ?? false,
+      properties: () => void objectSelection?.requestProperties(),
+      placeCaret: (place) => placeObjectCaret(place),
+      status,
+    });
     // Ahead of the other controls, as a press can add an object to the selected one.
     objectArrangement = createObjectArrangement({
       canvas,
@@ -1991,10 +2041,7 @@ export function createCanvasSurface({
         objectSelection?.clear('step');
         return adoptObject(() => target);
       },
-      placeCaret({ section, paragraph, unit }) {
-        focusSurface();
-        direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
-      },
+      placeCaret: (place) => placeObjectCaret(place),
       changed: () => notifyObjectSelection(),
       status,
     });
@@ -2043,6 +2090,7 @@ export function createCanvasSurface({
         const selection = objectSelection?.current();
         if (!selection) return null;
         const target = selection.target;
+        if (objectLocked(scene.state.content, target)) return null;
         const own = rewrittenFrame(scene.state.content, target);
         const scope = { state: scene.state, selection, own };
         const selector = own ? null : objectSelector(target);
@@ -2097,6 +2145,7 @@ export function createCanvasSurface({
     const paintObjectFrame = chartResizeControls.paint;
     renderer.chartResizeSelection((...frame: Parameters<typeof paintObjectFrame>) => {
       objectArrangement?.paint();
+      objectParts?.paint();
       return paintObjectFrame(...frame);
     });
     unbindObjectSelection = bindObjectSelection();
@@ -4799,16 +4848,20 @@ export function createCanvasSurface({
     /** How many objects are selected together. */
     selectedObjectCount: (): number => objectArrangement?.count() ?? 0,
     holdSelectedObjects: (selection?: CanvasSelectedObject): HeldObjects | null =>
-      objectArrangement?.hold(selection) ?? null,
+      objectParts?.hold(selection) ?? null,
     canOrderSelectedObject: (): boolean => objectArrangement?.canOrder() ?? false,
     /** Changes which objects the selected one covers. */
     orderSelectedObject: (place: ObjectOrderPlace): boolean =>
       objectArrangement?.order(place) ?? false,
     canChangeSelectedObjects: (change: ObjectChange): boolean =>
-      objectArrangement?.canChange(change) ?? false,
+      (change === 'edit-points'
+        ? objectParts?.canEditPoints()
+        : objectArrangement?.canChange(change)) ?? false,
     /** Turns, mirrors, groups or ungroups the selected objects. */
     changeSelectedObjects: (change: ObjectChange, value?: number): boolean =>
-      objectArrangement?.change(change, value) ?? false,
+      (change === 'edit-points'
+        ? objectParts?.editPoints()
+        : objectArrangement?.change(change, value)) ?? false,
     canAlignSelectedObjects: (): boolean => objectArrangement?.canAlign() ?? false,
     alignSelectedObjects: (alignment: ObjectAlignment): boolean =>
       objectArrangement?.align(alignment) ?? false,

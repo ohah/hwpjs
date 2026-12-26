@@ -13,6 +13,7 @@ import * as rules from '../../../web/preview/object-arrangement.mjs';
 // @ts-ignore Pure unit rules shared with the plain preview.
 import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 import { placeEdit, resizeEdit, rewrittenFrame } from '../../../web/preview/object-frame.mjs';
+import { objectLocked } from '../../../web/preview/object-details.mjs';
 import type { CanvasObjectTarget } from './object-activation.ts';
 import type { ObjectShift } from './object-clipboard.ts';
 import {
@@ -33,10 +34,14 @@ export type ObjectChange =
   | 'flip-horizontal'
   | 'flip-vertical'
   | 'group'
-  | 'ungroup';
+  | 'ungroup'
+  /** Shows the points of a polygon or a curve. */
+  | 'edit-points';
 /** Selected objects that a dialog shows and changes. */
 export interface HeldObjects {
   readonly targets: readonly CanvasObjectTarget[];
+  /** The chosen object of the group that is the only target. */
+  readonly part?: number;
   /** Selects them again. False when the document has changed meanwhile. */
   again(): Promise<boolean>;
   /** Selects them again and changes them. Undo takes the edits together. */
@@ -252,25 +257,34 @@ export function createObjectArrangement(options: {
       }
     }
   }
+  /** Tells that a protected object stays as it is. */
+  function guarded(targets = members()): boolean {
+    const { content } = editor.getEditorState();
+    if (!targets.some((target) => objectLocked(content, target))) return false;
+    status('보호된 개체입니다. 개체 속성에서 개체 보호를 해제하세요.');
+    return true;
+  }
   function moves(steps: readonly Readonly<{ dx: number; dy: number }>[]): ObjectEdit[] {
-    return members().flatMap((target, index): ObjectEdit[] => {
-      const patch = rules.objectOffsetPatch(
-        options.placement(target),
-        steps[index].dx,
-        steps[index].dy,
-      );
-      if (!patch) return [];
-      const own = ownFrame(target);
-      if (own) return [placeEdit(own, patch)];
-      const selector = options.selector(target);
-      return selector ? [{ action: 'geometry' as const, selector, patch }] : [];
-    });
+    return guarded()
+      ? []
+      : members().flatMap((target, index): ObjectEdit[] => {
+          const patch = rules.objectOffsetPatch(
+            options.placement(target),
+            steps[index].dx,
+            steps[index].dy,
+          );
+          if (!patch) return [];
+          const own = ownFrame(target);
+          if (own) return [placeEdit(own, patch)];
+          const selector = options.selector(target);
+          return selector ? [{ action: 'geometry' as const, selector, patch }] : [];
+        });
   }
   const moveBy = (dx: number, dy: number) => moves(members().map(() => ({ dx, dy })));
 
   function resizeBy(dx: number, dy: number): ObjectEdit[] {
     const target = options.held()?.target;
-    if (!target) return [];
+    if (!target || objectLocked(editor.getEditorState().content, target)) return [];
     const grown = (size: number, distance: number) =>
       Math.max(75, Math.round(size + distance * 75));
     const own = ownFrame(target);
@@ -425,9 +439,11 @@ export function createObjectArrangement(options: {
       if (!busy && !event.repeat) void goPast(selection.target, event.shiftKey ? -1 : 1);
       return;
     }
-    if ((event.key === 'Delete' || event.key === 'Backspace') && others.length) {
-      take(event);
-      if (!event.repeat) remove();
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      if (others.length) {
+        take(event);
+        if (!event.repeat) remove();
+      } else if (options.focused() && options.held() && guarded()) take(event);
       return;
     }
     const step = arrows.get(event.key);
@@ -542,6 +558,7 @@ export function createObjectArrangement(options: {
     const state = editor.getEditorState();
     const marks = marksOf();
     if (!canRemove()) return false;
+    if (guarded()) return true;
     const rows = (state.content as { paragraphs?: any[] }).paragraphs ?? [];
     const places = (marks as NonNullable<(typeof marks)[number]>[]).sort(
       (a, b) => b.paragraph - a.paragraph || b.unit - a.unit,
@@ -617,6 +634,16 @@ export function createObjectArrangement(options: {
     observe,
     canRemove,
     remove,
+    /** Changes the selected objects, which stay selected. */
+    async apply(edits: readonly ObjectEdit[], done: string): Promise<boolean> {
+      let changed = false;
+      if (options.writable())
+        await run(async () => {
+          changed = await edit([...edits]);
+          if (changed) status(done);
+        });
+      return changed;
+    },
     /** The same objects for a dialog, which takes the selection away while it is open. */
     hold(selection: CanvasSelectedObject | null = options.held()): HeldObjects | null {
       if (!selection) return null;
@@ -753,7 +780,7 @@ export function createObjectArrangement(options: {
       });
       return true;
     },
-    canChange(change: ObjectChange): boolean {
+    canChange(change: Exclude<ObjectChange, 'edit-points'>): boolean {
       const held = options.held();
       if (!held || !options.writable()) return false;
       const chosen = members();
@@ -770,7 +797,7 @@ export function createObjectArrangement(options: {
       );
     },
     /** Turns or mirrors the selected objects, makes one object of them, or takes a group apart. */
-    change(change: ObjectChange, value = 0): boolean {
+    change(change: Exclude<ObjectChange, 'edit-points'>, value = 0): boolean {
       if (!this.canChange(change)) return false;
       const chosen = members(),
         { section } = chosen[0];

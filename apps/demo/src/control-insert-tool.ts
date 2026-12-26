@@ -64,6 +64,8 @@ const shapes: readonly (readonly [NewDrawingKind, string, string])[] = [
   ['arc', '호', 'M7 6A19 19 0 0 1 26 25'],
   ['line', '선', 'M5 26 27 6'],
   ['arrow', '화살표', 'M5 26 27 6M17 7 27 6 26 16'],
+  ['corners', '다각형', 'M5 14 16 5l11 7-4 14H9z'],
+  ['curve', '곡선', 'M4 24C8 4 14 6 17 16s7 8 11-8'],
   ['polygon', '자유선', 'M4 22c4-14 8-14 11-6s8 8 13-7'],
   ['textbox', '글상자', 'M4 7h24v18H4zM10 13h12M16 13v8'],
 ];
@@ -233,8 +235,8 @@ export function createControlInsertTool(options: {
     ({ kind: newDrawingShape(kind).kind, box }) as ControlInsertOptions;
 
   async function insertAtCaret(kind: NewDrawingKind) {
-    if (kind === 'polygon') {
-      options.onStatus('자유선은 쪽에서 끌어 그려야 합니다.');
+    if (kind === 'polygon' || kind === 'corners' || kind === 'curve') {
+      options.onStatus('다각형, 곡선, 자유선은 쪽에서 직접 그려야 합니다.');
       return;
     }
     const caret = options.captureCaret();
@@ -297,7 +299,9 @@ export function createControlInsertTool(options: {
       started
         ? kind === 'polygon'
           ? '쪽에서 선을 따라 끄세요. 시작한 곳에서 끝내면 닫힌 도형이 됩니다. Esc 키는 그만둡니다.'
-          : '쪽에서 끌어 그리세요. Enter 키는 커서 자리에 넣고, Esc 키는 그만둡니다.'
+          : kind === 'corners' || kind === 'curve'
+            ? '점을 놓을 곳을 차례로 누르세요. 두 번 누르면 끝나고, 첫 점을 누르면 닫힌 도형이 됩니다. Backspace 키는 마지막 점을 지우고, Esc 키는 그만둡니다.'
+            : '쪽에서 끌어 그리세요. Enter 키는 커서 자리에 넣고, Esc 키는 그만둡니다.'
         : '쪽 보기에서만 도형을 그릴 수 있습니다.',
     );
     if (!started) options.onClose();

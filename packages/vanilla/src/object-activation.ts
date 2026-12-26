@@ -30,6 +30,8 @@ export function bindObjectActivation<State extends { token?: StateToken }>(optio
   prepare?(event: MouseEvent): Promise<PreparedObjectActivation<State> | null> | undefined;
   capture(): State | undefined;
   current?(state: State): boolean;
+  /** Goes into an object that is pressed twice, in place of its properties. */
+  enter?(target: CanvasObjectTarget, point: { x: number; y: number }): boolean;
   onError(error: unknown): void;
 }) {
   const listeners = new Set<(event: CanvasObjectActivation) => void | Promise<void>>();
@@ -74,6 +76,7 @@ export function bindObjectActivation<State extends { token?: StateToken }>(optio
     });
     event.preventDefault();
     event.stopPropagation();
+    if (options.enter?.(target, point)) return;
     // Snapshot registration order across reentrant subscription changes.
     for (const callback of Array.from(listeners)) {
       if (closed || !current(state)) break;

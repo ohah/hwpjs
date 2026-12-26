@@ -200,7 +200,7 @@ test('a drawn shape is selected, and a text box takes the caret instead', async 
   assert.deepEqual(h.calls[3].payload.options, { kind: 'polygon', box: { ...box, points } });
   await h.draw('polygon', { kind: 'caret' });
   assert.equal(h.calls.length, 4);
-  assert.match(h.statuses.at(-1)!, /끌어 그려야/);
+  assert.match(h.statuses.at(-1)!, /직접 그려야/);
 });
 
 test('a memo is about the selected text, or about the word at the caret', async () => {

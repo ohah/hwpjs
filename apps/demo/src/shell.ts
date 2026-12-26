@@ -171,6 +171,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'character-properties',
       'paragraph-properties',
       'paragraph-style',
+      'drop-cap',
       'paragraph-bullets',
       'paragraph-number',
       'paragraph-number-shape',
@@ -245,6 +246,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'select-group-object',
       'object-group',
       'object-ungroup',
+      'object-points',
       'object-turn-right',
       'object-turn-left',
       'object-turn',
@@ -324,6 +326,7 @@ const labels = new Map<DemoCommand, string>([
   ['page-border', '쪽 테두리/배경'],
   ['document-info', DEMO_COMMAND_REGISTRY['document-info'].label],
   ['make-contents', DEMO_COMMAND_REGISTRY['make-contents'].label],
+  ['drop-cap', DEMO_COMMAND_REGISTRY['drop-cap'].label],
   ['cross-reference', DEMO_COMMAND_REGISTRY['cross-reference'].label],
   ...(
     [

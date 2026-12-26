@@ -2,9 +2,10 @@ import type { DrawingInsertBox, DrawingInsertKind, PageAreaInsertKind } from '@h
 
 /**
  * What a user draws. An arrow is a line and a rounded rectangle a rectangle in the document. A
- * polygon goes where the pointer went.
+ * polygon goes where the pointer went, and `corners` make one with a press for each of them. A curve
+ * goes smoothly through the places that were pressed.
  */
-export type NewDrawingKind = DrawingInsertKind | 'arrow' | 'rounded-rectangle';
+export type NewDrawingKind = DrawingInsertKind | 'arrow' | 'rounded-rectangle' | 'corners';
 export type PageAreaKind = PageAreaInsertKind;
 export interface ParagraphPlace {
   readonly section: number;

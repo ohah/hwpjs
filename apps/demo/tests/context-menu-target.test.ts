@@ -498,7 +498,7 @@ test('그림과 단일 셀은 다문단 캡처 포트가 있어도 기존 메뉴
         contextCommandIds(kind).filter(
           (id) =>
             !id.startsWith('align-') &&
-            !/^object(s-|-to-|-for|-back|-group|-ungroup|-turn|-flip)/.test(id),
+            !/^object(s-|-to-|-for|-back|-group|-ungroup|-points|-turn|-flip)/.test(id),
         ),
       );
     } finally {

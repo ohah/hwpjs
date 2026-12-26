@@ -7,6 +7,8 @@ type Field = HTMLInputElement | HTMLSelectElement;
 const wraps = { 0: '어울림', 1: '자리 차지', 2: '글 뒤로', 3: '글 앞으로' };
 const lines = { 0: '없음', 1: '실선', 3: '파선', 2: '점선', 4: '일점쇄선', 5: '이점쇄선' };
 const effects = { 0: '효과 없음', 1: '회색조', 2: '흑백' };
+const captionSides = { 0: '왼쪽', 1: '오른쪽', 2: '위', 3: '아래' };
+const numberings = { 0: '없음', 1: '그림', 2: '표', 3: '수식' };
 const shadows = { 0: '없음', 1: '왼쪽 위', 2: '오른쪽 위', 3: '왼쪽 아래', 4: '오른쪽 아래' };
 
 /**
@@ -158,6 +160,8 @@ export function objectLookFields(doc: Document, looks: readonly ObjectLook[]) {
     },
   );
   width.disabled = height.disabled = looks.some((look) => !look.sizable || look.fixedSize);
+  /** 묶음 안의 개체는 묶음 안의 자리와 모양만 있다. */
+  const whole = looks.every((look) => look.inside === undefined);
   const inLine = check(
     basic,
     '글자처럼 취급',
@@ -218,18 +222,86 @@ export function objectLookFields(doc: Document, looks: readonly ObjectLook[]) {
   fixed.addEventListener('change', () => {
     width.disabled = height.disabled = fixed.checked || looks.some((look) => !look.sizable);
   });
+  const guarded = check(
+    basic,
+    '개체 보호',
+    shared((look) => look.locked),
+    (chosen, value) => {
+      chosen.locked = value;
+    },
+  );
+  guarded.disabled = looks.some((look) => look.locked === null);
+  guarded.title = guarded.disabled
+    ? 'HWP 문서에는 개체 보호를 저장할 자리가 없습니다.'
+    : '보호한 개체는 끌리거나 지워지지 않습니다.';
+  const counted = choice(
+    basic,
+    '번호 종류',
+    numberings,
+    shared((look) => look.numbers),
+    (chosen, value) => {
+      chosen.numbers = Number(value);
+    },
+  );
+  counted.disabled = looks.some((look) => look.numbers === null);
+  if (!whole)
+    for (const field of [inLine, floating[0], fixed, guarded, counted])
+      field.closest('label')!.hidden = true;
 
-  const margins = page('여백');
-  for (const [index, title] of ['왼쪽', '오른쪽', '위쪽', '아래쪽'].entries())
-    number(
-      margins,
-      `${title} (mm)`,
-      shared((look) => look.margins[index]),
-      [0, 115, 0.1],
+  if (looks.every((look) => look.caption)) {
+    const panel = page('캡션');
+    const read = <T>(take: (caption: NonNullable<ObjectLook['caption']>) => T) =>
+      shared((look) => take(look.caption!));
+    choice(
+      panel,
+      '위치',
+      captionSides,
+      read((caption) => caption.side),
       (chosen, value) => {
-        (chosen.margins ??= [])[index] = value;
+        (chosen.caption ??= {}).side = Number(value);
       },
     );
+    number(
+      panel,
+      '크기 (mm)',
+      read((caption) => caption.width),
+      [1, 1000, 0.1],
+      (chosen, value) => {
+        (chosen.caption ??= {}).width = value;
+      },
+    );
+    number(
+      panel,
+      '개체와의 간격 (mm)',
+      read((caption) => caption.gap),
+      [0, 115, 0.1],
+      (chosen, value) => {
+        (chosen.caption ??= {}).gap = value;
+      },
+    );
+    check(
+      panel,
+      '여백 부분까지 너비 확대',
+      read((caption) => caption.whole),
+      (chosen, value) => {
+        (chosen.caption ??= {}).whole = value;
+      },
+    );
+  }
+
+  if (looks.every((look) => look.margins)) {
+    const margins = page('여백');
+    for (const [index, title] of ['왼쪽', '오른쪽', '위쪽', '아래쪽'].entries())
+      number(
+        margins,
+        `${title} (mm)`,
+        shared((look) => look.margins![index]),
+        [0, 115, 0.1],
+        (chosen, value) => {
+          (chosen.margins ??= [])[index] = value;
+        },
+      );
+  }
 
   if (looks.some((look) => look.line)) {
     const panel = page('선');

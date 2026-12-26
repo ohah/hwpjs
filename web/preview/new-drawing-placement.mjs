@@ -12,6 +12,7 @@ const isLine = (kind) => kind === 'line' || kind === 'arrow';
 /** The kind that a chosen shape has in the document, and what sets it apart from that kind. */
 export function newDrawingShape(kind) {
   if (kind === 'arrow') return { kind: 'line', box: { arrow: 'end' } };
+  if (kind === 'corners') return { kind: 'polygon', box: {} };
   if (kind === 'rounded-rectangle')
     return { kind: 'rectangle', box: { corner: NEW_DRAWING_CORNER } };
   return { kind, box: {} };
@@ -101,9 +102,10 @@ function simplified(points, tolerance) {
 
 /**
  * The polygon of a line drawn by hand through these document points, kept on the paper. Null for a
- * press without a drag. Ends that nearly meet are joined.
+ * press without a drag. Ends that nearly meet are joined. With `exact` every point was meant, so all
+ * of them stay.
  */
-export function drawnPolygon(paper, trail) {
+export function drawnPolygon(paper, trail, { exact = false } = {}) {
   const kept = trail.map(({ x, y }) => ({
     x: clamp(x, paper.x, paper.x + paper.width),
     y: clamp(y, paper.y, paper.y + paper.height),
@@ -113,7 +115,7 @@ export function drawnPolygon(paper, trail) {
   const end = kept.at(-1);
   if (reach(kept[0]) > closing * 2 && Math.hypot(end.x - kept[0].x, end.y - kept[0].y) <= closing)
     kept.push({ ...kept[0] });
-  let line = simplified(kept, steady);
+  let line = exact ? kept : simplified(kept, steady);
   for (let tolerance = steady * 2; line.length > maxPoints; tolerance *= 2)
     line = simplified(kept, tolerance);
   // A polygon has three points, also when it is straight.
@@ -250,7 +252,7 @@ export function pageOpening(content, layout, caret, fallback) {
   return line ?? host;
 }
 
-/** The middle of a drawing on its page, or of the line that is all of it, in document pixels. */
+/** The middle of a drawing on its page, or a point of the line that is all of it, in document pixels. */
 export function drawingCenter(page, box) {
   let [x, y] = [box.width / 2, box.height / 2];
   if (box.quadrant) {
@@ -258,9 +260,8 @@ export function drawingCenter(page, box) {
     x = box.width * (right ? Math.SQRT1_2 : 1 - Math.SQRT1_2);
     y = box.height * (down ? Math.SQRT1_2 : 1 - Math.SQRT1_2);
   } else if (box.points) {
-    const [from, to] = box.points;
-    x = (from[0] + to[0]) / 2;
-    y = (from[1] + to[1]) / 2;
+    // A curve is sure to go through its points only.
+    [x, y] = box.points[Math.floor(box.points.length / 2)];
   }
   return {
     x: page.paper.x + (box.x + x) / unitsPerPixel,

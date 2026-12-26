@@ -1,7 +1,9 @@
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
+import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 import { objectMovePlacement } from './object-move-geometry.mjs';
 import { rewrittenFrame } from './object-frame.mjs';
+import { groupMembers, memberBox, objectDetail } from './object-details.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 
 const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
@@ -104,6 +106,7 @@ export function objectLook(content, target) {
   const stroke = shape ? strokeOf(row) : null;
   const paint = first(row, (part) => part.paint);
   const fill = shape && !line ? fillOf(content, target, row) : null;
+  const detail = objectDetail(content, target);
   return {
     section: target.section,
     node: nodeOf(target),
@@ -119,6 +122,10 @@ export function objectLook(content, target) {
       (margin) => margin ?? 0,
     ),
     fixedSize: first(row, (part) => part.size_protected ?? part.sizeProtected) === true,
+    // HWP has no place for the protection of an object.
+    locked: detail && content.format === 'hwpx' ? detail.locked : null,
+    numbers: detail?.number ?? null,
+    caption: detail?.caption ?? null,
     // HWP keeps the mark for a fixed size only beside a paragraph.
     fixable:
       content.format === 'hwpx' || objectMovePlacement(content, target)?.verticalReference === 2,
@@ -138,6 +145,86 @@ export function objectLook(content, target) {
   };
 }
 
+/** Objects of a group stand in lists of their kinds. HWP keeps their looks in a list of its own. */
+function memberRow(content, section, { nodes }) {
+  const known = (row) => row.section === section && nodes.includes(memberNode(row));
+  for (const key of [
+    'ellipses',
+    'lines',
+    'groupRectangles',
+    'groupCurves',
+    'polygons',
+    'drawings',
+  ]) {
+    const row = content[key]?.find(known);
+    if (row) return key === 'lines' ? { ...row, primitive: 'line' } : row;
+  }
+  const styles = content.hwp5DrawingStyles?.find(
+    (row) => row.section === section && nodes.includes(row.component_node),
+  );
+  const plan = styles && hwp5DrawingPaintPlan(styles);
+  return plan?.state === 'planned'
+    ? {
+        section,
+        drawingNode: styles.component_node,
+        source: { hwp5: { paintPlan: plan }, stroke: plan.stroke, paint: plan.paint },
+      }
+    : null;
+}
+const memberNode = (row) =>
+  row.drawingNode ?? row.rectangleNode ?? row.curveNode ?? row.lineNode ?? row.source?.node;
+
+/** What the window shows of an object in a group: its place there, its line, its fill and its picture. */
+export function memberLook(content, group, node) {
+  const members = groupMembers(content, group);
+  const detail = members.find((row) => row.nodes[0] === node);
+  if (!detail?.corners) return null;
+  const same = (own) => detail.nodes.includes(own);
+  const picture = content.pictures?.find(
+    (row) => row.section === group.section && same(row.pictureNode),
+  );
+  const target = picture
+    ? { kind: 'picture', section: group.section, pictureNode: picture.pictureNode }
+    : { kind: 'drawing', section: group.section, drawingNode: node };
+  const row = picture ?? memberRow(content, group.section, detail);
+  const inner = members.length && content.objectDetails.some((item) => item.parent === node);
+  const stroke = row && !picture && !inner ? strokeOf(row) : null;
+  const line = row?.primitive === 'line';
+  const paint = row && first(row, (part) => part.paint);
+  const fill = row && !picture && !inner && !line ? fillOf(content, target, row) : null;
+  const { x, y, width, height } = memberBox(detail);
+  return {
+    section: group.section,
+    node: group.drawingNode,
+    inside: node,
+    kind: inner ? 'group' : line ? 'line' : target.kind,
+    width: Math.round(width),
+    height: Math.round(height),
+    horizontalOffset: Math.round(x),
+    verticalOffset: Math.round(y),
+    sizable: false,
+    inLine: false,
+    placed: true,
+    wrap: null,
+    wraps: [],
+    margins: null,
+    fixedSize: false,
+    fixable: false,
+    locked: null,
+    numbers: null,
+    caption: null,
+    line: stroke && { style: stroke.style, width: stroke.width, color: css(stroke.color ?? 0) },
+    fill,
+    picture: picture ? pictureLook(picture) : null,
+    shadow: fill !== null && {
+      kind: paint?.shadow_type ?? 0,
+      color: css(paint?.shadow?.color ?? 0xb2b2b2),
+      x: Math.abs(paint?.shadow?.x ?? 0),
+      y: Math.abs(paint?.shadow?.y ?? 0),
+    },
+  };
+}
+
 const rgb = (color) => Number.parseInt(color.slice(1), 16);
 /** Which way a parallel shadow falls: to the left or the right, up or down. */
 export const shadowSides = (kind) => [kind % 2 ? -1 : 1, kind > 2 ? 1 : -1];
@@ -146,9 +233,18 @@ export const shadowSides = (kind) => [kind % 2 ? -1 : 1, kind > 2 ? 1 : -1];
 export function lookEdits(look, chosen) {
   const edits = [];
   const add = (change, more) =>
-    edits.push({ action: 'rewrite', change, section: look.section, node: look.node, ...more });
+    edits.push({
+      action: 'rewrite',
+      change,
+      section: look.section,
+      node: look.node,
+      ...(look.inside !== undefined && { inside: look.inside }),
+      ...more,
+    });
   const has = (key) => chosen[key] !== undefined && look[key] !== null && look[key] !== undefined;
   const differs = (key) => has(key) && chosen[key] !== look[key];
+  // A protected object takes nothing else, so its protection goes first and comes last.
+  if (look.locked && chosen.locked === false) add('lock', { value: 0 });
   if (look.sizable && (differs('width') || differs('height')))
     add('resize', {
       width: chosen.width ?? look.width,
@@ -158,7 +254,11 @@ export function lookEdits(look, chosen) {
     });
   const inLine = chosen.inLine ?? look.inLine;
   if (differs('inLine')) add('stand', { value: inLine ? 1 : 0 });
-  if (!inLine) {
+  if (look.inside !== undefined) {
+    const x = (chosen.horizontalOffset ?? look.horizontalOffset) - look.horizontalOffset,
+      y = (chosen.verticalOffset ?? look.verticalOffset) - look.verticalOffset;
+    if (x || y) add('shift', { x, y });
+  } else if (!inLine) {
     // An object from a line of the text can have an old wrap that the page does not show.
     const wrap = chosen.wrap ?? (look.inLine && look.wraps.length < 4 ? 3 : look.wrap);
     if (wrap !== look.wrap) add('flow', { value: wrap });
@@ -197,7 +297,19 @@ export function lookEdits(look, chosen) {
       });
     }
   }
+  if (differs('numbers')) add('number-kind', { value: chosen.numbers });
+  if (has('caption')) {
+    const caption = { ...look.caption, ...chosen.caption };
+    if (['side', 'gap', 'width', 'whole'].some((key) => caption[key] !== look.caption[key]))
+      add('caption', {
+        value: caption.side,
+        x: caption.gap,
+        y: caption.whole ? 1 : 0,
+        width: Math.max(1, caption.width),
+      });
+  }
   // A size that is fixed takes no other one, so this comes last.
   if (look.fixable && differs('fixedSize')) add('fix-size', { value: chosen.fixedSize ? 1 : 0 });
+  if (look.locked === false && chosen.locked) add('lock', { value: 1 });
   return edits;
 }

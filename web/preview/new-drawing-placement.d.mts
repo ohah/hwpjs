@@ -39,7 +39,11 @@ export function newDrawingBox(
   paper: Rectangle,
   rectangle: DrawnRectangle,
 ): NewDrawingBox;
-export function drawnPolygon(paper: Rectangle, trail: readonly Point[]): NewDrawingBox | null;
+export function drawnPolygon(
+  paper: Rectangle,
+  trail: readonly Point[],
+  options?: Readonly<{ exact?: boolean }>,
+): NewDrawingBox | null;
 export function drawingCenter(
   page: LayoutPage,
   box: Rectangle & Pick<NewDrawingBox, 'quadrant' | 'points'>,

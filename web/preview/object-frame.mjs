@@ -1,6 +1,7 @@
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { floatingEquationSource } from './floating-equation.mjs';
 import { groupAround } from './object-arrangement.mjs';
+import { objectDetail } from './object-details.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 
@@ -82,13 +83,16 @@ export function rewrittenFrame(content, target) {
   const absolute =
     (found.geometry.width_relative ?? found.geometry.widthRelative) === 4 &&
     (found.geometry.height_relative ?? found.geometry.heightRelative) === 2;
-  const component = found.source?.component;
+  const component = found.source?.component,
+    detail = objectDetail(content, target);
   const sides = !turned
     ? [frame.width, frame.height]
-    : (cornerSides(found.corners) ??
+    : (detail?.sides ??
+      cornerSides(found.corners) ??
       sidesInBox(frame, angle) ??
       (component && [component.current_width, component.current_height]));
-  const guarded = (found.row?.size_protected ?? found.row?.sizeProtected) === true;
+  const locked = detail?.locked === true;
+  const guarded = locked || (found.row?.size_protected ?? found.row?.sizeProtected) === true;
   return {
     section,
     node,
@@ -102,7 +106,7 @@ export function rewrittenFrame(content, target) {
     },
     editable: {
       size: absolute && !guarded && sides !== null && sides !== undefined,
-      position: frame.treatAsCharacter === false,
+      position: !locked && frame.treatAsCharacter === false,
     },
   };
 }

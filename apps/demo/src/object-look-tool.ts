@@ -3,6 +3,7 @@ import type { HeadlessEditor } from '@hwpjs/core';
 import type { HeldObjects } from '@hwpjs/vanilla';
 import {
   lookEdits,
+  memberLook,
   objectLook,
   type ChosenLook,
   type ObjectLook,
@@ -28,7 +29,11 @@ export function createObjectLookTool(options: {
     open(held: HeldObjects | null | undefined, more?: () => void): boolean {
       if (dialog || !held || options.root.querySelector('dialog[open]')) return false;
       const { content } = options.editor.getEditorState();
-      const looks = held.targets.map((target) => objectLook(content, target));
+      const [group] = held.targets;
+      const looks =
+        held.part !== undefined && group.kind === 'drawing'
+          ? [memberLook(content, group, held.part)]
+          : held.targets.map((target) => objectLook(content, target));
       if (!looks.length || looks.some((look) => !look)) return false;
       const own = looks as ObjectLook[];
       const doc = options.root.ownerDocument;
@@ -38,7 +43,12 @@ export function createObjectLookTool(options: {
       };
       const view = createDialogLayer(options.root, {
         role: 'object-look-dialog',
-        title: own.length > 1 ? `개체 속성 (${own.length}개)` : '개체 속성',
+        title:
+          own.length > 1
+            ? `개체 속성 (${own.length}개)`
+            : held.part === undefined
+              ? '개체 속성'
+              : '묶음 안의 개체 속성',
         mode: 'modal',
         onDismiss: dismiss,
       });
@@ -68,7 +78,12 @@ export function createObjectLookTool(options: {
           options.onStatus(String(error));
         });
       });
-      const others = more && own.length === 1 && own[0].kind !== 'group' && own[0].kind !== 'line';
+      const others =
+        more &&
+        own.length === 1 &&
+        own[0].kind !== 'group' &&
+        own[0].kind !== 'line' &&
+        held.part === undefined;
       view.footer.append(
         ...(others
           ? [

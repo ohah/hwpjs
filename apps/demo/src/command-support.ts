@@ -89,6 +89,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'objects-same-size': entry('너비와 높이를 같게', '개체'),
   'object-group': entry('개체 묶기', '개체'),
   'object-ungroup': entry('개체 풀기', '개체'),
+  'object-points': entry('점 편집', '개체'),
   'object-turn-right': entry('오른쪽으로 90도 회전', '개체'),
   'object-turn-left': entry('왼쪽으로 90도 회전', '개체'),
   'object-turn': entry('개체 회전', '개체'),
@@ -129,6 +130,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'master-page': entry('바탕쪽', '쪽'),
   'document-info': entry('문서 정보', '문서'),
   'make-contents': entry('차례 만들기', '문서'),
+  'drop-cap': entry('문단 첫 글자 장식', '서식'),
   'cross-reference': entry('상호 참조', '삽입'),
   'refresh-fields': entry('모두 새로 고침', '문서'),
   'follow-link': entry('링크로 이동', '문서', true),
@@ -508,6 +510,7 @@ const contextCommandGroups = [
   [
     'object-group',
     'object-ungroup',
+    'object-points',
     'object-turn-right',
     'object-turn-left',
     'object-turn',
@@ -626,6 +629,7 @@ const objectArrangeContextCommands: readonly ContextCommand[] = [
 const objectChangeContextCommands: readonly ContextCommand[] = [
   'object-group',
   'object-ungroup',
+  'object-points',
   'object-turn-right',
   'object-turn-left',
   'object-turn',
