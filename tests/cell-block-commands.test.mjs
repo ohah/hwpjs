@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cellBlockAvailability, closesCellBlock } from '../apps/demo/src/cell-block-commands.ts';
+import { takeInputMethodKey } from '../apps/demo/src/input-method-key.ts';
 import { mountCellBlockShortcuts } from '../apps/demo/src/cell-block-shortcut.ts';
 import { createGeneratedTableGridTool } from '../apps/demo/src/generated-table-grid-tool.ts';
 import { cellSelectors } from '../web/preview/cell-block-text.mjs';
@@ -148,7 +149,38 @@ test('letter keys edit the table only while cells are chosen', () => {
     'table-cell-split',
   ]);
   assert.equal(key('KeyC', { metaKey: true }), false);
-  assert.equal(key('KeyC', { isComposing: true }), false);
   chosen = false;
   assert.equal(key('KeyM'), false);
+});
+
+test('a letter that the input method takes runs its command and leaves no text', async () => {
+  const view = Object.assign(new EventTarget(), { setTimeout });
+  const input = {
+    value: '가나',
+    selectionStart: 1,
+    selectionEnd: 1,
+    ownerDocument: { defaultView: view },
+    setSelectionRange(start, end) {
+      Object.assign(this, { selectionStart: start, selectionEnd: end });
+    },
+  };
+  const ran = [];
+  takeInputMethodKey({ target: input }, () => ran.push(input.value));
+  let passed = 0;
+  view.addEventListener('input', () => passed++);
+  const send = (type) => {
+    const event = new Event(type, { cancelable: true });
+    Object.defineProperty(event, 'target', { value: input });
+    view.dispatchEvent(event);
+  };
+  send('compositionstart');
+  Object.assign(input, { value: '가ㅡ나', selectionStart: 2, selectionEnd: 2 });
+  send('input');
+  assert.deepEqual([input.value, input.selectionStart, passed, ran], ['가나', 1, 0, []]);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(ran, ['가나']);
+  // The next key writes again.
+  view.dispatchEvent(new Event('keydown'));
+  send('input');
+  assert.equal(passed, 1);
 });

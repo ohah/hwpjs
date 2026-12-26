@@ -1,4 +1,5 @@
 import type { DemoCommand } from './shell-contract.ts';
+import { inputMethodKey, takeInputMethodKey } from './input-method-key.ts';
 
 /** 한글처럼 셀 블록에서는 글자 키 하나로 표를 고친다. */
 const keys: Readonly<Record<string, DemoCommand>> = {
@@ -25,9 +26,6 @@ export function mountCellBlockShortcuts(options: {
     if (
       !command ||
       event.defaultPrevented ||
-      // 한글 입력기가 받은 키는 막을 수 없어 글자로 들어간다.
-      event.isComposing ||
-      event.keyCode === 229 ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -40,12 +38,16 @@ export function mountCellBlockShortcuts(options: {
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.repeat) return;
-    try {
-      if (!options.available(command)) return options.onUnavailable(command);
-      Promise.resolve(options.execute(command)).catch(options.onError);
-    } catch (error) {
-      options.onError(error);
-    }
+    const run = () => {
+      try {
+        if (!options.available(command)) return options.onUnavailable(command);
+        Promise.resolve(options.execute(command)).catch(options.onError);
+      } catch (error) {
+        options.onError(error);
+      }
+    };
+    if (inputMethodKey(event)) takeInputMethodKey(event, run);
+    else run();
   };
   options.root.addEventListener('keydown', keydown, true);
   return { dispose: () => options.root.removeEventListener('keydown', keydown, true) };

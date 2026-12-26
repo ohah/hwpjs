@@ -13,6 +13,7 @@ import {
 import {
   BLOCK_ONLY_SHORTCUTS,
   HANCOM_KEYMAP,
+  OBJECT_ONLY_SHORTCUTS,
   TABLE_ONLY_SHORTCUTS,
   hancomKeymapBeside,
 } from './hancom-keymap.ts';
@@ -259,6 +260,8 @@ export function mountShortcutSettings(options: {
         );
       if (binding && BLOCK_ONLY_SHORTCUTS.has(binding.command))
         return options.hasCellBlock?.() === true;
+      if (binding && OBJECT_ONLY_SHORTCUTS.has(binding.command))
+        return options.hasSelectedObject?.() === true;
       if (binding && TABLE_ONLY_SHORTCUTS.has(binding.command))
         return options.tableRowContext?.() === 'table';
       // 셀 블록에서 F7은 칸 전체를 고른다.
@@ -296,8 +299,9 @@ export function mountShortcutSettings(options: {
   marksHint.textContent = [
     '문서 입력 영역에서 이어 누르는 키',
     'Ctrl+G 다음 C 조판 부호, T 문단 부호, Q 100% 보기',
-    `Ctrl+N${alternative} 다음 N 각주, E 미주, I 그림, P 쪽 번호, S 쪽 감추기, T 표, C 캡션, L 문단 띠`,
-    'Ctrl+K 다음 H 링크, E 누름틀',
+    `Ctrl+N${alternative} 다음 N 각주, E 미주, I 그림, P 쪽 번호, S 쪽 감추기, T 표, C 캡션, L 문단 띠, M 수식, H 머리말, G 구역 설정`,
+    'Ctrl+K 다음 H 링크, E 누름틀, R 상호 참조, B 책갈피, N 문단 번호 모양, O 개요 번호 모양',
+    'Ctrl+Q 다음 F 찾기, A 바꾸기',
     'Ctrl+M 다음 K 검정, R 빨강, B 파랑, D 자주, G 초록, Y 노랑, C 청록, W 흰색',
   ].join(' · ');
   const locale = doc.createElement('select');

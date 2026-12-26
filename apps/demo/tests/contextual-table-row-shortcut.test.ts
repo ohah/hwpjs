@@ -352,7 +352,7 @@ test('IME, AltGraph, modifiers, repeats, unrelated inputs and disposal never ins
       { repeat: true },
       { metaKey: true, ctrlKey: false },
       { metaKey: true },
-      { altKey: true },
+      { altKey: true, shiftKey: true },
       { shiftKey: true },
       { target: { closest: () => null } },
     ])

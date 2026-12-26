@@ -1,9 +1,18 @@
 import type { DemoCommand } from './shell-contract.ts';
+import { inputMethodKey, takeInputMethodKey } from './input-method-key.ts';
 
 /** 웹한글처럼 앞 키를 누른 다음 뒤 키로 고르는 명령이다. 뒤 키에서는 Ctrl을 떼지 않아도 된다. */
 const sequences: Readonly<Record<string, Readonly<Record<string, DemoCommand>>>> = {
   KeyG: { KeyC: 'toggle-marks', KeyT: 'toggle-paragraph-marks', KeyQ: 'zoom-reset' },
-  KeyK: { KeyH: 'insert-link', KeyE: 'insert-click-field', KeyR: 'cross-reference' },
+  KeyK: {
+    KeyH: 'insert-link',
+    KeyE: 'insert-click-field',
+    KeyR: 'cross-reference',
+    KeyB: 'insert-bookmark',
+    KeyN: 'paragraph-number-shape',
+    KeyO: 'outline-shape',
+  },
+  KeyQ: { KeyF: 'find', KeyA: 'replace' },
   KeyM: {
     KeyK: 'text-color-black',
     KeyR: 'text-color-red',
@@ -25,6 +34,9 @@ const sequences: Readonly<Record<string, Readonly<Record<string, DemoCommand>>>>
     KeyT: 'insert-table',
     KeyA: 'table-divide',
     KeyZ: 'table-join',
+    KeyM: 'insert-equation',
+    KeyH: 'insert-header',
+    KeyG: 'section-settings',
   },
 };
 // Ctrl+N은 Windows 브라우저가 새 창에 쓴다. 웹한글도 Alt+N을 함께 받는다.
@@ -59,8 +71,8 @@ export function mountSequenceShortcuts(options: {
     if (
       closed ||
       event.defaultPrevented ||
-      event.isComposing ||
-      event.keyCode === 229 ||
+      // 뒤 키는 한글 입력 상태에서도 명령이다. 앞 키는 조합이 끝난 다음에 받는다.
+      (inputMethodKey(event) && !previous) ||
       event.repeat ||
       event.metaKey ||
       event.shiftKey ||
@@ -77,17 +89,23 @@ export function mountSequenceShortcuts(options: {
       event.preventDefault();
       event.stopImmediatePropagation();
       // A recognized sequence must never turn its terminal key into a text edit.
-      try {
-        if (!options.available(command)) {
-          options.onUnavailable?.(command);
-          return;
+      const run = () => {
+        if (closed) return;
+        try {
+          if (!options.available(command)) {
+            options.onUnavailable?.(command);
+            return;
+          }
+          Promise.resolve(options.execute(command)).catch(options.onError);
+        } catch (error) {
+          options.onError(error);
         }
-        Promise.resolve(options.execute(command)).catch(options.onError);
-      } catch (error) {
-        options.onError(error);
-      }
+      };
+      if (inputMethodKey(event)) takeInputMethodKey(event, run);
+      else run();
       return;
     }
+    if (inputMethodKey(event)) return;
     const alt =
       event.altKey && !event.ctrlKey && options.altPrefix === true && altPrefixes.has(event.code);
     if (!Object.hasOwn(sequences, event.code) || (!alt && (event.altKey || !event.ctrlKey))) return;

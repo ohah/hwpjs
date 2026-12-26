@@ -67,6 +67,7 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
     'Smaller text',
     ['KeyR', ['Alt', 'Shift']],
     ['BracketLeft', ['Control'], pc],
+    ['KeyR', ['Meta', 'Shift'], mac],
   ],
   'widen-char-spacing': ['자간 넓게', 'Wider spacing', ['KeyW', ['Alt', 'Shift']]],
   'narrow-char-spacing': ['자간 좁게', 'Tighter spacing', ['KeyN', ['Alt', 'Shift']]],
@@ -144,6 +145,11 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
   'table-sum': ['블록 합계', 'Block sum', ['KeyS', ['Control', 'Shift']]],
   'table-average': ['블록 평균', 'Block average', ['KeyA', ['Control', 'Shift']]],
   'table-product': ['블록 곱', 'Block product', ['KeyP', ['Control', 'Shift']]],
+  'generated-table-delete-row': ['줄 지우기', 'Delete row', ['Backspace', ['Control']]],
+  'object-to-front': ['맨 앞으로', 'Bring to front', ['PageUp', ['Shift']]],
+  'object-to-back': ['맨 뒤로', 'Send to back', ['PageDown', ['Shift']]],
+  'column-settings': ['다단 설정', 'Columns', ['Enter', ['Control', 'Alt']]],
+  'paragraph-bullets': ['글머리표 적용/해제', 'Toggle bullets', ['Delete', ['Control', 'Shift']]],
   'generated-table-insert-column': [
     '칸 추가하기',
     'Insert column',
@@ -159,8 +165,14 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
 };
 /** 표 밖에서는 이 키가 본문에서 하던 일을 그대로 한다. */
 export const TABLE_ONLY_SHORTCUTS: ReadonlySet<string> = new Set([
+  'generated-table-delete-row',
   'generated-table-insert-column',
   'generated-table-delete-column',
+]);
+/** 개체를 골랐을 때만 쓴다. 본문에서는 같은 키가 한 쪽씩 선택한다. */
+export const OBJECT_ONLY_SHORTCUTS: ReadonlySet<string> = new Set([
+  'object-to-front',
+  'object-to-back',
 ]);
 /** 셀 블록에서만 쓴다. */
 export const BLOCK_ONLY_SHORTCUTS: ReadonlySet<string> = new Set([
