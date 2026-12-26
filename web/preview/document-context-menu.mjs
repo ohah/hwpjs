@@ -66,7 +66,8 @@ export function createDocumentContextMenu({
   const events = new AbortController();
   let closed = false,
     previous = null,
-    rendering = false;
+    rendering = false,
+    at = null;
   const composingTargets = new Set();
   const hasComposition = () => {
     // Detached inputs may never emit compositionend/blur. Unknown connectivity stays guarded.
@@ -82,6 +83,14 @@ export function createDocumentContextMenu({
     const focus = previous;
     previous = null;
     if (restore && focus?.isConnected !== false) focus?.focus?.({ preventScroll: true });
+  };
+  // Rows can appear while the menu is open; the last one must stay inside the window.
+  const place = () => {
+    if (menu.hidden || !at) return;
+    const box = menu.getBoundingClientRect(),
+      view = document.defaultView;
+    menu.style.left = `${Math.max(4, Math.min(at.x, view.innerWidth - box.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(at.y, view.innerHeight - box.height - 4))}px`;
   };
   const render = () => {
     if (closed || rendering) return;
@@ -111,6 +120,7 @@ export function createDocumentContextMenu({
         buttons.push(button);
       }
       menu.replaceChildren(...buttons);
+      place();
       if (!menu.hidden && focusInside)
         (
           buttons.find((button) => button.dataset.commandId === id && !button.disabled) ??
@@ -127,10 +137,8 @@ export function createDocumentContextMenu({
     if (!menu.children.length) return false;
     if (menu.hidden) previous = document.activeElement;
     menu.hidden = false;
-    const box = menu.getBoundingClientRect(),
-      view = document.defaultView;
-    menu.style.left = `${Math.max(4, Math.min(x, view.innerWidth - box.width - 4))}px`;
-    menu.style.top = `${Math.max(4, Math.min(y, view.innerHeight - box.height - 4))}px`;
+    at = { x, y };
+    place();
     // A pointer marks its own item; the arrow keys start from the menu itself.
     ((keyboard && enabled()[0]) || menu).focus();
     return true;
