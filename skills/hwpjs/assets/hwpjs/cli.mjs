@@ -18850,7 +18850,8 @@ var init_equation_engine = __esmMin((() => {
 /**
 * `value` is the first row of the second table, or degrees clockwise. `members` are the objects of a
 * new group with their places in it, in HWPUNIT. The group stands where the first one stood.
-* `width` and `height` are the size of an object before it turns. `x` and `y` are the new distances of
+* `width` and `height` are the size of an object before it turns, or that of a table, whose cells keep
+* theirs. `x` and `y` are the new distances of
 * a floating object, the side that a new size leaves alone (0 is the start, 1 the middle, 2 the
 * end), the brightness and the contrast of a picture, or the distances of a shadow, whose kind is
 * `value`. A line has its width in `width` and its style in `value`, and a fill is 0 for none or 1
@@ -18905,6 +18906,7 @@ var init_section_rewrite = __esmMin((() => {
 		"table-flip-rows",
 		"table-flip-columns",
 		"table-transpose",
+		"table-size",
 		"picture-look",
 		"shadow",
 		"fix-size",
