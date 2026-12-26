@@ -3,6 +3,18 @@ import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 
+/** Whether a table stands between the paragraphs and has the text go on below it. */
+export function keepsTextBelow({ table, inline, paperFlow } = {}) {
+  const source = table?.sourceGeometry;
+  return (
+    !inline &&
+    !paperFlow &&
+    source?.geometry?.treat_as_character === false &&
+    source.text_wrap === 1 &&
+    source.vertical_relative === 2
+  );
+}
+
 /**
  * Text goes on right below a table that keeps it above and below. The space after its paragraph and
  * the space before the next one were used up above the table: 24 of 24 saved paragraphs start there.
@@ -15,14 +27,7 @@ export function withoutSpaceBelowTables(sequence, entries, flows = []) {
   let below = false;
   return sequence.filter((row) => {
     if (row.tableIndex !== undefined) {
-      const { table, inline, paperFlow } = entries[row.tableIndex] ?? {},
-        source = table?.sourceGeometry;
-      below =
-        !inline &&
-        !paperFlow &&
-        source?.geometry?.treat_as_character === false &&
-        source.text_wrap === 1 &&
-        source.vertical_relative === 2;
+      below = keepsTextBelow(entries[row.tableIndex]);
       return true;
     }
     if (below && row.kind === 'gap' && !row.ownLine && !turned.has(row.paragraph)) return false;

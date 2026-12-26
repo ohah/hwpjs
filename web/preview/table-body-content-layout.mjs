@@ -382,7 +382,7 @@ export function layoutTableBodyContent(
     entries.push({
       inlineHostLeading:
         inline && !mixedInline
-          ? inlineTableHostLeading(table, host, measured.grid.height, measure)
+          ? inlineTableHostLeading(table, host, measured.grid.height + top + bottom, measure)
           : 0,
       table,
       measured,

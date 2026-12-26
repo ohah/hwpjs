@@ -13,6 +13,8 @@ import { repeatedCellTableBody } from './repeated-cell-table-body.mjs';
 import { projectCellTableHeaders } from './table-cell-header-projection.mjs';
 import { inlineTableGroupRows } from './inline-table-group-rows.mjs';
 import { bandsWithHostLeading } from './inline-table-host-leading.mjs';
+import { keepsTextBelow } from './below-host-floating-table-flow.mjs';
+import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { automaticCellCutMode } from './automatic-cell-cut-policy.mjs';
 import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 import { wholeTableNoteReferences } from './whole-table-note-references.mjs';
@@ -167,8 +169,11 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       minimumPages.get(`${row.tableIndex}:${row.mandatoryCellFragment}`) ?? 0,
     );
   };
-  let inspections = 0;
+  let inspections = 0,
+    previous = null;
   for (const item of sequence) {
+    const under = previous;
+    previous = item;
     if (
       !item ||
       item.inlineTableAnchors !== undefined ||
@@ -255,6 +260,10 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
           beforeRows: rows,
           bodyFlows: flows,
           minimumRowPage,
+          // The space above this paragraph went into the table before, and the place still counts it.
+          spaceAbove: keepsTextBelow(entries[under?.tableIndex])
+            ? paragraphSpacePixels(entry.host?.paragraphShape?.before)
+            : 0,
         });
         if (plan.state !== 'planned')
           return {

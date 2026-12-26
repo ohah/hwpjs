@@ -5,6 +5,7 @@ import { layoutContent } from '../../web/preview/layout.mjs';
 import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-table-flow.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
+import { planCellTableBodyPages } from '../../web/preview/table-cell-body-plan.mjs';
 import { prepareTablePageBands } from '../../web/preview/table-page-bands.mjs';
 import { sourceTableRowHorizontals } from '../../web/preview/source-table-row-horizontals.mjs';
 
@@ -396,4 +397,52 @@ test('a paragraph below a table keeps the space above it only on a page of its o
     withoutSpaceBelowTables(sequence, entries, [{ paragraph: 1, page_break: true }]),
     sequence,
   );
+});
+
+test('a table right below another counts its place from above the space of its paragraph', () => {
+  const { table, measured } = oneRow([1]),
+    flow = (paragraph) => ({
+      section: 0,
+      paragraph,
+      top_level: true,
+      column_break: false,
+      page_break: false,
+      single_column: true,
+    }),
+    // A page of 800 pixels, and a place 40 pixels below the paragraph.
+    setting = {
+      gutter_type: 'left_only',
+      width: 37500,
+      height: 60000,
+      orientation: 'widely',
+      duplicate_margins: 0,
+      margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+    };
+  Object.assign(table, {
+    pagination: { page_break: 'cell' },
+    sourceGeometry: {
+      geometry: { treat_as_character: false, vertical_offset: 3000 },
+      vertical_relative: 2,
+      vertical_alignment: 0,
+      flow_with_text: true,
+      allow_overlap: false,
+    },
+  });
+  table.hostParagraph = 1;
+  const gap = (spaceAbove) => {
+    const plan = planCellTableBodyPages(table, measured, setting, flow(1), {
+      beforeRows: [{ kind: 'gap', section: 0, paragraph: 0, height: 100 }],
+      bodyFlows: [flow(0)],
+      origin: { x: 0, y: 0 },
+      padding: 3,
+      frameInsets: { top: 2, bottom: 2 },
+      repeatedMargins: { top: 2, bottom: 2 },
+      spaceAbove,
+    });
+    assert.equal(plan.state, 'planned', plan.error);
+    return plan.leadingGap;
+  };
+  near(gap(0), 40);
+  near(gap(15), 25);
+  near(gap(60), 0);
 });

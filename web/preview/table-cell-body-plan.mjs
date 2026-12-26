@@ -30,6 +30,7 @@ export function planCellTableBodyPages(
     pageCapacities,
     paginateRows,
     repeatedMargins,
+    spaceAbove = 0,
     ...pageOptions
   } = {},
 ) {
@@ -124,7 +125,8 @@ export function planCellTableBodyPages(
             row.paragraph === table.hostParagraph,
         )?.y ?? occupied)
       : body.y;
-  let leadingGap = offset === null ? 0 : paragraphTableStart(anchor, occupied, body.y, offset).gap;
+  let leadingGap =
+    offset === null ? 0 : paragraphTableStart(anchor - spaceAbove, occupied, body.y, offset).gap;
   const framed = (gap) => {
     const result = frameMeasuredCellTable(measured, { top: gap, bottom: 0 });
     return result.state !== 'framed'

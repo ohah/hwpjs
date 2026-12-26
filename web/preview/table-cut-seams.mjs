@@ -57,11 +57,14 @@ export function seamBelow(seams, end) {
 }
 
 /**
- * A row that goes on stops a little above the end of the page: 101 units in 9 of 9 saved tables
- * whose rows fill the page. Whole rows use all of it.
+ * A row that goes on stops a little above the end of the page: 101 units in 32 of 86 saved tables.
+ * Of the others 13 use all of the page, as whole rows do here, and most end with their last line.
  */
 const ROW_ROOM = 101 * (96 / 7200);
-/** A page that began inside the table keeps more: 13 lines had 371 or more left, 6 of 7 less. */
+/**
+ * A page that began inside the table keeps more. No line that stayed there has less than 371 left,
+ * and six lines that went on would have had 349 or less.
+ */
 const NEXT_ROW_ROOM = 360 * (96 / 7200);
 
 /** The last place above `limit` where the table may end on a page. */
