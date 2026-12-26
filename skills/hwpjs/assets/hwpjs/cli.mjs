@@ -5602,7 +5602,8 @@ function checkedSectionSettings(input, { record, integer, flag }) {
 	const p = record(input, [], [
 		"pageStart",
 		"hideFirst",
-		"hideEmptyLine"
+		"hideEmptyLine",
+		"outline"
 	]);
 	const settings = {};
 	if (p.pageStart !== void 0) settings.pageStart = integer(p.pageStart, 0, 65535);
@@ -5611,10 +5612,11 @@ function checkedSectionSettings(input, { record, integer, flag }) {
 		settings.hideFirst = Object.fromEntries(parts.map((part) => [part, flag(hidden[part])]));
 	}
 	if (p.hideEmptyLine !== void 0) settings.hideEmptyLine = flag(p.hideEmptyLine);
+	if (p.outline !== void 0) settings.outline = integer(p.outline, 1, 65535);
 	if (!Object.keys(settings).length) throw invalid$21();
 	return settings;
 }
-function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine }) {
+function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine, outline }) {
 	const { masterPage, pageNumber, ...others } = hideFirst ?? {};
 	return {
 		...pageStart !== void 0 && { page_start: pageStart },
@@ -5623,7 +5625,8 @@ function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine }) {
 			master_page: masterPage,
 			page_number: pageNumber
 		} },
-		...hideEmptyLine !== void 0 && { hide_empty_line: hideEmptyLine }
+		...hideEmptyLine !== void 0 && { hide_empty_line: hideEmptyLine },
+		...outline !== void 0 && { outline }
 	};
 }
 /** A bookmark goes by its name, and the others by their number. */
@@ -5632,7 +5635,8 @@ function checkedCrossReference(input, { record, integer, flag }) {
 		"content",
 		"id",
 		"name",
-		"link"
+		"link",
+		"paragraph"
 	]);
 	const content = p.content ?? "number";
 	if (!objects.includes(p.object) || !contents.includes(content)) throw invalid$21();
@@ -5640,14 +5644,47 @@ function checkedCrossReference(input, { record, integer, flag }) {
 	for (const value of [p.text, p.name ?? "name"]) if (typeof value !== "string" || !value.isWellFormed() || !value || controls.test(value)) throw invalid$21();
 	if (p.text.length > 1e3 || (p.name?.length ?? 0) > 1e3) throw Error("LimitExceeded");
 	const named = p.object === "bookmark";
-	if (named !== (p.name !== void 0) || named === (p.id !== void 0) || p.name?.includes(";")) throw invalid$21();
+	const placed = p.paragraph !== void 0;
+	if (named !== (p.name !== void 0) || p.name?.includes(";")) throw invalid$21();
+	if (named === (placed || p.id !== void 0) || placed && p.object !== "outline") throw invalid$21();
+	if (placed && p.id !== void 0) throw invalid$21();
+	const place = placed && record(p.paragraph, ["section", "paragraph"]);
 	return {
 		object: p.object,
 		content,
 		text: p.text,
 		link: flag(p.link),
-		...named ? { name: p.name } : { id: integer(p.id, 0, 4294967295) }
+		...named ? { name: p.name } : place ? { paragraph: {
+			section: integer(place.section, 0, 4294967295),
+			paragraph: integer(place.paragraph, 0, 4294967294)
+		} } : { id: integer(p.id, 0, 4294967295) }
 	};
+}
+/** What cross references of one section show from now on. The places are those of the read. */
+function checkedFieldTexts(input, { record, integer }) {
+	if (!Array.isArray(input) || !input.length) throw invalid$21();
+	if (input.length > 4096) throw Error("LimitExceeded");
+	const controls = /[\u0000-\u001f]/;
+	return input.map((value) => {
+		const p = record(value, [
+			"section",
+			"paragraph",
+			"start",
+			"end",
+			"text"
+		]);
+		if (typeof p.text !== "string" || !p.text || !p.text.isWellFormed() || controls.test(p.text)) throw invalid$21();
+		if (p.text.length > 1e3) throw Error("LimitExceeded");
+		const start = integer(p.start, 0, 4294967295);
+		if (p.section !== input[0].section) throw invalid$21();
+		return {
+			section: integer(p.section, 0, 4294967295),
+			paragraph: integer(p.paragraph, 0, 4294967294),
+			start,
+			end: integer(p.end, start, 4294967295),
+			text: p.text
+		};
+	});
 }
 /** One stop, from the left edge of the text in HWPUNIT, for the paragraph and those behind it. */
 function checkedTabStop(input, { record, integer, flag }) {
@@ -5737,8 +5774,10 @@ function readReferenceSources(wasm, memory, name, firstParagraph) {
 		}),
 		styles: rows.styles.map((row) => ({
 			...place(row),
-			styleId: uint(row.style)
-		}))
+			styleId: uint(row.style),
+			id: uint(row.id)
+		})),
+		formulas: rows.formulas.map(uint)
 	};
 }
 /** The settings of an HWPX section in the shape that a change takes. */
@@ -5751,24 +5790,26 @@ function readHwpxSectionProperties(wasm, memory, section) {
 		masterPage,
 		pageNumber
 	};
-	if (row.section !== section || !Number.isInteger(row.page_start) || typeof row.hide_empty_line !== "boolean" || parts.some((part) => typeof hideFirst[part] !== "boolean")) throw Error("InvalidSectionSettings");
+	if (row.section !== section || !Number.isInteger(row.page_start) || typeof row.hide_empty_line !== "boolean" || !Number.isInteger(row.outline) || parts.some((part) => typeof hideFirst[part] !== "boolean")) throw Error("InvalidSectionSettings");
 	return {
 		section,
 		pageStart: row.page_start,
 		hideFirst,
-		hideEmptyLine: row.hide_empty_line
+		hideEmptyLine: row.hide_empty_line,
+		outline: row.outline
 	};
 }
 /** The same from the definition of an HWP5 section, whose bits stand in the order of the parts. */
-function hwp5SectionProperties(section, { flags, page_start: pageStart }) {
+function hwp5SectionProperties(section, { flags, page_start: pageStart, numbering_id: outline }) {
 	return {
 		section,
 		pageStart,
 		hideFirst: Object.fromEntries(parts.map((part, bit) => [part, Boolean(flags >>> bit & 1)])),
-		hideEmptyLine: Boolean(flags & 524288)
+		hideEmptyLine: Boolean(flags & 524288),
+		outline
 	};
 }
-var texts, parts, objects, contents, maxTime$1, invalid$21, crossReferenceWire, targetKinds;
+var texts, parts, objects, contents, maxTime$1, invalid$21, crossReferenceWire, fieldTextsWire, targetKinds;
 var init_document_properties = __esmMin((() => {
 	texts = [
 		"title",
@@ -5811,6 +5852,12 @@ var init_document_properties = __esmMin((() => {
 		},
 		reference
 	});
+	fieldTextsWire = (texts, firstParagraph) => texts.map(({ paragraph, start, end, text }) => ({
+		paragraph: paragraph + firstParagraph,
+		start,
+		end,
+		text
+	}));
 	targetKinds = [
 		"table",
 		"picture",
@@ -23958,8 +24005,10 @@ function checkedNumbering(input, { record, integer }) {
 		"paragraphs",
 		"id",
 		"restart",
-		"picture"
+		"picture",
+		"outline"
 	]);
+	if (p.outline !== void 0 && (p.outline !== true || !p.levels || p.id !== void 0)) throw Error("InvalidControlInsertRequest");
 	if (p.picture !== void 0) {
 		if (p.levels !== void 0 || p.id !== void 0 || p.restart !== void 0) throw Error("InvalidControlInsertRequest");
 		return {
@@ -23982,7 +24031,8 @@ function checkedNumbering(input, { record, integer }) {
 				start: integer(start ?? 1, 1, 65535)
 			};
 		}),
-		...p.id === void 0 ? { paragraphs: integer(p.paragraphs ?? 1, 1, 65535) } : { id: integer(p.id, 1, 65535) }
+		...p.id === void 0 ? { paragraphs: integer(p.paragraphs ?? 1, 1, 65535) } : { id: integer(p.id, 1, 65535) },
+		...p.outline && { outline: true }
 	};
 }
 function numberingWire({ levels: given, picture, ...rest }) {
@@ -24307,13 +24357,13 @@ function checkedColumns(input) {
 * text or, with length 0, around its guide. Columns change the definition that holds at the place.
 * A style and a numbering are definitions that the paragraph of the place takes. A cell picture
 * goes behind the cell that holds it. A section break takes no value: the paragraph of the place
-* begins the new section. A result field brings its text along.
+* begins the new section. Neither does a recalculation of the tables in the section of the place. A result field brings its text along.
 * Without resources, new text takes the style Hancom Office gives it.
 */
 function checkedControlInsertOptions(input) {
 	const kind = Object.getOwnPropertyDescriptor(input ?? {}, "kind")?.value;
 	if (!CONTROL_INSERT_KINDS.includes(kind)) throw Error("InvalidControlInsertKind");
-	if (kind === "section-break") return { ...record$21(input, ["kind"]) };
+	if (kind === "section-break" || kind === "recalculate") return { ...record$21(input, ["kind"]) };
 	const [field, checked] = fieldOf(kind);
 	const text = kind === "textbox" || [
 		"area",
@@ -24341,10 +24391,15 @@ function checkedControlInsertOptions(input) {
 		}
 	};
 }
-function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, cellPicture, tabStop, documentInfo, sectionSettings, crossReference, resultField, dutmal, ...rest }) {
+function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBorder, pageAreaPages, cellPicture, tabStop, documentInfo, sectionSettings, crossReference, resultField, dutmal, fieldTexts, ...rest }) {
 	if (rest.kind === "section-break") return {
 		...rest,
 		kind: name(rest.kind)
+	};
+	if (fieldTexts) return {
+		...rest,
+		kind: name(rest.kind),
+		field_texts: fieldTexts
 	};
 	if (tabStop) return {
 		...rest,
@@ -24520,6 +24575,17 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 				target: owned,
 				...wire(checkedControlInsertOptions(options))
 			};
+			if (request.field_texts) request.field_texts = fieldTextsWire(request.field_texts, 1);
+			if (request.reference?.paragraph) {
+				const { section, paragraph } = request.reference.paragraph;
+				request.reference = {
+					...request.reference,
+					paragraph: {
+						section,
+						paragraph: paragraph + 1
+					}
+				};
+			}
 			if (request.page_area_pages) request.page_area_pages = {
 				...request.page_area_pages,
 				paragraph: request.page_area_pages.paragraph + 1
@@ -24560,6 +24626,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 				start: integer$2(start, 0, 4294967295),
 				...wire(checkedControlInsertOptions(options))
 			};
+			if (request.field_texts) request.field_texts = fieldTextsWire(request.field_texts, 0);
 			const bytes = encoder$17.encode(JSON.stringify(request));
 			let outcome;
 			try {
@@ -24637,7 +24704,9 @@ var init_control_insert = __esmMin((() => {
 		"cross-reference",
 		"result-field",
 		"dutmal",
-		"overlap"
+		"overlap",
+		"field-texts",
+		"recalculate"
 	]);
 	RESULT_FIELDS = Object.freeze(["formula", "doc-date"]);
 	DUTMAL_ALIGNMENTS = Object.freeze([
@@ -24762,7 +24831,11 @@ var init_control_insert = __esmMin((() => {
 		})],
 		"result-field": ["resultField", checkedResultField],
 		dutmal: ["dutmal", checkedDutmal],
-		overlap: ["overlap", checkedOverlap]
+		overlap: ["overlap", checkedOverlap],
+		"field-texts": ["fieldTexts", (input) => checkedFieldTexts(input, {
+			record: record$21,
+			integer: integer$2
+		})]
 	};
 	fieldOf = (kind) => drawings.includes(kind) ? ["box", checkedBox] : ownFields[kind] ?? ["area", checkedArea];
 	valueFields = [
