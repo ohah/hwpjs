@@ -254,8 +254,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
             } else merged.items,
         });
     }
-    // The first piece keeps the content of its cells. An object wider than it hangs over, as in
-    // Hancom Office.
+    // The first piece keeps the content of its cells. An object wider than it hangs over.
     const nx = try edgeIndex(a, x, groups.items, true);
     const ny = try edgeIndex(a, y, groups.items, false);
     const rows = ny.values.len - 1;

@@ -32,7 +32,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: @import("../ve
         if (cell.value.row == division.row and cell.value.column == division.column) break index;
     } else return error.InvalidSourceTableCellSplitTarget;
     const plan = try geom.create(scratch, inventory.metadata, table.row_count, table.column_count, common.width, common.height, selected, division, limits.max_cells);
-    // The divided cell keeps its objects. One wider than it hangs over, as in Hancom Office.
+    // The divided cell keeps its objects. One wider than it hangs over.
     if (request.new_paragraph_ids.len != requested.inserted_count) return error.InvalidTableParagraphIds;
     var ids: std.AutoHashMap(u32, void) = .init(scratch);
     for (tree.nodes) |node| {
