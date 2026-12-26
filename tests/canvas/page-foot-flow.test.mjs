@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
+import { tableDeferral } from '../../web/preview/own-line-below-table.mjs';
+import { resolveComponentWrapReservations } from '../../web/preview/component-wrap-reservations.mjs';
+import { createFootnoteColumnReservation } from '../../web/preview/footnote-column-reservation.mjs';
+import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
+import { numberMarks } from '../../web/preview/automatic-number-text.mjs';
+import { lineRoom } from '../../web/preview/paragraph-geometry.mjs';
+import { fitEquationFrame } from '../../web/preview/equation-frame.mjs';
+
+// A page of 100 pixels of text.
+const setting = {
+  gutter_type: 'left_only',
+  width: 37500,
+  height: 7500,
+  orientation: 'widely',
+  duplicate_margins: 0,
+  margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+};
+const flow = (paragraph) => ({
+  section: 0,
+  paragraph,
+  top_level: true,
+  column_break: false,
+  page_break: false,
+  single_column: true,
+});
+const line = (paragraph, height = 16, y) => ({
+  kind: 'text',
+  section: 0,
+  paragraph,
+  text: '가',
+  startUnit: 0,
+  endUnit: 1,
+  boundaries: [
+    { unit: 0, x: 0 },
+    { unit: 1, x: 10 },
+  ],
+  textTop: 0,
+  textHeight: 10,
+  height,
+  paragraphShape: { spacingFormat: 'hwpx' },
+  ...(y === undefined ? {} : { y }),
+});
+const flows = [0, 1, 2, 3, 4, 5].map(flow);
+const places = (rows, options) => {
+  const page = paginateBodyRows(rows, setting, flows, options);
+  assert.equal(page.state, 'paginated', JSON.stringify(page));
+  return {
+    page,
+    places: page.rows.map((row) => [
+      row.paragraph,
+      row.pageOrdinal,
+      Math.round(row.y - page.pages[row.pageOrdinal].page.y),
+    ]),
+  };
+};
+
+test('a table that does not fit begins the next page, and the text goes on where it stood', () => {
+  const table = {
+    kind: 'gap',
+    section: 0,
+    paragraph: 1,
+    height: 60,
+    tableIndex: 0,
+    bandOrdinal: 0,
+    deferral: { line: { kind: 'gap', section: 0, paragraph: 1, height: 16, pageFitHeight: 10 } },
+  };
+  const rows = [line(0, 48), table, line(2), line(3), line(4)];
+  assert.deepEqual(places(rows).places, [
+    [0, 0, 0],
+    [1, 0, 48],
+    [2, 0, 64],
+    [3, 0, 80],
+    [1, 1, 0],
+    [4, 1, 60],
+  ]);
+  // With nothing after it the table takes a page of its own. The last line stays last.
+  assert.deepEqual(places(rows.slice(0, 3)).places, [
+    [0, 0, 0],
+    [1, 0, 48],
+    [1, 1, 0],
+    [2, 0, 64],
+  ]);
+  const { deferral: _, ...cut } = table;
+  assert.deepEqual(places([rows[0], cut, line(2)]).places.at(-1), [2, 1, 60]);
+});
+
+test('only a table that keeps to the body and is not cut waits for the next page', () => {
+  const measure = () => ({ width: 0, height: 16 });
+  const host = { section: 0, paragraph: 3, text: '\ufffc' };
+  const table = (position = {}, page_break = 'none', vertical_offset = 0) => ({
+    pagination: { page_break },
+    sourceGeometry: {
+      geometry: { treat_as_character: false, vertical_offset },
+      text_wrap: 1,
+      flow_with_text: true,
+      allow_overlap: true,
+      vertical_relative: 2,
+      vertical_alignment: 0,
+      ...position,
+    },
+  });
+  assert.deepEqual(tableDeferral(host, table(), measure), { line: null }, 'the line is below');
+  assert.equal(tableDeferral(host, table({}, 'none', 60), measure).line.paragraph, 3);
+  assert.equal(tableDeferral(host, table({}, 'cell'), measure), null);
+  assert.equal(tableDeferral(host, table({ flow_with_text: false }), measure), null);
+  assert.equal(tableDeferral(host, table({ text_wrap: 0 }), measure), null);
+});
+
+test('an object that does not fit moves to the next page alone', () => {
+  const boxes = (ordinal) => {
+    const box = { x: 0, y: ordinal * 120, width: 500, height: 100 };
+    return { ordinal, paper: box, page: box, columns: [box] };
+  };
+  const component = {
+    section: 0,
+    node: 7,
+    paragraph: 2,
+    anchorUnit: 0,
+    source: {
+      flow: { text_wrap: 1, text_flow: 0, outside_margins: [0, 0, 0, 0] },
+      position: { flags: [false, true, false], relations: [2, 3, 0, 0] },
+    },
+  };
+  const resolve = (y, pages) =>
+    resolveComponentWrapReservations(
+      [component],
+      [],
+      { pages },
+      { state: 'collected', footprints: [] },
+      () => ({
+        state: 'placed',
+        pageOrdinal: 0,
+        rectangle: { x: 10, y, width: 50, height: 40 },
+        referenceBoxes: { page: boxes(0).page },
+      }),
+      'placeholder',
+    ).reservations[0];
+  const near = resolve(50, [boxes(0), boxes(1)]);
+  assert.deepEqual([near.pageOrdinal, near.rectangle.y, near.deferred], [0, 50, undefined]);
+  const far = resolve(70, [boxes(0), boxes(1)]);
+  assert.deepEqual([far.pageOrdinal, far.rectangle.y, far.deferred], [1, 120, true]);
+  assert.equal(resolve(70, [boxes(0)]).deferred, undefined, 'no page to go to');
+});
+
+test('a line stays where it is although its note goes on at the foot of the next page', () => {
+  const note = {
+    kind: 'footnote',
+    section: 0,
+    noteNode: 9,
+    hostParagraph: 1,
+    anchorUnit: 0,
+    width: 500,
+    height: 46,
+    rows: [line(8, 16, 0), line(8, 16, 16), line(8, 14, 32)],
+  };
+  const policy = {
+    state: 'selected',
+    kind: 'footnote',
+    section: 0,
+    aboveLine: 4,
+    belowLine: 2,
+    betweenNotes: 3,
+  };
+  const reserve = (split) => createFootnoteColumnReservation([note], policy, 0, { split });
+  const rows = [line(0, 60), line(1), line(2), line(3)];
+  const kept = reserve(true),
+    { page, places: kepts } = places(rows, { columnBottom: kept.columnBottom });
+  assert.deepEqual(kepts, [
+    [0, 0, 0],
+    [1, 0, 60],
+    [2, 1, 0],
+    [3, 1, 16],
+  ]);
+  const first = kept.areaFor(page.rows, 0),
+    second = kept.areaFor(page.rows, 1);
+  // 30 pixels are left below the letters of the line: the space above the notes and one line.
+  assert.deepEqual(
+    first.placed.map(({ height, rows: lines }) => [height, lines.length]),
+    [[10, 1]],
+  );
+  assert.deepEqual(
+    second.placed.map(({ height, continuation, rows: lines }) => [
+      height,
+      continuation,
+      lines.map((row) => row.y),
+    ]),
+    [[30, true, [0, 16]]],
+  );
+  assert.deepEqual(second.rest.length, 0);
+  // Where notes are not cut the line goes along with its note.
+  assert.deepEqual(
+    places(rows, { columnBottom: reserve(false).columnBottom }).places[1],
+    [1, 1, 0],
+  );
+});
+
+test('the number of a note is a letter of its line at the foot of a page', () => {
+  const paragraph = {
+    automaticNumbers: [{ unit: 1, kind: 'note-reference' }],
+  };
+  const row = {
+    ...line(0),
+    text: '가\ufffc',
+    endUnit: 2,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 10 },
+      { unit: 2, x: 16 },
+    ],
+  };
+  assert.equal(documentTextPageFitHeight(row), null);
+  assert.deepEqual(numberMarks(paragraph, 0, 1), {});
+  assert.equal(documentTextPageFitHeight({ ...row, ...numberMarks(paragraph, 0, 2) }), 10);
+});
+
+test('the room of a line is counted in steps of 4 units', () => {
+  assert.equal(lineRoom(48190 / 75) * 75, 48188);
+  assert.equal(Math.round(lineRoom(48188 / 75) * 75), 48188);
+  assert.equal(Math.round(lineRoom(1) * 75), 1440);
+});
+
+test('an equation takes the box of the file however wide it is, and none is drawn in a sliver', () => {
+  const layout = {
+    box: { width: 100, ascent: 80, descent: 20 },
+    glyphs: [{ request: 0, x: 50, baseline: 0 }],
+    rules: [],
+  };
+  const wide = fitEquationFrame(layout, { width: 170, ascent: 60, height: 80 });
+  assert.equal(wide.box.width, 170);
+  // Stretched by a third, and what is left on both sides of it.
+  assert.ok(Math.abs(wide.glyphs[0].x - (50 * (4 / 3) + (170 - 400 / 3) / 2)) < 1e-9);
+  const sliver = fitEquationFrame(layout, { width: 1291, ascent: 0.3, height: 0.4 });
+  assert.equal(sliver.hidden, true);
+  assert.deepEqual([sliver.box.width, sliver.box.ascent], [1291, 0.3]);
+});

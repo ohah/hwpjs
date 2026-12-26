@@ -3,7 +3,10 @@ import { currentParagraphSpacing } from './paragraph-spacing-source.mjs';
 
 // Document-metric text advances include trailing line spacing. At a page edge only what the line
 // shows must fit, text or an object in it; placement still consumes the full advance.
-/** The mark of a floating object or of a control takes no width, and no height either. */
+/**
+ * The mark of a floating object or of a control takes no width, and no height either. The number of
+ * a note is a letter.
+ */
 function hasOnlyZeroWidthMarks(row) {
   const points = row.boundaries;
   if (!Array.isArray(points)) return false;
@@ -11,7 +14,12 @@ function hasOnlyZeroWidthMarks(row) {
     const { unit, x } = points[index - 1],
       next = points[index];
     const text = row.text.slice(unit - row.startUnit, next?.unit - row.startUnit);
-    if (text.includes('\ufffc') && !(Number.isFinite(x) && next.x === x)) return false;
+    if (
+      text.includes('\ufffc') &&
+      !(Number.isFinite(x) && next.x === x) &&
+      !row.numberMarks?.includes(unit)
+    )
+      return false;
   }
   return points.at(-1)?.unit === row.startUnit + row.text.length;
 }

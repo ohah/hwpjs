@@ -59,6 +59,21 @@ import { shownRowHeight } from './page-row-extents.mjs';
   return { state: 'measured', shown, bottom: Math.max(shown, Math.min(occupied, end)) };
 }
 
+const PAGE_GAP = 20;
+function pageAfter(pages) {
+  const last = pages.at(-1),
+    previous = pages.at(-2) ?? last;
+  const step = previous === last ? last.paper.height + PAGE_GAP : last.paper.y - previous.paper.y;
+  const below = (box) => ({ ...box, y: box.y + step });
+  return {
+    ...last,
+    ordinal: last.ordinal + 1,
+    paper: below(last.paper),
+    page: below(last.page),
+    columns: last.columns.map(below),
+  };
+}
+
 /** Project measured notes onto their proven body-reference page, never array order. */
 export function projectBodyFootnotes(body, notes, policy, separator, maxRows) {
   const fail = (error) => ({ state: 'unavailable', error });
@@ -75,7 +90,9 @@ export function projectBodyFootnotes(body, notes, policy, separator, maxRows) {
     return fail('InvalidFootnoteBodyLayout');
   const baseCount = body.rows.length + (body.hostNumberPrefixes?.length ?? 0);
   if (baseCount > maxRows) return fail('NotePageLayoutLimit');
-  const reservation = createFootnoteColumnReservation(notes, policy, separator?.height);
+  const reservation = createFootnoteColumnReservation(notes, policy, separator?.height, {
+    split: true,
+  });
   if (reservation.state !== 'ready') return reservation;
   const rows = [],
     boxes = [],
@@ -83,8 +100,9 @@ export function projectBodyFootnotes(body, notes, policy, separator, maxRows) {
     separators = [],
     flowPictures = [],
     seen = new Set();
-  const ordinals = new Set();
-  for (const page of body.pages) {
+  const ordinals = new Set(),
+    pages = [...body.pages];
+  for (const page of pages) {
     if (
       !page ||
       !Array.isArray(page.columns) ||
@@ -98,9 +116,12 @@ export function projectBodyFootnotes(body, notes, policy, separator, maxRows) {
     )
       return fail('UnsupportedFootnoteBodyColumns');
     ordinals.add(page.ordinal);
-    const selected = reservation.notesFor(body.rows, page.ordinal, 0);
+    const { placed: selected, rest } = reservation.areaFor(body.rows, page.ordinal);
+    // What is left of the notes goes on after the last page of the text.
+    if (rest.length && page === pages.at(-1)) pages.push(pageAfter(pages));
     if (!selected.length) continue;
     for (const note of selected) {
+      if (note.continuation) continue;
       if (seen.has(note.noteNode)) return fail('AmbiguousFootnoteBodyPage');
       seen.add(note.noteNode);
     }
@@ -141,5 +162,13 @@ export function projectBodyFootnotes(body, notes, policy, separator, maxRows) {
       });
   }
   if (seen.size !== notes.length) return fail('MissingFootnoteBodyPage');
-  return { state: 'projected', rows, boxes, numberPrefixes, separators, flowPictures };
+  return {
+    state: 'projected',
+    rows,
+    boxes,
+    numberPrefixes,
+    separators,
+    flowPictures,
+    ...(pages.length > body.pages.length ? { pages } : {}),
+  };
 }

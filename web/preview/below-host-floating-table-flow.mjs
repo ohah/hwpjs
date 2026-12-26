@@ -1,3 +1,4 @@
+import { numberMarks } from './automatic-number-text.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -54,6 +55,14 @@ export function pageFootTableFlow(entries, flow) {
   return { ...flow, sequence: [...flow.sequence.filter((row) => !isTable(row)), table] };
 }
 
+// The number of a note is a letter of the line. Any other object may stand in the way.
+function marksAfter(paragraph) {
+  const { numberMarks: numbers = [] } = numberMarks(paragraph, 1, paragraph.text.length);
+  for (let unit = 1; unit < paragraph.text.length; unit++)
+    if (paragraph.text[unit] === '\ufffc' && !numbers.includes(unit)) return true;
+  return false;
+}
+
 // How far below its paragraph a table begins, counted before the space above the paragraph.
 function tableTop(table) {
   const source = table?.sourceGeometry,
@@ -82,7 +91,7 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     paragraph?.paragraphShape?.spacingFormat !== 'hwpx' ||
     typeof paragraph.text !== 'string' ||
     !paragraph.text.startsWith('\ufffc') ||
-    paragraph.text.lastIndexOf('\ufffc') !== 0
+    marksAfter(paragraph)
   )
     return flow;
   const { table, tableIndex } = entries[0],

@@ -12,6 +12,7 @@ import { createTabRowState } from './tab-row-state.mjs';
 import { createTextLineWidth, holdsWidth } from './text-line-width.mjs';
 import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
 import { createLineBreaker } from './line-break-rules.mjs';
+import { numberMarks } from './automatic-number-text.mjs';
 
 /** One measured line from a source UTF-16 boundary, independent of page state. */
 export function nextTextRow(paragraph, startUnit, width, measure, options = {}) {
@@ -132,6 +133,7 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
       paragraphX: geometry.x,
       width: geometry.width,
       ...(numberPrefix ? { numberPrefix } : {}),
+      ...numberMarks(paragraph, startUnit, startUnit + text.length),
       ...tabs.fields(),
       // Without a floor the line is as tall as its letters, which begin at its top.
       ...(minimumTextHeight === 0 ? { textTop: 0 } : {}),

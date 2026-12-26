@@ -501,7 +501,7 @@ test('실제 측정 생성 경계의 최종 출력은 기록된 물질화 기준
   assert.deepEqual(content, before);
   assert.equal(
     createHash('sha256').update(JSON.stringify(result)).digest('hex'),
-    'eadf3ad01987755379bc8a544a97022ca6978815c23d57b9cc6c3967b945286a',
+    '2a9b8ed84a226d586e5a47eaae9fdd66d42c0135833eb81b6937233d5fdfbcd4',
   );
 });
 test('직접 trial은 좌표 출력과 메타데이터를 노출하지 않고 입력을 보존한다', () => {

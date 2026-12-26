@@ -23,6 +23,7 @@ import { createTextLineWidth, holdsWidth } from './text-line-width.mjs';
 import { hwp5ParagraphBeforeGap } from './hwp5-paragraph-before-gap.mjs';
 import { inlineObjectLineAdvance } from './inline-object-line-advance.mjs';
 import { createLineBreaker } from './line-break-rules.mjs';
+import { numberMarks } from './automatic-number-text.mjs';
 export { displayRunText } from './text-measurement.mjs';
 export const FONT = '16px system-ui, sans-serif';
 /** Titles beside the text, in the units of the same family. */
@@ -242,6 +243,7 @@ export function layoutContent(
             : 0,
         width: geometry().width,
         ...(kind === 'text' && opening ? { firstLineUnit: opening } : {}),
+        ...(kind === 'text' ? numberMarks(p, startUnit, startUnit + line.length) : {}),
         ...(numberPrefix ? { numberPrefix } : {}),
         ...tabs.fields(),
       });

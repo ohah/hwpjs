@@ -180,7 +180,7 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
     return alias ? { ...note, ...alias } : note;
   });
   const reservation = footnotes.length
-    ? createFootnoteColumnReservation(reservedNotes, policy, separator.height)
+    ? createFootnoteColumnReservation(reservedNotes, policy, separator.height, { split: true })
     : { state: 'ready' };
   if (reservation.state !== 'ready') return reservation;
   const source = {
@@ -300,6 +300,12 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
     hostNumberPrefixes: [...(body.hostNumberPrefixes ?? []), ...projected.numberPrefixes],
     flowPictures: [...(body.flowPictures ?? []), ...projected.flowPictures],
     noteSeparators: [...(body.noteSeparators ?? []), ...projected.separators],
+    ...(projected.pages
+      ? {
+          pages: projected.pages,
+          height: projected.pages.at(-1).paper.y + projected.pages.at(-1).paper.height,
+        }
+      : {}),
     spatialRows: true,
     pageLayoutMode: 'measured-object-footnote-body',
   };

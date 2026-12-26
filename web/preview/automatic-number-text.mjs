@@ -18,6 +18,13 @@ export const isNoteReference = (paragraph, unit, kind = 'text') =>
   paragraph?.automaticNumbers?.some(
     (number) => number.unit === unit && noteReferences.has(number.kind),
   ) === true;
+/** The marks of a line that are drawn as numbers. They are letters of it, not objects. */
+export function numberMarks(paragraph, startUnit, endUnit) {
+  const marks = paragraph?.automaticNumbers
+    ?.map((number) => number.unit)
+    .filter((unit) => startUnit <= unit && unit < endUnit);
+  return marks?.length ? { numberMarks: marks } : {};
+}
 /** A HWPX file keeps the number of the page that it was last laid out on. */
 export const showsPage = (source) =>
   source?.hwp5PageNumber === true ||
