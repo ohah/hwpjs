@@ -95,11 +95,29 @@ function flag(value) {
   if (typeof value !== 'boolean') throw Error('InvalidControlInsertRequest');
   return value;
 }
+const LOOKS = {
+  lineStyle: ['none', 'solid', 'dash', 'dot', 'dash-dot', 'dash-dot-dot'],
+  wrap: ['square', 'top-and-bottom', 'behind-text', 'in-front-of-text'],
+  down: ['paper', 'page', 'para'],
+  across: ['paper', 'page', 'column', 'para'],
+  downFrom: ['top', 'center', 'bottom'],
+  acrossFrom: ['left', 'center', 'right'],
+};
+/** The line and the inside of a drawing, and what its place is measured from. */
+function checkedLook(input) {
+  const look = { ...record(input, [], ['lineColor', 'lineWidth', 'fill', ...Object.keys(LOOKS)]) };
+  for (const [key, value] of Object.entries(look))
+    if (key in LOOKS) {
+      if (!LOOKS[key].includes(value)) throw Error('InvalidControlInsertRequest');
+    } else if (key !== 'fill' || value !== null)
+      integer(value, 0, key === 'lineWidth' ? maxSize : 0xffffff);
+  return look;
+}
 function checkedBox(input, kind) {
   const p = record(
     input,
     ['width', 'height'],
-    ['x', 'y', 'inLine', 'rising', 'arrow', 'corner', 'quadrant', 'points'],
+    ['x', 'y', 'inLine', 'rising', 'arrow', 'corner', 'quadrant', 'points', 'look'],
   );
   const least = kind === 'line' ? 0 : 1;
   const box = {
@@ -112,6 +130,7 @@ function checkedBox(input, kind) {
     ...(p.arrow !== undefined && { arrow: p.arrow }),
     ...(p.corner !== undefined && { corner: integer(p.corner, 0, 50) }),
     ...(p.quadrant !== undefined && { quadrant: p.quadrant }),
+    ...(p.look !== undefined && { look: checkedLook(p.look) }),
   };
   if (kind === 'polygon') box.points = checkedPoints(p.points, box);
   else if (p.points !== undefined) throw Error('InvalidControlInsertRequest');
@@ -354,10 +373,22 @@ function wire({
     return { ...rest, memo: { ...values, offset_minutes: offsetMinutes } };
   }
   if (!box) return rest;
-  const { inLine, quadrant, ...values } = box;
+  const { inLine, quadrant, look, ...values } = box;
   return {
     ...rest,
-    box: { ...values, in_line: inLine, ...(quadrant && { quadrant: name(quadrant) }) },
+    box: {
+      ...values,
+      in_line: inLine,
+      ...(quadrant && { quadrant: name(quadrant) }),
+      ...(look && {
+        look: Object.fromEntries(
+          Object.entries(look).map(([key, value]) => [
+            key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+            typeof value === 'string' ? name(value) : value,
+          ]),
+        ),
+      }),
+    },
   };
 }
 

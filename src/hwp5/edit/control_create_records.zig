@@ -163,9 +163,9 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
     const box = value.box.?;
     const absolute = (4 << 15) | (2 << 18) | (1 << 26);
     const common = try @import("../body/object_common_write.zig").write(out.a, rules.drawing_id, box.width, box.height, id.instance, .{
-        // In a line: paragraph origin and square wrap. Floating: paper origin
-        // and in front of the text, with overlap allowed.
-        .flags = absolute | (if (box.in_line) @as(u32, 1 | (2 << 3) | (3 << 8)) else (1 << 14) | (3 << 21)),
+        // In a line: paragraph origin and square wrap. Floating: overlap allowed, and from the
+        // paper in front of the text unless the drawing says otherwise.
+        .flags = absolute | (if (box.in_line) @as(u32, 1 | (2 << 3) | (3 << 8)) else (1 << 14) | box.look.flags()),
         .offset_y = box.y,
         .offset_x = box.x,
         .z_order = id.z_order,
@@ -256,26 +256,25 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
     for ([_][2]f64{ .{ 1, 1 }, stored.scale, .{ 1, 1 } }) |scale| {
         for ([_]f64{ scale[0], 0, 0, 0, scale[1], 0 }) |cell| put(u64, bytes, &at, @bitCast(cell));
     }
-    // Black solid line with flat ends. Its filled medium arrow heads show where a style names one.
-    at += 4;
-    put(u32, bytes, &at, values.line_width);
-    put(u32, bytes, &at, 0xd1000041 | @as(u32, @intFromBool(box.starts())) << 10 | @as(u32, @intFromBool(box.ends())) << 16);
+    // The line has flat ends. Its filled medium arrow heads show where a style names one.
+    const look = box.look;
+    put(u32, bytes, &at, @byteSwap(look.line_color));
+    put(u32, bytes, &at, look.line_width);
+    put(u32, bytes, &at, 0xd1000040 | @as(u32, @backingInt(look.line_style)) | @as(u32, @intFromBool(box.starts())) << 10 | @as(u32, @intFromBool(box.ends())) << 16);
     at += 1;
     // Nothing fills a line whose ends do not meet.
-    const open = values.open(kind, box);
-    if (open) {
-        at += 4 + 4;
-    } else {
+    const fill = if (values.open(kind, box)) null else look.fill;
+    if (fill) |color| {
         put(u32, bytes, &at, 1);
-        put(u32, bytes, &at, 0x00ffffff);
+        put(u32, bytes, &at, @byteSwap(color));
         put(u32, bytes, &at, 0);
         put(u32, bytes, &at, 0xffffffff);
         at += 4;
-    }
+    } else at += 4 + 4;
     // Saved files have the opacity of the fill, the shadow and the instance
     // id since 5.0.3.0. A 5.0.1.7 file ends here.
     if (version.raw < 0x05000300) return at;
-    if (!open) at += 1;
+    if (fill != null) at += 1;
     at += 16;
     put(u32, bytes, &at, instance);
     return at + 2;

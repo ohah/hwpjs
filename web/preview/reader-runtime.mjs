@@ -194,6 +194,7 @@ import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
 import { composeTableDocument } from './table-document.mjs';
+import { convertObjectDocument } from './object-conversion.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 import { applyObjectEdits } from './object-edits.mjs';
 
@@ -3602,6 +3603,17 @@ export function createReaderRuntime({
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('EquationBoxUnavailable');
         const { script, font, baseUnit } = message;
         reply({ kind: message.kind, box: equationBox(editor, { script, font, baseUnit }) });
+      } else if (message.kind === 'convert-object') {
+        const { from, object, others } = message;
+        if (!module || !['hwpx', 'hwp5'].includes(format) || from === format)
+          throw Error('ObjectPasteUnavailable');
+        const read = async (kind, source) => {
+          const other = createReaderRuntime({ wasmModule: module });
+          await other.request({ kind: 'load', format: kind, bytes: source.slice() });
+          return (await other.request({ kind: 'enable' })).content;
+        };
+        const copied = { from, to: format, object, others, bytes: message.bytes };
+        reply({ kind: message.kind, ...(await convertObjectDocument(module, copied, read)) });
       } else if (message.kind === 'compose-tables') {
         if (!module || !['hwpx', 'hwp5'].includes(format)) throw Error('TablePasteUnavailable');
         const { blocks, base } = message;

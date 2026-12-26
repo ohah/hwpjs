@@ -40,7 +40,7 @@ interface Kept {
   readonly ready: Promise<Copied>;
   readonly shifts?: readonly ObjectShift[];
 }
-type Pasted = Pick<Kept, 'format' | 'table' | 'ready' | 'shifts'>;
+type Pasted = Pick<Kept, 'format' | 'table' | 'ready' | 'shifts'> & Partial<Pick<Kept, 'alone'>>;
 export interface ObjectClipboardTarget {
   write?(items: ClipboardItem[]): Promise<void>;
 }
@@ -174,6 +174,8 @@ export function createObjectClipboard(options: {
     return kept;
   }
 
+  const isOwnFormat = ({ format }: Pasted) =>
+    (editor.getEditorState().content as { format?: string } | undefined)?.format === format;
   const markedHtml = async (own: Kept, html = ''): Promise<string> =>
     objectHtml.markObject({ ...own, alone: await own.alone }, html);
 
@@ -204,17 +206,37 @@ export function createObjectClipboard(options: {
       ...(undoWithPrevious && { undoWithPrevious: true as const }),
     });
 
+  /** The objects of the other format in a document of this one, without those that cannot go. */
+  async function converted(own: Pasted): Promise<(Copied & { skipped?: number }) | null> {
+    const copied = await (own.alone ?? own.ready);
+    if (!copied?.object) return null;
+    const { object, others, bytes } = copied;
+    const answer = await editor.readResource(
+      { kind: 'convert-object', from: own.format, object, bytes, ...(others && { others }) },
+      editor.getEditorState().token,
+    );
+    if (answer.error === 'ObjectHasNoOtherFormat') return null;
+    if (answer.error || !(answer.bytes instanceof Uint8Array))
+      throw Error(String(answer.error ?? 'ObjectPasteUnavailable'));
+    const more = answer.others as readonly CopiedObjectPlace[];
+    return {
+      object: answer.object as CopiedObjectPlace,
+      ...(more.length && { others: more }),
+      bytes: answer.bytes,
+      ...(answer.skipped ? { skipped: Number(answer.skipped) } : {}),
+    };
+  }
+
   async function insert(own: Pasted) {
     try {
-      const copied = await own.ready;
+      const same = isOwnFormat(own);
+      const copied: (Copied & { skipped?: number }) | null = await (same
+        ? own.ready
+        : converted(own));
       if (!options.live()) return;
-      const { format, readOnly } = (editor.getEditorState().content ?? {}) as {
-        format?: string;
-        readOnly?: boolean;
-      };
+      const { readOnly } = (editor.getEditorState().content ?? {}) as { readOnly?: boolean };
       if (readOnly) return status('읽기 전용 문서입니다.');
-      if (format !== own.format)
-        return status('HWP와 HWPX 문서 사이에는 개체를 복사해 붙일 수 없습니다.');
+      if (!copied) return status('이 개체는 HWP와 HWPX 문서 사이에 복사해 붙일 수 없습니다.');
       const target = await caretTarget();
       if (!options.live()) return;
       if (!target) return status('붙일 자리에 커서를 놓으세요.');
@@ -222,7 +244,9 @@ export function createObjectClipboard(options: {
       if (!options.live()) return;
       if (!result.status.startsWith('committed'))
         return status(`개체를 붙이지 못했습니다. (${result.error ?? result.status})`);
-      if (own.shifts?.some(({ x, y }) => x || y)) {
+      const { skipped = 0 } = copied;
+      // Without one of the objects the others are not where the distances were taken.
+      if (!skipped && own.shifts?.some(({ x, y }) => x || y)) {
         const { section, paragraph, startUnit } = target;
         await options.shift(
           own.shifts.map((_, index) => ({ section, paragraph, unit: startUnit + index })),
@@ -231,7 +255,13 @@ export function createObjectClipboard(options: {
         if (!options.live()) return;
       }
       options.focus();
-      status(own.shifts ? `개체 ${own.shifts.length}개를 붙였습니다.` : '개체를 붙였습니다.');
+      const count = (own.shifts?.length ?? 1) - skipped;
+      status(
+        [
+          own.shifts ? `개체 ${count}개를 붙였습니다.` : '개체를 붙였습니다.',
+          ...(skipped ? [`${skipped}개는 다른 형식의 문서에 붙일 수 없습니다.`] : []),
+        ].join(' '),
+      );
     } catch (error) {
       if (options.live())
         status(`개체를 붙이지 못했습니다. (${error instanceof Error ? error.message : error})`);
@@ -325,8 +355,8 @@ export function createObjectClipboard(options: {
     /** Takes a paste when the HTML of the clipboard names the kept object. */
     paste(html: string | null, inCell = false): boolean {
       const own = html === null ? (untouched ? kept : null) : named(html);
-      // Cells go into cells one by one.
-      if (!own || (own.table && inCell) || !options.live()) return false;
+      // Cells go into cells one by one, and a table of the other format goes in by its HTML.
+      if (!own || (own.table && (inCell || !isOwnFormat(own))) || !options.live()) return false;
       options.settled(() => insert(own));
       return true;
     },

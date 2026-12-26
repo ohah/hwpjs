@@ -174,8 +174,15 @@ pub fn fieldPair(a: std.mem.Allocator, kind: values.Kind, id: u32) !MemoEnd {
     };
 }
 
+/// The words of the format are the names in capitals.
+fn upper(name: []const u8, buffer: *[24]u8) []const u8 {
+    return std.ascii.upperString(buffer, name);
+}
+
 fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
     const box = value.box.?;
+    const look = box.look;
+    var names: [4][24]u8 = undefined;
     const tag = switch (value.kind) {
         .rectangle, .textbox => "rect",
         .ellipse => "ellipse",
@@ -184,7 +191,7 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .arc => "arc",
         else => unreachable,
     };
-    try w.print("<hp:{s} xmlns:hp=\"{s}\" xmlns:hc=\"{s}\" id=\"{d}\" zOrder=\"{d}\" numberingType=\"PICTURE\" textWrap=\"{s}\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{d}\"", .{ tag, uri, core_uri, id.object, id.z_order, if (box.in_line) "SQUARE" else "IN_FRONT_OF_TEXT", id.instance });
+    try w.print("<hp:{s} xmlns:hp=\"{s}\" xmlns:hc=\"{s}\" id=\"{d}\" zOrder=\"{d}\" numberingType=\"PICTURE\" textWrap=\"{s}\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{d}\"", .{ tag, uri, core_uri, id.object, id.z_order, if (box.in_line) "SQUARE" else upper(@tagName(box.look.wrap), &names[0]), id.instance });
     switch (value.kind) {
         .rectangle, .textbox => try w.print(" ratio=\"{d}\">", .{box.corner}),
         .ellipse => try w.writeAll(" intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\">"),
@@ -200,8 +207,8 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
     for ([_][]const u8{ "transMatrix", "scaMatrix", "rotMatrix" }, [_][2]f64{ .{ 1, 1 }, stored.scale, .{ 1, 1 } }) |name, scale| {
         try w.print("<hc:{s} e1=\"{d}\" e2=\"0\" e3=\"0\" e4=\"0\" e5=\"{d}\" e6=\"0\"/>", .{ name, scale[0], scale[1] });
     }
-    try w.print("</hp:renderingInfo><hp:lineShape color=\"#000000\" width=\"{d}\" style=\"SOLID\" endCap=\"FLAT\" headStyle=\"{s}\" tailStyle=\"{s}\" headfill=\"1\" tailfill=\"1\" headSz=\"MEDIUM_MEDIUM\" tailSz=\"MEDIUM_MEDIUM\" outlineStyle=\"NORMAL\" alpha=\"0\"/>", .{ values.line_width, if (box.starts()) "ARROW" else "NORMAL", if (box.ends()) "ARROW" else "NORMAL" });
-    if (!values.open(value.kind, box)) try w.writeAll("<hc:fillBrush><hc:winBrush faceColor=\"#FFFFFF\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>");
+    try w.print("</hp:renderingInfo><hp:lineShape color=\"#{X:0>6}\" width=\"{d}\" style=\"{s}\" endCap=\"FLAT\" headStyle=\"{s}\" tailStyle=\"{s}\" headfill=\"1\" tailfill=\"1\" headSz=\"MEDIUM_MEDIUM\" tailSz=\"MEDIUM_MEDIUM\" outlineStyle=\"NORMAL\" alpha=\"0\"/>", .{ look.line_color, look.line_width, @import("line_style_values.zig").exchanged(upper(@tagName(look.line_style), &names[0])), if (box.starts()) "ARROW" else "NORMAL", if (box.ends()) "ARROW" else "NORMAL" });
+    if (!values.open(value.kind, box)) if (look.fill) |color| try w.print("<hc:fillBrush><hc:winBrush faceColor=\"#{X:0>6}\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>", .{color});
     try w.writeAll("<hp:shadow type=\"NONE\" color=\"#000000\" offsetX=\"0\" offsetY=\"0\" alpha=\"0\"/>");
     if (value.kind == .textbox) {
         try w.print("<hp:drawText lastWidth=\"{d}\" name=\"\" editable=\"0\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"CENTER\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\">", .{box.width});
@@ -232,7 +239,7 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
     if (box.in_line) {
         try w.writeAll("<hp:pos treatAsChar=\"1\" affectLSpacing=\"0\" flowWithText=\"1\" allowOverlap=\"0\" holdAnchorAndSO=\"0\" vertRelTo=\"PARA\" horzRelTo=\"PARA\" vertAlign=\"TOP\" horzAlign=\"LEFT\" vertOffset=\"0\" horzOffset=\"0\"/>");
     } else {
-        try w.print("<hp:pos treatAsChar=\"0\" affectLSpacing=\"0\" flowWithText=\"0\" allowOverlap=\"1\" holdAnchorAndSO=\"0\" vertRelTo=\"PAPER\" horzRelTo=\"PAPER\" vertAlign=\"TOP\" horzAlign=\"LEFT\" vertOffset=\"{d}\" horzOffset=\"{d}\"/>", .{ box.y, box.x });
+        try w.print("<hp:pos treatAsChar=\"0\" affectLSpacing=\"0\" flowWithText=\"0\" allowOverlap=\"1\" holdAnchorAndSO=\"0\" vertRelTo=\"{s}\" horzRelTo=\"{s}\" vertAlign=\"{s}\" horzAlign=\"{s}\" vertOffset=\"{d}\" horzOffset=\"{d}\"/>", .{ upper(@tagName(look.down), &names[0]), upper(@tagName(look.across), &names[1]), upper(@tagName(look.down_from), &names[2]), upper(@tagName(look.across_from), &names[3]), box.y, box.x });
     }
     try w.print("<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:{s}>", .{tag});
 }

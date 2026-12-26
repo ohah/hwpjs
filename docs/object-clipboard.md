@@ -37,6 +37,6 @@
 
 - 저장하지 않은 새 표와 그 표가 있는 문단의 개체는 복사하지 않습니다.
 - 양식 개체, 동영상은 복사하지 않습니다.
-- HWP와 HWPX 사이에는 옮기지 않습니다.
+- HWP와 HWPX 사이에서는 복사한 작은 문서를 워커가 상대 형식으로 다시 만듭니다(`convert-object`, `web/preview/object-conversion.mjs`). 수식은 원문과 크기로, 사각형·타원·다각형·선·글상자는 자리, 선, 채우기, 글로 만들고(`web/preview/object-description.mjs`), 차트나 묶음처럼 만들 수 없는 것은 빼고 몇 개인지 알립니다. 표는 함께 실린 HTML 표로 붙입니다.
 
 검사는 `tests/object-paste.test.mjs`입니다.

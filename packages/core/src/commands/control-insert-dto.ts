@@ -49,11 +49,27 @@ export interface DrawingInsertBox {
    * side of it. One that ends where it began is filled.
    */
   readonly points?: readonly (readonly [number, number])[];
+  readonly look?: DrawingInsertLook;
+}
+/** Colors are RGB numbers. A new drawing has a thin black line and is white inside. */
+export interface DrawingInsertLook {
+  readonly lineColor?: number;
+  /** HWPUNIT, 7200 per inch. */
+  readonly lineWidth?: number;
+  readonly lineStyle?: 'none' | 'solid' | 'dash' | 'dot' | 'dash-dot' | 'dash-dot-dot';
+  /** Null leaves the inside empty. */
+  readonly fill?: number | null;
+  readonly wrap?: 'square' | 'top-and-bottom' | 'behind-text' | 'in-front-of-text';
+  /** What `y` and `x` of a floating drawing are measured from. The paper by default. */
+  readonly down?: 'paper' | 'page' | 'para';
+  readonly across?: 'paper' | 'page' | 'column' | 'para';
+  readonly downFrom?: 'top' | 'center' | 'bottom';
+  readonly acrossFrom?: 'left' | 'center' | 'right';
 }
 type CheckedDrawingInsertBox = Required<
-  Omit<DrawingInsertBox, 'arrow' | 'corner' | 'quadrant' | 'points'>
+  Omit<DrawingInsertBox, 'arrow' | 'corner' | 'quadrant' | 'points' | 'look'>
 > &
-  Pick<DrawingInsertBox, 'arrow' | 'corner' | 'quadrant' | 'points'>;
+  Pick<DrawingInsertBox, 'arrow' | 'corner' | 'quadrant' | 'points' | 'look'>;
 export interface PageAreaInsertArea {
   readonly width: number;
   readonly height: number;

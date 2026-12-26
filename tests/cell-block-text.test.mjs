@@ -51,6 +51,14 @@ test('셀 블록은 탭으로 나눈 글과 표로 복사된다', () => {
   );
 });
 
+test('복사한 표는 칸의 크기와 글의 세로 자리를 함께 싣는다', () => {
+  const cells = [{ ...table.cells[1], width: 3779, height: 7086, sourceVerticalAlignment: 2 }];
+  assert.equal(
+    cellBlockHtml(content, table, cells),
+    '<table><tr style="height:70.86pt"><td style="width:37.79pt;vertical-align:bottom">가&lt;나</td></tr></table>',
+  );
+});
+
 test('지우기는 고른 셀의 글만 비우고 그림은 남긴다', () => {
   const { edits, objects } = clearedCells(content, table, [table.cells[0], table.cells[3]]);
   assert.equal(objects, true);

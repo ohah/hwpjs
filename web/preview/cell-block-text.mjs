@@ -1,4 +1,7 @@
 // Text of a block of table cells: what a copy takes, what Delete removes and where a paste goes.
+import { selectionLines } from './styled-clipboard.mjs';
+import { linesToHtml } from './styled-html.mjs';
+
 const OBJECT = '\ufffc';
 const span = (cell) => [cell.rowSpan ?? 1, cell.columnSpan ?? 1];
 
@@ -36,6 +39,48 @@ const escaped = (text) =>
     .replaceAll('>', '&gt;')
     .replaceAll('\n', '<br>');
 
+/** The room of a cell and where its text stands. A point is 100 HWPUNIT. */
+function cellStyle({ width, sourceVerticalAlignment }) {
+  const css = [
+    width > 0 && `width:${width / 100}pt`,
+    ['vertical-align:top', 'vertical-align:middle', 'vertical-align:bottom'][
+      sourceVerticalAlignment
+    ],
+  ].filter(Boolean);
+  return css.length ? ` style="${css.join(';')}"` : '';
+}
+
+/** A reader takes the height of a row from the row itself. */
+function rowStyle(cells, row) {
+  const height = Math.max(
+    0,
+    ...cells
+      .filter((cell) => cell.row === row && span(cell)[0] === 1)
+      .map((cell) => cell.height ?? 0),
+  );
+  return height ? ` style="height:${height / 100}pt"` : '';
+}
+
+/** The text of a cell with its look, or as it is where the look is not known. */
+function cellHtml(content, table, cell) {
+  const rows = cellRows(content, table, cell);
+  const lines =
+    content.characterShapes &&
+    selectionLines(
+      content,
+      rows.map(({ section, paragraph, text }) => ({
+        section,
+        paragraph,
+        startUnit: 0,
+        endUnit: text.length,
+      })),
+    );
+  return lines?.some((line) => line.runs.length)
+    ? // The mark would make a paste take the text alone.
+      linesToHtml(lines).replace(' data-hwpjs', '')
+    : escaped(cellText(content, table, cell));
+}
+
 export function cellBlockHtml(content, table, cells) {
   const rows = new Map();
   for (const cell of [...cells].sort((a, b) => a.row - b.row || a.column - b.column)) {
@@ -43,11 +88,11 @@ export function cellBlockHtml(content, table, cells) {
     rows.set(
       cell.row,
       (rows.get(cell.row) ?? '') +
-        `<td${down > 1 ? ` rowspan="${down}"` : ''}${across > 1 ? ` colspan="${across}"` : ''}>` +
-        `${escaped(cellText(content, table, cell))}</td>`,
+        `<td${down > 1 ? ` rowspan="${down}"` : ''}${across > 1 ? ` colspan="${across}"` : ''}${cellStyle(cell)}>` +
+        `${cellHtml(content, table, cell)}</td>`,
     );
   }
-  return `<table>${[...rows.values()].map((row) => `<tr>${row}</tr>`).join('')}</table>`;
+  return `<table>${[...rows].map(([row, html]) => `<tr${rowStyle(cells, row)}>${html}</tr>`).join('')}</table>`;
 }
 
 /** Cells of tab-separated text. A field in quotation marks can hold tabs and line breaks. */

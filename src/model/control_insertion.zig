@@ -85,6 +85,7 @@ pub const Box = struct {
     quadrant: Quadrant = .bottom_right,
     /// The points of a polygon, measured from the upper left corner of the box.
     points: ?[]const [2]u32 = null,
+    look: Look = .{},
 
     pub const Quadrant = enum { top_right, bottom_right, bottom_left, top_left };
     pub const max_points = 1024;
@@ -94,6 +95,29 @@ pub const Box = struct {
     }
     pub fn ends(self: Box) bool {
         return self.arrow == .end or self.arrow == .both;
+    }
+};
+/// The line and the inside of a drawing, and what the place of a floating one is measured from.
+/// Colors are RGB.
+pub const Look = struct {
+    line_color: u24 = 0,
+    line_width: u32 = line_width,
+    /// HWP counts the styles in this order.
+    line_style: enum(u3) { none, solid, dash, dot, dash_dot, dash_dot_dot } = .solid,
+    /// Null leaves the inside empty.
+    fill: ?u24 = 0xffffff,
+    /// The numbers of the rest are those of HWP too.
+    wrap: enum(u3) { square, top_and_bottom, behind_text, in_front_of_text } = .in_front_of_text,
+    down: enum(u2) { paper, page, para } = .paper,
+    across: enum(u2) { paper, page, column, para } = .paper,
+    down_from: enum(u3) { top, center, bottom } = .top,
+    across_from: enum(u3) { left, center, right } = .left,
+
+    /// The flags of a floating object that HWP keeps, without its size.
+    pub fn flags(self: Look) u32 {
+        return @as(u32, @backingInt(self.down)) << 3 | @as(u32, @backingInt(self.down_from)) << 5 |
+            @as(u32, @backingInt(self.across)) << 8 | @as(u32, @backingInt(self.across_from)) << 10 |
+            @as(u32, @backingInt(self.wrap)) << 21;
     }
 };
 /// The first end of an arc is above or below its center, the other one beside it.
@@ -301,6 +325,7 @@ pub fn validate(value: Values) !void {
         if ((box.rising or box.arrow != .none) and value.kind != .line) return error.InvalidControlInsertRequest;
         if (box.corner > 50 or (box.corner != 0 and value.kind != .rectangle and value.kind != .textbox)) return error.InvalidControlInsertRequest;
         if (box.in_line and (box.x != 0 or box.y != 0)) return error.InvalidControlInsertRequest;
+        if (box.look.line_width > max_size) return error.InvalidControlInsertSize;
         if (box.quadrant != .bottom_right and value.kind != .arc) return error.InvalidControlInsertRequest;
         if ((value.kind == .polygon) != (box.points != null)) return error.InvalidControlInsertRequest;
         if (box.points) |points| {
