@@ -37,7 +37,12 @@ export function createToolScroller(strip: HTMLElement) {
     const first = forward
       ? tools.find((tool) => tool.right > frame.right + 1)
       : tools.find((tool) => tool.left >= frame.left - frame.width);
-    if (first) strip.scrollBy({ left: first.left - frame.left, behavior: 'smooth' });
+    const calm = strip.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (first)
+      strip.scrollBy({
+        left: first.left - frame.left,
+        behavior: calm?.matches ? 'auto' : 'smooth',
+      });
   };
   for (const [node, forward] of [
     [previous, false],

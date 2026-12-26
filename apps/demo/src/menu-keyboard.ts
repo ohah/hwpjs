@@ -54,3 +54,28 @@ export function moveThroughMenus(nav: HTMLElement, event: KeyboardEvent): void {
     : (offered(next.menu)[next.item] ?? title(next.menu))
   ).focus();
 }
+
+let cameFrom: HTMLElement | null = null;
+
+/** F10 goes from the document to the menus, as in other programs, and Escape goes back. */
+export function goToMenus(nav: HTMLElement, event: KeyboardEvent): void {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.shiftKey ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey
+  )
+    return;
+  const target = event.target as HTMLElement;
+  if (event.key === 'F10') {
+    event.preventDefault();
+    if (!nav.contains(target)) cameFrom = target;
+    nav.querySelector<HTMLElement>('summary')?.focus();
+  } else if (event.key === 'Escape' && target.tagName === 'SUMMARY' && nav.contains(target)) {
+    event.preventDefault();
+    cameFrom?.focus();
+    cameFrom = null;
+  }
+}

@@ -80,6 +80,7 @@ import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts'
 import { createTableBorderDrag } from './table-border-drag.ts';
 import { createTextDrag } from './text-drag.ts';
 import { createTouchGestures } from './touch-gestures.ts';
+import { createReadingText, paragraphsBetween } from './reading-text.ts';
 import { paragraphRuler, type CanvasParagraphRuler } from './paragraph-ruler.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { floatingObjects, groupAround } from '../../../web/preview/object-arrangement.mjs';
@@ -446,6 +447,7 @@ export function createCanvasSurface({
   let tableBorderDrag: ReturnType<typeof createTableBorderDrag> | undefined;
   let textDrag: ReturnType<typeof createTextDrag> | undefined;
   let touchGestures: ReturnType<typeof createTouchGestures> | undefined;
+  let readingText: ReturnType<typeof createReadingText> | undefined;
   let objectArrangement: ReturnType<typeof createObjectArrangement> | undefined;
   let objectParts: ReturnType<typeof createObjectParts> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
@@ -1483,6 +1485,7 @@ export function createCanvasSurface({
     tableBorderDrag?.close();
     textDrag?.close();
     touchGestures?.close();
+    readingText?.close();
     objectArrangement?.close();
     objectParts?.close();
     drawingGesture.cancel();
@@ -2206,9 +2209,25 @@ export function createCanvasSurface({
       takeEnd: (last) => direct.takeSelectionEnd(last),
       extend: (event) => direct.extendSelectionTo(event),
     });
+    readingText = createReadingText({
+      canvas,
+      label: '화면에 보이는 문서',
+      lines() {
+        if (closed || !renderer.isPaintedFrameCurrent()) return [];
+        const scale = renderer.viewScale(),
+          top = viewport.scrollTop / scale;
+        return paragraphsBetween(
+          renderer.layout()?.rows ?? [],
+          top,
+          top + viewport.clientHeight / scale,
+          (row) => renderer.paragraph(row as never)?.text,
+        );
+      },
+    });
     const paintObjectFrame = chartResizeControls.paint;
     renderer.chartResizeSelection((...frame: Parameters<typeof paintObjectFrame>) => {
       touchGestures?.paint();
+      readingText?.refresh();
       objectArrangement?.paint();
       objectParts?.paint();
       return paintObjectFrame(...frame);

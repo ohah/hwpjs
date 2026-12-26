@@ -472,11 +472,22 @@
   border: 0;
 }
 @media (max-width: 700px) {
+  /* One line, which a finger moves sideways. The page of the document needs the height. */
   .hwp-demo-titlebar {
-    flex-wrap: wrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hwp-demo-titlebar > * {
+    flex: none;
+  }
+  .hwp-demo-title {
+    max-width: 40vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .hwp-demo-frameworks {
-    width: 100%;
+    flex-wrap: nowrap;
   }
   .hwp-demo-menus {
     gap: 0;
@@ -540,4 +551,17 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+/* Backgrounds go away there, and with them what showed the state of a button. */
+@media (forced-colors: active) {
+  .hwp-demo :is([aria-pressed='true'], [aria-checked='true'], [aria-current='page']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .hwp-demo :is(button, input, select):disabled {
+    color: GrayText;
+  }
+  .hwp-demo-ruler-margins > * {
+    forced-color-adjust: none;
+  }
 }

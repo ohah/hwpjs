@@ -22,7 +22,7 @@ import type {
   DemoShellOptions,
   DemoTraceEntry,
 } from './shell-contract.ts';
-import { moveThroughMenus } from './menu-keyboard.ts';
+import { goToMenus, moveThroughMenus } from './menu-keyboard.ts';
 import { actionAvailability, demoRoute, fontSizePoints } from './shell-model.ts';
 
 const frameworks: readonly [DemoFramework, string][] = [
@@ -501,6 +501,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   const menuNav = el('nav', 'hwp-demo-menus');
   menuNav.setAttribute('aria-label', '문서 메뉴');
   listen(menuNav, 'keydown', (event) => moveThroughMenus(menuNav, event as KeyboardEvent));
+  listen(shell, 'keydown', (event) => goToMenus(menuNav, event as KeyboardEvent));
   const zoomChoices: { node: HTMLButtonElement; percent: number }[] = [];
   const disclosures: { details: HTMLDetailsElement; summary: HTMLElement; popup: HTMLElement }[] =
     [];
@@ -937,8 +938,8 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   }
   return {
     element: shell,
-    surfaceMount,
     frameworkNav,
+    surfaceMount,
     rulerMount: surfaceMount ? ruler : null,
     headlessMount,
     saveOptionsMount: picker,
