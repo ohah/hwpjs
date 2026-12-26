@@ -233,7 +233,7 @@ import { withStatedTables } from './stated-table-height.mjs';
 import { growTextBoxes } from './text-box-growth.mjs';
 import { paintVerticalGlyph } from './drawing-vertical-text.mjs';
 import { HWP5_WINDOW_LAYOUT_SCOPE, layoutHwp5WindowContent } from './hwp5-window-page-layout.mjs';
-import { draftParagraph, projectDraftObjects } from './draft-content.mjs';
+import { draftParagraph, projectDraftObjects, withoutLostCells } from './draft-content.mjs';
 import { changedParagraph, patchDraftRows } from './draft-row-patch.mjs';
 import {
   compatibleChartPreviewKeys,
@@ -2731,7 +2731,10 @@ export function createRenderer(
         : content;
     fontAt = createTextStyle(display, FONT, { projectionMemo: true });
     tableBorders = tableBorderPaintIndex(display);
-    pictureDisplay = { ...display, ...projectDraftObjects(content, draft) };
+    pictureDisplay = withoutLostCells(
+      { ...display, ...projectDraftObjects(content, draft) },
+      content,
+    );
     chartPreviewRead = createChartPreviewResourceReader(pictureDisplay, chartResources, {
       allowProvisional: !documentOutput,
     });
@@ -4315,7 +4318,14 @@ export function createRenderer(
       }
       if (value && patchDraft(value)) return;
       draft = value;
-      reflow();
+      try {
+        reflow();
+      } catch (error) {
+        if (!value) throw error;
+        // The saved text stays on the pages. What was typed still goes to the document.
+        draft = null;
+        reflow();
+      }
     },
     stageQueuedTypingPreview(value, current = null) {
       if (closed) return false;

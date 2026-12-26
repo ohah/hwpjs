@@ -190,6 +190,40 @@ export const draftParagraph = (paragraph, draft) => ({
   ...(Array.isArray(draft.characterRanges) ? { characterRanges: draft.characterRanges } : {}),
 });
 
+const rowKey = (section, value) => `${section}:${value}`;
+
+/**
+ * 입력이 지운 표는 셀의 문단과 그 안에 든 것까지 함께 가져간다. 셀만 남으면 배치할 수 없다.
+ * content는 입력하기 전의 내용이고 shown은 입력을 옮긴 내용이다.
+ */
+export function withoutLostCells(shown, content) {
+  if (!content.tables || shown.tables === content.tables) return shown;
+  const kept = new Set(shown.tables.map((table) => rowKey(table.section, table.tableNode)));
+  const lost = new Set();
+  for (let size = -1; size !== lost.size;) {
+    size = lost.size;
+    for (const table of content.tables) {
+      const own = rowKey(table.section, table.tableNode);
+      if (!kept.has(own) || lost.has(rowKey(table.section, table.parentTableNode))) lost.add(own);
+    }
+  }
+  if (!lost.size) return shown;
+  const cells = new Set();
+  const paragraphs = shown.paragraphs.filter((row) => {
+    const node = row.tableCell?.tableNode ?? row.tableCaption?.tableNode;
+    if (!lost.has(rowKey(row.section, node))) return true;
+    cells.add(rowKey(row.section, row.paragraph));
+    return false;
+  });
+  const result = { ...shown, paragraphs };
+  for (const field of [...objectFields, 'paragraphFlows', 'currentParagraphFlows'])
+    if (Array.isArray(shown[field]))
+      result[field] = shown[field].filter(
+        (row) => !cells.has(rowKey(row.section, anchorParagraph(row))),
+      );
+  return result;
+}
+
 /**
  * 입력 중인 문단에 놓인 모든 것의 임시 자리. 저장이 끝나기 전에도 저장한 뒤와 같은 자리에 보이게
  * 한다. 원본 내용과 문서 값은 바꾸지 않는다.

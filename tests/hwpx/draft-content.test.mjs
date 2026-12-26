@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   draftParagraph,
   projectDraftObjects,
+  withoutLostCells,
   withDraftText,
 } from '../../web/preview/draft-content.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
@@ -195,6 +196,33 @@ for (const name of ['noori.hwp', 'table-bug.hwp', 'noori.hwpx'])
       assert.ok(stored.content, stored.error);
       assert.equal(typing.state, 'paginated', typing.error);
       assert.deepEqual(placed(typing), placed(layout(stored.content)));
+    } finally {
+      await reader.dispose();
+    }
+  });
+
+for (const name of ['borderfill.hwp', 'borderfill.hwpx'])
+  test(`${name}: a table that the typing deletes takes its cells along`, async () => {
+    const reader = createReaderRuntime({ wasmModule });
+    try {
+      const bytes = await readFile(new URL(`fixtures/${name}`, root));
+      const format = name.endsWith('x') ? 'hwpx' : 'hwp5';
+      const { content } = await reader.request({ kind: 'load', format, bytes });
+      const { section, hostParagraph, tableNode } = content.tables.at(-1);
+      const draft = { section, paragraph: hostParagraph, text: '' };
+      const paragraphs = content.paragraphs.map((row) =>
+        row.section === section && row.paragraph === hostParagraph
+          ? draftParagraph(row, draft)
+          : row,
+      );
+      const shown = withoutLostCells(
+        { ...content, paragraphs, ...projectDraftObjects(content, draft) },
+        content,
+      );
+      assert.equal(shown.tables.length, content.tables.length - 1);
+      assert.ok(shown.paragraphs.every((row) => row.tableCell?.tableNode !== tableNode));
+      assert.equal(layout(shown).state, 'paginated', layout(shown).error);
+      assert.equal(withoutLostCells(content, content), content);
     } finally {
       await reader.dispose();
     }
