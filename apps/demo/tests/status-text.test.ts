@@ -55,6 +55,9 @@ test('문장 뒤나 오류 이름 뒤에 붙은 코드도 풀어 쓴다', () => 
   expect(statusText('문서 작업에 실패했습니다. UnsupportedParagraphControl')).toBe(
     '문서 작업에 실패했습니다. 표나 개체가 있는 자리라 문단을 나누거나 합칠 수 없습니다.',
   );
+  expect(statusText('개체를 붙이지 못했습니다. (UnsupportedInsertCaretOwner)')).toBe(
+    '개체를 붙이지 못했습니다. 이 자리에는 붙일 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  );
   expect(statusText('SomePortUnavailable')).toBe(
     '지금 이 문서에서는 쓸 수 없습니다. (SomePortUnavailable)',
   );

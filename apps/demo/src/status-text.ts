@@ -56,6 +56,9 @@ const messages: Readonly<Record<string, string>> = {
     '이 글에는 링크를 넣을 수 없습니다. 다른 링크나 누름틀과 겹치지 않게 고르세요.',
   UnsupportedInlineObjectOwner:
     '이 자리에는 개체를 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  UnsupportedInsertCaretOwner: '이 자리에는 붙일 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  UnsupportedTableInsertOwner:
+    '이 자리에는 표를 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
   UnsupportedParagraphControl: '표나 개체가 있는 자리라 문단을 나누거나 합칠 수 없습니다.',
   NamedFieldValueMismatch: '누름틀의 내용이 바뀌어 적용하지 않았습니다. 다시 하세요.',
 };
@@ -103,7 +106,9 @@ export function statusText(text: string): string {
   const [, lead, tail] = /^([^:]*[가-힣][^:]*): (\w+)$/.exec(message) ?? [];
   const cause = tail && reasonText(tail);
   if (lead && cause) return `${lead}: ${cause}`;
-  // 문장 뒤에 코드가 이어지는 형식도 코드를 풀어 쓴다.
+  // 문장 뒤에 코드가 이어지는 형식도 코드를 풀어 쓴다. 이미 풀어 쓴 글은 그대로 둔다.
+  const [, told, inside] = /^([^]*[가-힣][^]*[.]) \(([A-Z]\w+)\)$/.exec(message) ?? [];
+  if (told && messages[inside!]) return `${told} ${messages[inside!]}`;
   const [, sentence, last] = /^([^]*[가-힣][^]*[.]) ([A-Z]\w+)$/.exec(message) ?? [];
   if (sentence) return `${sentence} ${reasonText(last!) ?? `(${last})`}`;
   // 낱말 여럿을 붙인 이름은 코드라서 사용자가 읽을 말을 앞에 둔다.
