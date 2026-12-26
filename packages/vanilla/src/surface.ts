@@ -2086,6 +2086,12 @@ export function createCanvasSurface({
       plan: (table, request) => cellBlockEditor.planResize(table as never, request as never),
       resize: (table, request) =>
         void cellBlockEditor.resizeTable(table as never, request as never),
+      press(event) {
+        const place = direct.dropPlaceAt(event);
+        if (!place || bridge?.busy()) return;
+        const { section, paragraph, unit } = place;
+        direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
+      },
       status,
     });
     const paintObjectFrame = chartResizeControls.paint;

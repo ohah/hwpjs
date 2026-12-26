@@ -26,6 +26,8 @@ export function createTableBorderDrag(options: {
   /** How far the line can go of what the pointer asks for, in HWPUNIT. */
   plan(table: unknown, request: Request): { delta: number } | null;
   resize(table: unknown, request: Request): void;
+  /** A press that moves no line places the caret like any other. */
+  press(event: PointerEvent): void;
   status(message: string): void;
 }) {
   const { canvas, viewport } = options;
@@ -141,6 +143,7 @@ export function createTableBorderDrag(options: {
     const { line, request } = drag;
     reset();
     if (request) options.resize(line.table, request);
+    else if (!dragged) options.press(event);
   });
   for (const type of ['pointercancel', 'lostpointercapture'])
     listen(type, (event: PointerEvent) => drag?.id === event.pointerId && reset());
