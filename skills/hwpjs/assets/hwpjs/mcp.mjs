@@ -28580,6 +28580,31 @@ function checkedObjectGeometryObservation(value) {
 		binding: Object.freeze(binding)
 	});
 }
+/** Moves an object in the order in which objects cover each other. */
+function checkedObjectOrder(value) {
+	const p = ownObjectGeometryRecord(value, [
+		"section",
+		"node",
+		"place",
+		"past",
+		"historyRevision"
+	], [
+		"section",
+		"node",
+		"place",
+		"historyRevision"
+	]);
+	const past = p.past ?? null;
+	if (![
+		p.section,
+		p.node,
+		p.historyRevision
+	].every(uint$85) || !OBJECT_ORDER_PLACES.includes(p.place) || past !== null && (!uint$85(past) || past === 4294967295)) throw Error("InvalidObjectOrder");
+	return Object.freeze({
+		...p,
+		past
+	});
+}
 function objectGeometryPatchRefusal(before, patch) {
 	const changesPlacement = Object.hasOwn(patch, "treatAsCharacter");
 	const hwp5Chart = before.format === "hwp5" && before.selector.kind === "chart";
@@ -28589,12 +28614,18 @@ function objectGeometryPatchRefusal(before, patch) {
 	if ((Object.hasOwn(patch, "width") || Object.hasOwn(patch, "height")) && !before.editable.size || changesOffset && !before.editable.position && !(explicitlyFloating && before.frame.treatAsCharacter) || changesPlacement && !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position && before.editable.inlinePlacement !== false)) return "ObjectGeometryWriteUnavailable";
 	return null;
 }
-var OBJECT_GEOMETRY_KINDS, fields$10, uint$85, signed$2;
+var OBJECT_GEOMETRY_KINDS, OBJECT_ORDER_PLACES, fields$10, uint$85, signed$2;
 var init_object_geometry_edit = __esmMin((() => {
 	OBJECT_GEOMETRY_KINDS = Object.freeze([
 		"chart",
 		"drawing",
 		"picture"
+	]);
+	OBJECT_ORDER_PLACES = Object.freeze([
+		"front",
+		"forward",
+		"backward",
+		"back"
 	]);
 	fields$10 = [
 		"width",
@@ -40394,6 +40425,22 @@ var init_hwp5_vertical_outer_margins = __esmMin((() => {
 		return Object.freeze(v);
 	};
 }));
+// ../../js/table-diagonal-directions.mjs
+var TABLE_DIAGONAL_DIRECTIONS;
+var init_table_diagonal_directions = __esmMin((() => {
+	TABLE_DIAGONAL_DIRECTIONS = Object.freeze([
+		"none",
+		"rising",
+		"falling",
+		"cross",
+		"rising_bent",
+		"falling_bent",
+		"cross_bent",
+		"center_horizontal",
+		"center_vertical",
+		"center_cross"
+	]);
+}));
 // ../../js/created-cell-geometry.mjs
 /** Native projection v1 only; old uniform snapshots use their existing validator. */
 function validateCreatedCellGeometry(table) {
@@ -40880,12 +40927,7 @@ function validateCreatedCellAppearance(value) {
 	const ds = value.diagonal.stroke;
 	if (ds.style !== null && !BORDER_LINE_STYLES$1.includes(ds.style) || ds.width_hundredth_mm !== null && !BORDER_WIDTHS_HUNDREDTH_MM$1.includes(ds.width_hundredth_mm) || ds.color !== null && !uint$64(ds.color)) throw Error("InvalidCreatedCellProjection");
 	const d = value.diagonal.directions;
-	if (d !== null && ![
-		"none",
-		"rising",
-		"falling",
-		"cross"
-	].includes(d)) throw Error("InvalidCreatedCellProjection");
+	if (d !== null && !TABLE_DIAGONAL_DIRECTIONS.includes(d)) throw Error("InvalidCreatedCellProjection");
 	if (value.background !== null) {
 		const keys = Object.keys(value.background);
 		if (keys.length !== 1) throw Error("InvalidCreatedCellProjection");
@@ -41067,6 +41109,7 @@ function attachInsets(bytes, format, owners) {
 }
 var decoder$10, encoder$24, uint$64;
 var init_created_cell_properties_projection = __esmMin((() => {
+	init_table_diagonal_directions();
 	init_hwpx_created_tables();
 	init_hwp5_created_tables();
 	init_border_fill_values();
@@ -41074,16 +41117,6 @@ var init_created_cell_properties_projection = __esmMin((() => {
 	decoder$10 = new TextDecoder("utf-8", { fatal: true });
 	encoder$24 = new TextEncoder();
 	uint$64 = (n, max = 16777215) => Number.isInteger(n) && n >= 0 && n <= max;
-}));
-// ../../js/table-diagonal-directions.mjs
-var TABLE_DIAGONAL_DIRECTIONS;
-var init_table_diagonal_directions = __esmMin((() => {
-	TABLE_DIAGONAL_DIRECTIONS = Object.freeze([
-		"none",
-		"rising",
-		"falling",
-		"cross"
-	]);
 }));
 // ../../js/created-cell-properties.mjs
 function own$3(value, depth = 0) {
@@ -42612,6 +42645,28 @@ function createObjectGeometryApi({ wasm, memory, check, format = "hwpx" }) {
 			return supported;
 		},
 		objectGeometry: read,
+		/** The place of an object among those of its section. An edit of HWPX can change its node. */
+		...typeof wasm[prefix + "object_ordinal"] === "function" && {
+			objectOrdinal(section, node) {
+				check();
+				const place = wasm[prefix + "object_ordinal"](section, node);
+				if (!place) throw memory.error();
+				return place;
+			},
+			objectNode(section, place) {
+				check();
+				const node = wasm[prefix + "object_node"](section, place);
+				if (!node) throw memory.error();
+				return node - 1;
+			}
+		},
+		setObjectOrder(input) {
+			check();
+			const order = wasm[prefix + "set_object_order"];
+			if (typeof order !== "function") throw Error("ObjectOrderUnavailable");
+			const { section, node, place, past, historyRevision } = checkedObjectOrder(input);
+			return applyNativeEdit(memory, /* @__PURE__ */ new Uint8Array(1), () => order(section, node, OBJECT_ORDER_PLACES.indexOf(place), past ?? 4294967295, historyRevision), "InvalidObjectOrderCompletion");
+		},
 		setObjectGeometry(input) {
 			check();
 			if (!supported) throw Error("ObjectGeometryUnavailable");
