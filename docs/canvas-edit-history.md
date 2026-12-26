@@ -30,7 +30,7 @@ native 변경 후 표시 오류는 기존 fail-closed 경로를 사용합니다.
 
 ## V2 이력 예산과 단계 배포
 
-V2를 제공하는 Native 엔진은 기본 이력 예산을 직접 결정하며 SDK는 options/stats 응답을 소비합니다. 현재 후보의 Native 기본값은 256 entries, checkpoint payload 8MiB, retained allocation request bytes 128MiB이고 checkpoint별 owned 한도 기본값은 별도 지정되지 않습니다. 이 수치는 JS heap·WASM 전체 메모리 상한이 아닙니다. 구 엔진은 협상된 V1을 유지하고 지원하지 않는 명시 V2 예산 요청은 거부합니다.
+V2를 제공하는 Native 엔진은 기본 이력 예산을 직접 결정하며 SDK는 options/stats 응답을 소비합니다. 현재 후보의 Native 기본값은 256 entries, checkpoint payload 64MiB, retained allocation request bytes 128MiB이고 checkpoint별 owned 한도 기본값은 별도 지정되지 않습니다. 이 수치는 JS heap·WASM 전체 메모리 상한이 아닙니다. 구 엔진은 협상된 V1을 유지하고 지원하지 않는 명시 V2 예산 요청은 거부합니다.
 
 현재 후보는 Noori HWP/HWPX에서 trusted 100입력·100undo·100redo, caret·실제 다운로드·독립 CFB/XML 저장 검증과 재열기를 확인했습니다. HWP 저장은 파일 메뉴의 명시적 줄 배치 저장 동의를 사용했습니다. OS IME·한컴 조판 검증이나 성능 A/B는 아닙니다. 양형식 fast-settled와 실제 pending 중 키보드 Undo의 추가 4사례도 저장 oracle까지 확인했습니다. 실제 관측은 100개 1문자 Native 요청이었으며 다른 입력 묶음 규칙이나 인위적 stale ACK 주입 검증으로 일반화하지 않습니다. 2026-10-27 전체 Native gate는 4,900개 통과·1개 skip·실패 0개로 종료했습니다(root 4,891 pass/1 skip, text splice 9 pass). 검사 전후 소스 4,227개·픽스쳐 559개·실행 바이너리의 지문 변경은 없었습니다. 과거 실행의 부분 통과 개수를 합산하지 않았습니다. 이 결과가 운영 엔진 교체나 delta/atomic/RN 전체 완료를 뜻하지는 않습니다.
 
