@@ -19,6 +19,7 @@ test {
     _ = @import("cell_background_probe.zig");
     _ = @import("cell_border_probe.zig");
     _ = @import("new_document_probe.zig");
+    _ = @import("convert/root.zig");
     _ = @import("h5cell_border_batch_probe.zig");
     _ = @import("hxcell_border_batch_probe.zig");
     _ = @import("h5cell_fill_batch_probe.zig");

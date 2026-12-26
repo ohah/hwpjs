@@ -16,6 +16,7 @@ comptime {
     _ = @import("wasm/equation.zig");
     _ = @import("wasm/pcx.zig");
     _ = @import("wasm/new_document.zig");
+    _ = @import("wasm/hwpx_convert.zig");
     _ = @import("wasm/picture_file_replace.zig");
     _ = @import("wasm/table_file_delete.zig");
     _ = @import("wasm/table_file_grid.zig");

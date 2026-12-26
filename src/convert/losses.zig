@@ -1,0 +1,71 @@
+//! HWPX로 옮기지 못한 것. 조용히 버리지 않고 저장하기 전에 알린다.
+const std = @import("std");
+
+pub const Kind = enum {
+    linked_picture,
+    missing_binary,
+    video,
+    unknown_object,
+    unknown_control,
+    unknown_field,
+    unknown_form,
+    damaged_object,
+    damaged_control,
+    picture_effect,
+    word_layout,
+    tracked_change,
+    history,
+    script,
+    xml_template,
+    gradient_position,
+};
+/// 처음 나온 자리와 개수.
+pub const Row = struct { kind: Kind, count: usize, section: ?u32, paragraph: ?u32 };
+
+pub const Losses = struct {
+    a: std.mem.Allocator,
+    rows: std.ArrayList(Row) = .empty,
+    section: ?u32 = null,
+    paragraph: ?u32 = null,
+
+    pub fn deinit(self: *Losses) void {
+        self.rows.deinit(self.a);
+    }
+    pub fn add(self: *Losses, kind: Kind) !void {
+        for (self.rows.items) |*row| if (row.kind == kind) {
+            row.count += 1;
+            return;
+        };
+        try self.rows.append(self.a, .{ .kind = kind, .count = 1, .section = self.section, .paragraph = self.paragraph });
+    }
+    pub fn json(self: *const Losses) ![]u8 {
+        var out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(self.a);
+        try out.append(self.a, '[');
+        for (self.rows.items, 0..) |row, index| {
+            if (index != 0) try out.append(self.a, ',');
+            try out.print(self.a, "{{\"kind\":\"{s}\",\"count\":{d}", .{ @tagName(row.kind), row.count });
+            if (row.section) |section| try out.print(self.a, ",\"section\":{d}", .{section});
+            if (row.paragraph) |paragraph| try out.print(self.a, ",\"paragraph\":{d}", .{paragraph});
+            try out.append(self.a, '}');
+        }
+        try out.append(self.a, ']');
+        return out.toOwnedSlice(self.a);
+    }
+};
+
+test "빠진 것은 종류마다 개수와 처음 자리로 모인다" {
+    var losses: Losses = .{ .a = std.testing.allocator };
+    defer losses.deinit();
+    losses.section = 1;
+    losses.paragraph = 3;
+    try losses.add(.video);
+    losses.paragraph = 9;
+    try losses.add(.video);
+    losses.section = null;
+    losses.paragraph = null;
+    try losses.add(.history);
+    const text = try losses.json();
+    defer std.testing.allocator.free(text);
+    try std.testing.expectEqualStrings("[{\"kind\":\"video\",\"count\":2,\"section\":1,\"paragraph\":3},{\"kind\":\"history\",\"count\":1}]", text);
+}
