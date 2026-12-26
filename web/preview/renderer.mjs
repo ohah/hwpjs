@@ -3998,13 +3998,19 @@ export function createRenderer(
       return adjacentCell(content, layout, point, backward);
     },
     tableCellPlace: (point) => tableCellPlace(content, point),
-    tablePlace({ section, paragraph, startUnit }) {
-      const row = flushProjection().rows.find(
+    tablePlace({ section, paragraph, startUnit, owner }) {
+      const { rows, pages } = flushProjection();
+      const row = rows.find(
         (item) => item.kind === 'text' && item.section === section && item.paragraph === paragraph,
       );
+      // A paragraph of the body that only holds objects has no line of its own.
+      const page =
+        owner === `section:${section}:body` &&
+        pages?.find((item) => (item.section ?? section) === section)?.page;
+      const width = row?.width ?? page?.width;
       const base = caretLook(content, { section, paragraph, unit: startUnit });
       // A pixel is 75 HWPUNIT.
-      return row?.width > 0 && base ? { room: Math.floor(row.width * 75), base } : null;
+      return width > 0 && base ? { room: Math.floor(width * 75), base } : null;
     },
     tableCellPoint: (place) => {
       flushProjection();
