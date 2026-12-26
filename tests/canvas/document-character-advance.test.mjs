@@ -39,11 +39,12 @@ test('marks and Latin letters are known only for some fonts', () => {
     ['｢', 0.5],
     ['·', 0.35],
     ['“', 0.45],
-    ['0', 0.6],
-    [')', 0.37],
-    [',', 0.3],
+    ['0', 0.592],
+    [')', 0.41],
+    [',', 0.294],
     ['-', 0.7],
-    ['a', null],
+    ['e', 0.62],
+    ['z', null],
     ['…', null],
   ])
     assert.equal(documentCharacterAdvance(character, batang), expected, character);
