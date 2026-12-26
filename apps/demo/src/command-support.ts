@@ -20,6 +20,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'edit-page-restart': entry('기존 새 쪽 번호 편집', '쪽'),
   'new-document': entry('새 문서', '문서', false, false),
   save: entry('저장', '문서'),
+  'save-as': entry('다른 이름으로 저장', '문서'),
   'print-preview': entry('인쇄 미리보기', '문서'),
   'insert-document': entry('문서 끼워 넣기', '문서', true),
   'block-selection': entry('블록 설정', '편집'),

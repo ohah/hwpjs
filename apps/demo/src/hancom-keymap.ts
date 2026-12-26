@@ -16,6 +16,12 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
   'insert-column-break': ['단 나누기', 'Insert column break', ['Enter', ['Mod', 'Shift']]],
   'section-break': ['구역 나누기', 'Insert section break', ['Enter', ['Alt', 'Shift']]],
   'print-preview': ['인쇄 미리보기', 'Print preview', ['KeyP', ['Mod']]],
+  'save-as': [
+    '다른 이름으로 저장',
+    'Save as',
+    ['KeyV', ['Alt'], pc],
+    ['KeyS', ['Meta', 'Shift'], mac],
+  ],
   'page-settings': ['편집 용지', 'Page setup', ['F7', []]],
   'character-properties': [
     '글자 모양',

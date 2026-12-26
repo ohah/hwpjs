@@ -205,6 +205,7 @@ import type {
 import { mountHeadlessPanel } from './headless-panel.ts';
 import { requireOpenConsent } from './document-open-consent.ts';
 import { askNewDocumentFormat, newDocumentName } from './new-document-dialog.ts';
+import { askSaveAs, saveAsFailure } from './save-as-dialog.ts';
 import { focusNewDocumentAfterPaint } from './new-document-focus.ts';
 import { statusText } from './status-text.ts';
 import { confirmDocumentReplacement } from './new-document-replacement.ts';
@@ -1393,6 +1394,7 @@ export async function mountDemo(
         : {}),
       'insert-document': documentInsert.presentation(state, sharedFormatting.formatting.target),
       save: { enabled: ready, reason: ready ? undefined : '문서를 먼저 열어주세요.' },
+      'save-as': { enabled: ready, reason: ready ? undefined : '문서를 먼저 열어주세요.' },
       ...(print
         ? {
             'print-preview': print.available
@@ -2226,27 +2228,52 @@ export async function mountDemo(
       focusDocument();
       return;
     }
+    if (action.command === 'save-as') {
+      const { documentId, content } = editor.getEditorState();
+      const format =
+        (content as { format?: string } | undefined)?.format === 'hwpx' ? 'hwpx' : 'hwp5';
+      const choice = await askSaveAs(root, saveAbort.signal, {
+        name: filename,
+        format,
+        // 창이 떠 있는 동안 다른 문서로 바뀌었으면 그 문서를 저장하지 않는다.
+        save: (target) =>
+          closed || editor.getEditorState().documentId !== documentId
+            ? Promise.resolve(null)
+            : saveBytes(target === format ? undefined : 'hwpx'),
+      }).catch((error) => {
+        throw saveAsFailure(error);
+      });
+      if (!choice) note('저장을 취소했습니다.');
+      else download(choice.result.bytes, choice.name);
+      focusDocument();
+      return;
+    }
     if (action.command !== 'save') throw Error('UnsupportedDemoAction');
+    const result = await saveBytes();
+    if (!result) note('저장을 취소했습니다.');
+    else download(result.bytes, documentDownloadName(filename, result.format));
+  }
+  /** Null when the person keeps the document unsaved. */
+  async function saveBytes(format?: 'hwpx') {
     const saveDocumentId = editor.getEditorState().documentId;
-    let result: Awaited<ReturnType<HeadlessEditor['save']>>;
+    const options = () => ({ ...savePolicy.options(), ...(format && { format }) });
     try {
-      result = await editor.save(savePolicy.options());
+      return await editor.save(options());
     } catch (error) {
       if (closed || !savePolicy.refusedForLayout(error, saveDocumentId)) throw error;
       note('저장하기 전에 줄 배치 안내를 확인하세요.');
-      if (!(await confirmLayoutSave())) {
-        note('저장을 취소했습니다.');
-        return;
-      }
+      if (!(await confirmLayoutSave())) return null;
       if (closed || !savePolicy.allowLayout(saveDocumentId)) throw error;
-      result = await editor.save(savePolicy.options());
+      return editor.save(options());
     }
-    const bytes = new Uint8Array(result.bytes.length);
-    bytes.set(result.bytes);
+  }
+  function download(source: Uint8Array, name: string) {
+    const bytes = new Uint8Array(source.length);
+    bytes.set(source);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
     const link = root.ownerDocument.createElement('a');
     link.href = url;
-    link.download = documentDownloadName(filename, result.format);
+    link.download = name;
     root.append(link);
     link.click();
     link.remove();

@@ -111,7 +111,10 @@ const extraTools: readonly Tool[] = [
 ];
 const commands = [...toolGroups.flatMap(([, tools]) => tools), ...extraTools];
 const menus: readonly [string, readonly DemoCommand[]][] = [
-  ['파일', ['new-document', 'insert-document', 'save', 'document-info', 'print-preview']],
+  [
+    '파일',
+    ['new-document', 'insert-document', 'save', 'save-as', 'document-info', 'print-preview'],
+  ],
   [
     '편집',
     [
@@ -274,6 +277,7 @@ const labels = new Map<DemoCommand, string>([
   ['move-paragraph-up', '문단 위로 옮기기'],
   ['move-paragraph-down', '문단 아래로 옮기기'],
   ['insert-document', DEMO_COMMAND_REGISTRY['insert-document'].label],
+  ['save-as', DEMO_COMMAND_REGISTRY['save-as'].label],
   ['zoom-in', '확대'],
   ['zoom-out', '축소'],
   ['undo', '실행 취소'],
@@ -541,7 +545,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
     if (items.includes('format-copy')) shapeCopyFocusTargets.push(summary);
     if (items.some(retainsObject)) objectPropertiesFocusTargets.push(summary);
     for (const id of items) {
-      const opensDialog = id === 'print-preview' || id === 'insert-document';
+      const opensDialog = id === 'print-preview' || id === 'insert-document' || id === 'save-as';
       const button = commandButton(
         id,
         undefined,

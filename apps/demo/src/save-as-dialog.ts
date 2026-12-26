@@ -1,0 +1,175 @@
+import type { ConversionLoss, SaveResult } from '@hwpjs/core';
+import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
+import { createDialogLayer } from './dialog-layer.ts';
+import { documentDownloadName } from './download-name.ts';
+import './message-dialog.css';
+
+type Format = SaveResult['format'];
+const formats: readonly (readonly [Format, string])[] = [
+  ['hwp5', 'HWP 5.0 (.hwp)'],
+  ['hwpx', 'HWPX (.hwpx)'],
+];
+const names: Readonly<Record<ConversionLoss['kind'], string>> = {
+  linked_picture: '파일 밖에 연결한 그림',
+  missing_binary: '파일에서 찾지 못한 그림이나 개체',
+  video: '동영상',
+  unknown_object: '알 수 없는 개체',
+  unknown_control: '알 수 없는 조판 부호',
+  unknown_field: '알 수 없는 필드의 종류',
+  unknown_form: '알 수 없는 양식 개체',
+  damaged_object: '읽지 못한 개체',
+  damaged_control: '읽지 못한 조판 부호',
+  picture_effect: '그림 효과',
+  word_layout: 'MS 워드 호환 문서의 배치 설정',
+  tracked_change: '변경 내용 추적',
+  history: '문서 이력',
+  script: '스크립트',
+  xml_template: 'XML 템플릿',
+  gradient_position: '그러데이션 색의 자리',
+};
+/** 처음 나온 자리는 사람이 세는 번호로 적는다. */
+export function conversionLossText({ kind, count, section, paragraph }: ConversionLoss): string {
+  const place =
+    section === undefined || paragraph === undefined
+      ? ''
+      : ` (${section > 0 ? `${section + 1}구역 ` : ''}${paragraph + 1}번째 문단${count > 1 ? '부터' : ''})`;
+  return `${names[kind] ?? kind} ${count}개${place}`;
+}
+
+export interface SaveAsChoice {
+  readonly name: string;
+  readonly result: SaveResult;
+}
+/**
+ * 이름과 형식을 묻고 저장할 파일을 만든다. 형식을 바꾸며 빠지는 것이 있으면 내려받기 전에 목록으로
+ * 보여 주고 다시 묻는다. `save`가 null을 주면 저장을 그만둔 것이다.
+ */
+export function askSaveAs(
+  root: HTMLElement,
+  signal: AbortSignal,
+  options: {
+    readonly name: string;
+    readonly format: Format;
+    save(format: Format): Promise<SaveResult | null>;
+  },
+): Promise<SaveAsChoice | undefined> {
+  if (signal.aborted) return Promise.resolve(undefined);
+  const doc = root.ownerDocument;
+  let finish: (choice?: SaveAsChoice) => void = () => {};
+  const layer = createDialogLayer(root, {
+    role: 'save-as-dialog',
+    title: DEMO_COMMAND_REGISTRY['save-as'].label,
+    mode: 'modal',
+    onDismiss: () => finish(),
+  });
+  layer.element.className += ' hwp-message-dialog';
+  const field = (text: string, control: HTMLElement) => {
+    const label = doc.createElement('label');
+    label.append(doc.createTextNode(text), control);
+    return label;
+  };
+  const input = doc.createElement('input'),
+    select = doc.createElement('select');
+  input.type = 'text';
+  input.dataset.role = 'save-as-name';
+  input.autocomplete = 'off';
+  input.value = options.name.replace(/\.(?:hwp|hwpx)$/i, '');
+  select.dataset.role = 'save-as-format';
+  for (const [value, text] of formats) {
+    const option = doc.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    // HWPX 문서를 HWP로 바꾸는 저장은 아직 없다.
+    option.disabled = value !== options.format && value !== 'hwpx';
+    select.append(option);
+  }
+  select.value = options.format;
+  const report = doc.createElement('div'),
+    message = doc.createElement('p'),
+    list = doc.createElement('ul');
+  report.dataset.role = 'save-as-losses';
+  report.setAttribute('role', 'status');
+  report.hidden = true;
+  report.append(message, list);
+  const accept = doc.createElement('button'),
+    cancel = doc.createElement('button');
+  accept.type = cancel.type = 'button';
+  accept.dataset.role = 'accept-save-as';
+  cancel.dataset.role = 'cancel-save-as';
+  accept.textContent = '저장';
+  cancel.textContent = '취소';
+  layer.body.append(field('파일 이름', input), field('파일 형식', select), report);
+  layer.footer.append(accept, cancel);
+  layer.setDefaultButton(accept);
+  let ready: SaveResult | null = null,
+    working = false;
+  const forget = () => {
+    ready = null;
+    report.hidden = true;
+    accept.textContent = '저장';
+  };
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const close = () => {
+      settled = true;
+      signal.removeEventListener('abort', aborted);
+      layer.destroy();
+    };
+    finish = (choice) => {
+      if (settled) return;
+      close();
+      resolve(choice);
+    };
+    const aborted = () => finish();
+    const run = async () => {
+      if (working || settled) return;
+      const format: Format = select.value === 'hwpx' ? 'hwpx' : 'hwp5';
+      const name = documentDownloadName(input.value.trim() || 'document', format);
+      if (ready) return finish({ name, result: ready });
+      working = accept.disabled = true;
+      try {
+        const result = await options.save(format);
+        if (settled) return;
+        if (!result) return finish();
+        if (!result.losses?.length) return finish({ name, result });
+        ready = result;
+        message.textContent = 'HWPX로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
+        list.replaceChildren(
+          ...result.losses.map((loss) => {
+            const row = doc.createElement('li');
+            row.textContent = conversionLossText(loss);
+            return row;
+          }),
+        );
+        report.hidden = false;
+        accept.textContent = '빼고 저장';
+      } catch (error) {
+        if (settled) return;
+        close();
+        reject(error);
+      } finally {
+        working = accept.disabled = false;
+      }
+    };
+    signal.addEventListener('abort', aborted, { once: true });
+    accept.addEventListener('click', () => void run());
+    cancel.addEventListener('click', () => finish());
+    select.addEventListener('change', forget);
+    layer.element.addEventListener('close', () => finish());
+    layer.show(input);
+    input.select?.();
+  });
+}
+
+const failures: Readonly<Record<string, string>> = {
+  DistributionDocument: '배포용 문서는 HWPX로 바꿔 저장할 수 없습니다.',
+  UnsupportedEncryption: '암호가 걸린 문서는 HWPX로 바꿔 저장할 수 없습니다.',
+  HwpxConversionUnsupported: '지금 엔진에는 HWPX로 바꾸는 기능이 없습니다.',
+  UnsupportedSaveFormat: '이 문서는 그 형식으로 저장할 수 없습니다.',
+};
+export const saveAsFailure = (error: unknown): Error =>
+  error instanceof Error && Object.hasOwn(failures, error.message)
+    ? new Error(failures[error.message], { cause: error })
+    : error instanceof Error
+      ? error
+      : new Error('저장하지 못했습니다.');

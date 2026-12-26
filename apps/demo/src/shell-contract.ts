@@ -10,6 +10,7 @@ export type DemoFramework = 'headless' | 'vanilla' | 'react' | 'svelte';
 export type DemoCommand =
   | 'new-document'
   | 'save'
+  | 'save-as'
   | 'print-preview'
   | 'insert-document'
   | 'block-selection'

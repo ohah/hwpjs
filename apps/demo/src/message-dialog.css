@@ -22,3 +22,24 @@
   border-radius: 3px;
   font: inherit;
 }
+.hwp-message-dialog select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+}
+.hwp-message-dialog label + label {
+  margin-top: 8px;
+}
+.hwp-message-dialog [data-role='save-as-losses'] {
+  margin-top: 10px;
+}
+.hwp-message-dialog [data-role='save-as-losses'] p {
+  margin: 0 0 6px;
+  word-break: keep-all;
+}
+.hwp-message-dialog [data-role='save-as-losses'] ul {
+  max-height: 180px;
+  margin: 0;
+  padding-left: 20px;
+  overflow: auto;
+}
