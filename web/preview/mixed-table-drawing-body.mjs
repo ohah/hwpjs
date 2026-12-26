@@ -14,6 +14,7 @@ import { measureInlineDrawingCellFlow } from './inline-drawing-cell-flow.mjs';
 import { projectOwnedInlineDrawings } from './inline-drawing-owned-projection.mjs';
 import { measureDrawingOwnedTables } from './drawing-owned-table-measurement.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { combinedRowPage, combinedRowY } from './combined-row-places.mjs';
 
 // Keep block table/caption and floating drawing policies in their existing
 // owners; only inline drawings are measured into the delegated body text.
@@ -21,7 +22,7 @@ export function layoutMixedTableDrawingBody(
   content,
   measure,
   maxRows = 20000,
-  { columnBottom, paginateRows, layoutPlainBody } = {},
+  { columnBottom, paginateRows, rowY, minimumRowPage, layoutPlainBody } = {},
 ) {
   const fail = (error, details = {}) => ({ state: 'unavailable', error, ...details });
   if (
@@ -220,6 +221,8 @@ export function layoutMixedTableDrawingBody(
     if (layoutPlainBody && !inline.some(({ owner }) => owner.tableCell)) return plain();
     const page = layoutTableBodyContent(value, measured, limit, {
       ...flow,
+      rowY: combinedRowY(flow.rowY, rowY),
+      minimumRowPage: combinedRowPage(flow.minimumRowPage, minimumRowPage),
       measureCellFlow: (input) => measureInlineDrawingCellFlow(input, inline, content),
       completeLayout: (layout) => projectOwnedInlineDrawings(inline, layout, limit),
     });

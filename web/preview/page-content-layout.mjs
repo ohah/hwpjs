@@ -39,15 +39,19 @@ import { textMeasurement } from './text-measurement.mjs';
 import { liftListTables } from './list-tables.mjs';
 import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
+import { combinedRowPage, combinedRowY } from './combined-row-places.mjs';
 
 // The exact inline path knows no marks of controls beside the objects, nor every kind of table and
 // picture. What it refuses is laid out around the boxes of the drawings instead.
 function layoutMixedDrawings(content, measure, maxRows, options) {
-  const { columnBottom, paginateRows } = options;
-  const page = layoutMixedInlineBody(content, measure, maxRows, { columnBottom, paginateRows });
-  if (page.state === 'paginated') return page;
+  const { columnBottom, paginateRows, rowY, minimumRowPage } = options;
+  const exact = () =>
+    layoutMixedInlineBody(content, measure, maxRows, { columnBottom, paginateRows });
+  // Nor does it know the objects that stand outside this body and keep the lines clear of them.
+  const page = rowY || minimumRowPage ? null : exact();
+  if (page?.state === 'paginated') return page;
   const composed = layoutMixedTableDrawingBody(content, measure, maxRows, options);
-  return composed.state === 'paginated' ? composed : page;
+  return composed.state === 'paginated' ? composed : (page ?? exact());
 }
 
 /** Physical-page flow for the currently supported single-section body path. */
@@ -426,9 +430,12 @@ function layoutPageBody(
       columnBottom,
       paginateRows,
     });
+  // What keeps the lines clear of objects that stand outside this body holds beside its own objects.
   const layoutBody = (body, bodyMeasure, budget, options) =>
     layoutPageContent(body, bodyMeasure, budget, {
       ...options,
+      rowY: combinedRowY(options?.rowY, rowY),
+      minimumRowPage: combinedRowPage(options?.minimumRowPage, minimumRowPage),
       columnBottom,
       ...(paginateRows ? { paginateRows } : {}),
     });
@@ -439,8 +446,10 @@ function layoutPageBody(
   const inlineOptions = {
     columnBottom,
     paginateRows,
+    rowY,
+    minimumRowPage,
     layoutPlainBody: (body, bodyMeasure, budget, options) =>
-      layoutBody(body, bodyMeasure, budget, { rowY, minimumRowPage, ...options }),
+      layoutBody(body, bodyMeasure, budget, options),
   };
   if (content.tables?.some(isOverlayTable))
     return layoutOverlayTableBody(content, measure, maxRows, (body, bodyMeasure, budget) =>
