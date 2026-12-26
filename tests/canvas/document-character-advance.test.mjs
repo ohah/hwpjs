@@ -93,7 +93,7 @@ test('no letter of a known font is left to the font that a browser puts in its p
   const width = (character, name) => documentCharacterAdvance(character, font(name)).toFixed(3);
   assert.deepEqual(
     [width('z', '바탕'), width('Z', '바탕'), width('z', '맑은 고딕'), width('Z', '맑은 고딕')],
-    ['0.472', '0.600', '0.527', '0.582'],
+    ['0.472', '0.570', '0.527', '0.582'],
   );
   assert.equal(documentCharacterAdvance('A', font('Arial')), null);
 });

@@ -134,7 +134,7 @@ const batang = {
 const hamchorom = {
   0: 0.56,
   '(': 0.29,
-  '.': 0.28,
+  '.': 0.26,
   '-': 0.49,
   '·': 0.35,
   '’': 0.35,
@@ -188,6 +188,8 @@ const pairs = {
   ',': '.',
   '‘': '’',
   '「': '」',
+  '〔': '」',
+  '〕': '」',
   '>': '<',
   '”': '“',
   ']': '[',
@@ -228,7 +230,7 @@ const serif = /바탕|명조|궁서|batang|myeongjo|gungsuh/i;
 const latinScales = new Map([
   ...['맑은 고딕', 'Malgun Gothic', 'HCI Poppy'].map((name) => [name, { a: 1.08 }]),
   ...['돋움', 'Dotum', '굴림', 'Gulim'].map((name) => [name, { a: 1.12 }]),
-  ...['한컴바탕', 'Haansoft Batang'].map((name) => [name, { A: 0.96 }]),
+  ...['바탕', 'Batang', '한컴바탕', 'Haansoft Batang'].map((name) => [name, { A: 0.95 }]),
 ]);
 function latinAdvance(code, source) {
   if (!known.has(source.name) && squareOf(source) === undefined) return null;
