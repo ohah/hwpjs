@@ -419,6 +419,8 @@ export function createCanvasEditor({
       const completedReport = completedFormatting?.report ?? historyPresentationReport;
       if (completedFormatting) formattingPaint = null;
       historyPresentationReport = null;
+      // The place of an undo is on the screen now. The next paint must not wait for it again.
+      historyModelWitness = null;
       canvas.dataset.selectionAuthority = 'current';
       input.setAttribute('aria-busy', 'false');
       // 확인한 Canvas 선택을 DOM에도 재확정한 뒤 대기 의도를 실행합니다.

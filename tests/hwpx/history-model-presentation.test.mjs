@@ -121,7 +121,8 @@ function fixture(t, initial = 'AB', unit = 1, modelPort = true) {
       callback?.();
       return layout;
     },
-    paragraph: (p) => (p?.section === 0 && p?.paragraph === 0 ? row : null),
+    paragraph: (p) => (p?.section === 0 && content.paragraphs[p.paragraph]) || null,
+    selectionText: () => content.paragraphs.map(({ text }) => text).join('\n'),
     onGeometry(fn) {
       geometry = fn;
     },
@@ -310,6 +311,9 @@ function fixture(t, initial = 'AB', unit = 1, modelPort = true) {
   };
   return {
     direct,
+    addParagraph(text) {
+      content.paragraphs.push({ ...row, paragraph: content.paragraphs.length, text });
+    },
     addRedoWithoutCaret(text) {
       assert.equal(cursor, stack.length - 1);
       stack.push({ text, revision: ++clock, caret: null });
@@ -1138,6 +1142,32 @@ test('서식 undo와 redo 뒤 다른 위치 클릭과 입력은 실제 paint 뒤
   await tick();
   assert.equal(f.text, 'ABCRD');
 });
+test('실행 취소 뒤 여러 문단에 준 서식은 다시 그린 뒤 다음 입력을 받는다', async (t) => {
+  const f = fixture(t, 'ABCD', 2);
+  f.addParagraph('EFGH');
+  f.type('X');
+  f.ack();
+  f.frame();
+  await tick();
+  assert(f.direct.requestHistory('undo'));
+  f.ack();
+  await tick();
+  f.frame();
+  await tick();
+  assert(f.direct.settled());
+  assert(f.direct.selectAcross(point(1), { ...point(2), paragraph: 1 }));
+  f.frame();
+  assert(f.direct.requestAtomicFormatting({}, () => true));
+  const painted = f.direct.startFormattingPaint(
+    () => true,
+    () => false,
+  );
+  f.ack();
+  f.frame();
+  await tick();
+  assert.equal(await Promise.race([painted, tick().then(() => 'waiting')]), true);
+  assert.equal(f.canvas.dataset.selectionAuthority, 'current');
+});
 test('blur로 caret가 없어도 실제 선택 paint가 확인되면 완료하고 focus를 빼앗지 않는다', async (t) => {
   const f = fixture(t, 'ABCD', 2);
   f.formatRange();
@@ -1201,7 +1231,7 @@ test('reset 뒤 늦은 geometry 알림은 완료 상태를 게시하지 않는�
   assert.equal(f.input.disabled, true);
 });
 
-test('대기 중 다른 안내가 게시되면 release가 그 안내를 덮어쓰지 않는다', async (t) => {
+test('대기 중에 누른 자리는 다시 그린 뒤에 고르고 그 안내를 남긴다', async (t) => {
   const f = fixture(t, 'ABCD', 2);
   f.formatRange();
   f.frame();
@@ -1210,13 +1240,14 @@ test('대기 중 다른 안내가 게시되면 release가 그 안내를 덮어�
   f.direct.requestHistory('undo');
   f.ack();
   await tick();
+  // The press waits for the new screen and is placed there.
   assert(f.pointer(3).defaultPrevented);
-  const current = f.currentNote();
-  assert.equal(current, '화면 갱신 중입니다. 갱신된 화면에서 다시 선택하세요.');
   f.frame();
   await tick();
   assert(f.direct.settled());
-  assert.equal(f.currentNote(), current);
+  await new Promise((done) => setTimeout(done, 120));
+  assert.equal(f.input.selectionStart, 3);
+  assert.equal(f.currentNote(), '커서 위치를 선택했습니다.');
 });
 test('release의 선택 알림에서 발생한 오류 안내를 완료 문구가 덮어쓰지 않는다', async (t) => {
   const f = fixture(t, 'ABCD', 2);
