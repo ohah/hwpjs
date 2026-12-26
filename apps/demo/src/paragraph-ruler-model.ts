@@ -9,7 +9,7 @@ export const UNITS = 75;
 const ROOM = 1000;
 /** 0.5mm 눈금에 맞춘다. */
 const STEP = 7200 / 50.8;
-const snap = (value: number) => Math.round(Math.round(value / STEP) * STEP);
+export const snap = (value: number) => Math.round(Math.round(value / STEP) * STEP);
 
 const starts = ({ left, indent }: Margins) => ({
   first: left + Math.max(0, indent),

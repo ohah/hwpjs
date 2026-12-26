@@ -136,6 +136,8 @@ import type {
 import { createViewOptionsBridge } from './view-options-bridge.ts';
 import { VIEW_ZOOM_LEVELS, isMenuZoomPercent, stepViewZoom } from './view-zoom.ts';
 import { zoomWithFingers } from './pinch-zoom.ts';
+import { mountTabRuler } from './tab-ruler.ts';
+import { createRulerTabs } from './tab-ruler-apply.ts';
 import { openingError } from './opening-error.ts';
 import { mountShortcutSettings } from './shortcut-settings.ts';
 import {
@@ -1032,6 +1034,11 @@ export async function mountDemo(
     presentation: () => controlInsert.presentation('text'),
     onStatus: note,
     onClose: () => host?.focus?.(),
+  });
+  const setRulerTabs = createRulerTabs({
+    editor,
+    insert: controlInsert.insertAt,
+    moveCaret: controlInsert.moveCaret,
   });
   const checkBulletClick = createCheckBulletClick({
     root,
@@ -2457,6 +2464,7 @@ export async function mountDemo(
   const stopObjectPropertiesControls: (() => void)[] = [];
   let pageRuler: ReturnType<typeof mountPageRuler> | undefined;
   let marginRuler: ReturnType<typeof mountParagraphRuler> | undefined;
+  let tabRuler: ReturnType<typeof mountTabRuler> | undefined;
   let headless: ReturnType<typeof mountHeadlessPanel> | undefined;
   let shortcuts: ReturnType<typeof mountShortcutSettings> | undefined;
   void refreshFixtures();
@@ -2492,6 +2500,13 @@ export async function mountDemo(
       host?.subscribeObjectSelection?.(() => presentationRefresh.request()) ?? (() => {});
     if (shell.rulerMount && shell.surfaceMount && host?.getPageGeometry) {
       pageRuler = mountPageRuler(shell.rulerMount, shell.surfaceMount, () => host);
+      tabRuler = mountTabRuler({
+        ruler: shell.rulerMount,
+        surface: shell.surfaceMount,
+        getHost: () => host,
+        apply: setRulerTabs,
+        onStatus: note,
+      });
       marginRuler = mountParagraphRuler({
         ruler: shell.rulerMount,
         surface: shell.surfaceMount,
@@ -2521,6 +2536,7 @@ export async function mountDemo(
       if (closed) return;
       pageRuler?.refresh();
       marginRuler?.refresh();
+      tabRuler?.refresh();
       traces.push({
         event: 'state',
         detail: `${state.status} · operation ${state.operationRevision} · view ${state.viewRevision}`,
@@ -2602,6 +2618,7 @@ export async function mountDemo(
     presentationRefresh.dispose();
     pageRuler?.dispose();
     marginRuler?.dispose();
+    tabRuler?.dispose();
     unsubscribePages();
     unsubscribeObjectSelection();
     for (const stop of stopObjectPropertiesControls.splice(0)) stop();
@@ -2701,6 +2718,7 @@ export async function mountDemo(
       presentationRefresh.dispose();
       pageRuler?.dispose();
       marginRuler?.dispose();
+      tabRuler?.dispose();
       unsubscribePages();
       unsubscribeObjectSelection();
       for (const stop of stopObjectPropertiesControls.splice(0)) stop();

@@ -81,7 +81,7 @@ import { createTableBorderDrag } from './table-border-drag.ts';
 import { createTextDrag } from './text-drag.ts';
 import { createTouchGestures } from './touch-gestures.ts';
 import { createReadingText, paragraphsBetween } from './reading-text.ts';
-import { paragraphRuler, type CanvasParagraphRuler } from './paragraph-ruler.ts';
+import { paragraphRuler, rulerTabs, type CanvasParagraphRuler } from './paragraph-ruler.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { floatingObjects, groupAround } from '../../../web/preview/object-arrangement.mjs';
 import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
@@ -2783,6 +2783,10 @@ export function createCanvasSurface({
       movingObject = false;
     }
   };
+  const rulerAt = (at: SelectionTarget | null | undefined): CanvasParagraphRuler | null => {
+    const ruler = paragraphRuler(renderer.layout()?.rows, at);
+    return ruler && { ...ruler, tabs: rulerTabs(renderer.paragraph(at as never)) };
+  };
   const textDragAvailable = () =>
     !closed &&
     !movingObject &&
@@ -3619,10 +3623,7 @@ export function createCanvasSurface({
     getParagraphRuler: (): CanvasParagraphRuler | null =>
       closed || cellBlockEditor.capture()
         ? null
-        : paragraphRuler(
-            renderer.layout()?.rows,
-            editor.getEditorState().selection as SelectionTarget | null | undefined,
-          ),
+        : rulerAt(editor.getEditorState().selection as SelectionTarget | null | undefined),
     subscribePageStatus(listener: () => void): () => void {
       if (closed) return () => {};
       pageStatusListeners.add(listener);

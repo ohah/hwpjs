@@ -1,0 +1,43 @@
+.hwp-demo-ruler-clip.takes-tabs {
+  cursor: copy;
+}
+.hwp-demo-ruler-tabs {
+  position: absolute;
+  top: 0;
+  height: 22px;
+}
+.hwp-demo-ruler-tabs[hidden] {
+  display: none;
+}
+/* The arm of the mark points to the side that the text is on. */
+.hwp-demo-ruler-tabs > span {
+  position: absolute;
+  top: 8px;
+  width: 13px;
+  height: 14px;
+  margin-left: -6px;
+  background:
+    linear-gradient(#a33d00, #a33d00) 6px 3px / 2px 8px no-repeat,
+    linear-gradient(#a33d00, #a33d00) var(--arm, 6px) 9px / var(--reach, 7px) 2px no-repeat;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.hwp-demo-ruler-tabs > [data-align='right'] {
+  --arm: 1px;
+}
+.hwp-demo-ruler-tabs > :is([data-align='center'], [data-align='decimal']) {
+  --arm: 1px;
+  --reach: 11px;
+}
+.hwp-demo-ruler-tabs > [data-align='decimal']::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 4px;
+  width: 3px;
+  height: 3px;
+  background: #a33d00;
+}
+.hwp-demo-ruler-tabs > .is-leaving {
+  opacity: 0.25;
+}
