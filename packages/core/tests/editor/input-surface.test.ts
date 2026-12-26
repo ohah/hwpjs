@@ -623,3 +623,21 @@ test('readonly resources in-flight do not acknowledge after Core disposal', asyn
   await bounded(closing);
   assert.equal(f.closed, 1);
 });
+
+test('an edit that is not from the surface is announced at once, and its own typing is not', async () => {
+  const { e, f } = await opened();
+  const started: Promise<unknown>[] = [];
+  const lease = e.acquireInputSurface(hooks({ editStarted: (edit) => started.push(edit) }));
+  const gate = deferred();
+  f.setGate(gate.promise);
+  const edit = e.dispatchCommand(SPLICE_TEXT_COMMAND, { target: target(e), text: 'X' });
+  assert.deepEqual(started, [edit]);
+  gate.resolve();
+  assert.equal((await edit).status, 'committed-with-snapshot');
+  await lease.request(
+    { kind: 'splice', section: 0, paragraph: 0, startUnit: 9, endUnit: 10, text: 'X' },
+    raw(e),
+  );
+  assert.equal(started.length, 1);
+  await e.dispose();
+});

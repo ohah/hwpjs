@@ -165,6 +165,13 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
       }
       focus?.focus();
     },
+    /** Out of the way while its edit runs, so that what is typed next goes to the document. */
+    setAside(aside: boolean) {
+      if (disposed || aside === !element.open) return;
+      if (aside) element.close();
+      else if (options.mode === 'modal') element.showModal();
+      else element.show();
+    },
     destroy() {
       if (disposed) return;
       disposed = true;

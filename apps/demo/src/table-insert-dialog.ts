@@ -107,6 +107,7 @@ export function createTableInsertDialog(
     setBusy(value: boolean) {
       busy = value;
       refresh();
+      layer.setAside(busy);
     },
     setStatus(value: string) {
       status.textContent = value;

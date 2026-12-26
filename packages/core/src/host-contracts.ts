@@ -37,6 +37,8 @@ export interface InputSurfaceHooks {
   ): CompositionSettlement | Promise<CompositionSettlement>;
   isOutputInputSettled?(): boolean;
   cancelComposition(reason: 'detach' | 'load' | 'external-replace' | 'dispose'): void;
+  /** An edit that does not come from the surface has been taken in. It ends with the promise. */
+  editStarted?(edit: Promise<unknown>): void;
 }
 export interface SurfaceRequestOptions {
   token: StateToken;

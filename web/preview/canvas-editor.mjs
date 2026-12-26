@@ -5618,6 +5618,17 @@ export function createCanvasEditor({
         return false;
       return historyIntents.command(run);
     },
+    /**
+     * Keeps what is typed from now on until `task` ends, and writes it at the caret that the task
+     * leaves. False when the typing waits already, or when there is no settled caret to hold.
+     */
+    holdInput(task) {
+      if (!target || input.disabled || historyIntents.running || historyIntents.size) return false;
+      if (!nativeHistoryReady() || historyPaintBarrier?.pending) return false;
+      return historyIntents.command(() => task);
+    },
+    /** A held command has changed the document, and nothing has placed the caret yet. */
+    awaitsCaret: () => heldUpdate !== null && historyIntents.running,
     flushComposition() {
       if (composing || pending || historyPending || inputIntents.size || historyInputPending())
         return 'blocked';

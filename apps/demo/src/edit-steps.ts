@@ -2,8 +2,8 @@ import type { CommandResult, HeadlessEditor } from '@hwpjs/core';
 
 type StepEditor = Pick<HeadlessEditor, 'getEditorState' | 'undo'>;
 const revisionOf = (editor: StepEditor) => {
-  const { token, nativeHistoryRevision } = editor.getEditorState();
-  return `${token.documentId}:${token.generation}:${nativeHistoryRevision}`;
+  const { documentId, generation, nativeHistoryRevision } = editor.getEditorState();
+  return `${documentId}:${generation}:${nativeHistoryRevision}`;
 };
 
 /**

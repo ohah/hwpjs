@@ -468,6 +468,33 @@ export function createCanvasSurface({
     );
     return task;
   };
+  const outsideEdits = new Set<Promise<unknown>>();
+  let releaseTyping: (() => void) | undefined, typingHeld: Promise<void> | undefined;
+  /**
+   * What is typed right behind a command waits for it. A command of several edits places its caret
+   * or starts the next edit when one ends, so the typing goes on once a caret is there.
+   */
+  const holdTyping = (edit: Promise<unknown>) => {
+    if (closed) return;
+    if (!outsideEdits.size) {
+      // Another command may have begun before the last one let the typing go.
+      releaseTyping?.();
+      typingHeld = new Promise<void>((resolve) => (releaseTyping = resolve));
+      direct?.holdInput?.(typingHeld);
+    }
+    outsideEdits.add(edit);
+    const goOn = (turn: number) => {
+      if (outsideEdits.size) return;
+      if (closed || turn >= 30 || direct?.awaitsCaret?.() !== true) releaseTyping?.();
+      else setTimeout(goOn, 16, turn + 1);
+    };
+    const ended = () =>
+      setTimeout(() => {
+        outsideEdits.delete(edit);
+        goOn(0);
+      }, 0);
+    void edit.then(ended, ended);
+  };
   let formattingPreparation: object | undefined;
   let atomicProfile:
     | {
@@ -1479,6 +1506,7 @@ export function createCanvasSurface({
         return !closed && direct?.settled() ? 'unchanged' : 'blocked';
       },
       isOutputInputSettled,
+      editStarted: holdTyping,
       cancelComposition: () => {
         objectSelection?.clear('cancel-composition');
         try {
@@ -3333,6 +3361,7 @@ export function createCanvasSurface({
         // The saved text is shown before the editor state says where its caret is.
         await selectionPublication;
         if (!closed) await run();
+        if (outsideEdits.size) await typingHeld;
       }, hold) === true,
     canRequestHistory(kind: 'undo' | 'redo'): boolean {
       if (!historyKind(kind) || closed || nonTextHistoryPending) return false;

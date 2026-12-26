@@ -3760,7 +3760,12 @@ export function createEditor(options: CreateEditorOptions) {
       if (state !== target.state || !target.current())
         return Promise.resolve(reject(context(pending.token), 'StaleSourceTableCellHeightTarget'));
     }
-    return admit(() => execute(pending));
+    return announced(admit(() => execute(pending)));
+  }
+  /** The input surface keeps what is typed meanwhile for the caret that the edit leaves. */
+  function announced<T>(edit: Promise<T>): Promise<T> {
+    if (surface?.active) surface.hooks.editStarted?.(edit);
+    return edit;
   }
   function update<T>(
     callback: UpdateCallback<[UpdateCollector, EditorState], T>,
@@ -3798,7 +3803,7 @@ export function createEditor(options: CreateEditorOptions) {
       collecting = false;
       open = false;
     }
-    return admit(async () => {
+    const edits = admit(async () => {
       const results: CommandResult[] = [];
       let stoppedIndex: number | null = null;
       for (const [index, command] of pending.entries()) {
@@ -3815,6 +3820,7 @@ export function createEditor(options: CreateEditorOptions) {
       }
       return Object.freeze({ results: Object.freeze(results), stoppedIndex, state });
     });
+    return announced(edits);
   }
   function refresh(): Promise<EditorState> {
     assertPublicMutation();
@@ -7904,6 +7910,7 @@ export function createEditor(options: CreateEditorOptions) {
         commitComposition: hooks.commitComposition.bind(hooks),
         isOutputInputSettled: hooks.isOutputInputSettled?.bind(hooks),
         cancelComposition: hooks.cancelComposition.bind(hooks),
+        editStarted: hooks.editStarted?.bind(hooks),
       },
       fence,
     };
@@ -8408,7 +8415,10 @@ export function createEditor(options: CreateEditorOptions) {
     getDocumentTextAnchor: geometryGuard(getDocumentTextAnchor),
     getDocumentTextSelection: geometryGuard(getDocumentTextSelection),
     getDocumentInsertionCapabilities: geometryGuard(getDocumentInsertionCapabilities),
-    getInlineObjectInsertTarget: geometryGuard(getInlineObjectInsertTarget),
+    // A place is read for an edit that follows at once.
+    getInlineObjectInsertTarget: geometryGuard((...place) =>
+      announced(getInlineObjectInsertTarget(...place)),
+    ) as typeof getInlineObjectInsertTarget,
     getCreatedCellTextTarget: geometryGuard(getCreatedCellTextTarget),
     // The free preview helper cannot resolve a logical cell. Keep its current
     // reference in the editor that issued the target, exactly as for dispatch.

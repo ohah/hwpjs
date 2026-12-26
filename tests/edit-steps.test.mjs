@@ -4,10 +4,7 @@ import { sendFresh, takesBack } from '../apps/demo/src/edit-steps.ts';
 
 const editorAt = (revision) => {
   const calls = [];
-  const state = {
-    token: { documentId: 'one', generation: 1 },
-    nativeHistoryRevision: revision,
-  };
+  const state = { documentId: 'one', generation: 1, nativeHistoryRevision: revision };
   return {
     calls,
     state,

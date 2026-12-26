@@ -670,7 +670,9 @@ export function createInlineObjectInsertDialog(
       chartTypes?.setDisabled(busy || unavailable);
       status.textContent = busy ? '처리 중입니다. 결과를 확인할 때까지 기다려주세요.' : '';
       updateEnabled();
-      if (busy) dialog.focus();
+      // Out of the way meanwhile, so that what is typed next goes to the document.
+      if (busy) dialog.close();
+      else if (!dialog.open && dialog.isConnected) dialog.showModal();
     },
     setPreviewBusy(next: boolean) {
       previewBusy = next;

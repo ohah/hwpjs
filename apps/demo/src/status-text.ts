@@ -63,6 +63,10 @@ function reasonText(code: string): string | undefined {
 
 /** 화면 부품이 쓰는 내부 진행 표현. 글자를 칠 때마다 나오므로 사용자의 말로 바꾼다. */
 const phrases: readonly (readonly [RegExp, string])[] = [
+  [
+    /^대기 명령을 적용할 수 없습니다: OrderedInputRejected$/,
+    '커서가 없어 입력을 넣지 못했습니다. 넣을 자리를 누르고 다시 입력하세요.',
+  ],
   [/^변경 적용 · 재조판 필요$/, '편집했습니다.'],
   [/^선택 교체 적용 · 재조판 필요$/, '선택한 내용을 바꿨습니다.'],
   [/^붙여넣기 적용 · 재조판 필요$/, '붙여넣었습니다.'],

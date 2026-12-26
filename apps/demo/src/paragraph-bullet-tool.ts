@@ -356,14 +356,16 @@ export function createParagraphBulletTool(o: Options) {
         render();
         o.onPresentationChange?.();
         try {
-          const result =
+          const applying =
             'mode' in intent
-              ? await o.editor.dispatchCommand(EDIT_PARAGRAPH_BULLET_DEFINITION_COMMAND, {
+              ? o.editor.dispatchCommand(EDIT_PARAGRAPH_BULLET_DEFINITION_COMMAND, {
                   target: captured.target,
                   selectionVersion: captured.state.stateVersion,
                   edit: intent,
                 })
-              : await port.apply(captured, intent, current);
+              : port.apply(captured, intent, current);
+          layer.setAside(true);
+          const result = await applying;
           if (closed) return;
           if (result.status === 'committed-with-snapshot' || result.status === 'known-no-op') {
             busy = false;
@@ -386,6 +388,7 @@ export function createParagraphBulletTool(o: Options) {
         } finally {
           if (!closed) {
             busy = false;
+            layer.setAside(false);
             render();
             o.onPresentationChange?.();
           }
