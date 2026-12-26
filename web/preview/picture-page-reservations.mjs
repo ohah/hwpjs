@@ -4,6 +4,7 @@ import { measurePictureCaptionFrame } from './picture-caption-frame.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { selectPicturePageReservations } from './picture-page-selection.mjs';
+import { restrictsToBody } from './object-body-restriction.mjs';
 
 // 배치와 줄 공간 계산은 기존 모듈이 소유합니다. 여기서는 페이지 소속만 연결합니다.
 export function picturePageReservations(
@@ -42,6 +43,9 @@ export function picturePageReservations(
     const reservation = {
       pictureNode: picture.pictureNode,
       section: picture.section,
+      ...(restrictsToBody(picture.position) && picture.position.flags?.[2] === true
+        ? {}
+        : { hostParagraph: picture.paragraph }),
       pageOrdinal: result.pageOrdinal,
       rectangle: result.rectangle,
       flow: picture.flow,

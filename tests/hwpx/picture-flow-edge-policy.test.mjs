@@ -50,7 +50,8 @@ test('top-bottom reservations retain explicit edge alignment through convergence
       horizontalOffset: 0,
       verticalOffset: 0,
     },
-    position: { relations: [2, 3, 0, 3] },
+    // Kept to the body and free to overlap, it sends even the empty line of its paragraph below.
+    position: { relations: [2, 3, 0, 3], flags: [false, true, true] },
     flow: { textWrap: 1, textFlow: 0, outsideMargins: [0, 0, 0, 0] },
   };
   const run = (options) =>
