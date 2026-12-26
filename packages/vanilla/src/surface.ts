@@ -70,7 +70,13 @@ import {
   type CanvasSelectedObject,
 } from './object-selection.ts';
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
-import { createObjectArrangement, type ObjectAlignment } from './object-arrangement.ts';
+// @ts-ignore Pure rules shared with their tests.
+import { groupAround } from '../../../web/preview/object-arrangement.mjs';
+import {
+  createObjectArrangement,
+  type ObjectAlignment,
+  type ObjectChange,
+} from './object-arrangement.ts';
 import { selectDocumentTextObservation } from './document-text-selection.ts';
 // @ts-ignore Pure place rules shared with their tests.
 import { placeAfterRemoval } from '../../../web/preview/object-drop-place.mjs';
@@ -1141,8 +1147,13 @@ export function createCanvasSurface({
       direct?.placeCaretBesideObject?.(forward === true) === true &&
       (forward !== 'all' || direct.selectAllText() === true),
     canStartObjectContext: () => objectContextMenus.size > 0,
-    hit: (_scene, x, y) => renderer.objectAtLogicalPoint(x, y),
-    pendingHit: (scene, x, y) => (scene.frame as any).objectIntentAtLogicalPoint?.(x, y) ?? null,
+    // What stands in a group stands for the group.
+    hit: (_scene, x, y) =>
+      renderer.objectAtLogicalPoint(x, y) ?? renderer.groupAtLogicalPoint(x, y) ?? null,
+    pendingHit: (scene, x, y) =>
+      (scene.frame as any).objectIntentAtLogicalPoint?.(x, y) ??
+      (scene.frame as any).groupIntentAtLogicalPoint?.(x, y) ??
+      null,
     groupHit: (_scene, x, y) => renderer.groupAtLogicalPoint(x, y),
     pendingGroupHit: (scene, x, y) =>
       (scene.frame as any).groupIntentAtLogicalPoint?.(x, y) ?? null,
@@ -1328,8 +1339,8 @@ export function createCanvasSurface({
     scale: () => renderer.viewScale(),
     frame: paintedLayout,
   });
-  /** A drawing without text is selected, ready to be moved or resized. */
-  const selectDrawnShape = async (shape: DrawnShape): Promise<boolean> => {
+  /** Selects an object that an edit has just made, once it is painted. */
+  const adoptObject = async (find: () => CanvasObjectTarget | null): Promise<boolean> => {
     const state = editor.getEditorState();
     const requestFrame = environment.requestFrame ?? realm.requestAnimationFrame?.bind(realm);
     if (typeof requestFrame !== 'function' || state.selection != null || modalOpen()) return false;
@@ -1341,22 +1352,22 @@ export function createCanvasSurface({
     }
     if (!live() || !objectSelection) return false;
     canvas.focus({ preventScroll: true });
-    return objectSelection.adopt(
-      () => {
-        const page = paintedLayout()?.layout?.pages?.[shape.page];
-        const center = page && drawingCenter(page, shape.box);
-        return center ? renderer.objectAtLogicalPoint(center.x, center.y) : null;
-      },
-      async (target) => {
-        renderer.selectObject(target);
-        for (let frame = 0; live() && frame < 8; frame++) {
-          await nextFrame();
-          if (captureObjectScene() && renderer.isObjectSelectionPainted(target)) return true;
-        }
-        return false;
-      },
-    );
+    return objectSelection.adopt(find, async (target) => {
+      renderer.selectObject(target);
+      for (let frame = 0; live() && frame < 8; frame++) {
+        await nextFrame();
+        if (captureObjectScene() && renderer.isObjectSelectionPainted(target)) return true;
+      }
+      return false;
+    });
   };
+  /** A drawing without text is selected, ready to be moved or resized. */
+  const selectDrawnShape = (shape: DrawnShape): Promise<boolean> =>
+    adoptObject(() => {
+      const page = paintedLayout()?.layout?.pages?.[shape.page];
+      const center = page && drawingCenter(page, shape.box);
+      return center ? renderer.objectAtLogicalPoint(center.x, center.y) : null;
+    });
   const objectPropertiesControls = createObjectPropertiesControls(
     canvas.ownerDocument,
     () => !closed && objectHostFocused() && objectSelection?.current() != null,
@@ -1863,6 +1874,12 @@ export function createCanvasSurface({
       },
     });
     const objectSelector = (target: CanvasObjectTarget): ObjectGeometrySelector | null => {
+      // Native has no single frame for a group.
+      if (
+        target.kind === 'drawing' &&
+        groupAround(editor.getEditorState().content, target.section, target.drawingNode)
+      )
+        return null;
       const { section } = target;
       if (target.kind === 'picture') return { kind: 'picture', section, node: target.pictureNode };
       if (target.kind === 'drawing') return { kind: 'drawing', section, node: target.drawingNode };
@@ -1891,6 +1908,7 @@ export function createCanvasSurface({
       geometry: () => chartResizeControls?.geometry() ?? null,
       track: trackFormattingTask,
       resume: resumeObjectSelection,
+      adopt: (target) => adoptObject(() => target),
       placeCaret({ section, paragraph, unit }) {
         focusSurface();
         direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
@@ -4184,6 +4202,8 @@ export function createCanvasSurface({
     },
     /** The text of the selected block of table cells, for copy, cut and paste. */
     captureCellBlockEdit: (): CellBlockEdit | null => cellBlockEditor.capture(),
+    /** The table around the caret, to divide it or to join the next one. */
+    captureTableEdit: (): CellBlockEdit | null => cellBlockEditor.captureTable(),
     canRequestBlockSelection(): boolean {
       return (
         !closed && lease?.isActive() === true && !modalOpen() && direct.canRequestBlockSelection()
@@ -4618,6 +4638,11 @@ export function createCanvasSurface({
     /** Changes which objects the selected one covers. */
     orderSelectedObject: (place: ObjectOrderPlace): boolean =>
       objectArrangement?.order(place) ?? false,
+    canChangeSelectedObjects: (change: ObjectChange): boolean =>
+      objectArrangement?.canChange(change) ?? false,
+    /** Turns, mirrors, groups or ungroups the selected objects. */
+    changeSelectedObjects: (change: ObjectChange, value?: number): boolean =>
+      objectArrangement?.change(change, value) ?? false,
     canAlignSelectedObjects: (): boolean => objectArrangement?.canAlign() ?? false,
     alignSelectedObjects: (alignment: ObjectAlignment): boolean =>
       objectArrangement?.align(alignment) ?? false,

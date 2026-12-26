@@ -21,6 +21,7 @@ import {
 } from './command-support.ts';
 import { actionAvailability } from './shell-model.ts';
 import { isObjectArrangeCommand } from './object-arrange-commands.ts';
+import { isExtendedEditCommand } from './extended-edit-commands.ts';
 import {
   createDocumentContextMenu,
   isContextMenuKey,
@@ -321,7 +322,9 @@ export function mountDemoContextMenu(options: {
               id !== 'edit-drawing-outline-width' &&
               id !== 'edit-drawing-outline-style' &&
               id !== 'edit-drawing-fill-color' &&
-              !isObjectArrangeCommand(id)) ||
+              !isObjectArrangeCommand(id) &&
+              !isExtendedEditCommand(id) &&
+              id !== 'object-turn') ||
               options.getState().actions?.[id]?.enabled === true),
         );
   const control = createDocumentContextMenu({

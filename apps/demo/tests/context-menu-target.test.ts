@@ -496,7 +496,9 @@ test('그림과 단일 셀은 다문단 캡처 포트가 있어도 기존 메뉴
       assert.deepEqual(
         h.menu.children.map((n: any) => n.dataset.commandId),
         contextCommandIds(kind).filter(
-          (id) => !id.startsWith('align-') && !/^object(s-|-to-|-for|-back)/.test(id),
+          (id) =>
+            !id.startsWith('align-') &&
+            !/^object(s-|-to-|-for|-back|-group|-ungroup|-turn|-flip)/.test(id),
         ),
       );
     } finally {
@@ -511,7 +513,15 @@ test('정렬은 셀 블록에서만 나오고 구분선은 묶음이 바뀌는 �
     h.open();
     const rows = h.menu.children.map((n: any) => n.dataset);
     const ids = rows.map((row: any) => row.commandId);
-    assert.deepEqual(new Set(ids), new Set(contextCommandIds('source-table-cell')));
+    // 계산과 채우기, 표 나누기와 붙이기는 할 수 있을 때만 나온다.
+    assert.deepEqual(
+      new Set(ids),
+      new Set(
+        contextCommandIds('source-table-cell').filter(
+          (id) => !/^table-(fill|sum|average|product|divide|join)$/.test(id),
+        ),
+      ),
+    );
     assert.deepEqual(
       ids,
       CONTEXT_COMMAND_IDS.filter((id) => ids.includes(id)),

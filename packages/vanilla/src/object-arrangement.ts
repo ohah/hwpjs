@@ -26,6 +26,13 @@ type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
 type Point = Readonly<{ x: number; y: number }>;
 type Place = Readonly<{ section: number; paragraph: number; unit: number }>;
 type Press = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>;
+export type ObjectChange =
+  | 'turn-by'
+  | 'turn-to'
+  | 'flip-horizontal'
+  | 'flip-vertical'
+  | 'group'
+  | 'ungroup';
 export type ObjectAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 /** Steps of one pixel, and of ten with Ctrl or Command. */
 const STEP = 1,
@@ -38,6 +45,15 @@ const arrows = new Map<string, readonly [number, number]>([
   ['ArrowUp', [0, -1]],
   ['ArrowDown', [0, 1]],
 ]);
+const refusals: Readonly<Record<string, string>> = {
+  UnsupportedMirrorText: '글이 든 글상자는 뒤집을 수 없습니다.',
+  UnsupportedTurnObject: '이 개체는 돌리거나 뒤집을 수 없습니다.',
+  UnsupportedGroupCaption: '캡션이 있는 개체는 묶거나 풀 수 없습니다.',
+  UnsupportedGroupObject: '차트와 수식, 필드가 달린 개체는 묶을 수 없습니다.',
+  UnsupportedInlineGroup: '글자처럼 취급하는 개체는 묶거나 풀 수 없습니다.',
+  UnsupportedObjectTransform: '이 모양으로 바뀐 개체는 다시 돌리거나 풀 수 없습니다.',
+  ObjectOrderReadOnly: '보호된 개체이거나 읽기 전용 문서입니다.',
+};
 const nodeOf = (target: CanvasObjectTarget): number =>
   target.kind === 'picture'
     ? target.pictureNode
@@ -77,6 +93,8 @@ export function createObjectArrangement(options: {
   } | null;
   track(task: Promise<CommandResult>): Promise<CommandResult>;
   resume(selection: CanvasSelectedObject): Promise<boolean>;
+  /** Selects an object that was not there before. */
+  adopt(target: CanvasObjectTarget): Promise<boolean>;
   placeCaret(place: { section: number; paragraph: number; unit: number }): void;
   changed(): void;
   status(message: string): void;
@@ -167,11 +185,22 @@ export function createObjectArrangement(options: {
       // The document stays, but there can be a new observation of it.
       if (editor.getEditorState() !== before) await options.resume(selection);
       if (result.status === 'known-no-op') return true;
-      status(`개체를 바꾸지 못했습니다. (${result.error ?? result.status})`);
+      status(
+        refusals[String(result.error)] ??
+          `개체를 바꾸지 못했습니다. (${result.error ?? result.status})`,
+      );
       return false;
     }
     const after = editor.getEditorState();
-    if (edits.some(({ action }) => action === 'remove')) return true;
+    // These objects are no longer there.
+    if (
+      edits.some(
+        (edit) =>
+          edit.action === 'remove' ||
+          (edit.action === 'rewrite' && (edit.change === 'group' || edit.change === 'ungroup')),
+      )
+    )
+      return true;
     const followed = kept.map((target) => followObject(before.content, after.content, target));
     const resumed = await options.resume(selection);
     if (closed) return false;
@@ -544,6 +573,95 @@ export function createObjectArrangement(options: {
       }
       void run(async () => {
         if (await edit(edits)) status('개체의 앞뒤 순서를 바꿨습니다.');
+      });
+      return true;
+    },
+    canChange(change: ObjectChange): boolean {
+      const held = options.held();
+      if (!held || !options.writable()) return false;
+      const chosen = members();
+      if (change === 'group') return others.length > 0;
+      // Its dialog comes back to one object.
+      if (change === 'turn-to' && others.length) return false;
+      const { content } = editor.getEditorState();
+      if (change === 'ungroup')
+        return (
+          !others.length && rules.groupAround(content, held.target.section, nodeOf(held.target))
+        );
+      return chosen.every(
+        (target) =>
+          (target.kind === 'picture' || target.kind === 'drawing') &&
+          !rules.groupAround(content, target.section, nodeOf(target)),
+      );
+    },
+    /** Turns or mirrors the selected objects, makes one object of them, or takes a group apart. */
+    change(change: ObjectChange, value = 0): boolean {
+      if (!this.canChange(change)) return false;
+      const chosen = members(),
+        { section } = chosen[0];
+      const rewrite = { action: 'rewrite', change, section } as const;
+      if (change !== 'group' && change !== 'ungroup') {
+        const turn = change === 'turn-by' || change === 'turn-to' ? { value } : {};
+        const edits = chosen.map((target) => ({ ...rewrite, node: nodeOf(target), ...turn }));
+        void run(async () => {
+          if (await edit(edits))
+            status(change.startsWith('flip') ? '개체를 뒤집었습니다.' : '개체를 돌렸습니다.');
+        });
+        return true;
+      }
+      const place = objectPlace(editor.getEditorState().content, chosen[0]);
+      const boxes = chosen.map((target) => options.box(target));
+      if (change === 'group' && boxes.some((box) => !box)) {
+        status('화면에 모두 보이는 개체만 묶을 수 있습니다.');
+        return true;
+      }
+      const left = Math.min(...boxes.map((box) => box?.x ?? 0)),
+        top = Math.min(...boxes.map((box) => box?.y ?? 0));
+      const node = nodeOf(chosen[0]);
+      const nodes = new Set(chosen.map(nodeOf));
+      const orders = () =>
+        (
+          rules.floatingObjects(editor.getEditorState().content, section) as {
+            node: number;
+            order: number;
+          }[]
+        ).flatMap((object) => (nodes.has(object.node) ? [object.order] : []));
+      const edits: ObjectEdit[] = [
+        change === 'ungroup'
+          ? { ...rewrite, node }
+          : {
+              ...rewrite,
+              node,
+              members: chosen.map((target, index) => ({
+                node: nodeOf(target),
+                x: Math.round((boxes[index]!.x - left) * 75),
+                y: Math.round((boxes[index]!.y - top) * 75),
+              })),
+            },
+      ];
+      void run(async () => {
+        const highest = Math.max(...orders());
+        if (!(await edit(edits))) return;
+        setOthers([]);
+        // The new group stands in the order where its highest member stood.
+        const state = editor.getEditorState();
+        const made =
+          change === 'group' &&
+          (
+            rules.floatingObjects(state.content, section) as {
+              target: CanvasObjectTarget;
+              node: number;
+              order: number;
+            }[]
+          ).find(
+            ({ node: own, order }) =>
+              order === highest && rules.groupAround(state.content, section, own),
+          );
+        const selected = made && (await options.adopt(made.target));
+        if (!selected && place) options.placeCaret(place);
+        status(
+          change === 'group' ? `개체 ${chosen.length}개를 묶었습니다.` : '묶인 개체를 풀었습니다.',
+        );
       });
       return true;
     },

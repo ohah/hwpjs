@@ -39,6 +39,9 @@ export type {
   PageHidingInsertValues,
   CaptionInsertValues,
   ClickFieldInsertValues,
+  ResultFieldInsertValues,
+  DutmalInsertValues,
+  OverlapInsertValues,
   BookmarkInsertValues,
   PageAreaInsertArea,
   ControlInsertResources,
@@ -173,6 +176,9 @@ function insertMessage(p: InsertControlPayload, state: EditorState): ControlInse
   const inText =
     field ??
     options.bookmark ??
+    options.resultField ??
+    options.dutmal ??
+    options.overlap ??
     options.caption ??
     options.paragraphStyle ??
     options.numbering ??

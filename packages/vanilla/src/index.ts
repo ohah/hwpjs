@@ -16,7 +16,13 @@ export type {
   CanvasPrintRasterPage,
   TableCellPlace,
 } from './surface.ts';
-export type { CellBlockEdit, CellBlockPlace, CellBlockReach } from './cell-block-edit.ts';
+export type {
+  BlockCalculation,
+  CellBlockEdit,
+  CellBlockPlace,
+  CellBlockReach,
+  TableChange,
+} from './cell-block-edit.ts';
 export type {
   BodyPlace,
   DrawingGestureEnd,
@@ -34,4 +40,4 @@ export type { CanvasPageGeometry, CanvasPageStatus } from './page-geometry.ts';
 
 export type { CanvasObjectActivation, CanvasObjectTarget } from './object-activation.ts';
 export type { CanvasSelectedObject, CanvasObjectPropertiesRequest } from './object-selection.ts';
-export type { ObjectAlignment } from './object-arrangement.ts';
+export type { ObjectAlignment, ObjectChange } from './object-arrangement.ts';

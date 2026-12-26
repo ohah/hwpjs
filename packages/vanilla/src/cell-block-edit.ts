@@ -1,16 +1,26 @@
 import {
+  EDIT_OBJECTS_COMMAND,
   FORMAT_TEXT_RANGES_COMMAND,
   REPLACE_TEXT_RANGES_COMMAND,
   type CommandResult,
   type FormatTextRangesRequest,
   type HeadlessEditor,
+  type ObjectEdit,
   type ReplaceTextRangesRequest,
 } from '@hwpjs/core';
 // @ts-ignore Pure text rules shared with the plain preview.
 import * as cellText from '../../../web/preview/cell-block-text.mjs';
+// @ts-ignore Pure unit rules shared with the plain preview.
+import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
+// @ts-ignore Pure rules shared with their tests.
+import { blockFormulas } from '../../../web/preview/cell-block-formula.mjs';
+// @ts-ignore Pure rules shared with their tests.
+import { filledMatrix } from '../../../web/preview/cell-block-fill.mjs';
 
 type Cells = Readonly<{ row: number; column: number; listNode: number }>[];
-type Table = Readonly<{ section: number; cells: Cells }>;
+type Table = Readonly<{ section: number; tableNode: number; rows: number; cells: Cells }>;
+export type BlockCalculation = 'SUM' | 'AVG' | 'PRODUCT';
+export type TableChange = 'table-divide' | 'table-join';
 type Place = Readonly<{ section: number; row: number; column: number }>;
 export interface CellClipboardTarget {
   write?: (items: ClipboardItem[]) => Promise<void>;
@@ -25,6 +35,12 @@ export interface CellBlockEdit {
   copyNow(data: Pick<DataTransfer, 'setData'>, cut?: boolean): void;
   clear(): void;
   paste(text: string): void;
+  /** Goes on with the texts of the first cells in the empty ones behind them. */
+  fill(): void;
+  /** Calculations over the block in the empty cells of its last row or column. */
+  calculate(name: BlockCalculation): void;
+  /** The table around the caret divides above its row, or takes in the next table. */
+  changeTable(change: TableChange): void;
   /** The block stays, so that the next format goes to the same cells. */
   format(request: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>): void;
 }
@@ -46,6 +62,29 @@ export interface CellBlockPlace {
   readonly stage: string;
   readonly from: Readonly<{ row: number; column: number }>;
   readonly to: Readonly<{ row: number; column: number }>;
+}
+
+const refusals: Readonly<Record<string, string>> = {
+  MergedTableDivision: '줄을 가로질러 합친 셀이 있어 이 자리에서 나눌 수 없습니다.',
+  MissingNextTable: '바로 아래에 붙일 표가 없습니다.',
+  DifferentTableColumns: '칸 수가 같은 표만 붙일 수 있습니다.',
+  UnsupportedJoinedCaption: '캡션이 있는 표는 붙일 수 없습니다.',
+  UnsupportedTableZones: '셀 영역 속성이 있는 표는 나누거나 붙일 수 없습니다.',
+  ProtectedSourceTable: '보호된 표입니다.',
+};
+/** The edits from the end of the text on, so that none moves the place of the next. */
+function singleEdits(content: unknown, edits: ReplaceTextRangesRequest['edits']): ObjectEdit[] {
+  const rows = (content as { paragraphs?: any[] } | undefined)?.paragraphs ?? [];
+  return [...edits]
+    .sort((a, b) => b.paragraph - a.paragraph || b.startUnit - a.startUnit)
+    .map(({ section, paragraph, startUnit, endUnit, text }) => {
+      const row = rows.find((item) => item.section === section && item.paragraph === paragraph);
+      const units = sourceTextChange({ startUnit, endUnit }, row?.sourceOffsets) as {
+        startUnit: number;
+        endUnit: number;
+      };
+      return { action: 'text', section, paragraph, ...units, text };
+    });
 }
 
 export function createCellBlockEditor(options: {
@@ -97,7 +136,7 @@ export function createCellBlockEditor(options: {
         try {
           const { error, status: outcome } = await dispatch();
           if (outcome.startsWith('committed') || outcome === 'known-no-op') done();
-          else status(`셀을 바꾸지 못했습니다: ${error ?? outcome}`);
+          else status(refusals[String(error)] ?? `셀을 바꾸지 못했습니다: ${error ?? outcome}`);
         } catch (error) {
           status(String(error));
         }
@@ -128,13 +167,34 @@ export function createCellBlockEditor(options: {
             // Paragraphs that cannot join stay, and only their text goes.
             if (!edits.length || editor.getEditorState() !== state) return whole;
           }
-          return editor.dispatchCommand(REPLACE_TEXT_RANGES_COMMAND, { ...request, edits });
+          const result = await editor.dispatchCommand(REPLACE_TEXT_RANGES_COMMAND, {
+            ...request,
+            edits,
+          });
+          // HWP keeps such edits away from a section with fields. One after another, they go in.
+          return /UnsupportedIndependentText/.test(String(result.error)) &&
+            editor.getEditorState() === state
+            ? editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
+                token: state.token,
+                edits: singleEdits(content, edits),
+              })
+            : result;
         },
         () => {
           const first = cells.reduce((a, b) =>
             b.row < a.row || (b.row === a.row && b.column < a.column) ? b : a,
           );
           direct.placeCaretInCell({ ...place, row: first.row, column: first.column });
+          status(done);
+        },
+      );
+    };
+    const rewrite = (edits: ObjectEdit[], done: string, row: number) => {
+      if (!writable) return status('읽기 전용 문서입니다.');
+      run(
+        () => editor.dispatchCommand(EDIT_OBJECTS_COMMAND, { token: state.token, edits }),
+        () => {
+          direct.placeCaretInCell({ ...place, row });
           status(done);
         },
       );
@@ -183,6 +243,66 @@ export function createCellBlockEditor(options: {
         void taken(cut);
       },
       clear: () => clear(),
+      fill() {
+        const matrix = cellText.cellBlockMatrix(content, table, cells) as string[][];
+        const next = filledMatrix(matrix) as string[][] | null;
+        const top = Math.min(...cells.map((cell) => cell.row)),
+          left = Math.min(...cells.map((cell) => cell.column));
+        const edits = next
+          ? cells.flatMap((cell) => {
+              const [row, column] = [cell.row - top, cell.column - left];
+              return matrix[row][column].trim() === '' && next[row][column]
+                ? cellText.cellTextEdits(content, table, cell, next[row][column])
+                : [];
+            })
+          : [];
+        if (!edits.length)
+          return status('자동으로 채울 빈 셀이 없습니다. 첫 셀에 값을 넣고 블록을 설정하세요.');
+        change(edits, '빈 셀을 자동으로 채웠습니다.');
+      },
+      calculate(name: BlockCalculation) {
+        const formulas = blockFormulas(
+          cells,
+          (cell: Cells[number]) => cellText.cellText(content, table, cell),
+          name,
+        ) as {
+          cell: Cells[number] & { paragraphs: number[] };
+          expression: string;
+          format: string;
+          text: string;
+        }[];
+        if (!formulas.length)
+          return status('숫자가 든 셀과 그 끝의 빈 셀을 함께 블록으로 설정하세요.');
+        rewrite(
+          formulas.map(({ cell, ...formula }) => ({
+            action: 'insert' as const,
+            section: table.section,
+            paragraph: cell.paragraphs[0],
+            unit: 0,
+            options: { kind: 'result-field', resultField: { field: 'formula', ...formula } },
+          })),
+          `계산식 ${formulas.length}개를 넣었습니다.`,
+          place.row,
+        );
+      },
+      /** The table around the caret divides above its row, or takes in the next table. */
+      changeTable(action: TableChange) {
+        if (action === 'table-divide' && place.row === 0)
+          return status('둘째 줄부터 아래의 셀에 커서를 놓으세요.');
+        rewrite(
+          [
+            {
+              action: 'rewrite',
+              change: action,
+              section: table.section,
+              node: table.tableNode,
+              ...(action === 'table-divide' && { value: place.row }),
+            },
+          ],
+          action === 'table-divide' ? '표를 나눴습니다.' : '아래 표를 붙였습니다.',
+          action === 'table-divide' ? place.row - 1 : place.row,
+        );
+      },
       format({ patch, whenAll }: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>) {
         if (!writable) return status('읽기 전용 문서입니다.');
         const kept = direct.cellBlockPlace() ?? held;
@@ -213,6 +333,8 @@ export function createCellBlockEditor(options: {
   }
   return {
     capture: () => capture(),
+    /** The table around the caret or the block. */
+    captureTable: () => capture(true),
     /** Cells copied here go back into cells, also when only the caret is in one. */
     paste(text: string): boolean {
       const own =

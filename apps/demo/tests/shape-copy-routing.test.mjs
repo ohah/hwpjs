@@ -45,6 +45,7 @@ function route(log, historyHost = true, typing = {}) {
     paragraphShape: { action: () => false },
     isMarginCommand: () => false,
     isObjectArrangeCommand: () => false,
+    isExtendedEditCommand: () => false,
     isParagraphNumberCommand: () => false,
     characterQuick: { handles: () => false },
     formatDialogs: { action: () => false },

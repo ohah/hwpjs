@@ -23,6 +23,8 @@ const sequences: Readonly<Record<string, Readonly<Record<string, DemoCommand>>>>
     KeyP: 'insert-page-number',
     KeyS: 'hide-page-parts',
     KeyT: 'insert-table',
+    KeyA: 'table-divide',
+    KeyZ: 'table-join',
   },
 };
 // Ctrl+N은 Windows 브라우저가 새 창에 쓴다. 웹한글도 Alt+N을 함께 받는다.

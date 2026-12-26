@@ -184,6 +184,35 @@ export function floatingObjects(content, section) {
   return [...found.values()].sort((a, b) => a.order - b.order || a.node - b.node);
 }
 
+/** Whether an object is a group or belongs to one. */
+export function groupAround(content, section, node) {
+  const rows = (name) => (content?.[name] ?? []).filter((row) => row?.section === section);
+  if (rows('containers').some((row) => row.containerNode === node)) return true;
+  const grouped = (row) =>
+    row?.source?.group_context != null || row?.source?.common?.group_context != null;
+  if (shapes.some(([name, read]) => rows(name).some((row) => read(row) === node && grouped(row))))
+    return true;
+  if (content?.format === 'hwp5') return hwp5Grouped(content, section, node);
+  const picture = rows('pictures').find((row) => row.pictureNode === node);
+  return picture?.owner?.anchorNode !== undefined && picture.owner.anchorNode !== node;
+}
+const hwp5Grouped = (content, section, node) =>
+  Object.values(content.hwp5GroupGeometry ?? {}).some(
+    (rows) =>
+      Array.isArray(rows) &&
+      rows.some(
+        (row) =>
+          row?.section === section &&
+          [
+            row.containerNode,
+            row.drawingNode,
+            row.pictureNode,
+            row.lineNode,
+            row.ellipseNode,
+          ].includes(node),
+      ),
+  );
+
 const overlap = (a, b) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 

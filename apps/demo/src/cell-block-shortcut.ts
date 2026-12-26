@@ -2,6 +2,7 @@ import type { DemoCommand } from './shell-contract.ts';
 
 /** 한글처럼 셀 블록에서는 글자 키 하나로 표를 고친다. */
 const keys: Readonly<Record<string, DemoCommand>> = {
+  KeyA: 'table-fill',
   KeyC: 'table-cell-appearance',
   KeyL: 'table-cell-appearance',
   KeyP: 'table-cell-properties',

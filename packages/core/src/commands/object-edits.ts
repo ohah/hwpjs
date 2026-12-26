@@ -1,6 +1,7 @@
 import { createCommand } from './commands.ts';
 import type { RuntimeMessage } from '../contracts.ts';
 import type { StateToken } from '../state/editor-state.ts';
+import type { ControlInsertOptions } from './control-insert-dto.ts';
 import type {
   ObjectGeometryPatch,
   ObjectGeometrySelector,
@@ -12,6 +13,9 @@ import {
   checkedObjectGeometrySelector,
   ownObjectGeometryRecord,
 } from '../../../../js/object-geometry-edit.mjs';
+import { checkedControlInsertOptions } from '../../../../js/control-insert.mjs';
+import { checkedSectionRewrite } from '../../../../js/section-rewrite.mjs';
+import type { SectionRewriteAction } from '../../../../js/section-rewrite.mjs';
 
 export type ObjectEdit =
   | Readonly<{
@@ -41,6 +45,34 @@ export type ObjectEdit =
       paragraph: number;
       startUnit: number;
       endUnit: number;
+    }>
+  /** Text in place of a range, in units of the source. Calculations that read it follow. */
+  | Readonly<{
+      action: 'text';
+      section: number;
+      paragraph: number;
+      startUnit: number;
+      endUnit: number;
+      text: string;
+    }>
+  /** What goes into the text, at a unit of the source. */
+  | Readonly<{
+      action: 'insert';
+      section: number;
+      paragraph: number;
+      unit: number;
+      options: ControlInsertOptions;
+    }>
+  /** Divide or join tables, turn an object, or make or take apart a group. */
+  | Readonly<{
+      action: 'rewrite';
+      change: SectionRewriteAction;
+      section: number;
+      node: number;
+      /** The first row of the second table, or degrees clockwise. */
+      value?: number;
+      /** The objects of a new group and their places in it, in HWPUNIT. */
+      members?: readonly Readonly<{ node: number; x: number; y: number }>[];
     }>;
 export interface EditObjectsPayload {
   readonly token: StateToken;
@@ -69,6 +101,35 @@ function checkedEdit(value: unknown): ObjectEdit {
       patch: checkedObjectGeometryPatch(patch),
     });
   }
+  if (action === 'rewrite') {
+    const edit = own(['change', 'section', 'node'], ['value', 'members']);
+    const { change, action: _action, ...request } = edit;
+    // The revision is that of the worker. Any number passes the check.
+    checkedSectionRewrite({ ...request, action: change, historyRevision: 0 });
+    return Object.freeze(edit) as ObjectEdit;
+  }
+  if (action === 'insert') {
+    const edit = numbers(own(['section', 'paragraph', 'unit', 'options']), [
+      'section',
+      'paragraph',
+      'unit',
+    ]);
+    return Object.freeze({
+      ...edit,
+      options: checkedControlInsertOptions(edit.options),
+    }) as ObjectEdit;
+  }
+  if (action === 'text') {
+    const edit = numbers(own(['section', 'paragraph', 'startUnit', 'endUnit', 'text']), [
+      'section',
+      'paragraph',
+      'startUnit',
+      'endUnit',
+    ]);
+    if (typeof edit.text !== 'string' || edit.endUnit < edit.startUnit)
+      throw Error('InvalidObjectEdit');
+    return Object.freeze(edit) as ObjectEdit;
+  }
   const checked =
     action === 'picture-size'
       ? numbers(own(['section', 'node', 'width', 'height']), ['section', 'node', 'width', 'height'])
@@ -93,7 +154,7 @@ function checkedEdit(value: unknown): ObjectEdit {
     throw Error('InvalidObjectEdit');
   return Object.freeze(checked) as ObjectEdit;
 }
-const LIMIT = 256;
+const LIMIT = 1024;
 export function captureEditObjectsPayload(value: unknown): EditObjectsPayload {
   const { token, edits, undoWithPrevious } = ownObjectGeometryRecord(
     value,

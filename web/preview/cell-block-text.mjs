@@ -12,7 +12,7 @@ const cellRows = (content, table, cell) => {
     (row) => row.section === table.section && wanted.has(row.paragraph),
   );
 };
-const cellText = (content, table, cell) =>
+export const cellText = (content, table, cell) =>
   cellRows(content, table, cell)
     .map((row) => row.text.replaceAll(OBJECT, ''))
     .join('\n');
@@ -135,6 +135,9 @@ const cellEdits = (content, table, cell, value) =>
       text: run === 0 ? text : '',
     }));
   });
+
+/** What puts one text into one cell. */
+export const cellTextEdits = cellEdits;
 
 /** The whole text of each paragraph in the cells. */
 export const cellRanges = (content, table, cells) =>

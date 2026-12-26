@@ -59,6 +59,11 @@ import {
   isObjectArrangeCommand,
   objectArrangeAvailability,
 } from './object-arrange-commands.ts';
+import {
+  extendedEditAvailability,
+  isExtendedEditCommand,
+  runExtendedEdit,
+} from './extended-edit-commands.ts';
 import { apartTextBox } from './apart-text-box.ts';
 import { createImageInsertTool } from './image-insert-tool.ts';
 import { mountStrictLayoutSaveTool } from './strict-layout-save-tool.ts';
@@ -267,6 +272,9 @@ export interface DemoHost
   orderSelectedObject?(place: import('@hwpjs/core').ObjectOrderPlace): boolean;
   canAlignSelectedObjects?(): boolean;
   alignSelectedObjects?(alignment: import('@hwpjs/vanilla').ObjectAlignment): boolean;
+  canChangeSelectedObjects?(change: import('@hwpjs/vanilla').ObjectChange): boolean;
+  changeSelectedObjects?(change: import('@hwpjs/vanilla').ObjectChange, value?: number): boolean;
+  captureTableEdit?(): CellBlockEdit | null;
   requestBehindTextObjectSelection?(): boolean;
   requestGroupSelection?(): boolean;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
@@ -1129,6 +1137,9 @@ export async function mountDemo(
       'cross-reference': crossReference.presentation(),
       'section-break': controlInsert.presentation('text'),
       'section-settings': controlInsert.presentation('page'),
+      'insert-date': controlInsert.presentation('text'),
+      'insert-dutmal': controlInsert.presentation('text'),
+      'insert-overlap': controlInsert.presentation('text'),
       'insert-band': controlInsert.presentation('text'),
       'delete-comment': fieldRemove.presentation(),
       'delete-page-area': fieldRemove.presentation('page-area'),
@@ -1170,6 +1181,7 @@ export async function mountDemo(
       'delete-equation-object': { enabled: host?.canDeleteSelectedEquation?.() === true },
       'delete-drawing-object': { enabled: host?.canDeleteSelectedDrawing?.() === true },
       ...objectArrangeAvailability(host),
+      ...extendedEditAvailability(host),
       'edit-equation': equation.presentation(),
       ...(host?.requestCellBlock
         ? { 'table-cell-block': cellBlock, 'table-cell-block-extend': cellBlock }
@@ -1786,6 +1798,20 @@ export async function mountDemo(
         equationColorFor(selected.format).open(selected, () => host === owner && !closed);
       return;
     }
+    if (isExtendedEditCommand(action.command)) {
+      runExtendedEdit(host, action.command);
+      return;
+    }
+    if (action.command === 'object-turn') {
+      const selected = host?.getSelectedObject?.();
+      controlInsert.openTurn(async (degrees) => {
+        // The dialog closes after this call and has taken the selection with it.
+        await new Promise((resolve) => setTimeout(resolve));
+        if (closed || !selected || !(await host?.resumeObjectSelection?.(selected))) return;
+        host?.changeSelectedObjects?.('turn-to', degrees);
+      });
+      return;
+    }
     if (isObjectArrangeCommand(action.command)) {
       arrangeObjects(host, action.command);
       return;
@@ -1880,6 +1906,18 @@ export async function mountDemo(
     }
     if (action.command === 'insert-bookmark') {
       await bookmark.open();
+      return;
+    }
+    if (action.command === 'insert-date') {
+      controlInsert.openDate();
+      return;
+    }
+    if (action.command === 'insert-dutmal') {
+      controlInsert.openDutmal();
+      return;
+    }
+    if (action.command === 'insert-overlap') {
+      controlInsert.openOverlap();
       return;
     }
     if (action.command === 'insert-click-field') {

@@ -6,6 +6,7 @@ import {
   isObjectArrangeCommand,
   type ObjectArrangeCommand,
 } from './object-arrange-commands.ts';
+import { changesObject } from './extended-edit-commands.ts';
 import { fontLanguageLabels, selectionFontNameTooltip } from './formatting-observation-label.ts';
 import type { CharacterFontLanguage } from '@hwpjs/core';
 import { createShellIcon, type ShellIcon } from './shell-icons.ts';
@@ -135,6 +136,9 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'insert-click-field',
       'insert-bookmark',
       'cross-reference',
+      'insert-date',
+      'insert-dutmal',
+      'insert-overlap',
       'insert-symbol',
     ],
   ],
@@ -200,6 +204,12 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'table-cell-properties',
       'table-cell-appearance',
       'table-cell-picture',
+      'table-fill',
+      'table-sum',
+      'table-average',
+      'table-product',
+      'table-divide',
+      'table-join',
       'delete-original-table',
       'generated-table-insert-row-before',
       'generated-table-insert-row',
@@ -210,6 +220,13 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'object-properties',
       'select-behind-text-object',
       'select-group-object',
+      'object-group',
+      'object-ungroup',
+      'object-turn-right',
+      'object-turn-left',
+      'object-turn',
+      'object-flip-horizontal',
+      'object-flip-vertical',
     ],
   ],
   ['검토', ['insert-comment', 'delete-comment']],
@@ -407,7 +424,9 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   const objectPropertiesFocusTargets: HTMLElement[] = [];
   // These work on the selected object, so pressing them must not end its selection.
   const retainsObject = (command: DemoCommand) =>
-    ['object-properties', 'copy', 'cut'].includes(command) || isObjectArrangeCommand(command);
+    ['object-properties', 'copy', 'cut'].includes(command) ||
+    isObjectArrangeCommand(command) ||
+    changesObject(command);
   const shapeCopyFocusTargets: HTMLElement[] = [];
   const commandButton = (
     command: DemoCommand,

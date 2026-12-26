@@ -30,7 +30,10 @@ export type ControlInsertKind =
   | 'document-info'
   | 'section-settings'
   | 'section-break'
-  | 'cross-reference';
+  | 'cross-reference'
+  | 'result-field'
+  | 'dutmal'
+  | 'overlap';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -150,6 +153,33 @@ export interface ClickFieldInsertValues {
   readonly help?: string;
   /** The name that programs find the field by. */
   readonly name?: string;
+}
+/** A field whose text is the result of a calculation or a date. */
+export interface ResultFieldInsertValues {
+  readonly field: 'formula' | 'doc-date';
+  /** `=SUM(A1:B3)` for a calculation, `YYYY-MM-DD` for a date. HWP5 takes no date. */
+  readonly expression: string;
+  /** How the result of a calculation is written. `%g,` by default. */
+  readonly format?: string;
+  /** The text that stands in the field now. */
+  readonly text: string;
+}
+/** A word with small letters above or below it. */
+export interface DutmalInsertValues {
+  readonly main: string;
+  readonly sub: string;
+  readonly position?: 'top' | 'bottom';
+  readonly alignment?: 'justify' | 'left' | 'right' | 'center' | 'distribute' | 'distribute-space';
+}
+/** Up to nine letters in one place or in one frame. */
+export interface OverlapInsertValues {
+  readonly text: string;
+  /** The number of the frame in HWP5. 0 draws none. */
+  readonly frame?: number;
+  /** Steps of a tenth by which the letters are smaller or larger, from -9 to 9. */
+  readonly size?: number;
+  /** The letters lie on each other. Without it they stand side by side. */
+  readonly stacked?: boolean;
 }
 /** A name for the place. The document has no other bookmark with it. */
 export interface BookmarkInsertValues {
@@ -443,7 +473,10 @@ export type ControlInsertOptions =
   | { readonly kind: 'paragraph-style'; readonly paragraphStyle: ParagraphStyleInsertValues }
   | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues }
   /** The picture behind the cell that holds the target, in place of its color. Null takes it away. */
-  | { readonly kind: 'cell-picture'; readonly cellPicture: BackgroundImage | null };
+  | { readonly kind: 'cell-picture'; readonly cellPicture: BackgroundImage | null }
+  | { readonly kind: 'result-field'; readonly resultField: ResultFieldInsertValues }
+  | { readonly kind: 'dutmal'; readonly dutmal: DutmalInsertValues }
+  | { readonly kind: 'overlap'; readonly overlap: OverlapInsertValues };
 export interface CheckedControlInsertOptions {
   readonly kind: ControlInsertKind;
   readonly box?: CheckedDrawingInsertBox;
@@ -466,6 +499,9 @@ export interface CheckedControlInsertOptions {
   readonly documentInfo?: DocumentInfoValues;
   readonly sectionSettings?: SectionSettingsValues;
   readonly crossReference?: CrossReferenceInsertValues;
+  readonly resultField?: Required<ResultFieldInsertValues>;
+  readonly dutmal?: Required<DutmalInsertValues>;
+  readonly overlap?: Required<OverlapInsertValues>;
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

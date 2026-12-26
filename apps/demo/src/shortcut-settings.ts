@@ -10,7 +10,12 @@ import {
   objectPropertiesShortcutConfig,
   mountContextualObjectPropertiesShortcut,
 } from './contextual-object-properties-shortcut.ts';
-import { HANCOM_KEYMAP, TABLE_ONLY_SHORTCUTS, hancomKeymapBeside } from './hancom-keymap.ts';
+import {
+  BLOCK_ONLY_SHORTCUTS,
+  HANCOM_KEYMAP,
+  TABLE_ONLY_SHORTCUTS,
+  hancomKeymapBeside,
+} from './hancom-keymap.ts';
 import { mountCellBlockShortcuts } from './cell-block-shortcut.ts';
 import { mountSequenceShortcuts } from './sequence-shortcut.ts';
 import {
@@ -252,6 +257,8 @@ export function mountShortcutSettings(options: {
           !!target?.closest('[data-hwpjs-document-input]') &&
           (options.tableRowContext?.() ?? 'body') === 'body'
         );
+      if (binding && BLOCK_ONLY_SHORTCUTS.has(binding.command))
+        return options.hasCellBlock?.() === true;
       if (binding && TABLE_ONLY_SHORTCUTS.has(binding.command))
         return options.tableRowContext?.() === 'table';
       // 셀 블록에서 F7은 칸 전체를 고른다.

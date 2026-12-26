@@ -139,6 +139,9 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
     ['NumpadSubtract', ['Shift']],
     ['Minus', ['Meta', 'Shift'], mac],
   ],
+  'table-sum': ['블록 합계', 'Block sum', ['KeyS', ['Control', 'Shift']]],
+  'table-average': ['블록 평균', 'Block average', ['KeyA', ['Control', 'Shift']]],
+  'table-product': ['블록 곱', 'Block product', ['KeyP', ['Control', 'Shift']]],
   'generated-table-insert-column': [
     '칸 추가하기',
     'Insert column',
@@ -156,6 +159,12 @@ const chords: Readonly<Record<string, readonly [ko: string, en: string, ...chord
 export const TABLE_ONLY_SHORTCUTS: ReadonlySet<string> = new Set([
   'generated-table-insert-column',
   'generated-table-delete-column',
+]);
+/** 셀 블록에서만 쓴다. */
+export const BLOCK_ONLY_SHORTCUTS: ReadonlySet<string> = new Set([
+  'table-sum',
+  'table-average',
+  'table-product',
 ]);
 // 저장된 단축키 설정이 이미 이 id를 쓴다.
 const oldIds: ReadonlySet<string> = new Set(['insert-page-break', 'insert-column-break']);

@@ -22,17 +22,38 @@ function perform(editor, format, edit) {
       past: edit.past,
       historyRevision: editor.historyRevision(),
     });
+  if (edit.action === 'rewrite') {
+    const { action: _action, change, ...request } = edit;
+    return editor.rewriteSection({
+      ...request,
+      action: change,
+      historyRevision: editor.historyRevision(),
+    });
+  }
+  if (edit.action === 'insert') return insertControl(editor, format, edit);
   if (edit.action === 'picture-size') {
     const { section, node, width, height } = edit;
     editor.resizePicture({ section, pictureNode: node, width, height });
-  } else if (edit.action === 'remove') {
+  } else if (edit.action === 'remove' || edit.action === 'text') {
     const { section, paragraph, startUnit, endUnit } = edit;
     editor.replaceObjectRanges({
       ranges: [{ section, paragraph: paragraph + (format === 'hwpx' ? 1 : 0), startUnit, endUnit }],
-      text: '',
+      text: edit.text ?? '',
     });
   } else throw Error('InvalidObjectEdit');
   return { application: 'applied' };
+}
+
+function insertControl(editor, format, { section, paragraph, unit, options }) {
+  if (format === 'hwpx') {
+    const { schemaVersion: _schema, ...target } = editor.inlineObjectOwner({
+      section,
+      paragraph: paragraph + 1,
+    });
+    return editor.insertControl({ target: { ...target, unit }, ...options });
+  }
+  const [reference] = editor.currentReferences(section, { first: paragraph, count: 1 }).references;
+  return editor.insertControl({ reference, start: unit, ...options });
 }
 
 /** An edit that finds its objects again after the edits before it, which can change their nodes. */
@@ -49,6 +70,10 @@ function stable(editor, edit) {
     const node = follow(edit.selector.section, edit.selector.node);
     return () => ({ ...edit, selector: { ...edit.selector, node: node() } });
   }
+  if (edit.action === 'rewrite' && !edit.members) {
+    const node = follow(edit.section, edit.node);
+    return () => ({ ...edit, node: node() });
+  }
   if (edit.action === 'order' || edit.action === 'picture-size') {
     const node = follow(edit.section, edit.node);
     const past = Number.isInteger(edit.past) ? follow(edit.section, edit.past) : () => null;
@@ -62,7 +87,11 @@ function stable(editor, edit) {
  * revisions of the history. The document stays as it was when one of the edits is refused.
  */
 export function applyObjectEdits(editor, format, { edits, undoWithPrevious }, join) {
-  const own = edits.length > 1 ? edits.map((edit) => stable(editor, edit)) : edits;
+  // A turned object gives up the saved lines of its paragraph, which stand behind it in the source.
+  const ordered = edits.every((edit) => edit.action === 'rewrite')
+    ? edits.toSorted((left, right) => right.node - left.node)
+    : edits;
+  const own = ordered.length > 1 ? ordered.map((edit) => stable(editor, edit)) : ordered;
   let steps = 0;
   const undo = () => {
     while (steps > 0 && editor.undo()) steps--;

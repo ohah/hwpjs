@@ -1,5 +1,7 @@
 import {
+  EDIT_OBJECTS_COMMAND,
   INSERT_CONTROL_COMMAND,
+  SPLICE_TEXT_COMMAND,
   createParagraphSelection,
   getControlInsertAvailability,
   type ControlInsertOptions,
@@ -27,6 +29,9 @@ import type { ActionAvailability } from './shell-contract.ts';
 import { apartTextBox } from './apart-text-box.ts';
 import { cellPictureForm } from './background-image-fields.ts';
 import { createDialogLayer } from './dialog-layer.ts';
+import { dateForm, dutmalForm, overlapForm, turnForm } from './letter-insert-forms.ts';
+// @ts-ignore Pure unit rules shared with the plain preview.
+import { sourceTextChange } from '../../../web/preview/text-offsets.mjs';
 import { pageBorderForm, type PageBorderState } from './page-border-form.ts';
 import { columnWidthFields, createDefinitionInserter } from './definition-tools.ts';
 import { openNumberingDialog, readParagraphNumbering } from './numbering-dialog.ts';
@@ -860,6 +865,127 @@ export function createControlInsertTool(options: {
     if (!disposed) options.onClose();
   }
 
+  /** The caret or the text selected in one paragraph, with that text. */
+  function letters() {
+    const { selection, content } = editor.getEditorState() as {
+      selection?: SelectionTarget | null;
+      content?: {
+        paragraphs?: {
+          section: number;
+          paragraph: number;
+          text: string;
+          sourceOffsets?: unknown;
+        }[];
+      };
+    };
+    const row = content?.paragraphs?.find(
+      (item) => item.section === selection?.section && item.paragraph === selection.paragraph,
+    );
+    if (!selection || !row) {
+      options.onStatus('넣을 자리에 커서를 놓으세요.');
+      return null;
+    }
+    const { startUnit, endUnit } = selection;
+    return { selection, row, startUnit, endUnit, text: row.text.slice(startUnit, endUnit) };
+  }
+  /** Takes the place of the selected text in one step of the history. */
+  async function insertLetters(
+    at: NonNullable<ReturnType<typeof letters>>,
+    value: ControlInsertOptions,
+    done: string,
+  ) {
+    const { section, paragraph } = at.row;
+    const units = sourceTextChange(
+      { startUnit: at.startUnit, endUnit: at.endUnit },
+      at.row.sourceOffsets,
+    ) as { startUnit: number; endUnit: number };
+    const place = { section, paragraph };
+    busy = true;
+    options.onPresentationChange();
+    try {
+      const result = await editor.dispatchCommand(EDIT_OBJECTS_COMMAND, {
+        token: editor.getEditorState().token,
+        edits: [
+          ...(units.endUnit > units.startUnit
+            ? [{ action: 'remove' as const, ...place, ...units }]
+            : []),
+          { action: 'insert', ...place, unit: units.startUnit, options: value },
+        ],
+      });
+      if (disposed) return;
+      if (!result.status.startsWith('committed')) throw Error(result.error ?? result.status);
+      await moveCaret({ ...place, unit: at.startUnit + 1 }).catch(() => {});
+      options.onStatus(done);
+    } catch {
+      if (!disposed)
+        options.onStatus('이 자리에는 넣을 수 없습니다. 다른 글 자리에서 다시 해 보세요.');
+    } finally {
+      busy = false;
+      if (!disposed) {
+        options.onPresentationChange();
+        options.onClose();
+      }
+    }
+  }
+  function openDate() {
+    const at = letters();
+    if (!at) return;
+    openChoices('date-dialog', '날짜/시간 넣기', (rows) =>
+      dateForm(rows, {
+        code: !hwp5(),
+        now: new Date(),
+        presentation: () => presentation('text'),
+        insert: (value, done) => insertLetters(at, value, done),
+        async type(text) {
+          const state = editor.getEditorState();
+          const result = await editor.dispatchCommand(SPLICE_TEXT_COMMAND, {
+            target: state.selection as SelectionTarget,
+            text,
+            selectionVersion: state.stateVersion,
+          });
+          if (disposed) return;
+          options.onStatus(
+            result.status.startsWith('committed')
+              ? '날짜/시간을 넣었습니다.'
+              : '이 자리에는 넣을 수 없습니다. 다른 글 자리에서 다시 해 보세요.',
+          );
+          options.onClose();
+        },
+      }),
+    );
+  }
+  function openDutmal() {
+    const at = letters();
+    if (at)
+      openChoices('dutmal-dialog', '덧말 넣기', (rows) =>
+        dutmalForm(rows, {
+          main: at.text,
+          presentation: () => presentation('text'),
+          insert: (value, done) => insertLetters(at, value, done),
+        }),
+      );
+  }
+  function openOverlap() {
+    const at = letters();
+    if (at)
+      openChoices('overlap-dialog', '글자 겹치기', (rows) =>
+        overlapForm(rows, {
+          text: at.text,
+          presentation: () => presentation('text'),
+          insert: (value, done) => insertLetters(at, value, done),
+        }),
+      );
+  }
+  /** `turn` belongs to the objects that are selected now. */
+  function openTurn(turn: (degrees: number) => Promise<void>) {
+    openChoices(
+      'object-turn-dialog',
+      '개체 회전',
+      (rows) => turnForm(rows, { presentation: () => ({ enabled: true }), turn }),
+      '돌리기',
+    );
+  }
+
   function openClickField() {
     const { selection } = editor.getEditorState() as { selection?: SelectionTarget | null };
     if (!selection) {
@@ -1056,6 +1182,10 @@ export function createControlInsertTool(options: {
     openNewNumber,
     openPageHiding,
     openClickField,
+    openDate,
+    openDutmal,
+    openOverlap,
+    openTurn,
     insertCaption,
     insertBand,
     openColumns,
