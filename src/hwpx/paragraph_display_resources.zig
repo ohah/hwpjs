@@ -34,6 +34,8 @@ pub fn read(session: *const @import("editor_session.zig").Session) ![]owned.Shap
 pub fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, ids: []const u32) ![]owned.Shape {
     var definitions = try heading.bullets(a, tree);
     defer definitions.deinit(a);
+    var shown = try heading.shownBullets(a, tree, definitions);
+    defer shown.deinit(a);
     var output: std.ArrayList(owned.Shape) = .empty;
     errdefer {
         for (output.items) |*shape| shape.deinit(a);
@@ -48,6 +50,7 @@ pub fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").T
         var snapshot = try owned.clone(a, source);
         errdefer snapshot.deinit(a);
         snapshot.heading = try heading.read(a, tree, index, definitions);
+        if (snapshot.heading) |*value| try heading.show(a, tree, index, value, shown);
         try output.append(a, snapshot);
     }
     if (output.items.len != ids.len) return error.ParagraphDisplayResourceMismatch;

@@ -32,7 +32,7 @@ export function decodeHwpxParagraphShapes(bytes) {
     value === null ||
     (value &&
       ['none', 'outline', 'number', 'bullet'].includes(value.kind) &&
-      ['id', 'level'].every(
+      ['id', 'level', 'picture'].every(
         (key) =>
           !Object.hasOwn(value, key) ||
           value[key] === null ||

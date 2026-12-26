@@ -1,4 +1,4 @@
-//! HPS2 to HPS8 scalar resources; no parsing or layout policy. Each version appends to the last.
+//! HPS2 to HPS9 scalar resources; no parsing or layout policy. Each version appends to the last.
 const std = @import("std");
 pub const Version = enum {
     shapes,
@@ -8,6 +8,7 @@ pub const Version = enum {
     tabs,
     attributes,
     second_attributes,
+    heading_picture,
 
     fn includes(self: Version, part: Version) bool {
         return @backingInt(self) >= @backingInt(part);
@@ -23,6 +24,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         .tabs => 100,
         .attributes => 104,
         .second_attributes => 108,
+        .heading_picture => 112,
     };
     const bytes = try a.alloc(u8, 8 + shapes.len * stride);
     errdefer a.free(bytes);
@@ -34,6 +36,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         .tabs => "HPS6",
         .attributes => "HPS7",
         .second_attributes => "HPS8",
+        .heading_picture => "HPS9",
     });
     std.mem.writeInt(u32, bytes[4..8], @intCast(shapes.len), .little);
     for (shapes, 0..) |shape, index| {
@@ -68,6 +71,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         if (version.includes(.tabs)) std.mem.writeInt(u32, row[96..100], shape.tab_definition_id, .little);
         if (version.includes(.attributes)) std.mem.writeInt(u32, row[100..104], shape.attributes, .little);
         if (version.includes(.second_attributes)) std.mem.writeInt(u32, row[104..108], shape.second_attributes, .little);
+        if (version.includes(.heading_picture)) std.mem.writeInt(u32, row[108..112], shape.heading_picture, .little);
     }
     return bytes;
 }
@@ -121,6 +125,13 @@ fn allocationCase(a: std.mem.Allocator) !void {
     try std.testing.expectEqualStrings("HPS8", both[0..4]);
     try std.testing.expectEqualSlices(u8, settings[8..], both[8..112]);
     try std.testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, both[112..116], .little));
+    bullet[0].heading_marker = 0;
+    bullet[0].heading_picture = 2;
+    const picture = try encode(a, &bullet, .heading_picture);
+    defer a.free(picture);
+    try std.testing.expectEqualStrings("HPS9", picture[0..4]);
+    try std.testing.expectEqualSlices(u8, both[84..], picture[84..116]);
+    try std.testing.expectEqual(@as(u32, 2), std.mem.readInt(u32, picture[116..120], .little));
 }
 test "HWP5 paragraph shapes wire preserves signed and optional zero with allocation failures" {
     try @import("../testing/allocation_failures.zig").check(allocationCase, .{});

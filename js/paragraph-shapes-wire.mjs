@@ -1,4 +1,4 @@
-/** HPS1 to HPS8 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1 to HPS9 resources; raw absence and effective heading levels stay distinct. */
 export function decodeParagraphShapes(bytes) {
   const fail = () => {
     throw new Error('InvalidParagraphShapes');
@@ -24,7 +24,9 @@ export function decodeParagraphShapes(bytes) {
                   ? 104
                   : magic === 0x38535048
                     ? 108
-                    : 0;
+                    : magic === 0x39535048
+                      ? 112
+                      : 0;
   if (!stride || count > 100000 || bytes.length !== 8 + count * stride) return fail();
   return Array.from({ length: count }, (_, index) => {
     const at = 8 + index * stride,
@@ -82,7 +84,11 @@ export function decodeParagraphShapes(bytes) {
         return fail();
       shape.headingMarker = marker || null;
     }
-    if (stride >= 92 && shape.headingMarker) {
+    if (stride >= 112 && uint(108) !== 0) {
+      if (uint(108) > 0xffff || shape.headingKind !== 3 || shape.headingMarker) return fail();
+      shape.headingPicture = uint(108);
+    }
+    if (stride >= 92 && (shape.headingMarker || shape.headingPicture)) {
       const width = int(80),
         distance = int(84);
       if (width < -32768 || width > 32767 || distance < -32768 || distance > 32767) return fail();
@@ -103,7 +109,7 @@ export function decodeParagraphShapes(bytes) {
       shape.tabDefinitionId = uint(96);
     }
     if (stride >= 104) shape.attributes = uint(100);
-    if (stride === 108) shape.secondAttributes = uint(104);
+    if (stride >= 108) shape.secondAttributes = uint(104);
     return shape;
   });
 }

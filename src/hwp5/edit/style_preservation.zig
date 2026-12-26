@@ -2962,6 +2962,7 @@ pub const Session = opaque {
         if (request.value.numbering) |numbering| {
             const definitions = @import("numbering_definition.zig");
             if (numbering.restart) |first| return self.restartNumbers(info.bytes, request.section, index, first);
+            if (numbering.picture) |data| return self.applyPictureBullet(info.bytes, request.section, index, data, numbering.paragraphs);
             if (numbering.id != null) {
                 var changed: ?[]u8 = try definitions.change(a, info.bytes, version, numbering, max_stream);
                 defer if (changed) |bytes| a.free(bytes);
@@ -2995,6 +2996,22 @@ pub const Session = opaque {
         };
         section.paragraphs[index].style_id = written.id;
         std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+    }
+    fn applyPictureBullet(self: *Session, info: []const u8, section: usize, index: usize, data: []const u8, count: usize) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        // Bullets that this session made would lose their numbers to the new one.
+        for (state.document.bullet_resources) |made| if (made.created) return error.UnsavedBulletDefinition;
+        const file = try page_border.decodeFile(a, data);
+        defer a.free(file);
+        var assets = try @import("image_create_asset.zig").prepareImage(a, &state.source.file, state.chart_resources, info, version, file, max_bytes);
+        defer assets.deinit(a);
+        const written = try @import("bullet_definitions.zig").addPicture(a, assets.values.docinfo.?, version, std.math.cast(u16, assets.ordinal) orelse return error.LimitExceeded, max_stream);
+        a.free(assets.values.docinfo.?);
+        assets.values.docinfo = written.bytes;
+        for (0..count) |next| try @import("bullet_apply.zig").applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, section, index + next, .{ .id = written.id }, max_stream);
+        std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
     }
     /// Numbers of a definition count together, so the paragraphs from here on take a twin of it.
     fn restartNumbers(self: *Session, info: []const u8, section: usize, index: usize, first: u32) !void {

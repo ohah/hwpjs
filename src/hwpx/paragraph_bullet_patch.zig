@@ -21,8 +21,8 @@ fn readWithDefinitions(a: std.mem.Allocator, tree: *const Tree, node: usize, def
     if (heading.kind == .number or heading.kind == .outline) return .{ .id = id, .kind = if (heading.kind == .number) .number else .outline, .level = std.math.cast(u8, level) orelse return error.UnsupportedBulletLevel };
     if (level != 0) return error.UnsupportedBulletLevel;
     if (heading.kind == .none) return .{ .id = null };
-    // Keep image/checkable/duplicate/unresolved declarations out of this writer.
-    if (heading.marker == null) return error.UnsupportedBulletDeclaration;
+    // Keep checkable/duplicate/unresolved declarations out of this writer.
+    if (heading.marker == null and heading.picture == null) return error.UnsupportedBulletDeclaration;
     return .{ .id = id };
 }
 

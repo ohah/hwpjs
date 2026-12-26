@@ -134,7 +134,7 @@ export function checkedPageBorder(input, { record, integer, flag }) {
   };
 }
 
-function base64(bytes) {
+export function base64(bytes) {
   const parts = [];
   for (let at = 0; at < bytes.length; at += 0x8000)
     parts.push(String.fromCharCode(...bytes.subarray(at, at + 0x8000)));

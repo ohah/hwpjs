@@ -1,7 +1,7 @@
 //! Owned display values; semantic parsing remains in the DocInfo reader.
 const std = @import("std");
 const info = @import("../docinfo/reader.zig");
-const Bullet = struct { marker: u16, head: @import("../docinfo/paragraph_head.zig").Head };
+const Bullet = struct { shown: Shown, head: @import("../docinfo/paragraph_head.zig").Head };
 pub const Shape = struct {
     id: u32,
     alignment: u3,
@@ -22,6 +22,8 @@ pub const Shape = struct {
     heading_level: u32 = 0,
     heading_marker: u16 = 0,
     heading_head: ?@import("../docinfo/paragraph_head.zig").Head = null,
+    /// The binary data that a picture bullet shows in place of the marker.
+    heading_picture: u16 = 0,
     tab_definition_id: u16 = 0,
     /// The settings of the paragraph as the file keeps them.
     attributes: u32 = 0,
@@ -40,7 +42,7 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
     while (try iterator.next()) |record| {
         if (record.value == .bullet) {
             if (bullets.items.len < std.math.maxInt(u16))
-                try bullets.append(a, .{ .marker = characterBullet(record.value.bullet), .head = record.value.bullet.head });
+                try bullets.append(a, .{ .shown = shownBullet(record.value.bullet), .head = record.value.bullet.head });
             continue;
         }
         if (record.value != .para_shape) continue;
@@ -63,11 +65,24 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
     for (output) |*shape| {
         if (shape.heading_kind == 3 and shape.heading_id != 0 and shape.heading_id <= bullets.items.len) {
             const bullet = bullets.items[shape.heading_id - 1];
-            shape.heading_marker = bullet.marker;
-            if (bullet.marker != 0) shape.heading_head = bullet.head;
+            shape.heading_marker = bullet.shown.marker;
+            shape.heading_picture = bullet.shown.picture;
+            if (bullet.shown.marker != 0 or bullet.shown.picture != 0) shape.heading_head = bullet.head;
         }
     }
     return output;
+}
+
+const Shown = struct { marker: u16 = 0, picture: u16 = 0 };
+
+/// A bullet that no command can give a paragraph is shown all the same: its picture, or the empty box
+/// of a list to tick.
+fn shownBullet(bullet: info.Bullet) Shown {
+    if (bullet.image) |image| if (image.identifier != 0 and image.bin_data_id != 0) return .{ .picture = image.bin_data_id };
+    var letter = bullet;
+    letter.check_character = null;
+    letter.extra = &.{};
+    return .{ .marker = characterBullet(letter) };
 }
 
 pub fn characterBullet(bullet: info.Bullet) u16 {
@@ -132,9 +147,11 @@ test "caret heading retains the referenced character bullet and withholds non-ch
     try t.expectEqual(@as(u16, 0x25b6), characterBullet(bullet));
     bullet.check_character = 0x2713;
     try t.expectEqual(@as(u16, 0), characterBullet(bullet));
+    try t.expectEqual(Shown{ .marker = 0x25b6 }, shownBullet(bullet));
     bullet.check_character = 0;
     bullet.image = .{ .identifier = 1, .contrast = 0, .brightness = 0, .effect = 0, .bin_data_id = 1 };
     try t.expectEqual(@as(u16, 0), characterBullet(bullet));
+    try t.expectEqual(Shown{ .picture = 1 }, shownBullet(bullet));
     bullet.image = null;
     bullet.character = 0xd800;
     try t.expectEqual(@as(u16, 0), characterBullet(bullet));

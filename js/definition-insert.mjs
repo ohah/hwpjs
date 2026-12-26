@@ -1,3 +1,6 @@
+import { copyFileTransformInput } from './file-transform-input.mjs';
+import { base64 } from './page-border.mjs';
+
 // Definitions of the document that the insert command makes: styles, numberings and columns of
 // their own width. `check` holds the shared readers of the command.
 const levels = 7;
@@ -58,8 +61,18 @@ export function paragraphStyleWire({ remove, ...style }) {
 const showsLevel = (text, level) =>
   !text.includes('^') || [level, 'n', 'N'].some((sign) => text.includes(`^${sign}`));
 
+const maxPictureBytes = 8 * 1024 * 1024;
+
 export function checkedNumbering(input, { record, integer }) {
-  const p = record(input, [], ['levels', 'paragraphs', 'id', 'restart']);
+  const p = record(input, [], ['levels', 'paragraphs', 'id', 'restart', 'picture']);
+  if (p.picture !== undefined) {
+    if (p.levels !== undefined || p.id !== undefined || p.restart !== undefined)
+      throw Error('InvalidControlInsertRequest');
+    return {
+      picture: copyFileTransformInput(p.picture, maxPictureBytes, 'BulletPicture'),
+      paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff),
+    };
+  }
   if (p.restart !== undefined) {
     if (p.levels !== undefined || p.id !== undefined || p.paragraphs !== undefined)
       throw Error('InvalidControlInsertRequest');
@@ -80,7 +93,8 @@ export function checkedNumbering(input, { record, integer }) {
   };
 }
 
-export function numberingWire({ levels: given, ...rest }) {
+export function numberingWire({ levels: given, picture, ...rest }) {
+  if (picture) return { ...rest, picture: base64(picture) };
   return given
     ? {
         ...rest,

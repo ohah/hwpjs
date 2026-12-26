@@ -282,10 +282,21 @@ export type NumberingInsertValues =
        */
       readonly id?: number;
       readonly restart?: undefined;
+      readonly picture?: undefined;
+    }
+  | {
+      /** A BMP, GIF, JPEG or PNG file that stands before the paragraphs in place of a number. */
+      readonly picture: Uint8Array;
+      /** How many paragraphs take the picture. One by default. */
+      readonly paragraphs?: number;
+      readonly restart?: undefined;
+      readonly levels?: undefined;
+      readonly id?: undefined;
     }
   | {
       /** The number that the target paragraph takes. Those behind it count on. */
       readonly restart: number;
+      readonly picture?: undefined;
       readonly levels?: undefined;
       readonly paragraphs?: undefined;
       readonly id?: undefined;

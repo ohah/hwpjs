@@ -22,7 +22,9 @@ Native current Session의 기존 paragraph/character/font intent를 먼저 저�
 
 기존 글머리표 대화상자에 문자·정렬·간격·너비·내어쓰기·기존 글자 모양을 추가합니다. 생성·수정 action은 footer에서 실행하고 기존 정의 수정의 전체 문서 영향을 안내합니다. 현재 Surface 입력 owner·modal·stale·IME·FIFO를 재사용합니다. 정의 없는 문서에서도 새 정의 생성·적용을 제공합니다.
 
-그림/체크 글머리표, 새 font/char shape 생성, 번호 이어가기·재시작, 임의 중첩 owner는 후속 목표입니다. 이 기능의 문자 정의 범위를 전체 기안기 완료로 계산하지 않습니다.
+그림 글머리표는 [개체 넣기 명령](control-insertion.md)의 `numbering.picture`로 만들고, 대화상자의 **그림 글머리표**에서 파일을 고릅니다. 화면에는 글자 하나의 크기로 비율을 지켜 그립니다. HWPX의 체크 글머리표는 문단의 `checked` 값에 따라 `checkedChar`나 `char`를 보여 주며 만들거나 바꾸지 않습니다.
+
+체크 글머리표 만들기, 새 font/char shape 생성, 번호 이어가기·재시작, 임의 중첩 owner는 후속 목표입니다. 이 기능의 문자 정의 범위를 전체 기안기 완료로 계산하지 않습니다.
 
 ## API 플레이그라운드와 파일 도구 연결
 

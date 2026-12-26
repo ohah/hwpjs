@@ -1,9 +1,41 @@
 import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
 
+const targets = new WeakMap();
+
+/** The pictures that the bullets of a layout show. Every section shares them. */
+export function bulletPictureTargets({ rows, hostNumberPrefixes = [] }) {
+  if (!rows) return [];
+  const known = targets.get(rows);
+  if (known?.length === rows.length) return known.list;
+  const nodes = new Set();
+  for (const { numberPrefix } of [...rows, ...hostNumberPrefixes])
+    if (numberPrefix?.picture !== undefined) nodes.add(numberPrefix.picture);
+  const list = [...nodes].map((listNode) => ({ section: 0, listNode }));
+  targets.set(rows, { length: rows.length, list });
+  return list;
+}
+
 // Stored prefix display uses its native owner's style, not a text code unit.
-export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop) {
+export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop, picture) {
   if (!row.numberPrefix) return false;
   const marker = row.numberPrefix;
+  if (marker.picture !== undefined) {
+    const bitmap = picture?.(marker.picture);
+    if (!bitmap) return true;
+    // 글자 하나의 자리에 비율을 지켜 놓는다.
+    const side = marker.glyphWidth,
+      scale = Math.min(side / bitmap.width, side / bitmap.height),
+      width = bitmap.width * scale,
+      height = bitmap.height * scale;
+    ctx.drawImage(
+      bitmap,
+      rowLeft(row) + marker.offset + (side - width) / 2,
+      rowTop(row, index) - scrollTop + rowItemBox(row, 'prefix').top + (marker.height - height) / 2,
+      width,
+      height,
+    );
+    return true;
+  }
   if (marker.kind === 'paragraph-marker') {
     ctx.save();
     try {

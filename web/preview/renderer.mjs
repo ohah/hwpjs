@@ -188,7 +188,8 @@ import { caretLook, pasteLook, selectionLines } from './styled-clipboard.mjs';
 import { observedParagraphHeading, unavailableHeading } from './paragraph-heading.mjs';
 import { adjacentOwnedParagraph } from './paragraph-navigation.mjs';
 import { paintUnderline } from './underline-paint.mjs';
-import { paintNumberPrefix } from './number-prefix-paint.mjs';
+import { bulletPictureId } from '../../js/bullet-picture.mjs';
+import { bulletPictureTargets, paintNumberPrefix } from './number-prefix-paint.mjs';
 import { createPictureResources } from './picture-resources.mjs';
 import { createChartDisplayResources } from './chart-display-resources.mjs';
 import { projectChartSeries } from './chart-series-data.mjs';
@@ -515,6 +516,7 @@ export function createRenderer(
         return pictureTones.get(`${source.section}:${source.node}`) ?? null;
       if (source.node === PAGE_BACKGROUND_NODE)
         return pageBackgroundTone(pageBorders, source.section);
+      if (bulletPictureId(source.node) !== null) return null;
       const fill = tableBackgroundFillForSource(tableBorders, source.section, source.node);
       return [fill.decodeProfile, fill.tone].filter(Boolean).join(' ') || null;
     },
@@ -654,6 +656,7 @@ export function createRenderer(
       windowFragment || layout.documentPageNumbersExact === false ? 'false' : 'unverified';
     canvas.dataset.limited = String(layout.limited);
   };
+  const bulletPicture = (node) => pictureResources.backgrounds.get(0, node)?.bitmap;
   const prepareVisibleResources = (
     metrics = canvasViewportMetrics(
       viewportElement,
@@ -679,6 +682,7 @@ export function createRenderer(
       ...pageBackgroundSections(pageBorders, metrics.logicalScrollTop, metrics.logicalHeight).map(
         (section) => ({ section, listNode: PAGE_BACKGROUND_NODE }),
       ),
+      ...bulletPictureTargets(layout),
     ];
     pictureResources.retain(wantedPictures, wantedBackgrounds);
     const pendingPictures = [];
@@ -1464,7 +1468,7 @@ export function createRenderer(
         if (row.kind === 'text') {
           const paragraph =
             createdCellParagraph(layout, row) ?? paintParagraphLookup.find(display.paragraphs, row);
-          paintNumberPrefix(ctx, row, i, paragraph, fontAt, viewport.scrollTop);
+          paintNumberPrefix(ctx, row, i, paragraph, fontAt, viewport.scrollTop, bulletPicture);
           const inlineCellRow =
             paragraph?.tableCell &&
             pictures.size &&
@@ -2089,7 +2093,7 @@ export function createRenderer(
       );
       ctx.fillStyle = '#172b3b';
       paintRowTransform(ctx, prefix, viewport.scrollTop, () =>
-        paintNumberPrefix(ctx, prefix, 0, paragraph, fontAt, viewport.scrollTop),
+        paintNumberPrefix(ctx, prefix, 0, paragraph, fontAt, viewport.scrollTop, bulletPicture),
       );
     }
     // A shape in a line of the text stands below the shapes in front of the text.
@@ -3664,6 +3668,12 @@ export function createRenderer(
               targets.set(`table-background:${target.section}:${target.listNode}`, {
                 section: target.section,
                 node: target.listNode,
+                kind: 'table-background',
+              });
+            for (const { section, listNode } of bulletPictureTargets(layout))
+              targets.set(`table-background:${section}:${listNode}`, {
+                section,
+                node: listNode,
                 kind: 'table-background',
               });
             if (targets.size > 256) throw Error('PrintResourceCountLimitExceeded');

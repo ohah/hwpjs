@@ -15,12 +15,15 @@ pub const Values = struct {
     id: ?u32 = null,
     /// The number that the paragraph at the place takes instead. Those behind it count on.
     restart: ?u32 = null,
+    /// The file, in base 64, of a picture that stands before the paragraphs in place of a number.
+    picture: ?[]const u8 = null,
 };
 const max_text_bytes = 128;
 const max_start = std.math.maxInt(u16);
 
 pub fn validate(value: Values) !void {
-    if (value.restart) |first| return if (first == 0 or first > max_start or value.levels.len != 0 or value.id != null) error.InvalidControlInsertRequest;
+    if (value.restart) |first| return if (first == 0 or first > max_start or value.levels.len != 0 or value.id != null or value.picture != null) error.InvalidControlInsertRequest;
+    if (value.picture) |file| return if (file.len == 0 or value.levels.len != 0 or value.id != null or value.paragraphs == 0) error.InvalidControlInsertRequest;
     if (value.levels.len != levels or value.paragraphs == 0) return error.InvalidControlInsertRequest;
     for (value.levels, 1..) |level, number| {
         if (level.text.len > max_text_bytes) return error.LimitExceeded;

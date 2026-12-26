@@ -5,6 +5,7 @@ import { colorrefCss } from './colorref-css.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
+import { bulletPictureId } from '../../js/bullet-picture.mjs';
 import { PAGE_BACKGROUND_NODE } from '../../js/page-border.mjs';
 import { tableBorderStroke } from './table-border-stroke.mjs';
 import { OPAQUE_TOTAL_JPEG, TABLE_IMAGE_MODES } from './table-image-fill.mjs';
@@ -233,6 +234,9 @@ export function hwp5TableBorderPaintIndex(content) {
 
 // Resolve the current table cell before reading its embedded BinData ordinal.
 export function readHwp5TableBackgroundBytes(editor, section, listNode) {
+  const bullet = bulletPictureId(listNode);
+  if (bullet !== null && listNode !== PAGE_BACKGROUND_NODE)
+    return editor.binaryResource(bullet, { maxBytes: 32 * 1024 * 1024 });
   if (listNode === PAGE_BACKGROUND_NODE) {
     const image = editor.pageBorder(section)?.image;
     if (!image) throw new Error('MissingBackgroundImage');

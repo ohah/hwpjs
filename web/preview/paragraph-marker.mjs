@@ -3,6 +3,7 @@ import { paragraphAlignmentKey } from './paragraph-alignments.mjs';
 import { paragraphLineGeometry } from './paragraph-geometry.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { bulletGlyph } from './symbol-bullet-glyph.mjs';
+import { bulletPictureNode } from '../../js/bullet-picture.mjs';
 
 const markerKind = 'paragraph-marker';
 const alignments = ['LEFT', 'CENTER', 'RIGHT'];
@@ -47,6 +48,9 @@ export function observedMarkerPlacement(format, raw) {
   };
 }
 
+/** 그림은 글자 하나의 크기로 놓이므로 이 글자로 잰다. */
+const pictureGauge = '■';
+
 function sourceMarker(paragraph) {
   const shape = paragraph.paragraphShape;
   const format = shape?.spacingFormat;
@@ -60,12 +64,19 @@ function sourceMarker(paragraph) {
     format === 'hwp5'
       ? shape.headingKind === 3 && {
           marker: shape.headingMarker,
+          picture: shape.headingPicture,
           placement: shape.headingPlacement,
         }
       : format === 'hwpx' && shape.heading?.kind === 'bullet' && shape.heading;
-  const text = bulletGlyph(bullet?.marker);
+  const picture = bulletPictureNode(bullet?.picture ?? null);
+  const text = picture === null ? bulletGlyph(bullet?.marker) : pictureGauge;
   if (text === null) return null;
-  return { text, widthText: null, placement: observedMarkerPlacement(format, bullet.placement) };
+  return {
+    text,
+    widthText: null,
+    placement: observedMarkerPlacement(format, bullet.placement),
+    ...(picture !== null && { picture }),
+  };
 }
 
 /** 머리표의 글자와 따로 정한 글자 모양. 글자 모양을 정하지 않았으면 문단 끝의 모양을 쓴다. */
@@ -118,7 +129,8 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
   const unit = whole.length ? lastFontUnit(whole) : 0;
   if (unit === null || unit < 0) return null;
   const measured = (value) => measure(value, paragraph, unit, markerKind);
-  const { width: ink, height, em } = measured(text);
+  const { width: letter, height, em } = measured(text);
+  const ink = marker.picture === undefined ? letter : em;
   if (![ink, height, em].every((value) => Number.isFinite(value) && value > 0)) return null;
   const widthText = placement.useInstanceWidth ? text : marker.widthText;
   if (widthText !== null && (typeof widthText !== 'string' || widthText.length > 128)) return null;
@@ -163,6 +175,7 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
       height,
       offset,
       glyphWidth: ink,
+      ...(marker.picture !== undefined && { picture: marker.picture }),
     },
     first,
     following,

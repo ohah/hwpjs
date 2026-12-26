@@ -20,6 +20,36 @@ pub fn validate(d: dto.Definition) !void {
     if (d.marker > 0xffff) return error.UnrepresentableHwp5BulletMarker;
     if (std.math.cast(i16, d.widthAdjust) == null or std.math.cast(i16, d.textOffset) == null) return error.UnrepresentableHwp5BulletGeometry;
 }
+/// Whether the definition with this number, counted from one, shows a picture.
+pub fn picture(bytes: []const u8, id: u32) !bool {
+    var it = framing.Iterator.init(bytes, .{});
+    var ordinal: u32 = 0;
+    while (try it.next()) |r| if (r.tag == 24) {
+        ordinal += 1;
+        if (ordinal != id) continue;
+        const image = (try Bullet.parse(r.payload)).image orelse return false;
+        return image.identifier != 0 and image.bin_data_id != 0;
+    };
+    return false;
+}
+
+/// DocInfo with one more definition, which shows the binary data with this number.
+pub fn addPicture(a: std.mem.Allocator, bytes: []const u8, version: Version, data: u16, limit: usize) !struct { bytes: []u8, id: u32 } {
+    const info = try inspect(a, bytes, version);
+    defer info.deinit(a);
+    if (info.count >= 4096) return error.LimitExceeded;
+    var payload: [25]u8 = @splat(0);
+    // Left, with a hanging text half a letter behind, in the letters of the paragraph.
+    std.mem.writeInt(u32, payload[0..4], 0b1000, .little);
+    std.mem.writeInt(u16, payload[6..8], 50, .little);
+    std.mem.writeInt(u32, payload[8..12], 0xffffffff, .little);
+    // The letter is for programs that do not show the picture.
+    std.mem.writeInt(u16, payload[12..14], 0x25cf, .little);
+    std.mem.writeInt(i32, payload[14..18], 1, .little);
+    std.mem.writeInt(u16, payload[21..23], data, .little);
+    return .{ .bytes = try @import("docinfo_resource_append.zig").write(a, bytes, info.insertion, info.mapping_offset, @intCast(info.count), 24, &payload, limit), .id = @intCast(info.count + 1) };
+}
+
 fn observed(b: Bullet) ?dto.Definition {
     const alignment = b.head.attributes & 3;
     if (alignment == 3) return null;

@@ -595,6 +595,7 @@ export async function createExperimentalHwp5Editor(
       if (typeof wasm.hwp5_edit_paragraph_shapes !== 'function')
         throw new Error('Hwp5ParagraphShapesAbiUnavailable');
       const query =
+        wasm.hwp5_edit_paragraph_shapes_with_heading_picture ??
         wasm.hwp5_edit_paragraph_shapes_with_second_attributes ??
         wasm.hwp5_edit_paragraph_shapes_with_attributes ??
         wasm.hwp5_edit_paragraph_shapes_with_tabs ??
