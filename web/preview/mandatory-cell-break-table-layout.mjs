@@ -12,6 +12,7 @@ import { frameMeasuredCellTable } from './table-cell-outer-frame.mjs';
 import { repeatedCellTableBody } from './repeated-cell-table-body.mjs';
 import { projectCellTableHeaders } from './table-cell-header-projection.mjs';
 import { inlineTableGroupRows } from './inline-table-group-rows.mjs';
+import { bandsWithHostLeading } from './inline-table-host-leading.mjs';
 import { automaticCellCutMode } from './automatic-cell-cut-policy.mjs';
 import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 import { wholeTableNoteReferences } from './whole-table-note-references.mjs';
@@ -102,6 +103,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       entry.outerInsets,
     );
     if (bandPlan.state !== 'prepared') return bandPlan;
+    if (!bandsWithHostLeading(bandPlan, entry)) return fail('InvalidInlineTableHostLeading');
     const repeated =
       table.pagination?.page_break === 'cell' && bandPlan.repeatedHeader
         ? repeatedCellTableBody(table, entry.measured)

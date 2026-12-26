@@ -1,4 +1,4 @@
-import { pageRowFitHeight } from './page-row-extents.mjs';
+import { bandsWithHostLeading } from './inline-table-host-leading.mjs';
 import { blockTableFlowAnchors } from './block-table-flow-anchors.mjs';
 import { prepareTablePageBands, tablePageBandFragment } from './table-page-bands.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
@@ -49,17 +49,7 @@ export function planMultipleTablePages(entries, sequence, setting, flows, option
       entry.outerInsets,
     );
     if (bands.state !== 'prepared') return bands;
-    const leading = entry.inlineFlow ? 0 : (entry.inlineHostLeading ?? 0);
-    if (!Number.isFinite(leading) || (leading !== 0 && entry.inline !== true))
-      return unavailable('InvalidInlineTableHostLeading');
-    if (leading !== 0) {
-      const last = bands.rows.at(-1),
-        fit = pageRowFitHeight(last);
-      if (fit === null || fit <= 0 || !(last.height + leading > 0))
-        return unavailable('InvalidInlineTableHostLeading');
-      last.height += leading;
-      last.pageFitHeight = Math.min(fit, last.height);
-    }
+    if (!bandsWithHostLeading(bands, entry)) return unavailable('InvalidInlineTableHostLeading');
 
     if (entry.inlineFlow) {
       const flow = entry.inlineFlow;
