@@ -973,6 +973,17 @@ export function createControlInsertTool(options: {
     });
   }
 
+  /** 그림을 글머리표로 쓰는 정의를 더해 고른 문단에 붙인다. */
+  async function pictureBullet(picture: Uint8Array): Promise<boolean> {
+    if (dialog || !ready('text')) return false;
+    const done = await define(
+      (paragraphs) => ({ kind: 'numbering', numbering: { picture, paragraphs } }),
+      '그림 글머리표를 붙였습니다.',
+    );
+    if (!disposed) options.onClose();
+    return done;
+  }
+
   /** 커서가 있는 문단부터 번호를 새로 센다. */
   function openNumberRestart() {
     if (dialog || !ready('text')) return;
@@ -1017,6 +1028,7 @@ export function createControlInsertTool(options: {
     presentation,
     define,
     openNumbering,
+    pictureBullet,
     openNumberRestart,
     openShapes,
     openPageArea,

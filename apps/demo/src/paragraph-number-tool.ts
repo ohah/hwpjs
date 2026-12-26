@@ -29,6 +29,8 @@ export function createParagraphNumberTool(options: {
   let disposed = false;
   /** 마지막에 고른 번호 모양. 다음 문단에도 같은 모양을 붙인다. */
   let preferred: number | undefined;
+  /** 방금 만든 글머리표나 번호. 고른 셀 모두에 붙일 때 쓴다. */
+  let made: { readonly kind: string; readonly id: number } | undefined;
 
   function next(
     command: ParagraphNumberCommand,
@@ -56,17 +58,23 @@ export function createParagraphNumberTool(options: {
         observations: null,
       }));
       const observed = observations?.aggregate[field];
-      const bullet = observed?.state === 'known' ? (observed.value as Numbered | null) : null;
+      const bullet =
+        observed?.state === 'known'
+          ? (observed.value as Exclude<ParagraphBullet, { kind: 'none' }> | null)
+          : null;
       if (bullet?.kind === 'number') preferred = bullet.id;
+      made = bullet?.id ? bullet : undefined;
     },
     /** 마지막에 고른 번호 모양을 고른 셀 모두에 붙인다. 모양을 만든 편집과 함께 되돌아간다. */
     async spread() {
       const target = api.target(editor.getEditorState());
-      if (preferred === undefined || !isRangeShapeTarget(target)) return;
-      const patch = { paragraph: { bullet: { kind: 'number', id: preferred, level: 0 } } } as const;
+      if (!made || !isRangeShapeTarget(target)) return;
+      const { kind, id } = made;
+      const bullet: ParagraphBullet =
+        kind === 'number' ? { kind: 'number', id, level: 0 } : { kind: 'existing', id };
+      const patch = { paragraph: { bullet } };
       const result = await target.apply(patch, true).catch(() => null);
-      if (!disposed && (!result || result.error))
-        options.onStatus('번호 모양을 첫 셀에만 적용했습니다.');
+      if (!disposed && (!result || result.error)) options.onStatus('첫 셀에만 적용했습니다.');
     },
     async run(command: ParagraphNumberCommand) {
       try {

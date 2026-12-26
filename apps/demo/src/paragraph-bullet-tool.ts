@@ -52,7 +52,11 @@ interface Options {
   onClose?(): void;
   onPresentationChange?(): void;
   onStatus?(message: string): void;
+  /** 고른 그림을 글머리표로 쓰는 정의를 만들어 고른 문단에 붙인다. */
+  onPicture?(picture: Uint8Array): void;
 }
+const maxPictureBytes = 8 * 1024 * 1024;
+
 export function createParagraphBulletTool(o: Options) {
   const port = createParagraphBulletPort(
     createParagraphShapeApi(o.editor, o.core, o.getHost),
@@ -136,7 +140,7 @@ export function createParagraphBulletTool(o: Options) {
       status.setAttribute('role', 'status');
       const support = doc.createElement('p');
       support.textContent =
-        '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 번호 이어 가기와 새 번호로 시작은 문단 번호 도구에 있습니다. 그림·체크 글머리표는 만들 수 없습니다.';
+        '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 번호 이어 가기와 새 번호로 시작은 문단 번호 도구에 있습니다.';
       support.className = 'hwp-bullet-scope';
       const apply = doc.createElement('button'),
         remove = doc.createElement('button'),
@@ -244,6 +248,27 @@ export function createParagraphBulletTool(o: Options) {
         showOffsetUnit();
       };
       layer.body.append(currentLabel, label, scope, form, status, support);
+      const picture = doc.createElement('input'),
+        pictureLabel = doc.createElement('label');
+      picture.type = 'file';
+      picture.accept = '.bmp,.gif,.jpg,.jpeg,.png';
+      picture.dataset.role = 'bullet-picture';
+      pictureLabel.textContent = '그림 글머리표';
+      pictureLabel.append(picture);
+      pictureLabel.hidden = !o.onPicture;
+      scope.after(pictureLabel);
+      picture.addEventListener('change', async () => {
+        const [file] = picture.files ?? [];
+        if (!file || picture.disabled) return;
+        if (file.size > maxPictureBytes) {
+          status.textContent = '8MB보다 작은 그림을 골라 주세요.';
+          return;
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!current()) return;
+        close();
+        o.onPicture?.(bytes);
+      });
       layer.footer.append(create, update, apply, remove, cancel);
       const render = () => {
         if (closed) return;
@@ -251,6 +276,7 @@ export function createParagraphBulletTool(o: Options) {
         const allowed =
           !loading && !busy && !stale && !refreshRequired && captured?.writable === true;
         select.disabled = !allowed || !captured?.choices.length;
+        picture.disabled = loading || busy || stale || refreshRequired || !captured;
         apply.disabled =
           !allowed || select.value === '' || select.selectedOptions[0]?.disabled === true;
         remove.disabled = !allowed || captured?.selected?.kind !== 'existing';
@@ -259,7 +285,7 @@ export function createParagraphBulletTool(o: Options) {
         support.textContent =
           captured && captured.definitionWriter !== 'character-definitions-v1'
             ? '현재 엔진은 새 글머리표 정의 쓰기를 제공하지 않습니다. 새 Native 엔진 결합 후 사용할 수 있습니다.'
-            : '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 번호 이어 가기와 새 번호로 시작은 문단 번호 도구에 있습니다. 그림·체크 글머리표는 만들 수 없습니다.';
+            : '문자 글머리표 정의를 만듭니다. 기존 정의 수정은 이 ID를 사용하는 모든 문단에 반영됩니다. 번호 이어 가기와 새 번호로 시작은 문단 번호 도구에 있습니다.';
         create.disabled = !writer;
         update.disabled =
           !writer ||

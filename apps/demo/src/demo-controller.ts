@@ -529,6 +529,7 @@ export async function mountDemo(
     onClose: () => host?.focus?.(),
     onStatus: note,
     onPresentationChange: () => shell.update(),
+    onPicture: (picture) => void pictureBullet(picture).catch(reportError),
   });
   const paragraphShape = createParagraphShapeTool({
     onBullet: () => requestAnimationFrame(() => paragraphBullet.open()),
@@ -1453,6 +1454,11 @@ export async function mountDemo(
   async function numberCells(block: CellBlockPlace | null) {
     await paragraphNumber.remember();
     if (block && (await chooseCells(block))) await paragraphNumber.spread();
+  }
+  async function pictureBullet(picture: Uint8Array) {
+    const block = host?.getCellBlockPlace?.() ?? null;
+    if (block && !(await closeBlockFor('paragraph-number-shape'))) return;
+    if (await controlInsert.pictureBullet(picture)) await numberCells(block);
   }
   /** Changes the cells around the caret. It stays in its cell, or in the one that took its place. */
   async function inTableCell(change: () => Promise<import('@hwpjs/core').CommandResult>) {
