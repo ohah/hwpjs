@@ -20,6 +20,8 @@ const formats = {
     return {
       undo: () => editor.undo(),
       save: () => editor.save(),
+      type: ({ section, paragraph }, unit, text) =>
+        editor.spliceAnchored(section, paragraph + 1, unit, 0, text),
       insert({ section, paragraph, unit }, options) {
         const { owner, ...place } = editor.inlineObjectOwner({ section, paragraph: paragraph + 1 });
         const expected_text = place.expected_text ?? place.text;
@@ -36,6 +38,16 @@ const formats = {
       save() {
         const saved = editor.save({ allowStaleLayout: true });
         return saved.bytes ?? saved;
+      },
+      type({ section, paragraph, text: before }, unit, text) {
+        const { references } = editor.currentReferences(section, { count: 1024 });
+        const at = unit + 7 * (before.slice(0, unit).split('\ufffc').length - 1);
+        editor.spliceCurrent({
+          reference: references[paragraph],
+          startUnit: at,
+          endUnit: at,
+          text,
+        });
       },
       insert({ section, paragraph, unit, text }, options) {
         const { references } = editor.currentReferences(section, { count: 1024 });
@@ -98,12 +110,17 @@ for (const format of Object.keys(formats)) {
     const result = document.insert(place, { kind: 'caption', caption: {} });
     assert.equal(result.application, 'applied', result.error);
     const after = await document.content();
-    assert.match(rowAt(after, result.controlCaret).text, /^수식 \ufffc $/);
+    const caption = rowAt(after, result.controlCaret);
+    assert.match(caption.text, /^수식 \ufffc $/);
+    assert.match(caption.selectionOwner, /^section:0:drawing:\d+:caption:list:\d+$/);
     const layoutPages = format === 'hwp5' ? layoutHwp5PageContent : createPlaceholderPageLayout();
     const layout = layoutPages(after, () => ({ width: 9, height: 13 }));
     assert.equal(layout.state, 'paginated', layout.error);
     const shown = layout.rows.map(({ paragraph }) => paragraph);
     assert.ok(shown.indexOf(row.paragraph) < shown.indexOf(row.paragraph + 1));
+    document.type(caption, caption.text.length, '넓이');
+    assert.equal(rowAt(await document.content(), caption).text, '수식 \ufffc 넓이');
+    document.undo();
     document.undo();
     assert.deepEqual(Buffer.from(document.save()), Buffer.from(document.source));
   });

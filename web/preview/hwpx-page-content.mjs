@@ -1,3 +1,4 @@
+import { attachEquationCaptionOwners } from './equation-caption-flow.mjs';
 import { attachHwpxListSelectionOwners } from './list-selection-owner.mjs';
 import { bindSourceNoteBodies } from './note-body-bindings.mjs';
 import { selectNoteSourceTables } from './note-source-table-owners.mjs';
@@ -54,6 +55,7 @@ export function attachHwpxPageSettings(editor, content) {
   }
   attachControlShapes(content);
   attachHwpxListSelectionOwners(content);
+  attachEquationCaptionOwners(content, false);
   if (!content.window && !content.limited) {
     try {
       content.hwpxPageNumberSource = editor.pageNumberDisplaySource?.() ?? null;

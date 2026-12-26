@@ -1,17 +1,15 @@
 const key = (section, value) => `${section}:${value}`;
 const OWN = ['tableCell', 'tableCaption', 'drawingCaption', 'drawingText'];
 
-/**
- * The caption of an equation on a line of the text. No layout knows it, so its paragraphs follow
- * the paragraph that holds the equation, in the body or in the same cell. Returns the same content
- * when no equation has a caption.
- */
-export function equationCaptionsInFlow(content) {
-  const flowKey = content.paragraphFlows ? 'paragraphFlows' : 'currentParagraphFlows';
-  if (!content[flowKey] || !content.paragraphs?.some((row) => row.equations?.length))
-    return content;
-  const flows = new Map(content[flowKey].map((flow) => [key(flow.section, flow.paragraph), flow]));
+const flowsOf = (content) => (content.paragraphFlows ? 'paragraphFlows' : 'currentParagraphFlows');
+
+/** The paragraphs of the captions, each with the one that holds its equation. */
+function equationCaptions(content) {
+  const flowKey = flowsOf(content);
   const captions = new Map();
+  if (!content[flowKey] || !content.paragraphs?.some((row) => row.equations?.length))
+    return captions;
+  const flows = new Map(content[flowKey].map((flow) => [key(flow.section, flow.paragraph), flow]));
   let host = null;
   for (const paragraph of content.paragraphs) {
     const flow = flows.get(key(paragraph.section, paragraph.paragraph));
@@ -21,13 +19,53 @@ export function equationCaptionsInFlow(content) {
       !flow.note_context &&
       (flow.memo_index ?? null) === null &&
       !OWN.some((name) => paragraph[name]);
-    if (host && inside) captions.set(key(paragraph.section, paragraph.paragraph), host);
-    else
+    if (host && inside) {
+      host.first ??= flow.source_node;
+      captions.set(key(paragraph.section, paragraph.paragraph), { ...host, own: flow });
+    } else
       host =
         paragraph.equations?.length && (flow?.host === 'body' || paragraph.tableCell)
           ? { paragraph, flow }
           : null;
   }
+  return captions;
+}
+
+/**
+ * Names the caption that a paragraph belongs to, so that a caret can stand in it. The rows of the
+ * content take the name themselves when `shared` is false.
+ */
+export function attachEquationCaptionOwners(content, shared = true) {
+  const captions = equationCaptions(content);
+  if (!captions.size) return content;
+  const owner = (row) => {
+    const caption = captions.get(key(row.section, row.paragraph));
+    if (!caption || row.selectionOwner != null || row.clipped) return null;
+    const control = caption.own.parent_node ?? caption.paragraph.equations[0].node;
+    const list = caption.own.list_node ?? caption.first;
+    return control < list ? `section:${row.section}:drawing:${control}:caption:list:${list}` : null;
+  };
+  if (!shared) {
+    for (const row of content.paragraphs) row.selectionOwner = owner(row) ?? row.selectionOwner;
+    return content;
+  }
+  return {
+    ...content,
+    paragraphs: content.paragraphs.map((row) => {
+      const selectionOwner = owner(row);
+      return selectionOwner ? { ...row, selectionOwner } : row;
+    }),
+  };
+}
+
+/**
+ * The caption of an equation on a line of the text. No layout knows it, so its paragraphs follow
+ * the paragraph that holds the equation, in the body or in the same cell. Returns the same content
+ * when no equation has a caption.
+ */
+export function equationCaptionsInFlow(content) {
+  const flowKey = flowsOf(content);
+  const captions = equationCaptions(content);
   if (!captions.size) return content;
   const behind = new Map();
   for (const [id, { paragraph }] of captions) {

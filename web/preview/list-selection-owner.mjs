@@ -1,5 +1,7 @@
 // Names the note, header, footer or memo a paragraph belongs to, so that a selection stays in it.
 // The name does not change while text and formatting change. Native references own edits.
+import { attachEquationCaptionOwners } from './equation-caption-flow.mjs';
+
 const HOSTS = new Set(['footnote', 'endnote', 'header', 'footer', 'memo']);
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 
@@ -42,7 +44,7 @@ export function attachHwp5ListSelectionOwners(content) {
     changed = true;
     return { ...row, selectionOwner };
   });
-  return changed ? { ...content, paragraphs } : content;
+  return attachEquationCaptionOwners(changed ? { ...content, paragraphs } : content);
 }
 
 /** Called while the reply's own rows are being prepared. */

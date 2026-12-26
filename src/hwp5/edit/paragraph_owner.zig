@@ -68,9 +68,10 @@ fn validateList(tree: Tree, groups: Groups, parent: usize, list: usize, version:
             while (it.next()) |entry| if (entry.node == list) return;
             return error.InvalidTableOwner;
         }
-        if (id == controls.drawing_id) {
+        if (id == controls.drawing_id or id == controls.equation_id) {
             // Direct drawing lists are captions; text boxes live beneath a
-            // SHAPE_COMPONENT. Keep these two owners distinct.
+            // SHAPE_COMPONENT. Keep these two owners distinct. The only list
+            // of an equation is its caption.
             const view = try tree.nodes[list].record.value.list_header.view(.observed8);
             _ = try body.Caption.parse(view.extra);
             return;
