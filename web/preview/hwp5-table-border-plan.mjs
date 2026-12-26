@@ -94,7 +94,7 @@ export function hwp5TableBorderPaintPlan(style) {
       style.pattern !== null ||
       (!hasImage && style.image !== null) ||
       style.additional_bytes !== 1 ||
-      ![1, 2].includes(g.kind) ||
+      ![1, 2, 4].includes(g.kind) ||
       !Array.isArray(g.positions) ||
       g.positions.length !== 0 ||
       !Array.isArray(g.colors) ||
@@ -114,9 +114,10 @@ export function hwp5TableBorderPaintPlan(style) {
       const stops = gradientStepStops(g.colors.map(colorrefCss), g.blur, g.blur_center);
       if (stops.length)
         fill =
-          g.kind === 2
+          g.kind !== 1
             ? {
-                state: 'center_gradient',
+                state: g.kind === 4 ? 'square_gradient' : 'center_gradient',
+                ...(g.kind === 4 && { angle: g.angle }),
                 center: [g.center_x / 100, g.center_y / 100],
                 stops,
                 rasterParity: 'unverified',

@@ -3,6 +3,7 @@ import { createDrawingPattern } from './drawing-pattern-fill.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
 import { cornerRatio, traceRoundedRectangle } from './rounded-rectangle.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { paintSquareGradient } from './square-gradient.mjs';
 import { drawingRotatedBounds, drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
 /** What to fill a shape with that is as large as the box on the canvas. Null when it cannot be made. */
 export function drawingFillStyle(ctx, fill, box, createPatternCanvas) {
@@ -86,6 +87,10 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
         ratio,
       );
       ctx.clip();
+    }
+    if (drawing.fill.state === 'square_gradient') {
+      paintSquareGradient(ctx, drawing.fill, box);
+      return true;
     }
     const style = drawingFillStyle(ctx, drawing.fill, box, createPatternCanvas);
     if (!style) return false;

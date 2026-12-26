@@ -32,7 +32,7 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   let source = selectedGradientSource(selected);
   if (source.state !== 'gradient_source') return source;
   if (
-    !['LINEAR', 'RADIAL'].includes(source.type) ||
+    !['LINEAR', 'RADIAL', 'SQUARE'].includes(source.type) ||
     !opaqueAlpha(source.alpha) ||
     !/^-?\d+$/.test(source.angle ?? '') ||
     !/^\d+$/.test(source.step ?? '') ||
@@ -43,7 +43,7 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   const center = source.center.map((value) => (/^\d+$/.test(value ?? '') ? Number(value) : NaN));
   if (
     !Number.isSafeInteger(angle) ||
-    (source.type === 'RADIAL' && !center.every((value) => value <= 100))
+    (source.type !== 'LINEAR' && !center.every((value) => value <= 100))
   )
     return { state: 'unavailable', error: 'UnsupportedDrawingGradientPlan' };
   source = projectSource(source);
@@ -51,9 +51,10 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   try {
     const stops = gradientStepStops(source.colors, Number(source.step), Number(source.stepCenter));
     if (!stops.length) return { state: 'none' };
-    return source.type === 'RADIAL'
+    return source.type !== 'LINEAR'
       ? {
-          state: 'center_gradient',
+          state: source.type === 'SQUARE' ? 'square_gradient' : 'center_gradient',
+          ...(source.type === 'SQUARE' && { angle }),
           center: center.map((value) => value / 100),
           stops,
           rasterParity: 'unverified',

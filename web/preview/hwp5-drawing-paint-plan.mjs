@@ -47,8 +47,8 @@ export function hwp5DrawingPaintPlan(style) {
     const center = [g?.center_x, g?.center_y];
     if (
       !g ||
-      ![1, 2].includes(g.kind) ||
-      (g.kind === 2 && !center.every((v) => Number.isInteger(v) && v >= 0 && v <= 100)) ||
+      ![1, 2, 4].includes(g.kind) ||
+      (g.kind !== 1 && !center.every((v) => Number.isInteger(v) && v >= 0 && v <= 100)) ||
       g.positions.length !== 0 ||
       g.blur_center === null
     )
@@ -57,9 +57,10 @@ export function hwp5DrawingPaintPlan(style) {
       const stops = gradientStepStops(g.colors.map(color), g.blur, g.blur_center);
       fill = !stops.length
         ? { state: 'none' }
-        : g.kind === 2
+        : g.kind !== 1
           ? {
-              state: 'center_gradient',
+              state: g.kind === 4 ? 'square_gradient' : 'center_gradient',
+              ...(g.kind === 4 && { angle: g.angle }),
               center: center.map((v) => v / 100),
               stops,
               rasterParity: 'unverified',

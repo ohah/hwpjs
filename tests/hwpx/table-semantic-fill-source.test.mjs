@@ -296,9 +296,9 @@ test('unsupported source expressions and gradient variants are not upgraded by n
   const p = genericPattern();
   p.fill_report.nodes[0].raw[1] = '#FFFFFFFF';
   unavailable(p);
-  const square = genericGradient();
-  square.fill_report.nodes[0].raw[4] = 'SQUARE';
-  assert.equal(unavailable(square).fill.error, 'UnsupportedDrawingGradientPlan');
+  const cone = genericGradient();
+  cone.fill_report.nodes[0].raw[4] = 'CONICAL';
+  assert.equal(unavailable(cone).fill.error, 'UnsupportedDrawingGradientPlan');
   const mixed = genericGradient();
   mixed.fill_report.brushes[0].direct_children = 2;
   mixed.fill_report.nodes.push(node('img_brush', 15));
@@ -463,6 +463,6 @@ test('a gradation beside a plain color is what is drawn, and the color stands in
   const brush = { direct_children: 2, other_attributes: 0 };
   const selected = { state: 'selected', brush, nodes, report: { nodes } };
   assert.equal(selectedFillPlan(selected).state, 'linear_gradient');
-  gradation.raw[4] = 'SQUARE';
+  gradation.raw[4] = 'CONICAL';
   assert.deepEqual(selectedFillPlan(selected), { state: 'solid', color: '#112233' });
 });

@@ -65,6 +65,7 @@ export function tableBorderPaintPlan(style) {
         'linear_gradient',
         'radial_gradient',
         'center_gradient',
+        'square_gradient',
         'pattern',
         'image',
         'none',
