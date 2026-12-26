@@ -1,5 +1,13 @@
 # 차트·글상자 크기와 위치 편집 계약
 
+## 여러 개체와 앞뒤 순서
+
+`edit-objects` 명령은 개체 편집 여러 개를 차례로 적용하고 실행 취소 한 번으로 묶습니다. 편집은 `geometry`, `picture-size`, `order`, `remove` 네 가지입니다. 하나라도 거부되면 문서는 그대로입니다. `undoWithPrevious`를 주면 바로 앞 편집과도 묶이며, 이어서 누른 방향키가 이것을 씁니다. HWPX는 편집 뒤에 노드 번호가 달라질 수 있어 구역 안의 개체 순번으로 다시 찾습니다.
+
+순서는 HWP5 공통 개체 속성의 z-order와 HWPX `zOrder`입니다. `front`, `forward`, `backward`, `back` 가운데 하나를 받고, `forward`와 `backward`는 넘어갈 개체를 `past`로 받습니다. 값이 겹치면 필요한 개체의 값만 함께 올립니다. HWPX 차트는 `hp:chart`와 대체 `hp:ole`의 값을 같이 바꿉니다. 묶음 안의 개체와 글자처럼 놓인 개체는 대상이 아닙니다.
+
+화면과 인쇄는 글 앞의 그림, 도형, 글상자, 선, 타원, 묶음을 `web/preview/object-paint-queue.mjs`에 모아 이 값의 순서로 그립니다. 값이 같으면 종류별로 모은 순서를 따릅니다. 화면에서는 글 앞의 차트도 이 순서에 듭니다. 화면 쪽 계산은 `web/preview/object-arrangement.mjs`, 키와 마우스는 `packages/vanilla/src/object-arrangement.ts`에 있습니다.
+
 이 문서는 차트·글상자 크기와 위치 편집의 소유권 계약과 측정한 범위를 구분합니다. 아래 집중 Native·정상 Core·실제 GUI 증거는 각각 명시한 입력과 경로에 해당하며, 모든 개체·변환의 지원 완료를 뜻하지 않습니다.
 
 공개 DTO의 단일 출처와 패키지 선언 검증은 [공개 타입 경계](object-geometry-public-types.md)를 따릅니다.
