@@ -32,6 +32,8 @@ export interface CanvasSelectedObject {
 }
 export interface CanvasObjectPropertiesRequest extends CanvasSelectedObject {
   readonly type: 'properties-shortcut' | 'properties-command';
+  /** The part of the properties that the key asks for. */
+  readonly tab?: 'line' | 'fill';
 }
 export interface ObjectSelectionPointer {
   readonly trusted: boolean;
@@ -65,7 +67,13 @@ export interface ObjectPropertiesKey {
   readonly altGraph?: boolean;
 }
 const keys = ['editorId', 'documentId', 'generation', 'operationRevision', 'viewRevision'] as const;
-const objectKeys = new Set(['p', 'delete', 'backspace']);
+const propertyTabs = new Map([
+  ['p', undefined],
+  ['l', 'line'],
+  ['c', 'fill'],
+] as const);
+type PropertyKey = 'p' | 'l' | 'c';
+const objectKeys = new Set([...propertyTabs.keys(), 'delete', 'backspace']);
 /** Keys that go back to the text, and whether to the side after the object. */
 const leavingKeys = new Map([
   ['escape', false],
@@ -618,7 +626,10 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     }
   }
 
-  function requestProperties(type: CanvasObjectPropertiesRequest['type']): boolean {
+  function requestProperties(
+    type: CanvasObjectPropertiesRequest['type'],
+    tab?: CanvasObjectPropertiesRequest['tab'],
+  ): boolean {
     if (closed || dispatching || !owner || down || committing || continuation) return false;
     const value = current(),
       saved = selected,
@@ -635,7 +646,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     const nativeCurrent = exactCurrent(saved.scene, value.token);
     if (!focused || !nativeCurrent || closed || epoch !== propertiesTicket || owner !== callback)
       return false;
-    const request = Object.freeze({ type, ...value });
+    const request = Object.freeze({ type, ...(tab && { tab }), ...value });
     issued.set(request, saved.scene.source);
     dispatching = true;
     try {
@@ -732,13 +743,13 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     armGroupSelection: () => armSelection('group'),
     quarantinePendingKey(event: ObjectPropertiesKey): boolean {
       // Pending intent is not selected-object mode. Quarantine only its own
-      // unmodified printable P before direct input can type into the old caret.
+      // unmodified printable P, L and C before direct input can type into the old caret.
       return (
         !closed &&
         !!(down || committing || continuation) &&
         event.trusted &&
         !event.defaultPrevented &&
-        event.key.toLowerCase() === 'p' &&
+        propertyTabs.has(event.key.toLowerCase() as PropertyKey) &&
         !event.isComposing &&
         event.keyCode !== 229 &&
         !event.ctrlKey &&
@@ -1184,8 +1195,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         dispatching
       )
         return false;
-      return key === 'p'
-        ? requestProperties('properties-shortcut')
+      return propertyTabs.has(key as PropertyKey)
+        ? requestProperties('properties-shortcut', propertyTabs.get(key as PropertyKey))
         : requestChartDeletion() || requestQualifiedObjectDeletion();
     },
     canRequestChartDeletion: () => chartToDelete() !== null,

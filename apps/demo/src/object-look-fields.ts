@@ -442,6 +442,14 @@ export function objectLookFields(doc: Document, looks: readonly ObjectLook[]) {
   return {
     element,
     first: width.disabled ? pages[0].tab : width,
+    /** 선이나 채우기 탭을 펴고 그 단추를 준다. 그런 탭이 없는 개체면 null. */
+    show(name: 'line' | 'fill') {
+      const title = { line: '선', fill: '채우기' }[name];
+      const index = pages.findIndex(({ tab }) => tab.textContent === title);
+      if (index < 0) return null;
+      select(index);
+      return pages[index].tab;
+    },
     /** 범위를 벗어난 첫 칸. 그 칸이 있는 탭을 연다. */
     wrong(): HTMLElement | null {
       const field = all.find((item) => !item.disabled && !item.validity.valid && !stepOnly(item));

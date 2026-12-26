@@ -2432,7 +2432,8 @@ export async function mountDemo(
         chart: chartProperties,
         hwp5Chart: hwp5ChartProperties,
         drawing: drawingProperties,
-        look: (selection, more) => objectLook.open(host?.holdSelectedObjects?.(selection), more),
+        look: (selection, more, tab) =>
+          objectLook.open(host?.holdSelectedObjects?.(selection), more, tab),
       },
       (selection) => {
         dialogObject = selection;

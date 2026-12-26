@@ -26,7 +26,7 @@ export function createObjectLookTool(options: {
   };
   return {
     /** 이 창이 보여 줄 수 없는 개체이면 false. `more`는 개체 하나에만 있는 나머지 속성을 연다. */
-    open(held: HeldObjects | null | undefined, more?: () => void): boolean {
+    open(held: HeldObjects | null | undefined, more?: () => void, tab?: 'line' | 'fill'): boolean {
       if (dialog || !held || options.root.querySelector('dialog[open]')) return false;
       const { content } = options.editor.getEditorState();
       const [group] = held.targets;
@@ -99,7 +99,7 @@ export function createObjectLookTool(options: {
         button('취소', dismiss),
       );
       view.setDefaultButton(apply);
-      view.show(fields.first);
+      view.show((tab && fields.show(tab)) ?? fields.first);
       return true;
     },
     dispose: close,

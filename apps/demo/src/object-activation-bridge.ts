@@ -25,7 +25,7 @@ export function connectObjectActivation(
     chart: { open(target: { section: number; wrapper: number }): void };
     drawing: { open(target: DrawingPropertiesTarget): void };
     /** One window for what pictures, shapes and groups share. False for an object it cannot show. */
-    look?(selection: CanvasSelectedObject, more: () => void): boolean;
+    look?(selection: CanvasSelectedObject, more: () => void, tab?: 'line' | 'fill'): boolean;
   },
   /** The selection to return to when the opened dialog closes. */
   onOpen: (selection: CanvasSelectedObject) => void = () => {},
@@ -45,8 +45,8 @@ export function connectObjectActivation(
     if (target.kind === 'equation') return;
     if (target.kind === 'picture' || target.kind === 'drawing') {
       const selection = host?.getSelectedObject?.() ?? event;
-      if (tools.look?.(selection, () => dispatchOwn(host?.getSelectedObject?.() ?? selection)))
-        return;
+      const more = () => dispatchOwn(host?.getSelectedObject?.() ?? selection);
+      if (tools.look?.(selection, more, 'tab' in event ? event.tab : undefined)) return;
     }
     dispatchOwn(event);
   };

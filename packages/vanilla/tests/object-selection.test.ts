@@ -492,6 +492,21 @@ test('bare P, foreign-form P and programmatic focus do not establish or activate
   assert.equal(f.actor.current(), null);
 });
 
+test('L and C ask for the line and the fill of the selected object', async () => {
+  for (const [key, tab] of [
+    ['l', 'line'],
+    ['C', 'fill'],
+  ]) {
+    const f = fixture(drawing());
+    f.register();
+    await f.select();
+    assert.equal(f.actor.keyDown({ ...p(), key }), true);
+    assert.deepEqual(f.requests, [
+      { type: 'properties-shortcut', tab, target: drawing(), token: token() },
+    ]);
+  }
+});
+
 test('P only consumes selected object plus current Canvas focus and emits one immutable identity request', async () => {
   for (const target of [chart(), picture(), drawing()]) {
     const f = fixture(target);
@@ -630,7 +645,7 @@ test('a key without an object command keeps the selection that Delete and P act 
   await f.select();
   const selected = f.actor.current();
   assert.ok(selected);
-  for (const key of ['z', 'c', 'Shift', 'Control', 'Meta', 'F5', 'a', 'ArrowLeft'])
+  for (const key of ['z', 'x', 'Shift', 'Control', 'Meta', 'F5', 'a', 'ArrowLeft'])
     for (const held of [{}, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
       assert.equal(f.actor.keyDown(p({ key, ...held })), false);
       assert.equal(f.actor.current(), selected);

@@ -694,6 +694,7 @@ HWP5와 HWPX 모두 새 표의 셀에 바로 [그림을 넣을 수 있습니다]
 | 수식·머리말·구역 설정      | Ctrl+N 다음 M·H·G                | ⌃N 다음 M·H·G           |
 | 찾기·바꾸기                | Ctrl+Q 다음 F·A                  | ⌃Q 다음 F·A             |
 | 다음·이전 떠 있는 개체     | 개체를 고르고 Tab·Shift+Tab      | Tab·⇧Tab                |
+| 개체의 선·채우기           | 개체를 고르고 L·C                | L·C                     |
 | 개체 맨 앞으로·맨 뒤로     | 개체를 고르고 Shift+PageUp·Down  | ⇧PageUp·PageDown        |
 | 커서 자리로 내어쓰기       | Shift+Tab, 표 안은 Ctrl+Shift+\` | ⇧Tab, 표 안은 ⌃⇧\`      |
 | 왼쪽 여백 줄이기·늘이기    | Ctrl+Alt+F5·F6                   | ⌃⌥F5·F6                 |
