@@ -36,6 +36,21 @@ export function markObject({ id, format, table = false, alone = null, shifts = n
   return `<span ${MARK}="${id}"${carried}></span>${html}`;
 }
 
+/** An image for the programs that take HTML first, in the size that it has on the page. */
+export async function pictureHtml(blob, { width, height } = {}) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const side = (name, units) => (units > 0 ? ` ${name}="${Math.round(units / 75)}"` : '');
+  return (
+    `<img src="data:${blob.type};base64,${encoded(bytes)}"` +
+    `${side('width', width)}${side('height', height)}>`
+  );
+}
+
+export const showsPicture = (html) => /<img\b/i.test(html);
+
+/** Whether HTML comes with an object of this editor, which then goes in instead of an image. */
+export const holdsObject = (html) => html.includes(`${MARK}="`);
+
 export const namesObject = (html, id) => html.includes(`${MARK}="${id}"`);
 
 /** Lists of numbers with a semicolon between them. Null when one is not as it has to be. */

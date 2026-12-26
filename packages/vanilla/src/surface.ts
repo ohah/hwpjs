@@ -4618,6 +4618,18 @@ export function createCanvasSurface({
       return Object.freeze({
         width,
         height,
+        /** Puts the picture into the clipboard as an object, with an image of it. */
+        write: (
+          clipboard: { write?(items: ClipboardItem[]): Promise<void> },
+          image: Promise<Blob>,
+        ): Promise<void> =>
+          objectClipboard.copyPicture(
+            objectPlace(editor.getEditorState().content, selection.target),
+            selection.token,
+            clipboard,
+            image,
+            { width, height },
+          ),
         async read(): Promise<Uint8Array> {
           const request = { kind: 'picture-bytes', section, pictureNode };
           const answer = await editor.readResource(request, selection.token);

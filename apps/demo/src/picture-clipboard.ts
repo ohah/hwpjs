@@ -6,6 +6,8 @@ export interface SelectedPictureSource {
   readonly width?: number;
   readonly height?: number;
   read(): Promise<Uint8Array>;
+  /** Puts the picture into the clipboard as an object of the document, with its image. */
+  write?(clipboard: PictureClipboard, image: Promise<Blob>): Promise<void>;
   canRemove(): boolean;
   remove(): boolean;
 }
@@ -49,5 +51,7 @@ export async function copyPicture(
   source: SelectedPictureSource,
   clipboard: PictureClipboard,
 ): Promise<void> {
-  await clipboard.write!([new ClipboardItem({ 'image/png': pngOf(source) })]);
+  const image = pngOf(source);
+  if (source.write) await source.write(clipboard, image);
+  else await clipboard.write!([new ClipboardItem({ 'image/png': image })]);
 }

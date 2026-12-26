@@ -19,6 +19,8 @@ import {
   insertImageSize,
 } from './image-insert-input.ts';
 import { copiedPictureSize } from './picture-clipboard.ts';
+// @ts-ignore Pure HTML rules shared with the plain preview.
+import { holdsObject } from '../../../web/preview/object-clipboard-html.mjs';
 export function createImageInsertTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
@@ -377,6 +379,9 @@ export function createImageInsertTool(options: {
     if (!input || event.target !== input || input.ownerDocument.activeElement !== input) return;
     const data = event.clipboardData;
     if (!data?.files?.length || data.getData('text/plain')) return;
+    // A picture of this editor goes in as it was. A table that is not saved yet takes the image.
+    if (holdsObject(data.getData('text/html')) && !options.captureCaret()?.selector.created_cell)
+      return;
     // Never pass a file-only paste to the text editor as an empty replacement.
     event.preventDefault();
     event.stopPropagation();

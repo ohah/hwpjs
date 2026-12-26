@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createClipboardBridge } from '../src/clipboard-bridge.ts';
 import { copiedPictureSize } from '../src/picture-clipboard.ts';
+import {
+  holdsObject,
+  markObject,
+  pictureHtml,
+} from '../../../web/preview/object-clipboard-html.mjs';
 
 const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 1, 2, 3);
 const state = { status: 'ready', documentId: 'owned', selection: null, stateVersion: 1 };
 
-function bridge({ removable = true, write } = {}) {
+function bridge({ removable = true, write, own } = {}) {
   const written = [],
     messages = [];
   let removed = 0;
@@ -17,6 +22,7 @@ function bridge({ removable = true, write } = {}) {
     read: async () => png,
     canRemove: () => removable,
     remove: () => Boolean(++removed),
+    ...(own && { write: own }),
   };
   const value = createClipboardBridge({
     editor: { getEditorState: () => state, update: async () => {}, dispatchCommand() {} },
@@ -74,4 +80,24 @@ test('cut deletes the picture only after the clipboard has it', async () => {
 
   const { actions } = bridge({ removable: false }).value.getPresentation();
   assert.deepEqual([actions.copy.enabled, actions.cut.enabled], [true, false]);
+});
+
+test('a picture that the document gives as an object goes in with its image', async () => {
+  const taken = [];
+  const { value, written } = bridge({
+    own: async (clipboard, image) => void taken.push(typeof clipboard.write, (await image).type),
+  });
+  await value.action({ command: 'copy' });
+  assert.deepEqual(taken, ['function', 'image/png']);
+  assert.deepEqual(written, []);
+});
+
+test('the HTML of a picture shows it to other programs in its size on the page', async () => {
+  const html = await pictureHtml(new Blob([png], { type: 'image/png' }), {
+    width: 6000,
+    height: 4500,
+  });
+  assert.equal(html, '<img src="data:image/png;base64,iVBORwECAw==" width="80" height="60">');
+  assert.equal(holdsObject(html), false);
+  assert.equal(holdsObject(markObject({ id: 'a', format: 'hwpx' }, html)), true);
 });

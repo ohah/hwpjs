@@ -37,10 +37,13 @@ interface Kept {
   readonly alone: Promise<Copied | null>;
   readonly format: string;
   readonly table: boolean;
+  /** A picture, which goes into the other format by its image. */
+  readonly picture?: boolean;
   readonly ready: Promise<Copied>;
   readonly shifts?: readonly ObjectShift[];
 }
-type Pasted = Pick<Kept, 'format' | 'table' | 'ready' | 'shifts'> & Partial<Pick<Kept, 'alone'>>;
+type Pasted = Pick<Kept, 'format' | 'table' | 'picture' | 'ready' | 'shifts'> &
+  Partial<Pick<Kept, 'alone'>>;
 export interface ObjectClipboardTarget {
   write?(items: ClipboardItem[]): Promise<void>;
 }
@@ -73,7 +76,13 @@ const named = (html: string): Pasted | null => {
     | null;
   if (!carried) return null;
   const { format, table, shifts, ...copied } = carried;
-  return { format, table, ...(shifts && { shifts }), ready: Promise.resolve(copied) };
+  return {
+    format,
+    table,
+    picture: !table && objectHtml.showsPicture(html) === true,
+    ...(shifts && { shifts }),
+    ready: Promise.resolve(copied),
+  };
 };
 
 export function createObjectClipboard(options: {
@@ -144,11 +153,11 @@ export function createObjectClipboard(options: {
     return { format: content!.format!, ready };
   }
   /** Keeps an object for a later paste. */
-  function keep(place: Place, token: StateToken, table = false): Kept | null {
+  function keep(place: Place, token: StateToken, table = false, picture = false): Kept | null {
     const own = read(place, token);
     if (!own) return null;
     const alone = read(place, token, true)!.ready.catch(() => null);
-    kept = { id: crypto.randomUUID(), table, alone, ...own };
+    kept = { id: crypto.randomUUID(), table, picture, alone, ...own };
     untouched = true;
     watch(options.view);
     return kept;
@@ -317,6 +326,36 @@ export function createObjectClipboard(options: {
       untouched = kept === own;
     },
     /**
+     * A picture goes in as an image as well, for other programs. Where the engine does not give the
+     * picture as an object, the image alone stays.
+     */
+    async copyPicture(
+      place: Place | null,
+      token: StateToken,
+      clipboard: ObjectClipboardTarget,
+      image: Promise<Blob>,
+      size: Readonly<{ width?: number; height?: number }>,
+    ) {
+      const own = place && keep(place, token, false, true);
+      const given = own
+        ? own.ready.then(
+            () => own,
+            () => {
+              if (kept === own) kept = null;
+              return null;
+            },
+          )
+        : Promise.resolve(null);
+      const html = Promise.all([image, given]).then(async ([blob, object]) => {
+        const picture = await objectHtml.pictureHtml(blob, size);
+        return new Blob([object ? await markedHtml(object, picture) : picture], {
+          type: 'text/html',
+        });
+      });
+      await clipboard.write!([new ClipboardItem({ 'image/png': image, 'text/html': html })]);
+      untouched = own !== null && kept === own;
+    },
+    /**
      * The key that copies a table writes at once. A little later the clipboard gets the same with
      * the table in it, for other windows, unless something else has gone in.
      */
@@ -356,8 +395,9 @@ export function createObjectClipboard(options: {
     /** Takes a paste when the HTML of the clipboard names the kept object. */
     paste(html: string | null, inCell = false): boolean {
       const own = html === null ? (untouched ? kept : null) : named(html);
-      // Cells go into cells one by one, and a table of the other format goes in by its HTML.
-      if (!own || (own.table && (inCell || !isOwnFormat(own))) || !options.live()) return false;
+      // Cells go into cells one by one. A table or a picture of the other format goes in by its HTML.
+      if (!own || !options.live() || (own.table && inCell)) return false;
+      if ((own.table || own.picture) && !isOwnFormat(own)) return false;
       options.settled(() => insert(own));
       return true;
     },
