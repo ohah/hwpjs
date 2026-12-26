@@ -2,6 +2,7 @@
 import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordinates.mjs';
 // @ts-ignore Pure place rules shared with their tests.
 import { staysInPlace } from '../../../web/preview/object-drop-place.mjs';
+import { createDragFeedback } from './drag-feedback.ts';
 
 export type TextPlace = Readonly<{ section: number; paragraph: number; unit: number }>;
 export type DropPlace = TextPlace & Readonly<{ caret: { x: number; y: number; height: number } }>;
@@ -28,14 +29,8 @@ export function createInlineObjectMove(options: {
   let drag:
     | { id: number; at: Point; from: TextPlace | null; last: Press; to: DropPlace | null }
     | undefined;
-  let scrolling: ReturnType<typeof setInterval> | undefined;
+  const feedback = createDragFeedback(options);
   let dropped = false;
-  const line = canvas.ownerDocument.createElement('div');
-  line.dataset.role = 'object-drop-caret';
-  line.setAttribute('aria-hidden', 'true');
-  line.style.cssText =
-    'position:absolute;z-index:20;width:2px;background:#1a5fb4;pointer-events:none;';
-  line.hidden = true;
   const same = (a: TextPlace, b: TextPlace | null) =>
     b?.section === a.section && b.paragraph === a.paragraph && b.unit === a.unit;
 
@@ -54,24 +49,11 @@ export function createInlineObjectMove(options: {
       ? options.selected()
       : null;
   }
-  function paint() {
-    const caret = drag?.to?.caret;
-    line.hidden = !caret;
-    if (!caret) return;
-    if (!line.isConnected) options.container.append(line);
-    const origin = (line.offsetParent ?? options.container).getBoundingClientRect(),
-      base = canvas.getBoundingClientRect(),
-      scale = options.scale();
-    line.style.left = `${base.left - origin.left - viewport.scrollLeft + caret.x * scale - 1}px`;
-    line.style.top = `${base.top - origin.top - viewport.scrollTop + caret.y * scale}px`;
-    line.style.height = `${caret.height * scale}px`;
-  }
+  const paint = () => feedback.show(drag?.to?.caret);
   function reset() {
     const id = drag?.id;
     drag = undefined;
-    clearInterval(scrolling);
-    scrolling = undefined;
-    paint();
+    feedback.reset();
     if (id === undefined) return;
     canvas.style.cursor = '';
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
@@ -96,23 +78,7 @@ export function createInlineObjectMove(options: {
     drag.to = place && !staysInPlace(drag.from, place) ? place : null;
     paint();
   }
-  /** Near the upper and the lower edge the page goes on under a pointer that rests. */
-  function scrollAtEdge() {
-    const box = viewport.getBoundingClientRect();
-    const step = () => {
-      const y = drag?.last.clientY ?? NaN;
-      return y < box.top + 24 ? -24 : y > box.top + viewport.clientHeight - 24 ? 24 : 0;
-    };
-    if (!step()) {
-      clearInterval(scrolling);
-      scrolling = undefined;
-    } else
-      scrolling ??= setInterval(() => {
-        const top = viewport.scrollTop;
-        viewport.scrollTop += step();
-        if (viewport.scrollTop !== top) follow();
-      }, 50);
-  }
+  const scrollAtEdge = () => feedback.scrollAtEdge(() => drag?.last.clientY ?? NaN, follow);
   const listen = (type: string, handler: (event: any) => void, on: EventTarget = canvas) =>
     on.addEventListener(type, handler, { capture: true, signal: events.signal });
   /** Whether the event belongs to an object that goes through the text. */
@@ -194,7 +160,7 @@ export function createInlineObjectMove(options: {
     close() {
       reset();
       events.abort();
-      line.remove();
+      feedback.close();
     },
   };
 }

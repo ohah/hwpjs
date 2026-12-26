@@ -4442,8 +4442,9 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedParagraphReplacement');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        const { language, name, properties, look } = message;
-        const replace = ({ ranges: own, text }) => {
+        const { language, name, properties } = message;
+        // Text that moves takes its look along, and the place that it leaves has none.
+        const replace = ({ ranges: own, text, look }) => {
           encodeCharacterRanges(own);
           const ranges = own.map((range) => ({
             ...range,

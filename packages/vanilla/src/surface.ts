@@ -78,6 +78,7 @@ import {
 } from './object-selection.ts';
 import { createInlineObjectMove, type TextPlace } from './inline-object-move.ts';
 import { createTableBorderDrag } from './table-border-drag.ts';
+import { createTextDrag } from './text-drag.ts';
 // @ts-ignore Pure rules shared with their tests.
 import { floatingObjects, groupAround } from '../../../web/preview/object-arrangement.mjs';
 import { rewrittenFrame } from '../../../web/preview/object-frame.mjs';
@@ -439,6 +440,7 @@ export function createCanvasSurface({
   let chartResizeControls: ReturnType<typeof createChartResizeControls> | undefined;
   let inlineObjectMove: ReturnType<typeof createInlineObjectMove> | undefined;
   let tableBorderDrag: ReturnType<typeof createTableBorderDrag> | undefined;
+  let textDrag: ReturnType<typeof createTextDrag> | undefined;
   let objectArrangement: ReturnType<typeof createObjectArrangement> | undefined;
   let objectParts: ReturnType<typeof createObjectParts> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
@@ -1468,6 +1470,7 @@ export function createCanvasSurface({
     chartResizeControls?.close();
     inlineObjectMove?.close();
     tableBorderDrag?.close();
+    textDrag?.close();
     objectArrangement?.close();
     objectParts?.close();
     drawingGesture.cancel();
@@ -2137,6 +2140,22 @@ export function createCanvasSurface({
       },
       status,
     });
+    // Behind the lines of a table, which cross the selected text of its cells.
+    textDrag = createTextDrag({
+      canvas,
+      viewport,
+      container,
+      window: realm,
+      scale: () => renderer.viewScale(),
+      over: (event) => textDragAvailable() && direct.overSelectedText(event),
+      hold: (event) => textDragAvailable() && direct.holdSelectedText(event),
+      text: () => direct.selectedText(),
+      dropPlace: (event) => direct.dropPlaceAt(event),
+      lands: (place, copy) => direct.planTextMove(place, copy) !== null,
+      release: (event) => direct.placeCaretAt(event),
+      drop: (place, copy) => void moveSelectedText(place, copy),
+      status,
+    });
     const paintObjectFrame = chartResizeControls.paint;
     renderer.chartResizeSelection((...frame: Parameters<typeof paintObjectFrame>) => {
       objectArrangement?.paint();
@@ -2619,6 +2638,21 @@ export function createCanvasSurface({
     }
     return null;
   };
+  /** The caret, once the page has put it at a place. */
+  const caretAt = ({ section, paragraph, unit }: TextPlace) =>
+    waitFor(() => {
+      const at = editor.getEditorState().selection as SelectionTarget | null | undefined;
+      if (
+        at &&
+        at.section === section &&
+        at.paragraph === paragraph &&
+        at.startUnit === unit &&
+        at.endUnit === unit
+      )
+        return at;
+      direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
+      return null;
+    }, 5000);
   let movingObject = false;
   /** An object of a line goes to another place in the text. One undo takes it back. */
   const moveInlineObject = async (from: TextPlace, to: TextPlace) => {
@@ -2662,20 +2696,7 @@ export function createCanvasSurface({
         inner,
       });
       if (!place) throw Error('ObjectDropPlaceUnavailable');
-      const { section, paragraph, unit } = place;
-      const caret = await waitFor(() => {
-        const at = editor.getEditorState().selection as SelectionTarget | null | undefined;
-        if (
-          at &&
-          at.section === section &&
-          at.paragraph === paragraph &&
-          at.startUnit === unit &&
-          at.endUnit === unit
-        )
-          return at;
-        direct.selectTextRange({ section, paragraph, startUnit: unit, endUnit: unit });
-        return null;
-      }, 5000);
+      const caret = await caretAt(place);
       if (!caret) throw Error('ObjectDropPlaceUnavailable');
       const result = await objectClipboard.insertAt(caret, copied, true);
       if (!result.status.startsWith('committed')) throw Error(result.error ?? result.status);
@@ -2685,6 +2706,75 @@ export function createCanvasSurface({
       if (closed) return;
       if (removed) await editor.undo();
       status(`개체를 옮기지 못했습니다. (${error instanceof Error ? error.message : error})`);
+    } finally {
+      movingObject = false;
+    }
+  };
+  const textDragAvailable = () =>
+    !closed &&
+    !movingObject &&
+    bridge?.busy() === false &&
+    !modalOpen() &&
+    objectSelection?.current() == null &&
+    rangeWritable(editor.getEditorState());
+  type MovedText = Readonly<{
+    start: TextPlace;
+    end: TextPlace | null;
+    objects: readonly (TextPlace | null)[];
+  }>;
+  /** Most text has few objects, and each of them comes in with an edit of its own. */
+  const MOVED_OBJECTS = 20;
+  /** The selected text goes to another place, or a copy of it. One undo takes it back. */
+  const moveSelectedText = async (to: TextPlace, copy: boolean) => {
+    const plan = direct.planTextMove(to, copy);
+    if (movingObject || !plan) return;
+    if (plan.refused)
+      return status(
+        plan.refused === 'field'
+          ? '누름틀이나 링크가 든 글은 끌어 옮길 수 없습니다.'
+          : '이 글은 끌어 옮길 수 없습니다.',
+      );
+    if (plan.objects.length > MOVED_OBJECTS)
+      return status(`개체가 ${MOVED_OBJECTS}개를 넘는 글은 끌어 옮길 수 없습니다.`);
+    const { token } = editor.getEditorState();
+    movingObject = true;
+    let applied = false;
+    try {
+      const copies = await Promise.all(
+        plan.objects.map(({ place }: { place: TextPlace }) => {
+          const own = objectClipboard.read(place, token);
+          if (!own) throw Error('ObjectCopyUnavailable');
+          return own.ready;
+        }),
+      );
+      const moved = await new Promise<MovedText | null>((resolve) => {
+        if (closed || !direct.moveSelectedText(plan, copy, resolve)) resolve(null);
+      });
+      if (!moved || !copies.length) return;
+      applied = plan.request !== null;
+      const rest = [...copies.keys()].reverse();
+      for (const index of rest) {
+        const place = moved.objects[index];
+        const caret = place && (await caretAt(place));
+        if (!caret) throw Error('ObjectDropPlaceUnavailable');
+        const result = await objectClipboard.insertAt(caret, copies[index], applied);
+        if (!result.status.startsWith('committed')) throw Error(result.error ?? result.status);
+        applied = true;
+      }
+      const { start, end } = moved;
+      if (end && end.section === start.section && end.paragraph === start.paragraph)
+        direct.selectTextRange({
+          section: start.section,
+          paragraph: start.paragraph,
+          startUnit: start.unit,
+          endUnit: end.unit + copies.length,
+        });
+      focusSurface();
+      status(copy ? '글을 복사했습니다.' : '글을 옮겼습니다.');
+    } catch (error) {
+      if (closed) return;
+      if (applied) await editor.undo();
+      status(`글을 옮기지 못했습니다. (${error instanceof Error ? error.message : error})`);
     } finally {
       movingObject = false;
     }

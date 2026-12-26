@@ -49,6 +49,7 @@ import {
   sameParagraph,
   selectableText,
   paragraphTarget,
+  rowSelectionRects,
 } from './text-geometry.mjs';
 import { textChange, snapUnit, wordAround, wordBoundary } from './text-input.mjs';
 import { navigateText, adjacentParagraphBoundary } from './text-navigation.mjs';
@@ -5027,6 +5028,84 @@ export function createCanvasEditor({
     },
     /** Leaves the selected object for the text before or after it. */
     /** Where something that the pointer drags would come into the text, and the caret there. */
+    /** Whether the pointer is over the selected text. A press there can become a drag of it. */
+    overSelectedText(event) {
+      if (event.shiftKey || drag !== null || target?.createdCell || !objectRanges()) return false;
+      if (
+        !anchor ||
+        !focus ||
+        cellBlock ||
+        (sameParagraph(anchor, focus) && anchor.unit === focus.unit)
+      )
+        return false;
+      const { x, y } = coordinates(event),
+        next = point(event);
+      const from = paragraphSelectionEdge(anchor, focus),
+        to = paragraphSelectionEdge(anchor, focus, true);
+      if (
+        !next ||
+        !from ||
+        next.section !== from.section ||
+        next.paragraph < from.paragraph ||
+        next.paragraph > to.paragraph ||
+        renderer.objectCursorAtLogicalPoint?.(x, y)
+      )
+        return false;
+      const text = renderer.paragraph(next)?.text ?? '';
+      const first = { ...next, unit: sameParagraph(next, from) ? from.unit : 0 },
+        last = { ...next, unit: sameParagraph(next, to) ? to.unit : text.length };
+      return renderer
+        .layout()
+        .rows.some(
+          (row, index) =>
+            sameParagraph(row, next) &&
+            rowSelectionRects(row, index, first, last).some(
+              (box) =>
+                box.transform !== undefined ||
+                (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height),
+            ),
+        );
+    },
+    /** Keeps the selection under a press that could become a drag. False for one that selects. */
+    holdSelectedText(event) {
+      const again =
+        press !== null &&
+        event.timeStamp - press.time < 500 &&
+        Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5;
+      if (again || !settledSelection() || !this.overSelectedText(event)) return false;
+      press = { time: event.timeStamp, x: event.clientX, y: event.clientY, clicks: 1 };
+      return true;
+    },
+    /** The held press ended where it began. */
+    placeCaretAt: (event) => placeLatePress(event),
+    selectedText: () => settledSelection()?.text ?? '',
+    /** What a move of the selected text to a place would do. Null when it stays where it is. */
+    planTextMove(place, copy = false) {
+      if (!settledSelection() || target?.createdCell || !objectRanges()) return null;
+      const from = paragraphSelectionEdge(anchor, focus),
+        to = paragraphSelectionEdge(anchor, focus, true);
+      return renderer.planTextMove?.({ from, to, place, copy }) ?? null;
+    },
+    /** Runs a plan. `done` hears where the text came in, or null when it did not. */
+    moveSelectedText(plan, copy, done) {
+      if (!settledSelection()) return false;
+      if (!plan.request) {
+        done(renderer.movedText(plan));
+        return true;
+      }
+      pending = {
+        kind: 'replace-paragraph-ranges',
+        anchor: { ...anchor },
+        focus: { ...focus },
+        move: { plan, copy, done },
+      };
+      if (!controls.request({ kind: pending.kind, origin: 'canvas', ...plan.request })) {
+        pending = null;
+        return false;
+      }
+      input.setAttribute('aria-busy', 'true');
+      return true;
+    },
     dropPlaceAt(event) {
       const location = coordinates(event);
       const next = editablePoint(point(event) ?? blankPoint(location));
@@ -6348,21 +6427,27 @@ export function createCanvasEditor({
         pending = null;
         input.setAttribute('aria-busy', 'false');
         if (previous.kind === 'replace-paragraph-ranges') {
+          const { move } = previous;
           if (message.error) {
             setSelection(previous.anchor, previous.focus);
+            move?.done(null);
             report(
-              `교체 실패: ${replacementRefusal(message.error) ?? message.error}${previous.queuedText ? ' · 대기 입력도 적용되지 않았습니다.' : ''}`,
+              `${move ? '글을 옮기지 못했습니다' : '교체 실패'}: ${replacementRefusal(message.error) ?? message.error}${previous.queuedText ? ' · 대기 입력도 적용되지 않았습니다.' : ''}`,
             );
             return;
           }
           // Paragraphs of a table or a note may stand between the lines.
-          const next = renderer.followingOwnerParagraph?.(previous.start, previous.lines - 1) ?? {
-            ...previous.start,
-            paragraph: previous.start.paragraph + previous.lines - 1,
-          };
+          const moved = move && renderer.movedText(move.plan);
+          const next = moved
+            ? moved.end && paragraphTarget(moved.end)
+            : (renderer.followingOwnerParagraph?.(previous.start, previous.lines - 1) ?? {
+                ...previous.start,
+                paragraph: previous.start.paragraph + previous.lines - 1,
+              });
           const paragraph = renderer.paragraph(next);
           if (!selectableText(paragraph) || paragraph.clipped) {
             this.reset();
+            move?.done(null);
             report('교체는 적용됐지만 표시 범위에서 입력을 계속할 수 없습니다.');
             return;
           }
@@ -6378,15 +6463,23 @@ export function createCanvasEditor({
           committed = paragraph.text;
           input.value = committed;
           clearDraft();
-          const unit = snapUnit(committed, Math.max(0, committed.length - previous.kept));
-          setSelection({ ...target, unit }, { ...target, unit });
+          const unit = moved
+            ? moved.end.unit
+            : snapUnit(committed, Math.max(0, committed.length - previous.kept));
+          // Text that was moved stays selected.
+          const begin = moved && !previous.queuedText ? moved.start : { ...target, unit };
+          setSelection(begin, { ...target, unit });
           reveal();
-          report(
-            previous.anchor.paragraph === previous.focus.paragraph &&
-              previous.anchor.unit === previous.focus.unit
-              ? '붙여넣기 적용 · 재조판 필요'
-              : '선택 교체 적용 · 재조판 필요',
-          );
+          if (move) {
+            report(move.copy ? '글을 복사했습니다.' : '글을 옮겼습니다.');
+            move.done(moved);
+          } else
+            report(
+              previous.anchor.paragraph === previous.focus.paragraph &&
+                previous.anchor.unit === previous.focus.unit
+                ? '붙여넣기 적용 · 재조판 필요'
+                : '선택 교체 적용 · 재조판 필요',
+            );
           if (previous.queuedText) {
             input.value = committed.slice(0, unit) + previous.queuedText + committed.slice(unit);
             input.setSelectionRange(

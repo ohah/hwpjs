@@ -191,6 +191,7 @@ import {
   selectionHoldsObject,
 } from './paragraph-selection.mjs';
 import { caretLook, pasteLook, selectionLines } from './styled-clipboard.mjs';
+import { movedText, planTextMove } from './text-move.mjs';
 import { observedParagraphHeading, unavailableHeading } from './paragraph-heading.mjs';
 import { adjacentOwnedParagraph } from './paragraph-navigation.mjs';
 import { paintUnderline } from './underline-paint.mjs';
@@ -4412,6 +4413,8 @@ export function createRenderer(
         }),
       ),
     pasteLook: (start, end, lines) => pasteLook(content, start, end, lines),
+    planTextMove: (move) => planTextMove(content, move),
+    movedText: (plan) => movedText(plan, content),
     selectionHoldsObject: (anchor, focus) =>
       selectionHoldsObject(content.paragraphs, anchor, focus),
     selectionCharacterState: (anchor, focus, property) =>

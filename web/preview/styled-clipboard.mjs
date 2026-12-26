@@ -133,6 +133,25 @@ export function selectionLines(content, ranges) {
   return lines;
 }
 
+/** The objects in the ranges, each with its line and its place among the letters of that line. */
+export function selectionObjects(content, ranges) {
+  const objects = [];
+  let line = -1;
+  for (const { section, paragraph, startUnit, endUnit } of ranges) {
+    const { text } = rowOf(content, { section, paragraph });
+    let letters = 0;
+    line++;
+    for (let unit = startUnit; unit < endUnit; unit++)
+      if (text[unit] === OBJECT)
+        objects.push({ place: { section, paragraph, unit }, line, unit: letters });
+      else if (text[unit] === '\n') {
+        line++;
+        letters = 0;
+      } else letters++;
+  }
+  return objects;
+}
+
 /** How plain text at a place looks: what text from outside keeps where it says nothing. */
 export function caretLook(content, { unit, ...place }) {
   const row = rowOf(content, place);
