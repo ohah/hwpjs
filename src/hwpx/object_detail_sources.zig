@@ -12,6 +12,8 @@ const Row = struct {
     drop: usize,
     caption: ?struct { side: usize, gap: i32, width: u32, whole: bool },
     sides: ?[2]f64,
+    /// Clockwise, in degrees.
+    angle: i32 = 0,
     /// The outermost group around an object, the group that it stands in, and its corners there.
     group: ?usize = null,
     parent: ?usize = null,
@@ -52,6 +54,8 @@ pub fn encode(a: std.mem.Allocator, session: *const @import("editor_session.zig"
         if (!frames.known(&w, node) and !fields.childIs(tree, node, "equation")) continue;
         if (rows.items.len >= 100000) return error.LimitExceeded;
         const found = w.child(node, "caption");
+        var angle: i32 = 0;
+        if (frames.read(&w, node)) |now| angle = now.shape.angle else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
         // Objects of a group and values that are not understood have no sides of their own.
         const sides: ?[2]f64 = if (frames.read(&w, node)) |now| (if (group or now.shape.angle != 0 or now.shape.flip[0] or now.shape.flip[1]) now.shape.size else null) else |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -77,6 +81,7 @@ pub fn encode(a: std.mem.Allocator, session: *const @import("editor_session.zig"
                 .whole = w.yes(caption, "fullSz") catch false,
             } else null,
             .sides = sides,
+            .angle = angle,
         });
     }
     return std.json.Stringify.valueAlloc(a, rows.items, .{});

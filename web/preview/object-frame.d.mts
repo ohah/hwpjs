@@ -7,6 +7,8 @@ export interface RewrittenFrame {
   readonly node: number;
   /** Clockwise, in degrees. */
   readonly angle: number;
+  /** How far its middle lies from that of the points which are painted, in HWPUNIT. */
+  readonly aside?: readonly number[];
   readonly frame: Readonly<{
     width: number;
     height: number;
@@ -20,7 +22,7 @@ type Place = Pick<RewrittenFrame, 'section' | 'node' | 'frame'>;
 export function rewrittenFrame(content: unknown, target: unknown): RewrittenFrame | null;
 export function turnedBasis(
   rectangle: unknown,
-  own: Pick<RewrittenFrame, 'frame' | 'angle'>,
+  own: Pick<RewrittenFrame, 'frame' | 'angle' | 'aside'>,
 ): ReturnType<typeof chartResizeBasis>;
 export function placeEdit(own: Place, patch: ObjectGeometryPatch): ObjectEdit;
 export function resizeEdit(

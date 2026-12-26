@@ -9,7 +9,10 @@ export interface ObjectDetail {
   readonly drop: number;
   /** On the left (0), on the right (1), above (2) or below (3). */
   readonly caption: Readonly<{ side: number; gap: number; width: number; whole: boolean }> | null;
+  /** The size of a group and of an object that turned, before it turned. */
   readonly sides: readonly [number, number] | null;
+  /** Clockwise, in degrees. */
+  readonly angle: number;
   readonly group: number | null;
   readonly parent: number | null;
   readonly corners: readonly (readonly [number, number])[] | null;

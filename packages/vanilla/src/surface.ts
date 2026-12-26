@@ -1429,12 +1429,7 @@ export function createCanvasSurface({
       const center = page && drawingCenter(page, shape.box);
       return center ? renderer.objectAtLogicalPoint(center.x, center.y) : null;
     };
-    // The page can still be on its way to the state that the drawing made.
-    for (let round = 0; round < 3; round++) {
-      if (await adoptObject(find)) return true;
-      if (closed || objectSelection?.current() || editor.getEditorState().selection != null) break;
-    }
-    return false;
+    return adoptObject(find);
   };
   const objectPropertiesControls = createObjectPropertiesControls(
     canvas.ownerDocument,

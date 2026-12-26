@@ -20,6 +20,7 @@ export function decodeObjectDetails(bytes) {
         [0, 1, 2, 3].includes(row.drop) &&
         caption(row.caption) &&
         (row.sides === null || (row.sides?.length === 2 && row.sides.every(Number.isFinite))) &&
+        Number.isInteger(row.angle ?? 0) &&
         (row.group === null || (uint(row.group) && uint(row.parent))) &&
         (row.corners === null ||
           (row.corners?.length === 4 &&

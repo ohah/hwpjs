@@ -16,6 +16,8 @@ pub const Row = struct {
     drop: u32 = 0,
     caption: ?struct { side: u32, gap: i32, width: u32, whole: bool },
     sides: ?[2]f64,
+    /// Clockwise, in degrees.
+    angle: i32 = 0,
     /// The outermost group around an object, the group that it stands in, and its corners there.
     group: ?usize = null,
     parent: ?usize = null,
@@ -37,9 +39,11 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
         const flags = get(u32, common, rewrite.Common.flags) catch continue;
         const caption = if (s.child(control, Tag.list)) |list| s.payload(list) else null;
         var sides: ?[2]f64 = null;
+        var angle: i32 = 0;
         if (component) |at| if (rewrite.Shape.read(s.a, s.payload(at), .double_id)) |shape| {
             if (@import("object_frame.zig").read(shape, common)) |now| {
                 if (shape.value.id == 0x24636f6e or now.angle != 0 or now.flip[0] or now.flip[1]) sides = now.size;
+                angle = now.angle;
             } else |_| {}
         } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
         try rows.append(a, .{
@@ -52,6 +56,7 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
                 .whole = try get(u32, bytes, 8) & 4 != 0,
             } else null else null,
             .sides = sides,
+            .angle = angle,
             .text = if (component) |at| s.child(at, Tag.list) != null else false,
         });
         const root = component orelse continue;

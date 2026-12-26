@@ -44,7 +44,8 @@ function turnedRow(content, target) {
     target.section,
     target.drawingNode,
   )?.row;
-  const source = row?.source?.common ?? row?.source;
+  // A line keeps its place apart from its form.
+  const source = row?.source?.common ?? row?.source?.placement ?? row?.source;
   const { angle, flip } = source?.rendering ?? source?.transform ?? {};
   const corners = row?.source?.rendering_corners;
   return row && { geometry: source?.geometry, angle, flip, corners, row: source, source };
@@ -76,15 +77,21 @@ export function rewrittenFrame(content, target) {
   if (!found?.geometry) return null;
   const group = target.kind === 'drawing' && found.row?.container_node === node;
   if (!group && groupAround(content, section, node)) return null;
-  const angle = found.angle ?? 0,
-    turned = angle % 360 !== 0 || found.flip?.some(Boolean) === true;
-  if (!group && !turned) return null;
+  const detail = objectDetail(content, target);
+  const angle = found.angle ?? detail?.angle ?? 0,
+    turned =
+      angle % 360 !== 0 || found.flip?.some(Boolean) === true || (!group && detail?.sides != null);
   const frame = stored(found.geometry);
+  // The engine measures shapes without text only where they lie in front of the text.
+  const beside =
+    (found.row?.hwpxPolygon === true || found.row?.hwp5Polygon === true) &&
+    frame.treatAsCharacter === false &&
+    found.row.flow?.text_wrap < 3;
+  if (!group && !turned && !beside) return null;
   const absolute =
     (found.geometry.width_relative ?? found.geometry.widthRelative) === 4 &&
     (found.geometry.height_relative ?? found.geometry.heightRelative) === 2;
-  const component = found.source?.component,
-    detail = objectDetail(content, target);
+  const component = found.source?.component;
   const sides = !turned
     ? [frame.width, frame.height]
     : (detail?.sides ??
@@ -93,10 +100,12 @@ export function rewrittenFrame(content, target) {
       (component && [component.current_width, component.current_height]));
   const locked = detail?.locked === true;
   const guarded = locked || (found.row?.size_protected ?? found.row?.sizeProtected) === true;
+  const drawn = found.row?.rendering_polygon;
   return {
     section,
     node,
     angle,
+    ...(turned && drawn && { aside: middleAside(drawn, frame) }),
     frame: {
       ...frame,
       ...(sides && {
@@ -111,8 +120,16 @@ export function rewrittenFrame(content, target) {
   };
 }
 
+/** How far the middle of an object lies from that of the points which are painted, in HWPUNIT. */
+function middleAside(points, frame) {
+  return [frame.width, frame.height].map((size, axis) => {
+    const values = points.map((point) => point[axis]);
+    return size / 2 - (Math.min(...values) + Math.max(...values)) / 2;
+  });
+}
+
 /** The sides of an object as they lie on the page, around the middle of its painted box. */
-export function turnedBasis(rectangle, { frame, angle }) {
+export function turnedBasis(rectangle, { frame, angle, aside = [0, 0] }) {
   if (!rectangle || rectangle.transform !== undefined) return null;
   const { width, height } = frame;
   if (!(width > 0) || !(height > 0)) return null;
@@ -124,8 +141,8 @@ export function turnedBasis(rectangle, { frame, angle }) {
   const x = [across * c, across * s],
     y = [-down * s, down * c];
   const origin = [
-    rectangle.x + rectangle.width / 2 - (x[0] + y[0]) / 2,
-    rectangle.y + rectangle.height / 2 - (x[1] + y[1]) / 2,
+    rectangle.x + rectangle.width / 2 + hwpUnitPixels(aside[0]) - (x[0] + y[0]) / 2,
+    rectangle.y + rectangle.height / 2 + hwpUnitPixels(aside[1]) - (x[1] + y[1]) / 2,
   ];
   return {
     width,
