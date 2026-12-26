@@ -364,8 +364,11 @@ export function layoutFloatingTableBody(
       table = owner?.table;
     if (flows.get(paragraph.paragraph).page_break === true && rows.length && !nextPage())
       return unavailable('PageFlowLimit');
-    if (!space(paragraphSpacePixels(paragraph.paragraphShape?.before)))
-      return unavailable('UnsupportedPageSpacing');
+    // The space above a paragraph comes with its first line. A table counts its place from above it.
+    const above = paragraphSpacePixels(paragraph.paragraphShape?.before);
+    const top = { cursor, page: current };
+    if (!space(above)) return unavailable('UnsupportedPageSpacing');
+    if (current !== top.page) top.cursor = current.page.y;
     const pictureGroup = pictureGroups.hosts.get(paragraph.paragraph);
     if (pictureGroup) {
       if (!advanceTableAnchor()) return unavailable('FloatingTableCursorLimit');
@@ -394,6 +397,7 @@ export function layoutFloatingTableBody(
       continue;
     }
     if (owner && !owner.inline) {
+      cursor = top.cursor;
       if (!advanceTableAnchor()) return unavailable('FloatingTableCursorLimit');
       const planned = planFloatingTablePlacement(
         table,
@@ -414,7 +418,8 @@ export function layoutFloatingTableBody(
       cursor = planned.anchorY;
       const registered = registerPlacement(owner, placement);
       if (registered.state !== 'registered') return registered;
-      if (tableHostProfile(paragraph, table)?.tableOnly === true) {
+      if (tableHostProfile(paragraph, table)?.tableOnly !== true) cursor += above;
+      else {
         if (rows.length + flowAnchors.length >= maxRows)
           return unavailable('TablePageProjectionLimit');
         flowAnchors.push({
@@ -495,6 +500,7 @@ export function layoutFloatingTableBody(
         : result.height;
       if (cursor + shown > current.page.y + current.page.height) {
         if (!nextPage()) return unavailable('PageFlowLimit');
+        if (unit === 0 && above + shown <= current.page.height) cursor += above;
         continue;
       }
       if ((!empty && result.endUnit === unit) || (empty && !result.regions.length)) {
