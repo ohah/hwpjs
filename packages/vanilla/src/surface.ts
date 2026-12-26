@@ -3868,6 +3868,19 @@ export function createCanvasSurface({
         ? captureSurfacePaste(capture, state.selection as SelectionTarget)
         : null;
     },
+    /** The look of the selected text, kept for a paste. Its text and HTML go to a clipboard. */
+    keepSelection: (): { text: string; html: string } | null =>
+      closed ? null : direct.keepSelection(),
+    /** HTML that a clipboard gives with a text. Pasting that text takes its look along. */
+    offerPaste: (text: string, html: string): boolean => !closed && direct.offerPaste(text, html),
+    /** A paste of text copied here or offered with HTML. Other text is not taken. */
+    captureStyledPaste() {
+      const state = editor.getEditorState();
+      const capture = direct.captureStyledPaste();
+      return editor.getEditorState() === state
+        ? captureSurfacePaste(capture, (state.selection as SelectionTarget | undefined) ?? null)
+        : null;
+    },
     canPasteInput(): boolean {
       return !closed && (direct.canPasteInput() || cellBlockEditor.capture()?.writable === true);
     },

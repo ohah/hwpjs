@@ -39,6 +39,7 @@ import {
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { structureErrorMessage } from './structure-error-message.mjs';
 import { replacementRefusal } from './object-range-edit.mjs';
+import { keepLines, keptLines } from './styled-clipboard.mjs';
 import {
   hitText,
   caretGeometry,
@@ -227,6 +228,7 @@ export function createCanvasEditor({
   let pictureResizeAvailable = false;
   // 다음 입력 의도의 private 수명이다. Native 토큰이나 문서 권위를 발급하지 않는다.
   let typingIntentRevision = 0;
+  let plainPaste = false; // the next paste leaves the look of its text behind
   let pastedDraft = false; // the input holds text that was pasted, dropped or corrected
   const changedTypingIntent = () => {
     typingIntentRevision =
@@ -1891,7 +1893,10 @@ export function createCanvasEditor({
     // Missing beforeinput data and cancelled compositions carry no text.
     // Only explicit deletion intents may erase a restored selection.
     if (['insertText', 'insertReplacementText', 'insertFromPaste'].includes(inputType))
-      return data === '' || replaceSelectedText(data);
+      return (
+        data === '' ||
+        (inputType === 'insertFromPaste' ? pasteText(data) : replaceSelectedText(data))
+      );
     if (inputType === 'character') return insertCharacter(data);
     if (['insertLineBreak', 'insertParagraph'].includes(inputType)) return split() !== false;
     if (
@@ -2203,7 +2208,7 @@ export function createCanvasEditor({
     input.setAttribute('aria-busy', 'true');
     return true;
   };
-  const replaceSelection = (text, guard = null) => {
+  const replaceSelection = (text, guard = null, look = null) => {
     if (
       !target ||
       !anchor ||
@@ -2219,7 +2224,13 @@ export function createCanvasEditor({
     )
       return false;
     // Several lines take the look of the text before the caret, not the format set for typing.
-    if (currentRichTyping() && !target.createdCell && !multipleParagraphs() && !/[\r\n]/.test(text))
+    if (
+      !look &&
+      currentRichTyping() &&
+      !target.createdCell &&
+      !multipleParagraphs() &&
+      !/[\r\n]/.test(text)
+    )
       return replaceSelectedText(text, guard);
     if (target.createdCell) {
       const normalized = normalizeParagraphReplacement(text);
@@ -2253,9 +2264,9 @@ export function createCanvasEditor({
     const start = paragraphSelectionEdge(anchor, focus),
       end = paragraphSelectionEdge(anchor, focus, true);
     const lines = normalizeParagraphReplacement(text).split('\n');
-    const font = typingFont && sameParagraph(typingFont, target) ? typingFont : null;
+    const font = !look && typingFont && sameParagraph(typingFont, target) ? typingFont : null;
     const properties =
-      typingProperties && sameParagraph(typingProperties, target)
+      !look && typingProperties && sameParagraph(typingProperties, target)
         ? { ...typingProperties.properties }
         : null;
     if (font && renderer.namedFontReplacementAvailable?.() !== true) {
@@ -2291,6 +2302,7 @@ export function createCanvasEditor({
         text,
         ...(font ? { language: font.language, name: font.name } : {}),
         ...(properties ? { properties: { ...properties } } : {}),
+        ...(look ? { look } : {}),
       })
     ) {
       pending = null;
@@ -3217,6 +3229,16 @@ export function createCanvasEditor({
     event.ctrlKey ||
     /^(Tab|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down)|F\d+)$/.test(event.key ?? '');
   listen(input, 'keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key?.toLowerCase() === 'v') {
+      plainPaste = event.shiftKey === true;
+      // No paste event follows this key on a Mac.
+      if (plainPaste && event.metaKey && !event.altKey) {
+        event.preventDefault();
+        plainPaste = false;
+        if (!event.repeat) void pasteSelection(clipboardOf(), replaceSelectedText);
+        return;
+      }
+    }
     if (
       !target &&
       (event.metaKey || event.ctrlKey) &&
@@ -3559,7 +3581,16 @@ export function createCanvasEditor({
       }
       if (!multipleParagraphs()) {
         const text = input.value.slice(input.selectionStart, input.selectionEnd);
-        if (!text.includes('\ufffc') || !event.clipboardData) return;
+        if (!text || !event.clipboardData) return;
+        const kept = keepSelection();
+        if (!text.includes('\ufffc')) {
+          // The browser cuts the text itself, and a paste finds its look here.
+          if (kind === 'cut' || kept?.text !== text) return;
+          event.preventDefault();
+          event.clipboardData.setData('text/plain', text);
+          event.clipboardData.setData('text/html', kept.html);
+          return;
+        }
         // An object has no plain text, and cutting would lose it.
         event.preventDefault();
         if (kind === 'copy') event.clipboardData.setData('text/plain', withoutObjects(text));
@@ -3577,7 +3608,9 @@ export function createCanvasEditor({
           cut: kind === 'cut',
           clipboard: {
             writeText(text) {
+              const kept = keepSelection();
               event.clipboardData.setData('text/plain', text);
+              if (kept?.text === text) event.clipboardData.setData('text/html', kept.html);
               return Promise.resolve();
             },
           },
@@ -3599,6 +3632,13 @@ export function createCanvasEditor({
     });
   listen(input, 'paste', (event) => {
     const text = event.clipboardData?.getData('text/plain');
+    const html = plainPaste ? '' : (event.clipboardData?.getData('text/html') ?? '');
+    const kept =
+      !plainPaste && text && target && !target.createdCell && !composing
+        ? keptLines(text, html, realm.DOMParser)
+        : null;
+    const pasted = plainPaste ? 'insertText' : 'insertFromPaste';
+    plainPaste = false;
     if (cellBlock || (text && !composing && target && renderer.paragraph(target)?.tableCell)) {
       const taken = text ? controls.pasteCells?.(text) === true : false;
       if (cellBlock || taken) {
@@ -3609,10 +3649,11 @@ export function createCanvasEditor({
     // Several paragraphs replace a selection, which waits for the text before it.
     const waits =
       orderedInputPending() ||
-      (textAwaitingCommit() && (multipleParagraphs() || /[\r\n]/.test(text ?? '')));
+      (textAwaitingCommit() &&
+        (kept !== null || multipleParagraphs() || /[\r\n]/.test(text ?? '')));
     if (waits && typeof text === 'string' && !composing) {
       event.preventDefault();
-      queueOrderedInput('insertFromPaste', text);
+      queueOrderedInput(pasted, text);
       return;
     }
     if (structureTarget?.kind === 'split' && historyPending) {
@@ -3620,9 +3661,14 @@ export function createCanvasEditor({
       if (!queueSplitTyping(text)) report('문단 분할 반영 뒤 여러 줄을 붙여넣으세요.');
       return;
     }
-    if (!multipleParagraphs() && (typeof text !== 'string' || !/[\r\n]/.test(text))) return;
+    if (!multipleParagraphs() && !kept && (typeof text !== 'string' || !/[\r\n]/.test(text)))
+      return;
     event.preventDefault();
     if (!multipleParagraphs()) sync();
+    if (kept) {
+      pasteText(text, null, html);
+      return;
+    }
     if (typeof text === 'string') replaceSelection(text);
   });
   // A dialog/browser can restore an older textarea range while focusing it.
@@ -3833,6 +3879,26 @@ export function createCanvasEditor({
       ? replaceSelection(text, guard)
       : spliceSelection(text, guard);
   };
+  /** The selected text with its look, kept for a paste. */
+  const keepSelection = () =>
+    target && anchor && focus && !composing && input.value === committed
+      ? keepLines(renderer.selectionLines?.(anchor, focus))
+      : null;
+  /** Text copied here, or that came with HTML, takes its look along. */
+  const pasteText = (text, guard = null, html = '') => {
+    const kept = target?.createdCell ? null : keptLines(text, html, realm.DOMParser);
+    const look =
+      kept &&
+      renderer.pasteLook?.(
+        paragraphSelectionEdge(anchor, focus),
+        paragraphSelectionEdge(anchor, focus, true),
+        kept.lines,
+      );
+    return (
+      (Boolean(look) && replaceSelection(kept.text, guard, look)) ||
+      replaceSelectedText(text, guard)
+    );
+  };
   const spliceSelection = (text, guard = null) => {
     if (
       !target ||
@@ -3896,8 +3962,20 @@ export function createCanvasEditor({
       replace(text, guard) {
         if (typeof text !== 'string' || !text || text.includes('\ufffc') || !current())
           return false;
-        return replaceSelectedText(text, () => guard() && current());
+        return pasteText(text, () => guard() && current());
       },
+    });
+  };
+  const clipboardOf = () => environment.clipboard ?? realm.navigator?.clipboard;
+  const pasteSelection = (clipboard, replace) => {
+    const saved = settledSelection(true);
+    if (!saved || !selectionTextEditAvailable()) return Promise.resolve(false);
+    return pasteClipboardText({
+      clipboard,
+      isCurrent: () => selectionCurrent(saved) && selectionTextEditAvailable(),
+      replace: (text) => replace(text),
+      report,
+      onDenied: () => input.focus({ preventScroll: true }),
     });
   };
   const captureTransferSelection = ({
@@ -4393,17 +4471,7 @@ export function createCanvasEditor({
     canPasteInput() {
       return settledSelection(true) !== null && selectionTextEditAvailable();
     },
-    pasteSelection({ clipboard = environment.clipboard ?? realm.navigator?.clipboard } = {}) {
-      const saved = settledSelection(true);
-      if (!saved || !selectionTextEditAvailable()) return Promise.resolve(false);
-      return pasteClipboardText({
-        clipboard,
-        isCurrent: () => selectionCurrent(saved) && selectionTextEditAvailable(),
-        replace: replaceSelectedText,
-        report,
-        onDenied: () => input.focus({ preventScroll: true }),
-      });
-    },
+    pasteSelection: ({ clipboard = clipboardOf() } = {}) => pasteSelection(clipboard, pasteText),
     hasMultiParagraphSelection: () => multipleParagraphs(),
     canCutCreatedCellClipboardSelection() {
       return canEditCreatedCellSelection(this.captureCreatedCellClipboardSelection());
@@ -4440,6 +4508,31 @@ export function createCanvasEditor({
           current: captured.current,
           replace: (text, guard) =>
             typeof text === 'string' && /[\r\n]/.test(text) && captured.replace(text, guard),
+        })
+      );
+    },
+    /** Keeps the look of the selection for a paste. Returns its text and HTML. */
+    keepSelection,
+    /** HTML that a clipboard gives with a text. */
+    offerPaste: (text, html) => keptLines(text, html, realm.DOMParser) !== null,
+    /** A paste of text whose look is known, at a caret or over a selection. */
+    captureStyledPaste() {
+      const saved = settledSelection(true);
+      if (!saved || target?.createdCell) return null;
+      const captured = captureTextPaste(
+        () =>
+          !drag &&
+          !inputIntents.size &&
+          !historyPaintBarrier.pending &&
+          !target?.createdCell &&
+          renderer.paragraphReplacementAvailable?.() === true &&
+          selectionCurrent(saved),
+      );
+      return (
+        captured &&
+        Object.freeze({
+          current: captured.current,
+          replace: (text, guard) => keptLines(text) !== null && captured.replace(text, guard),
         })
       );
     },

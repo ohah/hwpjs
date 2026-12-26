@@ -186,7 +186,7 @@ import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
 import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 import { createTypingHistory } from './typing-history.mjs';
-import { objectRangesAvailable } from './object-range-edit.mjs';
+import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
 export function copyRuntimeMessage(message) {
@@ -4320,7 +4320,14 @@ export function createReaderRuntime({
           paragraph: range.paragraph + (format === 'hwpx' ? 1 : 0),
         }));
         const { language, name, properties } = message;
-        if (objectRangesAvailable(module, format)) {
+        const styled = replaceStyledRanges(editor, {
+          ranges,
+          text: message.text,
+          look: message.look,
+        });
+        if (styled) {
+          // The runs and lines have their look.
+        } else if (objectRangesAvailable(module, format)) {
           editor.replaceObjectRanges({ ranges, text: message.text, language, name, properties });
         } else if (Object.hasOwn(message, 'language') || Object.hasOwn(message, 'name')) {
           editor.replaceParagraphRangesWithFontName({

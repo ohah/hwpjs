@@ -28,8 +28,10 @@ async function readPaste(
   clipboard: ClipboardPort,
   allowImage: boolean,
   checkSelection: () => void,
+  offer?: (text: string, html: string) => unknown,
 ): Promise<string | Blob> {
-  if (clipboard.readText && (!allowImage || !clipboard.read)) return clipboard.readText();
+  if (clipboard.readText && ((!allowImage && !offer) || !clipboard.read))
+    return clipboard.readText();
   if (!clipboard.read) throw Error('ClipboardReadUnavailable');
   const items = await clipboard.read();
   checkSelection();
@@ -39,6 +41,11 @@ async function readPaste(
     checkSelection();
     const text = await plain.text();
     checkSelection();
+    if (text && offer && item.types.includes('text/html')) {
+      const html = await (await item.getType('text/html')).text();
+      checkSelection();
+      offer(text, html);
+    }
     if (text) return text;
   }
   if (!allowImage || !items.some((item) => item.types.some((t) => t.startsWith('image/'))))
@@ -52,6 +59,21 @@ async function readPaste(
   checkSelection();
   if (image.type !== type) throw Error('클립보드 그림 형식을 확인할 수 없습니다.');
   return image;
+}
+/** Writes the text with its look where the clipboard takes HTML. */
+async function writeCopy(
+  clipboard: ClipboardPort,
+  text: string,
+  kept: { text: string; html: string } | null | undefined,
+): Promise<void> {
+  const Item = globalThis.ClipboardItem;
+  if (!clipboard.write || !Item || kept?.text !== text) return clipboard.writeText!(text);
+  await clipboard.write([
+    new Item({
+      'text/plain': new Blob([text], { type: 'text/plain' }),
+      'text/html': new Blob([kept.html], { type: 'text/html' }),
+    }),
+  ]);
 }
 interface TextPasteCapture {
   current(): boolean;
@@ -68,6 +90,10 @@ export interface SurfaceClipboardPort {
   captureCreatedCellPaste?(): TextPasteCapture | null;
   captureParagraphRangePaste?(): TextPasteCapture | null;
   captureBodyMultilinePaste?(): TextPasteCapture | null;
+  /** The look of the selected text, kept for a paste. */
+  keepSelection?(): { text: string; html: string } | null;
+  offerPaste?(text: string, html: string): boolean;
+  captureStyledPaste?(): TextPasteCapture | null;
   canTransferSelection?(cut?: boolean, clipboard?: PlainTextClipboard | null): boolean;
   selectionHoldsObject?(): boolean;
   /** The selected picture. Text and other objects are not selected then. */
@@ -280,7 +306,9 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     const transfer = surface
       ? surface.captureTransferSelection?.({
           cut: command === 'cut',
-          clipboard: platform(),
+          clipboard: {
+            writeText: (text) => writeCopy(platform()!, text, surface.keepSelection?.()),
+          },
           onStatus: (message) => {
             surfaceMessage ??= message;
           },
@@ -304,6 +332,10 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
           ? options.getSurface?.()
           : undefined;
       const multiline = body?.captureBodyMultilinePaste?.();
+      const reader = command === 'paste' ? options.getSurface?.() : undefined;
+      const styled = surfacePaste ? null : reader?.captureStyledPaste?.();
+      // A cell of a table that is not saved yet takes plain text only.
+      const offer = surfacePaste?.created ? undefined : reader?.offerPaste?.bind(reader);
       const receive =
         command === 'paste' &&
         (surfacePaste
@@ -326,7 +358,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         };
         check();
         phase = 'read';
-        const text = await readPaste(clipboard, !!receive, check);
+        const text = await readPaste(clipboard, !!receive, check, offer);
         phase = 'editor';
         check();
         if (typeof text !== 'string') {
@@ -367,7 +399,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
           if (!fresh(captured)) throw Error('StaleClipboardSelection');
         };
         phase = 'read';
-        const value = await readPaste(clipboard, !!receive, checkSelection);
+        const value = await readPaste(clipboard, !!receive, checkSelection, offer);
         phase = 'editor';
         checkSelection();
         if (typeof value !== 'string') {
@@ -377,6 +409,8 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         }
         text = value;
         if (!text.length) throw Error('ClipboardEmpty');
+        if (reader === options.getSurface?.() && styled?.current() && styled.paste(text))
+          return true;
         if (/[\r\n]/.test(text) && body?.captureBodyMultilinePaste) {
           if (body !== options.getSurface?.() || !fresh(selection) || !multiline?.current())
             throw Error('SurfaceClipboardSelectionStale');
@@ -385,7 +419,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         }
       } else {
         phase = 'write';
-        await clipboard.writeText!(captured.text!);
+        await writeCopy(clipboard, captured.text!, options.getSurface?.()?.keepSelection?.());
         phase = 'editor';
         if (!fresh(captured)) throw Error('ClipboardWrittenSelectionChanged');
         if (command === 'copy') {

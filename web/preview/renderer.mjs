@@ -181,6 +181,7 @@ import {
   ownerSelectionRanges,
   selectionHoldsObject,
 } from './paragraph-selection.mjs';
+import { pasteLook, selectionLines } from './styled-clipboard.mjs';
 import { observedParagraphHeading, unavailableHeading } from './paragraph-heading.mjs';
 import { adjacentOwnedParagraph } from './paragraph-navigation.mjs';
 import { paintUnderline } from './underline-paint.mjs';
@@ -4086,6 +4087,15 @@ export function createRenderer(
     paragraphReplacementAvailable: () => content.paragraphReplacementAvailable === true,
     objectRangeReplacementAvailable: () => content.objectRangeReplacementAvailable === true,
     selectionText: (anchor, focus) => paragraphSelectionText(content.paragraphs, anchor, focus),
+    selectionLines: (anchor, focus) =>
+      selectionLines(
+        content,
+        paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
+          sourcePositions: false,
+          includeEmpty: true,
+        }),
+      ),
+    pasteLook: (start, end, lines) => pasteLook(content, start, end, lines),
     selectionHoldsObject: (anchor, focus) =>
       selectionHoldsObject(content.paragraphs, anchor, focus),
     selectionCharacterState: (anchor, focus, property) =>

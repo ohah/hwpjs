@@ -10,6 +10,18 @@ export function objectRangesAvailable(module, format) {
   );
 }
 
+/** Whether the text went in with its look. Without it, the ordinary edit puts in the text alone. */
+export function replaceStyledRanges(editor, request) {
+  if (!request.look || typeof editor.replaceStyledRanges !== 'function') return false;
+  try {
+    editor.replaceStyledRanges(request);
+    return true;
+  } catch {
+    // A refused edit leaves the document as it was.
+    return false;
+  }
+}
+
 const REASONS = {
   ProtectedAnchorRange: '각주 번호와 설정 표식은 지울 수 없습니다.',
   RangeCrossesField: '누름틀이나 하이퍼링크의 한쪽 끝만 걸친 범위는 바꿀 수 없습니다.',
