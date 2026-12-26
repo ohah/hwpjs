@@ -2,8 +2,9 @@ import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 import { equationBox } from './equation-render-content.mjs';
-import { describeObjects } from './object-description.mjs';
+import { describeObjects, shapeNodeAt } from './object-description.mjs';
 import { objectUnits } from './object-set-insert.mjs';
+import { signedInt32 } from './signed-int32.mjs';
 import { readStoredZip, writeStoredZip } from './stored-zip.mjs';
 import { pasteLook } from './styled-clipboard.mjs';
 
@@ -101,6 +102,74 @@ function boxOf({ box, place, stroke, fill }) {
   };
 }
 
+/** The objects of a group go in one by one, where the group shows them. */
+function apart(specs) {
+  return specs.flatMap((spec) => {
+    if (spec.kind !== 'group') return [spec];
+    const { x, y, relations, wrap } = spec.place;
+    return spec.members.map((member) => ({
+      ...member,
+      place: {
+        ...member.place,
+        inLine: false,
+        x: signedInt32(x) + member.place.x,
+        y: signedInt32(y) + member.place.y,
+        relations: [relations[0], relations[1], 0, 0],
+        wrap,
+      },
+    }));
+  });
+}
+/** Turns the shapes that lay turned, and makes groups of those that were one. */
+async function arrange(editor, format, specs, content) {
+  const node = async (index) =>
+    shapeNodeAt(await content(), (format === 'hwp5' ? LEAD : 0) + index * objectUnits(format));
+  const rewrite = async (index, action, values = {}, own) => {
+    const outcome = editor.rewriteSection({
+      section: 0,
+      node: own ?? (await node(index)),
+      action,
+      historyRevision: editor.historyRevision(),
+      ...values,
+    });
+    // A shape can lie where it has to already.
+    if (outcome.application === 'unknown' || outcome.error)
+      throw Error(outcome.error ?? 'ObjectConversionFailed');
+  };
+  for (const [index, { place }] of apart(specs).entries()) {
+    if (!place?.turn) continue;
+    const { angle, flip } = place.turn;
+    if (flip[0]) await rewrite(index, 'flip-horizontal');
+    if (flip[1]) await rewrite(index, 'flip-vertical');
+    if (angle) await rewrite(index, 'turn-to', { value: angle });
+    // Its box is another one now.
+    if (!place.inLine)
+      await rewrite(index, 'place', { x: signedInt32(place.x), y: signedInt32(place.y) });
+  }
+  for (const [index, spec] of specs.entries()) {
+    if (spec.kind !== 'group') continue;
+    const { x, y, inLine } = spec.place;
+    const nodes = [];
+    for (const [member] of spec.members.entries()) nodes.push(await node(index + member));
+    if (nodes.length > 1)
+      await rewrite(
+        index,
+        'group',
+        {
+          members: spec.members.map(({ place }, member) => ({
+            node: nodes[member],
+            // The corner of a turned group can be a unit off.
+            x: Math.max(0, place.x),
+            y: Math.max(0, place.y),
+          })),
+        },
+        nodes[0],
+      );
+    if (inLine) await rewrite(index, 'stand', { value: 1 });
+    else await rewrite(index, 'place', { x: signedInt32(x), y: signedInt32(y) });
+  }
+}
+
 async function hwp5Objects(module, specs, read) {
   const editor = await open(module, 'hwp5', await createNewDocumentBytes(module, 'hwp5'));
   const at = (paragraph) =>
@@ -108,7 +177,9 @@ async function hwp5Objects(module, specs, read) {
   const start = (index) => LEAD + index * objectUnits('hwp5');
   try {
     editor.enableHistoryDefault();
-    for (const [index, spec] of specs.entries()) {
+    const all = apart(specs),
+      content = () => read('hwp5', editor.save({ allowStaleLayout: true }).bytes);
+    for (const [index, spec] of all.entries()) {
       const place = { reference: at(0), start: start(index) };
       done(
         spec.kind === 'equation'
@@ -116,9 +187,8 @@ async function hwp5Objects(module, specs, read) {
           : editor.insertControl({ ...place, kind: spec.kind, box: boxOf(spec) }),
       );
     }
-    await fillBoxes(editor, specs, () =>
-      read('hwp5', editor.save({ allowStaleLayout: true }).bytes),
-    );
+    await fillBoxes(editor, all, content);
+    await arrange(editor, 'hwp5', specs, content);
     const copies = specs.map((_, index) =>
       editor.copyObject({ reference: at(0), start: start(index) }),
     );
@@ -152,7 +222,9 @@ async function hwpxObjects(module, specs, read) {
   const editor = await open(module, 'hwpx', await createNewDocumentBytes(module, 'hwpx'));
   try {
     editor.enableHistoryDefault();
-    for (const [unit, spec] of specs.entries()) {
+    const all = apart(specs),
+      content = () => read('hwpx', editor.saveForDisplay());
+    for (const [unit, spec] of all.entries()) {
       const { schemaVersion: _, ...owner } = editor.inlineObjectOwner({ section: 0, paragraph: 1 });
       if (spec.kind === 'equation') {
         const { expected_text: expectedText, ...place } = owner;
@@ -163,7 +235,8 @@ async function hwpxObjects(module, specs, read) {
           editor.insertControl({ target: { ...owner, unit }, kind: spec.kind, box: boxOf(spec) }),
         );
     }
-    await fillBoxes(editor, specs, () => read('hwpx', editor.saveForDisplay()));
+    await fillBoxes(editor, all, content);
+    await arrange(editor, 'hwpx', specs, content);
     const bytes = withEquationLooks(editor.saveForDisplay(), specs);
     return { object: places[0], others: places.slice(1), bytes };
   } finally {

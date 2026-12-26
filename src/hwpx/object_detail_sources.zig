@@ -23,6 +23,17 @@ fn index(w: *const Work, node: usize, name: []const u8, values: []const []const 
     for (values, 0..) |value, at| if (std.ascii.eqlIgnoreCase(text, value)) return at;
     return null;
 }
+const Around = struct { root_anchor: usize, parent_container: usize };
+fn around(tree: *const @import("xml_part_tree.zig").Tree, node: usize) ?Around {
+    const parent = tree.elements[node].parent orelse return null;
+    if (!fields.childIs(tree, parent, "container")) return null;
+    var root = parent;
+    while (tree.elements[root].parent) |above| {
+        if (!fields.childIs(tree, above, "container")) break;
+        root = above;
+    }
+    return .{ .root_anchor = root, .parent_container = parent };
+}
 fn corners(w: *const Work, node: usize) ![4][2]f64 {
     const original = try w.need(node, "orgSz");
     const rendering = try w.rendering(node);
@@ -46,7 +57,7 @@ pub fn encode(a: std.mem.Allocator, session: *const @import("editor_session.zig"
             error.OutOfMemory => return error.OutOfMemory,
             else => null,
         };
-        const context = @import("grouped_shape_context.zig").read(tree, node) catch null;
+        const context = around(tree, node);
         try rows.append(w.a, .{
             .group = if (context) |own| own.root_anchor else null,
             .parent = if (context) |own| own.parent_container else null,

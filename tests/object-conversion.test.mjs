@@ -6,6 +6,7 @@ import { createHwpxEditor } from '../js/hwpx-editor.mjs';
 import { createNewDocumentBytes } from '../js/new-document.mjs';
 import { convertObjectDocument } from '../web/preview/object-conversion.mjs';
 import { describeObjects } from '../web/preview/object-description.mjs';
+import { floatingObjects } from '../web/preview/object-arrangement.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
 const wasm = await WebAssembly.compile(
@@ -152,6 +153,92 @@ for (const [from, to, suffix, unit] of [
       spec.lines.map(([runs]) => runs.map((run) => run.text).join('')),
       ['글 상자'],
     );
+  });
+
+/** Shapes in a group and turned ones beside it, and what the other format has to show of them. */
+const turnedShapes = [
+  ['rectangle', { width: 5000, height: 3000, x: 3000, y: 20000, corner: 20 }],
+  ['line', { width: 4000, height: 2000, x: 9000, y: 20000, rising: true }],
+  [
+    'curve',
+    {
+      width: 4000,
+      height: 3000,
+      x: 14000,
+      y: 20000,
+      points: [
+        [0, 3000],
+        [2000, 0],
+        [4000, 3000],
+      ],
+    },
+  ],
+  ['arc', { width: 4000, height: 3000, x: 19000, y: 20000, quadrant: 'top-right' }],
+  ['ellipse', { width: 5000, height: 2000, x: 24000, y: 20000, look: { fill: 0x3366cc } }],
+];
+for (const [from, to] of [
+  ['hwp5', 'hwpx'],
+  ['hwpx', 'hwp5'],
+])
+  test(`${from}: a group, a curve, an arc and turned shapes go into ${to}`, async () => {
+    const h5 = from === 'hwp5',
+      unit = (index) => (h5 ? 16 + 8 * index : index);
+    const runtime = createReaderRuntime({ wasmModule: wasm });
+    const ask = async (message) => {
+      const reply = await runtime.request(message);
+      assert.equal(reply.error, undefined, reply.error);
+      return reply;
+    };
+    await ask({ kind: 'load', format: from, bytes: await createNewDocumentBytes(wasm, from) });
+    let { content } = await ask({ kind: 'enable' });
+    const edit = async (...edits) => {
+      ({ content } = await ask({ kind: 'edit-objects', edits }));
+    };
+    const change = (name, node, more) =>
+      edit({ action: 'rewrite', change: name, section: 0, node, ...more });
+    for (const [index, [kind, box]] of [...turnedShapes, ...turnedShapes].entries())
+      await edit({
+        action: 'insert',
+        section: 0,
+        paragraph: 0,
+        unit: unit(index),
+        options: { kind, box },
+      });
+    const objects = () => floatingObjects(content, 0);
+    // The rectangle and the ellipse of either set.
+    for (const index of [0, 4, 5, 9])
+      await change('turn-to', objects()[index].node, { value: 30 + index });
+    await change('flip-horizontal', objects()[9].node);
+    await change('group', objects()[0].node, {
+      members: objects()
+        .slice(0, 5)
+        .map(({ node }, index) => ({ node, x: index * 6000, y: 0 })),
+    });
+    const { bytes } = await ask({ kind: 'save', allowStaleLayout: true });
+    const [object, ...others] = Array.from({ length: 6 }, (_, index) => ({
+      section: 0,
+      paragraph: h5 ? 0 : 1,
+      unit: unit(index),
+    }));
+    const source = { bytes, object, others };
+    const copied = await convertObjectDocument(wasm, { from, to, ...source }, read);
+    assert.equal(copied.skipped, undefined);
+    const [before, after] = [await described(from, source), await described(to, copied)];
+    assert.deepEqual(
+      before.map(({ kind }) => kind),
+      ['group', 'rectangle', 'line', 'curve', 'arc', 'ellipse'],
+    );
+    assert.equal(before[0].members.length, 5);
+    assert.deepEqual(before[5].place.turn, { angle: 321, flip: [true, false] });
+    // A box of a turned shape can be a unit wider.
+    const near = (left, right) => {
+      if (typeof left === 'number' && typeof right === 'number')
+        return assert.ok(Math.abs(left - right) <= 2, `${left} is not ${right}`);
+      if (!left || typeof left !== 'object') return assert.equal(right, left);
+      assert.deepEqual(Object.keys(right), Object.keys(left));
+      for (const key of Object.keys(left)) near(left[key], right[key]);
+    };
+    near(before, after);
   });
 
 test('an object that only its own format can hold stays out', async () => {
