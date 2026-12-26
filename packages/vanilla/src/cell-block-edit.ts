@@ -51,6 +51,8 @@ export function createCellBlockEditor(options: {
   live(): boolean;
   writable(state: ReturnType<HeadlessEditor['getEditorState']>): boolean;
   ClipboardItem?: typeof ClipboardItem;
+  /** Keeps a table whose cells are all chosen, and marks the HTML with it. */
+  keepTable?(table: Table, html: string): string;
   status(message: string): void;
 }) {
   const { editor, status } = options;
@@ -109,10 +111,12 @@ export function createCellBlockEditor(options: {
       const { edits, objects } = cellText.clearedCells(content, table, cells);
       change(edits, objects ? `${done} 그림과 표는 남겼습니다.` : done);
     };
-    const take = () => {
+    const take = (cut: boolean) => {
       const matrix = cellText.cellBlockMatrix(content, table, cells);
       copied = { text: cellText.tabbedText(matrix), matrix };
-      return { text: copied.text, html: cellText.cellBlockHtml(content, table, cells) as string };
+      const html = cellText.cellBlockHtml(content, table, cells) as string;
+      const whole = !cut && cells.length === table.cells.length && options.keepTable;
+      return { text: copied.text, html: whole ? whole(table, html) : html };
     };
     const taken = (cut: boolean) =>
       cut ? clear('셀의 글을 잘라냈습니다.') : status(`셀 ${cells.length}개를 복사했습니다.`);
@@ -120,7 +124,7 @@ export function createCellBlockEditor(options: {
       writable,
       current,
       async copy(clipboard: CellClipboardTarget, cut = false) {
-        const { text, html } = take();
+        const { text, html } = take(cut);
         const Item = options.ClipboardItem;
         if (clipboard.write && Item)
           await clipboard.write([
@@ -134,7 +138,7 @@ export function createCellBlockEditor(options: {
         if (!cut || current()) taken(cut);
       },
       copyNow(data: Pick<DataTransfer, 'setData'>, cut = false) {
-        const { text, html } = take();
+        const { text, html } = take(cut);
         data.setData('text/plain', text);
         data.setData('text/html', html);
         taken(cut);

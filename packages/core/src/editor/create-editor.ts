@@ -1849,7 +1849,11 @@ export function createEditor(options: CreateEditorOptions) {
             startUnit: caret.unit,
           });
         }
-        if (message.kind === 'insert-document' && reply.controlCaret !== undefined) {
+        if (
+          message.kind === 'insert-document' &&
+          !message.object &&
+          reply.controlCaret !== undefined
+        ) {
           // The caret stands behind the text that came in.
           const caret = checkedControlCaret(reply.controlCaret);
           if (caret) selection = createParagraphSelection(nextState(), { ...caret, startUnit: 0 });
@@ -1926,7 +1930,7 @@ export function createEditor(options: CreateEditorOptions) {
           if (place && state.selection == null)
             selectionHistory.remember(state, caretAt(state, place));
         }
-        if (insertsObject(message.kind)) {
+        if (insertsObject(message.kind) || (message.kind === 'insert-document' && message.object)) {
           const { address, ...row } = token as Partial<SelectionTarget> & {
             address?: { section: number; paragraph?: number; unit: number };
           };

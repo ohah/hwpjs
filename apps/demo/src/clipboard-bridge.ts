@@ -75,6 +75,12 @@ async function writeCopy(
     }),
   ]);
 }
+/** The HTML of the clipboard, or an empty text. */
+async function readHtml(clipboard: ClipboardPort | null | undefined): Promise<string> {
+  for (const item of (await clipboard?.read?.()) ?? [])
+    if (item.types.includes('text/html')) return (await item.getType('text/html')).text();
+  return '';
+}
 interface TextPasteCapture {
   current(): boolean;
   paste(text: string): boolean;
@@ -98,6 +104,16 @@ export interface SurfaceClipboardPort {
   selectionHoldsObject?(): boolean;
   /** The selected picture. Text and other objects are not selected then. */
   captureSelectedPicture?(): SelectedPictureSource | null;
+  /** The selected shape, chart or equation. */
+  captureSelectedObject?(): {
+    canRemove(): boolean;
+    remove(): boolean;
+    copy(clipboard: ClipboardPort): Promise<void>;
+  } | null;
+  canPasteObject?(): boolean;
+  copiedObjectIsCertain?(): boolean;
+  pasteObject?(html: string | null): boolean;
+  forgetCopiedObject?(): void;
   captureTransferSelection?(options: {
     cut?: boolean;
     clipboard?: PlainTextClipboard | null;
@@ -177,6 +193,19 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     const picture = options.getSurface?.()?.captureSelectedPicture?.();
     return picture && (command === 'copy' || picture.canRemove()) ? picture : null;
   }
+  function objectLane(command: 'copy' | 'cut' | 'paste', selection: SelectionClipboard) {
+    if (command === 'paste' || closed || pending || selection.copyReason !== 'MissingSelection')
+      return null;
+    if (!canCopyPicture(platform())) return null;
+    const object = options.getSurface?.()?.captureSelectedObject?.();
+    return object && (command === 'copy' || object.canRemove()) ? object : null;
+  }
+  /** An object goes beside a selected one too, where no text can be pasted. */
+  function objectPasteLane(command: string) {
+    if (command !== 'paste' || closed || pending) return null;
+    const surface = options.getSurface?.();
+    return surface?.canPasteObject?.() === true ? surface : null;
+  }
   function surfacePasteLane(command: string, selection: SelectionClipboard) {
     if (closed || pending || command !== 'paste' || selection.replaceReason !== 'MissingSelection')
       return null;
@@ -217,6 +246,8 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         !pending &&
         (surfaceLane(command, selection) ||
           pictureLane(command, selection) ||
+          objectLane(command, selection) ||
+          objectPasteLane(command) ||
           surfacePasteLane(command, selection));
       const why = surface ? null : reason(command, selection);
       actions[command] = Object.freeze({
@@ -240,6 +271,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       statusReported = true;
       onStatus(message);
     };
+    if (command !== 'paste') options.getSurface?.()?.forgetCopiedObject?.();
     const block = options.getSurface?.()?.captureCellBlockEdit?.();
     if (block) {
       const why = cellBlockReason(command, block);
@@ -294,6 +326,37 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         if (!closed) options.onPresentationChange?.();
       }
       return true;
+    }
+    const object = objectLane(command, selection);
+    if (object) {
+      pending = true;
+      options.onPresentationChange?.();
+      try {
+        await object.copy(platform() as ClipboardPort);
+        if (command === 'copy') reportStatus('개체를 복사했습니다.');
+        else if (!object.remove()) reportStatus('개체를 복사했지만 지우지 못했습니다.');
+      } catch (error) {
+        const denied = error instanceof Error && error.name === 'NotAllowedError';
+        reportStatus(denied ? 'ClipboardWritePermissionDenied' : '개체를 복사하지 못했습니다.');
+      } finally {
+        pending = false;
+        if (!closed) options.onPresentationChange?.();
+      }
+      return true;
+    }
+    const objectPaste = objectPasteLane(command);
+    if (objectPaste) {
+      let taken = objectPaste.copiedObjectIsCertain?.() === true && objectPaste.pasteObject!(null);
+      if (!taken) {
+        pending = true;
+        options.onPresentationChange?.();
+        const html = await readHtml(platform()).catch(() => '');
+        pending = false;
+        if (closed) return true;
+        options.onPresentationChange?.();
+        taken = objectPaste === options.getSurface?.() && !!html && objectPaste.pasteObject!(html);
+      }
+      if (taken) return true;
     }
     const surface = !pending && surfaceLane(command, selection);
     const surfacePaste = surfacePasteLane(command, selection);

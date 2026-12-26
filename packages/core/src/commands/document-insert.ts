@@ -11,6 +11,14 @@ export interface InsertDocumentPayload {
   readonly selectionVersion: number;
   /** Owned on admission. Only the view's bytes are read. */
   readonly bytes: Uint8Array;
+  /** Takes only this object, by the numbers of a `copy-object` read, into the paragraph of the caret. */
+  readonly object?: CopiedObjectPlace;
+}
+
+export interface CopiedObjectPlace {
+  readonly section: number;
+  readonly paragraph: number;
+  readonly unit: number;
 }
 
 export interface DocumentInsertionCapabilityOptions {
@@ -44,6 +52,7 @@ interface InsertionBinding {
 // Enforced before cloning a caller's donor, independently
 // of the (also validated) live Native capability response.
 const maxSourceBytes = 8 * 1024 * 1024;
+const maxObjectSourceBytes = 64 * 1024 * 1024;
 const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
 const getByteLength = Object.getOwnPropertyDescriptor(typedArray, 'byteLength')!.get!;
 const getBuffer = Object.getOwnPropertyDescriptor(typedArray, 'buffer')!.get!;
@@ -82,11 +91,17 @@ function fields(input: unknown, keys: readonly string[], error: string) {
 }
 
 export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayload {
-  const { target, selectionVersion, bytes } = fields(
+  const single = !!input && typeof input === 'object' && Object.hasOwn(input, 'object');
+  const { target, selectionVersion, bytes, object } = fields(
     input,
-    ['target', 'selectionVersion', 'bytes'],
+    ['target', 'selectionVersion', 'bytes', ...(single ? ['object'] : [])],
     'InvalidDocumentInsertPayload',
   );
+  const place = single
+    ? fields(object, ['section', 'paragraph', 'unit'], 'InvalidDocumentInsertObject')
+    : undefined;
+  if (place && !Object.values(place).every((value) => Number.isInteger(value)))
+    throw Error('InvalidDocumentInsertObject');
   if (!Number.isSafeInteger(selectionVersion) || (selectionVersion as number) < 0)
     throw Error('InvalidDocumentInsertSelectionVersion');
   if (
@@ -96,7 +111,8 @@ export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayl
   )
     throw Error('InvalidDocumentInsertSource');
   const length = getByteLength.call(bytes);
-  if (length === 0 || length > maxSourceBytes) throw Error('DocumentInsertSourceLimitExceeded');
+  if (length === 0 || length > (single ? maxObjectSourceBytes : maxSourceBytes))
+    throw Error('DocumentInsertSourceLimitExceeded');
   const ownedTarget = fields(target, targetKeys, 'InvalidDocumentInsertTarget');
   if (
     Object.values(ownedTarget).some(
@@ -108,6 +124,7 @@ export function captureDocumentInsertPayload(input: unknown): InsertDocumentPayl
     target: ownedTarget as unknown as SelectionTarget,
     selectionVersion: selectionVersion as number,
     bytes: new Uint8Array(bytes),
+    ...(place && { object: place as unknown as CopiedObjectPlace }),
   };
 }
 
@@ -204,7 +221,7 @@ export function documentInsertMessage(
   admission: ReturnType<typeof checkedDocumentInsertCapability>,
   state: EditorState,
 ): RuntimeMessage {
-  if (payload.bytes.byteLength > admission.capabilities.maxSourceBytes)
+  if (!payload.object && payload.bytes.byteLength > admission.capabilities.maxSourceBytes)
     throw Error('DocumentInsertSourceLimitExceeded');
   if (admission.capabilities.sourceFormat !== payload.target.format)
     throw Error('MalformedDocumentInsertionCapabilities');
@@ -221,5 +238,6 @@ export function documentInsertMessage(
     ...('reference' in place && { reference: place.reference }),
     binding: admission.binding,
     bytes: payload.bytes,
+    ...(payload.object && { object: payload.object }),
   };
 }

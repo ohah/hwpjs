@@ -49,6 +49,11 @@ import {
   isInlineResizePicture,
 } from '../../../web/preview/picture-resize-target.mjs';
 import {
+  createObjectClipboard,
+  markObject,
+  type SelectedObjectClipboard,
+} from './object-clipboard.ts';
+import {
   createObjectSelection,
   objectPlace,
   selectedObjectMark,
@@ -1532,6 +1537,7 @@ export function createCanvasSurface({
           (await hangParagraph?.(offset, firstLine)) === true,
         cellBlock: () => cellBlockEditor.capture(),
         pasteCells: (text: string) => cellBlockEditor.paste(text),
+        pasteObject: (html: string) => pasteObject(html),
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
@@ -2247,8 +2253,33 @@ export function createCanvasSurface({
       !modalOpen(),
     writable: rangeWritable,
     ClipboardItem: realm.ClipboardItem,
+    keepTable(table, html) {
+      const { section, hostParagraph, anchorUnit } = table as unknown as Record<string, number>;
+      if (!Number.isInteger(hostParagraph) || !Number.isInteger(anchorUnit)) return html;
+      const place = { section, paragraph: hostParagraph, unit: anchorUnit };
+      const kept = objectClipboard.keep(place, editor.getEditorState().token, true);
+      return kept ? markObject(kept.id, html) : html;
+    },
     status,
   });
+  const objectClipboard = createObjectClipboard({
+    view: realm,
+    editor,
+    live: () => !closed && lease?.isActive() === true && !modalOpen(),
+    placeCaret() {
+      const selected = editor.getEditorState().selection as SelectionTarget | null | undefined;
+      if (!selected) return direct.placeCaretBesideObject(true) === true;
+      const { section, paragraph, endUnit } = selected;
+      return direct.selectTextRange({ section, paragraph, startUnit: endUnit, endUnit }) === true;
+    },
+    focus: () => void focusSurface(),
+    settled(run) {
+      if (!direct.whenInputSettled(run, true)) void run();
+    },
+    status,
+  });
+  const pasteObject = (html: string | null) =>
+    objectClipboard.paste(html, direct.hasCellBlock() || direct.tableCellPlace() !== null);
   const surfaceClipboard = () =>
     environment.clipboard === undefined ? realm.navigator?.clipboard : environment.clipboard;
   const captureCreatedCellTransfer = (
@@ -4269,6 +4300,39 @@ export function createCanvasSurface({
         remove: () => removable() && objectSelection!.requestPictureDeletion(),
       });
     },
+    /** The selected shape, chart or equation, for the clipboard. */
+    captureSelectedObject(): SelectedObjectClipboard | null {
+      const selection = objectSelection?.current();
+      const state = editor.getEditorState();
+      if (closed || !selection || selection.target.kind === 'picture') return null;
+      const place = objectPlace(state.content, selection.target);
+      if (!place) return null;
+      const { kind } = selection.target;
+      const [can, remove] =
+        kind === 'drawing'
+          ? (['canRequestDrawingDeletion', 'requestDrawingDeletion'] as const)
+          : kind === 'equation'
+            ? (['canRequestEquationDeletion', 'requestEquationDeletion'] as const)
+            : (['canRequestChartDeletion', 'requestChartDeletion'] as const);
+      const canRemove = () =>
+        objectSelection?.current() === selection && objectSelection[can]() === true;
+      return Object.freeze({
+        canRemove,
+        remove: () => canRemove() && objectSelection![remove](),
+        copy: (clipboard: { write?(items: ClipboardItem[]): Promise<void> }) =>
+          objectClipboard.copy(place, selection.token, clipboard),
+      });
+    },
+    /** A copied object can go beside a selected one, or to the caret. */
+    canPasteObject: (): boolean =>
+      !closed &&
+      objectClipboard.held() &&
+      (!!objectSelection?.current() || !!editor.getEditorState().selection),
+    /** False when somebody has to read the clipboard to know what is in it. */
+    copiedObjectIsCertain: (): boolean => objectClipboard.certain(),
+    /** The HTML of the clipboard, or null for an object that is there for certain. */
+    pasteObject: (html: string | null): boolean => !closed && pasteObject(html),
+    forgetCopiedObject: (): void => objectClipboard.forget(),
     canDeleteSelectedPicture() {
       return objectSelection?.canRequestPictureDeletion() ?? false;
     },

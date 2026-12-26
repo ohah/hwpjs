@@ -242,6 +242,7 @@ export type {
   DocumentInsertionCapabilities,
   DocumentInsertionCapabilityOptions,
   InsertDocumentPayload,
+  CopiedObjectPlace,
 } from './commands/document-insert.ts';
 
 export type { SourceTableCellWidthTarget } from './commands/source-table-cell-width.ts';

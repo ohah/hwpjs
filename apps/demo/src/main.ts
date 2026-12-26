@@ -156,6 +156,11 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.canTransferSelection?.(cut, clipboard) ?? false,
       selectionHoldsObject: () => ref.current?.surface?.selectionHoldsObject?.() ?? false,
       captureSelectedPicture: () => ref.current?.surface?.captureSelectedPicture?.() ?? null,
+      captureSelectedObject: () => ref.current?.surface?.captureSelectedObject?.() ?? null,
+      canPasteObject: () => ref.current?.surface?.canPasteObject?.() ?? false,
+      copiedObjectIsCertain: () => ref.current?.surface?.copiedObjectIsCertain?.() ?? false,
+      pasteObject: (html) => ref.current?.surface?.pasteObject?.(html) ?? false,
+      forgetCopiedObject: () => ref.current?.surface?.forgetCopiedObject?.(),
       transferSelection: (options) =>
         ref.current?.surface?.transferSelection?.(options) ?? Promise.resolve(false),
       captureTransferSelection: (options) =>
@@ -320,6 +325,11 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         surface?.canTransferSelection?.(cut, clipboard) ?? false,
       selectionHoldsObject: () => surface?.selectionHoldsObject?.() ?? false,
       captureSelectedPicture: () => surface?.captureSelectedPicture?.() ?? null,
+      captureSelectedObject: () => surface?.captureSelectedObject?.() ?? null,
+      canPasteObject: () => surface?.canPasteObject?.() ?? false,
+      copiedObjectIsCertain: () => surface?.copiedObjectIsCertain?.() ?? false,
+      pasteObject: (html) => surface?.pasteObject?.(html) ?? false,
+      forgetCopiedObject: () => surface?.forgetCopiedObject?.(),
       transferSelection: (options) =>
         surface?.transferSelection?.(options) ?? Promise.resolve(false),
       captureTransferSelection: (options) => surface?.captureTransferSelection?.(options) ?? null,

@@ -184,6 +184,7 @@ export function createCanvasEditor({
     hangParagraph: hostControls.hangParagraph,
     cellBlock: hostControls.cellBlock,
     pasteCells: hostControls.pasteCells,
+    pasteObject: hostControls.pasteObject,
   };
   const readPointMatches = (range, point) =>
     point?.section === range.section &&
@@ -3639,6 +3640,10 @@ export function createCanvasEditor({
         : null;
     const pasted = plainPaste ? 'insertText' : 'insertFromPaste';
     plainPaste = false;
+    if (html && !composing && controls.pasteObject?.(html) === true) {
+      event.preventDefault();
+      return;
+    }
     if (cellBlock || (text && !composing && target && renderer.paragraph(target)?.tableCell)) {
       const taken = text ? controls.pasteCells?.(text) === true : false;
       if (cellBlock || taken) {

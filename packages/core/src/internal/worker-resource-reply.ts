@@ -13,7 +13,7 @@ export function workerResourceReply(
   if (
     !isOwnedImmutableObservation(reply) ||
     reply.kind !== requestKind ||
-    !['picture-bytes', 'table-background-bytes'].includes(reply.kind) ||
+    !['picture-bytes', 'copy-object', 'table-background-bytes'].includes(reply.kind) ||
     reply.error !== undefined ||
     typeof Object.getOwnPropertyDescriptor(reply, 'bytes')?.get !== 'function'
   )

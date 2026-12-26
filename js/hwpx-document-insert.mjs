@@ -11,6 +11,13 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 /** @typedef {DocumentInsertRequest & {kind: 'insert-document', origin?: string, requestId?: string | number}} DocumentInsertRuntimeRequest */
 
 const maxSourceBytes = 8 * 1024 * 1024;
+/** A document that only gives one object is the one it was copied in, with all its pictures. */
+export const OBJECT_SOURCE_MAX_BYTES = 64 * 1024 * 1024;
+/** Names one object of a saved document by numbers that the engine gave. */
+const objectSelector = (value) => {
+  const { section, paragraph, unit } = ownRecord(value, ['section', 'paragraph', 'unit']);
+  return { section: u32(section), paragraph: u32(paragraph), unit: u32(unit) };
+};
 const maxU64 = 0xffff_ffff_ffff_ffffn;
 const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
 const byteLength = Object.getOwnPropertyDescriptor(typedArray, 'byteLength').get;
@@ -65,7 +72,7 @@ function decodeBinding(binding) {
   };
 }
 
-function copySource(bytes) {
+function copySource(bytes, limit = maxSourceBytes) {
   if (
     !ArrayBuffer.isView(bytes) ||
     !(bytes instanceof Uint8Array) ||
@@ -73,7 +80,7 @@ function copySource(bytes) {
   )
     throw new TypeError('InvalidDocumentInsertSource');
   const length = byteLength.call(bytes);
-  if (length === 0 || length > maxSourceBytes) throw new RangeError('LimitExceeded');
+  if (length === 0 || length > limit) throw new RangeError('LimitExceeded');
   return new Uint8Array(bytes);
 }
 
@@ -82,11 +89,11 @@ function copySource(bytes) {
  * @returns {DocumentInsertRuntimeRequest} The Runtime paragraph is zero-based.
  */
 export function copyDocumentInsertRuntimeMessage(message) {
-  const { kind, binding, section, paragraph, unit, bytes, reference, origin, requestId } =
+  const { kind, binding, section, paragraph, unit, bytes, object, reference, origin, requestId } =
     ownRecord(
       message,
       ['kind', 'binding', 'section', 'paragraph', 'unit', 'bytes'],
-      ['reference', 'origin', 'requestId'],
+      ['object', 'reference', 'origin', 'requestId'],
     );
   if (
     kind !== 'insert-document' ||
@@ -100,7 +107,8 @@ export function copyDocumentInsertRuntimeMessage(message) {
     section: u32(section),
     paragraph: u32(paragraph),
     unit: u32(unit),
-    bytes: copySource(bytes),
+    bytes: copySource(bytes, object === undefined ? undefined : OBJECT_SOURCE_MAX_BYTES),
+    ...(object === undefined ? {} : { object: objectSelector(object) }),
     // HWP names the paragraph of the caret by a reference as well.
     ...(reference === undefined
       ? {}
@@ -171,17 +179,34 @@ export function createHwpxDocumentInsertApi({ wasm, memory, check }) {
      */
     insertDocument(input) {
       ready();
-      const { binding, section, paragraph, unit, bytes } = ownRecord(input, [
-        'binding',
-        'section',
-        'paragraph',
-        'unit',
-        'bytes',
-      ]);
+      const { binding, section, paragraph, unit, bytes, object } = ownRecord(
+        input,
+        ['binding', 'section', 'paragraph', 'unit', 'bytes'],
+        ['object'],
+      );
       const current = decodeBinding(binding);
       if (!current.binding.session.startsWith(scope + ':'))
         throw new Error('StaleDocumentInsertBinding');
       const args = [u32(section), u32(paragraph), u32(unit), ...current.wire];
+      if (object !== undefined) {
+        const from = objectSelector(object);
+        if (typeof wasm.hwpx_edit_paste_object !== 'function')
+          throw new Error('ObjectPasteUnavailable');
+        return applyNativeEdit(
+          memory,
+          copySource(bytes, OBJECT_SOURCE_MAX_BYTES),
+          (ptr, length) =>
+            wasm.hwpx_edit_paste_object(
+              ...args,
+              from.section,
+              from.paragraph,
+              from.unit,
+              ptr,
+              length,
+            ),
+          'InvalidDocumentInsertResult',
+        );
+      }
       const payload = copySource(bytes);
       const result = applyNativeEdit(
         memory,

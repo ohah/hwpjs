@@ -3619,6 +3619,19 @@ export function createReaderRuntime({
           listNode: message.listNode,
           bytes: backgroundBytes,
         });
+      } else if (message.kind === 'copy-object') {
+        if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('ObjectPasteUnavailable');
+        const { section, paragraph, unit, reference } = message;
+        reply({
+          kind: message.kind,
+          ...(format === 'hwp5'
+            ? editor.copyObject({ reference, start: unit })
+            : {
+                // The engine counts paragraphs from one.
+                object: { section, paragraph: paragraph + 1, unit },
+                bytes: editor.saveForDisplay(),
+              }),
+        });
       } else if (message.kind === 'picture-bytes') {
         if (!editor || !['hwpx', 'hwp5'].includes(format))
           throw new Error('PictureReadUnavailable');
@@ -3729,6 +3742,7 @@ export function createReaderRuntime({
             reference: message.reference,
             start: message.unit,
             bytes: message.bytes,
+            ...(message.object && { object: message.object }),
           });
           applied = atomicOutcome.application === 'applied';
           mutationUncertain = atomicOutcome.application === 'unknown';
@@ -3758,6 +3772,7 @@ export function createReaderRuntime({
           unit: message.unit,
           binding: message.binding,
           bytes: message.bytes,
+          ...(message.object && { object: message.object }),
         });
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
