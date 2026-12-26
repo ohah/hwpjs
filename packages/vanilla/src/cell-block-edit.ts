@@ -72,6 +72,8 @@ export function createCellBlockEditor(options: {
     const chosen = new Set(block.witness.cells.map((cell) => cell.listNode));
     const cells = table.cells.filter((cell) => chosen.has(cell.listNode));
     const writable = options.writable(state);
+    // A dialog takes the focus, and the block with it.
+    const held = direct.cellBlockPlace();
     const current = () =>
       options.live() && editor.getEditorState() === state && block.current() === true;
 
@@ -146,7 +148,7 @@ export function createCellBlockEditor(options: {
       clear: () => clear(),
       format({ patch, whenAll }: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>) {
         if (!writable) return status('읽기 전용 문서입니다.');
-        const kept = direct.cellBlockPlace();
+        const kept = direct.cellBlockPlace() ?? held;
         const ranges = cellText.cellRanges(content, table, cells);
         run(
           () =>

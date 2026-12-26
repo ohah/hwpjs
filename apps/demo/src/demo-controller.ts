@@ -83,7 +83,8 @@ import { createGeneratedTableGridTool } from './generated-table-grid-tool.ts';
 import { createPresentationRefresh, observeSelectionPresentation } from './presentation-refresh.ts';
 import { pageStatusLabel, type DemoPageStatusHost } from './page-status.ts';
 import { captureFormattingPresentation } from './surface-formatting-capture.ts';
-import { cellBlockFormat, cellBlockFormats } from './cell-block-format.ts';
+import { cellBlockDialogs, cellBlockFormat, cellBlockFormats } from './cell-block-format.ts';
+import { createCellBlockValueTool } from './cell-block-value-tool.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 import type { SurfaceClipboardPort } from './clipboard-bridge.ts';
 import { createCharacterQuickTool } from './character-quick-tool.ts';
@@ -439,6 +440,12 @@ export async function mountDemo(
     },
     onPresentationChange: () => shell.update(),
     onUIError: () => note('글자색 표시를 갱신하지 못했습니다.'),
+  });
+  const cellBlockValue = createCellBlockValueTool({
+    root,
+    capture: () => host?.captureCellBlockEdit?.(),
+    fontFaces: () =>
+      (editor.getEditorState().content as { fontFaces?: [] } | undefined)?.fontFaces ?? [],
   });
   const fontName = createFontNameTool({
     atomicCharacterPort: characterShapePort,
@@ -1236,7 +1243,7 @@ export async function mountDemo(
       }
     const chosenCells = host?.captureCellBlockEdit?.();
     if (chosenCells)
-      for (const command of cellBlockFormats)
+      for (const command of [...cellBlockFormats, ...cellBlockDialogs])
         Object.assign(availability, {
           [command]: chosenCells.writable
             ? { enabled: true, surfaceSelection: true }
@@ -1451,6 +1458,10 @@ export async function mountDemo(
     if (cellBlockFormats.includes(action.command) && host?.hasCellBlock?.()) {
       const format = cellBlockFormat(action);
       if (format) host.captureCellBlockEdit?.()?.format(format);
+      return;
+    }
+    if (cellBlockDialogs.includes(action.command) && host?.hasCellBlock?.()) {
+      cellBlockValue.open(action as Parameters<typeof cellBlockValue.open>[0]);
       return;
     }
     if (action.command === 'print-preview') {
@@ -2248,6 +2259,7 @@ export async function mountDemo(
     characterQuick.dispose();
     shapeCopy.dispose();
     textColor.dispose();
+    cellBlockValue.dispose();
     fontName.dispose();
     viewOptions.dispose();
     clipboard.dispose();
@@ -2328,6 +2340,7 @@ export async function mountDemo(
       characterQuick.dispose();
       shapeCopy.dispose();
       textColor.dispose();
+      cellBlockValue.dispose();
       fontName.dispose();
       viewOptions.dispose();
       clipboard.dispose();

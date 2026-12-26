@@ -44,6 +44,8 @@ const formats: Readonly<Record<string, CellFormat>> = {
 };
 /** 셀 블록에 바로 적용할 수 있는 서식 명령. */
 export const cellBlockFormats: readonly string[] = [...Object.keys(formats), 'set-font-size'];
+/** 창에서 값을 고른 뒤 셀 블록에 적용하는 명령. */
+export const cellBlockDialogs: readonly string[] = ['text-color', 'font-name'];
 /** 셀 블록 전체에 적용할 서식. 셀 블록에 쓰지 않는 명령이면 null이다. */
 export function cellBlockFormat(action: DemoAction): CellFormat | null {
   if (action.command === 'set-font-size')
