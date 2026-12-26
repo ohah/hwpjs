@@ -22,6 +22,8 @@ Native가 발급한 binding·각 owner ref·beforeUnits와 원문 기대값을 �
 
 ## 찾기의 선택 사항
 
+정규식(`match.regularExpression`)과 필드의 처음이나 끝에 걸친 일치는 엔진이 다시 찾지 않습니다. 화면 쪽에서 찾은 자리를 `edits`(행, 시작, 끝, 새 글)로 보내고, 엔진은 자리마다 원문과 보호 여부를 확인한 뒤 한 번에 적용합니다. 문서 글 조회의 각 행에는 필드의 처음과 끝 자리인 `marks`가 있습니다. HWP는 그 자리에 글자가 하나 있고(`«`, `»`), HWPX는 자리만 있습니다. 걸친 일치는 이 자리에서 나누어 앞부분에 새 글을 넣고 나머지는 지웁니다.
+
 `match`의 `matchCase`, `wholeWord`, `ignoreSpace`는 화면 쪽 찾기(`packages/core/src/state/text-matcher.ts`)와 Native의 모두 바꾸기(`src/text/literal_matcher.zig`)가 따로 구현하며, 같은 글자 표를 쓴다. 표를 고칠 때는 둘을 함께 고치고 `tests/find-options.test.mjs`로 같은 곳을 고르는지 본다. 대소문자는 길이가 같은 한 글자끼리만 잇는다(ASCII, 라틴·그리스·키릴 기본 글자, 전각, 로마 숫자, 동그라미 글자). 띄어쓰기 무시는 일반 빈칸, 묶음 빈칸, 고정폭 빈칸, 전각 빈칸만 건너뛰고 탭과 줄 바꿈은 건너뛰지 않는다. `within`은 전체 문서 읽기의 문단 순서와 글자 위치로 범위를 정하며, 같은 `binding`의 문서에만 적용된다. 범위에 걸친 일치는 바꾸지 않는다. 구역별 전체 문서 읽기를 지원하지 않는 엔진에서는 `match`나 `within`이 있는 요청을 거부한다.
 
 ## 제한과 비용

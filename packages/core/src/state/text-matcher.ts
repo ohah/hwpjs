@@ -7,6 +7,8 @@ export interface TextMatchOptions {
   readonly wholeWord?: boolean;
   /** Spaces count neither in the query nor inside a match. */
   readonly ignoreSpace?: boolean;
+  /** The query is a pattern of JavaScript with Unicode. `ignoreSpace` has no part in it. */
+  readonly regularExpression?: boolean;
 }
 export interface TextRange {
   readonly startUnit: number;
@@ -67,18 +69,43 @@ export function textMatchOptions(input: unknown): TextMatchOptions | undefined {
     ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
     Object.entries(input).some(
       ([key, value]) =>
-        !['matchCase', 'wholeWord', 'ignoreSpace'].includes(key) ||
+        !['matchCase', 'wholeWord', 'ignoreSpace', 'regularExpression'].includes(key) ||
         (value !== undefined && typeof value !== 'boolean'),
     )
   )
     throw Error('InvalidTextMatchOptions');
-  const { matchCase, wholeWord, ignoreSpace } = input as TextMatchOptions;
+  const { matchCase, wholeWord, ignoreSpace, regularExpression } = input as TextMatchOptions;
   const options = {
     ...(matchCase === false && { matchCase }),
     ...(wholeWord && { wholeWord }),
-    ...(ignoreSpace && { ignoreSpace }),
+    ...(ignoreSpace && !regularExpression && { ignoreSpace }),
+    ...(regularExpression && { regularExpression }),
   };
   return Object.keys(options).length ? Object.freeze(options) : undefined;
+}
+
+const before = (text: string, at: number) => {
+  const low = text.charCodeAt(at - 1);
+  return low >= 0xdc00 && low <= 0xdfff ? text.codePointAt(at - 2)! : low;
+};
+const whole = (text: string, { startUnit, endUnit }: TextRange) =>
+  !(startUnit > 0 && isWord(before(text, startUnit)) && isWord(text.codePointAt(startUnit)!)) &&
+  !(endUnit < text.length && isWord(text.codePointAt(endUnit)!) && isWord(before(text, endUnit)));
+
+/** Matches of a pattern do not overlap, and none is empty. */
+function createPatternMatcher(query: string, { matchCase, wholeWord }: TextMatchOptions) {
+  let pattern: RegExp;
+  try {
+    pattern = new RegExp(query, matchCase === false ? 'giu' : 'gu');
+  } catch {
+    throw Error('InvalidSearchPattern');
+  }
+  return function* matches(text: string): Generator<TextRange> {
+    for (const { 0: found, index } of text.matchAll(pattern)) {
+      const range = { startUnit: index, endUnit: index + found.length };
+      if (found && !(wholeWord && !whole(text, range))) yield range;
+    }
+  };
 }
 
 /** Finds a query in one paragraph after another. */
@@ -91,6 +118,7 @@ export function createTextMatcher(query: string, input?: TextMatchOptions, overl
     };
   }
   validateLiteralQuery(query);
+  if (options.regularExpression) return createPatternMatcher(query, options);
   const matchCase = options.matchCase !== false;
   const read = (text: string, skipSpaces: boolean) => {
     const codes: number[] = [],
@@ -118,13 +146,6 @@ export function createTextMatcher(query: string, input?: TextMatchOptions, overl
     if (wanted[at] === wanted[matched]) matched++;
     prefix[at] = matched;
   }
-  const before = (text: string, at: number) => {
-    const low = text.charCodeAt(at - 1);
-    return low >= 0xdc00 && low <= 0xdfff ? text.codePointAt(at - 2)! : low;
-  };
-  const whole = (text: string, { startUnit, endUnit }: TextRange) =>
-    !(startUnit > 0 && isWord(before(text, startUnit)) && isWord(text.codePointAt(startUnit)!)) &&
-    !(endUnit < text.length && isWord(text.codePointAt(endUnit)!) && isWord(before(text, endUnit)));
   return function* matches(text: string): Generator<TextRange> {
     const { codes, starts, ends } = read(text, skipSpaces);
     for (let at = 0, matched = 0; at < codes.length; at++) {
@@ -137,6 +158,63 @@ export function createTextMatcher(query: string, input?: TextMatchOptions, overl
         yield range;
         matched = overlapping ? prefix[matched - 1] : 0;
       }
+    }
+  };
+}
+
+/** Text of a paragraph, and where in it a field begins or ends. */
+export interface MarkedText {
+  readonly text: string;
+  readonly marks?: readonly number[];
+}
+export interface MarkedRange extends TextRange {
+  /** The parts between the ends of fields, when the match goes over one. */
+  readonly parts?: readonly TextRange[];
+}
+/**
+ * Finds a query in paragraphs of a document, also over the beginning or the end of a field. HWP has
+ * a letter for each of them in its text, which no match sees. HWPX has only the place.
+ */
+export function createMarkedMatcher(
+  format: 'hwp5' | 'hwpx',
+  query: string,
+  input?: TextMatchOptions,
+  overlapping = false,
+) {
+  const matches = createTextMatcher(query, input, overlapping),
+    width = format === 'hwp5' ? 1 : 0;
+  return function* marked({ text, marks }: MarkedText): Generator<MarkedRange> {
+    if (!marks?.length) {
+      yield* matches(text);
+      return;
+    }
+    let bare = text;
+    if (width) {
+      bare = '';
+      for (const [index, mark] of [...marks, text.length].entries())
+        bare += text.slice(index ? marks[index - 1] + 1 : 0, mark);
+    }
+    /** The place of a letter in the whole text. */
+    const placeOf = (unit: number) => {
+      let at = unit;
+      for (const mark of width ? marks : []) {
+        if (mark > at) break;
+        at++;
+      }
+      return at;
+    };
+    for (const found of matches(bare)) {
+      const startUnit = placeOf(found.startUnit),
+        endUnit = placeOf(found.endUnit - 1) + 1;
+      const parts: TextRange[] = [];
+      let from = startUnit;
+      for (const mark of marks) {
+        if (mark <= startUnit || mark >= endUnit) continue;
+        if (mark > from) parts.push({ startUnit: from, endUnit: mark });
+        from = mark + width;
+      }
+      parts.push({ startUnit: from, endUnit });
+      yield { startUnit, endUnit, ...(parts.length > 1 && { parts }) };
     }
   };
 }

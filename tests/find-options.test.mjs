@@ -10,7 +10,7 @@ import {
   SPLICE_TEXT_COMMAND,
 } from '../packages/core/src/index.ts';
 import { createReaderRuntimeFactory } from '../packages/core/src/runtime.ts';
-import { createTextMatcher } from '../packages/core/src/state/text-matcher.ts';
+import { createMarkedMatcher, createTextMatcher } from '../packages/core/src/state/text-matcher.ts';
 
 const wasmModule = await WebAssembly.compile(
   readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
@@ -115,6 +115,94 @@ for (const [format, name] of [
         await editor.undo();
         assert.equal(state().content.paragraphs[0].text.slice(at), text);
       }
+    } finally {
+      await editor.dispose();
+    }
+  });
+
+test('a pattern finds what it describes, and a wrong one is refused', () => {
+  const found = (query, options) =>
+    [...createTextMatcher(query, { regularExpression: true, ...options })(text)].map((at) =>
+      text.slice(at.startUnit, at.endUnit),
+    );
+  assert.deepEqual(found('h\\w+', { matchCase: false }), ['HWP', 'hwpx']);
+  assert.deepEqual(found('한글(?=은)'), ['한글']);
+  assert.deepEqual(found('a{2,}|z*'), ['aaa', 'aa']);
+  assert.deepEqual(found('a{2}', { wholeWord: true }), ['aa']);
+  assert.throws(() => found('('), /InvalidSearchPattern/);
+});
+
+test('a match goes over the ends of a field and tells the parts', () => {
+  const parts = (format, row) =>
+    [...createMarkedMatcher(format, 'cd e')(row)].map((at) => [
+      at.startUnit,
+      at.endUnit,
+      at.parts?.map(({ startUnit, endUnit }) => [startUnit, endUnit]),
+    ]);
+  const cut = [
+    [2, 3],
+    [3, 5],
+  ];
+  assert.deepEqual(parts('hwpx', { text: 'abcd ef', marks: [3] }), [[2, 6, [cut[0], [3, 6]]]]);
+  assert.deepEqual(parts('hwp5', { text: '«abc»d ef', marks: [0, 4] }), [
+    [
+      3,
+      8,
+      [
+        [3, 4],
+        [5, 8],
+      ],
+    ],
+  ]);
+  assert.deepEqual(parts('hwp5', { text: '«abcd e»f', marks: [0, 7] }), [[3, 7, undefined]]);
+});
+
+for (const [format, name] of [
+  ['hwp5', 'hyperlink.hwp'],
+  ['hwpx', 'hyperlink.hwpx'],
+])
+  test(`${format} replaces over the end of a link and keeps the link`, async () => {
+    const editor = createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule }) });
+    const state = () => editor.getEditorState();
+    const first = async () => {
+      const { native } = await editor.getDocumentTextSnapshot({ token: state().token });
+      const { text, marks } = native.rows[0];
+      return format === 'hwp5' ? text : text.slice(0, marks[0]) + '»' + text.slice(marks[0]);
+    };
+    const run = (payload) =>
+      editor.dispatchCommand(REPLACE_ALL_COMMAND, {
+        schemaVersion: 1,
+        layoutToken: state().token,
+        stateVersion: state().stateVersion,
+        ...payload,
+      });
+    try {
+      const bytes = Uint8Array.from(readFileSync(new URL(name, fixtures)));
+      await editor.load(bytes, { format, editable: true });
+      const before = await first();
+      const index = await editor.getDocumentTextSnapshot({ token: state().token });
+      const match = findDocumentTextMatch(index, '스트 naver');
+      assert.equal(match.overField, true);
+      assert.ok(await editor.getDocumentTextSelection(index, match));
+      const over = await run({ query: '스트 naver', replacement: '바꿈' });
+      assert.equal(over.status, 'committed-with-snapshot', over.error);
+      assert.equal(over.replacements, 1);
+      assert.equal(await first(), before.replace('스트» naver', '바꿈»'));
+      await editor.undo();
+      assert.equal(await first(), before);
+      const pattern = await run({
+        query: '\\w+\\.com',
+        replacement: '주소',
+        match: { regularExpression: true },
+      });
+      assert.equal(pattern.status, 'committed-with-snapshot', pattern.error);
+      assert.equal(await first(), before.replace('naver.com', '주소'));
+      const none = await run({
+        query: 'x{9}',
+        replacement: '',
+        match: { regularExpression: true },
+      });
+      assert.equal(none.status, 'known-no-op', none.error);
     } finally {
       await editor.dispose();
     }

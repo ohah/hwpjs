@@ -61,6 +61,7 @@ export function createDocumentTextApi({ wasm, memory, check, prefix }) {
               'replacement',
               'match',
               'within',
+              'edits',
             ].includes(key),
         ) ||
         !binding ||
@@ -77,6 +78,17 @@ export function createDocumentTextApi({ wasm, memory, check, prefix }) {
         value.query.length > 200000 ||
         typeof value.replacement !== 'string' ||
         !validMatch(value.match) ||
+        (value.edits !== undefined &&
+          !(
+            Array.isArray(value.edits) &&
+            value.edits.length <= 4096 &&
+            Array.from(value.edits).every(
+              (edit) =>
+                [edit?.row, edit?.startUnit, edit?.endUnit].every(
+                  (at) => Number.isSafeInteger(at) && at >= 0,
+                ) && typeof edit.text === 'string',
+            )
+          )) ||
         (value.within !== undefined &&
           ![value.within?.from, value.within?.to].every(
             (point) => Number.isSafeInteger(point?.row) && Number.isSafeInteger(point?.unit),

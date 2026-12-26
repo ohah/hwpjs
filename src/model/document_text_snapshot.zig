@@ -11,6 +11,8 @@ pub const Row = struct {
     paragraph: u32,
     ref: []const u8,
     text: []const u8,
+    /// Where a field begins or ends. In HWP a letter of the text stands there, in HWPX none does.
+    marks: []const u32 = &.{},
     /// Private current model provenance; serialized only by a separate checked
     /// Native target resolver, not granted to a writer by this read response.
     source: Source,
@@ -60,6 +62,9 @@ pub const Snapshot = struct {
         self.* = undefined;
     }
     pub fn append(self: *Snapshot, section: usize, source: Source, text: []const u8) !void {
+        return self.appendMarked(section, source, text, &.{});
+    }
+    pub fn appendMarked(self: *Snapshot, section: usize, source: Source, text: []const u8, marks: []const u32) !void {
         if (section >= self.coverage.sections.len or self.rows.items.len >= self.coverage.paragraphs) return error.InvalidDocumentTextCoverage;
         if (self.section_counts[section] >= self.coverage.sections[section].paragraphs) return error.InvalidDocumentTextCoverage;
         const units = try @import("independent_text_edits.zig").utf16Units(text);
@@ -78,6 +83,7 @@ pub const Snapshot = struct {
             .paragraph = logical,
             .ref = try @import("document_text_binding.zig").reference(a, self.issuer, self.binding.revision, .{ .section = section, .paragraph = logical }),
             .text = try a.dupe(u8, text),
+            .marks = try a.dupe(u32, marks),
             .source = source,
         });
         owner_slot.value_ptr.* = self.rows.items.len - 1;
@@ -163,7 +169,10 @@ pub const Snapshot = struct {
         try j.endObject();
         try j.objectField("rows");
         try j.beginArray();
-        for (self.rows.items) |row| try j.write(.{ .ordinal = row.ordinal, .section = row.section, .paragraph = row.paragraph, .ref = row.ref, .text = row.text });
+        for (self.rows.items) |row| if (row.marks.len == 0)
+            try j.write(.{ .ordinal = row.ordinal, .section = row.section, .paragraph = row.paragraph, .ref = row.ref, .text = row.text })
+        else
+            try j.write(.{ .ordinal = row.ordinal, .section = row.section, .paragraph = row.paragraph, .ref = row.ref, .text = row.text, .marks = row.marks });
         try j.endArray();
         try j.endObject();
     }

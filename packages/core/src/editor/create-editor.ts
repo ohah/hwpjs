@@ -2925,8 +2925,12 @@ export function createEditor(options: CreateEditorOptions) {
                 binding: plan.binding,
                 query: plan.query,
                 replacement: plan.replacement,
-                ...(match && { match }),
-                ...(plan.within && { within: plan.within }),
+                ...(plan.places
+                  ? { edits: plan.places }
+                  : {
+                      ...(match && { match }),
+                      ...(plan.within && { within: plan.within }),
+                    }),
               },
             },
             payload.layoutToken,

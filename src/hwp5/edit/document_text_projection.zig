@@ -12,11 +12,14 @@ pub const Projection = struct {
     raw: []u8,
     text: []u8,
     spans: []Span,
+    /// Letters of `text` that stand for the ends of a field.
+    marks: []u32,
     source_units: u32,
     pub fn deinit(self: *Projection, a: std.mem.Allocator) void {
         a.free(self.raw);
         a.free(self.text);
         a.free(self.spans);
+        a.free(self.marks);
         self.* = undefined;
     }
 };
@@ -29,6 +32,8 @@ pub fn read(a: std.mem.Allocator, raw: []const u8) !Projection {
     defer text.deinit(a);
     var spans: std.ArrayList(Span) = .empty;
     defer spans.deinit(a);
+    var marks: std.ArrayList(u32) = .empty;
+    defer marks.deinit(a);
     var units: u32 = 0;
     var ended = false;
     while (try tokens.next()) |token| {
@@ -64,6 +69,7 @@ pub fn read(a: std.mem.Allocator, raw: []const u8) !Projection {
                     else => "\xef\xbf\xbc",
                 };
                 try text.appendSlice(a, visible);
+                if (control.code == 3 or control.code == 4) try marks.append(a, units);
                 units = std.math.add(u32, units, 1) catch return error.LimitExceeded;
                 // Inline/extended anchors and reserved controls remain barriers.
                 protected = control.code != 10 and control.code != 24 and control.code != 30 and control.code != 31;
@@ -76,7 +82,9 @@ pub fn read(a: std.mem.Allocator, raw: []const u8) !Projection {
     errdefer a.free(owned_text);
     const owned_raw = try a.dupe(u8, raw);
     errdefer a.free(owned_raw);
-    return .{ .raw = owned_raw, .text = owned_text, .spans = try spans.toOwnedSlice(a), .source_units = @intCast(raw.len / 2 - 1) };
+    const owned_marks = try marks.toOwnedSlice(a);
+    errdefer a.free(owned_marks);
+    return .{ .raw = owned_raw, .text = owned_text, .marks = owned_marks, .spans = try spans.toOwnedSlice(a), .source_units = @intCast(raw.len / 2 - 1) };
 }
 
 pub const PreparedEdits = struct {

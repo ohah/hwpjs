@@ -3,7 +3,7 @@ import { validDocumentTextReadStamp } from '../../../../js/document-text-read-st
 import type { EditorState, StateToken } from './editor-state.ts';
 import { copyOwned, freezeDTO } from './owned.ts';
 import { validateToken } from '../commands/selection.ts';
-import { createTextMatcher, type TextMatchOptions } from './text-matcher.ts';
+import { createMarkedMatcher, type TextMatchOptions } from './text-matcher.ts';
 import { isWellFormedText } from './text-scalar.ts';
 
 /** A Native read inventory, independent of the currently painted/windowed rows.
@@ -15,6 +15,8 @@ export interface DocumentTextRow {
   readonly paragraph: number;
   readonly ref: string;
   readonly text: string;
+  /** Where a field begins or ends, in order. In HWP a letter of the text stands there. */
+  readonly marks?: readonly number[];
 }
 export interface DocumentTextSnapshot {
   readonly schemaVersion: 1;
@@ -46,6 +48,8 @@ export interface DocumentTextMatch {
   readonly startUnit: number;
   readonly endUnit: number;
   readonly expectedOriginal: string;
+  /** The match goes over the beginning or the end of a field, which a splice does not. */
+  readonly overField?: true;
 }
 const indices = new WeakMap<DocumentTextIndex, ReadonlyMap<string, DocumentTextRow>>();
 const uint = (v: unknown): v is number =>
@@ -107,7 +111,15 @@ export function createDocumentTextIndex(state: EditorState, input: unknown): Doc
       row.ref.length > 256 ||
       byRef.has(row.ref) ||
       typeof row.text !== 'string' ||
-      !isWellFormedText(row.text)
+      !isWellFormedText(row.text) ||
+      (row.marks !== undefined &&
+        !(
+          Array.isArray(row.marks) &&
+          row.marks.every(
+            (mark: unknown, at: number, marks: number[]) =>
+              uint(mark) && mark <= row.text.length && (at === 0 || mark > marks[at - 1]),
+          )
+        ))
     )
       throw Error('InvalidDocumentTextRow');
     const key = `${row.section}:${row.paragraph}`;
@@ -161,9 +173,9 @@ export function* documentTextMatches(
   match?: TextMatchOptions,
 ): Generator<DocumentTextMatch> {
   if (!indices.has(index)) throw Error('InvalidDocumentTextIndex');
-  const matches = createTextMatcher(query, match, overlapping);
+  const matches = createMarkedMatcher(index.native.format, query, match, overlapping);
   for (const row of index.native.rows)
-    for (const { startUnit, endUnit } of matches(row.text))
+    for (const { startUnit, endUnit, parts } of matches(row))
       yield freezeDTO({
         executionAuthority: false,
         token: index.token,
@@ -176,6 +188,7 @@ export function* documentTextMatches(
         startUnit,
         endUnit,
         expectedOriginal: row.text.slice(startUnit, endUnit),
+        ...(parts && { overField: true as const }),
       });
 }
 

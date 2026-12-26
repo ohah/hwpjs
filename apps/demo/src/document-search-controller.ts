@@ -36,7 +36,10 @@ export interface DocumentSearchRequest {
   readonly wrap?: boolean;
   readonly match?: TextMatchOptions;
   readonly current?: () => boolean;
+  /** Where to begin in place of the caret. */
+  readonly from?: Readonly<{ row: number; unit: number }>;
 }
+const searchOf = (query: string, match?: TextMatchOptions) => JSON.stringify([query, match ?? {}]);
 /** UI lifecycle only. Complete Native observation and literal matching remain
  * Core-owned; painted-owner selection remains the current Surface's job. */
 export function createDocumentSearchController({
@@ -82,6 +85,11 @@ export function createDocumentSearchController({
   });
   return {
     reset,
+    /** The match of this search that is still selected as it was found. */
+    selected: (query: string, match?: TextMatchOptions): DocumentTextMatch | null =>
+      cursor?.state === editor.getEditorState() && cursor.search === searchOf(query, match)
+        ? cursor.match
+        : null,
     /** The selected text as a part of the whole text. Null for a caret without a selection. */
     async selectedRange(current: () => boolean): Promise<DocumentTextRange | null> {
       const read = getCaret?.();
@@ -115,7 +123,7 @@ export function createDocumentSearchController({
       const query = input.query,
         direction = input.direction ?? 'forward',
         wrap = input.wrap !== false,
-        search = JSON.stringify([query, input.match ?? {}]);
+        search = searchOf(query, input.match);
       const current = input.current ?? (() => true);
       const observedEpoch = epoch;
       const initial = editor.getEditorState();
@@ -152,6 +160,11 @@ export function createDocumentSearchController({
             token: observed.token,
           });
           if (!active()) return { status: 'cancelled' };
+          const start = input.from && index.native.rows[input.from.row];
+          if (!anchor && start) {
+            const unit = Math.min(input.from!.unit, start.text.length);
+            anchor = { ref: start.ref, startUnit: unit, endUnit: unit };
+          }
           if (!anchor && revealAttempt === 0 && getCaret) {
             const read = getCaret();
             if (read.status === 'unavailable') throw Error(read.reason);

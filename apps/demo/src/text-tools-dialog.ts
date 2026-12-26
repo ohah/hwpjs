@@ -9,11 +9,13 @@ export interface SearchDraft {
   matchCase: boolean;
   wholeWord: boolean;
   ignoreSpace: boolean;
+  regularExpression: boolean;
 }
 const choices = [
   ['matchCase', '대소문자 구별', 'search-match-case'],
   ['wholeWord', '온전한 낱말', 'search-whole-word'],
   ['ignoreSpace', '띄어쓰기 무시', 'search-ignore-space'],
+  ['regularExpression', '조건식 사용', 'search-regular-expression'],
 ] as const;
 export function createTextToolsDialog(
   root: HTMLElement,
@@ -191,7 +193,9 @@ export function createTextToolsDialog(
       refresh();
     },
     getDraft(): SearchDraft {
-      const [matchCase, wholeWord, ignoreSpace] = boxes.map((box) => box.checked);
+      const [matchCase, wholeWord, ignoreSpace, regularExpression] = boxes.map(
+        (box) => box.checked,
+      );
       return {
         query: query.input.value,
         replacement: replacement.input.value,
@@ -199,6 +203,7 @@ export function createTextToolsDialog(
         matchCase,
         wholeWord,
         ignoreSpace,
+        regularExpression,
       };
     },
     setBusy(value: boolean) {

@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { createTextToolsDialog, type SearchDraft } from '../src/text-tools-dialog.ts';
 import { documentFixture, all, fire } from './formatting-dialog-test-dom.ts';
 // 순수 이벤트·DOM/CSS 계약이다. 실제 픽셀·브라우저 포커스·Native 검색 증거가 아니다.
-const plain = { matchCase: false, wholeWord: false, ignoreSpace: false };
+const plain = {
+  matchCase: false,
+  wholeWord: false,
+  ignoreSpace: false,
+  regularExpression: false,
+};
 function fixture(
   draft: SearchDraft = { query: '찾기', replacement: '교체', direction: 'down', ...plain },
 ) {

@@ -41,7 +41,7 @@ pub fn read(a: std.mem.Allocator, document: *const model.Document, tables: []con
                 const text = try @import("plain_text_content.zig").editableTextBytes(scratch, section.paragraphs[index]);
                 var projection = try @import("document_text_projection.zig").read(scratch, text);
                 defer projection.deinit(scratch);
-                try result.append(section_index, .{ .paragraph = index }, projection.text);
+                try result.appendMarked(section_index, .{ .paragraph = index }, projection.text, projection.marks);
             },
             .created_cell => |point| {
                 if (point.section != section_index) return error.SourceBindingMismatch;

@@ -19,7 +19,7 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8) !Request {
         .duplicate_field_behavior = .@"error",
         .max_value_len = @import("../model/text_transaction.zig").limits.request_bytes,
     });
-    try fields.keys(root, &.{ "schemaVersion", "scope", "binding", "query", "replacement", "match", "within" });
+    try fields.keys(root, &.{ "schemaVersion", "scope", "binding", "query", "replacement", "match", "within", "edits" });
     if (try fields.uint(try fields.required(root, "schemaVersion"), 0xffffffff) != 1) return error.InvalidTextTransactionSchema;
     if (!std.mem.eql(u8, try fields.string(try fields.required(root, "scope")), "native-document-text")) return error.InvalidTextTransactionScope;
     const binding = try fields.decodeBinding(try fields.required(root, "binding"), false);
@@ -40,6 +40,21 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8) !Request {
     if (fields.get(root, "within")) |range| {
         try fields.keys(range, &.{ "from", "to" });
         value.within = .{ .from = try point(try fields.required(range, "from")), .to = try point(try fields.required(range, "to")) };
+    }
+    if (fields.get(root, "edits")) |list| {
+        if (list != .array) return error.InvalidFormattingType;
+        const edits = try owned.alloc(@import("../model/document_replace_all.zig").Edit, list.array.items.len);
+        for (list.array.items, edits) |item, *edit| {
+            try fields.keys(item, &.{ "row", "startUnit", "endUnit", "text" });
+            edit.* = .{
+                .row = @intCast(try fields.uint(try fields.required(item, "row"), 0xffffffff)),
+                .start = @intCast(try fields.uint(try fields.required(item, "startUnit"), 0xffffffff)),
+                .end = @intCast(try fields.uint(try fields.required(item, "endUnit"), 0xffffffff)),
+                .text = try fields.string(try fields.required(item, "text")),
+            };
+            _ = try @import("../model/independent_text_edits.zig").utf16Units(edit.text);
+        }
+        value.edits = edits;
     }
     return .{ .arena = arena, .value = value };
 }

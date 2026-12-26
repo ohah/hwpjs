@@ -63,6 +63,8 @@ pub fn observe(a: std.mem.Allocator, live: *const editor.Session, lifetime: @imp
         const read_limits = try @import("document_text_read_options.zig").fromSession(saved.options);
         var read_context = try @import("control_text_read_context.zig").Context.init(a, &section.tree, physical.paragraphs, read_limits);
         defer read_context.deinit();
+        var fields = try @import("field_spans.zig").collect(a, &section.tree, read_limits.max_bytes);
+        defer fields.deinit(a);
         for (physical.paragraphs, owners, 0..) |*paragraph, owner, current_index| {
             const observed = try read_context.copyVisibleText(a, current_index, paragraph.template_element, read_limits.max_bytes);
             defer a.free(observed);
@@ -70,11 +72,36 @@ pub fn observe(a: std.mem.Allocator, live: *const editor.Session, lifetime: @imp
                 .source => |index| .{ .paragraph = index },
                 .cell => |cell| .{ .created_cell = cell },
             };
-            try result.append(section_index, source, observed);
+            const marks = try fieldMarks(a, &section.tree, fields, paragraph.template_element, (try read_context.rowByIndex(current_index, paragraph.template_element)).segments);
+            defer a.free(marks);
+            try result.appendMarked(section_index, source, observed, marks);
         }
     }
     try result.validateComplete();
     try inventory.assertCurrent(live);
     try proof.assertCurrent(live, &saved);
     return .{ .snapshot = result, .pending_positions = pending, .owner = live, .source_pointer = live.source.ptr, .sections_pointer = live.sections.ptr, .serial = live.mutation_serial, .active = live.history_transaction_active };
+}
+
+/// Places in the text of a paragraph where a field begins or ends, in order. Its first and last
+/// place are left out, as nothing goes across them.
+fn fieldMarks(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, fields: @import("field_spans.zig").Spans, paragraph: usize, segments: []const @import("paragraph_text_positions.zig").Segment) ![]u32 {
+    var marks: std.ArrayList(u32) = .empty;
+    errdefer marks.deinit(a);
+    const own = tree.elements[paragraph];
+    for (fields.items) |field| for ([2]usize{ field.start, field.end }) |at| {
+        if (at <= own.start_tag.start or at >= own.end) continue;
+        for (segments, 0..) |segment, index| if (segment.source_start >= at) {
+            if (index != 0) try marks.append(a, @intCast(segment.start_unit));
+            break;
+        };
+    };
+    std.mem.sort(u32, marks.items, {}, std.sort.asc(u32));
+    var kept: usize = 0;
+    for (marks.items) |mark| if (kept == 0 or marks.items[kept - 1] != mark) {
+        marks.items[kept] = mark;
+        kept += 1;
+    };
+    marks.shrinkRetainingCapacity(kept);
+    return marks.toOwnedSlice(a);
 }

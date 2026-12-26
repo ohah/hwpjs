@@ -6,7 +6,7 @@ import {
 import { copyOwned, freezeDTO } from '../state/owned.ts';
 import { validateLiteralQuery } from '../state/literal-matches.ts';
 import {
-  createTextMatcher,
+  createMarkedMatcher,
   checkedTextRange,
   rangeHolds,
   textMatchOptions,
@@ -38,6 +38,8 @@ export interface DocumentReplaceAllRequest {
 export interface DocumentReplacementGroup {
   /** Read locator only; the Native adapter must resolve it in the bound session. */
   readonly ref: string;
+  /** Its place among the rows of the snapshot. */
+  readonly row: number;
   readonly beforeUnits: number;
   readonly edits: readonly Readonly<{
     startUnit: number;
@@ -94,7 +96,10 @@ export function planDocumentReplaceAll(
   // Enforce budgets before allocating the query prefix table.
   const within = checkedTextRange(request.within, index.native.rows);
   const match = textMatchOptions(request.match),
-    matches = createTextMatcher(request.query, match);
+    matches = createMarkedMatcher(index.native.format, request.query, match);
+  // The engine looks for a literal query itself. A pattern, and a match over the end of a field,
+  // give it the places. The part in front takes the new text then.
+  let placed = match?.regularExpression === true;
   let bytesPerMatch = 0;
   for (const scalar of request.replacement) {
     const code = scalar.codePointAt(0)!;
@@ -114,22 +119,25 @@ export function planDocumentReplaceAll(
       expectedOriginal: string;
       text: string;
     }[] = [];
-    for (const { startUnit, endUnit } of matches(row.text)) {
+    for (const { startUnit, endUnit, parts } of matches(row)) {
       if (within && !rangeHolds(within, row.ordinal, { startUnit, endUnit })) continue;
       matchCount = add(matchCount, 1, limits.matches);
-      matchedUnits = add(matchedUnits, endUnit - startUnit, limits.snapshotUnits);
       insertedUnits = add(insertedUnits, request.replacement.length, limits.insertedUnits);
       insertedBytes = add(insertedBytes, bytesPerMatch, limits.insertedBytes);
       // Exact identity replacements stay in the plan: Native still checks every
       // match and coverage; neither an unsupported owner nor a no-op is skipped.
-      edits.push({
-        startUnit,
-        endUnit,
-        expectedOriginal: row.text.slice(startUnit, endUnit),
-        text: request.replacement,
-      });
+      placed ||= parts !== undefined;
+      for (const [at, part] of (parts ?? [{ startUnit, endUnit }]).entries()) {
+        matchedUnits = add(matchedUnits, part.endUnit - part.startUnit, limits.snapshotUnits);
+        edits.push({
+          ...part,
+          expectedOriginal: row.text.slice(part.startUnit, part.endUnit),
+          text: at ? '' : request.replacement,
+        });
+      }
     }
-    if (edits.length) groups.push({ ref: row.ref, beforeUnits: row.text.length, edits });
+    if (edits.length)
+      groups.push({ ref: row.ref, row: row.ordinal, beforeUnits: row.text.length, edits });
   }
   const outputUnits = add(snapshotUnits - matchedUnits, insertedUnits, limits.outputUnits);
   return freezeDTO({
@@ -148,6 +156,11 @@ export function planDocumentReplaceAll(
     requiresNativePreflight: true as const,
     matchCount,
     groups,
+    ...(placed && {
+      places: groups.flatMap(({ row, edits }) =>
+        edits.map(({ startUnit, endUnit, text }) => ({ row, startUnit, endUnit, text })),
+      ),
+    }),
     totals: { snapshotUnits, matchedUnits, insertedUnits, insertedBytes, outputUnits },
   });
 }

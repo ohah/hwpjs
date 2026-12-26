@@ -29,11 +29,18 @@ const emptyDraft: SearchDraft = {
   matchCase: false,
   wholeWord: false,
   ignoreSpace: false,
+  regularExpression: false,
 };
-const matchOptions = ({ matchCase, wholeWord, ignoreSpace }: SearchDraft): TextMatchOptions => ({
+const matchOptions = ({
   matchCase,
   wholeWord,
   ignoreSpace,
+  regularExpression,
+}: SearchDraft): TextMatchOptions => ({
+  matchCase,
+  wholeWord,
+  ignoreSpace,
+  regularExpression,
 });
 /** What the last search looked for. Another choice in the dialog starts a new one. */
 const searchKey = (draft: SearchDraft) => JSON.stringify([draft.query, matchOptions(draft)]);
@@ -157,15 +164,18 @@ export function createTextToolsBridge({
       'UnsupportedAtomicRuntime',
       'IncompleteDocumentTextSnapshot',
     ].includes(message);
-    const human = stale
-      ? '문서나 검색 조건이 바뀌었습니다. 다시 찾아주세요.'
-      : unavailable
-        ? '현재 문서에서는 전체 검색을 준비할 수 없습니다.'
-        : message === 'DocumentSearchCaretUnavailable'
-          ? '현재 커서 위치를 확인할 수 없습니다. 문서에서 찾기 시작할 위치를 다시 선택해주세요.'
-          : message === 'DocumentSearchSelectionUnavailable'
-            ? '일치하는 내용은 찾았지만 현재 화면에서 선택할 수 없습니다.'
-            : '찾기·바꾸기를 완료하지 못했습니다. 문서 상태를 확인한 뒤 다시 시도해주세요.';
+    const human =
+      message === 'InvalidSearchPattern'
+        ? '조건식이 올바르지 않습니다. 괄호나 기호를 확인하세요.'
+        : stale
+          ? '문서나 검색 조건이 바뀌었습니다. 다시 찾아주세요.'
+          : unavailable
+            ? '현재 문서에서는 전체 검색을 준비할 수 없습니다.'
+            : message === 'DocumentSearchCaretUnavailable'
+              ? '현재 커서 위치를 확인할 수 없습니다. 문서에서 찾기 시작할 위치를 다시 선택해주세요.'
+              : message === 'DocumentSearchSelectionUnavailable'
+                ? '일치하는 내용은 찾았지만 현재 화면에서 선택할 수 없습니다.'
+                : '찾기·바꾸기를 완료하지 못했습니다. 문서 상태를 확인한 뒤 다시 시도해주세요.';
     onStatus(human);
     view?.setStatus(human);
   };
@@ -199,6 +209,7 @@ export function createTextToolsBridge({
     continuing: boolean,
     override?: SearchDirection,
     done = '',
+    from?: Readonly<{ row: number; unit: number }>,
   ) => {
     const values = current(),
       text = values.query,
@@ -227,6 +238,7 @@ export function createTextToolsBridge({
       direction: requestedMode === 'up' ? 'backward' : 'forward',
       wrap: requestedMode === 'all' || continuing,
       match: matchOptions(values),
+      ...(from && { from }),
       current: () =>
         active() && searchKey(current()) === key && current().direction === values.direction,
     });
@@ -274,7 +286,9 @@ export function createTextToolsBridge({
         state = editor.getEditorState();
       // Nothing to replace yet: show the match that the next press replaces.
       const match = matchOptions(values);
-      if (!selectionMatchesText(state, values.query, match)) {
+      const found = search.selected(values.query, match),
+        overField = found?.overField === true;
+      if (!overField && !selectionMatchesText(state, values.query, match)) {
         await findNext(active, false);
         return;
       }
@@ -283,6 +297,27 @@ export function createTextToolsBridge({
       if (!active()) return;
       if (editor.getEditorState().stateVersion !== state.stateVersion)
         throw Error('StaleSearchSelection');
+      if (overField) {
+        // The part in front of the end of the field takes the new text, and the field stays.
+        const { ordinal: row, startUnit, endUnit } = found!;
+        const replaced = await editor.dispatchCommand(REPLACE_ALL_COMMAND, {
+          schemaVersion: 1,
+          query: values.query,
+          replacement: text,
+          match,
+          within: { from: { row, unit: startUnit }, to: { row, unit: endUnit } },
+          layoutToken: state.token,
+          stateVersion: state.stateVersion,
+        });
+        if (!active()) return;
+        if (replaced.error) throw Error(replaced.error);
+        clearContinuation();
+        await findNext(active, false, undefined, '바꿨습니다. ', {
+          row,
+          unit: startUnit + (values.direction === 'up' ? 0 : text.length),
+        });
+        return;
+      }
       const result = await editor.dispatchCommand(SPLICE_TEXT_COMMAND, {
         target: state.selection as SelectionTarget,
         text,

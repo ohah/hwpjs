@@ -22,6 +22,7 @@ pub const Service = struct {
         if (plan.groups.len == 0) return false;
         // A replacement stays on the line of its match.
         if (@import("plain_text.zig").hasControls(request.replacement)) return error.UnsupportedTextControl;
+        if (request.edits) |edits| for (edits) |edit_text| if (@import("plain_text.zig").hasControls(edit_text.text)) return error.UnsupportedTextControl;
         return self.history.apply(self.session, .{ .splice_document_text = plan.groups });
     }
 };
