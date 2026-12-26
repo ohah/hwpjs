@@ -1,4 +1,5 @@
-// Only whole inline table anchors: all measured cell rows share this host line's page.
+// Only whole inline table anchors: all measured cell rows share this host line's page. A table with
+// rows of its own may stand beside the text, and then names the cells of the row.
 // This does not assign references to a split CELL fragment.
 export function sourceTableLineReferences(anchors, tables) {
   const references = [],
@@ -15,11 +16,11 @@ export function sourceTableLineReferences(anchors, tables) {
     if (
       !table ||
       table.tableNode !== anchor.tableNode ||
-      table.sourceGeometry?.geometry?.treat_as_character !== true ||
+      (source.ownRow !== true && table.sourceGeometry?.geometry?.treat_as_character !== true) ||
       !Array.isArray(table.cells)
     )
       throw new Error('InvalidSourceTableLineReferences');
-    for (const cell of table.cells) {
+    for (const cell of source.cells?.map((index) => table.cells[index]) ?? table.cells) {
       const flow = source.measured.flows.get(cell.listNode);
       if (!Array.isArray(cell.paragraphs) || !Array.isArray(flow?.rows))
         throw new Error('InvalidSourceTableLineReferences');

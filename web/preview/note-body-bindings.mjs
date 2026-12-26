@@ -49,7 +49,10 @@ export function bindNoteBodies(
     : null;
   if (drawingReferences && drawingReferences.state !== 'selected') return drawingReferences;
   if (bodyCellTables.length) {
-    const selected = selectNoteSourceTables({ ...content, tables: bodyCellTables });
+    const selected = selectNoteSourceTables(
+      { ...content, tables: bodyCellTables },
+      { floatingBodies: true },
+    );
     if (selected.state !== 'selected') return selected;
     if (selected.noteTables.length) return unavailable('InvalidNoteBodyBindings');
     for (const table of selected.bodyTables)

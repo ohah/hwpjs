@@ -57,7 +57,10 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
       noteTables.includes(table) || cellReferenceOwners.has(`${table.section}:${table.tableNode}`),
   );
   const sourceTables = bindingTables.length
-    ? selectNoteSourceTables({ ...content, tables: bindingTables }, { floatingNotes: true })
+    ? selectNoteSourceTables(
+        { ...content, tables: bindingTables },
+        { floatingNotes: true, floatingBodies: true },
+      )
     : null;
   if (sourceTables && sourceTables.state !== 'selected') return sourceTables;
   const drawingOwners = selectDrawingNoteReferenceOwners({

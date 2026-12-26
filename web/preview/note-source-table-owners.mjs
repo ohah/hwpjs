@@ -1,10 +1,14 @@
 import { mixedInlineTablePolicy } from './mixed-inline-table-policy.mjs';
 
 /** Resolve source body/note table ownership before measuring or binding notes. */
-export function selectNoteSourceTables(content, { floatingNotes = false } = {}) {
+export function selectNoteSourceTables(
+  content,
+  { floatingNotes = false, floatingBodies = false } = {},
+) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (!content || typeof content !== 'object') return fail('InvalidNoteSourceBodyTables');
-  if (typeof floatingNotes !== 'boolean') return fail('InvalidNoteSourceBodyTables');
+  if (typeof floatingNotes !== 'boolean' || typeof floatingBodies !== 'boolean')
+    return fail('InvalidNoteSourceBodyTables');
   const tables = content.tables ?? [],
     cells = new Set(),
     bodyCells = new Set(),
@@ -73,13 +77,15 @@ export function selectNoteSourceTables(content, { floatingNotes = false } = {}) 
       whole: true,
       diagnostics: content.tableGeometryErrors,
     });
-    const floatingNote =
-      floatingNotes &&
-      policy.reasons?.length === 1 &&
-      policy.reasons[0] === 'FloatingTable' &&
+    // The page layout places the tables of the text itself; only their owners are read here.
+    const placed = ['FloatingTable', ...(hosts[0]?.host === 'body' ? ['TableCaption'] : [])];
+    const floating =
+      policy.reasons?.every((reason) => placed.includes(reason)) &&
       hosts.length === 1 &&
-      ['footnote', 'endnote'].includes(hosts[0].host);
-    if (policy.state !== 'supported' && !floatingNote) {
+      (['footnote', 'endnote'].includes(hosts[0].host)
+        ? floatingNotes
+        : floatingBodies && hosts[0].host === 'body');
+    if (policy.state !== 'supported' && !floating) {
       const host = hosts.length === 1 ? hosts[0] : null,
         context = host?.note_context;
       return {

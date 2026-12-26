@@ -178,7 +178,7 @@ export function planMultipleTablePages(entries, sequence, setting, flows, option
       );
   }
   if (seen.size !== entries.length) return unavailable('IncompleteMultipleTablePlan');
-  const references = wholeTableNoteReferences(entries, rows, options.columnBottom);
+  const references = wholeTableNoteReferences(entries, rows, options.columnBottom, prepared);
   if (references.state !== 'bound') return references;
   const layout = prepared.some((plan) => plan.repeatedHeader)
     ? paginateRepeatedTableBands(references.rows, setting, flows, options, prepared)

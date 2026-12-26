@@ -288,7 +288,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     if (rows.length > maxRows) return fail('TablePagePlanLimit');
   }
   if (seen.size !== entries.length) return fail('IncompleteMultipleTablePlan');
-  const references = wholeTableNoteReferences(entries, rows, options.columnBottom);
+  const references = wholeTableNoteReferences(entries, rows, options.columnBottom, bandPlans);
   if (references.state !== 'bound') return references;
   const layout = paginate(references.rows, setting, flows, { ...options, minimumRowPage });
   if (!layout || typeof layout !== 'object') return fail('InvalidCellBodyPagination');

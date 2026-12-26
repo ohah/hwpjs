@@ -4,8 +4,8 @@ import {
 } from './footnote-column-reservation.mjs';
 import { sourceTableLineReferences } from './source-table-line-references.mjs';
 
-// Only the exact whole-table anchor row owns its cell references.
-export function wholeTableNoteReferences(entries, rows, columnBottom) {
+// Only the exact whole-table anchor row owns its cell references. A row of bands owns those of its cells.
+export function wholeTableNoteReferences(entries, rows, columnBottom, plans = []) {
   if (!isFootnoteColumnReservation(columnBottom)) return { state: 'bound', rows };
   try {
     return {
@@ -29,8 +29,18 @@ export function wholeTableNoteReferences(entries, rows, columnBottom) {
             )
           )
             continue;
-          if (entry.splitMode !== 'whole') throw new Error('MissingCellFootnoteBandReservation');
-          sources.set(entry.table.tableNode, { table: entry.table, measured: entry.measured });
+          const cells =
+            entry.splitMode === 'whole'
+              ? undefined
+              : row.tableIndex === index && plans[index]?.selected?.[row.bandOrdinal]?.cells;
+          if (entry.splitMode !== 'whole' && !cells)
+            throw new Error('MissingCellFootnoteBandReservation');
+          sources.set(entry.table.tableNode, {
+            table: entry.table,
+            measured: entry.measured,
+            ownRow: true,
+            cells,
+          });
           anchors.push({ tableNode: entry.table.tableNode });
         }
         return anchors.length
