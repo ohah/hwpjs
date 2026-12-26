@@ -581,7 +581,9 @@ export async function mountDemo(
       host?.selectDocumentText?.(observation, current, match) ?? Promise.resolve(null),
     onStatus: note,
     onClose: () => {
-      host?.focus?.();
+      // The search leaves the object alone, unless something else was selected meanwhile.
+      if (host?.getSelectedObject?.()) dialogObject = undefined;
+      returnToObject();
     },
     onPresentationChange: () => shell.update(),
     resolveShortcut: (event) => shortcuts?.resolveCommand(event),
@@ -2141,7 +2143,9 @@ export async function mountDemo(
       symbols.open();
       return;
     }
+    const searched = host?.getSelectedObject?.() ?? undefined;
     if (await textTools.action(action)) {
+      dialogObject = searched ?? dialogObject;
       shell.update();
       return;
     }
