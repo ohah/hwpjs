@@ -1,3 +1,33 @@
+/**
+ * All rows share the boundaries of the columns, whatever widths their cells say. Each boundary stands
+ * as far to the left as the cells that end there allow: of 59,959 cells with saved lines, 59,925 are
+ * exactly that wide. So a row that is too short ends in a wider cell.
+ */
+function sharedBoundaries(table) {
+  const ending = Array.from({ length: table.columns + 1 }, () => []);
+  for (const cell of table.cells) ending[cell.column + cell.columnSpan].push(cell);
+  const boundaries = [0];
+  for (let column = 1; column <= table.columns; column++)
+    boundaries.push(
+      ending[column].reduce(
+        (x, cell) => Math.max(x, boundaries[cell.column] + cell.width),
+        boundaries[column - 1],
+      ),
+    );
+  const width = boundaries.at(-1);
+  return {
+    state: 'resolved',
+    cells: table.cells.map(({ listNode, column, columnSpan }) => ({
+      listNode,
+      x: boundaries[column],
+      width: boundaries[column + columnSpan] - boundaries[column],
+    })),
+    rowWidths: Array(table.rows).fill(width),
+    width,
+    evidence: { kind: 'source-shared-column-boundaries' },
+  };
+}
+
 // 논리 열 주소는 공유하되 행마다 다른 물리 셀 경계를 보존합니다. 단위는 원본 HU입니다.
 export function sourceTableRowHorizontals(
   table,
@@ -75,6 +105,7 @@ export function sourceTableRowHorizontals(
       return { ...fail('IncompleteSourceTableRowCoverage'), row, column };
     rowWidths.push(x);
   }
+  if (settleSpans) return sharedBoundaries(table);
   return {
     state: 'resolved',
     cells: table.cells.map((cell) => boxes.get(cell.listNode)),

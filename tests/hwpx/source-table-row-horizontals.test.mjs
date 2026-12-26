@@ -93,7 +93,7 @@ test('merged rows use exact source widths and spanning cells must keep the same 
   assert.equal(sourceTableRowHorizontals(moved).error, 'ConflictingSourceSpanningCellPosition');
 });
 
-test('row-local grid and both cell measurement passes preserve the same physical source widths', () => {
+test('a grid of conflicting rows and both cell measurement passes share the boundaries of the columns', () => {
   const table = { ...fixture(), section: 0, tableNode: 9 };
   table.cells = table.cells.map((cell, index) => ({ ...cell, height: 750, paragraphs: [index] }));
   const source = tableSourceHorizontalLayout(table);
@@ -102,7 +102,8 @@ test('row-local grid and both cell measurement passes preserve the same physical
   const grid = tableGrid(table, { x: 30, ...source.gridOptions });
   assert.equal(grid.columns, null);
   assert.equal(grid.width, 400 / 75);
-  assert.equal(grid.cells[1].width, 200 / 75);
+  // The first row says 200. It ends with the longer one.
+  assert.equal(grid.cells[1].width, 300 / 75);
   assert.equal(grid.cells[3].width, 300 / 75);
   assert.equal(grid.cells[1].x, grid.cells[3].x);
   assert.throws(() => tableGrid(table, { sourceRowHorizontals: true, columnWidths: [40, 40] }));
@@ -120,8 +121,9 @@ test('row-local grid and both cell measurement passes preserve the same physical
   });
   assert.equal(measured.state, 'measured', measured.error);
   for (const [index, cell] of table.cells.entries()) {
-    assert.equal(measured.grid.cells[index].width, cell.width / 75);
-    assert.equal(measured.flows.get(cell.listNode).rows[0].width, cell.width / 75);
+    const width = cell.column === 1 ? 300 : cell.width;
+    assert.equal(measured.grid.cells[index].width, width / 75);
+    assert.equal(measured.flows.get(cell.listNode).rows[0].width, width / 75);
   }
 });
 
