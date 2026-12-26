@@ -226,24 +226,6 @@ export function measureTableCells(
       const extent = tableCellFlowExtent(flow);
       if (!Number.isFinite(extent)) return { failure: invalidMeasurement('flow-visual-extent') };
       if (extent > flow.height) flow = { ...flow, height: extent };
-      if (context?.pageBreakParagraphs?.length) {
-        const cellPageBreaks = [];
-        for (const paragraph of context.pageBreakParagraphs) {
-          const rows = flow.rows.filter(
-            (row) => row.section === table.section && row.paragraph === paragraph,
-          );
-          if (!rows.length || rows.some((row) => !Number.isFinite(row.y) || row.y < 0))
-            return { failure: unavailable('MissingTableCellPageBreakRow') };
-          cellPageBreaks.push({
-            section: table.section,
-            paragraph,
-            y: Math.min(...rows.map((row) => row.y)),
-          });
-        }
-        if (flow.cellPageBreaks !== undefined)
-          return { failure: unavailable('AmbiguousTableCellPageBreaks') };
-        flow = { ...flow, cellPageBreaks };
-      }
       if (supplied != null || completeCellFlow !== undefined) {
         if (flow.coverageRows !== undefined && !Array.isArray(flow.coverageRows))
           return { failure: unavailable('InvalidTableCellMeasurement') };

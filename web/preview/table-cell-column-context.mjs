@@ -12,7 +12,6 @@ export function tableCellColumnContext(table, cell, paragraphs, flows) {
   )
     return unavailable('InvalidTableCellColumnContext');
   let declaration, signature;
-  const pageBreakParagraphs = [];
   for (const id of cell.paragraphs) {
     const owners = rowsOfParagraph(paragraphs, table.section, id);
     if (
@@ -28,9 +27,6 @@ export function tableCellColumnContext(table, cell, paragraphs, flows) {
       candidates[0].column_declaration === undefined
     )
       return unavailable('AmbiguousTableCellColumnContext');
-    if (candidates[0].page_break != null && typeof candidates[0].page_break !== 'boolean')
-      return unavailable('InvalidTableCellPageBreak');
-    if (candidates[0].page_break === true) pageBreakParagraphs.push(id);
     // Declarations of one column differ only in what one column does not use.
     const column = candidates[0].column_declaration;
     const current = column === null || column.count === 1 ? 'single' : JSON.stringify(column);
@@ -40,12 +36,9 @@ export function tableCellColumnContext(table, cell, paragraphs, flows) {
     declaration = candidates[0].column_declaration;
   }
   if (declaration === undefined) return unavailable('MissingTableCellColumnContext');
-  // Only a table that is divided within its cells can end a page inside one.
-  const breaks =
-    table.pagination?.page_break === 'cell' && (declaration === null || declaration.count === 1);
+  // A page break set in a cell does nothing: the text of all 15 saved ones goes on right below.
   return {
     state: 'selected',
-    ...(breaks && pageBreakParagraphs.length ? { pageBreakParagraphs } : {}),
     declaration:
       declaration === null
         ? {
