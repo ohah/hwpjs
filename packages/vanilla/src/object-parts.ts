@@ -68,9 +68,17 @@ export function createObjectParts(options: {
   const layer = doc.createElement('div');
   layer.dataset.role = 'object-parts';
   layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:21;';
-  const svg = doc.createElementNS(SVG, 'svg');
-  svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
-  layer.append(svg);
+  // Made when something is shown for the first time.
+  let svg: Element | null = null;
+  const picture = () => {
+    if (!svg) {
+      const made = doc.createElementNS(SVG, 'svg') as SVGSVGElement;
+      made.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
+      layer.append(made);
+      svg = made;
+    }
+    return svg;
+  };
   let mode: Mode | null = null,
     drag: Drag | null = null,
     busy = false,
@@ -132,9 +140,10 @@ export function createObjectParts(options: {
     };
     /** A press and its release count as a click only on one and the same element. */
     const show = (...nodes: Element[]) => {
-      const now = [...svg.children];
+      const shown = picture(),
+        now = [...shown.children];
       if (now.length !== nodes.length || now.some((own, at) => own.tagName !== nodes[at].tagName))
-        return svg.replaceChildren(...nodes);
+        return shown.replaceChildren(...nodes);
       now.forEach((own, at) => {
         for (const { name, value } of nodes[at].attributes) own.setAttribute(name, value);
       });
@@ -297,7 +306,7 @@ export function createObjectParts(options: {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  const own = (event: Event) => svg.contains(event.target as Node);
+  const own = (event: Event) => svg?.contains(event.target as Node) === true;
   const dataOf = (event: Event, name: 'index' | 'edge') => {
     const value = (event.target as SVGElement).dataset?.[name];
     return value === undefined ? null : Number(value);
