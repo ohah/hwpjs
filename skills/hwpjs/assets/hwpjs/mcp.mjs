@@ -30099,30 +30099,48 @@ function checkedFieldTexts(input, { record, integer }) {
 }
 /** One stop, from the left edge of the text in HWPUNIT, for the paragraph and those behind it. */
 function checkedTabStop(input, { record, integer, flag }) {
-	const p = record(input, ["position"], [
-		"align",
-		"leader",
-		"paragraphs",
-		"plain"
-	]);
-	const { align = "right", leader = "none" } = p;
-	if (![
-		"left",
-		"right",
-		"center",
-		"decimal"
-	].includes(align)) throw invalid$22();
-	if (![
-		"none",
-		"solid",
-		"dash"
-	].includes(leader)) throw invalid$22();
-	return {
-		position: integer(p.position, 1, 1073741823),
-		align,
-		leader,
+	const shape = ["align", "leader"], range = ["paragraphs", "plain"];
+	const stop = ({ position, align, leader = "none" }, otherwise) => {
+		align ??= otherwise;
+		if (![
+			"left",
+			"right",
+			"center",
+			"decimal"
+		].includes(align)) throw invalid$22();
+		if (![
+			"none",
+			"solid",
+			"dash"
+		].includes(leader)) throw invalid$22();
+		return {
+			position: integer(position, 1, 1073741823),
+			align,
+			leader
+		};
+	};
+	const all = input?.stops !== void 0;
+	const p = all ? record(input, ["stops"], [
+		"autoLeft",
+		"autoRight",
+		...range
+	]) : record(input, ["position"], [...shape, ...range]);
+	const common = {
 		paragraphs: integer(p.paragraphs ?? 1, 1, 65535),
 		plain: flag(p.plain)
+	};
+	if (!all) return {
+		...stop(p, "right"),
+		...common
+	};
+	if (!Array.isArray(p.stops) || p.stops.length > 256) throw invalid$22();
+	const stops = p.stops.map((one) => stop(record(one, ["position"], shape), "left"));
+	if (stops.some(({ position }, index) => index && position <= stops[index - 1].position)) throw invalid$22();
+	return {
+		stops,
+		autoLeft: flag(p.autoLeft),
+		autoRight: flag(p.autoRight),
+		...common
 	};
 }
 function read$3(wasm, memory, name, what, ...input) {
@@ -48983,11 +49001,18 @@ function wire({ box, memo, pageNumber, newNumber, pageHiding, clickField, pageBo
 		kind: name(rest.kind),
 		master_page: masterPage
 	};
-	if (tabStop) return {
-		...rest,
-		kind: name(rest.kind),
-		tab_stop: tabStop
-	};
+	if (tabStop) {
+		const { autoLeft, autoRight, ...tab_stop } = tabStop;
+		if (tab_stop.stops) Object.assign(tab_stop, {
+			auto_left: autoLeft,
+			auto_right: autoRight
+		});
+		return {
+			...rest,
+			kind: name(rest.kind),
+			tab_stop
+		};
+	}
 	if (documentInfo) return {
 		...rest,
 		kind: name(rest.kind),
