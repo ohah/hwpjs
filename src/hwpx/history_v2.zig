@@ -571,7 +571,7 @@ pub const History = struct {
             if (commands[0].break_before != null or commands[0].deleted != 0) return error.InvalidInsertDocumentBatch;
             return self.insertDocumentThen(commands[0], commands[1..]);
         }
-        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .control_insert or command.kind == .field_remove or command.kind == .paragraph_move or command.kind == .insert_document or command.kind == .source_table_insert or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .equation_color or command.kind == .drawing_color or command.kind == .drawing_outline_width or command.kind == .drawing_outline_style or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .table_caption_side or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
+        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .control_insert or command.kind == .field_remove or command.kind == .paragraph_move or command.kind == .insert_document or command.kind == .source_table_insert or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .equation_color or command.kind == .drawing_color or command.kind == .drawing_outline_width or command.kind == .drawing_outline_style or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .table_caption_side or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_order or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0)
                 return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -644,6 +644,10 @@ pub const History = struct {
             const request = command.cell_vertical_alignment orelse return error.InvalidCellVerticalAlignment;
             if (command.section != request.section or command.paragraph != request.paragraph or command.inserted.len != 0 or command.start != 0) return error.InvalidCellVerticalAlignment;
             if (!try @import("cell_vertical_alignment_history.zig").validate(s.allocator, s, request.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) return false;
+        }
+        if (command.kind == .object_order) {
+            const request = command.object_order orelse return error.InvalidObjectOrderTarget;
+            if (request.revision != self.stack.current.revision) return error.StaleObjectOrderTarget;
         }
         if (command.kind == .object_geometry) {
             const request = command.object_geometry orelse return error.InvalidObjectGeometryRequest;
@@ -792,6 +796,8 @@ pub const History = struct {
             break :blk (try @import("object_body_flow_write.zig").prepare(s.allocator, before, command.object_body_flow.?.*, s.options)) orelse return false;
         } else if (command.kind == .object_geometry) blk: {
             break :blk (try @import("object_geometry_write.zig").prepare(s.allocator, before, command.object_geometry.?.*, s.options)) orelse return false;
+        } else if (command.kind == .object_order) blk: {
+            break :blk (try @import("object_order.zig").prepare(s.allocator, s, before, command.object_order.?.*, s.options)) orelse return false;
         } else if (command.kind == .page_restart) blk: {
             break :blk (try @import("page_restart_history.zig").prepare(s.allocator, s, before, command.page_restart.?.*, try self.pageRestartTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .page_settings) blk: {

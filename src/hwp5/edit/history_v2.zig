@@ -207,6 +207,10 @@ pub const History = struct {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
             if (!std.meta.eql(command.set_cell_vertical_alignment.before.ticket, try s.historyTicket())) return error.StaleMutationEpoch;
         };
+        for (commands) |command| if (command == .edit_object_order) {
+            if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
+            if (command.edit_object_order.revision != self.stack.current.revision) return error.StaleObjectOrderTarget;
+        };
         for (commands) |command| if (command == .edit_object_geometry) {
             if (commands.len != 1) return error.InvalidObjectGeometryBatch;
             if (command.edit_object_geometry.historyRevision != self.stack.current.revision) return error.StaleObjectGeometryBinding;

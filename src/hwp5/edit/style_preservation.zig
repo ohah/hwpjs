@@ -79,6 +79,7 @@ pub const Command = union(enum) {
     set_paragraph_style: struct { section: usize, paragraph: usize, value: @import("../../model/formatting_patch.zig").ResetResources },
     set_paragraph_bullet: struct { section: usize, paragraph: usize, value: @import("../../model/formatting_patch.zig").Bullet },
     edit_object_geometry: *const @import("../../model/object_geometry.zig").Request,
+    edit_object_order: *const @import("../../model/object_order.zig").Request,
     edit_object_outer_margins: @import("object_outer_margins.zig").Request,
     edit_object_vertical_margins: @import("object_outer_margins.zig").Request,
     edit_drawing_fill_color: @import("drawing_outline_color.zig").Request,
@@ -4509,6 +4510,16 @@ pub const Session = opaque {
                 section.rebased_source = .{ .bytes = bytes, .style_offsets = offsets, .original_record_count = if (old) |basis| basis.original_record_count else section.source_record_count };
                 state.refreshSourceViews();
                 if (old) |*basis| basis.deinit(state.allocator);
+            },
+            .edit_object_order => |request| {
+                const state = self.getState();
+                if (request.section >= state.document.sections.len) return error.InvalidSection;
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                const header = &state.source.header;
+                if (header.has(.distribution) or header.has(.history) or header.has(.digital_signature) or header.has(.signature_preview)) return error.ObjectOrderReadOnly;
+                const bytes = (try @import("object_order.zig").write(state.allocator, state.decoded[request.section], header.version(), request.*)) orelse return;
+                errdefer state.allocator.free(bytes);
+                try self.publishFixedSection(request.section, bytes, .keep);
             },
             .edit_object_geometry => |request| {
                 const state = self.getState();

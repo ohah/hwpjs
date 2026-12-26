@@ -12,6 +12,15 @@ export type {
   ObjectGeometryOwner,
   ObjectGeometryObservation,
 } from '../packages/core/src/commands/object-geometry-dto.ts';
+/** Places in the order of their Native numbers. */
+export const OBJECT_ORDER_PLACES: readonly import('../packages/core/src/commands/object-geometry-dto.ts').ObjectOrderPlace[];
+export function checkedObjectOrder(value: unknown): Readonly<{
+  section: number;
+  node: number;
+  place: import('../packages/core/src/commands/object-geometry-dto.ts').ObjectOrderPlace;
+  past: number | null;
+  historyRevision: number;
+}>;
 /** Kinds in the order of their Native numbers. */
 export const OBJECT_GEOMETRY_KINDS: readonly ObjectGeometrySelector['kind'][];
 export function ownObjectGeometryRecord(

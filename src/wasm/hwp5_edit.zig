@@ -2321,6 +2321,27 @@ export fn hwp5_edit_set_object_geometry(ptr: [*]const u8, len: usize) u32 {
     return if (h.revision() == before) 2 else 1;
 }
 
+/// Moves a floating object in the order in which objects cover each other. `past` can name the
+/// object that a single step goes past, or 0xffffffff.
+export fn hwp5_edit_set_object_order(section: u32, node: u32, place: u32, past: u32, revision: u32) u32 {
+    hwp5_edit_output_free();
+    _ = session() catch |err| return fail(err);
+    const h = if (history) |*v| v else return fail(error.HistoryNotEnabled);
+    if (h.stats().protocolVersion != 2) return fail(error.HistoryProtocol2Required);
+    if (h.stats().poisoned) {
+        _ = fail(error.HistoryMutationUncertain);
+        return 3;
+    }
+    const order = @import("../model/object_order.zig");
+    const request: order.Request = .{ .section = section, .node = node, .place = std.enums.fromInt(order.Place, place) orelse return fail(error.InvalidObjectOrderPlace), .past = if (past == std.math.maxInt(u32)) null else past, .revision = revision };
+    if (revision != h.revision()) return fail(error.StaleObjectOrderTarget);
+    apply(.{ .edit_object_order = &request }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
 // Optional physical HWP5 chart queries. No existing required ABI or owner fence changes.
 export fn hwp5_edit_chart_display_profile_version() u32 {
     return @import("../hwp5/chart/display_wire.zig").version;

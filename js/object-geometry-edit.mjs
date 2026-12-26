@@ -1,5 +1,7 @@
 /** Kind numbers of the WASM query, in order. */
 export const OBJECT_GEOMETRY_KINDS = Object.freeze(['chart', 'drawing', 'picture']);
+/** Place numbers of the WASM command, in order. */
+export const OBJECT_ORDER_PLACES = Object.freeze(['front', 'forward', 'backward', 'back']);
 const fields = ['width', 'height', 'horizontalOffset', 'verticalOffset', 'treatAsCharacter'];
 export function ownObjectGeometryRecord(value, allowed, required = allowed) {
   if (
@@ -131,6 +133,22 @@ export function checkedObjectGeometryObservation(value) {
     historyRevision: p.historyRevision,
     binding: Object.freeze(binding),
   });
+}
+/** Moves an object in the order in which objects cover each other. */
+export function checkedObjectOrder(value) {
+  const p = ownObjectGeometryRecord(
+    value,
+    ['section', 'node', 'place', 'past', 'historyRevision'],
+    ['section', 'node', 'place', 'historyRevision'],
+  );
+  const past = p.past ?? null;
+  if (
+    ![p.section, p.node, p.historyRevision].every(uint) ||
+    !OBJECT_ORDER_PLACES.includes(p.place) ||
+    (past !== null && (!uint(past) || past === 0xffffffff))
+  )
+    throw Error('InvalidObjectOrder');
+  return Object.freeze({ ...p, past });
 }
 export function objectGeometryPatchRefusal(before, patch) {
   const changesPlacement = Object.hasOwn(patch, 'treatAsCharacter');

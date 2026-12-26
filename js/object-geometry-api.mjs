@@ -6,6 +6,8 @@ import {
   checkedObjectGeometrySelector,
   checkedObjectGeometryPatch,
   objectGeometryPatchRefusal,
+  checkedObjectOrder,
+  OBJECT_ORDER_PLACES,
 } from './object-geometry-edit.mjs';
 let scopes = 0n;
 export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }) {
@@ -60,6 +62,40 @@ export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }
       return supported;
     },
     objectGeometry: read,
+    /** The place of an object among those of its section. An edit of HWPX can change its node. */
+    ...(typeof wasm[prefix + 'object_ordinal'] === 'function' && {
+      objectOrdinal(section, node) {
+        check();
+        const place = wasm[prefix + 'object_ordinal'](section, node);
+        if (!place) throw memory.error();
+        return place;
+      },
+      objectNode(section, place) {
+        check();
+        const node = wasm[prefix + 'object_node'](section, place);
+        if (!node) throw memory.error();
+        return node - 1;
+      },
+    }),
+    setObjectOrder(input) {
+      check();
+      const order = wasm[prefix + 'set_object_order'];
+      if (typeof order !== 'function') throw Error('ObjectOrderUnavailable');
+      const { section, node, place, past, historyRevision } = checkedObjectOrder(input);
+      return applyNativeEdit(
+        memory,
+        new Uint8Array(1),
+        () =>
+          order(
+            section,
+            node,
+            OBJECT_ORDER_PLACES.indexOf(place),
+            past ?? 0xffffffff,
+            historyRevision,
+          ),
+        'InvalidObjectOrderCompletion',
+      );
+    },
     setObjectGeometry(input) {
       check();
       if (!supported) throw Error('ObjectGeometryUnavailable');
