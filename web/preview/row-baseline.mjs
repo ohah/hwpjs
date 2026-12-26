@@ -25,8 +25,9 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     if (row.kind !== 'text' || !(row.boundaries?.length > 1) || !finite(row.textHeight)) continue;
     const paragraph = owners.get(`${row.section}:${row.paragraph}`);
     if (!paragraph) continue;
-    const mark = describe.endMark?.(paragraph, row) ?? 0;
-    if (!mark && !isMixed(row, paragraph)) continue;
+    const mark = describe.endMark?.(paragraph, row) ?? 0,
+      font = describe.fontAscent?.(paragraph, row) ?? 0;
+    if (!mark && !font && !isMixed(row, paragraph)) continue;
     const items = [];
     if (row.numberPrefix) {
       const { height } = row.numberPrefix;
@@ -46,6 +47,7 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     // The text size where an object stands keeps its place in the line without a letter to show it.
     const baseline = Math.max(
       mark * LINE_ASCENT,
+      font,
       ...items.map(({ ascent, text = 0 }) => Math.max(ascent, text * LINE_ASCENT)),
     );
     const limit = Math.max(
@@ -131,5 +133,14 @@ export function lineItemDescriber({
   };
   describe.endMark = (paragraph, row) =>
     fontAt.documentMetrics ? endMarkHeight(fontAt.fontHeight, paragraph, row.endUnit) : 0;
+  describe.fontAscent = (paragraph, row) =>
+    paragraph.paragraphShape?.fontLineHeight === true
+      ? Math.max(
+          0,
+          ...row.boundaries
+            .slice(0, -1)
+            .map(({ unit }) => fontAt.fontLine?.(paragraph, unit)?.ascent ?? 0),
+        )
+      : 0;
   return describe;
 }

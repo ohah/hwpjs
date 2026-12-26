@@ -7,6 +7,7 @@ pub const Shape = struct {
     heading: ?@import("paragraph_heading_display.zig").Heading = null,
     tab_pr_id: ?u32 = null,
     condense: ?u32 = null,
+    font_line_height: ?bool = null,
     break_settings: ?@import("paragraph_break_settings.zig").Values = null,
     horizontal: ?[]u8 = null,
     spacing_type: ?[]u8 = null,
@@ -27,7 +28,7 @@ fn measure(a: std.mem.Allocator, value: borrowed.Measure) !Measure {
 }
 
 pub fn clone(a: std.mem.Allocator, source: borrowed.Shape) !Shape {
-    var result: Shape = .{ .id = source.id, .tab_pr_id = source.tab_pr_id, .condense = source.condense, .break_settings = source.break_settings };
+    var result: Shape = .{ .id = source.id, .tab_pr_id = source.tab_pr_id, .condense = source.condense, .font_line_height = source.font_line_height, .break_settings = source.break_settings };
     errdefer result.deinit(a);
     if (source.horizontal) |value| result.horizontal = try value.toUtf8(a, 4096);
     if (source.spacing_type) |value| result.spacing_type = try value.toUtf8(a, 4096);
@@ -40,7 +41,7 @@ pub fn clone(a: std.mem.Allocator, source: borrowed.Shape) !Shape {
 
 test "HWPX paragraph display owned snapshot survives tree destruction and allocation failures" {
     const a = std.testing.allocator;
-    var tree = try @import("xml_part_tree.zig").parse(a, "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><h:paraPr id='9' condense='25'><h:breakSetting keepWithNext='0' keepLines='1'/><h:align horizontal='RIG&#72;T'/><h:lineSpacing type='PERCENT' value='0' unit='HWPUNIT'/><h:margin><c:intent value='-2' unit='HWPUNIT'/></h:margin></h:paraPr></h:head>", .header, null, 0, .{});
+    var tree = try @import("xml_part_tree.zig").parse(a, "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><h:paraPr id='9' condense='25' fontLineHeight='1'><h:breakSetting keepWithNext='0' keepLines='1'/><h:align horizontal='RIG&#72;T'/><h:lineSpacing type='PERCENT' value='0' unit='HWPUNIT'/><h:margin><c:intent value='-2' unit='HWPUNIT'/></h:margin></h:paraPr></h:head>", .header, null, 0, .{});
     var tree_live = true;
     defer if (tree_live) tree.deinit(a);
     const source = try borrowed.read(a, &tree, 1);
@@ -57,6 +58,7 @@ test "HWPX paragraph display owned snapshot survives tree destruction and alloca
     tree_live = false;
     try std.testing.expectEqualStrings("RIGHT", result.horizontal.?);
     try std.testing.expectEqual(@as(?u32, 25), result.condense);
+    try std.testing.expectEqual(@as(?bool, true), result.font_line_height);
     try std.testing.expectEqualStrings("PERCENT", result.spacing_type.?);
     try std.testing.expectEqual(@as(?bool, false), result.break_settings.?.keep_with_next);
     try std.testing.expectEqual(@as(?bool, true), result.break_settings.?.keep_lines);

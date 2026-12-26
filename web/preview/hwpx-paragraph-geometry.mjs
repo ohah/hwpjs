@@ -25,6 +25,7 @@ export function hwpxParagraphGeometry(shape) {
           },
         }
       : {}),
+    ...(shape.font_line_height === true ? { fontLineHeight: true } : {}),
     ...(shape.heading ? { heading: { ...shape.heading } } : {}),
     ...(Object.hasOwn(shape, 'break_settings')
       ? { breakSettings: shape.break_settings === null ? null : { ...shape.break_settings } }

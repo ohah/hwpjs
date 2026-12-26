@@ -60,6 +60,7 @@ export function decodeHwpxParagraphShapes(bytes) {
         (!Number.isInteger(row.tab_pr_id) || row.tab_pr_id < 0 || row.tab_pr_id > 0xffffffff)) ||
       (row.condense != null &&
         (!Number.isInteger(row.condense) || row.condense < 0 || row.condense > 0xffffffff)) ||
+      (row.font_line_height != null && typeof row.font_line_height !== 'boolean') ||
       (Object.hasOwn(row, 'heading') && !heading(row.heading)) ||
       (Object.hasOwn(row, 'break_settings') && !breaks(row.break_settings)) ||
       !text(row.horizontal) ||

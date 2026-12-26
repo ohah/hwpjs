@@ -14,6 +14,8 @@ pub const Shape = struct {
     tab_pr_id: ?u32 = null,
     /// How much of a space may go, in percent, before a line breaks.
     condense: ?u32 = null,
+    /// The lines are as high as the font says instead of the size of the letters.
+    font_line_height: ?bool = null,
     break_settings: ?@import("paragraph_break_settings.zig").Values = null,
     horizontal: ?Value = null,
     spacing_type: ?Value = null,
@@ -38,6 +40,7 @@ pub fn read(a: std.mem.Allocator, tree: *const tree_mod.Tree, index: usize) !Sha
     var result: Shape = .{ .id = try fields.unsigned(a, raw_id, 4096) };
     if (try tree.attributeValue(a, index, "", "tabPrIDRef")) |raw| result.tab_pr_id = try fields.unsigned(a, raw, 4096);
     if (try tree.attributeValue(a, index, "", "condense")) |raw| result.condense = try fields.unsigned(a, raw, 4096);
+    if (try tree.attributeValue(a, index, "", "fontLineHeight")) |raw| result.font_line_height = try fields.boolean(a, raw, 4096);
     if (try child(a, tree, index, head, "align")) |alignment_node| result.horizontal = try tree.attributeValue(a, alignment_node, "", "horizontal");
     if (try child(a, tree, index, head, "lineSpacing")) |spacing| {
         result.spacing_type = try tree.attributeValue(a, spacing, "", "type");

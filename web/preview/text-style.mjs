@@ -21,6 +21,7 @@ import { createFontLanguageResolver } from './font-language-context.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import { createMeasuredFontWidth } from './measured-font-width.mjs';
+import { createFontLineHeight } from './font-line-height.mjs';
 import { paragraphMarkerStyle } from './paragraph-marker.mjs';
 import { characterBorderPlans } from './character-borders.mjs';
 /** 본문 글자처럼 상대 크기와 장평을 적용하는 것. */
@@ -38,6 +39,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const documentFont = createCharacterFontDisplay(content);
   const metrics = createCharacterFontMetricDisplay(content);
   const measuredWidth = createMeasuredFontWidth(content);
+  const fontLine = createFontLineHeight(content);
   const hancomLineSymbol = createHancomLineSymbol(content);
   const shapes = new Map((content.characterShapes ?? []).map((shape) => [shape.id, shape]));
   const colors = new Map((content.characterTextColors ?? []).map((row) => [row.id, row.color]));
@@ -176,6 +178,15 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       : usesDocumentFontMetrics(content.format) || paragraph?.drawingText || paragraph?.tableCell
         ? size * (96 / 72)
         : Math.max(20, size * (96 / 72) * 1.25);
+  };
+  /** Where the font makes the line higher than its letters, `{ height, ascent }` in pixels. */
+  resolve.fontLine = (paragraph, unit) => {
+    if (!resolve.documentMetrics || paragraph?.paragraphShape?.fontLineHeight !== true) return null;
+    const shape = shapeAt(paragraph, unit, 'text'),
+      line = fontLine(paragraph, unit, shape?.id);
+    if (!line) return null;
+    const size = resolve.fontHeight(paragraph, unit);
+    return { height: line.height * size, ascent: line.ascent * size };
   };
   resolve.markerEm = (paragraph, unit) => letterSize(paragraph, unit, 'paragraph-marker');
   resolve.color = (paragraph, unit, kind = 'text') => {

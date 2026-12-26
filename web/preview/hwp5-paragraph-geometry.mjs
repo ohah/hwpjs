@@ -18,6 +18,7 @@ export function hwp5ParagraphGeometry(shape) {
     ? {
         ...shape,
         ...lineBreak(shape),
+        ...((shape.attributes >>> 22) & 1 ? { fontLineHeight: true } : {}),
         spacingFormat: 'hwp5',
         breakSettings: { page_break_before: shape.page_break_before === true },
       }

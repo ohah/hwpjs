@@ -7,6 +7,14 @@ import { checkBoxPositionKey } from './checkbox-inline-layout.mjs';
 import { canvasGlyphGeometry } from './canvas-glyph-geometry.mjs';
 import { endMarkHeight } from './paragraph-end-mark.mjs';
 
+const raised = (size, height) => ({
+  ...size,
+  height: Math.max(size.height, height),
+  ...(size.spacingBasisHeight === undefined
+    ? {}
+    : { spacingBasisHeight: Math.max(size.spacingBasisHeight, height) }),
+});
+
 // Canvas와 진단이 같은 원자/글꼴 측정을 사용합니다. 빈 문자열은 글꼴 기준 조회입니다.
 export function createPreviewTextMeasure(
   ctx,
@@ -156,16 +164,13 @@ export function createPreviewTextMeasure(
       };
   if (!fontAt.documentMetrics) return letter;
   return (text, paragraph, unit, kind) => {
-    const size = letter(text, paragraph, unit, kind);
-    if (kind !== 'text' || !text) return size;
+    const own = letter(text, paragraph, unit, kind);
+    if (kind !== 'text') return own;
+    const line = fontAt.fontLine?.(paragraph, unit);
+    const size = line ? raised(own, line.height) : own;
+    if (!text) return size;
     const end = endMarkHeight(fontAt.fontHeight, paragraph, unit + text.length);
     if (!end || (end <= size.height && !(end > size.spacingBasisHeight))) return size;
-    return {
-      ...size,
-      height: Math.max(size.height, end),
-      ...(size.spacingBasisHeight === undefined
-        ? {}
-        : { spacingBasisHeight: Math.max(size.spacingBasisHeight, end) }),
-    };
+    return raised(size, end);
   };
 }
