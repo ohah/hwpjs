@@ -313,7 +313,15 @@ export function createReaderRuntime({
       edit();
       return false;
     } catch (error) {
-      if (!(message.endUnit > message.startUnit) || !objectRangesAvailable(module, format))
+      // Words typed into a number that a calculation reads leave its last result.
+      const calculated =
+        /^(InvalidFormulaNumber|UnsupportedFormulaCell\w+|UnsupportedMergedFormulaCell)$/.test(
+          error.message,
+        );
+      if (
+        !(message.endUnit > message.startUnit || calculated) ||
+        !objectRangesAvailable(module, format)
+      )
         throw error;
       replaceObjects(message);
       return true;

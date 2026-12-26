@@ -174,11 +174,15 @@ fn verifyFlatFormulaInputs(a: std.mem.Allocator) !void {
         var table = try @import("created_table_prepare.zig").prepare(&session, 0, host, 0, 1, 1, 100, 17, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 1 });
         defer table.deinit(a);
         if (host == 20) {
-            try std.testing.expectError(error.UnsupportedFormulaCellContent, @import("created_table_session.zig").stage(&session, 0, host, 0, &table));
-            try std.testing.expectEqual(@as(usize, 0), session.sections[0].created_tables.entries.items.len);
-            const unchanged = try session.save();
-            defer a.free(unchanged);
-            try std.testing.expectEqualSlices(u8, bytes, unchanged);
+            // A table beside the number leaves the number, and the total with it.
+            try std.testing.expect(try @import("created_table_session.zig").stage(&session, 0, host, 0, &table));
+            const beside = try session.save();
+            defer a.free(beside);
+            var opened = try @import("editor_session.zig").open(a, beside, .{});
+            defer opened.deinit();
+            var kept = try @import("formula_current_snapshot.zig").read(a, &opened, 0);
+            defer kept.deinit(a);
+            try std.testing.expectEqualStrings("67.5", kept.rows[0].values.last_result.?);
             continue;
         }
         _ = try @import("created_table_session.zig").stage(&session, 0, host, 0, &table);

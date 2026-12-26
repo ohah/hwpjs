@@ -16,7 +16,10 @@ test('generated table outside formula cells retains independent calculation and 
       Object.entries(editor.tableCreationResources()).map(([k, ids]) => [k, ids[0]]),
     );
     const options = { rows: 1, columns: 1, width: 100, rowHeight: 17, resources };
-    assert.throws(() => editor.insertTable(0, 20, 0, options), /UnsupportedFormulaCellContent/);
+    // A table beside the number leaves the number, and the total with it.
+    editor.insertTable(0, 20, 0, options);
+    assert.equal(editor.formulaCurrent(0)[0].values.last_result, '67.5');
+    assert.equal(editor.undo(), true);
     assert.deepEqual(Buffer.from(editor.save()), source);
     assert.deepEqual(editor.createdTables(0), []);
     assert.equal(editor.undo(), false);
@@ -36,7 +39,6 @@ test('generated table outside formula cells retains independent calculation and 
       });
     assert.equal(editor.undo(), true);
     assert.deepEqual(editor.save(), before);
-    assert.throws(() => editor.insertTable(0, 20, 0, options), /UnsupportedFormulaCellContent/);
     assert.throws(() => editor.splice(0, 20, 0, 4, 'bad'), /InvalidFormulaNumber/);
     assert.deepEqual(editor.save(), before);
     assert.equal(editor.redo(), true);

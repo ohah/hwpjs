@@ -89,11 +89,16 @@ pub fn prepare(a: std.mem.Allocator, trees: []const @import("xml_part_tree.zig")
         const expression = if (draft) |plan| plan.parsed else try @import("formula_expression.zig").parse(a, view);
         // Source-only display saves must not evaluate an unchanged dependent formula.
         // Automatic resets and definition/input changes still use the evaluator.
-        const value: ?f64 = if (preserve_source_display and !automatic) null else try evaluation.value(begin.element_index);
+        const value: ?f64 = if (preserve_source_display and !automatic) null else evaluation.value(begin.element_index) catch |err| kept: {
+            // Cells that no calculation can read keep the last result, so the edit and the save go on.
+            if (replacement != null or automatic or !unreadable(err)) return err;
+            if (options.only_changed) continue;
+            break :kept null;
+        };
         const display = if (value) |number| try @import("formula_output.zig").render(a, expression, view, number) else try @import("formula_source_display.zig").read(a, tree, sites, range);
         defer a.free(display);
         var field = try output.prepare(a, tree, sites, &parameters, range, begin.element_index, display);
-        field.preserve_parameters = preserve_source_display and !automatic;
+        field.preserve_parameters = value == null;
         if (replacement) |formula| {
             var plan = @import("formula_command_plan.zig").prepare(a, view, formula, value.?) catch |err| {
                 field.deinit(a);
@@ -120,6 +125,13 @@ pub fn prepare(a: std.mem.Allocator, trees: []const @import("xml_part_tree.zig")
     }
     if (options.result_overrides) |values| if (applied_overrides != values.entries.items.len) return error.InvalidFormulaResultOverrideSelection;
     return prepared.toOwnedSlice(a);
+}
+
+fn unreadable(err: anyerror) bool {
+    return switch (err) {
+        error.InvalidFormulaNumber, error.UnsupportedFormulaCellContent, error.UnsupportedFormulaCellParagraphs, error.UnsupportedMergedFormulaCell => true,
+        else => false,
+    };
 }
 
 fn labelMatches(sites: *const @import("text_sites.zig").Sites, field: output.Prepared, display: []const u8) bool {

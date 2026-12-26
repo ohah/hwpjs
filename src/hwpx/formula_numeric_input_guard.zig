@@ -41,7 +41,8 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, before: *const Sites, a
         };
         if (prior != .number) continue;
         const next = try @import("formula_cell_number.zig").classifySelected(a, tree, after, cell, frames);
-        if (next != .number) return error.InvalidFormulaNumber;
+        // A cell that lost its number is empty. Words in its place are refused.
+        if (next == .text) return error.InvalidFormulaNumber;
     }
 }
 

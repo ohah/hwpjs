@@ -48,7 +48,7 @@ fn applySelected(a: std.mem.Allocator, source: []const u8, version: @import("../
         if (edited_node) |edited| {
             if (!(try @import("formula_dependency_scope.zig").affected(tree, groups, owner, expression, edited))) continue;
         }
-        const reader: @import("formula_value_reader.zig").Reader = .{ .allocator = a, .section = section.* };
+        const reader: @import("formula_value_reader.zig").Reader = .{ .allocator = a, .section = section.*, .edited = edited_node };
         const evaluated = try @import("../body/formula_values.zig").evaluateWith(tree, groups, owner, try @import("../body/formula_range.zig").Range.parse(expression), .observed8, remaining, reader);
         remaining.cells -= evaluated.cells;
         const cost = std.math.mul(usize, groups.items.len, evaluated.cells) catch return error.LimitExceeded;

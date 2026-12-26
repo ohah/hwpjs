@@ -30,6 +30,7 @@ pub fn evaluateWith(tree: Tree, groups: Groups, owner: Owner, range: ranges.Rang
     if (count > limits.cells) return error.LimitExceeded;
     var remaining = limits.inspections;
     var sum = aggregate.initial(range.function);
+    var numbers: usize = 0;
     while (selection.next()) |selected| {
         const row = selected.row;
         const column = selected.column;
@@ -47,10 +48,15 @@ pub fn evaluateWith(tree: Tree, groups: Groups, owner: Owner, range: ranges.Rang
             found = index;
         }
         const group = groups.items[found orelse return error.MissingFormulaCell];
-        const value = try reader.read(tree, group);
+        // A reader may leave out a cell that holds no number.
+        const value = if (comptime @hasDecl(@TypeOf(reader), "readNumber"))
+            (try reader.readNumber(range.function, tree, group)) orelse continue
+        else
+            try reader.read(tree, group);
         sum = try aggregate.step(range.function, sum, value);
+        numbers += 1;
     }
-    return .{ .value = try aggregate.finish(range.function, sum, count), .cells = count };
+    return .{ .value = if (numbers == 0) 0 else try aggregate.finish(range.function, sum, numbers), .cells = count };
 }
 
 pub fn paragraphNode(tree: Tree, group: @import("list_groups.zig").Group) !usize {
@@ -85,13 +91,24 @@ pub fn numberFromText(bytes: []const u8, declared_units: u32) !f64 {
     if (declared_units != value.raw.len / 2) return error.ParagraphTextCountMismatch;
     var tokens = value.tokens();
     var ended = false;
+    var number: [256]u8 = undefined;
+    var length: usize = 0;
+    var objects = false;
     while (try tokens.next()) |token| {
         if (ended) return error.UnsupportedFormulaCellText;
-        if (token.value == .control) {
-            if (token.value.control.code != 13) return error.UnsupportedFormulaCellDependency;
-            ended = true;
+        if (token.value == .control) switch (token.value.control.code) {
+            13 => ended = true,
+            // A picture, a note or a bookmark beside the number is not part of it.
+            11, 15, 16, 17, 21, 22 => objects = true,
+            else => return error.UnsupportedFormulaCellDependency,
+        } else {
+            const kept = @min(token.raw.len, number.len - length);
+            @memcpy(number[length..][0..kept], token.raw[0..kept]);
+            length += kept;
+            if (kept != token.raw.len and objects) return error.LimitExceeded;
         }
     }
     if (!ended) return error.UnsupportedFormulaCellText;
+    if (objects) return @import("formula_cell_number.zig").parse(number[0..length]);
     return @import("formula_cell_number.zig").parse(value.raw[0 .. value.raw.len - 2]);
 }

@@ -39,6 +39,28 @@ pub fn classifySelected(a: std.mem.Allocator, tree: *const tree_mod.Tree, sites:
     return .{ .number = value };
 }
 
+const object_names = [_][]const u8{ "tbl", "pic", "rect", "line", "ellipse", "arc", "polygon", "curve", "connectLine", "container", "ole", "equation", "textart", "chart", "video" };
+const beside_names = [_][]const u8{ "footNote", "endNote", "hiddenComment", "bookmark", "header", "footer", "pageNum", "newNum", "indexmark" };
+
+/// A picture, a note or a bookmark stands beside the number of its cell and is not part of it.
+fn insideObject(tree: *const tree_mod.Tree, index: usize, cell: usize) bool {
+    var node = index;
+    while (node != cell) {
+        const parent = tree.elements[node].parent orelse return false;
+        const names: []const []const u8 = if (fields.childIs(tree, parent, "ctrl")) &beside_names else &object_names;
+        for (names) |name| if (fields.childIs(tree, node, name)) return true;
+        node = parent;
+    }
+    return false;
+}
+
+fn holdsObject(tree: *const tree_mod.Tree, index: usize) bool {
+    const child = tree.elements[index].first_child orelse return false;
+    if (!fields.childIs(tree, index, "ctrl") or tree.elements[child].next_sibling != null) return false;
+    for (beside_names) |name| if (fields.childIs(tree, child, name)) return true;
+    return false;
+}
+
 fn readTextSelected(a: std.mem.Allocator, tree: *const tree_mod.Tree, sites: *const sites_mod.Sites, cell: usize, frames: ?[]const @import("xml_tree_selection.zig").Frame, first_paragraph: bool) ![]u8 {
     if (frames) |selection| if (selection.len != tree.elements.len) return error.SourceBindingMismatch;
     if (cell >= tree.elements.len or !fields.childIs(tree, cell, "tc")) return error.InvalidFormulaCellOwner;
@@ -63,6 +85,7 @@ fn readTextSelected(a: std.mem.Allocator, tree: *const tree_mod.Tree, sites: *co
             }
         }
         if (nearest_cell != cell) continue;
+        if (in_paragraph and (holdsObject(tree, index) or insideObject(tree, index, cell))) continue;
         if (fields.childIs(tree, index, "p")) {
             paragraphs += 1;
             if (paragraph == null) paragraph = index;
@@ -84,7 +107,7 @@ fn readTextSelected(a: std.mem.Allocator, tree: *const tree_mod.Tree, sites: *co
                 break;
             }
         }
-        if (owner != cell) continue;
+        if (owner != cell or insideObject(tree, site.element_index, cell)) continue;
         const current_p = p orelse return error.InvalidFormulaCellText;
         if (paragraph != null and paragraph.? != current_p) {
             if (first_paragraph) continue;
@@ -138,6 +161,24 @@ test "HWPX formula current cell number rejects hidden boundaries and controls" {
         defer sites.deinit(a);
         try std.testing.expectError(if (index == 2) error.UnsupportedFormulaCellParagraphs else error.UnsupportedFormulaCellContent, read(a, &tree, &sites, 3));
         if (index == 2) try std.testing.expectEqualDeep(Scalar{ .number = 12 }, try classifySelected(a, &tree, &sites, 3, null)) else try std.testing.expectError(error.UnsupportedFormulaCellContent, classifySelected(a, &tree, &sites, 3, null));
+    }
+}
+
+test "HWPX formula cell number leaves out the objects beside it" {
+    const a = std.testing.allocator;
+    const contents = [_][]const u8{
+        "<p:p><p:run><p:t>1</p:t><p:pic><p:caption><p:subList><p:p><p:run><p:t>7</p:t></p:run></p:p></p:subList></p:caption></p:pic><p:t>2</p:t></p:run></p:p>",
+        "<p:p><p:run><p:ctrl><p:footNote><p:subList><p:p><p:run><p:t>7</p:t></p:run></p:p></p:subList></p:footNote></p:ctrl><p:t>12</p:t></p:run></p:p>",
+    };
+    for (contents) |content| {
+        const source = try std.mem.concat(a, u8, &.{ "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:tbl><p:tr><p:tc><p:subList>", content, "</p:subList></p:tc></p:tr></p:tbl></s:sec>" });
+        defer a.free(source);
+        var tree = try tree_mod.parse(a, source, .section, 0, 0, .{});
+        defer tree.deinit(a);
+        var sites = try sites_mod.collect(a, &tree, .{});
+        defer sites.deinit(a);
+        try std.testing.expectEqual(@as(f64, 12), try read(a, &tree, &sites, 3));
+        try std.testing.expectEqualDeep(Scalar{ .number = 12 }, try classifySelected(a, &tree, &sites, 3, null));
     }
 }
 
