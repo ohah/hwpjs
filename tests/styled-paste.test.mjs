@@ -104,9 +104,7 @@ for (const format of ['hwp5', 'hwpx']) {
     ]);
     const at = to.content.paragraphs.find(
       (row) =>
-        row.editable &&
-        row.selectionOwner?.endsWith(':body') &&
-        /^[^\ufffc]{12,}$/.test(row.text),
+        row.editable && row.selectionOwner?.endsWith(':body') && /^[^\ufffc]{12,}$/.test(row.text),
     );
     await paste(to, lines, { paragraph: at.paragraph });
     const shown = seen(to, at.paragraph).slice(-lines[0].runs.length);

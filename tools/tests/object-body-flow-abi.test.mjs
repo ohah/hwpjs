@@ -31,14 +31,13 @@ test('Native write boundary checks actual lifetime before single owned History m
   const body = source
     .split('export fn hwpx_edit_set_object_body_flow(')[1]
     .split('// Optional independent margins scope;')[0];
-  assert(
-    body.indexOf('formatting_lifetime.check') <
-      body.indexOf('document_text_generation.enterMutation'),
+  // The one entry of every edit, which also counts the generation of the text.
+  assert.match(
+    source,
+    /fn enterMutation\(\) !void \{[^}]*document_text_generation\.enterMutation\(\)/,
   );
-  assert(
-    body.indexOf('object_body_flow.zig").validate') <
-      body.indexOf('document_text_generation.enterMutation'),
-  );
+  assert(body.indexOf('formatting_lifetime.check') < body.indexOf('enterMutation()'));
+  assert(body.indexOf('object_body_flow.zig").validate') < body.indexOf('enterMutation()'));
   assert.equal(body.split('display_resource_generation.zig').length - 1, 1);
   assert(body.includes('request.geometry.selector.section'));
   assert(body.includes('return if (changed) 1 else 2'));

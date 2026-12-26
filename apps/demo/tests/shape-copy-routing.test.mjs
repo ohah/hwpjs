@@ -22,6 +22,7 @@ function route(log, historyHost = true, typing = {}) {
     note: () => {},
     generatedTableGrid: { handles: () => false },
     blockInsertionCommands: new Set(),
+    cellBlockDialogs: [],
     selectedBlockEnd: () => null,
     closeBlockFor: async () => null,
     shapeCopy: {
