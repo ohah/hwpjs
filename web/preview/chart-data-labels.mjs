@@ -2,6 +2,7 @@
 import { chartFont } from './chart-look.mjs';
 import { chartNumberText } from './chart-number-text.mjs';
 import { placeOfPieGroups } from './chart-of-pie-paint.mjs';
+import { fillPageText } from './page-text-layer.mjs';
 
 const SEPARATOR = ', ';
 const MARKER_ROOM = 7;
@@ -167,6 +168,6 @@ export function paintChartDataLabels(ctx, labels, item, scrollTop) {
     ctx.font = chartFont(style);
     ctx.fillStyle = style.color;
     ctx.textAlign = align;
-    ctx.fillText(text, item.x + x, item.y - scrollTop + y);
+    fillPageText(ctx, text, item.x + x, item.y - scrollTop + y);
   }
 }

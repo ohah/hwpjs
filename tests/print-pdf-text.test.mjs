@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { inflateSync } from 'node:zlib';
+import { recordPageText } from '../web/preview/page-text-layer.mjs';
+import { createPrintPdf } from '../web/preview/print-pdf.mjs';
+
+const jpeg = new Blob(
+  [
+    Buffer.from(
+      '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==',
+      'base64',
+    ),
+  ],
+  { type: 'image/jpeg' },
+);
+const context = (transform = {}) => ({
+  getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, ...transform }),
+  measureText: (text) => ({ width: text.length * 10 }),
+  font: '10px serif',
+  textAlign: 'left',
+  textBaseline: 'top',
+});
+const spoken = (runs) => runs.map(({ letters }) => letters.map(({ text }) => text).join(''));
+/** Each stream of a PDF as text, but for its pictures. */
+async function streams(pdf) {
+  const text = Buffer.from(await pdf.arrayBuffer()).toString('latin1');
+  const parts = [];
+  for (const found of text.matchAll(
+    /<< \/Length (\d+)( \/Filter \/FlateDecode)?[^>]*>>\nstream\n/g,
+  )) {
+    const from = found.index + found[0].length;
+    const bytes = Buffer.from(text.slice(from, from + Number(found[1])), 'latin1');
+    parts.push((found[2] ? inflateSync(bytes) : bytes).toString('latin1'));
+  }
+  return { text, parts };
+}
+
+test('letters of one line are one run, and a new picture of the page forgets the old', () => {
+  const layer = recordPageText(context({ a: 2, d: 2, e: 5 }));
+  layer.letter('X', 0, 0, 10, 10);
+  layer.begin();
+  layer.letter('가', 10, 20, 10, 10, { section: 0, paragraph: 3, unit: 0 });
+  layer.letter('\t', 20, 20, 200, 10);
+  layer.letter('나', 220, 20, 10, 10);
+  layer.letter('\ufffc', 230, 20, 10, 10);
+  layer.letter('다', 10, 40, 10, 10);
+  const runs = layer.runs();
+  assert.deepEqual(spoken(runs), ['가 나', '다']);
+  assert.deepEqual(runs[0].matrix, [2, 0, 0, 2, 25, 40]);
+  assert.equal(runs[0].paragraph, 3);
+  const page = recordPageText(context());
+  page.place(runs, 100, 0, 0.5, 0.5);
+  assert.deepEqual(page.runs()[0].matrix, [1, 0, 0, 1, 112.5, 20]);
+});
+
+test('a PDF has the letters of a page unseen over its picture, and its headings', async () => {
+  const run = (text, top, paragraph, width = 1) => ({
+    matrix: [0.1, 0, 0, 0.1, 0.5, top],
+    height: 10,
+    width: 10 * text.length,
+    section: 0,
+    paragraph,
+    letters: [...text].map((letter, index) => ({ text: letter, x: index * 10, width: 10 * width })),
+  });
+  const sheet = (ordinal, letters) => ({
+    ordinal,
+    jpeg,
+    pixelWidth: 2,
+    pixelHeight: 3,
+    widthCssPx: 800,
+    heightCssPx: 1200,
+    letters,
+  });
+  const pdf = await createPrintPdf({
+    kind: 'paginated-canvas-print-pages',
+    encoding: 'jpeg',
+    headings: [
+      { level: 1, title: '첫째', section: 0, paragraph: 1 },
+      { level: 2, title: '둘째', section: 0, paragraph: 2 },
+      { level: 1, title: '없음', section: 0, paragraph: 9 },
+    ],
+    pages: [
+      sheet(0, [run('가나', 0, 1), run('밖', 5, 4)]),
+      sheet(1, [run('다', 1.5, 2), run(' 라', 2, 3, 30)]),
+    ],
+  });
+  const { text, parts } = await streams(pdf);
+  const pages = parts.filter((part) => part.includes('/Sheet Do'));
+  assert.match(pages[0], /BT\n3 Tr\n\/T 10 Tf\n30 0 0 30 150 645 Tm\n\[<0001><0002>\] TJ\nET\n$/);
+  // A letter wider than it can be is as wide as may be, and the rest is a step.
+  assert.match(pages[1], /\[<0004><0005>\] TJ/);
+  const table = parts.find((part) => part.includes('begincmap'));
+  assert.match(table, /<0001> <AC00>\n<0002> <B098>\n<0003> <B2E4>\n<0004> <0020>/);
+  assert.match(text, /\/W \[1 \[1000 1000 1000 1000 2000\]\]/);
+  assert.match(text, /\/Outlines 15 0 R/);
+  assert.match(text, /\/Type \/Outlines \/First 16 0 R \/Last 16 0 R \/Count 1/);
+  assert.match(text, /\/Title <FEFFB458C9F8> \/Parent 16 0 R \/Dest \[6 0 R \/XYZ 0 450.00 0\]/);
+  const offset = Number(/startxref\n(\d+)\n/.exec(text)[1]);
+  const lines = text.slice(offset).split('\n');
+  for (let id = 1; id < 18; id++) {
+    const at = Number(lines[id + 2].slice(0, 10));
+    assert.equal(text.slice(at, text.indexOf('\n', at)), `${id} 0 obj`);
+  }
+});

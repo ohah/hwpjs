@@ -1,5 +1,6 @@
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 import { chartFont, chartRuleColor } from './chart-look.mjs';
+import { fillPageText } from './page-text-layer.mjs';
 
 const MAX_TICKS = 12;
 
@@ -86,7 +87,7 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
       ctx.stroke();
     }
     if (y - lastTickY < label.size) continue;
-    ctx.fillText(text, cx - 5, y, Math.max(1, cx - 5 - plot.x));
+    fillPageText(ctx, text, cx - 5, y, Math.max(1, cx - 5 - plot.x));
     lastTickY = y;
   }
   if (!axes.category_visible) return;
@@ -107,6 +108,6 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
         : ctx.textAlign === 'left'
           ? right
           : 2 * Math.min(left, right);
-    if (available > 0) ctx.fillText(text, px, py, Math.min(available, plot.width * 0.35));
+    if (available > 0) fillPageText(ctx, text, px, py, Math.min(available, plot.width * 0.35));
   }
 }

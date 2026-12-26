@@ -287,6 +287,7 @@ import { emphasisedLetters, paintEmphasisMarks } from './character-emphasis-pain
 import { createOlePreviews } from './ole-previews.mjs';
 import { createMasterPageUnderlay } from './master-page-underlay.mjs';
 import { paintPageNumberGlyphs } from './page-number-glyphs.mjs';
+import { pageTextLayer } from './page-text-layer.mjs';
 import { checkBoxProxyBoxes, hitCheckBoxProxy } from './checkbox-proxy-geometry.mjs';
 import { paintCheckBoxProxy } from './checkbox-proxy-paint.mjs';
 import { rowPageClipContains } from './row-page-clip.mjs';
@@ -868,6 +869,8 @@ export function createRenderer(
       0,
       0,
     );
+    const textLayer = pageTextLayer(ctx);
+    textLayer?.begin();
     ctx.fillStyle = '#ffffff';
     if (!environment.clearPaper) ctx.fillRect(0, 0, width, height);
     ctx.translate(-metrics.logicalScrollLeft, 0);
@@ -1623,6 +1626,7 @@ export function createRenderer(
         if (row.kind === 'text') {
           const paragraph =
             createdCellParagraph(layout, row) ?? paintParagraphLookup.find(display.paragraphs, row);
+          textLayer?.line();
           paintNumberPrefix(ctx, row, i, paragraph, fontAt, viewport.scrollTop, bulletPicture);
           const inlineCellRow =
             paragraph?.tableCell &&
@@ -2084,6 +2088,14 @@ export function createRenderer(
                   if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 }
               };
+              textLayer?.letter(
+                row.text[start.unit - row.startUnit] === '\t' ? '\t' : (geometry.paintText ?? text),
+                x,
+                glyphY,
+                end.x - start.x,
+                fontAt.fontHeight(paragraph, start.unit),
+                { section: row.section, paragraph: row.paragraph, unit: start.unit },
+              );
               paintVerticalGlyph(
                 ctx,
                 row.vertical,

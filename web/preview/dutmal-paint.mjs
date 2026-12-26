@@ -1,3 +1,4 @@
+import { fillPageText } from './page-text-layer.mjs';
 // System-font preview policy, not the source application's ruby shaping.
 export function dutmalAt(paragraph, unit) {
   if (paragraph?.text?.[unit] !== '\ufffc') return null;
@@ -76,7 +77,7 @@ export function paintDutmal(ctx, plan, x, y) {
   try {
     for (const run of [plan.main, plan.sub]) {
       ctx.font = run.font;
-      ctx.fillText(run.text, x + run.x, y + run.y);
+      fillPageText(ctx, run.text, x + run.x, y + run.y);
     }
   } finally {
     ctx.restore();

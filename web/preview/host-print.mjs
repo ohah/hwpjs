@@ -4,6 +4,8 @@ import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
 import { captureShownPages } from './shown-page-capture.mjs';
+import { recordPageText } from './page-text-layer.mjs';
+import { printHeadings } from './print-pdf-outline.mjs';
 import { masterPageReader } from './master-page-underlay.mjs';
 import { hasPageBorder } from './page-border.mjs';
 import { fitPrintScale, MAX_PRINT_ENCODED_BYTES, MAX_PRINT_PAGES } from './print-limits.mjs';
@@ -184,7 +186,7 @@ export async function capturePrintPages(
     const snapshotCurrent = current;
     const pages = [];
     let bytes = 0;
-    const keep = async (page, blob) => {
+    const keep = async (page, blob, letters) => {
       bytes += blob?.size ?? 0;
       if (blob?.type !== type || !blob.size || bytes > MAX_PRINT_ENCODED_BYTES)
         throw Error('PrintEncodedBudgetExceeded');
@@ -197,6 +199,8 @@ export async function capturePrintPages(
           pixelWidth: page.pixelWidth,
           pixelHeight: page.pixelHeight,
           [encoding]: blob,
+          // A PDF of these pictures has the letters of each page behind it.
+          ...(encoding === 'jpeg' && { letters }),
         }),
       );
     };
@@ -208,6 +212,7 @@ export async function capturePrintPages(
         scale: used,
         encoding,
         ...extra,
+        ...(encoding === 'jpeg' && { headings: printHeadings(content) }),
         pages: Object.freeze(pages),
         statistics: Object.freeze(statistics),
       });
@@ -299,6 +304,7 @@ export async function capturePrintPages(
         const target = pageCanvas.getContext('2d', { alpha: false });
         if (!target || target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
         target.direction = measurement.dir;
+        const letters = recordPageText(target);
         const evidence = batch.paintPage(page, target);
         assertTableCoverage(evidence.tableBorders);
         for (const id of evidence.pictures) painted.add(id);
@@ -314,7 +320,7 @@ export async function capturePrintPages(
         if (target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
         const blob = await wait(pageCanvas.convertToBlob({ type, quality: 0.96 }));
         pageCanvas.width = pageCanvas.height = 0;
-        await keep(page, blob);
+        await keep(page, blob, letters.runs());
       }
       assertPaintCoverage(content, painted);
       if (unpaintedLines.size)
@@ -349,7 +355,7 @@ export async function capturePrintPages(
             sheet,
             content.chartTargets?.length || content.hwp5ChartTargets?.length ? {} : null,
           ),
-        async page(page, painted) {
+        async page(page, painted, letters) {
           // The painter leaves the last fraction of a pixel open, and paper is white there too.
           pageCanvas ??= new realm.OffscreenCanvas(1, 1);
           pageCanvas.width = page.pixelWidth;
@@ -359,7 +365,7 @@ export async function capturePrintPages(
           target.fillStyle = '#ffffff';
           target.fillRect(0, 0, page.pixelWidth, page.pixelHeight);
           target.drawImage(painted, 0, 0);
-          await keep(page, await wait(pageCanvas.convertToBlob({ type, quality: 0.96 })));
+          await keep(page, await wait(pageCanvas.convertToBlob({ type, quality: 0.96 })), letters);
         },
       });
       const { scale: used, undrawnObjects, ...statistics } = shown;

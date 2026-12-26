@@ -1,4 +1,5 @@
 import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
+import { pageTextLayer } from './page-text-layer.mjs';
 
 const targets = new WeakMap();
 
@@ -49,19 +50,26 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop,
       const natural = ctx.measureText(marker.text).width;
       if (natural > 0 && marker.glyphWidth > 0) ctx.scale(marker.glyphWidth / natural, 1);
       ctx.fillText(marker.text, 0, 0);
+      pageTextLayer(ctx)?.word(marker.text, 0, 0, natural, marker.height, row);
     } finally {
       ctx.restore();
     }
     return true;
   }
   ctx.font = fontAt(paragraph, 0, 'number-prefix');
-  ctx.fillText(
+  const top =
+    rowTop(row, index) -
+    scrollTop +
+    rowItemBox(row, 'prefix').top +
+    (fontAt.script(paragraph, 0, 'number-prefix')?.offset ?? 0);
+  ctx.fillText(row.numberPrefix.text, rowLeft(row), top);
+  pageTextLayer(ctx)?.word(
     row.numberPrefix.text,
     rowLeft(row),
-    rowTop(row, index) -
-      scrollTop +
-      rowItemBox(row, 'prefix').top +
-      (fontAt.script(paragraph, 0, 'number-prefix')?.offset ?? 0),
+    top,
+    row.numberPrefix.width,
+    row.numberPrefix.height,
+    row,
   );
   return true;
 }

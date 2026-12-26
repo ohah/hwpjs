@@ -1,5 +1,6 @@
 import { chartFont } from './chart-look.mjs';
 import { paintChartMarker } from './chart-marker-paint.mjs';
+import { fillPageText } from './page-text-layer.mjs';
 
 /** Side of a legend square and its drop below the middle of the text. */
 const KEY_SQUARE = 0.62;
@@ -85,13 +86,14 @@ function paintAxisLabels(ctx, layout, x, y) {
     const at = right ? x + plot.width + gap : x - gap;
     const room = Math.max(1, right ? plot.width : plot.x - gap);
     for (const row of rows)
-      if (row.text !== null) ctx.fillText(row.text, at, y + (1 - row.fraction) * plot.height, room);
+      if (row.text !== null)
+        fillPageText(ctx, row.text, at, y + (1 - row.fraction) * plot.height, room);
   };
   const below = (rows, style, room) => {
     label(ctx, style, 'center', 'middle');
     const at = onTop ? y - middle : y + plot.height + middle;
     for (const row of rows)
-      if (row.text !== null) ctx.fillText(row.text, x + row.fraction * plot.width, at, room);
+      if (row.text !== null) fillPageText(ctx, row.text, x + row.fraction * plot.width, at, room);
   };
   if (across) {
     beside(layout.categories, styles.category, onRight);
@@ -188,14 +190,15 @@ export function paintChartPreviewLegend(ctx, legend, item, scrollTop, styleOf) {
       if (row.key.marker) paintChartMarker(ctx, row.key.marker, center, y);
     }
     label(ctx, row.style, 'left', 'middle');
-    ctx.fillText(row.text, item.x + row.textX, y, row.maxWidth);
+    fillPageText(ctx, row.text, item.x + row.textX, y, row.maxWidth);
   }
 }
 
 export function paintChartPreviewTitle(ctx, title, item, scrollTop) {
   label(ctx, title.style, 'center', 'middle');
   for (const [index, text] of title.lines.entries())
-    ctx.fillText(
+    fillPageText(
+      ctx,
       text,
       item.x + title.x,
       item.y - scrollTop + title.y + index * title.lineHeight,

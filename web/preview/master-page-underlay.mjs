@@ -1,4 +1,5 @@
 import { placeMasterPages } from './master-page-selection-hwpx.mjs';
+import { pageTextLayer, recordPageText } from './page-text-layer.mjs';
 
 const KEPT_IMAGES = 6,
   SETTLE_MS = 15000,
@@ -94,8 +95,10 @@ export function createMasterPageUnderlay({ realm, createSheet, changed }) {
       scrollLeft: page.x,
       scrollTop: page.y,
     });
+    const letters = recordPageText(target.canvas.getContext('2d'));
     await target.settle();
     if (own !== epoch) return;
+    image.letters = letters.runs();
     const copy = new realm.OffscreenCanvas(target.canvas.width, target.canvas.height);
     copy.getContext('2d').drawImage(target.canvas, 0, 0);
     image.canvas = copy;
@@ -191,6 +194,13 @@ export function createMasterPageUnderlay({ realm, createSheet, changed }) {
           images.set(id, image);
           if (image.canvas) {
             ctx.drawImage(image.canvas, x, y - scrollTop, width, tall);
+            pageTextLayer(ctx)?.place(
+              image.letters,
+              x,
+              y - scrollTop,
+              width / image.canvas.width,
+              tall / image.canvas.height,
+            );
             painted++;
           }
           if (!image.error && image.ratio !== ratio && image.request?.ratio !== ratio)

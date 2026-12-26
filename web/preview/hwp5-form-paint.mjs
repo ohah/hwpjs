@@ -7,6 +7,7 @@ import {
 import { formTextLayout } from './form-text-layout.mjs';
 /** Static clipped form face; never mutates a value or invokes a button command. */
 import { paintSourceCheckBox } from './checkbox-source-paint.mjs';
+import { fillPageText } from './page-text-layer.mjs';
 export function paintHwp5Form(ctx, item, x, y) {
   if (
     !item ||
@@ -67,13 +68,15 @@ export function paintHwp5Form(ctx, item, x, y) {
           maxLines: Math.max(1, Math.min(65536, Math.ceil(item.height / item.lineHeight))),
         });
         for (let i = 0; i < layout.rows.length; i++)
-          ctx.fillText(
+          fillPageText(
+            ctx,
             layout.rows[i].text,
             x + (item.textOffset ?? FORM_TEXT_LEFT),
             y + item.lineHeight * (i + 0.5),
           );
       } else {
-        ctx.fillText(
+        fillPageText(
+          ctx,
           item.label,
           x + (ctx.textAlign === 'center' ? item.width / 2 : (item.textOffset ?? FORM_TEXT_LEFT)),
           y + item.height / 2,

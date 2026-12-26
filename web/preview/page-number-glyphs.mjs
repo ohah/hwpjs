@@ -1,6 +1,7 @@
 import { textMeasurement } from './text-measurement.mjs';
 import { validateHwp5PageControlSources } from '../../js/hwp5-page-control-sources.mjs';
 import { hwp5NumberFormat, formatNumber } from './number-format.mjs';
+import { pageTextLayer } from './page-text-layer.mjs';
 
 // Measured preview positioning; not original Hancom font/baseline parity.
 export function layoutPageNumberGlyphs(pages, paragraphs, measure, { spaced = false } = {}) {
@@ -156,8 +157,13 @@ export function paintPageNumberGlyphs(ctx, glyphs, scrollTop, fontAt) {
       ctx.font = fontAt(glyph);
       ctx.fillStyle = '#000000';
       ctx.textBaseline = 'top';
-      for (const { text, x } of glyph.characters)
+      const layer = pageTextLayer(ctx);
+      layer?.line();
+      for (const [index, { text, x }] of glyph.characters.entries()) {
         ctx.fillText(text, glyph.x + x, glyph.y - scrollTop);
+        const end = glyph.characters[index + 1]?.x ?? glyph.width;
+        layer?.letter(text, glyph.x + x, glyph.y - scrollTop, end - x, glyph.height);
+      }
     } finally {
       ctx.restore();
     }

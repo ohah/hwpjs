@@ -1,6 +1,7 @@
 import { createSheetRenderer } from './renderer.mjs';
 import { printRasterPages } from './print-raster-plan.mjs';
 import { fitPrintScale } from './print-limits.mjs';
+import { recordPageText } from './page-text-layer.mjs';
 
 const RESOURCE_WAIT_MS = 20000;
 const POLL_MS = 15;
@@ -39,6 +40,7 @@ export async function captureShownPages(
   };
   try {
     connect(renderer);
+    const letters = recordPageText(canvas.getContext('2d'));
     renderer.show(content);
     await settle();
     const layout = renderer.layout();
@@ -58,7 +60,7 @@ export async function captureShownPages(
       await settle();
       if (canvas.width !== page.pixelWidth || canvas.height !== page.pixelHeight)
         throw Error('PrintCanvasContextUnavailable');
-      await keepPage(page, canvas);
+      await keepPage(page, canvas, letters.runs());
     }
     return {
       scale: used,
