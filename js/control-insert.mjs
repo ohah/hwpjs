@@ -20,9 +20,11 @@ import {
 import {
   checkedCrossReference,
   checkedDocumentInfo,
+  checkedFieldTexts,
   checkedSectionSettings,
   checkedTabStop,
   crossReferenceWire,
+  fieldTextsWire,
   sectionSettingsWire,
 } from './document-properties.mjs';
 import { compositionFrames } from './character-composition-wire.mjs';
@@ -67,6 +69,7 @@ export const CONTROL_INSERT_KINDS = Object.freeze([
   'result-field',
   'dutmal',
   'overlap',
+  'field-texts',
 ]);
 export const RESULT_FIELDS = Object.freeze(['formula', 'doc-date']);
 export const DUTMAL_ALIGNMENTS = Object.freeze([
@@ -358,6 +361,7 @@ const ownFields = {
   'result-field': ['resultField', checkedResultField],
   dutmal: ['dutmal', checkedDutmal],
   overlap: ['overlap', checkedOverlap],
+  'field-texts': ['fieldTexts', (input) => checkedFieldTexts(input, { record, integer })],
 };
 const fieldOf = (kind) =>
   drawings.includes(kind) ? ['box', checkedBox] : (ownFields[kind] ?? ['area', checkedArea]);
@@ -410,9 +414,11 @@ function wire({
   crossReference,
   resultField,
   dutmal,
+  fieldTexts,
   ...rest
 }) {
   if (rest.kind === 'section-break') return { ...rest, kind: name(rest.kind) };
+  if (fieldTexts) return { ...rest, kind: name(rest.kind), field_texts: fieldTexts };
   if (tabStop) return { ...rest, kind: name(rest.kind), tab_stop: tabStop };
   if (documentInfo) return { ...rest, kind: name(rest.kind), document_info: documentInfo };
   if (sectionSettings)
@@ -549,6 +555,7 @@ export function createHwpxControlInsertApi({ wasm, memory, check }) {
       if (!owned.owner) throw Error('InvalidControlInsertOwner');
       const request = { target: owned, ...wire(checkedControlInsertOptions(options)) };
       // Native counts paragraphs from one.
+      if (request.field_texts) request.field_texts = fieldTextsWire(request.field_texts, 1);
       if (request.page_area_pages)
         request.page_area_pages = {
           ...request.page_area_pages,
@@ -606,6 +613,7 @@ export function createHwp5ControlInsertApi({ wasm, memory, check, ready, availab
         start: integer(start, 0, 0xffffffff),
         ...wire(checkedControlInsertOptions(options)),
       };
+      if (request.field_texts) request.field_texts = fieldTextsWire(request.field_texts, 0);
       const bytes = encoder.encode(JSON.stringify(request));
       let outcome;
       try {

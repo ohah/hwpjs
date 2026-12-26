@@ -57,7 +57,8 @@ fn child(tree: *const @import("xml_part_tree.zig").Tree, node: usize, name: []co
     return null;
 }
 
-fn reference(own: std.mem.Allocator, session: *const editor.Session, index: usize, begin: usize) !?model.Reference {
+/// The place of a cross reference by its first mark.
+pub fn reference(own: std.mem.Allocator, session: *const editor.Session, index: usize, begin: usize) !?model.Reference {
     const section = &session.sections[index];
     const tree = &section.tree;
     const id = try token(own, tree, begin, "id");

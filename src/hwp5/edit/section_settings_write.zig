@@ -27,6 +27,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, value: model.Values) ![]u8 {
         }
         if (value.hide_empty_line) |hide| flags = if (hide) flags | empty_line else flags & ~@as(u32, empty_line);
         std.mem.writeInt(u32, definition[4..8], flags, .little);
+        if (value.outline) |id| std.mem.writeInt(u16, definition[18..20], id, .little);
         if (value.page_start) |start| std.mem.writeInt(u16, definition[20..22], start, .little);
         return out;
     }

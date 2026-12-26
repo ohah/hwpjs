@@ -29,7 +29,7 @@ export function checkedDocumentInfo(input, { record, integer }) {
 
 /** A page start of 0 counts on from the page before the section. */
 export function checkedSectionSettings(input, { record, integer, flag }) {
-  const p = record(input, [], ['pageStart', 'hideFirst', 'hideEmptyLine']);
+  const p = record(input, [], ['pageStart', 'hideFirst', 'hideEmptyLine', 'outline']);
   const settings = {};
   if (p.pageStart !== undefined) settings.pageStart = integer(p.pageStart, 0, 0xffff);
   if (p.hideFirst !== undefined) {
@@ -37,10 +37,11 @@ export function checkedSectionSettings(input, { record, integer, flag }) {
     settings.hideFirst = Object.fromEntries(parts.map((part) => [part, flag(hidden[part])]));
   }
   if (p.hideEmptyLine !== undefined) settings.hideEmptyLine = flag(p.hideEmptyLine);
+  if (p.outline !== undefined) settings.outline = integer(p.outline, 1, 0xffff);
   if (!Object.keys(settings).length) throw invalid();
   return settings;
 }
-export function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine }) {
+export function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine, outline }) {
   const { masterPage, pageNumber, ...others } = hideFirst ?? {};
   return {
     ...(pageStart !== undefined && { page_start: pageStart }),
@@ -48,6 +49,7 @@ export function sectionSettingsWire({ pageStart, hideFirst, hideEmptyLine }) {
       hide_first: { ...others, master_page: masterPage, page_number: pageNumber },
     }),
     ...(hideEmptyLine !== undefined && { hide_empty_line: hideEmptyLine }),
+    ...(outline !== undefined && { outline }),
   };
 }
 
@@ -78,6 +80,37 @@ export const crossReferenceWire = ({ text, ...reference }) => ({
   click_field: { guide: text, length: 0, help: '', name: '' },
   reference,
 });
+
+/** What cross references of one section show from now on. The places are those of the read. */
+export function checkedFieldTexts(input, { record, integer }) {
+  if (!Array.isArray(input) || !input.length) throw invalid();
+  if (input.length > 4096) throw Error('LimitExceeded');
+  // oxlint-disable-next-line no-control-regex
+  const controls = /[\u0000-\u001f]/;
+  return input.map((value) => {
+    const p = record(value, ['section', 'paragraph', 'start', 'end', 'text']);
+    if (typeof p.text !== 'string' || !p.text || !p.text.isWellFormed() || controls.test(p.text))
+      throw invalid();
+    if (p.text.length > 1000) throw Error('LimitExceeded');
+    const start = integer(p.start, 0, 0xffffffff);
+    if (p.section !== input[0].section) throw invalid();
+    return {
+      section: integer(p.section, 0, 0xffffffff),
+      paragraph: integer(p.paragraph, 0, 0xfffffffe),
+      start,
+      end: integer(p.end, start, 0xffffffff),
+      text: p.text,
+    };
+  });
+}
+
+export const fieldTextsWire = (texts, firstParagraph) =>
+  texts.map(({ paragraph, start, end, text }) => ({
+    paragraph: paragraph + firstParagraph,
+    start,
+    end,
+    text,
+  }));
 
 /** One stop, from the left edge of the text in HWPUNIT, for the paragraph and those behind it. */
 export function checkedTabStop(input, { record, integer, flag }) {
@@ -168,17 +201,28 @@ export function readHwpxSectionProperties(wasm, memory, section) {
     row.section !== section ||
     !Number.isInteger(row.page_start) ||
     typeof row.hide_empty_line !== 'boolean' ||
+    !Number.isInteger(row.outline) ||
     parts.some((part) => typeof hideFirst[part] !== 'boolean')
   )
     throw Error('InvalidSectionSettings');
-  return { section, pageStart: row.page_start, hideFirst, hideEmptyLine: row.hide_empty_line };
+  return {
+    section,
+    pageStart: row.page_start,
+    hideFirst,
+    hideEmptyLine: row.hide_empty_line,
+    outline: row.outline,
+  };
 }
 /** The same from the definition of an HWP5 section, whose bits stand in the order of the parts. */
-export function hwp5SectionProperties(section, { flags, page_start: pageStart }) {
+export function hwp5SectionProperties(
+  section,
+  { flags, page_start: pageStart, numbering_id: outline },
+) {
   return {
     section,
     pageStart,
     hideFirst: Object.fromEntries(parts.map((part, bit) => [part, Boolean((flags >>> bit) & 1)])),
     hideEmptyLine: Boolean(flags & 0x80000),
+    outline,
   };
 }

@@ -33,7 +33,8 @@ export type ControlInsertKind =
   | 'cross-reference'
   | 'result-field'
   | 'dutmal'
-  | 'overlap';
+  | 'overlap'
+  | 'field-texts';
 /** HWPUNIT, 7200 per inch. */
 export interface DrawingInsertBox {
   readonly width: number;
@@ -316,6 +317,8 @@ export type NumberingInsertValues =
        * are those of `getFormattingCapabilities().numberings`.
        */
       readonly id?: number;
+      /** The new numbering counts the outline of the section instead of paragraphs. */
+      readonly outline?: true;
       readonly restart?: undefined;
       readonly picture?: undefined;
     }
@@ -366,6 +369,16 @@ export interface SectionSettingsValues {
   readonly hideFirst?: PageHidingInsertValues;
   /** Empty lines at the top of a page take no room. */
   readonly hideEmptyLine?: boolean;
+  /** The numbering definition that the outline of the section counts with. */
+  readonly outline?: number;
+}
+/** The place of a cross reference in `ReferenceSources`, and the text that it shows from now on. */
+export interface FieldText {
+  readonly section: number;
+  readonly paragraph: number;
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
 }
 /** What the `document-properties` read answers. */
 export interface DocumentProperties {
@@ -467,9 +480,11 @@ export type ControlInsertOptions =
   | { readonly kind: 'tab-stop'; readonly tabStop: TabStopInsertValues }
   | { readonly kind: 'document-info'; readonly documentInfo: DocumentInfoValues }
   | { readonly kind: 'section-settings'; readonly sectionSettings: SectionSettingsValues }
-  /** The paragraph of the target begins a new section. HWPX only. */
+  /** The paragraph of the target begins a new section. */
   | { readonly kind: 'section-break' }
   | { readonly kind: 'cross-reference'; readonly crossReference: CrossReferenceInsertValues }
+  /** Changes what cross references in the section of the target show. */
+  | { readonly kind: 'field-texts'; readonly fieldTexts: readonly FieldText[] }
   | { readonly kind: 'paragraph-style'; readonly paragraphStyle: ParagraphStyleInsertValues }
   | { readonly kind: 'numbering'; readonly numbering: NumberingInsertValues }
   /** The picture behind the cell that holds the target, in place of its color. Null takes it away. */
@@ -502,6 +517,7 @@ export interface CheckedControlInsertOptions {
   readonly resultField?: Required<ResultFieldInsertValues>;
   readonly dutmal?: Required<DutmalInsertValues>;
   readonly overlap?: Required<OverlapInsertValues>;
+  readonly fieldTexts?: readonly FieldText[];
   readonly resources?: ControlInsertResources;
 }
 /** The new empty paragraph in `content.paragraphs`. */

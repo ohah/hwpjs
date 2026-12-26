@@ -63,6 +63,7 @@ import { copyDocumentInsertRuntimeMessage } from '../../js/hwpx-document-insert.
 import { renameHwpxNamedField, setHwpxNamedFieldValue } from './hwpx-named-field-value.mjs';
 import { projectHwp5NamedFields } from './hwp5-named-fields.mjs';
 import { displayBookmarks } from './bookmark-content.mjs';
+import { displayReferences, sourceFieldTexts } from './reference-content.mjs';
 import { hwp5MergeNeighbors } from './hwp5-merge-neighbors.mjs';
 import { prepareRichTypingTarget, richTypingProjectionOwners } from './rich-typing-admission.mjs';
 import {
@@ -2773,14 +2774,12 @@ export function createReaderRuntime({
       if (message.kind === 'reference-sources') {
         const sources = editor?.referenceSources?.();
         if (!sources) throw Error('ReferenceSourcesUnavailable');
-        const shown = (rows) =>
-          format === 'hwp5' ? displayBookmarks(rows, hwp5DisplayProjection()) : rows;
-        const ends = shown(sources.references.map((row) => ({ ...row, unit: row.end })));
         reply({
           kind: message.kind,
           ...sources,
-          references: shown(sources.references.map((row) => ({ ...row, unit: row.start }))).map(
-            ({ unit, ...row }, index) => ({ ...row, start: unit, end: ends[index].unit }),
+          references: displayReferences(
+            sources.references,
+            format === 'hwp5' ? hwp5DisplayProjection() : null,
           ),
         });
         return;
@@ -3963,7 +3962,15 @@ export function createReaderRuntime({
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
         atomicOutcome = removing
           ? editor.removeField(message.request)
-          : editor.insertControl(message.request);
+          : editor.insertControl(
+              message.request.fieldTexts
+                ? sourceFieldTexts(
+                    message.request,
+                    editor.referenceSources().references,
+                    format === 'hwp5' ? hwp5DisplayProjection() : null,
+                  )
+                : message.request,
+            );
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

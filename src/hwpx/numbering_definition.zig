@@ -110,8 +110,17 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
         try change(own, &header, try member(own, &header, list, "numbering", id) orelse return error.UnknownNumberingDefinition, value.levels, &changes, limit);
     } else try define(own, &header, list, value.levels, &changes, limit);
     try parts.append(own, .{ .entry_index = document.manifest.items[header.item_index].entry_index orelse return error.ExternalHeaderXml, .bytes = try written(own, header.source, changes.items, limit) });
+    if (value.outline) {
+        const tree = &current.sections[section].tree;
+        const definition = for (tree.elements, 0..) |element, index| {
+            if (element.is(document_xml.paragraph_uri, "secPr")) break index;
+        } else return error.MissingSectionSettings;
+        var moved: std.ArrayList(Change) = .empty;
+        try replaceTag(own, &moved, tree, definition, try attributes.write(own, tree, definition, &.{"outlineShapeIDRef"}, .{try digits(own, list.next)}, limit));
+        try parts.append(own, .{ .entry_index = current.sections[section].entry_index, .bytes = try written(own, tree.source, moved.items, limit) });
+    }
     const bytes = try @import("../zip/replace_writer.zig").write(a, before, parts.items, .{ .max_output_bytes = options.max_output_bytes });
-    if (value.restart != null or value.id != null) return bytes;
+    if (value.restart != null or value.id != null or value.outline) return bytes;
     defer a.free(bytes);
     return applied(a, bytes, section, paragraph, value.paragraphs, .{ .id = list.next, .kind = .number, .level = 0 }, options);
 }

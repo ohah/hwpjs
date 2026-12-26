@@ -410,6 +410,7 @@ export type {
   SectionSettingsValues,
   CrossReferenceInsertValues,
   ReferenceSources,
+  FieldText,
   ParagraphStyleInsertValues,
   NumberingInsertValues,
   NumberingFormat,

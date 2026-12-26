@@ -64,7 +64,9 @@ const showsLevel = (text, level) =>
 const maxPictureBytes = 8 * 1024 * 1024;
 
 export function checkedNumbering(input, { record, integer }) {
-  const p = record(input, [], ['levels', 'paragraphs', 'id', 'restart', 'picture']);
+  const p = record(input, [], ['levels', 'paragraphs', 'id', 'restart', 'picture', 'outline']);
+  if (p.outline !== undefined && (p.outline !== true || !p.levels || p.id !== undefined))
+    throw Error('InvalidControlInsertRequest');
   if (p.picture !== undefined) {
     if (p.levels !== undefined || p.id !== undefined || p.restart !== undefined)
       throw Error('InvalidControlInsertRequest');
@@ -90,6 +92,7 @@ export function checkedNumbering(input, { record, integer }) {
     ...(p.id === undefined
       ? { paragraphs: integer(p.paragraphs ?? 1, 1, 0xffff) }
       : { id: integer(p.id, 1, 0xffff) }),
+    ...(p.outline && { outline: true }),
   };
 }
 

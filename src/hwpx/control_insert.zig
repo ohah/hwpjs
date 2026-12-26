@@ -45,7 +45,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .caption => "caption",
         .page_border => "pageBorderFill",
         // The section keeps its definition whatever pages show an area.
-        .page_area_pages, .document_info, .section_settings, .section_break => "secPr",
+        .page_area_pages, .document_info, .section_settings, .section_break, .field_texts => "secPr",
         .paragraph_style, .numbering, .cell_picture, .tab_stop => "p",
         .click_field, .cross_reference => "fieldBegin",
         .result_field => "fieldBegin",
@@ -67,13 +67,13 @@ fn host(session: *const editor.Session, target: inline_insert.Target, value: val
     if (p.generated_id != null or p.source_ordinal == null or p.pieces != null) return error.SourceBindingMismatch;
     const owners = @import("inline_object_owner.zig");
     const in_line = value.box != null and value.box.?.in_line;
-    if (in_line or value.kind == .memo or value.fieldText() != null or value.kind == .document_info)
+    if (in_line or value.kind == .memo or value.fieldText() != null or value.kind == .document_info or value.kind == .field_texts)
         try owners.validateText(a, &section.tree, p.template_element)
     else
         try owners.validate(a, &section.tree, p.template_element);
     // What stands in or around the text of a line may stand in a table cell.
     const in_text = switch (value.kind) {
-        .memo, .click_field, .cross_reference, .result_field, .dutmal, .overlap, .document_info, .tab_stop, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
+        .memo, .click_field, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .document_info, .tab_stop, .bookmark, .caption, .paragraph_style, .numbering, .cell_picture => true,
         else => in_line,
     };
     if (!in_text) {
@@ -298,10 +298,12 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
         _ = try observe(&reopened, receipt);
         return .{ .bytes = bytes, .receipt = receipt };
     }
-    if (request.value.document_info != null or request.value.section_settings != null or request.value.kind == .section_break) {
+    if (request.value.document_info != null or request.value.section_settings != null or request.value.field_texts != null or request.value.kind == .section_break) {
         const section = request.target.section;
         const bytes = if (request.value.document_info) |info|
             try @import("document_info.zig").write(a, before, info, options)
+        else if (request.value.field_texts) |texts|
+            try @import("field_text.zig").write(a, before, &current, section, texts, options)
         else if (request.value.section_settings) |settings|
             try @import("section_settings.zig").write(a, before, &current, section, settings, options)
         else

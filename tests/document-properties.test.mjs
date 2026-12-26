@@ -110,7 +110,7 @@ for (const [format, name] of [
       sectionSettings: { pageStart: 5, hideFirst, hideEmptyLine: true },
     });
     assert.equal(result.application, 'applied', result.error);
-    const expected = { section: 0, pageStart: 5, hideFirst, hideEmptyLine: true };
+    const expected = { ...before, pageStart: 5, hideFirst, hideEmptyLine: true };
     assert.deepEqual(editor.sectionProperties(0), expected);
     const shown = await show(format, save());
     assert.deepEqual(shown.sections, [expected]);
@@ -174,10 +174,56 @@ for (const format of ['hwpx', 'hwp5'])
     const crossReference = { object: 'bookmark', content: 'page', name: '첫째', text: '12' };
     const result = insert(1, { kind: 'cross-reference', crossReference });
     assert.equal(result.application, 'applied', result.error);
-    const row = (await show(format, save())).content.paragraphs[1];
+    const inserted = save();
+    const row = (await show(format, inserted)).content.paragraphs[1];
     assert.match(row.text, /12/);
+    // The number in the field changes, and the text around it stays.
+    const [{ section, paragraph, start, end, command }] = editor.referenceSources().references;
+    assert.equal(command, '?첫째;6;0;0;0;');
+    const fieldTexts = [{ section, paragraph, start, end, text: '345쪽' }];
+    const changed = insert(1, { kind: 'field-texts', fieldTexts });
+    assert.equal(changed.application, 'applied', changed.error);
+    const saved = save();
+    const now = await show(format, saved);
+    assert.equal(now.content.paragraphs[1].text, row.text.replace('12', '345쪽'));
+    const [after] = editor.referenceSources().references;
+    assert.deepEqual([after.command, after.end - after.start], [command, 4]);
+    const stale = insert(1, { kind: 'field-texts', fieldTexts });
+    assert.equal(stale.application, 'unapplied');
+    editor.undo();
+    assert.deepEqual(save(), inserted);
     editor.undo();
   });
+
+for (const format of ['hwpx', 'hwp5'])
+  test(`${format}: 구역의 개요 번호 모양을 정한다`, async () => {
+    const name = format === 'hwpx' ? 'outline.hwpx' : 'outline.hwp';
+    const { editor, insert, save } = await formats[format](fixture(name));
+    const before = editor.sectionProperties(0);
+    const level = (text) => ({ format: 'roman-capital', text });
+    const levels = [1, 2, 3, 4, 5, 6, 7].map((number) => level(`<^${number}>`));
+    const result = insert(0, { kind: 'numbering', numbering: { levels, outline: true } });
+    assert.equal(result.application, 'applied', result.error);
+    const { outline } = editor.sectionProperties(0);
+    assert.notEqual(outline, before.outline);
+    const { content } = await show(format, save());
+    const [first] = content.paragraphs.filter((row) => row.numberingLabel);
+    assert.equal(first.numberingLabel.text, '<I>');
+    editor.undo();
+    assert.deepEqual(editor.sectionProperties(0), before);
+  });
+
+test('hwpx: 표가 든 문단을 나눈 바로 뒤의 새 문단에 필드를 넣는다', async () => {
+  const { editor, insert, save } = await formats.hwpx(fixture('table.hwpx'));
+  editor.splitParagraphAnchored({ section: 0, paragraph: 1, atUnit: 1 });
+  const crossReference = { object: 'bookmark', content: 'page', name: '첫째', text: '12' };
+  const result = insert(1, { kind: 'cross-reference', crossReference });
+  assert.equal(result.application, 'applied', result.error);
+  const { paragraphs } = (await show('hwpx', save())).content;
+  const held = paragraphs.filter((row) => row.text === '12');
+  assert.equal(held.length, 1);
+  assert.equal(held[0].tableCell ?? null, null);
+});
 
 for (const format of ['hwpx', 'hwp5'])
   test(`${format}: 문단에 오른쪽 점선 탭을 준다`, async () => {

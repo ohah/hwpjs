@@ -17,11 +17,14 @@ pub const Values = struct {
     restart: ?u32 = null,
     /// The file, in base 64, of a picture that stands before the paragraphs in place of a number.
     picture: ?[]const u8 = null,
+    /// The new definition counts the outline of the section instead of paragraphs.
+    outline: bool = false,
 };
 const max_text_bytes = 128;
 const max_start = std.math.maxInt(u16);
 
 pub fn validate(value: Values) !void {
+    if (value.outline and (value.id != null or value.restart != null or value.picture != null)) return error.InvalidControlInsertRequest;
     if (value.restart) |first| return if (first == 0 or first > max_start or value.levels.len != 0 or value.id != null or value.picture != null) error.InvalidControlInsertRequest;
     if (value.picture) |file| return if (file.len == 0 or value.levels.len != 0 or value.id != null or value.paragraphs == 0) error.InvalidControlInsertRequest;
     if (value.levels.len != levels or value.paragraphs == 0) return error.InvalidControlInsertRequest;

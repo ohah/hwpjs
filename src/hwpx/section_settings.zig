@@ -9,9 +9,9 @@ const model = @import("../model/section_settings.zig");
 const token = @import("border_fill_picture.zig").token;
 const uri = @import("document_xml.zig").paragraph_uri;
 
-const Place = struct { start: usize, visibility: usize };
+const Place = struct { section: usize, start: usize, visibility: usize };
 fn find(tree: *const Tree) !Place {
-    for (tree.elements) |element| {
+    for (tree.elements, 0..) |element, section| {
         if (!element.is(uri, "secPr")) continue;
         var start: ?usize = null;
         var visibility: ?usize = null;
@@ -20,7 +20,7 @@ fn find(tree: *const Tree) !Place {
             if (fields.childIs(tree, node, "startNum")) start = node;
             if (fields.childIs(tree, node, "visibility")) visibility = node;
         }
-        return .{ .start = start orelse return error.MissingSectionSettings, .visibility = visibility orelse return error.MissingSectionSettings };
+        return .{ .section = section, .start = start orelse return error.MissingSectionSettings, .visibility = visibility orelse return error.MissingSectionSettings };
     }
     return error.MissingSectionSettings;
 }
@@ -47,6 +47,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
             .page_number = try on(a, tree, node, "hideFirstPageNum"),
         },
         .hide_empty_line = try on(a, tree, node, "hideFirstEmptyLine"),
+        .outline = try fields.optionalUnsigned(a, tree, place.section, "outlineShapeIDRef", 4096) orelse 0,
     };
 }
 
@@ -68,8 +69,9 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
     const place = try find(tree);
     const now = try read(own, current, section);
     const hidden = value.hide_first orelse now.hide_first;
-    var changes: [2]Change = undefined;
+    var changes: [3]Change = undefined;
     const tags = [_]struct { node: usize, xml: []const u8 }{
+        .{ .node = place.section, .xml = try attributes.write(own, tree, place.section, &.{"outlineShapeIDRef"}, .{try std.fmt.allocPrint(own, "{d}", .{value.outline orelse now.outline})}, limit) },
         .{ .node = place.start, .xml = try attributes.write(own, tree, place.start, &.{"page"}, .{try std.fmt.allocPrint(own, "{d}", .{value.page_start orelse now.page_start})}, limit) },
         .{ .node = place.visibility, .xml = try attributes.write(own, tree, place.visibility, &.{ "hideFirstHeader", "hideFirstFooter", "hideFirstMasterPage", "border", "fill", "hideFirstPageNum", "hideFirstEmptyLine" }, .{
             flag(hidden.header),
@@ -85,7 +87,7 @@ pub fn write(a: std.mem.Allocator, before: []const u8, current: *const editor.Se
         const span = tree.elements[tag.node].start_tag;
         change.* = .{ .start = span.start, .end = span.end, .text = "", .serialized_xml = tag.xml };
     }
-    if (changes[0].start > changes[1].start) std.mem.swap(Change, &changes[0], &changes[1]);
+    if (changes[1].start > changes[2].start) std.mem.swap(Change, &changes[1], &changes[2]);
     const xml = try @import("xml_source_writer.zig").write(own, tree.source, &changes, limit);
     return @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = current.sections[section].entry_index, .bytes = xml }}, .{ .max_output_bytes = options.max_output_bytes });
 }

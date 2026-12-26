@@ -9,9 +9,11 @@ pub const Values = struct {
     hide_first: ?Hidden = null,
     /// Empty lines at the top of a page take no room.
     hide_empty_line: ?bool = null,
+    /// The numbering definition that its outline counts with.
+    outline: ?u16 = null,
 
     pub fn any(self: Values) bool {
-        return self.page_start != null or self.hide_first != null or self.hide_empty_line != null;
+        return self.page_start != null or self.hide_first != null or self.hide_empty_line != null or self.outline != null;
     }
 };
-pub const Observed = struct { section: usize, page_start: u32, hide_first: Hidden, hide_empty_line: bool };
+pub const Observed = struct { section: usize, page_start: u32, hide_first: Hidden, hide_empty_line: bool, outline: u32 };

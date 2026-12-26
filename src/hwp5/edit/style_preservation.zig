@@ -3034,6 +3034,11 @@ pub const Session = opaque {
             const written = try definitions.write(a, info.bytes, version, numbering, max_stream);
             var docinfo: ?[]u8 = written.bytes;
             defer if (docinfo) |bytes| a.free(bytes);
+            if (numbering.outline) {
+                try self.applySectionSettings(request.section, .{ .outline = written.id });
+                std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+                return;
+            }
             for (0..numbering.paragraphs) |next| try @import("bullet_apply.zig").applyReference(a, &state.document, written.bytes, version, state.para_count, state.char_count, request.section, index + next, .{ .id = written.id, .kind = .number, .level = 0 }, max_stream);
             std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
             return;
@@ -3155,6 +3160,32 @@ pub const Session = opaque {
         const raw = try @import("section_settings_write.zig").write(state.allocator, state.decoded[section], value);
         errdefer state.allocator.free(raw);
         try self.publishFixedSection(section, raw, .keep);
+    }
+    /// The text of cross references changes in the records, with what the section holds now.
+    fn applyFieldTexts(self: *Session, section: usize, texts: []const @import("../../model/field_text.zig").Value) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        var settled = try self.settledSection(a, section);
+        defer if (settled) |*value| value.deinit(a);
+        if (settled) |*value| value.exchange(state, section);
+        errdefer if (settled) |*value| value.exchange(state, section);
+        const writer = @import("field_text_write.zig");
+        const now = &state.document.sections[section];
+        const edits = try a.alloc(writer.Edit, texts.len);
+        defer a.free(edits);
+        for (edits, texts) |*to, text| {
+            if (text.paragraph >= now.paragraphs.len) return error.InvalidParagraph;
+            to.* = .{ .node = try now.paragraphs[text.paragraph].originalNode(), .start = text.start, .end = text.end, .text = text.text };
+        }
+        const bytes = try writer.write(a, state.decoded[section], edits, max_stream);
+        var changed = @import("page_settings_rebase.zig").project(a, bytes, state.source.header.version(), @import("editor_checkpoint.zig").originalRecordCount(now.*), self.styleCount()) catch |err| {
+            a.free(bytes);
+            return err;
+        };
+        std.mem.swap(model.Section, now, &changed);
+        changed.deinit(a);
+        state.refreshSourceViews();
     }
     /// The records of the section move into two, and the ones behind it move on by one place.
     fn applySectionBreak(self: *Session, section: usize, anchor: @import("created_table_anchor.zig").Anchor) !void {
@@ -4270,6 +4301,10 @@ pub const Session = opaque {
                 if (request.value.kind == .section_break) {
                     if (request.placed) |placed| placed.* = null;
                     return self.applySectionBreak(request.section, request.anchor);
+                }
+                if (request.value.field_texts) |texts| {
+                    if (request.placed) |placed| placed.* = null;
+                    return self.applyFieldTexts(request.section, texts);
                 }
                 if (request.value.cell_picture) |image| return self.applyCellPicture(request.section, request.anchor, image);
                 if (request.value.paragraph_style != null or request.value.numbering != null or request.value.tab_stop != null) return self.applyDefinition(request);
