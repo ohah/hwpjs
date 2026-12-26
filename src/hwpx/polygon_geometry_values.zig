@@ -11,6 +11,10 @@ pub const Point = struct { x: ?i64 = null, y: ?i64 = null };
 pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, max_points: usize) ![]Point {
     if (node >= tree.elements.len or !fields.isPolygon(tree, node)) return error.InvalidPolygonGeometryNode;
     if (fields.childIs(tree, node, "arc")) return arcLine(a, tree, node, max_points);
+    if (fields.childIs(tree, node, "curve")) return curveLine(a, tree, node, max_points);
+    return stored(a, tree, node, max_points);
+}
+fn stored(a: std.mem.Allocator, tree: *const Tree, node: usize, max_points: usize) ![]Point {
     var points: std.ArrayList(Point) = .empty;
     errdefer points.deinit(a);
     var child = tree.elements[node].first_child;
@@ -23,6 +27,48 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, max_points: us
         try points.append(a, point);
     }
     return points.toOwnedSlice(a);
+}
+
+/// The points that a user moves, with 1 where a curve goes on to the next one. An arc has none.
+pub fn anchors(a: std.mem.Allocator, tree: *const Tree, node: usize, max_points: usize) !?[]const [3]i64 {
+    var out: std.ArrayList([3]i64) = .empty;
+    errdefer out.deinit(a);
+    if (fields.childIs(tree, node, "polygon")) {
+        const points = try stored(a, tree, node, max_points);
+        defer a.free(points);
+        for (points) |point| try out.append(a, .{ point.x orelse return null, point.y orelse return null, 0 });
+    } else if (fields.childIs(tree, node, "curve")) {
+        var values = try @import("curve_geometry_values.zig").read(a, tree, node, .{ .max_segments = max_points - 1 });
+        defer values.deinit();
+        for (values.segments) |segment| {
+            const from = [2]i64{ segment.x1 orelse return null, segment.y1 orelse return null };
+            const smooth: i64 = if (std.mem.eql(u8, segment.kind orelse return null, "CURVE")) 1 else if (std.mem.eql(u8, segment.kind.?, "LINE")) 0 else return null;
+            if (out.items.len == 0) try out.append(a, .{ from[0], from[1], smooth });
+            const last = &out.items[out.items.len - 1];
+            if (last[0] != from[0] or last[1] != from[1]) return null;
+            last[2] = smooth;
+            try out.append(a, .{ segment.x2 orelse return null, segment.y2 orelse return null, 0 });
+        }
+        if (out.items.len < 2) return null;
+    } else return null;
+    return try out.toOwnedSlice(a);
+}
+
+/// A curve with a gap or with a missing point has no line.
+fn curveLine(a: std.mem.Allocator, tree: *const Tree, node: usize, max_points: usize) ![]Point {
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const scratch = arena.allocator();
+    const own = try anchors(scratch, tree, node, max_points) orelse return &.{};
+    const ends = try scratch.alloc([2]f64, own.len);
+    const smooth = try scratch.alloc(bool, own.len - 1);
+    for (own, ends) |from, *to| to.* = .{ @floatFromInt(from[0]), @floatFromInt(from[1]) };
+    for (smooth, own[0..smooth.len]) |*value, point| value.* = point[2] == 1;
+    const line = try @import("../geometry/curve_line.zig").read(scratch, ends, smooth);
+    if (line.len > max_points) return error.PolygonPointLimitExceeded;
+    const points = try a.alloc(Point, line.len);
+    for (line, points) |from, *to| to.* = .{ .x = @intFromFloat(@round(from[0])), .y = @intFromFloat(@round(from[1])) };
+    return points;
 }
 
 /// Without its three points an arc has no line.

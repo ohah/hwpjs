@@ -267,6 +267,7 @@ const ROOT_KEYS = new Set([
   'equationPaintWarnings',
   'drawings',
   'containers',
+  'objectDetails',
 ]);
 const EMPTY_KEYS = [
   'createdTables',

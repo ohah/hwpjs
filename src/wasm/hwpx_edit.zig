@@ -704,6 +704,7 @@ export fn hwpx_edit_rectangle_rendering_source(section: u32, node: u32) u32 {
     var source = @import("../hwpx/rectangle_rendering_source.zig").read(a, &session.sections[section].tree, node) catch |err| return fail(err);
     var colors: @import("../hwpx/drawing_source_colors.zig").Colors = .{ .session = session };
     colors.stroke(&source.stroke) catch |err| return fail(err);
+    colors.shadow(&source.paint) catch |err| return fail(err);
     const owner = @import("../hwpx/rectangle_display_host.zig").read(a, session, section, node) catch |err| return fail(err);
     output = std.json.Stringify.valueAlloc(a, .{ .rectangle_node = node, .source = source, .owner = owner }, .{}) catch |err| return fail(err);
     return 1;
@@ -727,6 +728,12 @@ export fn hwpx_edit_polygon_sources(section: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     output = @import("../hwpx/polygon_sources.zig").encode(a, session, section) catch |err| return fail(err);
+    return 1;
+}
+export fn hwpx_edit_object_details(section: u32) u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    output = @import("../hwpx/object_detail_sources.zig").encode(a, session, section) catch |err| return fail(err);
     return 1;
 }
 export fn hwpx_edit_curve_geometry(section: u32, node: u32) u32 {

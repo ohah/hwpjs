@@ -165,7 +165,7 @@ fn referenceBegin(a: std.mem.Allocator, reference: values.Reference, id: u32, li
     const path_xml = try encode(a, path, limit);
     defer a.free(path_xml);
     return std.fmt.allocPrint(a, "<hp:ctrl xmlns:hp=\"{s}\"><hp:fieldBegin id=\"{d}\" type=\"CROSSREF\" name=\"\" editable=\"0\" dirty=\"0\" zorder=\"-1\" fieldid=\"{d}\"><hp:parameters cnt=\"8\" name=\"\"><hp:booleanParam name=\"Fiexde\">1</hp:booleanParam><hp:integerParam name=\"Prop\">0</hp:integerParam><hp:stringParam name=\"Command\">{s}</hp:stringParam><hp:stringParam name=\"RefPath\">{s}</hp:stringParam><hp:stringParam name=\"RefType\">TARGET_{s}</hp:stringParam><hp:stringParam name=\"RefContentType\">OBJECT_TYPE_{s}</hp:stringParam><hp:booleanParam name=\"RefHyperLink\">{s}</hp:booleanParam><hp:stringParam name=\"RefOpenType\">HWPHYPERLINK_JUMP_CURRENTTAB</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>", .{
-        uri, id, cross_reference, command_xml, path_xml,
+        uri,                                     id, cross_reference, command_xml, path_xml,
         switch (reference.object) {
             .table => "TABLE",
             .picture => "FIGURE",
@@ -265,6 +265,7 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .ellipse => "ellipse",
         .line => "line",
         .triangle, .diamond, .polygon => "polygon",
+        .curve => "curve",
         .arc => "arc",
         else => unreachable,
     };
@@ -273,7 +274,7 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .rectangle, .textbox => try w.print(" ratio=\"{d}\">", .{box.corner}),
         .ellipse => try w.writeAll(" intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\">"),
         .line => try w.writeAll(" isReverseHV=\"0\">"),
-        .triangle, .diamond, .polygon => try w.writeAll(">"),
+        .triangle, .diamond, .polygon, .curve => try w.writeAll(">"),
         .arc => try w.writeAll(" type=\"NORMAL\">"),
         else => unreachable,
     }
@@ -308,6 +309,10 @@ fn drawing(w: *std.Io.Writer, value: values.Values, id: Identity) !void {
         .triangle, .diamond, .polygon => {
             var corners: [5][2]u32 = undefined;
             for (values.polygon(value.kind, box, &corners)) |point| try w.print("<hc:pt x=\"{d}\" y=\"{d}\"/>", .{ point[0], point[1] });
+        },
+        .curve => {
+            const points = box.points.?;
+            for (points[0 .. points.len - 1], points[1..]) |from, to| try w.print("<hp:seg type=\"CURVE\" x1=\"{d}\" y1=\"{d}\" x2=\"{d}\" y2=\"{d}\"/>", .{ from[0], from[1], to[0], to[1] });
         },
         .line => try w.print("<hc:startPt x=\"0\" y=\"{d}\"/><hc:endPt x=\"{d}\" y=\"{d}\"/>", .{ if (box.rising) height else 0, width, if (box.rising) 0 else height }),
         else => unreachable,

@@ -4,7 +4,7 @@ const std = @import("std");
 const affine = @import("../geometry/affine_row.zig");
 pub const Matrix = affine.Matrix;
 pub const identity: Matrix = .{ 1, 0, 0, 0, 1, 0 };
-pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins };
+pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins, caption, number_kind, drop_cap, points, shift };
 /// An object of a new group and its place in the group.
 pub const Member = struct { node: usize, x: i32, y: i32 };
 pub const Request = struct {
@@ -15,6 +15,11 @@ pub const Request = struct {
     /// The first row of the second table, or degrees.
     value: i32 = 0,
     members: []const Member = &.{},
+    /// An object inside the group `node` that the edit is for.
+    inside: ?usize = null,
+    /// The points of a polygon or a curve from the corner of the new box, and 1 where a curve goes on
+    /// to the next point.
+    points: []const [3]i32 = &.{},
     /// The new size of an object before it turns, the width of its line, or the margins above and below it.
     width: u32 = 0,
     height: u32 = 0,
@@ -40,6 +45,14 @@ pub fn validate(request: Request) !void {
         .line_look => if (request.value < 0 or request.value > 5 or request.color > 0xffffff) return error.InvalidSectionRewrite,
         .fill => if (request.value < 0 or request.value > 1 or request.color > 0xffffff) return error.InvalidSectionRewrite,
         .margins => if (request.x < 0 or request.y < 0 or @max(request.x, request.y) > std.math.maxInt(i16) or @max(request.width, request.height) > std.math.maxInt(i16)) return error.InvalidSectionRewrite,
+        // On the left, on the right, above or below. The gap is `x`, and `y` is 1 for a caption that takes
+        // the margins too.
+        .caption => if (request.value < 0 or request.value > 3 or request.x < 0 or request.x > std.math.maxInt(i16) or request.y < 0 or request.y > 1 or request.width > std.math.maxInt(i32)) return error.InvalidSectionRewrite,
+        // Nothing, pictures, tables or formulas.
+        .number_kind => if (request.value < 0 or request.value > 3) return error.InvalidSectionRewrite,
+        // None, two lines, three lines, or in the margin.
+        .drop_cap => if (request.value < 0 or request.value > 3) return error.InvalidSectionRewrite,
+        .points => try validatePoints(request),
         .stand, .fix_size, .lock => if (request.value < 0 or request.value > 1) return error.InvalidSectionRewrite,
         .shadow => if (request.value < 0 or request.value > 8 or request.color > 0xffffff) return error.InvalidSectionRewrite,
         else => if (request.value != 0) return error.InvalidSectionRewrite,
@@ -49,8 +62,35 @@ pub fn validate(request: Request) !void {
         for (request.members[0..index]) |other| if (other.node == member.node) return error.InvalidSectionRewrite;
     }
     if (request.members.len != 0 and request.members[0].node != request.node) return error.InvalidSectionRewrite;
-    if (request.action != .margins and request.action != .line_look and (request.action == .resize or request.action == .table_size) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite;
+    switch (request.action) {
+        .margins, .line_look, .caption, .points => {},
+        else => if ((request.action == .resize or request.action == .table_size) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite,
+    }
+    if ((request.action == .points) != (request.points.len != 0)) return error.InvalidSectionRewrite;
+    if (request.inside != null) switch (request.action) {
+        .line_look, .fill, .shadow, .picture_look, .shift => {},
+        else => return error.InvalidSectionRewrite,
+    } else if (request.action == .shift) return error.InvalidSectionRewrite;
     if (request.action == .resize and (request.x < 0 or request.x > 2 or request.y < 0 or request.y > 2 or @max(request.width, request.height) > std.math.maxInt(i32))) return error.InvalidSectionRewrite;
+}
+
+pub const max_points = 1024;
+/// The points reach every side of their box, because moves and sizes are measured by it.
+fn validatePoints(request: Request) !void {
+    const invalid = error.InvalidSectionRewrite;
+    if (request.points.len > max_points) return error.LimitExceeded;
+    if (request.points.len < 2 or request.width == 0 or request.height == 0 or @max(request.width, request.height) > std.math.maxInt(i32)) return invalid;
+    const size = [2]i32{ @intCast(request.width), @intCast(request.height) };
+    for (0..2) |axis| {
+        var least: i32 = std.math.maxInt(i32);
+        var most: i32 = 0;
+        for (request.points) |point| {
+            if (point[axis] < 0 or point[2] < 0 or point[2] > 1) return invalid;
+            least = @min(least, point[axis]);
+            most = @max(most, point[axis]);
+        }
+        if (least != 0 or most != size[axis]) return invalid;
+    }
 }
 
 pub const RowCell = struct { row: u32, span: u32, height: u32 };
@@ -315,17 +355,47 @@ pub fn compose(translation: Matrix, pairs: []const Pair) !Matrix {
     for (pairs) |pair| result = try affine.multiply(try affine.multiply(result, pair[1]), pair[0]);
     return result;
 }
+pub fn corners(matrix: Matrix, size: [2]f64) ![4][2]f64 {
+    var result = [4][2]f64{ .{ 0, 0 }, .{ size[0], 0 }, .{ size[0], size[1] }, .{ 0, size[1] } };
+    for (&result) |*corner| corner.* = try affine.transformPoint(matrix, corner.*);
+    return result;
+}
 /// The upright box around an object of a size: left, top, right and bottom.
 pub fn bounds(matrix: Matrix, size: [2]f64) ![4]f64 {
     var result = [4]f64{ std.math.inf(f64), std.math.inf(f64), -std.math.inf(f64), -std.math.inf(f64) };
-    for ([_][2]f64{ .{ 0, 0 }, .{ size[0], 0 }, .{ size[0], size[1] }, .{ 0, size[1] } }) |corner| {
-        const point = try affine.transformPoint(matrix, corner);
+    for (try corners(matrix, size)) |point| {
         for (0..2) |axis| {
             result[axis] = @min(result[axis], point[axis]);
             result[axis + 2] = @max(result[axis + 2], point[axis]);
         }
     }
     return result;
+}
+/// The box around another box and what came before.
+pub fn enclosing(old: ?[4]f64, box: [4]f64, step: [2]i32) [4]f64 {
+    var result = box;
+    for (0..2) |axis| {
+        const move: f64 = @floatFromInt(step[axis]);
+        result[axis] += move;
+        result[axis + 2] += move;
+        if (old) |known| {
+            result[axis] = @min(result[axis], known[axis]);
+            result[axis + 2] = @max(result[axis + 2], known[axis + 2]);
+        }
+    }
+    return result;
+}
+pub fn fitted(box: [4]f64) struct { at: [2]i32, size: [2]u32 } {
+    var at: [2]i32 = undefined;
+    var size: [2]u32 = undefined;
+    for (0..2) |axis| {
+        at[axis] = std.math.lossyCast(i32, @round(box[axis]));
+        size[axis] = @max(1, std.math.lossyCast(u32, @round(box[axis + 2]) - @round(box[axis])));
+    }
+    return .{ .at = at, .size = size };
+}
+pub fn unscaled(size: u32, scale: f64) u32 {
+    return if (scale == 0) size else @max(1, std.math.lossyCast(u32, @round(@as(f64, @floatFromInt(size)) / @abs(scale))));
 }
 fn straight(matrix: Matrix) bool {
     return @abs(matrix[1]) < 1e-9 and @abs(matrix[3]) < 1e-9;

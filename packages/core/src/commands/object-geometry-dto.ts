@@ -45,7 +45,17 @@ export type SectionRewriteAction =
   | 'flow'
   /** Whether a line of the text holds an object like a letter. */
   | 'stand'
-  | 'margins';
+  | 'margins'
+  /** The side, the gap and the width of a caption. */
+  | 'caption'
+  /** What an object is counted with. */
+  | 'number-kind'
+  /** Whether a box holds the first letter of its paragraph. */
+  | 'drop-cap'
+  /** The points of a polygon or a curve. */
+  | 'points'
+  /** The place of an object inside its group. */
+  | 'shift';
 export interface ObjectGeometryOwner {
   readonly ownerNode: number;
   readonly componentNode: number | null;

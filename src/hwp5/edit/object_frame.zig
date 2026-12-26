@@ -78,16 +78,19 @@ pub fn resize(s: *rewrite.Sheet, request: model.Request) !void {
 /// The objects of a group keep their places in it.
 pub fn follow(s: *rewrite.Sheet, group: usize, change: model.Change) !void {
     for (group + 1..s.tree.nodes[group].subtree_end) |node| {
-        if (s.tag(node) != Tag.component or !part(s, node, group)) continue;
-        const shape = try Shape.read(s.a, s.payload(node), .single_id);
-        if (shape.pairs.len < 2) return error.UnsupportedObjectTransform;
-        const moved = try change.child(shape.translation, shape.pairs[0]);
-        var next = shape;
-        next.translation = moved.translation;
-        next.pairs[0] = moved.pair;
-        const bytes = try next.write(s.a, s.payload(node), .single_id, .{ shape.value.offset_x +| moved.shift[0], shape.value.offset_y +| moved.shift[1] }, shape.value.group_count);
-        const size = change.length(.{ @floatFromInt(shape.value.current_width), @floatFromInt(shape.value.current_height) }, shape.value.rotation_angle);
-        for (size, 0..) |side, axis| put(u32, bytes, shape.value.current_size_offset + axis * 4, std.math.lossyCast(u32, @round(side)));
-        try s.set(node, bytes);
+        if (s.tag(node) == Tag.component and part(s, node, group)) try carry(s, node, change);
     }
+}
+/// One object of a group, without those below it.
+pub fn carry(s: *rewrite.Sheet, node: usize, change: model.Change) !void {
+    const shape = try Shape.read(s.a, s.payload(node), .single_id);
+    if (shape.pairs.len < 2) return error.UnsupportedObjectTransform;
+    const moved = try change.child(shape.translation, shape.pairs[0]);
+    var next = shape;
+    next.translation = moved.translation;
+    next.pairs[0] = moved.pair;
+    const bytes = try next.write(s.a, s.payload(node), .single_id, .{ shape.value.offset_x +| moved.shift[0], shape.value.offset_y +| moved.shift[1] }, shape.value.group_count);
+    const size = change.length(.{ @floatFromInt(shape.value.current_width), @floatFromInt(shape.value.current_height) }, shape.value.rotation_angle);
+    for (size, 0..) |side, axis| put(u32, bytes, shape.value.current_size_offset + axis * 4, std.math.lossyCast(u32, @round(side)));
+    try s.set(node, bytes);
 }

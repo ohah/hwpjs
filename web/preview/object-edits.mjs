@@ -73,7 +73,12 @@ function stable(editor, edit) {
   }
   if (edit.action === 'rewrite' && !edit.members) {
     const node = follow(edit.section, edit.node);
-    return () => ({ ...edit, node: node() });
+    // Edits of one object of a group change nothing in front of it but what moves the group too.
+    const within = edit.inside - edit.node;
+    return () => {
+      const now = node();
+      return { ...edit, node: now, ...(edit.inside !== undefined && { inside: now + within }) };
+    };
   }
   if (edit.action === 'order' || edit.action === 'picture-size') {
     const node = follow(edit.section, edit.node);

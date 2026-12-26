@@ -14,6 +14,7 @@ fn strokeKind(id: u32) ?strokes.Kind {
         0x24656c6c => .ellipse,
         0x24706f6c => .polygon,
         0x24617263 => .arc,
+        0x24637572 => .curve,
         else => null,
     };
 }
@@ -74,7 +75,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         const expected_kind: @TypeOf(owner.kind) = if (stroke) |kind| switch (kind) {
             .line => .line,
             .ellipse => .ellipse,
-            .polygon, .arc => .polygon,
+            .polygon, .arc, .curve => .polygon,
         } else .rectangle;
         if (owner.component != selector.node or owner.kind != expected_kind or owner.body != null or shape.second_id != shape.id or
             source.paragraph_node >= tree.nodes.len or host.paragraph >= paragraphs.len or
@@ -109,7 +110,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         if (stroke) |kind| {
             const wrap = (common.flags >> 21) & 7;
             if (!frame.treatAsCharacter and ((common.flags >> 5) & 7 != 0 or (common.flags >> 10) & 7 != 0 or
-                (wrap != 3 and !((kind == .polygon or kind == .arc) and wrap == 2)) or (common.flags >> 3) & 3 > 2))
+                (wrap != 3 and !((kind == .polygon or kind == .arc or kind == .curve) and wrap == 2)) or (common.flags >> 3) & 3 > 2))
                 return error.UnsupportedObjectGeometryOwner;
             if (!turned) _ = try strokes.project(shape, try strokes.bounds(kind, leaf), frame);
         } else if (!turned and !try exactBareFrame(leaf, shape, matrix, frame)) return error.UnsupportedObjectGeometryTransform;

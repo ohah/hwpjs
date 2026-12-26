@@ -25,6 +25,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const members = try scratch.dupe(model.Member, request.members);
     for (members) |*member| member.node = try follow(scratch, &session.sections[request.section].tree, tree, member.node);
     own.members = members;
+    if (request.inside) |node| own.inside = try @import("object_detail.zig").inside(scratch, &session.sections[request.section].tree, request.node, node, tree, own.node);
     var doc = try @import("package.zig").inspectDocument(a, before, .{});
     defer doc.deinit(a);
     try @import("file_transform_security.zig").validate(a, &doc, options.max_xml_bytes);
@@ -52,6 +53,11 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         .line_look => try @import("object_look.zig").line(&work, own),
         .fill => try @import("object_look.zig").fill(&work, own),
         .flow, .stand, .margins => try @import("object_frame.zig").flow(&work, own),
+        .caption => try @import("object_detail.zig").caption(&work, own),
+        .number_kind => try @import("object_detail.zig").numberKind(&work, own),
+        .drop_cap => try @import("object_detail.zig").dropCap(&work, own),
+        .points => try @import("object_detail.zig").points(&work, own),
+        .shift => try @import("object_detail.zig").shift(&work, own),
         .lock => try work.add(try work.tag(own.node, &.{"lock"}, .{if (own.value == 0) "0" else "1"})),
         .group => try @import("object_group.zig").group(&work, own),
         .ungroup => {

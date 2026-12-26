@@ -41,6 +41,7 @@ const drawings = [
   'diamond',
   'arc',
   'polygon',
+  'curve',
   'textbox',
 ];
 const quadrants = ['top-right', 'bottom-right', 'bottom-left', 'top-left'];
@@ -164,7 +165,7 @@ function checkedBox(input, kind) {
     ...(p.quadrant !== undefined && { quadrant: p.quadrant }),
     ...(p.look !== undefined && { look: checkedLook(p.look) }),
   };
-  if (kind === 'polygon') box.points = checkedPoints(p.points, box);
+  if (kind === 'polygon' || kind === 'curve') box.points = checkedPoints(p.points, box);
   else if (p.points !== undefined) throw Error('InvalidControlInsertRequest');
   if (box.quadrant !== undefined && (kind !== 'arc' || !quadrants.includes(box.quadrant)))
     throw Error('InvalidControlInsertRequest');

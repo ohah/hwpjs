@@ -386,7 +386,7 @@ pub fn validateStandaloneGeometryPayload(a: std.mem.Allocator, tree: *const Tree
         .rectangle => .rect,
         .line => .line,
         .ellipse => .ellipse,
-        .polygon => .polygon,
+        .polygon => if (tree.elements[node].is(xml.paragraph_uri, "curve")) .curve else .polygon,
         else => return unsupported,
     };
     try validatePayload(a, tree, node, shape, 0, false);
@@ -439,7 +439,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) anyerror!
         .rectangle => .rect,
         .line => .line,
         .ellipse => .ellipse,
-        .polygon => .polygon,
+        .polygon => if (tree.elements[node].is(xml.paragraph_uri, "curve")) .curve else .polygon,
         .container => .container,
         else => return unsupported,
     };
@@ -461,14 +461,14 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) anyerror!
     if ((try findIdentity(a, tree, shape, id)) != node) return ambiguous;
     switch (shape) {
         .container => try validateGroupSubjects(a, tree, node),
-        .ellipse, .line, .polygon => try validateConnectorSubjects(a, tree, node, id),
+        .ellipse, .line, .polygon, .curve => try validateConnectorSubjects(a, tree, node, id),
         .rect => {
             var missing: usize = 0;
             var duplicate: usize = 0;
             if (fields.uniqueChild(tree, node, "caption", &missing, &duplicate) != null)
                 try validateConnectorSubjects(a, tree, node, id);
         },
-        .pic, .curve => unreachable,
+        .pic => unreachable,
     }
     try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
     return .{ .paragraph = paragraph, .id = id, .shape = shape };
@@ -495,8 +495,8 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
             const line = try @import("line_display_snapshot.zig").read(a, session, section, node);
             break :blk @import("rectangle_display_host.zig").Host{ .paragraph = line.paragraph, .anchor_unit = line.anchor_unit, .anchor_node = line.anchor_node };
         },
-        .ellipse, .polygon, .container => try shapeHost(a, session, section, node, owner.shape),
-        .pic, .curve => unreachable,
+        .ellipse, .polygon, .curve, .container => try shapeHost(a, session, section, node, owner.shape),
+        .pic => unreachable,
     };
     if (anchor.anchor_node != (owner.group_root orelse node)) return unsupported;
     const unit = std.math.cast(u32, anchor.anchor_unit) orelse return error.LimitExceeded;
@@ -510,7 +510,7 @@ fn shapeHost(a: std.mem.Allocator, session: *const editor.Session, section: u32,
     const source = @import("drawing_display_host.zig");
     const policy: source.Policy = .{ .local = if (part.tree.elements[node].is(xml.paragraph_uri, "arc")) "arc" else @tagName(shape), .kind = switch (shape) {
         .ellipse => .ellipse,
-        .polygon => .polygon,
+        .polygon, .curve => .polygon,
         .container => .container,
         else => unreachable,
     }, .invalid_node = unsupported, .switch_host = unsupported, .missing_paragraph = unsupported, .unsupported_anchor = unsupported };

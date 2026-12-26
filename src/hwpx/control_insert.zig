@@ -34,6 +34,7 @@ fn elementName(kind: values.Kind) []const u8 {
         .rectangle, .textbox => "rect",
         .ellipse => "ellipse",
         .triangle, .diamond, .polygon => "polygon",
+        .curve => "curve",
         .arc => "arc",
         .line => "line",
         .header => "header",

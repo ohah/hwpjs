@@ -1,3 +1,4 @@
+import { validAnchors } from './hwpx-polygon-sources.mjs';
 import { countedPointLayoutArg } from './hwp5-counted-point-layout.mjs';
 export function polygonLayoutArg(layout) {
   return countedPointLayoutArg(layout, 'InvalidPolygonLayout');
@@ -24,7 +25,8 @@ export function validateHwp5DrawingPolygonPoints(rows) {
       !Array.from(row.raw_points).every((p) =>
         pair(p, (n) => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647),
       ) ||
-      !Array.from(row.points).every((p) => pair(p, Number.isFinite))
+      !Array.from(row.points).every((p) => pair(p, Number.isFinite)) ||
+      !validAnchors(row.anchors ?? null)
     )
       throw new Error('InvalidHwp5DrawingPolygonPoints');
     components.add(row.component_node);

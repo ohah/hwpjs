@@ -8,6 +8,7 @@ import { attachHwp5DrawingCorners } from './hwp5-drawing-corner-content.mjs';
 import { attachHwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { attachHwp5DrawingStyles } from './hwp5-drawing-style-content.mjs';
 import { attachHwp5DrawingComponents } from './hwp5-drawing-component-content.mjs';
+import { attachObjectDetails } from './object-details.mjs';
 import { attachHwp5PolygonPoints } from './hwp5-polygon-point-content.mjs';
 import { attachHwp5CurvePoints } from './hwp5-curve-point-content.mjs';
 import { withObservedDrawingObjectExtensions } from './hwp5-drawing-object-extension.mjs';
@@ -115,5 +116,8 @@ export function attachHwp5Drawings(editor, content) {
       ),
     ),
   );
-  return attachHwp5CurvePoints(editor, attachHwp5PolygonPoints(editor, prepared));
+  return attachObjectDetails(
+    editor,
+    attachHwp5CurvePoints(editor, attachHwp5PolygonPoints(editor, prepared)),
+  );
 }

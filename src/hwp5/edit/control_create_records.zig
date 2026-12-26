@@ -24,7 +24,7 @@ pub const Fragment = struct {
 
 pub fn controlId(kind: values.Kind) u32 {
     return switch (kind) {
-        .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => rules.drawing_id,
+        .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .curve, .textbox => rules.drawing_id,
         .header => rules.id("head"),
         .footer => rules.id("foot"),
         .memo => @import("memo_create_records.zig").field_id,
@@ -227,7 +227,7 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
         try paragraph(out, value.resources.?, host_level + 3);
     }
     var short: [60]u8 = @splat(0);
-    const long = if (box.points) |points| try out.a.alloc(u8, 4 + points.len * 8 + 4) else null;
+    const long = if (box.points) |points| try out.a.alloc(u8, 4 + points.len * 9 + 4) else null;
     defer if (long) |bytes| out.a.free(bytes);
     if (long) |bytes| @memset(bytes, 0);
     const leaf = long orelse &short;
@@ -267,6 +267,15 @@ fn drawing(out: *Records, value: values.Values, id: Identity, host_level: u10) !
             at += 4;
             break :blk 82;
         },
+        .curve => blk: {
+            // The points, then one byte for the way from each of them to the next.
+            const points = box.points.?;
+            put(u32, leaf, &at, @intCast(points.len));
+            for (points) |point| for (point) |axis| put(u32, leaf, &at, axis);
+            @memset(leaf[at..][0 .. points.len - 1], 1);
+            at += points.len - 1 + 4;
+            break :blk 83;
+        },
         .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => unreachable,
     };
     try out.add(tag, host_level + 3, leaf[0..at]);
@@ -278,6 +287,7 @@ fn componentPayload(bytes: *[252]u8, kind: values.Kind, box: values.Box, instanc
         .ellipse => rules.id("$ell"),
         .line => rules.id("$lin"),
         .triangle, .diamond, .polygon => rules.id("$pol"),
+        .curve => rules.id("$cur"),
         .arc => rules.id("$arc"),
         .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => unreachable,
     };

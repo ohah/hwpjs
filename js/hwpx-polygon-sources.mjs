@@ -5,6 +5,19 @@ const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffff
 const coordinate = (value) =>
   value === null || (Number.isInteger(value) && value >= -0x80000000 && value <= 0xffffffff);
 
+/** The points that a user moves, with 1 where a curve goes on to the next one. */
+export const validAnchors = (value) =>
+  value === null ||
+  (Array.isArray(value) &&
+    value.every(
+      (point) =>
+        Array.isArray(point) &&
+        point.length === 3 &&
+        coordinate(point[0]) &&
+        coordinate(point[1]) &&
+        (point[2] === 0 || point[2] === 1),
+    ));
+
 export function decodePolygonSources(bytes) {
   const rows = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   let remainingPoints = 1000000;
@@ -30,7 +43,8 @@ export function decodePolygonSources(bytes) {
           (typeof row.end_cap === 'string' && row.end_cap.length <= 4096)
         ) ||
         !Array.isArray(row.points) ||
-        row.points.length > Math.min(4096, remainingPoints)
+        row.points.length > Math.min(4096, remainingPoints) ||
+        !validAnchors(row.anchors ?? null)
       )
         return true;
       remainingPoints -= row.points.length;

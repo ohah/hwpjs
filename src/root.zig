@@ -244,6 +244,7 @@ test {
     _ = @import("hwpx/picture_dimension_save.zig");
     _ = @import("hwpx/picture_dimension_history_tests.zig");
     _ = @import("geometry/resize_axes.zig");
+    _ = @import("geometry/curve_line.zig");
     _ = @import("hwpx/picture_matrix_write.zig");
     _ = @import("hwpx/picture_matrix_edit_values.zig");
     _ = @import("hwpx/picture_matrix_checkpoint_tests.zig");

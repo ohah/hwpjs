@@ -2,17 +2,21 @@
 const std = @import("std");
 const polygon = @import("../body/shape_polygon.zig");
 const arcs = @import("arc_line.zig");
+const curves = @import("../body/shape_curve.zig");
 pub const Polygon = struct {
     component_node: usize,
     polygon_node: usize,
     raw_points: [][2]i32,
     points: [][2]f64,
     extra_bytes: usize,
+    /// The points that a user moves, with 1 where a curve goes on to the next one. An arc has none.
+    anchors: ?[][3]i32 = null,
 };
 pub fn free(a: std.mem.Allocator, rows: []Polygon) void {
     for (rows) |row| {
         a.free(row.raw_points);
         a.free(row.points);
+        if (row.anchors) |anchors| a.free(anchors);
     }
     a.free(rows);
 }
@@ -26,18 +30,29 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
         for (out.items) |row| {
             a.free(row.raw_points);
             a.free(row.points);
+            if (row.anchors) |anchors| a.free(anchors);
         }
         out.deinit(a);
     }
     for (tree.nodes, 0..) |node, index| {
         const arc = node.record.framing.tag == arcs.tag;
-        if (!arc and node.record.framing.tag != polygon.tag) continue;
+        const curve = node.record.framing.tag == curves.tag;
+        if (!arc and !curve and node.record.framing.tag != polygon.tag) continue;
         const parent = node.parent orelse return error.OrphanPolygon;
         const shape = try @import("../body/shape_component.zig").Component.parse(tree.nodes[parent].record.framing.payload, try @import("../body/shape_validation.zig").componentLayout(tree, parent));
         var buffer: arcs.Buffer = undefined;
-        if (arc) {
+        if (arc or curve) {
+            var arena = std.heap.ArenaAllocator.init(a);
+            defer arena.deinit();
+            var stored_anchors: ?[]const [3]i32 = null;
             // One that is not understood has no points.
-            const line: []const [2]f64 = arcs.read(node.record.framing.payload, &buffer) catch &.{};
+            const line: []const [2]f64 = if (arc) arcs.read(node.record.framing.payload, &buffer) catch &.{} else found: {
+                stored_anchors = curveAnchors(arena.allocator(), node.record.framing.payload, layout) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => break :found &.{},
+                };
+                break :found try curveLine(arena.allocator(), stored_anchors.?);
+            };
             const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
             const raw_points = try a.alloc([2]i32, line.len);
             errdefer a.free(raw_points);
@@ -47,7 +62,9 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
                 for (point, stored) |axis, *whole| whole.* = @intFromFloat(@round(axis));
                 transformed.* = try @import("../../geometry/affine_row.zig").transformPoint(matrix, point);
             }
-            try out.append(a, .{ .component_node = parent, .polygon_node = index, .raw_points = raw_points, .points = points, .extra_bytes = 0 });
+            const anchors: ?[][3]i32 = if (stored_anchors) |own| try a.dupe([3]i32, own) else null;
+            errdefer if (anchors) |own| a.free(own);
+            try out.append(a, .{ .component_node = parent, .polygon_node = index, .raw_points = raw_points, .points = points, .extra_bytes = 0, .anchors = anchors });
             continue;
         }
         const source = try polygon.Polygon.parse(node.record.framing.payload, layout);
@@ -61,9 +78,35 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.
             stored.* = .{ point.x, point.y };
             transformed.* = try @import("../../geometry/affine_row.zig").transformPoint(matrix, .{ @floatFromInt(point.x), @floatFromInt(point.y) });
         }
-        try out.append(a, .{ .component_node = parent, .polygon_node = index, .raw_points = raw_points, .points = points, .extra_bytes = source.extra.len });
+        const anchors = try a.alloc([3]i32, raw_points.len);
+        errdefer a.free(anchors);
+        for (raw_points, anchors) |from, *to| to.* = .{ from[0], from[1], 0 };
+        try out.append(a, .{ .component_node = parent, .polygon_node = index, .raw_points = raw_points, .points = points, .extra_bytes = source.extra.len, .anchors = anchors });
     }
     return out.toOwnedSlice(a);
+}
+
+fn curveAnchors(a: std.mem.Allocator, payload: []const u8, layout: curves.Layout) ![]const [3]i32 {
+    const source = try curves.Curve.parse(payload, layout);
+    if (source.points.count() < 2) return error.UnsupportedCurveRecord;
+    const out = try a.alloc([3]i32, source.points.count());
+    for (out, 0..) |*anchor, index| {
+        const point = source.points.get(index).?;
+        const mode = if (index < source.segments.len) source.segments[index] else 0;
+        if (mode > 1) return error.UnsupportedCurveRecord;
+        anchor.* = .{ point.x, point.y, mode };
+    }
+    return out;
+}
+fn curveLine(a: std.mem.Allocator, anchors: []const [3]i32) ![]const [2]f64 {
+    const points = try a.alloc([2]f64, anchors.len);
+    const smooth = try a.alloc(bool, anchors.len - 1);
+    for (anchors, points) |from, *to| to.* = .{ @floatFromInt(from[0]), @floatFromInt(from[1]) };
+    for (smooth, anchors[0..smooth.len]) |*value, anchor| value.* = anchor[2] == 1;
+    return @import("../../geometry/curve_line.zig").read(a, points, smooth) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => &.{},
+    };
 }
 
 test "actual sungeo polygon points retain raw coordinates and release every allocation" {

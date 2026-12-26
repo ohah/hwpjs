@@ -62,7 +62,7 @@ fn host(tree: *const Tree, node: usize) !Host {
         if (element.is(uri, "fieldBegin")) return .other;
         if (element.is(uri, "footNote")) return .footnote;
         if (element.is(uri, "endNote")) return .endnote;
-        inline for (.{ "drawText", "rect", "ellipse", "polygon", "arc", "container" }) |name| {
+        inline for (.{ "drawText", "rect", "ellipse", "polygon", "arc", "curve", "container" }) |name| {
             if (element.is(uri, name)) return .drawing;
         }
         current = parent;

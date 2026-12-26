@@ -4,7 +4,7 @@ const affine = @import("../../geometry/affine_row.zig");
 const Component = @import("../body/shape_component.zig").Component;
 const Frame = @import("../../model/object_geometry.zig").Frame;
 
-pub const Kind = enum { line, ellipse, polygon, arc };
+pub const Kind = enum { line, ellipse, polygon, arc, curve };
 const Bounds = struct { lower: [2]f64, size: [2]f64 };
 const unsupported = error.UnsupportedObjectGeometryTransform;
 
@@ -17,13 +17,17 @@ pub fn bounds(kind: Kind, payload: []const u8) !Bounds {
             const end: [2]f64 = .{ @floatFromInt(line.end_x), @floatFromInt(line.end_y) };
             return .{ .lower = .{ @min(start[0], end[0]), @min(start[1], end[1]) }, .size = .{ @abs(start[0] - end[0]), @abs(start[1] - end[1]) } };
         },
-        .polygon => {
-            const polygon = try @import("../body/shape_polygon.zig").Polygon.parse(payload, .observed_i32_points);
-            if (polygon.points.count() < 3) return unsupported;
+        // The box of a curve is that of its points. The line can go past it.
+        .polygon, .curve => {
+            const polygon = if (kind == .polygon)
+                (try @import("../body/shape_polygon.zig").Polygon.parse(payload, .observed_i32_points)).points
+            else
+                (try @import("../body/shape_curve.zig").Curve.parse(payload, .observed_i32_points)).points;
+            if (polygon.count() < 3) return unsupported;
             var lower: [2]i32 = .{ std.math.maxInt(i32), std.math.maxInt(i32) };
             var upper: [2]i32 = .{ std.math.minInt(i32), std.math.minInt(i32) };
-            for (0..polygon.points.count()) |i| {
-                const point = polygon.points.get(i).?;
+            for (0..polygon.count()) |i| {
+                const point = polygon.get(i).?;
                 lower = .{ @min(lower[0], point.x), @min(lower[1], point.y) };
                 upper = .{ @max(upper[0], point.x), @max(upper[1], point.y) };
             }

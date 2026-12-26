@@ -1465,6 +1465,14 @@ export fn hwp5_edit_drawing_polygon_points(section: u32, layout_id: u32) u32 {
     output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwp5_edit_object_details(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const rows = s.objectDetails(a, section) catch |err| return fail(err);
+    defer a.free(rows);
+    output = std.json.Stringify.valueAlloc(a, rows, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_drawing_line_endpoints(section: u32) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

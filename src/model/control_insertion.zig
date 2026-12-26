@@ -12,6 +12,8 @@ pub const Kind = enum {
     arc,
     /// A line drawn by hand, through the points of its box.
     polygon,
+    /// A smooth line through the points of its box.
+    curve,
     textbox,
     header,
     footer,
@@ -59,7 +61,7 @@ pub const Kind = enum {
 
     pub fn drawing(self: Kind) bool {
         return switch (self) {
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox => true,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .curve, .textbox => true,
             .header, .footer, .memo, .page_number, .new_number, .page_hiding, .caption, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => false,
         };
     }
@@ -67,14 +69,14 @@ pub const Kind = enum {
     pub fn text(self: Kind) bool {
         return switch (self) {
             .textbox, .header, .footer, .memo, .caption => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .curve, .page_number, .new_number, .page_hiding, .click_field, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .cross_reference, .result_field, .dutmal, .overlap, .field_texts, .recalculate, .master_page => false,
         };
     }
     /// These controls keep no id. Only their order in the section tells them apart.
     pub fn counted(self: Kind) bool {
         return switch (self) {
             .page_number, .new_number, .page_hiding, .caption, .bookmark, .columns, .page_border, .page_area_pages, .paragraph_style, .numbering, .cell_picture, .tab_stop, .document_info, .section_settings, .section_break, .dutmal, .overlap, .field_texts, .recalculate, .master_page => true,
-            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .textbox, .header, .footer, .memo, .click_field, .cross_reference, .result_field => false,
+            .rectangle, .ellipse, .line, .triangle, .diamond, .arc, .polygon, .curve, .textbox, .header, .footer, .memo, .click_field, .cross_reference, .result_field => false,
         };
     }
     /// Local and English name of the style Hancom Office gives the new text.
@@ -350,14 +352,14 @@ pub const Values = struct {
 pub fn open(kind: Kind, box: Box) bool {
     return switch (kind) {
         .line, .arc => true,
-        .polygon => !std.meta.eql(box.points.?[0], box.points.?[box.points.?.len - 1]),
+        .polygon, .curve => !std.meta.eql(box.points.?[0], box.points.?[box.points.?.len - 1]),
         else => false,
     };
 }
 
 /// The corners of a polygon. A closed one ends where it began.
 pub fn polygon(kind: Kind, box: Box, buffer: *[5][2]u32) []const [2]u32 {
-    if (kind == .polygon) return box.points.?;
+    if (kind == .polygon or kind == .curve) return box.points.?;
     const middle: [2]u32 = .{ box.width / 2, box.height / 2 };
     const corners: []const [2]u32 = switch (kind) {
         .triangle => &.{ .{ middle[0], 0 }, .{ box.width, box.height }, .{ 0, box.height } },
@@ -462,7 +464,7 @@ pub fn validate(value: Values) !void {
         if (box.in_line and (box.x != 0 or box.y != 0)) return error.InvalidControlInsertRequest;
         if (box.look.line_width > max_size) return error.InvalidControlInsertSize;
         if (box.quadrant != .bottom_right and value.kind != .arc) return error.InvalidControlInsertRequest;
-        if ((value.kind == .polygon) != (box.points != null)) return error.InvalidControlInsertRequest;
+        if ((value.kind == .polygon or value.kind == .curve) != (box.points != null)) return error.InvalidControlInsertRequest;
         if (box.points) |points| {
             if (points.len > Box.max_points) return error.LimitExceeded;
             // A closed line needs a third corner beside the two that are one.

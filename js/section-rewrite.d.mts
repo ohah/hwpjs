@@ -17,6 +17,10 @@ export interface SectionRewrite {
   readonly y?: number;
   /** Of a shadow, as 0xRRGGBB. */
   readonly color?: number;
+  /** An object inside the group `node`. */
+  readonly inside?: number;
+  /** The points of a polygon or a curve, with 1 where a curve goes on to the next one. */
+  readonly points?: readonly (readonly number[])[];
 }
 export const SECTION_REWRITE_VALUES: readonly string[];
 export const SECTION_REWRITES: readonly SectionRewriteAction[];

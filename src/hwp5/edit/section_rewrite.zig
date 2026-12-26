@@ -47,12 +47,17 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
     if (total != (try place(scratch, source, version, null)).total) return error.SourceBindingMismatch;
     own.node = (try place(scratch, active, version, request.node)).ordinal;
     for (members) |*member| member.node = (try place(scratch, active, version, member.node)).ordinal;
+    const nth = if (request.inside) |node| inside: {
+        const tree = try @import("source_tree.zig").parse(scratch, active, version, .{});
+        break :inside try @import("object_detail.zig").ordinal(tree, try controlAt(active, own.node), node);
+    } else null;
     // The saved lines around the objects no longer hold.
     raw = try @import("text_list_owner.zig").retireLines(scratch, raw, version, try controlAt(raw, own.node), max_section);
     for (members) |member| raw = try @import("text_list_owner.zig").retireLines(scratch, raw, version, try controlAt(raw, member.node), max_section);
     own.node = try controlAt(raw, own.node);
     for (members) |*member| member.node = try controlAt(raw, member.node);
     var sheet: Sheet = .{ .a = scratch, .raw = raw, .version = version, .tree = try @import("source_tree.zig").parse(scratch, raw, version, .{}), .ids = ids };
+    if (nth) |value| own.inside = try @import("object_detail.zig").component(&sheet, own.node, value);
     switch (request.action) {
         .table_divide => try @import("table_divide.zig").divide(&sheet, own.node, @intCast(own.value)),
         .table_join => try @import("table_divide.zig").join(&sheet, own.node),
@@ -71,6 +76,11 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
         .shadow => try @import("object_look.zig").shadow(&sheet, own),
         .fix_size => try @import("object_look.zig").fixSize(&sheet, own),
         .lock => return error.UnsupportedObjectLock,
+        .drop_cap => try @import("object_detail.zig").dropCap(&sheet, own),
+        .caption => try @import("object_detail.zig").caption(&sheet, own),
+        .number_kind => try @import("object_detail.zig").numberKind(&sheet, own),
+        .points => try @import("object_detail.zig").points(&sheet, own),
+        .shift => try @import("object_detail.zig").shift(&sheet, own),
         .line_look => try @import("object_look.zig").line(&sheet, own),
         .fill => try @import("object_look.zig").fill(&sheet, own),
         .flow, .stand, .margins => try @import("object_frame.zig").flow(&sheet, own),

@@ -5,12 +5,15 @@ const rewrite = @import("section_rewrite.zig");
 const Tag = rewrite.Tag;
 const put = rewrite.put;
 
-fn component(s: *const rewrite.Sheet, control: usize) !usize {
+/// The object itself or one inside a group.
+fn component(s: *const rewrite.Sheet, request: model.Request) !usize {
+    const control = request.node;
+    if (request.inside) |node| return node;
     if (try rewrite.get(u32, s.payload(control), 0) != @import("../body/control_rules.zig").drawing_id) return error.UnsupportedObjectLook;
     return s.child(control, Tag.component) orelse error.UnsupportedObjectLook;
 }
 pub fn picture(s: *rewrite.Sheet, request: model.Request) !void {
-    const record = s.child(try component(s, request.node), @import("../body/shape_picture.zig").tag) orelse return error.UnsupportedObjectLook;
+    const record = s.child(try component(s, request), @import("../body/shape_picture.zig").tag) orelse return error.UnsupportedObjectLook;
     const bytes = try s.own(record);
     // After the border, the corners, the crop and the margins.
     const at = 12 + 32 + 16 + 8;
@@ -29,10 +32,10 @@ pub fn fixSize(s: *rewrite.Sheet, request: model.Request) !void {
 }
 const Look = struct { node: usize, bytes: []u8, extra: usize, style: @import("../body/drawing_style.zig").Style, rest: []const u8 };
 /// The line, the fill and the shadow of a shape. `rest` follows the shadow.
-fn look(s: *rewrite.Sheet, control: usize) !Look {
-    const node = try component(s, control);
+fn look(s: *rewrite.Sheet, request: model.Request) !Look {
+    const node = try component(s, request);
     const bytes = try s.own(node);
-    const shape = try @import("../body/shape_component.zig").Component.parse(bytes, .double_id);
+    const shape = try @import("../body/shape_component.zig").Component.parse(bytes, if (request.inside == null) .double_id else .single_id);
     switch (shape.id) {
         0x24726563, 0x24656c6c, 0x246c696e, 0x24706f6c, 0x24617263, 0x24637572 => {},
         else => return error.UnsupportedObjectLook,
@@ -47,7 +50,7 @@ fn bgr(color: u32) u32 {
     return @byteSwap(color) >> 8;
 }
 pub fn line(s: *rewrite.Sheet, request: model.Request) !void {
-    const own = try look(s, request.node);
+    const own = try look(s, request);
     // The format counts dashes before dots.
     const style = ([_]u32{ 0, 1, 3, 2, 4, 5 })[@intCast(request.value)];
     put(u32, own.bytes, own.extra, bgr(request.color));
@@ -58,7 +61,7 @@ pub fn line(s: *rewrite.Sheet, request: model.Request) !void {
     put(u32, own.bytes, own.extra + 8, old & ~@as(u32, 1023) | ends | style);
 }
 pub fn fill(s: *rewrite.Sheet, request: model.Request) !void {
-    const own = try look(s, request.node);
+    const own = try look(s, request);
     var out: std.ArrayList(u8) = .empty;
     // After the color, the width, the style and the outline of the line.
     try out.appendSlice(s.a, own.bytes[0 .. own.extra + 13]);
@@ -72,7 +75,7 @@ pub fn fill(s: *rewrite.Sheet, request: model.Request) !void {
     try s.set(own.node, out.items);
 }
 pub fn shadow(s: *rewrite.Sheet, request: model.Request) !void {
-    const own = try look(s, request.node);
+    const own = try look(s, request);
     const at = own.bytes.len - own.rest.len - 16;
     put(u32, own.bytes, at, @intCast(request.value));
     put(u32, own.bytes, at + 4, bgr(request.color));

@@ -1,3 +1,4 @@
+import { decodeObjectDetails } from './object-details.mjs';
 import {
   createHwp5DrawingOutlineColorApi,
   createHwp5DrawingOutlineWidthApi,
@@ -1156,6 +1157,12 @@ export async function createExperimentalHwp5Editor(
       return decodeHwp5DrawingPolygonPoints(
         output(() => wasm.hwp5_edit_drawing_polygon_points(index, layoutId)).bytes,
       );
+    },
+    objectDetails(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_object_details !== 'function') return [];
+      return decodeObjectDetails(output(() => wasm.hwp5_edit_object_details(index)).bytes);
     },
     drawingEllipsePoints(section) {
       check();

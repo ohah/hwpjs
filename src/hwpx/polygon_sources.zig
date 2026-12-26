@@ -22,6 +22,9 @@ const Row = struct {
     owner: struct { paragraph: usize, anchor_node: usize, anchor_unit: usize },
     common: common.Source,
     points: []const geometry.Point,
+    /// The points that a user moves. An arc has none.
+    anchors: ?[]const [3]i64,
+    curved: bool,
     has_owned_content: bool,
     end_cap: ?[]const u8,
 };
@@ -45,7 +48,9 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
     const scratch = arena.allocator();
     var nodes: std.ArrayList(usize) = .empty;
     for (tree.elements, 0..) |element, node| {
-        if (!element.is(names.paragraph_uri, "polygon") and !element.is(names.paragraph_uri, "arc")) continue;
+        // The curves of a group are read with it.
+        const curve = @import("table_xml_fields.zig").plainCurve(tree, node) and (try @import("grouped_shape_context.zig").read(tree, node)) == null;
+        if (!curve and !element.is(names.paragraph_uri, "polygon") and !element.is(names.paragraph_uri, "arc")) continue;
         if (nodes.items.len >= 100000) return error.LimitExceeded;
         try nodes.append(scratch, node);
     }
@@ -57,7 +62,7 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
     var remaining_points: usize = 1000000;
     var colors: @import("drawing_source_colors.zig").Colors = .{ .session = session };
     for (nodes.items) |node| {
-        const policy = policyOf(if (tree.elements[node].is(names.paragraph_uri, "arc")) "arc" else "polygon");
+        const policy = policyOf(@import("object_stroke_geometry.zig").elementName(tree, node, .polygon));
         const paragraph = try hosts.currentOrdinal(tree, current.paragraphs, section.first_paragraph, node, policy);
         const anchor_node = try hosts.sourceAnchor(tree, node, policy);
         const anchor_unit = try hosts.anchorUnit(scratch, tree, &current.paragraphs[paragraph - section.first_paragraph], node, policy);
@@ -72,6 +77,8 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session, section_inde
             .owner = .{ .paragraph = paragraph, .anchor_node = anchor_node, .anchor_unit = anchor_unit },
             .common = shared,
             .points = points,
+            .anchors = try geometry.anchors(scratch, tree, node, 4096),
+            .curved = tree.elements[node].is(names.paragraph_uri, "curve"),
             .has_owned_content = hasOwnedContent(tree, node),
             .end_cap = line.attributes.endCap,
         });

@@ -2263,6 +2263,14 @@ pub const Session = opaque {
         defer if (current) |bytes| a.free(bytes);
         return @import("drawing_rectangle_corners.zig").read(a, current orelse state.decoded[section], state.source.header.version());
     }
+    pub fn objectDetails(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("object_detail_sources.zig").Row {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const current = try self.currentDrawingSection(a, section);
+        defer if (current) |bytes| a.free(bytes);
+        return @import("object_detail_sources.zig").read(a, current orelse state.decoded[section], state.source.header.version());
+    }
     pub fn drawingPolygonPoints(self: *const Session, a: std.mem.Allocator, section: usize, layout: @import("../body/shape_polygon.zig").Layout) ![]@import("drawing_polygon_points.zig").Polygon {
         try self.materializeLiveText();
         const state = self.stateConst();

@@ -25,6 +25,11 @@ export const SECTION_REWRITES = Object.freeze([
   'flow',
   'stand',
   'margins',
+  'caption',
+  'number-kind',
+  'drop-cap',
+  'points',
+  'shift',
 ]);
 export const SECTION_REWRITE_VALUES = Object.freeze([
   'value',
@@ -34,6 +39,8 @@ export const SECTION_REWRITE_VALUES = Object.freeze([
   'x',
   'y',
   'color',
+  'inside',
+  'points',
 ]);
 const within = (value, min, max) => {
   if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0))
@@ -52,7 +59,13 @@ const node = (value) => within(value, 0, 0xffffffff);
  * `value`. A line has its width in `width` and its style in `value`, and a fill is 0 for none or 1
  * for one color. `flow` puts the text beside an object (0), above and below it (1), before it (2) or
  * behind it (3), and `stand` puts it into a line of the text. Margins are `x` and `y` for the left and
- * the right, `width` and `height` for the top and the bottom.
+ * the right, `width` and `height` for the top and the bottom. A caption is on the left (0), on the
+ * right (1), above (2) or below (3), with its gap in `x`. `number-kind` counts an object with nothing
+ * (0), the pictures (1), the tables (2) or the formulas (3), and `drop-cap` names a box that holds the
+ * first letter of a paragraph, two lines high (1), three (2) or in the margin (3). `points` are those
+ * of a polygon or a curve in their new box of `width` and `height`, which goes `x` and `y` away from
+ * the old one; a third number of 1 lets a curve go on to the next point. `inside` names an object of
+ * the group `node`, and `shift` moves it by `x` and `y`.
  */
 export function checkedSectionRewrite(input) {
   const own = Object.keys(Object.getOwnPropertyDescriptors(input ?? {}));
@@ -65,6 +78,15 @@ export function checkedSectionRewrite(input) {
   ]);
   if (!SECTION_REWRITES.includes(p.action)) throw Error('InvalidSectionRewrite');
   if (p.members !== undefined && (!Array.isArray(p.members) || p.members.length > 256))
+    throw Error('InvalidSectionRewrite');
+  if (
+    p.points !== undefined &&
+    (!Array.isArray(p.points) ||
+      p.points.length > 1024 ||
+      !p.points.every(
+        (point) => Array.isArray(point) && (point.length === 2 || point.length === 3),
+      ))
+  )
     throw Error('InvalidSectionRewrite');
   return {
     section: node(p.section),
@@ -86,6 +108,14 @@ export function checkedSectionRewrite(input) {
         p[key] === undefined ? [] : [[key, within(p[key], -0x80000000, 0x7fffffff)]],
       ),
     ),
+    ...(p.inside !== undefined && { inside: node(p.inside) }),
+    ...(p.points !== undefined && {
+      points: p.points.map(([x, y, curve = 0]) => [
+        within(x, 0, 0x7fffffff),
+        within(y, 0, 0x7fffffff),
+        within(curve, 0, 1),
+      ]),
+    }),
     revision: node(p.historyRevision),
   };
 }

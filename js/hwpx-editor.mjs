@@ -1,3 +1,4 @@
+import { decodeObjectDetails } from './object-details.mjs';
 import {
   createHwpxDrawingOutlineColorApi,
   createHwpxDrawingOutlineWidthApi,
@@ -1729,6 +1730,19 @@ export async function createHwpxEditor(source) {
       try {
         if (!wasm.hwpx_edit_polygon_sources(section)) throw memory.error();
         return decodePolygonSources(
+          memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+        );
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
+    objectDetails(section) {
+      ready();
+      uint(section);
+      if (typeof wasm.hwpx_edit_object_details !== 'function') return [];
+      try {
+        if (!wasm.hwpx_edit_object_details(section)) throw memory.error();
+        return decodeObjectDetails(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
         );
       } finally {

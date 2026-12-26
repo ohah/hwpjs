@@ -94,20 +94,22 @@ pub fn resize(w: *Work, request: model.Request) !void {
 pub fn follow(w: *Work, group: usize, change: model.Change) !void {
     if (!fields.childIs(w.tree, group, "container")) return;
     var child = next(w, w.tree.elements[group].first_child);
-    while (child) |node| : (child = next(w, w.tree.elements[node].next_sibling)) {
-        const rendering = try w.rendering(node);
-        if (rendering.pairs.len < 2) return error.UnsupportedObjectTransform;
-        const moved = try change.child(rendering.translation, rendering.pairs[0]);
-        rendering.pairs[0] = moved.pair;
-        try w.add(w.whole(rendering.node, try w.matrices(moved.translation, rendering.pairs)));
-        const offset = try w.need(node, "offset");
-        try w.add(try w.tag(offset, &.{ "x", "y" }, .{ try w.wrapped((try w.signed(offset, "x")) +| moved.shift[0]), try w.wrapped((try w.signed(offset, "y")) +| moved.shift[1]) }));
-        if (change.stretch != null) {
-            const current = try w.need(node, "curSz");
-            const angle = if (w.child(node, "rotationInfo")) |info| try w.signed(info, "angle") else 0;
-            const size = change.length(.{ @floatFromInt(try w.signed(current, "width")), @floatFromInt(try w.signed(current, "height")) }, angle);
-            try w.add(try w.tag(current, &.{ "width", "height" }, .{ try w.print("{d}", .{@round(size[0])}), try w.print("{d}", .{@round(size[1])}) }));
-        }
-        try follow(w, node, change);
+    while (child) |node| : (child = next(w, w.tree.elements[node].next_sibling)) try carry(w, node, change);
+}
+/// One object of a group and all below it.
+pub fn carry(w: *Work, node: usize, change: model.Change) anyerror!void {
+    const rendering = try w.rendering(node);
+    if (rendering.pairs.len < 2) return error.UnsupportedObjectTransform;
+    const moved = try change.child(rendering.translation, rendering.pairs[0]);
+    rendering.pairs[0] = moved.pair;
+    try w.add(w.whole(rendering.node, try w.matrices(moved.translation, rendering.pairs)));
+    const offset = try w.need(node, "offset");
+    try w.add(try w.tag(offset, &.{ "x", "y" }, .{ try w.wrapped((try w.signed(offset, "x")) +| moved.shift[0]), try w.wrapped((try w.signed(offset, "y")) +| moved.shift[1]) }));
+    if (change.stretch != null) {
+        const current = try w.need(node, "curSz");
+        const angle = if (w.child(node, "rotationInfo")) |info| try w.signed(info, "angle") else 0;
+        const size = change.length(.{ @floatFromInt(try w.signed(current, "width")), @floatFromInt(try w.signed(current, "height")) }, angle);
+        try w.add(try w.tag(current, &.{ "width", "height" }, .{ try w.print("{d}", .{@round(size[0])}), try w.print("{d}", .{@round(size[1])}) }));
     }
+    try follow(w, node, change);
 }

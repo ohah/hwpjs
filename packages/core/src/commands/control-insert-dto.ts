@@ -8,6 +8,8 @@ export type DrawingInsertKind =
   | 'diamond'
   | 'arc'
   | 'polygon'
+  /** A smooth line through its points. */
+  | 'curve'
   | 'textbox';
 export type PageAreaInsertKind = 'header' | 'footer';
 export type ControlInsertKind =

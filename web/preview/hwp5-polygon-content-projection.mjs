@@ -75,7 +75,9 @@ export function projectHwp5PolygonRoots(content, roots) {
         source.has_caption ||
         source.affect_line_spacing ||
         (!inline && ![2, 3].includes(source.text_wrap)) ||
-        rows[0].points.some(([x, y]) => x < -1 || y < -1 || x > width + 1 || y > height + 1)
+        // The line of a curve can go past the box of its points.
+        (!rows[0].anchors?.some(([, , smooth]) => smooth) &&
+          rows[0].points.some(([x, y]) => x < -1 || y < -1 || x > width + 1 || y > height + 1))
       )
         return fail('UnsupportedHwp5GroupedPolygonFlow');
       const paint = hwp5DrawingPaintPlan(styles[0]);
@@ -85,6 +87,8 @@ export function projectHwp5PolygonRoots(content, roots) {
       Object.assign(source, path.source, {
         group_context: null,
         hwp5Polygon: true,
+        anchors: rows[0].anchors ?? null,
+        curved: root.source.kind_id === 0x24637572,
         text: null,
         caption: null,
         rendering: {

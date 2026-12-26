@@ -58,6 +58,7 @@ pub fn shape(tree: Tree, control: usize) !Shape {
         rules.id("$ell") => .{ .ellipse, ellipse.tag },
         rules.id("$pol") => .{ .polygon, polygon.tag },
         rules.id("$arc") => .{ .polygon, arcs.tag },
+        rules.id("$cur") => .{ .polygon, curve.tag },
         else => return error.UnsupportedDrawingDeletionOwner,
     };
     if (kind != .rectangle and component.second_id != component.id)
@@ -78,6 +79,11 @@ pub fn shape(tree: Tree, control: usize) !Shape {
         .polygon => if (leaf_tag == arcs.tag) {
             if (leaf != comp + 1) return error.UnsupportedDrawingDeletionOwner;
             try arcLine(payload);
+        } else if (leaf_tag == curve.tag) {
+            const parsed = try curve.Curve.parse(payload, .observed_i32_points);
+            if (leaf != comp + 1 or parsed.points.count() < 2 or
+                (parsed.extra.len != 0 and parsed.extra.len != 4))
+                return error.UnsupportedDrawingDeletionOwner;
         } else {
             const parsed = try polygon.Polygon.parse(payload, .observed_i32_points);
             if (leaf != comp + 1 or parsed.points.count() < 2 or

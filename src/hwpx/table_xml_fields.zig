@@ -30,9 +30,16 @@ pub fn childIs(tree: *const tree_mod.Tree, index: usize, local: []const u8) bool
 
 /// Exactly one direct child is usable. Missing and duplicate counts are kept
 /// distinct instead of inventing defaults or selecting an arbitrary duplicate.
-/// An arc is read as the polygon of the points on its line.
+/// An arc is read as the polygon of the points on its line, and so is a curve.
 pub fn isPolygon(tree: *const tree_mod.Tree, index: usize) bool {
-    return childIs(tree, index, "polygon") or childIs(tree, index, "arc");
+    return childIs(tree, index, "polygon") or childIs(tree, index, "arc") or plainCurve(tree, index);
+}
+/// A curve without text.
+pub fn plainCurve(tree: *const tree_mod.Tree, index: usize) bool {
+    if (!childIs(tree, index, "curve")) return false;
+    var child = tree.elements[index].first_child;
+    while (child) |inner| : (child = tree.elements[inner].next_sibling) if (childIs(tree, inner, "drawText")) return false;
+    return true;
 }
 pub fn uniqueChild(tree: *const tree_mod.Tree, parent: usize, name: []const u8, missing: *usize, duplicate: *usize) ?usize {
     var found: ?usize = null;

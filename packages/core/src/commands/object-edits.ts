@@ -91,6 +91,10 @@ export type ObjectEdit =
       y?: number;
       /** Of a shadow, as 0xRRGGBB. */
       color?: number;
+      /** An object inside the group `node`. */
+      inside?: number;
+      /** The points of a polygon or a curve in their new box. */
+      points?: readonly (readonly number[])[];
     }>;
 export interface EditObjectsPayload {
   readonly token: StateToken;

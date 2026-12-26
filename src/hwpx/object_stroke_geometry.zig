@@ -12,13 +12,14 @@ pub fn kind(tree: *const Tree, node: usize) ?Kind {
     const element = tree.elements[node];
     if (element.is(xml.paragraph_uri, "line")) return .line;
     if (element.is(xml.paragraph_uri, "ellipse")) return .ellipse;
-    if (element.is(xml.paragraph_uri, "polygon") or element.is(xml.paragraph_uri, "arc")) return .polygon;
+    if (@import("table_xml_fields.zig").isPolygon(tree, node)) return .polygon;
     return null;
 }
 
 /// An arc is measured as the polygon of the points on its line, but it keeps its own name.
 pub fn elementName(tree: *const Tree, node: usize, family: Kind) []const u8 {
-    return if (family == .polygon and tree.elements[node].is(xml.paragraph_uri, "arc")) "arc" else @tagName(family);
+    if (family == .polygon) for ([_][]const u8{ "arc", "curve" }) |name| if (tree.elements[node].is(xml.paragraph_uri, name)) return name;
+    return @tagName(family);
 }
 
 pub fn anchorKind(family: Kind) @import("run_anchor.zig").Kind {
@@ -98,7 +99,20 @@ fn sourceBounds(a: std.mem.Allocator, tree: *const Tree, node: usize, family: Ki
         return .{ .lower = .{ @min(x1, x2), @min(y1, y2) }, .size = .{ @abs(x2 - x1), @abs(y2 - y1) } };
     }
     if (family == .polygon) {
-        const points = try @import("polygon_geometry_values.zig").read(a, tree, node, 4096);
+        const geometry = @import("polygon_geometry_values.zig");
+        // The box of a curve is that of its points. The line can go past it.
+        if (tree.elements[node].is(xml.paragraph_uri, "curve")) {
+            const points = try geometry.anchors(a, tree, node, 4096) orelse return error.InvalidObjectGeometryTarget;
+            defer a.free(points);
+            var low: [2]i64 = points[0][0..2].*;
+            var high = low;
+            for (points) |point| for (point[0..2], &low, &high) |axis, *least, *most| {
+                least.* = @min(least.*, axis);
+                most.* = @max(most.*, axis);
+            };
+            return .{ .lower = .{ @floatFromInt(low[0]), @floatFromInt(low[1]) }, .size = .{ @floatFromInt(high[0] - low[0]), @floatFromInt(high[1] - low[1]) } };
+        }
+        const points = try geometry.read(a, tree, node, 4096);
         defer a.free(points);
         if (points.len < 3) return error.InvalidObjectGeometryTarget;
         var lower: [2]f64 = @splat(std.math.inf(f64));

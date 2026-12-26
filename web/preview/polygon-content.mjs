@@ -47,6 +47,8 @@ function projectedPolygon(paragraph, value) {
   if (points.some((point) => point === null)) return null;
   if (
     wrapped &&
+    // The line of a curve can go past the box of its points.
+    !value.anchors?.some(([, , smooth]) => smooth) &&
     points.some(
       ([x, y]) => x < 0 || y < 0 || x > source.geometry.width || y > source.geometry.height,
     )
@@ -66,6 +68,8 @@ function projectedPolygon(paragraph, value) {
     text_wrap: source.flow.text_wrap,
     affect_line_spacing: false,
     hwpxPolygon: true,
+    anchors: value.anchors ?? null,
+    curved: value.curved === true,
     polygon_line_cap: cap,
   };
 }
