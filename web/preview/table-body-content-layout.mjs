@@ -60,7 +60,7 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
 import { blockTable } from './block-table-source.mjs';
-import { ownLineBelowTable, tableDeferral } from './own-line-below-table.mjs';
+import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
 import { lineAboveWideTable, tableOuterWidth } from './line-above-wide-table.mjs';
 
 // Source-ordered block tables; inline, captions and nested flow are separate.
@@ -674,10 +674,17 @@ export function layoutTableBodyContent(
       if (siblings.length > 1 && entries[siblings[0]].inlineFlow)
         sequence.push({ inlineTableIndices: siblings });
       else sequence.push(...siblings.map((tableIndex) => ({ tableIndex })));
-      const below =
-        siblings.length === 1 && !first.inline
-          ? ownLineBelowTable(paragraph, first.table, measure)
-          : null;
+      const below = ownLineBelowTables(
+        paragraph,
+        siblings.map((index) => {
+          const { table, measured, outerInsets } = entries[index];
+          return {
+            table,
+            height: measured.grid.height + (outerInsets?.top ?? 0) + (outerInsets?.bottom ?? 0),
+          };
+        }),
+        measure,
+      );
       if (below) {
         if (remaining < 1) return unavailable('TablePagePlanLimit');
         remaining--;

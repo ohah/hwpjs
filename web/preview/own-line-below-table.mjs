@@ -45,16 +45,48 @@ export function tableDeferral(paragraph, table, measure) {
   };
 }
 
-function emptyOwnLine(paragraph, measure) {
+function emptyOwnLine(paragraph, measure, taken = 0) {
   const { height } = textMeasurement(measure('', paragraph, 0, 'text')),
-    advance = paragraphLineAdvance(paragraph.paragraphShape, height, height);
+    advance = paragraphLineAdvance(paragraph.paragraphShape, height, height) - taken;
+  if (!(advance > 0)) return null;
   return {
     kind: 'gap',
     text: '',
     section: paragraph.section,
     paragraph: paragraph.paragraph,
     height: advance,
-    pageFitHeight: Math.min(height, advance),
+    // Only the space below the letters may be left, which needs no room on the page.
+    pageFitHeight: Math.min(Math.max(height - taken, 1 / 75), advance),
     ownLine: true,
   };
+}
+
+/**
+ * What the empty line still takes below the tables of its paragraph. A table lower than the line
+ * leaves the rest of it. Several tables in one paragraph stand one below the other, and the line
+ * comes after the last: 3 of 3 saved ones on a single page do so.
+ */
+export function ownLineBelowTables(paragraph, entries, measure) {
+  if (
+    paragraph?.text !== '\ufffc'.repeat(entries.length) ||
+    entries.some(({ table }) => {
+      const source = table.sourceGeometry;
+      return (
+        source?.geometry?.treat_as_character !== false ||
+        source.text_wrap !== 1 ||
+        source.vertical_relative !== 2
+      );
+    })
+  )
+    return null;
+  if (entries.length > 1) return emptyOwnLine(paragraph, measure);
+  const [{ table, height }] = entries;
+  return (
+    ownLineBelowTable(paragraph, table, measure) ??
+    // A table that is not cut may leave its place to the text, see `tableDeferral`.
+    (table.pagination?.page_break !== 'none' &&
+    signedInt32(table.sourceGeometry.geometry.vertical_offset) === 0
+      ? emptyOwnLine(paragraph, measure, height)
+      : null)
+  );
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-table-flow.mjs';
-import { ownLineBelowTable } from '../../web/preview/own-line-below-table.mjs';
+import { ownLineBelowTable, ownLineBelowTables } from '../../web/preview/own-line-below-table.mjs';
 
 const measure = () => ({ width: 0, height: 16 });
 const host = { section: 0, paragraph: 3, text: '\ufffc' };
@@ -37,4 +37,18 @@ test('that line stays where the space below a table gives way', () => {
     [{ tableIndex: 0 }, line, space],
   );
   assert.equal(withoutSpaceBelowTables([{ tableIndex: 0 }, space], [{ table: table() }]).length, 1);
+});
+
+test('a table lower than the empty line leaves the rest of it, and the line follows several tables', () => {
+  const plain = { table: table({ allow_overlap: false }), height: 10 },
+    line = ownLineBelowTable(host, table(), measure).height;
+  assert.equal(ownLineBelowTables(host, [plain], measure).height, line - 10);
+  assert.equal(ownLineBelowTables(host, [{ ...plain, height: line }], measure), null);
+  // 156741101_press_release_band.hwpx: three tables, and the text goes on one line below them.
+  const three = { ...host, text: '\ufffc'.repeat(3) },
+    high = { ...plain, height: 500 };
+  assert.equal(ownLineBelowTables(three, [high, high, high], measure).height, line);
+  assert.equal(ownLineBelowTables({ ...three, text: '\ufffc 가' }, [high, high], measure), null);
+  const inline = { table: table({ geometry: { treat_as_character: true, vertical_offset: 0 } }) };
+  assert.equal(ownLineBelowTables(host, [inline], measure), null);
 });
