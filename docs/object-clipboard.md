@@ -43,3 +43,7 @@
 - HWP와 HWPX 사이에서는 복사한 작은 문서를 워커가 상대 형식으로 다시 만듭니다(`convert-object`, `web/preview/object-conversion.mjs`). 수식은 원문과 크기로, 사각형·타원·다각형·선·글상자는 자리, 선, 채우기, 글로 만들고(`web/preview/object-description.mjs`), 차트나 묶음처럼 만들 수 없는 것은 빼고 몇 개인지 알립니다. 표는 함께 실린 HTML 표로 붙입니다.
 
 검사는 `tests/object-paste.test.mjs`입니다.
+
+## 묶음과 돌린 도형의 형식 바꾸기
+
+`web/preview/object-description.mjs`는 묶음을 그 안의 도형 목록으로, 돌린 사각형과 타원을 돌리기 전의 크기와 각도, 뒤집기로 적습니다. 선과 다각형, 곡선은 이미 돌아간 점으로 적습니다. `object-conversion.mjs`는 도형을 하나씩 넣고 글을 채운 뒤 뒤집기, 돌리기, 자리 맞추기, 묶기 순서로 되살립니다. 그림이 든 묶음은 옮기지 않습니다. 표는 HTML의 칸 스타일에 테두리(mm)와 배경색을 실어 옮깁니다.
