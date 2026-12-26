@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   captureObjectImage,
+  groupPartBoxes,
   objectMoveBasis,
   objectMovePlacement,
   objectResizeBasis,
@@ -170,6 +171,40 @@ test('the dragged object is copied once and drawn where the pointer takes it', (
     delete globalThis.OffscreenCanvas;
   }
   assert.equal(captureObjectImage(context({}), { x: 0, y: 0, width: 1, height: 1 }, 0), null);
+});
+
+test('a dragged group leaves out what stands between its parts', () => {
+  const calls = [];
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return Object.fromEntries(
+        ['beginPath', 'rect', 'clip', 'drawImage'].map((name) => [
+          name,
+          (...args) => calls.push([name, ...args]),
+        ]),
+      );
+    }
+  };
+  const box = (x) => ({ x, y: 10, width: 10, height: 10 });
+  try {
+    const parts = groupPartBoxes({
+      rectangles: [{ rectangle: box(10) }],
+      lines: [{ rectangle: box(50) }],
+    });
+    const page = { width: 200, height: 160 };
+    captureObjectImage(context(page), { x: 10, y: 10, width: 50, height: 10 }, 0, parts);
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ['beginPath', 'rect', 'rect', 'clip', 'drawImage'],
+    );
+    const [, x, , width] = calls[2];
+    assert.deepEqual([x, width], [(50 - 2 - 10) * 2, 14 * 2]);
+  } finally {
+    delete globalThis.OffscreenCanvas;
+  }
+  // A part without a box shows the whole group as before.
+  assert.equal(groupPartBoxes({ rectangles: [{ rectangle: box(0) }], curves: [{}] }), null);
+  assert.equal(groupPartBoxes(undefined), null);
 });
 
 test('move and resize guides ask for the object at its new place and size', () => {

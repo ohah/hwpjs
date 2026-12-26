@@ -109,8 +109,25 @@ export function objectResizeBasis(rectangle, frame) {
     : null;
 }
 
-/** Copy of the pixels an object covers, taken before selection marks are painted over it. */
-export function captureObjectImage(ctx, rectangle, scrollTop) {
+/** The boxes of the objects in a painted group. Null when one of them tells no box. */
+export function groupPartBoxes(frame) {
+  if (!frame) return null;
+  const { rectangles = [], pictures = [], lines = [], ellipses = [], curves = [] } = frame;
+  const boxes = [
+    ...[...rectangles, ...lines, ...ellipses, ...curves].map((item) => item.rectangle),
+    ...pictures.map(pictureMoveRectangle),
+  ];
+  const known = (box) => box && [box.x, box.y, box.width, box.height].every(Number.isFinite);
+  return boxes.length && boxes.every(known) ? boxes : null;
+}
+
+/** Room around a part for its outline, in pixels of the document. */
+const EDGE = 2;
+/**
+ * Copy of the pixels an object covers, taken before selection marks are painted over it. With
+ * `parts` it leaves out what stands between them, which belongs to other objects.
+ */
+export function captureObjectImage(ctx, rectangle, scrollTop, parts = null) {
   const source = ctx.canvas,
     matrix = ctx.getTransform?.();
   if (!source || !matrix || matrix.b || matrix.c || typeof OffscreenCanvas !== 'function')
@@ -129,6 +146,17 @@ export function captureObjectImage(ctx, rectangle, scrollTop) {
   const image = new OffscreenCanvas(right - left, bottom - top);
   const copy = image.getContext('2d');
   if (!copy) return null;
+  if (parts) {
+    copy.beginPath();
+    for (const { x, y, width, height } of parts)
+      copy.rect(
+        matrix.e + (x - EDGE) * matrix.a - left,
+        matrix.f + (y - scrollTop - EDGE) * matrix.d - top,
+        (width + EDGE * 2) * matrix.a,
+        (height + EDGE * 2) * matrix.d,
+      );
+    copy.clip();
+  }
   copy.drawImage(source, -left, -top);
   return {
     image,

@@ -12,6 +12,7 @@ import {
 import { objectMoving, paintChartResize } from './chart-resize-geometry.mjs';
 import {
   captureObjectImage,
+  groupPartBoxes,
   objectMovePlacement,
   paintObjectPreview,
   paintPictureResizeGuide,
@@ -2541,7 +2542,14 @@ export function createRenderer(
     if (objectPreview && !objectPreview.image) {
       const rectangle =
         selectedRectangle ?? (selectedPictureItem && pictureMoveRectangle(selectedPictureItem));
-      if (rectangle) objectPreview.image = captureObjectImage(ctx, rectangle, viewport.scrollTop);
+      const group = groupFrames.find((frame) => frame.rectangle === rectangle);
+      if (rectangle)
+        objectPreview.image = captureObjectImage(
+          ctx,
+          rectangle,
+          viewport.scrollTop,
+          groupPartBoxes(group),
+        );
     }
     if (!output) {
       paintMasterPages(true);
