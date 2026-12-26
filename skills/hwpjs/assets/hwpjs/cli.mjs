@@ -19555,6 +19555,17 @@ var init_source_table_cell_split_capability = __esmMin((() => {
 			supportsPreserveRowHeights: false,
 			maxAxis: 63,
 			maxGridCells: 4096
+		}),
+		hwp5Cells: Object.freeze({
+			schemaVersion: 1,
+			format: "hwp5",
+			sourceProfile: "source-cells-with-spans",
+			maxSelectedCells: 4096,
+			supportsMergedInput: true,
+			supportsMergeThenSplit: true,
+			supportsPreserveRowHeights: false,
+			maxAxis: 63,
+			maxGridCells: 4096
 		})
 	});
 }));
@@ -24127,20 +24138,21 @@ function paragraphStyleWire({ remove, ...style }) {
 	} : style;
 }
 function checkedNumbering(input, { record, integer }) {
-	const p = record(input, [], [
-		"levels",
-		"paragraphs",
-		"id",
-		"restart",
-		"picture",
-		"outline"
-	]);
+	const p = record(input, [], numberingKeys);
+	if (p.check !== void 0 || p.ticked !== void 0) {
+		const given = Object.keys(p).filter((key) => p[key] !== void 0 && key !== "paragraphs");
+		if (given.length !== 1 || (p.check !== void 0 ? p.check !== true : typeof p.ticked !== "boolean")) throw Error("InvalidControlInsertRequest");
+		return {
+			[given[0]]: p[given[0]],
+			paragraphs: integer(p.paragraphs ?? 1, 1, 65535)
+		};
+	}
 	if (p.outline !== void 0 && (p.outline !== true || !p.levels || p.id !== void 0)) throw Error("InvalidControlInsertRequest");
 	if (p.picture !== void 0) {
-		if (p.levels !== void 0 || p.id !== void 0 || p.restart !== void 0) throw Error("InvalidControlInsertRequest");
+		if (p.levels !== void 0 || p.restart !== void 0) throw Error("InvalidControlInsertRequest");
 		return {
 			picture: copyFileTransformInput(p.picture, maxPictureBytes, "BulletPicture"),
-			paragraphs: integer(p.paragraphs ?? 1, 1, 65535)
+			...p.id === void 0 ? { paragraphs: integer(p.paragraphs ?? 1, 1, 65535) } : { id: integer(p.id, 1, 65535) }
 		};
 	}
 	if (p.restart !== void 0) {
@@ -24202,7 +24214,7 @@ function checkedColumnWidths(input, count, { record, integer }) {
 		return parts;
 	});
 }
-var levels, wholeWidth, NUMBERING_FORMATS, showsLevel, maxPictureBytes;
+var levels, wholeWidth, NUMBERING_FORMATS, showsLevel, maxPictureBytes, numberingKeys;
 var init_definition_insert = __esmMin((() => {
 	init_file_transform_input();
 	init_page_border();
@@ -24232,6 +24244,7 @@ var init_definition_insert = __esmMin((() => {
 		"N"
 	].some((sign) => text.includes(`^${sign}`));
 	maxPictureBytes = 8388608;
+	numberingKeys = "levels paragraphs id restart picture outline check ticked".split(" ");
 }));
 // ../../js/master-page-edit.mjs
 function words(value) {
