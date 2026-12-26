@@ -119,6 +119,21 @@ export function withStatedTables(content) {
   };
 }
 
+/** The height that the file has for a table which is still as it was opened. */
+export const statedHeight = ({ stated }) => (stated?.number?.() == null ? null : stated.height);
+
+/**
+ * Of a table that goes on over pages the file has the height of the first part alone. Where that
+ * part ends below the top of the rows, or null for a table that is no higher than it says.
+ */
+export function statedFirstPart(table, measured, above = 0) {
+  const { stated } = table;
+  if (!stated || !measured?.grid?.rows) return null;
+  const end = stated.height - above,
+    total = measured.grid.rows.reduce((sum, height) => sum + height, 0);
+  return end > SAME && end < total - SAME && stated.number?.() != null ? end : null;
+}
+
 const scaled = (measure, factor) => (text, paragraph, unit, kind) => {
   const size = measure(text, paragraph, unit, kind);
   if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
@@ -165,6 +180,18 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   const old = new Map(flows),
     chosen = [],
     done = new Set();
+  // Most tables that miss by far go on over pages. All cells at once tell that first.
+  const most = (missing < 0 ? TIGHTER : WIDER).at(-1);
+  for (const { listNode } of table.cells) {
+    const flow = change(listNode, most);
+    if (flow) flows.set(listNode, flow);
+  }
+  const reached = stated.height - total();
+  for (const [listNode, flow] of old) flows.set(listNode, flow);
+  if (Math.abs(reached) > SAME && reached < 0 === missing < 0) {
+    answers.set(key, []);
+    return false;
+  }
   search: for (const factor of missing < 0 ? TIGHTER : WIDER)
     for (const [place, { listNode }] of table.cells.entries()) {
       if (done.has(listNode)) continue;

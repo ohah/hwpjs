@@ -6,8 +6,9 @@ import {
   tableCellRowInk,
   isZeroAdvanceCellAnchor,
 } from './table-cell-band.mjs';
-import { settleSplitRow } from './split-row-settlement.mjs';
+import { anchored, settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
+import { statedFirstPart } from './stated-table-height.mjs';
 
 const MAX_PUSHES = 400;
 // Keeps a pushed line on the far side of the cut when the sums round differently.
@@ -20,15 +21,72 @@ const EPSILON = 1e-6;
  * measurement comes back as `measured`; the caller projects that one.
  */
 export function planPageableCellCuts(table, measured, capacity, options = {}) {
-  const plan = planUnsettledCellCuts(table, measured, capacity, options);
-  if (plan.state !== 'planned' || !options.repeatedMargins) return plan;
+  const ruled = planUnsettledCellCuts(table, measured, capacity, options);
+  if (ruled.state !== 'planned' || !options.repeatedMargins) return ruled;
+  let raised = measured;
+  const firstEnd = toldFirstEnd(table, measured, capacity, options, ruled),
+    told =
+      firstEnd === null
+        ? null
+        : planUnsettledCellCuts(
+            table,
+            (raised = raiseText(table, measured, firstEnd, options)),
+            capacity,
+            { ...options, firstEnd },
+          );
+  const plan = told?.state === 'planned' && !told.firstPageSkipped ? told : ruled;
+  if (plan === told) {
+    options = { ...options, firstEnd };
+    measured = raised;
+  }
   const settled = settleSplitRows(table, plan.measured ?? measured, plan, capacity, options),
     padding = resolveTablePadding(table, options.padding),
     current = settled.measured ?? measured,
     trimmed = padding
       ? trimSpaceAtCuts(table, current, padding, options.origin.y, settled.fragments)
       : current;
-  return trimmed === current ? settled : { ...settled, measured: trimmed };
+  if (trimmed !== current) return { ...settled, measured: trimmed };
+  return plan === told && !settled.measured ? { ...settled, measured } : settled;
+}
+
+/** Text in the middle or at the foot of a high cell stays on the first page when it fits there. */
+function raiseText(table, measured, end, options) {
+  const padding = resolveTablePadding(table, options.padding);
+  if (!padding) return measured;
+  let flows = null;
+  for (const [index, cell] of table.cells.entries()) {
+    const box = measured.grid.cells[index],
+      flow = measured.flows.get(cell.listNode),
+      insets = tableCellInsets(padding, cell),
+      top = box.y - options.origin.y;
+    if (!(top < end && end < top + box.height) || flow.boxes?.length || anchored(flow)) continue;
+    const first = Math.min(...flow.rows.map((row) => row.y)),
+      last = Math.max(...flow.rows.map((row) => row.y + tableCellRowInk(row))),
+      over = top + insets.top + last - (end - insets.bottom);
+    if (!(over > 0 && over <= first)) continue;
+    (flows ??= new Map(measured.flows)).set(cell.listNode, {
+      ...flow,
+      rows: flow.rows.map((row) => ({ ...row, y: row.y - over - EPSILON })),
+    });
+  }
+  return flows ? { ...measured, flows } : measured;
+}
+
+// The first page of a table can end this much above where the rules would end it.
+const NEARBY = 60;
+
+/**
+ * Where the first part of an unedited table ends in the file. It counts only where the page still
+ * has room for that part and not for much more, so that the table begins where it did.
+ */
+function toldFirstEnd(table, measured, capacity, options, ruled) {
+  const { repeatedMargins, firstCapacity = capacity, headerHeight = 0 } = options,
+    part = statedFirstPart(table, measured, headerHeight);
+  if (part === null) return null;
+  const top = Math.min(...measured.grid.cells.map((box) => box.y)) - options.origin.y,
+    end = top + part,
+    first = ruled.firstPageSkipped || ruled.pageOffsets?.[0] > 0 ? 0 : ruled.fragments[0].end;
+  return end + repeatedMargins.bottom <= firstCapacity + 1 && first - end <= NEARBY ? end : null;
 }
 
 /** The space below the last line of a page stays behind with that page, as far as there is room. */
@@ -73,7 +131,9 @@ function settleSplitRows(table, measured, plan, capacity, options) {
             options.origin.y,
             open,
             capacity,
-            options.protectAtomicRows ? { atomic: capacity - top - bottom } : {},
+            options.protectAtomicRows && !(index === 0 && options.firstEnd !== undefined)
+              ? { atomic: capacity - top - bottom }
+              : {},
           );
     if (!settled) {
       index++;

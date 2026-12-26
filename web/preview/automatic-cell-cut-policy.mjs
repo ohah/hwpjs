@@ -4,6 +4,7 @@ import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { prepareTablePageBands } from './table-page-bands.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { supportsSplitTableCaption } from './table-caption-fragment.mjs';
+import { statedFirstPart } from './stated-table-height.mjs';
 
 // Select measured cuts for oversized bands or splittable residual flow.
 // Capacity, glyph boundaries and atomic row protection remain in the cut planner.
@@ -44,6 +45,8 @@ export function automaticCellCutMode(entry, setting, options = {}, flows = []) {
     [...entry.measured.flows.values()].some((flow) => flow.floatingTables?.length)
   )
     return 'none';
+  // The file tells that this table goes on over pages.
+  if (statedFirstPart(entry.table, entry.measured) !== null) return 'residual';
   const policy = cellRowSplitPolicy(entry.table, entry.measured);
   return policy.state === 'prepared' && policy.bands.some((band) => band.splittable)
     ? 'residual'

@@ -22,6 +22,15 @@ export function tableCutSeams(table, measured, originY, padding, outer) {
 
 const NEAR = 1e-6;
 
+/** Where the text ends of a part that ends at `end` with its margins: a row edge or a place in a row. */
+export function seamInside(seams, end) {
+  const edge = seams.edges.find((edge) => Math.abs(edge - end) < 1);
+  if (edge !== undefined) return edge;
+  const { row } = rowAt(seams, end);
+  // The last line may end right there, and lengths of the file are rounded.
+  return Math.max(seams.edges[row], end - seams.inner[row].bottom + 0.3);
+}
+
 /** The row that `y` lies in, and whether it lies between two rows. */
 function rowAt({ edges }, y) {
   let low = 0,
@@ -47,11 +56,20 @@ export function seamBelow(seams, end) {
   return between || end >= seams.edges.at(-1) ? 0 : seams.inner[row].bottom;
 }
 
+/**
+ * A row that goes on stops a little above the end of the page: 101 units in 9 of 9 saved tables
+ * whose rows fill the page. Whole rows use all of it.
+ */
+const ROW_ROOM = 101 * (96 / 7200);
+/** A page that began inside the table keeps more: 13 lines had 371 or more left, 6 of 7 less. */
+const NEXT_ROW_ROOM = 360 * (96 / 7200);
+
 /** The last place above `limit` where the table may end on a page. */
-export function seamEnd(seams, limit) {
+export function seamEnd(seams, limit, start = 0) {
   const y = limit - seams.outer.bottom,
+    room = start > 0 ? NEXT_ROW_ROOM : ROW_ROOM,
     { row } = rowAt(seams, y);
-  return Math.max(Math.min(seams.edges[row], y), y - seams.inner[row].bottom);
+  return Math.max(Math.min(seams.edges[row], y), y - room - seams.inner[row].bottom);
 }
 
 /** A row of which not even a line would stay goes to the next page as a whole. */

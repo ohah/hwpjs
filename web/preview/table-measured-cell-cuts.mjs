@@ -30,6 +30,7 @@ export function planMeasuredCellCuts(
     pageCapacities,
     fragmentCapacity,
     repeatedMargins,
+    firstEnd,
   } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -259,7 +260,8 @@ export function planMeasuredCellCuts(
       if (
         !band.splittable &&
         band.end - band.start <=
-          capacity - (repeatedMargins ? repeatedMargins.top + repeatedMargins.bottom : 0)
+          capacity - (repeatedMargins ? repeatedMargins.top + repeatedMargins.bottom : 0) &&
+        !(firstEnd !== undefined && band.start < firstEnd && firstEnd < band.end)
       )
         bands.push({ start: band.start, end: band.end });
   }
@@ -277,7 +279,7 @@ export function planMeasuredCellCuts(
       for (let i = 0; i < mandatoryCuts.length; i++)
         if (mandatoryCuts[i] === first.start) mandatoryCuts[i] = 0;
       if (frameInsets.top > 0) first.start = 0;
-      if (frameInsets.bottom > 0) last.end = measured.grid.height;
+      if (frameInsets.bottom > 0 && !(last.end < firstEnd)) last.end = measured.grid.height;
     }
   }
   const result = planCellPageCuts(measured.grid.height, bands, capacity, {
@@ -286,6 +288,7 @@ export function planMeasuredCellCuts(
     mandatoryCuts,
     pageCapacities,
     fragmentCapacity,
+    firstEnd,
     ...(repeatedMargins
       ? { seams: tableCutSeams(table, measured, origin.y, padding, repeatedMargins) }
       : {}),

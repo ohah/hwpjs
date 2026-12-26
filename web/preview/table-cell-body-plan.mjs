@@ -10,6 +10,7 @@ import {
 } from './footnote-column-reservation.mjs';
 import { footnoteCellPageCapacities } from './footnote-cell-page-capacities.mjs';
 import { createCellFootnoteFragmentCapacity } from './cell-footnote-fragment-capacity.mjs';
+import { statedHeight } from './stated-table-height.mjs';
 
 // Share the body cursor with CELL fragments; source float policy stays upstream.
 export function planCellTableBodyPages(
@@ -178,6 +179,7 @@ export function planCellTableBodyPages(
       pageCapacities,
       fragmentCapacity: cellNotes?.fragmentCapacity,
       repeatedMargins,
+      headerHeight: prefixHeight,
     });
   };
   let cuts = cut(firstCapacity);
@@ -186,7 +188,13 @@ export function planCellTableBodyPages(
     cuts.state === 'planned' &&
     (cuts.firstPageSkipped || cuts.pageOffsets?.[0] > 0)
   ) {
-    leadingGap = paragraphTableStart(body.y, body.y, body.y, offset).gap;
+    // Where the header row alone stayed on the page before, the rest begins at the top of this one.
+    leadingGap =
+      prefixHeight > 0 &&
+      statedHeight(table) !== null &&
+      Math.abs(statedHeight(table) - prefixHeight) < 1
+        ? 0
+        : paragraphTableStart(body.y, body.y, body.y, offset).gap;
     current = framed(leadingGap);
     if (current.state !== 'framed') return current;
     cuts = cut(0);

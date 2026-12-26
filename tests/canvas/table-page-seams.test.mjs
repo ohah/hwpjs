@@ -115,6 +115,8 @@ function oneRow(lines, { declared = 0, insets = 3 } = {}) {
     },
   };
 }
+// What a row that goes on leaves free above the end of its page.
+const ROOM = 101 * (96 / 7200);
 const cuts = ({ table, measured }, page) =>
   planPageableCellCuts(table, measured, page, {
     origin: { x: 0, y: 0 },
@@ -129,8 +131,8 @@ test('a row that goes on repeats the outer margin of the table and the inner mar
   assert.equal(plan.state, 'planned', plan.error);
   assert.equal(plan.fragments.length, 2);
   const [first, second] = plan.fragments;
-  // Both margins below the first part fit on the page with it.
-  near(first.end, 65 - 2 - 3);
+  // Both margins below the first part fit on the page with it, and a hair of room.
+  near(first.end, 65 - 2 - 3 - ROOM);
   assert.deepEqual([second.above, first.below], [{ outer: 2, inner: 3 }, 3]);
   // Three lines fit, and the fourth stands at the very top of the next page.
   const y = plan.measured.flows.get(1).rows.map((row) => 2 + 3 + row.y);
@@ -367,11 +369,11 @@ test('the last line of a page needs room for its letters, not for the space belo
   assert.equal(plan.state, 'planned', plan.error);
   const [first] = plan.fragments,
     rows = plan.measured.flows.get(1).rows;
-  near(first.end, 63 - 5);
+  near(first.end, 63 - 5 - ROOM);
   assert.ok(2 + 3 + rows[2].y + rows[2].height <= first.end, 'the space ends with the page');
   near(2 + 3 + rows[3].y, first.end);
   // Without a hair of room below the letters the line goes on with the rest.
-  near(2 + 3 + cuts(source, 61).measured.flows.get(1).rows[2].y, 61 - 5);
+  near(2 + 3 + cuts(source, 61).measured.flows.get(1).rows[2].y, 61 - 5 - ROOM);
 });
 
 test('a paragraph below a table keeps the space above it only on a page of its own', () => {

@@ -5,7 +5,7 @@ import { cellRowSplitPolicy } from './cell-row-split-policy.mjs';
 // Keeps a moved line on the far side of the cut when the sums round differently.
 const EPSILON = 1e-6;
 
-const anchored = (flow) =>
+export const anchored = (flow) =>
   flow.columns ||
   [
     'cellPageBreaks',
