@@ -93,7 +93,7 @@ test('a tab without a known place keeps the line, and an object in the line coun
   assert.deepEqual(xs(tab), [0, 8, 16, 24]);
   assert.deepEqual(xs(spread('a\ufffcb')), [0, 36, 72, 80]);
   // The mark of a section or of a floating object takes no room, so it is no letter.
-  const marked = spread('\ufffcab\ufffc', (text) => (text === '\ufffc' ? 0 : 8));
+  const marked = spread('\ufffcab\ufffc', (_, __, unit) => (unit === 0 || unit === 3 ? 0 : 8));
   assert.deepEqual(xs(marked), [0, 0, 72, 80, 80]);
 });
 

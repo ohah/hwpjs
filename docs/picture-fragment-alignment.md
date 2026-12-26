@@ -8,7 +8,7 @@ JS 표시 계층 수정입니다. 기본/10001 후보 배포 반영 여부는 �
 
 ## 책임 분리
 
-picture-fragment-alignment.mjs가 기존 paragraphLineGeometry의 오른쪽/가운데 위치와 공통 alignTextRow의 간격을 조각별로 조립합니다. 두 그림 흐름 경로가 이를 공유하며 native 원문/저장값/UTF-16 주소는 바꾸지 않습니다. positionedRowFragments는 carrier의 alignmentUnavailable을 버리고 새 fragment 진단만 전달합니다. 진단을 지우는 대신 조각별 실제 정렬/미지원 여부를 재계산합니다. 탭·개체를 포함한 조각은 기존 UnsupportedAlignmentControl 정책을 유지합니다.
+picture-fragment-alignment.mjs가 기존 paragraphLineGeometry의 오른쪽/가운데 위치와 공통 alignTextRow의 간격을 조각별로 조립합니다. 두 그림 흐름 경로가 이를 공유하며 native 원문/저장값/UTF-16 주소는 바꾸지 않습니다. positionedRowFragments는 carrier의 alignmentUnavailable을 버리고 새 fragment 진단만 전달합니다. 진단을 지우는 대신 조각별 실제 정렬/미지원 여부를 재계산합니다. 자리를 알 수 없는 탭이 든 조각만 UnsupportedAlignmentControl로 남습니다. 줄 안의 개체는 자기 폭을 가진 한 글자로 세고, 구역·단·필드·떠 있는 개체의 표시처럼 폭이 없는 것은 글자로 세지 않습니다.
 
 reserved-body-row는 표 경계 등으로 자른 임시 text의 끝을 실제 문단 끝으로 착각하지 않도록 paragraphEndUnit을 전달합니다. 문단 마지막 줄과 중간 band 마지막 줄을 구분하며 lastLine 규칙을 복제하지 않습니다.
 
