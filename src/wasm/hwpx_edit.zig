@@ -1759,11 +1759,21 @@ export fn hwpx_edit_replace_styled_ranges(ptr: [*]const u8, length: usize, text_
     const s = if (active) |*value| value else return fail(error.EditorNotOpen);
     var look = @import("styled_paste_request.zig").decode(a, look_ptr[0..look_length]) catch |err| return fail(err);
     defer look.deinit();
-    var batch: @import("../hwpx/formatting_batch_context.zig").Context = .{};
-    s.beginFormattingBatch(&batch) catch |err| return fail(err);
-    defer s.endFormattingBatch(&batch);
-    @import("object_range_request.zig").apply(.hwpx, a, s, ptr[0..length], text_ptr[0..text_length], &look, applyBatch) catch |err| return fail(err);
+    const refusal = if (replaceStyled(s, ptr[0..length], text_ptr[0..text_length], &look, true)) |_| return 1 else |err| err;
+    switch (refusal) {
+        error.OutOfMemory, error.LimitExceeded, error.HistoryNotEnabled => return fail(refusal),
+        else => {},
+    }
+    // Text beside an object or a field writes the section anew, and the shared inventories of the
+    // styles do not outlive that. Each style then reads its own.
+    replaceStyled(s, ptr[0..length], text_ptr[0..text_length], &look, false) catch |err| return fail(if (err == error.OutOfMemory) err else refusal);
     return 1;
+}
+fn replaceStyled(s: anytype, ranges: []const u8, text: []const u8, look: anytype, shared: bool) !void {
+    var batch: @import("../hwpx/formatting_batch_context.zig").Context = .{};
+    if (shared) try s.beginFormattingBatch(&batch);
+    defer if (shared) s.endFormattingBatch(&batch);
+    try @import("object_range_request.zig").apply(.hwpx, a, s, ranges, text, look, applyBatch);
 }
 /// Empties groups of neighbouring paragraphs, such as the cells of a block, as one change.
 export fn hwpx_edit_empty_paragraph_groups(ptr: [*]const u8, length: usize, counts_ptr: [*]const u8, counts_length: usize) u32 {
