@@ -65,6 +65,7 @@ pub fn prepare(allocator: std.mem.Allocator, destination: []const u8, donor: []c
     const behind = if (caret.unit == 0) host else tree.elements[host].next_sibling orelse return error.InvalidInsertResult;
 
     var merge = try resources.Merge.init(a, header, &theirs.header, &own_package, &their_package, limit);
+    merge.other_colors = try @import("document_provenance.zig").colorsDiffer(a, destination, donor, limit);
     var identities: body.Identities = .{};
     for (basis.sections) |*own| try identities.read(a, &own.tree);
     var edits: std.ArrayList(Edit) = .empty;

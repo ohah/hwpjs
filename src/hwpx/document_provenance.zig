@@ -19,7 +19,14 @@ pub fn encode(a: std.mem.Allocator, session: *const Session) ![]u8 {
 }
 pub fn profile(session: *const Session) !policy.Profile {
     if (try @import("header_read_context.zig").lookup(session)) |context| return context.profile();
-    var producer = try metadata.read(session.allocator, session.source, .{ .max_xml_bytes = @min(session.options.max_xml_bytes, 1024 * 1024), .max_attribute_bytes = 4096 });
-    defer producer.deinit(session.allocator);
+    return profileOf(session.allocator, session.source, session.options.max_xml_bytes);
+}
+pub fn profileOf(a: std.mem.Allocator, source: []const u8, max_xml_bytes: usize) !policy.Profile {
+    var producer = try metadata.read(a, source, .{ .max_xml_bytes = @min(max_xml_bytes, 1024 * 1024), .max_attribute_bytes = 4096 });
+    defer producer.deinit(a);
     return policy.classify(if (producer.sourceVersion) |*v| v else null);
+}
+/// Whether the colors of one document mean another red and blue in the other.
+pub fn colorsDiffer(a: std.mem.Allocator, one: []const u8, other: []const u8, max_xml_bytes: usize) !bool {
+    return (try profileOf(a, one, max_xml_bytes)).encoding != (try profileOf(a, other, max_xml_bytes)).encoding;
 }

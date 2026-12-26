@@ -45,6 +45,7 @@ pub fn prepare(allocator: std.mem.Allocator, destination: []const u8, donor: []c
     const nested = tree.elements[tree.elements[host].parent.?].parent != null;
 
     var merge = try resources.Merge.init(a, header, &theirs.header, &own_package, &their_package, limit);
+    merge.other_colors = try @import("document_provenance.zig").colorsDiffer(a, destination, donor, limit);
     var identities: body.Identities = .{};
     for (session.sections) |*own| try identities.read(a, &own.tree);
     var fragment: std.ArrayList(u8) = .empty;

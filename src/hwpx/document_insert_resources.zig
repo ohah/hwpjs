@@ -89,6 +89,8 @@ pub const Merge = struct {
     items: std.ArrayList(u8) = .empty,
     parts: std.ArrayList(Part) = .empty,
     bytes: usize = 0,
+    /// The donor writes the bytes of its colors in the other order.
+    other_colors: bool = false,
 
     pub fn init(a: std.mem.Allocator, own: *const Tree, theirs: *const Tree, own_package: *const package.Document, their_package: *const package.Document, limit: usize) !Merge {
         var self: Merge = .{ .a = a, .limit = limit, .own = own, .theirs = theirs, .own_package = own_package, .their_package = their_package, .own_list = try refList(own) };
@@ -139,6 +141,7 @@ pub const Merge = struct {
 
     /// What the attribute of an element of the donor names here. Null keeps it.
     pub fn reference(self: *Merge, tree: *const Tree, node: usize, name: []const u8, raw: []const u8) anyerror!?[]const u8 {
+        if (self.other_colors) if (try self.color(tree, node, name, raw)) |own| return own;
         const kind: Kind = if (std.mem.eql(u8, name, "charPrIDRef") or std.mem.eql(u8, name, "prIDRef")) .character else if (std.mem.eql(u8, name, "paraPrIDRef")) .paragraph else if (std.mem.eql(u8, name, "styleIDRef") or std.mem.eql(u8, name, "nextStyleIDRef")) .style else if (std.mem.eql(u8, name, "borderFillIDRef")) .border else if (std.mem.eql(u8, name, "tabPrIDRef")) .tab else if (std.mem.eql(u8, name, "idRef") and tree.elements[node].is(hh, "heading")) blk: {
             const way = try attribute(self.a, tree, node, "type") orelse return null;
             break :blk if (std.mem.eql(u8, way, "NUMBER")) .numbering else if (std.mem.eql(u8, way, "BULLET")) .bullet else return null;
@@ -153,6 +156,17 @@ pub const Merge = struct {
             return null;
         };
         return try self.text(try self.resolve(@backingInt(kind), number(raw) orelse return null));
+    }
+
+    /// docs/source-color-policy.md lists the colors. Those of an equation stay as they are.
+    fn color(self: *Merge, tree: *const Tree, node: usize, name: []const u8, raw: []const u8) !?[]const u8 {
+        const stop = std.mem.eql(u8, name, "value") and tree.elements[node].is(names.core_uri, "color");
+        const known = for ([_][]const u8{ "textColor", "shadeColor", "color", "faceColor", "hatchColor" }) |item| {
+            if (std.mem.eql(u8, name, item)) break true;
+        } else false;
+        if (!stop and !known or tree.elements[node].is(names.paragraph_uri, "equation")) return null;
+        const rgb = @import("../model/rgb_color.zig");
+        return try rgb.format(self.a, rgb.hwp5(rgb.xml(raw) orelse return null));
     }
 
     fn text(self: *Merge, value: u32) ![]const u8 {
@@ -242,7 +256,7 @@ pub const Merge = struct {
         for (tree.elements[node..], node..) |element, index| {
             if (element.start_tag.start >= end) break;
             const fonts = element.is(hh, "fontRef");
-            if (!fonts and std.mem.indexOf(u8, tree.source[element.start_tag.start..element.start_tag.end], "Ref=") == null) continue;
+            if (!fonts and !self.other_colors and std.mem.indexOf(u8, tree.source[element.start_tag.start..element.start_tag.end], "Ref=") == null) continue;
             var tag = try @import("xml_part_attributes.zig").parseStartTag(self.a, tree, index);
             defer tag.deinit(self.a);
             for (tag.attributes) |item| {

@@ -197,7 +197,7 @@ const Copy = struct {
         const tree = self.tree;
         const raw = tree.source[tree.elements[node].start_tag.start..tree.elements[node].start_tag.end];
         const object = named(tree, node, raw);
-        if (!object and std.mem.indexOf(u8, raw, "IDRef") == null and std.mem.indexOf(u8, raw, "nst") == null) return;
+        if (!object and !self.merge.other_colors and std.mem.indexOf(u8, raw, "IDRef") == null and std.mem.indexOf(u8, raw, "nst") == null) return;
         var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, node);
         defer tag.deinit(a);
         for (tag.attributes) |item| {

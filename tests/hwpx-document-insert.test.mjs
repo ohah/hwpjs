@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import { createHwpxEditor } from '../js/hwpx-editor.mjs';
+import { createNewDocumentBytes } from '../js/new-document.mjs';
 import { layoutPageContent } from '../web/preview/page-content-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 
@@ -37,7 +38,7 @@ function part(zip, name) {
 }
 async function insert(target, donor, find, unit = 0) {
   const editor = await createHwpxEditor(wasm);
-  editor.open(fixture(target));
+  editor.open(typeof target === 'string' ? fixture(target) : target);
   editor.enableHistoryDefault();
   const save = () => Buffer.from(editor.save());
   const before = save();
@@ -137,4 +138,26 @@ test('notes count on through both documents', async () => {
       ),
       ['1', '2', '3', '4'],
     );
+});
+
+test('colors keep their red and blue between documents that write them in another order', async () => {
+  const colors = (content) => {
+    const known = new Map(content.characterTextColors.map(({ id, color }) => [id, color]));
+    return new Map(
+      content.paragraphs
+        .filter(({ text }) => /[가-힣]/.test(text))
+        .map(({ text, characterRanges }) => [
+          text,
+          characterRanges.map(({ charShapeId }) => known.get(charShapeId)).filter(Boolean),
+        ]),
+    );
+  };
+  const donor = 'hyperlink.hwpx';
+  const theirs = colors((await display(fixture(donor))).content);
+  const uneven = [...theirs.values()].flat().filter((color) => color >> 16 !== (color & 255));
+  assert.ok(uneven.length, 'a color that shows the order');
+  const target = await createNewDocumentBytes(wasmModule, 'hwpx');
+  const { both } = await insert(Buffer.from(target), donor, () => true);
+  const found = colors(both.content);
+  for (const [text, expected] of theirs) assert.deepEqual(found.get(text), expected, text);
 });
