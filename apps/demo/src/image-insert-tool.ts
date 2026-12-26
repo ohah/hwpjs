@@ -202,7 +202,10 @@ export function createImageInsertTool(options: {
             status.textContent = imageInsertError(error, capture.cellBox);
           }
         }
+        const settled = submit.disabled && valid;
         submit.disabled = !valid;
+        // Enter would open the list of files once more.
+        if (settled && doc.activeElement === file) submit.focus();
         file.disabled = invalid || pending || composing || key229;
         for (const field of Object.values(fields))
           field.disabled = invalid || pending || loading || !original;

@@ -100,6 +100,8 @@ export function imageInsertError(error: unknown, box?: ImageCellBox): string {
     StaleImageInsert: '삽입할 위치가 바뀌었습니다. 창을 닫고 커서를 다시 선택하세요.',
     CompositionBlocked: '글자 조합이 끝난 뒤 다시 시도하세요.',
     ImageByteLimitExceeded: '그림 파일은 8 MiB 이하로 선택하세요.',
+    LimitExceeded:
+      '그림의 픽셀이 너무 많아 넣을 수 없습니다. 가로와 세로를 줄여 저장한 그림을 선택하세요.',
     InvalidImageBytes: '읽을 수 있는 그림 파일을 선택하세요.',
     UnsupportedInsertImageFormat: 'PNG 또는 JPEG 그림 파일을 선택하세요.',
     InvalidDecodedImageSize: '그림의 원본 크기를 확인할 수 없습니다.',
