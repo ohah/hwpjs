@@ -52,6 +52,12 @@ test('문장 뒤나 오류 이름 뒤에 붙은 코드도 풀어 쓴다', () => 
     '그림을 삭제하지 못했습니다. 읽기 전용 문서입니다.',
   );
   expect(statusText('SomethingElse')).toBe('작업을 마치지 못했습니다. (SomethingElse)');
+  expect(statusText('문서 작업에 실패했습니다. UnsupportedParagraphControl')).toBe(
+    '문서 작업에 실패했습니다. 표나 개체가 있는 자리라 문단을 나누거나 합칠 수 없습니다.',
+  );
+  expect(statusText('SomePortUnavailable')).toBe(
+    '지금 이 문서에서는 쓸 수 없습니다. (SomePortUnavailable)',
+  );
 });
 
 test('편집을 다시 받을 때마다 나오는 안내는 방금 한 일의 결과를 지우지 않는다', () => {

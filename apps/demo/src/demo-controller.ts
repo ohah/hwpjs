@@ -439,7 +439,7 @@ export async function mountDemo(
     onError: (event) => {
       if (closed || !isFailedOperation(event)) return;
       const reason = event.error instanceof Error ? event.error.message : String(event.error);
-      note(`문서 작업에 실패했습니다. (${reason.slice(0, 80)})`);
+      note(`문서 작업에 실패했습니다. ${reason.slice(0, 80)}`);
     },
   });
   const formatting = createFormattingBridge({

@@ -49,6 +49,15 @@ const messages: Readonly<Record<string, string>> = {
   EditorNotReady: '문서를 준비하는 중입니다.',
   RefreshRequired: '화면을 새로고침한 뒤 계속하세요.',
   FormattingPending: '이전 서식 명령이 끝나지 않았습니다.',
+  CompositionBlocked: '입력을 반영하는 중이라 실행하지 못했습니다. 잠시 뒤 다시 하세요.',
+  UnsupportedBulletOwner:
+    '이 문단에는 글머리표나 번호를 붙일 수 없습니다. 본문이나 표 안의 문단에서 다시 하세요.',
+  UnsupportedHyperlinkFieldHost:
+    '이 글에는 링크를 넣을 수 없습니다. 다른 링크나 누름틀과 겹치지 않게 고르세요.',
+  UnsupportedInlineObjectOwner:
+    '이 자리에는 개체를 넣을 수 없습니다. 본문이나 표 안에 커서를 놓으세요.',
+  UnsupportedParagraphControl: '표나 개체가 있는 자리라 문단을 나누거나 합칠 수 없습니다.',
+  NamedFieldValueMismatch: '누름틀의 내용이 바뀌어 적용하지 않았습니다. 다시 하세요.',
 };
 
 /** 이유 코드의 설명. 따로 적지 않은 코드는 종류만 알리고, 신고할 때 쓰도록 코드를 함께 보인다. */
@@ -58,6 +67,11 @@ function reasonText(code: string): string | undefined {
   if (/^Stale\w+$/.test(code)) return `문서나 선택이 바뀌어 적용하지 않았습니다. (${code})`;
   if (/^(?:Invalid|Missing|Incomplete)\w+$/.test(code))
     return `문서에 필요한 정보가 없거나 값이 맞지 않습니다. (${code})`;
+  if (/^[A-Z]\w+(?:Pending|Blocked|NotReady)$/.test(code))
+    return `앞의 작업이 끝나지 않았습니다. 잠시 뒤 다시 하세요. (${code})`;
+  if (/^[A-Z]\w+Unavailable$/.test(code)) return `지금 이 문서에서는 쓸 수 없습니다. (${code})`;
+  if (/^[A-Z]\w+(?:LimitExceeded|TooLarge|TooLong)$/.test(code))
+    return `문서나 값이 너무 커서 처리할 수 없습니다. (${code})`;
   return undefined;
 }
 
