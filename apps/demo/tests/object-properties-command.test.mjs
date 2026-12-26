@@ -200,9 +200,9 @@ test('shell admits only buttons for a selected object and their containing menu 
       n.tagName === 'BUTTON' && ['object-properties', 'copy', 'cut'].includes(n.dataset.command),
   );
   assert.equal(buttons.length, 6);
-  // The ten buttons for the order and the lines of objects are there too, and seven in a menu
-  // that turn, mirror and group them.
-  assert.equal(targets.length, 25);
+  // The ten buttons for the order and the lines of objects are there too, three that give them one
+  // size, and seven in a menu that turn, mirror and group them.
+  assert.equal(targets.length, 28);
   assert(buttons.every((n) => targets.includes(n)));
   assert.equal(
     targets.filter((n) => /^object(s-|-to-|-for|-back)/.test(n.dataset.command)).length,

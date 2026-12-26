@@ -149,7 +149,7 @@ test('상단·메뉴 진입과 공유 설명을 분리하고 새 문서·기존 
       assert.equal(reason.textContent, '열기 대기');
     }
     const tools = all(root, (n) => n.className === 'hwp-demo-tool');
-    assert.equal(tools.length, 42);
+    assert.equal(tools.length, 45);
     assert.equal(tools.filter((n) => n.dataset.command === 'new-document').length, 1);
     for (const command of [
       'insert-chart',
