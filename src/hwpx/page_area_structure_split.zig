@@ -11,7 +11,6 @@ pub fn prepare(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
     try @import("page_area_current_validate.zig").validatePartitionMember(a, tree, selected);
     const segments = try @import("paragraph_protected_positions.zig").build(a, tree, selected);
     defer a.free(segments);
-    for (segments) |segment| if (segment.kind != .text) return error.UnsupportedPageAreaSplitPartition;
     try @import("paragraph_text_positions.zig").validateBoundary(&selected.sites, segments, at);
     try @import("paragraph_text_positions.zig").validateBoundary(&selected.sites, segments, end);
     if (end < at) return error.InvalidTextPosition;
@@ -22,7 +21,12 @@ pub fn prepare(a: std.mem.Allocator, tree: *const Tree, current: *const model.Va
     defer detached.deinit(a);
     a.free(detached.paragraphs[index].page_area_positions.?);
     detached.paragraphs[index].page_area_positions = null;
-    var output = try @import("paragraph_structure_split.zig").prepare(a, tree, &detached, index, at, end, id, limit);
+    // Notes and objects of the line stay beside their text.
+    const anchored = for (segments) |segment| {
+        if (segment.kind == .anchor) break true;
+    } else false;
+    const structure = @import("paragraph_structure_split.zig");
+    var output = if (anchored) try structure.prepareAnchored(a, tree, &detached, index, at, end, id, limit) else try structure.prepare(a, tree, &detached, index, at, end, id, limit);
     errdefer output.deinit(a);
     const left = try a.dupe(@import("page_area_position.zig").Position, parts.left);
     output.paragraphs[index].page_area_positions = left;

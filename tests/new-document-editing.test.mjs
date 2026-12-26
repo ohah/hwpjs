@@ -107,6 +107,27 @@ test('hwpx: a paragraph that holds a header takes an equation', async () => {
   assert.equal(result.application, 'applied', result.error);
 });
 
+test('hwpx: a paragraph with notes and a header splits on each side of a note', async () => {
+  const fixture = '../legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwpx';
+  const area = { width: 42520, height: 4252 };
+  const notes = ['\ufffc 각주입니다.', '\ufffc 각주 두 번째입니다.'];
+  // The header has a paragraph of its own behind the one that holds it.
+  for (const [atUnit, texts] of [
+    [2, ['각주', '', '참조\ufffc\ufffc', ...notes]],
+    [5, ['각주참조\ufffc', '', notes[0], '\ufffc', notes[1]]],
+  ]) {
+    const editor = await openHwpx(readFileSync(new URL(fixture, import.meta.url)));
+    const target = place(editor);
+    assert.equal(editor.insertControl({ target, kind: 'header', area }).application, 'applied');
+    editor.splitParagraphAnchored({ section: 0, paragraph: 1, atUnit });
+    const saved = await openHwpx(editor.save());
+    assert.deepEqual(
+      texts.map((_, index) => saved.anchorText(0, index + 1)),
+      texts,
+    );
+  }
+});
+
 test('hwpx: the first paragraph beside a header splits after typing and keeps the header', async () => {
   const editor = await openHwpx(await createNewDocumentBytes(wasm, 'hwpx'));
   editor.splice(0, 1, 0, 0, '제목글');
