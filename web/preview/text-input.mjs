@@ -102,6 +102,20 @@ export function wordAround(paragraph, unit) {
   const word = wordSelectionRange(plain.text, plain.at(unit));
   return word && [plain.from(word[0]), plain.to(word[1])];
 }
+const LEAD = '\u1100-\u115f\ua960-\ua97c',
+  VOWEL = '\u1160-\u11a7\ud7b0-\ud7c6',
+  TAIL = '\u11a8-\u11ff\ud7cb-\ud7fb';
+const JOINED = new RegExp(
+  `(?:[${LEAD}]*(?:[가-힣]|[${VOWEL}]+)[${TAIL}]+|[${LEAD}]*[${VOWEL}]+|[${LEAD}]+)$`,
+  'u',
+);
+/**
+ * Where the syllable before the caret begins when it is written with letters that join. The browser
+ * takes such letters away one by one, and a first letter that is left joins the syllable behind it.
+ */
+export function joinedSyllableStart(text, unit) {
+  return JOINED.exec(text.slice(0, unit))?.index ?? unit;
+}
 export function snapUnit(text, unit, forward = false) {
   const bounds = graphemeUnits(text);
   return forward

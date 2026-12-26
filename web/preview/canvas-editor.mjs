@@ -51,7 +51,13 @@ import {
   paragraphTarget,
   rowSelectionRects,
 } from './text-geometry.mjs';
-import { textChange, snapUnit, wordAround, wordBoundary } from './text-input.mjs';
+import {
+  joinedSyllableStart,
+  snapUnit,
+  textChange,
+  wordAround,
+  wordBoundary,
+} from './text-input.mjs';
 import { navigateText, adjacentParagraphBoundary } from './text-navigation.mjs';
 import { sourceTextChange } from './text-offsets.mjs';
 import { normalizeParagraphReplacement } from '../../js/paragraph-replacement.mjs';
@@ -1741,6 +1747,8 @@ export function createCanvasEditor({
       return;
     }
     event.preventDefault();
+    // A press elsewhere ends a composition with the text it shows.
+    if (composing) controller.commitComposition();
     if (
       historyPending ||
       composing ||
@@ -3647,6 +3655,14 @@ export function createCanvasEditor({
     ) {
       event.preventDefault();
       return;
+    }
+    if (erases === 'character' && key === 'Backspace') {
+      const { selectionStart: end, selectionEnd } = input;
+      const start = joinedSyllableStart(input.value, end);
+      if (end === selectionEnd && start < end) {
+        input.setSelectionRange(start, end);
+        sync();
+      }
     }
     if (!navigation) return;
     event.preventDefault();

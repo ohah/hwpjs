@@ -6,7 +6,11 @@ import {
   segmentTexts,
   withTextBoundaries,
 } from '../../web/preview/text-boundary-platform.mjs';
-import { graphemeBounds, graphemeUnits } from '../../web/preview/text-input.mjs';
+import {
+  graphemeBounds,
+  graphemeUnits,
+  joinedSyllableStart,
+} from '../../web/preview/text-input.mjs';
 
 test('a text of plain letters is cut as the browser cuts it', () => {
   const native = createNativeGraphemeSegmenter(),
@@ -57,4 +61,15 @@ test('a host with boundaries of its own is asked for each text', () => {
     () => assert.deepEqual(segmentTexts(createLetterSegmenter().segment('가나')), ['가나']),
   );
   assert.deepEqual(asked, ['가나']);
+});
+
+test('Backspace takes a syllable of joining letters as a whole', () => {
+  const text = '가ᄒᆞᆫ글ᄫᆞᆯ되';
+  assert.deepEqual(
+    [9, 8, 5, 4, 1].map((unit) => joinedSyllableStart(text, unit)),
+    [9, 5, 5, 1, 1],
+  );
+  // A tail behind a syllable of today, and first letters without a vowel.
+  assert.equal(joinedSyllableStart('나가\u11ab', 3), 1);
+  assert.equal(joinedSyllableStart('나\u112b', 2), 1);
 });
