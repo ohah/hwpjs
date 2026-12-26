@@ -246,11 +246,12 @@ export function createObjectClipboard(options: {
         return status(`개체를 붙이지 못했습니다. (${result.error ?? result.status})`);
       const { skipped = 0 } = copied;
       // Without one of the objects the others are not where the distances were taken.
-      if (!skipped && own.shifts?.some(({ x, y }) => x || y)) {
+      if (!skipped && !own.table) {
         const { section, paragraph, startUnit } = target;
+        const shifts = own.shifts ?? [{ x: 0, y: 0 }];
         await options.shift(
-          own.shifts.map((_, index) => ({ section, paragraph, unit: startUnit + index })),
-          own.shifts,
+          shifts.map((_, index) => ({ section, paragraph, unit: startUnit + index })),
+          shifts,
         );
         if (!options.live()) return;
       }

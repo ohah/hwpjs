@@ -8,7 +8,7 @@ import {
   namesObject,
 } from '../web/preview/object-clipboard-html.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
-import { sharedAnchorShifts } from '../web/preview/object-arrangement.mjs';
+import { sharedAnchorShifts, stepAside } from '../web/preview/object-arrangement.mjs';
 import { sourceTextChange } from '../web/preview/text-offsets.mjs';
 
 const object = { section: 0, paragraph: 0x80000000, unit: 16 };
@@ -102,3 +102,15 @@ for (const [format, name] of [
     assert.ok(enabled.paragraphs.some(({ text }) => /[^\ufffc]/.test(text)));
     assert.match(alone.paragraphs.map(({ text }) => text).join(''), /^\ufffc+$/);
   });
+
+test('a copy steps aside from its original, and from an earlier copy', () => {
+  const box = { x: 100, y: 50, width: 40, height: 20 };
+  const still = { x: 0, y: 0 };
+  const own = [{ box, shift: still }];
+  assert.equal(stepAside(own, []), 0);
+  assert.equal(stepAside(own, [{ ...box, width: 60 }, null]), 0);
+  assert.equal(stepAside(own, [box]), 10);
+  assert.equal(stepAside(own, [box, { ...box, x: 110, y: 60 }]), 20);
+  assert.equal(stepAside([{ box, shift: { x: 750, y: 0 } }], [box]), 0);
+  assert.equal(stepAside([{ box: null, shift: still }], [box]), 0);
+});

@@ -474,10 +474,22 @@ export function createObjectArrangement(options: {
         // In a cell or a text box they have become letters of the text.
         if (found.some((target) => !target)) return;
         const placements = found.map((target) => options.placement(target!));
-        if (placements.every((placement) => placement)) {
+        const boxes = found.map((target) => options.box(target!));
+        // An object beyond the page in view is not painted, however long this waits.
+        const seen = boxes.every((box) => box) || round >= 30;
+        if (seen && placements.every((placement) => placement)) {
+          // A copy right on top of its original would look as if nothing had come in.
+          const aside = rules.stepAside(
+            boxes.map((box, index) => ({ box, shift: shifts[index] })),
+            all
+              .filter(({ target }) => !found.includes(target))
+              .map(({ target }) => options.box(target)),
+          ) as number;
           const edits = found.flatMap((target, index): ObjectEdit[] => {
             const { x, y } = shifts[index];
-            const patch = rules.objectOffsetPatch(placements[index], x / 75, y / 75);
+            const patch =
+              (x || y || aside) &&
+              rules.objectOffsetPatch(placements[index], x / 75 + aside, y / 75 + aside);
             const selector = patch && options.selector(target!);
             return selector ? [{ action: 'geometry', selector, patch }] : [];
           });

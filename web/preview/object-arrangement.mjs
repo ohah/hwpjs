@@ -77,6 +77,30 @@ export function sharedAnchorShifts(objects) {
   }));
 }
 
+const ASIDE = 10;
+/**
+ * How far, in pixels to the right and down, objects that come in have to go so that none lies
+ * exactly on another of its size. Boxes that are not painted cover nothing.
+ */
+export function stepAside(objects, others) {
+  const own = objects.flatMap(({ box, shift }) =>
+    box ? [{ ...box, x: box.x + shift.x / 75, y: box.y + shift.y / 75 }] : [],
+  );
+  const covers = (aside) =>
+    own.some((box) =>
+      others.some(
+        (other) =>
+          other &&
+          ['x', 'y', 'width', 'height'].every(
+            (key) => Math.abs(box[key] + (key === 'x' || key === 'y' ? aside : 0) - other[key]) < 1,
+          ),
+      ),
+    );
+  let aside = 0;
+  while (covers(aside)) aside += ASIDE;
+  return aside;
+}
+
 /** Lines, ellipses and shapes with text keep the values of their place in different parts. */
 const values = (row) => [
   row,
