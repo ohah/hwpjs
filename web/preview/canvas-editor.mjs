@@ -181,6 +181,8 @@ export function createCanvasEditor({
       hostControls.request(message),
     extendTable: hostControls.extendTable,
     hangParagraph: hostControls.hangParagraph,
+    cellBlock: hostControls.cellBlock,
+    pasteCells: hostControls.pasteCells,
   };
   const readPointMatches = (range, point) =>
     point?.section === range.section &&
@@ -2850,7 +2852,11 @@ export function createCanvasEditor({
   };
   listen(input, 'beforeinput', (event) => {
     if (event.defaultPrevented) return;
-    if (cellBlock && !['historyUndo', 'historyRedo'].includes(event.inputType)) {
+    if (
+      cellBlock &&
+      !historyIntents.running &&
+      !['historyUndo', 'historyRedo'].includes(event.inputType)
+    ) {
       event.preventDefault();
       return;
     }
@@ -3251,7 +3257,9 @@ export function createCanvasEditor({
       }
       if (event.key?.startsWith('Arrow') || ['Backspace', 'Delete'].includes(event.key)) {
         event.preventDefault();
-        if (!event.shiftKey && event.key.startsWith('Arrow')) moveCellBlock(event.key);
+        if (!event.key.startsWith('Arrow')) {
+          if (!event.repeat) controls.cellBlock?.()?.clear();
+        } else if (!event.shiftKey) moveCellBlock(event.key);
         return;
       }
     }
@@ -3545,6 +3553,8 @@ export function createCanvasEditor({
     listen(input, kind, (event) => {
       if (cellBlock) {
         event.preventDefault();
+        if (event.clipboardData)
+          controls.cellBlock?.()?.copyNow(event.clipboardData, kind === 'cut');
         return;
       }
       if (!multipleParagraphs()) {
@@ -3588,11 +3598,14 @@ export function createCanvasEditor({
       if (kind === 'cut') replaceSelection('');
     });
   listen(input, 'paste', (event) => {
-    if (cellBlock) {
-      event.preventDefault();
-      return;
-    }
     const text = event.clipboardData?.getData('text/plain');
+    if (cellBlock || (text && !composing && target && renderer.paragraph(target)?.tableCell)) {
+      const taken = text ? controls.pasteCells?.(text) === true : false;
+      if (cellBlock || taken) {
+        event.preventDefault();
+        return;
+      }
+    }
     // Several paragraphs replace a selection, which waits for the text before it.
     const waits =
       orderedInputPending() ||

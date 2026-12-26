@@ -33,6 +33,7 @@ import { captureCreatedCellClipboard } from './created-cell-clipboard.ts';
 import type { PictureSelectionCapture } from '../../../web/preview/picture-selection-capture.mjs';
 import { displayDocumentParagraph } from '../../../js/document-text-coordinates.mjs';
 import { createDocumentTextReadPermit } from './document-text-read-permit.ts';
+import { createCellBlockClipboard, type CellBlockClipboard } from './cell-block-clipboard.ts';
 import { prepareDocumentTextReadView } from './document-text-read-view.ts';
 import { readNativeReadSourceEvidence } from '@hwpjs/core/_internal/native-read-source';
 import { captureDocumentTextCaret } from './document-text-caret.ts';
@@ -1529,6 +1530,8 @@ export function createCanvasSurface({
         extendTable: async () => (await extendTable?.()) === true,
         hangParagraph: async (offset: number, firstLine: boolean) =>
           (await hangParagraph?.(offset, firstLine)) === true,
+        cellBlock: () => cellBlockClipboard.capture(),
+        pasteCells: (text: string) => cellBlockClipboard.paste(text),
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
@@ -2233,6 +2236,19 @@ export function createCanvasSurface({
       },
     });
   };
+  const cellBlockClipboard = createCellBlockClipboard({
+    editor,
+    direct: () => direct,
+    live: () =>
+      !closed &&
+      !nonTextHistoryPending &&
+      lease?.isActive() === true &&
+      !bridge?.busy() &&
+      !modalOpen(),
+    writable: rangeWritable,
+    ClipboardItem: realm.ClipboardItem,
+    status,
+  });
   const surfaceClipboard = () =>
     environment.clipboard === undefined ? realm.navigator?.clipboard : environment.clipboard;
   const captureCreatedCellTransfer = (
@@ -3853,8 +3869,10 @@ export function createCanvasSurface({
         : null;
     },
     canPasteInput(): boolean {
-      return !closed && direct.canPasteInput();
+      return !closed && (direct.canPasteInput() || cellBlockClipboard.capture()?.writable === true);
     },
+    /** The text of the selected block of table cells, for copy, cut and paste. */
+    captureCellBlockClipboard: (): CellBlockClipboard | null => cellBlockClipboard.capture(),
     canRequestBlockSelection(): boolean {
       return (
         !closed && lease?.isActive() === true && !modalOpen() && direct.canRequestBlockSelection()
@@ -4103,6 +4121,7 @@ export function createCanvasSurface({
       return !closed && lease?.isActive() === true && direct.hasCellBlock();
     },
     focusForPaste(): boolean {
+      if (!closed && direct.hasCellBlock()) return direct.focusInput();
       if (closed || !direct.canPasteInput()) return false;
       return direct.focusInput() && !closed && direct.canPasteInput();
     },

@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  cellBlockHtml,
+  cellBlockMatrix,
+  clearedCells,
+  filledCells,
+  parseTabbedText,
+  tabbedText,
+} from '../web/preview/cell-block-text.mjs';
+
+const cell = (row, column, paragraphs, rowSpan = 1, columnSpan = 1) => ({
+  row,
+  column,
+  rowSpan,
+  columnSpan,
+  paragraphs,
+});
+const table = {
+  section: 0,
+  cells: [
+    cell(0, 0, [1], 2),
+    cell(0, 1, [2]),
+    cell(0, 2, [3, 4]),
+    cell(1, 1, [5]),
+    cell(1, 2, [6]),
+  ],
+};
+const texts = ['본문', '이름', '가<나', '첫 줄', '둘째 줄', '\ufffc그림 옆\ufffc', ''];
+const content = {
+  paragraphs: texts.map((text, paragraph) => ({ section: 0, paragraph, text })),
+};
+const applied = (edits) => {
+  const next = [...texts];
+  for (const { paragraph, startUnit, endUnit, text } of [...edits].reverse())
+    next[paragraph] = next[paragraph].slice(0, startUnit) + text + next[paragraph].slice(endUnit);
+  return next;
+};
+
+test('셀 블록은 탭으로 나눈 글과 표로 복사된다', () => {
+  const matrix = cellBlockMatrix(content, table, table.cells);
+  assert.deepEqual(matrix, [
+    ['이름', '가<나', '첫 줄\n둘째 줄'],
+    ['', '그림 옆', ''],
+  ]);
+  assert.equal(tabbedText(matrix), '이름\t가<나\t첫 줄 둘째 줄\n\t그림 옆\t');
+  assert.equal(
+    cellBlockHtml(content, table, table.cells),
+    '<table><tr><td rowspan="2">이름</td><td>가&lt;나</td><td>첫 줄<br>둘째 줄</td></tr>' +
+      '<tr><td>그림 옆</td><td></td></tr></table>',
+  );
+});
+
+test('지우기는 고른 셀의 글만 비우고 그림은 남긴다', () => {
+  const { edits, objects } = clearedCells(content, table, [table.cells[0], table.cells[3]]);
+  assert.equal(objects, true);
+  assert.deepEqual(applied(edits), ['본문', '', '가<나', '첫 줄', '둘째 줄', '\ufffc\ufffc', '']);
+  assert.equal(clearedCells(content, table, [table.cells[1]]).objects, false);
+});
+
+test('붙이기는 블록 첫 칸부터 채우고 남는 글은 센다', () => {
+  assert.deepEqual(parseTabbedText('가\t"나\t""다""\n라"\r\n마\t"바\r\n'), [
+    ['가', '나\t"다"\n라'],
+    ['마', '"바'],
+  ]);
+  const { edits, left } = filledCells(
+    content,
+    table,
+    [table.cells[1]],
+    [
+      ['A', 'B', '넘침'],
+      ['C', 'D'],
+    ],
+  );
+  assert.equal(left, 1);
+  assert.deepEqual(applied(edits), ['본문', '이름', 'A', 'B', '', '\ufffcC\ufffc', 'D']);
+  assert.deepEqual(
+    applied(filledCells(content, table, [table.cells[1], table.cells[4]], [['값']]).edits),
+    ['본문', '이름', '값', '첫 줄', '둘째 줄', '\ufffc그림 옆\ufffc', '값'],
+  );
+});

@@ -500,11 +500,15 @@ import type {
   DocumentInsertionCapabilityOptions,
   InsertDocumentPayload,
 } from '../commands/document-insert.ts';
-import { planReplaceAll } from '../commands/replace-all.ts';
+import { planReplaceAll, planReplaceTextRanges } from '../commands/replace-all.ts';
 import { planDocumentReplaceAll } from '../commands/document-replace-all.ts';
 import { textMatchOptions } from '../state/text-matcher.ts';
 import { validateLiteralQuery } from '../state/literal-matches.ts';
-import type { ReplaceAllPlanRequest, ReplaceAllCapabilities } from '../commands/replace-all.ts';
+import type {
+  ReplaceAllPlanRequest,
+  ReplaceAllCapabilities,
+  ReplaceTextRangesRequest,
+} from '../commands/replace-all.ts';
 import { createDocumentTextIndex } from '../state/document-text-search.ts';
 import type { DocumentTextIndex, DocumentTextMatch } from '../state/document-text-search.ts';
 import {
@@ -597,6 +601,7 @@ import {
   SET_CHARACTER_FONT_NAME_COMMAND,
   APPLY_FORMATTING_PATCH_COMMAND,
   REPLACE_ALL_COMMAND,
+  REPLACE_TEXT_RANGES_COMMAND,
   INSERT_DOCUMENT_COMMAND,
 } from '../commands/commands.ts';
 import type {
@@ -2741,6 +2746,30 @@ export function createEditor(options: CreateEditorOptions) {
         return await mutate(
           documentInsertMessage(payload, admission, state),
           payload.target,
+          false,
+          guard,
+        );
+      }
+      if (pending.command.id === REPLACE_TEXT_RANGES_COMMAND.id) {
+        const payload = pending.payload as ReplaceTextRangesRequest;
+        const guard = () => {
+          requireReady(payload.layoutToken, true);
+          if (state.stateVersion !== payload.stateVersion) throw Error('StaleReplaceAllPlan');
+        };
+        guard();
+        const plan = planReplaceTextRanges(state, payload);
+        const prepared = await readRequest(
+          { kind: 'prepare-replace-all', plan },
+          payload.layoutToken,
+          guard,
+          true,
+        );
+        guard();
+        if (plan.status === 'known-no-op') return result('known-no-op', ctx, undefined, prepared);
+        if (!prepared.textTransaction) throw Error('MalformedTextTransactionQuery');
+        return await mutate(
+          { kind: 'independent-text', request: prepared.textTransaction },
+          payload.layoutToken,
           false,
           guard,
         );

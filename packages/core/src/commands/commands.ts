@@ -141,8 +141,11 @@ import type { ApplyFormattingPatchPayload } from './formatting-patch.ts';
 export const APPLY_FORMATTING_PATCH_COMMAND =
   createCommand<ApplyFormattingPatchPayload>('apply-formatting-patch');
 
-import type { ReplaceAllPlanRequest } from './replace-all.ts';
+import type { ReplaceAllPlanRequest, ReplaceTextRangesRequest } from './replace-all.ts';
 export const REPLACE_ALL_COMMAND = createCommand<ReplaceAllPlanRequest>('replace-all');
+/** Changes the text of several paragraphs with one undo step. */
+export const REPLACE_TEXT_RANGES_COMMAND =
+  createCommand<ReplaceTextRangesRequest>('replace-text-ranges');
 
 import type { InsertDocumentPayload } from './document-insert.ts';
 export const INSERT_DOCUMENT_COMMAND = createCommand<InsertDocumentPayload>('insert-document');

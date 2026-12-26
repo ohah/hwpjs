@@ -201,10 +201,11 @@ export type {
   CreatedTableGridAction,
 } from './commands/created-table-grid.ts';
 
-export { REPLACE_ALL_COMMAND } from './commands/commands.ts';
+export { REPLACE_ALL_COMMAND, REPLACE_TEXT_RANGES_COMMAND } from './commands/commands.ts';
 export { planReplaceAll } from './commands/replace-all.ts';
 export type {
   ReplaceAllPlanRequest,
+  ReplaceTextRangesRequest,
   ReplaceAllPlan,
   ReplaceAllCapabilities,
 } from './commands/replace-all.ts';

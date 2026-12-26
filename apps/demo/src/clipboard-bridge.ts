@@ -57,7 +57,14 @@ interface TextPasteCapture {
   current(): boolean;
   paste(text: string): boolean;
 }
+interface CellBlockClipboard {
+  readonly writable: boolean;
+  current(): boolean;
+  copy(clipboard: ClipboardPort, cut?: boolean): Promise<void>;
+  paste(text: string): void;
+}
 export interface SurfaceClipboardPort {
+  captureCellBlockClipboard?(): CellBlockClipboard | null;
   captureCreatedCellPaste?(): TextPasteCapture | null;
   captureParagraphRangePaste?(): TextPasteCapture | null;
   captureBodyMultilinePaste?(): TextPasteCapture | null;
@@ -156,10 +163,30 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     if (!target || !target.current() || surface !== options.getSurface?.()) return null;
     return { surface, target, clipboard, created: !!created };
   }
+  /** A block of table cells takes all three commands itself. */
+  function cellBlockReason(command: 'copy' | 'cut' | 'paste', block: CellBlockClipboard) {
+    const clipboard = platform();
+    if (closed) return 'ClipboardDisposed';
+    if (pending) return 'ClipboardPending';
+    if (command !== 'copy' && !block.writable) return 'ReadOnlyDocument';
+    if (command === 'paste')
+      return clipboard?.readText || clipboard?.read ? null : 'ClipboardReadUnavailable';
+    return clipboard?.writeText ? null : 'ClipboardWriteUnavailable';
+  }
   function getPresentation(): Pick<DemoShellState, 'actions'> {
     const selection = getSelectionClipboard(editor.getEditorState());
     const actions: Partial<Record<DemoCommand, ActionAvailability>> = {};
+    const block = options.getSurface?.()?.captureCellBlockClipboard?.();
     for (const command of ['copy', 'cut', 'paste'] as const) {
+      if (block) {
+        const why = cellBlockReason(command, block);
+        actions[command] = Object.freeze({
+          enabled: why === null,
+          reason: why ?? undefined,
+          surfaceSelection: true as const,
+        });
+        continue;
+      }
       const surface =
         !pending &&
         (surfaceLane(command, selection) ||
@@ -187,6 +214,40 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       statusReported = true;
       onStatus(message);
     };
+    const block = options.getSurface?.()?.captureCellBlockClipboard?.();
+    if (block) {
+      const why = cellBlockReason(command, block);
+      if (why) {
+        reportStatus(why);
+        return true;
+      }
+      pending = true;
+      options.onPresentationChange?.();
+      try {
+        if (command === 'paste')
+          block.paste(
+            (await readPaste(platform()!, false, () => {
+              if (!block.current()) throw Error('SurfaceClipboardSelectionStale');
+            })) as string,
+          );
+        else await block.copy(platform()!, command === 'cut');
+      } catch (error) {
+        const denied =
+          error instanceof Error && ['NotAllowedError', 'SecurityError'].includes(error.name);
+        reportStatus(
+          denied
+            ? `Clipboard${command === 'paste' ? 'Read' : 'Write'}PermissionDenied`
+            : error instanceof Error
+              ? error.message
+              : String(error),
+        );
+        if (denied && command === 'paste') options.onReadDenied?.();
+      } finally {
+        pending = false;
+        if (!closed) options.onPresentationChange?.();
+      }
+      return true;
+    }
     let surfaceMessage: string | undefined;
     let surfaceResult: CommandResult | undefined;
     const state = editor.getEditorState();

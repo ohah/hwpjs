@@ -103,20 +103,16 @@ function add(total: number, amount: number, limit: number) {
     throw Error('ReplaceAllPlanLimitExceeded');
   return total + amount;
 }
-/** Pure owned planning only. Even complete display counts do not establish Native
- * coverage, writable owners, source text, newline semantics or transaction authority.
- * No match is silently omitted because its owner is protected/unsupported. */
-export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest): ReplaceAllPlan {
-  const request = copyOwned(input);
-  record(
-    request,
-    ['schemaVersion', 'query', 'replacement', 'layoutToken', 'stateVersion', 'limits'],
-    'InvalidReplaceAllPlanRequest',
-  );
-  if (request.schemaVersion !== 1) throw Error('InvalidReplaceAllPlanRequest');
-  validateLiteralQuery(request.query);
-  if (typeof request.replacement !== 'string' || !isWellFormedText(request.replacement))
-    throw Error('InvalidReplacementText');
+interface TextChange {
+  readonly startUnit: number;
+  readonly endUnit: number;
+  readonly text: string;
+}
+type PlanBase = Pick<
+  ReplaceAllPlanRequest,
+  'query' | 'replacement' | 'layoutToken' | 'stateVersion'
+>;
+function admit(state: EditorState, request: Pick<PlanBase, 'layoutToken' | 'stateVersion'>) {
   const tokenKeys = Object.keys(state.token);
   const token = record(request.layoutToken, tokenKeys, 'InvalidReplaceAllLayoutToken');
   if (Reflect.ownKeys(token).length !== tokenKeys.length)
@@ -132,18 +128,14 @@ export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest)
       state.nativeHistoryRevision > 0xffffffff)
   )
     throw Error('InvalidDocumentTextSnapshot');
-  const limits: Record<string, number> = { ...REPLACE_ALL_PLAN_LIMITS };
-  if (request.limits !== undefined) {
-    const lower = record(request.limits, Object.keys(limits), 'InvalidReplaceAllPlanLimits');
-    for (const [key, value] of Object.entries(lower)) {
-      if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > limits[key])
-        throw Error('InvalidReplaceAllPlanLimits');
-      limits[key] = value as number;
-    }
-  }
-  add(0, request.query.length, limits.queryUnits);
-  add(0, request.replacement.length, limits.replacementUnits);
-  const insertedBytesPerMatch = utf8ByteLength(request.replacement);
+}
+/** Current rows with their changes. The caller admits the request first. */
+function planRows(
+  state: EditorState,
+  request: PlanBase,
+  limits: Record<string, number>,
+  changesOf: (row: ReturnType<typeof textRows>[number]) => Iterable<TextChange>,
+): ReplaceAllPlan {
   const content = state.content as Record<string, any>;
   if (!content || !['hwp5', 'hwpx'].includes(content.format))
     throw Error('InvalidDocumentTextSnapshot');
@@ -182,7 +174,6 @@ export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest)
     snapshotUnits = add(snapshotUnits, row.text.length, limits.snapshotUnits);
     sections.set(row.section, (sections.get(row.section) ?? 0) + 1);
   }
-  const matches = createLiteralMatcher(request.query);
   const edits: ReplaceAllPlannedEdit[] = [];
   let matchCount = 0,
     matchedUnits = 0,
@@ -190,17 +181,14 @@ export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest)
     insertedBytes = 0;
   for (const row of rows) {
     const ranges: { section: number; paragraph: number; startUnit: number; endUnit: number }[] = [];
-    for (const at of matches(row.text)) {
+    const texts: string[] = [];
+    for (const { startUnit, endUnit, text } of changesOf(row)) {
       matchCount = add(matchCount, 1, limits.matches);
-      matchedUnits = add(matchedUnits, request.query.length, limits.snapshotUnits);
-      insertedUnits = add(insertedUnits, request.replacement.length, limits.insertedUnits);
-      insertedBytes = add(insertedBytes, insertedBytesPerMatch, limits.insertedBytes);
-      ranges.push({
-        section: row.section,
-        paragraph: row.paragraph,
-        startUnit: at,
-        endUnit: at + request.query.length,
-      });
+      matchedUnits = add(matchedUnits, endUnit - startUnit, limits.snapshotUnits);
+      insertedUnits = add(insertedUnits, text.length, limits.insertedUnits);
+      insertedBytes = add(insertedBytes, utf8ByteLength(text), limits.insertedBytes);
+      ranges.push({ section: row.section, paragraph: row.paragraph, startUnit, endUnit });
+      texts.push(text);
     }
     if (!ranges.length) continue;
     if (content.readOnly === true || (state.capabilities as any)?.readOnly === true)
@@ -248,12 +236,13 @@ export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest)
         target: selected,
         source: { ...mapped[i], ...(reference === undefined ? {} : { reference }) },
         expectedOriginal: row.text.slice(selected.startUnit, selected.endUnit),
-        replacement: request.replacement,
+        replacement: texts[i],
       });
     }
   }
   const outputUnits = add(snapshotUnits - matchedUnits, insertedUnits, limits.outputUnits);
-  const noOp = matchCount === 0 || request.query === request.replacement;
+  const noOp =
+    matchCount === 0 || edits.every((edit) => edit.expectedOriginal === edit.replacement);
   return freezeDTO(
     copyOwned({
       schemaVersion: 1,
@@ -290,4 +279,101 @@ export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest)
       totals: { snapshotUnits, matchedUnits, insertedUnits, insertedBytes, outputUnits },
     } as ReplaceAllPlan),
   );
+}
+
+/** Pure owned planning only. Even complete display counts do not establish Native
+ * coverage, writable owners, source text, newline semantics or transaction authority.
+ * No match is silently omitted because its owner is protected/unsupported. */
+export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest): ReplaceAllPlan {
+  const request = copyOwned(input);
+  record(
+    request,
+    ['schemaVersion', 'query', 'replacement', 'layoutToken', 'stateVersion', 'limits'],
+    'InvalidReplaceAllPlanRequest',
+  );
+  if (request.schemaVersion !== 1) throw Error('InvalidReplaceAllPlanRequest');
+  validateLiteralQuery(request.query);
+  if (typeof request.replacement !== 'string' || !isWellFormedText(request.replacement))
+    throw Error('InvalidReplacementText');
+  admit(state, request);
+  const limits: Record<string, number> = { ...REPLACE_ALL_PLAN_LIMITS };
+  if (request.limits !== undefined) {
+    const lower = record(request.limits, Object.keys(limits), 'InvalidReplaceAllPlanLimits');
+    for (const [key, value] of Object.entries(lower)) {
+      if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > limits[key])
+        throw Error('InvalidReplaceAllPlanLimits');
+      limits[key] = value as number;
+    }
+  }
+  add(0, request.query.length, limits.queryUnits);
+  add(0, request.replacement.length, limits.replacementUnits);
+  const matches = createLiteralMatcher(request.query);
+  return planRows(state, request, limits, function* (row) {
+    for (const at of matches(row.text))
+      yield { startUnit: at, endUnit: at + request.query.length, text: request.replacement };
+  });
+}
+export interface ReplaceTextRangesRequest {
+  readonly schemaVersion: 1;
+  /** In document order within each paragraph, without overlaps. */
+  readonly edits: readonly Readonly<{
+    section: number;
+    paragraph: number;
+    startUnit: number;
+    endUnit: number;
+    text: string;
+  }>[];
+  readonly layoutToken: StateToken;
+  readonly stateVersion: number;
+}
+/** Text of several paragraphs, such as the cells of a block, as one change with one undo step. */
+export function planReplaceTextRanges(
+  state: EditorState,
+  input: ReplaceTextRangesRequest,
+): ReplaceAllPlan {
+  const request = copyOwned(input);
+  record(
+    request,
+    ['schemaVersion', 'edits', 'layoutToken', 'stateVersion'],
+    'InvalidReplaceTextRangesRequest',
+  );
+  if (request.schemaVersion !== 1 || !Array.isArray(request.edits))
+    throw Error('InvalidReplaceTextRangesRequest');
+  const changes = new Map<string, TextChange[]>();
+  for (const edit of request.edits) {
+    record(
+      edit,
+      ['section', 'paragraph', 'startUnit', 'endUnit', 'text'],
+      'InvalidReplaceTextRangesRequest',
+    );
+    const { section, paragraph, startUnit, endUnit, text } = edit;
+    const key = `${section}:${paragraph}`;
+    const rows = changes.get(key) ?? [];
+    if (
+      ![section, paragraph, startUnit, endUnit].every(
+        (value) => Number.isSafeInteger(value) && value >= 0,
+      ) ||
+      endUnit < startUnit ||
+      startUnit < (rows.at(-1)?.endUnit ?? 0)
+    )
+      throw Error('InvalidReplaceTextRangesRequest');
+    if (typeof text !== 'string' || !isWellFormedText(text)) throw Error('InvalidReplacementText');
+    rows.push({ startUnit, endUnit, text });
+    changes.set(key, rows);
+  }
+  admit(state, request);
+  const plan = planRows(
+    state,
+    { ...request, query: '', replacement: '' },
+    { ...REPLACE_ALL_PLAN_LIMITS },
+    (row) => {
+      const key = `${row.section}:${row.paragraph}`,
+        rows = changes.get(key) ?? [];
+      changes.delete(key);
+      if (rows.some(({ endUnit }) => endUnit > row.text.length)) throw Error('InvalidTextPosition');
+      return rows;
+    },
+  );
+  if (changes.size) throw Error('InvalidParagraph');
+  return plan;
 }
