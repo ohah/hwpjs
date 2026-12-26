@@ -188,7 +188,8 @@ import {
 import { createDemoShell } from './shell.ts';
 import { acceptDroppedFiles } from './document-drop.ts';
 import { keepTypingFocus } from './typing-focus.ts';
-import { askBeforeLeaving, isUnsaved } from './unsaved-document.ts';
+import { askBeforeLeaving, carryUnsaved, isUnsaved, settleUnsaved } from './unsaved-document.ts';
+import { browserHandoverStore, createDocumentHandover } from './document-handover.ts';
 import type {
   ActionAvailability,
   DemoAction,
@@ -2241,6 +2242,7 @@ export async function mountDemo(
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    settleUnsaved(saveDocumentId);
     note('파일을 저장했습니다.');
   }
   const shell = createDemoShell(root, {
@@ -2306,11 +2308,39 @@ export async function mountDemo(
     openDocument: (file) => void openFile(file).catch(reportError),
     insertPicture: (file) => imageInsert.openWith(file),
   });
+  let handedOver = false;
   askBeforeLeaving(
     window,
-    () => isUnsaved(editor.getEditorState()) || host?.isInputSettling?.() === true,
+    () => !handedOver && (isUnsaved(editor.getEditorState()) || host?.isInputSettling?.() === true),
     pageEvents.signal,
   );
+  const handover = createDocumentHandover({
+    store: browserHandoverStore(window.indexedDB),
+    capture: async () => {
+      const state = editor.getEditorState();
+      if (state.status !== 'ready' || !state.documentId) return null;
+      // A document that was opened with a password does not lie around without it.
+      if ((state.content as { passwordProtectionRemoved?: boolean }).passwordProtectionRemoved)
+        throw Error('ProtectedDocumentStays');
+      const unsaved = isUnsaved(state) || host?.isInputSettling?.() === true;
+      await editor.update(() => {});
+      const saved = await editor.save({ ...savePolicy.options(), allowStaleLayout: true });
+      if (closed || editor.getEditorState().documentId !== state.documentId)
+        throw Error('DocumentChanged');
+      return {
+        name: documentDownloadName(filename, saved.format),
+        bytes: new Uint8Array(saved.bytes),
+        unsaved,
+      };
+    },
+    leave: (href) => {
+      handedOver = true;
+      window.location.assign(href);
+    },
+  });
+  shell.frameworkNav.addEventListener('click', (event) => handover.follow(event), {
+    signal: pageEvents.signal,
+  });
   const confirmLayoutSave = () =>
     askConsent(root, saveAbort.signal, {
       role: 'confirm-layout-save',
@@ -2612,6 +2642,14 @@ export async function mountDemo(
   // Prepare code after mounting; no document/session/worker exists until open.
   // Failed preparation is evicted by the factory and the real open can retry.
   void runtimeFactory.preload().catch(() => {});
+  void handover
+    .receive()
+    .then(async (found) => {
+      if (!found || closed) return;
+      await openFile(new File([found.bytes], found.name));
+      if (found.unsaved && !closed) carryUnsaved(editor.getEditorState().documentId);
+    })
+    .catch(reportError);
   return {
     editor,
     openFixture,

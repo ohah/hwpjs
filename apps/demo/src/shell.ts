@@ -938,6 +938,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   return {
     element: shell,
     surfaceMount,
+    frameworkNav,
     rulerMount: surfaceMount ? ruler : null,
     headlessMount,
     saveOptionsMount: picker,
