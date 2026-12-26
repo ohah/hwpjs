@@ -1,4 +1,4 @@
-import { documentCharacterAdvance } from './document-character-advance.mjs';
+import { boldRoom, documentCharacterAdvance } from './document-character-advance.mjs';
 import { createCharacterFontSource } from './character-font-display.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
@@ -9,9 +9,10 @@ export function createMeasuredFontWidth(content) {
   const numberWidth = (shape, text, cssFont) => {
     let em = 0;
     for (let at = 0; at < text.length; at++) {
-      const advance = documentCharacterAdvance(text[at], sourceAt(shape.id, text, at));
+      const source = sourceAt(shape.id, text, at),
+        advance = documentCharacterAdvance(text[at], source);
       if (advance === null) return null;
-      em += advance;
+      em += advance + (shape.bold === true ? boldRoom(source, text[at]) : 0);
     }
     const css = typeof cssFont === 'function' ? cssFont() : cssFont;
     return canvasFontSize(css)?.pixels * em || null;
@@ -41,11 +42,12 @@ export function createMeasuredFontWidth(content) {
       return null;
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
-    // Bold and italic letters stand as far apart as the upright ones.
     const source = sourceAt(shape.id, paragraph.text, unit),
       metadata = source?.metadata;
-    const advance = documentCharacterAdvance(text, source);
-    if (advance !== null) return pixels() * advance || null;
+    // Italic letters stand as far apart as the upright ones, and bold ones in most fonts.
+    const bold = shape.bold === true ? boldRoom(source, text) : 0,
+      advance = documentCharacterAdvance(text, source);
+    if (advance !== null) return pixels() * (advance + bold) || null;
     if (shape.italic !== false) return null;
     const code = text.charCodeAt(0);
     if (code < 0x20 || code > 0x7e) return null;
@@ -68,6 +70,6 @@ export function createMeasuredFontWidth(content) {
     const table = HFT_ASCII_METRICS[source.name],
       size = pixels();
     if (!table || !(size > 0)) return null;
-    return (table.widths[code - table.first] * size) / table.em;
+    return (table.widths[code - table.first] / table.em + bold) * size;
   };
 }

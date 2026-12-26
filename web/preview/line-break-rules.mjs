@@ -8,6 +8,9 @@ const isSpace = (character) => character === ' ' || character === '\u3000';
 const isLatin = (character) => character > ' ' && character <= '~';
 const NEW_PARAGRAPH = { latinWord: true, hangulWord: false, condense: 0 };
 
+/** What a space gives up at most, in whole steps of 4 units like the other lengths of a line. */
+const spaceGives = (width, condense) => (Math.floor((width * 75 * condense) / 400 + 1e-6) * 4) / 75;
+
 /** Whether a line may end between two characters that stand side by side in the text. */
 export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
   if (isSpace(after)) return false;
@@ -25,14 +28,13 @@ export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
  */
 export function createLineBreaker(paragraph, text, offset = 0) {
   const settings = paragraph?.paragraphShape?.lineBreak ?? NEW_PARAGRAPH;
-  let spaces = 0,
+  let given = 0,
     inWord = false,
     started = false,
     full = false;
   // A paragraph set to one line ends it only where the text asks for a new one: 51 of 51 saved.
   const overflows = (lineWidth, measured, width) =>
-    settings.singleLine !== true &&
-    (full || lineWidth.probe(measured) - (spaces * settings.condense) / 100 > width + 1e-6);
+    settings.singleLine !== true && (full || lineWidth.probe(measured) - given > width + 1e-6);
   return {
     /**
      * A space never begins a line. It stays at the end of the one before, outside its width. Where
@@ -49,7 +51,11 @@ export function createLineBreaker(paragraph, text, offset = 0) {
       inWord = segment !== ' ';
       started ||= inWord;
       // The spaces that begin a line keep their width.
-      if (!inWord && started) spaces += typeof measured === 'number' ? measured : measured.width;
+      if (!inWord && started && settings.condense > 0)
+        given += spaceGives(
+          typeof measured === 'number' ? measured : measured.width,
+          settings.condense,
+        );
     },
     /**
      * Where the line ends when the character at `limit` no longer fits: the last place in it that

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { documentCharacterAdvance } from '../../web/preview/document-character-advance.mjs';
+import {
+  boldRoom,
+  documentCharacterAdvance,
+} from '../../web/preview/document-character-advance.mjs';
 import { canvasGlyphGeometry, paintCanvasGlyph } from '../../web/preview/canvas-glyph-geometry.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
@@ -162,4 +165,13 @@ test('letter spacing is a share of each letter, so a narrow space gives up less 
   near(space.width, 9);
   near(space.advance, 9 - 0.9);
   assert.equal(syllable.height, 20, 'a tall glyph of another font does not raise the line');
+});
+
+test('only a bold syllable of a font of Hancom Office itself takes more room', () => {
+  const font = (name, type) => ({ name, metadata: { format: 'hwpx', font: { face: name, type } } });
+  assert.equal(boldRoom(font('휴먼명조', 'HFT'), '가'), 0.044);
+  for (const mark of [' ', 'A', '1', '(', '·'])
+    assert.equal(boldRoom(font('휴먼명조', 'HFT'), mark), 0);
+  assert.equal(boldRoom(font('휴먼명조', 'TTF'), '가'), 0);
+  assert.equal(boldRoom(null, '가'), 0);
 });

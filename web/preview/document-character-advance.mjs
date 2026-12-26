@@ -174,7 +174,7 @@ const ownFont = ({ metadata }) =>
   metadata?.format === 'hwpx' ? metadata.font?.type === 'HFT' : (metadata?.attributes & 3) === 2;
 
 // The version of this font that only Hancom Office draws has wider marks.
-const own = new Map([['휴먼명조', { '(': 0.4, '.': 0.28, '·': 0.58 }]]);
+const own = new Map([['휴먼명조', { '(': 0.4, '.': 0.28 }]]);
 // Hancom Office has fonts of its own by these names too, whose letters `HFT_ASCII_METRICS` knows.
 const installed = new Map([
   ['한양신명조', { 0: 0.65, '(': 0.5, '.': 0.37 }],
@@ -268,6 +268,15 @@ const halfForms = [
 const squareOf = (source) =>
   fonts.get(source.name) ??
   (ownFont(source) ? SQUARE : families.find(([name]) => name.test(source.name))?.[1]);
+
+/**
+ * A bold syllable of a font that only Hancom Office draws is wider than the upright one by this
+ * share of its size. Of 298 saved lines with bold text in such a font 121 are wrong without it and
+ * 41 with it. Spaces, marks and Latin letters stay as they are, and so does everything bold in an
+ * installed font: 310 lines hold best with nothing added.
+ */
+export const boldRoom = (source, character) =>
+  source && ownFont(source) && between(character.charCodeAt(0), syllables) ? 0.044 : 0;
 
 /**
  * Null for a letter or a font of which nothing is known. `source` names the font of the letter. A
