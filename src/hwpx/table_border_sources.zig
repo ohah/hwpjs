@@ -4,10 +4,14 @@ const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
 const borders = @import("border_fill_source.zig");
 pub const Cell = struct { table_node: usize, cell_node: usize, list_node: usize, border_fill_id: ?u32, style_index: ?usize };
+/// A block of cells that has a style of its own (`cellzone`), as if it were one cell.
+pub const Zone = struct { table_node: usize, zone_node: usize, start_row: u32, start_column: u32, end_row: u32, end_column: u32, border_fill_id: u32, style_index: usize };
 pub const Report = struct {
     cells: []Cell,
     styles: []borders.Source,
+    zones: []Zone = &.{},
     pub fn deinit(self: *Report, a: std.mem.Allocator) void {
+        a.free(self.zones);
         for (self.styles) |*style| style.deinit();
         a.free(self.styles);
         a.free(self.cells);
@@ -55,9 +59,44 @@ pub fn readTrees(a: std.mem.Allocator, section: *const Tree, header: *const Tree
         try cells.append(a, .{ .table_node = table, .cell_node = node, .list_node = list, .border_fill_id = id, .style_index = index });
     }
     try tableFills(a, section, header, &styles, &indices, &source_index);
+    const zones = try cellZones(a, section, header, &styles, &indices, &source_index);
+    errdefer a.free(zones);
     const owned = try cells.toOwnedSlice(a);
     errdefer a.free(owned);
-    return .{ .cells = owned, .styles = try styles.toOwnedSlice(a) };
+    return .{ .cells = owned, .styles = try styles.toOwnedSlice(a), .zones = zones };
+}
+/// The zones whose place and style can be read. Another one leaves the cells as they are.
+fn cellZones(a: std.mem.Allocator, section: *const Tree, header: *const Tree, styles: *std.ArrayList(borders.Source), indices: *std.AutoHashMap(u32, usize), source_index: *?borders.Index) ![]Zone {
+    var zones: std.ArrayList(Zone) = .empty;
+    errdefer zones.deinit(a);
+    for (section.elements, 0..) |element, node| {
+        if (!fields.childIs(section, node, "cellzone")) continue;
+        const list = element.parent orelse continue;
+        const table = section.elements[list].parent orelse continue;
+        if (!fields.childIs(section, list, "cellzoneList") or !fields.childIs(section, table, "tbl") or zones.items.len >= 4096) continue;
+        var values: [5]u32 = undefined;
+        const complete = for ([_][]const u8{ "startRowAddr", "startColAddr", "endRowAddr", "endColAddr", "borderFillIDRef" }, &values) |name, *value| {
+            value.* = (fields.optionalUnsigned(a, section, node, name, 4096) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => break false,
+            }) orelse break false;
+        } else true;
+        if (!complete or values[2] < values[0] or values[3] < values[1] or values[4] == 0) continue;
+        const index = indices.get(values[4]) orelse added: {
+            if (styles.items.len >= 4096) continue;
+            if (source_index.* == null) source_index.* = borders.Index.init(a, header);
+            var style = borders.readWithIndex(a, header, values[4], &source_index.*.?) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => continue,
+            };
+            errdefer style.deinit();
+            try indices.put(values[4], styles.items.len);
+            try styles.append(a, style);
+            break :added styles.items.len - 1;
+        };
+        try zones.append(a, .{ .table_node = table, .zone_node = node, .start_row = values[0], .start_column = values[1], .end_row = values[2], .end_column = values[3], .border_fill_id = values[4], .style_index = index });
+    }
+    return zones.toOwnedSlice(a);
 }
 /// A table can have a fill of its own, which shows where its cells have none. Its style joins those
 /// of the cells. One that cannot be read leaves the cells as they are.

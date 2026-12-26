@@ -183,7 +183,8 @@ export function hwp5TableBorderPaintPlan(style) {
 // A zone with no paint cannot cover the cell image or change its strokes.
 function permitsCellImage(table, styles) {
   if (table?.table_extra_bytes !== 0) return false;
-  if (table.zone_count === 0) return true;
+  // What the zones paint is known when they are listed.
+  if (table.zone_count === 0 || Array.isArray(table.zones)) return true;
   if (table.zone_count !== 1 || table.single_zone_border_fill_id == null) return false;
   const style = styles.get(table.single_zone_border_fill_id);
   if (style?.fill_flags !== 0) return false;

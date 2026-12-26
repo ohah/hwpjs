@@ -199,6 +199,7 @@ import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
 import { bodyColumnRules, paintBodyColumnRules } from './body-column-rules.mjs';
 import { PAGE_BACKGROUND_NODE } from '../../js/page-border.mjs';
+import { tableZoneBoxes } from './table-zones.mjs';
 import {
   pageBackgroundSections,
   pageBackgroundTone,
@@ -1200,6 +1201,33 @@ export function createRenderer(
     const showTransparentTableLines = !output && displayOptions.showTransparentTableLines === true;
     const showTableGuide = showTableGrid || showTransparentTableLines;
     let lineOrigins;
+    // A block of cells with a style of its own paints as one cell, under or over those it holds.
+    const paintZoneBoxes = (zones) => {
+      for (const zone of zones ?? []) {
+        const visual = tableBoxPaintBounds(zone);
+        if (
+          !visual ||
+          visual.y + visual.height < viewport.scrollTop ||
+          visual.y > viewport.scrollTop + height
+        )
+          continue;
+        const bitmap =
+          zone.zonePlan.fill?.state === 'image'
+            ? pictureStatus(zone.section, zone.listNode, 'table-background')?.bitmap
+            : undefined;
+        ctx.save();
+        try {
+          paintRowTransform(ctx, zone, viewport.scrollTop, () =>
+            paintTableBorder(ctx, zone, zone.zonePlan, viewport.scrollTop, {
+              bitmap,
+              createCanvas: createPrintPatternCanvas,
+            }),
+          );
+        } finally {
+          ctx.restore();
+        }
+      }
+    };
     const paintTableBox = (box, underlay = false) => {
       const top = box.y - viewport.scrollTop;
       const visual = tableBoxPaintBounds(box);
@@ -2074,6 +2102,19 @@ export function createRenderer(
         first,
       );
     let guideBatchEnd = 0;
+    const zoneParts = (
+      output
+        ? [scene.filter(({ kind }) => kind === 'box').map(({ item }) => item)]
+        : [layout.boxes, layout.repeatedTableHeaderBoxes]
+    )
+      .map((boxes) => tableZoneBoxes(boxes, tableBorders))
+      .filter(Boolean);
+    const zoneBoxes = (box) => {
+      for (const { before, after } of zoneParts)
+        if (before.has(box) || after.has(box))
+          return { before: before.get(box), after: after.get(box) };
+      return null;
+    };
     const paintedParagraphFrames = new Set();
     for (const [sceneIndex, command] of scene.entries()) {
       if (showTableGuide && command.kind === 'box' && sceneIndex >= guideBatchEnd) {
@@ -2086,12 +2127,16 @@ export function createRenderer(
             next.item.tablePaintZOrder !== command.item.tablePaintZOrder
           )
             break;
+          paintZoneBoxes(zoneBoxes(next.item)?.before);
           paintTableBox(next.item, true);
           guideBatchEnd++;
         }
       }
       if (command.kind === 'box') {
+        const zones = zoneBoxes(command.item);
+        if (!showTableGuide) paintZoneBoxes(zones?.before);
         paintTableBox(command.item);
+        paintZoneBoxes(zones?.after);
         continue;
       }
       const row = command.item,

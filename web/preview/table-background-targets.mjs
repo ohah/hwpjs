@@ -1,4 +1,5 @@
 import { tableBorderPlanForBox } from './table-border-plan.mjs';
+import { tableZoneBoxes } from './table-zones.mjs';
 import { affineBox, inverseAffine } from './affine-point-geometry.mjs';
 import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
 
@@ -37,7 +38,7 @@ export function tableBackgroundTargets(boxes, index, viewport) {
     visible = new Map(),
     invalid = new Set(),
     valid = new Set();
-  for (const box of boxes ?? []) {
+  for (const box of [...(boxes ?? []), ...(tableZoneBoxes(boxes, index)?.fills ?? [])]) {
     const fill = tableBorderPlanForBox(index, box).fill;
     if (fill?.state !== 'image') continue;
     if (![box.section, box.listNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff))

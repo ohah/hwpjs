@@ -998,7 +998,7 @@ export fn hwpx_edit_table_border_sources(section: u32) u32 {
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     var report = @import("../hwpx/table_border_sources.zig").read(a, session, section) catch |err| return fail(err);
     defer report.deinit(a);
-    output = std.json.Stringify.valueAlloc(a, .{ .sourceOnly = true, .cells = report.cells, .styles = report.styles }, .{}) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, .{ .sourceOnly = true, .cells = report.cells, .styles = report.styles, .zones = report.zones }, .{}) catch |err| return fail(err);
     return 1;
 }
 export fn hwpx_edit_table_border_sources_batch_max_sections() u32 {

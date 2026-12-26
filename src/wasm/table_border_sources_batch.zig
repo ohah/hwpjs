@@ -29,7 +29,7 @@ pub const Json = struct {
             switch (entry.result) {
                 .value => |value| {
                     try writer.objectField("value");
-                    try writer.write(.{ .sourceOnly = true, .cells = value.cells, .styles = value.styles });
+                    try writer.write(.{ .sourceOnly = true, .cells = value.cells, .styles = value.styles, .zones = value.zones });
                 },
                 .unavailable => |err| {
                     try writer.objectField("error");
@@ -60,5 +60,5 @@ test "table border batch wire JSON keeps per-section failures separate from empt
     const report: Batch.Report = .{ .entries = &entries };
     const bytes = try std.json.Stringify.valueAlloc(std.testing.allocator, Json{ .report = &report }, .{});
     defer std.testing.allocator.free(bytes);
-    try std.testing.expectEqualStrings("[{\"section\":7,\"error\":\"InvalidSectionIndex\"},{\"section\":0,\"value\":{\"sourceOnly\":true,\"cells\":[],\"styles\":[]}}]", bytes);
+    try std.testing.expectEqualStrings("[{\"section\":7,\"error\":\"InvalidSectionIndex\"},{\"section\":0,\"value\":{\"sourceOnly\":true,\"cells\":[],\"styles\":[],\"zones\":[]}}]", bytes);
 }

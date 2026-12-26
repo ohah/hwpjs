@@ -51,6 +51,7 @@ export function attachHwpxTableBorders(editor, content, available) {
         sourceOnly: true,
         cells: selected,
         styles: report.styles,
+        ...(report.zones?.length && { zones: report.zones }),
       });
     } catch (error) {
       content.tableBorderSourceErrors.push({ section, error: error.message });

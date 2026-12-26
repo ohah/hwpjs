@@ -20,6 +20,15 @@ export function validateHwp5TableLayoutSources(rows) {
     )
       throw new Error('InvalidHwp5TableLayoutSources');
     if (
+      row?.zones !== undefined &&
+      (!Array.isArray(row.zones) ||
+        row.zones.some(
+          (zone) =>
+            !Array.isArray(zone) || zone.length !== 5 || !zone.every((value) => uint(value, 65535)),
+        ))
+    )
+      throw new Error('InvalidHwp5TableLayoutSources');
+    if (
       !row ||
       ![
         'table_node',

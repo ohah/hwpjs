@@ -71,3 +71,22 @@ test "table border sources verify the exact default grid on the public 25-cell H
     defer a.free(saved);
     try t.expectEqualSlices(u8, bytes, saved);
 }
+
+test "table border sources list the zones of a table with their styles and skip unreadable ones" {
+    var header = try @import("header_tree.zig").parse(t.allocator, "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:refList><h:borderFills><h:borderFill id='4'/><h:borderFill id='9'/></h:borderFills></h:refList></h:head>", 0, .{});
+    defer header.deinit(t.allocator);
+    const zones = "<p:cellzoneList><p:cellzone startRowAddr='0' startColAddr='0' endRowAddr='1' endColAddr='2' borderFillIDRef='9'/><p:cellzone startRowAddr='1' startColAddr='0' endRowAddr='0' endColAddr='0' borderFillIDRef='9'/><p:cellzone startRowAddr='0' startColAddr='0' endRowAddr='0' endColAddr='0' borderFillIDRef='7'/><p:cellzone startRowAddr='0'/></p:cellzoneList>";
+    var section = try @import("section_tree.zig").parse(t.allocator, prefix ++ "<p:tbl>" ++ zones ++ "<p:tr><p:tc borderFillIDRef='4'><p:subList/></p:tc></p:tr></p:tbl></s:sec>", 0, 0, .{});
+    defer section.deinit(t.allocator);
+    try @import("../testing/allocation_failures.zig").check(struct {
+        fn run(a: std.mem.Allocator, body: *@import("section_tree.zig").Tree, head: *@import("header_tree.zig").Tree) !void {
+            var report = try sources.readTrees(a, body, head);
+            defer report.deinit(a);
+            try t.expectEqual(@as(usize, 1), report.zones.len);
+            const zone = report.zones[0];
+            try t.expectEqual(@as(u32, 2), zone.end_column);
+            try t.expectEqual(@as(u32, 1), zone.end_row);
+            try t.expectEqual(@as(u32, 9), report.styles[zone.style_index].id);
+        }
+    }.run, .{ &section, &header });
+}

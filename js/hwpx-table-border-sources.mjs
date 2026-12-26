@@ -80,5 +80,28 @@ export function decodeTableBorderSources(bytes) {
     previous = cell.cell_node;
     lists.add(cell.list_node);
   }
+  if (
+    value.zones !== undefined &&
+    (!Array.isArray(value.zones) ||
+      value.zones.some(
+        (zone) =>
+          !zone ||
+          ![
+            'table_node',
+            'zone_node',
+            'start_row',
+            'start_column',
+            'end_row',
+            'end_column',
+            'border_fill_id',
+            'style_index',
+          ].every((name) => uint(zone[name])) ||
+          zone.table_node >= zone.zone_node ||
+          zone.end_row < zone.start_row ||
+          zone.end_column < zone.start_column ||
+          value.styles[zone.style_index]?.id !== zone.border_fill_id,
+      ))
+  )
+    fail();
   return value;
 }

@@ -30,8 +30,13 @@ pub fn readTrees(a: std.mem.Allocator, archive: zip.Archive, items: manifest.Man
         if (selected != null) return error.AmbiguousTableBackgroundCell;
         selected = cell;
     }
-    const cell = selected orelse return error.MissingTableBackgroundCell;
-    const style = report.styles[cell.style_index orelse return error.MissingTableBackgroundStyle];
+    // A block of cells with a picture behind it is asked for by its own element.
+    const zone_style = for (report.zones) |zone| {
+        if (zone.zone_node == list_node) break zone.style_index;
+    } else null;
+    const style = report.styles[
+        if (selected) |cell| cell.style_index orelse return error.MissingTableBackgroundStyle else zone_style orelse return error.MissingTableBackgroundCell
+    ];
     const fill = style.fill_report orelse return error.MissingTableBackgroundImage;
     if (fill.brushes.len != 1) return error.AmbiguousTableBackgroundImage;
     const brush = fill.brushes[0];

@@ -12,6 +12,8 @@ import { OPAQUE_TOTAL_JPEG, selectedTableImageFill } from './table-image-fill.mj
 import { selectedFillPlan } from './selected-fill-plan.mjs';
 import { hwp5TableBorderPaintIndex, hwp5TableBorderPaintPlan } from './hwp5-table-border-plan.mjs';
 import { tableBorderStroke } from './table-border-stroke.mjs';
+import { addTableZones } from './table-zones.mjs';
+import { bulletPictureNode } from '../../js/bullet-picture.mjs';
 export function tableBorderPaintPlan(style) {
   let fill, diagonal;
   const fail = () => ({
@@ -152,8 +154,20 @@ export function tableBorderPaintIndex(content) {
       layoutSource?.border_fill_id && styles.has(layoutSource.border_fill_id)
         ? hwp5TableBorderPaintPlan(styles.get(layoutSource.border_fill_id)).fill
         : null;
+    // The binary data of a picture has a number of its own, which the reader of backgrounds knows.
+    const zonesOf = ({ layoutSource }) =>
+      layoutSource?.zones?.map(([startRow, startColumn, endRow, endColumn, id]) => {
+        const plan = styles.has(id) ? hwp5TableBorderPaintPlan(styles.get(id)) : null;
+        const node =
+          plan?.fill?.state === 'image' ? bulletPictureNode(Number(plan.fill.resourceId)) : null;
+        return { startRow, startColumn, endRow, endColumn, node, plan };
+      });
     return addCreatedCellPaintIndex(
-      underTableFills(hwp5TableBorderPaintIndex(content), content, fillOf),
+      underTableFills(
+        addTableZones(hwp5TableBorderPaintIndex(content), content, zonesOf),
+        content,
+        fillOf,
+      ),
       content,
     );
   }
@@ -185,9 +199,26 @@ export function tableBorderPaintIndex(content) {
     }
     return fills.get(key);
   };
-  return addCreatedCellPaintIndex(underTableFills(index, content, fillOf), content);
+  const zonesOf = ({ section, tableNode }) => {
+    const report = content.tableBorderSources?.find((row) => row.section === section);
+    return report?.zones
+      ?.filter((zone) => zone.table_node === tableNode)
+      .map((zone) => ({
+        startRow: zone.start_row,
+        startColumn: zone.start_column,
+        endRow: zone.end_row,
+        endColumn: zone.end_column,
+        node: zone.zone_node,
+        plan: tableBorderPaintPlan(report.styles[zone.style_index]),
+      }));
+  };
+  return addCreatedCellPaintIndex(
+    underTableFills(addTableZones(index, content, zonesOf), content, fillOf),
+    content,
+  );
 }
 export function tableBorderPlanForBox(index, box) {
+  if (box.zonePlan) return box.zonePlan;
   if (box.createdCell) return createdCellPlanForBox(index, box);
   if (!index.available) return { state: 'proxy' };
   return (
