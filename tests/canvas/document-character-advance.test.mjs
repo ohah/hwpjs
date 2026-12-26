@@ -13,7 +13,8 @@ test('Hangul fills the square of its font and a space takes half of it', () => {
     ['HY견명조', 1],
     ['함초롬바탕', 0.97],
     ['KoPub돋움체 Light', 0.87],
-    ['나눔고딕', null],
+    ['나눔고딕', 0.96],
+    ['나눔명조', null],
   ])
     assert.equal(documentCharacterAdvance('가', font(name)), expected, name);
   assert.equal(
@@ -39,6 +40,9 @@ test('marks and Latin letters are known only for some fonts', () => {
     ['·', 0.35],
     ['“', 0.45],
     ['0', 0.6],
+    [')', 0.37],
+    [',', 0.3],
+    ['-', 0.7],
     ['a', null],
     ['…', null],
   ])
@@ -49,8 +53,14 @@ test('marks and Latin letters are known only for some fonts', () => {
       assert.equal(documentCharacterAdvance(character, font(name)), 0.5, name);
   assert.deepEqual(
     [...'0(.a'].map((character) => documentCharacterAdvance(character, font('휴먼명조'))),
-    [0.5, 0.33, 0.3, null],
+    [0.45, 0.36, 0.3, null],
   );
+  // The installed fonts of one width draw these as wide as a syllable. Hancom Office's own do not.
+  assert.equal(documentCharacterAdvance('·', font('돋움체')), 1);
+  assert.equal(documentCharacterAdvance('·', font('명조', { attributes: 2 })), 0.35);
+  // One name, two fonts: the letters of Hancom Office's own are in another table.
+  assert.equal(documentCharacterAdvance('0', font('한양중고딕')), 0.55);
+  assert.equal(documentCharacterAdvance('0', font('한양중고딕', { attributes: 2 })), null);
 });
 
 test('letter spacing is a part of the letter size, for a narrow space as for a syllable', () => {

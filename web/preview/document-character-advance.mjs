@@ -34,6 +34,10 @@ const fonts = new Map([
   ['HCR Batang', 0.97],
   ['함초롬돋움', 0.97],
   ['HCR Dotum', 0.97],
+  ['나눔고딕', 0.96],
+  ['NanumGothic', 0.96],
+  ['한컴 고딕', 0.94],
+  ['한컴 윤고딕 230', 0.9],
 ]);
 const families = [
   [/^HY/, SQUARE],
@@ -53,21 +57,60 @@ const typewriter = new Set([
   '궁서체',
   'GungsuhChe',
 ]);
-// Digits, round brackets, and the comma and full stop.
-const latin = new Map([
-  ['휴먼명조', [0.5, 0.33, 0.3]],
-  ['HCI Poppy', [0.49, 0.39, 0.26]],
-  ['바탕', [0.6, 0.37, 0.3]],
-  ['Batang', [0.6, 0.37, 0.3]],
+// What the lines leave for one font: `0` stands for the digits, `(` for both round brackets, `.` for
+// the comma and full stop, and the marks in pairs for each other.
+const malgun = {
+  0: 0.54,
+  '(': 0.34,
+  '.': 0.24,
+  '-': 0.48,
+  ':': 0.2,
+  '/': 0.37,
+  '*': 0.38,
+  '%': 0.88,
+  '·': 0.24,
+  '•': 0.52,
+  '’': 0.2,
+  '」': 0.68,
+};
+const batang = { 0: 0.6, '(': 0.37, '.': 0.3, '-': 0.7, '/': 0.5, '%': 0.76 };
+const hamchorom = { 0: 0.59, '(': 0.48, '.': 0.42, '-': 0.56 };
+const dotum = { 0: 0.6, '(': 0.46, '.': 0.5 };
+const known = new Map([
+  ['휴먼명조', { 0: 0.45, '(': 0.36, '.': 0.3, '-': 0.48 }],
+  ['HCI Poppy', { 0: 0.49, '(': 0.39, '.': 0.26, '-': 0.62 }],
+  ['바탕', batang],
+  ['Batang', batang],
+  ['맑은 고딕', malgun],
+  ['Malgun Gothic', malgun],
+  ['한컴바탕', { 0: 0.58, '(': 0.45, '.': 0.4 }],
+  ['함초롬바탕', hamchorom],
+  ['HCR Batang', hamchorom],
+  ['HYSinMyeongJo-Medium', { 0: 0.65, '(': 0.5, '.': 0.29, '-': 1 }],
+  ['HY신명조', { 0: 0.65, '(': 0.51, '.': 0.29 }],
+  ['돋움', dotum],
+  ['Dotum', dotum],
 ]);
+// Every font of the kind that only Hancom Office draws fills its square.
+const ownFont = ({ metadata }) =>
+  metadata?.format === 'hwpx' ? metadata.font?.type === 'HFT' : (metadata?.attributes & 3) === 2;
+
+// Hancom Office has fonts of its own by these names too, whose letters `HFT_ASCII_METRICS` knows.
+const installed = new Map([
+  ['한양신명조', { 0: 0.65, '(': 0.5, '.': 0.37 }],
+  ['한양중고딕', { 0: 0.55, '(': 0.41, '.': 0.41, '-': 0.65 }],
+]);
+const pairs = { ')': '(', ',': '.', '‘': '’', '「': '」' };
+const knownAdvance = (character, source) =>
+  (known.get(source.name) ?? (ownFont(source) ? undefined : installed.get(source.name)))?.[
+    /[0-9]/.test(character) ? 0 : (pairs[character] ?? character)
+  ];
+// The fonts of one width draw these two as wide as a syllable.
+const wideMarks = /[·‘’]/;
 const symbols = new Map([
   ...[...'·․‧‘’'].map((character) => [character, 0.35]),
   ...[...'“”'].map((character) => [character, 0.45]),
 ]);
-
-// Every font of the kind that only Hancom Office draws fills its square.
-const ownFont = ({ metadata }) =>
-  metadata?.format === 'hwpx' ? metadata.font?.type === 'HFT' : (metadata?.attributes & 3) === 2;
 
 const between = (code, ranges) => ranges.some(([first, last]) => first <= code && code <= last);
 const syllables = [[0xac00, 0xd7a3]];
@@ -86,14 +129,6 @@ const squareSymbols = [
 ];
 const halfForms = [[0xff61, 0xffdc]];
 
-function latinAdvance(character, name) {
-  if (typewriter.has(name)) return 0.5;
-  const [digit, bracket, stop] = latin.get(name) ?? [];
-  if (/[0-9]/.test(character)) return digit ?? null;
-  if (/[()]/.test(character)) return bracket ?? null;
-  return /[.,]/.test(character) ? (stop ?? null) : null;
-}
-
 const squareOf = (source) =>
   fonts.get(source.name) ??
   (ownFont(source) ? SQUARE : families.find(([name]) => name.test(source.name))?.[1]);
@@ -108,8 +143,11 @@ export function documentCharacterAdvance(character, source) {
   if (character === ' ' || character === '\u00a0') return 0.5;
   if (character === '\u2007') return 0.25;
   if (!source) return null;
-  const code = character.charCodeAt(0);
-  if (code < 0x7f) return code > 0x20 ? latinAdvance(character, source.name) : null;
+  const code = character.charCodeAt(0),
+    solved = knownAdvance(character, source);
+  if (solved !== undefined) return solved;
+  if (code < 0x7f) return code > 0x20 && typewriter.has(source.name) ? 0.5 : null;
+  if (wideMarks.test(character) && typewriter.has(source.name) && !ownFont(source)) return SQUARE;
   const square = squareOf(source);
   if (square === undefined) return null;
   if (between(code, syllables)) return square;
