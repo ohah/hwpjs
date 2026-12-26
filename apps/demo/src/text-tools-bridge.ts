@@ -21,6 +21,12 @@ import {
   type DocumentSearchSelectionPort,
   type DocumentSearchCaretPort,
 } from './document-search-controller.ts';
+import {
+  createParagraphEndSearch,
+  holdsSigns,
+  readSigns,
+  type ParagraphEndSearchHost,
+} from './paragraph-end-search.ts';
 
 const emptyDraft: SearchDraft = {
   query: '',
@@ -42,6 +48,12 @@ const matchOptions = ({
   ignoreSpace,
   regularExpression,
 });
+/** The draft with the signs for the end of a paragraph and a tab read. A pattern has its own. */
+const readDraft = (draft: SearchDraft): SearchDraft => ({
+  ...draft,
+  query: draft.regularExpression ? draft.query : readSigns(draft.query),
+  replacement: readSigns(draft.replacement),
+});
 /** What the last search looked for. Another choice in the dialog starts a new one. */
 const searchKey = (draft: SearchDraft) => JSON.stringify([draft.query, matchOptions(draft)]);
 
@@ -55,6 +67,7 @@ export function createTextToolsBridge({
   selectDocumentText,
   captureDocumentTextCaret,
   prepareDocumentTextReadView,
+  getHost,
 }: {
   editor: HeadlessEditor;
   root: HTMLElement;
@@ -67,6 +80,7 @@ export function createTextToolsBridge({
   prepareDocumentTextReadView?: (
     current: () => boolean,
   ) => Promise<'current' | 'refreshed' | 'unavailable'>;
+  getHost?: () => ParagraphEndSearchHost | undefined;
 }) {
   let view: ReturnType<typeof createTextToolsDialog> | undefined,
     closed = false,
@@ -93,7 +107,8 @@ export function createTextToolsBridge({
     select: (observation, current, match) =>
       selectDocumentText?.(observation, current, match) ?? Promise.resolve(null),
   });
-  const current = () => view?.getDraft() ?? draft;
+  const across = createParagraphEndSearch(editor, () => getHost?.());
+  const current = () => readDraft(view?.getDraft() ?? draft);
   const clearContinuation = () => {
     continuation = undefined;
     view?.continueFromEnd();
@@ -233,17 +248,30 @@ export function createTextToolsBridge({
     }
     clearContinuation();
     status(`${done}찾는 중입니다…`);
-    const result = await search.find({
-      query: text,
-      direction: requestedMode === 'up' ? 'backward' : 'forward',
-      wrap: requestedMode === 'all' || continuing,
-      match: matchOptions(values),
-      ...(from && { from }),
-      current: () =>
-        active() && searchKey(current()) === key && current().direction === values.direction,
-    });
+    const found = holdsSigns(text) && !values.regularExpression;
+    if (found) await editor.update(() => {});
+    if (!active()) return;
+    const result = found
+      ? {
+          status: await across.find(
+            text,
+            matchOptions(values),
+            requestedMode === 'up',
+            requestedMode === 'all' || continuing,
+          ),
+        }
+      : await search.find({
+          query: text,
+          direction: requestedMode === 'up' ? 'backward' : 'forward',
+          wrap: requestedMode === 'all' || continuing,
+          match: matchOptions(values),
+          ...(from && { from }),
+          current: () =>
+            active() && searchKey(current()) === key && current().direction === values.direction,
+        });
     if (!active()) return;
     if (result.status === 'selected') status(`${done}일치하는 내용을 선택했습니다.`);
+    else if (result.status === 'unavailable') throw Error('DocumentSearchSelectionUnavailable');
     else if (result.status === 'edge') {
       continuation = {
         version: editor.getEditorState().stateVersion,
@@ -286,6 +314,22 @@ export function createTextToolsBridge({
         state = editor.getEditorState();
       // Nothing to replace yet: show the match that the next press replaces.
       const match = matchOptions(values);
+      if (holdsSigns(values.query, values.replacement) && !values.regularExpression) {
+        const chosen = across.current(values.query, match);
+        if (!chosen) {
+          await findNext(active, false);
+          return;
+        }
+        await editor.update(() => {});
+        if (!active()) return;
+        const replaced = await across.replace([chosen], values.replacement);
+        if (!active()) return;
+        if (replaced.error) throw Error(replaced.error);
+        await across.leave(chosen, values.replacement, values.direction === 'up');
+        clearContinuation();
+        await findNext(active, false, undefined, '바꿨습니다. ');
+        return;
+      }
       const found = search.selected(values.query, match),
         overField = found?.overField === true;
       if (!overField && !selectionMatchesText(state, values.query, match)) {
@@ -357,6 +401,25 @@ export function createTextToolsBridge({
       if (!active()) return;
       const place = within ? '선택한 부분' : '문서 전체',
         more = within ? ' 한 번 더 누르면 문서 전체에서 바꿉니다.' : '';
+      if (holdsSigns(values.query, values.replacement)) {
+        const count = await across.replaceAll(
+          values.query,
+          matchOptions(values),
+          values.replacement,
+          within !== null,
+        );
+        if (!active()) return;
+        blockDone = within
+          ? `${editor.getEditorState().stateVersion} ${searchKey(values)}`
+          : undefined;
+        status(
+          count
+            ? `${place}에서 ${count.toLocaleString('ko-KR')}곳을 바꿨습니다.${more}`
+            : `${place}에 바꿀 내용이 없습니다.${more}`,
+        );
+        clearContinuation();
+        return;
+      }
       const result = await editor.dispatchCommand(REPLACE_ALL_COMMAND, {
         schemaVersion: 1,
         query: values.query,

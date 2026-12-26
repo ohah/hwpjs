@@ -511,6 +511,7 @@ import {
   joinedParagraphGroups,
   planReplaceTextRanges,
 } from '../commands/replace-all.ts';
+import { planTextStretches } from '../commands/text-stretches.ts';
 import { planDocumentReplaceAll } from '../commands/document-replace-all.ts';
 import { textMatchOptions } from '../state/text-matcher.ts';
 import { validateLiteralQuery } from '../state/literal-matches.ts';
@@ -2824,6 +2825,17 @@ export function createEditor(options: CreateEditorOptions) {
           if (state.stateVersion !== payload.stateVersion) throw Error('StaleReplaceAllPlan');
         };
         guard();
+        if (payload.across) {
+          if (payload.edits.length || payload.joined)
+            throw Error('InvalidReplaceTextRangesRequest');
+          const [last, ...earlier] = planTextStretches(state, payload.across);
+          return await mutate(
+            { kind: 'replace-paragraph-ranges', ...last, ...(earlier.length && { earlier }) },
+            payload.layoutToken,
+            false,
+            guard,
+          );
+        }
         const plan = planReplaceTextRanges(state, payload);
         if (payload.joined?.length)
           return await mutate(

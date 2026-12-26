@@ -4439,35 +4439,30 @@ export function createReaderRuntime({
         if (format !== 'hwp5' && format !== 'hwpx')
           throw new Error('UnsupportedParagraphReplacement');
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
-        encodeCharacterRanges(message.ranges);
-        const ranges = message.ranges.map((range) => ({
-          ...range,
-          paragraph: range.paragraph + (format === 'hwpx' ? 1 : 0),
-        }));
-        const { language, name, properties } = message;
-        const styled = replaceStyledRanges(editor, {
-          ranges,
-          text: message.text,
-          look: message.look,
-        });
-        if (styled) {
-          // The runs and lines have their look.
-        } else if (objectRangesAvailable(module, format)) {
-          editor.replaceObjectRanges({ ranges, text: message.text, language, name, properties });
-        } else if (Object.hasOwn(message, 'language') || Object.hasOwn(message, 'name')) {
-          editor.replaceParagraphRangesWithFontName({
-            ranges,
-            text: message.text,
-            language: message.language,
-            name: message.name,
-            properties: message.properties,
-          });
-        } else
-          editor.replaceParagraphRanges({
-            ranges,
-            text: message.text,
-            properties: message.properties,
-          });
+        const { language, name, properties, look } = message;
+        const replace = ({ ranges: own, text }) => {
+          encodeCharacterRanges(own);
+          const ranges = own.map((range) => ({
+            ...range,
+            paragraph: range.paragraph + (format === 'hwpx' ? 1 : 0),
+          }));
+          if (replaceStyledRanges(editor, { ranges, text, look })) return;
+          // The runs and lines have their look otherwise.
+          if (objectRangesAvailable(module, format))
+            editor.replaceObjectRanges({ ranges, text, language, name, properties });
+          else if (Object.hasOwn(message, 'language') || Object.hasOwn(message, 'name'))
+            editor.replaceParagraphRangesWithFontName({ ranges, text, language, name, properties });
+          else editor.replaceParagraphRanges({ ranges, text, properties });
+        };
+        if (message.earlier?.length) {
+          // Other places before this one take their text in the same step of undo.
+          if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
+          joinedEdits(
+            editor,
+            [message, ...message.earlier].map((own) => () => replace(own)),
+            (from, to) => typingHistories.get(editor).join(from, to),
+          );
+        } else replace(message);
         applied = true;
         if (format === 'hwpx') {
           reader = await createHwpxReader(module);

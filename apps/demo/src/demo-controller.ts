@@ -586,6 +586,7 @@ export async function mountDemo(
       },
     selectDocumentText: (observation, current, match) =>
       host?.selectDocumentText?.(observation, current, match) ?? Promise.resolve(null),
+    getHost: () => host,
     onStatus: note,
     onClose: () => {
       // The search leaves the object alone, unless something else was selected meanwhile.

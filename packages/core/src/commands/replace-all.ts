@@ -6,6 +6,7 @@ import { textRows } from '../state/text-tools.ts';
 import { createLiteralMatcher, validateLiteralQuery } from '../state/literal-matches.ts';
 import { isWellFormedText } from '../state/text-scalar.ts';
 import type { DocumentTextRange, TextMatchOptions } from '../state/text-matcher.ts';
+import type { TextStretchEdit } from './text-stretches.ts';
 import { validateToken, validateSelection, selectionMessage } from './selection.ts';
 import { currentParagraphReference } from './current-paragraph-reference.ts';
 // @ts-ignore Canonical display ownership, not a new owner issuer.
@@ -328,6 +329,8 @@ export interface ReplaceTextRangesRequest {
    * the text, and every joined paragraph must be left empty.
    */
   readonly joined?: readonly Readonly<{ section: number; first: number; last: number }>[];
+  /** Text that can go over the ends of paragraphs. `edits` is empty with it. */
+  readonly across?: readonly TextStretchEdit[];
   readonly layoutToken: StateToken;
   readonly stateVersion: number;
 }

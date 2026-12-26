@@ -4944,7 +4944,12 @@ export function createCanvasEditor({
     /** Selects from one paragraph to another of the text that holds the caret. */
     selectAcross(from, to) {
       if (!settledSelection(true)) return false;
-      const at = ({ paragraph, unit }) => ({ ...target, paragraph, unit });
+      const at = ({ section = target?.section, paragraph, unit }) => ({
+        ...target,
+        section,
+        paragraph,
+        unit,
+      });
       if (![at(from), at(to)].every((point) => renderer.paragraph(point))) return false;
       resetTypingForUserSelection(at(from), at(to));
       setSelection(at(from), at(to));
