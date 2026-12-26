@@ -48406,6 +48406,170 @@ var init_field_remove = __esmMin((() => {
 		}
 	};
 }));
+// ../../js/hwpx-document-insert.mjs
+function ownRecord(record, keys, optional = []) {
+	if (!record || typeof record !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(record))) throw new TypeError("InvalidDocumentInsertRequest");
+	const fields = Object.getOwnPropertyDescriptors(record);
+	const result = Object.create(null);
+	for (const key of Reflect.ownKeys(fields)) {
+		if (!keys.includes(key) && !optional.includes(key) || !Object.hasOwn(fields[key], "value")) throw new TypeError("InvalidDocumentInsertRequest");
+		result[key] = fields[key].value;
+	}
+	if (!keys.every((key) => Object.hasOwn(result, key))) throw new TypeError("InvalidDocumentInsertRequest");
+	return result;
+}
+function splitU64(text) {
+	if (typeof text !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(text)) throw new TypeError("InvalidDocumentInsertBinding");
+	const value = BigInt(text);
+	if (value > maxU64) throw new TypeError("InvalidDocumentInsertBinding");
+	return [Number(value & 4294967295n), Number(value >> 32n)];
+}
+function decodeBinding(binding) {
+	const { session, revision, serial } = ownRecord(binding, [
+		"session",
+		"revision",
+		"serial"
+	]);
+	if (typeof session !== "string" || !/^(?:[a-z0-9-]{1,64}:)?s[1-9]\d{0,19}$/.test(session) || u32$2(revision) === 4294967295) throw new TypeError("InvalidDocumentInsertBinding");
+	const epochWords = splitU64(session.slice(session.lastIndexOf(":") + 2));
+	return {
+		binding: {
+			session,
+			revision,
+			serial
+		},
+		wire: [
+			revision,
+			...epochWords,
+			...splitU64(serial)
+		]
+	};
+}
+function copySource(bytes, limit = maxSourceBytes) {
+	if (!ArrayBuffer.isView(bytes) || !(bytes instanceof Uint8Array) || typeof SharedArrayBuffer !== "undefined" && buffer.call(bytes) instanceof SharedArrayBuffer) throw new TypeError("InvalidDocumentInsertSource");
+	const length = byteLength$1.call(bytes);
+	if (length === 0 || length > limit) throw new RangeError("LimitExceeded");
+	return new Uint8Array(bytes);
+}
+function decodeProfile({ schemaVersion, sourceProfile }) {
+	if (schemaVersion === 1) return { schemaVersion: 1 };
+	if (schemaVersion === 2 && sourceProfile === "single-section-body-with-inline-static-tables") return {
+		schemaVersion: 2,
+		sourceProfile
+	};
+	if (schemaVersion === 3 && sourceProfile === "hwpx-body") return {
+		schemaVersion: 3,
+		sourceProfile
+	};
+	throw new TypeError("InvalidDocumentInsertionCapabilities");
+}
+function createHwpxDocumentInsertApi({ wasm, memory, check }) {
+	const supported = HWPX_DOCUMENT_INSERT_FUNCTIONS.every((name) => typeof wasm[name] === "function");
+	const scope = supported ? globalThis.crypto?.randomUUID?.() ?? String(++scopeSequence$1) : null;
+	function ready() {
+		check();
+		if (!supported) throw new Error("DocumentInsertionUnavailable");
+	}
+	return {
+		supportsDocumentInsertionAbi: () => supported,
+		/** @returns {DocumentInsertCapabilities} */
+		documentInsertionCapabilities() {
+			ready();
+			if (wasm.hwpx_edit_document_insert_capabilities() !== 1) throw memory.error();
+			try {
+				const length = wasm.hwpx_edit_output_len();
+				if (!Number.isSafeInteger(length) || length <= 0 || length > 512) throw new TypeError("InvalidDocumentInsertionCapabilities");
+				const data = memory.copy(wasm.hwpx_edit_output_ptr(), length);
+				const response = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+				const keys = [
+					"schemaVersion",
+					"binding",
+					"maxSourceBytes"
+				];
+				const decoded = ownRecord(response, response?.schemaVersion > 1 ? [...keys, "sourceProfile"] : keys);
+				if (decoded.maxSourceBytes !== maxSourceBytes) throw new TypeError("InvalidDocumentInsertionCapabilities");
+				const profile = decodeProfile(decoded);
+				const binding = decodeBinding(decoded.binding).binding;
+				if (!binding.session.startsWith("s") || binding.session.includes(":")) throw new TypeError("InvalidDocumentInsertionCapabilities");
+				return Object.freeze({
+					...profile,
+					binding: Object.freeze({
+						...binding,
+						session: scope + ":" + binding.session
+					}),
+					maxSourceBytes
+				});
+			} finally {
+				wasm.hwpx_edit_output_free();
+			}
+		},
+		/**
+		* @param {DocumentInsertRequest} input Native 1-based paragraph, original UTF-16 caret.
+		* @returns {ReturnType<typeof applyNativeEdit> & {documentCaret?: {section: number, paragraph: number}}}
+		* The zero-based paragraph behind the text that came in.
+		*/
+		insertDocument(input) {
+			ready();
+			const { binding, section, paragraph, unit, bytes, object } = ownRecord(input, [
+				"binding",
+				"section",
+				"paragraph",
+				"unit",
+				"bytes"
+			], ["object"]);
+			const current = decodeBinding(binding);
+			if (!current.binding.session.startsWith(scope + ":")) throw new Error("StaleDocumentInsertBinding");
+			const args = [
+				u32$2(section),
+				u32$2(paragraph),
+				u32$2(unit),
+				...current.wire
+			];
+			if (object !== void 0) {
+				const from = objectSelector(object);
+				if (typeof wasm.hwpx_edit_paste_object !== "function") throw new Error("ObjectPasteUnavailable");
+				return applyNativeEdit(memory, copySource(bytes, OBJECT_SOURCE_MAX_BYTES), (ptr, length) => wasm.hwpx_edit_paste_object(...args, from.section, from.paragraph, from.unit, ptr, length), "InvalidDocumentInsertResult");
+			}
+			const result = applyNativeEdit(memory, copySource(bytes), (ptr, length) => wasm.hwpx_edit_insert_document(...args, ptr, length), "InvalidDocumentInsertResult");
+			const behind = wasm.hwpx_edit_document_insert_behind?.();
+			return result.application === "applied" && behind ? {
+				...result,
+				documentCaret: {
+					section,
+					paragraph: behind - 1
+				}
+			} : result;
+		}
+	};
+}
+var maxSourceBytes, OBJECT_SOURCE_MAX_BYTES, objectSelector, maxU64, typedArray, byteLength$1, buffer, scopeSequence$1, u32$2;
+var init_hwpx_document_insert = __esmMin((() => {
+	init_abi_schema();
+	init_native_edit_outcome();
+	maxSourceBytes = 8388608;
+	OBJECT_SOURCE_MAX_BYTES = 67108864;
+	objectSelector = (value) => {
+		const { section, paragraph, unit } = ownRecord(value, [
+			"section",
+			"paragraph",
+			"unit"
+		]);
+		return {
+			section: u32$2(section),
+			paragraph: u32$2(paragraph),
+			unit: u32$2(unit)
+		};
+	};
+	maxU64 = 18446744073709551615n;
+	typedArray = Object.getPrototypeOf(Uint8Array.prototype);
+	byteLength$1 = Object.getOwnPropertyDescriptor(typedArray, "byteLength").get;
+	buffer = Object.getOwnPropertyDescriptor(typedArray, "buffer").get;
+	scopeSequence$1 = 0n;
+	u32$2 = (value) => {
+		if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) throw new TypeError("InvalidDocumentInsertCoordinate");
+		return value;
+	};
+}));
 // ../../js/hwp5-document-insert.mjs
 function place(result, memory, output) {
 	let completed = result;
@@ -48451,22 +48615,52 @@ function createHwp5DocumentInsertApi({ wasm, memory, check, ready, available, en
 	};
 	return {
 		supportsDocumentInsertionAbi: supported,
+		/** The document as it would be saved, with the numbers that name one object in it. */
+		copyObject({ reference, start }) {
+			ready();
+			if (typeof wasm.hwp5_edit_copy_object !== "function") throw Error("ObjectPasteUnavailable");
+			if (!Number.isInteger(start) || start < 0 || start > 4294967295) throw TypeError("InvalidDocumentInsertCoordinate");
+			const copied = memory.withBytes(encode(reference), (refPtr, refSize) => {
+				if (wasm.hwp5_edit_copy_object(refPtr, refSize, start) !== 1) throw memory.error();
+				try {
+					return memory.copy(wasm.hwp5_edit_output_ptr(), wasm.hwp5_edit_output_len());
+				} finally {
+					wasm.hwp5_edit_output_free();
+				}
+			});
+			const numbers = new DataView(copied.buffer, copied.byteOffset, 12);
+			const [section, paragraph, unit] = [
+				0,
+				4,
+				8
+			].map((at) => numbers.getUint32(at, true));
+			return {
+				object: {
+					section,
+					paragraph,
+					unit
+				},
+				bytes: copied.slice(12)
+			};
+		},
 		/** The donor goes in at a caret of the body, with its tables, pictures and shapes. */
 		insertDocument(input) {
 			ready();
 			if (!supported()) throw Error("DocumentInsertionUnavailable");
-			const { reference, start, bytes } = inlineInsertRecord(input, [
+			const { reference, start, bytes, object } = inlineInsertRecord(input, [
 				"reference",
 				"start",
-				"bytes"
+				"bytes",
+				...Object.hasOwn(input, "object") ? ["object"] : []
 			]);
 			if (!Number.isInteger(start) || start < 0 || start > 4294967295 || Object.is(start, -0)) throw TypeError("InvalidDocumentInsertCoordinate");
 			if (!(bytes instanceof Uint8Array)) throw TypeError("InvalidDocumentInsertSource");
-			if (bytes.length === 0 || bytes.length > 8388608) throw RangeError("LimitExceeded");
+			if (bytes.length === 0 || bytes.length > (object ? 67108864 : 8388608)) throw RangeError("LimitExceeded");
+			if (object && typeof wasm.hwp5_edit_paste_object !== "function") throw Error("ObjectPasteUnavailable");
 			let outcome;
 			try {
 				return memory.withBytes(encode(reference), (refPtr, refSize) => {
-					outcome = place(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwp5_edit_insert_document(refPtr, refSize, start, ptr, size), "InvalidDocumentInsertResult"), memory, {
+					outcome = place(applyNativeEdit(memory, bytes, (ptr, size) => object ? wasm.hwp5_edit_paste_object(refPtr, refSize, start, object.section, object.paragraph, object.unit, ptr, size) : wasm.hwp5_edit_insert_document(refPtr, refSize, start, ptr, size), "InvalidDocumentInsertResult"), memory, {
 						pointer: wasm.hwp5_edit_output_ptr,
 						length: wasm.hwp5_edit_output_len,
 						free: wasm.hwp5_edit_output_free
@@ -48487,6 +48681,7 @@ function createHwp5DocumentInsertApi({ wasm, memory, check, ready, available, en
 var init_hwp5_document_insert = __esmMin((() => {
 	init_native_edit_outcome();
 	init_hwpx_inline_object_record();
+	init_hwpx_document_insert();
 }));
 // ../../js/paragraph-move.mjs
 function whole(value, least = 0) {
@@ -48857,7 +49052,7 @@ function decodeHwp5CurrentReferences(bytes) {
 	return value;
 }
 function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u32, referenceScope }) {
-	const scope = referenceScope === void 0 ? String(++scopeSequence$1) : `${referenceScope}:${++scopeSequence$1}`;
+	const scope = referenceScope === void 0 ? String(++scopeSequence) : `${referenceScope}:${++scopeSequence}`;
 	const available = () => [
 		"hwp5_edit_current_references",
 		"hwp5_edit_copy_current_text",
@@ -49062,7 +49257,7 @@ function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u
 		}
 	};
 }
-var utf8$3, utf16, encoder$15, fields$6, scopeSequence$1, invalid$4, uint$42, decimal$1;
+var utf8$3, utf16, encoder$15, fields$6, scopeSequence, invalid$4, uint$42, decimal$1;
 var init_hwp5_current_references = __esmMin((() => {
 	init_hwp5_web_hyperlink();
 	init_live_picture_replacement();
@@ -49094,7 +49289,7 @@ var init_hwp5_current_references = __esmMin((() => {
 		"row",
 		"column"
 	];
-	scopeSequence$1 = 0n;
+	scopeSequence = 0n;
 	invalid$4 = () => {
 		throw new Error("InvalidHwp5CurrentReference");
 	};
@@ -49586,7 +49781,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 	memory.withBytes(bytes, (ptr, size) => success(retainObservedDocInfo ? open(ptr, size, normalizeObservedCfb ? 1 : 0) : open(ptr, size)));
 	const copyText = (section, paragraph) => {
 		check();
-		return output(() => wasm.hwp5_edit_copy_text(u32$2(section, "section"), u32$2(paragraph, "paragraph"))).bytes;
+		return output(() => wasm.hwp5_edit_copy_text(u32$1(section, "section"), u32$1(paragraph, "paragraph"))).bytes;
 	};
 	const strictTransport = {
 		check,
@@ -49617,7 +49812,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		check,
 		output,
 		success,
-		u32: u32$2,
+		u32: u32$1,
 		referenceScope
 	});
 	const sourceEpoch = currentReferences.supportsCurrentReferences() ? (section) => {
@@ -49684,7 +49879,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			wasm,
 			check,
 			output,
-			u32: u32$2
+			u32: u32$1
 		}),
 		...createHwp5EquationScriptEditApi({
 			wasm,
@@ -49766,7 +49961,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			wasm,
 			memory,
 			check,
-			uint: u32$2,
+			uint: u32$1,
 			prefix: "hwp5_edit",
 			endAsCount: false,
 			unavailable: "Hwp5ParagraphBreakAbiUnavailable"
@@ -49795,14 +49990,14 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		textSourceProtection(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_text_source_protection !== "function") throw new Error("Hwp5TextSourceProtectionAbiUnavailable");
 			const bytes = output(() => wasm.hwp5_edit_text_source_protection(index)).bytes;
 			return decodeHwp5TextSourceProtection(bytes, wasm.hwp5_edit_paragraph_count(index));
 		},
 		validateTextSourcePolicy(section) {
 			check();
-			u32$2(section, "section");
+			u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_validate_text_source_policy !== "function") throw new Error("Hwp5TextSourcePolicyAbiUnavailable");
 			success(wasm.hwp5_edit_validate_text_source_policy(section));
 		},
@@ -49810,7 +50005,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			wasm,
 			memory,
 			check,
-			uint: u32$2,
+			uint: u32$1,
 			prefix: "hwp5_edit",
 			unavailable: "Hwp5HistoryAbiUnavailable"
 		}),
@@ -49819,7 +50014,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			wasm,
 			check,
 			output,
-			u32: u32$2
+			u32: u32$1
 		}),
 		...createChartObjectDeleteApi({
 			format: "hwp5",
@@ -49843,7 +50038,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check,
 			output,
-			u32: u32$2,
+			u32: u32$1,
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5ChartSeriesStructureApi({
@@ -49852,7 +50047,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check,
 			output,
-			u32: u32$2,
+			u32: u32$1,
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5ChartCategoryStructureApi({
@@ -49861,7 +50056,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check,
 			output,
-			u32: u32$2,
+			u32: u32$1,
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5ChartPointStructureApi({
@@ -49870,7 +50065,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check,
 			output,
-			u32: u32$2,
+			u32: u32$1,
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5EquationDeletionApi({
@@ -49933,7 +50128,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check,
 			output,
-			u32: u32$2
+			u32: u32$1
 		}),
 		...createCreatedCellInsetsApi({
 			wasm,
@@ -49956,7 +50151,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		paragraphCount(section) {
 			check();
-			return count(wasm.hwp5_edit_paragraph_count(u32$2(section, "section")));
+			return count(wasm.hwp5_edit_paragraph_count(u32$1(section, "section")));
 		},
 		characterShapeCount() {
 			check();
@@ -49970,14 +50165,14 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		paragraphShapeId(section, paragraph) {
 			check();
 			if (typeof wasm.hwp5_edit_para_shape_id !== "function") throw new Error("Hwp5ParagraphFormatAbiUnavailable");
-			return count(wasm.hwp5_edit_para_shape_id(u32$2(section, "section"), u32$2(paragraph, "paragraph")));
+			return count(wasm.hwp5_edit_para_shape_id(u32$1(section, "section"), u32$1(paragraph, "paragraph")));
 		},
 		setParagraphFormat({ section, paragraph, paraShapeId }) {
 			check();
 			const values = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(paraShapeId, "paraShapeId")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(paraShapeId, "paraShapeId")
 			];
 			if (typeof wasm.hwp5_edit_set_paragraph_format !== "function") throw new Error("Hwp5ParagraphFormatAbiUnavailable");
 			success(wasm.hwp5_edit_set_paragraph_format(...values));
@@ -49994,8 +50189,8 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			].indexOf(alignment);
 			if (value < 0) throw new RangeError("InvalidParagraphAlignment");
 			const values = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
 				value
 			];
 			if (typeof wasm.hwp5_edit_set_paragraph_alignment !== "function") throw new Error("Hwp5ParagraphAlignmentAbiUnavailable");
@@ -50003,7 +50198,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		setParagraphMargins({ section, paragraph, margins }) {
 			check();
-			const args = [u32$2(section, "section"), u32$2(paragraph, "paragraph")];
+			const args = [u32$1(section, "section"), u32$1(paragraph, "paragraph")];
 			const [mask, ...values] = paragraphMarginArgs(margins);
 			if (typeof wasm.hwp5_edit_set_paragraph_margins !== "function") throw new Error("Hwp5ParagraphMarginsAbiUnavailable");
 			success(wasm.hwp5_edit_set_paragraph_margins(...args, mask, ...values));
@@ -50011,8 +50206,8 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setParagraphSpacing({ section, paragraph, type, value }) {
 			check();
 			const args = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
 				...paragraphSpacingArgs(type, value)
 			];
 			if (typeof wasm.hwp5_edit_set_paragraph_spacing !== "function") throw new Error("Hwp5ParagraphSpacingAbiUnavailable");
@@ -50029,8 +50224,8 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		writeParagraphBulletDefinition(edit, section = 0, paragraph = 0) {
 			check();
 			checkedBulletDefinitionEdit(edit);
-			u32$2(section, "section");
-			u32$2(paragraph, "paragraph");
+			u32$1(section, "section");
+			u32$1(paragraph, "paragraph");
 			if (typeof wasm.hwp5_edit_bullet_definition_write !== "function") throw Error("BulletDefinitionWriteAbiUnavailable");
 			const bytes = new TextEncoder().encode(JSON.stringify({
 				...edit,
@@ -50140,12 +50335,12 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		characterRanges(section, paragraph) {
 			check();
 			if (typeof wasm.hwp5_edit_character_ranges !== "function") throw new Error("Hwp5CharacterRangesAbiUnavailable");
-			return decodeCharacterRanges(output(() => wasm.hwp5_edit_character_ranges(u32$2(section, "section"), u32$2(paragraph, "paragraph"))).bytes);
+			return decodeCharacterRanges(output(() => wasm.hwp5_edit_character_ranges(u32$1(section, "section"), u32$1(paragraph, "paragraph"))).bytes);
 		},
 		tableBindings(section) {
 			check();
 			if (typeof wasm.hwp5_edit_table_bindings !== "function") throw new Error("Hwp5TableBindingsAbiUnavailable");
-			return decodeTableBindings(output(() => wasm.hwp5_edit_table_bindings(u32$2(section, "section"))).bytes);
+			return decodeTableBindings(output(() => wasm.hwp5_edit_table_bindings(u32$1(section, "section"))).bytes);
 		},
 		setCellStyles(input) {
 			check();
@@ -50198,10 +50393,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCellSize({ section, listNode, width, height }) {
 			check();
 			const values = [
-				u32$2(section, "section"),
-				u32$2(listNode, "listNode"),
-				u32$2(width, "width"),
-				u32$2(height, "height")
+				u32$1(section, "section"),
+				u32$1(listNode, "listNode"),
+				u32$1(width, "width"),
+				u32$1(height, "height")
 			];
 			if (typeof wasm.hwp5_edit_set_cell_size !== "function") throw new Error("Hwp5CellSizeAbiUnavailable");
 			success(wasm.hwp5_edit_set_cell_size(...values));
@@ -50215,10 +50410,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setPictureCurrentSize({ section, pictureNode, width, height }) {
 			check();
 			const values = [
-				u32$2(section, "section"),
-				u32$2(pictureNode, "pictureNode"),
-				u32$2(width, "width"),
-				u32$2(height, "height")
+				u32$1(section, "section"),
+				u32$1(pictureNode, "pictureNode"),
+				u32$1(width, "width"),
+				u32$1(height, "height")
 			];
 			if (typeof wasm.hwp5_edit_set_picture_current_size !== "function") throw new Error("Hwp5PictureCurrentSizeAbiUnavailable");
 			success(wasm.hwp5_edit_set_picture_current_size(...values));
@@ -50226,10 +50421,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		resizePicture({ section, pictureNode, width, height }) {
 			check();
 			const values = [
-				u32$2(section, "section"),
-				u32$2(pictureNode, "pictureNode"),
-				u32$2(width, "width"),
-				u32$2(height, "height")
+				u32$1(section, "section"),
+				u32$1(pictureNode, "pictureNode"),
+				u32$1(width, "width"),
+				u32$1(height, "height")
 			];
 			if (typeof wasm.hwp5_edit_resize_picture !== "function") throw new Error("Hwp5PictureResizeAbiUnavailable");
 			success(wasm.hwp5_edit_resize_picture(...values));
@@ -50237,17 +50432,17 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		tablePlacements(section) {
 			check();
 			if (typeof wasm.hwp5_edit_table_placements !== "function") throw new Error("Hwp5TablePlacementsAbiUnavailable");
-			return decodeTablePlacements(output(() => wasm.hwp5_edit_table_placements(u32$2(section, "section"))).bytes, "hwp5");
+			return decodeTablePlacements(output(() => wasm.hwp5_edit_table_placements(u32$1(section, "section"))).bytes, "hwp5");
 		},
 		tableLayoutSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_table_layout_sources !== "function") throw new Error("Hwp5TableLayoutSourcesAbiUnavailable");
 			return decodeHwp5TableLayoutSources(output(() => wasm.hwp5_edit_table_layout_sources(index)).bytes);
 		},
 		cellLayoutSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_cell_layout_sources !== "function") throw new Error("Hwp5CellLayoutSourcesAbiUnavailable");
 			return decodeHwp5CellLayoutSources(output(() => wasm.hwp5_edit_cell_layout_sources(index)).bytes);
 		},
@@ -50258,25 +50453,25 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		tableAnchors(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_table_anchors !== "function") throw new Error("Hwp5TableAnchorsAbiUnavailable");
 			return decodeHwp5TableAnchors(output(() => wasm.hwp5_edit_table_anchors(index)).bytes);
 		},
 		structuralAnchors(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_structural_anchors !== "function") throw new Error("Hwp5StructuralAnchorsAbiUnavailable");
 			return decodeHwp5StructuralAnchors(output(() => wasm.hwp5_edit_structural_anchors(index)).bytes);
 		},
 		noteShapeSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_note_shape_sources !== "function") throw new Error("Hwp5NoteShapeSourcesAbiUnavailable");
 			return decodeHwp5NoteShapeSources(output(() => wasm.hwp5_edit_note_shape_sources(index)).bytes);
 		},
 		captionSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_caption_sources !== "function") throw new Error("Hwp5CaptionSourcesAbiUnavailable");
 			return decodeHwp5CaptionSources(output(() => wasm.hwp5_edit_caption_sources(index)).bytes);
 		},
@@ -50306,7 +50501,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		selectRadioButton(section, formNode) {
 			check();
-			const positions = [u32$2(section, "section"), u32$2(formNode, "formNode")];
+			const positions = [u32$1(section, "section"), u32$1(formNode, "formNode")];
 			if (typeof wasm.hwp5_edit_select_form_radio !== "function") throw new Error("Hwp5RadioSelectAbiUnavailable");
 			success(wasm.hwp5_edit_select_form_radio(...positions));
 		},
@@ -50316,7 +50511,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		setCheckBoxState(section, formNode, state) {
 			check();
-			const positions = [u32$2(section, "section"), u32$2(formNode, "formNode")];
+			const positions = [u32$1(section, "section"), u32$1(formNode, "formNode")];
 			if (typeof wasm.hwp5_edit_set_form_choice !== "function") throw new Error("Hwp5FormChoiceEditAbiUnavailable");
 			const value = [
 				"UNCHECKED",
@@ -50328,7 +50523,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		setFormText({ section, formNode, text }) {
 			check();
-			const positions = [u32$2(section, "section"), u32$2(formNode, "formNode")];
+			const positions = [u32$1(section, "section"), u32$1(formNode, "formNode")];
 			if (typeof wasm.hwp5_edit_set_form_text !== "function") throw new Error("Hwp5FormTextEditAbiUnavailable");
 			if (typeof text !== "string") throw new TypeError("Form text must be a string");
 			if (!text.isWellFormed()) throw new Error("InvalidUnicodeEncoding");
@@ -50339,109 +50534,109 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		formProperties(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_form_properties !== "function") throw new Error("Hwp5FormPropertiesAbiUnavailable");
 			return decodeHwp5FormProperties(output(() => wasm.hwp5_edit_form_properties(index)).bytes);
 		},
 		formSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_form_sources !== "function") throw new Error("Hwp5FormSourcesAbiUnavailable");
 			return decodeHwp5FormSources(output(() => wasm.hwp5_edit_form_sources(index)).bytes);
 		},
 		formAnchors(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_form_anchors !== "function") throw new Error("Hwp5FormSourcesAbiUnavailable");
 			return decodeHwp5FormAnchors(output(() => wasm.hwp5_edit_form_anchors(index)).bytes);
 		},
 		drawingSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_sources !== "function") throw new Error("Hwp5DrawingSourcesAbiUnavailable");
 			return decodeHwp5DrawingSources(output(() => wasm.hwp5_edit_drawing_sources(index)).bytes);
 		},
 		drawingObjectExtras(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_object_extras !== "function") throw new Error("Hwp5DrawingObjectExtrasAbiUnavailable");
 			return decodeHwp5DrawingObjectExtras(output(() => wasm.hwp5_edit_drawing_object_extras(index)).bytes);
 		},
 		drawingComponentSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_component_sources !== "function") throw new Error("Hwp5DrawingComponentSourcesAbiUnavailable");
 			return decodeHwp5DrawingComponentSources(output(() => wasm.hwp5_edit_drawing_component_sources(index)).bytes);
 		},
 		drawingAnchors(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_anchors !== "function") throw new Error("Hwp5DrawingAnchorsAbiUnavailable");
 			return decodeHwp5DrawingAnchors(output(() => wasm.hwp5_edit_drawing_anchors(index)).bytes);
 		},
 		drawingListSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_list_sources !== "function") throw new Error("Hwp5DrawingListSourcesAbiUnavailable");
 			return decodeHwp5DrawingListSources(output(() => wasm.hwp5_edit_drawing_list_sources(index)).bytes);
 		},
 		drawingListPrintSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_list_print_sources !== "function") return [];
 			return decodeHwp5DrawingListPrintSources(output(() => wasm.hwp5_edit_drawing_list_print_sources(index)).bytes);
 		},
 		drawingMatrixSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_matrix_sources !== "function") throw new Error("Hwp5DrawingMatrixSourcesAbiUnavailable");
 			return decodeHwp5DrawingMatrixSources(output(() => wasm.hwp5_edit_drawing_matrix_sources(index)).bytes);
 		},
 		drawingLocalTransforms(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_local_transforms !== "function") throw new Error("Hwp5DrawingLocalTransformsAbiUnavailable");
 			return decodeHwp5DrawingLocalTransforms(output(() => wasm.hwp5_edit_drawing_local_transforms(index)).bytes);
 		},
 		drawingRectangleCorners(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_rectangle_corners !== "function") throw new Error("Hwp5DrawingRectangleCornersAbiUnavailable");
 			return decodeHwp5DrawingRectangleCorners(output(() => wasm.hwp5_edit_drawing_rectangle_corners(index)).bytes);
 		},
 		drawingCurvePoints(section, layout) {
 			check();
-			const index = u32$2(section, "section"), selected = curveLayoutArg(layout);
+			const index = u32$1(section, "section"), selected = curveLayoutArg(layout);
 			if (typeof wasm.hwp5_edit_drawing_curve_points !== "function") throw new Error("Hwp5DrawingCurvePointsAbiUnavailable");
 			return decodeHwp5DrawingCurvePoints(output(() => wasm.hwp5_edit_drawing_curve_points(index, selected)).bytes);
 		},
 		drawingPolygonPoints(section, layout) {
 			check();
-			const index = u32$2(section, "section"), layoutId = polygonLayoutArg(layout);
+			const index = u32$1(section, "section"), layoutId = polygonLayoutArg(layout);
 			if (typeof wasm.hwp5_edit_drawing_polygon_points !== "function") throw new Error("Hwp5DrawingPolygonPointsAbiUnavailable");
 			return decodeHwp5DrawingPolygonPoints(output(() => wasm.hwp5_edit_drawing_polygon_points(index, layoutId)).bytes);
 		},
 		drawingEllipsePoints(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_ellipse_points !== "function") throw new Error("Hwp5DrawingEllipsePointsAbiUnavailable");
 			return decodeHwp5DrawingEllipsePoints(output(() => wasm.hwp5_edit_drawing_ellipse_points(index)).bytes);
 		},
 		drawingLineEndpoints(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_line_endpoints !== "function") throw new Error("Hwp5DrawingLineEndpointsAbiUnavailable");
 			return decodeHwp5DrawingLineEndpoints(output(() => wasm.hwp5_edit_drawing_line_endpoints(index)).bytes);
 		},
 		noteSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_note_sources !== "function") throw new Error("Hwp5NoteSourcesAbiUnavailable");
 			return decodeHwp5NoteSources(output(() => wasm.hwp5_edit_note_sources(index)).bytes);
 		},
 		drawingStyleSources(section, options) {
 			check();
-			const index = u32$2(section, "section"), [border, tail] = drawingStyleLayoutArgs(options);
+			const index = u32$1(section, "section"), [border, tail] = drawingStyleLayoutArgs(options);
 			if (typeof wasm.hwp5_edit_drawing_style_sources !== "function") throw new Error("Hwp5DrawingStyleSourcesAbiUnavailable");
 			return decodeHwp5DrawingStyleSources(output(() => wasm.hwp5_edit_drawing_style_sources(index, border, tail)).bytes);
 		},
@@ -50454,13 +50649,13 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		pictureSources(section, prefix) {
 			check();
-			const index = u32$2(section, "section"), selection = picturePrefixArg(prefix);
+			const index = u32$1(section, "section"), selection = picturePrefixArg(prefix);
 			if (typeof wasm.hwp5_edit_picture_sources !== "function") throw new Error("Hwp5PictureSourcesAbiUnavailable");
 			return decodeHwp5PictureSources(output(() => wasm.hwp5_edit_picture_sources(index, selection)).bytes);
 		},
 		pictureTailSources(section, layout) {
 			check();
-			const index = u32$2(section, "section"), selection = pictureTailLayoutArg(layout);
+			const index = u32$1(section, "section"), selection = pictureTailLayoutArg(layout);
 			if (typeof wasm.hwp5_edit_picture_tail_sources !== "function") throw new Error("Hwp5PictureTailSourcesAbiUnavailable");
 			return decodeHwp5PictureTailSources(output(() => wasm.hwp5_edit_picture_tail_sources(index, selection)).bytes);
 		},
@@ -50468,7 +50663,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			check();
 			if (!options || typeof options !== "object" || Array.isArray(options) || Object.keys(options).some((key) => key !== "maxBytes")) throw new Error("Invalid binary options");
 			const { maxBytes = 33554432 } = options;
-			const id = u32$2(ordinal, "binary ordinal"), limit = u32$2(maxBytes, "binary limit");
+			const id = u32$1(ordinal, "binary ordinal"), limit = u32$1(maxBytes, "binary limit");
 			if (id > 65535) throw new RangeError("Invalid binary ordinal");
 			if (limit > 33554432) throw new RangeError("Invalid binary limit");
 			if (typeof wasm.hwp5_edit_binary_resource !== "function") throw new Error("Hwp5BinaryResourceAbiUnavailable");
@@ -50476,19 +50671,19 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		automaticNumberSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_automatic_number_sources !== "function") throw new Error("Hwp5AutomaticNumberSourcesAbiUnavailable");
 			return decodeHwp5AutomaticNumberSources(output(() => wasm.hwp5_edit_automatic_number_sources(index)).bytes);
 		},
 		pageControlSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_page_control_sources !== "function") throw new Error("Hwp5PageControlSourcesAbiUnavailable");
 			return decodeHwp5PageControlSources(output(() => wasm.hwp5_edit_page_control_sources(index)).bytes);
 		},
 		characterCompositions(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_character_overlaps !== "function") return [];
 			return decodeCharacterCompositions(output(() => wasm.hwp5_edit_character_overlaps(index)).bytes);
 		},
@@ -50499,49 +50694,49 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		masterPageSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_master_page_sources !== "function") throw new Error("Hwp5MasterPageSourcesAbiUnavailable");
 			return decodeHwp5MasterPageSources(output(() => wasm.hwp5_edit_master_page_sources(index)).bytes);
 		},
 		pageAreaSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_page_area_sources !== "function") throw new Error("Hwp5PageAreaSourcesAbiUnavailable");
 			return decodeHwp5PageAreaSources(output(() => wasm.hwp5_edit_page_area_sources(index)).bytes);
 		},
 		/** The border and the background of the pages of a section, or null without support. */
 		pageBorder(section) {
 			check();
-			return readPageBorder(wasm, memory, "hwp5_edit", u32$2(section, "section"));
+			return readPageBorder(wasm, memory, "hwp5_edit", u32$1(section, "section"));
 		},
 		pageSettings(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_page_settings !== "function") throw new Error("Hwp5PageSettingsAbiUnavailable");
 			return decodeHwp5PageSettings(output(() => wasm.hwp5_edit_page_settings(index)).bytes);
 		},
 		sectionSettings(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_section_settings !== "function") throw new Error("Hwp5SectionSettingsAbiUnavailable");
 			return decodeHwp5SectionSettings(output(() => wasm.hwp5_edit_section_settings(index)).bytes);
 		},
 		paragraphFlow(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_paragraph_flow !== "function") throw new Error("Hwp5ParagraphFlowAbiUnavailable");
 			return decodeHwp5ParagraphFlow(output(() => wasm.hwp5_edit_paragraph_flow(index)).bytes);
 		},
 		columnSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_column_sources !== "function") throw new Error("Hwp5ColumnSourcesAbiUnavailable");
 			return decodeHwp5ColumnSources(output(() => wasm.hwp5_edit_column_sources(index)).bytes);
 		},
 		copyText,
 		fieldSpans(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_field_spans !== "function") throw new Error("Hwp5FieldSpansAbiUnavailable");
 			return decodeHwp5FieldSpans(output(() => wasm.hwp5_edit_field_spans(index)).bytes);
 		},
@@ -50561,19 +50756,19 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		fieldTopology(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_field_topology !== "function") throw new Error("Hwp5FieldTopologyAbiUnavailable");
 			return decodeHwp5FieldTopology(output(() => wasm.hwp5_edit_field_topology(index)).bytes);
 		},
 		formulaSources(section) {
 			check();
-			const index = u32$2(section, "section");
+			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_formula_sources !== "function") throw new Error("Hwp5FormulaSourcesAbiUnavailable");
 			return decodeHwp5FormulaSources(output(() => wasm.hwp5_edit_formula_sources(index)).bytes);
 		},
 		setFormulaDefinition({ section, sourceNode, formula }) {
 			check();
-			const positions = [u32$2(section, "section"), u32$2(sourceNode, "sourceNode")];
+			const positions = [u32$1(section, "section"), u32$1(sourceNode, "sourceNode")];
 			if (typeof wasm.hwp5_edit_set_formula_definition !== "function") throw new Error("Hwp5FormulaDefinitionAbiUnavailable");
 			if (typeof formula !== "string") throw new TypeError("Formula must be a string");
 			if (!formula.isWellFormed()) throw new Error("InvalidUnicodeEncoding");
@@ -50589,10 +50784,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		splice({ section, paragraph, startUnit, endUnit, text, rangePolicy = "reject" }) {
 			check();
 			const values = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (typeof text !== "string") throw new TypeError("Text must be a string");
 			if (!text.isWellFormed()) throw new Error("InvalidUnicodeEncoding");
@@ -50605,11 +50800,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		splitParagraph({ section, paragraph, atUnit, endUnit = atUnit }) {
 			check();
 			const values = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(atUnit, "atUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(atUnit, "atUnit")
 			];
-			u32$2(endUnit, "endUnit");
+			u32$1(endUnit, "endUnit");
 			if (endUnit < atUnit) throw new RangeError("InvalidTextPosition");
 			if (endUnit !== atUnit) {
 				if (typeof wasm.hwp5_edit_split_range !== "function") throw new Error("Hwp5StructureAbiUnavailable");
@@ -50621,21 +50816,21 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		},
 		mergeParagraph({ section, paragraph }) {
 			check();
-			const values = [u32$2(section, "section"), u32$2(paragraph, "paragraph")];
+			const values = [u32$1(section, "section"), u32$1(paragraph, "paragraph")];
 			if (typeof wasm.hwp5_edit_merge !== "function") throw new Error("Hwp5StructureAbiUnavailable");
 			success(wasm.hwp5_edit_merge(...values));
 		},
 		setCharacterFormat({ section, paragraph, startUnit, endUnit, charShapeId }) {
 			check();
-			success(wasm.hwp5_edit_format(u32$2(section, "section"), u32$2(paragraph, "paragraph"), u32$2(startUnit, "startUnit"), u32$2(endUnit, "endUnit"), u32$2(charShapeId, "charShapeId")));
+			success(wasm.hwp5_edit_format(u32$1(section, "section"), u32$1(paragraph, "paragraph"), u32$1(startUnit, "startUnit"), u32$1(endUnit, "endUnit"), u32$1(charShapeId, "charShapeId")));
 		},
 		setCharacterProperties({ section, paragraph, startUnit, endUnit, properties }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const args = characterPropertyArgs(properties);
@@ -50651,6 +50846,15 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => success(action(ptr, size, tp, ts, font.language, np, ns, ...args ?? [])))));
 		},
 		/** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+		/** Each group is a list of neighbouring ranges that becomes one empty paragraph. */
+		emptyParagraphGroups(groups) {
+			check();
+			const bytes = encodeCharacterRanges(groups.flat()), counts = new Uint8Array(Uint32Array.from(groups, (group) => group.length).buffer);
+			if (typeof wasm.hwp5_edit_empty_paragraph_groups !== "function") throw new Error("ParagraphGroupAbiUnavailable");
+			memory.withBytes(bytes, (ptr, size) => memory.withBytes(counts, (cp, cs) => {
+				success(wasm.hwp5_edit_empty_paragraph_groups(ptr, size, cp, cs));
+			}));
+		},
 		replaceObjectRanges({ ranges, text, language, name, properties }) {
 			check();
 			const bytes = encodeCharacterRanges(ranges), inserted = encodeParagraphReplacement(text), font = language === void 0 && name === void 0 ? {
@@ -50666,6 +50870,15 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => {
 				const done = wasm.hwp5_edit_replace_object_ranges(ptr, size, tp, ts, font.language, np, ns, ...style);
 				success(done);
+			})));
+		},
+		/** The same edit with a look for the runs and lines of the text, as `pasteLook` writes it. */
+		replaceStyledRanges({ ranges, text, look }) {
+			check();
+			const action = wasm.hwp5_edit_replace_styled_ranges;
+			if (typeof action !== "function") throw new Error("StyledReplacementAbiUnavailable");
+			memory.withBytes(encodeCharacterRanges(ranges), (ptr, size) => memory.withBytes(encodeParagraphReplacement(text), (tp, ts) => memory.withBytes(new TextEncoder().encode(JSON.stringify(look)), (lp, ls) => {
+				if (!action(ptr, size, tp, ts, lp, ls)) throw memory.error();
 			})));
 		},
 		replaceParagraphRanges({ ranges, text, properties }) {
@@ -50742,10 +50955,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterStrike({ section, paragraph, startUnit, endUnit, enabled }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			if (typeof enabled !== "boolean") throw new TypeError("InvalidCharacterProperties");
@@ -50755,10 +50968,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterUnderline({ section, paragraph, startUnit, endUnit, kind }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const value = characterUnderlineArg(kind);
@@ -50768,10 +50981,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterStrikeColor({ section, paragraph, startUnit, endUnit, color }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const value = characterColorArg(color);
@@ -50781,10 +50994,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterUnderlineColor({ section, paragraph, startUnit, endUnit, color }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const value = characterColorArg(color);
@@ -50794,10 +51007,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterFont({ section, paragraph, startUnit, endUnit, language, fontId }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const args = characterFontArgs(language, fontId);
@@ -50808,10 +51021,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterFontName({ section, paragraph, startUnit, endUnit, language, name }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const args = characterFontNameArgs(language, name);
@@ -50837,10 +51050,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterTextColor({ section, paragraph, startUnit, endUnit, color }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const value = characterColorArg(color);
@@ -50850,10 +51063,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterShade({ section, paragraph, startUnit, endUnit, color }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const args = characterShadeArgs(color);
@@ -50863,10 +51076,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterEffect({ section, paragraph, startUnit, endUnit, effect, enabled, exclusive = false }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const args = characterEffectArgs(effect, enabled);
@@ -50877,10 +51090,10 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		setCharacterOutline({ section, paragraph, startUnit, endUnit, kind }) {
 			check();
 			const positions = [
-				u32$2(section, "section"),
-				u32$2(paragraph, "paragraph"),
-				u32$2(startUnit, "startUnit"),
-				u32$2(endUnit, "endUnit")
+				u32$1(section, "section"),
+				u32$1(paragraph, "paragraph"),
+				u32$1(startUnit, "startUnit"),
+				u32$1(endUnit, "endUnit")
 			];
 			if (endUnit < startUnit) throw new RangeError("InvalidTextPosition");
 			const value = hwp5CharacterOutlineArg(kind);
@@ -50903,7 +51116,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 	registerStrictLayoutTransport(api, strictTransport);
 	return api;
 }
-var encoder$11, decoder$2, u32$2;
+var encoder$11, decoder$2, u32$1;
 var init_hwp5_editor = __esmMin((() => {
 	init_hwpx_drawing_outline_color();
 	init_hwpx_table_caption_side();
@@ -51045,7 +51258,7 @@ var init_hwp5_editor = __esmMin((() => {
 		fatal: true,
 		ignoreBOM: true
 	});
-	u32$2 = (value, name) => {
+	u32$1 = (value, name) => {
 		if (!Number.isInteger(value) || value < 0 || value > 4294967295) throw new RangeError(`Invalid ${name}`);
 		return value;
 	};
@@ -52589,152 +52802,6 @@ var utf8$1, valid;
 var init_named_field_parameters = __esmMin((() => {
 	utf8$1 = new TextDecoder("utf-8", { fatal: true });
 	valid = (value) => value === null || typeof value === "string" && value.isWellFormed() && new TextEncoder().encode(value).length <= 4096;
-}));
-// ../../js/hwpx-document-insert.mjs
-function ownRecord(record, keys, optional = []) {
-	if (!record || typeof record !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(record))) throw new TypeError("InvalidDocumentInsertRequest");
-	const fields = Object.getOwnPropertyDescriptors(record);
-	const result = Object.create(null);
-	for (const key of Reflect.ownKeys(fields)) {
-		if (!keys.includes(key) && !optional.includes(key) || !Object.hasOwn(fields[key], "value")) throw new TypeError("InvalidDocumentInsertRequest");
-		result[key] = fields[key].value;
-	}
-	if (!keys.every((key) => Object.hasOwn(result, key))) throw new TypeError("InvalidDocumentInsertRequest");
-	return result;
-}
-function splitU64(text) {
-	if (typeof text !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(text)) throw new TypeError("InvalidDocumentInsertBinding");
-	const value = BigInt(text);
-	if (value > maxU64) throw new TypeError("InvalidDocumentInsertBinding");
-	return [Number(value & 4294967295n), Number(value >> 32n)];
-}
-function decodeBinding(binding) {
-	const { session, revision, serial } = ownRecord(binding, [
-		"session",
-		"revision",
-		"serial"
-	]);
-	if (typeof session !== "string" || !/^(?:[a-z0-9-]{1,64}:)?s[1-9]\d{0,19}$/.test(session) || u32$1(revision) === 4294967295) throw new TypeError("InvalidDocumentInsertBinding");
-	const epochWords = splitU64(session.slice(session.lastIndexOf(":") + 2));
-	return {
-		binding: {
-			session,
-			revision,
-			serial
-		},
-		wire: [
-			revision,
-			...epochWords,
-			...splitU64(serial)
-		]
-	};
-}
-function copySource(bytes) {
-	if (!ArrayBuffer.isView(bytes) || !(bytes instanceof Uint8Array) || typeof SharedArrayBuffer !== "undefined" && buffer.call(bytes) instanceof SharedArrayBuffer) throw new TypeError("InvalidDocumentInsertSource");
-	const length = byteLength$1.call(bytes);
-	if (length === 0 || length > maxSourceBytes) throw new RangeError("LimitExceeded");
-	return new Uint8Array(bytes);
-}
-function decodeProfile({ schemaVersion, sourceProfile }) {
-	if (schemaVersion === 1) return { schemaVersion: 1 };
-	if (schemaVersion === 2 && sourceProfile === "single-section-body-with-inline-static-tables") return {
-		schemaVersion: 2,
-		sourceProfile
-	};
-	if (schemaVersion === 3 && sourceProfile === "hwpx-body") return {
-		schemaVersion: 3,
-		sourceProfile
-	};
-	throw new TypeError("InvalidDocumentInsertionCapabilities");
-}
-function createHwpxDocumentInsertApi({ wasm, memory, check }) {
-	const supported = HWPX_DOCUMENT_INSERT_FUNCTIONS.every((name) => typeof wasm[name] === "function");
-	const scope = supported ? globalThis.crypto?.randomUUID?.() ?? String(++scopeSequence) : null;
-	function ready() {
-		check();
-		if (!supported) throw new Error("DocumentInsertionUnavailable");
-	}
-	return {
-		supportsDocumentInsertionAbi: () => supported,
-		/** @returns {DocumentInsertCapabilities} */
-		documentInsertionCapabilities() {
-			ready();
-			if (wasm.hwpx_edit_document_insert_capabilities() !== 1) throw memory.error();
-			try {
-				const length = wasm.hwpx_edit_output_len();
-				if (!Number.isSafeInteger(length) || length <= 0 || length > 512) throw new TypeError("InvalidDocumentInsertionCapabilities");
-				const data = memory.copy(wasm.hwpx_edit_output_ptr(), length);
-				const response = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
-				const keys = [
-					"schemaVersion",
-					"binding",
-					"maxSourceBytes"
-				];
-				const decoded = ownRecord(response, response?.schemaVersion > 1 ? [...keys, "sourceProfile"] : keys);
-				if (decoded.maxSourceBytes !== maxSourceBytes) throw new TypeError("InvalidDocumentInsertionCapabilities");
-				const profile = decodeProfile(decoded);
-				const binding = decodeBinding(decoded.binding).binding;
-				if (!binding.session.startsWith("s") || binding.session.includes(":")) throw new TypeError("InvalidDocumentInsertionCapabilities");
-				return Object.freeze({
-					...profile,
-					binding: Object.freeze({
-						...binding,
-						session: scope + ":" + binding.session
-					}),
-					maxSourceBytes
-				});
-			} finally {
-				wasm.hwpx_edit_output_free();
-			}
-		},
-		/**
-		* @param {DocumentInsertRequest} input Native 1-based paragraph, original UTF-16 caret.
-		* @returns {ReturnType<typeof applyNativeEdit> & {documentCaret?: {section: number, paragraph: number}}}
-		* The zero-based paragraph behind the text that came in.
-		*/
-		insertDocument(input) {
-			ready();
-			const { binding, section, paragraph, unit, bytes } = ownRecord(input, [
-				"binding",
-				"section",
-				"paragraph",
-				"unit",
-				"bytes"
-			]);
-			const current = decodeBinding(binding);
-			if (!current.binding.session.startsWith(scope + ":")) throw new Error("StaleDocumentInsertBinding");
-			const args = [
-				u32$1(section),
-				u32$1(paragraph),
-				u32$1(unit),
-				...current.wire
-			];
-			const result = applyNativeEdit(memory, copySource(bytes), (ptr, length) => wasm.hwpx_edit_insert_document(...args, ptr, length), "InvalidDocumentInsertResult");
-			const behind = wasm.hwpx_edit_document_insert_behind?.();
-			return result.application === "applied" && behind ? {
-				...result,
-				documentCaret: {
-					section,
-					paragraph: behind - 1
-				}
-			} : result;
-		}
-	};
-}
-var maxSourceBytes, maxU64, typedArray, byteLength$1, buffer, scopeSequence, u32$1;
-var init_hwpx_document_insert = __esmMin((() => {
-	init_abi_schema();
-	init_native_edit_outcome();
-	maxSourceBytes = 8388608;
-	maxU64 = 18446744073709551615n;
-	typedArray = Object.getPrototypeOf(Uint8Array.prototype);
-	byteLength$1 = Object.getOwnPropertyDescriptor(typedArray, "byteLength").get;
-	buffer = Object.getOwnPropertyDescriptor(typedArray, "buffer").get;
-	scopeSequence = 0n;
-	u32$1 = (value) => {
-		if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) throw new TypeError("InvalidDocumentInsertCoordinate");
-		return value;
-	};
 }));
 // ../../js/hwpx-page-number-display-wire.mjs
 function decodeHwpxPageNumberDisplaySource(bytes) {
@@ -56326,6 +56393,15 @@ async function createHwpxEditor(source) {
 			})));
 		},
 		/** A selection that may hold objects, notes and whole fields, unlike the text edits. */
+		/** Each group is a list of neighbouring ranges that becomes one empty paragraph. */
+		emptyParagraphGroups(groups) {
+			ready();
+			const bytes = encodeCharacterRanges(groups.flat()), counts = new Uint8Array(Uint32Array.from(groups, (group) => group.length).buffer);
+			if (typeof wasm.hwpx_edit_empty_paragraph_groups !== "function") throw new Error("ParagraphGroupAbiUnavailable");
+			memory.withBytes(bytes, (ptr, size) => memory.withBytes(counts, (cp, cs) => {
+				if (!wasm.hwpx_edit_empty_paragraph_groups(ptr, size, cp, cs)) throw memory.error();
+			}));
+		},
 		replaceObjectRanges({ ranges, text, language, name, properties }) {
 			ready();
 			const bytes = encodeCharacterRanges(ranges), inserted = encodeParagraphReplacement(text), font = language === void 0 && name === void 0 ? {
@@ -56340,6 +56416,15 @@ async function createHwpxEditor(source) {
 			if (typeof wasm.hwpx_edit_replace_object_ranges !== "function") throw new Error("HwpxObjectRangeReplacementAbiUnavailable");
 			memory.withBytes(bytes, (ptr, size) => memory.withBytes(inserted, (tp, ts) => memory.withBytes(font.bytes, (np, ns) => {
 				if (!wasm.hwpx_edit_replace_object_ranges(ptr, size, tp, ts, font.language, np, ns, ...style)) throw memory.error();
+			})));
+		},
+		/** The same edit with a look for the runs and lines of the text, as `pasteLook` writes it. */
+		replaceStyledRanges({ ranges, text, look }) {
+			ready();
+			const action = wasm.hwpx_edit_replace_styled_ranges;
+			if (typeof action !== "function") throw new Error("StyledReplacementAbiUnavailable");
+			memory.withBytes(encodeCharacterRanges(ranges), (ptr, size) => memory.withBytes(encodeParagraphReplacement(text), (tp, ts) => memory.withBytes(new TextEncoder().encode(JSON.stringify(look)), (lp, ls) => {
+				if (!action(ptr, size, tp, ts, lp, ls)) throw memory.error();
 			})));
 		},
 		replaceParagraphRanges({ ranges, text, properties }) {
@@ -56724,6 +56809,20 @@ async function createHwpxEditor(source) {
 				if (bytes.length % 4 !== 0) throw new Error("InvalidCharacterShapeIds");
 				const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 				return Array.from({ length: bytes.length / 4 }, (_, index) => view.getUint32(index * 4, true));
+			} finally {
+				wasm.hwpx_edit_output_free();
+			}
+		},
+		/** Names the header resources as they are now. Null while nothing vouches for them. */
+		displayResourceKey() {
+			ready();
+			if (typeof wasm.hwpx_edit_display_resource_receipt_v1 !== "function") return null;
+			try {
+				if (!wasm.hwpx_edit_display_resource_receipt_v1()) return null;
+				const bytes = memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len());
+				const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+				if (bytes.length !== 24 || view.getUint32(0, true) !== 1 || view.getUint32(4, true) !== 1) return null;
+				return `${view.getBigUint64(8, true)}:${view.getBigUint64(16, true)}`;
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}
