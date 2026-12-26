@@ -20,7 +20,28 @@ import { filledMatrix } from '../../../web/preview/cell-block-fill.mjs';
 type Cells = Readonly<{ row: number; column: number; listNode: number }>[];
 type Table = Readonly<{ section: number; tableNode: number; rows: number; cells: Cells }>;
 export type BlockCalculation = 'SUM' | 'AVG' | 'PRODUCT';
-export type TableChange = 'table-divide' | 'table-join';
+export type TableChange =
+  | 'table-divide'
+  | 'table-join'
+  | 'table-flip-rows'
+  | 'table-flip-columns'
+  | 'table-transpose';
+/** What a change says when it is done, and where the cell of the caret goes. */
+const tableChanges: Readonly<
+  Record<
+    TableChange,
+    readonly [string, (row: number, column: number, rows: number, columns: number) => number[]]
+  >
+> = {
+  'table-divide': ['표를 나눴습니다.', (row, column) => [row - 1, column]],
+  'table-join': ['아래 표를 붙였습니다.', (row, column) => [row, column]],
+  'table-flip-rows': ['표의 줄을 뒤집었습니다.', (row, column, rows) => [rows - 1 - row, column]],
+  'table-flip-columns': [
+    '표의 칸을 뒤집었습니다.',
+    (row, column, _rows, columns) => [row, columns - 1 - column],
+  ],
+  'table-transpose': ['표의 줄과 칸을 바꿨습니다.', (row, column) => [column, row]],
+};
 type Place = Readonly<{ section: number; row: number; column: number }>;
 export interface CellClipboardTarget {
   write?: (items: ClipboardItem[]) => Promise<void>;
@@ -39,7 +60,7 @@ export interface CellBlockEdit {
   fill(): void;
   /** Calculations over the block in the empty cells of its last row or column. */
   calculate(name: BlockCalculation): void;
-  /** The table around the caret divides above its row, or takes in the next table. */
+  /** The table around the caret divides above its row, takes in the next table, or turns over. */
   changeTable(change: TableChange): void;
   /** The block stays, so that the next format goes to the same cells. */
   format(request: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>): void;
@@ -69,7 +90,7 @@ const refusals: Readonly<Record<string, string>> = {
   MissingNextTable: '바로 아래에 붙일 표가 없습니다.',
   DifferentTableColumns: '칸 수가 같은 표만 붙일 수 있습니다.',
   UnsupportedJoinedCaption: '캡션이 있는 표는 붙일 수 없습니다.',
-  UnsupportedTableZones: '셀 영역 속성이 있는 표는 나누거나 붙일 수 없습니다.',
+  UnsupportedTableZones: '셀 영역 속성이 있는 표는 나누거나 붙이거나 뒤집을 수 없습니다.',
   ProtectedSourceTable: '보호된 표입니다.',
 };
 /** The edits from the end of the text on, so that none moves the place of the next. */
@@ -189,12 +210,12 @@ export function createCellBlockEditor(options: {
         },
       );
     };
-    const rewrite = (edits: ObjectEdit[], done: string, row: number) => {
+    const rewrite = (edits: ObjectEdit[], done: string, row: number, column = place.column) => {
       if (!writable) return status('읽기 전용 문서입니다.');
       run(
         () => editor.dispatchCommand(EDIT_OBJECTS_COMMAND, { token: state.token, edits }),
         () => {
-          direct.placeCaretInCell({ ...place, row });
+          direct.placeCaretInCell({ ...place, row, column });
           status(done);
         },
       );
@@ -285,10 +306,12 @@ export function createCellBlockEditor(options: {
           place.row,
         );
       },
-      /** The table around the caret divides above its row, or takes in the next table. */
       changeTable(action: TableChange) {
         if (action === 'table-divide' && place.row === 0)
           return status('둘째 줄부터 아래의 셀에 커서를 놓으세요.');
+        const [done, move] = tableChanges[action];
+        const columns = 1 + Math.max(...table.cells.map((cell) => cell.column));
+        const [row, column] = move(place.row, place.column, table.rows, columns);
         rewrite(
           [
             {
@@ -299,8 +322,9 @@ export function createCellBlockEditor(options: {
               ...(action === 'table-divide' && { value: place.row }),
             },
           ],
-          action === 'table-divide' ? '표를 나눴습니다.' : '아래 표를 붙였습니다.',
-          action === 'table-divide' ? place.row - 1 : place.row,
+          done,
+          row,
+          column,
         );
       },
       format({ patch, whenAll }: Pick<FormatTextRangesRequest, 'patch' | 'whenAll'>) {

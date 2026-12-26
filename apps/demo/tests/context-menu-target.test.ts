@@ -513,12 +513,15 @@ test('정렬은 셀 블록에서만 나오고 구분선은 묶음이 바뀌는 �
     h.open();
     const rows = h.menu.children.map((n: any) => n.dataset);
     const ids = rows.map((row: any) => row.commandId);
-    // 계산과 채우기, 표 나누기와 붙이기는 할 수 있을 때만 나온다.
+    // 계산과 채우기, 표 나누기와 붙이기, 뒤집기는 할 수 있을 때만 나온다.
     assert.deepEqual(
       new Set(ids),
       new Set(
         contextCommandIds('source-table-cell').filter(
-          (id) => !/^table-(fill|sum|average|product|divide|join)$/.test(id),
+          (id) =>
+            !/^table-(fill|sum|average|product|divide|join|flip-rows|flip-columns|transpose)$/.test(
+              id,
+            ),
         ),
       ),
     );

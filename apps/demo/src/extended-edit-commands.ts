@@ -20,7 +20,13 @@ export type ExtendedEditCommand =
   | ObjectChangeCommand
   | 'table-fill'
   | TableChange;
-const tableChanges: readonly string[] = ['table-divide', 'table-join'] satisfies TableChange[];
+const tableChanges: readonly string[] = [
+  'table-divide',
+  'table-join',
+  'table-flip-rows',
+  'table-flip-columns',
+  'table-transpose',
+] satisfies TableChange[];
 export const isExtendedEditCommand = (command: string): command is ExtendedEditCommand =>
   command === 'table-fill' ||
   tableChanges.includes(command) ||
