@@ -41,6 +41,7 @@ import { layoutTableGroupBody } from './table-group-body-layout.mjs';
 import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 import { combinedRowPage, combinedRowY } from './combined-row-places.mjs';
 import { columnSideTables, layoutColumnSideTables } from './column-side-tables.mjs';
+import { layoutWrappedEquations, wrappedEquations } from './equation-wrap-layout.mjs';
 
 // The exact inline path knows no marks of controls beside the objects, nor every kind of table and
 // picture. What it refuses is laid out around the boxes of the drawings instead.
@@ -457,8 +458,15 @@ function layoutPageBody(
     layoutPlainBody: (body, bodyMeasure, budget, options) =>
       layoutBody(body, bodyMeasure, budget, options),
   };
-  const side =
-    rowY || minimumRowPage || columnBottom || paginateRows ? [] : columnSideTables(content);
+  const outermost = !(rowY || minimumRowPage || columnBottom || paginateRows);
+  const formulas = outermost ? wrappedEquations(content) : [];
+  if (formulas.length) {
+    const page = layoutWrappedEquations(content, formulas, measure, (body, flow) =>
+      layoutBody(body, measure, maxRows, flow),
+    );
+    if (page.state === 'paginated') return page;
+  }
+  const side = outermost ? columnSideTables(content) : [];
   if (side.length) {
     const page = layoutColumnSideTables(content, side, measure, maxRows, layoutBody);
     if (page.state === 'paginated') return page;

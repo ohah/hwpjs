@@ -16,7 +16,8 @@ pub const FloatingPrintSource = struct {
     margins: [4]u32,
 };
 
-/// Where the body holds a formula in front of or behind its text.
+/// Where the body holds a formula beside its text (0), between two lines (1), behind the text (2) or in
+/// front of it (3).
 pub const FloatingPlace = struct {
     width: u32,
     height: u32,
@@ -298,7 +299,9 @@ fn floatingPrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize,
 fn floatingPlace(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !?FloatingPlace {
     const section = tree.elements[paragraph].parent orelse return null;
     if (tree.elements[section].parent != null or !tree.elements[section].is(names.section_uri, "sec")) return null;
-    const wrap: u32 = if (try attributeEquals(a, tree, equation, "textWrap", "IN_FRONT_OF_TEXT")) 3 else if (try attributeEquals(a, tree, equation, "textWrap", "BEHIND_TEXT")) 2 else return null;
+    const wrap: u32 = for ([_][]const u8{ "SQUARE", "TOP_AND_BOTTOM", "BEHIND_TEXT", "IN_FRONT_OF_TEXT" }, 0..) |name, value| {
+        if (try attributeEquals(a, tree, equation, "textWrap", name)) break @intCast(value);
+    } else return null;
     var nodes: [3]usize = undefined;
     for ([_][]const u8{ "sz", "pos", "outMargin" }, &nodes) |name, *node| {
         var missing: usize = 0;
