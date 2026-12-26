@@ -119,6 +119,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         (await ref.current?.surface?.selectDrawnShape?.(shape)) ?? false,
       getPageArea: (kind) => ref.current?.surface?.getPageArea?.(kind) ?? null,
       getTextSelection: () => ref.current?.surface?.getTextSelection?.() ?? null,
+      closeTextSelection: () => ref.current?.surface?.closeTextSelection?.() ?? false,
       selectText: async (anchor, focus) =>
         (await ref.current?.surface?.selectText?.(anchor, focus)) ?? false,
       getPageOpening: () => ref.current?.surface?.getPageOpening?.() ?? null,
@@ -282,6 +283,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       selectDrawnShape: async (shape) => (await surface?.selectDrawnShape?.(shape)) ?? false,
       getPageArea: (kind) => surface?.getPageArea?.(kind) ?? null,
       getTextSelection: () => surface?.getTextSelection?.() ?? null,
+      closeTextSelection: () => surface?.closeTextSelection?.() ?? false,
       selectText: async (anchor, focus) => (await surface?.selectText?.(anchor, focus)) ?? false,
       getPageOpening: () => surface?.getPageOpening?.() ?? null,
       getObjectPlace: () => surface?.getObjectPlace?.() ?? null,

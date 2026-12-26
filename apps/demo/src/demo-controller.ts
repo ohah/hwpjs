@@ -61,6 +61,12 @@ import { createMeasuredPlainLayoutSaver } from '@hwpjs/core/runtime';
 import { createHwp5ChartPropertiesTool } from './hwp5-chart-properties-tool.ts';
 import { createNoteDeleteTool } from './note-delete-tool.ts';
 import { createNoteInsertTool } from './note-insert-tool.ts';
+import {
+  blockEndRow,
+  blockInsertionCommands,
+  blockInsertionPresentation,
+  type BlockInsertionHost,
+} from './block-insertion.ts';
 import { createBookmarkTool } from './bookmark-tool.ts';
 import { createControlInsertTool, type ControlInsertHost } from './control-insert-tool.ts';
 import { createChartPropertiesTool } from './chart-properties-tool.ts';
@@ -204,6 +210,7 @@ export interface DemoHost
     TableGridHost,
     CreatedCellPropertiesHost,
     ControlInsertHost,
+    BlockInsertionHost,
     ParagraphMoveHost {
   captureInlineObjectInsertCaret(
     purpose?: 'image',
@@ -912,6 +919,21 @@ export async function mountDemo(
     )
       return selection;
   }
+  const selectedBlockEnd = () =>
+    host?.hasCellBlock?.()
+      ? null
+      : blockEndRow(editor.getEditorState(), host?.getTextSelection?.());
+  /** Closes the selected text and waits until the command sees the caret at its end. */
+  async function closeBlockFor(command: DemoCommand): Promise<ActionAvailability | undefined> {
+    if (host?.closeTextSelection?.() !== true) return undefined;
+    let available: ActionAvailability | undefined;
+    for (let turn = 0; turn < 30 && !closed; turn++) {
+      available = currentPresentation().actions?.[command];
+      if (available?.enabled && !selectedBlockEnd()) break;
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+    return available;
+  }
   // 친 글자가 저장되는 동안에는 직전 표시를 유지한다. 단추가 글자마다 꺼졌다 켜지지 않게 한다.
   let settledPresentation: { documentId: unknown; value: DemoShellState } | null = null;
   const presentation = (): DemoShellState => {
@@ -1179,6 +1201,16 @@ export async function mountDemo(
         reason: !host ? 'Canvas 표시 기능이 연결되지 않았습니다.' : '최소 배율입니다.',
       },
     };
+    const blockEnd = selectedBlockEnd();
+    if (blockEnd)
+      for (const command of blockInsertionCommands)
+        Object.assign(availability, {
+          [command]: blockInsertionPresentation(
+            command,
+            (availability as Partial<Record<DemoCommand, ActionAvailability>>)[command],
+            blockEnd,
+          ),
+        });
     // Block properties require a current Surface-owned batch target.
     if (host?.hasCellBlock?.())
       for (const command of DEMO_COMMANDS) {
@@ -1361,6 +1393,14 @@ export async function mountDemo(
     if (!available?.enabled) {
       note(available?.reason ?? '현재 사용할 수 없습니다.');
       return;
+    }
+    if (blockInsertionCommands.has(action.command) && selectedBlockEnd()) {
+      const atEnd = await closeBlockFor(action.command);
+      if (closed) return;
+      if (!atEnd?.enabled) {
+        note(atEnd?.reason ?? '블록이 끝나는 자리에는 넣을 수 없습니다.');
+        return;
+      }
     }
     if (action.command === 'print-preview') {
       if (!host?.openPrintPreview) throw Error('PrintSurfaceDetached');

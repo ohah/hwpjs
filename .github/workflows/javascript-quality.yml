@@ -1555,7 +1555,7 @@ jobs:
         timeout-minutes: 2
         run: |
           node --experimental-transform-types --import ./tools/object-properties-test-css.mjs --test --test-concurrency=1 \
-            apps/demo/tests/inline-object-placement-port.test.ts apps/demo/tests/note-insert-tool.test.ts
+            apps/demo/tests/inline-object-placement-port.test.ts apps/demo/tests/note-insert-tool.test.ts apps/demo/tests/block-insertion.test.ts
           node --test --test-concurrency=1 tests/hwpx/created-grid-insertion.test.mjs
       - name: Test public SDK picture editing and HWP5 vertical margins
         timeout-minutes: 2

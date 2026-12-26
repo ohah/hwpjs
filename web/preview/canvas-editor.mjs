@@ -4756,6 +4756,17 @@ export function createCanvasEditor({
       setSelection(at(from), at(to));
       return true;
     },
+    closeTextSelection() {
+      const point = settledSelection(true) && paragraphSelectionEdge(anchor, focus, true);
+      const row = point && renderer.paragraph(point);
+      if (!row) return false;
+      target = paragraphTarget(point);
+      committed = row.text;
+      input.value = committed;
+      resetTypingForUserSelection(point, point);
+      setSelection(point, point);
+      return true;
+    },
     /** Leaves the selected object for the text before or after it. */
     placeCaretBesideObject(forward, box = renderer.selectedObjectBox?.()) {
       if (!box) return false;

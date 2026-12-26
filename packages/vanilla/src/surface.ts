@@ -2910,6 +2910,10 @@ export function createCanvasSurface({
       const place = ({ section, paragraph, unit }: BodyPlace) => ({ section, paragraph, unit });
       return { anchor: place(points.anchor), focus: place(points.focus) };
     },
+    /** Closes the selected text and leaves the caret at its later end. */
+    closeTextSelection(): boolean {
+      return !closed && lease?.isActive() === true && direct.closeTextSelection() === true;
+    },
     /** Selects between two places of one text as soon as the current text is on screen. */
     async selectText(anchor: BodyPlace, focus: BodyPlace): Promise<boolean> {
       const state = editor.getEditorState();
