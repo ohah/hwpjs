@@ -249,7 +249,8 @@ test('geometry preserves physical borders and HU remainder and rejects an overla
   assert.throws(() => sourceTableCellWidthPlan(merged, req), /Rectangle/);
   const narrow = structuredClone(table);
   narrow.cells[1].sourceMargin = { has_margin: true, margin: [4000, 4000, 0, 0] };
-  assert.throws(() => sourceTableCellWidthPlan(narrow, req), /Insets/);
+  // The margins of a cell give way where it is narrower than both of them.
+  assert.deepEqual(sourceTableCellWidthPlan(narrow, req), edits);
   assert.deepEqual(table, before);
 });
 

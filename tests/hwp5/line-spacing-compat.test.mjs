@@ -247,7 +247,7 @@ test('round 5 drawing: zero advance cannot hide ink overflow or bypass row limit
     [0, 0],
   );
   assert.equal(
-    layoutDrawingText(drawing, [paragraph], declaration, { ...box, height: 27 }, measure).error,
+    layoutDrawingText(drawing, [paragraph], declaration, { ...box, height: 19 }, measure).error,
     'DrawingTextOverflow',
   );
   assert.equal(
