@@ -89,8 +89,10 @@ export type ObjectEdit =
       /** Distances, the side that a new size leaves alone, or the brightness and the contrast. */
       x?: number;
       y?: number;
-      /** Of a shadow, as 0xRRGGBB. */
+      /** Of a shadow, a line or a fill, as 0xRRGGBB. */
       color?: number;
+      /** Of the lines of a pattern, or where a gradient ends. */
+      second?: number;
       /** An object inside the group `node`. */
       inside?: number;
       /** The points of a polygon or a curve in their new box. */

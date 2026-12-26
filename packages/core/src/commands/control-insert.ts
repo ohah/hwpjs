@@ -22,6 +22,7 @@ export type {
   ColumnsInsertValues,
   ColumnWidth,
   BackgroundImage,
+  PageBackground,
   PageBorderInsertValues,
   PageAreaPagesInsertValues,
   DocumentInfoValues,

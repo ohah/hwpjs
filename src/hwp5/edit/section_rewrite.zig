@@ -81,7 +81,7 @@ pub fn write(a: std.mem.Allocator, active: []const u8, source: []const u8, versi
         .caption => try @import("object_detail.zig").caption(&sheet, own),
         .number_kind => try @import("object_detail.zig").numberKind(&sheet, own),
         .points => try @import("object_detail.zig").points(&sheet, own),
-        .shift => try @import("object_detail.zig").shift(&sheet, own),
+        .shift, .part_remove => try @import("object_detail.zig").arrange(&sheet, own),
         .line_look => try @import("object_look.zig").line(&sheet, own),
         .fill => try @import("object_look.zig").fill(&sheet, own),
         .flow, .stand, .margins => try @import("object_frame.zig").flow(&sheet, own),

@@ -56,6 +56,23 @@ async function open(format, bytes) {
     },
   };
 }
+for (const format of ['hwpx', 'hwp5'])
+  test(format + ': the pages get lines on a color or a gradient behind them', async () => {
+    const name = format === 'hwpx' ? 'shaperect.hwpx' : 'shaperect.hwp';
+    let document = await open(format, fixture(name));
+    const saved = async (background) => {
+      document.change({ background });
+      document = await open(format, new Uint8Array(document.save()));
+      return document.border().background;
+    };
+    assert.deepEqual(await saved({ hatch: 'SLASH', face: 0xffeecc, color: 0x3366cc }), {
+      hatch: { face: 0xffeecc, hatch: 0x3366cc, style: 'SLASH' },
+    });
+    const { linear } = await saved({ angle: 90, from: 0xffffff, to: 0x3366cc });
+    assert.deepEqual([linear.angle, linear.colors], [90, [0xffffff, 0x3366cc]]);
+    assert.deepEqual((await saved(0x112233)).solid.color, 0x112233);
+    assert.throws(() => document.change({ background: { hatch: 'DOTS', face: 0, color: 0 } }));
+  });
 const line = { style: 'DASH', width: 40, color: 0x1133ff };
 const offsets = { left: 100, right: 200, top: 300, bottom: 400 };
 

@@ -95,8 +95,9 @@ pub fn inside(a: std.mem.Allocator, from: *const Tree, group: usize, node: usize
     return try Count.at(a, to, saved, null, nth) orelse error.StaleObjectOrderTarget;
 }
 
-/// Another place of an object inside its group. The group fits around its objects again.
-pub fn shift(w: *Work, request: model.Request) !void {
+/// Another place or size of an object inside its group, or none at all. The group fits around its
+/// objects again.
+pub fn arrange(w: *Work, request: model.Request) !void {
     const group = request.node;
     const node = request.inside.?;
     try w.unlocked(group);
@@ -104,24 +105,30 @@ pub fn shift(w: *Work, request: model.Request) !void {
     const now = try frames.read(w, group);
     if (now.shape.angle != 0 or now.shape.flip[0] or now.shape.flip[1]) return error.UnsupportedObjectTransform;
     // A group in the group goes along as a whole.
-    var moved = node;
-    while (w.tree.elements[moved].parent) |parent| {
+    var part = node;
+    while (w.tree.elements[part].parent) |parent| {
         if (parent == group) break;
-        moved = parent;
+        part = parent;
     } else return error.InvalidGroupTarget;
+    const gone = request.action == .part_remove;
+    const change = model.partChange(try bounds(w, part), request);
     var box: ?[4]f64 = null;
     var child = next(w, w.tree.elements[group].first_child);
     while (child) |at| : (child = next(w, w.tree.elements[at].next_sibling)) {
+        if (at == part and gone) continue;
         const own = try bounds(w, at);
-        box = model.enclosing(box, own, if (at == moved) .{ request.x, request.y } else .{ 0, 0 });
+        box = model.enclosing(box, if (at == part) model.changed(change, own) else own, .{ 0, 0 });
     }
-    const all = box orelse return error.UnsupportedObjectStructure;
-    const fitted = model.fitted(all);
+    // Nothing stays of a group without objects.
+    const fitted = model.fitted(box orelse return error.EmptyObjectGroup);
+    const step = [2]i32{ -fitted.at[0], -fitted.at[1] };
     child = next(w, w.tree.elements[group].first_child);
     while (child) |at| : (child = next(w, w.tree.elements[at].next_sibling)) {
-        var step = [2]i32{ -fitted.at[0], -fitted.at[1] };
-        if (at == moved) step = .{ step[0] +| request.x, step[1] +| request.y };
-        if (step[0] != 0 or step[1] != 0) try frames.carry(w, at, .{ .matrix = model.moved(step) });
+        if (at == part and gone) {
+            try w.add(w.whole(at, ""));
+        } else if (at == part) {
+            try frames.carry(w, at, model.further(change, step));
+        } else if (step[0] != 0 or step[1] != 0) try frames.carry(w, at, .{ .matrix = model.moved(step) });
     }
     const size = [2][]u8{ try w.print("{d}", .{fitted.size[0]}), try w.print("{d}", .{fitted.size[1]}) };
     const scale = now.rendering.pairs[0][0];

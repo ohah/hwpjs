@@ -1,10 +1,10 @@
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
+import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
-const hatches = ['HORIZONTAL', 'VERTICAL', 'BACK_SLASH', 'SLASH', 'CROSS', 'CROSS_DIAGONAL'];
 export function hwp5DrawingPaintPlan(style) {
   const fail = (error) => ({ state: 'unavailable', error });
   try {
@@ -34,12 +34,13 @@ export function hwp5DrawingPaintPlan(style) {
       foreground = color(pattern.foreground);
     if (!background || !foreground) return fail('UnsupportedHwp5DrawingFillColor');
     if (pattern.kind === -1) fill = { state: 'solid', color: background };
-    else if (hatches[pattern.kind])
+    // A shape and a cell keep their fill in the same way.
+    else if (hwp5HatchStyle(pattern.kind))
       fill = {
         state: 'pattern',
         background,
         color: foreground,
-        kind: hatches[pattern.kind],
+        kind: hwp5HatchStyle(pattern.kind),
         rasterParity: 'unverified',
       };
     else return fail('UnsupportedHwp5DrawingHatch');

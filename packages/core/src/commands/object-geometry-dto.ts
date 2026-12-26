@@ -57,7 +57,8 @@ export type SectionRewriteAction =
   /** The points of a polygon or a curve. */
   | 'points'
   /** The place of an object inside its group. */
-  | 'shift';
+  | 'shift'
+  | 'part-remove';
 export interface ObjectGeometryOwner {
   readonly ownerNode: number;
   readonly componentNode: number | null;

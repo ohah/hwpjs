@@ -223,11 +223,20 @@ export interface BackgroundImage {
   readonly data?: Uint8Array;
 }
 /** The border and the background of the pages of the section that holds the target. */
+/** 0xRRGGBB, lines of one color on another one, or a gradient at an angle in degrees. */
+export type PageBackground =
+  | number
+  | Readonly<{
+      hatch: 'HORIZONTAL' | 'VERTICAL' | 'BACK_SLASH' | 'SLASH' | 'CROSS' | 'CROSS_DIAGONAL';
+      face: number;
+      color: number;
+    }>
+  | Readonly<{ angle: number; from: number; to: number }>;
 export interface PageBorderInsertValues {
   /** A side that is left out keeps its line. */
   readonly lines?: Partial<PageBorderSides<PageBorderLine>>;
-  /** 0xRRGGBB, or null for none. The present one stays when this is left out. */
-  readonly background?: number | null;
+  /** The present one stays when this is left out. Only one color goes with a picture. */
+  readonly background?: PageBackground | null;
   /**
    * The picture behind the pages, or null for none. Without `data` the present picture lies in
    * another way. It stays as it is when this is left out.

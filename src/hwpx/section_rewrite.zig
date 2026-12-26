@@ -58,7 +58,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         .number_kind => try @import("object_detail.zig").numberKind(&work, own),
         .drop_cap => try @import("object_detail.zig").dropCap(&work, own),
         .points => try @import("object_detail.zig").points(&work, own),
-        .shift => try @import("object_detail.zig").shift(&work, own),
+        .shift, .part_remove => try @import("object_detail.zig").arrange(&work, own),
         .lock => try work.add(try work.tag(own.node, &.{"lock"}, .{if (own.value == 0) "0" else "1"})),
         .group => try @import("object_group.zig").group(&work, own),
         .ungroup => {

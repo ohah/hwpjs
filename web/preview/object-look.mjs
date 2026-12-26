@@ -1,5 +1,6 @@
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
+import { fillEdit, fillWord } from './fill-words.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 import { objectMovePlacement } from './object-move-geometry.mjs';
 import { rewrittenFrame } from './object-frame.mjs';
@@ -51,8 +52,7 @@ function fillOf(content, target, row) {
       drawingNode: target.drawingNode,
       source,
     });
-  if (plan?.state === 'solid') return plan.color;
-  return plan?.state === 'none' ? 'none' : 'other';
+  return fillWord(plan);
 }
 function pictureLook(row) {
   if (row.imageSource) {
@@ -204,7 +204,7 @@ export function memberLook(content, group, node) {
     height: Math.round(height),
     horizontalOffset: Math.round(x),
     verticalOffset: Math.round(y),
-    sizable: false,
+    sizable: true,
     inLine: false,
     placed: true,
     wrap: null,
@@ -247,7 +247,8 @@ export function lookEdits(look, chosen) {
   const differs = (key) => has(key) && chosen[key] !== look[key];
   // A protected object takes nothing else, so its protection goes first and comes last.
   if (look.locked && chosen.locked === false) add('lock', { value: 0 });
-  if (look.sizable && (differs('width') || differs('height')))
+  const sized = look.sizable && (differs('width') || differs('height'));
+  if (sized && look.inside === undefined)
     add('resize', {
       width: chosen.width ?? look.width,
       height: chosen.height ?? look.height,
@@ -259,7 +260,9 @@ export function lookEdits(look, chosen) {
   if (look.inside !== undefined) {
     const x = (chosen.horizontalOffset ?? look.horizontalOffset) - look.horizontalOffset,
       y = (chosen.verticalOffset ?? look.verticalOffset) - look.verticalOffset;
-    if (x || y) add('shift', { x, y });
+    // A side that stays has no number.
+    const side = (key) => (differs(key) ? { [key]: chosen[key] } : {});
+    if (x || y || sized) add('shift', { x, y, ...side('width'), ...side('height') });
   } else if (!inLine) {
     // An object from a line of the text can have an old wrap that the page does not show.
     const wrap = chosen.wrap ?? (look.inLine && look.wraps.length < 4 ? 3 : look.wrap);
@@ -280,8 +283,7 @@ export function lookEdits(look, chosen) {
     if (['style', 'width', 'color'].some((key) => line[key] !== look.line[key]))
       add('line-look', { value: line.style, width: line.width, color: rgb(line.color) });
   }
-  if (differs('fill') && chosen.fill !== 'other')
-    add('fill', chosen.fill === 'none' ? { value: 0 } : { value: 1, color: rgb(chosen.fill) });
+  if (differs('fill') && chosen.fill !== 'other') add('fill', fillEdit(chosen.fill));
   if (has('picture')) {
     const picture = { ...look.picture, ...chosen.picture };
     if (['brightness', 'contrast', 'effect'].some((key) => picture[key] !== look.picture[key]))

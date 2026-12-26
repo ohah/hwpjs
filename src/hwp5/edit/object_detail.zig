@@ -120,8 +120,9 @@ pub fn component(s: *const Sheet, control: usize, nth: usize) !usize {
     return error.InvalidGroupTarget;
 }
 
-/// Another place of an object inside its group. The group fits around its objects again.
-pub fn shift(s: *Sheet, request: model.Request) !void {
+/// Another place or size of an object inside its group, or none at all. The group fits around its
+/// objects again.
+pub fn arrange(s: *Sheet, request: model.Request) !void {
     const control = request.node;
     const group = s.child(control, Tag.component) orelse return error.InvalidGroupTarget;
     if (try get(u32, s.payload(group), 0) != group_id) return error.InvalidGroupTarget;
@@ -130,32 +131,58 @@ pub fn shift(s: *Sheet, request: model.Request) !void {
     const now = try frames.read(shape, common);
     if (now.angle != 0 or now.flip[0] or now.flip[1] or shape.pairs.len != 1) return error.UnsupportedObjectTransform;
     // A group in the group goes along as a whole.
-    var moved = request.inside.?;
-    while (s.tree.nodes[moved].parent) |parent| {
+    var piece = request.inside.?;
+    while (s.tree.nodes[piece].parent) |parent| {
         if (parent == group) break;
-        moved = parent;
+        piece = parent;
     } else return error.InvalidGroupTarget;
+    const gone = request.action == .part_remove;
+    const change = model.partChange(try bounds(s, piece), request);
     var box: ?[4]f64 = null;
+    var place: usize = 0;
+    var count: usize = 0;
     var next = group + 1;
     while (next < s.tree.nodes[group].subtree_end) : (next = s.tree.nodes[next].subtree_end) {
         if (s.tag(next) != Tag.component) continue;
-        const own = try Shape.read(s.a, s.payload(next), .single_id);
-        const bounds = try model.bounds(try model.compose(own.translation, own.pairs), .{ @floatFromInt(own.value.original_width), @floatFromInt(own.value.original_height) });
-        box = model.enclosing(box, bounds, if (next == moved) .{ request.x, request.y } else .{ 0, 0 });
+        defer count += 1;
+        if (next == piece) place = count;
+        if (next == piece and gone) continue;
+        const own = try bounds(s, next);
+        box = model.enclosing(box, if (next == piece) model.changed(change, own) else own, .{ 0, 0 });
     }
-    const fitted = model.fitted(box orelse return error.UnsupportedObjectStructure);
+    // Nothing stays of a group without objects.
+    const fitted = model.fitted(box orelse return error.EmptyObjectGroup);
+    const step = [2]i32{ -fitted.at[0], -fitted.at[1] };
     next = group + 1;
     while (next < s.tree.nodes[group].subtree_end) : (next = s.tree.nodes[next].subtree_end) {
         if (s.tag(next) != Tag.component) continue;
-        var step = [2]i32{ -fitted.at[0], -fitted.at[1] };
-        if (next == moved) step = .{ step[0] +| request.x, step[1] +| request.y };
-        if (step[0] == 0 and step[1] == 0) continue;
+        if (next == piece and gone) {
+            try s.cut(s.start(next), s.end(next));
+            continue;
+        }
+        if (next != piece and step[0] == 0 and step[1] == 0) continue;
+        const own: model.Change = if (next == piece) model.further(change, step) else .{ .matrix = model.moved(step) };
         for (next..s.tree.nodes[next].subtree_end) |node| if (s.tag(node) == Tag.component and part(s, node, group))
-            try frames.carry(s, node, .{ .matrix = model.moved(step) });
+            try frames.carry(s, node, own);
     }
     const scale = shape.pairs[0][0];
-    try size(s, group, try s.own(group), shape.value.current_size_offset, .{ model.unscaled(fitted.size[0], scale[0]), model.unscaled(fitted.size[1], scale[4]) }, fitted.size);
+    const bytes = if (gone) try without(s, group, place, count) else try s.own(group);
+    try size(s, group, bytes, shape.value.current_size_offset, .{ model.unscaled(fitted.size[0], scale[0]), model.unscaled(fitted.size[1], scale[4]) }, fitted.size);
     try rewrite.stand(common, .{ @intFromFloat(now.box[0]), @intFromFloat(now.box[1]) }, .{ fitted.at[0], fitted.at[1] }, .{ fitted.size[0], fitted.size[1] });
     put(u32, common, Common.width, fitted.size[0]);
     put(u32, common, Common.height, fitted.size[1]);
+}
+fn bounds(s: *const Sheet, node: usize) ![4]f64 {
+    const own = try Shape.read(s.a, s.payload(node), .single_id);
+    return model.bounds(try model.compose(own.translation, own.pairs), .{ @floatFromInt(own.value.original_width), @floatFromInt(own.value.original_height) });
+}
+/// The record of a group counts its objects and names the kind of each.
+fn without(s: *const Sheet, group: usize, place: usize, count: usize) ![]u8 {
+    const bytes = s.payload(group);
+    const at = bytes.len - (try @import("../body/shape_component.zig").Component.parse(bytes, .double_id)).extra.len;
+    if (try get(u16, bytes, at) != count or bytes.len < at + 2 + count * 4) return error.UnsupportedObjectStructure;
+    const kinds = at + 2 + place * 4;
+    const result = try std.mem.concat(s.a, u8, &.{ bytes[0..kinds], bytes[kinds + 4 ..] });
+    put(u16, result, at, @intCast(count - 1));
+    return result;
 }

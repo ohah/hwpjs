@@ -1,3 +1,4 @@
+import { CELL_HATCH_STYLES } from './cell-fill-command.mjs';
 import { BORDER_LINE_STYLES, BORDER_WIDTHS_HUNDREDTH_MM } from './border-fill-values.mjs';
 import { copyFileTransformInput } from './file-transform-input.mjs';
 
@@ -94,6 +95,20 @@ export function checkedBackgroundImage(input, { record }) {
   };
 }
 
+/** One color, lines on a color, or a gradient from one color to another. */
+function checkedBackground(input, { record, integer }) {
+  if (input === null) return null;
+  const color = (value) => integer(value, 0, 0xffffff);
+  if (typeof input !== 'object') return color(input);
+  if ('hatch' in input) {
+    const { hatch, face, color: lines } = record(input, ['hatch', 'face', 'color']);
+    if (!CELL_HATCH_STYLES.includes(hatch)) throw Error('InvalidControlInsertRequest');
+    return { hatch, face: color(face), color: color(lines) };
+  }
+  const { angle, from, to } = record(input, ['angle', 'from', 'to']);
+  return { angle: integer(angle, 0, 359), from: color(from), to: color(to) };
+}
+
 /** Checks the values of a change with the helpers of the insertion transport. */
 export function checkedPageBorder(input, { record, integer, flag }) {
   const p = record(
@@ -120,7 +135,7 @@ export function checkedPageBorder(input, { record, integer, flag }) {
   return {
     lines: checked,
     ...(p.background !== undefined && {
-      background: p.background === null ? null : integer(p.background, 0, 0xffffff),
+      background: checkedBackground(p.background, { record, integer }),
     }),
     ...(p.image !== undefined && { image: checkedBackgroundImage(p.image, { record }) }),
     basis: one(['page', 'paper'], p.basis ?? 'page'),
@@ -148,6 +163,15 @@ export function backgroundImageWire(image) {
   return data ? { file: { mode, data: base64(data) } } : { mode };
 }
 
+function backgroundWire(background) {
+  if (background === undefined) return { keep: {} };
+  if (background === null) return { none: {} };
+  if (typeof background === 'number') return { color: background };
+  const { hatch, face, color, angle, from, to } = background;
+  if (hatch) return { hatch: { style: hatch, face, hatch: color } };
+  const middle = { center_x: 50, center_y: 50, step: 100, step_center: 50 };
+  return { linear: { colors: [from, to], angle, ...middle } };
+}
 export function pageBorderWire({ lines, background, image, fillArea, pages, ...rest }) {
   return {
     ...rest,
@@ -157,12 +181,7 @@ export function pageBorderWire({ lines, background, image, fillArea, pages, ...r
       const { width, ...line } = lines[side];
       return { ...line, width_hundredth_mm: width };
     }),
-    background:
-      background === undefined
-        ? { keep: {} }
-        : background === null
-          ? { none: {} }
-          : { color: background },
+    background: backgroundWire(background),
     fill_area: fillArea,
     pages: pages.replace('-', '_'),
   };

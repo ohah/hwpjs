@@ -1,4 +1,5 @@
 import type { ChosenLook, ObjectLook } from '../../../web/preview/object-look.mjs';
+import { fillFields } from './fill-fields.ts';
 
 const MM = 7200 / 25.4;
 const mm = (units: number) => String(Math.round((units / MM) * 100) / 100);
@@ -338,22 +339,27 @@ export function objectLookFields(doc: Document, looks: readonly ObjectLook[]) {
   }
   if (looks.some((look) => look.fill !== null)) {
     const panel = page('채우기');
-    const fill = shared((look) => look.fill);
-    const solid = fill?.startsWith('#') === true;
-    const kind = choice(
-      panel,
-      '채우기',
-      { none: '색 채우기 없음', solid: '색' },
-      solid ? 'solid' : fill,
-      () => {},
+    const none = () => {};
+    const fill = fillFields(
+      {
+        choice: (title, names) => choice(panel, title, names, Object.keys(names)[0], none),
+        number: (title, value, { min, max, step }) =>
+          number(
+            panel,
+            title,
+            value,
+            [Number(min), Number(max), Number(step)],
+            none,
+            String,
+            Number,
+          ),
+        color: (title, value) => color(panel, title, value, none),
+      },
+      shared((look) => look.fill),
     );
-    const face = color(panel, '색', solid ? fill : '#ffffff', () => {});
-    face.addEventListener('input', () => {
-      kind.value = 'solid';
-    });
     readers.push((chosen) => {
-      if (kind.value === 'none') chosen.fill = 'none';
-      else if (kind.value === 'solid' && !(solid && face.value === fill)) chosen.fill = face.value;
+      const word = fill.chosen();
+      if (word) chosen.fill = word;
     });
   }
   if (looks.some((look) => look.picture)) {

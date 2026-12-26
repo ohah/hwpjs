@@ -157,6 +157,76 @@ for (const [format, extension] of formats)
   });
 
 for (const [format, extension] of formats)
+  test(format + ': one object of a group gets another size and another one goes', async () => {
+    const document = await open(format, fixture('shaperect.' + extension));
+    const [first, second] = floatingObjects(document.content, 0);
+    await document.edit(
+      change('group', first.node, {
+        members: [
+          { node: first.node, x: 0, y: 0 },
+          { node: second.node, x: 3000, y: 9000 },
+        ],
+      }),
+    );
+    const group = ({ content }) =>
+      floatingObjects(content, 0).find(({ node }) => groupAround(content, 0, node)).target;
+    const part = (own, index) =>
+      memberLook(own.content, group(own), groupMembers(own.content, group(own))[index].nodes[0]);
+    const [low, look] = [part(document, 0), part(document, 1)];
+    const before = rewrittenFrame(document.content, group(document)).frame;
+    const [width, height] = [look.width + 20000, look.height + 1500];
+    const [edit] = lookEdits(look, { width, height, horizontalOffset: 4000 });
+    assert.deepEqual([edit.x, edit.y, edit.width, edit.height], [1000, 0, width, height]);
+    await document.edit(edit);
+    const saved = await open(format, await document.save());
+    const now = part(saved, 1);
+    assert.deepEqual(
+      [now.width, now.height, now.horizontalOffset, now.verticalOffset],
+      [width, height, 4000, 9000],
+    );
+    // The other one stays as it is, and the group reaches around both.
+    const other = part(saved, 0);
+    assert.deepEqual([other.width, other.height], [low.width, low.height]);
+    const after = rewrittenFrame(saved.content, group(saved)).frame;
+    assert.equal(after.width, 4000 + width);
+    assert.equal(after.horizontalOffset, before.horizontalOffset);
+
+    const node = group(saved).drawingNode;
+    await saved.edit(change('part-remove', node, { inside: other.inside }));
+    const left = await open(format, await saved.save());
+    assert.equal(groupMembers(left.content, group(left)).length, 1);
+    const alone = part(left, 0);
+    assert.deepEqual(
+      [alone.width, alone.height, alone.horizontalOffset, alone.verticalOffset],
+      [width, height, 0, 0],
+    );
+    const end = rewrittenFrame(left.content, group(left)).frame;
+    assert.equal(end.horizontalOffset, before.horizontalOffset + 4000);
+    assert.equal(end.width, width);
+    const last = group(left).drawingNode;
+    await assert.rejects(left.edit(change('part-remove', last, { inside: alone.inside })));
+    await saved.travel('undo');
+    assert.equal(groupMembers(saved.content, group(saved)).length, 2);
+  });
+
+for (const [format, extension] of formats)
+  test(format + ': a shape is filled with a pattern and with gradients', async () => {
+    let document = await open(format, fixture('shaperect.' + extension));
+    for (const fill of [
+      'pattern:BACK_SLASH:#ffeecc:#3366cc',
+      'gradient:LINEAR:45:50:50:#ff0000:#0000ff',
+      'gradient:RADIAL:0:30:70:#ffffff:#008000',
+      'gradient:SQUARE:0:50:50:#ffffff:#008000',
+      '#123456',
+      'none',
+    ]) {
+      await document.edit(...lookEdits(objectLook(document.content, target(document)), { fill }));
+      document = await open(format, await document.save());
+      assert.equal(objectLook(document.content, target(document)).fill, fill);
+    }
+  });
+
+for (const [format, extension] of formats)
   test(format + ': an object is protected and counted with others', async () => {
     const document = await open(format, fixture('shaperect.' + extension));
     const look = objectLook(document.content, target(document));

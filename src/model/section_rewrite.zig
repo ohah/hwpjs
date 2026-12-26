@@ -4,7 +4,7 @@ const std = @import("std");
 const affine = @import("../geometry/affine_row.zig");
 pub const Matrix = affine.Matrix;
 pub const identity: Matrix = .{ 1, 0, 0, 0, 1, 0 };
-pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, table_line, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins, caption, number_kind, drop_cap, points, shift };
+pub const Action = enum { table_divide, table_join, turn_by, turn_to, flip_horizontal, flip_vertical, group, ungroup, place, resize, table_flip_rows, table_flip_columns, table_transpose, table_size, table_line, picture_look, shadow, fix_size, lock, line_look, fill, flow, stand, margins, caption, number_kind, drop_cap, points, shift, part_remove };
 /// An object of a new group and its place in the group.
 pub const Member = struct { node: usize, x: i32, y: i32 };
 pub const Request = struct {
@@ -31,6 +31,8 @@ pub const Request = struct {
     y: i32 = 0,
     /// Of a shadow, a line or a fill, as 0xRRGGBB.
     color: u32 = 0,
+    /// Of the lines of a pattern, or where a gradient ends.
+    second: u32 = 0,
     revision: u64,
 };
 pub fn validate(request: Request) !void {
@@ -44,7 +46,7 @@ pub fn validate(request: Request) !void {
         .flow => if (request.value < 0 or request.value > 3) return error.InvalidSectionRewrite,
         // None, solid, dots, dashes, and dashes with one or two dots.
         .line_look => if (request.value < 0 or request.value > 5 or request.color > 0xffffff) return error.InvalidSectionRewrite,
-        .fill => if (request.value < 0 or request.value > 1 or request.color > 0xffffff) return error.InvalidSectionRewrite,
+        .fill => if (request.value < 0 or request.value > 11 or @max(request.color, request.second) > 0xffffff or request.width >= 360 or @min(request.x, request.y) < 0 or @max(request.x, request.y) > 100) return error.InvalidSectionRewrite,
         .margins => if (request.x < 0 or request.y < 0 or @max(request.x, request.y) > std.math.maxInt(i16) or @max(request.width, request.height) > std.math.maxInt(i16)) return error.InvalidSectionRewrite,
         // On the left, on the right, above or below. The gap is `x`, and `y` is 1 for a caption that takes
         // the margins too.
@@ -65,16 +67,30 @@ pub fn validate(request: Request) !void {
     }
     if (request.members.len != 0 and request.members[0].node != request.node) return error.InvalidSectionRewrite;
     switch (request.action) {
-        .margins, .line_look, .caption, .points, .table_line => {},
+        .margins, .line_look, .caption, .points, .table_line, .fill => {},
+        .shift => if (@max(request.width, request.height) > std.math.maxInt(i32)) return error.InvalidSectionRewrite,
         else => if ((request.action == .resize or request.action == .table_size) != (request.width != 0 or request.height != 0)) return error.InvalidSectionRewrite,
     }
     if ((request.action == .points) != (request.points.len != 0)) return error.InvalidSectionRewrite;
     if (request.inside != null) switch (request.action) {
-        .line_look, .fill, .shadow, .picture_look, .shift => {},
+        .line_look, .fill, .shadow, .picture_look, .shift, .part_remove => {},
         else => return error.InvalidSectionRewrite,
-    } else if (request.action == .shift) return error.InvalidSectionRewrite;
+    } else if (request.action == .shift or request.action == .part_remove) return error.InvalidSectionRewrite;
     if (request.action == .resize and (request.x < 0 or request.x > 2 or request.y < 0 or request.y > 2 or @max(request.width, request.height) > std.math.maxInt(i32))) return error.InvalidSectionRewrite;
 }
+
+pub const Gradient = enum { LINEAR, RADIAL, CONICAL, SQUARE };
+pub const Hatch = @import("border_fill_patch.zig").Hatch;
+/// A fill is none (0), one color (1), a pattern (2 to 7) or a gradient (8 to 11), whose angle is the
+/// width and whose middle is `x` and `y` in hundredths.
+pub const Fill = union(enum) { none, solid, hatch: Hatch, gradient: Gradient };
+pub fn fillOf(value: i32) Fill {
+    if (value <= 0) return .none;
+    if (value == 1) return .solid;
+    return if (value < 8) .{ .hatch = @enumFromInt(value - 2) } else .{ .gradient = @enumFromInt(value - 8) };
+}
+/// How soon a new gradient goes from one color to the other.
+pub const gradient_step = 100;
 
 pub const max_points = 1024;
 /// The points reach every side of their box, because moves and sizes are measured by it.
@@ -395,6 +411,33 @@ pub const Change = struct {
         };
     }
 };
+/// What an object of a group does whose box there is `box`: it goes `x` and `y` away, and a side with
+/// a new length gets that.
+pub fn partChange(box: [4]f64, request: Request) Change {
+    const step = [2]i32{ request.x, request.y };
+    const to = [2]u32{ request.width, request.height };
+    var matrix = identity;
+    var factors = [2]f64{ 1, 1 };
+    for (0..2) |axis| {
+        const side = box[axis + 2] - box[axis];
+        if (to[axis] != 0 and side >= 1) factors[axis] = @as(f64, @floatFromInt(to[axis])) / side;
+        matrix[axis * 4] = factors[axis];
+        matrix[axis * 3 + 2] = box[axis] * (1 - factors[axis]) + @as(f64, @floatFromInt(step[axis]));
+    }
+    return .{ .matrix = matrix, .stretch = if (factors[0] == 1 and factors[1] == 1) null else factors };
+}
+/// A change and a step after it.
+pub fn further(change: Change, step: [2]i32) Change {
+    var next = change;
+    for (0..2) |axis| next.matrix[axis * 3 + 2] += @floatFromInt(step[axis]);
+    return next;
+}
+/// The box after a change that turns nothing.
+pub fn changed(change: Change, box: [4]f64) [4]f64 {
+    var result: [4]f64 = undefined;
+    for (0..4) |side| result[side] = change.matrix[(side % 2) * 4] * box[side] + change.matrix[(side % 2) * 3 + 2];
+    return result;
+}
 /// The turn of an object that leaves a group which itself had turned.
 pub const Turn = struct { angle: i32, flip: [2]bool };
 pub fn together(group: Turn, own: Turn) Turn {

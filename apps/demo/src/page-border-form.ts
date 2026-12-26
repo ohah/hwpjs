@@ -1,4 +1,4 @@
-import type { PageBorderInsertValues, PageBorderLine } from '@hwpjs/core';
+import type { PageBackground, PageBorderInsertValues, PageBorderLine } from '@hwpjs/core';
 // @ts-ignore Wire values that both formats share.
 import { BORDER_WIDTHS_HUNDREDTH_MM } from '../../../js/border-fill-values.mjs';
 import {
@@ -6,7 +6,9 @@ import {
   backgroundImageProblem,
   readBackgroundImage,
 } from './background-image-fields.ts';
+import { readFillWord } from '../../../web/preview/fill-words.mjs';
 import { borderLineLabels } from './border-line-labels.ts';
+import { fillFields } from './fill-fields.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 
 const sides = [
@@ -20,7 +22,12 @@ type Sides<Value> = Readonly<Record<(typeof sides)[number][0], Value>>;
 export interface PageBorderState {
   readonly section: number;
   readonly lines: Sides<PageBorderLine | null>;
-  readonly background: { readonly solid?: { readonly color: number } } | null;
+  readonly background: {
+    readonly none?: unknown;
+    readonly solid?: { readonly color: number };
+    readonly hatch?: { readonly face: number; readonly hatch: number; readonly style: string };
+    readonly linear?: { readonly colors: readonly number[]; readonly angle: number };
+  } | null;
   readonly image?: { readonly mode: string; readonly color: number | null } | null;
   readonly basis: 'page' | 'paper';
   readonly offsets: Sides<number>;
@@ -45,6 +52,26 @@ const unitsPerMillimeter = 7200 / 25.4;
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 const rgb = (text: string) => Number.parseInt(text.slice(1), 16);
 const { NONE: _none, ...lineNames } = borderLineLabels;
+
+/** The background in the words of the fields for a fill. Null for one that they do not know. */
+function backgroundWord(now: PageBorderState | undefined): string | null {
+  const { solid, hatch, linear } = now?.background ?? {};
+  if (hatch) return ['pattern', hatch.style, hex(hatch.face), hex(hatch.hatch)].join(':');
+  if (linear)
+    return ['gradient', 'LINEAR', linear.angle, 50, 50, ...linear.colors.map(hex)].join(':');
+  const color = solid?.color ?? now?.image?.color;
+  if (color !== undefined && color !== null) return hex(color);
+  return !now || now.image || now.background?.none ? 'none' : null;
+}
+function backgroundOf(word: string): PageBackground | null {
+  const fill = readFillWord(word);
+  if (!fill) return null;
+  const color = rgb(fill.color);
+  if (fill.kind === 'solid') return color;
+  if (fill.kind === 'gradient') return { angle: fill.angle, from: color, to: rgb(fill.second) };
+  type Hatch = Extract<PageBackground, { hatch: string }>['hatch'];
+  return { hatch: fill.style as Hatch, face: color, color: rgb(fill.second) };
+}
 
 /** Lines and a background that nobody touches stay as they are, whatever they hold. */
 export function pageBorderForm(
@@ -71,9 +98,7 @@ export function pageBorderForm(
     ),
   );
   const color = rows.color('선 색', hex(line.color));
-  const present = now?.background?.solid?.color ?? now?.image?.color ?? null;
-  const filled = rows.check('배경색 칠하기', present !== null);
-  const background = rows.color('배경색', hex(present ?? 0xffffff));
+  const background = fillFields(rows, backgroundWord(now), false);
   const pictured = rows.check('배경 그림 넣기', Boolean(now?.image));
   const file = rows.image(now?.image ? '다른 그림 파일' : '그림 파일');
   const modes = backgroundImageModes(hwp5);
@@ -111,18 +136,19 @@ export function pageBorderForm(
   basis.value = now?.basis ?? 'page';
   pages.value = (now?.borderPages ?? 'all').replace('_', '-');
   if (now?.image && Object.hasOwn(modes, now.image.mode)) mode.value = now.image.mode;
-  const touched = { lines: false, background: false, image: false };
+  const touched = { lines: false, image: false };
   for (const field of [...checks.map(([, check]) => check), style, width, color])
     field.addEventListener('input', () => (touched.lines = true));
-  for (const field of [filled, background])
-    field.addEventListener('input', () => (touched.background = true));
-  // A color or a file says that it should be used.
-  background.addEventListener('input', () => (filled.checked = true));
   for (const field of [pictured, mode, file])
     field.addEventListener('input', () => (touched.image = true));
+  // A file says that it should be used.
   file.addEventListener('input', () => (pictured.checked = true));
   const chosen = () => file.files?.[0];
   const missing = () => {
+    if (background.wrong()) return '기울기는 0~359도로 적어 주세요.';
+    const word = background.chosen();
+    if (pictured.checked && word && !['none', 'solid'].includes(background.kind.value))
+      return '배경 그림에는 한 가지 색만 함께 쓸 수 있습니다.';
     if (!pictured.checked || !touched.image) return null;
     const picture = chosen();
     if (picture) return backgroundImageProblem(picture);
@@ -142,8 +168,9 @@ export function pageBorderForm(
       const reason = valid() ? missing() : '간격은 0~100 mm로 적어 주세요.';
       return reason ? { enabled: false, reason } : state;
     },
-    apply: async () =>
-      apply({
+    apply: async () => {
+      const word = background.chosen();
+      return apply({
         ...(touched.lines && {
           lines: Object.fromEntries(
             checks.map(([side, check]) => [
@@ -156,7 +183,7 @@ export function pageBorderForm(
             ]),
           ),
         }),
-        ...(touched.background && { background: filled.checked ? rgb(background.value) : null }),
+        ...(word && { background: backgroundOf(word) }),
         ...(touched.image && {
           image: pictured.checked ? await readBackgroundImage(mode.value, chosen()) : null,
         }),
@@ -171,6 +198,7 @@ export function pageBorderForm(
         footer: footer.checked,
         fillArea: area.value as PageBorderState['fillArea'],
         pages: pages.value as NonNullable<PageBorderInsertValues['pages']>,
-      }),
+      });
+    },
   };
 }

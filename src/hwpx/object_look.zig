@@ -47,7 +47,12 @@ pub fn line(w: *Work, request: model.Request) !void {
 pub fn fill(w: *Work, request: model.Request) !void {
     const node = try target(w, request);
     const before = try outline(w, node);
-    const brush = if (request.value == 0) "" else try w.print("<hc:fillBrush xmlns:hc=\"{s}\"><hc:winBrush faceColor=\"{s}\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>", .{ core_uri, try colors.encode(w.a, w.colors, .win_brush_face_color, request.color) });
+    const brush = switch (model.fillOf(request.value)) {
+        .none => "",
+        .solid => try w.print("<hc:fillBrush xmlns:hc=\"{s}\"><hc:winBrush faceColor=\"{s}\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>", .{ core_uri, try colors.encode(w.a, w.colors, .win_brush_face_color, request.color) }),
+        .hatch => |style| try w.print("<hc:fillBrush xmlns:hc=\"{s}\"><hc:winBrush faceColor=\"{s}\" hatchColor=\"{s}\" hatchStyle=\"{s}\" alpha=\"0\"/></hc:fillBrush>", .{ core_uri, try colors.encode(w.a, w.colors, .win_brush_face_color, request.color), try colors.encode(w.a, w.colors, .win_brush_hatch_color, request.second), @tagName(style) }),
+        .gradient => |kind| try w.print("<hc:fillBrush xmlns:hc=\"{s}\"><hc:gradation type=\"{s}\" angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" step=\"{d}\" colorNum=\"2\" stepCenter=\"50\" alpha=\"0\"><hc:color value=\"{s}\"/><hc:color value=\"{s}\"/></hc:gradation></hc:fillBrush>", .{ core_uri, @tagName(kind), request.width, request.x, request.y, model.gradient_step, try colors.encode(w.a, w.colors, .gradation_color_value, request.color), try colors.encode(w.a, w.colors, .gradation_color_value, request.second) }),
+    };
     if (core(w, node, "fillBrush")) |at| {
         try w.add(w.whole(at, brush));
     } else if (brush.len != 0) try w.add(w.after(before, brush));

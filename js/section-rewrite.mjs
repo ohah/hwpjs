@@ -31,6 +31,7 @@ export const SECTION_REWRITES = Object.freeze([
   'drop-cap',
   'points',
   'shift',
+  'part-remove',
 ]);
 export const SECTION_REWRITE_VALUES = Object.freeze([
   'value',
@@ -42,6 +43,7 @@ export const SECTION_REWRITE_VALUES = Object.freeze([
   'color',
   'inside',
   'points',
+  'second',
 ]);
 const within = (value, min, max) => {
   if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0))
@@ -57,8 +59,9 @@ const node = (value) => within(value, 0, 0xffffffff);
  * theirs. `x` and `y` are the new distances of
  * a floating object, the side that a new size leaves alone (0 is the start, 1 the middle, 2 the
  * end), the brightness and the contrast of a picture, or the distances of a shadow, whose kind is
- * `value`. A line has its width in `width` and its style in `value`, and a fill is 0 for none or 1
- * for one color. `flow` puts the text beside an object (0), above and below it (1), before it (2) or
+ * `value`. A line has its width in `width` and its style in `value`. A fill is 0 for none, 1 for one
+ * color, 2 to 7 for a pattern with lines of the color `second`, or 8 to 11 for a gradient to that
+ * color at an angle of `width` around `x` and `y` in hundredths. `flow` puts the text beside an object (0), above and below it (1), before it (2) or
  * behind it (3), and `stand` puts it into a line of the text. Margins are `x` and `y` for the left and
  * the right, `width` and `height` for the top and the bottom. A caption is on the left (0), on the
  * right (1), above (2) or below (3), with its gap in `x`. `number-kind` counts an object with nothing
@@ -66,8 +69,9 @@ const node = (value) => within(value, 0, 0xffffffff);
  * first letter of a paragraph, two lines high (1), three (2) or in the margin (3). `points` are those
  * of a polygon or a curve in their new box of `width` and `height`, which goes `x` and `y` away from
  * the old one; a third number of 1 lets a curve go on to the next point. `inside` names an object of
- * the group `node`, and `shift` moves it by `x` and `y`. The line of a table that stands before the
- * column `width` moves by `value` in the rows from `x` up to `y`.
+ * the group `node`: `shift` moves it by `x` and `y` and gives its upright box the sides `width` and
+ * `height` that are not 0, and `part-remove` takes it out of the document. The line of a table that
+ * stands before the column `width` moves by `value` in the rows from `x` up to `y`.
  */
 export function checkedSectionRewrite(input) {
   const own = Object.keys(Object.getOwnPropertyDescriptors(input ?? {}));
@@ -101,7 +105,7 @@ export function checkedSectionRewrite(input) {
       y: within(member.y, 0, 0x7fffffff),
     })),
     ...Object.fromEntries(
-      ['width', 'height', 'color'].flatMap((key) =>
+      ['width', 'height', 'color', 'second'].flatMap((key) =>
         p[key] === undefined ? [] : [[key, within(p[key], 0, 0x7fffffff)]],
       ),
     ),

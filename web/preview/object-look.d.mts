@@ -29,7 +29,7 @@ export interface ObjectLook {
   /** On the left (0), on the right (1), above (2) or below (3). */
   readonly caption: Readonly<{ side: number; gap: number; width: number; whole: boolean }> | null;
   readonly line: Readonly<{ style: number; width: number; color: string }> | null;
-  /** A color, 'none', or 'other' for patterns and pictures. */
+  /** In the words of `fill-words.mjs`: a color, 'none', a pattern, a gradient, or 'other'. */
   readonly fill: string | null;
   readonly picture: Readonly<{ brightness: number; contrast: number; effect: number }> | null;
   readonly shadow: Readonly<{ kind: number; color: string; x: number; y: number }> | null | false;

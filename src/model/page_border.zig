@@ -15,7 +15,7 @@ pub const Offsets = struct { left: u16, right: u16, top: u16, bottom: u16 };
 pub const Values = struct {
     /// Left, right, top and bottom. A line that is left out stays as it is.
     edges: [4]?p.Edge = @splat(null),
-    background: union(enum) { keep, none, color: u32 } = .keep,
+    background: union(enum) { keep, none, color: u32, hatch: p.Pattern, linear: p.Linear } = .keep,
     basis: Basis = .page,
     offsets: Offsets,
     /// The border around the text area goes around the header or the footer too.
@@ -41,12 +41,14 @@ pub const Values = struct {
         const removes = self.image == .none and now.picture;
         if (self.background == .keep and (self.image == .keep or self.image == .none) and !removes)
             return .{ .patch = .{ .border = .{ .edges = edges }, .background = if (named) null else .none }, .picture = .as_it_is };
-        const color = switch (self.background) {
-            .keep => now.color,
-            .none => null,
-            .color => |color| color,
+        const background: p.Background = switch (self.background) {
+            .keep => if (now.color) |color| .{ .solid = .{ .color = color } } else .none,
+            .none => .none,
+            .color => |color| .{ .solid = .{ .color = color } },
+            .hatch => |value| .{ .hatch = value },
+            .linear => |value| .{ .linear = value },
         };
-        return .{ .patch = .{ .border = .{ .edges = edges }, .background = if (color) |value| .{ .solid = .{ .color = value } } else .none }, .picture = picture };
+        return .{ .patch = .{ .border = .{ .edges = edges }, .background = background }, .picture = picture };
     }
 };
 /// What the pages have now: whether a picture, and which color is there or around it.

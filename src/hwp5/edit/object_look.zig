@@ -65,12 +65,20 @@ pub fn fill(s: *rewrite.Sheet, request: model.Request) !void {
     var out: std.ArrayList(u8) = .empty;
     // After the color, the width, the style and the outline of the line.
     try out.appendSlice(s.a, own.bytes[0 .. own.extra + 13]);
-    if (request.value == 0) {
-        for (0..2) |_| try rewrite.number(s.a, &out, u32, 0);
-    } else {
-        for ([_]u32{ 1, bgr(request.color), 0, std.math.maxInt(u32), 0 }) |value| try rewrite.number(s.a, &out, u32, value);
-        try out.append(s.a, 0);
+    switch (model.fillOf(request.value)) {
+        .none => for (0..2) |_| try rewrite.number(s.a, &out, u32, 0),
+        .solid => for ([_]u32{ 1, bgr(request.color), 0, std.math.maxInt(u32), 0 }) |value| try rewrite.number(s.a, &out, u32, value),
+        .hatch => |style| for ([_]u32{ 1, bgr(request.color), bgr(request.second), @intCast(@import("../../model/border_fill_patch.zig").hwp5Hatch(style)), 0 }) |value| try rewrite.number(s.a, &out, u32, value),
+        .gradient => |kind| {
+            try rewrite.number(s.a, &out, u32, 4);
+            try out.append(s.a, @as(u8, @intFromEnum(kind)) + 1);
+            // The end is how much more there is: where the middle of the two colors lies.
+            for ([_]u32{ request.width, @intCast(request.x), @intCast(request.y), model.gradient_step, 2, bgr(request.color), bgr(request.second), 1 }) |value| try rewrite.number(s.a, &out, u32, value);
+            try out.append(s.a, 50);
+        },
     }
+    // Every fill ends with how much of it one can see through.
+    if (request.value != 0) try out.append(s.a, 0);
     try out.appendSlice(s.a, own.bytes[own.bytes.len - own.rest.len - 16 ..]);
     try s.set(own.node, out.items);
 }
