@@ -32,7 +32,9 @@ export function createGeneratedTableGridTool<
     apply(
       lease: Capture,
       command: GeneratedTableGridCommand,
+      undoWithPrevious?: boolean,
     ): ReturnType<GeneratedTableGridPort['apply']>;
+    ready?(): boolean;
     presentation: GeneratedTableGridPort['presentation'];
     contextTarget(): ContextTarget | null;
     reason?(code: string): string;
@@ -43,6 +45,12 @@ export function createGeneratedTableGridTool<
     capture(): CellPlace | null;
     place(cell: CellPlace): boolean;
   };
+  /** The rows and columns that chosen cells cover. Null without a block of cells. */
+  block?():
+    | (CellPlace & { rowSpan: number; columnSpan: number; rows: number; columns: number })
+    | null;
+  /** Takes the table itself away when every row or column of it is chosen. */
+  removeTable?(): void | Promise<void>;
   onStatus: (message: string) => void;
   onPresentationChange: () => void;
 }) {
@@ -69,19 +77,70 @@ export function createGeneratedTableGridTool<
     'compositionend',
   ])
     options.root?.addEventListener(type, refresh, { capture: true, signal: events.signal });
+  /** A caret that has just been placed shows in the state a little later. */
+  const caretInState = async () => {
+    for (let turn = 0; turn < 60 && !disposed; turn++) {
+      if (options.port.ready?.() !== false) return true;
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+    return false;
+  };
   return {
     presentation: () => options.port.presentation(),
     contextTarget: () => options.port.contextTarget(),
     handles: (command: string): command is GeneratedTableGridCommand =>
       generatedTableGridCommands.includes(command as GeneratedTableGridCommand),
+    /** One line for each that the chosen cells cover. A single undo takes them all back. */
+    async executeBlock(command: GeneratedTableGridCommand): Promise<void> {
+      const block = options.block?.(),
+        cell = options.caret?.capture();
+      if (!block || !cell || disposed || pending) return;
+      const { action } = tableGridIntent(command, cell);
+      const byRow = action.includes('-row'),
+        lines = byRow ? block.rowSpan : block.columnSpan,
+        first = byRow ? block.row : block.column;
+      if (action.startsWith('delete') && lines === (byRow ? block.rows : block.columns)) {
+        await options.removeTable?.();
+        return;
+      }
+      const at = (line: number) => ({
+        ...cell,
+        row: block.row,
+        column: block.column,
+        ...(byRow ? { row: line } : { column: line }),
+      });
+      for (let done = 0; done < lines; done++) {
+        // The new lines go before the block or behind it, and what goes away is always at its start.
+        const line = action.endsWith('-before')
+          ? first + done
+          : action.startsWith('insert')
+            ? first + lines - 1
+            : first;
+        if (!options.caret!.place(at(line)) || !(await caretInState())) {
+          options.onStatus('표의 행·열을 변경하지 못했습니다. 셀을 다시 선택하세요.');
+          return;
+        }
+        if (!(await this.execute(command, false, done > 0))) return;
+      }
+      const name = byRow ? '행' : '열';
+      options.onStatus(
+        `${name} ${lines}개를 ${action.startsWith('insert') ? '넣었습니다' : '지웠습니다'}.`,
+      );
+    },
     /** Resolves to whether the table changed and the caret is in the new or the nearest cell. */
-    async execute(command: GeneratedTableGridCommand, fromFirstColumn = false): Promise<boolean> {
+    async execute(
+      command: GeneratedTableGridCommand,
+      fromFirstColumn = false,
+      undoWithPrevious = false,
+    ): Promise<boolean> {
       if (disposed || pending) return false;
       const lease = options.port.capture();
       const cell = options.caret?.capture() ?? null;
       pending = true;
       // apply synchronously admits and sets the port pending before shell refresh.
-      const operation = options.port.apply(lease, command);
+      const operation = undoWithPrevious
+        ? options.port.apply(lease, command, true)
+        : options.port.apply(lease, command);
       options.onPresentationChange();
       try {
         const result = await operation;

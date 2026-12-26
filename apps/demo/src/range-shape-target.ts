@@ -1,5 +1,4 @@
 import {
-  getSelectionFormatting,
   type CommandResult,
   type FormattingPatch,
   type FormattingQueryResult,
@@ -9,6 +8,7 @@ import {
 } from '@hwpjs/core';
 import {
   captureFormattingPresentation,
+  chosenFormatting,
   type FormattingPresentation,
 } from './surface-formatting-capture.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
@@ -24,7 +24,8 @@ export interface RangeShapeTarget {
   /** 연 창을 이 선택의 주인으로 등록한다. 등록하지 않으면 창이 열린 동안 선택이 무효가 된다. */
   bindDialog(element: HTMLDialogElement): boolean;
   query(fields: readonly string[], character: boolean): Promise<FormattingQueryResult>;
-  apply(patch: FormattingPatch): Promise<CommandResult>;
+  /** undoWithPrevious이면 바로 앞의 편집과 함께 되돌아간다. */
+  apply(patch: FormattingPatch, undoWithPrevious?: boolean): Promise<CommandResult>;
   /** 창을 닫은 뒤에도 같은 범위가 선택되어 있는가. */
   kept(): boolean;
 }
@@ -61,8 +62,12 @@ export function captureRangeShapeTarget(editor: Editor, getHost: GetHost): Range
     bindDialog: (element: HTMLDialogElement) => capture.bindDialog(element),
     query: (fields: readonly string[], character: boolean) =>
       capture.queryFormatting(fields, character),
-    async apply(patch: FormattingPatch): Promise<CommandResult> {
-      const intent = { kind: 'patch', patch } as const;
+    async apply(patch: FormattingPatch, undoWithPrevious = false): Promise<CommandResult> {
+      const intent = {
+        kind: 'patch',
+        patch,
+        ...(undoWithPrevious && { undoWithPrevious: true as const }),
+      } as const;
       if (!(await capture.prepare(intent)) || !capture.request(intent))
         throw Error('StaleFormattingSelection');
       const { result } = await capture.settle();
@@ -70,7 +75,7 @@ export function captureRangeShapeTarget(editor: Editor, getHost: GetHost): Range
       return result;
     },
     kept: () =>
-      getSelectionFormatting(editor.getEditorState()).target === null &&
+      chosenFormatting(editor.getEditorState(), getHost).target === null &&
       (editor.getEditorState() === state || capture.settledCurrent()),
   });
 }

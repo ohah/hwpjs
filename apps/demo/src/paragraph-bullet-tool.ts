@@ -55,7 +55,7 @@ interface Options {
 }
 export function createParagraphBulletTool(o: Options) {
   const port = createParagraphBulletPort(
-    createParagraphShapeApi(o.editor, o.core),
+    createParagraphShapeApi(o.editor, o.core, o.getHost),
     typeof o.editor.listParagraphBulletDefinitions === 'function'
       ? (options) => o.editor.listParagraphBulletDefinitions(options)
       : undefined,

@@ -2,6 +2,20 @@ import { getSelectionFormatting } from '@hwpjs/core';
 import type { HeadlessEditor, SelectionFormatting } from '@hwpjs/core';
 import type { SurfaceFormattingHost, SurfaceFormattingIntent } from './surface-formatting-port.ts';
 
+/**
+ * 셀 블록에서는 숨은 커서가 아니라 고른 셀이 대상이다. 커서를 대상으로 삼는 도구가 셀 하나만
+ * 바꾸지 않도록 대상을 비운다.
+ */
+export function chosenFormatting(
+  state: ReturnType<HeadlessEditor['getEditorState']>,
+  getHost?: () => SurfaceFormattingHost | undefined,
+): SelectionFormatting {
+  const formatting = getSelectionFormatting(state);
+  return formatting.target && getHost?.()?.hasCellBlock?.() === true
+    ? { ...formatting, target: null }
+    : formatting;
+}
+
 /** UI가 소유 범위 캡처를 소비할 뿐 Core target/Native 권한을 만들지 않는다. */
 export function captureSurfaceFormatting(
   editor: Pick<HeadlessEditor, 'getEditorState'>,
@@ -10,7 +24,9 @@ export function captureSurfaceFormatting(
   core: SelectionFormatting,
 ) {
   if (!getHost || state.status !== 'ready') return null;
+  const cells = getHost()?.hasCellBlock?.() === true;
   const caret =
+    !cells &&
     state.selection != null &&
     core.target !== null &&
     Number.isSafeInteger(core.target.startUnit) &&
@@ -18,6 +34,7 @@ export function captureSurfaceFormatting(
     core.target.startUnit === core.target.endUnit;
   if (
     !caret &&
+    !cells &&
     (state.selection != null ||
       core.target !== null ||
       core.characterAvailableReason !== 'MissingSelection')
@@ -141,7 +158,7 @@ export function captureFormattingPresentation(
   getHost?: () => SurfaceFormattingHost | undefined,
 ) {
   const state = editor.getEditorState();
-  const formatting = getSelectionFormatting(state);
+  const formatting = chosenFormatting(state, getHost);
   const capture = captureSurfaceFormatting(editor, getHost, state, formatting);
   return { state, formatting, capture };
 }

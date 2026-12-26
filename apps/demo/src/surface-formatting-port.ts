@@ -26,7 +26,12 @@ export type SurfaceFormattingIntent =
   | { readonly kind: 'font-names'; readonly names: Readonly<Record<CharacterFontLanguage, string>> }
   | { readonly kind: 'alignment'; readonly alignment: string }
   /** 글자 모양·문단 모양 창에서 모은 변경 하나 */
-  | { readonly kind: 'patch'; readonly patch: FormattingPatch };
+  | {
+      readonly kind: 'patch';
+      readonly patch: FormattingPatch;
+      /** 셀 블록에서만 쓴다. 바로 앞의 편집과 함께 되돌아간다. */
+      readonly undoWithPrevious?: true;
+    };
 export interface SurfaceSelectionFormattingCapture {
   readonly state: ReturnType<HeadlessEditor['getEditorState']>;
   readonly observation: Pick<
@@ -73,6 +78,8 @@ export interface SurfaceCaretFormattingCapture {
   appliedCurrent(): boolean;
 }
 export interface SurfaceFormattingHost {
+  /** 표의 셀을 블록으로 골랐는가. 그러면 captureSelectionFormatting이 고른 셀을 다룬다. */
+  hasCellBlock?(): boolean;
   captureCaretFormatting?(): SurfaceCaretFormattingCapture | null;
   captureSelectionFormatting?(): SurfaceSelectionFormattingCapture | null;
   captureRangeFormatting?(property: 'underline' | 'strike'): SurfaceFormattingCapture | null;

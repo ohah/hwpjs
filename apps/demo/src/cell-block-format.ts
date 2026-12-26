@@ -41,6 +41,8 @@ const formats: Readonly<Record<string, CellFormat>> = {
   'align-center': align('CENTER'),
   'align-right': align('RIGHT'),
   'align-justify': align('JUSTIFY'),
+  'align-distribute': align('DISTRIBUTE'),
+  'align-distribute-space': align('DISTRIBUTE_SPACE'),
 };
 /** 셀 블록에 바로 적용할 수 있는 서식 명령. */
 export const cellBlockFormats: readonly string[] = [...Object.keys(formats), 'set-font-size'];

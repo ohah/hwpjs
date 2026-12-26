@@ -89,6 +89,7 @@ import { createPresentationRefresh, observeSelectionPresentation } from './prese
 import { pageStatusLabel, type DemoPageStatusHost } from './page-status.ts';
 import { captureFormattingPresentation } from './surface-formatting-capture.ts';
 import { cellBlockDialogs, cellBlockFormat, cellBlockFormats } from './cell-block-format.ts';
+import { cellBlockAvailability, closesCellBlock } from './cell-block-commands.ts';
 import { createCellBlockValueTool } from './cell-block-value-tool.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 import type { SurfaceClipboardPort } from './clipboard-bridge.ts';
@@ -112,6 +113,8 @@ import type {
   CanvasPrintPreview,
   CanvasPrintPreviewOptions,
   CellBlockEdit,
+  CellBlockPlace,
+  CellBlockReach,
   TableCellPlace,
 } from '@hwpjs/vanilla';
 import { createViewOptionsBridge } from './view-options-bridge.ts';
@@ -297,6 +300,9 @@ export interface DemoHost
   captureTableCell?(): TableCellPlace | null;
   placeCaretInTableCell?(place: TableCellPlace): boolean;
   hasCellBlock?(): boolean;
+  getCellBlockReach?(): CellBlockReach | null;
+  getCellBlockPlace?(): CellBlockPlace | null;
+  selectCellBlock?(block: CellBlockPlace): boolean;
   captureCellBlockEdit?(): CellBlockEdit | null;
   captureCellAppearanceSelection?(): import('./shape-copy-cell-port.ts').CellCopySelection | null;
   registerObjectContextMenu?(menu: HTMLElement, current: () => boolean): () => void;
@@ -565,6 +571,19 @@ export async function mountDemo(
       capture: () => host?.captureTableCell?.() ?? null,
       place: (cell) => host?.placeCaretInTableCell?.(cell as TableCellPlace) === true,
     },
+    block: () => host?.getCellBlockReach?.() ?? null,
+    // 이미 순서를 얻어 도는 명령이라 다시 기다리지 않는다.
+    removeTable: () =>
+      runAction(
+        { command: 'delete-original-table' },
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      ),
     onStatus: note,
     onPresentationChange: () => shell.update(),
   });
@@ -627,6 +646,13 @@ export async function mountDemo(
     root,
     editor,
     core: cellCore,
+    blocks: {
+      capture() {
+        const span = host?.getCellBlockReach?.() ?? null,
+          block = host?.getCellBlockPlace?.() ?? null;
+        return span && block ? { span, restore: () => chooseCells(block) } : null;
+      },
+    },
     onStatus: note,
     onClose: () => {
       host?.focus?.();
@@ -950,11 +976,13 @@ export async function mountDemo(
       : blockEndRow(editor.getEditorState(), host?.getTextSelection?.());
   /** Closes the selected text and waits until the command sees the caret at its end. */
   async function closeBlockFor(command: DemoCommand): Promise<ActionAvailability | undefined> {
-    if (host?.closeTextSelection?.() !== true) return undefined;
+    // 번호는 고른 셀의 첫 문단부터 새로 센다.
+    if (host?.closeTextSelection?.(command === 'restart-paragraph-number') !== true)
+      return undefined;
     let available: ActionAvailability | undefined;
     for (let turn = 0; turn < 30 && !closed; turn++) {
       available = currentPresentation().actions?.[command];
-      if (available?.enabled && !selectedBlockEnd()) break;
+      if (available?.enabled && !selectedBlockEnd() && !host?.hasCellBlock?.()) break;
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
     return available;
@@ -1240,7 +1268,14 @@ export async function mountDemo(
     // Block properties require a current Surface-owned batch target.
     if (host?.hasCellBlock?.())
       for (const command of DEMO_COMMANDS) {
-        if (
+        const cells = cellBlockAvailability(
+          command,
+          (availability as Partial<Record<DemoCommand, ActionAvailability>>)[command],
+          state,
+          host,
+        );
+        if (cells) Object.assign(availability, { [command]: cells });
+        else if (
           command !== 'format-copy' &&
           !(
             ['table-cell-properties', 'copy', 'cut', 'paste'].includes(command) &&
@@ -1402,6 +1437,23 @@ export async function mountDemo(
       return new Uint8Array(await response.arrayBuffer());
     });
   }
+  /** 편집이 화면에 나타난 뒤 같은 셀을 다시 고른다. */
+  async function chooseCells(block: CellBlockPlace): Promise<boolean> {
+    for (let turn = 0; turn < 30 && !closed; turn++) {
+      if (host?.selectCellBlock?.(block)) {
+        // 고른 셀의 숨은 커서가 상태에 들어온다.
+        await new Promise((resolve) => setTimeout(resolve, 32));
+        return host?.hasCellBlock?.() === true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+    return false;
+  }
+  /** 새 번호 모양은 커서의 문단에 붙는다. 셀 블록이었으면 다시 골라 나머지 셀에도 붙인다. */
+  async function numberCells(block: CellBlockPlace | null) {
+    await paragraphNumber.remember();
+    if (block && (await chooseCells(block))) await paragraphNumber.spread();
+  }
   /** Changes the cells around the caret. It stays in its cell, or in the one that took its place. */
   async function inTableCell(change: () => Promise<import('@hwpjs/core').CommandResult>) {
     const cell = host?.captureTableCell?.() ?? null;
@@ -1461,7 +1513,12 @@ export async function mountDemo(
       note(available?.reason ?? '현재 사용할 수 없습니다.');
       return;
     }
-    if (blockInsertionCommands.has(action.command) && selectedBlockEnd()) {
+    const cells = host?.hasCellBlock?.() === true;
+    if (
+      cells
+        ? closesCellBlock(action.command)
+        : blockInsertionCommands.has(action.command) && selectedBlockEnd()
+    ) {
       const atEnd = await closeBlockFor(action.command);
       if (closed) return;
       if (!atEnd?.enabled) {
@@ -1568,7 +1625,9 @@ export async function mountDemo(
       return;
     }
     if (generatedTableGrid.handles(action.command)) {
-      await generatedTableGrid.execute(action.command);
+      await (cells
+        ? generatedTableGrid.executeBlock(action.command)
+        : generatedTableGrid.execute(action.command));
       return;
     }
     if (action.command === 'table-cell-appearance') {
@@ -1820,7 +1879,8 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'paragraph-number-shape') {
-      controlInsert.openNumbering(() => void paragraphNumber.remember());
+      const block = host?.getCellBlockPlace?.() ?? null;
+      controlInsert.openNumbering(() => void numberCells(block));
       return;
     }
     if (action.command === 'restart-paragraph-number') {

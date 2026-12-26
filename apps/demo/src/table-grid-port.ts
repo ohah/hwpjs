@@ -47,6 +47,11 @@ export function createTableGridPort(
       if (!pending && !disposed) issued.set(lease, owned);
       return lease;
     },
+    /** Whether the cell with the caret can change. False until a caret that has just moved is in the state. */
+    ready() {
+      const { capture } = choose();
+      return !pending && !disposed && capture.reason === null;
+    },
     presentation() {
       const owned = choose();
       const values = owned.kind === 'generated' ? generated.presentation() : source.presentation();
@@ -68,7 +73,11 @@ export function createTableGridPort(
         ? generatedTableGridReason(code)
         : sourceTableGridReason(code);
     },
-    async apply(lease: TableGridCapture, command: GeneratedTableGridCommand) {
+    async apply(
+      lease: TableGridCapture,
+      command: GeneratedTableGridCommand,
+      undoWithPrevious = false,
+    ) {
       const owned = issued.get(lease);
       if (!owned || pending || disposed)
         return { status: 'rejected-unapplied' as const, error: 'StaleTableGridLease' };
@@ -77,7 +86,7 @@ export function createTableGridPort(
       try {
         return await (owned.kind === 'generated'
           ? generated.apply(owned.capture, command)
-          : source.apply(owned.capture, command));
+          : source.apply(owned.capture, command, undoWithPrevious));
       } finally {
         pending = false;
       }

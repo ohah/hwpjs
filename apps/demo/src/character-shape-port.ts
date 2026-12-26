@@ -24,7 +24,7 @@ import {
   rangeShapeReason,
   type RangeShapeTarget,
 } from './range-shape-target.ts';
-import type { FormattingPresentation } from './surface-formatting-capture.ts';
+import { chosenFormatting, type FormattingPresentation } from './surface-formatting-capture.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 
 export interface CharacterShapeDraft {
@@ -225,13 +225,13 @@ export function createCharacterShapePort(
     },
     /** 창을 열 수 없으면 이유. */
     unavailable(shared?: FormattingPresentation): string | undefined {
-      if (getSelectionFormatting(editor.getEditorState()).target) return undefined;
+      if (chosenFormatting(editor.getEditorState(), getHost).target) return undefined;
       const reason = rangeShapeReason(editor, getHost, shared);
       return reason === undefined ? 'MissingSelection' : (reason ?? undefined);
     },
     capture(): CharacterShapeObservation {
       const state = editor.getEditorState(),
-        formatting = getSelectionFormatting(state),
+        formatting = chosenFormatting(state, getHost),
         range = formatting.target ? null : captureRangeShapeTarget(editor, getHost);
       return Object.freeze({ state, formatting: range?.observation ?? formatting, range });
     },

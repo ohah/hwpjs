@@ -7,6 +7,7 @@ import {
   type TableCellAppearancePort,
   type TableCellAppearanceCapture,
   type TableCellAppearanceDraft,
+  type TableCellAppearanceBlock,
 } from './table-cell-appearance-port.ts';
 import { createTableCellAppearanceView } from './table-cell-appearance-view.ts';
 
@@ -34,12 +35,13 @@ export function createTableCellAppearanceTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
   core: Partial<TableCellCore>;
+  blocks?: TableCellAppearanceBlock;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;
 }) {
   return createTableCellAppearanceController({
     ...options,
-    port: createTableCellAppearancePort(options.editor, options.core),
+    port: createTableCellAppearancePort(options.editor, options.core, options.blocks),
   });
 }

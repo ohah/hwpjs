@@ -21,6 +21,7 @@ import type {
   PageAreaKind,
   PageAreaPlace,
 } from '../../../packages/vanilla/src/new-drawing.ts';
+import type { CellBlockPlace, CellBlockReach } from '@hwpjs/vanilla';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import type { ActionAvailability } from './shell-contract.ts';
 import { apartTextBox } from './apart-text-box.ts';
@@ -40,6 +41,9 @@ export interface ControlInsertHost extends ParagraphMoveHost {
   getPageOpening?(): BodyPlace | null;
   getObjectPlace?(): BodyPlace | null;
   getCaretLineWidth?(): number | null;
+  getCellBlockReach?(): CellBlockReach | null;
+  getCellBlockPlace?(): CellBlockPlace | null;
+  selectCellBlock?(block: CellBlockPlace): boolean;
 }
 const shapes: readonly (readonly [NewDrawingKind, string, string])[] = [
   ['rectangle', '사각형', 'M4 7h24v18H4z'],
@@ -159,6 +163,7 @@ export function createControlInsertTool(options: {
     value: ControlInsertOptions,
     done: string,
     refused = '이 자리에는 넣을 수 없습니다. 다른 본문 문단에서 다시 해 보세요.',
+    undoWithPrevious = false,
   ): Promise<boolean> {
     busy = true;
     options.onPresentationChange();
@@ -167,6 +172,7 @@ export function createControlInsertTool(options: {
         target: await target(),
         selectionVersion: editor.getEditorState().stateVersion,
         options: value,
+        ...(undoWithPrevious && { undoWithPrevious: true as const }),
       };
       const result = await editor.dispatchCommand(INSERT_CONTROL_COMMAND, payload);
       if (disposed) return false;
@@ -704,6 +710,9 @@ export function createControlInsertTool(options: {
     const cell = caretCell();
     if (!cell) return options.onStatus('표의 셀 안에 커서를 두세요.');
     const place = { section: cell.section, paragraph: cell.paragraph, unit: cell.startUnit };
+    // 셀을 블록으로 골랐으면 고른 셀마다 넣고 한 번에 되돌린다.
+    const chosen = options.host()?.getCellBlockReach?.()?.cells,
+      block = options.host()?.getCellBlockPlace?.() ?? null;
     openChoices(
       'cell-picture-dialog',
       '셀 배경 그림',
@@ -713,13 +722,22 @@ export function createControlInsertTool(options: {
           hwp5(),
           () => presentation('cell'),
           async (cellPicture) => {
-            const placed = await insert(
-              at(place),
-              { kind: 'cell-picture', cellPicture },
-              cellPicture ? '셀 배경 그림을 바꿨습니다.' : '셀 배경 그림을 없앴습니다.',
-              '셀 배경 그림을 바꾸지 못했습니다. 저장된 표의 셀인지, 셀에 그림이 있는지 확인하세요.',
-            );
-            if (placed && !disposed) await moveCaret(place).catch(() => {});
+            let placed = 0;
+            for (const start of chosen?.map((row) => ({ ...row, unit: 0 })) ?? [place]) {
+              const done = await insert(
+                at(start),
+                { kind: 'cell-picture', cellPicture },
+                cellPicture ? '셀 배경 그림을 바꿨습니다.' : '셀 배경 그림을 없앴습니다.',
+                '셀 배경 그림을 바꾸지 못했습니다. 저장된 표의 셀인지, 셀에 그림이 있는지 확인하세요.',
+                placed > 0,
+              );
+              if (disposed) return;
+              if (done) placed++;
+              // 그림을 없앨 때는 그림이 없는 셀이 섞여 있어도 나머지를 이어서 바꾼다.
+              else if (cellPicture) break;
+            }
+            if (placed && !(block && options.host()?.selectCellBlock?.(block)))
+              await moveCaret(place).catch(() => {});
             if (!disposed) options.onClose();
           },
         ),

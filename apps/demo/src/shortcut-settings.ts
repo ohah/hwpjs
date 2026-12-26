@@ -11,6 +11,7 @@ import {
   mountContextualObjectPropertiesShortcut,
 } from './contextual-object-properties-shortcut.ts';
 import { HANCOM_KEYMAP, TABLE_ONLY_SHORTCUTS, hancomKeymapBeside } from './hancom-keymap.ts';
+import { mountCellBlockShortcuts } from './cell-block-shortcut.ts';
 import { mountSequenceShortcuts } from './sequence-shortcut.ts';
 import {
   TABLE_ROW_COMMAND,
@@ -135,6 +136,17 @@ export function mountShortcutSettings(options: {
   options.surface.addEventListener('compositionstart', compositionStart, true);
   options.surface.addEventListener('compositionend', compositionEnd, true);
   options.surface.addEventListener('focusout', focusOut);
+  const cellKeyboard = mountCellBlockShortcuts({
+    root: options.surface,
+    hasCellBlock: () => options.hasCellBlock?.() === true,
+    available,
+    onUnavailable: reportUnavailable,
+    execute: (command) => {
+      const action = demoCommandAction(command);
+      if (action) return options.execute(action);
+    },
+    onError: (error) => options.onStatus(error instanceof Error ? error.message : String(error)),
+  });
   const marksKeyboard = mountSequenceShortcuts({
     root: options.surface,
     altPrefix: platform !== 'mac',
@@ -426,6 +438,7 @@ export function mountShortcutSettings(options: {
       options.surface.removeEventListener('compositionstart', compositionStart, true);
       options.surface.removeEventListener('compositionend', compositionEnd, true);
       options.surface.removeEventListener('focusout', focusOut);
+      cellKeyboard.dispose();
       marksKeyboard.dispose();
       keyboard.dispose();
       tableKeyboard.dispose();

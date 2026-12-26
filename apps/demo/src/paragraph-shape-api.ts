@@ -40,7 +40,8 @@ export function createParagraphShapeApi(
   return {
     command,
     target(state) {
-      const current = observe(state).target;
+      // 셀 블록에서는 숨은 커서가 아니라 고른 셀을 대상으로 한다.
+      const current = getHost?.()?.hasCellBlock?.() === true ? null : observe(state).target;
       if (!current)
         return editor.getEditorState && getHost
           ? captureRangeShapeTarget({ getEditorState: editor.getEditorState.bind(editor) }, getHost)

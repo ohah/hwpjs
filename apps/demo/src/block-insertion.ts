@@ -23,7 +23,7 @@ export const blockInsertionCommands: ReadonlySet<DemoCommand> = new Set<DemoComm
 export interface BlockInsertionHost {
   getTextSelection?(): { anchor: BodyPlace; focus: BodyPlace } | null;
   /** Closes the selected text at its later end. */
-  closeTextSelection?(): boolean;
+  closeTextSelection?(atStart?: boolean): boolean;
 }
 interface Row {
   readonly section: number;

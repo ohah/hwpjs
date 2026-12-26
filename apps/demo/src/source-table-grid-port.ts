@@ -216,7 +216,11 @@ export function createSourceTableGridPort(
         current: () => isCurrent(lease),
       };
     },
-    async apply(lease: SourceTableGridCapture, command: SourceTableGridCommand) {
+    async apply(
+      lease: SourceTableGridCapture,
+      command: SourceTableGridCommand,
+      undoWithPrevious = false,
+    ) {
       let admitted = false,
         dispatched = false;
       try {
@@ -235,6 +239,7 @@ export function createSourceTableGridPort(
           ...((lease.state.content as any)?.format === 'hwp5'
             ? { layout: 'observed8' as const }
             : {}),
+          ...(undoWithPrevious && { undoWithPrevious: true as const }),
         });
         pending = true;
         admitted = true;

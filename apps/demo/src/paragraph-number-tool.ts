@@ -1,5 +1,6 @@
 import type { HeadlessEditor, ParagraphBullet } from '@hwpjs/core';
 import { createParagraphShapeApi, type ParagraphShapeCoreApi } from './paragraph-shape-api.ts';
+import { isRangeShapeTarget } from './range-shape-target.ts';
 import type { SurfaceFormattingHost } from './surface-formatting-port.ts';
 
 const field = 'paragraph.bullet';
@@ -57,6 +58,15 @@ export function createParagraphNumberTool(options: {
       const observed = observations?.aggregate[field];
       const bullet = observed?.state === 'known' ? (observed.value as Numbered | null) : null;
       if (bullet?.kind === 'number') preferred = bullet.id;
+    },
+    /** 마지막에 고른 번호 모양을 고른 셀 모두에 붙인다. 모양을 만든 편집과 함께 되돌아간다. */
+    async spread() {
+      const target = api.target(editor.getEditorState());
+      if (preferred === undefined || !isRangeShapeTarget(target)) return;
+      const patch = { paragraph: { bullet: { kind: 'number', id: preferred, level: 0 } } } as const;
+      const result = await target.apply(patch, true).catch(() => null);
+      if (!disposed && (!result || result.error))
+        options.onStatus('번호 모양을 첫 셀에만 적용했습니다.');
     },
     async run(command: ParagraphNumberCommand) {
       try {

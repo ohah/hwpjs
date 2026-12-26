@@ -27,7 +27,14 @@ export type TableCellAppearanceCapture = Readonly<{
   currentBorder: Readonly<{ style: string; width: number; color: string }> | null;
   currentColor: string | null;
   observed?: ReturnType<typeof observeTableCellAppearance>;
+  /** 셀 블록에서 연 창이면 블록이 걸친 줄과 칸. */
+  block?: CellBlockSpan;
 }>;
+type CellBlockSpan = Readonly<{ row: number; column: number; rowSpan: number; columnSpan: number }>;
+/** 고른 셀 블록과, 적용한 뒤 같은 셀을 다시 고르는 길. */
+export interface TableCellAppearanceBlock {
+  capture(): { readonly span: CellBlockSpan; restore(): Promise<boolean> } | null;
+}
 export function tableCellAppearanceReason(code: string) {
   const messages: Record<string, string> = {
     CellAppearanceApiUnavailable: '현재 엔진은 셀 테두리/배경 변경을 제공하지 않습니다.',
@@ -208,9 +215,11 @@ function readCurrent(state: EditorState, cell: TableCellAppearanceCapture['cell'
 export function createTableCellAppearancePort(
   editor: HeadlessEditor,
   core: Partial<TableCellCore>,
+  blocks?: TableCellAppearanceBlock,
 ) {
   const selection = createTableCellPropertiesPort(editor, core);
   const sources = new WeakMap<TableCellAppearanceCapture, TableCellCapture>();
+  const restores = new WeakMap<TableCellAppearanceCapture, () => Promise<boolean>>();
   let disposed = false,
     pending = false;
   const writeReason = (state: EditorState) => {
@@ -232,14 +241,17 @@ export function createTableCellAppearancePort(
   return {
     capture(): TableCellAppearanceCapture {
       const source = selection.capture();
+      const block = blocks?.capture() ?? null;
       const captured = Object.freeze({
         state: source.state,
         cell: source.cell,
         reason: source.reason,
         writeReason: writeReason(source.state),
         ...readCurrent(source.state, source.cell),
+        ...(block && { block: block.span }),
       });
       sources.set(captured, source);
+      if (block) restores.set(captured, block.restore);
       return captured;
     },
     isCurrent(captured: TableCellAppearanceCapture) {
@@ -316,7 +328,9 @@ export function createTableCellAppearancePort(
       }
     },
     restoreSelection(captured: TableCellAppearanceCapture, result: unknown) {
-      const source = sources.get(captured);
+      const source = sources.get(captured),
+        restore = restores.get(captured);
+      if (restore && source) return restore();
       return source ? selection.restoreSelection(source, result) : Promise.resolve(false);
     },
     dispose() {

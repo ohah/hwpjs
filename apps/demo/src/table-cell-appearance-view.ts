@@ -217,11 +217,24 @@ export function createTableCellAppearanceView(
     input.type = 'text';
     input.inputMode = 'numeric';
     input.dataset.role = 'appearance-' + key;
-    input.value = String((key.endsWith('Row') ? capture.cell!.row : capture.cell!.column) + 1);
     rangeFields[key] = input;
     field(range, label, input);
   }
   target.append(range);
+  /** 셀 블록에서 열면 고른 셀 전체, 아니면 커서가 있는 셀을 대상으로 시작한다. */
+  const aim = () => {
+    const { block } = capture;
+    mode.value = block ? 'range' : 'cell';
+    region.value = block ? 'all' : 'outer';
+    mode.children[1]!.textContent = block ? '고른 셀' : '행·열 범위';
+    const cell = capture.cell!;
+    const start = { row: block?.row ?? cell.row, column: block?.column ?? cell.column };
+    rangeFields.startRow.value = String(start.row + 1);
+    rangeFields.endRow.value = String(start.row + (block?.rowSpan ?? 1));
+    rangeFields.startColumn.value = String(start.column + 1);
+    rangeFields.endColumn.value = String(start.column + (block?.columnSpan ?? 1));
+  };
+  aim();
   const rangeNote = doc.createElement('p');
   rangeNote.className = 'hwp-cell-appearance-note';
   rangeNote.textContent = '줄·칸 번호는 1부터 입력합니다. 범위는 번호로 지정합니다.';
@@ -828,10 +841,7 @@ export function createTableCellAppearanceView(
       hatchColor.hex.value = endColor.hex.value = hatchStyle.value = '';
       fillKind.value = 'solid';
       for (const input of Object.values(linearInputs)) input.value = '';
-      mode.value = 'cell';
-      region.value = 'outer';
-      for (const [key, input] of Object.entries(rangeFields))
-        input.value = String((key.endsWith('Row') ? capture.cell!.row : capture.cell!.column) + 1);
+      aim();
       for (const { input } of checks) input.checked = true;
       observeCurrent();
       refresh();
