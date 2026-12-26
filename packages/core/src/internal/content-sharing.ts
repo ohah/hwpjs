@@ -6,10 +6,24 @@
 export type ContentPatch =
   | { readonly value: unknown }
   | { readonly items: readonly (readonly [number, ContentPatch])[] }
+  | { readonly splice: ArraySplice }
   | {
       readonly fields: readonly (readonly [string, ContentPatch])[];
       readonly removed?: readonly string[];
     };
+
+/** Items that came in or went, and those behind them, which mostly just count one up or down. */
+export interface ArraySplice {
+  readonly at: number;
+  readonly removed: number;
+  readonly inserted: readonly unknown[];
+  /** Runs of items behind the change, and the numbers in them that moved along with their place. */
+  readonly moves: readonly (readonly [start: number, count: number, keys: readonly string[]])[];
+  /** What else changed, by the place in the result. */
+  readonly items: readonly (readonly [number, ContentPatch])[];
+}
+/** Shorter lists are sent whole. */
+const SPLICE_LENGTH = 64;
 
 const plain = (value: unknown): value is Record<string, unknown> => {
   if (value === null || typeof value !== 'object') return false;
@@ -22,11 +36,81 @@ const field = (value: Record<string, unknown>, key: string) => {
   return descriptor && 'value' in descriptor ? descriptor.value : undefined;
 };
 
+const moveText = (text: string, shift: number) =>
+  text.replace(/문단 (\d+)/, (_, ordinal: string) => `문단 ${Number(ordinal) + shift}`);
+
+/** The numbers of an item that differ by just as much as its place does, and the text naming one. */
+function movedKeys(before: unknown, after: unknown, shift: number): string[] {
+  if (!plain(before) || !plain(after)) return [];
+  return Object.keys(after).filter((key) => {
+    const [old, value] = [field(before, key), field(after, key)];
+    if (typeof value === 'number')
+      return typeof old === 'number' && Number.isSafeInteger(value) && value - old === shift;
+    return (
+      typeof value === 'string' &&
+      typeof old === 'string' &&
+      value !== old &&
+      moveText(old, shift) === value
+    );
+  });
+}
+function moveItem(item: unknown, keys: readonly string[], shift: number): unknown {
+  if (!keys.length) return item;
+  if (!plain(item)) throw Error('InvalidContentPatch');
+  const result: Record<string, unknown> = { ...item };
+  for (const key of keys) {
+    const value = field(item, key);
+    if (typeof value === 'number') result[key] = value + shift;
+    else if (typeof value === 'string') result[key] = moveText(value, shift);
+    else throw Error('InvalidContentPatch');
+  }
+  return result;
+}
+
+/**
+ * Two lists of different length. A paragraph is split or joined at one place, and everything
+ * behind it is the same but for its number.
+ */
+function spliceArrays(before: readonly unknown[], after: readonly unknown[]): ContentPatch {
+  const shift = after.length - before.length,
+    shorter = Math.min(before.length, after.length);
+  if (shorter < SPLICE_LENGTH || Math.abs(shift) > shorter / 4) return { value: after };
+  const items: [number, ContentPatch][] = [];
+  let head = 0;
+  while (head < shorter) {
+    const patch = diffContent(before[head], after[head]);
+    if (patch) {
+      items.push([head, patch]);
+      break;
+    }
+    head++;
+  }
+  const at = Math.min(head + 1, shorter),
+    inserted = after.slice(at, at + Math.max(0, shift));
+  const moves: [number, number, readonly string[]][] = [];
+  for (let index = at + inserted.length; index < after.length; index++) {
+    const old = before[index - shift],
+      keys = movedKeys(old, after[index], shift);
+    const last = moves.at(-1);
+    if (last && last[2].length === keys.length && last[2].every((key, at) => key === keys[at]))
+      last[1]++;
+    else moves.push([index, 1, keys]);
+    const patch = diffContent(old, after[index], new Set(keys));
+    if (patch) items.push([index, patch]);
+    if (items.length > 16 && items.length > after.length / 2) return { value: after };
+  }
+  return { splice: { at, removed: Math.max(0, -shift), inserted, moves, items } };
+}
+
 /** Null for equal values. Buffers, maps and the like are never equal. */
-export function diffContent(before: unknown, after: unknown): ContentPatch | null {
+export function diffContent(
+  before: unknown,
+  after: unknown,
+  except?: ReadonlySet<string>,
+): ContentPatch | null {
   if (Object.is(before, after)) return null;
   if (Array.isArray(before) && Array.isArray(after)) {
-    if (before.length !== after.length) return { value: after };
+    if (before.length !== after.length) return spliceArrays(before, after);
     const items: [number, ContentPatch][] = [];
     for (let index = 0; index < after.length; index++) {
       const patch = diffContent(before[index], after[index]);
@@ -40,6 +124,7 @@ export function diffContent(before: unknown, after: unknown): ContentPatch | nul
   const keys = Object.keys(after);
   const fields: [string, ContentPatch][] = [];
   for (const key of keys) {
+    if (except?.has(key)) continue;
     const patch = Object.hasOwn(before, key)
       ? diffContent(field(before, key), after[key])
       : { value: after[key] };
@@ -59,6 +144,30 @@ export function applyContentPatch(before: unknown, patch: ContentPatch): unknown
       if (!Number.isSafeInteger(index) || index < 0 || index >= result.length)
         throw Error('InvalidContentPatch');
       result[index] = applyContentPatch(before[index], item);
+    }
+    return result;
+  }
+  if ('splice' in patch) {
+    if (!Array.isArray(before)) throw Error('InvalidContentPatch');
+    const { at, removed, inserted, moves, items } = patch.splice,
+      shift = inserted.length - removed;
+    if (![at, removed].every((value) => Number.isSafeInteger(value) && value >= 0))
+      throw Error('InvalidContentPatch');
+    if (at + removed > before.length) throw Error('InvalidContentPatch');
+    const result: unknown[] = [...before.slice(0, at), ...inserted];
+    for (const [start, count, keys] of moves) {
+      if (start !== result.length || !Number.isSafeInteger(count) || count < 1)
+        throw Error('InvalidContentPatch');
+      for (let index = start; index < start + count; index++) {
+        if (index - shift >= before.length) throw Error('InvalidContentPatch');
+        result.push(moveItem(before[index - shift], keys, shift));
+      }
+    }
+    if (result.length !== before.length + shift) throw Error('InvalidContentPatch');
+    for (const [index, item] of items) {
+      if (!Number.isSafeInteger(index) || index < 0 || index >= result.length)
+        throw Error('InvalidContentPatch');
+      result[index] = applyContentPatch(result[index], item);
     }
     return result;
   }

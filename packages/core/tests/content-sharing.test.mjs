@@ -43,6 +43,61 @@ test('a patch turns the content before into the content after and keeps equal pa
   assert.throws(() => applyContentPatch(1, { fields: [] }), /InvalidContentPatch/);
 });
 
+test('a paragraph that comes in or goes only counts the ones behind it', () => {
+  const row = (paragraph) => ({
+    paragraph,
+    label: `구역 1 · 문단 ${paragraph + 1} · 편집`,
+    text: `글 ${paragraph % 7}`,
+    nextMergeParagraph: paragraph % 5 ? paragraph + 1 : null,
+    ranges: [{ start: 0, end: 3 }],
+  });
+  const before = { paragraphs: Array.from({ length: 200 }, (_, index) => row(index)) };
+  const renumber = (rows) =>
+    rows.map((item, paragraph) => ({
+      ...item,
+      paragraph,
+      label: row(paragraph).label,
+      nextMergeParagraph: item.nextMergeParagraph === null ? null : paragraph + 1,
+    }));
+  for (const change of [
+    (rows) => rows.splice(40, 0, { ...row(40), text: '새 문단' }),
+    (rows) => {
+      rows[40].text = '글';
+      rows.splice(41, 0, { ...row(41), text: ' 5' }, { ...row(42), text: '더' });
+    },
+    (rows) => rows.splice(41, 1),
+    (rows) => rows.splice(0, 3),
+    (rows) => rows.push({ ...row(200), text: '끝' }),
+    (rows) => rows.pop(),
+    (rows) => {
+      rows.splice(10, 0, { ...row(10) });
+      rows[150].text = '다른 곳';
+    },
+  ]) {
+    const rows = structuredClone(before.paragraphs);
+    change(rows);
+    const after = { paragraphs: renumber(rows) };
+    const patch = structuredClone(diffContent(before, after));
+    const result = applyContentPatch(before, patch);
+    assert.deepEqual(result, after);
+    const kept = new Set(before.paragraphs.map((item) => item.ranges));
+    assert.ok(result.paragraphs.filter((item) => kept.has(item.ranges)).length > 190);
+    assert.ok(JSON.stringify(patch).length < 4000);
+  }
+  const { splice } = diffContent(before.paragraphs, before.paragraphs.slice(1));
+  for (const broken of [
+    { ...splice, at: -1 },
+    { ...splice, removed: 500 },
+    { ...splice, moves: [] },
+    { ...splice, moves: splice.moves.map(([start, count, keys]) => [start + 1, count, keys]) },
+    { ...splice, items: [[500, { value: 1 }]] },
+  ])
+    assert.throws(
+      () => applyContentPatch(before.paragraphs, { splice: broken }),
+      /InvalidContentPatch/,
+    );
+});
+
 /** The worker module in this process, with messages that are cloned as between threads. */
 async function worker(t, forget = false) {
   const sent = [];
