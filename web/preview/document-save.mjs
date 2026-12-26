@@ -1,3 +1,5 @@
+import { convertHwp5ToHwpx } from '../../js/hwpx-convert.mjs';
+
 // Native snapshot only: display text and textarea drafts are never serialized.
 export function saveDocument(editor, format, allowStaleLayout = false) {
   if (!editor) throw new Error('EditorNotOpen');
@@ -5,4 +7,18 @@ export function saveDocument(editor, format, allowStaleLayout = false) {
   if (format === 'hwpx') return { bytes: editor.save(), format, layoutRequiresReflow: true };
   if (format === 'hwp5') return { ...editor.save({ allowStaleLayout }), format };
   throw new Error('UnknownDocumentFormat');
+}
+
+/**
+ * The open document in the format of `target`. A copy in the other format comes with `losses`, what
+ * of the document has no place there. The document that is open stays as it is.
+ */
+export async function saveDocumentAs(module, editor, format, target, allowStaleLayout = false) {
+  if (target === undefined || target === format)
+    return saveDocument(editor, format, allowStaleLayout);
+  if (target !== 'hwpx' || format !== 'hwp5') throw new Error('UnsupportedSaveFormat');
+  // HWPX leaves the lines without a record to the program that opens the file.
+  const source = saveDocument(editor, format, true);
+  const { bytes, losses } = await convertHwp5ToHwpx(module, source.bytes);
+  return { bytes, format: target, layoutRequiresReflow: true, losses };
 }

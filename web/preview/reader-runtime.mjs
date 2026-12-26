@@ -189,7 +189,7 @@ import { projectHwp5PictureGeometry } from './hwp5-picture-geometry.mjs';
 import { projectHwp5GroupGeometry } from './hwp5-group-geometry-projection.mjs';
 import { clipText } from './content.mjs';
 import { createExperimentalHwp5Editor as createHwp5Session } from '../../js/hwp5-editor.mjs';
-import { saveDocument } from './document-save.mjs';
+import { saveDocumentAs } from './document-save.mjs';
 import { encodeCharacterRanges } from '../../js/character-range-batch.mjs';
 import { createFieldLinkDisplayGuard } from './field-link-display-guard.mjs';
 import { queryHwp5WindowContent } from './hwp5-window-query-content.mjs';
@@ -3848,9 +3848,11 @@ export function createReaderRuntime({
         }
       } else if (message.kind === 'save') {
         requirePasswordRemovalConsent(protectionRemoved, message.allowUnprotectedOutput);
-        const saved = saveDocument(
+        const saved = await saveDocumentAs(
+          module,
           editor,
           format,
+          message.format,
           message.allowStaleLayout === undefined ? false : message.allowStaleLayout,
         );
         reply({

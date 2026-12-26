@@ -1,0 +1,71 @@
+import { createMemory } from './wasm-memory.mjs';
+
+/** What of an HWP document has no place in HWPX, in the order the engine meets it. */
+export const CONVERSION_LOSSES = Object.freeze([
+  'linked_picture',
+  'missing_binary',
+  'video',
+  'unknown_object',
+  'unknown_control',
+  'unknown_field',
+  'unknown_form',
+  'damaged_object',
+  'damaged_control',
+  'picture_effect',
+  'word_layout',
+  'tracked_change',
+  'history',
+  'script',
+  'xml_template',
+  'gradient_position',
+]);
+const known = new Set(CONVERSION_LOSSES);
+const place = (value) => value === undefined || (Number.isSafeInteger(value) && value >= 0);
+
+function lossesOf(text) {
+  const rows = JSON.parse(text);
+  if (!Array.isArray(rows)) throw Error('InvalidConversionLosses');
+  return Object.freeze(
+    rows.map(({ kind, count, section, paragraph }) => {
+      if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1)
+        throw Error('InvalidConversionLosses');
+      if (!place(section) || !place(paragraph)) throw Error('InvalidConversionLosses');
+      return Object.freeze({
+        kind,
+        count,
+        ...(section !== undefined && { section }),
+        ...(paragraph !== undefined && { paragraph }),
+      });
+    }),
+  );
+}
+
+/** Whether the engine has the conversion. One of before it does not. */
+export function supportsHwpxConversion(module) {
+  const names = new Set(WebAssembly.Module.exports(module).map(({ name }) => name));
+  return ['hwpx_convert', 'hwpx_convert_ptr', 'hwpx_convert_losses_ptr'].every((name) =>
+    names.has(name),
+  );
+}
+
+/**
+ * The bytes of an HWP file as an HWPX file, and what could not go along. A conversion gets a fresh
+ * instance, so it cannot touch a document that is being edited.
+ */
+export async function convertHwp5ToHwpx(source, bytes) {
+  if (!(bytes instanceof Uint8Array)) throw new TypeError('ExpectedUint8Array');
+  const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  if (!supportsHwpxConversion(module)) throw Error('HwpxConversionUnsupported');
+  const { exports: wasm } = await WebAssembly.instantiate(module, {});
+  const memory = createMemory(wasm);
+  try {
+    if (memory.withBytes(bytes, (ptr, length) => wasm.hwpx_convert(ptr, length)) !== 1)
+      throw memory.error();
+    const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
+    if (!converted.length) throw Error('InvalidConversionOutput');
+    const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
+    return { bytes: converted, losses: lossesOf(new TextDecoder().decode(text)) };
+  } finally {
+    wasm.hwpx_convert_free();
+  }
+}

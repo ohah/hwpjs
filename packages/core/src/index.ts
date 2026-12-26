@@ -25,6 +25,7 @@ export type {
   SaveResult,
   SelectionOptions,
 } from './editor/create-editor.ts';
+export type { ConversionLoss, ConversionLossKind } from './conversion-losses.ts';
 export { EditorState } from './state/editor-state.ts';
 export type { StateToken, StateData, EditorStatus } from './state/editor-state.ts';
 export {
@@ -183,8 +184,12 @@ export type {
 } from './commands/table-insert.ts';
 export { getTableInsertAvailability } from './commands/table-insert.ts';
 
-export { toHtml } from './conversion.ts';
-export type { HTMLConversionOptions } from './conversion.ts';
+export { toHtml, toHwpx } from './conversion.ts';
+export type {
+  HTMLConversionOptions,
+  HwpxConversionOptions,
+  HwpxConversionResult,
+} from './conversion.ts';
 
 export type {
   SourceTableCellSplitTarget,

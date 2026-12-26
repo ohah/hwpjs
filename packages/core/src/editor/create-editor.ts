@@ -153,6 +153,7 @@ import {
 } from '../commands/hyperlink-options.ts';
 import { selectsBodyOrCell } from '../commands/text-owner.ts';
 import { SET_PICTURE_CROP_COMMAND, capturePictureCropPayload } from '../commands/picture-crop.ts';
+import type { ConversionLoss } from '../conversion-losses.ts';
 import type {
   PictureCropSelector,
   PictureCropRead,
@@ -712,6 +713,8 @@ export interface CreateDocumentOptions {
 }
 export interface SaveOptions {
   readonly token?: StateToken;
+  /** The format of the document when left out. An HWP document can be saved as HWPX. */
+  readonly format?: 'hwp5' | 'hwpx';
   readonly recovery?: boolean;
   readonly allowStaleLayout?: boolean;
   readonly allowUnprotectedOutput?: boolean;
@@ -728,6 +731,8 @@ export interface SaveResult {
   readonly format: 'hwp5' | 'hwpx';
   readonly staleSnapshot: boolean;
   readonly layoutRequiresReflow?: boolean;
+  /** What a copy in the other format leaves out. Not there when the format stays. */
+  readonly losses?: readonly ConversionLoss[];
   readonly reply: RuntimeReply;
 }
 export interface ExperimentalOptions {
@@ -4113,12 +4118,16 @@ export function createEditor(options: CreateEditorOptions) {
       if (stale && !owned.recovery) throw Error('RecoverySaveRequired');
       if (!stale && state.status !== 'ready') throw Error('EditorNotReady');
       const ctx = context(token);
-      const format = (state.content as { format?: unknown })?.format;
-      if (format !== 'hwp5' && format !== 'hwpx') throw Error('UnknownDocumentFormat');
+      const source = (state.content as { format?: unknown })?.format;
+      if (source !== 'hwp5' && source !== 'hwpx') throw Error('UnknownDocumentFormat');
+      const format = owned.format ?? source;
+      if (format !== source && (source !== 'hwp5' || format !== 'hwpx'))
+        throw Error('UnsupportedSaveFormat');
       try {
         const reply = await active.request(
           {
             kind: 'save',
+            ...(format !== source && { format }),
             allowStaleLayout: owned.allowStaleLayout ?? false,
             allowUnprotectedOutput: owned.allowUnprotectedOutput ?? false,
           },
@@ -4127,9 +4136,13 @@ export function createEditor(options: CreateEditorOptions) {
         verifyReply(reply, ctx);
         if (reply.error) throw Error(reply.error);
         if (!(reply.bytes instanceof Uint8Array)) throw Error('SaveBytesMissing');
+        // A runtime of before the conversion answers in the format of the document.
+        if (format !== source && reply.format !== format) throw Error('UnsupportedSaveFormat');
         const bytes = reply.bytes.slice();
+        const losses = (reply as { losses?: readonly ConversionLoss[] }).losses;
         assertLive();
-        install({ savedOperationRevision: token.operationRevision });
+        // A copy that leaves something out does not stand for the document.
+        if (!losses?.length) install({ savedOperationRevision: token.operationRevision });
         return Object.freeze({
           bytes,
           documentId: token.documentId!,
@@ -4142,6 +4155,7 @@ export function createEditor(options: CreateEditorOptions) {
             typeof reply.layoutRequiresReflow === 'boolean'
               ? reply.layoutRequiresReflow
               : undefined,
+          ...(losses && { losses: freezeDTO(copyOwned(losses)) }),
           reply: freezeDTO(copyOwned(reply, true)),
         });
       } catch (error) {
