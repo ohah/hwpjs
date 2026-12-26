@@ -167,6 +167,7 @@ pub const Basis = struct {
         tree.source = source;
         tree.elements = elements;
         tree.uris = uris;
+        tree.memo = null;
         return .{ .tree = tree, .locations = locations, .uri_indices = indices, .first_paragraph = self.first_paragraph, .last_paragraph = self.last_paragraph, .seal = self.seal };
     }
 };

@@ -10,6 +10,7 @@ pub fn prepare(session: *const @import("editor_session.zig").Session, section: u
         error.MissingParagraphShapeReference => return null,
         else => return err,
     };
+    if (try keepsLines(session, current)) |kept| if (!kept) return null;
     const shapes = try session.paragraphShapes();
     defer @import("paragraph_display_resources.zig").deinit(a, shapes);
     for (shapes) |shape| if (shape.id == current) {
@@ -41,4 +42,20 @@ pub fn prepare(session: *const @import("editor_session.zig").Session, section: u
         return pending;
     };
     return error.InvalidParagraphShapeReference;
+}
+
+/// Most shapes let their lines part, and one look at the shape in the open header tells. Null: read all shapes.
+fn keepsLines(session: *const @import("editor_session.zig").Session, id: u32) !?bool {
+    for (session.paragraph_resources.entries.items) |entry| if (entry.id == id) return null;
+    const tree = @import("header_read_context.zig").held(session) orelse return null;
+    const head = @import("document_xml.zig").head_uri;
+    const a = session.allocator;
+    for (tree.elements, 0..) |element, index| {
+        if (!element.is(head, "paraPr") or !tree.elements[element.parent orelse continue].is(head, "paraProperties")) continue;
+        const own = (try tree.attributeValue(a, index, "", "id")) orelse return null;
+        if (try @import("table_xml_fields.zig").unsigned(a, own, 4096) != id) continue;
+        const shape = try @import("paragraph_display_shape.zig").read(a, tree, index);
+        return if (shape.break_settings) |settings| settings.keep_lines == true else false;
+    }
+    return null;
 }

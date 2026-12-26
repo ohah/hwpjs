@@ -6,6 +6,12 @@ const package = @import("package.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
 pub const Shape = @import("character_shape_display.zig").Shape;
 
+/// The header the session was opened with, for a session whose source nobody else writes.
+pub fn held(session: *const Session) ?*const Tree {
+    if (!session.display_resource_trusted or session.original_header_source.ptr != session.source.ptr or session.original_header_source.len != session.source.len) return null;
+    return if (session.original_header) |*header| header else null;
+}
+
 pub const Context = struct {
     owner: *const Session,
     allocator: std.mem.Allocator,
@@ -48,7 +54,7 @@ pub const Context = struct {
         return &self.resources_value.?;
     }
     fn trustedOriginal(self: *const Context) bool {
-        return self.owner.display_resource_trusted and self.owner.original_header != null and self.owner.original_header_source.ptr == self.source.ptr and self.owner.original_header_source.len == self.source.len;
+        return self.owner.source.ptr == self.source.ptr and self.owner.source.len == self.source.len and held(self.owner) != null;
     }
     pub fn originalHeader(self: *Context) !*const Tree {
         try self.check();

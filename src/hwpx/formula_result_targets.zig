@@ -22,7 +22,7 @@ fn collect(session: *const editor.Session, section_index: usize, paragraph: usiz
     if (session.sections[section_index].structure_values != null) {
         var current = try @import("formula_result_structural_view.zig").open(session, section_index);
         defer current.deinit();
-        const rows = try collect(&current.rendered, section_index, paragraph, range);
+        const rows = try collect(current.rendered, section_index, paragraph, range);
         errdefer a.free(rows);
         for (rows) |*row| row.begin_element = std.math.cast(u32, try current.originalNode(row.begin_element)) orelse return error.LimitExceeded;
         return rows;

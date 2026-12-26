@@ -46,8 +46,9 @@ pub fn writeReplacingSite(a: std.mem.Allocator, tree: *const tree_module.Tree, c
 }
 
 fn writeBound(a: std.mem.Allocator, tree: *const tree_module.Tree, current: *const sites_module.Sites, options: sites_module.Options, fields: []const FieldDirty, extra: []const writer.Change, replaced_site: ?usize, max_output_bytes: usize) ![]u8 {
-    var original = try sites_module.collect(a, tree, options);
-    defer original.deinit(a);
+    var reading = @import("tree_source_reads.zig").Reading.init(a, tree, options);
+    defer reading.deinit();
+    const original = try reading.sites();
     if (original.items.len != current.items.len) return error.InvalidTextSites;
     var changes: std.ArrayList(writer.Change) = .empty;
     defer changes.deinit(a);

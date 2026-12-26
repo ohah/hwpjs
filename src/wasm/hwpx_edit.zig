@@ -22,6 +22,7 @@ fn requireNoReadScope() !void {
     if (read_scope != null) return error.ReadObservationScopeActive;
 }
 fn closeReadScope() void {
+    @import("../hwpx/rendered_session.zig").drop();
     if (read_scope) |*scope| scope.deinit();
     read_scope = null;
     read_scope_token = 0;
@@ -137,6 +138,7 @@ export fn hwpx_edit_created_cell_soft_line_breaks() u32 {
 /// Every change of the session starts here.
 fn enterMutation() !void {
     @import("../hwpx/checked_save.zig").drop();
+    @import("../hwpx/rendered_session.zig").drop();
     try document_text_generation.enterMutation();
 }
 fn fail(err: anyerror) u32 {
@@ -229,7 +231,9 @@ fn openWithChartPolicy(ptr: [*]const u8, size: usize, allow_observed_deviations:
     formatting_lifetime = next_formatting;
     active = next;
     @import("../hwpx/checked_save.zig").enabled = true;
+    @import("../hwpx/rendered_session.zig").enabled = true;
     @import("../hwpx/display_resource_generation.zig").openOwned(&active.?);
+    @import("../hwpx/tree_source_reads.zig").attach(&active.?);
     return 1;
 }
 // Optional independent document capability; existing exports/signatures remain unchanged.

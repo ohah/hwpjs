@@ -3,19 +3,27 @@ const std = @import("std");
 const tree_module = @import("xml_part_tree.zig");
 
 pub fn read(a: std.mem.Allocator, source: []const u8, limit: usize) ![]tree_module.Tree {
+    return readBeside(a, source, limit, null);
+}
+
+/// The first part is `held` when the caller has the header open; it stays the caller's.
+pub fn readBeside(a: std.mem.Allocator, source: []const u8, limit: usize, held: ?*const tree_module.Tree) ![]tree_module.Tree {
     var document = try @import("package.zig").inspectDocument(a, source, .{});
     defer document.deinit(a);
     var trees: std.ArrayList(tree_module.Tree) = .empty;
     defer {
-        for (trees.items) |*tree| tree.deinit(a);
+        for (trees.items, 0..) |*tree, index| if (index != 0 or held == null) tree.deinit(a);
         trees.deinit(a);
     }
-    var header = try document.readHeaderTree(a, .{ .tree = .{ .max_xml_bytes = limit } });
-    var moved = false;
-    defer if (!moved) header.deinit(a);
-    try trees.append(a, header);
-    moved = true;
-    var remaining = limit - header.source.len;
+    if (held) |header| {
+        if (header.source.len > limit) return error.LimitExceeded;
+        try trees.append(a, header.*);
+    } else {
+        var header = try document.readHeaderTree(a, .{ .tree = .{ .max_xml_bytes = limit } });
+        errdefer header.deinit(a);
+        try trees.append(a, header);
+    }
+    var remaining = limit - trees.items[0].source.len;
     for (document.manifest.items, 0..) |item, index| {
         if (!@import("masterpage_parts.zig").isPartHref(item.href)) continue;
         if (!std.mem.eql(u8, item.media_type, @import("content_manifest.zig").xml_media_type)) return error.InvalidMasterPageMediaType;

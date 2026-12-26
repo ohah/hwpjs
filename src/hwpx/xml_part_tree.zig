@@ -48,8 +48,11 @@ pub const Tree = struct {
     section_ordinal: ?usize,
     item_index: usize,
     xml_report: xml.document.Report,
+    /// Readings of this very source that a live session keeps. Copies of the tree borrow it.
+    memo: ?*@import("tree_source_reads.zig").Memo = null,
 
     pub fn deinit(self: *Tree, a: std.mem.Allocator) void {
+        if (self.memo) |memo| memo.destroy();
         for (self.uris) |uri| a.free(uri);
         a.free(self.uris);
         a.free(self.elements);

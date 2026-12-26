@@ -76,7 +76,7 @@ pub fn readText(session: *const editor.Session, section: usize, paragraph: usize
     if (session.sections[section].structure_values != null) {
         var current = try @import("formula_result_structural_view.zig").open(session, section);
         defer current.deinit();
-        return readText(&current.rendered, section, paragraph);
+        return readText(current.rendered, section, paragraph);
     }
     var view = (try prepare(session, section, paragraph)) orelse return error.UnsupportedFormulaResultParagraph;
     defer view.deinit();

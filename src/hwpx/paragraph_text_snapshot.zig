@@ -20,11 +20,9 @@ pub fn copyCurrentText(a: std.mem.Allocator, paragraph: *const @import("paragrap
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Row {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     if (try @import("formula_section_save.zig").hasFormula(a, &session.sections[section_index].tree) and !try showsStoredResults(a, session, section_index)) {
-        const bytes = try session.save();
-        defer session.allocator.free(bytes);
-        var rendered = try editor.open(a, bytes, session.options);
-        defer rendered.deinit();
-        return readOwned(a, &rendered, section_index);
+        var reading = try @import("rendered_session.zig").read(a, session);
+        defer reading.deinit();
+        return readOwned(a, reading.session, section_index);
     }
     return readOwned(a, session, section_index);
 }

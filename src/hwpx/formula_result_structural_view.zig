@@ -3,11 +3,12 @@ const std = @import("std");
 const editor = @import("editor_session.zig");
 pub const View = struct {
     original: *const @import("xml_part_tree.zig").Tree,
-    rendered: editor.Session,
+    rendered: *const editor.Session,
+    reading: @import("rendered_session.zig").Reading,
     section: usize,
 
     pub fn deinit(self: *View) void {
-        self.rendered.deinit();
+        self.reading.deinit();
         self.* = undefined;
     }
     pub fn originalNode(self: *const View, node: usize) !usize {
@@ -22,10 +23,11 @@ pub fn open(session: *const editor.Session, section: usize) !View {
     for (sections) |*part| part.created_tables = .{};
     var base = session.*;
     base.sections = sections;
-    const bytes = try base.save();
-    defer session.allocator.free(bytes);
-    var rendered = try editor.open(session.allocator, bytes, session.options);
-    errdefer rendered.deinit();
+    const tables = @import("created_table_host_splice.zig").hasPending(session);
+    const readings = @import("rendered_session.zig");
+    var reading = if (tables) try readings.fresh(session.allocator, &base) else try readings.read(session.allocator, session);
+    errdefer reading.deinit();
+    const rendered = reading.session;
     if (rendered.sections.len != session.sections.len or rendered.sections[section].first_paragraph != session.sections[section].first_paragraph or rendered.sections[section].last_paragraph != session.sections[section].last_paragraph) return error.SourceBindingMismatch;
-    return .{ .original = &session.sections[section].tree, .rendered = rendered, .section = section };
+    return .{ .original = &session.sections[section].tree, .rendered = rendered, .reading = reading, .section = section };
 }

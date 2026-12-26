@@ -5,11 +5,10 @@ const current = @import("formula_current_snapshot.zig");
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize) !current.Snapshot {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
-    const bytes = try session.save();
-    defer session.allocator.free(bytes);
-    var rendered = try editor.open(a, bytes, session.options);
-    defer rendered.deinit();
-    var snapshot = try current.readFlat(a, &rendered, section);
+    var reading = try @import("rendered_session.zig").read(a, session);
+    defer reading.deinit();
+    const rendered = reading.session;
+    var snapshot = try current.readFlat(a, rendered, section);
     errdefer snapshot.deinit(a);
     for (snapshot.rows) |*row| {
         const original = try @import("formula_definition_rebind.zig").findNode(a, &rendered.sections[section].tree, &session.sections[section].tree, row.begin_element);

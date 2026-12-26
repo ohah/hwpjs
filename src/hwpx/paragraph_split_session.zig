@@ -112,9 +112,10 @@ fn splitMode(session: *editor.Session, section_index: usize, paragraph: usize, s
         if (part.tree.source.len > remaining_xml) return error.LimitExceeded;
         remaining_xml -= part.tree.source.len;
     }
-    const extras = try @import("paragraph_id_source_parts.zig").read(a, session.source, remaining_xml);
+    const header = @import("header_read_context.zig").held(session);
+    const extras = try @import("paragraph_id_source_parts.zig").readBeside(a, session.source, remaining_xml, header);
     defer {
-        for (extras) |*tree| tree.deinit(a);
+        for (extras[if (header == null) 0 else 1..]) |*tree| tree.deinit(a);
         a.free(extras);
     }
     const tree_count = std.math.add(usize, session.sections.len, extras.len) catch return error.LimitExceeded;

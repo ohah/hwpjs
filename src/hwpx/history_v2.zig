@@ -849,6 +849,7 @@ pub const History = struct {
         transferred = true;
 
         resource_receipt.openOwned(&edge.parked);
+        @import("tree_source_reads.zig").attach(&edge.parked);
         edge.exchange(s, &self.total_text_bytes);
         if (note_receipt) |receipt| if (command.note_create.?.receipt_out) |output| {
             output.* = receipt;

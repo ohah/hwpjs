@@ -4,7 +4,8 @@
 const std = @import("std");
 const zip = @import("archive.zig");
 const deflate = @import("../compression/raw_deflate.zig");
-pub const Replacement = struct { entry_index: usize, bytes: []const u8 };
+/// `original` is what the entry decodes to, for a caller that still holds it.
+pub const Replacement = struct { entry_index: usize, bytes: []const u8, original: ?[]const u8 = null };
 pub const Options = struct { read: zip.Options = .{}, max_output_bytes: usize = 128 * 1024 * 1024 };
 const Prepared = struct { bytes: []u8, crc: u32, size: usize };
 const Local = struct { index: usize, offset: usize };
@@ -29,11 +30,12 @@ pub fn write(a: std.mem.Allocator, input: []const u8, replacements: []const Repl
         seen[index] = true;
         if (replacement.bytes.len > options.read.max_entry_bytes) return error.LimitExceeded;
         const entry = archive.entries[index];
-        const original = try archive.decode(entry, options.read.max_entry_bytes);
-        defer a.free(original);
+        const decoded = if (replacement.original == null) try archive.decode(entry, options.read.max_entry_bytes) else null;
+        defer if (decoded) |value| a.free(value);
+        const original = replacement.original orelse decoded.?;
         if (std.mem.eql(u8, original, replacement.bytes)) continue;
         const encoded = if (entry.method == 0) try a.dupe(u8, replacement.bytes) else try deflate.encodeStored(a, replacement.bytes, options.max_output_bytes);
-        prepared[index] = .{ .bytes = encoded, .crc = std.hash.Crc32.hash(replacement.bytes), .size = replacement.bytes.len };
+        prepared[index] = .{ .bytes = encoded, .crc = @import("crc32.zig").hash(replacement.bytes), .size = replacement.bytes.len };
         changed = true;
     }
     if (!changed) return a.dupe(u8, input);

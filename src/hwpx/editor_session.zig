@@ -258,6 +258,7 @@ pub const Session = struct {
             xml_bytes += section.tree.source.len;
         }
         self.invalidateSectionSourceCaches();
+        const keeps_readings = old.tree.memo != null;
         var retired = old.*;
         old.* = prepared.*;
         prepared.* = undefined;
@@ -266,6 +267,7 @@ pub const Session = struct {
             section.last_paragraph = next.last_paragraph;
         }
         retired.deinitCurrent(self.allocator);
+        if (keeps_readings) @import("tree_source_reads.zig").attach(self);
     }
     fn shiftParagraph(value: usize, before: usize, after: usize) !usize {
         return if (after >= before) std.math.add(usize, value, after - before) catch error.LimitExceeded else std.math.sub(usize, value, before - after) catch error.InvalidParagraphIndex;
@@ -1258,7 +1260,8 @@ pub const Session = struct {
                 break :block try @import("created_table_section_save.zig").writeWithPlacements(&rendering, index, equations, self.options.max_xml_bytes -| xml_bytes, if (output_placements != null) &placements else null);
             };
             errdefer a.free(bytes);
-            try replacements.append(a, .{ .entry_index = section.entry_index, .bytes = bytes });
+            const untouched = section.original_basis != null and section.owned_rebased_basis == null;
+            try replacements.append(a, .{ .entry_index = section.entry_index, .bytes = bytes, .original = if (untouched) section.tree.source else null });
             xml_bytes += bytes.len;
         }
         try @import("chart_resource_save.zig").append(a, self.source, &self.chart_resources, &replacements, self.options.max_output_bytes, self.options.allow_observed_chart_ole_deviations);

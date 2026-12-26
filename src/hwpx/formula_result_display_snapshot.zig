@@ -19,7 +19,7 @@ pub fn read(session: *const editor.Session, section: usize) ![]Row {
     if (session.sections[section].structure_values != null) {
         var current = try @import("formula_result_structural_view.zig").open(session, section);
         defer current.deinit();
-        const rows = try read(&current.rendered, section);
+        const rows = try read(current.rendered, section);
         errdefer free(a, rows);
         for (rows) |row| {
             for (row.targets) |*target| target.begin_element = std.math.cast(u32, try current.originalNode(target.begin_element)) orelse return error.LimitExceeded;

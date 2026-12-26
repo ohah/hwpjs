@@ -11,7 +11,7 @@ pub fn list(session: *const editor.Session, section_index: usize) ![]u32 {
     if (section.structure_values != null) {
         var current = try @import("formula_result_structural_view.zig").open(session, section_index);
         defer current.deinit();
-        return list(&current.rendered, section_index);
+        return list(current.rendered, section_index);
     }
     if (!try @import("formula_source_query.zig").hasFormula(a, &section.tree)) return a.alloc(u32, 0);
     var current = try @import("formula_current_snapshot.zig").readFlat(a, session, section_index);
