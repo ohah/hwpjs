@@ -113,6 +113,11 @@ test('a press on the shared border of a box and an object in its text means the 
   s.layout.placedDrawings.push({ ...inner, rectangle: { ...box, x: 12, y: 21, width: 40 } });
   assert.deepEqual(hit(s, 30, 22), { kind: 'drawing', section: 0, drawingNode: 12 });
   assert.deepEqual(hit(s, 90, 22), { kind: 'drawing', section: 0, drawingNode: 9 });
+  // The colour of the inner shape selects it, though the text of the box is around it.
+  s.layout.rows = [{ section: 0, drawingNode: 9 }];
+  s.filledShapes = [{ drawing: s.content.drawings[1], inside: () => true }];
+  assert.deepEqual(hit(s, 30, 50), { kind: 'drawing', section: 0, drawingNode: 12 });
   s.content.paragraphs = [];
+  assert.equal(hit(s, 30, 50), null);
   assert.equal(hit(s, 30, 22), null);
 });

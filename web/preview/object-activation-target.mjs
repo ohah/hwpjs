@@ -13,23 +13,29 @@ const contains = (r, x, y) =>
   x < r.x + r.width &&
   y < r.y + r.height;
 
+/** The boxes whose text holds this paragraph, from the inner to the outer one. */
+function boxesAround(content, section, paragraph) {
+  const boxes = new Set();
+  while (paragraph !== undefined) {
+    const box = content.paragraphs?.find(
+      (row) => row.section === section && row.paragraph === paragraph,
+    )?.drawingText?.drawingNode;
+    if (box === undefined || boxes.has(box)) break;
+    boxes.add(box);
+    paragraph = content.drawings?.find(
+      (row) => row.section === section && row.drawingNode === box,
+    )?.hostParagraph;
+  }
+  return boxes;
+}
+
 /** A box and an object in its text share the border there. The press means the inner one. */
 function innermost(content, hits, hosts) {
   if (hits.size < 2) return hits;
   const outer = new Set();
-  for (const [key, { section }] of hits) {
-    let paragraph = hosts.get(key);
-    for (let depth = 0; depth < 64 && paragraph !== undefined; depth++) {
-      const box = content.paragraphs?.find(
-        (row) => row.section === section && row.paragraph === paragraph,
-      )?.drawingText?.drawingNode;
-      if (box === undefined) break;
+  for (const [key, { section }] of hits)
+    for (const box of boxesAround(content, section, hosts.get(key)))
       outer.add(`drawing:${section}:${box}`);
-      paragraph = content.drawings?.find(
-        (row) => row.section === section && row.drawingNode === box,
-      )?.hostParagraph;
-    }
-  }
   return new Map([...hits].filter(([key]) => !outer.has(key)));
 }
 
@@ -160,21 +166,20 @@ export function objectActivationTarget(
     for (const item of strokeFrames ?? [])
       if (!explicitBehind || item.polygonBehind) drawing(item.drawing, item.rectangle, item.hit);
   // No border is near. The colour of a shape without text belongs to the shape itself.
-  if (
-    !explicitBehind &&
-    !hits.size &&
-    filledShapes?.length &&
+  if (!explicitBehind && !hits.size && filledShapes?.length) {
+    const shape = filledShapes.findLast((item) => item.inside(x, y));
+    const around =
+      shape && boxesAround(content, shape.drawing.section, shape.drawing.hostParagraph);
     // A text box is placed with rows of its own; pressing there edits its text.
-    !(layout.placedDrawings ?? []).some(
+    const inText = (layout.placedDrawings ?? []).some(
       (item) =>
+        !(item.section === shape?.drawing.section && around?.has(item.drawingNode)) &&
         contains(item.rectangle, x, y) &&
         (layout.rows ?? []).some(
           (row) => row.section === item.section && row.drawingNode === item.drawingNode,
         ),
-    )
-  ) {
-    const shape = filledShapes.findLast((item) => item.inside(x, y));
-    if (shape) drawing(shape.drawing, null, shape.inside);
+    );
+    if (shape && !inText) drawing(shape.drawing, null, shape.inside);
   }
   // An overlapping different object is ambiguous; do not open a different owner's dialog.
   const chosen = innermost(content, hits, hosts);
