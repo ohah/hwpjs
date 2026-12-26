@@ -112,7 +112,7 @@ import {
 import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 import { paintTableBorder, paintTransparentTableLines } from './table-border-paint.mjs';
 import { createObjectPaintQueue } from './object-paint-queue.mjs';
-import { frontChartOrder } from './object-arrangement.mjs';
+import { chartLayerOrder } from './object-arrangement.mjs';
 import { paintParagraphFrame, paragraphFrames } from './paragraph-borders.mjs';
 import { characterBorderBoxes, paintCharacterBorders } from './character-borders.mjs';
 import { tableLineOrigins } from './table-border-stroke.mjs';
@@ -998,15 +998,48 @@ export function createRenderer(
         }
       }
     };
-    paintRectangles(output?.scene.behindPolygons ?? rectangleLayers.behind);
-    for (const item of (output ? [] : (layout.placedEllipses ?? []))
-      .filter((p) => p.layer === 'behind')
-      .toSorted((a, b) => a.zOrder - b.zOrder))
-      paintEllipse(ctx, item, viewport.scrollTop);
+    // Objects of every kind behind the text cover each other by their order in the document.
+    const behindObjects = createObjectPaintQueue();
+    const paintPlacedFill = (drawing) => {
+      const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop, createPrintPatternCanvas);
+      if (filled && printedDrawingParts)
+        printedDrawingParts.push(`${printDrawingKey(drawing)}:fill`);
+      else if (filled && display.format === 'hwp5') {
+        const source = display.drawings?.find(
+          (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
+        );
+        recordFilledRectangle(
+          { drawing: source, rectangle: drawing.rectangle, fill: drawing.fill },
+          filled,
+        );
+        if (source) recordFilledShape(source, drawing.rectangle);
+      }
+    };
+    const behindFills = new Set();
+    for (const { section, drawingNode, source } of output ? [] : (pictureDisplay.drawings ?? [])) {
+      const own = `${section}:${drawingNode}`;
+      if (
+        source?.flow?.text_wrap !== 2 ||
+        behindTextboxes.owners.has(own) ||
+        groupTextKeys.has(own)
+      )
+        continue;
+      for (const item of layout.placedDrawings ?? [])
+        if (`${item.section}:${item.drawingNode}` === own) {
+          behindFills.add(own);
+          behindObjects.add(source.flow.z_order, () => paintPlacedFill(item));
+        }
+    }
+    for (const item of output?.scene.behindPolygons ?? rectangleLayers.behind)
+      behindObjects.add(item.zOrder, () => paintRectangles([item]));
+    for (const item of (output ? [] : (layout.placedEllipses ?? [])).filter(
+      (p) => p.layer === 'behind',
+    ))
+      behindObjects.add(item.zOrder, () => paintEllipse(ctx, item, viewport.scrollTop));
     for (const item of (layout.placedCurves ?? [])
       .filter((p) => p.layer === 'behind')
       .toSorted((a, b) => a.zOrder - b.zOrder || a.childOrder - b.childOrder))
-      paintCurve(ctx, item, viewport.scrollTop);
+      behindObjects.add(item.zOrder, () => paintCurve(ctx, item, viewport.scrollTop));
     const paintPictures = (list, behind = false) => {
       for (const item of list) {
         const resource = pictureStatus(item.picture.section, item.picture.pictureNode),
@@ -1040,33 +1073,69 @@ export function createRenderer(
         }
       }
     };
-    paintPictures(pagePictures.behind, true);
+    for (const item of pagePictures.behind)
+      behindObjects.add(item.zOrder, () => paintPictures([item], true));
+    for (const item of output ? [] : lineLayers.behind)
+      behindObjects.add(item.zOrder, () =>
+        paintLine(ctx, item.line, item.origin, viewport.scrollTop),
+      );
+    for (const item of output ? [] : drawingOutlineLayers.behind)
+      if (!behindTextboxes.owners.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
+        behindObjects.add(item.zOrder, () =>
+          paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop),
+        );
+    const chartPaintFailures = [],
+      chartAnnotations = [];
+    const paintChart = (item) => {
+      if (item.y + item.height <= viewport.scrollTop || item.y >= viewport.scrollTop + height)
+        return;
+      const failed = (reason) =>
+        chartPaintFailures.push({
+          section: item.target.section,
+          wrapper: item.target.wrapper,
+          reason,
+        });
+      try {
+        if (
+          paintChartPreview(
+            ctx,
+            item,
+            viewport.scrollTop,
+            (summary) =>
+              chartAnnotations.push({
+                section: item.target.section,
+                wrapper: item.target.wrapper,
+                ...summary,
+              }),
+            {
+              requireTitleFit: !!output,
+              requireLegendFit:
+                !!output &&
+                ((item.primitives?.lines ?? item.primitives?.area_rows)?.length > 1 ||
+                  (item.primitives?.bar_3d && item.primitives.legend?.length > 1) ||
+                  item.primitives?.of_pie?.membership?.combined?.global_fraction === 0),
+            },
+          )
+        )
+          paintedCharts.push(item);
+        else failed('ChartPreviewPaintUnavailable');
+      } catch (error) {
+        failed(error?.message || 'ChartPreviewPaintFailed');
+      }
+    };
+    const pageCharts = [];
+    for (const item of output?.scene.charts ?? chartLayers.items) {
+      const order = chartLayerOrder(content, item.target, 'behind');
+      if (order === null) pageCharts.push(item);
+      else behindObjects.add(order, () => paintChart(item));
+    }
+    behindObjects.paint();
     for (const separator of output?.scene.separators ?? layout.noteSeparators ?? []) {
       const top = separator.y - viewport.scrollTop;
       if (top + separator.height < 0 || top > height) continue;
       paintNoteSeparator(ctx, separator, viewport.scrollTop);
     }
     paintBodyColumnRules(ctx, bodyColumns, viewport.scrollTop, height);
-    for (const item of output ? [] : lineLayers.behind)
-      paintLine(ctx, item.line, item.origin, viewport.scrollTop);
-    for (const item of output ? [] : drawingOutlineLayers.behind)
-      if (!behindTextboxes.owners.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
-        paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
-    const paintPlacedFill = (drawing) => {
-      const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop, createPrintPatternCanvas);
-      if (filled && printedDrawingParts)
-        printedDrawingParts.push(`${printDrawingKey(drawing)}:fill`);
-      else if (filled && display.format === 'hwp5') {
-        const source = display.drawings?.find(
-          (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
-        );
-        recordFilledRectangle(
-          { drawing: source, rectangle: drawing.rectangle, fill: drawing.fill },
-          filled,
-        );
-        if (source) recordFilledShape(source, drawing.rectangle);
-      }
-    };
     // A filled shape in front of the text hides the text, which is painted first then.
     const coveringShapes = output
       ? []
@@ -1076,7 +1145,12 @@ export function createRenderer(
     );
     for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
       const key = `${drawing.section}:${drawing.drawingNode}`;
-      if (groupTextKeys.has(key) || behindTextboxes.owners.has(key) || coveringKeys.has(key))
+      if (
+        groupTextKeys.has(key) ||
+        behindTextboxes.owners.has(key) ||
+        coveringKeys.has(key) ||
+        behindFills.has(key)
+      )
         continue;
       paintPlacedFill(drawing);
     }
@@ -1253,48 +1327,7 @@ export function createRenderer(
       undefined,
       { sourcePositions: false },
     );
-    const chartPaintFailures = [],
-      chartAnnotations = [];
-    for (const item of output?.scene.charts ?? chartLayers.items) {
-      if (item.y + item.height <= viewport.scrollTop || item.y >= viewport.scrollTop + height)
-        continue;
-      try {
-        if (
-          paintChartPreview(
-            ctx,
-            item,
-            viewport.scrollTop,
-            (summary) =>
-              chartAnnotations.push({
-                section: item.target.section,
-                wrapper: item.target.wrapper,
-                ...summary,
-              }),
-            {
-              requireTitleFit: !!output,
-              requireLegendFit:
-                !!output &&
-                ((item.primitives?.lines ?? item.primitives?.area_rows)?.length > 1 ||
-                  (item.primitives?.bar_3d && item.primitives.legend?.length > 1) ||
-                  item.primitives?.of_pie?.membership?.combined?.global_fraction === 0),
-            },
-          )
-        )
-          paintedCharts.push(item);
-        else
-          chartPaintFailures.push({
-            section: item.target.section,
-            wrapper: item.target.wrapper,
-            reason: 'ChartPreviewPaintUnavailable',
-          });
-      } catch (error) {
-        chartPaintFailures.push({
-          section: item.target.section,
-          wrapper: item.target.wrapper,
-          reason: error?.message || 'ChartPreviewPaintFailed',
-        });
-      }
-    }
+    for (const item of pageCharts) paintChart(item);
     paintObjectPlaceholders(ctx, objectPlaceholders, viewport.scrollTop, height);
     const chartPreviews = paintedCharts.filter((item) => !item.placeholder);
     const sourceSpacing = chartPreviews.filter(
@@ -2095,8 +2128,8 @@ export function createRenderer(
       rectangleLayers.front.filter((item) => !inLine(item) && !grouped.has(item)))
       frontObjects.add(item.zOrder, () => paintRectangles([item]));
     // A chart in front of the text was painted with the page, and covers what is below it now.
-    for (const item of output ? [] : paintedCharts) {
-      const order = frontChartOrder(content, item.target);
+    for (const item of paintedCharts) {
+      const order = chartLayerOrder(content, item.target, 'front');
       if (order !== null)
         frontObjects.add(order, () =>
           paintChartPreview(ctx, item, viewport.scrollTop, () => {}, {}),

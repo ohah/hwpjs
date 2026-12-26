@@ -50,6 +50,33 @@ export function alignedMoves(boxes, alignment) {
   });
 }
 
+/**
+ * How far each object moves, in HWPUNIT, to lie beside the others as it did once one paragraph
+ * holds all of them. Only an object that is measured from its paragraph has to move.
+ */
+export function sharedAnchorShifts(objects) {
+  const bases = objects.map(({ box, placement }) => {
+    if (!box || !placement) return {};
+    const { verticalReference, horizontalReference } = placement;
+    return {
+      ...(verticalReference === 2 &&
+        placement.verticalAlignment === 0 && {
+          y: Math.round(box.y * 75) - placement.verticalOffset,
+        }),
+      ...(horizontalReference === 3 &&
+        placement.horizontalAlignment === 0 && {
+          x: Math.round(box.x * 75) - placement.horizontalOffset,
+        }),
+    };
+  });
+  const first = (axis) => Math.min(...bases.map((base) => base[axis] ?? Infinity));
+  const origin = { x: first('x'), y: first('y') };
+  return bases.map((base) => ({
+    x: base.x === undefined ? 0 : base.x - origin.x,
+    y: base.y === undefined ? 0 : base.y - origin.y,
+  }));
+}
+
 /** Lines, ellipses and shapes with text keep the values of their place in different parts. */
 const values = (row) => [
   row,
@@ -87,12 +114,13 @@ const chartRow = (content, target) =>
     : content?.oles?.find(
         (row) => row.section === target.section && row.chartWrapper === target.wrapper,
       );
-/** The place in the order of a chart in front of the text. Null for any other chart. */
-export function frontChartOrder(content, target) {
+const layers = { behind: 2, front: 3 };
+/** The place in the order of a chart behind or in front of the text. Null for one that is not there. */
+export function chartLayerOrder(content, target, layer) {
   const row = target && chartRow(content, target),
     place = painted(row);
   const flow = place && values(row).find((part) => part?.flow)?.flow;
-  return flow && (flow.text_wrap ?? flow.textWrap) === 3 ? place.order : null;
+  return flow && (flow.text_wrap ?? flow.textWrap) === layers[layer] ? place.order : null;
 }
 
 /** Floating objects of a section outside groups, with what decides which one covers another. */
