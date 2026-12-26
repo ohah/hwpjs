@@ -1,8 +1,14 @@
 let current = null;
 const fallback = new WeakMap();
 const functionSource = Function.prototype.toString;
-const nativeFunction = (value) =>
-  typeof value === 'function' && /\{\s*\[native code\]\s*\}/.test(functionSource.call(value));
+const natives = new WeakSet();
+const nativeFunction = (value) => {
+  if (typeof value !== 'function') return false;
+  if (natives.has(value)) return true;
+  const native = /\{\s*\[native code\]\s*\}/.test(functionSource.call(value));
+  if (native) natives.add(value);
+  return native;
+};
 // identity 조회는 알 수 없는 전역 accessor를 실행하지 않습니다.
 function dataConstructor() {
   try {
@@ -94,5 +100,59 @@ export function createTextSegmenter(kind) {
     new C('ko', { granularity: kind })
   );
 }
+
+// Letters that never join another one of these into one cluster. Marks, joiners, jamo, carriage
+// returns and everything outside the basic plane are not among them.
+const LETTERS =
+  /^[\t\n\x20-\x7e\xa0-\xac\xae-\xff\u2000-\u200a\u2010-\u2027\u2030-\u205e\u2070-\u20bf\u2100-\u27bf\u3000-\u3029\u3030-\u303f\u3041-\u3096\u30a0-\u30ff\u3131-\u318e\u3200-\u33ff\u4e00-\u9fff\uac00-\ud7a3\ue000-\uf8ff\uff01-\uff60\ufffc]*$/;
+let lastText = '',
+  lastPlain = true;
+const plain = (text) => {
+  if (text !== lastText) {
+    lastPlain = LETTERS.test(text);
+    lastText = text;
+  }
+  return lastPlain;
+};
+/** Whether each unit of the text is a letter of its own, as the segmenter of the browser says. */
+export const hasPlainLetters = (text) =>
+  typeof text === 'string' && !current && webEntry(dataConstructor(), 'grapheme') !== null
+    ? plain(text)
+    : false;
+
+/** The segments of a text of plain letters, without cutting it. */
+function letters(text) {
+  const at = (index) => ({ segment: text[index], index, input: text });
+  const from = (start) => ({
+    [Symbol.iterator]() {
+      let index = start;
+      return {
+        next: () =>
+          index < text.length
+            ? { value: at(index++), done: false }
+            : { value: undefined, done: true },
+      };
+    },
+  });
+  return {
+    ...from(0),
+    from,
+    /** Each unit is one segment, so the text serves as their list. */
+    texts: text,
+    containing: (unit) => (unit >= 0 && unit < text.length ? at(Math.trunc(unit)) : undefined),
+  };
+}
 export const createNativeGraphemeSegmenter = () => createTextSegmenter('grapheme');
+/** The browser cuts a whole paragraph for each of its lines. Most have nothing to cut. */
+export function createLetterSegmenter() {
+  const segmenter = createTextSegmenter('grapheme');
+  if (current || webEntry(dataConstructor(), 'grapheme')?.value !== segmenter) return segmenter;
+  return {
+    segment: (text) =>
+      typeof text === 'string' && plain(text) ? letters(text) : segmenter.segment(text),
+  };
+}
+/** The texts of all segments, in an array or in a string of single letters. */
+export const segmentTexts = (segments) =>
+  segments.texts ?? [...segments].map(({ segment }) => segment);
 export const createNativeWordSegmenter = () => createTextSegmenter('word');

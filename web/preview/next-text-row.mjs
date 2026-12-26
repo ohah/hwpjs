@@ -1,4 +1,4 @@
-import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
+import { createLetterSegmenter } from './text-boundary-platform.mjs';
 import { DEFAULT_ROW_HEIGHT, DEFAULT_TEXT_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
 import {
   MINIMUM_LINE_ROOM,
@@ -33,7 +33,7 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
     startUnit > paragraph.text.length
   )
     throw new RangeError('InvalidLayoutBounds');
-  const segments = createNativeGraphemeSegmenter().segment(paragraph.text);
+  const segments = createLetterSegmenter().segment(paragraph.text);
   if (!Number.isInteger(endUnit) || endUnit < startUnit || endUnit > paragraph.text.length)
     throw new RangeError('InvalidLayoutBounds');
   if (startUnit < paragraph.text.length && segments.containing(startUnit)?.index !== startUnit)
@@ -65,7 +65,7 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
   const boundaries = [{ unit: startUnit, x: numberPrefix?.width ?? 0 }];
   const lineWidth = createTextLineWidth(boundaries, numberPrefix?.width ?? 0);
   const tabs = createTabRowState();
-  for (const part of segments) {
+  for (const part of segments.from?.(startUnit) ?? segments) {
     if (part.index < startUnit) continue;
     if (part.index >= lineEnd) break;
     if (isHardLineBreak(part.segment)) {

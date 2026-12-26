@@ -1,5 +1,5 @@
 import { isPositionedBodySource } from './positioned-row-fragments.mjs';
-import { graphemeUnits } from './text-input.mjs';
+import { graphemeBounds } from './text-input.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 
 // 기존 줄 나눔만 합칩니다. 표·간격·단 선언과 원본에서 빠진 구간은 합성하지 않습니다.
@@ -59,7 +59,7 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } 
       return fail('UnsupportedBodyRowOwner');
     let boundary = bounds.get(key);
     if (!boundary) {
-      boundary = new Set(graphemeUnits(p.text));
+      boundary = graphemeBounds(p.text);
       bounds.set(key, boundary);
     }
     if (

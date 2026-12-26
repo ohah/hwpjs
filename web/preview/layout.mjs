@@ -1,5 +1,5 @@
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
-import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
+import { createLetterSegmenter, segmentTexts } from './text-boundary-platform.mjs';
 // Logical grapheme flow consumed by page layout; not full Hancom text shaping.
 import { DEFAULT_ROW_HEIGHT, DEFAULT_TEXT_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
 import {
@@ -48,7 +48,7 @@ export function layoutContent(
   if (typeof includeTerminalAfter !== 'boolean' || typeof compactTerminalAdvance !== 'boolean')
     throw new RangeError('InvalidLayoutBounds');
   const rows = [];
-  const segments = createNativeGraphemeSegmenter();
+  const segments = createLetterSegmenter();
   let limited = content.limited,
     height = 0,
     spatialRows = false;
@@ -245,7 +245,7 @@ export function layoutContent(
         ...(numberPrefix ? { numberPrefix } : {}),
         ...tabs.fields(),
       });
-      const parts = [...segments.segment(value)].map(({ segment }) => segment);
+      const parts = segmentTexts(segments.segment(value));
       const endLine = () => {
         if (!push(row(), p)) return false;
         startUnit += line.length;

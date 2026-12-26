@@ -2,7 +2,7 @@ import { isPositionedBodySource } from './positioned-row-fragments.mjs';
 import { measurePicturePageTextLine } from './picture-page-text-line.mjs';
 import { paragraphReferenceGeometry } from './paragraph-geometry.mjs';
 import { DEFAULT_ROW_HEIGHT } from './row-geometry.mjs';
-import { graphemeUnits } from './text-input.mjs';
+import { graphemeBounds } from './text-input.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { firstLineUnit } from './paragraph-slice.mjs';
 
@@ -27,7 +27,7 @@ export function measureReservedBodyRow(source, context, reservations, measure) {
     typeof measure !== 'function'
   )
     return fail('InvalidReservedBodyRow');
-  const bounds = new Set(graphemeUnits(p.text));
+  const bounds = graphemeBounds(p.text);
   if (
     !bounds.has(source.startUnit) ||
     !bounds.has(end) ||

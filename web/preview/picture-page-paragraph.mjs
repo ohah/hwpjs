@@ -1,5 +1,5 @@
 import { measurePicturePageTextLine } from './picture-page-text-line.mjs';
-import { graphemeUnits } from './text-input.mjs';
+import { graphemeBounds } from './text-input.mjs';
 import { paragraphLineProbeHeight } from './paragraph-line-probe-height.mjs';
 import { DEFAULT_ROW_HEIGHT } from './row-geometry.mjs';
 
@@ -19,7 +19,7 @@ export function layoutPicturePageParagraph(
     typeof paragraph.text !== 'string' ||
     paragraph.clipped ||
     !Number.isSafeInteger(startUnit) ||
-    !graphemeUnits(paragraph.text).includes(startUnit)
+    !graphemeBounds(paragraph.text).has(startUnit)
   )
     return unavailable('InvalidPicturePageParagraphStart');
   if (

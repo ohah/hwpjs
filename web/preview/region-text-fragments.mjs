@@ -1,4 +1,4 @@
-import { createNativeGraphemeSegmenter } from './text-boundary-platform.mjs';
+import { createLetterSegmenter, segmentTexts } from './text-boundary-platform.mjs';
 // 같은 줄의 분리된 영역을 순서대로 소비합니다.
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { textMeasurement } from './text-measurement.mjs';
@@ -26,7 +26,7 @@ export function regionTextFragments(
     startUnit > text.length
   )
     throw new RangeError('InvalidFragmentStart');
-  const segments = createNativeGraphemeSegmenter();
+  const segments = createLetterSegmenter();
   if (
     startUnit !== text.length &&
     segments.segment(text).containing(startUnit)?.index !== startUnit
@@ -42,7 +42,7 @@ export function regionTextFragments(
       throw new RangeError('InvalidFragmentRegions');
     previousEnd = region.x + region.width;
   }
-  const parts = [...segments.segment(text.slice(startUnit))].map(({ segment }) => segment);
+  const parts = segmentTexts(segments.segment(text.slice(startUnit)));
   const fragments = [];
   let unit = startUnit;
   if (

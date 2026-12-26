@@ -1,4 +1,5 @@
 import { unmarkedText } from './field-marks.mjs';
+import { hasPlainLetters } from './text-boundary-platform.mjs';
 
 let segments, words;
 function createSegmenter(granularity) {
@@ -59,6 +60,12 @@ export function textChange(before, after, selection = null) {
     newEnd++;
   }
   return { startUnit: start, endUnit: oldEnd, text: after.slice(start, newEnd) };
+}
+/** Where the caret may stand in a text. Asking for one place does not cut the whole text. */
+export function graphemeBounds(text) {
+  if (hasPlainLetters(text))
+    return { has: (unit) => Number.isSafeInteger(unit) && unit >= 0 && unit <= text.length };
+  return new Set(graphemeUnits(text));
 }
 export function graphemeUnits(text) {
   return [...(segments ??= createSegmenter('grapheme')).segment(text)]
