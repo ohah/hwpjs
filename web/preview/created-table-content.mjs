@@ -73,6 +73,11 @@ export function attachCreatedTables(editor, content, available, maxUnits, sectio
       if (!paragraph.editable) paragraph.readOnlyReason = 'UnsupportedCreatedTableHostEdit';
     }
   content.readOnly = !content.paragraphs.some((paragraph) => paragraph.editable);
+  return attachCreatedTableAbilities(editor, content, available);
+}
+
+/** They follow from the editor alone, and turn on with its history. */
+export function attachCreatedTableAbilities(editor, content, available) {
   content.tableCreationAvailable = available;
   content.createdTableGridAvailable = available && editor.supportsCreatedTableGrid?.() === true;
   content.createdCellPropertiesAvailable =

@@ -16,6 +16,7 @@ export function createReaderRuntime(options?: ReaderRuntimeOptions): {
     ownerWindowProjection?: RuntimeProjectionPreference,
   ): Promise<RuntimeReply>;
   outcome(reply: RuntimeReply): NonNullable<RuntimeReply['meta']>;
+  keepContent(reply: RuntimeReply, content: unknown): void;
   dispose(): Promise<void>;
 };
 

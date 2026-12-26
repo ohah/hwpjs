@@ -130,6 +130,8 @@ import { createHwpxPasswordDecoder } from '../../js/hwpx-password.mjs';
 import { createHwp5PasswordDecoder } from '../../js/hwp5-password.mjs';
 import { requirePasswordRemovalConsent } from './password-policy.mjs';
 import { displayHwpxContent, HWPX_DISPLAY_BOUNDS } from './hwpx-content.mjs';
+import { currentTextPreview, outlineContent, savedTextPreview } from './hwpx-current-text.mjs';
+import { typedContent } from './hwpx-typed-content.mjs';
 import { projectHwpxWindow } from './hwpx-window-projection.mjs';
 import { attachHwpxStyles } from './hwpx-style-content.mjs';
 import { attachTabDefinitions } from './tab-definition-content.mjs';
@@ -371,6 +373,22 @@ export function createReaderRuntime({
       'hwp5_edit_para_shape_id',
       'hwp5_edit_set_paragraph_format',
     ].every((name) => hasWasmFunction(module, name));
+  }
+  let savedTextReader;
+  // The display of the last reply as its receiver keeps it, and the reply that may become it.
+  let displayedContent = null,
+    lastReplied = null;
+  /** After an edit of texts or paragraphs. The save shows that the edited document can be saved. */
+  async function refreshHwpxText(typed = false) {
+    if (savedTextReader?.module !== module)
+      savedTextReader = { module, reader: await createHwpxReader(module) };
+    const { reader } = savedTextReader;
+    let saved = editor.saveForDisplay();
+    const read = () => reader.readTextEvents(saved ?? editor.saveForDisplay());
+    preview = typed
+      ? savedTextPreview(preview, read)
+      : currentTextPreview(editor, read, hasWasmFunction(module, 'hwpx_edit_created_tables'));
+    saved = undefined;
   }
   async function refreshHwp5PreviewFallback() {
     if (historyEnabled && editor?.supportsCurrentTextPreview?.()) return;
@@ -1158,7 +1176,8 @@ export function createReaderRuntime({
       const count = Math.min(documentWindow.count, preview.paragraphCount - offset);
       projected = projectHwpxWindow(editor, preview, { offset, count });
     }
-    const content = projected ?? displayHwpxContent(preview);
+    const outlined = !projected && preview.outline !== undefined;
+    const content = projected ?? (outlined ? outlineContent(preview) : displayHwpxContent(preview));
     if (!content.window && editor?.supportsHyperlinkEdit?.() === true)
       content.hwpxHyperlinkEditVersion = 1;
     if (!content.window && editor?.supportsHyperlinkDiscovery?.() === true)
@@ -1309,7 +1328,7 @@ export function createReaderRuntime({
       previousMerge = new Map();
     const neighborAvailable = hasWasmFunction(module, 'hwpx_edit_paragraph_neighbors');
     for (const section of new Set(content.paragraphs.map((p) => p.section))) {
-      for (const row of editor.paragraphTextSnapshot(section))
+      for (const row of outlined ? preview.outline[section] : editor.paragraphTextSnapshot(section))
         currentText.set(`${section}:${row.paragraph - 1}`, row);
       if (neighborAvailable) {
         const neighbors = editor.paragraphNeighbors(section);
@@ -1404,15 +1423,20 @@ export function createReaderRuntime({
         }
       }
       const readOnly = !paragraph.clipped && !paragraph.plainEditable && !paragraph.anchorEditable;
-      if (
+      const projectedUnits =
         (paragraph.fieldLabels.length || (readOnly && !paragraph.fieldReadOnlyReason)) &&
         hasWasmFunction(module, 'hwpx_edit_field_label_display_text')
-      )
-        units += (paragraph.fieldLabels.length ? projectFieldLabelDisplay : projectReadOnlyDisplay)(
-          editor,
-          paragraph,
-          HWPX_DISPLAY_BOUNDS.maxUnits - units + paragraph.text.length,
-        );
+          ? (paragraph.fieldLabels.length ? projectFieldLabelDisplay : projectReadOnlyDisplay)(
+              editor,
+              paragraph,
+              HWPX_DISPLAY_BOUNDS.maxUnits - units + paragraph.text.length,
+            )
+          : null;
+      if (projectedUnits !== null) units += projectedUnits;
+      else if (outlined && readOnly) {
+        paragraph.text = preview.savedText(paragraph.section, paragraph.paragraph);
+        units += paragraph.text.length;
+      }
       // Text of a form field, shown with its objects by now, is no different: they go with their side.
       paragraph.anchoredSplitAvailable =
         !paragraph.clipped &&
@@ -5756,8 +5780,7 @@ export function createReaderRuntime({
           }
         }
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
           reply({ kind: message.kind, changed, content: hwpxDisplay() });
         } else {
           // Restore every derived paragraph/control/formula from native state.
@@ -5796,8 +5819,7 @@ export function createReaderRuntime({
             );
           } else editor.mergeParagraph(target);
           applied = true;
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
           const content = hwpxDisplay();
           const splitParagraph =
             message.kind === 'split'
@@ -5873,6 +5895,15 @@ export function createReaderRuntime({
             throw new Error('InvalidTextPosition');
           const plainTextSplice =
             message.kind === 'splice' && editor.canEdit(message.section, message.paragraph + 1);
+          const before =
+            plainTextSplice &&
+            historyEnabled &&
+            !documentWindow &&
+            displayedContent?.editor === editor &&
+            displayedContent.revision === editor.historyRevision()
+              ? displayedContent.content
+              : null;
+          let typed = null;
           if (message.kind === 'format') {
             displayResources.invalidate();
             editor.setCharacterFormat({ ...message, paragraph: message.paragraph + 1 });
@@ -5949,11 +5980,11 @@ export function createReaderRuntime({
             });
             // 글자만 바꾼 편집은 머리 자료와 표 속성을 건드리지 않습니다.
             if (replaced) displayResources.invalidate();
+            else if (before) typed = typedContent(editor, before, message);
           }
           applied = true;
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
-          reply({ kind: message.kind, content: hwpxDisplay() });
+          await refreshHwpxText(typed !== null);
+          reply({ kind: message.kind, content: typed ?? hwpxDisplay() });
           return;
         }
         const replaced =
@@ -6151,6 +6182,10 @@ export function createReaderRuntime({
               ? null
               : false;
       displayResources.finishRequest(Boolean(response.error), response);
+      lastReplied =
+        historyEnabled && response.content?.format === 'hwpx' && !response.error
+          ? { response, editor, revision }
+          : null;
       outcomes.set(
         response,
         atomicOutcome
@@ -6214,6 +6249,8 @@ export function createReaderRuntime({
     } finally {
       if (protectionRemoved) bytes?.fill(0);
       module = bytes = preview = editor = format = undefined;
+      savedTextReader = undefined;
+      displayedContent = lastReplied = null;
       lastHistoryRevision = undefined;
       historyPoisoned =
         historyEnabled =
@@ -6229,6 +6266,11 @@ export function createReaderRuntime({
     // Kept out of the legacy wire; the core adapter attaches this as meta.
     outcome(reply) {
       return { ...outcomes.get(reply) };
+    },
+    /** Hands back the copy of the content of the last reply; what stays the same is taken from it. */
+    keepContent(reply, content) {
+      if (lastReplied && lastReplied.response === reply && lastReplied.revision !== undefined)
+        displayedContent = { ...lastReplied, response: null, content };
     },
     request(input, admission, ownerWindowProjection = false) {
       if (admission !== undefined && typeof admission !== 'function')

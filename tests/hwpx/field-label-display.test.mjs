@@ -14,7 +14,7 @@ test('field display errors preserve spelling and remove unsafe label coordinates
   assert.equal(projectFieldLabelDisplay({ fieldLabelDisplayText: () => '\ufffc' }, row, 1), 1);
   assert.equal(row.text, '\ufffc');
   const failed = { ...row, fieldLabels: [...row.fieldLabels] };
-  assert.equal(projectFieldLabelDisplay({ fieldLabelDisplayText: () => 'xx' }, failed, 1), 0);
+  assert.equal(projectFieldLabelDisplay({ fieldLabelDisplayText: () => 'xx' }, failed, 1), null);
   assert.equal(failed.text, '\ufffc');
   assert.deepEqual(failed.fieldLabels, []);
   assert.equal(failed.fieldReadOnlyReason, 'FieldLabelDisplayBudgetExceeded');
@@ -85,12 +85,12 @@ test('a read-only paragraph shows its objects in place and keeps its text on ref
   assert.equal(projectReadOnlyDisplay(editor, paragraph, 10), 2);
   assert.equal(paragraph.text, '\ufffc글');
   const kept = { section: 0, paragraph: 45, text: '글' };
-  assert.equal(projectReadOnlyDisplay(editor, kept, 1), 0);
+  assert.equal(projectReadOnlyDisplay(editor, kept, 1), null);
   const refusing = {
     fieldLabelDisplayText() {
       throw new Error('UnsupportedFieldLabelContent');
     },
   };
-  assert.equal(projectReadOnlyDisplay(refusing, kept, 10), 0);
+  assert.equal(projectReadOnlyDisplay(refusing, kept, 10), null);
   assert.equal(kept.text, '글');
 });

@@ -51,6 +51,7 @@ export function createWorkerReaderDataRuntime(options: {
           : { ...(base.content as object) };
       const reply = own({ ...raw, content, meta });
       last = { id: (base?.id ?? 0) + 1, content: reply.content };
+      backend.keepContent(raw, reply.content);
       shared.set(reply, { id: last.id, ...(base ? { base: base.id, patch } : {}) });
       return reply;
     },
