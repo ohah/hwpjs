@@ -33,7 +33,7 @@ export async function exportHTML(
 
 `wasm`은 필수이며 함수가 파일이나 네트워크에서 자동으로 읽지 않습니다. `embedImages`는 `supported`(기본) 또는 `none`, 선택 옵션은 `title`과 `fragment`입니다. 반환값은 HTML 문자열이며 파일 저장 영수증을 반환하는 CLI `export-html`과 구분합니다. 의미 HTML은 원본 서식·페이지 배치 동등성이나 무손실 변환을 보장하지 않습니다. 미지원 이미지와 미관측 내용은 경고·참조로 남깁니다.
 
-HWP 파일을 HWPX로 바꿀 때는 `toHwpx`를 씁니다. 결과의 `losses`는 HWPX에 옮기지 못한 것의 종류(`kind`), 개수(`count`), 처음 나온 자리(`section`, `paragraph`)이며 모두 옮겼으면 비어 있습니다. 열어 둔 문서는 `editor.save({ format: 'hwpx' })`로 같은 결과를 얻습니다. 배포용 문서와 암호 문서는 거절합니다.
+HWP 파일은 `toHwpx`로, HWPX 파일은 `toHwp5`로 변환합니다. 열어 둔 HWPX 문서는 `editor.save({ format: 'hwp5' })`로 HWP 사본을 얻습니다. 결과의 `losses`는 대상 형식에 옮기지 못한 것의 종류(`kind`), 개수(`count`), 처음 나온 자리(`section`, `paragraph`)이며 모두 옮겼으면 비어 있습니다. 열어 둔 문서는 `editor.save({ format: 'hwpx' })`로 같은 결과를 얻습니다. 배포용 문서와 암호 문서는 거절합니다.
 
 ```ts
 import { toHwpx } from '@ohah/hwpjs';

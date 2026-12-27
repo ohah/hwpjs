@@ -204,7 +204,7 @@ HWPX 조합 차트는 [CLI와 같은 `chart-create` 작업](./cli.md#hwpx-조합
 }
 ```
 
-`convert_document`는 HWP를 HWPX로 바꿀 때 서식·표·그림·개체를 함께 옮깁니다. 기본 `lossPolicy: "reject"`는 옮기지 못하는 것이 하나라도 있으면 목록과 함께 거부하고, `report`는 빼고 바꾼 뒤 목록을 보고합니다. HWPX를 HWP로 바꾸는 전체 변환은 거부합니다. 사용자가 본문만 이관하는 손실을 선택한 경우 `text-only`를 명시합니다. 공개 npm 0.1.1에는 전체 변환이 아직 없습니다.
+`convert_document`는 HWP와 HWPX를 양방향으로 바꾸며 서식·표·그림을 함께 옮깁니다. 기본 `lossPolicy: "reject"`는 옮기지 못하는 것이 하나라도 있으면 목록과 함께 거부하고, `report`는 빼고 바꾼 뒤 목록을 보고합니다. HWPX를 HWP로 바꾸면 차트, 필드의 동작과 일부 그림 효과가 빠질 수 있습니다. 사용자가 본문만 이관하는 손실을 선택한 경우 `text-only`를 명시합니다. 공개 npm 0.1.1에는 전체 변환이 아직 없습니다.
 
 ```json
 {
