@@ -191,9 +191,12 @@ test "actual memo document permits a field-disjoint body paragraph without chang
     defer protection.deinit(a);
     try std.testing.expectEqual(.retained_memo, protection.mode);
     try std.testing.expect(!protection.protected_paragraphs[target]);
-    for (spans) |span| for (span.begin.paragraph..span.end.paragraph + 1) |paragraph| {
-        if (doc.sections[0].paragraphs[paragraph].parent_node == null) try std.testing.expect(protection.protected_paragraphs[paragraph]);
-    };
+    try std.testing.expectEqual(@as(usize, 15), spans.len);
+    for (spans) |span| {
+        try std.testing.expectEqual(@import("hwp5/body/control_rules.zig").id("%%me"), span.field_id);
+        try std.testing.expectEqual(span.begin.paragraph, span.end.paragraph);
+        try std.testing.expect(!protection.protected_paragraphs[span.begin.paragraph]);
+    }
     try std.testing.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = target, .start_unit = 0, .end_unit = 0, .utf8 = "본문검증" } }));
     const saved = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
@@ -238,9 +241,9 @@ test "actual memo document permits a field-disjoint body paragraph without chang
     const undone = try session.save(a, .{});
     defer a.free(undone.bytes);
     try std.testing.expectEqualSlices(u8, input, undone.bytes);
-    // A field-bearing root paragraph remains blocked; failed input keeps redo.
-    const protected_paragraph = spans[0].begin.paragraph;
-    try std.testing.expectError(error.UnsupportedSectionControl, history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = protected_paragraph, .start_unit = 0, .end_unit = 0, .utf8 = "금지" } }));
+    // Text in a local memo is editable. Removing a marker as text must still preserve redo.
+    const begin = spans[0].begin;
+    try std.testing.expectError(error.UnsupportedControlDeletion, history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = begin.paragraph, .start_unit = begin.unit - 8, .end_unit = begin.unit, .utf8 = "" } }));
     try std.testing.expect(try history.redo(session));
     const redone = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(redone.bytes);

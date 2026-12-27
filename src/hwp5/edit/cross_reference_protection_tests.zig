@@ -1,6 +1,6 @@
 const std = @import("std");
 
-test "original cross reference spans protect all thirteen derived labels without opening source policy" {
+test "original cross reference spans protect all thirteen derived labels when retaining local fields" {
     const a = std.testing.allocator;
     const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "reference/rhwp/samples/pic-in-head-01.hwp", a, .limited(16_000_000));
     defer a.free(input);
@@ -31,7 +31,7 @@ test "original cross reference spans protect all thirteen derived labels without
     const outside: @import("plain_text.zig").Splice = .{ .section = 0, .paragraph = 0, .start_unit = 0, .end_unit = 0, .utf8 = "검증" };
     try std.testing.expect(!(try @import("field_result_protection.zig").validate(a, bytes, source.header.version(), doc.sections[0], bindings, outside)));
     try std.testing.checkAllAllocationFailures(a, protectionAllocationCase, .{ bytes, source.header.version(), doc.sections[0], bindings, outside });
-    try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateFieldTransaction(a, bytes, source.header.version()));
+    try @import("source_policy.zig").validateFieldTransaction(a, bytes, source.header.version());
     const saved = try @import("text_section_writer.zig").write(a, bytes, doc.sections[0], source.header.version(), 32 * 1024 * 1024);
     defer a.free(saved);
     try std.testing.expectEqualSlices(u8, bytes, saved);

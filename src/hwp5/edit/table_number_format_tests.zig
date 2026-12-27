@@ -67,9 +67,12 @@ fn verify(path: []const u8, distribution: bool) !void {
             try std.testing.expectEqualSlices(u8, record.raw, actual.raw);
         }
         try std.testing.expect((try nextRetained(&right)) == null);
-        // Generic field transactions still require supported materialization;
-        // only the text-splice entry may retain protected table-number labels.
-        if (try @import("source_policy.zig").hasNamedFields(before)) try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateFieldTransaction(a, before, original.header.version()));
+        // Local labels must survive without resolving or rewriting their targets.
+        const policy = @import("source_policy.zig");
+        if (try policy.hasNamedFields(before)) {
+            try policy.validateFieldTransaction(a, before, original.header.version());
+            try policy.validateFieldTransaction(a, after, reopened.header.version());
+        }
     }
 }
 
@@ -115,17 +118,14 @@ test "table number character format source validation cleans every partial alloc
     }
     try std.testing.expect(small.items.len > 0);
     // An orphan target is retained for formatting and protected text splices.
-    // Generic field transactions do not gain result materialization permission.
     try @import("../../testing/allocation_failures.zig").check(@import("source_policy.zig").validateCharacterFormat, .{ @as([]const u8, small.items), source.header.version() });
     // An untouched section may retain this exact local table-number label.
-    // This permission does not extend to editing the field-bearing section.
     try @import("../../testing/allocation_failures.zig").check(@import("source_policy.zig").validateUnselectedTextSection, .{ @as([]const u8, small.items), source.header.version() });
     try @import("../../testing/allocation_failures.zig").check(@import("source_policy.zig").validateFieldTextTransaction, .{ @as([]const u8, small.items), source.header.version() });
     try @import("../../testing/allocation_failures.zig").check(retainedFieldTextAllocationCase, .{ @as([]const u8, small.items), source.header.version() });
-    try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateUnselectedSection(a, small.items, source.header.version()));
-    try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateFieldTransaction(a, small.items, source.header.version()));
-    // Same-length command mutation: page references must not inherit the new
-    // character-only table-number permission merely because topology is valid.
+    try @import("source_policy.zig").validateUnselectedSection(a, small.items, source.header.version());
+    try @import("source_policy.zig").validateFieldTransaction(a, small.items, source.header.version());
+    // Local number and page displays are both retained. Unknown display kinds must fail.
     var records = framing.Iterator.init(small.items, .{});
     while (try records.next()) |record| {
         if (record.tag != 71) continue;
@@ -146,16 +146,22 @@ test "table number character format source validation cleans every partial alloc
                     std.mem.writeInt(u16, small.items[offset + unit + 2 ..][0..2], kind, .little);
                     try @import("../../testing/allocation_failures.zig").check(retainedFieldTextAllocationCase, .{ @as([]const u8, small.items), source.header.version() });
                     try @import("../../testing/allocation_failures.zig").check(@import("source_policy.zig").validateUnselectedTextSection, .{ @as([]const u8, small.items), source.header.version() });
-                    try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateFieldTransaction(a, small.items, source.header.version()));
+                    try @import("source_policy.zig").validateFieldTransaction(a, small.items, source.header.version());
                 }
                 std.mem.writeInt(u16, small.items[offset + unit + 2 ..][0..2], '0', .little);
             }
             if (separators != 2) continue;
             try std.testing.expectEqual(@as(u16, '1'), std.mem.readInt(u16, properties.command[unit + 2 ..][0..2], .little));
             std.mem.writeInt(u16, small.items[offset + unit + 2 ..][0..2], '0', .little);
-            try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateCharacterFormat(a, small.items, source.header.version()));
-            try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateUnselectedTextSection(a, small.items, source.header.version()));
-            try std.testing.expectError(error.UnsupportedSectionControl, @import("source_policy.zig").validateFieldTextTransaction(a, small.items, source.header.version()));
+            try @import("source_policy.zig").validateCharacterFormat(a, small.items, source.header.version());
+            try @import("source_policy.zig").validateUnselectedTextSection(a, small.items, source.header.version());
+            try @import("source_policy.zig").validateFieldTextTransaction(a, small.items, source.header.version());
+            const policy = @import("source_policy.zig");
+            try policy.validateFieldTransaction(a, small.items, source.header.version());
+            std.mem.writeInt(u16, small.items[offset + unit + 2 ..][0..2], '9', .little);
+            for ([_]@TypeOf(&policy.validateFieldTransaction){ &policy.validateFieldTransaction, &policy.validateFieldTextTransaction, &policy.validateUnselectedTextSection, &policy.validateCharacterFormat }) |validate| {
+                try std.testing.expectError(error.UnsupportedCrossReferenceContent, validate(a, small.items, source.header.version()));
+            }
             return;
         }
     }
