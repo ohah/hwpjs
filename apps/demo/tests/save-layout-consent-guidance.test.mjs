@@ -31,7 +31,8 @@ const runSave = new AsyncFunction(
   'setTimeout',
   'confirmLayoutSave',
   'settleUnsaved',
-  saveBody,
+  // Include the controller's closing brace and its save/download helpers.
+  'return save(); async function save() {' + saveBody + '\n}',
 );
 function harness() {
   const doc = new Document(),
@@ -39,6 +40,7 @@ function harness() {
     effects = [],
     calls = [],
     notes = [],
+    settled = [],
     listeners = new Set();
   const create = doc.createElement.bind(doc);
   doc.createElement = (tag) => {
@@ -105,6 +107,7 @@ function harness() {
     calls,
     effects,
     notes,
+    settled,
     listeners,
     setState(patch, publish = true) {
       state = { ...state, ...patch };
@@ -144,8 +147,7 @@ function harness() {
           asked++;
           return answer();
         },
-        // Nothing is carried over to another example here.
-        () => {},
+        (id) => settled.push(id),
       );
     },
   };
@@ -167,7 +169,7 @@ function assertUntouched(h) {
 const asking = '저장하기 전에 줄 배치 안내를 확인하세요.';
 const laidOutAgain = async (options) => {
   if (!options.allowStaleLayout) throw new Error('LayoutReflowRequired');
-  return { bytes: Uint8Array.of(1, 2), format: 'hwp5' };
+  return { bytes: Uint8Array.of(1, 2), format: 'hwp5', documentId: 'doc-a' };
 };
 
 test('one answer saves the file, and the same document does not ask again', async () => {
@@ -187,6 +189,7 @@ test('one answer saves the file, and the same document does not ask again', asyn
   assert.deepEqual(h.notes, [asking, '파일을 저장했습니다.']);
   await h.run();
   assert.equal(h.asked, 1);
+  assert.deepEqual(h.settled, ['doc-a', 'doc-a']);
   assert.equal(h.calls.length, 3);
   assert.equal(h.effects.filter((effect) => effect[0] === 'download').length, 2);
   h.setState({ documentId: 'doc-b' });
@@ -315,12 +318,13 @@ for (const format of ['hwp5', 'hwpx'])
     async () => {
       const h = harness();
       h.setState({ content: { format } });
-      h.setBehavior(async () => ({ bytes: Uint8Array.of(1, 2), format }));
+      h.setBehavior(async () => ({ bytes: Uint8Array.of(1, 2), format, documentId: 'doc-a' }));
       await h.run();
       assert.equal(h.calls.length, 1);
       assert.equal(h.input.checked, false);
       assert.deepEqual(h.effects, [['url'], ['download', 'sample.hwp'], ['revoke', 'blob:fake']]);
       assert.deepEqual(h.notes, ['파일을 저장했습니다.']);
+      assert.deepEqual(h.settled, ['doc-a']);
       assert.deepEqual(new Uint8Array(await h.savedBlob.arrayBuffer()), Uint8Array.of(1, 2));
       assert.equal(h.savedBlob.type, 'application/octet-stream');
       h.policy.dispose();

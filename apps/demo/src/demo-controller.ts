@@ -151,7 +151,12 @@ import {
   getSelectionFormatting,
   SET_CHARACTER_FONT_NAME_COMMAND,
 } from '@hwpjs/core';
-import { createEditor, createParagraphSelection, type HeadlessEditor } from '@hwpjs/core';
+import {
+  createEditor,
+  createParagraphSelection,
+  type HeadlessEditor,
+  type SaveResult,
+} from '@hwpjs/core';
 // The fixed structural boundary is shared with Canvas navigation.
 import { hwp5StructuralEditableStart } from '../../../js/hwp5-structural-edit-boundary.mjs';
 import { createWorkerRuntimeFactory } from '@hwpjs/core/runtime';
@@ -2244,14 +2249,14 @@ export async function mountDemo(
         throw saveAsFailure(error);
       });
       if (!choice) note('저장을 취소했습니다.');
-      else download(choice.result.bytes, choice.name);
+      else download(choice.result, choice.name);
       focusDocument();
       return;
     }
     if (action.command !== 'save') throw Error('UnsupportedDemoAction');
     const result = await saveBytes();
     if (!result) note('저장을 취소했습니다.');
-    else download(result.bytes, documentDownloadName(filename, result.format));
+    else download(result, documentDownloadName(filename, result.format));
   }
   /** Null when the person keeps the document unsaved. */
   async function saveBytes(format?: 'hwpx') {
@@ -2267,7 +2272,7 @@ export async function mountDemo(
       return editor.save(options());
     }
   }
-  function download(source: Uint8Array, name: string) {
+  function download({ bytes: source, documentId, losses }: SaveResult, name: string) {
     const bytes = new Uint8Array(source.length);
     bytes.set(source);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
@@ -2278,7 +2283,7 @@ export async function mountDemo(
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    settleUnsaved(saveDocumentId);
+    if (!losses?.length) settleUnsaved(documentId);
     note('파일을 저장했습니다.');
   }
   const shell = createDemoShell(root, {
