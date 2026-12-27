@@ -73,16 +73,28 @@ test "HWPX note edit actual four bodies preserve numbers save reopen and restore
     defer a.free(saved);
     var reopened = try @import("editor_session.zig").open(a, saved, .{});
     defer reopened.deinit();
+    try std.testing.expectEqual(session.sections[0].sites.items.len, reopened.sections[0].sites.items.len);
     for (session.sections[0].sites.items, reopened.sections[0].sites.items) |expected, actual| try std.testing.expectEqualStrings(expected.text, actual.text);
     const original = &session.sections[0].tree;
     const updated = &reopened.sections[0].tree;
+    const uri = @import("document_xml.zig").paragraph_uri;
     var count: usize = 0;
-    for (original.elements, updated.elements, 0..) |before, after, index| {
-        if (!before.is(@import("document_xml.zig").paragraph_uri, "autoNum")) continue;
-        try std.testing.expect(after.is(@import("document_xml.zig").paragraph_uri, "autoNum"));
-        try std.testing.expectEqualSlices(u8, original.sourceOf(index), updated.sourceOf(index));
-        count += 1;
+    var next: usize = 0;
+    // The four edited notes and their two host paragraphs lose their stale line caches.
+    // Compare the remaining tags in order and the entire numbering subtrees byte for byte.
+    for (original.elements, 0..) |before, index| {
+        if (before.is(uri, "linesegarray") or before.is(uri, "lineseg")) continue;
+        try std.testing.expect(next < updated.elements.len);
+        const after = updated.elements[next];
+        try std.testing.expectEqualSlices(u8, original.source[before.start_tag.start..before.start_tag.end], updated.source[after.start_tag.start..after.start_tag.end]);
+        if (before.is(uri, "autoNum")) {
+            try std.testing.expect(after.is(uri, "autoNum"));
+            try std.testing.expectEqualSlices(u8, original.sourceOf(index), updated.sourceOf(next));
+            count += 1;
+        }
+        next += 1;
     }
+    try std.testing.expectEqual(updated.elements.len, next);
     try std.testing.expectEqual(@as(usize, 4), count);
     try std.testing.expectError(error.UnsupportedParagraphControl, session.splice(0, 1, 0, 0, "x"));
     for ([_]usize{ 2, 3, 5, 6 }) |paragraph| {
