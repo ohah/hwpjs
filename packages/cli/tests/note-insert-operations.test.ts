@@ -66,13 +66,16 @@ test('note operations reject invalid payloads, owned addresses, and unresolved c
 });
 
 const wasm = process.env.HWPJS_TEST_WASM;
-for (const [enginePath, multiline] of [
-  [wasm, false],
-  [process.env.HWPJS_TEST_HWPX_NOTE_MULTILINE_WASM, true],
+for (const [enginePath, multiline, controls] of [
+  [wasm, false, false],
+  [wasm, false, true],
+  [process.env.HWPJS_TEST_HWPX_NOTE_MULTILINE_WASM, true, false],
+  [process.env.HWPJS_TEST_HWPX_NOTE_MULTILINE_WASM, true, true],
 ] as const)
   test(
     'MCP inserts and deletes both HWPX note kinds with ' +
-      (multiline ? 'multiple paragraphs' : 'literal text'),
+      (multiline ? 'multiple paragraphs' : 'literal text') +
+      (controls ? ' and inline controls' : ''),
     { skip: !enginePath },
     async (t) => {
       const directory = await mkdtemp(join(tmpdir(), 'hwpjs-cli-note-'));
@@ -87,10 +90,16 @@ for (const [enginePath, multiline] of [
       assert.ok(tool);
       for (const kind of ['footnote-insert', 'endnote-insert'] as const) {
         const base = operation(kind);
+        const firstParagraph = controls ? '첫😀\t문단' : '첫😀 문단';
+        if (controls) base.payload.body += '\t다음\n줄';
         const note = multiline
           ? {
               ...base,
-              payload: { ...base.payload, body: '첫😀 문단\r\n\n마지막', body_paragraphs: true },
+              payload: {
+                ...base.payload,
+                body: `${firstParagraph}\r\n\n마지막`,
+                body_paragraphs: true,
+              },
             }
           : base;
         const outputPath = join(directory, kind + '.hwpx');
@@ -110,7 +119,7 @@ for (const [enginePath, multiline] of [
           sdk.open(inserted);
           assert.equal(sdk.anchorText(0, originalAddress), markedText);
           if (multiline) {
-            assert.equal(sdk.anchorText(0, originalAddress + 1), '\ufffc첫😀 문단');
+            assert.equal(sdk.anchorText(0, originalAddress + 1), '\ufffc' + firstParagraph);
             assert.equal(sdk.anchorText(0, originalAddress + 2), '');
             assert.equal(sdk.anchorText(0, originalAddress + 3), '마지막');
           } else {
@@ -147,7 +156,7 @@ for (const [enginePath, multiline] of [
           assert.ok(
             !reopened
               .anchorText(0, originalAddress + 1)
-              .includes(multiline ? '첫😀 문단' : note.payload.body),
+              .includes(multiline ? firstParagraph : note.payload.body),
           );
           assert.deepEqual(await readFile(outputPath), inserted);
         } finally {

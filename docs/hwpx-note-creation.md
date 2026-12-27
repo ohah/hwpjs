@@ -18,6 +18,12 @@
 
 Native 성공 응답은 `{schemaVersion:1, caret:{section,paragraph,unit,coordinateSpace:'plain'}}`입니다. `paragraph`는 1 기반이고 `unit`은 본문 끝의 UTF16 단위입니다. Core는 새 표시 상태를 만든 뒤 해당 note 본문의 현재 selection을 생성합니다. 이 caret을 만들 수 없거나 성공 후 응답 정리에 실패하면 반영 사실을 유지하고 표시 복구가 필요한 결과로 분류합니다. 재삽입하지 않습니다.
 
+## 생성한 주석 삭제
+
+`note_delete_owner`는 `hp:t`의 직접 자식인 빈 `hp:tab`과 `hp:lineBreak`를 허용합니다. 자식 요소나 본문이 든 제어, 외부 이름 공간의 동명 요소, 텍스트 밖에 놓인 제어는 거부합니다. 삭제 보호 검사와 잠금 검사는 계속 적용합니다.
+
+각주와 미주 모두 삭제한 문서를 저장하고 다시 열어 참조가 사라지는지 확인합니다. 실행 취소와 다시 실행 후에는 저장 결과를 각각 삭제 전과 삭제 후의 바이트와 비교합니다. MCP 검사에서는 탭과 줄바꿈이 있는 한 문단 및 탭과 빈 문단을 포함한 여러 문단을 생성한 뒤 다시 열고 삭제합니다.
+
 ## 공개 경로
 
 - 선택 ABI `hwpx_edit_note_create_version()`은 1, 쓰기 ABI는 `hwpx_edit_insert_note(ptr,size)`입니다. 일반 WASM ABI 번호는 바꾸지 않습니다.

@@ -39,6 +39,15 @@ fn bodyProtection(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig"
     const note = tree.elements[owner.note_node];
     for (tree.elements[owner.note_node + 1 ..], owner.note_node + 1..) |element, node| {
         if (element.start_tag.start >= note.end) break;
+        // Text can contain the empty controls emitted by text_content_xml.
+        // Never admit these names outside text, or skip an opaque subtree.
+        if (element.parent) |parent| {
+            if (tree.elements[parent].is(uri, "t")) {
+                const unit = @import("retained_inline_unit.zig").kind(tree, node) orelse return error.UnsupportedNoteDeleteBody;
+                if (unit != .tab and unit != .line_break) return error.UnsupportedNoteDeleteBody;
+                continue;
+            }
+        }
         var known = false;
         for ([_][]const u8{ "subList", "p", "run", "ctrl", "autoNum", "autoNumFormat", "t", "linesegarray", "lineseg" }) |name| {
             if (element.is(uri, name)) {
@@ -48,7 +57,6 @@ fn bodyProtection(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig"
         }
         if (!known) return error.UnsupportedNoteDeleteBody;
         if (!element.is(uri, "t") and !@import("element_whitespace_gaps.zig").empty(tree, node)) return error.UnsupportedNoteDeleteBody;
-        if (element.is(uri, "t") and element.first_child != null) return error.UnsupportedNoteDeleteBody;
     }
     var cursor: ?usize = owner.note_node;
     while (cursor) |node| : (cursor = tree.elements[node].parent) {

@@ -70,6 +70,35 @@ test "HWPX N02 atomic endnote delete single edge undo redo save reopen" {
     defer a.free(input);
     try lifecycle(a, input, .end);
 }
+test "HWPX N02 note deletion retains inline tabs and breaks on undo and rejects opaque children" {
+    inline for (.{ fixtures.foot, fixtures.end }, .{ .foot, .end }) |marker, kind| {
+        const text = " 본문😀";
+        const mixed = try std.mem.replaceOwned(u8, a, marker, text, "<hp:tab width='200'/>본문<hp:lineBreak/>😀");
+        defer a.free(mixed);
+        try std.testing.expect(!std.mem.eql(u8, marker, mixed));
+        const input = try fixtures.create(a, mixed, fixtures.continuous);
+        defer a.free(input);
+        try lifecycle(a, input, kind);
+    }
+    for ([_][]const u8{
+        "<hp:tab>hidden</hp:tab>",
+        "<hp:lineBreak><hp:tab/></hp:lineBreak>",
+        "<x:tab xmlns:x='urn:other'/>",
+        "<hp:t>nested text</hp:t>",
+        "</hp:t><hp:lineBreak/><hp:t>",
+    }) |unexpected| {
+        const marker = try std.mem.replaceOwned(u8, a, fixtures.foot, " 본문😀", unexpected);
+        defer a.free(marker);
+        const input = try fixtures.create(a, marker, fixtures.continuous);
+        defer a.free(input);
+        var session = try editor.open(a, input, .{});
+        defer session.deinit();
+        try std.testing.expectError(error.UnsupportedNoteDeleteBody, api.owners.observe(a, &session, try selector(&session, .foot), 0));
+        const saved = try session.save();
+        defer a.free(saved);
+        try std.testing.expectEqualSlices(u8, input, saved);
+    }
+}
 test "HWPX N02 nonfirst section deletion retains its real physical ordinal" {
     const input = try fixtures.twoSections(a, fixtures.foot);
     defer a.free(input);

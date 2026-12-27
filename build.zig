@@ -263,6 +263,7 @@ pub fn build(b: *std.Build) void {
         .{ .path = "src/hwpx_note_delete_atomic_probe.zig", .filters = &.{
             "HWPX N02 atomic footnote delete single edge undo redo save reopen",
             "HWPX N02 atomic endnote delete single edge undo redo save reopen",
+            "HWPX N02 note deletion retains inline tabs and breaks on undo and rejects opaque children",
             "HWPX N02 nonfirst section deletion retains its real physical ordinal",
             "HWPX N02 atomic delete allocation failures retain owner history and immutable input",
             "HWPX N02 current number source proof and session binding are revalidated",
