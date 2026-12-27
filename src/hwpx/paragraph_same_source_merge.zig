@@ -17,6 +17,10 @@ pub fn prepare(a: std.mem.Allocator, tree: *const Tree, left: *const model.Parag
     one.column_boundaries = null;
     var two = right.*;
     two.column_boundaries = null;
+    // Anchors and tabs use sentinel indices, not positions in the text-site array.
+    // Leave those rows to the protected merge before remapping any style spans.
+    const head = try @import("field_head_split.zig").isGroup(tree, &.{ one, two });
+    if ((!head and !(plain(&one) and plain(&two))) or two.source_ordinal != null) return null;
     const parts = try sharedSites(a, tree, left, right) orelse return null;
     defer {
         a.free(parts.sites);
@@ -24,7 +28,7 @@ pub fn prepare(a: std.mem.Allocator, tree: *const Tree, left: *const model.Parag
     }
     two.sites = .{ .items = parts.sites };
     two.character_styles = parts.styles;
-    var merged = try join(a, tree, &one, &two) orelse return null;
+    var merged = try join(a, tree, &one, &two, head) orelse return null;
     errdefer merged.deinit(a);
     // The only row of its source paragraph needs no list of what it holds.
     if (last and left.generated_id == null) if (merged.protected_positions) |items| {
@@ -66,9 +70,7 @@ fn sharedSites(a: std.mem.Allocator, tree: *const Tree, left: *const model.Parag
     return .{ .sites = sites, .styles = try styles.toOwnedSlice(a) };
 }
 
-fn join(a: std.mem.Allocator, tree: *const Tree, left: *const model.Paragraph, right: *const model.Paragraph) !?model.Paragraph {
-    const head = try @import("field_head_split.zig").isGroup(tree, &.{ left.*, right.* });
-    if (!head and !(plain(left) and plain(right)) or right.source_ordinal != null) return null;
+fn join(a: std.mem.Allocator, tree: *const Tree, left: *const model.Paragraph, right: *const model.Paragraph, head: bool) !?model.Paragraph {
     const sites = left.sites.items;
     if (sites.len == 0 or sites.len != right.sites.items.len) return null;
     var last_left: ?usize = null;
