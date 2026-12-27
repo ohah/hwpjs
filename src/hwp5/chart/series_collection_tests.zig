@@ -142,7 +142,7 @@ fn reject(a: std.mem.Allocator, known: bool, bad: Bad) !void {
 test "chart series collection global IDs title types and independent limits" {
     for ([_]bool{ false, true }) |known| {
         for (std.enums.values(Bad)) |bad| try reject(t.allocator, known, bad);
-        for ([_]Bad{ .title_version, .body_total, .suffix_total }) |bad| try t.checkAllAllocationFailures(t.allocator, reject, .{ known, bad });
+        for ([_]Bad{ .title_version, .body_total, .suffix_total }) |bad| try @import("../../testing/allocation_failures.zig").check(reject, .{ known, bad });
         var gpa: std.heap.DebugAllocator(.{ .safety = true, .enable_memory_limit = true }) = .init;
         defer t.expect(gpa.deinit() == .ok) catch @panic("series collection rejection leak");
         for (std.enums.values(Bad)) |bad| try reject(gpa.allocator(), known, bad);

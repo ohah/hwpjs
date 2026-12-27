@@ -26,7 +26,7 @@ test "drawing style session actual input checkpoint save and query allocation fa
         const after = try session.drawingStyleSources(a, 0, selected);
         defer deinit(a, after);
         try std.testing.expectEqualDeep(before, after);
-        try std.testing.checkAllAllocationFailures(a, struct {
+        try @import("../../testing/allocation_failures.zig").check(struct {
             fn run(allocator: std.mem.Allocator, s: *const Session, options: Options, expected: []const Source) !void {
                 const actual = try s.drawingStyleSources(allocator, 0, options);
                 defer deinit(allocator, actual);

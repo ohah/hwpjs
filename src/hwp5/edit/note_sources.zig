@@ -91,7 +91,7 @@ test "HWP5 note sources actual repeated references raw observed values and alloc
         try std.testing.expectEqual(before.current_unit + @as(u32, if (before.paragraph == host) 4 else 0), after.current_unit);
         try std.testing.expectEqual(before.number, after.number);
     }
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, s: *const @import("style_preservation.zig").Session, expected: []const Source) !void {
             const rows = try s.noteSources(allocator, 0);
             defer allocator.free(rows);

@@ -236,7 +236,8 @@ test "HWPX cell background batch live COW duplicates invalid precedence and boun
     defer current.deinit(a);
     const expected = try std.json.Stringify.valueAlloc(a, current, .{});
     defer a.free(expected);
-    var counter = std.testing.FailingAllocator.init(a, .{});
+    var stable: @import("../testing/no_resize_allocator.zig").NoResize = .{ .backing = a };
+    var counter = std.testing.FailingAllocator.init(stable.allocator(), .{});
     var result = try batch.read(counter.allocator(), &session, &.{ 0, 0, session.sections.len });
     const allocation_count = counter.alloc_index;
     for (result.entries[0..2]) |entry| {
@@ -254,7 +255,7 @@ test "HWPX cell background batch live COW duplicates invalid precedence and boun
     // Sample early plan/header and late duplicate-projection failures without
     // an unbounded real-document allocation sweep.
     for ([_]usize{ 0, 1, allocation_count / 2, allocation_count - 1 }) |failure| {
-        var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = failure });
+        var failing = std.testing.FailingAllocator.init(stable.allocator(), .{ .fail_index = failure });
         try t.expectError(error.OutOfMemory, batch.read(failing.allocator(), &session, &.{ 0, 0, session.sections.len }));
         try t.expect(failing.has_induced_failure);
         try t.expectEqual(failing.allocated_bytes, failing.freed_bytes);

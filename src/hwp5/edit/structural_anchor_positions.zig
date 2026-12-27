@@ -112,7 +112,7 @@ test "HWP5 structural anchors actual table host and allocation failures" {
         try std.testing.expectEqual(@as(usize, 0), row.paragraph);
         try std.testing.expectEqual(row.source_unit, row.current_unit);
     }
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, bytes: []const u8, version: Version, p: []const model.Paragraph, expected: []const Anchor) !void {
             const actual = try read(allocator, bytes, version, p);
             defer allocator.free(actual);

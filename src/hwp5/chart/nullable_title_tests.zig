@@ -117,7 +117,7 @@ test "chart nullable title cuts required-path rejection alias caps and late clea
         try reject(t.allocator, kind, end, total - 1, false, inline_only, false, error.LimitExceeded);
         try reject(t.allocator, kind, end, total, false, inline_only, true, error.UnsupportedChartObjectReference);
         if (kind == .absent) try reject(t.allocator, kind, end, total, true, inline_only, false, error.UnsupportedChartObjectReference);
-        try t.checkAllAllocationFailures(t.allocator, reject, .{ kind, end - 1, total, false, inline_only, false, error.UnexpectedEnd });
+        try @import("../../testing/allocation_failures.zig").check(reject, .{ kind, end - 1, total, false, inline_only, false, error.UnexpectedEnd });
         var gpa: std.heap.DebugAllocator(.{ .safety = true, .enable_memory_limit = true }) = .init;
         defer t.expect(gpa.deinit() == .ok) catch @panic("nullable title late leak");
         try reject(gpa.allocator(), kind, end - 1, total, false, inline_only, false, error.UnexpectedEnd);

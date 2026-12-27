@@ -75,7 +75,7 @@ test "HWPX XML trees clean up every allocation failure and ReleaseFast accountin
     const a = std.testing.allocator;
     const bytes = try fixture.storedZip(a, &sources);
     defer a.free(bytes);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, package_bytes: []const u8) !void {
             var document = try package.inspectDocument(allocator, package_bytes, .{});
             defer document.deinit(allocator);

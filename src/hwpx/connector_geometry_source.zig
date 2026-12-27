@@ -56,7 +56,7 @@ test "connector rendering source encoding releases every allocation and labels c
     const a = std.testing.allocator;
     var tree = try @import("section_tree.zig").parse(a, "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><p:connectLine><p:startPt x='1' y='2'/><p:endPt x='3' y='4'/><p:renderingInfo><c:transMatrix e1='1' e2='0' e3='10' e4='0' e5='1' e6='20'/><c:scaMatrix e1='2' e2='0' e3='0' e4='0' e5='3' e6='0'/><c:rotMatrix e1='0' e2='-1' e3='0' e4='1' e5='0' e6='0'/></p:renderingInfo></p:connectLine></s:sec>", 0, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, input: *const Tree) !void {
             const json = try encodeRendering(allocator, input, 1);
             defer allocator.free(json);

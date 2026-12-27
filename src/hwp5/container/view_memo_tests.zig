@@ -92,8 +92,8 @@ fn exercise(a: std.mem.Allocator, missing: bool) !void {
 test "ViewText memo references span sections but never borrow BodyText targets" {
     try exercise(t.allocator, false);
     try exercise(t.allocator, true);
-    try t.checkAllAllocationFailures(t.allocator, exercise, .{false});
-    try t.checkAllAllocationFailures(t.allocator, exercise, .{true});
+    try @import("../../testing/allocation_failures.zig").check(exercise, .{false});
+    try @import("../../testing/allocation_failures.zig").check(exercise, .{true});
 }
 test "ViewText memo target extremes remain IDs and unselected semantics stay deferred" {
     for ([_]u32{ 0, 0xffffffff }) |id| {

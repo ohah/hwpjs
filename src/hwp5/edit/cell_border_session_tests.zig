@@ -241,7 +241,8 @@ test "cell border HWP5 ORIGINAL Noori V1 V2 early middle late OOM restores backg
     defer a.free(bytes);
     for ([_]u8{ 0, 1, 2 }) |mode| {
         const border = command(15, .DOUBLE_SLIM, 25, 0);
-        var measured = std.testing.FailingAllocator.init(a, .{});
+        var stable: @import("../../testing/no_resize_allocator.zig").NoResize = .{ .backing = a };
+        var measured = std.testing.FailingAllocator.init(stable.allocator(), .{});
         const baseline = try edit.Session.open(measured.allocator(), bytes);
         defer baseline.close();
         var baseline_history = try historyForIn(measured.allocator(), baseline, mode);
@@ -249,12 +250,14 @@ test "cell border HWP5 ORIGINAL Noori V1 V2 early middle late OOM restores backg
         try std.testing.expect(try baseline_history.apply(baseline, background(0x123456)));
         try std.testing.expect(try baseline_history.apply(baseline, command(1, .SOLID, 40, 0)));
         try std.testing.expect(try baseline_history.undo(baseline));
+        const saved = try baseline.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
         const start = measured.alloc_index;
         try std.testing.expect(try baseline_history.apply(baseline, border));
         const count = measured.alloc_index - start;
         try std.testing.expect(count > 3);
         for ([_]usize{ 0, count / 2, count - 1 }) |position| {
-            var failing = std.testing.FailingAllocator.init(a, .{});
+            var failing = std.testing.FailingAllocator.init(stable.allocator(), .{});
             const session = try edit.Session.open(failing.allocator(), bytes);
             defer session.close();
             var history = try historyForIn(failing.allocator(), session, mode);

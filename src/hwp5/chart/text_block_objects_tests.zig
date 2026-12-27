@@ -152,7 +152,7 @@ test "chart text block objects all cuts classes versions aggregate alias budget 
         try reject(t.allocator, bad.bytes[0..bad.end], error.UnsupportedChartObjectReference, 3, 5);
         bad = f;
         std.mem.writeInt(u32, bad.bytes[bad.end - 4 ..][0..4], 90 + 6 * 13, .little);
-        try t.checkAllAllocationFailures(t.allocator, reject, .{ bad.bytes[0..bad.end], error.UnsupportedChartClass, @as(usize, 3), @as(usize, 5) });
+        try @import("../../testing/allocation_failures.zig").check(reject, .{ bad.bytes[0..bad.end], error.UnsupportedChartClass, @as(usize, 3), @as(usize, 5) });
         var gpa: std.heap.DebugAllocator(.{ .safety = true, .enable_memory_limit = true }) = .init;
         defer t.expect(gpa.deinit() == .ok) catch @panic("text block objects late leak");
         try reject(gpa.allocator(), bad.bytes[0..bad.end], error.UnsupportedChartClass, 3, 5);

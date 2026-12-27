@@ -101,7 +101,7 @@ fn exercise(a: std.mem.Allocator, version: u16, default_compressed: bool, compre
 test "outer HWP BinData replacement preserves versions and six compression policies" {
     for ([_]u16{ 3, 4 }) |version| for ([_]bool{ false, true }) |default_compressed| for ([_]Compression{ .default, .compressed, .uncompressed }) |compression| {
         try exercise(t.allocator, version, default_compressed, compression);
-        try t.checkAllAllocationFailures(t.allocator, exercise, .{ version, default_compressed, compression });
+        try @import("../../testing/allocation_failures.zig").check(exercise, .{ version, default_compressed, compression });
     };
 }
 
@@ -171,7 +171,7 @@ test "DocInfo-bound replacement requires all declared known resource counts" {
 test "outer HWP BinData batch resolves and replaces two streams atomically" {
     for ([_]bool{ false, true }) |compressed| {
         try exerciseBatch(t.allocator, compressed);
-        try t.checkAllAllocationFailures(t.allocator, exerciseBatch, .{compressed});
+        try @import("../../testing/allocation_failures.zig").check(exerciseBatch, .{compressed});
     }
 }
 

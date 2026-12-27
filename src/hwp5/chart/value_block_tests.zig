@@ -94,7 +94,7 @@ test "chart value block cuts classes versions total alias cap and late cleanup" 
             try reject(t.allocator, kind, bad.bytes[0..bad.end], f.total, error.UnsupportedChartTypeVersion);
         }
         const late = f.bytes[0 .. f.end - 1];
-        try t.checkAllAllocationFailures(t.allocator, reject, .{ kind, late, f.total, error.UnexpectedEnd });
+        try @import("../../testing/allocation_failures.zig").check(reject, .{ kind, late, f.total, error.UnexpectedEnd });
         var gpa: std.heap.DebugAllocator(.{ .safety = true, .enable_memory_limit = true }) = .init;
         defer t.expect(gpa.deinit() == .ok) catch @panic("value block late leak");
         try reject(gpa.allocator(), kind, late, f.total, error.UnexpectedEnd);

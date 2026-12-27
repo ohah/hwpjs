@@ -29,7 +29,7 @@ test "line break split draft every allocation failure preserves actual source an
             try std.testing.expectEqualSlices(u8, expected[@as(usize, cut) * 2 ..], right);
         }
     };
-    for ([_]u32{ 0, line, line + 1, @intCast(before.len / 2 - 1) }) |cut| try std.testing.checkAllAllocationFailures(a, Probe.run, .{ @as([]const u8, raw), source.header.version(), paragraph, cut, @as([]const u8, before) });
+    for ([_]u32{ 0, line, line + 1, @intCast(before.len / 2 - 1) }) |cut| try @import("../../testing/allocation_failures.zig").check(Probe.run, .{ @as([]const u8, raw), source.header.version(), paragraph, cut, @as([]const u8, before) });
     const after = try @import("plain_text_content.zig").textBytes(a, document.sections[0].paragraphs[114]);
     defer a.free(after);
     try std.testing.expectEqualSlices(u8, before, after);

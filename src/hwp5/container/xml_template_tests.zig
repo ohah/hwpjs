@@ -54,9 +54,9 @@ test "XMLTemplate and history share global bytes and release allocations on late
     var result = try c.inspect(t.allocator, bytes, options);
     const total = result.total_decoded_bytes;
     result.deinit(t.allocator);
-    try t.checkAllAllocationFailures(t.allocator, exercise, .{ bytes, total, false, false });
-    try t.checkAllAllocationFailures(t.allocator, exercise, .{ bytes, total - 1, true, false });
-    try t.checkAllAllocationFailures(t.allocator, exercise, .{ bytes, total, true, true });
+    try @import("../../testing/allocation_failures.zig").check(exercise, .{ bytes, total, false, false });
+    try @import("../../testing/allocation_failures.zig").check(exercise, .{ bytes, total - 1, true, false });
+    try @import("../../testing/allocation_failures.zig").check(exercise, .{ bytes, total, true, true });
     var off = options;
     off.xml_template = null;
     var ordinary = try c.inspect(t.allocator, bytes, off);

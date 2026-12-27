@@ -33,8 +33,8 @@ test "cross reference name transaction every allocation failure preserves change
         const record = node.record.framing;
         try @import("../record_writer.zig").append(a, &small, record.tag, record.level - level, record.payload, 1024 * 1024);
     }
-    try std.testing.checkAllAllocationFailures(a, allocationCase, .{ small.items, source.header.version(), site, @as(usize, 1) });
-    try std.testing.checkAllAllocationFailures(a, allocationCase, .{ small.items, source.header.version(), site, @as(usize, 16) });
+    try @import("../../testing/allocation_failures.zig").check(allocationCase, .{ small.items, source.header.version(), site, @as(usize, 1) });
+    try @import("../../testing/allocation_failures.zig").check(allocationCase, .{ small.items, source.header.version(), site, @as(usize, 16) });
 }
 
 fn allocationCase(a: std.mem.Allocator, bytes: []const u8, version: Version, site: Site, cached_units: usize) !void {

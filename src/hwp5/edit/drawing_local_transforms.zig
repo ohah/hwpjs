@@ -41,7 +41,7 @@ test "HWP5 local drawing transforms actual scale grouped owner allocation failur
             const point = try @import("../../geometry/affine_row.zig").transformPoint(expected[0].matrix, .{ 8504, 8504 });
             try std.testing.expectEqual([2]f64{ 8504, 17008 }, point);
         }
-        try std.testing.checkAllAllocationFailures(a, struct {
+        try @import("../../testing/allocation_failures.zig").check(struct {
             fn run(allocator: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version, values: []const Transform) !void {
                 const actual = try read(allocator, bytes, version);
                 defer allocator.free(actual);

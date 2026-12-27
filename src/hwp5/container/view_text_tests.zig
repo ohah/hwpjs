@@ -82,8 +82,8 @@ test "distribution ViewText integration owns decoded buffers and bounds cipherte
     }
     const encoded = try writer.write(t.allocator, nodes, .{});
     defer t.allocator.free(encoded);
-    try t.checkAllAllocationFailures(t.allocator, encryptedSuccess, .{encoded});
-    try t.checkAllAllocationFailures(t.allocator, encryptedLimitFailure, .{encoded});
+    try @import("../../testing/allocation_failures.zig").check(encryptedSuccess, .{encoded});
+    try @import("../../testing/allocation_failures.zig").check(encryptedLimitFailure, .{encoded});
 }
 test "ViewText framing success and late failure clean every allocation" {
     const good = try fixture(t.allocator, true, true, false);

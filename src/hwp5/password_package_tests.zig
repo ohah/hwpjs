@@ -52,7 +52,7 @@ test "HWP5 legacy password package actual conversion independent golden preserva
         }
     };
     try Probe.run(a, input);
-    try std.testing.checkAllAllocationFailures(a, Probe.run, .{input});
+    try @import("../testing/allocation_failures.zig").check(Probe.run, .{input});
     try std.testing.expectError(error.WrongPasswordOrCorruptPayload, package.decryptToPlaintext(a, input, "wrong", .{}));
     try std.testing.expectError(error.LimitExceeded, package.decryptToPlaintext(a, input, "12345", .{ .max_output_bytes = 1 }));
     try std.testing.expectError(error.LimitExceeded, package.decryptToPlaintext(a, input, "12345", .{ .max_total_plaintext_bytes = 2607 }));
