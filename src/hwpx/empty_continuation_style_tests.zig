@@ -23,13 +23,20 @@ fn run(a: std.mem.Allocator, tree: *const Tree, before: *const V.Values) !void {
         for (right.sites.items) |site| try t.expectEqual(@as(usize, 0), site.text.len);
         return err;
     };
-    // The new line goes on in the last run, which has another shape than the caret had.
-    try t.expectEqual(@as(usize, 3), right.sites.items.len);
-    try t.expectEqual(@as(?u32, 6), right.character_styles.?[0].char_shape_id);
-    try t.expectEqual(@as(?u32, 5), right.character_styles.?[2].char_shape_id);
+    // The first site inherits the style of CD. Preserve the trailing empty run
+    // and its distinct style even when the continuation is cloned for history.
+    const expected = [_]u32{ 5, 5, 3 };
+    try t.expectEqual(expected.len, right.sites.items.len);
     var cloned = try right.clone(a);
     defer cloned.deinit(a);
-    try t.expectEqual(@as(?u32, 5), cloned.character_styles.?[2].char_shape_id);
+    for ([_]*const V.Paragraph{ right, &cloned }) |row| {
+        const styles = row.character_styles orelse return error.MissingContinuationStyle;
+        try t.expectEqual(expected.len, styles.len);
+        for (styles, expected, 0..) |style, id, index| {
+            try t.expectEqual(index, style.site_index);
+            try t.expectEqual(@as(?u32, id), style.char_shape_id);
+        }
+    }
 }
 test "continuation helper OOM keeps all source sites and uncommitted style atomic" {
     const a = t.allocator;
