@@ -63,6 +63,36 @@ export function createPictureResources({
       costs.delete(entry);
     }
   };
+  // The viewport owns the order, even when the next page finishes decoding first.
+  const deniedPixels = new WeakMap();
+  const makeRoom = (id, amount) => {
+    let free = maxTotalPixels - pixels;
+    if (amount <= free) return true;
+    if (amount > maxTotalPixels || !retained?.has(id)) return false;
+    const lower = [];
+    let past = false;
+    for (const other of retained) {
+      if (other === id) past = true;
+      else if (past) {
+        const entry = entries.get(other);
+        if (entry?.bitmap) {
+          lower.push(entry);
+          free += costs.get(entry);
+        }
+      }
+    }
+    // Do not evict anything if a higher priority picture still prevents this one fitting.
+    if (free < amount) return false;
+    while (amount > maxTotalPixels - pixels) {
+      const entry = lower.pop();
+      if (!entry.refreshing) {
+        deniedPixels.set(entry, costs.get(entry));
+        entry.error = 'PictureTotalPixelsLimitExceeded';
+      }
+      release(entry);
+    }
+    return true;
+  };
   const clear = () => {
     epoch++;
     for (const entry of entries.values()) release(entry);
@@ -106,6 +136,7 @@ export function createPictureResources({
       entry.error = null;
       entry.refreshing = true;
       unavailable.delete(entry);
+      deniedPixels.delete(entry);
       const alive = () =>
         generation === epoch &&
         !closed &&
@@ -166,7 +197,8 @@ export function createPictureResources({
             throw new Error('PicturePixelsLimitExceeded');
           }
           const amount = bitmap.width * bitmap.height;
-          if (amount > maxTotalPixels - pixels) {
+          if (!makeRoom(id, amount)) {
+            deniedPixels.set(entry, amount);
             bitmap.close();
             bitmap = null;
             throw new Error('PictureTotalPixelsLimitExceeded');
@@ -213,14 +245,22 @@ export function createPictureResources({
       )
         throw new Error('InvalidPictureResourceKey');
       retained = new Set([
-        ...targets.map((p) => key(p.section, p.pictureNode)),
         ...backgrounds.map((p) => key(p.section, p.listNode, 'table-background')),
+        ...targets.map((p) => key(p.section, p.pictureNode)),
       ]);
       for (const [id, entry] of entries)
         if (!retained.has(id)) {
           entries.delete(id);
           release(entry);
         }
+      // A settled limit error must not stick after scrolling. Retry only if it can now win.
+      let available = maxTotalPixels;
+      for (const id of retained) {
+        const entry = entries.get(id);
+        if (entry?.bitmap) available -= costs.get(entry);
+        else if (entry && !entry.refreshing && deniedPixels.get(entry) <= available)
+          entry.pending = null;
+      }
       slots.wake();
     },
     // Settled promises remain in entry.pending. Only the validated bitmap/error state is readiness.

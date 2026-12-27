@@ -107,3 +107,71 @@ test('pictures that no edit touched are read again only when their reading faile
     resources.close();
   }
 });
+
+test('the larger visible part wins the pixel budget in either decode order, then follows scrolling', async () => {
+  const { visiblePictureTargets } = await import('../../web/preview/visible-picture-targets.mjs');
+  const layers = {
+    front: [],
+    behind: [1, 2].map((node) => ({
+      picture: { section: 0, pictureNode: node },
+      x: 0,
+      y: (node - 1) * 100,
+      width: 80,
+      height: 100,
+    })),
+  };
+  const visible = (y) =>
+    visiblePictureTargets(new Map(), layers, [], { x: 0, y, width: 80, height: 120 });
+  for (const slow of [1, 2]) {
+    const waiting = deferred(),
+      reads = [],
+      closed = [];
+    const resources = createPictureResources({
+      read: async (_, node) => {
+        reads.push(node);
+        return new Uint8Array([node]);
+      },
+      decode: async ([node]) => {
+        if (slow === node) await waiting.promise;
+        return {
+          width: 40,
+          height: 20,
+          close() {
+            closed.push(node);
+          },
+        };
+      },
+      maxTotalPixels: 1000,
+    });
+    const frame = (y) => {
+      const targets = visible(y);
+      resources.retain(targets);
+      return Promise.all(
+        targets.map(({ section, pictureNode }) => resources.load(section, pictureNode)),
+      );
+    };
+    try {
+      const opening = frame(0);
+      await tick();
+      assert(resources.get(0, 3 - slow).bitmap);
+      waiting.resolve();
+      await opening;
+      await frame(0);
+      assert(resources.get(0, 1).bitmap);
+      assert.equal(resources.get(0, 2).error, 'PictureTotalPixelsLimitExceeded');
+      assert.deepEqual(reads, [1, 2]);
+      assert.deepEqual(closed, [2]);
+      await frame(80);
+      assert(resources.get(0, 2).bitmap);
+      assert.equal(resources.get(0, 1).error, 'PictureTotalPixelsLimitExceeded');
+      assert.equal(resources.stats().pixels, 800);
+      await frame(0);
+      assert(resources.get(0, 1).bitmap);
+      assert.deepEqual(reads, [1, 2, 2, 1]);
+    } finally {
+      resources.close();
+    }
+    assert.deepEqual(closed, [2, 1, 2, 1]);
+    assert.equal(resources.encodedStats().bytes, 0);
+  }
+});
