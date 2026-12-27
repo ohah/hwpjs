@@ -136,14 +136,16 @@ test "header read context returned slices and nested strings remain independent 
         try std.testing.expect(name.ptr != right.name.?.ptr);
         name[0] = 'X';
     };
-    const lines = try underline.readFull(&session);
-    defer underline.deinit(a, lines);
     const other_lines = try underline.readFull(&session);
     defer underline.deinit(a, other_lines);
-    try std.testing.expect(lines[1].shape.?.ptr != other_lines[1].shape.?.ptr);
-    try std.testing.expect(lines[1].color.?.ptr != other_lines[1].color.?.ptr);
-    lines[1].shape.?[0] = 'X';
-    lines[1].color.?[0] = 'X';
+    {
+        const lines = try underline.readFull(&session);
+        defer underline.deinit(a, lines);
+        try std.testing.expect(lines[1].shape.?.ptr != other_lines[1].shape.?.ptr);
+        try std.testing.expect(lines[1].color.?.ptr != other_lines[1].color.?.ptr);
+    }
+    try std.testing.expectEqualStrings("WAVE", other_lines[1].shape.?);
+    try std.testing.expectEqualStrings("#123456", other_lines[1].color.?);
     const fresh_lines = try underline.readFull(&session);
     defer underline.deinit(a, fresh_lines);
     try std.testing.expectEqualStrings("WAVE", fresh_lines[1].shape.?);

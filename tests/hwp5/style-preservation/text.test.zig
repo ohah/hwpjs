@@ -189,7 +189,7 @@ test "text splice invalid commands are atomic and noop is exact" {
     const original = try session.copyText(a, 0, 1);
     defer a.free(original);
     for ([_]edit.TextSplice{
-        .{ .section = 0, .paragraph = 1, .start_unit = 0, .end_unit = 0, .utf8 = "\n" },
+        .{ .section = 0, .paragraph = 1, .start_unit = 0, .end_unit = 0, .utf8 = "\r" },
         .{ .section = 0, .paragraph = 1, .start_unit = 0, .end_unit = 0, .utf8 = "\x00" },
         .{ .section = 0, .paragraph = 1, .start_unit = 0, .end_unit = 0, .utf8 = "\xff" },
         .{ .section = 0, .paragraph = 1, .start_unit = 1, .end_unit = 0, .utf8 = "x" },
