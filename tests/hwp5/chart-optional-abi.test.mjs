@@ -89,6 +89,10 @@ function assertPriorRegistry(registry) {
   ]);
   const prior = Object.fromEntries(baselineNames.map((name) => [name, registry[name]]));
   prior.HWPX_CONTROL_TEXT_READ_FUNCTIONS = ['hwpx_edit_paragraph_control_text_snapshot'];
+  // Check the two new actions separately before comparing the original grid contract.
+  const { insert_row_before, insert_column_before, ...grid } = registry.CREATED_TABLE_GRID_ACTION;
+  assert.deepEqual([insert_row_before, insert_column_before], [4, 5]);
+  prior.CREATED_TABLE_GRID_ACTION = grid;
   assert.equal(createHash('sha256').update(JSON.stringify(prior)).digest('hex'), baselineHash);
 }
 test('H5 optional registry derives exact read3 signatures and preserves every prior registry export', () => {
@@ -174,6 +178,18 @@ test('combined optional registry rejects missing legacy or freshness entries and
   ]) {
     assert.throws(() => assertPriorRegistry({ ...valid, HWPX_CONTROL_TEXT_READ_FUNCTIONS: list }));
   }
+  for (const change of [
+    { insert_row_before: 5 },
+    { insert_column_before: undefined },
+    { delete_row: 0 },
+    { extra: 6 },
+  ])
+    assert.throws(() =>
+      assertPriorRegistry({
+        ...valid,
+        CREATED_TABLE_GRID_ACTION: { ...valid.CREATED_TABLE_GRID_ACTION, ...change },
+      }),
+    );
   assert.throws(() => assertPriorRegistry({ ...valid, ABI_VERSION: 7 }));
   assert.throws(() => assertPriorRegistry({ ...valid, REQUIRED_FUNCTIONS: [] }));
   assert.throws(() => assertPriorRegistry({ ...valid, HWP5_TEXT_TRANSACTION_FUNCTIONS: [] }));
