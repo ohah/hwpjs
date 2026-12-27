@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { currentTextPreview } from '../../web/preview/hwpx-current-text.mjs';
 import assert from 'node:assert/strict';
 import { createChartDisplayResources } from '../../web/preview/chart-display-resources.mjs';
 import { projectDraftObjects } from '../../web/preview/draft-content.mjs';
@@ -277,4 +278,43 @@ test('refresh and clear scrub snapshots captured by unresolved retired requests'
   jobs[1].resolve(chart());
   await pending;
   assert.equal(resources.get(0, 3), null);
+});
+
+test('empty section snapshots read the saved document once without probing forever', () => {
+  let probes = 0,
+    reads = 0;
+  const saved = { sectionCount: 3 };
+  const editor = {
+    paragraphTextSnapshot(index) {
+      probes++;
+      assert.ok(index <= 1, 'empty section must stop snapshot enumeration');
+      return index === 0 ? [{ text: '첫 구역' }] : [];
+    },
+  };
+  assert.equal(
+    currentTextPreview(
+      editor,
+      () => {
+        reads++;
+        return saved;
+      },
+      false,
+    ),
+    saved,
+  );
+  assert.deepEqual([probes, reads], [2, 1]);
+});
+
+test('the display budget applies during section enumeration', () => {
+  let probes = 0;
+  const editor = {
+    paragraphTextSnapshot() {
+      assert.equal(++probes, 1);
+      return [{ text: 'A'.repeat(500001) }];
+    },
+  };
+  assert.equal(
+    currentTextPreview(editor, () => 'saved', false),
+    'saved',
+  );
 });

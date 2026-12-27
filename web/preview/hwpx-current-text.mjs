@@ -12,6 +12,9 @@ export function currentTextPreview(editor, readSaved, createdTablesAvailable = t
   let paragraphCount = 0,
     units = 0;
   for (;;) {
+    // HWPX document_structure.Options.max_sections. A partial or older
+    // snapshot provider may not signal InvalidSectionIndex.
+    if (outline.length >= 65535) return readSaved();
     let rows;
     try {
       rows = editor.paragraphTextSnapshot(outline.length);
@@ -19,15 +22,19 @@ export function currentTextPreview(editor, readSaved, createdTablesAvailable = t
       if (error.message !== 'InvalidSectionIndex') throw error;
       break;
     }
+    // Empty sections cannot establish progress. Read the saved package
+    // once so that a real empty section does not hide later sections.
+    if (!Array.isArray(rows) || rows.length === 0) return readSaved();
+    if (rows.length > DISPLAY_BOUNDS.maxParagraphs - paragraphCount) return readSaved();
     // New tables stand in the display only, not in the saved document it reads.
     if (createdTablesAvailable && editor.createdTables(outline.length).length) return readSaved();
     outline.push(rows);
     paragraphCount += rows.length;
-    for (const row of rows) units += row.text.length;
+    for (const row of rows) {
+      units += row.text.length;
+      if (units > DISPLAY_BOUNDS.maxUnits / 4) return readSaved();
+    }
   }
-  // Near the limits of the display it depends on the saved texts what is still shown.
-  if (paragraphCount > DISPLAY_BOUNDS.maxParagraphs || units > DISPLAY_BOUNDS.maxUnits / 4)
-    return readSaved();
   return savedTextPreview({ sectionCount: outline.length, paragraphCount, outline }, readSaved);
 }
 
