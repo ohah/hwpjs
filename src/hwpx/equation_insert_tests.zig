@@ -216,7 +216,16 @@ test "HWPX new equation cache unknown content field control and UTF16 refusal" {
     try t.expectError(error.UnsupportedInlineObjectOwner, shared.write(a, &control, 1, target, "<p:equation/>", 64 * 1024));
     var field = try tree_mod.parse(a, prefix ++ "<p:p><p:run><p:ctrl><p:fieldBegin id='1' type='HYPERLINK'/></p:ctrl><p:t>x</p:t></p:run></p:p>" ++ suffix, .section, 0, 0, .{});
     defer field.deinit(a);
-    try t.expectError(error.ProtectedFieldRange, shared.write(a, &field, 1, target, "<p:equation/>", 64 * 1024));
+    try t.expectError(error.UnsupportedInlineObjectOwner, shared.write(a, &field, 1, target, "<p:equation/>", 64 * 1024));
+    const spanning = prefix ++
+        "<p:p><p:run><p:ctrl><p:fieldBegin id='1' type='HYPERLINK'/></p:ctrl></p:run></p:p>" ++
+        "<p:p><p:run><p:t>xy</p:t></p:run></p:p>" ++
+        "<p:p><p:run><p:ctrl><p:fieldEnd beginIDRef='1'/></p:ctrl></p:run></p:p>" ++ suffix;
+    var linked = try tree_mod.parse(a, spanning, .section, 0, 0, .{});
+    defer linked.deinit(a);
+    const middle: shared.Target = .{ .section = 0, .paragraph = 2, .unit = 1, .expected_text = "xy" };
+    try t.expectError(error.ProtectedFieldRange, shared.write(a, &linked, linked.elements[1].next_sibling.?, middle, "<p:equation/>", 64 * 1024));
+    try t.expectEqualStrings(spanning, linked.source);
     const utf16 = try std.unicode.utf8ToUtf16LeAlloc(a, prefix ++ body ++ suffix);
     defer a.free(utf16);
     const encoded = try a.alloc(u8, 2 + utf16.len * 2);
