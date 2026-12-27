@@ -397,7 +397,6 @@ test "paragraph document read scope lends every section and leaves none behind" 
 }
 
 test "paragraph read scope answers every paragraph query as the whole section does" {
-    const a = std.testing.allocator;
     for ([_][]const u8{ "table-bug", "issue144-fields-crossing-lineseg-boundary", "footnote-endnote", "tabdef" }) |name| {
         const path = try std.fmt.allocPrint(a, "legacy/rust/crates/hwp-core/tests/fixtures/{s}.hwpx", .{name});
         defer a.free(path);
@@ -431,11 +430,11 @@ test "paragraph read scope answers every paragraph query as the whole section do
                 if (session.anchorText(index, paragraph)) |text| {
                     defer a.free(text);
                     try std.testing.expectEqualStrings(answer.text orelse return error.ExpectedFailure, text);
-                } else |err| try std.testing.expectEqual(answer.failure, err);
+                } else |err| try std.testing.expectEqual(answer.failure orelse return error.UnexpectedFailure, err);
                 if (styles.read(&session, index, paragraph)) |ranges| {
                     defer a.free(ranges);
                     try std.testing.expectEqualSlices(Range, answer.ranges orelse return error.ExpectedFailure, ranges);
-                } else |err| try std.testing.expectEqual(answer.range_failure, err);
+                } else |err| try std.testing.expectEqual(answer.range_failure orelse return error.UnexpectedFailure, err);
             }
         }
     }

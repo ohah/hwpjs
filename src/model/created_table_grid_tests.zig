@@ -28,7 +28,7 @@ fn oracle(source: *const created.Table, command: grid.Command, new_ids: []const 
         position += 1;
     };
     switch (command) {
-        .insert_row => |index| {
+        .insert_row, .insert_row_before => |index| {
             var row = rows;
             while (row > index) : (row -= 1) matrix[row] = matrix[row - 1];
             @memcpy(matrix[index][0..columns], new_ids);
@@ -38,7 +38,7 @@ fn oracle(source: *const created.Table, command: grid.Command, new_ids: []const 
             for (index..rows - 1) |row| matrix[row] = matrix[row + 1];
             rows -= 1;
         },
-        .insert_column => |index| {
+        .insert_column, .insert_column_before => |index| {
             for (0..rows) |row| {
                 var column = columns;
                 while (column > index) : (column -= 1) matrix[row][column] = matrix[row][column - 1];
@@ -102,18 +102,21 @@ test "created table grid randomized matrix oracle every insert delete edge and o
         var snapshot = try source.clone(a);
         defer snapshot.deinit(a);
         const ids = [_]u32{ 1001, 1003, 1009, 1013, 1019, 1021 };
-        for (0..4) |kind| {
-            const row_edit = kind < 2;
-            const insertion = kind % 2 == 0;
+        for (0..6) |kind| {
+            const row_edit = kind < 2 or kind == 4;
+            const before = kind >= 4;
+            const insertion = before or kind % 2 == 0;
             const dimension = if (row_edit) rows else columns;
             if (!insertion and dimension == 1) continue;
-            const end = dimension + @as(u32, @intFromBool(insertion));
+            const end = dimension + @as(u32, @intFromBool(insertion and !before));
             for (0..end) |index| {
                 const command: grid.Command = switch (kind) {
                     0 => .{ .insert_row = @intCast(index) },
                     1 => .{ .delete_row = @intCast(index) },
                     2 => .{ .insert_column = @intCast(index) },
-                    else => .{ .delete_column = @intCast(index) },
+                    3 => .{ .delete_column = @intCast(index) },
+                    4 => .{ .insert_row_before = @intCast(index) },
+                    else => .{ .insert_column_before = @intCast(index) },
                 };
                 const new_ids = ids[0..if (!insertion) 0 else if (row_edit) columns else rows];
                 var candidate = try grid.edit(a, &source, command, new_ids, limits);
