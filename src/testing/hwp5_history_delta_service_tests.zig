@@ -1,4 +1,4 @@
-//! HWP5 격리 delta 통합 후보. 명시 noori 하나만 사용하며 미실행이다.
+//! HWP5 편집 기록을 고정된 noori 기준 파일과 비교합니다.
 const std = @import("std");
 const edit = @import("../hwp5/edit/style_preservation.zig");
 const histories = @import("../hwp5/edit/editor_history.zig");
@@ -43,6 +43,24 @@ test "HWP5 delta service: 실제 기존 current source reference20과 개별undo
     for (0..20) |_| try std.testing.expect(try h.redo(s));
     try same(s, changed);
 }
+// The pinned v1 saves changed the cell width but left its text-width extension stale.
+// Only this one word of the stored LIST_HEADER may differ from the verified v1 bytes.
+fn expectResizedCell(bytes: []u8, request: baseline.Request) !void {
+    var source = try @import("../hwp5/text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const section = try source.decodeSection(a, request.section);
+    defer a.free(section);
+    var it = @import("../hwp5/record.zig").Iterator.init(section, .{});
+    for (0..request.node) |_| _ = (try it.next()) orelse return error.MissingCellRecord;
+    const record = (try it.next()) orelse return error.MissingCellRecord;
+    try std.testing.expectEqual(72, record.tag);
+    try std.testing.expectEqual(47, record.payload.len);
+    try std.testing.expectEqual(request.width, std.mem.readInt(u32, record.payload[16..20], .little));
+    try std.testing.expectEqual(request.width - 1, std.mem.readInt(u32, record.payload[34..38], .little));
+    try std.testing.expectEqual(1, std.mem.count(u8, bytes, record.raw));
+    const base = std.mem.indexOf(u8, bytes, record.raw).? + (record.raw.len - record.payload.len);
+    std.mem.writeInt(u32, bytes[base + 34 ..][0..4], request.width, .little);
+}
 fn mixed(kind: enum { format, table, picture }) !void {
     const bytes = try input();
     defer a.free(bytes);
@@ -82,6 +100,7 @@ fn mixed(kind: enum { format, table, picture }) !void {
     };
     var expected = try baseline.run(a, bytes, request);
     defer expected.deinit();
+    if (kind == .table) for (expected.states[1..]) |state| try expectResizedCell(state, request);
     var h = try histories.History.initV2(a, s, .{});
     defer h.deinit();
     try splice(&h, s, 0, 0, "x");
