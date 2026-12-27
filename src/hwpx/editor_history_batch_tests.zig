@@ -82,21 +82,7 @@ test "HWPX underline batch allocation failures preserve original and prior redo"
     // successful-allocation stack trace for each replay allocation.
     var backing: std.heap.DebugAllocator(.{ .stack_trace_frames = 0 }) = .init;
     defer std.testing.expect(backing.deinit() == .ok) catch @panic("underline exhaustive backing leaked");
-    try verifyUnderlineFailures(backing.allocator(), input, false);
-}
-
-test "HWPX underline batch spread failure diagnostics retain source redo and release memory" {
-    const a = std.testing.allocator;
-    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/charshape.hwpx", a, .limited(4_000_000));
-    defer a.free(input);
-    var backing: std.heap.DebugAllocator(.{ .stack_trace_frames = 0 }) = .init;
-    defer std.testing.expect(backing.deinit() == .ok) catch @panic("underline diagnostic backing leaked");
-    try verifyUnderlineFailures(backing.allocator(), input, true);
-}
-
-// Both modes use identical commands and failure/success invariants. The spread
-// diagnostic complements the exhaustive default; it never replaces that gate.
-fn verifyUnderlineFailures(a: std.mem.Allocator, input: []const u8, spread: bool) !void {
+    const a = backing.allocator();
     var failing = std.testing.FailingAllocator.init(a, .{});
     var session = try editor.open(failing.allocator(), input, .{});
     defer session.deinit();
@@ -115,11 +101,10 @@ fn verifyUnderlineFailures(a: std.mem.Allocator, input: []const u8, spread: bool
     const transaction_allocations = failing.alloc_index - allocation_start;
     try std.testing.expect(try h.undo(&session));
     std.debug.print("underline batch transaction allocations: {d}\n", .{transaction_allocations});
-    const attempts = if (spread) @as(usize, 9) else transaction_allocations + 1;
-    var successful = false;
-    for (0..attempts) |ordinal| {
-        const index = if (spread) transaction_allocations * ordinal / (attempts - 1) else ordinal;
-        if (!spread and ordinal % 1024 == 0) std.debug.print("underline exhaustive failure point {d}/{d}\n", .{ ordinal, transaction_allocations });
+    try std.testing.expect(transaction_allocations > 0);
+    // Include the success boundary. An earlier success would hide all later
+    // failure points, including the former nine-point diagnostic.
+    for (0..transaction_allocations + 1) |index| {
         failing.fail_index = failing.alloc_index + index;
         const result = h.applyBatch(&session, &commands);
         failing.fail_index = std.math.maxInt(usize);
@@ -134,8 +119,8 @@ fn verifyUnderlineFailures(a: std.mem.Allocator, input: []const u8, spread: bool
             const restored = try session.save();
             defer failing.allocator().free(restored);
             try std.testing.expectEqualSlices(u8, input, restored);
-            if (!spread) return;
-            successful = true;
+            try std.testing.expectEqual(transaction_allocations, index);
+            return;
         } else |err| {
             try std.testing.expectEqual(error.OutOfMemory, err);
             try std.testing.expectEqual(@as(usize, 0), h.stack.undo.items.len);
@@ -144,10 +129,6 @@ fn verifyUnderlineFailures(a: std.mem.Allocator, input: []const u8, spread: bool
             defer failing.allocator().free(unchanged);
             try std.testing.expectEqualSlices(u8, input, unchanged);
         }
-    }
-    if (spread and successful) {
-        std.debug.print("underline spread diagnostics: {d} points checked\n", .{attempts});
-        return;
     }
     return error.AllocationFailureSweepIncomplete;
 }

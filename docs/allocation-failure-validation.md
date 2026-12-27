@@ -20,6 +20,12 @@ zig test src/testing/allocation_failures_negative.zig -O ReleaseSafe --test-filt
 
 기본 도우미 회귀는 할당 두 개에 대해 실제 할당기 정상 control·대체 경로 정상 control·두 실패 지점 모두를 실행했는지 검사하고, OOM을 삼킨 콜백도 거부합니다. grow/realloc3할당 사례는 같은 두 정상 control과3실패 지점을 검사합니다. 실행 중인 이전 테스트 바이너리에 이 변경을 소급하지 않습니다.
 
+## 2026-12-28 중복 검사 정리
+
+`editor_history_batch_tests.zig`에서 같은 문서와 명령으로 밑줄 편집의 할당 실패 지점 9곳을 다시 검사하던 표본을 전수 검사에 합쳤습니다. 관측된 12,466곳에서 각 실패 뒤 원문 저장 결과와 실행 취소·다시 실행 상태를 확인합니다. 정상 할당 수가 0이거나 그 수에 도달하기 전에 성공해도 실패합니다. 최종 성공과 실행 취소 후 원문 복원도 유지합니다.
+
+상속 필드의 행과 이어지는 문단은 대상 위치가 서로 달라 각각 실행합니다. 조회·수정 실패 시 원본 보존을 확인하는 동일한 코드는 `inherited_field_failure_checks.zig`로 모았습니다. 차트의 일반 문서와 정규화가 필요한 문서도 열기 정책과 입력이 달라 별도 전수 검사를 유지합니다.
+
 ## 생성 셀 텍스트의 전체 gate 지연 조사
 
 후속 최신 전체 실행의 table_display_placements 실제 중첩 소유권 검사에서는 상황이 달랐습니다. 이 검사는 이미0프레임 DebugAllocator로 std의 전수 실패 주입을 실행합니다. 샘플의 주요 경로는 read→display_current_paragraphs→paragraph_structure_collect→section_text.scanSource→XML visit이며 실패 할당자의 실제 backing도0프레임이었습니다. 여기의 지연을 앞선 DWARF 스택 추적 비용으로 일반화하지 않습니다. 전체 XML 순회가 실패 지점마다 반복되는 검사 비용이며, 이 샘플만으로 제품 무한 루프/누수나 전체 검사 완료를 주장하지 않습니다. 실패 지점을 줄이거나 불필요하게 할당자 설정을 교체하지 않았고 동일 실행을 유지했습니다.
