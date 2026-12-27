@@ -239,7 +239,12 @@ test "HWPX structure values own paragraph order and text independently with boun
     }
     try std.testing.expectError(error.SourceBindingMismatch, @import("paragraph_structure_save.zig").write(a, &tree, &original, .{}, &.{}, 10000));
     try std.testing.expectError(error.UnsupportedAnchoredStructure, @import("paragraph_structure_split.zig").prepare(a, &tree, &original, 0, 0, 0, 10, 10000));
-    try std.testing.expectError(error.UnsupportedAnchoredStructure, @import("paragraph_structure_merge.zig").prepare(a, &tree, &original, 0, 10000));
+    // Two parts of one template can be merged with anchors. This fixture
+    // has one text site on the left and none on the right.
+    try std.testing.expectError(error.SourceBindingMismatch, @import("paragraph_structure_merge.zig").prepare(a, &tree, &original, 0, 10000));
+    var other_template = original.paragraphs[1];
+    other_template.template_element = 2;
+    try std.testing.expectError(error.UnsupportedAnchoredStructure, @import("paragraph_protected_merge.zig").prepare(a, &tree, &original.paragraphs[0], &other_template, 10000));
     try std.testing.expectError(error.UnsupportedAnchoredStructure, @import("paragraph_joined_values.zig").Joined.fromParagraph(a, &original.paragraphs[0]));
     try std.testing.expectError(error.UnsupportedAnchoredStructure, @import("paragraph_structure_splice.zig").splice(a, &tree, &original, 0, 0, 0, "text", 10000));
     try std.testing.expectEqual(@as(usize, 3), original.paragraphs[0].protected_positions.?[0].unit);
