@@ -23,5 +23,5 @@ pub fn spliceContinuation(a: std.mem.Allocator, tree: *const tree_module.Tree, s
     const positions = try @import("paragraph_text_positions.zig").build(a, tree, sites, locations, 1);
     defer a.free(positions);
     const transaction = @import("text_splice_transaction.zig");
-    return transaction.spliceProjected(a, sites, positions, start, deleted, inserted, max_bytes, transaction.rowInsertionSite(sites, positions, start, true));
+    return transaction.spliceProjected(a, sites, positions, start, deleted, inserted, max_bytes, transaction.plainRowInsertionSite(sites, positions, start, true));
 }

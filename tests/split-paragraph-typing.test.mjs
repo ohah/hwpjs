@@ -136,6 +136,23 @@ for (const format of ['hwpx', 'hwp5'])
     assert.equal(shapeAt(again.row(end), 0), last.charShapeId);
   });
 
+test('hwpx: saving an empty continuation before the first keystroke keeps the tail style', async () => {
+  const live = await open(await fixture('charshape.hwpx'), 'hwpx');
+  const row = live.row(2);
+  const end = row.text.length;
+  const tail = shapeAt(row, end - 1);
+  assert.notEqual(tail, shapeAt(row, 0));
+  const made = await live.enter(row.paragraph, end);
+  const reopened = await live.reopen();
+  for (const editor of [live, reopened]) {
+    await editor.type(made, 0, '첫');
+    assert.equal(editor.row(made).text, '첫');
+    assert.equal(shapeAt(editor.row(made), 0), tail);
+    const saved = await editor.reopen();
+    assert.equal(shapeAt(saved.row(made), 0), tail);
+  }
+});
+
 const form = section(
   p(run('<hp:line/>' + begin(7)) + run(t('첫 줄이다'), 1)) +
     p(run(t('가나다라'))) +

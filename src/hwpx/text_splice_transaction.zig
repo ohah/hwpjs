@@ -59,6 +59,14 @@ pub fn replacementIsNoOp(a: std.mem.Allocator, sites: *const sites_module.Sites,
     return std.mem.eql(u8, current.items[start_byte..end_byte], inserted);
 }
 
+/// A plain end split puts the previous style on the first site. That same
+/// site also receives the first character after save and reopen. Field and
+/// object rows retain their own marker-relative insertion rules.
+pub fn plainRowInsertionSite(sites: *const sites_module.Sites, positions: []const @import("paragraph_text_positions.zig").Segment, start: u32, continuation: bool) ?usize {
+    if (positions.len != 0 and positions[positions.len - 1].end_unit == 0) return insertionSite(sites, positions, start);
+    return rowInsertionSite(sites, positions, start, continuation);
+}
+
 /// The site for typed text in a row. A row that a split made begins with the emptied sites of the text
 /// before it. Those have no say in its first character, which continues the run of the text behind it.
 /// Without text behind it, the row was split off at the end and goes on in the last site.
