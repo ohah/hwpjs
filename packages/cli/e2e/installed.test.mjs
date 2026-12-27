@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/client';
@@ -58,6 +58,13 @@ const content = (result) =>
       return block.text;
     })
     .join('');
+function writeHyperlink(name) {
+  const source = new URL(
+    '../../../apps/docs/docs/public/editor/fixtures/hyperlink.hwpx',
+    import.meta.url,
+  );
+  writeFileSync(join(evidence, name), readFileSync(source), { flag: 'wx' });
+}
 function xmlText(name) {
   const source =
     'import sys,zipfile,xml.etree.ElementTree as E\nz=zipfile.ZipFile(sys.argv[1])\nprint("".join(n.text or "" for n in E.fromstring(z.read("Contents/section0.xml")).iter() if n.tag.split("}")[-1]=="t"))';
@@ -117,21 +124,25 @@ test(
       ],
       1,
     );
+    writeHyperlink('hyperlink.hwpx');
     const reject = invoke(
       'convert-default-refuse',
-      ['convert', 'edited.hwpx', '--to=hwp5', '--output=rejected.hwp'],
+      ['convert', 'hyperlink.hwpx', '--to=hwp5', '--output=rejected.hwp'],
       1,
     );
-    assert.match(reject.stderr, /UnsupportedDocumentConversion/);
+    assert.match(reject.stderr, /ConversionLossRejected/);
+    assert.match(reject.stderr, /conversion\.losses\.0\.kind: unknown_field/);
+    assert.equal(existsSync(join(evidence, 'rejected.hwp')), false);
+    const edited = documentSha('edited.hwpx');
     const converted = invoke('convert-hwp5', [
       'convert',
       'edited.hwpx',
       '--to=hwp5',
       '--output=converted.hwp',
-      '--loss-policy=text-only',
-      '--allow-stale-layout',
     ]);
-    assert.match(converted.stdout, /lossless: false/);
+    assert.match(converted.stdout, /conversion\.lossPolicy: reject/);
+    assert.doesNotMatch(converted.stdout, /conversion\.losses\.\d+\.kind/);
+    assert.equal(documentSha('edited.hwpx'), edited);
     const decoded = inspect(readFileSync(join(evidence, 'converted.hwp')));
     const nativeText = decoded.sections
       .flatMap((section) => records(section.bytes))
@@ -140,13 +151,25 @@ test(
       .join('\n');
     assert.match(nativeText, /Beta/);
     assert.match(nativeText, /\uD55C\uAE00/);
-    invoke('convert-hwpx', [
+    invoke('convert-hwpx', ['convert', 'converted.hwp', '--to=hwpx', '--output=roundtrip.hwpx']);
+    const textOnly = invoke('convert-text-only', [
       'convert',
-      'converted.hwp',
+      'edited.hwpx',
+      '--to=hwp5',
+      '--output=text-only.hwp',
+      '--loss-policy=text-only',
+      '--allow-stale-layout',
+    ]);
+    assert.match(textOnly.stdout, /conversion\.lossPolicy: text-only/);
+    assert.match(textOnly.stdout, /lossless: false/);
+    invoke('convert-text-only-back', [
+      'convert',
+      'text-only.hwp',
       '--to=hwpx',
-      '--output=roundtrip.hwpx',
+      '--output=text-only.hwpx',
       '--loss-policy=text-only',
     ]);
+    assert.equal(xmlText('text-only.hwpx'), 'Beta\uD55C\uAE00');
     assert.equal(xmlText('roundtrip.hwpx'), 'Beta\uD55C\uAE00');
     const read = invoke('read-roundtrip', ['read', 'roundtrip.hwpx', '--format=markdown']);
     assert.match(read.stdout, /Beta/);
@@ -221,6 +244,21 @@ test(
         format: 'markdown',
       });
       assert.match(read, /Edited/);
+      const converted = await call('convert_document', {
+        inputPath: 'mcp-edited.hwpx',
+        outputPath: 'mcp-default.hwp',
+        to: 'hwp5',
+      });
+      assert.match(converted, /conversion\.lossPolicy: reject/);
+      assert.ok(inspect(readFileSync(join(evidence, 'mcp-default.hwp'))).streams.has('FileHeader'));
+      writeHyperlink('mcp-link.hwpx');
+      const link = { inputPath: 'mcp-link.hwpx', outputPath: 'mcp-link.hwp', to: 'hwp5' };
+      const reject = await call('convert_document', link, true);
+      assert.match(reject, /ConversionLossRejected/);
+      assert.equal(existsSync(join(evidence, link.outputPath)), false);
+      const report = await call('convert_document', { ...link, lossPolicy: 'report' });
+      assert.match(report, /conversion\.losses\.0\.kind: unknown_field/);
+      assert.ok(inspect(readFileSync(join(evidence, link.outputPath))).streams.has('FileHeader'));
       await call('convert_document', {
         inputPath: 'mcp-edited.hwpx',
         outputPath: 'mcp-converted.hwp',
