@@ -459,7 +459,7 @@ const EXTENDED_OPTIONS = Object.freeze({
 });
 const EXTENDED_USAGE = `  hwpjs apply INPUT (--patch FILE | --operations JSON) --expect-sha256 SHA256 --output OUTPUT [--allow-stale-layout] [--wasm PATH]
   hwpjs create --format hwp5|hwpx --output OUTPUT [--text-file FILE] [--allow-stale-layout] [--wasm PATH]
-  hwpjs convert INPUT --to hwp5|hwpx --output OUTPUT [--loss-policy reject|text-only] [--expect-sha256 SHA256] [--allow-stale-layout] [--wasm PATH]
+  hwpjs convert INPUT --to hwp5|hwpx --output OUTPUT [--loss-policy reject|report|text-only] [--expect-sha256 SHA256] [--allow-stale-layout] [--wasm PATH]
   hwpjs ocr INPUT [--ref IMAGE_REFERENCE] [--provider tesseract|vision] [--languages kor+eng] [--executable PATH] [--format text|markdown] [--wasm PATH]
   hwpjs paragraph INPUT --target s0:p3 [--expect-sha256 SHA256] [--format text|markdown] [--wasm PATH]
   hwpjs replace-image INPUT --ref IMAGE_REFERENCE --image IMAGE_FILE --output NEWFILE [--wasm PATH]
@@ -651,7 +651,7 @@ function interpretExtendedArguments(command, options, positional, fail) {
 	}
 	if (command === "convert") {
 		const lossPolicy = options.get("loss-policy") ?? "reject";
-		if (lossPolicy !== "reject" && lossPolicy !== "text-only") return fail("InvalidConversionLossPolicy");
+		if (lossPolicy !== "reject" && lossPolicy !== "report" && lossPolicy !== "text-only") return fail("InvalidConversionLossPolicy");
 		return Object.freeze({
 			...source,
 			...save(),
@@ -1369,14 +1369,14 @@ function field$4(properties, name, kind) {
 		reason: "InvalidFormUnicode",
 		scope: "current"
 	};
-	if (kind === "boolean") return /^[0-9]{1,10}$/.test(raw) && Number(raw) <= 1 ? known$1(Number(raw) === 1, "current", raw) : {
+	if (kind === "boolean") return /^[0-9]{1,10}$/.test(raw) && Number(raw) <= 1 ? known$2(Number(raw) === 1, "current", raw) : {
 		state: "unknown",
 		value: null,
 		reason: "UnknownFormBoolean",
 		scope: "current",
 		raw
 	};
-	return known$1(raw, "current", raw);
+	return known$2(raw, "current", raw);
 }
 function choice$1(raw, radio) {
 	if (raw.state !== "known") return raw;
@@ -1387,17 +1387,17 @@ function choice$1(raw, radio) {
 		scope: "current",
 		raw: String(raw.value)
 	};
-	return known$1([
+	return known$2([
 		"UNCHECKED",
 		"CHECKED",
 		"INDETERMINATE"
 	][Number(raw.value)], "current", raw.value);
 }
 function hxString(row, key) {
-	return typeof row.strings[key] === "string" ? known$1(row.strings[key], "source") : unknown$1("FormSourceAttributeUnavailable:" + key, "source");
+	return typeof row.strings[key] === "string" ? known$2(row.strings[key], "source") : unknown$1("FormSourceAttributeUnavailable:" + key, "source");
 }
 function hxBool(row, key) {
-	return typeof row.booleans[key] === "boolean" ? known$1(row.booleans[key], "source") : unknown$1("FormSourceAttributeUnavailable:" + key, "source");
+	return typeof row.booleans[key] === "boolean" ? known$2(row.booleans[key], "source") : unknown$1("FormSourceAttributeUnavailable:" + key, "source");
 }
 function readFormInventory(document) {
 	const d = document;
@@ -1518,7 +1518,7 @@ function readFormInventory(document) {
 							"UNCHECKED",
 							"CHECKED",
 							"INDETERMINATE"
-						].includes(actual) ? known$1(actual) : {
+						].includes(actual) ? known$2(actual) : {
 							state: "unknown",
 							value: null,
 							reason: "UnknownFormChoiceState",
@@ -1530,12 +1530,12 @@ function readFormInventory(document) {
 					}
 					let currentText = unknown$1("HwpxFormTextCurrentQueryAbiUnavailable");
 					if (site.kind === "radio_button") try {
-						state = known$1(sdkMethod(d, "radioButtonState")(section, site.formNode));
+						state = known$2(sdkMethod(d, "radioButtonState")(section, site.formNode));
 					} catch (error) {
 						state = unknown$1(error instanceof Error ? error.message : "FormStateObservationFailed", "current", attrs.strings.value ?? void 0);
 					}
 					if (["edit_box", "combo_box"].includes(site.kind)) try {
-						currentText = known$1(sdkMethod(d, "formText")(section, site.formNode));
+						currentText = known$2(sdkMethod(d, "formText")(section, site.formNode));
 					} catch (error) {
 						currentText = unknown$1(error instanceof Error ? error.message : "FormTextObservationFailed");
 					}
@@ -1618,7 +1618,7 @@ function renderFormInventory(inventory) {
 	if (new TextEncoder().encode(text).length > 4194304) throw new Error("FormInspectionOutputLimitExceeded");
 	return text;
 }
-var sdkMethod, has$1, capability, unknown$1, known$1;
+var sdkMethod, has$1, capability, unknown$1, known$2;
 var init_document_forms = __esmMin((() => {
 	init_read_observation_scope();
 	init_render_escape();
@@ -1637,7 +1637,7 @@ var init_document_forms = __esmMin((() => {
 		scope,
 		...raw === void 0 ? {} : { raw }
 	});
-	known$1 = (value, scope = "current", raw) => ({
+	known$2 = (value, scope = "current", raw) => ({
 		state: "known",
 		value,
 		scope,
@@ -25034,7 +25034,7 @@ function checkedControlCaret(input) {
 		paragraph: integer$2(p.paragraph, 0, 4294967295)
 	};
 }
-function place$1(result, memory, output, read) {
+function place$2(result, memory, output, read) {
 	let completed = result;
 	try {
 		if (result.application === "applied") {
@@ -25103,7 +25103,7 @@ function createHwpxControlInsertApi({ wasm, memory, check }) {
 			requireInlineObjectPlacement(wasm, request);
 			const bytes = encoder$17.encode(JSON.stringify(request));
 			if (bytes.length > 12582912) throw Error("LimitExceeded");
-			return place$1(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwpx_edit_insert_control(ptr, size), "InvalidControlInsertResult"), memory, {
+			return place$2(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwpx_edit_insert_control(ptr, size), "InvalidControlInsertResult"), memory, {
 				pointer: wasm.hwpx_edit_output_ptr,
 				length: wasm.hwpx_edit_output_len,
 				free: wasm.hwpx_edit_output_free
@@ -25141,7 +25141,7 @@ function createHwp5ControlInsertApi({ wasm, memory, check, ready, available, enc
 			let outcome;
 			try {
 				return memory.withBytes(refBytes, (refPtr, refSize) => {
-					outcome = place$1(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwp5_edit_insert_control(refPtr, refSize, ptr, size), "InvalidControlInsertResult"), memory, {
+					outcome = place$2(applyNativeEdit(memory, bytes, (ptr, size) => wasm.hwp5_edit_insert_control(refPtr, refSize, ptr, size), "InvalidControlInsertResult"), memory, {
 						pointer: wasm.hwp5_edit_output_ptr,
 						length: wasm.hwp5_edit_output_len,
 						free: wasm.hwp5_edit_output_free
@@ -25655,7 +25655,7 @@ var init_hwpx_document_insert = __esmMin((() => {
 	};
 }));
 // ../../js/hwp5-document-insert.mjs
-function place(result, memory, output) {
+function place$1(result, memory, output) {
 	let completed = result;
 	try {
 		if (result.application === "applied") {
@@ -25744,7 +25744,7 @@ function createHwp5DocumentInsertApi({ wasm, memory, check, ready, available, en
 			let outcome;
 			try {
 				return memory.withBytes(encode(reference), (refPtr, refSize) => {
-					outcome = place(applyNativeEdit(memory, bytes, (ptr, size) => object ? wasm.hwp5_edit_paste_object(refPtr, refSize, start, object.section, object.paragraph, object.unit, ptr, size) : wasm.hwp5_edit_insert_document(refPtr, refSize, start, ptr, size), "InvalidDocumentInsertResult"), memory, {
+					outcome = place$1(applyNativeEdit(memory, bytes, (ptr, size) => object ? wasm.hwp5_edit_paste_object(refPtr, refSize, start, object.section, object.paragraph, object.unit, ptr, size) : wasm.hwp5_edit_insert_document(refPtr, refSize, start, ptr, size), "InvalidDocumentInsertResult"), memory, {
 						pointer: wasm.hwp5_edit_output_ptr,
 						length: wasm.hwp5_edit_output_len,
 						free: wasm.hwp5_edit_output_free
@@ -36607,7 +36607,7 @@ function project({ format, sourceSha256, observations }, limits = LIMITS$1) {
 			defs.set(key, node);
 			return node;
 		}
-		if (!known(observation.areas)) {
+		if (!known$1(observation.areas)) {
 			section.header.declarations = section.footer.declarations = "unavailable";
 			model.coverage.pageAreasKnown = false;
 		} else if (format === "hwp5") for (const area of list(observation.areas)) {
@@ -36830,7 +36830,7 @@ function project({ format, sourceSha256, observations }, limits = LIMITS$1) {
 			model.coverage.unknownBlocks++;
 			warn(code, code, c.block.source);
 		} else geometryCount.set(c.block.source.tableNode, (geometryCount.get(c.block.source.tableNode) ?? 0) + 1);
-		for (const [n, t] of byTable) if (t.block.cells.length > 0 && geometryCount.get(n) === t.block.cells.length && known(observation.tableInventory) && (format !== "hwp5" || known(observation.cellInventory))) model.coverage.tablesWithCompleteCellInventory++;
+		for (const [n, t] of byTable) if (t.block.cells.length > 0 && geometryCount.get(n) === t.block.cells.length && known$1(observation.tableInventory) && (format !== "hwp5" || known$1(observation.cellInventory))) model.coverage.tablesWithCompleteCellInventory++;
 		for (const def of defs.values()) if (uint$89(def.block.declaredParagraphs) && def.block.observedParagraphs !== def.block.declaredParagraphs) warn("PageAreaParagraphCountMismatch", "Native definition count differs from observed direct paragraph owners", def.block.source);
 		if (!observation.picturesKnown) model.coverage.imagesKnown = false;
 		for (const image of observation.pictures) {
@@ -37008,7 +37008,7 @@ function project({ format, sourceSha256, observations }, limits = LIMITS$1) {
 	if (model.coverage.observedParagraphs !== model.coverage.placed + model.coverage.unplaced) throw new Error("ParagraphAccountingMismatch");
 	return model;
 }
-var isPageArea, isApply, cellKey, paragraphId, list, known;
+var isPageArea, isApply, cellKey, paragraphId, list, known$1;
 var init_project = __esmMin((() => {
 	init_control_aware_text();
 	init_common$2();
@@ -37018,7 +37018,7 @@ var init_project = __esmMin((() => {
 	cellKey = (s, t, l) => `s${s}:t${t}:c${l}`;
 	paragraphId = (s, p) => `s${s}:p${p}`;
 	list = (result) => result?.ok && Array.isArray(result.value) ? result.value : [];
-	known = (result) => result?.ok === true;
+	known$1 = (result) => result?.ok === true;
 }));
 // ../document/src/document-model.ts
 async function readDocumentModel(input = {}) {
@@ -44144,6 +44144,77 @@ var init_document_create = __esmMin((() => {
 var init_common = __esmMin((() => {
 	init_common$2();
 }));
+// ../../js/hwpx-convert.mjs
+function lossesOf(text) {
+	const rows = JSON.parse(text);
+	if (!Array.isArray(rows)) throw Error("InvalidConversionLosses");
+	return Object.freeze(rows.map(({ kind, count, section, paragraph }) => {
+		if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1) throw Error("InvalidConversionLosses");
+		if (!place(section) || !place(paragraph)) throw Error("InvalidConversionLosses");
+		return Object.freeze({
+			kind,
+			count,
+			...section !== void 0 && { section },
+			...paragraph !== void 0 && { paragraph }
+		});
+	}));
+}
+/** Whether the engine has the conversion. One of before it does not. */
+function supportsHwpxConversion(module) {
+	const names = new Set(WebAssembly.Module.exports(module).map(({ name }) => name));
+	return [
+		"hwpx_convert",
+		"hwpx_convert_ptr",
+		"hwpx_convert_losses_ptr"
+	].every((name) => names.has(name));
+}
+/**
+* The bytes of an HWP file as an HWPX file, and what could not go along. A conversion gets a fresh
+* instance, so it cannot touch a document that is being edited.
+*/
+async function convertHwp5ToHwpx(source, bytes) {
+	if (!(bytes instanceof Uint8Array)) throw new TypeError("ExpectedUint8Array");
+	const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+	if (!supportsHwpxConversion(module)) throw Error("HwpxConversionUnsupported");
+	const { exports: wasm } = await WebAssembly.instantiate(module, {});
+	const memory = createMemory(wasm);
+	try {
+		if (memory.withBytes(bytes, (ptr, length) => wasm.hwpx_convert(ptr, length)) !== 1) throw memory.error();
+		const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
+		if (!converted.length) throw Error("InvalidConversionOutput");
+		const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
+		return {
+			bytes: converted,
+			losses: lossesOf(new TextDecoder().decode(text))
+		};
+	} finally {
+		wasm.hwpx_convert_free();
+	}
+}
+var CONVERSION_LOSSES, known, place;
+var init_hwpx_convert = __esmMin((() => {
+	init_wasm_memory();
+	CONVERSION_LOSSES = Object.freeze([
+		"linked_picture",
+		"missing_binary",
+		"video",
+		"unknown_object",
+		"unknown_control",
+		"unknown_field",
+		"unknown_form",
+		"damaged_object",
+		"damaged_control",
+		"picture_effect",
+		"word_layout",
+		"tracked_change",
+		"history",
+		"script",
+		"xml_template",
+		"gradient_position"
+	]);
+	known = new Set(CONVERSION_LOSSES);
+	place = (value) => value === void 0 || Number.isSafeInteger(value) && value >= 0;
+}));
 // src/document-convert.ts
 var document_convert_exports = /* @__PURE__ */ __exportAll({
 	DocumentConversionError: () => DocumentConversionError,
@@ -44177,7 +44248,7 @@ function bodyText(model, report) {
 			if (units > DOCUMENT_CREATE_LIMITS.maxTextBytes) throw new DocumentConversionError("ConversionTextLimitExceeded", report);
 			lines.push(block.displayText);
 			if (lines.length > DOCUMENT_CREATE_LIMITS.maxParagraphs) throw new DocumentConversionError("ConversionParagraphLimitExceeded", report);
-			if (block.displayText === "") report.emptyParagraphs++;
+			if (block.displayText === "") report.emptyParagraphs = (report.emptyParagraphs ?? 0) + 1;
 		} else if (block.type === "table") {
 			report.flattenedTables++;
 			if (!Array.isArray(block.cells)) throw new DocumentConversionError("InvalidConversionModel", report);
@@ -44197,11 +44268,38 @@ function bodyText(model, report) {
 	report.bodyParagraphs = lines.length;
 	return lines.join("\n");
 }
+/** 서식과 개체를 함께 옮기는 변환. 엔진에 없으면 지원하지 않는 변환으로 알린다. */
+async function wholeDocument(convert, wasm, bytes, report) {
+	let converted;
+	try {
+		converted = await convert(wasm, bytes);
+	} catch (error) {
+		const known = error instanceof Error && [
+			"DistributionDocument",
+			"UnsupportedEncryption",
+			"LimitExceeded"
+		].includes(error.message);
+		throw new DocumentConversionError(known ? error.message : "UnsupportedDocumentConversion", report, { cause: error });
+	}
+	const { losses } = converted;
+	delete report.bodyParagraphs;
+	delete report.emptyParagraphs;
+	Object.assign(report, {
+		preserved: "글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽·단 설정, 표, 그림, 도형, 수식, 각주·미주, 필드",
+		notPreserved: losses.map(({ kind, count }) => `${kind} ${count}`),
+		tableTraversal: "표의 행·열·병합·셀 영역을 그대로 옮김",
+		lineBreakPolicy: "저장된 줄 배치 기록을 그대로 옮김",
+		losses
+	});
+	if (losses.length && report.lossPolicy === "reject") throw new DocumentConversionError("ConversionLossRejected", report);
+	if (!converted.bytes.byteLength || converted.bytes.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes) throw new DocumentConversionError("InvalidConvertedDocumentOutput", report);
+	return converted.bytes;
+}
 async function convertDocument(input = {}, dependencies = {}) {
 	if (!input || typeof input !== "object") throw new TypeError("InvalidConversionInput");
 	const { bytes, wasm, to, lossPolicy = "reject", allowStaleLayout = false, expectedSha256 } = input;
 	if (to !== "hwp5" && to !== "hwpx") throw new TypeError("InvalidDocumentFormat");
-	if (lossPolicy !== "reject" && lossPolicy !== "text-only") throw new TypeError("InvalidLossPolicy");
+	if (lossPolicy !== "reject" && lossPolicy !== "report" && lossPolicy !== "text-only") throw new TypeError("InvalidLossPolicy");
 	if (typeof allowStaleLayout !== "boolean") throw new TypeError("InvalidAllowStaleLayout");
 	if (!(wasm instanceof Uint8Array)) throw new TypeError("ExpectedWasmUint8Array");
 	if (!wasm.byteLength || wasm.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes) throw new RangeError("WasmLimitExceeded");
@@ -44211,6 +44309,8 @@ async function convertDocument(input = {}, dependencies = {}) {
 	const open = dependencies.openDocument ?? openDocument;
 	const collect = dependencies.readDocumentModel ?? readDocumentModel;
 	const create = dependencies.createDocument ?? createDocument;
+	const toHwpx = dependencies.toHwpx ?? convertHwp5ToHwpx;
+	const sourceBytes = Uint8Array.from(bytes);
 	const document = await open({
 		bytes,
 		wasm: binary,
@@ -44232,7 +44332,7 @@ async function convertDocument(input = {}, dependencies = {}) {
 		lineBreakPolicy: "CRLF와 CR은 공통 생성 정책에 따라 LF 문단 경계로 정규화"
 	};
 	let failed = false, failure;
-	let text;
+	let text, whole;
 	try {
 		const { format: sourceFormat, sourceSha256, sectionCount, sdk } = document;
 		source = {
@@ -44242,20 +44342,24 @@ async function convertDocument(input = {}, dependencies = {}) {
 		report.sourceFormat = sourceFormat;
 		if (!["hwp5", "hwpx"].includes(sourceFormat)) throw new DocumentConversionError("InvalidConversionSourceFormat", report);
 		if (sourceFormat === to) throw new DocumentConversionError("SameDocumentFormat", report);
-		if (lossPolicy === "reject") throw new DocumentConversionError("UnsupportedDocumentConversion", report);
-		const model = await collect({
-			format: sourceFormat,
-			sourceSha256,
-			sectionCount,
-			sdk
-		});
-		if (model?.format !== sourceFormat || model.sourceSha256 !== sourceSha256) throw new DocumentConversionError("InvalidConversionModel", report);
-		report.sourceInventoryComplete = model.coverage?.inventoryComplete ?? null;
-		report.sourceObjectsKnown = model.coverage?.objectsKnown ?? null;
-		report.warningCount = Array.isArray(model.warnings) ? model.warnings.length : null;
-		report.warningCodes = Array.isArray(model.warnings) ? model.warnings.slice(0, 64).map((row) => row.code) : [];
-		report.warningDetailsOmitted = Math.max(0, (report.warningCount ?? 0) - 64);
-		text = bodyText(model, report);
+		if (lossPolicy !== "text-only") {
+			if (sourceFormat !== "hwp5" || to !== "hwpx") throw new DocumentConversionError("UnsupportedDocumentConversion", report);
+			whole = await wholeDocument(toHwpx, binary, sourceBytes, report);
+		} else {
+			const model = await collect({
+				format: sourceFormat,
+				sourceSha256,
+				sectionCount,
+				sdk
+			});
+			if (model?.format !== sourceFormat || model.sourceSha256 !== sourceSha256) throw new DocumentConversionError("InvalidConversionModel", report);
+			report.sourceInventoryComplete = model.coverage?.inventoryComplete ?? null;
+			report.sourceObjectsKnown = model.coverage?.objectsKnown ?? null;
+			report.warningCount = Array.isArray(model.warnings) ? model.warnings.length : null;
+			report.warningCodes = Array.isArray(model.warnings) ? model.warnings.slice(0, 64).map((row) => row.code) : [];
+			report.warningDetailsOmitted = Math.max(0, (report.warningCount ?? 0) - 64);
+			text = bodyText(model, report);
+		}
 	} catch (error) {
 		failed = true;
 		failure = error;
@@ -44267,6 +44371,17 @@ async function convertDocument(input = {}, dependencies = {}) {
 		throw new Error("DocumentConversionCloseFailed", { cause: error });
 	}
 	if (failed) throw failure;
+	if (source && whole) return {
+		schemaVersion: 1,
+		bytes: whole,
+		format: to,
+		layoutRequiresReflow: true,
+		sourceFormat: source.format,
+		sourceSha256: source.sourceSha256,
+		lossPolicy,
+		lossless: false,
+		report
+	};
 	if (!source || text === void 0 || lossPolicy !== "text-only") throw new DocumentConversionError("MissingConversionText", report);
 	let output;
 	try {
@@ -44296,6 +44411,7 @@ var init_document_convert = __esmMin((() => {
 	init_common();
 	init_document_create();
 	init_document_format();
+	init_hwpx_convert();
 	OMITTED = Object.freeze([
 		"글자·문단 서식, 글꼴과 스타일",
 		"표의 행·열·병합·셀 기하와 테두리·채우기",
