@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -58,12 +59,35 @@ const content = (result) =>
       return block.text;
     })
     .join('');
-function writeHyperlink(name) {
+function writeHyperlink(name, unpaired = false) {
   const source = new URL(
     '../../../apps/docs/docs/public/editor/fixtures/hyperlink.hwpx',
     import.meta.url,
   );
-  writeFileSync(join(evidence, name), readFileSync(source), { flag: 'wx' });
+  if (!unpaired) {
+    writeFileSync(join(evidence, name), readFileSync(source), { flag: 'wx' });
+    return;
+  }
+  // Leave the ZIP valid but break the first field's begin/end association.
+  const patch = `import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(sys.argv[2], "x") as dest:
+    for part in src.infolist():
+        data = src.read(part)
+        if part.filename == "Contents/section0.xml":
+            prefix, marker, rest = data.partition(b'beginIDRef="')
+            assert marker
+            data = prefix + marker + b'0"' + rest.split(b'"', 1)[1]
+        dest.writestr(part, data)
+`;
+  const result = spawnSync(
+    'python3',
+    ['-I', '-S', '-c', patch, fileURLToPath(source), join(evidence, name)],
+    {
+      encoding: 'utf8',
+      timeout: 5000,
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
 }
 function xmlText(name) {
   const source =
@@ -125,9 +149,12 @@ test(
       1,
     );
     writeHyperlink('hyperlink.hwpx');
+    invoke('convert-link', ['convert', 'hyperlink.hwpx', '--to=hwp5', '--output=link.hwp']);
+    assert.ok(inspect(readFileSync(join(evidence, 'link.hwp'))).streams.has('FileHeader'));
+    writeHyperlink('unpaired.hwpx', true);
     const reject = invoke(
       'convert-default-refuse',
-      ['convert', 'hyperlink.hwpx', '--to=hwp5', '--output=rejected.hwp'],
+      ['convert', 'unpaired.hwpx', '--to=hwp5', '--output=rejected.hwp'],
       1,
     );
     assert.match(reject.stderr, /ConversionLossRejected/);
@@ -253,6 +280,12 @@ test(
       assert.ok(inspect(readFileSync(join(evidence, 'mcp-default.hwp'))).streams.has('FileHeader'));
       writeHyperlink('mcp-link.hwpx');
       const link = { inputPath: 'mcp-link.hwpx', outputPath: 'mcp-link.hwp', to: 'hwp5' };
+      await call('convert_document', { ...link, outputPath: 'mcp-valid-link.hwp' });
+      assert.ok(
+        inspect(readFileSync(join(evidence, 'mcp-valid-link.hwp'))).streams.has('FileHeader'),
+      );
+      writeHyperlink('mcp-unpaired.hwpx', true);
+      link.inputPath = 'mcp-unpaired.hwpx';
       const reject = await call('convert_document', link, true);
       assert.match(reject, /ConversionLossRejected/);
       assert.equal(existsSync(join(evidence, link.outputPath)), false);

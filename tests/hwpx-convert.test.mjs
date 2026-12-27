@@ -11,6 +11,7 @@ import { projectHwp5PictureGeometry } from '../web/preview/hwp5-picture-geometry
 import { pictureResizeTarget } from '../web/preview/picture-resize-target.mjs';
 import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
 import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-layout.mjs';
+import { hwp5MasterPageProjection } from '../web/preview/hwp5-master-page-apart.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
 import { withStatedTables } from '../web/preview/stated-table-height.mjs';
 import { growTextBoxes } from '../web/preview/text-box-growth.mjs';
@@ -229,7 +230,15 @@ for (const name of [
     const texts = (c) => c.paragraphs.map((p) => p.text.replace(/[\ufff9-\ufffc«»]/gu, ''));
     // HWP puts a drawing caption before its body, HWPX after the body.
     if (name === 'textbox') assert.deepEqual(texts(after).sort(), texts(before).sort());
-    else assert.deepEqual(texts(after), texts(before));
+    else if (name === 'table-bug') {
+      // The HWP reader includes the master list in its raw paragraph inventory.
+      // Compare the full inventory to the original HWP, then compare body flow.
+      const paired = (await open('hwp5', fixture('table-bug.hwp'))).content;
+      assert.deepEqual(texts(after), texts(paired));
+      assert.equal(after.masterPageSources.length, 1);
+      assert.equal(after.masterPageSourceErrors.length, 0);
+      assert.deepEqual(texts(hwp5MasterPageProjection(after).content), texts(before));
+    } else assert.deepEqual(texts(after), texts(before));
     assert.equal(after.pictures?.length ?? 0, before.pictures?.length ?? 0);
     const grid = (c) =>
       c.tables.map((t) =>
@@ -238,11 +247,21 @@ for (const name of [
     assert.deepEqual(grid(after), grid(before));
   });
 }
-test('reverse conversion exposes field losses and rejects protected or malformed input', async () => {
-  const { losses } = await convertHwpxToHwp5(wasm, fixture('hyperlink.hwpx'));
-  assert.ok(
-    losses.some((row) => row.kind === 'unknown_field' && row.count > 0 && row.section === 0),
-  );
+test('hyperlink fields keep their destination and visible text in both directions', async () => {
+  const original = fixture('hyperlink.hwpx');
+  const hwp = await convertHwpxToHwp5(wasm, original);
+  assert.deepEqual(hwp.losses, []);
+  const command = Buffer.from('http\\://naver.com;1;0;0;', 'utf16le');
+  assert.ok(Buffer.from(hwp.bytes).includes(command));
+  const back = await convertHwp5ToHwpx(wasm, hwp.bytes);
+  assert.deepEqual(back.losses, []);
+  const again = await convertHwpxToHwp5(wasm, back.bytes);
+  assert.deepEqual(again.losses, []);
+  assert.ok(Buffer.from(again.bytes).includes(command));
+  const text = async (bytes) => (await open('hwpx', bytes)).content.paragraphs.map((p) => p.text);
+  assert.deepEqual(await text(back.bytes), await text(original));
+});
+test('reverse conversion rejects protected or malformed input', async () => {
   await assert.rejects(
     convertHwpxToHwp5(wasm, fixture('password-12345.hwpx')),
     /UnsupportedEncryption/,
@@ -306,6 +325,15 @@ test('a nested HWP picture keeps the root anchor and the child matrix without hi
     child.source.points.map(([x, y]) => [2 * x + 7, 4 * y + 9]),
   );
   assert.equal(pictureResizeTarget(first), null);
+  // A routed connector ($col) in the group has no straight-line binding.
+  const route = { component_node: node + 4, owner_node: node + 1 };
+  content.hwp5DrawingComponents.splice(3, 0, { ...picture, ...route, kind_id: 0x24636f6c });
+  content.hwp5DrawingLocalTransforms.splice(3, 0, { ...local, ...route });
+  assert.deepEqual(projectHwp5PictureGeometry(content).pictures, result.pictures);
+  content.hwp5DrawingComponents[3].kind_id = 0xffffffff;
+  assert.equal(projectHwp5PictureGeometry(content).state === 'projected', false);
+  content.hwp5DrawingComponents.splice(3, 1);
+  content.hwp5DrawingLocalTransforms.splice(3, 1);
   picture.matrix_pairs = 2;
   assert.equal(projectHwp5PictureGeometry(content).error, 'UnsupportedNestedHwp5Picture');
   picture.matrix_pairs = 3;
