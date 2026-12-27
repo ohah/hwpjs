@@ -178,7 +178,9 @@ test('actual mode switching preserves hidden groups and selected field ownership
 const css = readFileSync(new URL('../src/dialog-layer.css', import.meta.url), 'utf8');
 const marker = '/* Shape copy:';
 const scope = ".hwp-dialog-layer[data-role='shape-copy']";
-const ownCSS = css.slice(css.indexOf(marker));
+const end = css.indexOf('/* End shape copy */');
+assert(end > css.indexOf(marker), 'missing end of shape copy styles');
+const ownCSS = css.slice(css.indexOf(marker), end);
 const rules = Array.from(ownCSS.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g))
   .filter((m) => !m[1].trim().startsWith('@'))
   .map((m) => ({

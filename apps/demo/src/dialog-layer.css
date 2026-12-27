@@ -270,6 +270,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* End shape copy */
+
 /* The window of the print preview comes with the editor and brings only its layout. */
 .hwpjs-print-preview {
   border: 1px solid #9ba9cd;
