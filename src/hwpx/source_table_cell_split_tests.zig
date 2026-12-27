@@ -136,9 +136,9 @@ test "HWPX source cell split fills self-closing rows that the split cell covers"
 
 test "HWPX source cell split divides cells of one column by their own sizes" {
     const split = @import("source_table_cell_split.zig");
-    const cell = "<hp:tc><hp:subList id=''><hp:p id='{d}'><hp:run><hp:t>A</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr rowAddr='{d}' colAddr='{d}'/><hp:cellSpan rowSpan='1' colSpan='1'/><hp:cellSz width='{d}' height='100'/></hp:tc>";
+    const cell_xml = "<hp:tc><hp:subList id=''><hp:p id='{d}'><hp:run><hp:t>A</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr rowAddr='{d}' colAddr='{d}'/><hp:cellSpan rowSpan='1' colSpan='1'/><hp:cellSz width='{d}' height='100'/></hp:tc>";
     const source = std.fmt.comptimePrint("<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:hp='http://www.hancom.co.kr/hwpml/2011/paragraph'><hp:p id='0'><hp:run><hp:tbl id='1' rowCnt='2' colCnt='2'><hp:sz width='200' height='200' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/><hp:tr>" ++
-        cell ++ cell ++ "</hp:tr><hp:tr>" ++ cell ++ cell ++ "</hp:tr></hp:tbl></hp:run></hp:p></s:sec>", .{ 1, 0, 0, 100, 2, 0, 1, 90, 3, 1, 0, 140, 4, 1, 1, 60 });
+        cell_xml ++ cell_xml ++ "</hp:tr><hp:tr>" ++ cell_xml ++ cell_xml ++ "</hp:tr></hp:tbl></hp:run></hp:p></s:sec>", .{ 1, 0, 0, 100, 2, 0, 1, 90, 3, 1, 0, 140, 4, 1, 1, 60 });
     var tree = try @import("section_tree.zig").parse(a, source, 0, 0, .{});
     defer tree.deinit(a);
     const table = for (tree.elements, 0..) |_, i| {

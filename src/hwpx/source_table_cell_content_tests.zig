@@ -130,7 +130,7 @@ test "source grid updates the caption width and drops only the line caches of th
     try std.testing.expectEqual(1, std.mem.count(u8, beside, "lastWidth='57'"));
 }
 
-test "source grid merges cells with objects and refuses a split narrower than an inline object" {
+test "source grid keeps the inline object when merging cells and splitting a cell narrower than the object" {
     const object = "<p:equation><p:sz width='12' height='5' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/><p:pos treatAsChar='1'/><p:script>1 over 2</p:script></p:equation>";
     const source = try fixture(a, object, false);
     defer a.free(source);
@@ -150,16 +150,14 @@ test "source grid merges cells with objects and refuses a split narrower than an
             .fresh_paragraph_ids = &.{100},
             .options = .{ .rectangle = .{ .top = 0, .left = 1, .bottom = 1, .right = 2 }, .selected_cells = 1, .rows = rows, .columns = columns, .mode = .each, .equalize_rows = true },
         });
-        // Half of the 18 wide cell is narrower than the equation.
-        if (columns == 2) {
-            try std.testing.expectError(error.UnsupportedSourceTableStructure, result);
-            continue;
-        }
         const output = try result;
         defer a.free(output);
         try std.testing.expectEqual(1, std.mem.count(u8, output, object));
         try std.testing.expectEqual(1, std.mem.count(u8, output, "<p:p id='100'><p:run charPrIDRef='4'><p:t/></p:run></p:p>"));
-        try std.testing.expectEqual(1, std.mem.count(u8, output, "rowCnt='3' colCnt='3'"));
+        const dimensions = if (columns == 2) "rowCnt='2' colCnt='4'" else "rowCnt='3' colCnt='3'";
+        try std.testing.expectEqual(1, std.mem.count(u8, output, dimensions));
+        // Both 9-unit pieces stay narrower than the 12-unit equation.
+        if (columns == 2) try std.testing.expectEqual(2, std.mem.count(u8, output, "<p:cellSz width='9' height='3'/>"));
     }
 }
 

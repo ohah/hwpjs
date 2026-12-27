@@ -20,12 +20,12 @@ fn cleared(output: *const owner.Output) !void {
     try std.testing.expectEqual(@as(usize, 0), output.ptr());
     try std.testing.expectEqual(@as(usize, 0), output.len());
 }
-test "table file grid wire four schema actions 0 through 3" {
+test "table file grid wire six schema actions 0 through 5" {
     const Command = @import("model/table_grid_edit_plan.zig").Command;
-    for ([_]Command{ .{ .insert_row = 9 }, .{ .delete_row = 9 }, .{ .insert_column = 9 }, .{ .delete_column = 9 } }, 0..) |cmd, code| {
+    for ([_]Command{ .{ .insert_row = 9 }, .{ .delete_row = 9 }, .{ .insert_column = 9 }, .{ .delete_column = 9 }, .{ .insert_row_before = 9 }, .{ .insert_column_before = 9 } }, 0..) |cmd, code| {
         try std.testing.expectEqualDeep(cmd, try owner.command(@intCast(code), 9));
     }
-    for ([_]u32{ 4, 5, 255, std.math.maxInt(u32) }) |code| try std.testing.expectError(error.InvalidCreatedTableGridAction, owner.command(code, 0));
+    for ([_]u32{ 6, 7, 255, std.math.maxInt(u32) }) |code| try std.testing.expectError(error.InvalidCreatedTableGridAction, owner.command(code, 0));
 }
 test "table file grid scalar refusal before pointer traversal clears prior output" {
     const Case = struct { field: std.meta.FieldEnum(owner.Request), value: usize, err: anyerror };
@@ -35,7 +35,7 @@ test "table file grid scalar refusal before pointer traversal clears prior outpu
         .{ .field = .input_len, .value = 0, .err = error.LimitExceeded },
         .{ .field = .input_len, .value = owner.max_input_bytes + 1, .err = error.LimitExceeded },
         .{ .field = .layout, .value = 2, .err = error.InvalidSourceTableGridLayout },
-        .{ .field = .action, .value = 4, .err = error.InvalidCreatedTableGridAction },
+        .{ .field = .action, .value = 6, .err = error.InvalidCreatedTableGridAction },
         .{ .field = .action, .value = std.math.maxInt(u32), .err = error.InvalidCreatedTableGridAction },
         .{ .field = .index, .value = 3, .err = error.InvalidTableGridEdit },
         .{ .field = .index, .value = std.math.maxInt(u32), .err = error.InvalidTableGridEdit },

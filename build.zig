@@ -220,7 +220,7 @@ pub fn build(b: *std.Build) void {
             "source column picture stays in its own cell and unknown objects refuse",
             "source grid keeps a field with its cell and refuses a formula",
             "source grid updates the caption width and drops only the line caches of the body flow",
-            "source grid merges cells with objects and refuses a split narrower than an inline object",
+            "source grid keeps the inline object when merging cells and splitting a cell narrower than the object",
             "HWPX table zones follow their cells and disappear with their only row",
             "table zone keeps its cells when rows and columns move",
             "source column retained picture detached failures preserve original subtree",
