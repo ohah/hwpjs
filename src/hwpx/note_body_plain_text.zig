@@ -1,16 +1,42 @@
 //! Owned note body text in the same plain coordinate space as History.plain.
-//! The snapshot owns projection and current paragraph order; no anchor trimming.
+//! Use current paragraph order and the same inline units as plain splices.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const snapshot = @import("paragraph_text_snapshot.zig");
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize, paragraph: usize) ![]u8 {
-    const rows = try snapshot.read(a, session, section);
-    defer snapshot.free(a, rows);
-    for (rows) |row| {
-        if (row.paragraph == paragraph) return a.dupe(u8, row.text);
+    if (section >= session.sections.len) return error.InvalidSectionIndex;
+    const part = &session.sections[section];
+    const index = std.math.sub(usize, paragraph, part.first_paragraph) catch return error.InvalidParagraphIndex;
+    var view = try @import("display_current_paragraphs.zig").read(a, part, session.options);
+    defer view.deinit(a);
+    if (index >= view.paragraphs.len) return error.InvalidParagraphIndex;
+    return copyBody(a, &part.tree, &view.paragraphs[index], session.options.max_text_bytes);
+}
+
+/// Plain splices count tabs and line breaks, but never the automatic number.
+/// An actual U+FFFC in a text site belongs to the author and must stay there.
+pub fn copyBody(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph, limit: usize) ![]u8 {
+    if (paragraph.sites.items.len == 0 or paragraph.synthesized_run_character_id != null)
+        return snapshot.copyCurrentText(a, paragraph, limit);
+    const positions = @import("paragraph_text_positions.zig");
+    const segments = if (paragraph.protected_positions != null or paragraph.pieces != null)
+        try @import("paragraph_protected_positions.zig").build(a, tree, paragraph)
+    else blk: {
+        const locations = try @import("paragraph_structure_locations.zig").build(a, tree, paragraph);
+        defer a.free(locations);
+        break :blk try positions.build(a, tree, &paragraph.sites, locations, 1);
+    };
+    defer a.free(segments);
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(a);
+    for (segments) |segment| {
+        if (segment.kind == .anchor) continue;
+        const value = positions.segmentText(&paragraph.sites, segment);
+        if (value.len > limit -| text.items.len) return error.LimitExceeded;
+        try text.appendSlice(a, value);
     }
-    return error.InvalidParagraphIndex;
+    return text.toOwnedSlice(a);
 }
 
 // This is the own fixture already used by the plain snapshot and anchor tests.

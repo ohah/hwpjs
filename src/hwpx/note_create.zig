@@ -127,7 +127,7 @@ fn verifyBody(a: std.mem.Allocator, session: *const editor.Session, section_inde
         if (!std.meta.eql(current, last_owner)) return error.InvalidNoteCreateResult;
         if (try @import("table_xml_fields.zig").optionalUnsigned(a, &section.tree, p.template_element, "id", 64) != id) return error.InvalidNoteCreateResult;
         const expected = lines.next() orelse return error.InvalidNoteCreateResult;
-        const actual = try @import("paragraph_text_snapshot.zig").copyCurrentText(a, p, expected.len);
+        const actual = try @import("note_body_plain_text.zig").copyBody(a, &section.tree, p, expected.len);
         defer a.free(actual);
         if (!std.mem.eql(u8, actual, expected)) return error.InvalidNoteCreateResult;
     }

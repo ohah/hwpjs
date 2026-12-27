@@ -222,6 +222,7 @@ test "HWPX N02 plain body allocation failures preserve empty body history receip
 test "HWPX N02 multiline package both note kinds place editing caret in last paragraph" {
     for ([_]Kind{ .foot, .end }) |kind| {
         try lifecycleBodyMode(a, kind, 1, "첫 문단😀\r\n\n마지막", "마지막", "마지막쓰기", true);
+        try lifecycleBodyMode(a, kind, 1, "첫\t문단😀\r\n\n\t끝\t", "\t끝\t", "\t끝\t쓰기", true);
         try lifecycleBodyMode(a, kind, 0, "첫 문단😀\n", "", "쓰기", true);
     }
 }

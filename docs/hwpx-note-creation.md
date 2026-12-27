@@ -12,7 +12,9 @@
 
 ## 본문 축과 생성 후 커서
 
-`note_body_plain_text.read`는 `paragraph_text_snapshot`과 `display_current_paragraphs`의 현재 순서 및 plain 본문 투영에 위임합니다. 생성 결과 본문 검증과 생성 후 caret UTF16 단위는 같은 plain 축입니다. 공통 `anchorText`의 번호 표식은 유지하고, 앞 바이트 삭제나 trim을 하지 않습니다. 빈 본문, CRLF, emoji, tab과 문자 그대로의 UFFFC를 보존합니다.
+`note_body_plain_text.read`는 `display_current_paragraphs`의 현재 문단 순서로 본문을 찾습니다. 한 문단과 여러 문단의 생성 결과를 검사할 때 모두 `copyBody`가 일반 글자와 `hp:tab`, `hp:lineBreak`를 문서 순서대로 읽습니다. 번호를 표시하는 anchor만 건너뛰므로 사용자가 직접 입력한 U+FFFC와 앞뒤 공백이 남습니다. 생성 후 커서는 이 본문의 UTF-16 단위로 계산합니다. 공통 `anchorText`의 번호 표식은 유지합니다.
+
+텍스트 조각만 읽으면 탭과 줄바꿈이 XML 요소로 저장된 뒤 본문 검증에 실패했습니다. 각주·미주 패키지 검사에서 빈 본문, CRLF, 이모지, 탭, U+FFFC, 여러 문단과 저장 후 다시 열기를 확인했습니다.
 
 Native 성공 응답은 `{schemaVersion:1, caret:{section,paragraph,unit,coordinateSpace:'plain'}}`입니다. `paragraph`는 1 기반이고 `unit`은 본문 끝의 UTF16 단위입니다. Core는 새 표시 상태를 만든 뒤 해당 note 본문의 현재 selection을 생성합니다. 이 caret을 만들 수 없거나 성공 후 응답 정리에 실패하면 반영 사실을 유지하고 표시 복구가 필요한 결과로 분류합니다. 재삽입하지 않습니다.
 
