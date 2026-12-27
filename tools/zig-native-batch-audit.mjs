@@ -23,6 +23,8 @@ if (options.expectedSha256 !== undefined)
 function server() {
   const child = spawn(binary, ['--listen=-', '--seed=0x485750'], {
     stdio: ['pipe', 'pipe', 'pipe'],
+    // Audit indices are always relative to the whole compiled inventory.
+    env: { ...process.env, HWPJS_CORE_TEST_SHARD: '0/1' },
   });
   const queued = [],
     waiting = [];

@@ -16,12 +16,9 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    const tests = @import("tools/native-test-build.zig").add(b, core, history_reference);
-    tests.step.dependOn(&icc_registry_check.step);
-    const run_tests = b.addRunArtifact(tests);
-    run_tests.step.dependOn(&abi_check.step);
     const core_test_step = b.step("test", "Run core, controlled text and required pinned package corpus tests");
-    core_test_step.dependOn(&run_tests.step);
+    const core_runs = @import("tools/native-test-build.zig").add(b, core, history_reference, &icc_registry_check.step, &abi_check.step);
+    core_test_step.dependOn(core_runs);
 
     // The regular root imports this probe once; the focused step is independent
     // so `zig build test` does not execute this cohort twice.
@@ -810,7 +807,7 @@ pub fn build(b: *std.Build) void {
     const reference_tests = b.addTest(.{ .root_module = reference_tests_module });
     const run_reference_tests = b.addRunArtifact(reference_tests);
     // Keep reference execution after the core run and record its results separately.
-    run_reference_tests.step.dependOn(&run_tests.step);
+    run_reference_tests.step.dependOn(core_runs);
     core_test_step.dependOn(&run_reference_tests.step);
 
     const preservation_module = b.createModule(.{
