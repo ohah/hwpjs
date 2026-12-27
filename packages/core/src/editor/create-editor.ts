@@ -713,7 +713,7 @@ export interface CreateDocumentOptions {
 }
 export interface SaveOptions {
   readonly token?: StateToken;
-  /** The format of the document when left out. An HWP document can be saved as HWPX. */
+  /** The format of the document when left out. Choose the other format to convert a copy. */
   readonly format?: 'hwp5' | 'hwpx';
   readonly recovery?: boolean;
   readonly allowStaleLayout?: boolean;
@@ -4121,8 +4121,7 @@ export function createEditor(options: CreateEditorOptions) {
       const source = (state.content as { format?: unknown })?.format;
       if (source !== 'hwp5' && source !== 'hwpx') throw Error('UnknownDocumentFormat');
       const format = owned.format ?? source;
-      if (format !== source && (source !== 'hwp5' || format !== 'hwpx'))
-        throw Error('UnsupportedSaveFormat');
+      if (format !== 'hwp5' && format !== 'hwpx') throw Error('UnsupportedSaveFormat');
       try {
         const reply = await active.request(
           {

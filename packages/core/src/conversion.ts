@@ -1,6 +1,6 @@
 // 공개 Core는 CLI·파일 호스트 없이 공통 문서 계층을 재사용한다.
 // @ts-ignore The conversion wrapper owns the WASM memory and its own instance.
-import { convertHwp5ToHwpx } from '../../../js/hwpx-convert.mjs';
+import { convertHwp5ToHwpx, convertHwpxToHwp5 } from '../../../js/hwpx-convert.mjs';
 import type { ConversionLoss } from './conversion-losses.ts';
 export { toHtml } from '../../document/src/public-html.mjs';
 export type { HTMLConversionOptions } from '../../document/src/public-html.mjs';
@@ -21,4 +21,14 @@ export function toHwpx(
   options: HwpxConversionOptions,
 ): Promise<HwpxConversionResult> {
   return convertHwp5ToHwpx(options.wasm, bytes) as Promise<HwpxConversionResult>;
+}
+
+export type Hwp5ConversionOptions = HwpxConversionOptions;
+export type Hwp5ConversionResult = HwpxConversionResult;
+/** Convert an HWPX package into an HWP 5.0 document with a loss report. */
+export function toHwp5(
+  bytes: Uint8Array,
+  options: Hwp5ConversionOptions,
+): Promise<Hwp5ConversionResult> {
+  return convertHwpxToHwp5(options.wasm, bytes) as Promise<Hwp5ConversionResult>;
 }

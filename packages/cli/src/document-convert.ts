@@ -3,7 +3,7 @@ import { readDocumentModel } from './document-model.ts';
 import { LIMITS } from './model/common.ts';
 import { createDocument, DOCUMENT_CREATE_LIMITS } from './document-create.ts';
 import { detectDocumentFormat } from '../../../js/document-format.mjs';
-import { convertHwp5ToHwpx } from '../../../js/hwpx-convert.mjs';
+import { convertHwp5ToHwpx, convertHwpxToHwp5 } from '../../../js/hwpx-convert.mjs';
 
 import type {
   DocumentFormat,
@@ -43,7 +43,7 @@ export interface DocumentConversionReport {
   warningCount?: number | null;
   warningCodes?: string[];
   warningDetailsOmitted?: number;
-  /** HWPX에 옮기지 못한 것의 종류, 개수, 처음 나온 자리. */
+  /** 대상 형식에 옮기지 못한 것의 종류, 개수, 처음 나온 자리. */
   losses?: readonly ConversionLoss[];
 }
 export interface ConvertedDocumentResult extends Omit<CreatedDocumentResult, 'paragraphCount'> {
@@ -59,6 +59,7 @@ export interface DocumentConvertDependencies {
   openDocument?: (options: DocumentOpenOptions) => Promise<OpenedDocument>;
   readDocumentModel?: (context: DocumentReadContext) => Promise<DocumentView>;
   createDocument?: (options: DocumentCreateOptions) => Promise<CreatedDocumentResult>;
+  toHwp5?: DocumentConvertDependencies['toHwpx'];
   toHwpx?: (
     wasm: Uint8Array,
     bytes: Uint8Array,
@@ -169,10 +170,12 @@ async function wholeDocument(
   delete report.emptyParagraphs;
   Object.assign(report, {
     preserved:
-      '글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽·단 설정, 표, 그림, 도형, 수식, 각주·미주, 필드',
+      report.targetFormat === 'hwp5'
+        ? '글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽 설정, 표, 그림, 수식, 각주·미주'
+        : '글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽·단 설정, 표, 그림, 도형, 수식, 각주·미주, 필드',
     notPreserved: losses.map(({ kind, count }) => `${kind} ${count}`),
     tableTraversal: '표의 행·열·병합·셀 영역을 그대로 옮김',
-    lineBreakPolicy: '저장된 줄 배치 기록을 그대로 옮김',
+    lineBreakPolicy: '유효한 줄 배치 기록을 옮기고 필요하면 다시 조판',
     losses,
   });
   if (losses.length && report.lossPolicy === 'reject')
@@ -242,9 +245,8 @@ export async function convertDocument(
       throw new DocumentConversionError('InvalidConversionSourceFormat', report);
     if (sourceFormat === to) throw new DocumentConversionError('SameDocumentFormat', report);
     if (lossPolicy !== 'text-only') {
-      if (sourceFormat !== 'hwp5' || to !== 'hwpx')
-        throw new DocumentConversionError('UnsupportedDocumentConversion', report);
-      whole = await wholeDocument(toHwpx, binary, sourceBytes, report);
+      const convert = to === 'hwpx' ? toHwpx : (dependencies.toHwp5 ?? convertHwpxToHwp5);
+      whole = await wholeDocument(convert, binary, sourceBytes, report);
     } else {
       const model = await collect({ format: sourceFormat, sourceSha256, sectionCount, sdk });
       if (model?.format !== sourceFormat || model.sourceSha256 !== sourceSha256)

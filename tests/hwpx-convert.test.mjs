@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   CONVERSION_LOSSES,
   convertHwp5ToHwpx,
+  convertHwpxToHwp5,
   supportsHwpxConversion,
 } from '../js/hwpx-convert.mjs';
 import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
@@ -171,10 +172,79 @@ test('an edited document is saved as HWPX and stays open', async () => {
   assert.equal(refused.error, 'UnsupportedSaveFormat');
 });
 
-test('an HWPX document cannot be saved as HWP', async () => {
+test('an HWP copy leaves the HWPX document open in its original format', async () => {
   const { runtime } = await open('hwpx', fixture('charstyle.hwpx'));
   await runtime.request({ kind: 'enable' });
-  const refused = await runtime.request({ kind: 'save', format: 'hwp5' });
-  assert.equal(refused.error, 'UnsupportedSaveFormat');
+  const saved = await runtime.request({ kind: 'save', format: 'hwp5' });
+  assert.equal(saved.format, 'hwp5');
+  await open('hwp5', saved.bytes);
   assert.equal((await runtime.request({ kind: 'save', format: 'hwpx' })).format, 'hwpx');
+});
+
+test('converting HWPX keeps character properties and their UTF-16 ranges', async () => {
+  const bytes = fixture('charshape.hwpx');
+  const source = bytes.slice();
+  const result = await convertHwpxToHwp5(wasm, bytes);
+  assert.deepEqual(bytes, source);
+  assert.deepEqual(result.losses, []);
+  const before = (await open('hwpx', source)).content;
+  const after = (await open('hwp5', result.bytes)).content;
+  for (const key of ['characterShapes', 'characterFontReferences', 'characterTextColors']) {
+    assert.ok(before[key]?.length);
+    assert.deepEqual(after[key], before[key], key);
+  }
+  const runs = (c) =>
+    c.paragraphs.map((p) =>
+      p.characterRanges.map(({ start, end, charShapeId }) => [
+        p.text.slice(start, end).replaceAll('\ufffc', ''),
+        charShapeId,
+      ]),
+    );
+  assert.deepEqual(runs(after), runs(before));
+});
+
+for (const name of [
+  'table-bug',
+  'noori',
+  'shapepict-scaled',
+  'shapecontainer-2',
+  'footnote-endnote',
+  'headerfooter',
+  'textbox',
+  'multicolumns-layout',
+  'parashape',
+  'lists',
+  'linespacing',
+  'table-caption',
+  'table-position',
+  'example',
+]) {
+  test(name + ' HWPX to HWP preserves text, nested paragraphs, tables and pictures', async () => {
+    const bytes = fixture(name + '.hwpx');
+    const converted = await convertHwpxToHwp5(wasm, bytes);
+    const before = (await open('hwpx', bytes)).content;
+    const after = (await open('hwp5', converted.bytes)).content;
+    const texts = (c) => c.paragraphs.map((p) => p.text.replace(/[\ufff9-\ufffc«»]/gu, ''));
+    // HWP puts a drawing caption before its body, HWPX after the body.
+    if (name === 'textbox') assert.deepEqual(texts(after).sort(), texts(before).sort());
+    else assert.deepEqual(texts(after), texts(before));
+    assert.equal(after.pictures?.length ?? 0, before.pictures?.length ?? 0);
+    const grid = (c) =>
+      c.tables.map((t) =>
+        t.cells.map(({ row, column, rowSpan, columnSpan }) => [row, column, rowSpan, columnSpan]),
+      );
+    assert.deepEqual(grid(after), grid(before));
+  });
+}
+test('reverse conversion exposes field losses and rejects protected or malformed input', async () => {
+  const { losses } = await convertHwpxToHwp5(wasm, fixture('hyperlink.hwpx'));
+  assert.ok(
+    losses.some((row) => row.kind === 'unknown_field' && row.count > 0 && row.section === 0),
+  );
+  await assert.rejects(
+    convertHwpxToHwp5(wasm, fixture('password-12345.hwpx')),
+    /UnsupportedEncryption/,
+  );
+  await assert.rejects(convertHwpxToHwp5(wasm, new Uint8Array(12)));
+  await assert.rejects(convertHwpxToHwp5(wasm, {}), /ExpectedUint8Array/);
 });

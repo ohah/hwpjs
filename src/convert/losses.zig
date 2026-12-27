@@ -18,6 +18,8 @@ pub const Kind = enum {
     script,
     xml_template,
     gradient_position,
+    formatting,
+    chart,
 };
 /// 처음 나온 자리와 개수.
 pub const Row = struct { kind: Kind, count: usize, section: ?u32, paragraph: ?u32 };

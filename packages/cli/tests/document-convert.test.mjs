@@ -304,14 +304,8 @@ for (const from of ['hwp5', 'hwpx'])
         to = from === 'hwp5' ? 'hwpx' : 'hwp5';
       const source = await createDocument({ format: from, text, wasm, allowStaleLayout: true }),
         before = sha(source.bytes);
-      if (to === 'hwpx') {
-        const whole = await convertDocument({ bytes: source.bytes, wasm, to });
-        assert.deepEqual([whole.format, whole.report.losses], ['hwpx', []]);
-      } else
-        await assert.rejects(
-          convertDocument({ bytes: source.bytes, wasm, to }),
-          (e) => e.code === 'UnsupportedDocumentConversion' && e.report.lossless === false,
-        );
+      const whole = await convertDocument({ bytes: source.bytes, wasm, to });
+      assert.deepEqual([whole.format, whole.report.losses], [to, []]);
       const result = await convertDocument({
         bytes: source.bytes,
         wasm,

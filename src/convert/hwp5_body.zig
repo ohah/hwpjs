@@ -1,0 +1,234 @@
+//! Paragraph offsets count UTF-16 units, including full eight-unit control
+//! markers. The corresponding control records follow the paragraph runs.
+const std = @import("std");
+const src = @import("hwp5_source.zig");
+const N = src.Node;
+const S = src.Str;
+const B = src.Buffer;
+const Info = @import("hwp5_info.zig").Info;
+const rules = @import("../hwp5/body/control_rules.zig");
+const id = rules.id;
+const names = @import("names.zig");
+const section = @import("hwp5_section.zig");
+const objects = @import("hwp5_objects.zig");
+
+pub fn write(out: *B, info: *Info, root: *const N) !void {
+    if (!root.is("sec") or !root.has("p")) return error.InvalidSection;
+    try paragraphs(out, info, root, 0);
+}
+
+pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!void {
+    if (level > 32) return error.LimitExceeded;
+    const count = parent.count("p");
+    if (count == 0) return error.EmptyParagraphList;
+    var index: u32 = 0;
+    var cur = parent.child;
+    while (cur) |p| : (cur = p.next) {
+        if (!p.is("p")) continue;
+        if (level == 0) info.losses.paragraph = index;
+        var q = Paragraph{ .text = .{ .a = out.a }, .runs = .{ .a = out.a }, .controls = .{ .a = out.a }, .info = info, .level = level + 1 };
+        const first = p.get("run");
+        try q.style(try info.ref(.character, first, "charPrIDRef"));
+        if (index == 0 and level == 0) {
+            var run = p.child;
+            var sec: *const N = &src.empty;
+            var col: *const N = &src.empty;
+            while (run) |r| : (run = r.next) {
+                if (r.find("secPr")) |v| sec = v;
+                if (r.get("ctrl").find("colPr")) |v| col = v;
+            }
+            try q.token(2, rules.section_id);
+            try section.write(&q.controls, info, sec, q.level);
+            try q.token(2, rules.column_id);
+            try section.columns(&q.controls, info, col, q.level);
+            q.first_column = col;
+        }
+        var run = p.child;
+        while (run) |r| : (run = r.next) {
+            if (!r.is("run")) {
+                if (!r.is("linesegarray")) try info.losses.add(.unknown_control);
+                continue;
+            }
+            try q.style(try info.ref(.character, r, "charPrIDRef"));
+            var cur_item = r.child;
+            while (cur_item) |item| : (cur_item = item.next) {
+                if (item.is("t")) try q.inlineText(item) else if (item.is("ctrl")) {
+                    var it = item.child;
+                    while (it) |c| : (it = c.next) try q.control(c);
+                } else if (item.is("secPr") and level == 0 and index == 0) {
+                    continue;
+                } else if (item.is("tbl") or @import("hwp5_shapes.zig").supported(item) or item.is("equation")) {
+                    const kind = if (@import("hwp5_shapes.zig").supported(item)) rules.drawing_id else if (item.is("tbl")) rules.table_id else rules.equation_id;
+                    if (try objects.write(&q.controls, info, item, kind, q.level)) try q.token(11, kind) else q.reflow = true;
+                } else {
+                    try info.losses.add(if (item.is("video")) .video else if (item.is("insertBegin") or item.is("insertEnd") or item.is("deleteBegin") or item.is("deleteEnd")) .tracked_change else .unknown_object);
+                    q.reflow = true;
+                }
+            }
+        }
+        try q.single(13);
+        try q.finish(out, p, index + 1 == count);
+        index += 1;
+    }
+}
+
+pub fn listHeader(b: *B, list: *const N, bits: u32) !void {
+    const count = list.count("p");
+    if (count == 0 or count > 32767) return error.InvalidParagraphCount;
+    try b.long(@intCast(count));
+    try b.long(bits | list.index("textDirection", &names.directions, 0) | list.index("lineWrap", &names.line_wraps, 0) << 3 | list.index("vertAlign", &names.list_aligns, 0) << 5);
+}
+const Paragraph = struct {
+    text: B,
+    runs: B,
+    controls: B,
+    info: *Info,
+    level: u10,
+    mask: u32 = 0,
+    last_style: ?u16 = null,
+    last_at: u32 = 0,
+    reflow: bool = false,
+    first_column: ?*const N = null,
+    fn units(q: *const Paragraph) u32 {
+        return @intCast(q.text.bytes().len / 2);
+    }
+    fn style(q: *Paragraph, value: u16) !void {
+        if (q.last_style == value) return;
+        if (q.last_style != null and q.last_at == q.units()) q.runs.data.items.len -= 8;
+        q.last_at = q.units();
+        q.last_style = value;
+        try q.runs.long(q.last_at);
+        try q.runs.long(value);
+    }
+    fn single(q: *Paragraph, code: u5) !void {
+        q.mask |= @as(u32, 1) << code;
+        try q.text.word(code);
+    }
+    fn token(q: *Paragraph, code: u5, kind: u32) !void {
+        try q.single(code);
+        try q.text.long(kind);
+        try q.text.put(u64, 0);
+        try q.text.word(code);
+    }
+    fn inlineText(q: *Paragraph, n: *const N) !void {
+        var cur = n.child;
+        while (cur) |item| : (cur = item.next) {
+            if (item.element == null) {
+                const chars = try std.unicode.utf8ToUtf16LeAlloc(q.text.a, item.text);
+                for (chars) |ch| {
+                    switch (ch) {
+                        9 => try q.token(9, 0),
+                        10, 13 => try q.single(10),
+                        else => if (ch < 32) return error.InvalidControlCharacter else try q.text.word(ch),
+                    }
+                }
+            } else if (item.is("tab")) {
+                try q.single(9);
+                try q.text.long(item.int(u32, "width", 0));
+                try q.text.put(u8, item.int(u8, "leader", 0));
+                try q.text.put(u8, item.int(u8, "type", 0));
+                try q.text.add(&@as([6]u8, @splat(0)));
+                try q.text.word(9);
+            } else if (item.is("lineBreak")) try q.single(10) else if (item.is("hyphen")) try q.single(24) else if (item.is("nbSpace")) try q.single(30) else if (item.is("fwSpace")) try q.single(31) else if (item.is("titleMark")) try q.token(8, if (item.flag("ignore") != 0) id("Mign") else id("Titl")) else try q.info.losses.add(.unknown_control);
+        }
+    }
+    fn control(q: *Paragraph, n: *const N) anyerror!void {
+        var b = B{ .a = q.text.a };
+        if (n.is("colPr")) {
+            if (n == q.first_column) return;
+            try q.token(2, rules.column_id);
+            return section.columns(&q.controls, q.info, n, q.level);
+        }
+        const note = n.is("footNote") or n.is("endNote");
+        if (note or n.is("header") or n.is("footer")) {
+            const kind = if (note) (if (n.is("footNote")) id("fn  ") else id("en  ")) else if (n.is("header")) id("head") else id("foot");
+            try q.token(if (note) 17 else 16, kind);
+            try b.long(kind);
+            if (note) {
+                try b.long(n.int(u32, "number", 1));
+                try b.word(n.int(u16, "prefixChar", 0));
+                try b.word(n.int(u16, "suffixChar", 0));
+                try b.long(0);
+                try b.long(n.int(u32, "instId", 0));
+            } else {
+                try b.long(n.index("applyPageType", &.{ "BOTH", "EVEN", "ODD" }, 0));
+                try b.long(n.int(u32, "id", 0));
+            }
+            try q.controls.record(71, q.level, b.bytes());
+            b.data.clearRetainingCapacity();
+            const list = n.get("subList");
+            try listHeader(&b, list, 0);
+            if (note) try b.put(u64, 0) else {
+                try b.long(list.int(u32, "textWidth", 0));
+                try b.long(list.int(u32, "textHeight", 0));
+                try b.put(u8, @intCast(list.flag("hasTextRef")));
+                try b.put(u8, @intCast(list.flag("hasNumRef")));
+            }
+            try q.controls.record(72, q.level + 1, b.bytes());
+            try paragraphs(&q.controls, q.info, list, q.level + 1);
+        } else if (n.is("pageNum") or n.is("pageHiding") or n.is("pageNumCtrl")) {
+            const kind = if (n.is("pageNum")) id("pgnp") else if (n.is("pageHiding")) id("pghd") else id("pgct");
+            try q.token(21, kind);
+            try b.long(kind);
+            if (n.is("pageNum")) {
+                try b.long(n.index("formatType", &names.numbers, 0) | n.index("pos", &names.page_positions, 0) << 8);
+                try b.add(&@as([6]u8, @splat(0)));
+                const dash = try std.unicode.utf8ToUtf16LeAlloc(b.a, n.value("sideChar", ""));
+                try b.word(if (dash.len == 1) dash[0] else 0);
+            } else if (n.is("pageHiding")) {
+                try b.long(n.flag("hideHeader") | n.flag("hideFooter") << 1 | n.flag("hideMasterPage") << 2 | n.flag("hideBorder") << 3 | n.flag("hideFill") << 4 | n.flag("hidePageNum") << 5);
+            } else try b.long(n.index("pageStartsOn", &.{ "BOTH", "EVEN", "ODD" }, 0));
+            try q.controls.record(71, q.level, b.bytes());
+        } else if (n.is("autoNum") or n.is("newNum")) {
+            const auto = n.is("autoNum");
+            const kind = if (auto) id("atno") else id("nwno");
+            try q.token(if (auto) 18 else 21, kind);
+            try b.long(kind);
+            const f = n.get("autoNumFormat");
+            try b.long(n.index("numType", &names.auto_numbers, 0) | f.index("type", &names.numbers, 0) << 4 | f.flag("supscript") << 12);
+            try b.word(n.int(u16, "num", 0));
+            if (auto) try section.format(&b, f);
+            try q.controls.record(71, q.level, b.bytes());
+        } else {
+            q.reflow = true;
+            try q.info.losses.add(if (n.is("fieldBegin") or n.is("fieldEnd")) .unknown_field else .unknown_control);
+        }
+    }
+    fn finish(q: *Paragraph, out: *B, p: *const N, last: bool) !void {
+        const count = q.runs.bytes().len / 8;
+        if (count > 65535) return error.LimitExceeded;
+        var lines = B{ .a = out.a };
+        if (!q.reflow) {
+            var cur = p.get("linesegarray").child;
+            var prev: u32 = 0;
+            while (cur) |line| : (cur = line.next) {
+                if (!line.is("lineseg")) continue;
+                const pos = line.int(u32, "textpos", 0);
+                if (pos >= q.units() or pos < prev or lines.bytes().len >= 65535 * 36) {
+                    lines.data.clearRetainingCapacity();
+                    try q.info.losses.add(.formatting);
+                    break;
+                }
+                prev = pos;
+                try lines.long(pos);
+                for ([_]S{ "vertpos", "vertsize", "textheight", "baseline", "spacing", "horzpos", "horzsize" }) |name| try lines.put(i32, line.int(i32, name, 0));
+                try lines.long(line.int(u32, "flags", 0));
+            }
+        }
+        var b = B{ .a = out.a };
+        try b.long(q.units() | @as(u32, @intFromBool(last)) << 31);
+        try b.long(q.mask);
+        try b.word(try q.info.ref(.paragraph, p, "paraPrIDRef"));
+        try b.put(u8, @intCast(try q.info.ref(.style, p, "styleIDRef")));
+        try b.put(u8, @intCast(p.flag("pageBreak") << 2 | p.flag("columnBreak") << 3));
+        try b.word(@intCast(count));
+        try b.word(0);
+        try b.word(@intCast(lines.bytes().len / 36));
+        try b.long(p.int(u32, "id", 0));
+        try out.record(66, q.level - 1, b.bytes());
+        try out.record(67, q.level, q.text.bytes());
+        try out.record(68, q.level, q.runs.bytes());
+        if (lines.bytes().len > 0) try out.record(69, q.level, lines.bytes());
+        try out.add(q.controls.bytes());
+    }
+};

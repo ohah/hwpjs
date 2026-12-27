@@ -13,7 +13,7 @@ const names: Readonly<Record<ConversionLoss['kind'], string>> = {
   linked_picture: '파일 밖에 연결한 그림',
   missing_binary: '파일에서 찾지 못한 그림이나 개체',
   video: '동영상',
-  unknown_object: '알 수 없는 개체',
+  unknown_object: '옮길 수 없는 개체',
   unknown_control: '알 수 없는 조판 부호',
   unknown_field: '알 수 없는 필드의 종류',
   unknown_form: '알 수 없는 양식 개체',
@@ -25,6 +25,8 @@ const names: Readonly<Record<ConversionLoss['kind'], string>> = {
   history: '문서 이력',
   script: '스크립트',
   xml_template: 'XML 템플릿',
+  formatting: '일부 서식이나 배치 설정',
+  chart: '차트',
   gradient_position: '그러데이션 색의 자리',
 };
 /** 처음 나온 자리는 사람이 세는 번호로 적는다. */
@@ -79,8 +81,7 @@ export function askSaveAs(
     const option = doc.createElement('option');
     option.value = value;
     option.textContent = text;
-    // HWPX 문서를 HWP로 바꾸는 저장은 아직 없다.
-    option.disabled = value !== options.format && value !== 'hwpx';
+    option.disabled = false;
     select.append(option);
   }
   select.value = options.format;
@@ -133,7 +134,9 @@ export function askSaveAs(
         if (!result) return finish();
         if (!result.losses?.length) return finish({ name, result });
         ready = result;
-        message.textContent = 'HWPX로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
+        message.textContent =
+          (format === 'hwpx' ? 'HWPX' : 'HWP') +
+          '로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
         list.replaceChildren(
           ...result.losses.map((loss) => {
             const row = doc.createElement('li');
@@ -163,7 +166,8 @@ export function askSaveAs(
 
 const failures: Readonly<Record<string, string>> = {
   DistributionDocument: '배포용 문서는 HWPX로 바꿔 저장할 수 없습니다.',
-  UnsupportedEncryption: '암호가 걸린 문서는 HWPX로 바꿔 저장할 수 없습니다.',
+  UnsupportedEncryption: '암호가 걸린 문서는 다른 형식으로 저장할 수 없습니다.',
+  Hwp5ConversionUnsupported: '지금 엔진에는 HWP로 바꾸는 기능이 없습니다.',
   HwpxConversionUnsupported: '지금 엔진에는 HWPX로 바꾸는 기능이 없습니다.',
   UnsupportedSaveFormat: '이 문서는 그 형식으로 저장할 수 없습니다.',
 };

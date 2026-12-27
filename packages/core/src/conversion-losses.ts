@@ -1,4 +1,4 @@
-/** What of an HWP document has no place in an HWPX file. */
+/** Features omitted during document conversion. */
 export type ConversionLossKind =
   | 'linked_picture'
   | 'missing_binary'
@@ -15,7 +15,9 @@ export type ConversionLossKind =
   | 'history'
   | 'script'
   | 'xml_template'
-  | 'gradient_position';
+  | 'gradient_position'
+  | 'formatting'
+  | 'chart';
 
 /** How many there are, and the section and paragraph of the first one when it stands in the text. */
 export interface ConversionLoss {

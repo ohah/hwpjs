@@ -28,3 +28,12 @@ export fn hwpx_convert_losses_ptr() usize {
 export fn hwpx_convert_losses_len() usize {
     return if (output) |value| value.losses.len else 0;
 }
+
+export fn hwp5_convert(ptr: [*]const u8, len: usize) u32 {
+    hwpx_convert_free();
+    output = @import("../convert/hwp5.zig").convert(a, ptr[0..len]) catch |err| {
+        _ = @import("cfb.zig").fail(err);
+        return 0;
+    };
+    return 1;
+}

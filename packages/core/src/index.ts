@@ -184,9 +184,11 @@ export type {
 } from './commands/table-insert.ts';
 export { getTableInsertAvailability } from './commands/table-insert.ts';
 
-export { toHtml, toHwpx } from './conversion.ts';
+export { toHtml, toHwpx, toHwp5 } from './conversion.ts';
 export type {
   HTMLConversionOptions,
+  Hwp5ConversionOptions,
+  Hwp5ConversionResult,
   HwpxConversionOptions,
   HwpxConversionResult,
 } from './conversion.ts';

@@ -43,10 +43,10 @@ test('a save in the format of the document says nothing about formats', async ()
   assert.equal('format' in saves[0]!, false);
 });
 
-test('HWPX does not become HWP, and an old runtime does not pass its own format off', async () => {
+test('an old runtime returning the source format is rejected in both directions', async () => {
   const hwpx = await open('hwpx');
   await assert.rejects(hwpx.editor.save({ format: 'hwp5' }), /UnsupportedSaveFormat/);
-  assert.equal(hwpx.saves.length, 0);
+  assert.equal(hwpx.saves[0]!.format, 'hwp5');
   const old = await open('hwp5');
   await assert.rejects(old.editor.save({ format: 'hwpx' }), /UnsupportedSaveFormat/);
 });

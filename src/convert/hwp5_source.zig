@@ -1,0 +1,149 @@
+//! In-memory traversal of the already validated OWPML parts. Each element and
+//! attribute is indexed once. Mixed text/inline content keeps its source order.
+const std = @import("std");
+const xml = @import("../hwpx/document_xml.zig");
+const part = @import("../hwpx/xml_part_tree.zig");
+const Event = @import("../hwpx/xml_part_content.zig").OrderedEvent;
+pub const Str = []const u8;
+pub fn eq(a: Str, b: Str) bool {
+    return std.mem.eql(u8, a, b);
+}
+const Field = struct { name: @import("../xml/text.zig").View, value: Str };
+pub const Node = struct {
+    element: ?*const part.Element = null,
+    fields: []const Field = &.{},
+    text: Str = "",
+    child: ?*Node = null,
+    tail: ?*Node = null,
+    next: ?*Node = null,
+
+    pub fn is(n: *const Node, name: Str) bool {
+        const e = n.element orelse return false;
+        return e.name.local.equals(name, false) and (eq(e.name.uri, xml.head_uri) or eq(e.name.uri, xml.paragraph_uri) or eq(e.name.uri, xml.core_uri) or eq(e.name.uri, xml.section_uri));
+    }
+    pub fn find(n: *const Node, name: Str) ?*const Node {
+        var cur = n.child;
+        while (cur) |it| : (cur = it.next) if (it.is(name)) return it;
+        return null;
+    }
+    pub fn get(n: *const Node, name: Str) *const Node {
+        return n.find(name) orelse &empty;
+    }
+    pub fn value(n: *const Node, name: Str, default: Str) Str {
+        for (n.fields) |f| if (f.name.equals(name, false)) return f.value;
+        return default;
+    }
+    pub fn has(n: *const Node, name: Str) bool {
+        return n.find(name) != null;
+    }
+    pub fn int(n: *const Node, comptime T: type, name: Str, default: T) T {
+        const s = n.value(name, "");
+        if (s.len == 0) return default;
+        return std.fmt.parseInt(T, s, 10) catch default;
+    }
+    pub fn flag(n: *const Node, name: Str) u32 {
+        const s = n.value(name, "");
+        return @intFromBool(eq(s, "1") or eq(s, "true"));
+    }
+    pub fn index(n: *const Node, name: Str, names: []const Str, default: u32) u32 {
+        const s = n.value(name, "");
+        for (names, 0..) |v, i| if (eq(s, v)) return @intCast(i);
+        return default;
+    }
+    pub fn count(n: *const Node, name: Str) usize {
+        var cur = n.child;
+        var len: usize = 0;
+        while (cur) |v| : (cur = v.next) if (v.is(name)) {
+            len += 1;
+        };
+        return len;
+    }
+    fn link(n: *Node, c: *Node) void {
+        if (n.tail) |last| last.next = c else n.child = c;
+        n.tail = c;
+    }
+};
+pub const empty = Node{};
+const Builder = struct {
+    a: std.mem.Allocator,
+    tree: *const part.Tree,
+    nodes: []Node,
+    fn on(raw: *anyopaque, event: Event) anyerror!void {
+        const b: *Builder = @ptrCast(@alignCast(raw));
+        const i = switch (event) {
+            .end_element => return,
+            .start_element, .empty_element => |idx| idx,
+            .content => |c| {
+                const parent = &b.nodes[c.parent_index];
+                if (!parent.is("t") and !parent.is("script") and !parent.is("paraHead") and !parent.is("shapeComment")) return;
+                const t = try b.a.create(Node);
+                t.* = .{ .text = try c.value.toUtf8(b.a, 16 * 1024 * 1024) };
+                parent.link(t);
+                return;
+            },
+        };
+        const node = &b.nodes[i];
+        const el = &b.tree.elements[i];
+        var tag = try @import("../hwpx/xml_part_attributes.zig").parseStartTag(b.a, b.tree, i);
+        defer tag.deinit(b.a);
+        const fields = try b.a.alloc(Field, tag.attributes.len);
+        for (tag.attributes, fields) |field, *dest| dest.* = .{ .name = field.name, .value = field.value.borrowedNormalizedUtf8() orelse try field.value.toUtf8(b.a, 1024 * 1024) };
+        node.* = .{ .element = el, .fields = fields };
+        if (el.parent) |p| b.nodes[p].link(node);
+    }
+};
+/// Select the legacy-unit alternative, including its paragraph margins. Do not
+/// combine different alternatives of the same switch.
+pub fn root(a: std.mem.Allocator, tree: *const part.Tree) !*const Node {
+    if (tree.elements.len == 0 or tree.elements.len > 600000) return error.LimitExceeded;
+    var builder: Builder = .{ .a = a, .tree = tree, .nodes = try a.alloc(Node, tree.elements.len) };
+    try tree.visitOrdered(a, .{ .context = &builder, .on_event = Builder.on });
+    var i = builder.nodes.len;
+    while (i > 0) {
+        i -= 1;
+        const n = &builder.nodes[i];
+        var link = &n.child;
+        while (link.*) |c| {
+            if (c.is("switch")) {
+                const branch = c.find("default") orelse c.get("case");
+                if (branch.tail) |last| {
+                    last.next = c.next;
+                    link.* = branch.child;
+                    link = &last.next;
+                } else link.* = c.next;
+            } else link = &c.next;
+        }
+    }
+    return &builder.nodes[0];
+}
+pub const Buffer = struct {
+    a: std.mem.Allocator,
+    data: std.ArrayList(u8) = .empty,
+    pub fn bytes(b: *const Buffer) Str {
+        return b.data.items;
+    }
+    pub fn add(b: *Buffer, raw: Str) !void {
+        if (raw.len > 256 * 1024 * 1024 -| b.data.items.len) return error.LimitExceeded;
+        try b.data.appendSlice(b.a, raw);
+    }
+    pub fn put(b: *Buffer, comptime T: type, v: T) !void {
+        var tmp: [@sizeOf(T)]u8 = undefined;
+        std.mem.writeInt(T, &tmp, v, .little);
+        try b.add(&tmp);
+    }
+    pub fn word(b: *Buffer, v: u16) !void {
+        try b.put(u16, v);
+    }
+    pub fn long(b: *Buffer, v: u32) !void {
+        try b.put(u32, v);
+    }
+    pub fn string(b: *Buffer, s: Str) !void {
+        const units = try std.unicode.utf8ToUtf16LeAlloc(b.a, s);
+        if (units.len > 65535) return error.LimitExceeded;
+        try b.word(@intCast(units.len));
+        try b.add(std.mem.sliceAsBytes(units));
+    }
+    pub fn record(b: *Buffer, tag: u10, level: u10, raw: Str) !void {
+        try @import("../hwp5/record_writer.zig").append(b.a, &b.data, tag, level, raw, 256 * 1024 * 1024);
+    }
+};

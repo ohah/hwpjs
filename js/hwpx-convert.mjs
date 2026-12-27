@@ -1,6 +1,6 @@
 import { createMemory } from './wasm-memory.mjs';
 
-/** What of an HWP document has no place in HWPX, in the order the engine meets it. */
+/** Features omitted during conversion, in the order the engine meets it. */
 export const CONVERSION_LOSSES = Object.freeze([
   'linked_picture',
   'missing_binary',
@@ -18,6 +18,8 @@ export const CONVERSION_LOSSES = Object.freeze([
   'script',
   'xml_template',
   'gradient_position',
+  'formatting',
+  'chart',
 ]);
 const known = new Set(CONVERSION_LOSSES);
 const place = (value) => value === undefined || (Number.isSafeInteger(value) && value >= 0);
@@ -52,14 +54,28 @@ export function supportsHwpxConversion(module) {
  * The bytes of an HWP file as an HWPX file, and what could not go along. A conversion gets a fresh
  * instance, so it cannot touch a document that is being edited.
  */
-export async function convertHwp5ToHwpx(source, bytes) {
+export function convertHwp5ToHwpx(source, bytes) {
+  return convert(source, bytes, 'hwpx_convert');
+}
+
+export function convertHwpxToHwp5(source, bytes) {
+  return convert(source, bytes, 'hwp5_convert');
+}
+
+async function convert(source, bytes, entry) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('ExpectedUint8Array');
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
-  if (!supportsHwpxConversion(module)) throw Error('HwpxConversionUnsupported');
+  if (entry === 'hwpx_convert' && !supportsHwpxConversion(module))
+    throw Error('HwpxConversionUnsupported');
+  if (
+    entry === 'hwp5_convert' &&
+    !WebAssembly.Module.exports(module).some(({ name }) => name === entry)
+  )
+    throw Error('Hwp5ConversionUnsupported');
   const { exports: wasm } = await WebAssembly.instantiate(module, {});
   const memory = createMemory(wasm);
   try {
-    if (memory.withBytes(bytes, (ptr, length) => wasm.hwpx_convert(ptr, length)) !== 1)
+    if (memory.withBytes(bytes, (ptr, length) => wasm[entry](ptr, length)) !== 1)
       throw memory.error();
     const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
     if (!converted.length) throw Error('InvalidConversionOutput');

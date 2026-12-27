@@ -68,10 +68,10 @@ test('what HWPX leaves out is listed before the file is given', async () => {
   assert.equal(saves, 2);
 });
 
-test('an HWPX document has no HWP copy, and cancelling saves nothing', async () => {
+test('an HWPX document can be saved as HWP, and cancelling saves nothing', async () => {
   const { role, choice } = open('hwpx', async () => assert.fail());
   const [hwp, hwpx] = role('save-as-format').children;
-  assert.deepEqual([hwp.disabled, hwpx.disabled], [true, false]);
+  assert.deepEqual([hwp.disabled, hwpx.disabled], [false, false]);
   fire(role('cancel-save-as'), 'click');
   assert.equal(await choice, undefined);
 });
@@ -92,4 +92,15 @@ test('a loss names its section only after the first one', () => {
     '읽지 못한 개체 1개 (2구역 1번째 문단)',
   );
   assert.equal(conversionLossText({ kind: 'history', count: 1 }), '문서 이력 1개');
+});
+
+test('HWPX can be downloaded as .hwp with the selected output format', async () => {
+  const result = { bytes: new Uint8Array([2]), format: 'hwp5', losses: [] };
+  const { role, choice } = open('hwpx', async (format) => {
+    assert.equal(format, 'hwp5');
+    return result;
+  });
+  role('save-as-format').value = 'hwp5';
+  fire(role('accept-save-as'), 'click');
+  assert.deepEqual(await choice, { name: '보고서.hwp', result });
 });
