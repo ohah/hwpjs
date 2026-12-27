@@ -96,7 +96,8 @@ export function projectHwp5PictureGeometry(content) {
         pictureNode: item.pictureNode,
         recordNode: item.recordNode,
         resizeRecordNode: item.recordNode,
-        resizeGeometry: owner.grouped ? hwp5PictureResizeGeometry(corners, g) : null,
+        resizeGeometry:
+          owner.grouped && !owner.nested ? hwp5PictureResizeGeometry(corners, g) : null,
         sizeProtected: source.size_protected,
         state: 'located',
         paragraph: root.hostParagraph,

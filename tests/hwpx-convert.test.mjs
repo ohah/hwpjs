@@ -7,6 +7,8 @@ import {
   convertHwpxToHwp5,
   supportsHwpxConversion,
 } from '../js/hwpx-convert.mjs';
+import { projectHwp5PictureGeometry } from '../web/preview/hwp5-picture-geometry.mjs';
+import { pictureResizeTarget } from '../web/preview/picture-resize-target.mjs';
 import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
 import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
@@ -247,4 +249,69 @@ test('reverse conversion exposes field losses and rejects protected or malformed
   );
   await assert.rejects(convertHwpxToHwp5(wasm, new Uint8Array(12)));
   await assert.rejects(convertHwpxToHwp5(wasm, {}), /ExpectedUint8Array/);
+});
+
+test('a nested HWP picture keeps the root anchor and the child matrix without hiding its sibling', async () => {
+  const { bytes } = await convertHwpxToHwp5(wasm, fixture('shapepict-scaled.hwpx'));
+  const { content, runtime } = await open('hwp5', bytes);
+  await runtime.request({ kind: 'close' });
+  const [original, sibling] = projectHwp5PictureGeometry(content).pictures;
+  const [root] = content.hwp5Drawings;
+  const [frame] = content.hwp5DrawingComponents;
+  const [local] = content.hwp5DrawingLocalTransforms;
+  const [child] = content.hwp5Pictures;
+  const [tail] = content.hwp5PictureTails;
+  // Insert two containers around the first image. Each child's HWP matrix
+  // already accounts for its ancestors, so scaling it again would move it.
+  const group = 0x24636f6e;
+  const node = root.componentNode;
+  const binding = (depth) => ({ component_node: node + depth, owner_node: node + depth - 1 });
+  const nested = {
+    ...frame,
+    ...binding(1),
+    kind_id: group,
+    second_id: null,
+    group_count: 1,
+    matrix_pairs: 2,
+  };
+  const picture = { ...frame, ...binding(2), second_id: null, group_count: 2, matrix_pairs: 3 };
+  content.hwp5DrawingComponents.splice(
+    0,
+    1,
+    { ...frame, kind_id: group, second_id: group },
+    nested,
+    picture,
+  );
+  root.source.kind_id = group;
+  local.matrix = [3, 0, 12, 0, 3, 24];
+  content.hwp5DrawingLocalTransforms.splice(
+    1,
+    0,
+    { ...local, ...binding(1) },
+    { ...local, ...binding(2), matrix: [2, 0, 7, 0, 4, 9] },
+  );
+  child.pictureNode = node + 2;
+  child.recordNode = node + 3;
+  for (const row of [child.source, tail])
+    Object.assign(row, binding(2), { picture_node: child.recordNode });
+  const result = projectHwp5PictureGeometry(content);
+  assert.equal(result.state, 'projected', result.error);
+  assert.equal(result.pictures.length, 2);
+  assert.deepEqual(result.pictures[1], sibling);
+  const first = result.pictures[0];
+  assert.equal(first.owner.anchorNode, original.pictureNode);
+  assert.equal(first.source.owner_node, node + 1);
+  assert.deepEqual(
+    first.renderingCorners,
+    child.source.points.map(([x, y]) => [2 * x + 7, 4 * y + 9]),
+  );
+  assert.equal(pictureResizeTarget(first), null);
+  picture.matrix_pairs = 2;
+  assert.equal(projectHwp5PictureGeometry(content).error, 'UnsupportedNestedHwp5Picture');
+  picture.matrix_pairs = 3;
+  nested.group_count = 0;
+  assert.equal(projectHwp5PictureGeometry(content).error, 'UnsupportedNestedHwp5Picture');
+  nested.group_count = 1;
+  child.source.owner_node = node;
+  assert.equal(projectHwp5PictureGeometry(content).error, 'Hwp5PictureGeometryOwnerMismatch');
 });
