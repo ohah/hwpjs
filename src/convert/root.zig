@@ -221,6 +221,7 @@ fn trimmed(utf16: []const u8) []const u8 {
 test {
     _ = @import("xml_out.zig");
     _ = @import("losses.zig");
+    _ = @import("hwp5_test.zig");
     _ = @import("../zip/deflate_writer.zig");
 }
 
