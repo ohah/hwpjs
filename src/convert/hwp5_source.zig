@@ -8,11 +8,15 @@ pub const Str = []const u8;
 pub fn eq(a: Str, b: Str) bool {
     return std.mem.eql(u8, a, b);
 }
+const Profile = @import("../hwpx/source_color_profile.zig").Profile;
 const Field = struct { name: @import("../xml/text.zig").View, value: Str };
 pub const Node = struct {
     element: ?*const part.Element = null,
     fields: []const Field = &.{},
     text: Str = "",
+    chart_path: ?Str = null,
+    chart_case: bool = false,
+    colors: ?*const Profile = null,
     child: ?*Node = null,
     tail: ?*Node = null,
     next: ?*Node = null,
@@ -68,6 +72,7 @@ const Builder = struct {
     a: std.mem.Allocator,
     tree: *const part.Tree,
     nodes: []Node,
+    colors: *const Profile,
     fn on(raw: *anyopaque, event: Event) anyerror!void {
         const b: *Builder = @ptrCast(@alignCast(raw));
         const i = switch (event) {
@@ -75,7 +80,8 @@ const Builder = struct {
             .start_element, .empty_element => |idx| idx,
             .content => |c| {
                 const parent = &b.nodes[c.parent_index];
-                if (!parent.is("t") and !parent.is("script") and !parent.is("paraHead") and !parent.is("shapeComment")) return;
+                if (!parent.is("t") and !parent.is("script") and !parent.is("paraHead") and !parent.is("shapeComment") and
+                    !parent.is("stringParam") and !parent.is("integerParam")) return;
                 const t = try b.a.create(Node);
                 t.* = .{ .text = try c.value.toUtf8(b.a, 16 * 1024 * 1024) };
                 parent.link(t);
@@ -88,24 +94,40 @@ const Builder = struct {
         defer tag.deinit(b.a);
         const fields = try b.a.alloc(Field, tag.attributes.len);
         for (tag.attributes, fields) |field, *dest| dest.* = .{ .name = field.name, .value = field.value.borrowedNormalizedUtf8() orelse try field.value.toUtf8(b.a, 1024 * 1024) };
-        node.* = .{ .element = el, .fields = fields };
+        node.* = .{ .element = el, .fields = fields, .colors = b.colors };
         if (el.parent) |p| b.nodes[p].link(node);
     }
 };
 /// Select the legacy-unit alternative, including its paragraph margins. Do not
 /// combine different alternatives of the same switch.
-pub fn root(a: std.mem.Allocator, tree: *const part.Tree) !*const Node {
+pub fn root(a: std.mem.Allocator, tree: *const part.Tree, colors: *const Profile) !*const Node {
     if (tree.elements.len == 0 or tree.elements.len > 600000) return error.LimitExceeded;
-    var builder: Builder = .{ .a = a, .tree = tree, .nodes = try a.alloc(Node, tree.elements.len) };
+    var builder: Builder = .{ .a = a, .tree = tree, .colors = colors, .nodes = try a.alloc(Node, tree.elements.len) };
     try tree.visitOrdered(a, .{ .context = &builder, .on_event = Builder.on });
     var i = builder.nodes.len;
     while (i > 0) {
         i -= 1;
         const n = &builder.nodes[i];
+        if (n.is("case") and n.has("chart")) {
+            if (try tree.attributeValue(a, i, xml.paragraph_uri, "required-namespace")) |value|
+                n.chart_case = eq(value.borrowedNormalizedUtf8() orelse "", "http://www.hancom.co.kr/hwpml/2016/ooxmlchart");
+        }
         var link = &n.child;
         while (link.*) |c| {
             if (c.is("switch")) {
                 const branch = c.find("default") orelse c.get("case");
+                // Pair only the identified chart fallback. The default still
+                // owns all geometry, placement and caption paragraphs.
+                if (branch.is("default") and c.count("case") == 1 and c.count("default") == 1) {
+                    const alt = c.get("case");
+                    const chart = alt.get("chart");
+                    if (branch.child) |ole| {
+                        if (ole.is("ole") and ole.next == null and chart.is("chart") and alt.child == chart and chart.next == null and
+                            ole.int(u32, "id", 0) != 0 and eq(ole.value("id", ""), chart.value("id", "")) and
+                            alt.chart_case)
+                            ole.chart_path = chart.value("chartIDRef", "");
+                    }
+                }
                 if (branch.tail) |last| {
                     last.next = c.next;
                     link.* = branch.child;

@@ -47,7 +47,10 @@ fn frame(b: *B, n: *const N, depth: u16, kind: u32) !void {
     try b.long(if (cur.int(u32, "width", 0) == 0) width else cur.int(u32, "width", 0));
     try b.long(if (cur.int(u32, "height", 0) == 0) height else cur.int(u32, "height", 0));
     const rot = n.get("rotationInfo");
-    try b.long(n.get("flip").flag("horizontal") | n.get("flip").flag("vertical") << 1 | rot.flag("rotateimage") << 19);
+    // A drawing with a text list declares it on the owning component.
+    // The list must agree with bit 24 even inside a group.
+    const text_list = !n.is("pic") and !n.is("container") and !n.is("ole") and n.has("drawText");
+    try b.long(n.get("flip").flag("horizontal") | n.get("flip").flag("vertical") << 1 | rot.flag("rotateimage") << 19 | @as(u32, @intFromBool(text_list)) << 24);
     try b.put(i16, rot.int(i16, "angle", 0));
     try b.long(object.offset(rot, "centerX"));
     try b.long(object.offset(rot, "centerY"));
@@ -74,18 +77,7 @@ fn drawing(b: *B, info: *Info, n: *const N, instance: u32) !void {
     const line = n.get("lineShape");
     try lineShape(b, line);
     try b.put(u8, @intCast(line.index("outlineStyle", &names.outline_styles, 0)));
-    const brush = n.get("fillBrush");
-    if (brush.find("winBrush")) |f| {
-        try b.long(1);
-        try b.long(color(f, "faceColor", 0xffffffff));
-        try b.long(color(f, "hatchColor", 0));
-        try b.long(f.index("hatchStyle", &names.hatches, 0xffffffff));
-        try b.long(0);
-        try b.put(u8, f.int(u8, "alpha", 0));
-    } else {
-        try b.put(u64, 0);
-        if (brush.child != null) try info.losses.add(.formatting);
-    }
+    try info.fill(b, n.get("fillBrush"));
     const shadow = n.get("shadow");
     try b.long(shadow.index("type", &names.shape_shadows, 0));
     try b.long(color(shadow, "color", 0));
@@ -129,6 +121,18 @@ fn geometry(b: *B, n: *const N) !void {
         while (cur) |p| : (cur = p.next) if (p.is("seg")) try b.put(u8, @intFromBool(src.eq(p.value("type", ""), "CURVE")));
     }
 }
+pub fn chart(out: *B, n: *const N, level: u10, ordinal: u16) !void {
+    var b = B{ .a = out.a };
+    try frame(&b, n, 0, id("$ole"));
+    try out.record(76, level, b.bytes());
+    b.data.clearRetainingCapacity();
+    try b.word(1);
+    try b.long(object.offset(n.get("extent"), "x"));
+    try b.long(object.offset(n.get("extent"), "y"));
+    try b.word(ordinal);
+    try lineShape(&b, n.get("lineShape"));
+    try out.record(84, level + 1, b.bytes());
+}
 fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
     var b = B{ .a = out.a };
     const image = n.get("img");
@@ -142,9 +146,12 @@ fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
     try b.long(clip.int(u32, "right", dim.int(u32, "dimwidth", 0)));
     try b.long(clip.int(u32, "bottom", dim.int(u32, "dimheight", 0)));
     try object.margins(&b, n.get("inMargin"));
-    for ([_]S{ "bright", "contrast" }) |k| try b.put(i8, image.int(i8, k, 0));
-    try b.put(u8, @intCast(image.index("effect", &names.picture_effects, 0)));
-    try b.word(info.images.get(image.value("binaryItemIDRef", "")) orelse return error.MissingBinary);
+    const ref = image.value("binaryItemIDRef", "");
+    const ordinal = info.images.get(ref) orelse blk: {
+        try info.losses.add(if (info.links.contains(ref)) .linked_picture else .missing_binary);
+        break :blk try info.media.blank();
+    };
+    try @import("hwp5_info.zig").writePicture(&b, image, ordinal);
     try b.put(u8, line.int(u8, "alpha", 0));
     try b.long(instance);
     try b.long(0);
@@ -163,7 +170,7 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
         var cur = n.child;
         while (cur) |c| : (cur = c.next) {
             if (index(c)) |k| {
-                if (c.is("pic") and !info.images.contains(c.get("img").value("binaryItemIDRef", ""))) {
+                if (c.is("pic") and !c.has("img")) {
                     try info.losses.add(.missing_binary);
                     continue;
                 }

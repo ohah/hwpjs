@@ -20,6 +20,7 @@ pub const Table = struct {
     memo_shapes: std.ArrayList(reader.MemoShape) = .empty,
     target: @import("../hwp5/docinfo/compatible_document.zig").Target = .current_hwp,
     layout: ?reader.LayoutCompatibility = null,
+    track_configuration: ?u32 = null,
     /// HWPX의 테두리 번호는 1부터다. 0을 쓰는 곳이 있으면 빈 테두리를 끝에 더한다.
     empty_border: bool = false,
 
@@ -52,7 +53,16 @@ pub const Table = struct {
             .memo_shape => |value| try self.memo_shapes.append(a, value),
             .compatible_document => |value| self.target = value.target,
             .layout_compatibility => |value| self.layout = value,
-            .unknown => if (record.framing.tag == @backingInt(reader.Tag.track_change)) try losses.add(.tracked_change),
+            .unknown => switch (record.framing.tag) {
+                @backingInt(reader.Tag.track_change) => try losses.add(.tracked_change),
+                @backingInt(reader.Tag.track_change_info) => {
+                    // The iterator has checked the core length. Only flags have
+                    // an XML representation. Never synthesize an absent record.
+                    if (self.track_configuration != null) try losses.add(.tracked_change);
+                    self.track_configuration = std.mem.readInt(u32, record.framing.payload[0..4], .little);
+                },
+                else => {},
+            },
         };
         return self;
     }

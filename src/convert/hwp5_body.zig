@@ -10,17 +10,21 @@ const rules = @import("../hwp5/body/control_rules.zig");
 const id = rules.id;
 const names = @import("names.zig");
 const section = @import("hwp5_section.zig");
+const fields = @import("hwp5_fields.zig");
 const objects = @import("hwp5_objects.zig");
 
 pub fn write(out: *B, info: *Info, root: *const N) !void {
     if (!root.is("sec") or !root.has("p")) return error.InvalidSection;
     try paragraphs(out, info, root, 0);
+    try fields.flush(out, info);
 }
 
 pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!void {
     if (level > 32) return error.LimitExceeded;
     const count = parent.count("p");
     if (count == 0) return error.EmptyParagraphList;
+    var planned = try fields.plan(out.a, parent, &info.fields);
+    defer planned.deinit(out.a);
     var index: u32 = 0;
     var cur = parent.child;
     while (cur) |p| : (cur = p.next) {
@@ -73,11 +77,16 @@ pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!v
             while (cur_item) |item| : (cur_item = item.next) {
                 if (item.is("t")) try q.inlineText(item) else if (item.is("ctrl")) {
                     var it = item.child;
-                    while (it) |c| : (it = c.next) try q.control(c);
+                    while (it) |c| : (it = c.next) {
+                        if (planned.get(c)) |pair| {
+                            try q.single(if (c.is("fieldBegin")) 3 else 4);
+                            try fields.write(&q.controls, &q.text, info, c, pair, q.level);
+                        } else try q.control(c);
+                    }
                 } else if (item.is("secPr") and level == 0 and index == 0) {
                     continue;
-                } else if (item.is("tbl") or @import("hwp5_shapes.zig").supported(item) or item.is("equation")) {
-                    const kind = if (@import("hwp5_shapes.zig").supported(item)) rules.drawing_id else if (item.is("tbl")) rules.table_id else rules.equation_id;
+                } else if (item.is("tbl") or item.chart_path != null or @import("hwp5_shapes.zig").supported(item) or item.is("equation")) {
+                    const kind = if (item.chart_path != null or @import("hwp5_shapes.zig").supported(item)) rules.drawing_id else if (item.is("tbl")) rules.table_id else rules.equation_id;
                     if (try objects.write(&q.controls, info, item, kind, q.level)) try q.token(11, kind) else q.reflow = true;
                 } else {
                     try info.losses.add(if (item.is("video")) .video else if (item.is("insertBegin") or item.is("insertEnd") or item.is("deleteBegin") or item.is("deleteEnd")) .tracked_change else .unknown_object);
@@ -85,7 +94,9 @@ pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!v
                 }
             }
         }
-        try q.single(13);
+        // The implicit paragraph break counts as a unit, not a control
+        // present in the paragraph mask.
+        try q.text.word(13);
         try q.finish(out, p, index + 1 == count);
         index += 1;
     }
@@ -258,7 +269,9 @@ const Paragraph = struct {
         try b.word(@intCast(lines.bytes().len / 36));
         try b.long(p.int(u32, "id", 0));
         try out.record(66, q.level - 1, b.bytes());
-        try out.record(67, q.level, q.text.bytes());
+        // An empty paragraph has a header and character run but no text
+        // record. A CR-only PARA_TEXT is rejected by Hancom Viewer for Mac.
+        if (q.units() > 1) try out.record(67, q.level, q.text.bytes());
         try out.record(68, q.level, q.runs.bytes());
         if (lines.bytes().len > 0) try out.record(69, q.level, lines.bytes());
         try out.add(q.controls.bytes());

@@ -20,7 +20,7 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     if (trees.sections.len == 0 or trees.sections.len > 1024) return error.InvalidSectionCount;
     var losses = @import("losses.zig").Losses{ .a = backing };
     defer losses.deinit();
-    var info = Info{ .losses = &losses };
+    var info = Info{ .losses = &losses, .media = .{ .a = a, .doc = &doc, .backing = backing } };
     var header: [256]u8 = @splat(0);
     @memcpy(header[0..17], "HWP Document File");
     std.mem.writeInt(u32, header[32..36], 0x05000300, .little);
@@ -31,11 +31,9 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
         .{ .name = "DocInfo", .parent = 0 },
         .{ .name = "BodyText", .parent = 0, .kind = 1 },
     });
-    var binary = B{ .a = a };
-    var remaining: usize = 256 * 1024 * 1024;
+    try info.media.indexCharts();
     for (doc.manifest.items) |item| {
         if (std.mem.startsWith(u8, item.href, "Chart/")) try losses.add(.chart);
-        if (std.mem.startsWith(u8, item.href, "Scripts/")) try losses.add(.script);
         if (std.mem.startsWith(u8, item.href, "Contents/masterpage")) try losses.add(.formatting);
         const idx = item.entry_index orelse {
             if (std.mem.startsWith(u8, item.media_type, "image/")) try info.links.put(a, item.id, {});
@@ -46,38 +44,35 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
         const extension = for ([_]S{ "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "wmf", "emf", "svg", "webp", "pcx" }) |ext| {
             if (suffix.len > 1 and std.ascii.eqlIgnoreCase(suffix[1..], ext)) break ext;
         } else continue;
-        if (info.images.count() >= 65535) return error.LimitExceeded;
-        const ordinal: u16 = @intCast(info.images.count() + 1);
-        if (ordinal == 1) try nodes.append(a, .{ .name = "BinData", .parent = 0, .kind = 1 });
-        // ZIP method 8 and HWP BinData both use raw DEFLATE. Check the
-        // decoded size and CRC before retaining the borrowed wire bytes.
-        const part = doc.archive.entries[idx];
-        const data = try doc.archive.decode(part, @min(remaining, limits.max_stream_bytes));
-        remaining -= data.len;
-        a.free(data);
-        if (part.compressed.len > limits.max_stream_bytes) return error.LimitExceeded;
-        try info.images.put(a, item.id, ordinal);
-        const name = try std.fmt.allocPrint(a, "BIN{X:0>4}.{s}", .{ ordinal, extension });
-        try nodes.append(a, .{ .name = name, .parent = 4, .content = part.compressed });
-        var entry = B{ .a = a };
-        try entry.word(if (part.method == 8) 0x11 else 0x21);
-        try entry.word(ordinal);
-        try entry.string(extension);
-        try binary.record(18, 1, entry.bytes());
+        try info.images.put(a, item.id, try info.media.image(idx, extension));
     }
-    var meta = B{ .a = a };
-    try info.write(&meta, try source.root(a, &trees.header), @intCast(trees.sections.len), binary.bytes());
-    nodes.items[2].content = meta.bytes();
+    const producer = try @import("../hwpx/source_version_metadata.zig").readDocument(a, &doc, .{ .max_xml_bytes = 1024 * 1024, .max_attribute_bytes = 4096 });
+    const colors = @import("../hwpx/source_color_profile.zig").classify(if (producer.sourceVersion) |*v| v else null);
+    const head = try source.root(a, &trees.header, &colors);
+    var resources = B{ .a = a };
+    try info.resources(&resources, head);
+    var bodies: std.ArrayList(cfb.Node) = .empty;
     for (trees.sections, 0..) |*tree, k| {
         losses.section = @intCast(k);
         losses.paragraph = null;
         var temp = std.heap.ArenaAllocator.init(backing);
         defer temp.deinit();
-        const root = try source.root(temp.allocator(), tree);
+        const root = try source.root(temp.allocator(), tree, &colors);
         var body = B{ .a = a };
         try @import("hwp5_body.zig").write(&body, &info, root);
-        try nodes.append(a, .{ .name = try std.fmt.allocPrint(a, "Section{d}", .{k}), .parent = 3, .content = body.bytes() });
+        try bodies.append(a, .{ .name = try std.fmt.allocPrint(a, "Section{d}", .{k}), .parent = 3, .content = body.bytes() });
     }
+    var binary = B{ .a = a };
+    try info.media.write(&nodes, &binary);
+    try nodes.appendSlice(a, bodies.items);
+    losses.section = null;
+    losses.paragraph = null;
+    try @import("hwp5_template.zig").write(a, &nodes, &doc, &losses);
+    var meta = B{ .a = a };
+    try info.write(&meta, head, @intCast(trees.sections.len));
+    try meta.add(binary.bytes());
+    try meta.add(resources.bytes());
+    nodes.items[2].content = meta.bytes();
     const result = try cfb.write(backing, nodes.items, .{ .limits = limits });
     errdefer backing.free(result);
     return .{ .a = backing, .bytes = result, .losses = try losses.json() };

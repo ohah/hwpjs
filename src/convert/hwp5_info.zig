@@ -37,6 +37,8 @@ pub const Info = struct {
     images: std.StringHashMapUnmanaged(u16) = .empty,
     links: std.StringHashMapUnmanaged(void) = .empty,
     losses: *Losses,
+    media: @import("hwp5_media.zig").Media,
+    fields: @import("hwp5_fields.zig").Section = .{},
     pub fn ref(i: *const Info, g: Group, n: *const N, key: S) !u16 {
         const v = n.int(u32, key, 0);
         if (v == 0 and (g == .border or g == .numbering or g == .bullet)) return 0;
@@ -49,35 +51,56 @@ pub const Info = struct {
         return index;
     }
 
-    pub fn write(i: *Info, out: *B, header: *const N, sections: u16, binary: S) !void {
+    pub fn write(i: *Info, out: *B, header: *const N, sections: u16) !void {
         const a = out.a;
-        const refs = header.get("refList");
         var buf = B{ .a = a };
         try buf.word(sections);
         for ([_]S{ "page", "footnote", "endnote", "pic", "tbl", "equation" }) |k| try buf.word(header.get("beginNum").int(u16, k, 1));
         try buf.add(&@as([12]u8, @splat(0)));
         try out.record(16, 0, buf.bytes());
         buf.data.clearRetainingCapacity();
-        try buf.long(i.images.count());
+        try buf.long(@intCast(i.media.entries.items.len));
+        for (i.faces) |r| try buf.long(@intCast(r.nodes.items.len));
+        for (i.groups) |r| try buf.long(@intCast(r.nodes.items.len));
+        try buf.long(0);
+        try out.record(17, 0, buf.bytes());
+    }
+
+    pub fn resources(i: *Info, out: *B, header: *const N) !void {
+        const a = out.a;
+        const refs = header.get("refList");
+        var buf = B{ .a = a };
         for (&i.faces, names.languages) |*r, lang| {
             var f = refs.get("fontfaces").child;
             while (f) |n| : (f = n.next) if (n.is("fontface") and src.eq(n.value("lang", ""), lang)) break;
             try r.collect(a, f orelse &src.empty, "font", 0, true);
-            try buf.long(@intCast(r.nodes.items.len));
         }
         for (&i.groups, 0..) |*r, k| {
             const g: Group = @fromBackingInt(@intCast(k));
             try r.collect(a, refs.get(lists[k]), items[k], @intFromBool(g == .border or g == .numbering or g == .bullet), g != .numbering and g != .bullet);
-            try buf.long(@intCast(r.nodes.items.len));
         }
-        try buf.long(0);
-        try out.record(17, 0, buf.bytes());
-        try out.add(binary);
         for (i.faces) |r| for (r.nodes.items) |n| {
             buf.data.clearRetainingCapacity();
-            try buf.put(u8, 0);
+            const substitute = n.find("substFont");
+            const details = n.find("typeInfo");
+            var flags: u8 = faceType(n);
+            if (substitute != null) flags |= 0x80;
+            if (details != null) flags |= 0x40;
+            try buf.put(u8, flags);
             try buf.string(n.value("face", "함초롬바탕"));
             if (n.flag("isEmbedded") != 0) try i.losses.add(.formatting);
+            if (substitute) |other| {
+                try buf.put(u8, faceType(other));
+                try buf.string(other.value("face", ""));
+                if (other.flag("isEmbedded") != 0) try i.losses.add(.formatting);
+            }
+            if (details) |v| {
+                try buf.put(u8, @intCast(v.index("familyType", &names.font_families, 0)));
+                try buf.put(u8, 0); // No serif classification in HWPX typeInfo.
+                for ([_]S{ "weight", "proportion", "contrast", "strokeVariation", "armStyle", "letterform", "midline", "xHeight" }) |key| {
+                    try buf.put(u8, v.int(u8, key, 0));
+                }
+            }
             try out.record(19, 1, buf.bytes());
         };
         for (i.groups, 0..) |r, k| for (r.nodes.items) |n| {
@@ -100,6 +123,15 @@ pub const Info = struct {
             }
             try out.record(@intCast(20 + k), 1, buf.bytes());
         };
+        // Record presence changes line breaking in Hangul Viewer. Only create
+        // a fresh configuration when the XML explicitly supplies its flags.
+        // This is not a change history, author record or a protection payload.
+        const config = header.find("trackchageConfig") orelse return;
+        if (header.count("trackchageConfig") != 1 or config.child != null) return i.losses.add(.tracked_change);
+        const flags = std.fmt.parseInt(u32, config.value("flags", ""), 10) catch return i.losses.add(.tracked_change);
+        var core: [1032]u8 = @splat(0);
+        std.mem.writeInt(u32, core[0..4], flags, .little);
+        try out.record(32, 1, &core);
     }
 
     fn character(i: *Info, b: *B, n: *const N) !void {
@@ -143,18 +175,69 @@ pub const Info = struct {
             try b.put(u8, @intCast(side.index("width", &names.widths, 0)));
             try b.long(color(side, "color", 0));
         }
-        if (f.find("winBrush")) |w| {
-            try b.long(1);
+        try i.fill(b, f);
+    }
+    /// Border fills and drawing components share the same HWP5 fill body.
+    /// The order on wire (pattern, gradient, image) differs from bit order.
+    pub fn fill(i: *Info, b: *B, f: *const N) !void {
+        const pattern = f.find("winBrush");
+        const grad = f.find("gradation");
+        const brush = f.find("imgBrush");
+        var cur = f.child;
+        while (cur) |v| : (cur = v.next) {
+            if (v != pattern and v != grad and v != brush) try i.losses.add(.formatting);
+        }
+
+        // Only two stops have unambiguous positions in the source. Never use
+        // the declared colorNum as a loop bound or silently invent positions.
+        var kind: u32 = 0;
+        if (grad) |g| {
+            const stops = g.count("color");
+            if (stops == 2 and (g.value("colorNum", "").len == 0 or g.int(u32, "colorNum", 0) == 2)) {
+                kind = g.index("type", names.gradients[1..], 0xff) + 1;
+                if (kind >= names.gradients.len) kind = 0;
+            }
+            if (kind == 0) try i.losses.add(.formatting);
+        }
+        var image_id: ?u16 = null;
+        var mode: u32 = 0;
+        if (brush) |node| {
+            const image_ref = node.get("img").value("binaryItemIDRef", "");
+            mode = node.index("mode", &names.picture_modes, 0xff);
+            if (mode >= names.picture_modes.len or node.count("img") != 1) {
+                try i.losses.add(.formatting);
+            } else {
+                image_id = i.images.get(image_ref);
+                if (image_id == null) try i.losses.add(if (i.links.contains(image_ref)) .linked_picture else .missing_binary);
+            }
+        }
+        const flags: u32 = @as(u32, @intFromBool(pattern != null)) | @as(u32, @intFromBool(image_id != null)) << 1 | @as(u32, @intFromBool(kind != 0)) << 2;
+        try b.long(flags);
+        if (pattern) |w| {
             try b.long(color(w, "faceColor", 0xffffffff));
             try b.long(color(w, "hatchColor", 0));
             try b.long(w.index("hatchStyle", &names.hatches, 0xffffffff));
-            try b.long(0);
-            try b.put(u8, w.int(u8, "alpha", 0));
-        } else {
-            try b.long(0);
-            try b.long(0);
-            if (f.child != null) try i.losses.add(.formatting);
         }
+        if (kind != 0) {
+            const g = grad.?;
+            try b.put(u8, @intCast(kind));
+            for ([_]S{ "angle", "centerX", "centerY", "step" }) |key| try b.long(g.int(u32, key, 0));
+            try b.long(2);
+            var stop = g.child;
+            while (stop) |c| : (stop = c.next) if (c.is("color")) {
+                try b.long(color(c, "value", 0));
+            };
+        }
+        if (image_id) |ordinal| {
+            const img = brush.?.get("img");
+            try b.put(u8, @intCast(mode));
+            try writePicture(b, img, ordinal);
+        }
+        try b.long(@intFromBool(kind != 0));
+        if (kind != 0) try b.put(u8, grad.?.int(u8, "stepCenter", 50));
+        if (pattern) |w| try b.put(u8, w.int(u8, "alpha", 0));
+        if (kind != 0) try b.put(u8, grad.?.int(u8, "alpha", 0));
+        if (image_id != null) try b.put(u8, brush.?.get("img").int(u8, "alpha", 0));
     }
     fn paragraph(i: *Info, b: *B, n: *const N) !void {
         const br = n.get("breakSetting");
@@ -213,8 +296,16 @@ fn slash(n: *const N) u32 {
 pub fn color(n: *const N, key: S, default: u32) u32 {
     const s = n.value(key, "");
     if (src.eq(s, "none") or src.eq(s, "NONE")) return 0xffffffff;
-    if (s.len != 7 or s[0] != '#') return default;
-    return @byteSwap(std.fmt.parseInt(u32, s[1..], 16) catch return default) >> 8;
+    // Follow the same producer and field policy as the native editor before
+    // encoding HWP5 COLORREF. No-color sentinels are not RGB values.
+    if (s.len == 9 and std.ascii.eqlIgnoreCase(s[0..3], "#FF")) {
+        for (s[3..]) |c| if (!std.ascii.isHex(c)) return default;
+        return 0xffffffff;
+    }
+    const policy = @import("../hwpx/source_color_profile.zig");
+    const field: policy.Field = if (src.eq(key, "faceColor")) .win_brush_face_color else if (src.eq(key, "hatchColor")) .win_brush_hatch_color else if (n.is("color") and src.eq(key, "value")) .gradation_color_value else if (src.eq(key, "textColor")) .character_text_color else if (src.eq(key, "shadeColor") or n.is("underline") or n.is("strikeout") or n.is("shadow")) .character_decoration_color else .line_color;
+    const rgb = policy.decode(if (n.colors) |p| p.* else .{}, field, s) orelse return default;
+    return @import("../model/rgb_color.zig").hwp5(rgb);
 }
 fn tabs(b: *B, n: *const N) !void {
     try b.long(n.flag("autoTabLeft") | n.flag("autoTabRight") << 1);
@@ -226,4 +317,17 @@ fn tabs(b: *B, n: *const N) !void {
         try b.put(u8, @intCast(v.index("leader", &names.lines, 0)));
         try b.word(0);
     };
+}
+
+fn faceType(n: *const N) u8 {
+    return @intCast(n.index("type", &.{ "", "TTF", "HFT" }, 0));
+}
+
+/// Keep the signed wire order used by docinfo/picture_info.zig for both
+/// fill images and standalone pictures. HWPX names the two fields explicitly.
+pub fn writePicture(b: *B, img: *const N, ordinal: u16) !void {
+    try b.put(i8, img.int(i8, "contrast", 0));
+    try b.put(i8, img.int(i8, "bright", 0));
+    try b.put(u8, @intCast(img.index("effect", &names.picture_effects, 0)));
+    try b.word(ordinal);
 }

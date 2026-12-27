@@ -25,19 +25,21 @@ fn text(b: *B, n: *const N) !void {
 pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!bool {
     const pos = n.get("pos");
     const size = n.get("sz");
-    const image = n.get("img");
-    const ordinal = info.images.get(image.value("binaryItemIDRef", ""));
-    if (n.is("pic") and ordinal == null) {
-        try info.losses.add(if (info.links.contains(image.value("binaryItemIDRef", ""))) .linked_picture else .missing_binary);
+    if (n.is("pic") and !n.has("img")) {
+        try info.losses.add(.missing_binary);
         return false;
     }
     const width = size.int(u32, "width", 0);
     const height = size.int(u32, "height", 0);
     const instance = @max(1, n.int(u32, "id", 1));
-    if (n.is("pic") and (width == 0 or height == 0 or width > 0x7fffffff or height > 0x7fffffff)) {
+    if ((n.is("pic") or n.is("ole")) and (width == 0 or height == 0 or width > 0x7fffffff or height > 0x7fffffff)) {
         try info.losses.add(.damaged_object);
         return false;
     }
+    const chart = if (n.is("ole")) (try info.media.chart(n)) orelse {
+        try info.losses.add(.chart);
+        return false;
+    } else null;
     var b = B{ .a = out.a };
     try b.long(kind);
     try b.long(pos.flag("treatAsChar") | pos.flag("affectLSpacing") << 2 | pos.index("vertRelTo", &names.vertical_relations, 2) << 3 |
@@ -45,7 +47,7 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
         pos.index("horzAlign", &names.horizontal_sides, 0) << 10 | pos.flag("flowWithText") << 13 | pos.flag("allowOverlap") << 14 |
         size.index("widthRelTo", &names.width_relations, 4) << 15 | size.index("heightRelTo", &names.height_relations, 2) << 18 |
         size.flag("protect") << 20 | n.index("textWrap", &names.wraps, 0) << 21 | n.index("textFlow", &names.flows, 0) << 24 |
-        n.index("numberingType", &names.categories, 0) << 26 | n.flag("lock") << 30);
+        n.index("numberingType", &names.categories, 0) << 26 | @as(u32, @intFromBool(n.has("caption"))) << 29 | n.flag("lock") << 30);
     try b.long(offset(pos, "vertOffset"));
     try b.long(offset(pos, "horzOffset"));
     try b.long(width);
@@ -70,6 +72,8 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
     }
     if (n.is("tbl")) try table(out, info, n, level + 1) else if (@import("hwp5_shapes.zig").supported(n)) {
         try @import("hwp5_shapes.zig").write(out, info, n, level + 1, 0);
+    } else if (chart) |ordinal| {
+        try @import("hwp5_shapes.zig").chart(out, n, level + 1, ordinal);
     } else {
         try b.long(n.index("lineMode", &.{ "CHAR", "LINE" }, 0));
         try text(&b, n.get("script"));
@@ -135,7 +139,14 @@ fn table(out: *B, info: *Info, n: *const N, level: u10) !void {
             try b.long(c.get("cellSz").int(u32, "height", 0));
             try margins(&b, c.get("cellMargin"));
             try b.word(try info.ref(.border, c, "borderFillIDRef"));
-            if (c.value("name", "").len != 0) try info.losses.add(.unknown_field);
+            const name = c.value("name", "");
+            if (name.len > 65535) {
+                try info.losses.add(.unknown_field);
+            } else if (name.len != 0) {
+                try b.long(list.int(u32, "textWidth", 0));
+                try b.put(u8, 0xff);
+                try b.add(try @import("../hwp5/edit/click_field_records.zig").nameData(b.a, name));
+            }
             try out.record(72, level, b.bytes());
             try body.paragraphs(out, info, list, level);
         }
