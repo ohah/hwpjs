@@ -1,24 +1,7 @@
 name: Deploy Docs
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/docs/**'
-      - 'packages/cli/src/**'
-      - 'packages/document/src/**'
-      - 'packages/core/src/**'
-      - 'tools/known-native-profile-inputs.mjs'
-      - 'tools/tests/forms-known-profile.test.mjs'
-      - 'tools/tests/known-native-profile-inputs.test.mjs'
-      - 'js/**'
-      - 'web/preview/*.mjs'
-      - 'web/preview/*.d.mts'
-      - '.github/workflows/docs.yml'
-      - '.github/workflows/javascript-quality.yml'
-      - 'tools/build-pages-demo.mjs'
-      - 'tools/pages-demo/**'
-      - 'tests/pages-demo-javascript-syntax.test.mjs'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

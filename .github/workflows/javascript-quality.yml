@@ -3,8 +3,6 @@ name: JavaScript Quality
 on:
   workflow_call:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -114,7 +112,7 @@ jobs:
         run: node --test tools/tests/ui-license-inputs.test.mjs
 
       - name: Test Canvas print page ownership and PDF packaging
-        run: node --test tests/hwpx/print-host.test.mjs tests/hwpx/print-hwp5-pictures.test.mjs tests/hwpx/print-hwp5-inline-grid.test.mjs tests/hwpx/print-chart-titles.test.mjs tests/hwpx/print-chart-basic.test.mjs tests/hwpx/print-chart-families.test.mjs tests/hwpx/print-charts.test.mjs tests/hwpx/print-multiple-charts.test.mjs tests/hwpx/print-document-notes.test.mjs tests/hwpx/print-captioned-tables.test.mjs tests/hwpx/print-empty-textbox.test.mjs tests/hwpx/print-column-textbox.test.mjs tests/hwpx/print-column-separators.test.mjs tests/hwpx/print-nested-table.test.mjs tests/hwpx/print-radial-table.test.mjs tests/hwpx/print-hwp5-unsplit-grid.test.mjs tests/hwpx/print-hwp5-observed-flags.test.mjs tests/canvas/row-baseline.test.mjs tests/hwpx/print-picture-raster.test.mjs tests/hwpx/print-hwp5-centered-pictures.test.mjs tests/hwpx/print-hwp5-body-inline-quad.test.mjs tests/hwpx/print-inline-equation-ink.test.mjs tests/hwpx/print-inserted-equation.test.mjs tests/hwpx/print-hwp5-mixed-grid.test.mjs tests/hwpx/browser-print-target.test.mjs
+        run: node --test tests/hwpx/print-host.test.mjs tests/hwpx/print-hwp5-pictures.test.mjs tests/hwpx/print-hwp5-inline-grid.test.mjs tests/hwpx/print-chart-titles.test.mjs tests/hwpx/print-chart-basic.test.mjs tests/hwpx/print-chart-families.test.mjs tests/hwpx/print-charts.test.mjs tests/hwpx/print-multiple-charts.test.mjs tests/hwpx/print-document-notes.test.mjs tests/hwpx/print-captioned-tables.test.mjs tests/hwpx/print-empty-textbox.test.mjs tests/hwpx/print-column-textbox.test.mjs tests/hwpx/print-column-separators.test.mjs tests/hwpx/print-nested-table.test.mjs tests/hwpx/print-radial-table.test.mjs tests/hwpx/print-hwp5-unsplit-grid.test.mjs tests/hwpx/print-hwp5-observed-flags.test.mjs tests/hwpx/print-picture-raster.test.mjs tests/hwpx/print-hwp5-centered-pictures.test.mjs tests/hwpx/print-hwp5-body-inline-quad.test.mjs tests/hwpx/print-inline-equation-ink.test.mjs tests/hwpx/print-inserted-equation.test.mjs tests/hwpx/print-hwp5-mixed-grid.test.mjs tests/hwpx/browser-print-target.test.mjs
       - name: 한컴 조판 규칙
         run: >-
           node --test
@@ -204,7 +202,7 @@ jobs:
           HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
           node --test --test-concurrency=1 tools/tests/hwpx-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-transport.test.mjs tests/web-hyperlink-look.test.mjs tests/hwpx/object-field-format.test.mjs tests/character-color-formats.test.mjs tests/character-borders.test.mjs
-          bun test packages/core/tests/hyperlink-options.test.ts packages/core/tests/integration/hyperlink-caret.test.ts packages/core/tests/transport/hwpx-hyperlink-abi.test.mjs packages/core/tests/transport/object-body-flow-admission.test.ts
+          bun test packages/core/tests/hyperlink-options.test.ts packages/core/tests/integration/hyperlink-caret.test.ts packages/core/tests/transport/hwpx-hyperlink-abi.test.mjs
       - name: Test HWPX chart preview via the Reader Worker and Canvas
         env:
           HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
@@ -217,6 +215,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -f ./apps/demo/tests/contextual-table-row-shortcut.test.ts
+          test -f ./apps/demo/tests/new-document-shortcut.test.ts
           NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./apps/demo/tests/shortcut-settings-persistence.test.ts ./apps/demo/tests/dialog-default-button.test.ts ./apps/demo/tests/sequence-shortcut.test.ts ./apps/demo/tests/hancom-keymap.test.ts ./apps/demo/tests/shortcut-presentation.test.ts ./apps/demo/tests/new-document-shortcut.test.ts ./apps/demo/tests/contextual-table-row-shortcut.test.ts ./apps/demo/tests/contextual-object-properties-shortcut.test.ts ./packages/core/tests/keymap/defaults.test.ts ./packages/core/tests/keymap/resolve.test.ts ./packages/core/tests/keymap/config.test.ts ./packages/vanilla/tests/shortcuts.test.ts 2>&1 | tee "$RUNNER_TEMP/shortcuts.log"
           grep -Eq '^[[:space:]]*88 pass$' "$RUNNER_TEMP/shortcuts.log"
           grep -Eq '^[[:space:]]*0 fail$' "$RUNNER_TEMP/shortcuts.log"
@@ -290,9 +290,9 @@ jobs:
         run: |
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit -p tools/tests/tsconfig.hwp5-chart-data.json
-          node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# tests 196$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# pass 196$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# tests 172$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# pass 172$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
       - name: HWPX combination chart data edit and persistence
@@ -308,9 +308,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/hwp5-chart-anchor-current.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-anchor.tap"
-          grep -Eq '^# tests 43$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
-          grep -Eq '^# pass 43$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/hwp5-chart-anchor-current.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          grep -Eq '^# tests 7$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          grep -Eq '^# pass 7$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
       - name: Test selected object P source contracts
@@ -810,8 +810,7 @@ jobs:
             ./packages/core/tests/editor/new-document-selection.test.ts \
             ./packages/core/tests/editor/save-format.test.ts \
             ./apps/demo/tests/new-document.test.ts \
-            ./apps/demo/tests/save-as-dialog.test.ts \
-            ./apps/demo/tests/new-document-shortcut.test.ts
+            ./apps/demo/tests/save-as-dialog.test.ts
           node --max-old-space-size=256 --test --test-concurrency=1 \
             ./tests/cell-border-batch.test.mjs \
             ./tests/cell-appearance-command.test.mjs \
@@ -836,7 +835,6 @@ jobs:
             ./tools/tests/hwpx-table-border-raw-fields.test.mjs \
             ./tests/hwp5/table-border-fill-plan.test.mjs \
             ./tests/hwp5/table-variant-fill-plan.test.mjs \
-            ./tools/tests/table-cell-appearance-observation.test.mjs \
             ./tools/tests/table-cell-appearance-official-hatch.test.mjs \
             ./tests/table-border-plan.test.mjs \
             ./tests/cell-facing-edges.test.mjs \
@@ -978,11 +976,19 @@ jobs:
         run: |
           test -f ./tools/tsconfig.demo-shell.json || exit 1
           bunx --no-install tsc --noEmit -p ./tools/tsconfig.demo-shell.json
-      - name: Test table insertion target availability and resource defaults
+      - name: Test table insertion commands, availability and resource defaults
+        shell: bash
         run: |
-          test -f ./packages/core/tests/commands/table-insert-availability.test.ts || exit 1
-          test -f ./apps/demo/tests/table-insert-target-availability.test.ts || exit 1
-          bun test --no-install ./packages/core/tests/commands/table-insert.test.ts ./packages/core/tests/commands/table-insert-availability.test.ts ./apps/demo/tests/table-insert.test.ts ./apps/demo/tests/table-insert-uncertain.test.ts ./apps/demo/tests/table-insert-target-availability.test.ts
+          set -euo pipefail
+          set -- \
+            ./packages/core/tests/commands/table-insert.test.ts \
+            ./packages/core/tests/commands/table-insert-availability.test.ts \
+            ./packages/core/tests/state/paragraph-selection-facade.test.ts \
+            ./apps/demo/tests/table-insert.test.ts \
+            ./apps/demo/tests/table-insert-uncertain.test.ts \
+            ./apps/demo/tests/table-insert-target-availability.test.ts
+          for path in "$@"; do test -f "$path"; done
+          bun test --no-install "$@"
       - name: Test HWP5 current source binding before table insertion
         timeout-minutes: 2
         run: |
@@ -992,10 +998,6 @@ jobs:
         run: |
           test -f ./apps/demo/tests/api-playground-selection-owner.test.mjs || exit 1
           bun test --no-install ./apps/demo/tests/api-playground-selection-owner.test.mjs
-      - name: Test contextual table row shortcut
-        run: |
-          test -f ./apps/demo/tests/contextual-table-row-shortcut.test.ts || exit 1
-          bun test --no-install ./apps/demo/tests/contextual-table-row-shortcut.test.ts
       - name: Test demo toolbar and find dialog
         run: |
           bun test --no-install ./apps/demo/tests/shell.test.mjs ./apps/demo/tests/shell-fixture-availability.test.mjs ./apps/demo/tests/toolbox.test.mjs ./apps/demo/tests/text-tools-dialog-density.test.ts ./apps/demo/tests/file-open-direct.test.mjs ./apps/demo/tests/existing-object-tools-shell.test.mjs ./apps/demo/tests/inline-object-insert-data-grid.test.ts
@@ -1364,18 +1366,6 @@ jobs:
           for path in "$@"; do test -f "$path" || exit 1; done
           node --import ./tools/renderer-test-core-provider.mjs --test "$@"
           node --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 ./tests/text-selection-paint.test.mjs ./tests/hwp5/canvas-edit.test.mjs
-      - name: 데모 표 만들기 공개 API 모델 검사
-        run: |
-          set -- \
-            ./apps/demo/tests/table-insert.test.ts \
-            ./apps/demo/tests/table-insert-uncertain.test.ts
-          for path in "$@"; do test -f "$path" || exit 1; done
-          bun test --no-install "$@"
-      - name: 표 삽입 공개 명령 모델 검사
-        run: |
-          test -f ./packages/core/tests/commands/table-insert.test.ts || exit 1
-          test -f ./packages/core/tests/state/paragraph-selection-facade.test.ts || exit 1
-          bun test --no-install ./packages/core/tests/commands/table-insert.test.ts ./packages/core/tests/state/paragraph-selection-facade.test.ts
       - name: 표 삽입 명시 Native 통합 검사
         run: |
           test -f ./packages/core/integration/commands/table-insert.test.ts || exit 1

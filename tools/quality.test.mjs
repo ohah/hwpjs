@@ -307,3 +307,30 @@ for (const options of [{}, { includeUntracked: true }, { filesystem: true }])
       f.close();
     }
   });
+
+test('CI registers each consolidated test file once, excluding file existence checks', () => {
+  const workflow = readFileSync(
+    new URL('../.github/workflows/javascript-quality.yml', import.meta.url),
+    'utf8',
+  );
+  const paths = workflow
+    .split('\n')
+    .filter((line) => !/^\s*(?:#|test -f )/.test(line))
+    .join(' ')
+    .split(/\s+/)
+    .map((path) => path.replace(/^\.\//, ''));
+  for (const file of [
+    'tests/canvas/row-baseline.test.mjs',
+    'apps/demo/tests/contextual-table-row-shortcut.test.ts',
+    'apps/demo/tests/new-document-shortcut.test.ts',
+    'apps/demo/tests/table-insert.test.ts',
+    'apps/demo/tests/table-insert-uncertain.test.ts',
+    'packages/core/tests/commands/table-insert.test.ts',
+    'packages/core/tests/transport/object-body-flow-admission.test.ts',
+    'apps/demo/tests/chart-data-view.test.mjs',
+    'apps/demo/tests/chart-data-controller.test.mjs',
+    'apps/demo/tests/hwp5-chart-properties.test.mjs',
+    'tools/tests/table-cell-appearance-observation.test.mjs',
+  ])
+    assert.equal(paths.filter((path) => path === file).length, 1, file);
+});

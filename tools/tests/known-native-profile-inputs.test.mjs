@@ -115,11 +115,25 @@ test('Docs requires reusable quality and its exact two-test product gate after p
   assert.match(docs, /quality:\n    uses: \.\/\.github\/workflows\/javascript-quality.yml/);
   assert.match(docs, /build:\n    needs: quality/);
   assert.match(docs, /deploy:\n    needs: build/);
+  const main = await readFile(new URL('../../.github/workflows/main.yml', import.meta.url), 'utf8');
+  for (const called of [docs, quality]) {
+    assert.match(called, /^  workflow_call:$/m);
+    assert.doesNotMatch(called, /^  push:/m);
+  }
+  assert.match(docs, /^  workflow_dispatch:$/m);
+  assert.match(quality, /^  pull_request:$/m);
+  assert.match(main, /^  push:\n    branches: \[main\]$/m);
+  const docsJob = main.slice(main.indexOf('\n  docs:'));
+  const qualityJob = main.slice(main.indexOf('\n  quality:'), main.indexOf('\n  docs:'));
+  assert(qualityJob.includes("if: needs.changes.outputs.publish == 'false'"));
+  assert(qualityJob.includes('uses: ./.github/workflows/javascript-quality.yml'));
+  assert(docsJob.includes("if: needs.changes.outputs.publish == 'true'"));
+  assert(docsJob.includes('uses: ./.github/workflows/docs.yml'));
   for (const path of [
     'packages/core/src/**',
     'tools/known-native-profile-inputs.mjs',
     'tools/tests/forms-known-profile.test.mjs',
     'tools/tests/known-native-profile-inputs.test.mjs',
   ])
-    assert(docs.includes(`'${path}'`));
+    assert(main.includes(`'${path}'`));
 });

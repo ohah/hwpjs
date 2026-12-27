@@ -1,0 +1,73 @@
+name: Main checks
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.scope.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: .github/workflows
+      - id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$BEFORE" =~ ^0{40}$ ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+          # A push may contain more than one commit. Compare the entire push.
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 --filter=blob:none origin "$BEFORE"
+          fi
+          paths=(
+            'apps/docs/**'
+            'packages/cli/src/**'
+            'packages/document/src/**'
+            'packages/core/src/**'
+            'tools/known-native-profile-inputs.mjs'
+            'tools/tests/forms-known-profile.test.mjs'
+            'tools/tests/known-native-profile-inputs.test.mjs'
+            'js/**'
+            'web/preview/*.mjs'
+            'web/preview/*.d.mts'
+            '.github/workflows/main.yml'
+            '.github/workflows/docs.yml'
+            '.github/workflows/javascript-quality.yml'
+            'tools/build-pages-demo.mjs'
+            'tools/pages-demo/**'
+            'tests/pages-demo-javascript-syntax.test.mjs'
+          )
+          if git --glob-pathspecs diff --quiet --no-renames "$BEFORE" "$GITHUB_SHA" -- "${paths[@]}"; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [[ "$status" != 1 ]]; then exit "$status"; fi
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+  # Deployment already includes quality. Keep the two paths exclusive.
+  quality:
+    needs: changes
+    if: needs.changes.outputs.publish == 'false'
+    uses: ./.github/workflows/javascript-quality.yml
+  docs:
+    needs: changes
+    if: needs.changes.outputs.publish == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

@@ -125,33 +125,36 @@ for (const value of [
     assert.equal((await p.apply(p.capture(), value)).status, 'rejected-unapplied');
     assert.equal(f.mutationCalls().length, 0);
   });
-for (const mutate of [
-  (s) => {
+for (const [condition, mutate] of Object.entries({
+  readOnly: (s) => {
     s.content.readOnly = true;
   },
-  (s) => {
+  capabilityRevoked: (s) => {
     s.capabilities.cellAppearanceAvailable = false;
   },
-  (s) => {
+  historyRecovery: (s) => {
     s.historyRecoveryRequired = true;
   },
-  (s) => {
+  selectionMoved: (s) => {
     s.selection.startUnit = 1;
   },
-  (s) => {
+  operationRevision: (s) => {
     s.token = { ...s.token, operationRevision: 10 };
   },
-  (s) => {
+  protectedCell: (s) => {
     s.content.tables[0].cells[0].protected = true;
   },
-])
-  test('shared queue barrier rechecks authority and plan after reentry', async () => {
-    const { f, p } = setup(),
-      c = p.capture();
-    f.editor.update = async () => f.mutate(mutate);
-    assert.equal((await p.apply(c, draft)).status, 'rejected-unapplied');
-    assert.equal(f.mutationCalls().length, 0);
-  });
+}))
+  test(
+    'shared queue barrier rechecks authority and plan after reentry for ' + condition,
+    async () => {
+      const { f, p } = setup(),
+        c = p.capture();
+      f.editor.update = async () => f.mutate(mutate);
+      assert.equal((await p.apply(c, draft)).status, 'rejected-unapplied');
+      assert.equal(f.mutationCalls().length, 0);
+    },
+  );
 test('cloned and foreign captures cannot acquire mutation or restoration authority', async () => {
   const { f, p } = setup(),
     c = p.capture(),
