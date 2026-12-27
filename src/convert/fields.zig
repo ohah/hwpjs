@@ -55,8 +55,15 @@ pub fn parameters(a: std.mem.Allocator, out: *Out, control: u32, field: Properti
     defer list.body.deinit();
     try list.number("Prop", field.other);
     if (field.command.len != 0) try list.text("Command", field.command);
-    if (control == id("%hlk")) try hyperlink(a, &list, field.command);
-    if (control == id("%clk")) try clickHere(&list, field.command);
+    try derived(a, &list, control, field);
+    try list.finish();
+}
+
+// Use one command decoder in both directions. The HWP writer must detect
+// inconsistent redundant HWPX attributes before dropping the XML copies.
+pub fn derived(a: std.mem.Allocator, list: anytype, control: u32, field: Properties) !void {
+    if (control == id("%hlk")) try hyperlink(a, list, field.command);
+    if (control == id("%clk")) try clickHere(list, field.command);
     if (control == id("%fmu")) if (field.formulaView()) |formula| {
         const split = formula.expression.len + 2;
         try list.text("Formula", field.command[0..split]);
@@ -64,12 +71,11 @@ pub fn parameters(a: std.mem.Allocator, out: *Out, control: u32, field: Properti
         try list.text("ResultFormat", field.command[split + 4 ..][0 .. formula.format.len + 2]);
         try list.text("LastResult", formula.cached_display);
     } else |_| {};
-    if (control == id("%xrf")) try crossReference(&list, field.command);
-    try list.finish();
+    if (control == id("%xrf")) try crossReference(list, field.command);
 }
 
 /// "주소;종류;대상;여는 곳;"이고 주소 안의 특수 글자 앞에는 역슬래시가 있다.
-fn hyperlink(a: std.mem.Allocator, list: *List, command: []const u8) !void {
+fn hyperlink(a: std.mem.Allocator, list: anytype, command: []const u8) !void {
     var path: std.ArrayList(u8) = .empty;
     defer path.deinit(a);
     const units = command.len / 2;
@@ -115,13 +121,13 @@ fn hyperlink(a: std.mem.Allocator, list: *List, command: []const u8) !void {
 }
 fn escaped(unit: u16) bool {
     return switch (unit) {
-        ':', ';', '?', '|', '\\' => true,
+        ':', ';', '?', '#', '|', '\\' => true,
         else => false,
     };
 }
 
 /// "Clickhere:set:길이:Direction:wstring:길이:안내문 HelpState:wstring:길이:도움말 ..."
-fn clickHere(list: *List, command: []const u8) !void {
+fn clickHere(list: anytype, command: []const u8) !void {
     for ([_][]const u8{ "Direction", "HelpState" }) |name| if (wstring(command, name)) |value| if (value.len != 0) try list.text(name, value);
 }
 fn wstring(command: []const u8, name: []const u8) ?[]const u8 {
@@ -147,7 +153,7 @@ fn wstring(command: []const u8, name: []const u8) ?[]const u8 {
     return null;
 }
 
-fn crossReference(list: *List, command: []const u8) !void {
+fn crossReference(list: anytype, command: []const u8) !void {
     const view = CrossReference.parse(command) catch return;
     const meaning = view.semantics() catch return;
     var end: usize = 0;

@@ -1,4 +1,4 @@
-//! Build a fresh HWP 5.0.3 container with uncompressed document streams. The source package and
+//! Build a fresh HWP 5.1.0.1 container with uncompressed document streams. The source package and
 //! all decoded parts are scratch data, including on a failed conversion.
 const std = @import("std");
 const limits = @import("../hwp5/text_source.zig").cfb_limits;
@@ -23,7 +23,7 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     var info = Info{ .losses = &losses, .media = .{ .a = a, .doc = &doc, .backing = backing } };
     var header: [256]u8 = @splat(0);
     @memcpy(header[0..17], "HWP Document File");
-    std.mem.writeInt(u32, header[32..36], 0x05000300, .little);
+    std.mem.writeInt(u32, header[32..36], 0x05010001, .little);
     var nodes: std.ArrayList(cfb.Node) = .empty;
     try nodes.appendSlice(a, &.{
         .{ .name = "Root Entry", .kind = 5 },
@@ -34,7 +34,7 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     try info.media.indexCharts();
     for (doc.manifest.items) |item| {
         if (std.mem.startsWith(u8, item.href, "Chart/")) try losses.add(.chart);
-        if (std.mem.startsWith(u8, item.href, "Contents/masterpage")) try losses.add(.formatting);
+        if (std.mem.startsWith(u8, item.href, "Contents/masterpage") and !@import("../hwpx/masterpage_parts.zig").isPartHref(item.href)) try losses.add(.formatting);
         const idx = item.entry_index orelse {
             if (std.mem.startsWith(u8, item.media_type, "image/")) try info.links.put(a, item.id, {});
             continue;
@@ -48,6 +48,7 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     }
     const producer = try @import("../hwpx/source_version_metadata.zig").readDocument(a, &doc, .{ .max_xml_bytes = 1024 * 1024, .max_attribute_bytes = 4096 });
     const colors = @import("../hwpx/source_color_profile.zig").classify(if (producer.sourceVersion) |*v| v else null);
+    try info.masters.read(a, &doc, &colors);
     const head = try source.root(a, &trees.header, &colors);
     var resources = B{ .a = a };
     try info.resources(&resources, head);
@@ -67,6 +68,10 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     try nodes.appendSlice(a, bodies.items);
     losses.section = null;
     losses.paragraph = null;
+    var pages = info.masters.entries.valueIterator();
+    while (pages.next()) |entry| if (!entry.used) {
+        try losses.add(.formatting);
+    };
     try @import("hwp5_template.zig").write(a, &nodes, &doc, &losses);
     var meta = B{ .a = a };
     try info.write(&meta, head, @intCast(trees.sections.len));

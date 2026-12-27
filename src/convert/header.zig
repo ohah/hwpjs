@@ -36,6 +36,7 @@ pub fn write(out: *Out, table: *Table, section_count: usize, losses: *Losses) !v
     try borderFills(&borders, table, losses);
     try out.list.insertSlice(out.a, shapes, borders.list.items);
     try out.raw("</hh:refList>");
+    if (table.forbidden) |lists| try @import("hwp5_compatibility.zig").xml(out, lists);
     const target: []const u8 = switch (table.target) {
         .hwp_2007 => "HWP200X",
         .ms_word => "MS_WORD",

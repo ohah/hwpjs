@@ -13,14 +13,15 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     const start = n.get("startNum");
     const grid = n.get("grid");
     const v = n.get("visibility");
+    const masters = try info.masters.select(info, n);
     try b.long(rules.section_id);
-    try b.long(v.flag("hideFirstHeader") | v.flag("hideFirstFooter") << 1 | v.flag("hideFirstMasterPage") << 2 | v.flag("hideFirstPageNum") << 5 |
+    try b.long(masters.flags | v.flag("hideFirstHeader") | v.flag("hideFirstFooter") << 1 | v.flag("hideFirstMasterPage") << 2 | v.flag("hideFirstPageNum") << 5 |
         v.flag("hideFirstEmptyLine") << 19 | start.index("pageStartsOn", &.{ "BOTH", "EVEN", "ODD" }, 0) << 20 | grid.flag("wonggojiFormat") << 22);
     try b.put(i16, n.int(i16, "spaceColumns", 0));
     try b.put(i16, grid.int(i16, "lineGrid", 0));
     try b.put(i16, grid.int(i16, "charGrid", 0));
     try b.long(n.int(u32, "tabStop", 8000));
-    try b.word(try info.ref(.numbering, n, "outlineShapeIDRef"));
+    try b.word(try info.outline(n));
     for ([_]S{ "page", "pic", "tbl", "equation" }) |k| try b.word(start.int(u16, k, 1));
     try b.word(1042);
     try out.record(71, level, b.bytes());
@@ -43,6 +44,7 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
         try b.word(try info.ref(.border, box, "borderFillIDRef"));
         try out.record(75, level + 1, b.bytes());
     };
+    try masters.write(out, info, level + 1);
     if (!src.eq(n.value("textDirection", "HORIZONTAL"), "HORIZONTAL") or v.flag("showLineNumber") != 0) try info.losses.add(.formatting);
 }
 pub fn format(b: *B, f: *const N) !void {

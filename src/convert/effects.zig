@@ -5,8 +5,8 @@ const names = @import("names.zig");
 const Effects = @import("../hwp5/body/picture_effects.zig").Effects;
 const Color = @import("../hwp5/body/picture_color.zig").Color;
 
-const places = [_][]const u8{ "TOP_LEFT", "TOP", "TOP_RIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOM_LEFT", "BOTTOM", "BOTTOM_RIGHT" };
-const adjustments = [_][]const u8{
+pub const places = [_][]const u8{ "TOP_LEFT", "TOP", "TOP_RIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOM_LEFT", "BOTTOM", "BOTTOM_RIGHT" };
+pub const adjustments = [_][]const u8{
     "ALPHA",    "ALPHA_MOD", "ALPHA_OFF", "RED",     "RED_MOD", "RED_OFF", "GREEN",     "GREEN_MOD", "GREEN_OFF", "BLUE",
     "BLUE_MOD", "BLUE_OFF",  "HUE",       "HUE_MOD", "HUE_OFF", "SAT",     "SAT_MOD",   "SAT_OFF",   "LUM",       "LUM_MOD",
     "LUM_OFF",  "SHADE",     "TINT",      "GRAY",    "COMP",    "GAMMA",   "INV_GAMMA", "INV",

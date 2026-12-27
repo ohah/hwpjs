@@ -9,6 +9,9 @@ const kinds = new Map([
   [0x24726563, 'rectangle'],
   [0x24706963, 'picture'],
   [0x246c696e, 'line'],
+  // $col shares tag 78 with $lin, but owns a route, not a line binding.
+  // Keep its place in the group without invalidating sibling pictures.
+  [0x24636f6c, 'connector'],
   [0x24656c6c, 'ellipse'],
   [0x24637572, 'curve'],
   [0x24706f6c, 'polygon'],

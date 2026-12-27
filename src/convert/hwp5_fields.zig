@@ -44,26 +44,140 @@ fn parameter(n: *const N, key: S, kind: S) ?S {
     }
     return value;
 }
+const Descriptor = struct { name: S, kind: u32, prop: u8 };
+const types = [_]Descriptor{
+    .{ .name = "CLICK_HERE", .kind = click.id, .prop = 9 },
+    .{ .name = "MEMO", .kind = memo_id, .prop = 0 },
+    .{ .name = "HYPERLINK", .kind = id("%hlk"), .prop = 0 },
+    .{ .name = "FORMULA", .kind = id("%fmu"), .prop = 8 },
+    .{ .name = "CROSSREF", .kind = id("%xrf"), .prop = 0 },
+    .{ .name = "BOOKMARK", .kind = id("%bmk"), .prop = 2 },
+};
+
+const Check = struct {
+    a: std.mem.Allocator,
+    begin: *const N,
+    remaining: usize,
+    valid: bool = true,
+
+    fn match(self: *Check, key: S, kind: S, expected: S) void {
+        if (parameter(self.begin, key, kind)) |actual| {
+            if (!src.eq(expected, actual) or self.remaining == 0) {
+                self.valid = false;
+            } else self.remaining -= 1;
+        }
+    }
+    pub fn text(self: *Check, key: S, utf16: S) !void {
+        // A hyperlink path may come from a byte-aligned scratch buffer.
+        // A wstring length supplied by the document can split a surrogate.
+        if (utf16.len % 2 != 0) {
+            self.valid = false;
+            return;
+        }
+        const units = try self.a.alloc(u16, utf16.len / 2);
+        defer self.a.free(units);
+        @memcpy(std.mem.sliceAsBytes(units), utf16);
+        const value = std.unicode.utf16LeToUtf8Alloc(self.a, units) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => {
+                self.valid = false;
+                return;
+            },
+        };
+        defer self.a.free(value);
+        const normalized = try std.mem.replaceOwned(u8, self.a, value, "\r\n", "\n");
+        defer self.a.free(normalized);
+        self.match(key, "stringParam", normalized);
+    }
+    pub fn word(self: *Check, key: S, value: S) !void {
+        const normalized = try std.mem.replaceOwned(u8, self.a, value, "\r\n", "\n");
+        defer self.a.free(normalized);
+        self.match(key, "stringParam", normalized);
+    }
+    pub fn flag(self: *Check, key: S, value: bool) !void {
+        self.match(key, "booleanParam", if (value) "true" else "false");
+    }
+};
+fn safeLink(command: S) bool {
+    // Do not turn script pseudo-URLs into clickable controls on export.
+    var prefix: [16]u8 = undefined;
+    var n: usize = 0;
+    for (command) |c| {
+        if (c == '\\' or c <= 32) continue;
+        if (c == ':') {
+            for ([_]S{ "javascript", "vbscript", "data" }) |scheme| if (std.ascii.eqlIgnoreCase(prefix[0..n], scheme)) return false;
+            break;
+        }
+        if (c == ';' or n == prefix.len) break;
+        prefix[n] = c;
+        n += 1;
+    }
+    return true;
+}
+
+fn matches(a: std.mem.Allocator, begin: *const N, count: usize, desc: Descriptor, command: S) !bool {
+    const units = try std.unicode.utf8ToUtf16LeAlloc(a, command);
+    defer a.free(units);
+    var check = Check{ .a = a, .begin = begin, .remaining = count };
+    try @import("fields.zig").derived(a, &check, desc.kind, .{ .attributes = 0, .other = desc.prop, .command = std.mem.sliceAsBytes(units), .instance_id = 0, .extra = "" });
+    return check.valid and check.remaining == 0;
+}
 const Pair = struct {
+    prop: u8,
+    extra_metadata: bool = false,
     kind: u32,
     command: S,
     number: u32 = 0,
 
-    fn inspect(begin: *const N, end: *const N) ?Pair {
-        const is_memo = src.eq(begin.value("type", ""), "MEMO");
-        if (!is_memo and !src.eq(begin.value("type", ""), "CLICK_HERE")) return null;
-        const kind = if (is_memo) memo_id else click.id;
+    fn inspect(a: std.mem.Allocator, begin: *const N, end: *const N) !?Pair {
+        const desc = for (types) |entry| {
+            if (src.eq(begin.value("type", ""), entry.name)) break entry;
+        } else return null;
+        const kind = desc.kind;
+        const is_memo = kind == memo_id;
         for ([_]*const N{ begin, end }) |marker| {
             const raw = marker.value("fieldid", "");
             if (raw.len != 0 and marker.int(u32, "fieldid", 0) != kind) return null;
         }
         if (begin.count("parameters") != 1 or end.child != null or begin.value("name", "").len > 65535) return null;
-        const command = parameter(begin, "Command", "stringParam") orelse return null;
-        if (command.len == 0 or command.len > 65535) return null;
         const params = begin.get("parameters");
+        const prop = parameter(begin, "Prop", "integerParam");
+        if (prop) |value| {
+            const n = std.fmt.parseInt(u8, value, 10) catch return null;
+            if (n != desc.prop) return null;
+        }
+        const raw_command = parameter(begin, "Command", "stringParam");
+        const command = raw_command orelse "";
+        if (command.len > 65535) return null;
+        if (kind == id("%bmk")) {
+            if (begin.value("name", "").len == 0 or command.len != 0 or prop == null) return null;
+        } else if (command.len == 0 and !(kind == click.id and prop != null and begin.value("name", "").len != 0)) return null;
+        if (!is_memo) {
+            if (begin.child != params) return null;
+            if (params.next) |extra| if (!extra.is("metaTag") or extra.next != null) return null;
+            if (kind == id("%hlk") and !safeLink(command)) return null;
+            var count: usize = 0;
+            var child = params.child;
+            while (child) |param| : (child = param.next) {
+                const key = param.value("name", "");
+                if (src.eq(key, "Prop") and prop != null) continue;
+                if (src.eq(key, "Command") and raw_command != null) continue;
+                count += 1;
+                if (count > 8) return null;
+            }
+            var stored = command;
+            if (!try matches(a, begin, count, desc, stored)) {
+                // XML normalizes CRLF but legacy wstring lengths count both
+                // units. Restore CRLF only when all derived values then agree.
+                if (kind != click.id or std.mem.indexOfScalar(u8, command, '\n') == null) return null;
+                stored = try std.mem.replaceOwned(u8, a, command, "\n", "\r\n");
+                if (stored.len > 65535 or !try matches(a, begin, count, desc, stored)) return null;
+            }
+            return .{ .kind = kind, .prop = desc.prop, .command = stored, .extra_metadata = params.next != null };
+        }
         var seen: u16 = 0;
         var child = params.child;
-        const names: []const S = if (is_memo) &.{ "Prop", "Command", "ID", "Number", "Author", "MemoShapeIDRef", "CreateDateTime" } else &.{ "Prop", "Command", "Direction", "HelpState" };
+        const names = [_]S{ "Prop", "Command", "ID", "Number", "Author", "MemoShapeIDRef", "CreateDateTime" };
         while (child) |param| : (child = param.next) {
             const i = for (names, 0..) |key, i| {
                 if (src.eq(param.value("name", ""), key)) break i;
@@ -71,12 +185,6 @@ const Pair = struct {
             const bit = @as(u16, 1) << @intCast(i);
             if ((seen & bit) != 0) return null;
             seen |= bit;
-        }
-        const prop = parameter(begin, "Prop", "integerParam");
-        if (seen & 1 != 0 and prop == null) return null;
-        if (!is_memo) {
-            if (begin.has("subList") or (prop != null and !src.eq(prop.?, "9"))) return null;
-            return .{ .kind = kind, .command = command };
         }
         if (begin.count("subList") != 1 or !begin.get("subList").has("p") or begin.value("name", "").len != 0) return null;
         if (prop == null or !src.eq(prop.?, "0")) return null;
@@ -91,7 +199,7 @@ const Pair = struct {
         for (0..2) |_| _ = std.fmt.parseInt(u32, it.next() orelse return null, 10) catch return null;
         if (!src.eq(it.next() orelse return null, parameter(begin, "Author", "stringParam") orelse return null) or
             !src.eq(it.next() orelse return null, "\\;;") or it.next() != null) return null;
-        return .{ .kind = kind, .command = command, .number = number };
+        return .{ .kind = kind, .prop = desc.prop, .command = command, .number = number };
     }
 };
 pub const Plan = std.AutoHashMapUnmanaged(*const N, Pair);
@@ -100,8 +208,8 @@ const Endpoints = struct { begin: ?*const N = null, end: ?*const N = null, inval
 pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
     var pairs: std.AutoHashMapUnmanaged(u32, Endpoints) = .empty;
     defer pairs.deinit(a);
-    var depth: usize = 0;
-    var overlap = false;
+    var stack: std.ArrayList(u32) = .empty;
+    defer stack.deinit(a);
     var paragraphs = parent.child;
     while (paragraphs) |p| : (paragraphs = p.next) {
         if (!p.is("p")) continue;
@@ -120,14 +228,16 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
                     if (!row.found_existing) row.value_ptr.* = .{};
                     const pair = row.value_ptr;
                     if (begin) {
-                        if (depth == 0) overlap = false else overlap = true;
-                        depth += 1;
-                        if (pair.begin != null or overlap or instance == 0) pair.invalid = true;
+                        if (pair.begin != null or instance == 0) pair.invalid = true;
                         pair.begin = item;
+                        try stack.append(a, instance);
                     } else {
-                        if (pair.begin == null or pair.end != null or depth == 0 or overlap) pair.invalid = true;
+                        const open = stack.pop();
+                        if (open != instance or pair.begin == null or pair.end != null) {
+                            pair.invalid = true;
+                            if (open) |other| pairs.getPtr(other).?.invalid = true;
+                        }
                         pair.end = item;
-                        depth -|= 1;
                     }
                 }
             }
@@ -139,7 +249,7 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
         if (row.invalid) continue;
         const begin = row.begin orelse continue;
         const end = row.end orelse continue;
-        const pair = Pair.inspect(begin, end) orelse continue;
+        const pair = try Pair.inspect(a, begin, end) orelse continue;
         if (pair.kind == memo_id and (section.in_memo or (try section.numbers.getOrPut(a, pair.number)).found_existing)) continue;
         try result.put(a, begin, pair);
         try result.put(a, end, pair);
@@ -149,7 +259,7 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
 
 pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level: u10) !void {
     const memo = pair.kind == memo_id;
-    const prop: u8 = if (memo) 0 else 9;
+    const prop = pair.prop;
     if (n.is("fieldEnd")) {
         try text.long((pair.kind & 0x00ffffff) | (@as(u32, prop) << 24));
         try text.long(if (memo) 0x00ffff01 else 0);
@@ -157,12 +267,15 @@ pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level
         try text.word(4);
         return;
     }
+    if (pair.extra_metadata) try info.losses.add(.formatting);
     try text.long(pair.kind);
     try text.put(u64, 0);
     try text.word(3);
     var b = B{ .a = controls.a };
     try b.long(if (memo) id("%unk") else pair.kind);
-    try b.long(n.flag("editable") | n.flag("dirty") << 15);
+    // Hancom HWP fixtures set bits 11 and 13 on hyperlink starts.
+    const flags: u32 = if (pair.kind == id("%hlk")) 0x2800 else 0;
+    try b.long(flags | n.flag("editable") | n.flag("dirty") << 15);
     try b.put(u8, prop);
     try b.string(pair.command);
     try b.long(n.int(u32, "id", 0));

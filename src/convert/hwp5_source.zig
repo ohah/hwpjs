@@ -16,6 +16,7 @@ pub const Node = struct {
     text: Str = "",
     chart_path: ?Str = null,
     chart_case: bool = false,
+    heading_case: bool = false,
     colors: ?*const Profile = null,
     child: ?*Node = null,
     tail: ?*Node = null,
@@ -81,7 +82,8 @@ const Builder = struct {
             .content => |c| {
                 const parent = &b.nodes[c.parent_index];
                 if (!parent.is("t") and !parent.is("script") and !parent.is("paraHead") and !parent.is("shapeComment") and
-                    !parent.is("stringParam") and !parent.is("integerParam")) return;
+                    !parent.is("forbiddenWord") and !parent.is("text") and !parent.is("firstKey") and !parent.is("secondKey") and !parent.is("mainText") and !parent.is("subText") and
+                    !parent.is("booleanParam") and !parent.is("stringParam") and !parent.is("integerParam")) return;
                 const t = try b.a.create(Node);
                 t.* = .{ .text = try c.value.toUtf8(b.a, 16 * 1024 * 1024) };
                 parent.link(t);
@@ -112,10 +114,19 @@ pub fn root(a: std.mem.Allocator, tree: *const part.Tree, colors: *const Profile
             if (try tree.attributeValue(a, i, xml.paragraph_uri, "required-namespace")) |value|
                 n.chart_case = eq(value.borrowedNormalizedUtf8() orelse "", "http://www.hancom.co.kr/hwpml/2016/ooxmlchart");
         }
+        if (n.is("case") and n.has("heading")) {
+            if (try tree.attributeValue(a, i, xml.paragraph_uri, "required-namespace")) |value|
+                n.heading_case = eq(value.borrowedNormalizedUtf8() orelse "", "http://www.hancom.co.kr/hwpml/2016/paragraph");
+        }
         var link = &n.child;
         while (link.*) |c| {
             if (c.is("switch")) {
-                const branch = c.find("default") orelse c.get("case");
+                var branch = c.find("default") orelse c.get("case");
+                // Later numbering levels have no equivalent in the fallback.
+                // Select just the 2016 heading case, never unrelated margins.
+                const modern = c.get("case");
+                if (n.is("paraPr") and c.count("case") == 1 and modern.heading_case and
+                    modern.child == modern.find("heading") and modern.get("heading").next == null) branch = modern;
                 // Pair only the identified chart fallback. The default still
                 // owns all geometry, placement and caption paragraphs.
                 if (branch.is("default") and c.count("case") == 1 and c.count("default") == 1) {

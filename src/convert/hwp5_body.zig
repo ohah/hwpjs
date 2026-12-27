@@ -11,6 +11,7 @@ const id = rules.id;
 const names = @import("names.zig");
 const section = @import("hwp5_section.zig");
 const fields = @import("hwp5_fields.zig");
+const inline_items = @import("hwp5_inline.zig");
 const objects = @import("hwp5_objects.zig");
 
 pub fn write(out: *B, info: *Info, root: *const N) !void {
@@ -83,10 +84,16 @@ pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!v
                             try fields.write(&q.controls, &q.text, info, c, pair, q.level);
                         } else try q.control(c);
                     }
+                } else if (inline_items.supports(item)) {
+                    try q.control(item);
+                } else if (item.is("markpenBegin") or item.is("markpenEnd")) {
+                    try q.pen(item);
                 } else if (item.is("secPr") and level == 0 and index == 0) {
                     continue;
-                } else if (item.is("tbl") or item.chart_path != null or @import("hwp5_shapes.zig").supported(item) or item.is("equation")) {
-                    const kind = if (item.chart_path != null or @import("hwp5_shapes.zig").supported(item)) rules.drawing_id else if (item.is("tbl")) rules.table_id else rules.equation_id;
+                } else if (@import("hwp5_forms.zig").supports(item)) {
+                    if (try objects.write(&q.controls, info, item, rules.form_id, q.level)) try q.token(11, rules.form_id) else q.reflow = true;
+                } else if (item.is("tbl") or item.is("ole") or @import("hwp5_shapes.zig").supported(item) or item.is("equation")) {
+                    const kind = if (item.is("ole") or @import("hwp5_shapes.zig").supported(item)) rules.drawing_id else if (item.is("tbl")) rules.table_id else rules.equation_id;
                     if (try objects.write(&q.controls, info, item, kind, q.level)) try q.token(11, kind) else q.reflow = true;
                 } else {
                     try info.losses.add(if (item.is("video")) .video else if (item.is("insertBegin") or item.is("insertEnd") or item.is("deleteBegin") or item.is("deleteEnd")) .tracked_change else .unknown_object);
@@ -115,10 +122,38 @@ const Paragraph = struct {
     info: *Info,
     level: u10,
     mask: u32 = 0,
+    ranges: std.ArrayList(u8) = .empty,
+    pending: ?struct { start: u32, color: u32 } = null,
+    pen_depth: u32 = 0,
+
     last_style: ?u16 = null,
     last_at: u32 = 0,
     reflow: bool = false,
     first_column: ?*const N = null,
+    fn pen(q: *Paragraph, marker: *const N) !void {
+        if (marker.is("markpenBegin")) {
+            q.pen_depth += 1;
+            const color = @import("hwp5_info.zig").color(marker, "color", 0xffffffff);
+            if (q.pen_depth > 1 or color > 0xffffff) {
+                q.pending = null;
+                return q.info.losses.add(.formatting);
+            }
+            q.pending = .{ .start = q.units(), .color = color };
+            return;
+        }
+        if (q.pen_depth == 0) return q.info.losses.add(.formatting);
+        q.pen_depth -= 1;
+        const start = q.pending orelse return;
+        q.pending = null;
+        if (q.units() <= start.start) return q.info.losses.add(.formatting);
+        if (q.ranges.items.len >= 65535 * 12) return error.LimitExceeded;
+        var b = B{ .a = q.text.a, .data = q.ranges };
+        try b.long(start.start);
+        try b.long(q.units());
+        try b.long(0x02000000 | start.color);
+        q.ranges = b.data;
+    }
+
     fn units(q: *const Paragraph) u32 {
         return @intCast(q.text.bytes().len / 2);
     }
@@ -167,6 +202,8 @@ const Paragraph = struct {
                 try q.single(30);
             } else if (item.is("fwSpace")) {
                 try q.single(31);
+            } else if (item.is("markpenBegin") or item.is("markpenEnd")) {
+                try q.pen(item);
             } else if (item.is("titleMark")) {
                 try q.token(8, if (item.flag("ignore") != 0) id("Mign") else id("Titl"));
             } else {
@@ -177,6 +214,13 @@ const Paragraph = struct {
     }
     fn control(q: *Paragraph, n: *const N) anyerror!void {
         var b = B{ .a = q.text.a };
+        if (inline_items.supports(n)) {
+            const kind = try inline_items.write(&q.controls, q.info, n, q.level) orelse {
+                q.reflow = true;
+                return q.info.losses.add(.unknown_control);
+            };
+            return q.token(@intCast(rules.expectedCode(kind).?), kind);
+        }
         if (n.is("colPr")) {
             if (n == q.first_column) return;
             try q.token(2, rules.column_id);
@@ -247,7 +291,13 @@ const Paragraph = struct {
             while (cur) |line| : (cur = line.next) {
                 if (!line.is("lineseg")) continue;
                 const pos = line.int(u32, "textpos", 0);
-                if (pos >= q.units() or pos < prev or lines.bytes().len >= 65535 * 36) {
+                // A final segment can close a picture wrap at the exclusive
+                // end of the paragraph (sample-5017-pics.hwp). An ordinary
+                // line must still point to an actual code unit.
+                const terminal = pos == q.units() and prev < pos and line.next == null and
+                    lines.bytes().len != 0 and line.int(u32, "flags", 0) == 0x50000 and
+                    q.mask & (1 << 11) != 0 and std.mem.readInt(u32, lines.bytes()[lines.bytes().len - 4 ..][0..4], .little) == 0x20000;
+                if ((pos >= q.units() and !terminal) or pos < prev or lines.bytes().len >= 65535 * 36) {
                     lines.data.clearRetainingCapacity();
                     try q.info.losses.add(.formatting);
                     break;
@@ -265,15 +315,18 @@ const Paragraph = struct {
         try b.put(u8, @intCast(try q.info.ref(.style, p, "styleIDRef")));
         try b.put(u8, @intCast(p.flag("pageBreak") << 2 | p.flag("columnBreak") << 3));
         try b.word(@intCast(count));
-        try b.word(0);
+        if (q.pen_depth != 0) try q.info.losses.add(.formatting);
+        try b.word(@intCast(q.ranges.items.len / 12));
         try b.word(@intCast(lines.bytes().len / 36));
         try b.long(p.int(u32, "id", 0));
+        try b.word(0); // No tracked paragraph merge in a newly written body.
         try out.record(66, q.level - 1, b.bytes());
         // An empty paragraph has a header and character run but no text
         // record. A CR-only PARA_TEXT is rejected by Hancom Viewer for Mac.
         if (q.units() > 1) try out.record(67, q.level, q.text.bytes());
         try out.record(68, q.level, q.runs.bytes());
         if (lines.bytes().len > 0) try out.record(69, q.level, lines.bytes());
+        if (q.ranges.items.len > 0) try out.record(70, q.level, q.ranges.items);
         try out.add(q.controls.bytes());
     }
 };

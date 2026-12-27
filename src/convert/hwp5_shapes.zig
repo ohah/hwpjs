@@ -11,8 +11,8 @@ const body = @import("hwp5_body.zig");
 const names = @import("names.zig");
 const id = @import("../hwp5/body/control_rules.zig").id;
 const object = @import("hwp5_objects.zig");
-const types = [_]S{ "line", "rect", "ellipse", "arc", "polygon", "curve", "container", "pic" };
-const ids = [_]u32{ id("$lin"), id("$rec"), id("$ell"), id("$arc"), id("$pol"), id("$cur"), id("$con"), id("$pic") };
+const types = [_]S{ "line", "rect", "ellipse", "arc", "polygon", "curve", "container", "pic", "connectLine" };
+const ids = [_]u32{ id("$lin"), id("$rec"), id("$ell"), id("$arc"), id("$pol"), id("$cur"), id("$con"), id("$pic"), id("$col") };
 fn index(n: *const N) ?usize {
     for (types, 0..) |name, k| if (n.is(name)) return k;
     return null;
@@ -95,6 +95,22 @@ fn geometry(b: *B, n: *const N) !void {
     if (n.is("rect")) {
         try b.put(u8, n.int(u8, "ratio", 0));
         for ([_]S{ "pt0", "pt1", "pt2", "pt3" }) |k| try point(b, n.get(k));
+    } else if (n.is("connectLine")) {
+        const endpoints = [_]*const N{ n.get("startPt"), n.get("endPt") };
+        for (endpoints) |endpoint| try point(b, endpoint);
+        try b.long(n.index("type", &names.connectors, 0));
+        for (endpoints) |endpoint| {
+            try b.long(endpoint.int(u32, "subjectIDRef", 0));
+            try b.long(endpoint.int(u32, "subjectIdx", 0));
+        }
+        const points = n.get("controlPoints");
+        try b.long(@intCast(points.count("point")));
+        var next = points.child;
+        while (next) |p| : (next = p.next) {
+            if (!p.is("point")) continue;
+            try point(b, p);
+            try b.word(p.int(u16, "type", 0));
+        }
     } else if (n.is("line")) {
         try point(b, n.get("startPt"));
         try point(b, n.get("endPt"));
@@ -121,12 +137,17 @@ fn geometry(b: *B, n: *const N) !void {
         while (cur) |p| : (cur = p.next) if (p.is("seg")) try b.put(u8, @intFromBool(src.eq(p.value("type", ""), "CURVE")));
     }
 }
-pub fn chart(out: *B, n: *const N, level: u10, ordinal: u16) !void {
+pub fn ole(out: *B, n: *const N, level: u10, ordinal: u16) !void {
     var b = B{ .a = out.a };
     try frame(&b, n, 0, id("$ole"));
     try out.record(76, level, b.bytes());
     b.data.clearRetainingCapacity();
-    try b.word(1);
+    if (n.chart_path != null) {
+        try b.word(1);
+    } else {
+        const kind: u32 = if (src.eq(n.value("objectType", ""), "EQUATION")) 4 else 3;
+        try b.long(1 | n.int(u32, "eqBaseLine", 0) << 9 | kind << 16);
+    }
     try b.long(object.offset(n.get("extent"), "x"));
     try b.long(object.offset(n.get("extent"), "y"));
     try b.word(ordinal);
@@ -154,13 +175,23 @@ fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
     try @import("hwp5_info.zig").writePicture(&b, image, ordinal);
     try b.put(u8, line.int(u8, "alpha", 0));
     try b.long(instance);
-    try b.long(0);
-    if (n.get("effects").child != null or image.int(u8, "alpha", 0) != 0) try info.losses.add(.picture_effect);
+    try @import("hwp5_effects.zig").write(&b, n.get("effects"), info.losses);
+    const alpha = std.fmt.parseInt(u8, image.value("alpha", "0"), 10) catch blk: {
+        try info.losses.add(.picture_effect);
+        break :blk 0;
+    };
+    // Table 116 follows the effect block. Transparency is a raw byte.
+    // The 5.1.0.1 profile uses the same nine-byte suffix throughout.
+    // A pair of zero dimensions denotes an unstated intrinsic size.
+    try b.long(dim.int(u32, "dimwidth", 0));
+    try b.long(dim.int(u32, "dimheight", 0));
+    try b.put(u8, alpha);
     try out.record(85, level, b.bytes());
 }
 pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror!void {
     if (depth > 16 or level > 34) return error.LimitExceeded;
     const kind = index(n) orelse return error.UnsupportedShape;
+    if (n.is("connectLine") and (!n.has("startPt") or !n.has("endPt") or n.index("type", &names.connectors, 255) == 255)) try info.losses.add(.damaged_object);
     var b = B{ .a = out.a };
     try frame(&b, n, depth, ids[kind]);
     const instance = n.int(u32, "instid", n.int(u32, "id", 0));
@@ -176,7 +207,7 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
                 }
                 try members.long(ids[k]);
                 try write(&children, info, c, level + 1, depth + 1);
-            } else if (c.is("ole") or c.is("connectLine") or c.is("video") or c.is("chart")) try info.losses.add(.unknown_object);
+            } else if (c.is("ole") or c.is("video") or c.is("chart")) try info.losses.add(.unknown_object);
         }
         if (members.bytes().len > 65535 * 4) return error.LimitExceeded;
         try b.word(@intCast(members.bytes().len / 4));
@@ -203,5 +234,5 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
     }
     b.data.clearRetainingCapacity();
     try geometry(&b, n);
-    try out.record(@intCast(78 + kind), level + 1, b.bytes());
+    try out.record(if (n.is("connectLine")) 78 else @intCast(78 + kind), level + 1, b.bytes());
 }

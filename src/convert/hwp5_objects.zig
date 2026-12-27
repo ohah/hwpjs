@@ -31,14 +31,22 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
     }
     const width = size.int(u32, "width", 0);
     const height = size.int(u32, "height", 0);
-    const instance = @max(1, n.int(u32, "id", 1));
+    const form = kind == @import("../hwp5/body/control_rules.zig").form_id;
+    if (form) info.form_serial += 1;
+    const instance = if (form) 0x70000000 + info.form_serial else @max(1, n.int(u32, "id", 1));
     if ((n.is("pic") or n.is("ole")) and (width == 0 or height == 0 or width > 0x7fffffff or height > 0x7fffffff)) {
         try info.losses.add(.damaged_object);
         return false;
     }
-    const chart = if (n.is("ole")) (try info.media.chart(n)) orelse {
-        try info.losses.add(.chart);
-        return false;
+    const storage = if (n.is("ole")) blk: {
+        if (n.chart_path != null) break :blk (try info.media.chart(n)) orelse {
+            try info.losses.add(.chart);
+            return false;
+        };
+        break :blk (try info.media.embedded(n)) orelse {
+            try info.losses.add(if (n.value("binaryItemIDRef", "").len == 0) .missing_binary else .unknown_object);
+            return false;
+        };
     } else null;
     var b = B{ .a = out.a };
     try b.long(kind);
@@ -70,10 +78,10 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
         try body.paragraphs(out, info, list, level + 1);
         b.data.clearRetainingCapacity();
     }
-    if (n.is("tbl")) try table(out, info, n, level + 1) else if (@import("hwp5_shapes.zig").supported(n)) {
+    if (form) try @import("hwp5_forms.zig").write(out, info, n, level + 1) else if (n.is("tbl")) try table(out, info, n, level + 1) else if (@import("hwp5_shapes.zig").supported(n)) {
         try @import("hwp5_shapes.zig").write(out, info, n, level + 1, 0);
-    } else if (chart) |ordinal| {
-        try @import("hwp5_shapes.zig").chart(out, n, level + 1, ordinal);
+    } else if (storage) |ordinal| {
+        try @import("hwp5_shapes.zig").ole(out, n, level + 1, ordinal);
     } else {
         try b.long(n.index("lineMode", &.{ "CHAR", "LINE" }, 0));
         try text(&b, n.get("script"));

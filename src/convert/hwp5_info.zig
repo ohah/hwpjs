@@ -38,7 +38,19 @@ pub const Info = struct {
     links: std.StringHashMapUnmanaged(void) = .empty,
     losses: *Losses,
     media: @import("hwp5_media.zig").Media,
+    form_serial: u32 = 0,
+    masters: @import("hwp5_masters.zig").Pages = .{},
     fields: @import("hwp5_fields.zig").Section = .{},
+    // Some producers retain the initial outline slot even when there are
+    // no numbering definitions and no paragraph style uses an outline.
+    pub fn outline(i: *const Info, section: *const N) !u16 {
+        if (i.groups[@backingInt(Group.numbering)].nodes.items.len == 0 and src.eq(section.value("outlineShapeIDRef", ""), "1")) {
+            for (i.groups[@backingInt(Group.paragraph)].nodes.items) |p| {
+                if (src.eq(p.get("heading").value("type", ""), "OUTLINE")) break;
+            } else return 1;
+        }
+        return i.ref(.numbering, section, "outlineShapeIDRef");
+    }
     pub fn ref(i: *const Info, g: Group, n: *const N, key: S) !u16 {
         const v = n.int(u32, key, 0);
         if (v == 0 and (g == .border or g == .numbering or g == .bullet)) return 0;
@@ -62,7 +74,9 @@ pub const Info = struct {
         try buf.long(@intCast(i.media.entries.items.len));
         for (i.faces) |r| try buf.long(@intCast(r.nodes.items.len));
         for (i.groups) |r| try buf.long(@intCast(r.nodes.items.len));
-        try buf.long(0);
+        // 5.0.3.2 and later include three trailing counts: memo shapes,
+        // tracked changes and authors. Configuration flags are separate.
+        for (0..3) |_| try buf.long(0);
         try out.record(17, 0, buf.bytes());
     }
 
@@ -123,6 +137,7 @@ pub const Info = struct {
             }
             try out.record(@intCast(20 + k), 1, buf.bytes());
         };
+        try @import("hwp5_compatibility.zig").write(out, header, i.losses);
         // Record presence changes line breaking in Hangul Viewer. Only create
         // a fresh configuration when the XML explicitly supplies its flags.
         // This is not a change history, author record or a protection payload.
@@ -262,12 +277,19 @@ pub const Info = struct {
         try b.long(br.index("lineWrap", &names.line_wraps, 0) | space.flag("eAsianEng") << 4 | space.flag("eAsianNum") << 5);
         try b.long(kind);
         try b.put(i32, amount);
+        // 5.1 stores a full-width level after the modern spacing pair.
+        // The three legacy bits alone flatten lists in Hangul Viewer.
+        try b.long(h.int(u32, "level", 0));
     }
     fn numbering(i: *Info, b: *B, n: *const N) !void {
         const bullet = n.is("bullet");
-        var starts: [7]u32 = @splat(1);
+        var starts: [10]u32 = @splat(1);
         var it = n.child;
-        for (&starts) |*start| {
+        for (&starts, 0..) |*start, index| {
+            if (index == 7) {
+                try b.word(n.int(u16, "start", 1));
+                for (starts[0..7]) |value| try b.long(value);
+            }
             while (it) |p| : (it = p.next) if (p.is("paraHead")) break;
             const h: *const N = it orelse &src.empty;
             it = h.next;
@@ -285,8 +307,7 @@ pub const Info = struct {
             }
             try b.string(if (h.child) |c| c.text else "");
         }
-        try b.word(n.int(u16, "start", 1));
-        for (starts) |start| try b.long(start);
+        for (starts[7..]) |value| try b.long(value);
     }
 };
 fn slash(n: *const N) u32 {
