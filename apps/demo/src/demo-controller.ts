@@ -2244,7 +2244,7 @@ export async function mountDemo(
         save: (target) =>
           closed || editor.getEditorState().documentId !== documentId
             ? Promise.resolve(null)
-            : saveBytes(target === format ? undefined : 'hwpx'),
+            : saveBytes(target === format ? undefined : target),
       }).catch((error) => {
         throw saveAsFailure(error);
       });
@@ -2259,7 +2259,7 @@ export async function mountDemo(
     else download(result, documentDownloadName(filename, result.format));
   }
   /** Null when the person keeps the document unsaved. */
-  async function saveBytes(format?: 'hwpx') {
+  async function saveBytes(format?: 'hwpx' | 'hwp5') {
     const saveDocumentId = editor.getEditorState().documentId;
     const options = () => ({ ...savePolicy.options(), ...(format && { format }) });
     try {

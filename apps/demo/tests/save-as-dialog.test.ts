@@ -104,3 +104,13 @@ test('HWPX can be downloaded as .hwp with the selected output format', async () 
   fire(role('accept-save-as'), 'click');
   assert.deepEqual(await choice, { name: '보고서.hwp', result });
 });
+
+test('a runtime that saved HWPX instead of HWP cannot download it under a .hwp name', async () => {
+  const { role, choice } = open('hwpx', async () => ({
+    format: 'hwpx',
+    bytes: new Uint8Array([80, 75]),
+  }));
+  role('save-as-format').value = 'hwp5';
+  fire(role('accept-save-as'), 'click');
+  await assert.rejects(choice, /UnsupportedSaveFormat/);
+});

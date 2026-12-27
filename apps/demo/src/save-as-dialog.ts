@@ -126,12 +126,13 @@ export function askSaveAs(
       if (working || settled) return;
       const format: Format = select.value === 'hwpx' ? 'hwpx' : 'hwp5';
       const name = documentDownloadName(input.value.trim() || 'document', format);
-      if (ready) return finish({ name, result: ready });
-      working = accept.disabled = true;
+      if (ready?.format === format) return finish({ name, result: ready });
+      working = accept.disabled = select.disabled = true;
       try {
         const result = await options.save(format);
         if (settled) return;
         if (!result) return finish();
+        if (result.format !== format) throw Error('UnsupportedSaveFormat');
         if (!result.losses?.length) return finish({ name, result });
         ready = result;
         message.textContent =
@@ -151,7 +152,7 @@ export function askSaveAs(
         close();
         reject(error);
       } finally {
-        working = accept.disabled = false;
+        working = accept.disabled = select.disabled = false;
       }
     };
     signal.addEventListener('abort', aborted, { once: true });
