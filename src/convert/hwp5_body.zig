@@ -42,6 +42,25 @@ pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!v
             try q.token(2, rules.column_id);
             try section.columns(&q.controls, info, col, q.level);
             q.first_column = col;
+            // Some writers put a definition in secPr as well as an inline
+            // reference with the same ID. Emit each header/footer only once.
+            var def = sec.child;
+            while (def) |n| : (def = n.next) {
+                const key: S = if (n.is("header")) "header" else if (n.is("footer")) "footer" else continue;
+                var inline_run = p.child;
+                const present = while (inline_run) |r| : (inline_run = r.next) {
+                    var it = r.child;
+                    while (it) |c| : (it = c.next) {
+                        if (!c.is("ctrl")) continue;
+                        if (c.find(key)) |ctrl| if (src.eq(ctrl.value("id", ""), n.value("id", ""))) break;
+                    } else continue;
+                    break true;
+                } else false;
+                if (!present) {
+                    try q.control(n);
+                    q.reflow = true;
+                }
+            }
         }
         var run = p.child;
         while (run) |r| : (run = r.next) {
@@ -129,7 +148,20 @@ const Paragraph = struct {
                 try q.text.put(u8, item.int(u8, "type", 0));
                 try q.text.add(&@as([6]u8, @splat(0)));
                 try q.text.word(9);
-            } else if (item.is("lineBreak")) try q.single(10) else if (item.is("hyphen")) try q.single(24) else if (item.is("nbSpace")) try q.single(30) else if (item.is("fwSpace")) try q.single(31) else if (item.is("titleMark")) try q.token(8, if (item.flag("ignore") != 0) id("Mign") else id("Titl")) else try q.info.losses.add(.unknown_control);
+            } else if (item.is("lineBreak")) {
+                try q.single(10);
+            } else if (item.is("hyphen") or item.is("hypen")) {
+                try q.single(24);
+            } else if (item.is("nbSpace")) {
+                try q.single(30);
+            } else if (item.is("fwSpace")) {
+                try q.single(31);
+            } else if (item.is("titleMark")) {
+                try q.token(8, if (item.flag("ignore") != 0) id("Mign") else id("Titl"));
+            } else {
+                try q.info.losses.add(.unknown_control);
+                q.reflow = true;
+            }
         }
     }
     fn control(q: *Paragraph, n: *const N) anyerror!void {

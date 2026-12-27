@@ -28,7 +28,7 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
     const image = n.get("img");
     const ordinal = info.images.get(image.value("binaryItemIDRef", ""));
     if (n.is("pic") and ordinal == null) {
-        try info.losses.add(.missing_binary);
+        try info.losses.add(if (info.links.contains(image.value("binaryItemIDRef", ""))) .linked_picture else .missing_binary);
         return false;
     }
     const width = size.int(u32, "width", 0);

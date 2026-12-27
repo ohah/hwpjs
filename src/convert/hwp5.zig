@@ -1,4 +1,4 @@
-//! Build a fresh uncompressed HWP 5.0.3 container. The source package and
+//! Build a fresh HWP 5.0.3 container with uncompressed document streams. The source package and
 //! all decoded parts are scratch data, including on a failed conversion.
 const std = @import("std");
 const limits = @import("../hwp5/text_source.zig").cfb_limits;
@@ -37,10 +37,13 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
         if (std.mem.startsWith(u8, item.href, "Chart/")) try losses.add(.chart);
         if (std.mem.startsWith(u8, item.href, "Scripts/")) try losses.add(.script);
         if (std.mem.startsWith(u8, item.href, "Contents/masterpage")) try losses.add(.formatting);
-        const idx = item.entry_index orelse continue;
+        const idx = item.entry_index orelse {
+            if (std.mem.startsWith(u8, item.media_type, "image/")) try info.links.put(a, item.id, {});
+            continue;
+        };
         if (!std.mem.startsWith(u8, item.href, "BinData/")) continue;
         const suffix = std.fs.path.extension(item.href);
-        const extension = for ([_]S{ "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "wmf", "emf", "svg", "webp" }) |ext| {
+        const extension = for ([_]S{ "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "wmf", "emf", "svg", "webp", "pcx" }) |ext| {
             if (suffix.len > 1 and std.ascii.eqlIgnoreCase(suffix[1..], ext)) break ext;
         } else continue;
         if (info.images.count() >= 65535) return error.LimitExceeded;

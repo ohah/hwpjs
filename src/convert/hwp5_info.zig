@@ -35,6 +35,7 @@ pub const Info = struct {
     faces: [7]Resource = @splat(.{}),
     groups: [7]Resource = @splat(.{}),
     images: std.StringHashMapUnmanaged(u16) = .empty,
+    links: std.StringHashMapUnmanaged(void) = .empty,
     losses: *Losses,
     pub fn ref(i: *const Info, g: Group, n: *const N, key: S) !u16 {
         const v = n.int(u32, key, 0);
