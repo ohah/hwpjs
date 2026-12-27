@@ -28,7 +28,7 @@ async function open(format, bytes) {
   return { runtime, content: reply.content };
 }
 /** Where every line of the text stands. Each format marks an object in the text in its own way. */
-function lines(format, content) {
+function layoutRows(format, content) {
   const grown = withStatedTables(growTextBoxes(content, measure));
   const options = { wideTables: true };
   const layout =
@@ -36,7 +36,10 @@ function lines(format, content) {
       ? layoutHwp5PageContent(grown, measure, 20000, options)
       : createPlaceholderPageLayout()(grown, measure, 20000, options);
   assert.equal(layout.state, 'paginated');
-  return layout.rows.map(({ pageOrdinal, x, y, text }) => [
+  return layout.rows;
+}
+function lines(rows) {
+  return rows.map(({ pageOrdinal, x, y, text }) => [
     pageOrdinal,
     Math.round(x),
     Math.round(y),
@@ -50,28 +53,80 @@ test('an engine without the conversion says so', () => {
 });
 
 for (const name of [
-  'noori',
+  'aligns',
+  'borderfill',
   'charshape',
-  'parashape',
-  'lists',
+  'charstyle',
+  'chart',
+  'example',
+  'facename',
+  'facename2',
   'footnote-endnote',
   'headerfooter',
-  'multicolumns-layout',
-  'table-position',
-  'sample-5017',
-  'shapecontainer-2',
+  'hwpSummaryInformation',
+  'hyperlink',
+  'issue144-fields-crossing-lineseg-boundary',
+  'issue30',
   'latex',
+  'linespacing',
+  'lists',
+  'lists-bullet',
+  'matrix',
+  'multicolumns',
+  'multicolumns-in-common-controls',
+  'multicolumns-layout',
+  'multicolumns-widths',
+  'noori',
+  'outline',
+  'page',
+  'pagedefs',
+  'parashape',
+  'sample-5017',
+  'sample-5017-pics',
+  'selfintroduce',
+  'shapecontainer-2',
+  'shapeline',
+  'shapepict-scaled',
+  'shaperect',
+  'software',
+  'strikethrough',
+  'tabdef',
+  'table',
+  'table-caption',
+  'table-position',
+  'table2',
+  'textbox',
+  'underline-styles',
 ])
   test(`${name}: every line stands in the HWPX where it stood in the HWP`, async () => {
     const bytes = fixture(`${name}.hwp`);
     const converted = await convertHwp5ToHwpx(wasm, bytes);
     assert.deepEqual(converted.losses, []);
     const [before, after] = [
-      lines('hwp5', (await open('hwp5', bytes)).content),
-      lines('hwpx', (await open('hwpx', converted.bytes)).content),
+      lines(layoutRows('hwp5', (await open('hwp5', bytes)).content)),
+      lines(layoutRows('hwpx', (await open('hwpx', converted.bytes)).content)),
     ];
     assert.deepEqual(after, before);
   });
+
+test('table-bug: only the empty master paragraph differs, once per page', async () => {
+  const bytes = fixture('table-bug.hwp');
+  const converted = await convertHwp5ToHwpx(wasm, bytes);
+  assert.deepEqual(converted.losses, []);
+  const before = layoutRows('hwp5', (await open('hwp5', bytes)).content);
+  const after = layoutRows('hwpx', (await open('hwpx', converted.bytes)).content);
+  const paired = layoutRows('hwpx', (await open('hwpx', fixture('table-bug.hwpx'))).content);
+  const emptyMaster = (row) => row.masterListNode != null && row.text === '';
+  const repeated = before.filter(emptyMaster);
+  assert.deepEqual(
+    repeated.map((row) => row.pageOrdinal),
+    Array.from({ length: 13 }, (_, i) => i),
+  );
+  assert.equal(new Set(repeated.map((row) => row.paragraph)).size, 1);
+  assert.equal(after.length, 566);
+  assert.deepEqual(lines(after), lines(before.filter((row) => !emptyMaster(row))));
+  assert.deepEqual(lines(after), lines(paired));
+});
 
 test('a line between columns keeps its color', async () => {
   const converted = await convertHwp5ToHwpx(wasm, fixture('multicolumns-widths.hwp'));
@@ -93,6 +148,7 @@ test('a distribution document and one with a password stay as they are', async (
     convertHwp5ToHwpx(wasm, fixture('distribution.hwp')),
     /DistributionDocument/,
   );
+  await assert.rejects(convertHwp5ToHwpx(wasm, fixture('viewtext.hwp')), /DistributionDocument/);
   await assert.rejects(
     convertHwp5ToHwpx(wasm, fixture('password-12345.hwp')),
     /UnsupportedEncryption/,
