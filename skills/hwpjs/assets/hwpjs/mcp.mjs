@@ -68270,14 +68270,21 @@ function supportsHwpxConversion(module) {
 * The bytes of an HWP file as an HWPX file, and what could not go along. A conversion gets a fresh
 * instance, so it cannot touch a document that is being edited.
 */
-async function convertHwp5ToHwpx(source, bytes) {
+function convertHwp5ToHwpx(source, bytes) {
+	return convert(source, bytes, "hwpx_convert");
+}
+function convertHwpxToHwp5(source, bytes) {
+	return convert(source, bytes, "hwp5_convert");
+}
+async function convert(source, bytes, entry) {
 	if (!(bytes instanceof Uint8Array)) throw new TypeError("ExpectedUint8Array");
 	const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
-	if (!supportsHwpxConversion(module)) throw Error("HwpxConversionUnsupported");
+	if (entry === "hwpx_convert" && !supportsHwpxConversion(module)) throw Error("HwpxConversionUnsupported");
+	if (entry === "hwp5_convert" && !WebAssembly.Module.exports(module).some(({ name }) => name === entry)) throw Error("Hwp5ConversionUnsupported");
 	const { exports: wasm } = await WebAssembly.instantiate(module, {});
 	const memory = createMemory(wasm);
 	try {
-		if (memory.withBytes(bytes, (ptr, length) => wasm.hwpx_convert(ptr, length)) !== 1) throw memory.error();
+		if (memory.withBytes(bytes, (ptr, length) => wasm[entry](ptr, length)) !== 1) throw memory.error();
 		const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
 		if (!converted.length) throw Error("InvalidConversionOutput");
 		const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
@@ -68308,7 +68315,9 @@ var init_hwpx_convert = __esmMin((() => {
 		"history",
 		"script",
 		"xml_template",
-		"gradient_position"
+		"gradient_position",
+		"formatting",
+		"chart"
 	]);
 	known = new Set(CONVERSION_LOSSES);
 	place = (value) => value === void 0 || Number.isSafeInteger(value) && value >= 0;
@@ -68383,10 +68392,10 @@ async function wholeDocument(convert, wasm, bytes, report) {
 	delete report.bodyParagraphs;
 	delete report.emptyParagraphs;
 	Object.assign(report, {
-		preserved: "글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽·단 설정, 표, 그림, 도형, 수식, 각주·미주, 필드",
+		preserved: report.targetFormat === "hwp5" ? "글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽 설정, 표, 그림, 수식, 각주·미주" : "글꼴·글자·문단·테두리 모양, 스타일, 구역·쪽·단 설정, 표, 그림, 도형, 수식, 각주·미주, 필드",
 		notPreserved: losses.map(({ kind, count }) => `${kind} ${count}`),
 		tableTraversal: "표의 행·열·병합·셀 영역을 그대로 옮김",
-		lineBreakPolicy: "저장된 줄 배치 기록을 그대로 옮김",
+		lineBreakPolicy: "유효한 줄 배치 기록을 옮기고 필요하면 다시 조판",
 		losses
 	});
 	if (losses.length && report.lossPolicy === "reject") throw new DocumentConversionError("ConversionLossRejected", report);
@@ -68440,10 +68449,8 @@ async function convertDocument(input = {}, dependencies = {}) {
 		report.sourceFormat = sourceFormat;
 		if (!["hwp5", "hwpx"].includes(sourceFormat)) throw new DocumentConversionError("InvalidConversionSourceFormat", report);
 		if (sourceFormat === to) throw new DocumentConversionError("SameDocumentFormat", report);
-		if (lossPolicy !== "text-only") {
-			if (sourceFormat !== "hwp5" || to !== "hwpx") throw new DocumentConversionError("UnsupportedDocumentConversion", report);
-			whole = await wholeDocument(toHwpx, binary, sourceBytes, report);
-		} else {
+		if (lossPolicy !== "text-only") whole = await wholeDocument(to === "hwpx" ? toHwpx : dependencies.toHwp5 ?? convertHwpxToHwp5, binary, sourceBytes, report);
+		else {
 			const model = await collect({
 				format: sourceFormat,
 				sourceSha256,
@@ -69709,7 +69716,7 @@ function extendedDocumentTools({ invoke, wasm, ocrExecutable }) {
 			name: "convert_document",
 			config: {
 				title: "문서 내용을 다른 형식의 새 문서로 이관",
-				description: "HWP를 HWPX로 바꾸면 서식·표·그림·개체를 함께 옮깁니다. 기본 lossPolicy reject는 빠지는 것이 하나라도 있으면 파일을 만들지 않고 목록과 함께 실패하며, report는 빼고 바꾼 뒤 목록을 보고합니다. HWPX를 HWP로 바꾸는 전체 변환은 지원하지 않습니다. text-only를 명시하면 관측 본문 문자열·빈 문단·Unicode를 새 문서에 이관하며 표 구조·서식·개체·머리말·꼬리말 등은 보존하지 않습니다. 손실 보고서를 함께 반환합니다. 원본 조판이나 무손실 변환으로 간주하지 마세요.",
+				description: "HWP와 HWPX를 양방향으로 변환하며 서식·표·그림을 함께 옮깁니다. 기본 lossPolicy reject는 빠지는 것이 하나라도 있으면 파일을 만들지 않고 목록과 함께 실패하며, report는 빼고 바꾼 뒤 목록을 보고합니다. text-only를 명시하면 관측 본문 문자열·빈 문단·Unicode를 새 문서에 이관하며 표 구조·서식·개체·머리말·꼬리말 등은 보존하지 않습니다. 손실 보고서를 함께 반환합니다. 원본 조판이나 무손실 변환으로 간주하지 마세요.",
 				inputSchema: strictObject({
 					inputPath: path(),
 					outputPath: path(),
