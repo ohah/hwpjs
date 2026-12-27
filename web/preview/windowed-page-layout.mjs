@@ -1,4 +1,4 @@
-import { hasBoxBeyondPaper, hideBeyondPaper } from './wide-table-paper.mjs';
+import { cutPaperSections } from './wide-table-paper.mjs';
 import { compareContents, moveNumbers } from './moved-content.mjs';
 
 // After an edit the pages in front of it stay, and so do those behind it as soon as one begins with
@@ -36,9 +36,12 @@ function sameValue(one, two) {
   if (typeof one === 'number' && typeof two === 'number') return Math.abs(one - two) < 1e-6;
   if (!one || !two || typeof one !== 'object' || typeof two !== 'object') return false;
   if (Array.isArray(one) !== Array.isArray(two)) return false;
-  // The place of an item in its line is found after the pages.
+  // The place of an item in its line is found after the pages. The number of a table only leads from
+  // a line to its table while the pages are made, and counts the tables of one section or of all.
   const own = (value) =>
-    Object.keys(value).filter((key) => value[key] !== undefined && key !== 'lineItems');
+    Object.keys(value).filter(
+      (key) => value[key] !== undefined && key !== 'lineItems' && key !== 'tableIndex',
+    );
   const keys = own(one);
   return keys.length === own(two).length && keys.every((key) => sameValue(one[key], two[key]));
 }
@@ -243,15 +246,16 @@ function traitOwners({ content, outline }) {
 }
 
 /** Paragraphs that stand behind the part, so that it holds every kind of object of the whole. */
-function companions({ traits, size, sectionOf, limit }, first, last) {
+function companions({ traits, size, sectionOf, limit }, first, last, near) {
   const [from, to] = [sectionOf(first), sectionOf(last)],
     missing = [];
-  for (const { section, all } of traits.values())
-    if (
-      (section === null || (section >= from && section <= to)) &&
-      !all.some((own) => own >= first && own <= last)
-    )
-      missing.push(all);
+  for (const { section, all } of traits.values()) {
+    if (section === null ? near : section < from || section > to) continue;
+    if (all.some((own) => own >= first && own <= last)) continue;
+    // What a section in front holds would stand in front of the part, and push it on.
+    const later = section === null ? all.filter((own) => sectionOf(own) >= from) : all;
+    if (later.length) missing.push(later);
+  }
   // Those with the most kinds that are still missing come first, for the fewest paragraphs.
   const chosen = new Set();
   let left = missing,
@@ -364,8 +368,9 @@ function partOfContent(content, outline, { first, last, sections, natural, extra
  * Some ways of laying out note on each line where it stood before an object moved it. The whole
  * document may take such a way for an object that the part does not hold.
  */
-function markLines(rows, marked) {
+function markLines(rows, sections) {
   return rows.map((row) => {
+    const marked = sections.has(row.section);
     if (
       row.pageArea ||
       row.tableCell ||
@@ -381,7 +386,7 @@ function markLines(rows, marked) {
 }
 
 /** What the part laid out, in the numbers and with the paragraphs of the whole document. */
-function finishPart(part, layout, { marked, cut, ruled }) {
+function finishPart(part, layout, { marked, ruled }) {
   const { originals, tables, more } = part;
   const finish = (value, key) => {
     if (key === 'tableIndex' && Number.isInteger(value)) return tables[value] ?? value + more;
@@ -420,8 +425,7 @@ function finishPart(part, layout, { marked, cut, ruled }) {
           }
         : item,
     );
-  // One table past the edge of the paper has every page cut there.
-  return cut ? hideBeyondPaper(result, () => true) : result;
+  return result;
 }
 
 /** The paragraph of the body that an object or a list belongs to, by its element. */
@@ -467,9 +471,35 @@ function prepareBasis(basis) {
   basis.spans = basis.outline && pageSpans(basis.layout, basis.outline);
   if (basis.spans) basis.nodes = nodeOwners(basis.content, basis.outline);
   basis.ruled = basis.layout.noteSeparators?.some((item) => item.section !== undefined) ?? false;
-  basis.cut = hasBoxBeyondPaper(basis.layout);
-  basis.marked = basis.layout.rows.some((row) => row.flowAnchorY !== undefined);
+  basis.cut = cutPaperSections(basis.layout);
+  basis.cutCells = cutCellSections(basis.layout, basis.content);
+  basis.marked = new Set();
+  for (const row of basis.layout.rows)
+    if (row.flowAnchorY !== undefined) basis.marked.add(row.section);
   return basis.outline;
+}
+
+/**
+ * The sections whose tables are laid out as those that may part within a cell. One such table has
+ * all tables of its section laid out so, and then a line names its one table in a list.
+ */
+function cutCellSections(layout, content) {
+  const tables = new Map(),
+    sections = new Set();
+  for (const { section, hostParagraph } of content.tables ?? []) {
+    const key = id(section, hostParagraph);
+    tables.set(key, (tables.get(key) ?? 0) + 1);
+  }
+  for (const row of layout.rows)
+    if (row.inlineTableAnchors?.length === 1 && tables.get(id(row.section, row.paragraph)) === 1)
+      sections.add(row.section);
+  return sections;
+}
+
+/** One table past the edge of the paper, or one less, changes the pages that are cut there. */
+function cutAlike(layout, { cut }) {
+  const now = cutPaperSections(layout);
+  return now.size === cut.size && [...now].every((section) => cut.has(section));
 }
 
 /** Which body paragraph an item of the layout shows. Null for the header and footer. */
@@ -525,6 +555,37 @@ function sortIntoRuns(items, runs, fresh, oldKey, newKey) {
   return parts;
 }
 
+const identity = (item) =>
+  Number.isInteger(item.paragraph)
+    ? id(item.section, item.paragraph)
+    : `${item.section}|${itemNodes(item).join()}`;
+
+/**
+ * The same for lists that hold one kind of item after the other, each page after page: tables in
+ * the text first, for example, and then those on the paper. The part lists them in that order too,
+ * so a new item goes with those around it. Null when it stands between two runs.
+ */
+function sortInOrder(items, runs, fresh, move) {
+  const places = new Map();
+  for (const [at, run] of runs.entries())
+    for (let index = run.start; index < run.end; index++) {
+      const key = identity(move(items[index]));
+      places.set(key, places.has(key) && places.get(key) !== at ? null : at);
+    }
+  const found = fresh.map((item) => places.get(identity(item)) ?? null),
+    ahead = [...found];
+  for (let index = fresh.length - 1, next = runs.length - 1; index >= 0; index--)
+    next = ahead[index] ??= next;
+  const parts = runs.map(() => []);
+  let at = 0;
+  for (const [index, item] of fresh.entries()) {
+    const own = found[index] ?? (at === ahead[index] ? at : null);
+    if (own === null || own < at) return null;
+    parts[(at = own)].push(item);
+  }
+  return parts;
+}
+
 function replaceItems(items, own, fresh, move, owners) {
   if (!own.length && !fresh.length) return items.map(move);
   const runs = [];
@@ -547,7 +608,8 @@ function replaceItems(items, own, fresh, move, owners) {
   const parts =
     sortIntoRuns(items, runs, fresh, pageOf, pageOf) ??
     sortIntoRuns(items, runs, fresh, owners.oldKind, owners.freshKind) ??
-    sortIntoRuns(items, runs, fresh, owners.old, owners.fresh);
+    sortIntoRuns(items, runs, fresh, owners.old, owners.fresh) ??
+    sortInOrder(items, runs, fresh, move);
   if (!parts) return null;
   const result = [];
   let done = 0;
@@ -745,8 +807,14 @@ function* extraOwners(basis, { from, to }) {
   if (!basis.companion) yield [];
   if (learned.length) yield learned;
   basis.traits ??= traitOwners(basis);
-  const extra = companions(basis.traits, from, to);
-  if (extra?.length) yield [...new Set([...extra, ...learned])].toSorted((a, b) => a - b);
+  // Sections usually stand alone. Only then those behind have a say as well.
+  let tried = '';
+  for (const near of [true, false]) {
+    const extra = companions(basis.traits, from, to, near);
+    if (!extra?.length || extra.join() === tried) continue;
+    tried = extra.join();
+    yield [...new Set([...extra, ...learned])].toSorted((a, b) => a - b);
+  }
   if (basis.companion) yield [];
 }
 
@@ -808,7 +876,11 @@ function layoutStretch(work, { oldFirst, newFirst, from, newFrom, to, sections, 
     { layout, spans, outline } = basis,
     finalPage = layout.pages.length - 1,
     open = to === outline.starts.length - 1;
-  const inPlace = ({ content: own }) => ({ ...own, sheetBounds: sheetBounds(layout) });
+  const inPlace = ({ content: own }) => ({
+    ...own,
+    sheetBounds: sheetBounds(layout),
+    sectionWays: { cutPaper: basis.cut, cutCells: basis.cutCells },
+  });
   const behind = (own) => (own > to ? own + more : own);
   const key = [oldFirst, from, to, extra.join()].join('|');
   let old, before;
@@ -960,7 +1032,7 @@ export function relayoutPages(
         report,
       });
     if (!joined) return report('join');
-    if (hasBoxBeyondPaper(joined) !== basis.cut) return report('cut');
+    if (!cutAlike(joined, basis)) return report('cut');
     const rest =
       open || same >= 0 ? null : { ...work, layout: joined, seam: count, search: undefined };
     basis.companion = extra.length > 0;
@@ -1054,7 +1126,7 @@ export function continuePages(rest) {
       report,
     });
   if (!joined) return report('join');
-  if (hasBoxBeyondPaper(joined) !== basis.cut) return report('cut');
+  if (!cutAlike(joined, basis)) return report('cut');
   Object.assign(rest, { layout: joined, seam: range.last + 1 });
   return open || same >= 0;
 }

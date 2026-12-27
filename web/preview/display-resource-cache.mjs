@@ -41,7 +41,11 @@ const READ_ONLY_REQUESTS = new Set([
   'query-split-range',
 ]);
 
-export function createDisplayResourceCache() {
+/** `given` holds header values of another document with the very same header, and takes more. */
+export function createDisplayResourceCache(given) {
+  // The header values of the document as it was opened, for others that share its header.
+  const opened = given ?? new Map();
+  let untouched = false;
   let owner = null,
     facade = null,
     failed = false,
@@ -96,6 +100,7 @@ export function createDisplayResourceCache() {
     beginRequest(message, { format, editor, historyEnabled }) {
       failed = false;
       pendingHistoryRoot = null;
+      if (message.kind !== 'enable' && !READ_ONLY_REQUESTS.has(message.kind)) untouched = false;
       if (format !== 'hwpx' || owner !== editor) textOnlyHistory = false;
       const textSplice = format === 'hwpx' && editor && historyEnabled && message.kind === 'splice';
       const textHistoryTravel =
@@ -145,8 +150,12 @@ export function createDisplayResourceCache() {
       }
       pendingHistoryRoot = null;
     },
+    /** The header values of the opened document. Those of an edited one are not among them. */
+    opened: () => opened,
     reset() {
       invalidate();
+      untouched = false;
+      if (!given) opened.clear();
       owner = facade = null;
       pendingHistoryRoot = null;
       failed = textOnlyHistory = false;
@@ -158,6 +167,8 @@ export function createDisplayResourceCache() {
         if (pendingHistoryRoot !== editor) pendingHistoryRoot = null;
         owner = editor;
         facade = null;
+        untouched = true;
+        if (!given) opened.clear();
       }
       if (!editor) return editor;
       follow(editor);
@@ -179,7 +190,11 @@ export function createDisplayResourceCache() {
               if (owner !== editor) throw new Error('StaleDisplayResourceOwner');
               if (args.length) return method.apply(editor, args);
               try {
-                if (!values.has(key)) values.set(key, structuredClone(method.call(editor)));
+                if (!values.has(key)) {
+                  const known = given && untouched ? opened.get(key) : undefined;
+                  values.set(key, known ?? structuredClone(method.call(editor)));
+                  if (untouched) opened.set(key, values.get(key));
+                }
                 return structuredClone(values.get(key));
               } catch (error) {
                 failed = true;

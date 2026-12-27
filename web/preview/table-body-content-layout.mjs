@@ -809,6 +809,8 @@ export function layoutTableBodyContent(
     flows,
   );
   let result = layoutMeasuredMultipleTables(entries, flowing, setting, flows, {
+    // A part of a document parts its tables as the whole document does.
+    cutCells: content.sectionWays?.cutCells.has(setting.section_ordinal) === true,
     maxRows,
     rowFitsColumn: inlineTableRowFitsPaper,
     // These plain table bands keep source widths through column remeasurement.

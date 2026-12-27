@@ -1,3 +1,4 @@
+import { movedBack, movedParagraphs } from '../../../../web/preview/moved-paragraphs.mjs';
 import { isPlainObservation, renumberedObservation } from '../state/owned.ts';
 
 /**
@@ -12,9 +13,17 @@ export type ContentPatch =
   | { readonly items: readonly (readonly [number, ContentPatch])[] }
   | { readonly splice: ArraySplice }
   | {
+      /** Paragraphs came or went, and these other fields only name them by their new numbers. */
+      readonly moved?: MovedFields;
       readonly fields: readonly (readonly [string, ContentPatch])[];
       readonly removed?: readonly string[];
     };
+export interface MovedFields {
+  /** The number of the last paragraph that keeps its own. */
+  readonly last: number;
+  readonly shift: number;
+  readonly names: readonly string[];
+}
 
 /** Items that came in or went, and those behind them, which mostly just count one up or down. */
 export interface ArraySplice {
@@ -187,6 +196,9 @@ export function applyContentPatch(before: unknown, patch: ContentPatch): unknown
   }
   if (!plain(before) || !Array.isArray(patch.fields)) throw Error('InvalidContentPatch');
   const result: Record<string, unknown> = { ...before };
+  if (patch.moved)
+    for (const name of patch.moved.names)
+      result[name] = movedParagraphs(field(before, name), name, patch.moved);
   for (const key of patch.removed ?? []) delete result[key];
   for (const [key, value] of patch.fields)
     result[key] = applyContentPatch(field(before, key), value);
@@ -249,7 +261,11 @@ export function invertContentPatch(
     if (Object.hasOwn(before, key))
       fields.push([key, invertContentPatch(field(before, key), field(after, key), item)]);
   for (const key of patch.removed ?? []) fields.push([key, { value: field(before, key) }]);
-  return added.length ? { fields, removed: added } : { fields };
+  return {
+    ...(patch.moved ? { moved: movedBack(patch.moved) } : {}),
+    fields,
+    ...(added.length ? { removed: added } : {}),
+  };
 }
 
 /** A whole document. A window of one, or a part that is merged later, stands for itself. */

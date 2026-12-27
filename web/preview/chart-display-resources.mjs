@@ -51,8 +51,11 @@ export function createChartDisplayResources({
         return { value: null, error: 'ChartDisplayCountLimitExceeded' };
       return null;
     },
-    /** Keep only an explicitly compatible paint preview, never a current value. */
-    refresh(targets, previewKeys = new Set()) {
+    /**
+     * Keep only an explicitly compatible paint preview, never a current value. After an edit of
+     * text alone the charts are `unchanged`, and what was read of them stays right.
+     */
+    refresh(targets, previewKeys = new Set(), unchanged = false) {
       epoch++;
       const wanted = new Set();
       for (const target of targets ?? [])
@@ -60,6 +63,10 @@ export function createChartDisplayResources({
           wanted.add(key(target.section, targetOwner(target)));
       totalUnits = 0;
       for (const [id, old] of entries) {
+        if (unchanged && wanted.has(id) && old.value) {
+          totalUnits += old.units;
+          continue;
+        }
         const previewValue =
           previewKeys.has(id) && !old.error ? (old.value ?? old.previewValue) : null;
         if (!wanted.has(id) || !previewValue) {

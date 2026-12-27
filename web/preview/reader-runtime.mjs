@@ -282,6 +282,8 @@ export function createReaderRuntime({
   copiesReplies = false,
   // Applies patches to a content, and knows those between revisions of the history.
   contentPatches,
+  // What is known of the header already, when another open document has the same.
+  headerResources,
 } = {}) {
   if (
     referenceScope !== undefined &&
@@ -298,8 +300,11 @@ export function createReaderRuntime({
     readonlyTextReader = undefined;
     previous?.close();
   }
-  const displayResources = createDisplayResourceCache();
-  const masterPages = createMasterPageRuntime(() => createReaderRuntime({ wasmModule: module }));
+  const displayResources = createDisplayResourceCache(headerResources);
+  const masterPages = createMasterPageRuntime(
+    (resources) => createReaderRuntime({ wasmModule: module, headerResources: resources }),
+    displayResources.opened,
+  );
   const typingHistories = new WeakMap(); // editor → its runs of typing
   let historyEnabled = false;
   let hwp5DisplaySaveAvailable = false;

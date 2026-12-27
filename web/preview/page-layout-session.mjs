@@ -10,6 +10,9 @@ const SHORT_TIME = 100;
 // One that does not come apart is not tried again at every letter.
 const RETRY_AFTER = 8;
 const LONG_TIME = 2500;
+// Where the whole takes this long, a try costs little beside it.
+const WORTH_TRIES = 1000;
+const MAX_FAILURES = 2;
 const OWN_SIZES = ['checkBoxes', 'formTexts', 'createdTables'];
 
 const sameList = (one, two) =>
@@ -45,7 +48,8 @@ export function createPageLayoutSession({
   // The last pages that are right to the end, and those that are not there yet.
   let basis = null,
     pending = null,
-    waiting = 0;
+    waiting = 0,
+    failures = 0;
   const whole = (content, measure, options, environment) => {
     const started = now();
     const layout = layoutWhole(content, measure, undefined, options);
@@ -74,12 +78,18 @@ export function createPageLayoutSession({
   const partWith = (next) => (content, measure, moves) => {
     const options = moves ? next : basis.options,
       { choice } = basis;
-    return layoutPlaceholderPart(
-      content,
-      measure,
-      options,
-      moves ? movedChoice(choice, moves) : choice,
-    );
+    try {
+      return layoutPlaceholderPart(
+        content,
+        measure,
+        options,
+        moves ? movedChoice(choice, moves) : choice,
+      );
+    } catch (error) {
+      // What only a part cannot measure is left to the layout of the whole document.
+      if (!(error instanceof RangeError)) throw error;
+      return { state: 'unavailable', error: error.message };
+    }
   };
   const take = (content, measure, options, environment, result, layout) => ({
     content,
@@ -144,8 +154,14 @@ export function createPageLayoutSession({
         pending = null;
         return { ...basis.layout };
       }
-      if (result) return { ...result.layout };
-      waiting = basis?.time > LONG_TIME ? 0 : retryAfter;
+      if (result) {
+        failures = 0;
+        return { ...result.layout };
+      }
+      const retry =
+        basis?.time > LONG_TIME || (basis?.time > WORTH_TRIES && failures < MAX_FAILURES);
+      failures++;
+      waiting = retry ? 0 : retryAfter;
       return whole(content, measure, options, environment);
     },
     /** Whether pages behind the last change still are as they were before it. */
@@ -189,7 +205,7 @@ export function createPageLayoutSession({
     windowed: () => basis?.companion !== undefined,
     clear() {
       basis = pending = null;
-      waiting = 0;
+      waiting = failures = 0;
     },
   };
 }

@@ -88,7 +88,16 @@ export function layoutPageContent(
       )
     );
   const layout = wideTables
-    ? hideBeyondPaper(layoutPageBody(allowWideTables(content), measure, maxRows, rest))
+    ? hideBeyondPaper(
+        layoutPageBody(allowWideTables(content), measure, maxRows, rest),
+        // A part of a document is cut at the paper edge where the whole document is.
+        content.sectionWays &&
+          content.pageSettings?.some(({ section_ordinal: section }) =>
+            content.sectionWays.cutPaper.has(section),
+          )
+          ? () => true
+          : undefined,
+      )
     : layoutPageBody(content, measure, maxRows, rest);
   if (
     layout.state === 'paginated' ||

@@ -111,6 +111,8 @@ export function alignTextRow(row, { lastLine = false, paragraph } = {}) {
   const bare = glyphWidths.map((width, index) => width === 0 && parts[index].trim() !== '');
   let end = visible;
   while (end > 0 && (bare[end - 1] || !parts[end - 1].trim())) end--;
+  // Nothing but such marks and spaces: no letter to move.
+  if (!end) return row;
   let slots = slotsAfter(parts, end, alignment, 0, bare);
   if (!slots.length) return row;
   if (row.text.includes('\t')) {

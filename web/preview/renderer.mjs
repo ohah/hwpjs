@@ -3727,10 +3727,8 @@ export function createRenderer(
         [...nextPictureTones].some(([key, tone]) => tone !== pictureTones.get(key));
       pictureTones = nextPictureTones;
       // Pictures that no edit has touched keep their bytes, so nobody has to read them again.
-      const samePictures =
-        value.pictureStamp !== undefined &&
-        value.pictureStamp === pictureStamp &&
-        !pictureTonesChanged;
+      const onlyText = value.pictureStamp !== undefined && value.pictureStamp === pictureStamp,
+        samePictures = onlyText && !pictureTonesChanged;
       pictureStamp = value.pictureStamp;
       const retainNativePictures =
         !pictureTonesChanged && nativeContinuity && pictureResources.canRetainSettled();
@@ -3772,7 +3770,11 @@ export function createRenderer(
       )
         chartResources.clear();
       else if (nextResourceEpoch !== resourceEpoch)
-        chartResources.refresh(value.chartTargets, compatibleChartPreviewKeys(content, value));
+        chartResources.refresh(
+          value.chartTargets,
+          compatibleChartPreviewKeys(content, value),
+          onlyText,
+        );
       if (
         changedResourceDocument ||
         providerEpochChanged ||

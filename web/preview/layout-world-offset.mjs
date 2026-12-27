@@ -49,6 +49,8 @@ export function moveLayoutRow(row, offset, ordinal, xOffset = 0) {
     result.y = shifted(row.y, offset);
     if (xOffset !== 0) result.x = shifted(row.x ?? 0, xOffset);
   }
+  // Where the line stood before an object moved it. Pictures and shapes are placed from there.
+  if (row.flowAnchorY !== undefined) result.flowAnchorY = shifted(row.flowAnchorY, offset);
   if (row.referenceBoxes)
     result.referenceBoxes = Object.fromEntries(
       Object.entries(row.referenceBoxes).map(([key, box]) => [

@@ -11,6 +11,8 @@ export interface ReaderRuntimeOptions {
   };
   /** The caller copies each reply before the next request. */
   copiesReplies?: boolean;
+  /** What is known of the header already, when another open document has the same. */
+  readonly headerResources?: Map<string, unknown>;
   readonly wasmModule?: WebAssembly.Module;
   readonly loadWasmModule?: () => Promise<WebAssembly.Module>;
   readonly referenceScope?: string;

@@ -36,6 +36,30 @@ test('header snapshots are privately owned; text ranges and arguments always rea
   assert.equal(view.characterShapes()[0].id, 1);
 });
 
+test('a document with the header of another one takes over what that one read when it was opened', () => {
+  let reads = 0;
+  const editorOf = (id) => ({
+    characterShapes() {
+      reads++;
+      return [{ id }];
+    },
+  });
+  const whole = createDisplayResourceCache(),
+    editor = editorOf(1);
+  whole.beginRequest({ kind: 'load' }, { format: undefined, editor: undefined });
+  whole.view(editor).characterShapes();
+  const small = createDisplayResourceCache(whole.opened());
+  small.view(editorOf(9)).characterShapes()[0].id = 7;
+  assert.deepEqual(small.view(editorOf(9)).characterShapes(), [{ id: 1 }]);
+  assert.equal(reads, 1);
+  // An edit may add shapes, and those are none of the opened document.
+  whole.beginRequest({ kind: 'format' }, { format: 'hwpx', editor, historyEnabled: true });
+  whole.view(Object.assign(editor, editorOf(2))).characterShapes();
+  assert.deepEqual(whole.opened().get('characterShapes'), [{ id: 1 }]);
+  whole.reset();
+  assert.equal(whole.opened().size, 0);
+});
+
 test('all mutation, lifecycle, unknown and failed boundaries invalidate, including caught getter failure', () => {
   for (const kind of [
     'font',

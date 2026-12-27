@@ -7,8 +7,11 @@ import { inlinePictureIndex } from '../web/preview/picture-inline.mjs';
 import { createPreviewTextMeasure } from '../web/preview/preview-text-measure.mjs';
 import { layoutPageSections } from '../web/preview/page-section-layout.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+import { moveLayoutRow } from '../web/preview/layout-world-offset.mjs';
+import { alignTextRow } from '../web/preview/line-alignment.mjs';
 import { withStatedTables } from '../web/preview/stated-table-height.mjs';
 import { createTextStyle } from '../web/preview/text-style.mjs';
+import { cutPaperSections } from '../web/preview/wide-table-paper.mjs';
 
 const wasmModule = await WebAssembly.compile(
   readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
@@ -164,4 +167,43 @@ test('a part of narrow pages stands in the middle of the widest sheet', () => {
   assert.equal(whole.pages[0].paper.x, 120);
   assert.deepEqual(part.pages, whole.pages.slice(0, 2));
   assert.deepEqual(part.rows, whole.rows.slice(0, 2));
+});
+
+test('a line keeps the place it had before an object moved it when its section moves', () => {
+  const row = { section: 1, y: 40, flowAnchorY: 20, pageOrdinal: 0 };
+  assert.deepEqual(moveLayoutRow(row, 100, 3), {
+    section: 1,
+    y: 140,
+    flowAnchorY: 120,
+    pageOrdinal: 3,
+  });
+});
+
+test('only the sections that the whole document cuts at the paper edge are cut in a part', () => {
+  const paper = { x: 0, y: 0, width: 100, height: 100, wideTables: true },
+    referenceBoxes = { paper };
+  const wide = { section: 1, x: 10, y: 0, width: 200, height: 10, referenceBoxes },
+    line = { kind: 'text', section: 0, x: 90, y: 0, width: 50, height: 10, referenceBoxes };
+  const pages = [{ section: 0 }, { section: 1 }];
+  assert.deepEqual([...cutPaperSections({ pages, boxes: [wide], rows: [line] })], [1]);
+  const cut = { ...line, pageClip: paper };
+  assert.deepEqual([...cutPaperSections({ pages, boxes: [wide], rows: [cut] })].toSorted(), [0, 1]);
+  assert.equal(cutPaperSections({ pages, boxes: [], rows: [cut] }).size, 0);
+});
+
+test('a justified line of object marks and spaces alone stays as it is', () => {
+  const row = {
+    kind: 'text',
+    text: '\ufffc\ufffc   ',
+    startUnit: 0,
+    endUnit: 5,
+    width: 200,
+    paragraphShape: { alignment: 0 },
+    boundaries: [0, 0, 0, 5, 10, 15].map((x, unit) => ({
+      unit,
+      x,
+      ...(unit && { glyphWidth: x && 5 }),
+    })),
+  };
+  assert.equal(alignTextRow(row), row);
 });

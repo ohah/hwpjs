@@ -1,60 +1,14 @@
 import { attachCreatedTableAbilities } from './created-table-content.mjs';
+import { movedParagraphs } from './moved-paragraphs.mjs';
 import { attachTabSources } from './tab-source-content.mjs';
 
 /** Objects have places of their own in a display; other controls than tabs do as well. */
 const ordinary = (text) => !/[^\P{Cc}\t]|\ufffc/u.test(text);
 const none = (list) => list === null || list === undefined || list.length === 0;
-/** The names under which a display keeps the number of a paragraph. */
-const PARAGRAPH = new Set([
-  'paragraph',
-  'hostParagraph',
-  'nextMergeParagraph',
-  'previousMergeParagraph',
-  'captionParagraphs',
-  'paragraphs',
-]);
 /** Resources of the header, which name no paragraph. There are thousands of them. */
 const HEADER =
   /^(?:character[A-Z].*|paragraph(?:Shapes|Borders?.*)|font[A-Z].*|tabDefinitions|tableCreationResources)$/;
 const ORDINAL = /문단 (\d+)/;
-
-/**
- * What changes in a value when the paragraphs behind `last` count `shift` more, or null when
- * nothing does. The sections of a document count their paragraphs together.
- */
-function renumber(value, key, move) {
-  if (typeof value === 'number')
-    return value > move.last && PARAGRAPH.has(key) ? { value: value + move.shift } : null;
-  if (typeof value === 'string') {
-    if (key !== 'label') return null;
-    const ordinal = Number(ORDINAL.exec(value)?.[1]);
-    if (!(ordinal - 1 > move.last)) return null;
-    return { value: value.replace(ORDINAL, `문단 ${ordinal + move.shift}`) };
-  }
-  if (value === null || typeof value !== 'object' || ArrayBuffer.isView(value)) return null;
-  if (Array.isArray(value)) {
-    // A cell or a caption lists the paragraphs in it, so also the one that came or went.
-    if (PARAGRAPH.has(key) && value.includes(move.last)) {
-      const numbers = value
-        .filter((number) => move.shift > 0 || number !== move.last)
-        .map((number) => (number > move.last ? number + move.shift : number));
-      if (move.shift > 0) numbers.splice(numbers.indexOf(move.last) + 1, 0, move.last + 1);
-      return { value: numbers };
-    }
-    const items = [];
-    for (let index = 0; index < value.length; index++) {
-      const patch = renumber(value[index], key, move);
-      if (patch) items.push([index, patch]);
-    }
-    return items.length ? { items } : null;
-  }
-  const fields = [];
-  for (const name of Object.keys(value)) {
-    const patch = renumber(value[name], name, move);
-    if (patch) fields.push([name, patch]);
-  }
-  return fields.length ? { fields } : null;
-}
 
 /** Whether anything but the paragraph itself is kept for it: a break, a page number, a note. */
 function named(content, paragraph) {
@@ -270,9 +224,10 @@ export function paragraphPatch(
     flowItems = [[flowIndex, { value: flowNow(editor, flow, paragraph, first.text) }]];
   for (let place = 0; place < flows.length; place++)
     for (const name of ['note_context', 'memo_context']) {
-      const patch = renumber(flows[place][name], name, move);
-      if (patch)
-        flowItems.push([place + (place > flowIndex ? shift : 0), { fields: [[name, patch]] }]);
+      const context = flows[place][name],
+        value = movedParagraphs(context, name, move);
+      if (value !== context)
+        flowItems.push([place + (place > flowIndex ? shift : 0), { fields: [[name, { value }]] }]);
     }
   fields.push([
     'paragraphFlows',
@@ -297,14 +252,18 @@ export function paragraphPatch(
     const patch = difference(before.hwpxPageNumberSource, editor.pageNumberDisplaySource());
     if (patch) fields.push(['hwpxPageNumberSource', patch]);
   }
-  for (const name of Object.keys(before)) {
-    if (uncounted && name === 'hwpxPageNumberSource') continue;
-    if (name === 'paragraphs' || name === 'paragraphFlows' || HEADER.test(name)) continue;
-    const patch = renumber(before[name], name, move);
-    if (patch) fields.push([name, patch]);
-  }
+  // Thousands of cells and objects name paragraphs. The one that takes the patch counts them on.
+  const names = Object.keys(before).filter(
+    (name) =>
+      before[name] !== null &&
+      typeof before[name] === 'object' &&
+      name !== 'paragraphs' &&
+      name !== 'paragraphFlows' &&
+      !(uncounted && name === 'hwpxPageNumberSource') &&
+      !HEADER.test(name),
+  );
   fields.push(...abilityFields(editor, before));
-  return { fields };
+  return { moved: { last, shift, names }, fields };
 }
 
 /** What the editor can do with new tables follows from it alone, and turns on with its history. */

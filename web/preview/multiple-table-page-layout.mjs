@@ -7,20 +7,27 @@ import { requiresAutomaticCellCuts } from './automatic-cell-cut-policy.mjs';
 import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 
 // Compose measured tables and explicit body order without choosing source policy.
-export function layoutMeasuredMultipleTables(entries, sequence, setting, flows, options = {}) {
+export function layoutMeasuredMultipleTables(
+  entries,
+  sequence,
+  setting,
+  flows,
+  { cutCells = false, ...options } = {},
+) {
   if (
     Array.isArray(entries) &&
     // Text in columns has no cuts within a cell, so its tables part between their rows alone.
     !cellCutBodyOptionsError(options, { positionedRows: true }) &&
-    entries.some(
-      (entry) =>
-        entry?.measured?.flows instanceof Map &&
-        (requiresAutomaticCellCuts(entry, setting, options, flows) ||
-          [...entry.measured.flows.values()].some((flow) => flow?.cellPageBreaks?.length) ||
-          (entry.table?.pagination?.page_break === 'cell' &&
-            entry.table.pagination.repeat_header === true &&
-            entry.table.cells?.some((cell) => cell?.sourceMargin?.header === true))),
-    )
+    (cutCells ||
+      entries.some(
+        (entry) =>
+          entry?.measured?.flows instanceof Map &&
+          (requiresAutomaticCellCuts(entry, setting, options, flows) ||
+            [...entry.measured.flows.values()].some((flow) => flow?.cellPageBreaks?.length) ||
+            (entry.table?.pagination?.page_break === 'cell' &&
+              entry.table.pagination.repeat_header === true &&
+              entry.table.cells?.some((cell) => cell?.sourceMargin?.header === true))),
+      ))
   )
     return layoutMandatoryCellBreakTable(entries, sequence, setting, flows, options);
   const plan = planMultipleTablePages(entries, sequence, setting, flows, options);

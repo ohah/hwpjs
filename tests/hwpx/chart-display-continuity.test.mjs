@@ -50,6 +50,29 @@ const content = () => ({
   ],
 });
 
+test('an edit of text alone keeps the charts that were read, and other edits read them again', async () => {
+  let reads = 0;
+  const resources = createChartDisplayResources({
+    read: async (_, wrapper) => {
+      reads++;
+      return chart(wrapper);
+    },
+  });
+  await resources.load(0, 3);
+  const { value } = resources.get(0, 3);
+  resources.refresh([target], new Set(), true);
+  assert.equal(resources.get(0, 3).value, value);
+  await resources.load(0, 3);
+  assert.equal(reads, 1);
+  resources.refresh([], new Set(), true);
+  assert.equal(resources.get(0, 3), null);
+  await resources.load(0, 3);
+  resources.refresh([target], new Set(['0:3']));
+  assert.equal(resources.get(0, 3).value, null);
+  await resources.load(0, 3);
+  assert.equal(reads, 3);
+});
+
 test('chart and OLE draft positions share UTF16 projection without changing Native metadata', () => {
   const source = content(),
     before = JSON.stringify(source),
