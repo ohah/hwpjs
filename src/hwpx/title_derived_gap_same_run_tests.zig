@@ -15,7 +15,7 @@ fn sameState(before: *const Paragraph, after: *const Paragraph) !void {
     try std.testing.expectEqualDeep(before.title_positions, after.title_positions);
     // Includes derived gap content, explicit/virtual distinction, digest and options.
     try std.testing.expectEqualDeep(before.title_output_projection, after.title_output_projection);
-    if (after.title_output_projection) |*plan| try plan.validate(after);
+    if (after.title_output_projection) |plan| try plan.validate(after);
 }
 fn compare(a: std.mem.Allocator, left: *editor.Session, right: *editor.Session) !void {
     const one = try left.save();
@@ -139,7 +139,7 @@ test "derived carrier missing or foreign identity rejects before any gap mutatio
     for ([_]?usize{ null, std.math.maxInt(usize) }) |forged_id| {
         var forged = try row.clone(a);
         defer forged.deinit(a);
-        const plan = &forged.title_output_projection.?;
+        const plan = forged.title_output_projection.?;
         try std.testing.expect(plan.derived_gaps.len != 0);
         plan.derived_gaps[0].carrier_fragment = forged_id;
         // Even an otherwise consistent checksum is not source/carrier proof.

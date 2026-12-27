@@ -88,9 +88,26 @@ pub fn choose(a: std.mem.Allocator, tag: xml.tags.Tag, scope: *const xml.namespa
     return chooseSource(a, TagSource{ .tag = tag, .scope = scope }, is_case, max_attribute_bytes, policy, state);
 }
 
+/// Whether every attribute that may be the requirement of a case names a namespace, or there is none.
+/// Without capabilities such a case never matches, whatever the prefixes stand for. A header asks
+/// this for thousands of cases, and only the start tag of the case has to be read for it.
+fn namesNamespace(a: std.mem.Allocator, tree: *const tree_mod.Tree, index: usize, max_attribute_bytes: usize) !bool {
+    var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, index);
+    defer tag.deinit(a);
+    for (tag.attributes) |attribute| {
+        const name = try xml.qname.parse(attribute.name);
+        if (!name.local.equals("required-namespace", false)) continue;
+        const text = attribute.value.borrowedNormalizedUtf8() orelse return false;
+        if (text.len > max_attribute_bytes or std.mem.indexOfNone(u8, text, whitespace) == null) return false;
+    }
+    return true;
+}
+
 /// The owned XML tree retains expanded names but not a persistent namespace
 /// scope. Attribute lookup reconstructs that scope from the same XML source;
 /// the token predicate and first-match state remain shared with stream scans.
 pub fn chooseTree(a: std.mem.Allocator, tree: *const tree_mod.Tree, index: usize, is_case: bool, max_attribute_bytes: usize, policy: Policy, state: *State) !bool {
+    if (policy.mode == .selected and policy.supported_namespaces.len == 0 and is_case and !state.selected and
+        try namesNamespace(a, tree, index, max_attribute_bytes)) return false;
     return chooseSource(a, TreeSource{ .tree = tree, .index = index }, is_case, max_attribute_bytes, policy, state);
 }

@@ -102,8 +102,8 @@ fn prepare(session: *editor.Session, section_index: usize, paragraph_index: usiz
     if (paragraph.title_fragment_owners) |old| a.free(old);
     paragraph.title_fragment_owners = title_owners;
     try @import("title_fragment_identity.zig").assign(paragraph, painted);
-    const title_output = try @import("title_output_projection.zig").prepare(a, &section.tree, paragraph, editor.siteOptions(session.options), session.options.max_xml_bytes);
-    if (paragraph.title_output_projection) |*old| old.deinit(a);
+    const title_output = try @import("title_output_projection.zig").prepareOwned(a, &section.tree, paragraph, editor.siteOptions(session.options), session.options.max_xml_bytes);
+    if (paragraph.title_output_projection) |old| old.destroy(a);
     paragraph.title_output_projection = title_output;
     const empty = try a.alloc(@import("text_sites.zig").Site, 0);
     var committed_empty = false;

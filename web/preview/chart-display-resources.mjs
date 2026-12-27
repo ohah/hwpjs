@@ -111,6 +111,7 @@ export function createChartDisplayResources({
         rejectPending = reject;
       });
       (async () => {
+        let same = false;
         // A stale surface token is not a Native/chart failure. Retry once with
         // the reader's newly captured token; no guard is bypassed or polled.
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -121,6 +122,11 @@ export function createChartDisplayResources({
             const units = JSON.stringify(value).length;
             if (units > maxSnapshotUnits || units > maxTotalUnits - (totalUnits - entry.units))
               throw new Error('ChartDisplayUnitsLimitExceeded');
+            // The chart is as it was shown already.
+            same =
+              entry.previewValue !== null &&
+              units === entry.units &&
+              JSON.stringify(entry.previewValue) === JSON.stringify(value);
             totalUnits += units - entry.units;
             entry.units = units;
             entry.value = value;
@@ -134,7 +140,7 @@ export function createChartDisplayResources({
             break;
           }
         }
-        if (generation === epoch && !closed) onChange(section, wrapper);
+        if (generation === epoch && !closed) onChange(section, wrapper, same);
       })().then(resolvePending, rejectPending);
       return entry.pending;
     },

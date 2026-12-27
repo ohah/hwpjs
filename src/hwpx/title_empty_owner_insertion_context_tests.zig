@@ -17,8 +17,8 @@ fn equalState(before: *const Paragraph, after: *const Paragraph) !void {
     try std.testing.expectEqualDeep(before.title_positions, after.title_positions);
     // Includes optional presence, ranges, options, budget, signature and template.
     try std.testing.expectEqualDeep(before.title_output_projection, after.title_output_projection);
-    if (before.title_output_projection) |*plan| try plan.validate(before);
-    if (after.title_output_projection) |*plan| try plan.validate(after);
+    if (before.title_output_projection) |plan| try plan.validate(before);
+    if (after.title_output_projection) |plan| try plan.validate(after);
 }
 fn owner(s: *const editor.Session) !u32 {
     const owners = s.sections[0].structure_values.?.paragraphs[0].title_fragment_owners.?;

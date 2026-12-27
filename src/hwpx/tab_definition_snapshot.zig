@@ -37,6 +37,8 @@ fn encodeTree(a: std.mem.Allocator, tree: *const Tree, ids: []const u32) ![]u8 {
 }
 
 pub fn encode(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session) ![]u8 {
+    if (try @import("header_read_context.zig").lookup(session)) |context|
+        return encodeTree(a, try context.originalHeader(), (try context.originalResources()).table(.tab).ids.items);
     var doc = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer doc.deinit(a);
     var resources = try doc.inspectHeaderResources(a, .{});

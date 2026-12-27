@@ -5,6 +5,8 @@ pub fn ids(session: *const @import("editor_session.zig").Session) ![]u32 {
     // 묶음 편집은 바뀌지 않는 원본 목록을 요청이 끝날 때까지 함께 쓴다.
     if (session.formatting_batch) |context|
         return merge(a, session, (try context.originalResources(a, try context.originalDocument(a, session.source))).table(.para_shape).ids.items);
+    if (try @import("header_read_context.zig").lookup(session)) |context|
+        return merge(a, session, (try context.originalResources()).table(.para_shape).ids.items);
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer document.deinit(a);
     var resources = try document.inspectHeaderResources(a, .{});

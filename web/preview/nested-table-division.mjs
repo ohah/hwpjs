@@ -234,7 +234,7 @@ export function divideNestedTables(table, measured, capacity, options, plan, gro
       limit =
         start === 0 && firstEnd !== undefined
           ? seamInside(seams, firstEnd)
-          : seamEnd(seams, start + room - (above?.outer ?? 0) - (above?.inner ?? 0), start);
+          : seamEnd(seams, start + room - (above?.outer ?? 0) - (above?.inner ?? 0));
     const found = limit > start ? divide(limit) : null;
     if (found) {
       const next = grow(current, found.cell, found.flow),

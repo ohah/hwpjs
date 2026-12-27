@@ -15,7 +15,7 @@ fn sameState(before: *const Paragraph, after: *const Paragraph) !void {
     try std.testing.expectEqualDeep(before.title_positions, after.title_positions);
     // Includes derived gap content, explicit/virtual distinction, digest and options.
     try std.testing.expectEqualDeep(before.title_output_projection, after.title_output_projection);
-    if (after.title_output_projection) |*plan| try plan.validate(after);
+    if (after.title_output_projection) |plan| try plan.validate(after);
 }
 fn compare(a: std.mem.Allocator, left: *editor.Session, right: *editor.Session) !void {
     const one = try left.save();
@@ -51,8 +51,8 @@ fn controls(a: std.mem.Allocator) !void {
     var copy = try row.clone(a);
     defer copy.deinit(a);
     try sameState(row, &copy);
-    const plan = &row.title_output_projection.?;
-    const clone = &copy.title_output_projection.?;
+    const plan = row.title_output_projection.?;
+    const clone = copy.title_output_projection.?;
     try std.testing.expect(plan.derived_gaps.len >= 2);
     try std.testing.expect(plan.derived_gaps.ptr != clone.derived_gaps.ptr);
     try std.testing.expect(plan.ranges.ptr != clone.ranges.ptr);

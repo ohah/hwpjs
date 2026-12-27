@@ -15,7 +15,7 @@ fn sameState(before: *const Paragraph, after: *const Paragraph) !void {
     try std.testing.expectEqualDeep(before.title_positions, after.title_positions);
     // Includes derived gap content, explicit/virtual distinction, digest and options.
     try std.testing.expectEqualDeep(before.title_output_projection, after.title_output_projection);
-    if (after.title_output_projection) |*plan| try plan.validate(after);
+    if (after.title_output_projection) |plan| try plan.validate(after);
 }
 fn compare(a: std.mem.Allocator, left: *editor.Session, right: *editor.Session) !void {
     const one = try left.save();

@@ -88,6 +88,9 @@ export function layoutFloatingCellPages(
     padding: 'source',
     frameInsets: frame.frameInsets,
     firstCapacity: Math.max(0, body.y + body.height - anchorY - prefixHeight),
+    // The margins around the table and inside its cells come again on every page.
+    repeatedMargins: { top, bottom },
+    headerHeight: prefixHeight,
     maxRows,
     maxPages: maxPages - pageOrdinal,
   });
@@ -100,14 +103,15 @@ export function layoutFloatingCellPages(
     if (ordinal >= maxPages) return fail('TableCellPageLimit');
     const ref = pageSequenceReference(setting, ordinal);
     if (ref.state !== 'placed') return ref;
-    const page = { ordinal, section: table.section, ...ref.boxes, columns: [ref.boxes.page] };
+    const page = { ordinal, section: table.section, ...ref.boxes, columns: [ref.boxes.page] },
+      { above = { outer: 0, inner: 0 } } = fragment;
     pages.push(page);
     placements.push({
       x: page.page.x + left,
       y: index === 0 && !cuts.firstPageSkipped ? anchorY : page.page.y,
       pageOrdinal: ordinal,
       columnOrdinal: 0,
-      height: fragment.height,
+      height: Math.min(page.page.height, fragment.height + above.outer + above.inner),
       referenceBoxes: { paper: page.paper, page: page.page, column: page.page },
     });
   }
@@ -115,7 +119,14 @@ export function layoutFloatingCellPages(
     cellTable,
     cuts.measured ?? frame.measured,
     cuts,
-    placements.map((row) => ({ ...row, y: row.y + prefixHeight })),
+    placements.map((row, index) => {
+      const { above, below = 0 } = cuts.fragments[index];
+      return {
+        ...row,
+        y: row.y + prefixHeight + (above?.outer ?? 0) + (above?.inner ?? 0),
+        cutInsets: { top: above?.inner ?? 0, bottom: below },
+      };
+    }),
     { origin: { x: 0, y: 0 }, padding: 'source', frameInsets: frame.frameInsets, maxRows },
   );
   if (projected.state !== 'placed') return projected;

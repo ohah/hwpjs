@@ -189,8 +189,11 @@ export function layoutMixedTableDrawingBody(
     ],
   };
   const bodyMeasure = (text, paragraph, unit, kind) => {
+    // Without a letter this asks for the height of the text alone.
     const entry =
-      kind === 'text' && anchors.get(`${paragraph.section}:${paragraph.paragraph}:${unit}`);
+      kind === 'text' &&
+      text !== '' &&
+      anchors.get(`${paragraph.section}:${paragraph.paragraph}:${unit}`);
     return entry
       ? {
           width: entry.measured.width,

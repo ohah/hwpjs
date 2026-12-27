@@ -5,6 +5,15 @@ const SAME = 0.8;
 const TIGHTER = Array.from({ length: 12 }, (_, step) => 0.99 - step / 100);
 const WIDER = Array.from({ length: 10 }, (_, step) => 1.01 + step / 100);
 const MOST_LINES = 3000;
+/**
+ * A table that may go on over pages and is higher than the file says by more than this share of it
+ * has only its first part on record. The five tables whose text is a little wide miss by less than a
+ * twelfth, and the one that went on over pages by a sixth.
+ */
+const MOST_NARROWED = 0.1;
+const goesOnOverPages = ({ pagination, sourceGeometry }) =>
+  ['cell', 'table'].includes(pagination?.page_break) &&
+  sourceGeometry?.geometry?.treat_as_character === false;
 
 const openings = new WeakMap(),
   known = new WeakMap(),
@@ -173,6 +182,7 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   if (!stated) return false;
   const missing = stated.height - before;
   if (Math.abs(missing) <= SAME) return false;
+  if (goesOnOverPages(table) && -missing > before * MOST_NARROWED) return false;
   let lines = 0;
   for (const flow of flows.values()) lines += flow.rows.length;
   if (lines > MOST_LINES) return false;

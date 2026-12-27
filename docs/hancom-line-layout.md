@@ -157,3 +157,9 @@ HWP5에도 같은 기록(`PARA_LINE_SEG`)이 있습니다. 저장소의 HWP 표�
 - 한컴오피스를 직접 실행해 비교하지는 않았습니다. 첫 쪽 그림은 문서를 마지막으로 저장한 때의 것이라, 내용을 덜어 낸 표본에서는 비교할 수 없습니다.
 
 검사는 `tests/canvas/line-break-rules.test.mjs`, `document-character-advance.test.mjs`, `document-line-advance.test.mjs`, `outer-margin-placement.test.mjs`, `equation-metrics.test.mjs`, `table-page-seams.test.mjs`, `stated-table-height.test.mjs`, `stated-first-page.test.mjs`, `page-foot-flow.test.mjs`에 있습니다.
+
+## 병합 셀을 지나는 쪽 경계
+
+세로로 병합된 셀이 여러 행에 걸치면 쪽 경계를 정할 때 해당 본문의 줄을 잠시 분리한다. 그 뒤 각 줄의 먹 높이와 셀 안 여백을 사용해 다음 쪽으로 넘길 줄을 고른다. 개체를 고정한 셀과 새 배치에 본문이 들어가지 않는 셀은 이 경로에서 제외한다. 높이가 0인 제어 표식만 남아도 줄 좌표를 유한하게 유지한다. 원본 줄은 변경하지 않는다.
+
+2026-12-27 표 분할을 포함한 조판·리소스 검사 575건이 통과했다. 388개 표를 포함한 한 HWPX의 고정 폭 측정은 r77 398쪽에서 396쪽으로 바뀌었다. 같은 입력에 대한 편집 전후 비교는 [조판과 그림 재사용 검증](resource-geometry-lifetime.md)에 기록한다. 이 수치는 한컴 출력과의 비교값으로 사용하지 않는다.

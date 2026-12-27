@@ -455,3 +455,39 @@ test('a table right below another counts its place from above the space of its p
   near(gap(15), 25);
   near(gap(60), 0);
 });
+
+test('merged cell lines move below a page seam without mutating the source or losing empty anchors', async () => {
+  const { withoutMergedText, withMergedText } =
+    await import('../../web/preview/merged-cells-over-pages.mjs');
+  const table = { cells: [{ listNode: 1, rowSpan: 2 }] };
+  const grid = { cells: [{ y: 0, height: 100 }], rows: [50, 50] };
+  const flow = {
+    height: 56,
+    rows: [
+      { y: 0, height: 15 },
+      { y: 41, height: 15 },
+    ],
+  };
+  const source = { grid, flows: new Map([[1, flow]]) };
+  const measured = withoutMergedText(table, source);
+  assert.deepEqual(measured.flows.get(1).rows, []);
+  const plan = { measured, fragments: [{ end: 50 }, { end: 100 }] };
+  const moved = withMergedText(table, source, plan, 2, 0);
+  assert.equal(moved.measured.flows.get(1).rows[1].y, 50);
+  assert.equal(flow.rows[1].y, 41);
+  const anchor = {
+    kind: 'text',
+    height: 0,
+    y: 0,
+    startUnit: 0,
+    endUnit: 1,
+    text: '\ufffc',
+    sourceObjectAnchor: true,
+  };
+  const anchored = { grid, flows: new Map([[1, { height: 0, rows: [anchor] }]]) };
+  assert.equal(withMergedText(table, anchored, plan, 2, 0).measured.flows.get(1).rows[0].y, 0);
+  assert.equal(
+    withoutMergedText(table, { grid, flows: new Map([[1, { ...flow, boxes: [{}] }]]) }),
+    null,
+  );
+});

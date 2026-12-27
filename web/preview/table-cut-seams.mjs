@@ -1,5 +1,24 @@
 import { tableCellInsets } from './table-insets.mjs';
 
+/** The margins inside each row where a page ends in it: those of the cell with the most text. */
+export function splitRowMargins(table, measured, padding) {
+  const inner = Array.from({ length: table.rows }, () => ({ top: 0, bottom: 0 })),
+    most = Array.from({ length: table.rows }, () => -1);
+  for (const cell of table.cells) {
+    const { top, bottom } = tableCellInsets(padding, cell),
+      height = measured.flows.get(cell.listNode)?.height ?? 0;
+    for (let row = cell.row; row < cell.row + cell.rowSpan; row++) {
+      if (height < most[row]) continue;
+      const same = height === most[row];
+      inner[row] = same
+        ? { top: Math.max(inner[row].top, top), bottom: Math.max(inner[row].bottom, bottom) }
+        : { top, bottom };
+      most[row] = height;
+    }
+  }
+  return inner;
+}
+
 /**
  * What a table leaves free where a page ends inside it. Hancom Office starts the rest of the table
  * below its outer margin again, and the rest of a row below the inner margin of its cells. Both are
@@ -7,20 +26,19 @@ import { tableCellInsets } from './table-insets.mjs';
  * two, and 188 of 218 pages filled by one cell the other two.
  */
 export function tableCutSeams(table, measured, originY, padding, outer) {
-  const inner = Array.from({ length: table.rows }, () => ({ top: 0, bottom: 0 }));
-  for (const cell of table.cells) {
-    const insets = tableCellInsets(padding, cell);
-    for (let row = cell.row; row < cell.row + cell.rowSpan; row++) {
-      inner[row].top = Math.max(inner[row].top, insets.top);
-      inner[row].bottom = Math.max(inner[row].bottom, insets.bottom);
-    }
-  }
+  const inner = splitRowMargins(table, measured, padding);
   const edges = [Math.min(...measured.grid.cells.map((box) => box.y)) - originY];
   for (const height of measured.grid.rows) edges.push(edges.at(-1) + height);
-  return { edges, inner, outer };
+  return { edges, inner, outer, room: table.pagination?.no_adjust ? FIXED_ROOM : ROW_ROOM };
 }
 
 const NEAR = 1e-6;
+/**
+ * A row that goes on stops a little above the end of the page: 101 units in all 55 saved tables that
+ * tell it, and 2 units in all 14 whose cells keep their size ("no adjust").
+ */
+const ROW_ROOM = 101 * (96 / 7200),
+  FIXED_ROOM = 2 * (96 / 7200);
 
 /** Where the text ends of a part that ends at `end` with its margins: a row edge or a place in a row. */
 export function seamInside(seams, end) {
@@ -56,23 +74,14 @@ export function seamBelow(seams, end) {
   return between || end >= seams.edges.at(-1) ? 0 : seams.inner[row].bottom;
 }
 
-/**
- * A row that goes on stops a little above the end of the page: 101 units in 32 of 86 saved tables.
- * Of the others 13 use all of the page, as whole rows do here, and most end with their last line.
- */
-const ROW_ROOM = 101 * (96 / 7200);
-/**
- * A page that began inside the table keeps more. No line that stayed there has less than 371 left,
- * and six lines that went on would have had 349 or less.
- */
-const NEXT_ROW_ROOM = 360 * (96 / 7200);
+/** How far a row that goes on may reach on a page that ends at `limit`. */
+export const seamLimit = (seams, limit) => limit - seams.outer.bottom - seams.room;
 
 /** The last place above `limit` where the table may end on a page. */
-export function seamEnd(seams, limit, start = 0) {
-  const y = limit - seams.outer.bottom,
-    room = start > 0 ? NEXT_ROW_ROOM : ROW_ROOM,
+export function seamEnd(seams, limit) {
+  const y = seamLimit(seams, limit),
     { row } = rowAt(seams, y);
-  return Math.max(Math.min(seams.edges[row], y), y - room - seams.inner[row].bottom);
+  return Math.max(Math.min(seams.edges[row], y), y - seams.inner[row].bottom);
 }
 
 /** A row of which not even a line would stay goes to the next page as a whole. */

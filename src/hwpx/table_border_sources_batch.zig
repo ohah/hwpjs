@@ -42,6 +42,11 @@ pub fn read(a: std.mem.Allocator, session: *const Session, sections: []const usi
         };
         a.free(entries);
     }
+    // While the whole document is read, its header is parsed once for all of its readers.
+    const shared: ?*const Tree = if (session.cell_backgrounds.items.len != 0) null else if (@import("header_read_context.zig").lookup(session) catch null) |context| context.originalHeader() catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => null,
+    } else null;
     var header: ?Tree = null;
     defer if (header) |*tree| tree.deinit(a);
     var prepared: ?background.CurrentHeader = null;
@@ -59,7 +64,7 @@ pub fn read(a: std.mem.Allocator, session: *const Session, sections: []const usi
     for (sections, 0..) |section, index| {
         const result: Result = blk: {
             if (section >= session.sections.len) break :blk .{ .unavailable = error.InvalidSectionIndex };
-            if (!attempted) {
+            if (!attempted and shared == null) {
                 attempted = true;
                 header = prepareHeader(a, session, &prepared) catch |err| failed: {
                     if (err == error.OutOfMemory) return err;
@@ -68,7 +73,7 @@ pub fn read(a: std.mem.Allocator, session: *const Session, sections: []const usi
                 };
             }
             if (shared_error) |err| break :blk .{ .unavailable = err };
-            var value = readSection(a, session, section, &header.?, if (prepared) |*plan| plan else null) catch |err| {
+            var value = readSection(a, session, section, shared orelse &header.?, if (prepared) |*plan| plan else null) catch |err| {
                 if (err == error.OutOfMemory) return err;
                 break :blk .{ .unavailable = err };
             };

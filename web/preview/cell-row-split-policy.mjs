@@ -15,7 +15,11 @@ export function cellRowSplitPolicy(table, measured, { top = 0 } = {}) {
     return fail();
   let sourceBands;
   try {
-    sourceBands = tableRowBands(table, measured.grid.rows);
+    // Where the text of merged cells takes no part, each row stands by itself.
+    const rows = measured.rowsApart
+      ? { ...table, cells: table.cells.map((cell) => ({ ...cell, rowSpan: 1 })) }
+      : table;
+    sourceBands = tableRowBands(rows, measured.grid.rows);
   } catch {
     return fail();
   }

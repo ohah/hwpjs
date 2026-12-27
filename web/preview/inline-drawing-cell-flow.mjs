@@ -119,7 +119,18 @@ export function measureInlineDrawingCellFlow(input, entries, content) {
     if (measured.state === 'unavailable') return measured;
     if (measured.limited || !Number.isFinite(height + measured.height))
       return fail('TableCellMeasurementLimit');
-    rows.push(...measured.rows.map((row) => ({ ...row, y: row.y + height })));
+    // A page that ends in the cell keeps a line only where its drawings fit as well.
+    const inkOf = (index) =>
+      Math.max(
+        0,
+        ...(measured.anchors ?? []).filter((a) => a.rowIndex === index).map((a) => a.height),
+      );
+    rows.push(
+      ...measured.rows.map((row, index) => {
+        const ink = row.kind === 'text' ? inkOf(index) : 0;
+        return { ...row, y: row.y + height, ...(ink > 0 && { inlineObjectInkHeight: ink }) };
+      }),
+    );
     descriptors.push(...local);
     height += measured.height;
   }

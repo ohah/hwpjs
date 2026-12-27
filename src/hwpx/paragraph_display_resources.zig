@@ -12,7 +12,15 @@ pub fn deinit(a: std.mem.Allocator, shapes: []owned.Shape) void {
 
 pub fn read(session: *const @import("editor_session.zig").Session) ![]owned.Shape {
     const a = session.allocator;
-    if (session.paragraph_resources.entries.items.len != 0 or session.character_resources.entries.items.len != 0) {
+    const edited = session.paragraph_resources.entries.items.len != 0 or session.character_resources.entries.items.len != 0;
+    // While the whole document is read, its header is parsed once for all of these reads.
+    if (try @import("header_read_context.zig").lookup(session)) |context| {
+        if (!edited) return collect(a, try context.originalHeader(), (try context.originalResources()).table(.para_shape).ids.items);
+        const ids = try session.paragraphShapeIds();
+        defer a.free(ids);
+        return collect(a, try context.currentHeader(false), ids);
+    }
+    if (edited) {
         const ids = try session.paragraphShapeIds();
         defer a.free(ids);
         const header = try @import("header_resource_save.zig").replacementWithCharacters(a, session.source, &session.paragraph_resources, &session.character_resources, session.options.max_xml_bytes);

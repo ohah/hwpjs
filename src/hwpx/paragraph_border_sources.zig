@@ -101,7 +101,11 @@ pub fn collect(a: std.mem.Allocator, tree: *const Tree, owner_kind: Owner) !Repo
 pub fn read(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, owner_kind: Owner) !Report {
     const profile = try @import("document_provenance.zig").profile(session);
     var result = result: {
-        if (session.paragraph_resources.entries.items.len != 0 or session.character_resources.entries.items.len != 0) {
+        const edited = session.paragraph_resources.entries.items.len != 0 or session.character_resources.entries.items.len != 0;
+        // While the whole document is read, its header is parsed once for all of these reads.
+        if (try @import("header_read_context.zig").lookup(session)) |context|
+            break :result try collect(a, if (edited) try context.currentHeader(false) else try context.originalHeader(), owner_kind);
+        if (edited) {
             const header = try @import("header_resource_save.zig").replacementWithCharacters(a, session.source, &session.paragraph_resources, &session.character_resources, session.options.max_xml_bytes);
             defer a.free(header.bytes);
             var tree = try @import("header_tree.zig").parse(a, header.bytes, 0, .{ .max_xml_bytes = session.options.max_xml_bytes });

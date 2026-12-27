@@ -1,4 +1,14 @@
-import { seamAbove, seamBelow, seamEnd, seamInside, wholeRowStart } from './table-cut-seams.mjs';
+import {
+  seamAbove,
+  seamBelow,
+  seamEnd,
+  seamInside,
+  seamLimit,
+  wholeRowStart,
+} from './table-cut-seams.mjs';
+
+// Rows that lie next to each other are added up in different orders.
+const TOUCH = 1e-9;
 
 // Plan vertical CELL fragments without cutting through any measured text row.
 // Coordinates are table-local; placement and repeated headers remain separate.
@@ -82,7 +92,7 @@ export function planCellPageCuts(
   const intervals = [];
   for (const band of bands) {
     const last = intervals.at(-1);
-    if (last && band.start < last.end) last.end = Math.max(last.end, band.end);
+    if (last && band.start < last.end - TOUCH) last.end = Math.max(last.end, band.end);
     else intervals.push(band);
   }
   if (pageCapacities !== undefined)
@@ -117,7 +127,7 @@ export function planCellPageCuts(
       else high = middle;
     }
     const band = intervals[low];
-    return band && band.start < point && point < band.end ? band : null;
+    return band && band.start < point - TOUCH && point < band.end - TOUCH ? band : null;
   };
   let start = 0,
     interval = 0,
@@ -136,22 +146,23 @@ export function planCellPageCuts(
       available = Math.min(available, firstCapacity);
     const whole = available,
       above = seams ? seamAbove(seams, start) : null;
-    let open;
+    let open, limit;
     if (above && start === blank) above.inner = 0;
     if (above) available = Math.max(0, available - above.outer - above.inner);
     while (nextCut < cuts.length && cuts[nextCut] <= start) nextCut++;
     let end = Math.min(height, start + available, cuts[nextCut] ?? height);
     while (interval < intervals.length && intervals[interval].end <= end) interval++;
     const crossing = intervals[interval];
-    if (crossing && crossing.start < end && crossing.end > end) end = crossing.start;
+    if (crossing && crossing.start < end && crossing.end > end + TOUCH) end = crossing.start;
     if (seams && end < height) {
       const told = firstEnd !== undefined && !fragments.length && !firstPageSkipped;
+      limit = told ? firstEnd : seamLimit(seams, start + available);
       // Without text below, a row has no margins of its own where it goes on.
       if (told && !intervals.some((band) => band.end > firstEnd)) blank = firstEnd;
       const before = Math.min(
           told
             ? (blank ?? seamInside(seams, firstEnd))
-            : Math.min(end, seamEnd(seams, start + available, start)),
+            : Math.min(end, seamEnd(seams, start + available)),
           cuts[nextCut] ?? height,
         ),
         settled = containingBand(before)?.start ?? before,
@@ -216,6 +227,7 @@ export function planCellPageCuts(
       height: end - start,
       ...(above ? { above, below: end === blank ? 0 : seamBelow(seams, end) } : {}),
       ...(open !== undefined ? { open } : {}),
+      ...(limit !== undefined ? { limit } : {}),
     });
     if (variable) pageOffsets.push(pageIndex++);
     start = end;

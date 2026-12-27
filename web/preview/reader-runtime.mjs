@@ -263,16 +263,35 @@ export function copyRuntimeMessage(message) {
   return structuredClone(message);
 }
 
-/** DOM-free legacy protocol backend. Compile Modules may be shared; instances never are.
- * loadWasmModule is a host boundary, called only for load without an explicit Module.
- * allowReload exists for the legacy Worker; core creates one runtime per candidate.
- */
+/** Only text edits that cannot replace picture bytes may reuse a picture stamp. */
+const TEXT_EDITS =
+  /^(?:independent-text|replace-(?:document-text|paragraph-ranges)|splice-(?:rich-character|font-name|character-properties))$/;
+/** What has a picture, a chart or a background goes by the same names in both contents. */
+const samePictureNames = (before, after) =>
+  [
+    ['pictures', 'pictureNode'],
+    ['chartTargets', 'wrapper'],
+    ['tables', 'tableNode'],
+  ].every(([field, node]) => {
+    const [one, two] = [before[field] ?? [], after[field] ?? []];
+    return (
+      one.length === two.length &&
+      one.every((item, index) => {
+        const other = two[index];
+        return item.section === other.section && item[node] === other[node];
+      })
+    );
+  });
 /** Whether the file had lines matters only while it is opened. An edit does not carry it along. */
 function forgetStoredLines(content) {
   for (const flow of content?.paragraphFlows ?? content?.currentParagraphFlows ?? [])
     if (Object.hasOwn(flow, 'stored_lines') && !Object.isFrozen(flow)) delete flow.stored_lines;
 }
 
+/** DOM-free legacy protocol backend. Compile Modules may be shared; instances never are.
+ * loadWasmModule is a host boundary, called only for load without an explicit Module.
+ * allowReload exists for the legacy Worker; core creates one runtime per candidate.
+ */
 export function createReaderRuntime({
   wasmModule,
   loadWasmModule,
@@ -427,8 +446,15 @@ export function createReaderRuntime({
     }
     return pictureStamp.stamp;
   }
+  // What was shown before an edit of text or of its look.
+  let shownBeforeText = null;
   function stampPictures(content) {
-    if (historyEnabled && !content.window) content.pictureStamp = currentPictureStamp();
+    if (!historyEnabled || content.window) return content;
+    const known = shownBeforeText;
+    content.pictureStamp =
+      known?.pictureStamp !== undefined && samePictureNames(known, content)
+        ? keepPictureStamp(known)
+        : currentPictureStamp();
     return content;
   }
   /** The content follows from one before, which has a stamp unless nobody could edit it yet. */
@@ -2078,6 +2104,7 @@ export function createReaderRuntime({
       }
     };
     displayResources.beginRequest(message, { format, editor, historyEnabled });
+    shownBeforeText = editor && TEXT_EDITS.test(message.kind) ? shownBefore() : null;
     try {
       // Any other serialized request conservatively expires measurement ownership.
       if (!strictLayoutKinds.has(message.kind)) strictLayout.reset();
@@ -2315,8 +2342,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         displayResources.invalidate();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
@@ -2360,8 +2386,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           await refreshHwp5PreviewFallback();
         }
@@ -2532,8 +2557,7 @@ export function createReaderRuntime({
           return;
         }
         documentWindow = null;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         displayResources.invalidate();
         reply({ kind: message.kind, content: hwpxDisplay() });
         return;
@@ -2567,8 +2591,7 @@ export function createReaderRuntime({
           return;
         }
         documentWindow = null;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         displayResources.invalidate();
         reply({ kind: message.kind, content: hwpxDisplay() });
         return;
@@ -2617,8 +2640,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           hwp5PreviewDirty = true;
           await refreshHwp5PreviewFallback();
@@ -2667,8 +2689,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           hwp5PreviewDirty = true;
           await refreshHwp5PreviewFallback();
@@ -2725,8 +2746,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           hwp5PreviewDirty = true;
           await refreshHwp5PreviewFallback();
@@ -2771,8 +2791,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           hwp5PreviewDirty = true;
           await refreshHwp5PreviewFallback();
@@ -2841,8 +2860,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           hwp5PreviewDirty = true;
           await refreshHwp5PreviewFallback();
@@ -2931,8 +2949,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           hwp5PreviewDirty = true;
           await refreshHwp5PreviewFallback();
@@ -2963,8 +2980,7 @@ export function createReaderRuntime({
           memo,
         );
         documentWindow = null;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         displayResources.invalidate();
         reply({ kind: message.kind, changed: true, content: hwpxDisplay() });
         return;
@@ -3091,8 +3107,7 @@ export function createReaderRuntime({
         // Save/re-read once after Native commit, never once per replacement.
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
@@ -3172,8 +3187,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
@@ -3242,8 +3256,7 @@ export function createReaderRuntime({
         }
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
@@ -3274,8 +3287,7 @@ export function createReaderRuntime({
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
           if (format === 'hwpx') {
-            reader = await createHwpxReader(module);
-            preview = reader.readTextEvents(editor.saveForDisplay());
+            await refreshHwpxText();
           } else await refreshHwp5PreviewFallback();
           displayResources.invalidate();
         }
@@ -3307,8 +3319,7 @@ export function createReaderRuntime({
         applied = true;
         documentWindow = null;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
@@ -3325,8 +3336,7 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied && format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else if (applied) await refreshHwp5PreviewFallback();
         reply({
           kind: message.kind,
@@ -3355,8 +3365,7 @@ export function createReaderRuntime({
           return;
         }
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
@@ -3367,8 +3376,7 @@ export function createReaderRuntime({
         // single history transaction and rollback on rejected grid preparation.
         applied = true;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({
           kind: message.kind,
@@ -3397,8 +3405,7 @@ export function createReaderRuntime({
           return;
         }
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({
           kind: message.kind,
@@ -3435,8 +3442,7 @@ export function createReaderRuntime({
           );
         applied = true;
         if (placed.table) documentWindow = null;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({ kind: message.kind, ...placed, content: hwpxDisplay() });
         return;
       }
@@ -3583,8 +3589,7 @@ export function createReaderRuntime({
         }
         if (format === 'hwp5') await refreshHwp5PreviewFallback();
         else {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         }
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
@@ -3972,8 +3977,7 @@ export function createReaderRuntime({
           reply({ kind: message.kind, changed: false });
           return;
         }
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({
           kind: message.kind,
           ...(atomicOutcome.documentCaret && { controlCaret: atomicOutcome.documentCaret }),
@@ -3996,8 +4000,7 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (format === 'hwpx' && applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         }
         reply({
           kind: message.kind,
@@ -4073,8 +4076,7 @@ export function createReaderRuntime({
           reply({ kind: message.kind, changed: true, content: hwp5Display() });
           return;
         }
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({ kind: message.kind, content: hwpxDisplay() });
       } else if (message.kind === 'move-paragraphs') {
         if (
@@ -4094,8 +4096,7 @@ export function createReaderRuntime({
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (!applied) throw Error('InvalidParagraphMoveResult');
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         }
         reply({
           kind: message.kind,
@@ -4134,8 +4135,7 @@ export function createReaderRuntime({
         if (!applied)
           throw Error(removing ? 'InvalidFieldRemovalResult' : 'InvalidControlInsertResult');
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         }
         reply({
           kind: message.kind,
@@ -4186,8 +4186,7 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (!applied) throw Error('InvalidNoteCreateResult');
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({ kind: message.kind, noteCaret: atomicOutcome.noteCaret, content: hwpxDisplay() });
       } else if (message.kind === 'insert-equation' || message.kind === 'create-chart') {
         if (
@@ -4227,8 +4226,7 @@ export function createReaderRuntime({
           reply({ kind: message.kind, changed: false });
           return;
         }
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({ kind: message.kind, content: hwpxDisplay() });
       } else if (message.kind === 'splice-rich-character') {
         if (!editor || !historyEnabled || editor.supportsRichTypingAbi?.() !== true)
@@ -4253,8 +4251,7 @@ export function createReaderRuntime({
           return;
         }
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
       } else if (
@@ -4306,8 +4303,7 @@ export function createReaderRuntime({
         });
         applied = true;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           await refreshHwp5PreviewFallback();
         }
@@ -4553,8 +4549,7 @@ export function createReaderRuntime({
         } else replace(message);
         applied = true;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else {
           await refreshHwp5PreviewFallback();
         }
@@ -4574,8 +4569,7 @@ export function createReaderRuntime({
         );
         applied = true;
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         } else await refreshHwp5PreviewFallback();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
       } else if (message.kind === 'character-font-name-ranges') {
@@ -4827,8 +4821,7 @@ export function createReaderRuntime({
           await refreshHwp5PreviewFallback();
           reply({ kind: 'formula-definition', content: hwp5Display() });
         } else {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
           reply({ kind: 'formula-definition', content: hwpxDisplay() });
         }
       } else if (message.kind === 'hwp5-chart-create-preview') {
@@ -4870,8 +4863,7 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
           displayResources.invalidate();
         }
         reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
@@ -4943,8 +4935,7 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
           displayResources.invalidate();
         }
         reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
@@ -4975,8 +4966,7 @@ export function createReaderRuntime({
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         displayResources.invalidate();
         reply({ kind: message.kind, changed: applied, content: hwpxDisplay() });
       } else if (message.kind === 'hwp5-drawing-delete-capture') {
@@ -5071,8 +5061,7 @@ export function createReaderRuntime({
             hwp5PreviewDirty = true;
             await refreshHwp5PreviewFallback();
           } else {
-            reader = await createHwpxReader(module);
-            preview = reader.readTextEvents(editor.saveForDisplay());
+            await refreshHwpxText();
           }
           displayResources.invalidate();
         }
@@ -5126,8 +5115,7 @@ export function createReaderRuntime({
             hwp5PreviewDirty = true;
             await refreshHwp5PreviewFallback();
           } else {
-            reader = await createHwpxReader(module);
-            preview = reader.readTextEvents(editor.saveForDisplay());
+            await refreshHwpxText();
           }
           displayResources.invalidate();
         }
@@ -5221,8 +5209,7 @@ export function createReaderRuntime({
             hwp5PreviewDirty = true;
             await refreshHwp5PreviewFallback();
           } else {
-            reader = await createHwpxReader(module);
-            preview = reader.readTextEvents(editor.saveForDisplay());
+            await refreshHwpxText();
           }
           displayResources.invalidate();
         }
@@ -5282,8 +5269,7 @@ export function createReaderRuntime({
             hwp5PreviewDirty = true;
             await refreshHwp5PreviewFallback();
           } else {
-            reader = await createHwpxReader(module);
-            preview = reader.readTextEvents(editor.saveForDisplay());
+            await refreshHwpxText();
           }
           displayResources.invalidate();
         }
@@ -5337,8 +5323,7 @@ export function createReaderRuntime({
             hwp5PreviewDirty = true;
             await refreshHwp5PreviewFallback();
           } else {
-            reader = await createHwpxReader(module);
-            preview = reader.readTextEvents(editor.saveForDisplay());
+            await refreshHwpxText();
           }
           displayResources.invalidate();
         }
@@ -5375,8 +5360,7 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
           displayResources.invalidate();
         }
         reply({
@@ -5404,8 +5388,7 @@ export function createReaderRuntime({
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         displayResources.invalidate();
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          await refreshHwpxText();
         }
         reply({
           kind: message.kind,
@@ -5532,8 +5515,7 @@ export function createReaderRuntime({
             message.value,
           );
         applied = true;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         const chart =
           message.kind === 'chart-rich-text-set'
             ? editor.chartRichText(message.section, message.wrapper)
@@ -5548,8 +5530,7 @@ export function createReaderRuntime({
           throw new Error('HwpxManualFormulaResultAbiUnavailable');
         editor.setManualFormulaResult(message.section, message.beginElement, message.display);
         applied = true;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({ kind: 'manual-formula-result', content: hwpxDisplay() });
       } else if (message.kind === 'inline-string-sources') {
         if (format !== 'hwpx') throw new Error('UnsupportedInlineStringSources');
@@ -5581,8 +5562,7 @@ export function createReaderRuntime({
         writeEquationScript(editor, message, editedEquationBox);
         applied = true;
         const equation = readEquationScript(editor, message);
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({
           kind: message.kind,
           ...equationQueryIdentity(message),
@@ -5602,8 +5582,7 @@ export function createReaderRuntime({
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
         const dutmal = writeDutmalText(editor, message);
         applied = true;
-        reader = await createHwpxReader(module);
-        preview = reader.readTextEvents(editor.saveForDisplay());
+        await refreshHwpxText();
         reply({ kind: message.kind, requestId: message.requestId, dutmal, content: hwpxDisplay() });
       } else if (message.kind === 'radio-select') {
         if (format !== 'hwp5' && format !== 'hwpx')
@@ -5848,7 +5827,7 @@ export function createReaderRuntime({
               reusableLoad.protectionRemoved === protectionRemoved &&
               reusableLoad.createdTablesPending === hwpxCreatedTablesPending &&
               Object.keys(message).every((key) => ['kind', 'origin', 'requestId'].includes(key))
-                ? reusableLoad.content
+                ? stampPictures(reusableLoad.content)
                 : hwpxDisplay(),
           });
           return;

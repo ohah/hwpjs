@@ -437,9 +437,12 @@ export function createRenderer(
       chartReader
         ? chartReader(section, wrapper)
         : Promise.reject(new Error('ChartDisplayReaderUnavailable')),
-    onChange: () => {
-      measurementEpoch++;
-      paragraphFlowReuse.clear();
+    onChange: (_section, _wrapper, same) => {
+      // A chart that comes back as it was moves nothing on the pages.
+      if (!same) {
+        measurementEpoch++;
+        paragraphFlowReuse.clear();
+      }
       reflow();
     },
   });

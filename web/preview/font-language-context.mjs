@@ -45,12 +45,14 @@ export function createFontLanguageResolver() {
       return null;
     if (text !== previousText) {
       previousText = text;
-      initial = 0;
+      initial = null;
       for (const character of text)
         if (!neutral(character)) {
           initial = displayFontLanguage(character);
           break;
         }
+      // Marks without any letter, such as a line of full stops, take the font of the Latin letters.
+      initial ??= /[!-~]/.test(text) ? 1 : 0;
       next = 0;
       start = -1;
       current = initial;

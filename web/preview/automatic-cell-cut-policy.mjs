@@ -39,7 +39,7 @@ export function automaticCellCutMode(entry, setting, options = {}, flows = []) {
   // caption-aware page-boundary evidence; otherwise preserve whole row bands.
   if (entry.captionReservation) return 'none';
   if (
-    cellCutBodyOptionsError(options) ||
+    cellCutBodyOptionsError(options, { positionedRows: true }) ||
     !Array.isArray(flows) ||
     flows.some((flow) => !flow || flow.single_column === false || flow.column_break === true)
   )

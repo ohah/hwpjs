@@ -20,10 +20,14 @@ fn ids(a: std.mem.Allocator, original: []const u32, entries: anytype) ![]u32 {
 }
 pub fn read(session: *const @import("editor_session.zig").Session) !Options {
     const a = session.allocator;
+    if (try @import("header_read_context.zig").lookup(session)) |context| return from(a, session, try context.originalResources());
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer document.deinit(a);
     var report = try document.inspectHeaderResources(a, .{ .resources = .{ .max_xml_bytes = session.options.max_xml_bytes } });
     defer report.deinit(a);
+    return from(a, session, &report);
+}
+fn from(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, report: *const @import("package.zig").HeaderResourceReport) !Options {
     const paragraph = try ids(a, report.table(.para_shape).ids.items, session.paragraph_resources.entries.items);
     errdefer a.free(paragraph);
     const character = try ids(a, report.table(.char_shape).ids.items, session.character_resources.entries.items);

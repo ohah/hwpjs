@@ -6,6 +6,9 @@ import {
   tableCellRowInk,
   isZeroAdvanceCellAnchor,
 } from './table-cell-band.mjs';
+import { splitRowMargins } from './table-cut-seams.mjs';
+import { withMergedText, withoutMergedText } from './merged-cells-over-pages.mjs';
+import { withRowsKept } from './rows-kept-on-page.mjs';
 import { anchored, settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 import { divideNestedTables } from './nested-table-division.mjs';
@@ -23,6 +26,42 @@ const EPSILON = 1e-6;
  * measurement comes back as `measured`; the caller projects that one.
  */
 export function planPageableCellCuts(table, source, capacity, options = {}) {
+  const padding = options.repeatedMargins && resolveTablePadding(table, options.padding),
+    apart = padding && withoutMergedText(table, source);
+  if (apart) {
+    const plan = planKeptRows(table, apart, capacity, options, padding),
+      merged =
+        plan.state === 'planned' &&
+        withMergedText(
+          table,
+          source,
+          { ...plan, measured: plan.measured ?? apart },
+          padding,
+          options.origin.y,
+        );
+    if (merged) {
+      const { measured, fragments } = merged,
+        trimmed = trimSpaceAtCuts(table, measured, padding, options.origin.y, fragments);
+      return { ...merged, measured: trimmed };
+    }
+  }
+  return planKeptRows(table, source, capacity, options, padding);
+}
+
+function planKeptRows(table, source, capacity, options, padding) {
+  let plan = planCellCuts(table, source, capacity, options);
+  if (!padding) return plan;
+  for (let count = 0; count < MAX_PUSHES; count++) {
+    const kept = withRowsKept(table, source, plan, padding, options.origin.y);
+    const next = kept && planCellCuts(table, kept, capacity, options);
+    if (next?.state !== 'planned') break;
+    source = kept;
+    plan = next.measured ? next : { ...next, measured: kept };
+  }
+  return plan;
+}
+
+function planCellCuts(table, source, capacity, options) {
   let measured = source,
     ruled = planUnsettledCellCuts(table, measured, capacity, options);
   if (ruled.state !== 'planned' || !options.repeatedMargins) return ruled;
@@ -83,7 +122,10 @@ const withDividedTables = (table, measured, capacity, options) =>
     },
   );
 
-/** Text in the middle or at the foot of a high cell stays on the first page when it fits there. */
+/**
+ * Text in the middle or at the foot of a cell that the first page ends in begins at the top of the
+ * cell, as text that goes on over pages does. The part on the page is aligned again when it is placed.
+ */
 function raiseText(table, measured, end, options) {
   const padding = resolveTablePadding(table, options.padding);
   if (!padding) return measured;
@@ -97,10 +139,10 @@ function raiseText(table, measured, end, options) {
     const first = Math.min(...flow.rows.map((row) => row.y)),
       last = Math.max(...flow.rows.map((row) => row.y + tableCellRowInk(row))),
       over = top + insets.top + last - (end - insets.bottom);
-    if (!(over > 0 && over <= first)) continue;
+    if (!(over > 0 && first > 0)) continue;
     (flows ??= new Map(measured.flows)).set(cell.listNode, {
       ...flow,
-      rows: flow.rows.map((row) => ({ ...row, y: row.y - over - EPSILON })),
+      rows: flow.rows.map((row) => ({ ...row, y: row.y - first })),
     });
   }
   return flows ? { ...measured, flows } : measured;
@@ -156,22 +198,11 @@ function statedRowHeights(table) {
   return heights;
 }
 
-/** The upper and the lower margin inside the cells of each row, taken together. */
-function rowInsets(table, padding) {
-  const inner = Array.from({ length: table.rows }, () => [0, 0]);
-  for (const cell of table.cells) {
-    const { top, bottom } = tableCellInsets(padding, cell);
-    for (let row = cell.row; row < cell.row + cell.rowSpan; row++)
-      inner[row] = [Math.max(inner[row][0], top), Math.max(inner[row][1], bottom)];
-  }
-  return inner.map(([top, bottom]) => top + bottom);
-}
-
 function settleSplitRows(table, measured, plan, capacity, options) {
   const padding = resolveTablePadding(table, options.padding);
   if (!padding) return plan;
   const { top, bottom } = options.repeatedMargins,
-    insets = rowInsets(table, padding);
+    insets = splitRowMargins(table, measured, padding).map(({ top, bottom }) => top + bottom);
   let current = measured,
     cuts = plan;
   /**

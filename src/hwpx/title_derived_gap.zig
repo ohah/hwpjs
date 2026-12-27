@@ -117,7 +117,7 @@ pub fn prepareFormat(tree: *const Tree, paragraph: *Paragraph, painted: []const 
         _ = try markerStyle(paragraph, gap.marker_element);
         if (!gap.materialized) _ = try partitioned(tree, paragraph, gap, painted);
     }
-    const plan = &paragraph.title_output_projection.?;
+    const plan = paragraph.title_output_projection.?;
     for (plan.derived_gaps) |*gap| {
         if (!gap.materialized and (try partitioned(tree, paragraph, gap.*, painted))) gap.materialized = true;
     }

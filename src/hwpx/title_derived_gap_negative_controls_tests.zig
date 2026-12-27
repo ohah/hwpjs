@@ -171,7 +171,7 @@ test "derived gap negative recomputed digest wrong marker text run tuples reject
     for (0..3) |variant| {
         var forged = try input.row().clone(a);
         defer forged.deinit(a);
-        const plan = &forged.title_output_projection.?;
+        const plan = forged.title_output_projection.?;
         var selected: ?usize = null;
         for (plan.derived_gaps, 0..) |entry, index| {
             if (entry.marker_element == markers_in_source[0].element) {

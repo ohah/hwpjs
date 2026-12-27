@@ -25,7 +25,7 @@ pub const Paragraph = struct {
     /// 최초 서식 출력의 title fragment style. 현재 텍스트는 sites만 소유합니다.
     title_fragment_owners: ?[]@import("title_fragment_owner.zig").Owner = null,
     /// writer와 같은 출력 topology의 숫자 계획. getter는 갱신하지 않습니다.
-    title_output_projection: ?@import("title_output_projection.zig").Plan = null,
+    title_output_projection: ?*@import("title_output_projection.zig").Plan = null,
     /// When set, Sites remains the only text owner; pieces hold provenance only.
     pieces: ?[]@import("paragraph_joined_values.zig").Piece = null,
     /// null은 원본 귀속, 빈 배열은 현재 문단에 보호 개체가 없음을 나타냅니다.
@@ -47,7 +47,7 @@ pub const Paragraph = struct {
     pub fn deinit(self: *Paragraph, a: std.mem.Allocator) void {
         if (self.character_styles) |styles| a.free(styles);
         if (self.title_fragment_owners) |owners| a.free(owners);
-        if (self.title_output_projection) |*plan| plan.deinit(a);
+        if (self.title_output_projection) |plan| plan.destroy(a);
         if (self.pieces) |pieces| a.free(pieces);
         if (self.protected_positions) |items| a.free(items);
         if (self.field_positions) |items| a.free(items);
@@ -62,11 +62,8 @@ pub const Paragraph = struct {
         errdefer if (styles) |items| a.free(items);
         const title_fragment_owners = if (self.title_fragment_owners) |items| try a.dupe(@import("title_fragment_owner.zig").Owner, items) else null;
         errdefer if (title_fragment_owners) |items| a.free(items);
-        const title_output_projection = if (self.title_output_projection) |*plan| try plan.clone(a) else null;
-        errdefer if (title_output_projection) |plan| {
-            var failed_plan = plan;
-            failed_plan.deinit(a);
-        };
+        const title_output_projection = if (self.title_output_projection) |plan| try plan.cloneOwned(a) else null;
+        errdefer if (title_output_projection) |plan| plan.destroy(a);
         const pieces = if (self.pieces) |items| try a.dupe(@import("paragraph_joined_values.zig").Piece, items) else null;
         errdefer if (pieces) |items| a.free(items);
         const protected = if (self.protected_positions) |items| try a.dupe(ProtectedPosition, items) else null;
@@ -108,6 +105,8 @@ pub const Values = struct {
         if (bytes > limit) return error.LimitExceeded;
         for (self.paragraphs) |paragraph| {
             if (paragraph.title_output_projection) |plan| {
+                if (@sizeOf(@TypeOf(plan.*)) > limit - bytes) return error.LimitExceeded;
+                bytes += @sizeOf(@TypeOf(plan.*));
                 const amount = std.math.mul(usize, plan.ranges.len, @sizeOf(@import("character_style_display_ranges.zig").Range)) catch return error.LimitExceeded;
                 if (amount > limit - bytes) return error.LimitExceeded;
                 bytes += amount;

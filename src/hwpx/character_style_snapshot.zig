@@ -77,7 +77,7 @@ pub fn readScoped(session: *const editor.Session, section_index: usize, paragrap
         return a.dupe(Span, &.{.{ .start_unit = 0, .end_unit = 0, .char_shape_id = id }});
     }
     if (try @import("character_style_formula_snapshot.zig").read(session, section_index, paragraph_index)) |ranges| return ranges;
-    if (paragraph.title_output_projection) |*plan| {
+    if (paragraph.title_output_projection) |plan| {
         try plan.validate(paragraph);
         return a.dupe(Span, plan.ranges);
     }

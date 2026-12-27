@@ -28,6 +28,18 @@ pub const Plan = struct {
         return copy;
     }
 
+    pub fn cloneOwned(self: *const Plan, a: std.mem.Allocator) !*Plan {
+        const copy = try a.create(Plan);
+        errdefer a.destroy(copy);
+        copy.* = try self.clone(a);
+        return copy;
+    }
+
+    pub fn destroy(self: *Plan, a: std.mem.Allocator) void {
+        self.deinit(a);
+        a.destroy(self);
+    }
+
     pub fn validate(self: *const Plan, paragraph: *const Paragraph) !void {
         if ((self.derived_gaps.len != 0 or self.derived_gap_digest != 0) and @import("title_derived_gap.zig").digest(self.derived_gaps) != self.derived_gap_digest) return error.SourceBindingMismatch;
         if (paragraph.template_element != self.template_element or paragraph.title_fragment_owners == null or paragraph.character_styles == null or signature(paragraph) != self.signature) return error.SourceBindingMismatch;
@@ -144,6 +156,15 @@ pub fn refresh(a: std.mem.Allocator, tree: *const Tree, paragraph: *Paragraph) !
     const old = paragraph.title_output_projection orelse return;
     var next = (try prepare(a, tree, paragraph, old.options, old.max_xml_bytes)) orelse return error.SourceBindingMismatch;
     errdefer next.deinit(a);
-    paragraph.title_output_projection.?.deinit(a);
-    paragraph.title_output_projection = next;
+    old.deinit(a);
+    old.* = next;
+}
+
+/// Few paragraphs have a plan, and each step of the edit history holds all paragraphs.
+pub fn prepareOwned(a: std.mem.Allocator, tree: *const Tree, paragraph: *const Paragraph, options: Options, max_xml_bytes: usize) !?*Plan {
+    var plan = (try prepare(a, tree, paragraph, options, max_xml_bytes)) orelse return null;
+    errdefer plan.deinit(a);
+    const owned = try a.create(Plan);
+    owned.* = plan;
+    return owned;
 }
