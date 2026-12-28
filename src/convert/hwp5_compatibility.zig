@@ -33,10 +33,11 @@ pub fn write(out: *B, header: *const N, losses: *Losses) !void {
 fn words(out: *B, list: *const N) !bool {
     if (list.count("forbiddenWord") != 4 or list.int(u32, "itemCnt", 4) != 4) return false;
     const decoder = std.base64.standard.Decoder;
-    var lengths = B{ .a = out.a };
-    var data = B{ .a = out.a };
+    var slots: [4]S = undefined;
     var next = list.child;
-    while (next) |entry| : (next = entry.next) {
+    for (&slots) |*slot| {
+        const entry = next orelse return false;
+        next = entry.next;
         if (!entry.is("forbiddenWord")) return false;
         var clean: std.ArrayList(u8) = .empty;
         defer clean.deinit(out.a);
@@ -51,12 +52,26 @@ fn words(out: *B, list: *const N) !bool {
         }
         const length = decoder.calcSizeForSlice(clean.items) catch return false;
         if (length % 2 != 0) return false;
-        const dest = try data.data.addManyAsSlice(out.a, length);
+        const dest = try out.a.alloc(u8, length);
         decoder.decode(dest, clean.items) catch return false;
-        try lengths.long(@intCast(length / 2));
+        slot.* = dest;
     }
-    try lengths.add(data.bytes());
-    try out.record(forbidden.tag, 1, lengths.bytes());
+    if (next != null) return false;
+    // In the one-sided lists observed in paired HWP/HWPX documents,
+    // a single space stands for an empty slot. A literal space in
+    // the last slot overrides the viewer's default line-end rules.
+    const space = " \x00";
+    if (slots[2].len > space.len and src.eq(slots[0], space) and
+        src.eq(slots[1], space) and src.eq(slots[3], space))
+    {
+        slots[0] = "";
+        slots[1] = "";
+        slots[3] = "";
+    }
+    var payload = B{ .a = out.a };
+    for (slots) |slot| try payload.long(@intCast(slot.len / 2));
+    for (slots) |slot| try payload.add(slot);
+    try out.record(forbidden.tag, 1, payload.bytes());
     return true;
 }
 
