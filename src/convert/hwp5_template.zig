@@ -1,5 +1,5 @@
-//! Only the two fixed, empty new-document templates are representable here.
-//! Match the complete UTF-16LE pair, then emit constants, never user code.
+//! Only the exact new-document header and optional empty templates qualify.
+//! Match complete UTF-16LE members, then emit constants, never user code.
 const std = @import("std");
 const cfb = @import("../cfb/writer.zig");
 const Document = @import("../hwpx/package.zig").Document;
@@ -24,12 +24,13 @@ fn match(doc: *const Document) !?S {
         parts[i] = item.entry_index orelse return null;
     }
     const h = doc.archive.entries[parts[0] orelse return null];
-    const s = doc.archive.entries[parts[1] orelse return null];
     const raw_header = try doc.archive.decode(h, header.len);
     defer doc.archive.allocator.free(raw_header);
     if (!src.eq(raw_header, header)) return null;
+    const s = doc.archive.entries[parts[1] orelse return ""];
     const raw_body = try doc.archive.decode(s, bodies[1].len);
     defer doc.archive.allocator.free(raw_body);
+    if (raw_body.len == 0) return "";
     for (bodies) |body| if (src.eq(raw_body, body)) return body;
     return null;
 }
@@ -44,7 +45,7 @@ pub fn write(a: std.mem.Allocator, nodes: *std.ArrayList(cfb.Node), doc: *const 
         if (std.mem.startsWith(u8, entry.name, "Scripts/") and entry.name.len > "Scripts/".len) present += 1;
     }
     if (declared == 0 and present == 0) return;
-    const matched = if (declared == 2 and present == 2) match(doc) catch |err| switch (err) {
+    const matched = if (declared == present and (declared == 1 or declared == 2)) match(doc) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => null,
     } else null;

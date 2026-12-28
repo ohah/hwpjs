@@ -135,10 +135,14 @@ const Pair = struct {
         } else return null;
         const kind = desc.kind;
         const is_memo = kind == memo_id;
-        for ([_]*const N{ begin, end }) |marker| {
-            const raw = marker.value("fieldid", "");
-            if (raw.len != 0 and marker.int(u32, "fieldid", 0) != kind) return null;
-        }
+        const start_id = begin.int(u32, "fieldid", 0);
+        const nonstandard = begin.value("fieldid", "").len != 0 and start_id != kind;
+        if (nonstandard) {
+            // Some XML producers assign a local number to both endpoints.
+            // Do not reinterpret another HWP field control ID as a click field.
+            if (kind != click.id or start_id == 0 or start_id >> 24 == '%' or
+                end.int(u32, "fieldid", 0) != start_id) return null;
+        } else if (end.value("fieldid", "").len != 0 and end.int(u32, "fieldid", 0) != kind) return null;
         if (begin.count("parameters") != 1 or end.child != null or begin.value("name", "").len > 65535) return null;
         const params = begin.get("parameters");
         const prop = parameter(begin, "Prop", "integerParam");
@@ -156,12 +160,24 @@ const Pair = struct {
             if (begin.child != params) return null;
             if (params.next) |extra| if (!extra.is("metaTag") or extra.next != null) return null;
             if (kind == id("%hlk") and !safeLink(command)) return null;
+            if (nonstandard and (prop == null or !std.mem.startsWith(u8, command, "Clickhere:set:") or
+                parameter(begin, "Direction", "stringParam") == null)) return null;
+            var metadata = nonstandard or params.next != null;
             var count: usize = 0;
             var child = params.child;
             while (child) |param| : (child = param.next) {
                 const key = param.value("name", "");
                 if (src.eq(key, "Prop") and prop != null) continue;
                 if (src.eq(key, "Command") and raw_command != null) continue;
+                // This extra flag is not part of the cross-reference command.
+                // Preserve the validated reference but report the lost flag.
+                if (kind == id("%xrf") and src.eq(key, "Fiexde")) {
+                    const flag = parameter(begin, "Fiexde", "booleanParam") orelse return null;
+                    _ = @import("../hwpx/xml_values.zig").boolean(flag) catch return null;
+                    if (parameter(begin, "RefPath", "stringParam") == null) return null;
+                    metadata = true;
+                    continue;
+                }
                 count += 1;
                 if (count > 8) return null;
             }
@@ -173,7 +189,7 @@ const Pair = struct {
                 stored = try std.mem.replaceOwned(u8, a, command, "\n", "\r\n");
                 if (stored.len > 65535 or !try matches(a, begin, count, desc, stored)) return null;
             }
-            return .{ .kind = kind, .prop = desc.prop, .command = stored, .extra_metadata = params.next != null };
+            return .{ .kind = kind, .prop = desc.prop, .command = stored, .extra_metadata = metadata };
         }
         var seen: u16 = 0;
         var child = params.child;

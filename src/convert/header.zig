@@ -286,7 +286,7 @@ fn memos(out: *Out, table: *const Table) !void {
         try out.color(value.fill_color);
         try out.raw("\" activeColor=\"");
         try out.color(value.active_color);
-        try out.raw("\" memoType=\"NOMAL\"/>");
+        try out.raw(if (value.unknown_raw == 1) "\" memoType=\"USER_INSERT\"/>" else "\" memoType=\"NOMAL\"/>");
     }
     try out.raw("</hh:memoProperties>");
 }

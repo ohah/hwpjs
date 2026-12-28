@@ -8,14 +8,26 @@ const Info = @import("hwp5_info.zig").Info;
 const color = @import("hwp5_info.zig").color;
 const names = @import("names.zig");
 
+fn visibility(info: *Info, v: *const N, key: S, comptime bit: u5) !u32 {
+    const mode = v.value(key, "SHOW_ALL");
+    if (src.eq(mode, "HIDE_FIRST")) return 1 << bit;
+    if (src.eq(mode, "SHOW_FIRST")) return 1 << (bit + 5);
+    if (!src.eq(mode, "SHOW_ALL")) try info.losses.add(.formatting);
+    return 0;
+}
+
 pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     var b = B{ .a = out.a };
     const start = n.get("startNum");
     const grid = n.get("grid");
     const v = n.get("visibility");
     const masters = try info.masters.select(info, n);
+    const direction = n.index("textDirection", &.{ "HORIZONTAL", "VERTICAL", "VERTICALALL" }, 3);
+    if (direction == 3 and n.value("textDirection", "").len != 0) try info.losses.add(.formatting);
+    const vertical = if (direction < 3) direction else 0;
+    const page_visibility = try visibility(info, v, "border", 3) | try visibility(info, v, "fill", 4);
     try b.long(rules.section_id);
-    try b.long(masters.flags | v.flag("hideFirstHeader") | v.flag("hideFirstFooter") << 1 | v.flag("hideFirstMasterPage") << 2 | v.flag("hideFirstPageNum") << 5 |
+    try b.long(masters.flags | page_visibility | (vertical << 16) | v.flag("hideFirstHeader") | v.flag("hideFirstFooter") << 1 | v.flag("hideFirstMasterPage") << 2 | v.flag("hideFirstPageNum") << 5 |
         v.flag("hideFirstEmptyLine") << 19 | start.index("pageStartsOn", &.{ "BOTH", "EVEN", "ODD" }, 0) << 20 | grid.flag("wonggojiFormat") << 22);
     try b.put(i16, n.int(i16, "spaceColumns", 0));
     try b.put(i16, grid.int(i16, "lineGrid", 0));
@@ -24,6 +36,24 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     try b.word(try info.outline(n));
     for ([_]S{ "page", "pic", "tbl", "equation" }) |k| try b.word(start.int(u16, k, 1));
     try b.word(1042);
+    const memo = try info.memoRef(n);
+    const lines = n.get("lineNumberShape");
+    const count = try info.number(u16, lines, "countBy");
+    const restart = try info.number(u8, lines, "restartType");
+    const distance = try info.number(u32, lines, "distance");
+    const number = try info.number(u16, lines, "startNumber");
+    const width_head = n.flag("textVerticalWidthHead");
+    if ((count != 0) != (v.flag("showLineNumber") != 0)) try info.losses.add(.formatting);
+    // Emit the complete 17-byte section extension or leave it absent.
+    if (memo != 0 or vertical != 0 or width_head != 0 or count != 0 or restart != 0 or distance != 0 or number != 0) {
+        try b.long(0);
+        try b.word(memo);
+        try b.word(@intCast((vertical << 1) | (width_head << 4)));
+        try b.put(u8, restart);
+        try b.word(count);
+        try b.long(distance);
+        try b.word(number);
+    }
     try out.record(71, level, b.bytes());
     b.data.clearRetainingCapacity();
     const page = n.get("pagePr");
@@ -45,7 +75,6 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
         try out.record(75, level + 1, b.bytes());
     };
     try masters.write(out, info, level + 1);
-    if (!src.eq(n.value("textDirection", "HORIZONTAL"), "HORIZONTAL") or v.flag("showLineNumber") != 0) try info.losses.add(.formatting);
 }
 pub fn format(b: *B, f: *const N) !void {
     for ([_]S{ "userChar", "prefixChar", "suffixChar" }) |k| {

@@ -34,6 +34,8 @@ const Resource = struct {
 pub const Info = struct {
     faces: [7]Resource = @splat(.{}),
     groups: [7]Resource = @splat(.{}),
+    memos: Resource = .{},
+    settings: @import("document_settings.zig").Settings = .{},
     images: std.StringHashMapUnmanaged(u16) = .empty,
     links: std.StringHashMapUnmanaged(void) = .empty,
     losses: *Losses,
@@ -63,12 +65,28 @@ pub const Info = struct {
         return index;
     }
 
+    pub fn number(i: *const Info, comptime T: type, n: *const N, key: S) !T {
+        const raw = n.value(key, "0");
+        return std.fmt.parseInt(T, raw, 10) catch {
+            try i.losses.add(.formatting);
+            return 0;
+        };
+    }
+    pub fn memoRef(i: *const Info, n: *const N) !u16 {
+        const key = try i.number(u32, n, "memoShapeIDRef");
+        if (key == 0) return 0;
+        return i.memos.ids.get(key) orelse {
+            try i.losses.add(.formatting);
+            return 0;
+        };
+    }
+
     pub fn write(i: *Info, out: *B, header: *const N, sections: u16) !void {
         const a = out.a;
         var buf = B{ .a = a };
         try buf.word(sections);
         for ([_]S{ "page", "footnote", "endnote", "pic", "tbl", "equation" }) |k| try buf.word(header.get("beginNum").int(u16, k, 1));
-        try buf.add(&@as([12]u8, @splat(0)));
+        for (i.settings.caret) |position| try buf.long(position);
         try out.record(16, 0, buf.bytes());
         buf.data.clearRetainingCapacity();
         try buf.long(@intCast(i.media.entries.items.len));
@@ -76,13 +94,16 @@ pub const Info = struct {
         for (i.groups) |r| try buf.long(@intCast(r.nodes.items.len));
         // 5.0.3.2 and later include three trailing counts: memo shapes,
         // tracked changes and authors. Configuration flags are separate.
-        for (0..3) |_| try buf.long(0);
+        try buf.long(@intCast(i.memos.nodes.items.len));
+        try buf.long(0);
+        try buf.long(0);
         try out.record(17, 0, buf.bytes());
     }
 
     pub fn resources(i: *Info, out: *B, header: *const N) !void {
         const a = out.a;
         const refs = header.get("refList");
+        i.settings = try @import("document_settings.zig").Settings.read(a, i.media.doc, i.losses);
         var buf = B{ .a = a };
         for (&i.faces, names.languages) |*r, lang| {
             var f = refs.get("fontfaces").child;
@@ -137,6 +158,29 @@ pub const Info = struct {
             }
             try out.record(@intCast(20 + k), 1, buf.bytes());
         };
+        const memos = refs.get("memoProperties");
+        try i.memos.collect(a, memos, "memoPr", 1, false);
+        if (refs.count("memoProperties") > 1 or memos.int(usize, "itemCnt", i.memos.nodes.items.len) != i.memos.nodes.items.len) try i.losses.add(.formatting);
+        for (i.memos.nodes.items) |n| {
+            buf.data.clearRetainingCapacity();
+            const line = n.index("lineType", &names.lines, 255);
+            const memo_type = n.value("memoType", "NOMAL");
+            // HWP MemoType 1 denotes insertion. Unrecognized operations
+            // retain the visible style but must not become edit commands.
+            const inserted = src.eq(memo_type, "USER_INSERT");
+            if (line == 255 or n.child != null or n.int(u32, "id", 0) == 0 or (!inserted and !src.eq(memo_type, "NOMAL"))) try i.losses.add(.formatting);
+            try buf.long(try i.number(u32, n, "width"));
+            try buf.put(u8, @intCast(if (line == 255) 0 else line));
+            try buf.put(u8, try i.number(u8, n, "lineWidth"));
+            for ([_]S{ "lineColor", "fillColor", "activeColor" }) |key| {
+                const rgb = color(n, key, 0x1000000);
+                if (rgb == 0x1000000) try i.losses.add(.formatting);
+                try buf.long(if (rgb == 0x1000000) 0 else rgb);
+            }
+            try buf.long(@intFromBool(inserted));
+            try out.record(92, 1, buf.bytes());
+        }
+        if (i.settings.print) |settings| try settings.writeHwp(out);
         try @import("hwp5_compatibility.zig").write(out, header, i.losses);
         // Record presence changes line breaking in Hangul Viewer. Only create
         // a fresh configuration when the XML explicitly supplies its flags.

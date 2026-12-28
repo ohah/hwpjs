@@ -1,0 +1,145 @@
+//! Document properties (16) and the observed PrintInfo parameter set (27).
+//! Preserve only complete, unambiguous sets. No printer or external path access.
+const std = @import("std");
+const src = @import("hwp5_source.zig");
+const xml = @import("../hwpx/settings.zig");
+const Losses = @import("losses.zig").Losses;
+const S = src.Str;
+const Out = @import("xml_out.zig").Out;
+
+pub const Settings = struct {
+    caret: [3]u32 = @splat(0),
+    print: ?Print = null,
+
+    pub fn read(a: std.mem.Allocator, doc: *const @import("../hwpx/package.zig").Document, losses: *Losses) !Settings {
+        var result = Settings{};
+        var report = xml.inspect(a, doc.archive, doc.manifest.items, .{}) catch |err| {
+            if (err == error.OutOfMemory) return err;
+            try losses.add(.formatting);
+            return result;
+        };
+        defer report.deinit(a);
+        if (report.carets.len == 1) {
+            const c = report.carets[0];
+            const unsigned = @import("../hwpx/xml_values.zig").unsigned32;
+            // The XML reader validated each present value. Keep the three
+            // stored numbers, without relocating them by rendered position.
+            result.caret = .{ try unsigned(c.list_id_ref orelse "0"), try unsigned(c.para_id_ref orelse "0"), try unsigned(c.pos orelse "0") };
+        } else if (report.carets.len > 1) try losses.add(.formatting);
+        if (report.sets.len != 0 or report.items.len != 0 or report.other_elements != 0) {
+            result.print = Print.fromXml(report);
+            if (result.print == null) try losses.add(.formatting);
+        }
+        return result;
+    }
+};
+
+// Word IDs and four-byte PIT_UI1/PIT_UI2 payloads observed in HWP files
+// including noori and aift. Keep the seven- and eight-item forms distinct.
+// The zero-valued options and equal zoom values are a single verified profile.
+// An unverified non-default value must not be assigned to a guessed key.
+const Option = struct { name: S, kind: S = "short", id: u16, pit: u16 = 6, value: u32 = 0 };
+const options = [_]Option{
+    .{ .name = "PrintAutoFootNote", .kind = "boolean", .id = 0x400a },
+    .{ .name = "PrintAutoHeadNote", .kind = "boolean", .id = 0x400e },
+    .{ .name = "PrintMethod", .id = 0x4006 },
+    .{ .name = "OverlapSize", .id = 0x4010, .pit = 7 },
+    .{ .name = "PrintCropMark", .id = 0x401a },
+    .{ .name = "BinderHoleType", .id = 0x401d },
+    .{ .name = "ZoomX", .id = 0x401f, .pit = 7, .value = 100 },
+    .{ .name = "ZoomY", .id = 0x4020, .pit = 7, .value = 100 },
+};
+const method_id = 0x4006;
+const overlap_id = 0x4010;
+const prefix = "\x1c\x02\x01\x00\x00\x00\x07\x02\x00\x80\x07\x02";
+
+pub const Print = struct {
+    method: u8 = 0,
+    overlap: bool = false,
+
+    fn accept(self: *Print, seen: *u8, index: usize, value: u32) bool {
+        const bit = @as(u8, 1) << @intCast(index);
+        if (seen.* & bit != 0) return false;
+        seen.* |= bit;
+        const opt = options[index];
+        if (opt.id == method_id) {
+            if (value != 0 and value != 1 and value != 4) return false;
+            self.method = @intCast(value);
+        } else if (value != opt.value) return false;
+        if (opt.id == overlap_id) self.overlap = true;
+        return true;
+    }
+
+    fn fromXml(report: xml.Report) ?Print {
+        if (report.sets.len != 1 or report.other_elements != 0 or report.unsupported_types != 0 or
+            !src.eq(report.sets[0].name orelse return null, "PrintInfo") or report.sets[0].item_count != report.items.len or
+            (report.items.len != 7 and report.items.len != 8)) return null;
+        var result = Print{};
+        var seen: u8 = 0;
+        for (report.items) |item| {
+            const name = item.name orelse return null;
+            const index = for (options, 0..) |opt, i| {
+                if (src.eq(name, opt.name)) break i;
+            } else return null;
+            const kind = item.type_name orelse return null;
+            if (!src.eq(kind, options[index].kind)) return null;
+            const value = item.value.items;
+            const n: u32 = if (src.eq(kind, "boolean"))
+                @intFromBool(@import("../hwpx/xml_values.zig").boolean(value) catch return null)
+            else
+                std.fmt.parseInt(u32, value, 10) catch return null;
+            if (!result.accept(&seen, index, n)) return null;
+        }
+        if (report.items.len != result.count()) return null;
+        return result;
+    }
+
+    pub fn fromHwp(data: S) ?Print {
+        if ((data.len != 72 and data.len != 80) or !std.mem.startsWith(u8, data, prefix)) return null;
+        const count_field = std.mem.readInt(u32, data[12..16], .little);
+        if (count_field != (data.len - 16) / 8) return null;
+        var seen: u8 = 0;
+        var result = Print{};
+        for (0..count_field) |i| {
+            const part = data[16 + i * 8 ..][0..8];
+            const id = std.mem.readInt(u16, part[0..2], .little);
+            const index = for (options, 0..) |opt, j| {
+                if (id == opt.id) break j;
+            } else return null;
+            if (std.mem.readInt(u16, part[2..4], .little) != options[index].pit or
+                !result.accept(&seen, index, std.mem.readInt(u32, part[4..8], .little))) return null;
+        }
+        if (result.count() != count_field) return null;
+        return result;
+    }
+
+    fn count(self: Print) u32 {
+        return if (self.overlap) 8 else 7;
+    }
+
+    pub fn writeHwp(self: Print, out: *src.Buffer) !void {
+        var buf = src.Buffer{ .a = out.a };
+        try buf.add(prefix);
+        try buf.long(self.count());
+        // Match the ordering used by aift.hwp.
+        for ([_]usize{ 2, 1, 0, 3, 5, 4, 6, 7 }) |index| {
+            const opt = options[index];
+            if (!self.overlap and opt.id == overlap_id) continue;
+            try buf.word(opt.id);
+            try buf.word(opt.pit);
+            try buf.long(if (opt.id == method_id) self.method else opt.value);
+        }
+        try out.record(27, 0, buf.bytes());
+    }
+
+    pub fn writeXml(self: Print, out: *Out) !void {
+        try out.raw("<config:config-item-set name=\"PrintInfo\">");
+        for (options) |opt| {
+            if (!self.overlap and opt.id == overlap_id) continue;
+            try out.print("<config:config-item name=\"{s}\" type=\"{s}\">", .{ opt.name, opt.kind });
+            if (src.eq(opt.kind, "boolean")) try out.raw("false") else try out.print("{d}", .{if (opt.id == method_id) self.method else opt.value});
+            try out.raw("</config:config-item>");
+        }
+        try out.raw("</config:config-item-set>");
+    }
+};

@@ -61,10 +61,10 @@ pub fn hwpx(a: std.mem.Allocator, input: []const u8) !Converted {
     const binaries = try collect(scratch, &source, &table, shared.ole, &losses);
 
     var content: Out = .{ .a = scratch };
-    try package.content(&content, summary(scratch, &source), binaries, shared.masters.items.len, source.section_count, script != null);
+    try package.content(&content, summary(scratch, &source), binaries, shared.masters.items.len, source.section_count, if (script) |pair| pair else .{ "", "" });
     var settings: Out = .{ .a = scratch };
     const caret: [3]u32 = if (table.properties) |value| .{ value.caret_list, value.caret_paragraph, value.caret_character } else .{ 0, 0, 0 };
-    try package.settings(&settings, caret);
+    try package.settings(&settings, caret, table.print_settings);
     var rdf: Out = .{ .a = scratch };
     try package.rdf(&rdf, source.section_count);
 
@@ -75,7 +75,9 @@ pub fn hwpx(a: std.mem.Allocator, input: []const u8) !Converted {
     for (parts.items) |part| try entries.append(scratch, .{ .name = part.name, .bytes = part.out.list.items });
     for (binaries) |row| if (row.bytes.len != 0) try entries.append(scratch, .{ .name = row.path, .bytes = row.bytes, .store = packedPicture(row.path) });
     for (shared.charts.items, 1..) |xml, index| try entries.append(scratch, .{ .name = try std.fmt.allocPrint(scratch, "Chart/chart{d}.xml", .{index}), .bytes = xml });
-    if (script) |parts_of_script| for ([_][]const u8{ "Scripts/headerScripts.js", "Scripts/sourceScripts.js" }, parts_of_script) |name, bytes| try entries.append(scratch, .{ .name = name, .bytes = bytes });
+    if (script) |parts_of_script| for ([_][]const u8{ "Scripts/headerScripts.js", "Scripts/sourceScripts.js" }, parts_of_script) |name, bytes| {
+        if (bytes.len != 0) try entries.append(scratch, .{ .name = name, .bytes = bytes });
+    };
     try entries.append(scratch, .{ .name = "Preview/PrvText.txt", .bytes = try preview(scratch, &source) });
     if (try stream(scratch, &source, "/PrvImage")) |image| if (std.mem.startsWith(u8, image, "\x89PNG")) try entries.append(scratch, .{ .name = "Preview/PrvImage.png", .bytes = image, .store = true });
     try entries.append(scratch, .{ .name = "settings.xml", .bytes = settings.list.items });
@@ -110,6 +112,7 @@ fn scripts(a: std.mem.Allocator, source: *const Source, losses: *Losses) !?[2][]
         try losses.add(.script);
         return null;
     };
+    if (script.pre.len != 0 or script.post.len != 0 or script.extra.len != 0) try losses.add(.script);
     if (script.header.len == 0 and script.source.len == 0) return null;
     return .{ script.header, script.source };
 }

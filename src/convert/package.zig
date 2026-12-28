@@ -36,8 +36,10 @@ pub const Info = struct {
     modified: ?i64 = null,
 };
 
-pub fn settings(out: *Out, caret: [3]u32) !void {
-    try out.print(declaration ++ "<ha:HWPApplicationSetting xmlns:ha=\"http://www.hancom.co.kr/hwpml/2011/app\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"><ha:CaretPosition listIDRef=\"{d}\" paraIDRef=\"{d}\" pos=\"{d}\"/></ha:HWPApplicationSetting>", .{ caret[0], caret[1], caret[2] });
+pub fn settings(out: *Out, caret: [3]u32, print: ?@import("document_settings.zig").Print) !void {
+    try out.print(declaration ++ "<ha:HWPApplicationSetting xmlns:ha=\"http://www.hancom.co.kr/hwpml/2011/app\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"><ha:CaretPosition listIDRef=\"{d}\" paraIDRef=\"{d}\" pos=\"{d}\"/>", .{ caret[0], caret[1], caret[2] });
+    if (print) |value| try value.writeXml(out);
+    try out.raw("</ha:HWPApplicationSetting>");
 }
 
 pub fn rdf(out: *Out, sections: usize) !void {
@@ -53,7 +55,7 @@ pub fn rdf(out: *Out, sections: usize) !void {
     try out.raw("<rdf:Description rdf:about=\"\"><rdf:type rdf:resource=\"" ++ pkg ++ "Document\"/></rdf:Description></rdf:RDF>");
 }
 
-pub fn content(out: *Out, info: Info, binaries: []const Binary, masters: usize, sections: usize, scripted: bool) !void {
+pub fn content(out: *Out, info: Info, binaries: []const Binary, masters: usize, sections: usize, scripts: [2][]const u8) !void {
     try out.raw(declaration ++ "<opf:package" ++ name_spaces ++ " version=\"\" unique-identifier=\"\" id=\"\"><opf:metadata><opf:title>");
     try out.text(info.title);
     try out.raw("</opf:title><opf:language>ko</opf:language>");
@@ -70,10 +72,12 @@ pub fn content(out: *Out, info: Info, binaries: []const Binary, masters: usize, 
     for (binaries) |row| try out.print("<opf:item id=\"{s}\" href=\"{s}\" media-type=\"{s}\" isEmbeded=\"1\"/>", .{ row.id, row.path, row.media });
     for (0..masters) |index| try out.print("<opf:item id=\"masterpage{d}\" href=\"Contents/masterpage{d}.xml\" media-type=\"application/xml\"/>", .{ index, index });
     for (0..sections) |index| try out.print("<opf:item id=\"section{d}\" href=\"Contents/section{d}.xml\" media-type=\"application/xml\"/>", .{ index, index });
-    if (scripted) try out.raw("<opf:item id=\"headersc\" href=\"Scripts/headerScripts.js\" media-type=\"application/x-javascript ;charset=utf-16\"/><opf:item id=\"sourcesc\" href=\"Scripts/sourceScripts.js\" media-type=\"application/x-javascript ;charset=utf-16\"/>");
+    if (scripts[0].len != 0) try out.raw("<opf:item id=\"headersc\" href=\"Scripts/headerScripts.js\" media-type=\"application/x-javascript ;charset=utf-16\"/>");
+    if (scripts[1].len != 0) try out.raw("<opf:item id=\"sourcesc\" href=\"Scripts/sourceScripts.js\" media-type=\"application/x-javascript ;charset=utf-16\"/>");
     try out.raw("<opf:item id=\"settings\" href=\"settings.xml\" media-type=\"application/xml\"/></opf:manifest><opf:spine><opf:itemref idref=\"header\" linear=\"yes\"/>");
     for (0..sections) |index| try out.print("<opf:itemref idref=\"section{d}\" linear=\"yes\"/>", .{index});
-    if (scripted) try out.raw("<opf:itemref idref=\"headersc\" linear=\"yes\"/><opf:itemref idref=\"sourcesc\" linear=\"yes\"/>");
+    if (scripts[0].len != 0) try out.raw("<opf:itemref idref=\"headersc\" linear=\"yes\"/>");
+    if (scripts[1].len != 0) try out.raw("<opf:itemref idref=\"sourcesc\" linear=\"yes\"/>");
     try out.raw("</opf:spine></opf:package>");
 }
 

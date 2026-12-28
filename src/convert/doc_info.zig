@@ -7,6 +7,7 @@ const Losses = @import("losses.zig").Losses;
 pub const Table = struct {
     version: Version,
     properties: ?reader.Properties = null,
+    print_settings: ?@import("document_settings.zig").Print = null,
     mappings: ?reader.IdMappings = null,
     binaries: std.ArrayList(reader.BinData) = .empty,
     faces: std.ArrayList(reader.FaceName) = .empty,
@@ -39,6 +40,7 @@ pub const Table = struct {
         it.style_character_policy = .observed_absent;
         it.character_tail_policy = .observed_unresolved_four_bytes;
         it.fill_additional_policy = .observed_absent;
+        var data_seen = false;
         while (try it.next()) |record| switch (record.value) {
             .properties => |value| self.properties = value,
             .id_mappings => |value| self.mappings = value,
@@ -51,10 +53,24 @@ pub const Table = struct {
             .bullet => |value| try self.bullets.append(a, value),
             .para_shape => |value| try self.para_shapes.append(a, value),
             .style => |value| try self.styles.append(a, value),
-            .memo_shape => |value| try self.memo_shapes.append(a, value),
+            .memo_shape => |value| {
+                if (value.unknown_raw > 1 or value.extra.len != 0) try losses.add(.formatting);
+                try self.memo_shapes.append(a, value);
+            },
             .compatible_document => |value| self.target = value.target,
             .layout_compatibility => |value| self.layout = value,
             .unknown => switch (record.framing.tag) {
+                27 => {
+                    const duplicate = data_seen;
+                    data_seen = true;
+                    if (record.framing.level != 0 or duplicate) {
+                        self.print_settings = null;
+                        try losses.add(.formatting);
+                        continue;
+                    }
+                    self.print_settings = @import("document_settings.zig").Print.fromHwp(record.framing.payload);
+                    if (self.print_settings == null) try losses.add(.formatting);
+                },
                 94 => {
                     const lists = @import("../hwp5/docinfo/forbidden_chars.zig").Lists.parseObserved(record.framing.payload) catch {
                         try losses.add(.formatting);
