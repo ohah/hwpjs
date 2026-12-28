@@ -21170,7 +21170,7 @@ var init_character_emphasis_marks = __esmMin((() => {
 function decodeHwp5MasterPages(bytes) {
 	const report = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	if (report === null) return null;
-	if (!uint$54(report.flags) || !uint$54(report.first_node) || !uint$54(report.end_node) || report.first_node >= report.end_node || !Array.isArray(report.pages) || report.pages.some((page) => ![
+	if (!uint$54(report.flags) || !uint$54(report.first_node) || !uint$54(report.end_node) || report.first_node >= report.end_node || !Array.isArray(report.pages) || report.last_page != null && (!uint$54(report.last_page.first_node) || !uint$54(report.last_page.end_node) || report.last_page.first_node < report.end_node || report.last_page.first_node >= report.last_page.end_node || report.pages.at(-1)?.side !== "other") || report.pages.some((page) => ![
 		"both",
 		"even",
 		"odd",
