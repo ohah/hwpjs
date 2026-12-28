@@ -25,6 +25,14 @@ pub const Table = struct {
     track_configuration: ?u32 = null,
     /// HWPX의 테두리 번호는 1부터다. 0을 쓰는 곳이 있으면 빈 테두리를 끝에 더한다.
     empty_border: bool = false,
+    // The same BorderFill bits have a different role on the table itself.
+    split_borders: std.AutoHashMapUnmanaged(u16, void) = .empty,
+
+    pub fn tableBorder(self: *Table, a: std.mem.Allocator, id: u16) !usize {
+        if (id != 0 and id <= self.border_fills.items.len and self.border_fills.items[id - 1].attributes == 0x0400)
+            try self.split_borders.put(a, id, {});
+        return self.border(id);
+    }
 
     pub fn border(self: *Table, id: u16) usize {
         if (id != 0) return id;

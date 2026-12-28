@@ -26,7 +26,13 @@ pub const font_families = [_][]const u8{
     "FCAT_UNKNOWN",    "FCAT_MYUNGJO",   "FCAT_GOTHIC",    "FCAT_SSERIF", "FCAT_BRUSHSCRIPT",
     "FCAT_DECORATIVE", "FCAT_NONRECTMJ", "FCAT_NONRECTGT",
 };
-pub const hatches = [_][]const u8{ "HORIZONTAL", "VERTICAL", "BACK_SLASH", "SLASH", "CROSS", "CROSS_DIAGONAL" };
+// HWP5 wire order differs from the HWPX enum for the two diagonals.
+pub const hatches = blk: {
+    const fill = @import("../model/border_fill_patch.zig");
+    var ordered: [@typeInfo(fill.Hatch).@"enum".field_names.len][]const u8 = undefined;
+    for (0..ordered.len) |raw| ordered[raw] = @tagName(fill.fromHwp5Hatch(@intCast(raw)).?);
+    break :blk ordered;
+};
 pub const gradients = [_][]const u8{ "LINEAR", "LINEAR", "RADIAL", "CONICAL", "SQUARE" };
 pub const picture_modes = [_][]const u8{
     "TILE",         "TILE_HORZ_TOP", "TILE_HORZ_BOTTOM", "TILE_VERT_LEFT", "TILE_VERT_RIGHT", "TOTAL",

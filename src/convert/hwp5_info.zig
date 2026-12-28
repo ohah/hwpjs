@@ -79,6 +79,18 @@ pub const Info = struct {
         return index;
     }
 
+    pub fn tableBorder(i: *Info, n: *const N) !u16 {
+        const id = try i.ref(.border, n, "borderFillIDRef");
+        if (id == 0) return 0;
+        const border_node = i.groups[@backingInt(Group.border)].nodes.items[id - 1];
+        // An inactive downward bend alone has the same bits as the table
+        // split flag. Warn before saving that ambiguous table reference.
+        if (border_node.flag("breakCellSeparateLine") == 0 and borderDirections(border_node, 0) == 0x0400) {
+            try i.losses.add(.formatting);
+        }
+        return id;
+    }
+
     // A character style does not select a paragraph shape or the next
     // paragraph style. Preserve resolvable IDs, and map a dangling, inactive
     // option to slot zero. Active references still use the strict path.
@@ -253,7 +265,12 @@ pub const Info = struct {
     }
     fn border(i: *Info, b: *B, n: *const N) !void {
         const f = n.get("fillBrush");
-        try b.word(@intCast(n.flag("threeD") | n.flag("shadow") << 1 | slash(n.get("slash")) << 2 | slash(n.get("backSlash")) << 5));
+        const plain = n.flag("threeD") | n.flag("shadow") << 1;
+        const directions = borderDirections(n, plain) orelse fallback: {
+            try i.losses.add(.formatting);
+            break :fallback slash(n.get("slash")) << 2 | slash(n.get("backSlash")) << 5;
+        };
+        try b.word(@intCast(plain | directions));
         for ([_]S{ "leftBorder", "rightBorder", "topBorder", "bottomBorder", "diagonal" }) |key| {
             const side = n.get(key);
             try b.put(u8, @intCast(side.index("type", &names.lines, 0)));
@@ -380,6 +397,40 @@ pub const Info = struct {
         for (starts[7..]) |value| try b.long(value);
     }
 };
+fn lineValue(n: *const N, key: S, limit: u32) ?u32 {
+    const text = n.value(key, "0");
+    if (src.eq(text, "true")) return 1;
+    if (src.eq(text, "false")) return 0;
+    if (text.len != 1 or text[0] < '0' or text[0] > '0' + limit) return null;
+    return text[0] - '0';
+}
+
+fn borderDirections(n: *const N, plain: u32) ?u32 {
+    const up = n.get("slash");
+    const down = n.get("backSlash");
+    const shape = slash(up) << 2 | slash(down) << 5;
+    for ([_]*const N{ up, down }) |part| {
+        if (slash(part) == 0 and !src.eq(part.value("type", "NONE"), "NONE")) return null;
+    }
+    const turns = (lineValue(up, "isCounter", 1) orelse return null) << 11 | (lineValue(down, "isCounter", 1) orelse return null) << 12;
+    const curves = (lineValue(up, "Crooked", 3) orelse return null) << 8 | (lineValue(down, "Crooked", 1) orelse return null) << 10;
+    const center = n.value("centerLine", "NONE");
+    if ((lineValue(n, "breakCellSeparateLine", 1) orelse return null) != 0) {
+        // Witnessed independently on a split table. A bend or a centre
+        // line cannot share this encoding without losing its meaning.
+        if (plain | shape | turns | curves != 0 or !src.eq(center, "NONE")) return null;
+        return 0x0400;
+    }
+    if (src.eq(center, "NONE")) return shape | turns | curves;
+    if (shape != 0) return null;
+    const diagonal = @import("../model/table_diagonal_values.zig");
+    const kind = diagonal.fromHwpx(center, null, null, null, null) orelse return null;
+    const attrs: u16 = @intCast((1 << 13) | curves | turns);
+    if (curves == 0) return diagonal.hwp5Bits(kind) | turns;
+    if (diagonal.fromHwp5(attrs) != kind) return null;
+    return attrs;
+}
+
 fn slash(n: *const N) u32 {
     if (n.value("type", "").len == 0) return 0;
     return n.index("type", &.{ "NONE", "", "CENTER", "CENTER_BELOW", "", "", "CENTER_ABOVE", "ALL" }, 0);

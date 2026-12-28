@@ -280,7 +280,8 @@ fn picture(writer: *Writer, node: usize, data: component.Component) anyerror!voi
     try usePicture(writer, value.image.bin_data_id);
     try out.print(" instid=\"{d}\" reverse=\"0\">", .{value.instance_id orelse 0});
     try frame(out, data);
-    if (value.borderAttributes().lineType() != 0 and value.border_width != 0) try lineShape(out, .{ .color = value.border_color, .width = value.border_width, .attributes = value.borderAttributes() });
+    // A zero-width solid border prints as a hairline. Only NONE disables it.
+    if (value.borderAttributes().lineType() != 0) try lineShape(out, .{ .color = value.border_color, .width = value.border_width, .attributes = value.borderAttributes() });
     try out.raw("<hp:imgRect>");
     for ([_][]const u8{ "pt0", "pt1", "pt2", "pt3" }, 0..) |name, index| try point(out, name, value.points.get(index).?);
     try out.print("</hp:imgRect><hp:imgClip left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/><hp:inMargin left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/>", .{

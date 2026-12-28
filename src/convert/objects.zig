@@ -77,7 +77,7 @@ fn table(writer: *Writer, node: usize, value: common.Properties) anyerror!void {
     const grid = writer.tree.nodes[at].record.value.table;
     try opening(out, "tbl", value);
     try out.print(" pageBreak=\"{s}\" repeatHeader=\"{d}\" rowCnt=\"{d}\" colCnt=\"{d}\" cellSpacing=\"{d}\" borderFillIDRef=\"{d}\" noAdjust=\"{d}\">", .{
-        names.at(&names.table_breaks, grid.flags & 3), grid.flags >> 2 & 1, grid.row_count, grid.column_count, grid.cell_spacing, writer.shared.table.border(grid.border_fill_id), grid.flags >> 3 & 1,
+        names.at(&names.table_breaks, grid.flags & 3), grid.flags >> 2 & 1, grid.row_count, grid.column_count, grid.cell_spacing, try writer.shared.table.tableBorder(writer.shared.a, grid.border_fill_id), grid.flags >> 3 & 1,
     });
     try placement(writer, node, value);
     try out.print("<hp:inMargin left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/>", .{ grid.margins[0], grid.margins[1], grid.margins[2], grid.margins[3] });

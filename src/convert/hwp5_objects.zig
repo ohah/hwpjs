@@ -128,7 +128,7 @@ fn table(out: *B, info: *Info, n: *const N, level: u10) !void {
         if (count > cols) return error.InvalidTable;
         try b.word(@intCast(count));
     };
-    try b.word(try info.ref(.border, n, "borderFillIDRef"));
+    try b.word(try info.tableBorder(n));
     const zones = n.get("cellzoneList");
     const count = zones.count("cellzone");
     if (count > 65535) return error.LimitExceeded;

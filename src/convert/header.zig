@@ -84,14 +84,17 @@ fn faceType(kind: u8) []const u8 {
 fn borderFills(out: *Out, table: *const Table, losses: *Losses) !void {
     try out.print("<hh:borderFills itemCnt=\"{d}\">", .{table.border_fills.items.len + @intFromBool(table.empty_border)});
     for (table.border_fills.items, 1..) |value, id| {
-        const bits: u32 = value.attributes;
+        // Only a table-level reference with the witnessed, isolated bit 10
+        // selects the border between page fragments. Keep cell bends intact.
+        const split = id <= std.math.maxInt(u16) and table.split_borders.contains(@intCast(id));
+        const bits: u32 = if (split) 0 else value.attributes;
         const center: []const u8 = if (bit(bits, 13) == 0) "NONE" else switch (diagonal.fromHwp5(value.attributes) orelse .none) {
             .center_horizontal => "VERTICAL",
             .center_vertical => "HORIZONTAL",
             .center_cross => "CROSS",
             else => "NONE",
         };
-        try out.print("<hh:borderFill id=\"{d}\" threeD=\"{d}\" shadow=\"{d}\" centerLine=\"{s}\" breakCellSeparateLine=\"0\">", .{ id, bit(bits, 0), bit(bits, 1), center });
+        try out.print("<hh:borderFill id=\"{d}\" threeD=\"{d}\" shadow=\"{d}\" centerLine=\"{s}\" breakCellSeparateLine=\"{d}\">", .{ id, bit(bits, 0), bit(bits, 1), center, @intFromBool(split) });
         try out.print("<hh:slash type=\"{s}\" Crooked=\"{d}\" isCounter=\"{d}\"/>", .{ slash(bits >> 2), bits >> 8 & 3, bit(bits, 11) });
         try out.print("<hh:backSlash type=\"{s}\" Crooked=\"{d}\" isCounter=\"{d}\"/>", .{ slash(bits >> 5), bit(bits, 10), bit(bits, 12) });
         for ([_][]const u8{ "leftBorder", "rightBorder", "topBorder", "bottomBorder", "diagonal" }, value.borders) |name, line| {
