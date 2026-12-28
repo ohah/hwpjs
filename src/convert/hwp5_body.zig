@@ -205,7 +205,9 @@ const Paragraph = struct {
         q.pen_depth -= 1;
         const start = q.pending orelse return;
         q.pending = null;
-        if (q.units() <= start.start) return q.info.losses.add(.formatting);
+        // Empty paragraphs may carry the original highlight color at
+        // offset zero. There is no character to paint or consume.
+        if (q.units() == start.start and (start.start != 0 or q.ranges.items.len != 0)) return q.info.losses.add(.formatting);
         if (q.ranges.items.len >= 65535 * 12) return error.LimitExceeded;
         var b = B{ .a = q.text.a, .data = q.ranges };
         try b.long(start.start);
@@ -386,6 +388,13 @@ const Paragraph = struct {
     fn finish(q: *Paragraph, out: *B, p: *const N, last: bool) !void {
         const count = q.runs.bytes().len / 8;
         if (count > 65535) return error.LimitExceeded;
+        // Only a genuinely empty paragraph supports a zero-length marker.
+        if (q.units() != 1 and q.ranges.items.len >= 12 and std.mem.readInt(u32, q.ranges.items[4..8], .little) == 0) {
+            const remaining = q.ranges.items.len - 12;
+            std.mem.copyForwards(u8, q.ranges.items[0..remaining], q.ranges.items[12..]);
+            q.ranges.items.len = remaining;
+            try q.info.losses.add(.formatting);
+        }
         var lines = B{ .a = out.a };
         if (!q.reflow) {
             const object_prefix = q.objectLinePrefix(p);

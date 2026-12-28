@@ -167,6 +167,7 @@ pub const Writer = struct {
             13 => {},
             4 => {
                 try runs.at(unit);
+                try runs.controlPen(unit);
                 try self.fieldEnd(runs, mark.data);
             },
             8 => {
@@ -214,6 +215,7 @@ pub const Writer = struct {
 
     fn extended(self: *Writer, runs: *Runs, unit: u32, code: u16, node: usize) anyerror!void {
         try runs.at(unit);
+        try runs.controlPen(unit);
         const header = self.tree.nodes[node].record.value.control_header;
         const start = self.out.list.items.len;
         const depth = self.shared.open.items.len;
@@ -476,7 +478,8 @@ const Runs = struct {
     /// `unit`에 맞는 글자 모양의 런을 연다.
     fn at(self: *Runs, unit: u32) !void {
         while (self.boundary() <= unit) {
-            if (self.run) try self.penEnd();
+            // A single highlight can span several character styles.
+            if (self.run and self.pen != null and self.penColor(self.boundary()) != self.pen) try self.penEnd();
             try self.closeRun();
             self.index += 1;
         }
@@ -502,16 +505,27 @@ const Runs = struct {
         try self.writer.out.raw("<hp:markpenEnd/>");
         self.pen = null;
     }
+    // A range may start on the control token itself, before any hp:t.
+    // Keep that marker as a sibling of the table or field.
+    fn controlPen(self: *Runs, unit: u32) !void {
+        const wanted = self.penColor(unit);
+        if (wanted == self.pen) return;
+        try self.openRun();
+        try self.penEnd();
+        try self.closeText();
+        if (wanted) |color| try self.penBegin(color);
+    }
     fn penAt(self: *Runs, unit: u32) !void {
         const wanted = self.penColor(unit);
         if (wanted == self.pen) return;
         try self.penEnd();
-        if (wanted) |color| {
-            try self.writer.out.raw("<hp:markpenBegin color=\"");
-            try self.writer.out.color(color);
-            try self.writer.out.raw("\"/>");
-        }
-        self.pen = wanted;
+        if (wanted) |color| try self.penBegin(color);
+    }
+    fn penBegin(self: *Runs, color: u32) !void {
+        try self.writer.out.raw("<hp:markpenBegin color=\"");
+        try self.writer.out.color(color);
+        try self.writer.out.raw("\"/>");
+        self.pen = color;
     }
     fn penColor(self: *const Runs, unit: u32) ?u32 {
         const ranges = self.ranges orelse return null;
@@ -544,9 +558,20 @@ const Runs = struct {
     }
     fn finish(self: *Runs, units: u32) !void {
         const mark = units -| 1;
-        if (self.settings) try self.closeRun();
+        if (self.pen != null) try self.openRun();
         try self.penEnd();
+        if (self.settings) try self.closeRun();
         try self.at(mark);
+        if (!self.run and units == 1) {
+            if (self.ranges) |ranges| if (ranges.count() == 1) {
+                const markpen = ranges.get(0).?;
+                if (markpen.kind() == 2 and markpen.start == 0 and markpen.end == 0) {
+                    try self.inside(0);
+                    try self.penBegin(markpen.data());
+                    try self.penEnd();
+                }
+            };
+        }
         if (!self.run) {
             // 빈 문단이나 문단 끝에서 바뀐 글자 모양도 줄 높이를 정한다.
             try self.writer.out.print("<hp:run charPrIDRef=\"{d}\"/>", .{self.shape(self.index)});
