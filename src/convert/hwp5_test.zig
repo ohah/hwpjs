@@ -78,6 +78,19 @@ const size = "<hp:sz width=\"7200\" height=\"4200\"/><hp:pos treatAsChar=\"1\"/>
 const begin = "<hp:ctrl><hp:fieldBegin id=\"7\" name=\"이름\" type=\"CLICK_HERE\" fieldid=\"627272811\" editable=\"1\" dirty=\"1\">" ++
     "<hp:parameters cnt=\"2\"><hp:integerParam name=\"Prop\">9</hp:integerParam><hp:stringParam name=\"Command\">입력;안내;</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>";
 const end = "<hp:ctrl><hp:fieldEnd beginIDRef=\"7\" fieldid=\"627272811\"/></hp:ctrl>";
+test "reverse HWPX transports click tag text without interpreting arbitrary content" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_]S{ "{&quot;name&quot;:&quot;#본문 &amp; 문서&quot;}", "{&quot;name&quot;:&quot;#extra&quot;,&quot;key&quot;:5}", "<hp:t>nested</hp:t>" }, 0..) |tag, i| {
+        const replacement = try std.mem.concat(a, u8, &.{ "<hp:metaTag>", tag, "</hp:metaTag></hp:fieldBegin>" });
+        const field = try std.mem.replaceOwned(u8, a, begin, "</hp:fieldBegin>", replacement);
+        const got = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, field, "<hp:t>내용</hp:t>", end, stop }), "", &.{}));
+        try expect(has(got.losses, "formatting") and has(got.section, "name=\"이름\""));
+        if (i == 0) try expect(has(got.section, tag)) else try expect(!has(got.section, "<hp:metaTag>"));
+    }
+}
+
 test "reverse HWPX preserves a named cell and a multi-paragraph click field" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -101,7 +114,7 @@ test "reverse HWPX declines unpaired and ambiguous fields without losing visible
         try expect(has(got.losses, "unknown_field") and !has(got.section, "fieldBegin") and has(got.section, "글"));
     }
 }
-test "reverse HWPX keeps validated field semantics when an auxiliary identifier or flag cannot round trip" {
+test "reverse HWPX round trips local field identifiers and cross-reference flags as auxiliary data" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -117,9 +130,11 @@ test "reverse HWPX keeps validated field semantics when an auxiliary identifier 
     const click_field = try round(a, try build(a, click_head ++ "<hp:ctrl><hp:fieldEnd beginIDRef='10' fieldid='800000002'/></hp:ctrl>" ++ stop, "", &.{}));
     try expect(has(click_field.losses, "formatting") and !has(click_field.losses, "unknown_field"));
     try expect(has(click_field.section, "name=\"소속\"") and has(click_field.section, "소속관서") and has(click_field.section, "fieldEnd"));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, click_field.section, "fieldid=\"800000002\""));
     const reference = try round(a, try build(a, ref_head ++ "?문서;" ++ ref_tail, "", &.{}));
     try expect(has(reference.losses, "formatting") and !has(reference.losses, "unknown_field"));
     try expect(has(reference.section, "type=\"CROSSREF\"") and has(reference.section, "?문서;6;0;0;0;"));
+    try expect(has(reference.section, "name=\"Fiexde\">1</hp:booleanParam>"));
     for ([_]S{ click_head ++ "<hp:ctrl><hp:fieldEnd beginIDRef='10' fieldid='800000003'/></hp:ctrl>" ++ stop, ref_head ++ "?다름;" ++ ref_tail }) |body| {
         const rejected = try round(a, try build(a, body, "", &.{}));
         try expect(has(rejected.losses, "unknown_field") and !has(rejected.section, "fieldBegin") and has(rejected.section, "본문"));
@@ -177,13 +192,14 @@ test "reverse HWPX binds memo commands and lists by index" {
     const rejected = try round(a, try build(a, bad, "", &.{}));
     try expect(has(rejected.losses, "unknown_field") and !has(rejected.section, "type=\"MEMO\""));
 }
-test "reverse HWPX shares a transparent frame and reports each missing or external picture" {
+test "reverse HWPX separates absent picture ordinals from external frames and reports both" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const input = try build(a, start ++ "<hp:pic id=\"1\">" ++ size ++ "<hc:img binaryItemIDRef=\"\" bright=\"16\" contrast=\"-23\"/></hp:pic>" ++
         "<hp:pic id=\"2\">" ++ size ++ "<hc:img binaryItemIDRef=\"external\"/></hp:pic>" ++ stop, "<opf:item id=\"external\" href=\"https://example.invalid/photo.png\" media-type=\"image/png\" isEmbeded=\"0\"/>", &.{});
     const got = try round(a, input);
+    try expect(has(got.section, "binaryItemIDRef=\"\" bright=\"16\"") and has(got.section, "binaryItemIDRef=\"image1\""));
     try expect(has(got.section, "bright=\"16\" contrast=\"-23\""));
     try expect(has(got.losses, "linked_picture") and has(got.losses, "missing_binary"));
     try std.testing.expectEqual(2, std.mem.count(u8, got.section, "<hp:pic "));
@@ -191,6 +207,22 @@ test "reverse HWPX shares a transparent frame and reports each missing or extern
     const png = try got.output.decode(got.output.find("BinData/image1.png").?, 512);
     try expect(std.mem.startsWith(u8, png, "\x89PNG") and got.output.find("BinData/image2.png") == null);
 }
+test "reverse HWPX keeps empty native slots separate from unresolved nonempty IDs" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const body = start ++ "<hp:pic id='1'>" ++ size ++ "<hc:img binaryItemIDRef=''/></hp:pic>" ++
+        "<hp:ole id='2' binaryItemIDRef='' objectType='EQUATION' hasMoniker='0' drawAspect='CONTENT' eqBaseLine='79'>" ++ size ++
+        "<hc:extent x='50' y='150'/></hp:ole>" ++ stop;
+    const got = try round(a, try build(a, body, "", &.{}));
+    try expect(has(got.losses, "missing_binary") and has(got.section, "<hc:img binaryItemIDRef=\"\""));
+    try expect(has(got.section, "objectType=\"EQUATION\" binaryItemIDRef=\"\"") and has(got.section, "eqBaseLine=\"79\""));
+    try expect(has(got.section, "<hc:extent x=\"50\" y=\"150\"") and got.output.find("BinData/image1.png") == null);
+    try expect(!has(got.section, "image0") and !has(got.section, "ole0"));
+    const bad = try round(a, try build(a, start ++ "<hp:pic id='3'>" ++ size ++ "<hc:img binaryItemIDRef='gone'/></hp:pic>" ++ stop, "", &.{}));
+    try expect(has(bad.losses, "missing_binary") and has(bad.section, "binaryItemIDRef=\"image1\""));
+}
+
 test "reverse HWPX verifies a package-local chart and rejects mismatched XML or foreign streams" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -369,6 +401,45 @@ test "reverse HWPX round trips only the exact empty script pair" {
         } else {
             try expect(has(got.losses, "script") and got.output.find("Scripts/headerScripts.js") == null and got.output.find("Scripts/sourceScripts.js") == null);
         }
+    }
+}
+
+test "reverse HWPX retains only bound form list initializers with literal rows" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const declaration = "var Documents = XHwpDocuments;\r\nvar Document = Documents.Active_XHwpDocument;\r\n" ++
+        "var PushButton = Document.XHwpFormPushButtons.ItemFromName(\"PushButton\");\r\n" ++
+        "var CheckBox = Document.XHwpFormCheckButtons.ItemFromName(\"CheckBox\");\r\n" ++
+        "var ComboBox = Document.XHwpFormComboBoxs.ItemFromName(\"ComboBox\");\r\n" ++
+        "var RadioButton = Document.XHwpFormRadioButtons.ItemFromName(\"RadioButton\");\r\n" ++
+        "var Edit = Document.XHwpFormEdits.ItemFromName(\"Edit\");\r\n";
+    const controls = "<hp:btn name='PushButton'>" ++ size ++ "</hp:btn><hp:checkBtn name='CheckBox' value='UNCHECKED'>" ++ size ++
+        "</hp:checkBtn><hp:radioBtn name='RadioButton' value='UNCHECKED'>" ++ size ++ "</hp:radioBtn><hp:edit name='Edit'>" ++ size ++ "</hp:edit>";
+    const combo = "<hp:comboBox name='ComboBox'>" ++ size ++ "</hp:comboBox>";
+    const manifest = "<opf:item id='head' href='Scripts/headerScripts' media-type='application/x-javascript ;charset=utf-16'/>" ++
+        "<opf:item id='source' href='Scripts/sourceScripts' media-type='application/x-javascript ;charset=utf-16'/>";
+    const stub = "()\r\n{\r\n\t//todo : \r\n}\r\n";
+    const list = "function OnDocument_New" ++ stub ++ "{\r\nComboBox.Enabled = 1;\r\nComboBox.ResetContent();\r\nComboBox.Text = \"선택\";\r\n";
+    const rows = "ComboBox.InsertString(\"첫 값\",0);\r\nComboBox.InsertString(\"B\",1);\r\n}\r\n";
+    const valid = list ++ rows ++ "function OnComboBox_Change" ++ stub;
+    for ([_]S{ valid, "function OnDocument_Open" ++ stub ++ valid, valid, valid, valid, valid ++ "x", valid ++ "\x00", list ++ "ComboBox.InsertString(\"A\",1);\r\n}\r\n", list ++ "ComboBox.InsertString(\"A\"+x+\"\",0);\r\n}\r\n", list ++ "ComboBox.InsertString(\"a\u{2028}b\",0);\r\n}\r\n", valid ++ "function OnComboBox_Change" ++ stub, list ++ "}\r\n", valid ++ valid, list ++ "ComboBox.InsertString(\"a\\nb\",0);\r\n}\r\n" }, 0..) |s, i| {
+        const doc = switch (i) {
+            2 => controls,
+            3 => controls ++ combo ++ combo,
+            4 => controls ++ "<hp:btn name='ComboBox'>" ++ size ++ "</hp:btn>",
+            else => controls ++ combo,
+        };
+        const raw = std.mem.sliceAsBytes(try std.unicode.utf8ToUtf16LeAlloc(a, s));
+        const h = std.mem.sliceAsBytes(try std.unicode.utf8ToUtf16LeAlloc(a, declaration));
+        const got = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, doc, stop }), manifest, &.{
+            .{ .name = "Scripts/headerScripts", .bytes = h }, .{ .name = "Scripts/sourceScripts", .bytes = raw },
+        }));
+        if (i < 2) {
+            try std.testing.expectEqualStrings("[]", got.losses);
+            try std.testing.expectEqualSlices(u8, raw, try got.output.decode(got.output.find("Scripts/sourceScripts.js").?, 4096));
+            try std.testing.expectEqualSlices(u8, h, try got.output.decode(got.output.find("Scripts/headerScripts.js").?, 4096));
+        } else try expect(has(got.losses, "script") and got.output.find("Scripts/headerScripts.js") == null);
     }
 }
 
@@ -608,6 +679,20 @@ test "reverse HWPX keeps absent change options distinct from zero and reports un
     }
 }
 
+test "reverse HWPX keeps layout flags alongside a descriptor alone and reports incomplete tracking data" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const head = "<hh:trackchageConfig xmlns:config='urn:oasis:names:tc:opendocument:xmlns:config:1.0' flags='56'><config:config-item-set name='TrackChangePasswordInfo'><config:config-item name='algorithm-name' type='string'>SHA1</config:config-item>";
+    const tail = "</config:config-item-set></hh:trackchageConfig>";
+    for ([_]S{ head ++ tail, head ++ "<config:config-item name='other' type='string'>extra</config:config-item>" ++ tail }, 0..) |xml, i| {
+        const got = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .after_refs = xml }));
+        try expect(has(got.losses, "tracked_change"));
+        const h = try got.output.decode(got.output.find("Contents/header.xml").?, 1 << 20);
+        try expect(has(h, "trackchageConfig flags=\"56\"") == (i == 0));
+    }
+}
+
 test "reverse HWPX reconstructs hyperlink options, rejects contradictory links and retains text" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -786,6 +871,21 @@ test "reverse HWPX maps inline object line ordinals past section and column mark
         const back = try round(a, try build(a, body, "", &.{}));
         try std.testing.expectEqualStrings("[]", back.losses);
         try expect(has(back.section, try std.mem.concat(a, u8, &.{ "textpos=\"", expected, "\"" })));
+    }
+}
+
+test "reverse HWPX discards stale trailing positions without losing a valid page reset" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const before = start ++ stop ++ start ++ "<hp:t>abcd</hp:t></hp:run><hp:linesegarray>" ++
+        "<hp:lineseg textpos='0' vertpos='5000' flags='393216'/><hp:lineseg textpos='2' vertpos='0' flags='393216'/>";
+    const past = "<hp:lineseg textpos='5' vertpos='1000' flags='393216'/>";
+    for ([_]S{ past, past ++ "<hp:lineseg textpos='3' flags='393216'/>", "<hp:lineseg textpos='5' flags='131072'/>" }, 0..) |suffix, i| {
+        const body = try std.mem.concat(a, u8, &.{ before, suffix, "</hp:linesegarray></hp:p>" });
+        const got = try round(a, try build(a, body, "", &.{}));
+        try expect(has(got.losses, "formatting") and !has(got.section, "textpos=\"5\""));
+        try expect(has(got.section, "textpos=\"2\" vertpos=\"0\"") == (i == 0));
     }
 }
 
