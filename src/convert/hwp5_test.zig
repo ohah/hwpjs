@@ -78,6 +78,78 @@ const size = "<hp:sz width=\"7200\" height=\"4200\"/><hp:pos treatAsChar=\"1\"/>
 const begin = "<hp:ctrl><hp:fieldBegin id=\"7\" name=\"이름\" type=\"CLICK_HERE\" fieldid=\"627272811\" editable=\"1\" dirty=\"1\">" ++
     "<hp:parameters cnt=\"2\"><hp:integerParam name=\"Prop\">9</hp:integerParam><hp:stringParam name=\"Command\">입력;안내;</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>";
 const end = "<hp:ctrl><hp:fieldEnd beginIDRef=\"7\" fieldid=\"627272811\"/></hp:ctrl>";
+test "reverse HWPX requires matching binary text, command, header, and ordering for delete marks" {
+    const proof = @import("proofreading.zig");
+    const id = @import("../hwp5/body/control_rules.zig").id;
+    const field = id("%unk");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var bytes = @import("hwp5_source.zig").Buffer{ .a = arena.allocator() };
+    try bytes.long(0x8000);
+    try bytes.put(u8, 0);
+    try bytes.string("$RevisionDelete;");
+    try bytes.long(173);
+    try bytes.long(2);
+    var payload: [47]u8 = undefined;
+    @memcpy(&payload, bytes.bytes());
+    var text = ([_]u8{ 3, 0, 'd', '*', '%', '%' } ++ @as([8]u8, @splat(0)) ++
+        [_]u8{ 3, 0, 4, 0, 'd', '*', '%', 0, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0 });
+    try expect(proof.fromBinary(&text, field, &payload).?.order == 2);
+    try expect(proof.fromBinary(&text, id("%clk"), &payload) == null);
+    for (0..text.len) |i| {
+        try expect(proof.fromBinary(text[0..i], field, &payload) == null);
+        text[i] ^= 1;
+        try expect(proof.fromBinary(&text, field, &payload) == null);
+        text[i] ^= 1;
+    }
+    for (0..payload.len) |i| {
+        try expect(proof.fromBinary(&text, field, payload[0..i]) == null);
+        if (i >= 39 and i < 43) continue; // A different nonzero instance remains valid.
+        payload[i] ^= 1;
+        try expect(proof.fromBinary(&text, field, &payload) == null);
+        payload[i] ^= 1;
+    }
+    @memset(payload[39..43], 0);
+    try expect(proof.fromBinary(&text, field, &payload) == null);
+}
+
+test "reverse HWPX pairs the sign and delete aliases only for empty witnessed marks" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const head = "<hp:ctrl><hp:fieldBegin id='23' name='' editable='0' ";
+    const sig = head ++ "type='PROOFREADING_MARKS_SIGN' fieldid='628320615' dirty='0' zorder='0'>";
+    const del = head ++ "type='PROOFREADING_MARKS_DELETE' fieldid='623192676' dirty='1' zorder='3'>";
+    const prop = "<hp:parameters cnt='2' name=''><hp:integerParam name='Prop'>0</hp:integerParam><hp:stringParam name='Command'>";
+    const end_start = "</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>";
+    const sig_end = "<hp:ctrl><hp:fieldEnd beginIDRef='23' fieldid='628320615'/></hp:ctrl>";
+    const del_end = "<hp:ctrl><hp:fieldEnd beginIDRef='23' fieldid='623192676'/></hp:ctrl>";
+    const sign = sig ++ prop ++ "$RevisionSign;1;" ++ end_start;
+    const deletion = del ++ prop ++ "$RevisionDelete;" ++ end_start;
+    for ([_]S{ sign ++ sig_end, deletion ++ del_end }, 0..) |mark, i| {
+        const got = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, mark, "<hp:t>글</hp:t>", stop }), "", &.{}));
+        try expect(!has(got.losses, "unknown_field"));
+        try expect(has(got.section, if (i == 0) "type=\"PROOFREADING_MARKS_SIGN\"" else "type=\"PROOFREADING_MARKS_DELETE\""));
+        try expect(has(got.section, if (i == 0) "dirty=\"0\" zorder=\"0\"" else "dirty=\"1\" zorder=\"3\""));
+        try expect(std.mem.count(u8, got.section, if (i == 0) "fieldid=\"628320615\"" else "fieldid=\"623192676\"") == 2);
+        try expect(has(got.section, if (i == 0) "$RevisionSign;1;" else "$RevisionDelete;"));
+        try expect(has(got.section, "글"));
+    }
+    for ([_]S{
+        deletion ++ sig_end,
+        deletion ++ "<hp:t>범위</hp:t>" ++ del_end,
+        sig ++ prop ++ "$RevisionDelete;" ++ end_start ++ sig_end,
+        del ++ prop ++ "$RevisionDelete;extra" ++ end_start ++ del_end,
+        try std.mem.replaceOwned(u8, a, deletion ++ del_end, "zorder='3'", "zorder='0'"),
+        try std.mem.replaceOwned(u8, a, deletion ++ del_end, "dirty='1'", "dirty='0'"),
+        try std.mem.replaceOwned(u8, a, sign ++ sig_end, "cnt='2'", "cnt='1'"),
+        try std.mem.replaceOwned(u8, a, sign ++ sig_end, "zorder='0'", "zorder='1'"),
+    }) |bad| {
+        const got = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, bad, "<hp:t>글</hp:t>", stop }), "", &.{}));
+        try expect(has(got.losses, "unknown_field") and !has(got.section, "fieldBegin") and has(got.section, "글"));
+    }
+}
+
 test "reverse HWPX transports click tag text without interpreting arbitrary content" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
