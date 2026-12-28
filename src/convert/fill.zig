@@ -54,7 +54,9 @@ pub fn write(out: *Out, fill: Fill.Fill, alpha: ?Alpha, losses: *Losses) !void {
 }
 
 pub fn picture(out: *Out, value: Fill.Picture, alpha: u8) !void {
-    try out.print("<hc:img binaryItemIDRef=\"image{d}\" bright=\"{d}\" contrast=\"{d}\" effect=\"{s}\" alpha=\"{d}\"/>", .{
-        value.bin_data_id, value.brightness, value.contrast, names.at(&names.picture_effects, value.effect), alpha,
+    try out.raw("<hc:img binaryItemIDRef=\"");
+    if (value.bin_data_id != 0) try out.print("image{d}", .{value.bin_data_id});
+    try out.print("\" bright=\"{d}\" contrast=\"{d}\" effect=\"{s}\" alpha=\"{d}\"/>", .{
+        value.brightness, value.contrast, names.at(&names.picture_effects, value.effect), alpha,
     });
 }

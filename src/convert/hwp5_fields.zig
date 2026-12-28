@@ -10,6 +10,7 @@ const click = @import("../hwp5/edit/click_field_records.zig");
 const memo_id = @import("../hwp5/edit/memo_create_records.zig").field_id;
 const body = @import("hwp5_body.zig");
 const Info = @import("hwp5_info.zig").Info;
+const extras = @import("field_extras.zig");
 const Memo = struct { number: u32, list: *const N, paragraph: ?u32 };
 pub const Section = struct {
     numbers: std.AutoHashMapUnmanaged(u32, void) = .empty,
@@ -125,6 +126,7 @@ fn matches(a: std.mem.Allocator, begin: *const N, count: usize, desc: Descriptor
 const Pair = struct {
     prop: u8,
     extra_metadata: bool = false,
+    extra: extras.Extra = .none,
     kind: u32,
     command: S,
     number: u32 = 0,
@@ -163,6 +165,10 @@ const Pair = struct {
             if (nonstandard and (prop == null or !std.mem.startsWith(u8, command, "Clickhere:set:") or
                 parameter(begin, "Direction", "stringParam") == null)) return null;
             var metadata = nonstandard or params.next != null;
+            var extra: extras.Extra = if (nonstandard) .{ .local = start_id } else .none;
+            if (kind == click.id and !nonstandard) {
+                if (params.next) |tag| extra = extras.readTag(tag);
+            }
             var count: usize = 0;
             var child = params.child;
             while (child) |param| : (child = param.next) {
@@ -170,10 +176,10 @@ const Pair = struct {
                 if (src.eq(key, "Prop") and prop != null) continue;
                 if (src.eq(key, "Command") and raw_command != null) continue;
                 // This extra flag is not part of the cross-reference command.
-                // Preserve the validated reference but report the lost flag.
+                // Preserve it separately, without guessing a native flag.
                 if (kind == id("%xrf") and src.eq(key, "Fiexde")) {
                     const flag = parameter(begin, "Fiexde", "booleanParam") orelse return null;
-                    _ = @import("../hwpx/xml_values.zig").boolean(flag) catch return null;
+                    extra = .{ .fixed = @import("../hwpx/xml_values.zig").boolean(flag) catch return null };
                     if (parameter(begin, "RefPath", "stringParam") == null) return null;
                     metadata = true;
                     continue;
@@ -189,7 +195,7 @@ const Pair = struct {
                 stored = try std.mem.replaceOwned(u8, a, command, "\n", "\r\n");
                 if (stored.len > 65535 or !try matches(a, begin, count, desc, stored)) return null;
             }
-            return .{ .kind = kind, .prop = desc.prop, .command = stored, .extra_metadata = metadata };
+            return .{ .kind = kind, .prop = desc.prop, .command = stored, .extra_metadata = metadata, .extra = extra };
         }
         var seen: u16 = 0;
         var child = params.child;
@@ -298,6 +304,6 @@ pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level
     try b.long(pair.number);
     try controls.record(71, level, b.bytes());
     const name = n.value("name", "");
-    if (name.len != 0) try controls.record(87, level + 1, try click.nameData(b.a, name));
+    try extras.write(controls, level + 1, name, n.int(u32, "id", 0), pair.extra);
     if (memo) try info.fields.pending.append(b.a, .{ .number = pair.number, .list = n.get("subList"), .paragraph = info.losses.paragraph });
 }

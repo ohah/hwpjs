@@ -36,6 +36,7 @@ const Props = struct {
 };
 
 pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
+    info.controls.observe(n);
     var groups = Props{ .a = out.a };
     var props = Props{ .a = out.a };
     if (n.value("command", "").len != 0) try info.losses.add(.unknown_form);

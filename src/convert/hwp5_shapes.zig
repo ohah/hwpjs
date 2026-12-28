@@ -237,7 +237,16 @@ fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
     try b.long(clip.int(u32, "bottom", dim.int(u32, "dimheight", 0)));
     try object.margins(&b, n.get("inMargin"));
     const ref = image.value("binaryItemIDRef", "");
-    const ordinal = info.images.get(ref) orelse blk: {
+    // An explicitly empty reference is representable as the absent
+    // optional picture ordinal. Never alias it to an image or a link.
+    const ordinal: u16 = if (image.value("binaryItemIDRef", "?").len == 0 and
+        n.count("img") == 1 and n.value("href", "").len == 0)
+    blk: {
+        // Keep the source warning. A visible empty frame is not recovery
+        // of the original graphic.
+        try info.losses.add(.missing_binary);
+        break :blk 0;
+    } else info.images.get(ref) orelse blk: {
         try info.losses.add(if (info.links.contains(ref)) .linked_picture else .missing_binary);
         break :blk try info.media.blank();
     };

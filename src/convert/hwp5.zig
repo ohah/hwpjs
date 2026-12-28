@@ -75,7 +75,7 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     while (pages.next()) |entry| if (!entry.used) {
         try losses.add(.formatting);
     };
-    try @import("hwp5_template.zig").write(a, &nodes, &doc, &losses);
+    try @import("hwp5_template.zig").write(a, &nodes, &doc, info.controls, &header, &losses);
     var meta = B{ .a = a };
     try info.write(&meta, head, @intCast(bodies.items.len));
     try meta.add(binary.bytes());

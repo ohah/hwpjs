@@ -313,8 +313,10 @@ fn ole(writer: *Writer, node: usize, data: component.Component) anyerror!void {
     } else try writer.lose(.missing_binary);
     const kinds = [_][]const u8{ "UNKNOWN", "EMBEDDED", "LINK", "STATIC", "EQUATION" };
     const aspects = [_][]const u8{ "CONTENT", "CONTENT", "THUMB_NAIL", "CONTENT", "ICON", "CONTENT", "CONTENT", "CONTENT", "DOC_PRINT" };
-    try out.print(" instid=\"0\" objectType=\"{s}\" binaryItemIDRef=\"ole{d}\" hasMoniker=\"{d}\" drawAspect=\"{s}\" eqBaseLine=\"{d}\">", .{
-        names.at(&kinds, value.objectKind() orelse 0), value.bin_data_id, @intFromBool(value.hasMoniker()), names.at(&aspects, value.drawingAspect()), value.baselineRaw(),
+    try out.print(" instid=\"0\" objectType=\"{s}\" binaryItemIDRef=\"", .{names.at(&kinds, value.objectKind() orelse 0)});
+    if (value.bin_data_id != 0) try out.print("ole{d}", .{value.bin_data_id});
+    try out.print("\" hasMoniker=\"{d}\" drawAspect=\"{s}\" eqBaseLine=\"{d}\">", .{
+        @intFromBool(value.hasMoniker()), names.at(&aspects, value.drawingAspect()), value.baselineRaw(),
     });
     try frame(out, data);
     try out.print("<hc:extent x=\"{d}\" y=\"{d}\"/>", .{ value.extent_x, value.extent_y });

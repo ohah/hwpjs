@@ -29,7 +29,7 @@ pub const Shared = struct {
     /// OLE 안에 있던 차트의 XML. 이름은 순서대로 chart1.xml부터다.
     charts: std.ArrayList([]const u8) = .empty,
 };
-const Field = struct { id: u32, instance: u32 };
+const Field = struct { id: u32, instance: u32, local: ?u32 = null };
 
 pub const Writer = struct {
     shared: *Shared,
@@ -209,7 +209,7 @@ pub const Writer = struct {
             if (!same and index > 0) continue;
             const field = if (same) open.orderedRemove(index) else open.pop().?;
             try runs.bare();
-            return self.out.print("<hp:ctrl><hp:fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></hp:ctrl>", .{ field.instance, field.id });
+            return self.out.print("<hp:ctrl><hp:fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></hp:ctrl>", .{ field.instance, field.local orelse field.id });
         }
     }
 
@@ -397,13 +397,30 @@ pub const Writer = struct {
             return self.unknownField(kind, value);
         };
         const stored = if (memo != null) id("%%me") else kind;
-        try self.shared.open.append(self.shared.a, .{ .id = stored, .instance = value.instance_id });
+        const extras = @import("field_extras.zig");
+        const extra: extras.Extra = blk: {
+            if (kind != id("%clk") and kind != id("%xrf")) break :blk .none;
+            const data = self.child(node, 87) orelse break :blk .none;
+            var doc = @import("../hwp5/parameters/parser.zig").Document.parse(self.shared.a, self.payload(data), parameter_options) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => break :blk .none,
+            };
+            defer doc.deinit(self.shared.a);
+            break :blk try extras.read(self.shared.a, doc, kind, value.instance_id);
+        };
+        const local = if (extra == .local) extra.local else null;
+        try self.shared.open.append(self.shared.a, .{ .id = stored, .instance = value.instance_id, .local = local });
         try out.print("<hp:ctrl><hp:fieldBegin id=\"{d}\" type=\"{s}\" name=\"", .{ value.instance_id, name });
         if (try self.dataName(node)) |label| try out.text(label);
         const index: i64 = if (memo) |reference| reference.index orelse -1 else -1;
-        try out.print("\" editable=\"{d}\" dirty=\"{d}\" zorder=\"{d}\" fieldid=\"{d}\">", .{ value.attributes & 1, @intFromBool(value.modified()), index, stored });
+        try out.print("\" editable=\"{d}\" dirty=\"{d}\" zorder=\"{d}\" fieldid=\"{d}\">", .{ value.attributes & 1, @intFromBool(value.modified()), index, local orelse stored });
         if (memo == null) {
-            try fields.parameters(self.shared.a, out, kind, value);
+            try fields.parameters(self.shared.a, out, kind, value, if (extra == .fixed) extra.fixed else null);
+            if (extra == .tag) {
+                try out.raw("<hp:metaTag>");
+                try out.text(extra.tag);
+                try out.raw("</hp:metaTag>");
+            }
         } else {
             try fields.memo(self.shared.a, out, value, @intCast(index));
             const row = target.?;
@@ -420,7 +437,7 @@ pub const Writer = struct {
     /// 이름을 모르는 필드는 자리와 명령만 옮긴다.
     fn unknownField(self: *Writer, kind: u32, value: @import("../hwp5/body/field_start.zig").Properties) !void {
         try self.out.print("<hp:ctrl><hp:fieldBegin id=\"{d}\" type=\"UNKNOWN\" name=\"\" editable=\"{d}\" dirty=\"{d}\" zorder=\"-1\" fieldid=\"{d}\">", .{ value.instance_id, value.attributes & 1, @intFromBool(value.modified()), kind });
-        try fields.parameters(self.shared.a, self.out, kind, value);
+        try fields.parameters(self.shared.a, self.out, kind, value, null);
         try self.out.raw("</hp:fieldBegin></hp:ctrl>");
     }
 };

@@ -31,6 +31,19 @@ const Resource = struct {
         }
     }
 };
+// The descriptor alone has no password value to transfer. Carry the
+// layout flags only, and retain the warning for the unsupported descriptor.
+fn algorithmOnly(n: *const src.Node) bool {
+    const group = n.child orelse return false;
+    if (!group.config("config-item-set") or group.next != null or group.fields.len != 1 or
+        !src.eq(group.value("name", ""), "TrackChangePasswordInfo")) return false;
+    const item = group.child orelse return false;
+    if (!item.config("config-item") or item.next != null or item.fields.len != 2 or
+        !src.eq(item.value("name", ""), "algorithm-name") or !src.eq(item.value("type", ""), "string")) return false;
+    const text = item.child orelse return false;
+    return text.element == null and text.next == null and src.eq(text.text, "SHA1");
+}
+
 pub const Info = struct {
     faces: [7]Resource = @splat(.{}),
     groups: [7]Resource = @splat(.{}),
@@ -41,6 +54,7 @@ pub const Info = struct {
     losses: *Losses,
     media: @import("hwp5_media.zig").Media,
     form_serial: u32 = 0,
+    controls: @import("hwp5_template.zig").Controls = .{},
     masters: @import("hwp5_masters.zig").Pages = .{},
     fields: @import("hwp5_fields.zig").Section = .{},
     // Some producers retain the initial outline slot even when there are
@@ -194,8 +208,12 @@ pub const Info = struct {
         // a fresh configuration when the XML explicitly supplies its flags.
         // This is not a change history, author record or a protection payload.
         const config = header.find("trackchageConfig") orelse return;
-        if (header.count("trackchageConfig") != 1 or config.child != null) return i.losses.add(.tracked_change);
+        if (header.count("trackchageConfig") != 1) return i.losses.add(.tracked_change);
         const flags = std.fmt.parseInt(u32, config.value("flags", ""), 10) catch return i.losses.add(.tracked_change);
+        if (config.child != null) {
+            try i.losses.add(.tracked_change);
+            if (flags != 56 or !algorithmOnly(config)) return;
+        }
         var core: [1032]u8 = @splat(0);
         std.mem.writeInt(u32, core[0..4], flags, .little);
         try out.record(32, 1, &core);

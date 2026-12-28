@@ -50,11 +50,15 @@ fn unitAt(utf16: []const u8, index: usize) u16 {
     return std.mem.readInt(u16, utf16[index * 2 ..][0..2], .little);
 }
 
-pub fn parameters(a: std.mem.Allocator, out: *Out, control: u32, field: Properties) !void {
+pub fn parameters(a: std.mem.Allocator, out: *Out, control: u32, field: Properties, fixed: ?bool) !void {
     var list: List = .{ .out = out, .body = .{ .a = a } };
     defer list.body.deinit();
     try list.number("Prop", field.other);
     if (field.command.len != 0) try list.text("Command", field.command);
+    if (fixed) |v| {
+        try list.open("boolean", "Fiexde", false);
+        try list.body.raw(if (v) "1</hp:booleanParam>" else "0</hp:booleanParam>");
+    }
     try derived(a, &list, control, field);
     try list.finish();
 }

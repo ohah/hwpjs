@@ -26,6 +26,10 @@ pub const Node = struct {
         const e = n.element orelse return false;
         return e.name.local.equals(name, false) and (eq(e.name.uri, xml.head_uri) or eq(e.name.uri, xml.paragraph_uri) or eq(e.name.uri, xml.core_uri) or eq(e.name.uri, xml.section_uri));
     }
+    pub fn config(n: *const Node, name: Str) bool {
+        const e = n.element orelse return false;
+        return e.name.local.equals(name, false) and eq(e.name.uri, @import("../hwpx/settings.zig").config_uri);
+    }
     pub fn find(n: *const Node, name: Str) ?*const Node {
         var cur = n.child;
         while (cur) |it| : (cur = it.next) if (it.is(name)) return it;
@@ -83,7 +87,7 @@ const Builder = struct {
                 const parent = &b.nodes[c.parent_index];
                 if (!parent.is("t") and !parent.is("script") and !parent.is("paraHead") and !parent.is("shapeComment") and
                     !parent.is("forbiddenWord") and !parent.is("text") and !parent.is("firstKey") and !parent.is("secondKey") and !parent.is("mainText") and !parent.is("subText") and
-                    !parent.is("booleanParam") and !parent.is("stringParam") and !parent.is("integerParam")) return;
+                    !parent.config("config-item") and !parent.is("metaTag") and !parent.is("booleanParam") and !parent.is("stringParam") and !parent.is("integerParam")) return;
                 const t = try b.a.create(Node);
                 t.* = .{ .text = try c.value.toUtf8(b.a, 16 * 1024 * 1024) };
                 parent.link(t);

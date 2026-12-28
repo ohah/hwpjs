@@ -46,8 +46,15 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
         break :blk (try info.media.embedded(n)) orelse {
             const missing = n.value("binaryItemIDRef", "").len == 0;
             try info.losses.add(if (missing) .missing_binary else .unknown_object);
-            if (missing and src.eq(n.value("objectType", ""), "EQUATION") and src.eq(n.value("hasMoniker", ""), "0") and n.value("href", "").len == 0)
+            if (missing and src.eq(n.value("objectType", ""), "EQUATION") and src.eq(n.value("hasMoniker", ""), "0") and n.value("href", "").len == 0) {
+                // A fully described empty equation still has its own type,
+                // baseline and extent. It must not acquire an image resource.
+                if (n.value("binaryItemIDRef", "?").len == 0 and src.eq(n.value("drawAspect", ""), "CONTENT") and
+                    n.int(u32, "eqBaseLine", 128) <= 101 and n.count("extent") == 1 and
+                    n.get("extent").int(i32, "x", 0) > 0 and n.get("extent").int(i32, "y", 0) > 0)
+                    break :blk @as(u16, 0);
                 break :blk try info.media.blank();
+            }
             return false;
         };
     } else null;
@@ -85,7 +92,7 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
         try @import("hwp5_shapes.zig").write(out, info, n, level + 1, 0);
     } else if (storage) |ordinal| {
         const shapes = @import("hwp5_shapes.zig");
-        const ext = info.media.entries.items[ordinal - 1].extension;
+        const ext = if (ordinal == 0) "" else info.media.entries.items[ordinal - 1].extension;
         if (ext.len == 0) {
             try shapes.ole(out, n, level + 1, ordinal);
         } else {

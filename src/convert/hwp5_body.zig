@@ -385,6 +385,27 @@ const Paragraph = struct {
         return prefix;
     }
 
+    // A stale tail must not erase the preceding full lines. Only retain
+    // strictly increasing, unsplit lines of plain text starting at zero.
+    fn overrunTail(q: *Paragraph, lines: S, first: *const N) bool {
+        if (q.mask != 0 or q.units() < 2 or lines.len == 0) return false;
+        var prev: u32 = 0;
+        var at: usize = 0;
+        while (at < lines.len) : (at += 36) {
+            const pos = std.mem.readInt(u32, lines[at..][0..4], .little);
+            if (if (at == 0) pos != 0 else pos <= prev) return false;
+            if (std.mem.readInt(u32, lines[at + 32 ..][0..4], .little) != 0x60000) return false;
+            prev = pos;
+        }
+        var cur: ?*const N = first;
+        while (cur) |line| : (cur = line.next) {
+            const pos = line.int(u32, "textpos", 0);
+            if (!line.is("lineseg") or line.int(u32, "flags", 0) != 0x60000 or pos <= prev or pos < q.units()) return false;
+            prev = pos;
+        }
+        return true;
+    }
+
     fn finish(q: *Paragraph, out: *B, p: *const N, last: bool) !void {
         const count = q.runs.bytes().len / 8;
         if (count > 65535) return error.LimitExceeded;
@@ -412,7 +433,7 @@ const Paragraph = struct {
                     (q.mask & (1 << 11) != 0 or q.emptyWrap(lines.bytes(), line)) and
                     std.mem.readInt(u32, lines.bytes()[lines.bytes().len - 4 ..][0..4], .little) == 0x20000;
                 if ((pos >= q.units() and !terminal) or pos < prev or lines.bytes().len >= 65535 * 36) {
-                    lines.data.clearRetainingCapacity();
+                    if (object_prefix != null or pos < q.units() or !q.overrunTail(lines.bytes(), line)) lines.data.clearRetainingCapacity();
                     try q.info.losses.add(.formatting);
                     break;
                 }
