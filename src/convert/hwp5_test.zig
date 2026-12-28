@@ -16,18 +16,23 @@ fn build(a: A, body: S, manifest: S, extra: []const store.Source) !S {
     return buildWithColors(a, body, manifest, extra, null);
 }
 fn buildWithColors(a: A, body: S, manifest: S, extra: []const store.Source, version: ?S) !S {
-    return buildWithHeader(a, body, manifest, extra, version, null);
+    return buildWithXml(a, body, manifest, extra, .{ .version = version });
 }
-fn buildWithHeader(a: A, body: S, manifest: S, extra: []const store.Source, version: ?S, header_extra: ?S) !S {
+const XmlParts = struct { version: ?S = null, refs: ?S = null, after_refs: ?S = null, settings: ?S = null };
+fn buildWithXml(a: A, body: S, manifest: S, extra: []const store.Source, xml: XmlParts) !S {
+    const version = xml.version;
     const input = try @import("../new_document/root.zig").hwpx(a);
     const source = try zip.open(a, input, .{});
     var parts: std.ArrayList(store.Source) = .empty;
     for (source.entries) |part| {
         var data: S = try source.decode(part, 1 << 20);
-        if (header_extra != null and eq(part.name, "Contents/header.xml")) {
+        if (xml.settings != null and eq(part.name, "settings.xml")) {
+            data = xml.settings.?;
+        } else if ((xml.refs != null or xml.after_refs != null) and eq(part.name, "Contents/header.xml")) {
             const mark = "</hh:refList>";
-            const stop_at = (std.mem.indexOf(u8, data, mark) orelse return error.MissingRefList) + mark.len;
-            data = try std.mem.concat(a, u8, &.{ data[0..stop_at], header_extra.?, "</hh:head>" });
+            const i = std.mem.indexOf(u8, data, mark) orelse return error.MissingRefList;
+            data = try std.mem.concat(a, u8, &.{ data[0..i], xml.refs orelse "", mark, xml.after_refs orelse data[i + mark.len ..] });
+            if (xml.after_refs != null) data = try std.mem.concat(a, u8, &.{ data, "</hh:head>" });
         } else if (version != null and eq(part.name, "version.xml")) {
             data = version.?;
         } else if (version != null and eq(part.name, "Contents/header.xml")) {
@@ -89,6 +94,31 @@ test "reverse HWPX declines unpaired and ambiguous fields without losing visible
         try expect(has(got.losses, "unknown_field") and !has(got.section, "fieldBegin") and has(got.section, "글"));
     }
 }
+test "reverse HWPX keeps validated field semantics when an auxiliary identifier or flag cannot round trip" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const click_head = start ++ "<hp:ctrl><hp:fieldBegin id='10' name='소속' type='CLICK_HERE' fieldid='800000002'>" ++
+        "<hp:parameters><hp:integerParam name='Prop'>9</hp:integerParam>" ++
+        "<hp:stringParam name='Command'>Clickhere:set:46:Direction:wstring:4:소속관서 HelpState:wstring:0:  </hp:stringParam>" ++
+        "<hp:stringParam name='Direction'>소속관서</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl><hp:t>본문</hp:t>";
+    const ref_head = start ++ "<hp:ctrl><hp:fieldBegin id='10' type='CROSSREF'><hp:parameters>" ++
+        "<hp:integerParam name='Prop'>0</hp:integerParam><hp:booleanParam name='Fiexde'>1</hp:booleanParam>" ++
+        "<hp:stringParam name='Command'>?문서;6;0;0;0;</hp:stringParam><hp:stringParam name='RefPath'>";
+    const ref_tail = "</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl><hp:t>본문</hp:t>" ++
+        "<hp:ctrl><hp:fieldEnd beginIDRef='10'/></hp:ctrl>" ++ stop;
+    const click_field = try round(a, try build(a, click_head ++ "<hp:ctrl><hp:fieldEnd beginIDRef='10' fieldid='800000002'/></hp:ctrl>" ++ stop, "", &.{}));
+    try expect(has(click_field.losses, "formatting") and !has(click_field.losses, "unknown_field"));
+    try expect(has(click_field.section, "name=\"소속\"") and has(click_field.section, "소속관서") and has(click_field.section, "fieldEnd"));
+    const reference = try round(a, try build(a, ref_head ++ "?문서;" ++ ref_tail, "", &.{}));
+    try expect(has(reference.losses, "formatting") and !has(reference.losses, "unknown_field"));
+    try expect(has(reference.section, "type=\"CROSSREF\"") and has(reference.section, "?문서;6;0;0;0;"));
+    for ([_]S{ click_head ++ "<hp:ctrl><hp:fieldEnd beginIDRef='10' fieldid='800000003'/></hp:ctrl>" ++ stop, ref_head ++ "?다름;" ++ ref_tail }) |body| {
+        const rejected = try round(a, try build(a, body, "", &.{}));
+        try expect(has(rejected.losses, "unknown_field") and !has(rejected.section, "fieldBegin") and has(rejected.section, "본문"));
+    }
+}
+
 test "reverse HWPX binds memo commands and lists by index" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -159,6 +189,98 @@ test "reverse HWPX verifies a package-local chart and rejects mismatched XML or 
             try expect(got.output.find("BinData/ole1.ole") == null);
         }
     }
+}
+
+test "reverse HWPX carries the stored caret and only complete PrintInfo settings in both directions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const prefix = "<ha:HWPApplicationSetting xmlns:ha='http://www.hancom.co.kr/hwpml/2011/app' xmlns:c='urn:oasis:names:tc:opendocument:xmlns:config:1.0'>" ++
+        "<ha:CaretPosition listIDRef='3' paraIDRef='5' pos='24'/><c:config-item-set name='PrintInfo'>" ++
+        "<c:config-item name='PrintMethod' type='short'>4</c:config-item>" ++
+        "<c:config-item name='PrintAutoHeadNote' type='boolean'>false</c:config-item>" ++
+        "<c:config-item name='PrintCropMark' type='short'>0</c:config-item>" ++
+        "<c:config-item name='BinderHoleType' type='short'>0</c:config-item>" ++
+        "<c:config-item name='ZoomY' type='short'>100</c:config-item>" ++
+        "<c:config-item name='ZoomX' type='short'>100</c:config-item>" ++
+        "<c:config-item name='PrintAutoFootNote' type='boolean'>false</c:config-item>";
+    const suffix = "</c:config-item-set></ha:HWPApplicationSetting>";
+    inline for (.{ "", "<c:config-item name='OverlapSize' type='short'>0</c:config-item>", "<c:config-item name='ZoomY' type='short'>100</c:config-item>", "<c:config-item name='OverlapSize' type='short'>12</c:config-item>", "<c:config-item name='OverlapSize' type='boolean'>false</c:config-item>" }, 0..) |item, i| {
+        const input = try buildWithXml(a, start ++ stop, "", &.{}, .{ .settings = prefix ++ item ++ suffix });
+        const got = try round(a, input);
+        const settings = try got.output.decode(got.output.find("settings.xml").?, 8192);
+        try expect(has(settings, "listIDRef=\"3\" paraIDRef=\"5\" pos=\"24\""));
+        if (i < 2) {
+            try std.testing.expectEqualStrings("[]", got.losses);
+            try expect(has(settings, "name=\"PrintMethod\" type=\"short\">4<"));
+            try expect(has(settings, "OverlapSize") == (i == 1));
+        } else try expect(has(got.losses, "formatting") and !has(settings, "PrintInfo"));
+    }
+}
+
+test "reverse HWPX rejects truncated, duplicate and inconsistent HWP print records" {
+    const Print = @import("document_settings.zig").Print;
+    var b: [80]u8 = undefined;
+    _ = try std.fmt.hexToBytes(&b, "1c02010000000702008007020800000006400600040000000e400600000000000a4006000000000010400700000000001d400600000000001a400600000000001f400700640000002040070064000000");
+    const ok = Print.fromHwp(&b).?;
+    try expect(ok.overlap and ok.method == 4);
+    for (0..b.len) |n| try expect(Print.fromHwp(b[0..n]) == null);
+    for ([_]usize{ 0, 6, 8, 10, 12, 18, 21, 60, 68 }) |at| {
+        var mutated = b;
+        mutated[at] ^= 0x10;
+        try expect(Print.fromHwp(&mutated) == null);
+    }
+    b[24] = b[32];
+    try expect(Print.fromHwp(&b) == null);
+}
+
+test "reverse HWPX preserves memo styles, section references, first page visibility and line numbering" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const styles = "<hh:memoProperties itemCnt='2'>" ++
+        "<hh:memoPr id='61' width='15591' lineWidth='3' lineType='SOLID' lineColor='#A9A9A9' fillColor='#CBFF99' activeColor='#FDBCDD' memoType='NOMAL'/>" ++
+        "<hh:memoPr id='32' width='14900' lineWidth='5' lineType='DASH' lineColor='#012345' fillColor='#123456' activeColor='#ABCDEF' memoType='USER_INSERT'/>" ++
+        "</hh:memoProperties>";
+    const input = try buildWithXml(a, start ++ "<hp:secPr memoShapeIDRef='32' textDirection='VERTICAL' textVerticalWidthHead='1'>" ++
+        "<hp:visibility border='HIDE_FIRST' fill='SHOW_FIRST' showLineNumber='1'/>" ++
+        "<hp:lineNumberShape restartType='2' countBy='5' distance='450' startNumber='7'/></hp:secPr><hp:t>세로</hp:t>" ++ stop, "", &.{}, .{ .refs = styles });
+    const got = try round(a, input);
+    try std.testing.expectEqualStrings("[]", got.losses);
+    const header = try got.output.decode(got.output.find("Contents/header.xml").?, 1 << 20);
+    try expect(has(header, "<hh:memoProperties itemCnt=\"2\">"));
+    try expect(has(header, "<hh:memoPr id=\"1\" width=\"15591\" lineWidth=\"3\" lineType=\"SOLID\""));
+    try expect(has(header, "<hh:memoPr id=\"2\" width=\"14900\" lineWidth=\"5\" lineType=\"DASH\" lineColor=\"#012345\" fillColor=\"#123456\" activeColor=\"#ABCDEF\" memoType=\"USER_INSERT\""));
+    try expect(has(got.section, "memoShapeIDRef=\"2\" textVerticalWidthHead=\"1\""));
+    try expect(has(got.section, "textDirection=\"VERTICAL\""));
+    try expect(has(got.section, "border=\"HIDE_FIRST\" fill=\"SHOW_FIRST\""));
+    try expect(has(got.section, "showLineNumber=\"1\""));
+    try expect(has(got.section, "restartType=\"2\" countBy=\"5\" distance=\"450\" startNumber=\"7\""));
+    const invalid = try round(a, try buildWithXml(a, start ++ "<hp:secPr memoShapeIDRef='404'/><hp:t>본문</hp:t>" ++ stop, "", &.{}, .{ .refs = styles }));
+    try expect(has(invalid.losses, "formatting") and has(invalid.section, "memoShapeIDRef=\"0\""));
+}
+
+test "reverse HWPX preserves the exact header-only boilerplate and refuses undeclared script members" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const header = std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("var Documents = XHwpDocuments;\r\nvar Document = Documents.Active_XHwpDocument;\r\n"));
+    const manifest = "<opf:item id=\"headersc\" href=\"Scripts/headerScripts.js\" media-type=\"application/x-javascript ;charset=utf-16\"/>";
+    const files = [_]store.Source{
+        .{ .name = "Scripts/headerScripts.js", .bytes = header },
+        .{ .name = "Scripts/sourceScripts.js", .bytes = "unexpected" },
+    };
+    const body = start ++ "<hp:t>본문</hp:t>" ++ stop;
+    const got = try round(a, try build(a, body, manifest, files[0..1]));
+    try std.testing.expectEqualStrings("[]", got.losses);
+    try expect(eq(header, try got.output.decode(got.output.find("Scripts/headerScripts.js").?, 512)));
+    try expect(got.output.find("Scripts/sourceScripts.js") == null);
+    const hpf = try got.output.decode(got.output.find("Contents/content.hpf").?, 1 << 20);
+    try expect(has(hpf, "idref=\"headersc\"") and !has(hpf, "sourcesc"));
+    const hidden = try round(a, try build(a, body, manifest, &files));
+    try expect(has(hidden.losses, "script") and hidden.output.find("Scripts/headerScripts.js") == null);
+    const modified = try round(a, try build(a, body, manifest, &.{.{ .name = "Scripts/headerScripts.js", .bytes = header[0 .. header.len - 2] }}));
+    try expect(has(modified.losses, "script") and modified.output.find("Scripts/headerScripts.js") == null);
 }
 
 test "reverse HWPX round trips only the exact empty script pair" {
@@ -407,12 +529,12 @@ test "reverse HWPX keeps ordered UTF-16 prohibition lists and compatibility targ
     const begin_words = "<hh:forbiddenWordList itemCnt='4'><hh:forbiddenWord>";
     const rest = "</hh:forbiddenWord><hh:forbiddenWord/><hh:forbiddenWord>IAA=</hh:forbiddenWord><hh:forbiddenWord>KQA=</hh:forbiddenWord></hh:forbiddenWordList>" ++
         "<hh:compatibleDocument targetProgram='HWP200X'><hh:layoutCompatibility/></hh:compatibleDocument>";
-    const good = try round(a, try buildWithHeader(a, start ++ stop, "", &.{}, null, begin_words ++ "IQ A=\n" ++ rest));
+    const good = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .after_refs = begin_words ++ "IQ A=\n" ++ rest }));
     try std.testing.expectEqualStrings("[]", good.losses);
     const header = try good.output.decode(good.output.find("Contents/header.xml").?, 1 << 20);
     try expect(has(header, "targetProgram=\"HWP200X\"") and has(header, "<hh:forbiddenWord>IQA=</hh:forbiddenWord><hh:forbiddenWord></hh:forbiddenWord>"));
     for ([_]S{ "IQ==", "!!==" }) |bad| {
-        const got = try round(a, try buildWithHeader(a, start ++ stop, "", &.{}, null, try std.mem.concat(a, u8, &.{ begin_words, bad, rest })));
+        const got = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .after_refs = try std.mem.concat(a, u8, &.{ begin_words, bad, rest }) }));
         try expect(has(got.losses, "formatting"));
     }
 }
