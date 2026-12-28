@@ -372,6 +372,50 @@ test "reverse HWPX round trips only the exact empty script pair" {
     }
 }
 
+test "reverse HWPX preserves empty form events but rejects extra instructions, punctuation and mixed paths" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const header = std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("var Documents = XHwpDocuments;\r\nvar Document = Documents.Active_XHwpDocument;\r\n"));
+    const tail = "()\r\n{\r\n\t//todo : \r\n}\r\n";
+    const first = "function OnDocument_New" ++ tail;
+    const valid = first ++ "function OnBox1_Click" ++ tail ++ "\r\nfunction OnText2_DblClick" ++ tail ++ "\r\n";
+    const manifest = "<opf:item id='headersc' href='Scripts/headerScripts' media-type='application/x-javascript ;charset=utf-16'/>" ++
+        "<opf:item id='sourcesc' href='Scripts/sourceScripts' media-type='application/x-javascript ;charset=utf-16'/>";
+    for ([_]S{ valid, valid ++ " ", first ++ "function OnX_Click(){}" ++ tail, first ++ "function OnX_Click()\r\n{\r\n\tRun()\r\n}\r\n", first ++ "function OnX_Open" ++ tail, first ++ "function OnX\u{2028}Y_Click" ++ tail, valid, valid }, 0..) |text, i| {
+        const bytes = std.mem.sliceAsBytes(try std.unicode.utf8ToUtf16LeAlloc(a, text));
+        const names = if (i == 7) try std.mem.replaceOwned(u8, a, manifest, "sourceScripts'", "sourceScripts.js'") else manifest;
+        const input = try build(a, start ++ "<hp:t>form</hp:t>" ++ stop, names, &.{
+            .{ .name = "Scripts/headerScripts", .bytes = header },
+            .{ .name = if (i == 7) "Scripts/sourceScripts.js" else "Scripts/sourceScripts", .bytes = bytes[0 .. bytes.len - @as(usize, @intFromBool(i == 6))] },
+        });
+        const back = try round(a, input);
+        if (i == 0) {
+            try std.testing.expectEqualStrings("[]", back.losses);
+            try std.testing.expectEqualSlices(u8, bytes, try back.output.decode(back.output.find("Scripts/sourceScripts.js").?, 4096));
+        } else try expect(has(back.losses, "script") and back.output.find("Scripts/sourceScripts.js") == null);
+    }
+}
+
+test "reverse HWPX preserves highlights on an empty paragraph and around an inline object" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const pen = "<hp:markpenBegin color='#347856'/>";
+    const close = "<hp:markpenEnd/>";
+    const before = start ++ "<hp:t>head</hp:t>" ++ stop;
+    const empty = start ++ "<hp:t>" ++ pen ++ close ++ "</hp:t>" ++ stop;
+    const box = start ++ pen ++ "<hp:rect id='5'>" ++ size ++ "</hp:rect><hp:t>" ++ close ++ "</hp:t>" ++ stop;
+    const back = try round(a, try build(a, before ++ empty ++ box, "", &.{}));
+    try std.testing.expectEqualStrings("[]", back.losses);
+    try expect(has(back.section, "<hp:t><hp:markpenBegin color=\"#347856\"/><hp:markpenEnd/></hp:t>"));
+    try expect(has(back.section, "<hp:markpenBegin color=\"#347856\"/><hp:rect "));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, back.section, "<hp:markpenEnd/>"));
+    const mixed = start ++ "<hp:t>" ++ pen ++ close ++ "A" ++ pen ++ "B" ++ close ++ "</hp:t>" ++ stop;
+    const bad = try round(a, try build(a, before ++ mixed, "", &.{}));
+    try expect(has(bad.losses, "formatting") and has(bad.section, "A<hp:markpenBegin") and has(bad.section, "B<hp:markpenEnd"));
+}
+
 test "reverse HWPX uses the source color profile in both directions" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -878,6 +922,73 @@ test "reverse HWPX admits only matching native art data with a bounded presentat
             try std.testing.expectEqualStrings("[]", got.losses);
             try std.testing.expectEqualSlices(u8, payload, try got.output.decode(got.output.find("BinData/ole1.ole").?, 1 << 20));
         } else try expect(has(got.losses, "unknown_object") and !has(got.section, "<hp:ole "));
+    }
+}
+
+test "reverse HWPX retains a bounded numeric workbook and a static drawing but downgrades unexpected records" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const payloads = @import("legacy_payload.zig");
+    const sheet_id = "\xee\x7a\x4f\xce\xd0\xdc\x6a\x45\x8d\x34\xaf\xe4\xb2\x58\x35\x87";
+    const drawing_id = "\x14\x1a\x02\x00\x00\x00\x00\x00\xc0\x00\x00\x00\x00\x00\x00\x46";
+    const zeros = @as([12]u8, @splat(0));
+    const globals = "\x09\x08\x10\x00\x01\x10\x05\x00" ++ zeros ++
+        "\x85\x00\x0a\x00\x26\x00\x00\x00\x00\x00\x01\x00X\x00\x0a\x00\x00\x00";
+    const sheet = "\x09\x08\x10\x00\x01\x10\x10\x00" ++ zeros ++
+        "\x00\x02\x0e\x00\x05\x00\x00\x00\x06\x00\x00\x00\x02\x00\x03\x00\x00\x00" ++
+        "\xbd\x00\x0e\x00\x05\x00\x00\x00\x02\x00\x00\x00\x00\x00\xf0\x3f\x02\x00\x0a\x00\x00\x00";
+    const book = globals ++ sheet;
+    const desc = "\x01\x00\xfe\xff" ++ @as([8]u8, @splat(0)) ++ drawing_id ++
+        "\x11\x00\x00\x00Microsoft Visio \x00\x11\x00\x00\x00VISIO 6.0 Shapes\x00\x11\x00\x00\x00Visio.Drawing.11\x00\xf4\x39\xb2\x71" ++ zeros;
+    var draw: [64]u8 = @splat(0);
+    @memcpy(draw[0..20], "Visio (TM) Drawing\r\n");
+    draw[26] = 6;
+    draw[28] = draw.len;
+    draw[36] = 20;
+    draw[44] = 54;
+    draw[48] = 10;
+    for (0..book.len) |len| try expect(!payloads.workbook(book[0..len]));
+    for (0..draw.len) |len| try expect(!payloads.drawing(draw[0..len]));
+    for (0..desc.len) |len| try expect(!payloads.component(desc[0..len], drawing_id));
+    var image: [64]u8 = undefined;
+    _ = try std.fmt.hexToBytes(&image, "ffffffff030000000400000001000000ffffffff0200000000000000d0070000d0070000180000000100090000030c0000000000030000000000030000000000");
+    for (0..10) |i| {
+        const drawing = i == 1 or i == 4 or i == 6;
+        var data = try a.dupe(u8, if (drawing) &draw else book);
+        switch (i) {
+            2 => data[24] += 1, // sheet offset
+            3 => data[globals.len + 20 + 18] = 6, // formula in place of numeric cells
+            4 => data[48] += 1,
+            5 => data[globals.len + 6] = 0x40, // macro sheet
+            8 => data[data.len - 6] = 4, // wrong end column
+            9 => { // The inclusive column count would overflow u16.
+                @memset(data[data.len - 14 ..][0..2], 0);
+                @memset(data[data.len - 6 ..][0..2], 0xff);
+            },
+            else => {},
+        }
+        var flags: [20]u8 = @splat(0);
+        flags[0] = 1;
+        flags[3] = 2;
+        flags[4] = if (drawing) 4 else 0;
+        const nodes = [_]writer.Node{
+            .{ .name = "Root Entry", .kind = 5, .clsid = if (drawing) drawing_id.* else sheet_id.* },
+            .{ .name = "\x01Ole", .parent = 0, .content = &flags },
+            .{ .name = "\x02OlePres000", .parent = 0, .content = &image },
+            .{ .name = if (drawing) "VisioDocument" else "Workbook", .parent = 0, .content = data },
+            .{ .name = if (drawing) "\x01CompObj" else "extra", .parent = 0, .content = desc },
+        };
+        const n: usize = if (i == 6) 4 else if (drawing or i == 7) 5 else 4;
+        const storage = try wrapStorage(a, nodes[0..n]);
+        const got = try round(a, try build(a, if (drawing) oleStart ++ "STATIC" ++ oleStop else oleStart ++ "EMBEDDED" ++ oleStop, oleManifest, &.{.{ .name = "BinData/test.ole", .bytes = storage }}));
+        if (i <= 1) {
+            try std.testing.expectEqualStrings("[]", got.losses);
+            try std.testing.expectEqualSlices(u8, storage, try got.output.decode(got.output.find("BinData/ole1.ole").?, 1 << 20));
+        } else {
+            try expect(has(got.losses, "unknown_object") and got.output.find("BinData/ole1.ole") == null);
+            try std.testing.expectEqualSlices(u8, image[40..], try got.output.decode(got.output.find("BinData/image1.wmf").?, 128));
+        }
     }
 }
 
