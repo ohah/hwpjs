@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { decodeHwp5MasterPages } from '../js/hwp5-master-pages.mjs';
+import { readHwp5MasterPages } from '../web/preview/hwp5-master-page-facts.mjs';
+import { attachHwp5MasterPages } from '../web/preview/hwp5-master-page-content.mjs';
+import { hwp5MasterPageProjection } from '../web/preview/hwp5-master-page-apart.mjs';
 import { deflateRawSync } from 'node:zlib';
 import {
   masterPageFacts,
@@ -171,5 +175,70 @@ test('바탕쪽 하나를 그 구역의 용지에 놓인 문서로 만든다', a
   assert.equal(
     withPageNumbers([...made.matchAll(/<hp:t>[^<]*/g)].join('|'), texts),
     '<hp:t>iv)|<hp:t>둘|<hp:t>12)',
+  );
+});
+
+test('HWP5 keeps body paragraphs between ordinary and last-page master ranges', () => {
+  const page = { empty: false, objects: false, numbers: [] };
+  const wire = {
+    flags: 1 << 29,
+    first_node: 4,
+    end_node: 9,
+    pages: [
+      { ...page, side: 'both' },
+      { ...page, side: 'other' },
+    ],
+  };
+  const decode = (last_page) =>
+    decodeHwp5MasterPages(new TextEncoder().encode(JSON.stringify({ ...wire, last_page })));
+  const report = decode({ first_node: 25, end_node: 42 });
+  const editor = {
+    sectionCount: () => 1,
+    masterPages: () => report,
+    masterPageSources: () => [
+      {
+        owner_node: 2,
+        list_node: 4,
+        paragraph_count: 1,
+        list_attributes: 0,
+        list_unknown: 0,
+        width: 200,
+        height: 200,
+        text_reference: 0,
+        number_reference: 0,
+        extra_bytes: 0,
+        extra_nonzero: false,
+      },
+    ],
+  };
+  const facts = readHwp5MasterPages(editor);
+  const placed = placeMasterPages(
+    { ...facts, masters: [...facts.masters.values()] },
+    {},
+    { state: 'paginated', pages: [{ section: 0 }, { section: 0 }] },
+  );
+  assert.deepEqual(
+    placed.map((x) => x.keys),
+    [['0:0'], ['0:1']],
+  );
+  const rows = [5, 12, 26].map((source_node, paragraph) => ({
+    section: 0,
+    paragraph,
+    source_node,
+  }));
+  const input = attachHwp5MasterPages(editor, {
+    paragraphs: rows,
+    currentParagraphFlows: [
+      { ...rows[0], host: 'master_page', list_node: 4, parent_node: 2 },
+      ...rows.slice(1),
+    ],
+  });
+  assert.deepEqual(input.masterPageSourceErrors, []);
+  assert.deepEqual(hwp5MasterPageProjection(input).content.paragraphs, [rows[1]]);
+  assert.throws(() => decode({ first_node: 7, end_node: 35 }), /InvalidHwp5MasterPages/);
+  assert.throws(() => decode({ first_node: 25, end_node: 25 }), /InvalidHwp5MasterPages/);
+  assert.equal(
+    readHwp5MasterPages({ ...editor, masterPages: () => decode(undefined) }).masters.size,
+    1,
   );
 });

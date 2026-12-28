@@ -29,6 +29,13 @@ fn buildWithXml(a: A, body: S, manifest: S, extra: []const store.Source, xml: Xm
         if (xml.settings != null and eq(part.name, "settings.xml")) {
             data = xml.settings.?;
         } else if ((xml.refs != null or xml.after_refs != null) and eq(part.name, "Contents/header.xml")) {
+            if (xml.refs) |refs| {
+                if (has(refs, "<hh:styles ")) {
+                    const from = std.mem.indexOf(u8, data, "<hh:styles ") orelse return error.MissingStyles;
+                    const to = std.mem.indexOf(u8, data, "</hh:styles>") orelse return error.MissingStyles;
+                    data = try std.mem.concat(a, u8, &.{ data[0..from], data[to + "</hh:styles>".len ..] });
+                }
+            }
             const mark = "</hh:refList>";
             const i = std.mem.indexOf(u8, data, mark) orelse return error.MissingRefList;
             data = try std.mem.concat(a, u8, &.{ data[0..i], xml.refs orelse "", mark, xml.after_refs orelse data[i + mark.len ..] });
@@ -133,6 +140,39 @@ test "reverse HWPX binds memo commands and lists by index" {
     try std.testing.expectEqualStrings("[]", got.losses);
     try expect(has(got.section, "type=\"MEMO\"") and has(got.section, "MEMO/65535/4/"));
     try expect(has(got.section, "메모 내용") and has(got.section, "본문"));
+    // The binary format also allows the marker/list in a different
+    // section from its anchor. Move only the list, never its field.
+    const next = "<hp:p pageBreak='1'><hp:run><hp:secPr/><hp:ctrl><hp:colPr/></hp:ctrl><hp:t>둘째</hp:t>" ++ stop;
+    const source = try @import("hwp5.zig").convert(a, try build(a, start ++ memo ++ stop ++ next, "", &.{}));
+    var file = try @import("../cfb/reader.zig").File.open(a, source.bytes, .{ .strict = true });
+    const first = try file.readStream(a, "/BodyText/Section0");
+    const last = try file.readStream(a, "/BodyText/Section1");
+    var it = @import("../hwp5/record.zig").Iterator.init(first, .{});
+    const at = while (try it.next()) |rec| {
+        if (rec.tag == 93) break rec.offset;
+    } else return error.MissingMemo;
+    const joined = try std.mem.concat(a, u8, &.{ last, first[at..] });
+    for (0..3) |mode| {
+        const cfb = try writer.write(a, &.{
+            .{ .name = "Root Entry", .kind = 5 },
+            .{ .name = "FileHeader", .parent = 0, .content = try file.readStream(a, "/FileHeader") },
+            .{ .name = "DocInfo", .parent = 0, .content = try file.readStream(a, "/DocInfo") },
+            .{ .name = "BodyText", .parent = 0, .kind = 1 },
+            .{ .name = "Section0", .parent = 3, .content = if (mode == 2) first else first[0..at] },
+            .{ .name = "Section1", .parent = 3, .content = if (mode == 1) last else joined },
+        }, .{});
+        const converted = try @import("root.zig").hwpx(a, cfb);
+        const zip_out = try zip.open(a, converted.bytes, .{});
+        const xml = try zip_out.decode(zip_out.find(section_name).?, 32768);
+        const other = try zip_out.decode(zip_out.find("Contents/section1.xml").?, 32768);
+        try expect(has(xml, "본문") and has(other, "둘째") and !has(other, "메모 내용"));
+        if (mode == 0) {
+            try std.testing.expectEqualStrings("[]", converted.losses);
+            try expect(has(xml, "메모 내용") and has(xml, "<hp:subList"));
+        } else {
+            try expect(has(converted.losses, "unknown_field") and has(xml, "MEMO/65535/4/") and !has(xml, "type=\"MEMO\""));
+        }
+    }
     const bad = try std.mem.replaceOwned(u8, a, start ++ memo ++ stop, "65535/4/", "65535/8/");
     const rejected = try round(a, try build(a, bad, "", &.{}));
     try expect(has(rejected.losses, "unknown_field") and !has(rejected.section, "type=\"MEMO\""));
@@ -205,6 +245,16 @@ test "reverse HWPX carries the stored caret and only complete PrintInfo settings
         "<c:config-item name='ZoomX' type='short'>100</c:config-item>" ++
         "<c:config-item name='PrintAutoFootNote' type='boolean'>false</c:config-item>";
     const suffix = "</c:config-item-set></ha:HWPApplicationSetting>";
+    for ([_]S{ "1", "2" }, 0..) |mark, index| {
+        const tag = try std.fmt.allocPrint(a, "name='PrintCropMark' type='short'>{s}<", .{mark});
+        const xml = try std.mem.replaceOwned(u8, a, prefix ++ suffix, "name='PrintCropMark' type='short'>0<", tag);
+        const result = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .settings = xml }));
+        const decoded = try result.output.decode(result.output.find("settings.xml").?, 8192);
+        if (index == 0) {
+            try std.testing.expectEqualStrings("[]", result.losses);
+            try expect(has(decoded, "name=\"PrintCropMark\" type=\"short\">1<"));
+        } else try expect(has(result.losses, "formatting") and !has(decoded, "PrintInfo"));
+    }
     inline for (.{ "", "<c:config-item name='OverlapSize' type='short'>0</c:config-item>", "<c:config-item name='ZoomY' type='short'>100</c:config-item>", "<c:config-item name='OverlapSize' type='short'>12</c:config-item>", "<c:config-item name='OverlapSize' type='boolean'>false</c:config-item>" }, 0..) |item, i| {
         const input = try buildWithXml(a, start ++ stop, "", &.{}, .{ .settings = prefix ++ item ++ suffix });
         const got = try round(a, input);
@@ -230,6 +280,11 @@ test "reverse HWPX rejects truncated, duplicate and inconsistent HWP print recor
         mutated[at] ^= 0x10;
         try expect(Print.fromHwp(&mutated) == null);
     }
+    var marked = b;
+    marked[60] = 1;
+    try expect(Print.fromHwp(&marked) != null);
+    marked[60] = 2;
+    try expect(Print.fromHwp(&marked) == null);
     b[24] = b[32];
     try expect(Print.fromHwp(&b) == null);
 }
@@ -256,6 +311,15 @@ test "reverse HWPX preserves memo styles, section references, first page visibil
     try expect(has(got.section, "border=\"HIDE_FIRST\" fill=\"SHOW_FIRST\""));
     try expect(has(got.section, "showLineNumber=\"1\""));
     try expect(has(got.section, "restartType=\"2\" countBy=\"5\" distance=\"450\" startNumber=\"7\""));
+    for ([_]S{ "USER_DELETE", "USER_UPDATE", "UNKNOWN" }, 0..) |kind, index| {
+        const refs = try std.mem.replaceOwned(u8, a, styles, "USER_INSERT", kind);
+        const variant = try round(a, try buildWithXml(a, start ++ "<hp:secPr memoShapeIDRef='32'/><hp:t>본문</hp:t>" ++ stop, "", &.{}, .{ .refs = refs }));
+        const xml = try variant.output.decode(variant.output.find("Contents/header.xml").?, 32768);
+        if (index < 2) {
+            try std.testing.expectEqualStrings("[]", variant.losses);
+            try expect(has(xml, kind) and has(variant.section, "memoShapeIDRef=\"2\""));
+        } else try expect(has(variant.losses, "formatting") and !has(xml, kind));
+    }
     const invalid = try round(a, try buildWithXml(a, start ++ "<hp:secPr memoShapeIDRef='404'/><hp:t>본문</hp:t>" ++ stop, "", &.{}, .{ .refs = styles }));
     try expect(has(invalid.losses, "formatting") and has(invalid.section, "memoShapeIDRef=\"0\""));
 }
@@ -326,6 +390,81 @@ test "reverse HWPX uses the source color profile in both directions" {
         try expect(has(header, "type=\"RADIAL\" angle=\"45\" centerX=\"34\" centerY=\"59\" step=\"42\" colorNum=\"2\" stepCenter=\"53\" alpha=\"11\""));
         try expect(has(header, if (index == 0) "<hc:color value=\"#E7E7A5\"" else "<hc:color value=\"#A5E7E7\""));
     }
+}
+
+test "reverse HWPX reads the native connector ID only with matching flat bounds and arrows" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const body = start ++ "<hp:unknownObj nativectrlid='610496364' id='12' href=''><hp:orgSz width='100' height='100'/><hp:curSz width='200' height='0'/>" ++
+        "<hp:renderingInfo><hc:transMatrix/><hc:scaMatrix e1='2' e2='0' e3='0' e4='0' e5='0' e6='0'/><hc:rotMatrix/></hp:renderingInfo>" ++
+        "<hp:lineShape headStyle='NORMAL' tailStyle='ARROW' width='33' style='SOLID'/>" ++
+        "<hc:pt0 x='0' y='0'/><hc:pt1 x='400' y='0'/><hc:pt2 x='400' y='0'/><hc:pt3 x='0' y='0'/>" ++
+        "<hp:sz width='200' height='0'/><hp:pos/></hp:unknownObj>" ++ stop;
+    const got = try round(a, try build(a, body, "", &.{}));
+    try std.testing.expectEqualStrings("[]", got.losses);
+    try expect(has(got.section, "<hp:connectLine") and has(got.section, "STRAIGHT_ONEWAY") and has(got.section, "tailStyle=\"ARROW\""));
+    try expect(has(got.section, "x=\"100\" y=\"100\""));
+    for ([_]S{ "610496364", "x='400'", "e1='2'", "tailStyle='ARROW'" }) |token| {
+        const bad = try std.mem.replaceOwned(u8, a, body, token, if (token[0] == '6') "610496365" else "");
+        const rejected = try round(a, try build(a, bad, "", &.{}));
+        try expect(has(rejected.losses, "unknown_object") and !has(rejected.section, "<hp:connectLine"));
+    }
+}
+
+test "reverse HWPX keeps active style references and normalizes dangling paragraph options only on CHAR" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const refs = "<hh:styles itemCnt='1'><hh:style id='0' name='emphasis' type='CHAR' paraPrIDRef='9999999' charPrIDRef='0' nextStyleIDRef='0'/></hh:styles>";
+    const got = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .refs = refs }));
+    try std.testing.expectEqualStrings("[]", got.losses);
+    const header = try got.output.decode(got.output.find("Contents/header.xml").?, 32768);
+    try expect(has(header, "name=\"emphasis\"") and has(header, "type=\"CHAR\"") and has(header, "paraPrIDRef=\"0\""));
+    const dangling = try std.mem.replaceOwned(u8, a, refs, "nextStyleIDRef='0'", "nextStyleIDRef='117'");
+    const optional = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .refs = dangling }));
+    try std.testing.expectEqualStrings("[]", optional.losses);
+    const styles = try optional.output.decode(optional.output.find("Contents/header.xml").?, 32768);
+    try expect(has(styles, "charPrIDRef=\"0\" nextStyleIDRef=\"0\""));
+    const pair = "<hh:styles itemCnt='2'><hh:style id='0' type='CHAR' nextStyleIDRef='117'/><hh:style id='117' type='PARA'/></hh:styles>";
+    const valid = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .refs = pair }));
+    const preserved = try valid.output.decode(valid.output.find("Contents/header.xml").?, 32768);
+    try expect(has(preserved, "nextStyleIDRef=\"1\"") and eq(valid.losses, "[]"));
+    const broken = try std.mem.replaceOwned(u8, a, refs, "charPrIDRef='0'", "charPrIDRef='7'");
+    const missing_char = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .refs = broken }));
+    try expect(has(missing_char.losses, "formatting"));
+    const invalid = try std.mem.replaceOwned(u8, a, refs, "CHAR", "PARA");
+    const unresolved = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .refs = invalid }));
+    try expect(has(unresolved.losses, "formatting"));
+}
+
+test "reverse HWPX paged section definitions own distinct HWP streams and retain original warning positions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const first = start ++ "<hp:secPr><hp:pagePr width='50000' height='76000'/></hp:secPr><hp:ctrl><hp:colPr/></hp:ctrl><hp:t>첫째</hp:t>" ++ stop;
+    const next = "<hp:p pageBreak='1'><hp:run><hp:secPr><hp:pagePr width='67000' height='82000'/></hp:secPr><hp:ctrl><hp:colPr/></hp:ctrl><hp:t>둘째</hp:t>" ++ stop;
+    const input = try build(a, first ++ next, "", &.{});
+    const got = try round(a, input);
+    try std.testing.expectEqualStrings("[]", got.losses);
+    try expect(has(got.section, "첫째") and !has(got.section, "둘째") and has(got.section, "width=\"50000\""));
+    const s1 = try got.output.decode(got.output.find("Contents/section1.xml").?, 32768);
+    try expect(has(s1, "둘째") and !has(s1, "첫째") and has(s1, "width=\"67000\""));
+    try expect(has(s1, "pageBreak=\"1\""));
+    const hwp = try @import("hwp5.zig").convert(a, input);
+    var file = try @import("../cfb/reader.zig").File.open(a, hwp.bytes, .{ .strict = true });
+    var meta = @import("../hwp5/record.zig").Iterator.init(try file.readStream(a, "/DocInfo"), .{});
+    try expect(std.mem.readInt(u16, (try meta.next()).?.payload[0..2], .little) == 2);
+    for ([_]S{ "/BodyText/Section0", "/BodyText/Section1" }, [_]u8{ 3, 7 }) |path, flags| {
+        var it = @import("../hwp5/record.zig").Iterator.init(try file.readStream(a, path), .{});
+        const head = (try it.next()).?;
+        try expect(head.tag == 66 and head.payload[11] == flags and head.payload[3] & 128 != 0);
+    }
+    const unknown = try round(a, try build(a, first ++ next ++ start ++ "<hp:unknownObj/>" ++ stop, "", &.{}));
+    try expect(has(unknown.losses, "\"paragraph\":2") and has(unknown.losses, "\"section\":0"));
+    const spanning = try round(a, try build(a, start ++ begin ++ stop ++ next ++ start ++ end ++ stop, "", &.{}));
+    try expect(spanning.output.find("Contents/section1.xml") == null and has(spanning.losses, "unknown_object"));
+    try expect(has(spanning.section, "fieldBegin") and has(spanning.section, "fieldEnd"));
 }
 
 test "reverse HWPX an empty paragraph keeps its run and implicit break without CR-only PARA_TEXT" {
@@ -522,6 +661,146 @@ test "reverse HWPX references one master and reports unresolved references" {
     try expect(has(missing.losses, "formatting"));
 }
 
+test "reverse HWPX expands a BOTH page border and places the last master after the final paragraph" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const head = "<masterPage" ++ @import("package.zig").name_spaces;
+    const page = head ++ " id='masterpage0' type='EVEN'><hp:subList textWidth='3600'>" ++ start ++ "<hp:t>ordinary</hp:t>" ++ stop ++ "</hp:subList></masterPage>";
+    const final_page = head ++ " id='masterpage1' type='LAST_PAGE'><hp:subList textWidth='2000'>" ++ start ++ "<hp:t>final</hp:t>" ++ stop ++ "</hp:subList></masterPage>";
+    const xml = start ++ "<hp:secPr masterPageCnt='2'><hp:pageBorderFill type='BOTH'><hp:offset left='320'/></hp:pageBorderFill>" ++
+        "<hp:masterPage idRef='masterpage0'/><hp:masterPage idRef='masterpage1'/></hp:secPr><hp:t>first</hp:t>" ++ stop ++
+        start ++ "<hp:t>second</hp:t>" ++ stop;
+    const manifest = "<opf:item id='masterpage0' href='Contents/masterpage0.xml' media-type='application/xml'/>" ++
+        "<opf:item id='masterpage1' href='Contents/masterpage1.xml' media-type='application/xml'/>";
+    const input = try build(a, xml, manifest, &.{ .{ .name = "Contents/masterpage0.xml", .bytes = page }, .{ .name = "Contents/masterpage1.xml", .bytes = final_page } });
+    const result = try @import("hwp5.zig").convert(a, input);
+    try std.testing.expectEqualStrings("[]", result.losses);
+    var file = try @import("../cfb/reader.zig").File.open(a, result.bytes, .{ .strict = true });
+    var it = @import("../hwp5/record.zig").Iterator.init(try file.readStream(a, "/BodyText/Section0"), .{});
+    var root: usize = 0;
+    var lists: usize = 0;
+    var borders: usize = 0;
+    var notes: usize = 0;
+    while (try it.next()) |item| switch (item.tag) {
+        66 => if (item.level == 0) {
+            root += 1;
+        },
+        74 => {
+            try expect(item.level == 2 and borders == 0);
+            notes += 1;
+        },
+        75 => {
+            try expect(item.level == 2 and std.mem.readInt(u16, item.payload[4..6], .little) == 320);
+            borders += 1;
+        },
+        72 => {
+            if (lists == 0) {
+                try expect(root == 1 and item.level == 2);
+            } else {
+                try expect(root == 2 and item.level == 1 and item.payload.len == 34);
+                try expect(item.payload[18] == 4 and std.mem.allEqual(u8, item.payload[19..], 0));
+            }
+            lists += 1;
+        },
+        else => {},
+    };
+    try expect(notes == 2 and borders == 3 and lists == 2);
+    const pages = @import("../hwp5/edit/master_page_document.zig");
+    const raw = try file.readStream(a, "/BodyText/Section0");
+    const report = (try pages.read(a, raw)).?;
+    try expect(report.pages.len == 2 and report.pages[1].side == .other);
+    const tail = report.last_page.?;
+    try expect(tail.first_node > report.end_node and tail.first_node < tail.end_node);
+    const copy = try a.dupe(u8, raw);
+    var again = @import("../hwp5/record.zig").Iterator.init(copy, .{});
+    var list_at: usize = 0;
+    for (0..tail.first_node + 1) |_| list_at = (try again.next()).?.offset;
+    copy[list_at + 4 + 18] = 5;
+    try expect((try pages.read(a, copy)).?.last_page == null);
+    try std.testing.expectError(error.InvalidMasterPage, pages.build(a, copy, 1, ""));
+    copy[list_at + 4 + 18] = 4;
+    copy[list_at + 4] = 2;
+    try expect((try pages.read(a, copy)).?.last_page == null);
+    const single = try pages.build(a, raw, 1, "");
+    var parsed = @import("../hwp5/record.zig").Iterator.init(single, .{});
+    try expect((try parsed.next()).?.level == 0);
+    const back = try round(a, input);
+    const last = try back.output.decode(back.output.find("Contents/masterpage1.xml").?, 65536);
+    try expect(has(last, "final") and has(last, "type=\"LAST_PAGE\"") and has(last, "textWidth=\"2000\""));
+    try expect(!has(back.section, "final") and has(back.section, "second"));
+}
+
+test "reverse HWPX maps inline object line ordinals past section and column markers" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const boxes = start ++ "<hp:rect id='2'>" ++ size ++ "</hp:rect><hp:rect id='3'>" ++ size ++ "</hp:rect></hp:run>" ++
+        "<hp:linesegarray><hp:lineseg textpos='0' vertsize='4200'/><hp:lineseg textpos='";
+    for ([_]S{ "1", "24", "16" }, [_]S{ "24", "24", "16" }) |pos, expected| {
+        const body = try std.mem.concat(a, u8, &.{ boxes, pos, "' vertpos='4300' vertsize='4200'/></hp:linesegarray></hp:p>" });
+        const back = try round(a, try build(a, body, "", &.{}));
+        try std.testing.expectEqualStrings("[]", back.losses);
+        try expect(has(back.section, try std.mem.concat(a, u8, &.{ "textpos=\"", expected, "\"" })));
+    }
+}
+
+test "reverse HWPX keeps the second wrap segment after an empty paragraph only on the same line" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const first = start ++ "<hp:t/></hp:run><hp:linesegarray>" ++
+        "<hp:lineseg textpos='0' flags='131072' vertpos='500' vertsize='1050' horzpos='0' horzsize='1610'/>";
+    const last = "</hp:linesegarray></hp:p>";
+    for ([_]S{
+        "<hp:lineseg textpos='1' flags='327680' vertpos='500' vertsize='1050' horzpos='4510' horzsize='2609'/>",
+        "<hp:lineseg textpos='1' flags='327680' vertpos='501' vertsize='1050' horzpos='4510' horzsize='2609'/>",
+        "<hp:lineseg textpos='1' flags='327680' vertpos='500' vertsize='1050' horzpos='1609' horzsize='2609'/>",
+        "<hp:lineseg textpos='2' flags='327680' vertpos='500' vertsize='1050' horzpos='4510' horzsize='2609'/>",
+    }, 0..) |piece, i| {
+        const body = try std.mem.concat(a, u8, &.{ start ++ "<hp:t>before</hp:t>" ++ stop, first, piece, last });
+        const back = try round(a, try build(a, body, "", &.{}));
+        if (i == 0) {
+            try std.testing.expectEqualStrings("[]", back.losses);
+            try expect(has(back.section, "textpos=\"1\"") and has(back.section, "horzpos=\"4510\""));
+        } else {
+            try expect(has(back.losses, "formatting") and !has(back.section, "textpos=\"1\""));
+        }
+    }
+}
+
+test "reverse HWPX compatibility target always has one layout child even for missing or unknown XML" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_]S{
+        "<hh:compatibleDocument targetProgram='MS_WORD'/>",
+        "<hh:compatibleDocument targetProgram='HWP201X'><hh:layoutCompatibility/></hh:compatibleDocument>",
+        "<hh:compatibleDocument targetProgram='HWP200X'><hh:layoutCompatibility><hh:unknown/></hh:layoutCompatibility></hh:compatibleDocument>",
+        "<hh:compatibleDocument targetProgram='MS_WORD'><hh:layoutCompatibility/><hh:layoutCompatibility/></hh:compatibleDocument>",
+    }, [_]u32{ 2, 0, 1, 2 }, 0..) |xml, target, i| {
+        const input = try buildWithXml(a, start ++ stop, "", &.{}, .{ .after_refs = xml });
+        const hwp = try @import("hwp5.zig").convert(a, input);
+        try expect(if (i < 2) eq(hwp.losses, "[]") else has(hwp.losses, "word_layout"));
+        var file = try @import("../cfb/reader.zig").File.open(a, hwp.bytes, .{ .strict = true });
+        var it = @import("../hwp5/record.zig").Iterator.init(try file.readStream(a, "/DocInfo"), .{});
+        var seen = false;
+        while (try it.next()) |item| {
+            try expect(item.tag != 31);
+            if (item.tag != 30) continue;
+            try expect(!seen and item.level == 0 and std.mem.readInt(u32, item.payload[0..4], .little) == target);
+            const child = (try it.next()) orelse return error.MissingLayoutRecord;
+            try expect(child.tag == 31 and child.level == 1 and eq(child.payload, &@as([20]u8, @splat(0))));
+            seen = true;
+        }
+        try expect(seen);
+        if (i == 0) {
+            const back = try @import("root.zig").hwpx(a, hwp.bytes);
+            try expect(!has(back.losses, "word_layout"));
+        }
+    }
+}
+
 test "reverse HWPX keeps ordered UTF-16 prohibition lists and compatibility target" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -538,6 +817,105 @@ test "reverse HWPX keeps ordered UTF-16 prohibition lists and compatibility targ
         try expect(has(got.losses, "formatting"));
     }
 }
+fn wrapStorage(a: A, nodes: []const writer.Node) !S {
+    const bytes = try writer.write(a, nodes, .{});
+    var len: [4]u8 = undefined;
+    std.mem.writeInt(u32, &len, @intCast(bytes.len), .little);
+    return std.mem.concat(a, u8, &.{ &len, bytes });
+}
+const oleManifest = "<opf:item id='obj' href='BinData/test.ole' media-type='application/ole'/>";
+const oleStart = start ++ "<hp:ole id='15' binaryItemIDRef='obj' drawAspect='CONTENT' hasMoniker='0' objectType='";
+const oleStop = "'>" ++ size ++ "<hc:extent x='7200' y='4200'/></hp:ole>" ++ stop;
+
+test "reverse HWPX recognizes flat VtChart storage and checks its class, size, streams and kind" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for (0..5) |i| {
+        var data: [64]u8 = @splat(0);
+        data[2] = 1;
+        data[32] = if (i == 1) 27 else 28;
+        @memcpy(data[44..54], "\x08\x00VtChart\x00");
+        var nodes = [_]writer.Node{
+            .{ .name = "Root Entry", .kind = 5, .clsid = "\x80\x15\x72\x5a\xf0\x5a\xce\x11\x83\x84\x00\x20\xaf\x23\x37\xf2".* },
+            .{ .name = "Contents", .parent = 0, .content = &data },
+            .{ .name = "unrecognized", .parent = 0, .content = "extra" },
+        };
+        if (i == 2) nodes[0].clsid[0] ^= 1;
+        const payload = try wrapStorage(a, nodes[0..if (i == 3) @as(usize, 3) else 2]);
+        const got = try round(a, try build(a, if (i == 4) oleStart ++ "EMBEDDED" ++ oleStop else oleStart ++ "UNKNOWN" ++ oleStop, oleManifest, &.{.{ .name = "BinData/test.ole", .bytes = payload }}));
+        if (i == 0) {
+            try expect(eq(got.losses, "[]") and has(got.section, "objectType=\"UNKNOWN\""));
+            try std.testing.expectEqualSlices(u8, payload, try got.output.decode(got.output.find("BinData/ole1.ole").?, 1 << 20));
+        } else try expect(has(got.losses, "unknown_object") and !has(got.section, "<hp:ole "));
+    }
+}
+
+test "reverse HWPX admits only matching native art data with a bounded presentation" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const clsid = "\x14\x42\x04\x00\x00\x00\x00\x00\xc0\x00\x00\x00\x00\x00\x00\x46";
+    var presentation: [64]u8 = undefined;
+    _ = try std.fmt.hexToBytes(&presentation, "ffffffff030000000400000001000000ffffffff0200000000000000d0070000d0070000180000000100090000030c0000000000030000000000030000000000");
+    const flags = "\x01\x00\x00\x02" ++ @as([16]u8, @splat(0));
+    const desc = @as([12]u8, @splat(0)) ++ clsid ++ "\x07\x00\x00\x00HMapsi\x00";
+    for (0..4) |i| {
+        var native = ("\x10\x00\x00\x00Hmapsi file\x1a\x01\x00\x01\x00").*;
+        if (i == 1) native[0] += 1;
+        if (i == 2) native[4] ^= 1;
+        const nodes = [_]writer.Node{
+            .{ .name = "Root Entry", .kind = 5, .clsid = clsid.* },
+            .{ .name = "\x01Ole", .parent = 0, .content = flags },
+            .{ .name = "\x01CompObj", .parent = 0, .content = desc },
+            .{ .name = "\x02OlePres000", .parent = 0, .content = &presentation },
+            .{ .name = "\x01Ole10Native", .parent = 0, .content = &native },
+            .{ .name = "Extra", .parent = 0, .content = "other" },
+        };
+        const payload = try wrapStorage(a, nodes[0..if (i == 3) @as(usize, 6) else 5]);
+        const got = try round(a, try build(a, oleStart ++ "UNKNOWN" ++ oleStop, oleManifest, &.{.{ .name = "BinData/test.ole", .bytes = payload }}));
+        if (i == 0) {
+            try std.testing.expectEqualStrings("[]", got.losses);
+            try std.testing.expectEqualSlices(u8, payload, try got.output.decode(got.output.find("BinData/ole1.ole").?, 1 << 20));
+        } else try expect(has(got.losses, "unknown_object") and !has(got.section, "<hp:ole "));
+    }
+}
+
+test "reverse HWPX exports only a validated WMF cache from a workbook and reports lost editing" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for (0..5) |i| {
+        var data: [64]u8 = undefined;
+        _ = try std.fmt.hexToBytes(&data, "ffffffff030000000400000001000000ffffffff0200000000000000d0070000d0070000180000000100090000030c0000000000030000000000030000000000");
+        var flags: [20]u8 = @splat(0);
+        flags[3] = 2;
+        flags[0] = 1;
+        switch (i) {
+            1 => flags[4] = 1,
+            2 => data[36] = 25,
+            3 => data[62] = 1,
+            4 => data[12] = 4,
+            else => {},
+        }
+        const nodes = [_]writer.Node{
+            .{ .name = "Root Entry", .kind = 5, .clsid = "\xee\x7a\x4f\xce\xd0\xdc\x6a\x45\x8d\x34\xaf\xe4\xb2\x58\x35\x87".* },
+            .{ .name = "\x01Ole", .parent = 0, .content = &flags },
+            .{ .name = "\x02OlePres000", .parent = 0, .content = &data },
+            .{ .name = "Workbook", .parent = 0, .content = "unused" },
+        };
+        const payload = try wrapStorage(a, &nodes);
+        const got = try round(a, try build(a, oleStart ++ "EMBEDDED" ++ oleStop, oleManifest, &.{.{ .name = "BinData/test.ole", .bytes = payload }}));
+        try expect(has(got.losses, "unknown_object") and !has(got.section, "<hp:ole ") and got.output.find("BinData/ole1.ole") == null);
+        if (i == 0) {
+            try expect(has(got.section, "<hp:pic ") and has(got.section, "width=\"7200\"") and has(got.section, "height=\"4200\""));
+            try std.testing.expectEqualSlices(u8, data[40..], try got.output.decode(got.output.find("BinData/image1.wmf").?, 128));
+        } else try expect(!has(got.section, "<hp:pic "));
+    }
+    const empty = try round(a, try build(a, start ++ "<hp:ole id='10' binaryItemIDRef='' objectType='EQUATION' hasMoniker='0'>" ++ size ++ "</hp:ole>" ++ stop, "", &.{}));
+    try expect(has(empty.losses, "missing_binary") and has(empty.section, "<hp:pic ") and empty.output.find("BinData/image1.png") != null);
+}
+
 test "reverse HWPX keeps only verified local equation storage and rejects extra streams" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
