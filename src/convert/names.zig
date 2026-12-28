@@ -6,6 +6,10 @@ pub fn at(comptime names: []const []const u8, index: usize) []const u8 {
     return if (index < names.len) names[index] else names[0];
 }
 
+// MemoShape stores a style discriminator, not an instruction to edit a memo.
+// OWPML spells the default NOMAL. The ordering matches the MemoType table.
+pub const memo_types = [_][]const u8{ "NOMAL", "USER_INSERT", "USER_DELETE", "USER_UPDATE" };
+
 /// 한글은 긴 점선을 "DOT", 점선을 "DASH"로 적는다(docs/hwpx-line-style-names.md).
 pub const lines = [_][]const u8{
     "NONE",        "SOLID",      "DOT",        "DASH",            "DASH_DOT", "DASH_DOT_DOT", "LONG_DASH", "CIRCLE",

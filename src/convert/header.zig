@@ -42,7 +42,12 @@ pub fn write(out: *Out, table: *Table, section_count: usize, losses: *Losses) !v
         .ms_word => "MS_WORD",
         else => "HWP201X",
     };
-    if (table.target == .ms_word) try losses.add(.word_layout);
+    if (table.layout) |layout| {
+        if (layout.character | layout.paragraph | layout.section | layout.object | layout.field != 0 or layout.extra.len != 0)
+            try losses.add(.word_layout);
+    } else if (table.target == .ms_word) {
+        try losses.add(.word_layout);
+    }
     try out.print("<hh:compatibleDocument targetProgram=\"{s}\"><hh:layoutCompatibility/></hh:compatibleDocument>", .{target});
     try out.raw("<hh:docOption><hh:linkinfo path=\"\" pageInherit=\"0\" footnoteInherit=\"0\"/></hh:docOption>");
     if (table.track_configuration) |flags| try out.print("<hh:trackchageConfig flags=\"{d}\"/>", .{flags});
@@ -286,7 +291,7 @@ fn memos(out: *Out, table: *const Table) !void {
         try out.color(value.fill_color);
         try out.raw("\" activeColor=\"");
         try out.color(value.active_color);
-        try out.raw(if (value.unknown_raw == 1) "\" memoType=\"USER_INSERT\"/>" else "\" memoType=\"NOMAL\"/>");
+        try out.print("\" memoType=\"{s}\"/>", .{names.at(&names.memo_types, value.unknown_raw)});
     }
     try out.raw("</hh:memoProperties>");
 }

@@ -1,5 +1,5 @@
-//! Master page lists are children of the section definition. Normal sides
-//! are stored in bit order, followed by the optional last-page list.
+//! Ordinary master pages belong to the section definition in bit order.
+//! Extended master pages follow the last body paragraph, before any memos.
 const std = @import("std");
 const src = @import("hwp5_source.zig");
 const N = src.Node;
@@ -15,6 +15,7 @@ const Page = struct {
 
 pub const Pages = struct {
     entries: std.StringHashMapUnmanaged(Page) = .empty,
+    pending_last: ?*const N = null,
 
     pub fn read(self: *Pages, a: std.mem.Allocator, doc: *const @import("../hwpx/package.zig").Document, profile: *const @import("../hwpx/source_color_profile.zig").Profile) !void {
         const selected = try parts.inspect(a, doc.archive, doc.manifest.items, .{});
@@ -61,7 +62,14 @@ pub const Pages = struct {
             try info.losses.add(.formatting);
             result.lists[3] = null;
         }
+        self.pending_last = result.lists[3];
         return result;
+    }
+
+    pub fn finish(self: *Pages, out: *src.Buffer, info: *Info) !void {
+        const list = self.pending_last orelse return;
+        self.pending_last = null;
+        try writeList(out, info, list, 1, true);
     }
 };
 
@@ -69,16 +77,20 @@ const Selection = struct {
     flags: u32 = 0,
     lists: [4]?*const N = @splat(null),
     pub fn write(self: Selection, out: *src.Buffer, info: *Info, level: u10) !void {
-        for (self.lists) |item| {
-            const list = item orelse continue;
-            var b = src.Buffer{ .a = out.a };
-            try body.listHeader(&b, list, 0);
-            try b.long(list.int(u32, "textWidth", 0));
-            try b.long(list.int(u32, "textHeight", 0));
-            try b.put(u8, @intCast(list.flag("hasTextRef")));
-            try b.put(u8, @intCast(list.flag("hasNumRef")));
-            try out.record(72, level, b.bytes());
-            try body.paragraphs(out, info, list, level);
+        for (self.lists[0..3]) |item| {
+            try writeList(out, info, item orelse continue, level, false);
         }
     }
 };
+
+fn writeList(out: *src.Buffer, info: *Info, list: *const N, level: u10, last: bool) anyerror!void {
+    var b = src.Buffer{ .a = out.a };
+    try body.listHeader(&b, list, 0);
+    try b.long(list.int(u32, "textWidth", 0));
+    try b.long(list.int(u32, "textHeight", 0));
+    try b.put(u8, @intCast(list.flag("hasTextRef")));
+    try b.put(u8, @intCast(list.flag("hasNumRef")));
+    if (last) try b.add(&@import("../hwp5/body/master_page.zig").last_page_tail);
+    try out.record(72, level, b.bytes());
+    try body.paragraphs(out, info, list, level);
+}

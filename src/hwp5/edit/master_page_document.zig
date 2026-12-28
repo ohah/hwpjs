@@ -21,6 +21,7 @@ pub const first_mark = 0xe100;
 /// The settings of a section and its columns take these places in the text.
 const settings_units = 16;
 const side_shift = 29;
+const master = @import("../body/master_page.zig");
 
 pub const Number = struct { total: bool, format: u8, symbol: u16, prefix: u16, suffix: u16 };
 pub const Side = enum { both, even, odd, other };
@@ -31,6 +32,7 @@ pub const Report = struct {
     first_node: usize,
     end_node: usize,
     pages: []Page,
+    last_page: ?master.Range = null,
 };
 
 const Lists = struct {
@@ -38,6 +40,16 @@ const Lists = struct {
     settings: struct { first: usize, end: usize },
     /// The first record of each list, and the end of the last one.
     bounds: []usize,
+    last_page: ?master.Range,
+
+    fn page(self: Lists, index: usize) ![]const wire.Record {
+        const count = self.bounds.len - 1;
+        if (index < count) return self.rows[self.bounds[index]..self.bounds[index + 1]];
+        if (index == count) {
+            if (self.last_page) |last| return self.rows[last.first_node..last.end_node];
+        }
+        return error.InvalidMasterPage;
+    }
 
     fn read(own: std.mem.Allocator, raw: []const u8) !?Lists {
         var records: std.ArrayList(wire.Record) = .empty;
@@ -54,7 +66,7 @@ const Lists = struct {
         if (bounds.items.len == 0) return null;
         for (rows[bounds.items[0]..end]) |record| if (record.level == 2 and record.tag != tag.list and record.tag != tag.header) return error.UnsupportedMasterPageList;
         try bounds.append(own, end);
-        return .{ .rows = rows, .settings = .{ .first = first, .end = end }, .bounds = bounds.items };
+        return .{ .rows = rows, .settings = .{ .first = first, .end = end }, .bounds = bounds.items, .last_page = master.trailing(rows) };
     }
     fn flags(self: Lists) u32 {
         return std.mem.readInt(u32, self.rows[self.settings.first].payload[4..8], .little);
@@ -80,19 +92,19 @@ pub fn read(own: std.mem.Allocator, raw: []const u8) !?Report {
         sides[known] = side;
         known += 1;
     };
-    const pages = try own.alloc(Page, lists.bounds.len - 1);
+    const pages = try own.alloc(Page, lists.bounds.len - 1 + @as(usize, @intFromBool(lists.last_page != null)));
     for (pages, 0..) |*page, index| {
         var numbers: std.ArrayList(Number) = .empty;
         var empty = true;
         var objects = false;
-        for (lists.rows[lists.bounds[index]..lists.bounds[index + 1]]) |record| {
+        for (try lists.page(index)) |record| {
             if (try numberOf(record)) |number| try numbers.append(own, number);
             if (record.tag == tag.control) objects = true;
             if (record.tag == tag.text and record.payload.len > 2) empty = false;
         }
-        page.* = .{ .side = if (index < known) sides[index] else .other, .empty = empty, .objects = objects, .numbers = numbers.items };
+        page.* = .{ .side = if (index < known and index < lists.bounds.len - 1) sides[index] else .other, .empty = empty, .objects = objects, .numbers = numbers.items };
     }
-    return .{ .flags = flags, .first_node = lists.bounds[0], .end_node = lists.settings.end, .pages = pages };
+    return .{ .flags = flags, .first_node = lists.bounds[0], .end_node = lists.settings.end, .pages = pages, .last_page = lists.last_page };
 }
 
 const Place = struct { at: u32, by: i64 };
@@ -125,6 +137,7 @@ const Writer = struct {
     out: std.ArrayList(u8) = .empty,
     lists: Lists,
     lengths: []const u8,
+    base_level: u10,
     next: usize = 0,
 
     /// A paragraph with everything below it. `settings` go into the first one.
@@ -185,8 +198,8 @@ const Writer = struct {
         }
         std.mem.writeInt(u32, head[Header.control_mask_offset..][0..4], mask, .little);
         std.mem.writeInt(u32, head[Header.character_count_offset..][0..4], (count & 0x80000000) | @as(u32, @intCast(text.items.len / 2)), .little);
-        try append(&self.out, self.a, tag.header, level - 2, head);
-        if (text.items.len > 2) try append(&self.out, self.a, tag.text, inner - 2, text.items);
+        try append(&self.out, self.a, tag.header, level - self.base_level, head);
+        if (text.items.len > 2) try append(&self.out, self.a, tag.text, inner - self.base_level, text.items);
 
         var defined = !settings;
         var index: usize = 1;
@@ -209,7 +222,7 @@ const Writer = struct {
                     const position = payload[start + field * 4 ..][0..4];
                     std.mem.writeInt(u32, position, try moved(places.items, std.mem.readInt(u32, position, .little)), .little);
                 };
-                try append(&self.out, self.a, record.tag, inner - 2, payload);
+                try append(&self.out, self.a, record.tag, inner - self.base_level, payload);
                 index += 1;
                 continue;
             }
@@ -224,7 +237,7 @@ const Writer = struct {
                 continue;
             }
             // Paragraphs stand beside their list, so each record is looked at by itself.
-            try append(&self.out, self.a, record.tag, record.level - 2, record.payload);
+            try append(&self.out, self.a, record.tag, record.level - self.base_level, record.payload);
             index = try self.children(rows, index + 1, end);
         }
         if (!defined) try self.define();
@@ -233,7 +246,7 @@ const Writer = struct {
         var index = first;
         while (index < end) {
             if (rows[index].tag != tag.header) {
-                try append(&self.out, self.a, rows[index].tag, rows[index].level - 2, rows[index].payload);
+                try append(&self.out, self.a, rows[index].tag, rows[index].level - self.base_level, rows[index].payload);
                 index += 1;
                 continue;
             }
@@ -262,6 +275,69 @@ const Writer = struct {
     }
 };
 
+/// A preview has a fresh Section0 and a one-section DocInfo. The generic
+/// save path also copies unchanged streams, including other original
+/// sections. Exclude only those direct BodyText children from the preview.
+pub fn singleSection(a: std.mem.Allocator, saved: []const u8, count: usize, limit: usize) ![]u8 {
+    const cfb = @import("../../cfb/reader.zig");
+    const writer = @import("../../cfb/writer.zig");
+    const limits = cfb.Options{ .strict = true, .max_input_bytes = limit };
+    var file = try cfb.File.open(a, saved, limits);
+    defer file.deinit();
+    const storage = try file.findExact("/BodyText") orelse return error.StreamNotFound;
+    const parent = try file.nodeIndex(storage);
+    const nodes = try file.toNodes(a);
+    defer a.free(nodes);
+    const indices = try a.alloc(u32, nodes.len);
+    defer a.free(indices);
+    var size: usize = 0;
+    var first = false;
+    for (nodes, 0..) |node, i| {
+        if (node.parent == parent and node.kind == 2) {
+            const number = (try @import("../container/numbered_stream.zig").index(u16, "Section", node.name)) orelse return error.UnexpectedBodyStream;
+            if (number >= count) return error.SectionCountMismatch;
+            if (number != 0) {
+                indices[i] = std.math.maxInt(u32);
+                continue;
+            }
+            first = true;
+        }
+        indices[i] = @intCast(size);
+        nodes[size] = node;
+        size += 1;
+    }
+    if (!first or nodes.len - size + 1 != count) return error.SectionCountMismatch;
+    for (nodes[1..size]) |*node| {
+        if (node.parent >= indices.len or indices[node.parent] >= size) return error.InvalidDirectoryReference;
+        node.parent = indices[node.parent];
+    }
+    return writer.write(a, nodes[0..size], .{ .version = file.header.major, .limits = limits });
+}
+
+test "master preview removes only unselected body streams and preserves nested resources" {
+    const a = std.testing.allocator;
+    const writer = @import("../../cfb/writer.zig");
+    const data = try writer.write(a, &.{
+        .{ .name = "Root Entry", .kind = 5 },
+        .{ .name = "BodyText", .kind = 1, .parent = 0 },
+        .{ .name = "Section1", .parent = 1, .content = "unselected" },
+        .{ .name = "BinData", .kind = 1, .parent = 0 },
+        .{ .name = "Section0", .parent = 1, .content = "preview" },
+        .{ .name = "Section1", .parent = 3, .content = "still present" },
+    }, .{});
+    defer a.free(data);
+    try std.testing.expectError(error.SectionCountMismatch, singleSection(a, data, 3, 1 << 20));
+    const copy = try singleSection(a, data, 2, 1 << 20);
+    defer a.free(copy);
+    var file = try @import("../../cfb/reader.zig").File.open(a, copy, .{ .strict = true });
+    defer file.deinit();
+    try std.testing.expect((try file.findExact("/BodyText/Section1")) == null);
+    const preview = try file.readStream(a, "/BodyText/Section0");
+    const resource = try file.readStream(a, "/BinData/Section1");
+    try std.testing.expectEqualStrings("preview", preview);
+    try std.testing.expectEqualStrings("still present", resource);
+}
+
 /// The records of a section that holds only this master page. The marks of its numbers have
 /// `lengths`.
 pub fn build(a: std.mem.Allocator, raw: []const u8, index: usize, lengths: []const u8) ![]u8 {
@@ -269,10 +345,10 @@ pub fn build(a: std.mem.Allocator, raw: []const u8, index: usize, lengths: []con
     defer arena.deinit();
     const own = arena.allocator();
     const lists = (try Lists.read(own, raw)) orelse return error.InvalidMasterPage;
-    if (index + 1 >= lists.bounds.len) return error.InvalidMasterPage;
-    const rows = lists.rows[lists.bounds[index] + 1 .. lists.bounds[index + 1]];
-    if (rows.len == 0 or rows[0].tag != tag.header) return error.InvalidMasterPage;
-    var writer: Writer = .{ .a = a, .own = own, .lists = lists, .lengths = lengths };
+    const page = try lists.page(index);
+    const rows = page[1..];
+    if (rows.len == 0 or rows[0].tag != tag.header or rows[0].level != page[0].level) return error.InvalidMasterPage;
+    var writer: Writer = .{ .a = a, .own = own, .lists = lists, .lengths = lengths, .base_level = page[0].level };
     errdefer writer.out.deinit(a);
     var first: usize = 0;
     while (first < rows.len) {

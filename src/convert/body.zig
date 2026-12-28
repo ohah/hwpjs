@@ -22,6 +22,7 @@ pub const Shared = struct {
     /// 짝이 되는 끝을 기다리는 필드.
     open: std.ArrayList(Field) = .empty,
     note_number: u32 = 0,
+    memos: @import("memo_lists.zig").Index = .{},
     /// DocInfo의 바이너리 순번마다 꾸러미의 이름. 쓰인 OLE는 여기서 표시한다.
     ole: []bool,
     source: *const @import("../hwp5/text_source.zig").Source,
@@ -34,14 +35,12 @@ pub const Writer = struct {
     shared: *Shared,
     out: *Out,
     tree: *const Tree,
-    /// 구역에 있는 메모의 번호와 목록.
-    memos: []const Memo = &.{},
-
-    const Memo = struct { index: u32, list: usize };
+    in_memo: bool = false,
+    last_master: ?usize = null,
 
     pub fn section(shared: *Shared, out: *Out, tree: *const Tree) !void {
         var self: Writer = .{ .shared = shared, .out = out, .tree = tree };
-        self.memos = try self.findMemos();
+        if (@import("../hwp5/body/master_page.zig").trailing(tree.nodes)) |range| self.last_master = range.first_node;
         shared.open.clearRetainingCapacity();
         try out.raw(@import("package.zig").declaration ++ "<hs:sec" ++ @import("package.zig").name_spaces ++ ">");
         var node: usize = 0;
@@ -58,20 +57,6 @@ pub const Writer = struct {
 
     pub fn lose(self: *Writer, kind: @import("losses.zig").Kind) !void {
         try self.shared.losses.add(kind);
-    }
-
-    fn findMemos(self: *Writer) ![]const Memo {
-        var found: std.ArrayList(Memo) = .empty;
-        var index: ?u32 = null;
-        for (self.tree.nodes, 0..) |node, at| switch (node.record.value) {
-            .memo_list => |value| index = value.memo_index,
-            .list_header => if (index) |number| {
-                try found.append(self.shared.a, .{ .index = number, .list = at });
-                index = null;
-            },
-            else => {},
-        };
-        return found.items;
     }
 
     /// `parent` 아래에서 `list` 뒤에 이어지는 문단들.
@@ -397,7 +382,14 @@ pub const Writer = struct {
         const out = self.out;
         const value = try @import("../hwp5/body/field_start.zig").Properties.parse(properties);
         const memo = try @import("../hwp5/body/memo_field.zig").fromField(kind, value);
-        const name: []const u8 = if (memo != null) "MEMO" else names.field(kind) orelse {
+        // A MEMO without its subList is unsafe to hand to a reader.
+        // Keep the raw command as an unknown field when unresolved.
+        const target = if (memo != null and !self.in_memo and memo.?.index != null)
+            try self.shared.memos.find(self.shared.losses.a, self.shared.source, self.shared.losses.section.?, self.tree, memo.?.index.?)
+        else
+            null;
+        const field_name: ?[]const u8 = if (memo == null) names.field(kind) else if (target != null) "MEMO" else null;
+        const name = field_name orelse {
             try self.shared.open.append(self.shared.a, .{ .id = kind, .instance = value.instance_id });
             try self.lose(.unknown_field);
             return self.unknownField(kind, value);
@@ -411,11 +403,15 @@ pub const Writer = struct {
         if (memo == null) {
             try fields.parameters(self.shared.a, out, kind, value);
         } else {
-            try fields.memo(self.shared.a, out, value, if (index >= 0) @intCast(index) else 0);
-            for (self.memos) |row| if (row.index == index) {
-                try self.list(self.tree.nodes[row.list].parent orelse break, row.list, .{});
-                break;
-            };
+            try fields.memo(self.shared.a, out, value, @intCast(index));
+            const row = target.?;
+            // A nested memo must never evict the tree currently being read.
+            // Isolate the list's field stack from its anchor in the body.
+            const outer = self.shared.open;
+            self.shared.open = .empty;
+            defer self.shared.open = outer;
+            var inner: Writer = .{ .shared = self.shared, .out = out, .tree = row.tree, .in_memo = true };
+            try inner.list(row.parent, row.list, .{});
         }
         try out.raw("</hp:fieldBegin></hp:ctrl>");
     }

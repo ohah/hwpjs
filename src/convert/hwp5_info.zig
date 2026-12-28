@@ -65,6 +65,17 @@ pub const Info = struct {
         return index;
     }
 
+    // A character style does not select a paragraph shape or the next
+    // paragraph style. Preserve resolvable IDs, and map a dangling, inactive
+    // option to slot zero. Active references still use the strict path.
+    fn paragraphOption(i: *const Info, n: *const N, group: Group, key: S) !u16 {
+        if (src.eq(n.value("type", ""), "CHAR")) {
+            const value = try i.number(u32, n, key);
+            if (!i.groups[@backingInt(group)].ids.contains(value)) return 0;
+        }
+        return i.ref(group, n, key);
+    }
+
     pub fn number(i: *const Info, comptime T: type, n: *const N, key: S) !T {
         const raw = n.value(key, "0");
         return std.fmt.parseInt(T, raw, 10) catch {
@@ -150,9 +161,9 @@ pub const Info = struct {
                     try buf.string(n.value("name", "바탕글"));
                     try buf.string(n.value("engName", "Normal"));
                     try buf.put(u8, @intFromBool(src.eq(n.value("type", ""), "CHAR")));
-                    try buf.put(u8, @intCast(try i.ref(.style, n, "nextStyleIDRef")));
+                    try buf.put(u8, @intCast(try i.paragraphOption(n, .style, "nextStyleIDRef")));
                     try buf.word(n.int(u16, "langID", 1042));
-                    try buf.word(try i.ref(.paragraph, n, "paraPrIDRef"));
+                    try buf.word(try i.paragraphOption(n, .paragraph, "paraPrIDRef"));
                     try buf.word(try i.ref(.character, n, "charPrIDRef"));
                 },
             }
@@ -164,11 +175,8 @@ pub const Info = struct {
         for (i.memos.nodes.items) |n| {
             buf.data.clearRetainingCapacity();
             const line = n.index("lineType", &names.lines, 255);
-            const memo_type = n.value("memoType", "NOMAL");
-            // HWP MemoType 1 denotes insertion. Unrecognized operations
-            // retain the visible style but must not become edit commands.
-            const inserted = src.eq(memo_type, "USER_INSERT");
-            if (line == 255 or n.child != null or n.int(u32, "id", 0) == 0 or (!inserted and !src.eq(memo_type, "NOMAL"))) try i.losses.add(.formatting);
+            const memo_type = n.index("memoType", &names.memo_types, if (src.eq(n.value("memoType", "NOMAL"), "NOMAL")) 0 else 255);
+            if (line == 255 or n.child != null or n.int(u32, "id", 0) == 0 or memo_type == 255) try i.losses.add(.formatting);
             try buf.long(try i.number(u32, n, "width"));
             try buf.put(u8, @intCast(if (line == 255) 0 else line));
             try buf.put(u8, try i.number(u8, n, "lineWidth"));
@@ -177,7 +185,7 @@ pub const Info = struct {
                 if (rgb == 0x1000000) try i.losses.add(.formatting);
                 try buf.long(if (rgb == 0x1000000) 0 else rgb);
             }
-            try buf.long(@intFromBool(inserted));
+            try buf.long(if (memo_type == 255) 0 else memo_type);
             try out.record(92, 1, buf.bytes());
         }
         if (i.settings.print) |settings| try settings.writeHwp(out);

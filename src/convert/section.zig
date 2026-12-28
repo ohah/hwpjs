@@ -16,10 +16,12 @@ pub fn write(writer: *Writer, node: usize, properties: []const u8) !void {
         try masters.append(writer.shared.a, at);
         list = writer.nextList(node, writer.tree.nodes[at].subtree_end);
     }
+    const trailing = if (writer.tree.nodes[node].parent == 0) writer.last_master else null;
+    if (trailing != null) writer.last_master = null;
     const more = value.observed_extension;
     const direction: []const u8 = if (more) |extension| if (extension.text_direction) |known| @tagName(known) else "HORIZONTAL" else "HORIZONTAL";
     try out.print("<hp:secPr id=\"\" textDirection=\"{s}\" spaceColumns=\"{d}\" tabStop=\"{d}\" tabStopVal=\"{d}\" tabStopUnit=\"HWPUNIT\" outlineShapeIDRef=\"{d}\" memoShapeIDRef=\"{d}\" textVerticalWidthHead=\"{d}\" masterPageCnt=\"{d}\">", .{
-        direction, value.column_gap, value.tab_spacing, value.tab_spacing / 2, value.numbering_id, if (more) |extension| extension.memo_shape_id_ref else 0, @intFromBool(if (more) |extension| extension.text_vertical_width_head else false), masters.items.len,
+        direction, value.column_gap, value.tab_spacing, value.tab_spacing / 2, value.numbering_id, if (more) |extension| extension.memo_shape_id_ref else 0, @intFromBool(if (more) |extension| extension.text_vertical_width_head else false), masters.items.len + @as(usize, @intFromBool(trailing != null)),
     });
     try out.print("<hp:grid lineGrid=\"{d}\" charGrid=\"{d}\" wonggojiFormat=\"{d}\"/>", .{ value.vertical_grid, value.horizontal_grid, bits >> 22 & 1 });
     const starts = [_][]const u8{ "BOTH", "EVEN", "ODD" };
@@ -58,6 +60,10 @@ pub fn write(writer: *Writer, node: usize, properties: []const u8) !void {
         try out.print("<hp:masterPage idRef=\"masterpage{d}\"/>", .{writer.shared.masters.items.len});
         try master(writer, node, at_list, side(bits, index));
     }
+    if (trailing) |at_list| {
+        try out.print("<hp:masterPage idRef=\"masterpage{d}\"/>", .{writer.shared.masters.items.len});
+        try master(writer, writer.tree.nodes[at_list].parent.?, at_list, "LAST_PAGE");
+    }
     try out.raw("</hp:secPr>");
 }
 fn shown(hidden: u32, only: u32) []const u8 {
@@ -82,7 +88,7 @@ fn master(writer: *Writer, node: usize, list: usize, kind: []const u8) anyerror!
     var out: Out = .{ .a = shared.a };
     try out.raw(@import("package.zig").declaration ++ "<masterPage" ++ @import("package.zig").name_spaces);
     try out.print(" id=\"masterpage{d}\" type=\"{s}\" pageNumber=\"0\" pageDuplicate=\"0\" pageFront=\"0\">", .{ index, kind });
-    var inner: Writer = .{ .shared = shared, .out = &out, .tree = writer.tree, .memos = writer.memos };
+    var inner: Writer = .{ .shared = shared, .out = &out, .tree = writer.tree, .in_memo = writer.in_memo };
     const view = try writer.tree.nodes[list].record.value.list_header.view(.observed8);
     const area = @import("../hwp5/body/master_page.zig").Area.parse(view.extra) catch null;
     try inner.list(node, list, if (area) |size| .{ .width = size.width, .height = size.height, .text_reference = size.text_reference != 0, .number_reference = size.number_reference != 0 } else .{});

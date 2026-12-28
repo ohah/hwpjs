@@ -36,6 +36,7 @@ pub fn hwpx(a: std.mem.Allocator, input: []const u8) !Converted {
     const info = try source.decodeDocInfo(scratch, 64 * 1024 * 1024);
     var table = try Table.read(scratch, info, version, &losses);
     var shared: body.Shared = .{ .a = scratch, .table = &table, .losses = &losses, .source = &source, .ole = try scratch.alloc(bool, table.binaries.items.len) };
+    defer shared.memos.deinit(a);
     @memset(shared.ole, false);
 
     var parts: std.ArrayList(Part) = .empty;

@@ -59,9 +59,12 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
         var temp = std.heap.ArenaAllocator.init(backing);
         defer temp.deinit();
         const root = try source.root(temp.allocator(), tree, &colors);
-        var body = B{ .a = a };
-        try @import("hwp5_body.zig").write(&body, &info, root);
-        try bodies.append(a, .{ .name = try std.fmt.allocPrint(a, "Section{d}", .{k}), .parent = 3, .content = body.bytes() });
+        const body = @import("hwp5_body.zig");
+        for (try body.parts(temp.allocator(), root, 1024 - bodies.items.len)) |part| {
+            var stream = B{ .a = a };
+            try body.write(&stream, &info, root, part);
+            try bodies.append(a, .{ .name = try std.fmt.allocPrint(a, "Section{d}", .{bodies.items.len}), .parent = 3, .content = stream.bytes() });
+        }
     }
     var binary = B{ .a = a };
     try info.media.write(&nodes, &binary);
@@ -74,7 +77,7 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     };
     try @import("hwp5_template.zig").write(a, &nodes, &doc, &losses);
     var meta = B{ .a = a };
-    try info.write(&meta, head, @intCast(trees.sections.len));
+    try info.write(&meta, head, @intCast(bodies.items.len));
     try meta.add(binary.bytes());
     try meta.add(resources.bytes());
     nodes.items[2].content = meta.bytes();

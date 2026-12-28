@@ -13,7 +13,45 @@ const id = @import("../hwp5/body/control_rules.zig").id;
 const object = @import("hwp5_objects.zig");
 const types = [_]S{ "line", "rect", "ellipse", "arc", "polygon", "curve", "container", "pic", "connectLine" };
 const ids = [_]u32{ id("$lin"), id("$rec"), id("$ell"), id("$arc"), id("$pol"), id("$cur"), id("$con"), id("$pic"), id("$col") };
+// Some producers label a flattened $col as unknownObj, but keep its
+// native control ID, 100 x 100 source box, transform and arrow style.
+// Confirm the bounds are precisely the four scaled corners before
+// restoring a straight unbound connector. Do not infer from size alone.
+fn flatConnector(n: *const N) bool {
+    if (!n.is("unknownObj") or n.int(u32, "nativectrlid", 0) != id("$col") or
+        n.value("href", "").len != 0 or n.has("drawText") or n.has("controlPoints") or n.has("startPt") or n.has("endPt")) return false;
+    const line = n.get("lineShape");
+    if (!src.eq(line.value("headStyle", ""), "NORMAL") or !src.eq(line.value("tailStyle", ""), "ARROW")) return false;
+    const matrices = n.get("renderingInfo");
+    if (matrices.count("scaMatrix") != 1 or matrices.count("rotMatrix") != 1) return false;
+    const scale = matrices.get("scaMatrix");
+    for ([_]S{ "e2", "e3", "e4", "e6" }) |key| {
+        const value = scale.value(key, "0");
+        if (value.len > 64 or (std.fmt.parseFloat(f64, value) catch return false) != 0) return false;
+    }
+    const sz = n.get("sz");
+    const w = sz.int(u32, "width", 0xffffffff);
+    const h = sz.int(u32, "height", 0xffffffff);
+    if (w > 0x7fffffff or h > 0x7fffffff or (w == 0) == (h == 0)) return false;
+    for ([_]S{ "width", "height" }, [_]S{ "e1", "e5" }, [_]S{ "x", "y" }, [_]u32{ w, h }, 0..) |key, m, axis, length, dim| {
+        if (n.get("orgSz").int(u32, key, 0) != 100 or n.get("curSz").int(u32, key, 0xffffffff) != length) return false;
+        const raw = scale.value(m, "");
+        if (raw.len == 0 or raw.len > 64) return false;
+        const factor = std.fmt.parseFloat(f64, raw) catch return false;
+        const expected = @as(f64, @floatFromInt(length)) / 100;
+        if (!std.math.isFinite(factor) or @abs(factor - expected) > 0.00001) return false;
+        const extent = @as(u64, length) * length / 100;
+        if (extent > 0x7fffffff) return false;
+        for ([_]S{ "pt0", "pt1", "pt2", "pt3" }, 0..) |pt, j| {
+            const far = if (dim == 0) j == 1 or j == 2 else j >= 2;
+            if (n.count(pt) != 1 or n.get(pt).int(u32, axis, 0xffffffff) != (if (far) extent else 0)) return false;
+        }
+    }
+    return true;
+}
+
 fn index(n: *const N) ?usize {
+    if (flatConnector(n)) return std.mem.indexOfScalar(u32, &ids, id("$col")).?;
     for (types, 0..) |name, k| if (n.is(name)) return k;
     return null;
 }
@@ -95,6 +133,10 @@ fn geometry(b: *B, n: *const N) !void {
     if (n.is("rect")) {
         try b.put(u8, n.int(u8, "ratio", 0));
         for ([_]S{ "pt0", "pt1", "pt2", "pt3" }) |k| try point(b, n.get(k));
+    } else if (n.is("unknownObj")) {
+        // Only flatConnector can reach this branch. The zero scale on
+        // one axis projects the original diagonal to the requested line.
+        for ([_]u32{ 0, 0, 100, 100, 1, 0, 0, 0, 0, 0 }) |v| try b.long(v);
     } else if (n.is("connectLine")) {
         const endpoints = [_]*const N{ n.get("startPt"), n.get("endPt") };
         for (endpoints) |endpoint| try point(b, endpoint);
@@ -145,7 +187,7 @@ pub fn ole(out: *B, n: *const N, level: u10, ordinal: u16) !void {
     if (n.chart_path != null) {
         try b.word(1);
     } else {
-        const kind: u32 = if (src.eq(n.value("objectType", ""), "EQUATION")) 4 else 3;
+        const kind = n.index("objectType", &.{ "UNKNOWN", "EMBEDDED", "LINK", "STATIC", "EQUATION" }, 0);
         try b.long(1 | n.int(u32, "eqBaseLine", 0) << 9 | kind << 16);
     }
     try b.long(object.offset(n.get("extent"), "x"));
@@ -153,6 +195,33 @@ pub fn ole(out: *B, n: *const N, level: u10, ordinal: u16) !void {
     try b.word(ordinal);
     try lineShape(&b, n.get("lineShape"));
     try out.record(84, level + 1, b.bytes());
+}
+// A display-only object keeps the original transform, border, dimensions
+// and anchor. It has neither an active OLE reference nor a fabricated crop.
+pub fn olePicture(out: *B, n: *const N, level: u10, ordinal: u16) !void {
+    var b = B{ .a = out.a };
+    try frame(&b, n, 0, id("$pic"));
+    try out.record(76, level, b.bytes());
+    b.data.clearRetainingCapacity();
+    const line = n.get("lineShape");
+    try lineShape(&b, line);
+    const size = n.get("sz");
+    const original = n.get("orgSz");
+    const w = original.int(u32, "width", 0);
+    const h = original.int(u32, "height", 0);
+    const width = if (w != 0) w else size.int(u32, "width", 0);
+    const height = if (h != 0) h else size.int(u32, "height", 0);
+    for ([_]u32{ 0, 0, width, 0, width, height, 0, height }) |v| try b.long(v);
+    for ([_]u32{ 0, 0, width, height }) |v| try b.long(v);
+    try object.margins(&b, &src.empty);
+    try @import("hwp5_info.zig").writePicture(&b, &src.empty, ordinal);
+    try b.put(u8, line.int(u8, "alpha", 0));
+    try b.long(n.int(u32, "instid", n.int(u32, "id", 0)));
+    try b.long(0);
+    try b.long(width);
+    try b.long(height);
+    try b.put(u8, 0);
+    try out.record(85, level + 1, b.bytes());
 }
 fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
     var b = B{ .a = out.a };
@@ -234,5 +303,5 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
     }
     b.data.clearRetainingCapacity();
     try geometry(&b, n);
-    try out.record(if (n.is("connectLine")) 78 else @intCast(78 + kind), level + 1, b.bytes());
+    try out.record(if (ids[kind] == id("$col")) 78 else @intCast(78 + kind), level + 1, b.bytes());
 }

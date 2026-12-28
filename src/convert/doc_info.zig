@@ -54,7 +54,7 @@ pub const Table = struct {
             .para_shape => |value| try self.para_shapes.append(a, value),
             .style => |value| try self.styles.append(a, value),
             .memo_shape => |value| {
-                if (value.unknown_raw > 1 or value.extra.len != 0) try losses.add(.formatting);
+                if (value.unknown_raw >= @import("names.zig").memo_types.len or value.extra.len != 0) try losses.add(.formatting);
                 try self.memo_shapes.append(a, value);
             },
             .compatible_document => |value| self.target = value.target,

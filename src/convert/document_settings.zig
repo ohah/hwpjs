@@ -36,7 +36,7 @@ pub const Settings = struct {
 
 // Word IDs and four-byte PIT_UI1/PIT_UI2 payloads observed in HWP files
 // including noori and aift. Keep the seven- and eight-item forms distinct.
-// The zero-valued options and equal zoom values are a single verified profile.
+// Crop marks use 0 or 1. The other flags stay zero and both zooms stay at 100.
 // An unverified non-default value must not be assigned to a guessed key.
 const Option = struct { name: S, kind: S = "short", id: u16, pit: u16 = 6, value: u32 = 0 };
 const options = [_]Option{
@@ -51,11 +51,13 @@ const options = [_]Option{
 };
 const method_id = 0x4006;
 const overlap_id = 0x4010;
+const crop_id = 0x401a;
 const prefix = "\x1c\x02\x01\x00\x00\x00\x07\x02\x00\x80\x07\x02";
 
 pub const Print = struct {
     method: u8 = 0,
     overlap: bool = false,
+    crop_mark: bool = false,
 
     fn accept(self: *Print, seen: *u8, index: usize, value: u32) bool {
         const bit = @as(u8, 1) << @intCast(index);
@@ -65,6 +67,9 @@ pub const Print = struct {
         if (opt.id == method_id) {
             if (value != 0 and value != 1 and value != 4) return false;
             self.method = @intCast(value);
+        } else if (opt.id == crop_id) {
+            if (value > 1) return false;
+            self.crop_mark = value == 1;
         } else if (value != opt.value) return false;
         if (opt.id == overlap_id) self.overlap = true;
         return true;
@@ -113,6 +118,14 @@ pub const Print = struct {
         return result;
     }
 
+    fn optionValue(self: Print, opt: Option) u32 {
+        return switch (opt.id) {
+            method_id => self.method,
+            crop_id => @intFromBool(self.crop_mark),
+            else => opt.value,
+        };
+    }
+
     fn count(self: Print) u32 {
         return if (self.overlap) 8 else 7;
     }
@@ -127,7 +140,7 @@ pub const Print = struct {
             if (!self.overlap and opt.id == overlap_id) continue;
             try buf.word(opt.id);
             try buf.word(opt.pit);
-            try buf.long(if (opt.id == method_id) self.method else opt.value);
+            try buf.long(self.optionValue(opt));
         }
         try out.record(27, 0, buf.bytes());
     }
@@ -137,7 +150,7 @@ pub const Print = struct {
         for (options) |opt| {
             if (!self.overlap and opt.id == overlap_id) continue;
             try out.print("<config:config-item name=\"{s}\" type=\"{s}\">", .{ opt.name, opt.kind });
-            if (src.eq(opt.kind, "boolean")) try out.raw("false") else try out.print("{d}", .{if (opt.id == method_id) self.method else opt.value});
+            if (src.eq(opt.kind, "boolean")) try out.raw("false") else try out.print("{d}", .{self.optionValue(opt)});
             try out.raw("</config:config-item>");
         }
         try out.raw("</config:config-item-set>");

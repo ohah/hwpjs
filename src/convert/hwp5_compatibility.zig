@@ -18,15 +18,16 @@ pub fn write(out: *B, header: *const N, losses: *Losses) !void {
     var b = B{ .a = out.a };
     try b.long(target);
     try out.record(30, 0, b.bytes());
+    // A standalone target record causes Hancom Viewer to reject the file.
+    // Table 56 requires five DWORDs. Use defaults even for a reported loss,
+    // never deriving flag positions from the order of XML elements.
+    try out.record(31, 1, &@as([20]u8, @splat(0)));
     const layout = compatible.find("layoutCompatibility") orelse return;
     if (compatible.count("layoutCompatibility") != 1 or layout.fields.len != 0) return losses.add(.word_layout);
     var next = layout.child;
     while (next) |item| : (next = item.next) {
         if (item.fields.len != 0 or item.child != null or !(item.is("char") or item.is("paragraph") or item.is("section") or item.is("object") or item.is("field"))) return losses.add(.word_layout);
     }
-    // Table 56 defines five DWORDs. Only explicitly empty settings have
-    // a known mapping. Never infer bit positions from XML element order.
-    try out.record(31, 1, &@as([20]u8, @splat(0)));
 }
 
 fn words(out: *B, list: *const N) !bool {

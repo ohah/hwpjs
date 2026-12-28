@@ -44,7 +44,10 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
             return false;
         };
         break :blk (try info.media.embedded(n)) orelse {
-            try info.losses.add(if (n.value("binaryItemIDRef", "").len == 0) .missing_binary else .unknown_object);
+            const missing = n.value("binaryItemIDRef", "").len == 0;
+            try info.losses.add(if (missing) .missing_binary else .unknown_object);
+            if (missing and src.eq(n.value("objectType", ""), "EQUATION") and src.eq(n.value("hasMoniker", ""), "0") and n.value("href", "").len == 0)
+                break :blk try info.media.blank();
             return false;
         };
     } else null;
@@ -81,7 +84,14 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
     if (form) try @import("hwp5_forms.zig").write(out, info, n, level + 1) else if (n.is("tbl")) try table(out, info, n, level + 1) else if (@import("hwp5_shapes.zig").supported(n)) {
         try @import("hwp5_shapes.zig").write(out, info, n, level + 1, 0);
     } else if (storage) |ordinal| {
-        try @import("hwp5_shapes.zig").ole(out, n, level + 1, ordinal);
+        const shapes = @import("hwp5_shapes.zig");
+        const ext = info.media.entries.items[ordinal - 1].extension;
+        if (ext.len == 0) {
+            try shapes.ole(out, n, level + 1, ordinal);
+        } else {
+            if (src.eq(ext, "wmf")) try info.losses.add(.unknown_object);
+            try shapes.olePicture(out, n, level + 1, ordinal);
+        }
     } else {
         try b.long(n.index("lineMode", &.{ "CHAR", "LINE" }, 0));
         try text(&b, n.get("script"));

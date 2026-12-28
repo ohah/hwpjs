@@ -10,6 +10,12 @@ export function decodeHwp5MasterPages(bytes) {
     !uint(report.end_node) ||
     report.first_node >= report.end_node ||
     !Array.isArray(report.pages) ||
+    (report.last_page != null &&
+      (!uint(report.last_page.first_node) ||
+        !uint(report.last_page.end_node) ||
+        report.last_page.first_node < report.end_node ||
+        report.last_page.first_node >= report.last_page.end_node ||
+        report.pages.at(-1)?.side !== 'other')) ||
     report.pages.some(
       (page) =>
         !['both', 'even', 'odd', 'other'].includes(page?.side) ||

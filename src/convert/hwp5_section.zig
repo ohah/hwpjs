@@ -62,17 +62,21 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     for ([_]S{ "left", "right", "top", "bottom", "header", "footer", "gutter" }, [_]u32{ 8504, 8504, 5669, 4252, 4252, 4252, 0 }) |k, default| try b.long(page.get("margin").int(u32, k, default));
     try b.long(page.index("landscape", &.{ "WIDELY", "NARROWLY" }, 0) | page.index("gutterType", &.{ "LEFT_ONLY", "LEFT_RIGHT", "TOP_BOTTOM" }, 0) << 1);
     try out.record(73, level + 1, b.bytes());
-    if (n.has("footNotePr") or n.has("endNotePr")) {
-        try note(out, level + 1, n.get("footNotePr"), true);
-        try note(out, level + 1, n.get("endNotePr"), false);
-    }
+    // Binary sections require both positional note records even if the
+    // XML omitted both configurations. note() supplies their defaults.
+    try note(out, level + 1, n.get("footNotePr"), true);
+    try note(out, level + 1, n.get("endNotePr"), false);
     var cur = n.child;
+    const single_border = n.count("pageBorderFill") == 1;
     while (cur) |box| : (cur = box.next) if (box.is("pageBorderFill")) {
         b.data.clearRetainingCapacity();
         try b.long(box.index("textBorder", &.{ "CONTENT", "PAPER" }, 0) | box.flag("headerInside") << 1 | box.flag("footerInside") << 2 | box.index("fillArea", &.{ "PAPER", "PAGE", "BORDER" }, 0) << 3);
         for ([_]S{ "left", "right", "top", "bottom" }) |k| try b.put(i16, box.get("offset").int(i16, k, 0));
         try b.word(try info.ref(.border, box, "borderFillIDRef"));
-        try out.record(75, level + 1, b.bytes());
+        // The binary slots are positional (both/even/odd). A sole BOTH
+        // definition applies to both parities, including their offsets.
+        const repeat: usize = if (single_border and src.eq(box.value("type", ""), "BOTH")) 3 else 1;
+        for (0..repeat) |_| try out.record(75, level + 1, b.bytes());
     };
     try masters.write(out, info, level + 1);
 }

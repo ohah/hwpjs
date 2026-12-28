@@ -3028,6 +3028,10 @@ pub const Session = opaque {
         draft.chart_resources.docinfo = info;
         draft.useViews(views);
         const saved = try @as(*const Session, @ptrCast(&draft)).save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        if (state.source.section_count > 1 and !state.source.header.has(.distribution)) {
+            defer a.free(saved.bytes);
+            return @import("master_page_document.zig").singleSection(a, saved.bytes, state.source.section_count, max_bytes);
+        }
         return saved.bytes;
     }
     pub fn pageAreaSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("page_area_sources.zig").Source {

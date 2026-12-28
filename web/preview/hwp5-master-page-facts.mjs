@@ -5,7 +5,7 @@ const character = (unit) => (unit ? String.fromCharCode(unit) : '');
 
 /**
  * The master pages of an HWP file, in the form of `readMasterPages`. The engine names the side of
- * each one. One that is for other pages than a side is left out: the file does not say which.
+ * each one. Only the recognized trailing list has a known last-page placement.
  */
 export function readHwp5MasterPages(editor) {
   const masters = new Map(),
@@ -14,8 +14,10 @@ export function readHwp5MasterPages(editor) {
     even = null;
   for (let section = 0; section < editor.sectionCount(); section++) {
     const report = editor.masterPages(section);
+    const extras = [];
     for (const [page, { side, empty, numbers }] of (report?.pages ?? []).entries()) {
-      if (side === 'other') continue;
+      const last = report.last_page != null && page === report.pages.length - 1;
+      if (side === 'other' && !last) continue;
       const key = `${section}:${page}`;
       masters.set(key, {
         key,
@@ -31,10 +33,14 @@ export function readHwp5MasterPages(editor) {
           suffix: character(suffix),
         })),
       });
+      if (last) {
+        extras.push({ key, page: 'last', overlaps: false });
+        continue;
+      }
       if (side !== 'even') odd = key;
       if (side !== 'odd') even = key;
     }
-    sections.push({ hideFirst: Boolean(report?.flags & HIDE_FIRST), odd, even, extras: [] });
+    sections.push({ hideFirst: Boolean(report?.flags & HIDE_FIRST), odd, even, extras });
   }
   return { sections, masters };
 }

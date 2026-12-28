@@ -60,7 +60,8 @@ pub const Media = struct {
         if (n.value("href", "").len != 0 or !src.eq(n.value("hasMoniker", ""), "0") or
             !src.eq(n.value("drawAspect", ""), "CONTENT") or n.int(u32, "eqBaseLine", 0) > 127) return null;
         const kind = n.value("objectType", "");
-        if (!src.eq(kind, "EQUATION") and !src.eq(kind, "STATIC")) return null;
+        if (!src.eq(kind, "EQUATION") and !src.eq(kind, "STATIC") and !src.eq(kind, "UNKNOWN") and !src.eq(kind, "EMBEDDED")) return null;
+        if (!src.eq(kind, "EQUATION") and n.int(u32, "eqBaseLine", 0) != 0) return null;
         for ([_]S{ "x", "y" }) |key| if (n.get("extent").int(i32, key, 0) <= 0) return null;
         const ref = m.charts.getPtr(n.value("binaryItemIDRef", "")) orelse return null;
         if (ref.checked) |prior| return if (src.eq(prior, kind)) ref.ordinal else null;
@@ -197,8 +198,17 @@ fn verifyStorage(m: *Media, ole: zip.Entry, kind: S) !Entry {
     };
     var file = try reader.File.open(a, inner, bounds);
     defer file.deinit();
+    const static_emf = "\x19\x03\x00\x00\x00\x00\x00\x00\xc0\x00\x00\x00\x00\x00\x00\x46";
+    if (src.eq(kind, "UNKNOWN") or src.eq(kind, "EMBEDDED") or
+        (src.eq(kind, "STATIC") and !src.eq(&file.entries[0].clsid, static_emf)))
+    {
+        if (try @import("legacy_storage.zig").inspect(&file, kind)) |image| {
+            return .{ .extension = "wmf", .bytes = try m.a.dupe(u8, image), .compressed = false };
+        }
+        return .{ .extension = "", .bytes = ole.compressed, .compressed = ole.method == 8 };
+    }
     const equation = src.eq(kind, "EQUATION");
-    const clsid: S = if (equation) "\xc5\xa5\x2a\x8f\x9c\x8c\xd3\x11\x8a\xc6\x00\xa0\x24\xcd\x20\x88" else "\x19\x03\x00\x00\x00\x00\x00\x00\xc0\x00\x00\x00\x00\x00\x00\x46";
+    const clsid: S = if (equation) "\xc5\xa5\x2a\x8f\x9c\x8c\xd3\x11\x8a\xc6\x00\xa0\x24\xcd\x20\x88" else static_emf;
     if (!src.eq(&file.entries[0].clsid, clsid)) return error.UnsupportedStorage;
     var mask: u8 = 0;
     for (file.entries[1..]) |entry| {
