@@ -10,6 +10,7 @@ const click = @import("../hwp5/edit/click_field_records.zig");
 const memo_id = @import("../hwp5/edit/memo_create_records.zig").field_id;
 const body = @import("hwp5_body.zig");
 const Info = @import("hwp5_info.zig").Info;
+const proof = @import("proofreading.zig");
 const extras = @import("field_extras.zig");
 const Memo = struct { number: u32, list: *const N, paragraph: ?u32 };
 pub const Section = struct {
@@ -47,6 +48,8 @@ fn parameter(n: *const N, key: S, kind: S) ?S {
 }
 const Descriptor = struct { name: S, kind: u32, prop: u8 };
 const types = [_]Descriptor{
+    .{ .name = "PROOFREADING_MARKS_SIGN", .kind = proof.sign, .prop = 0 },
+    .{ .name = "PROOFREADING_MARKS_DELETE", .kind = proof.deletion, .prop = 0 },
     .{ .name = "CLICK_HERE", .kind = click.id, .prop = 9 },
     .{ .name = "MEMO", .kind = memo_id, .prop = 0 },
     .{ .name = "HYPERLINK", .kind = id("%hlk"), .prop = 0 },
@@ -155,6 +158,13 @@ const Pair = struct {
         const raw_command = parameter(begin, "Command", "stringParam");
         const command = raw_command orelse "";
         if (command.len > 65535) return null;
+        if (proof.supported(kind)) {
+            if (begin.child != params or params.next != null or params.int(u32, "cnt", 0) != 2 or
+                params.value("name", "").len != 0 or params.child == null or params.child.?.next == null or
+                params.child.?.next.?.next != null or !src.eq(prop orelse return null, "0")) return null;
+            const order = proof.xmlOrder(kind, begin, end, command) orelse return null;
+            return .{ .kind = kind, .prop = 0, .command = command, .number = order };
+        }
         if (kind == id("%bmk")) {
             if (begin.value("name", "").len == 0 or command.len != 0 or prop == null) return null;
         } else if (command.len == 0 and !(kind == click.id and prop != null and begin.value("name", "").len != 0)) return null;
@@ -225,7 +235,7 @@ const Pair = struct {
     }
 };
 pub const Plan = std.AutoHashMapUnmanaged(*const N, Pair);
-const Endpoints = struct { begin: ?*const N = null, end: ?*const N = null, invalid: bool = false };
+const Endpoints = struct { begin: ?*const N = null, adjacent_end: ?*const N = null, end: ?*const N = null, invalid: bool = false };
 
 pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
     var pairs: std.AutoHashMapUnmanaged(u32, Endpoints) = .empty;
@@ -252,6 +262,12 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
                     if (begin) {
                         if (pair.begin != null or instance == 0) pair.invalid = true;
                         pair.begin = item;
+                        if (ctrl.child == item and item.next == null) {
+                            if (ctrl.next) |sibling| {
+                                if (sibling.is("ctrl") and sibling.child != null and sibling.child.?.next == null)
+                                    pair.adjacent_end = sibling.child;
+                            }
+                        }
                         try stack.append(a, instance);
                     } else {
                         const open = stack.pop();
@@ -272,6 +288,7 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
         const begin = row.begin orelse continue;
         const end = row.end orelse continue;
         const pair = try Pair.inspect(a, begin, end) orelse continue;
+        if (proof.supported(pair.kind) and row.adjacent_end != end) continue;
         if (pair.kind == memo_id and (section.in_memo or (try section.numbers.getOrPut(a, pair.number)).found_existing)) continue;
         try result.put(a, begin, pair);
         try result.put(a, end, pair);
@@ -294,7 +311,7 @@ pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level
     try text.put(u64, 0);
     try text.word(3);
     var b = B{ .a = controls.a };
-    try b.long(if (memo) id("%unk") else pair.kind);
+    try b.long(if (memo or proof.supported(pair.kind)) id("%unk") else pair.kind);
     // Hancom HWP fixtures set bits 11 and 13 on hyperlink starts.
     const flags: u32 = if (pair.kind == id("%hlk")) 0x2800 else 0;
     try b.long(flags | n.flag("editable") | n.flag("dirty") << 15);

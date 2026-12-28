@@ -10,6 +10,7 @@ const rules = @import("../hwp5/body/control_rules.zig");
 const Reader = @import("../binary/reader.zig").Reader;
 const fields = @import("fields.zig");
 const id = rules.id;
+const proof = @import("proofreading.zig");
 
 pub const parameter_options: @import("../hwp5/parameters/parser.zig").Options = .{ .header_layout = .observed6, .null_layout = .observed_empty };
 
@@ -135,7 +136,13 @@ pub const Writer = struct {
                                 continue;
                             };
                             next = index + 1;
-                            try self.extended(&runs, unit, mark.code, controls.items[index]);
+                            const control_node = controls.items[index];
+                            const header_record = self.tree.nodes[control_node].record.value.control_header;
+                            const alias = if (mark.code == 3 and self.tree.nodes[control_node].subtree_end == control_node + 1)
+                                proof.fromBinary(value.raw[token.start_unit * 2 ..], header_record.id, header_record.properties)
+                            else
+                                null;
+                            try self.extended(&runs, unit, mark.code, control_node, alias);
                         },
                         else => try self.simple(&runs, unit, mark),
                     },
@@ -157,7 +164,11 @@ pub const Writer = struct {
     /// 글자가 가리키는 제어는 순서대로 있다. 이름이 다르면 뒤에서 찾는다.
     fn match(self: *const Writer, controls: []const usize, next: usize, data: []const u8) ?usize {
         const wanted = if (data.len >= 4) std.mem.readInt(u32, data[0..4], .little) else 0;
-        for (controls[next..], next..) |node, index| if (self.tree.nodes[node].record.value.control_header.id == wanted) return index;
+        for (controls[next..], next..) |node, index| {
+            const header = self.tree.nodes[node].record.value.control_header;
+            if (header.id == wanted) return index;
+            if (index == next and proof.supported(wanted) and header.id == id("%unk")) return index;
+        }
         return if (next < controls.len) next else null;
     }
 
@@ -213,14 +224,14 @@ pub const Writer = struct {
         }
     }
 
-    fn extended(self: *Writer, runs: *Runs, unit: u32, code: u16, node: usize) anyerror!void {
+    fn extended(self: *Writer, runs: *Runs, unit: u32, code: u16, node: usize, alias: ?proof.Mark) anyerror!void {
         try runs.at(unit);
         try runs.controlPen(unit);
         const header = self.tree.nodes[node].record.value.control_header;
         const start = self.out.list.items.len;
         const depth = self.shared.open.items.len;
         const state = runs.*;
-        self.control(runs, code, node, header.id, header.properties) catch |err| switch (err) {
+        self.control(runs, code, node, header.id, header.properties, alias) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {
                 // 읽지 못한 제어는 절반만 적지 않는다.
@@ -232,7 +243,7 @@ pub const Writer = struct {
         };
     }
 
-    fn control(self: *Writer, runs: *Runs, code: u16, node: usize, kind: u32, properties: []const u8) anyerror!void {
+    fn control(self: *Writer, runs: *Runs, code: u16, node: usize, kind: u32, properties: []const u8, alias: ?proof.Mark) anyerror!void {
         const out = self.out;
         if (runs.settings and kind != rules.section_id and kind != rules.column_id) try runs.closeRun();
         switch (kind) {
@@ -269,7 +280,7 @@ pub const Writer = struct {
         }
         if (code == 3) {
             try runs.bare();
-            return self.fieldBegin(node, kind, properties);
+            return self.fieldBegin(node, if (alias) |m| m.kind else kind, properties, if (alias) |m| m.order else null);
         }
         try runs.bare();
         const start = out.list.items.len;
@@ -380,7 +391,7 @@ pub const Writer = struct {
         return found.field_name_utf16;
     }
 
-    fn fieldBegin(self: *Writer, node: usize, kind: u32, properties: []const u8) anyerror!void {
+    fn fieldBegin(self: *Writer, node: usize, kind: u32, properties: []const u8, order: ?u32) anyerror!void {
         const out = self.out;
         const value = try @import("../hwp5/body/field_start.zig").Properties.parse(properties);
         const memo = try @import("../hwp5/body/memo_field.zig").fromField(kind, value);
@@ -412,7 +423,7 @@ pub const Writer = struct {
         try self.shared.open.append(self.shared.a, .{ .id = stored, .instance = value.instance_id, .local = local });
         try out.print("<hp:ctrl><hp:fieldBegin id=\"{d}\" type=\"{s}\" name=\"", .{ value.instance_id, name });
         if (try self.dataName(node)) |label| try out.text(label);
-        const index: i64 = if (memo) |reference| reference.index orelse -1 else -1;
+        const index: i64 = if (memo) |reference| reference.index orelse -1 else if (order) |n| n else -1;
         try out.print("\" editable=\"{d}\" dirty=\"{d}\" zorder=\"{d}\" fieldid=\"{d}\">", .{ value.attributes & 1, @intFromBool(value.modified()), index, local orelse stored });
         if (memo == null) {
             try fields.parameters(self.shared.a, out, kind, value, if (extra == .fixed) extra.fixed else null);
