@@ -330,7 +330,7 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
     };
     if (data.combo == null and !lookup.isXY() and stock_roles == null) try chart.validate(data);
     const title = try authoredTitle(values);
-    const canonical = try create_profile.createWithTitle(a, data, carrier, title);
+    const canonical = try create_profile.createForAxes(a, data, carrier, title, create_profile.sourceAxes(values.axes.items.len));
     defer a.free(canonical);
     // This rejects unknown styles/schema/streams rather than regenerating them.
     if (!std.mem.eql(u8, canonical, tree.source)) return error.UnsupportedChartLiteralEditProfile;

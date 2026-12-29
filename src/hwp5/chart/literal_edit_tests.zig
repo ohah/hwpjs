@@ -249,7 +249,7 @@ test "H5 chart literal edit stale XML PNG owner and expected values refuse atomi
     defer a.free(after);
     try std.testing.expectEqualSlices(u8, before, after);
 }
-test "H5 chart literal edit source profile limits exact owners boundary and old layout rejection" {
+test "H5 chart literal edit limits owners and rejects mismatched layouts and opaque extensions" {
     const f = try Fixture.open(1);
     defer f.deinit();
     const p = try plan(f.session, changes, false);
@@ -265,9 +265,14 @@ test "H5 chart literal edit source profile limits exact owners boundary and old 
     try types.validate(request_plan);
     request_plan.owners = owners;
     try std.testing.expectError(error.LimitExceeded, types.validate(request_plan));
-    var old = p.value.owners[0];
-    old.owner.ole_layout = .observed26;
-    request_plan.owners = &.{old};
+    var owner = p.value.owners[0];
+    try std.testing.expectEqual(.spec24, owner.owner.ole_layout);
+    owner.owner.ole_layout = .observed26;
+    request_plan.owners = &.{owner};
+    try types.validate(request_plan);
+    try std.testing.expectError(error.SourceBindingMismatch, f.session.hwp5ChartLiteralEditPreview(a, request_plan));
+    owner.owner.opaque_tail_bytes = 1;
+    request_plan.owners = &.{owner};
     try std.testing.expectError(error.UnsupportedChartLiteralEditOwner, types.validate(request_plan));
 }
 

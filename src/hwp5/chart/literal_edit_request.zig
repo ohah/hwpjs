@@ -84,7 +84,7 @@ pub fn validate(plan: Plan) !void {
     if (plan.owners.len == 0 or plan.owners.len > max_owners or plan.edits.len == 0 or plan.edits.len > max_edits) return error.LimitExceeded;
     var remaining: usize = max_input_bytes;
     for (plan.owners, 0..) |target, i| {
-        if (target.owner.ole_layout != .spec24 or target.owner.attributes != 1 or target.owner.opaque_tail_bytes != 0 or target.owner.ordinal == 0 or target.owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
+        if (target.owner.attributes != 1 or target.owner.opaque_tail_bytes != 0 or target.owner.ordinal == 0 or target.owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
         if (target.physical_id != plan.owners[0].physical_id or !std.mem.eql(u8, &target.resource_sha256, &plan.owners[0].resource_sha256)) return error.UnsupportedChartLiteralEditMixedResource;
         for (plan.owners[0..i]) |prior| if (prior.section == target.section and prior.owner.control_node == target.owner.control_node) return error.DuplicateChartLiteralEditOwner;
     }

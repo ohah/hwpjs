@@ -2525,9 +2525,10 @@ pub const Session = opaque {
         var snapshot = try self.hwp5ChartDisplay(a, section, control);
         defer snapshot.deinit(a);
         const owner = snapshot.owner;
-        if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
+        if (owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
             snapshot.values.plots.plots.len == 0 or owner.geometry.instance_id == 0)
             return error.UnsupportedChartDeletionOwner;
+        try self.requireChartPresentation(a, owner);
         const part = state.document.sections[section];
         if (owner.paragraph >= part.paragraphs.len) return error.UnsupportedChartHost;
         const cell_parent = part.paragraphs[owner.paragraph].parent_node;
@@ -2666,6 +2667,15 @@ pub const Session = opaque {
         },
     };
 
+    // Only extend write access to a 26-byte record with our two-stream PNG
+    // presentation and the chart class. A generic observed OLE stays read-only.
+    fn requireChartPresentation(self: *const Session, a: std.mem.Allocator, owner: @import("../chart/ole_sites.zig").Site) !void {
+        if (owner.ole_layout != .observed26) return;
+        const bytes = try self.binaryResource(a, owner.ordinal, max_stream);
+        defer a.free(bytes);
+        try @import("chart_object_geometry.zig").requirePresentation(a, bytes, owner.ole_layout);
+    }
+
     fn admitChartResourceOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target, edit_kind: CellChartEdit) !void {
         const state = self.stateConst();
         const ticket = try self.historyTicket();
@@ -2684,6 +2694,7 @@ pub const Session = opaque {
                 matches += 1;
             }
             if (matches != 1) return error.SourceBindingMismatch;
+            try self.requireChartPresentation(a, target.owner);
             const part = state.document.sections[target.section];
             if (target.owner.paragraph >= part.paragraphs.len) return error.UnsupportedChartHost;
             if (part.paragraphs[target.owner.paragraph].parent_node != null) {
@@ -2807,7 +2818,7 @@ pub const Session = opaque {
     fn openChartStructureInput(self: *const Session, a: std.mem.Allocator, ticket: @import("../../model/history_mutation_epoch.zig").Ticket, target: @import("../chart/literal_edit_request.zig").Target, width: u32, height: u32) !@import("../chart/literal_edit_resource.zig").Input {
         try self.requireChartResourceEditPolicy();
         const owner = target.owner;
-        if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
+        if (owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
             owner.ordinal == 0 or owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
         try self.admitChartResourceOwners(a, ticket, &.{target}, .structure);
         const bytes = try self.binaryResource(a, owner.ordinal, max_stream);

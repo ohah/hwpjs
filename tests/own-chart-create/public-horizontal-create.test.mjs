@@ -1215,6 +1215,7 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     const [chart, other] = content.hwp5ChartTargets;
     assert.equal(other, undefined);
     assert.equal(chart.error_name, undefined);
+    assert.equal(chart.owner.ole_layout, 'observed26');
     assert.equal(chart.anchorUnit, 3);
     const row = content.paragraphs[chart.paragraph];
     assert.equal(row.tableCell.column, 1);
@@ -1254,7 +1255,9 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
       { ...chart, anchorUnit: 2 },
       { ...chart, physicalParagraphNode: otherCell.listNode + 1 },
       { ...chart, oleNode: chart.oleNode + 1 },
-      { ...chart, owner: { ...chart.owner, ole_layout: 'observed26' } },
+      { ...chart, owner: { ...chart.owner, ole_layout: 'unknown' } },
+      { ...chart, owner: { ...chart.owner, ole_layout: 'observed26', opaque_tail_bytes: 4 } },
+      { ...chart, owner: { ...chart.owner, ole_layout: 'observed26', attributes: 0x10001 } },
       { ...chart, frame: { ...chart.frame, has_caption: true } },
       { ...chart, frame: { ...chart.frame, geometry: { ...chart.frame.geometry, height: 0 } } },
     ])

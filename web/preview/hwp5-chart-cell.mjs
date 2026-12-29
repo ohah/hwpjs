@@ -45,7 +45,7 @@ export function hwp5ChartCellReference(content, row, target, flow) {
     owner.ole_node !== target.oleNode ||
     owner.component_node !== owner.control_node + 1 ||
     owner.ole_node !== owner.component_node + 1 ||
-    owner.ole_layout !== 'spec24' ||
+    !['spec24', 'observed26'].includes(owner.ole_layout) ||
     owner.attributes !== 1 ||
     owner.opaque_tail_bytes !== 0 ||
     owner.geometry?.flags !== 0xa0315 ||

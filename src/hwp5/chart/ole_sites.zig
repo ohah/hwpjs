@@ -24,6 +24,9 @@ pub const Site = struct {
 /// Index joins use expected O(records + tokens + links) HashMap time.
 /// Existing format validators keep their own cost; no per-site source scans are added.
 /// Sources use the same raw section basis as the caller's current paragraphs.
+pub fn readKnown(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, paragraphs: []const @import("../../model/document.zig").Paragraph) ![]Site {
+    return collect(a, raw, version, paragraphs, .structural, null, true);
+}
 pub fn read(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, paragraphs: []const @import("../../model/document.zig").Paragraph, layout: ole.Layout) ![]Site {
     return collect(a, raw, version, paragraphs, .{ .explicit = layout }, null, true);
 }

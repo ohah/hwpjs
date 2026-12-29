@@ -1,7 +1,21 @@
 const Reader = @import("../../binary/reader.zig").Reader;
 pub const tag: u10 = 84;
 pub const spec24_bin_data_offset = 10;
-pub const Layout = enum { spec24, observed26 };
+pub const Layout = enum {
+    spec24,
+    observed26,
+
+    pub fn binDataOffset(self: Layout) usize {
+        return switch (self) {
+            .spec24 => spec24_bin_data_offset,
+            .observed26 => 12,
+        };
+    }
+};
+
+// Hancom chart class in CFB directory byte order. The class alone does not
+// establish that the storage has the editable registered PNG profile.
+pub const chart_clsid = "\x37\xa1\x3d\x4c\x90\xdc\xb9\x47\x9b\xed\x59\xda\xe3\x52\xa2\x80".*;
 /// Explicit raw observations retain their existing policy. Default chart reads
 /// select the complete spec24 record or the existing observed26 prefix contract.
 /// Selection never retries a document or interprets an opaque legacy tail.

@@ -234,15 +234,31 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
     }
 }
 pub fn createWithTitle(a: std.mem.Allocator, data: data_module.Data, profile: Profile, title: ?[]const u8) ![]u8 {
-    const xml = try create(a, data, profile);
+    return createForAxes(a, data, profile, title, .paired_categories);
+}
+
+const combo_writer = @import("../../hwpx/chart_create_combination.zig");
+pub const Axes = combo_writer.Axes;
+
+// Older HWPJS files have one category axis and two value axes. Bind edits
+// to the source arrangement so that changing a value preserves both axes.
+pub fn sourceAxes(axis_count: usize) Axes {
+    return if (axis_count == 3) .shared_category else .paired_categories;
+}
+
+pub fn createForAxes(a: std.mem.Allocator, data: data_module.Data, profile: Profile, title: ?[]const u8, axes: Axes) ![]u8 {
+    try validate(data, profile);
+    const xml = if (data.combo) |combo|
+        try combo_writer.createWithAxes(a, data, combo, axes)
+    else
+        try @import("../../hwpx/chart_create_xml.zig").createFor(a, data, chartProfile(profile));
     const text = title orelse return xml;
     defer a.free(xml);
     return @import("../../hwpx/chart_create_title.zig").insert(a, xml, text);
 }
 
 pub fn create(a: std.mem.Allocator, data: data_module.Data, profile: Profile) ![]u8 {
-    try validate(data, profile);
-    return @import("../../hwpx/chart_create_xml.zig").createFor(a, data, chartProfile(profile));
+    return createWithTitle(a, data, profile, null);
 }
 
 // Match Canvas accumulation in source series order, with an independent baseline per sign.

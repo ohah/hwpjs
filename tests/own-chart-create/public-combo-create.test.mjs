@@ -173,7 +173,17 @@ for (const dual of [false, true]) {
       });
       try {
         const [chart] = fresh.hwp5ChartCandidates().candidates;
+        assert.equal(chart.owner.ole_layout, 'observed26');
+        assert.equal(chart.owner.opaque_tail_bytes, 0);
         const display = fresh.hwp5ChartDisplay(chart.section, chart.owner.control_node);
+        assert.equal(display.data.axes.length, dual ? 4 : 2);
+        assert.equal(display.data.appearance.legend, dual ? 'b' : 'r');
+        if (dual) {
+          const hidden = display.data.axes.filter((axis) => axis.deleted?.value);
+          assert.equal(hidden.length, 1);
+          assert.equal(hidden[0].kind, 'catAx');
+          assert.equal(hidden[0].id.value, 4);
+        }
         assert.deepEqual(
           display.data.plots.map(({ kind }) => kind),
           ['barChart', 'lineChart'],

@@ -82,6 +82,42 @@ fn created(a0: std.mem.Allocator, count: usize) ![]u8 {
     }
     return (try session.save(a0, .{ .allow_stale_layout = true })).bytes;
 }
+test "H5 chart record layout Viewer creation pairs 26-byte links and class, keeps adjacent spec24 editable" {
+    const first = try created(a, 1);
+    defer a.free(first);
+    const session = try edit.Session.open(a, first);
+    defer session.close();
+    session.enableHistoryDelta();
+    var req = try request(a, session);
+    defer a.free(req.text);
+    req.value.ole_layout = .observed26;
+    try session.apply(.{ .insert_chart = req.value });
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try queryAndPreserve(saved.bytes, 2);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    const rows = try reopened.hwp5ChartCandidates(a);
+    defer a.free(rows);
+    var seen = [_]bool{ false, false };
+    for (rows) |row| {
+        const site = row.owner;
+        try std.testing.expect(site.ordinal == 1 or site.ordinal == 2);
+        try std.testing.expectEqual(if (site.ordinal == 1) ole.Layout.spec24 else ole.Layout.observed26, site.ole_layout);
+        try std.testing.expectEqual(@as(i32, 12000), site.extent_x);
+        try std.testing.expectEqual(@as(i32, 12000), site.extent_y);
+        try std.testing.expectEqual(@as(usize, 0), site.opaque_tail_bytes);
+        var lease = try reopened.hwp5ChartLiteralEditLease(a, row.section, site.control_node);
+        defer lease.deinit(a);
+        const clsid = lease.context.input.file.entries[0].clsid;
+        const expected: [16]u8 = if (site.ordinal == 1) @splat(0) else "\x37\xa1\x3d\x4c\x90\xdc\xb9\x47\x9b\xed\x59\xda\xe3\x52\xa2\x80".*;
+        try std.testing.expectEqualSlices(u8, &expected, &clsid);
+        seen[site.ordinal - 1] = true;
+    }
+    try std.testing.expect(seen[0] and seen[1]);
+}
+
 const Mutation = enum { observed26_first, truncate_first, opaque_first, legacy30_first, legacy_raw_first, legacy_opaque_zero_first, zero_first, out_of_range_first };
 fn changed(a0: std.mem.Allocator, input: []const u8, mutation: Mutation) ![]u8 {
     var source = try @import("../text_source.zig").Source.open(a0, input);
@@ -243,4 +279,18 @@ test "H5 chart record layout opaque legacy tail cannot supply an absent ordinal 
     const saved = try session.save(a, .{});
     defer a.free(saved.bytes);
     try std.testing.expectEqualSlices(u8, bad, saved.bytes);
+}
+
+test "H5 chart record layout writes version one independently of the scale and group depth" {
+    const records = @import("create_records.zig");
+    var fragment = try records.forFrame(a, .{ .width = 9000, .height = 4000 }, .{ .width = 18000, .height = 4000 }, 7, 0, 1, 4096);
+    defer fragment.deinit();
+    var iterator = @import("../record.zig").Iterator.init(fragment.records, .{});
+    try std.testing.expectEqual(@as(u10, 71), (try iterator.next()).?.tag);
+    const row = (try iterator.next()).?;
+    try std.testing.expectEqual(@as(u10, 76), row.tag);
+    try std.testing.expectEqualSlices(u8, &.{ 0, 0, 1, 0 }, row.payload[16..20]);
+    const shape = try @import("../body/shape_component.zig").Component.parse(row.payload, .double_id);
+    try std.testing.expectEqual(@as(u16, 1), shape.local_version);
+    try std.testing.expectEqual(@as(u32, 9000), shape.current_width);
 }

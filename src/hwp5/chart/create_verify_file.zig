@@ -15,11 +15,11 @@ pub fn verify(a: std.mem.Allocator, bytes: []const u8, request: @import("create_
     defer a.free(raw);
     var projected = try @import("../model_projection.zig").fromDecodedSections(a, source.header.version(), &.{raw});
     defer projected.deinit(a);
-    const sites = try @import("ole_sites.zig").read(a, raw, source.header.version(), projected.sections[0].paragraphs, .spec24);
+    const sites = try @import("ole_sites.zig").readKnown(a, raw, source.header.version(), projected.sections[0].paragraphs);
     defer a.free(sites);
     var matches: usize = 0;
     for (sites) |site| if (site.ordinal == ordinal) {
-        if (site.geometry.width != request.box.width or site.geometry.height != request.box.height or site.attributes != 1 or site.opaque_tail_bytes != 0) return error.ChartCreateVerificationFailed;
+        if (site.geometry.width != request.box.width or site.geometry.height != request.box.height or site.ole_layout != request.ole_layout or site.attributes != 1 or site.opaque_tail_bytes != 0) return error.ChartCreateVerificationFailed;
         matches += 1;
     };
     if (matches != 1) return error.ChartCreateVerificationFailed;

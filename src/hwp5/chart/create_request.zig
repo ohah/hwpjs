@@ -13,10 +13,12 @@ fn WithTarget(comptime T: type) type {
         data: @import("../../hwpx/chart_create_data.zig").Data,
         rendered: @import("create_rendered_resources.zig").Payload,
         profile: Profile,
+        // Keep the explicit Native spec24 experiment independent of the Viewer writer.
+        ole_layout: @import("../body/ole.zig").Layout = .spec24,
         title: ?[]const u8 = null,
 
         pub fn resolveCell(self: @This(), anchor: caret.Target) Request {
-            return .{ .target = anchor, .expected_text_utf16le = self.expected_text_utf16le, .box = self.box, .data = self.data, .rendered = self.rendered, .profile = self.profile, .title = self.title };
+            return .{ .target = anchor, .expected_text_utf16le = self.expected_text_utf16le, .box = self.box, .data = self.data, .rendered = self.rendered, .profile = self.profile, .ole_layout = self.ole_layout, .title = self.title };
         }
     };
 }

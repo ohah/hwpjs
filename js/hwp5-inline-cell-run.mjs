@@ -73,7 +73,7 @@ function collect(content, host, members) {
     if (
       chart.error_name ||
       chart.frame?.geometry?.treat_as_character !== true ||
-      owner?.ole_layout !== 'spec24' ||
+      !['spec24', 'observed26'].includes(owner?.ole_layout) ||
       owner.attributes !== 1 ||
       owner.opaque_tail_bytes !== 0 ||
       owner.control_node !== chart.controlNode ||

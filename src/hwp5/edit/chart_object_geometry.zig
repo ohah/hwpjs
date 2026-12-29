@@ -12,8 +12,14 @@ const affine = @import("../../geometry/affine_row.zig");
 const Site = @import("../chart/ole_sites.zig").Site;
 const Bound = struct { site: Site, physical_id: u16, resource_sha256: [32]u8, ticket: @import("../../model/history_mutation_epoch.zig").Ticket, protected: bool };
 pub fn validatePresentation(a: std.mem.Allocator, bytes: []const u8) !void {
+    try requirePresentation(a, bytes, .spec24);
+}
+
+pub fn requirePresentation(a: std.mem.Allocator, bytes: []const u8, layout: @import("../body/ole.zig").Layout) !void {
     var ole = try @import("../../ole/container.zig").open(a, bytes, .observed_size_prefix, .{ .strict = true, .max_input_bytes = 32 * 1024 * 1024, .max_stream_bytes = 16 * 1024 * 1024, .max_total_stream_bytes = 32 * 1024 * 1024 });
     defer ole.deinit();
+    if (layout == .observed26 and !std.mem.eql(u8, &ole.entries[0].clsid, &@import("../body/ole.zig").chart_clsid))
+        return error.UnsupportedHwp5ChartGeometryProfile;
     var streams: usize = 0;
     for (ole.entries) |entry| {
         if (entry.kind == 0 or entry.kind == 5) continue;
@@ -61,14 +67,14 @@ fn proof(a: std.mem.Allocator, session: anytype, source: *const Source, pending_
     defer a.free(resource);
     std.crypto.hash.sha2.Sha256.hash(resource, &digest, .{});
     if (!std.mem.eql(u8, &digest, &current.resource_sha256) or try index.physicalId(row.owner.ordinal) != row.resource.physical_id.?) return error.StaleObjectGeometryOwner;
-    try validatePresentation(a, resource);
+    try requirePresentation(a, resource, row.owner.ole_layout);
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, part);
     defer protection.deinit(a);
     if (row.owner.paragraph >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
     return .{ .site = row.owner, .physical_id = row.resource.physical_id.?, .resource_sha256 = current.resource_sha256, .ticket = try session.historyTicket(), .protected = protection.protected_paragraphs[row.owner.paragraph] };
 }
 pub fn checkedShape(tree: @import("../body/tree.zig").Tree, site: Site) !component.Component {
-    if (site.ole_layout != .spec24 or site.attributes != 1 or site.opaque_tail_bytes != 0 or site.extent_x <= 0 or site.extent_y <= 0) return error.UnsupportedHwp5ChartGeometryProfile;
+    if (site.attributes != 1 or site.opaque_tail_bytes != 0 or site.extent_x <= 0 or site.extent_y <= 0) return error.UnsupportedHwp5ChartGeometryProfile;
     if (tree.nodes[site.component_node].parent != site.control_node) return error.UnsupportedHwp5ChartGeometryHost;
     const shape = try component.Component.parse(tree.nodes[site.component_node].record.framing.payload, .double_id);
     if (shape.extra.len != 0) return error.UnsupportedHwp5ChartGeometryProfile;

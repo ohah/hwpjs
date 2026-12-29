@@ -17,7 +17,12 @@ pub fn validateFor(a: std.mem.Allocator, data: data_module.Data, profile: @impor
 }
 
 pub fn validateForTitle(a: std.mem.Allocator, data: data_module.Data, profile: @import("create_profile.zig").Profile, title: ?[]const u8, rendered: Payload, limits: resources.Limits) !void {
-    const xml = try @import("create_profile.zig").createWithTitle(a, data, profile, title);
+    return validateAxes(a, data, profile, title, rendered, limits, .paired_categories);
+}
+
+const profiles = @import("create_profile.zig");
+pub fn validateAxes(a: std.mem.Allocator, data: data_module.Data, profile: profiles.Profile, title: ?[]const u8, rendered: Payload, limits: resources.Limits, axes: profiles.Axes) !void {
+    const xml = try profiles.createForAxes(a, data, profile, title, axes);
     defer a.free(xml);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(xml, &digest, .{});

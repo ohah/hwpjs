@@ -146,7 +146,7 @@ const ChartAuthor = struct {
     pub fn verify(a: std.mem.Allocator, raw: []const u8, version: Version, _: u32, _: u16, _: Request) !void {
         var checked = try @import("../edit/source_tree.zig").parse(a, raw, version, .{});
         defer checked.deinit(a);
-        const ole_report = try @import("../body/ole_validation.zig").inspect(checked, .spec24);
-        if (ole_report.objects == 0) return error.ChartCreationVerificationFailed;
+        const ole_report = try @import("../body/ole_validation.zig").inspectSelected(checked, .structural, null, .uninspected);
+        if (ole_report.ole.objects == 0) return error.ChartCreationVerificationFailed;
     }
 };

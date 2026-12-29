@@ -208,11 +208,11 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     return .{ .section = candidate, .tables = tables, .backgrounds = cells };
 }
 fn verifyChart(a: std.mem.Allocator, raw: []const u8, version: Version, id: u32, ordinal: u16, request: Request, candidate: model.Section, target: usize, check_anchor: bool) !void {
-    const sites = try @import("ole_sites.zig").read(a, raw, version, candidate.paragraphs, .spec24);
+    const sites = try @import("ole_sites.zig").readKnown(a, raw, version, candidate.paragraphs);
     defer a.free(sites);
     var count: usize = 0;
     for (sites) |site| if (site.geometry.instance_id == id) {
-        if (site.ordinal != ordinal or (check_anchor and (site.paragraph != target or site.current_unit != request.target.anchor.unit)) or site.geometry.width != request.box.width or site.geometry.height != request.box.height or site.attributes != 1 or site.opaque_tail_bytes != 0) return error.ChartCreationVerificationFailed;
+        if (site.ordinal != ordinal or (check_anchor and (site.paragraph != target or site.current_unit != request.target.anchor.unit)) or site.geometry.width != request.box.width or site.geometry.height != request.box.height or site.ole_layout != request.ole_layout or site.attributes != 1 or site.opaque_tail_bytes != 0) return error.ChartCreationVerificationFailed;
         count += 1;
     };
     if (count != 1) return error.ChartCreationVerificationFailed;

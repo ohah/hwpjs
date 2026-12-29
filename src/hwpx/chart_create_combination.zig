@@ -40,6 +40,13 @@ pub fn validate(series: []const model.Series, combo: model.Combination) !void {
 }
 
 pub fn create(a: std.mem.Allocator, data: model.Data, combo: model.Combination) ![]u8 {
+    return createWithAxes(a, data, combo, .shared_category);
+}
+
+pub const Axes = enum { shared_category, paired_categories };
+
+pub fn createWithAxes(a: std.mem.Allocator, data: model.Data, combo: model.Combination, axes: Axes) ![]u8 {
+    const paired = axes == .paired_categories and combo.secondary_axis != null;
     var w: Writer = .{ .a = a };
     defer w.deinit();
     try w.add("<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea><c:layout/>");
@@ -52,18 +59,29 @@ pub fn create(a: std.mem.Allocator, data: model.Data, combo: model.Combination) 
         try w.categories(data, series);
         try w.close("ser");
     }
-    try w.option("axId", "1");
+    try w.option("axId", if (paired) "4" else "1");
     try w.option("axId", if (combo.secondary_axis == null) "2" else "3");
     try w.close("lineChart");
     try primary.write(&w, column_profile);
-    if (combo.secondary_axis) |bounds| try writeSecondary(&w, bounds);
-    try @import("chart_create_serialize.zig").finish(&w);
+    if (combo.secondary_axis) |bounds| try secondary(&w, bounds, paired);
+    // Two value scales already consume both sides. A right legend can
+    // leave no plot width in a small Viewer frame.
+    try @import("chart_create_serialize.zig").finishWithLegend(&w, if (paired) "b" else "r");
     return w.out.toOwnedSlice(a);
 }
 
 pub fn writeSecondary(w: *Writer, bounds: model.AxisBounds) !void {
+    try secondary(w, bounds, false);
+}
+
+fn secondary(w: *Writer, bounds: model.AxisBounds, paired: bool) !void {
+    // A second category axis is hidden, but keeps the line series paired
+    // with its right value axis when the chart is embedded in HWP.
+    if (paired) try w.add("<c:catAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"t\"/><c:tickLblPos val=\"none\"/><c:crossAx val=\"3\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/></c:catAx>");
     try w.add("<c:valAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/>");
     try w.option("max", bounds.maximum);
     try w.option("min", bounds.minimum);
-    try w.add("</c:scaling><c:axPos val=\"r\"/><c:majorTickMark val=\"out\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"1\"/><c:crosses val=\"max\"/><c:crossBetween val=\"between\"/></c:valAx>");
+    try w.add("</c:scaling><c:axPos val=\"r\"/><c:majorTickMark val=\"out\"/><c:tickLblPos val=\"nextTo\"/>");
+    try w.option("crossAx", if (paired) "4" else "1");
+    try w.add("<c:crosses val=\"max\"/><c:crossBetween val=\"between\"/></c:valAx>");
 }

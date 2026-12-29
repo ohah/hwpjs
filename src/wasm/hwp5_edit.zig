@@ -2855,6 +2855,7 @@ export fn hwp5_edit_create_chart_current(ref_ptr: [*]const u8, ref_size: usize, 
                 .data = w.data,
                 .rendered = .{ .source_xml_sha256 = w.source_xml_sha256, .pixel_width = w.pixel_width, .pixel_height = w.pixel_height, .bytes = image_ptr[0..image_size] },
                 .profile = profile,
+                .ole_layout = .observed26,
                 .title = w.title,
             };
             if (kind == .source) break :blk .{ .insert_chart = request };

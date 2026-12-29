@@ -27,5 +27,11 @@ pub fn create(a: std.mem.Allocator, data: model.Data, p: profiles.Profile) ![]u8
 }
 
 pub fn finish(w: *@import("chart_create_writer.zig").Writer) !void {
-    try w.add("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:layout/></c:legend><c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/><c:showDLblsOverMax val=\"0\"/></c:chart></c:chartSpace>");
+    return finishWithLegend(w, "r");
+}
+
+pub fn finishWithLegend(w: *@import("chart_create_writer.zig").Writer, side: []const u8) !void {
+    try w.add("</c:plotArea><c:legend>");
+    try w.option("legendPos", side);
+    try w.add("<c:layout/></c:legend><c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/><c:showDLblsOverMax val=\"0\"/></c:chart></c:chartSpace>");
 }

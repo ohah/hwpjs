@@ -29,8 +29,12 @@ pub fn prepare(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig"
     defer a.free(xml);
     const presentation = try @import("create_png_presentation.zig").write(a, request.rendered.bytes, request.rendered.pixel_width, request.rendered.pixel_height, limit);
     defer a.free(presentation);
+    const clsid: [16]u8 = switch (request.ole_layout) {
+        .spec24 => @splat(0),
+        .observed26 => @import("../body/ole.zig").chart_clsid,
+    };
     const inner = try @import("../../cfb/writer.zig").write(a, &.{
-        .{ .name = "Root Entry", .kind = 5 },
+        .{ .name = "Root Entry", .kind = 5, .clsid = clsid },
         .{ .name = "OOXMLChartContents", .parent = 0, .content = xml },
         .{ .name = @import("create_png_presentation.zig").stream_name, .parent = 0, .content = presentation },
     }, .{ .limits = .{ .max_input_bytes = limit, .max_stream_bytes = limit } });
@@ -43,6 +47,7 @@ pub fn prepare(a: std.mem.Allocator, file: *const @import("../../cfb/reader.zig"
     @memcpy(ole[4..], inner);
     var checked = try @import("../../ole/container.zig").open(a, ole, .observed_size_prefix, .{ .strict = true, .max_input_bytes = limit, .max_stream_bytes = limit });
     defer checked.deinit();
+    if (!std.mem.eql(u8, &checked.entries[0].clsid, &clsid)) return error.ChartCreateVerificationFailed;
     const x = try checked.findExact("/OOXMLChartContents") orelse return error.ChartCreateVerificationFailed;
     const p = try checked.findExact("/\x02OlePres000") orelse return error.ChartCreateVerificationFailed;
     if (!std.mem.eql(u8, checked.entries[x].content, xml)) return error.ChartCreateVerificationFailed;

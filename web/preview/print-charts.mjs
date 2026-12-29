@@ -254,7 +254,8 @@ function printHwp5ChartSource(content, target, roots, host, cell) {
   const { paragraph, anchorUnit, componentNode, controlNode, frame, owner } = target;
   if (
     target.resource?.state !== 'modern_chart' ||
-    owner?.ole_layout !== 'spec24' ||
+    !['spec24', 'observed26'].includes(owner?.ole_layout) ||
+    (owner.ole_layout === 'observed26' && owner.attributes !== 1) ||
     owner.opaque_tail_bytes !== 0 ||
     owner.control_node !== controlNode ||
     owner.component_node !== componentNode ||

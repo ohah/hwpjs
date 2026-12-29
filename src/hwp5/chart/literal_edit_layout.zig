@@ -26,10 +26,10 @@ pub fn preservesSection(before: []const u8, after: []const u8, ordinals: *const 
         if (left.tag != ole.tag or right.tag != ole.tag or left.raw.len != right.raw.len) return false;
         const left_payload = ole.Properties.parseKnown(left.payload) catch return false;
         const right_payload = ole.Properties.parseKnown(right.payload) catch return false;
-        if (left_payload.layout != .spec24 or right_payload.layout != .spec24 or
+        if (left_payload.layout != right_payload.layout or left_payload.extra.len != 0 or right_payload.extra.len != 0 or
             left_payload.attributes != 1 or left_payload.bin_data_id == 0 or
             !ordinals.isSet(right_payload.bin_data_id)) return false;
-        const link_offset = left.raw.len - left.payload.len + ole.spec24_bin_data_offset;
+        const link_offset = left.raw.len - left.payload.len + left_payload.layout.binDataOffset();
         if (!std.mem.eql(u8, left.raw[0..link_offset], right.raw[0..link_offset]) or
             !std.mem.eql(u8, left.raw[link_offset + 2 ..], right.raw[link_offset + 2 ..])) return false;
     }
