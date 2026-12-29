@@ -165,7 +165,7 @@ jobs:
           HWPJS_TEST_OLD_SPLIT_WASM_SHA256: '5ece4c0a551716239c37af0e1ff40db7b2a642e1baf75bb27782bcf237bd1621'
           HWPJS_TEST_HWP5_EXTENT_EXPECTATION: accept
           HWPJS_TEST_HWP5_EXTENT_ORACLE: ${{ github.workspace }}/packages/cli/e2e/helpers/source-cell-split-extent-oracle.py
-          HWPJS_TEST_HWP5_EXTENT_ORACLE_SHA256: 1ca5c1d89d44de4b889765ad62c2aa22490d9d292aae7aee9238e8c857758a43
+          HWPJS_TEST_HWP5_EXTENT_ORACLE_SHA256: 01b3306fd5bfc0b56343ba5d5bb509b22f039e961a2a087d2dbf805a17152e08
           HWPJS_TEST_EVIDENCE: ${{ runner.temp }}/hwpjs-cli-split-portable
         shell: bash
         run: |

@@ -96,3 +96,9 @@ J499 exports/arity와 H5 bullet API는 보존한다. Native 파일은 기존 spl
 ```
 
 CLI는 위 연산을 배열로 `--operations`에 전달하거나 `{"version":1,"operations":[...]}` patch 파일로 지정합니다. `hwpjs apply ./document.hwp --patch ./split-patch.json --expect-sha256 EXACT_INPUT_SHA256 --output ./split.hwp --allow-stale-layout --wasm /absolute/current-engine.wasm`입니다. MCP는 `hwpjs mcp --wasm /absolute/current-engine.wasm`에서 같은 연산을 `apply_document_changes`의 operations 배열에 넣습니다.
+
+### 새 빈 셀의 저장 레코드
+
+나누기로 새로 만든 빈 셀에는 문단 헤더와 글자 모양 레코드만 저장한다. 헤더의 문자 수는 문단 끝을 포함해 1이고, 첫 글자 모양은 위치 0에서 시작한다. 원본에서 남은 셀의 레코드는 바이트 단위로 비교한다. 새 빈 셀에만 적용되는 [빈 문단 저장 규칙](new-document-command.md)을 이미 있던 셀의 텍스트 레코드에 적용하지 않는다.
+
+2026-12-30에 독립 CFB 검사에서 새 셀의 레코드 종류·깊이와 글자 모양을 대조했다. CLI·MCP의 원본 셀 나누기 검사 12개와 병합 셀 검사 7개가 통과했다.

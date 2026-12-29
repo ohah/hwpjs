@@ -65,7 +65,7 @@ def verify_objects(kind, a, b):
             if not r.u32(cell['list'], 0) == 1:
                 raise AssertionError()
             rr = cell['records']
-            if not [entry['tag'] for entry in rr] == [66, 67, 68]:
+            if [(entry['tag'], entry['level']) for entry in rr] != [(66, 2), (68, 3)]:
                 raise AssertionError()
             first = prior['records'][0]['payload']
             last = [entry['payload'] for entry in prior['records'] if entry['tag'] == 66][-1]
@@ -80,7 +80,9 @@ def verify_objects(kind, a, b):
             struct.pack_into('<I', header, 18, instance)
             if not bytes(header) == rr[0]['payload']:
                 raise AssertionError()
-            if not (rr[1]['payload'] == b'\r\x00' and rr[2]['payload'] == next((entry['payload'] for entry in prior['records'] if entry['tag'] == 68))[:8]):
+            if len(rr[1]['payload']) != 8 or r.u32(rr[1]['payload'], 0) != 0:
+                raise AssertionError()
+            if not (rr[1]['payload'] == next((entry['payload'] for entry in prior['records'] if entry['tag'] == 68))[:8]):
                 raise AssertionError()
     if not (len(occupied) == nr * nc and sorted(retained) == list(range(len(old)))):
         raise AssertionError()

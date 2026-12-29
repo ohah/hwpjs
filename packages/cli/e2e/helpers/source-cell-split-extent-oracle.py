@@ -179,11 +179,12 @@ def verify_objects(a, b):
             require(cell['paragraphs'] == prior['paragraphs'], 'CFB oracle condition at line 109')
         else:
             rr = cell['records']
-            require([r['tag'] for r in rr] == [66, 67, 68], 'CFB oracle condition at line 111')
+            require([(r['tag'], r['level']) for r in rr] == [(66, 2), (68, 3)], 'New cell must omit the implicit break')
             require(u32(rr[0]['payload'], 0) & 2147483647 == 1, 'CFB oracle condition at line 112')
             require(rr[0]['payload'][8:12] == prior['records'][0]['payload'][8:12], 'CFB oracle condition at line 113')
-            require(rr[1]['payload'] == b'\r\x00', 'CFB oracle condition at line 114')
-            require(rr[2]['payload'] == next((r['payload'] for r in prior['records'] if r['tag'] == 68))[:8], 'CFB oracle condition at line 115')
+            require(struct.unpack_from('<HHH', rr[0]['payload'], 12) == (1, 0, 0), 'Expected one run, no ranges or line cache')
+            require(len(rr[1]['payload']) == 8 and u32(rr[1]['payload'], 0) == 0, 'Expected one character style at offset zero')
+            require(rr[1]['payload'] == next((r['payload'] for r in prior['records'] if r['tag'] == 68))[:8], 'CFB oracle condition at line 115')
             instance = u32(rr[0]['payload'], 18)
             require(instance and instance not in original_ids, 'CFB oracle condition at line 116')
         for rr in cell['records']:
