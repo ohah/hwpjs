@@ -1,6 +1,7 @@
 import { layoutDrawingText } from './drawing-text-layout.mjs';
 import { inlineDrawingGeometry } from './inline-drawing-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { objectCollisionBox } from './object-collision-box.mjs';
 import { layoutDrawingCaption } from './drawing-caption-layout.mjs';
 
 // 원본 내부 단 높이로 텍스트를 측정하고 본문이 예약할 높이를 분리합니다.
@@ -101,10 +102,17 @@ export function measureInlineDrawingContent(
     text,
     ...(inlineTables.length ? { inlineTables } : {}),
   };
-  if (!source.caption) return result;
+  const body = { ...rectangle, height };
+  if (!source.caption) {
+    const margins = source.flow?.outside_margins;
+    if (margins === undefined) return result;
+    const extent = objectCollisionBox(body, margins);
+    if (!extent) return unavailable('InvalidInlineDrawingMargins');
+    if (margins.every((n) => n === 0)) return result;
+    return frameDrawing(result, body, extent);
+  }
   if (![2, 3].includes(source.caption.side))
     return unavailable('UnsupportedInlineDrawingCaptionSide');
-  const body = { ...rectangle, height };
   const caption = layoutDrawingCaption(drawing, paragraphs, body, measure, {
     maxRows: maxRows - result.rowCount,
   });
@@ -116,19 +124,29 @@ export function measureInlineDrawingContent(
     extent.height <= 0
   )
     return unavailable('InvalidInlineDrawingCaptionBounds');
+  return frameDrawing(result, body, extent, caption);
+}
+
+// Reserve the whole footprint, but move the paint and the local text only once.
+function frameDrawing(result, body, extent, caption) {
+  const { text } = result;
   const shift = (box) => ({ ...box, x: box.x - extent.x, y: box.y - extent.y });
   return {
     ...result,
     width: extent.width,
     height: extent.height,
-    rowCount: result.rowCount + caption.rows.length,
+    rowCount: result.rowCount + (caption?.rows.length ?? 0),
     drawingRectangle: shift(body),
-    caption: {
-      ...caption,
-      rows: caption.rows.map(shift),
-      captionRectangle: shift(caption.captionRectangle),
-      bounds: shift(extent),
-    },
+    ...(caption
+      ? {
+          caption: {
+            ...caption,
+            rows: caption.rows.map(shift),
+            captionRectangle: shift(caption.captionRectangle),
+            bounds: shift(extent),
+          },
+        }
+      : {}),
     text: {
       ...text,
       rows: text.rows.map(shift),

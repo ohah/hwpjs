@@ -1,3 +1,5 @@
+import { measureInlineDrawingContent } from '../../web/preview/inline-drawing-measurement.mjs';
+import { layoutInlineDrawingPageContent } from '../../web/preview/inline-drawing-page-content.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -207,7 +209,7 @@ test('round 5 flow: zero advance terminates, ink stays selectable and basis excl
   );
 });
 
-test('round 5 drawing: zero advance cannot hide ink overflow or bypass row limits', () => {
+function drawingFixture() {
   const drawing = {
     section: 0,
     drawingNode: 2,
@@ -238,6 +240,41 @@ test('round 5 drawing: zero advance cannot hide ink overflow or bypass row limit
     kind: 'newspaper',
     ambiguous: false,
   };
+  return { drawing, paragraph, declaration };
+}
+
+test('compact drawing text keeps object ink and bases extra spacing on the text', () => {
+  const { drawing, paragraph, declaration } = drawingFixture();
+  paragraph.text = '\ufffc';
+  paragraph.paragraphShape.legacySpacing = 150;
+  const paragraphs = [paragraph, { ...paragraph, paragraph: 2, text: 'A' }];
+  const box = { x: 0, y: 0, width: 50, height: 52 };
+  const render = (spacing) =>
+    layoutDrawingText(
+      drawing,
+      paragraphs,
+      declaration,
+      box,
+      (text, owner, unit) =>
+        text && owner.text[unit] === '\ufffc'
+          ? { width: 20, height: 28, ...spacing }
+          : { width: 10, height: 16 },
+      { compactLines: true },
+    );
+  const result = render({ spacingBasisHeight: 16 });
+  assert.equal(result.state, 'placed');
+  assert.deepEqual(
+    result.rows.map((row) => [row.y, row.height, row.textHeight]),
+    [
+      [0, 36, 28],
+      [36, 16, 16],
+    ],
+  );
+  assert.equal(render({}).error, 'DrawingTextOverflow');
+});
+
+test('round 5 drawing: zero advance cannot hide ink overflow or bypass row limits', () => {
+  const { drawing, paragraph, declaration } = drawingFixture();
   const measure = () => ({ width: 10, height: 20 });
   const box = { x: 0, y: 0, width: 20, height: 28 };
   const result = layoutDrawingText(drawing, [paragraph], declaration, box, measure);
@@ -309,4 +346,59 @@ test('round 5 inline object: signed spacing is not clamped back to object height
   assert.equal(result.rows[0].height, 9000 / 75);
   assert.equal(result.anchors[0].height, 10000 / 75);
   assert.deepEqual(paragraph, before);
+});
+
+test('outer margins reserve line space without stretching the frame or translating text twice', () => {
+  const { drawing, paragraph, declaration } = drawingFixture();
+  Object.assign(drawing, { hostParagraph: 0, anchorUnit: 0 });
+  Object.assign(drawing.source, {
+    geometry: { treat_as_character: true, width: 4500, height: 1984 },
+    rendering: { angle: 0, matrix: [1, 0, 0, 0, 1, 0], flip: [false, false], reverse: null },
+    rendering_corners: [
+      [0, 0],
+      [4500, 0],
+      [4500, 1984],
+      [0, 1984],
+    ],
+    flow: { outside_margins: [225, 150, 75, 567] },
+  });
+  const owner = { section: 0, paragraph: 0, text: '\ufffc' };
+  const members = [owner, paragraph];
+  const measure = () => ({ width: 10, height: 12 });
+  const collect = () => measureInlineDrawingContent(drawing, members, declaration, measure);
+  const before = structuredClone({ drawing, members });
+  const measurement = collect();
+  assert.equal(measurement.state, 'measured', measurement.error);
+  assert.equal(measurement.width, 65);
+  assert.ok(Math.abs(measurement.height - (1984 + 75 + 567) / 75) < 1e-8);
+  const place = (data) =>
+    layoutInlineDrawingPageContent(
+      drawing,
+      members,
+      declaration,
+      {
+        objectNode: 2,
+        section: 0,
+        paragraph: 0,
+        unit: 0,
+        pageOrdinal: 0,
+        rectangle: { x: 40, y: 100, width: data.width, height: data.height },
+      },
+      measure,
+      { measurement: data },
+    );
+  const projected = place(measurement);
+  assert.equal(projected.state, 'placed', projected.error);
+  assert.deepEqual(projected.rectangle, { x: 43, y: 101, width: 60, height: 1984 / 75 });
+  assert.equal(projected.rows[0].y, 101);
+  assert.equal(projected.rows[0].x, 43);
+  assert.deepEqual({ drawing, members }, before);
+  assert.equal(
+    place({ ...measurement, drawingRectangle: { ...measurement.drawingRectangle, x: 6 } }).error,
+    'InvalidInlineDrawingPageContent',
+  );
+  drawing.source.flow.outside_margins = [0, 0, 0, 0];
+  assert.deepEqual(place(collect()).rectangle, { x: 40, y: 100, width: 60, height: 1984 / 75 });
+  drawing.source.flow.outside_margins = [0, 0, 0, -1];
+  assert.equal(collect().error, 'InvalidInlineDrawingMargins');
 });

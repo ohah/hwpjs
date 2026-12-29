@@ -417,13 +417,14 @@ export function layoutMixedInlineBody(
             measurement: measuredDrawings.get(drawing.drawingNode),
           },
         );
+        if (result.state !== 'placed') return result;
         const fill = drawingFillPlan(content, drawing);
         placedDrawings.push({
           section: drawing.section,
           drawingNode: drawing.drawingNode,
           hostParagraph: drawing.hostParagraph,
           anchorUnit: drawing.anchorUnit,
-          rectangle: placement.rectangle,
+          rectangle: result.rectangle,
           pageOrdinal: placement.pageOrdinal,
           // 채우기가 없는 배치는 떠 있는 도형과 달리 채우기 계획을 갖지 않습니다.
           ...(fill.state === 'none' ? {} : { fill }),

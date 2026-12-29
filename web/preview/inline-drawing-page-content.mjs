@@ -121,15 +121,26 @@ export function layoutInlineDrawingPageContent(
   }
   let rectangle = placement.rectangle;
   let rows = result.rows;
+  const local = measured?.drawingRectangle;
+  if (local !== undefined) {
+    if (
+      !validBox(local) ||
+      local.x < 0 ||
+      local.y < 0 ||
+      local.x + local.width > rectangle.width + 1e-8 ||
+      local.y + local.height > rectangle.height + 1e-8
+    )
+      return unavailable('InvalidInlineDrawingPageContent');
+    rectangle = { ...local, x: local.x + rectangle.x, y: local.y + rectangle.y };
+    if (!validBox(rectangle)) return unavailable('InvalidInlineDrawingPageContent');
+  }
   if (drawing.source.caption) {
-    const caption = measured?.caption,
-      local = measured?.drawingRectangle;
+    const caption = measured?.caption;
     const members = paragraphs.filter(
       (p) => p.section === drawing.section && p.drawingCaption?.drawingNode === drawing.drawingNode,
     );
     if (
       !local ||
-      !validBox(local) ||
       caption?.state !== 'positioned' ||
       !Array.isArray(caption.rows) ||
       pageParagraphCoverage(members, caption.rows).state !== 'complete' ||
@@ -157,11 +168,6 @@ export function layoutInlineDrawingPageContent(
       return unavailable('InvalidInlineDrawingCaptionProjection');
     if (rows.length + caption.rows.length > (options?.maxRows ?? 20000))
       return unavailable('DrawingTextLayoutLimit');
-    rectangle = {
-      ...local,
-      x: local.x + placement.rectangle.x,
-      y: local.y + placement.rectangle.y,
-    };
     rows = [
       ...rows,
       ...caption.rows.map((r) => ({

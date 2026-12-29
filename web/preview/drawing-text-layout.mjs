@@ -102,6 +102,7 @@ export function layoutDrawingText(
                       paragraph.paragraphShape,
                       value.textHeight,
                       value.textHeight,
+                      { spacingBasisHeight: value.spacingBasisHeight },
                     ),
             }
           : value;
