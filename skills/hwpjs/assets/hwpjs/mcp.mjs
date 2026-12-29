@@ -24495,6 +24495,7 @@ const EXTENDED_OPTIONS = Object.freeze({
 		"output",
 		"expect-sha256",
 		"loss-policy",
+		"hwpx-colors",
 		"wasm",
 		"allow-stale-layout"
 	],
@@ -24557,7 +24558,7 @@ const EXTENDED_OPTIONS = Object.freeze({
 });
 const EXTENDED_USAGE = `  hwpjs apply INPUT (--patch FILE | --operations JSON) --expect-sha256 SHA256 --output OUTPUT [--allow-stale-layout] [--wasm PATH]
   hwpjs create --format hwp5|hwpx --output OUTPUT [--text-file FILE] [--allow-stale-layout] [--wasm PATH]
-  hwpjs convert INPUT --to hwp5|hwpx --output OUTPUT [--loss-policy reject|report|text-only] [--expect-sha256 SHA256] [--allow-stale-layout] [--wasm PATH]
+  hwpjs convert INPUT --to hwp5|hwpx --output OUTPUT [--loss-policy reject|report|text-only] [--hwpx-colors xml-rgb] [--expect-sha256 SHA256] [--allow-stale-layout] [--wasm PATH]
   hwpjs ocr INPUT [--ref IMAGE_REFERENCE] [--provider tesseract|vision] [--languages kor+eng] [--executable PATH] [--format text|markdown] [--wasm PATH]
   hwpjs paragraph INPUT --target s0:p3 [--expect-sha256 SHA256] [--format text|markdown] [--wasm PATH]
   hwpjs replace-image INPUT --ref IMAGE_REFERENCE --image IMAGE_FILE --output NEWFILE [--wasm PATH]
@@ -24750,12 +24751,16 @@ function interpretExtendedArguments(command, options, positional, fail) {
 	if (command === "convert") {
 		const lossPolicy = options.get("loss-policy") ?? "reject";
 		if (lossPolicy !== "reject" && lossPolicy !== "report" && lossPolicy !== "text-only") return fail("InvalidConversionLossPolicy");
+		const to = format("to");
+		const hwpxColors = options.get("hwpx-colors");
+		if (hwpxColors !== void 0 && (hwpxColors !== "xml-rgb" || to !== "hwp5" || lossPolicy === "text-only")) return fail("InvalidHwpxColors");
 		return Object.freeze({
 			...source,
 			...save(),
 			command,
-			to: format("to"),
-			lossPolicy
+			to,
+			lossPolicy,
+			...hwpxColors && { hwpxColors }
 		});
 	}
 	if (command === "paragraph") {
@@ -68318,18 +68323,22 @@ function supportsHwpxConversion(module) {
 function convertHwp5ToHwpx(source, bytes) {
 	return convert(source, bytes, "hwpx_convert");
 }
-function convertHwpxToHwp5(source, bytes) {
-	return convert(source, bytes, "hwp5_convert");
+/** @param {'xml-rgb'} [hwpxColors] Keep XML RGB values for older Hangul files. */
+function convertHwpxToHwp5(source, bytes, hwpxColors) {
+	if (hwpxColors !== void 0 && hwpxColors !== "xml-rgb") throw Error("InvalidHwpxColors");
+	return convert(source, bytes, "hwp5_convert", hwpxColors);
 }
-async function convert(source, bytes, entry) {
+async function convert(source, bytes, entry, hwpxColors) {
 	if (!(bytes instanceof Uint8Array)) throw new TypeError("ExpectedUint8Array");
 	const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
 	if (entry === "hwpx_convert" && !supportsHwpxConversion(module)) throw Error("HwpxConversionUnsupported");
 	if (entry === "hwp5_convert" && !WebAssembly.Module.exports(module).some(({ name }) => name === entry)) throw Error("Hwp5ConversionUnsupported");
 	const { exports: wasm } = await WebAssembly.instantiate(module, {});
+	const run = hwpxColors === "xml-rgb" ? wasm.hwp5_convert_xml_rgb : wasm[entry];
+	if (typeof run !== "function") throw Error("HwpxXmlColorsUnsupported");
 	const memory = createMemory(wasm);
 	try {
-		if (memory.withBytes(bytes, (ptr, length) => wasm[entry](ptr, length)) !== 1) throw memory.error();
+		if (memory.withBytes(bytes, (ptr, length) => run(ptr, length)) !== 1) throw memory.error();
 		const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
 		if (!converted.length) throw Error("InvalidConversionOutput");
 		const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
@@ -68445,7 +68454,8 @@ async function wholeDocument(convert, wasm, bytes, report) {
 		const known = error instanceof Error && [
 			"DistributionDocument",
 			"UnsupportedEncryption",
-			"LimitExceeded"
+			"LimitExceeded",
+			"HwpxXmlColorsUnsupported"
 		].includes(error.message);
 		throw new DocumentConversionError(known ? error.message : "UnsupportedDocumentConversion", report, { cause: error });
 	}
@@ -68501,9 +68511,10 @@ async function normalizedCopy(wasm, bytes) {
 }
 async function convertDocument(input = {}, dependencies = {}) {
 	if (!input || typeof input !== "object") throw new TypeError("InvalidConversionInput");
-	const { bytes, wasm, to, lossPolicy = "reject", allowStaleLayout = false, expectedSha256 } = input;
+	const { bytes, wasm, to, lossPolicy = "reject", hwpxColors, allowStaleLayout = false, expectedSha256 } = input;
 	if (to !== "hwp5" && to !== "hwpx") throw new TypeError("InvalidDocumentFormat");
 	if (lossPolicy !== "reject" && lossPolicy !== "report" && lossPolicy !== "text-only") throw new TypeError("InvalidLossPolicy");
+	if (hwpxColors !== void 0 && (hwpxColors !== "xml-rgb" || to !== "hwp5" || lossPolicy === "text-only")) throw new TypeError("InvalidHwpxColors");
 	if (typeof allowStaleLayout !== "boolean") throw new TypeError("InvalidAllowStaleLayout");
 	if (!(wasm instanceof Uint8Array)) throw new TypeError("ExpectedWasmUint8Array");
 	if (!wasm.byteLength || wasm.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes) throw new RangeError("WasmLimitExceeded");
@@ -68560,7 +68571,9 @@ async function convertDocument(input = {}, dependencies = {}) {
 		if (!["hwp5", "hwpx"].includes(sourceFormat)) throw new DocumentConversionError("InvalidConversionSourceFormat", report);
 		if (sourceFormat === to) throw new DocumentConversionError("SameDocumentFormat", report);
 		if (lossPolicy !== "text-only") {
-			const convert = to === "hwpx" ? toHwpx : dependencies.toHwp5 ?? convertHwpxToHwp5;
+			const toHwp5 = dependencies.toHwp5 ?? convertHwpxToHwp5;
+			const convert = to === "hwpx" ? toHwpx : hwpxColors ? (wasm, bytes) => toHwp5(wasm, bytes, hwpxColors) : toHwp5;
+			if (hwpxColors) report.hwpxColors = hwpxColors;
 			if (copy) {
 				report.sourceNormalization = copy.deviations;
 				report.warningCodes = ["NormalizedCfbCopy"];
@@ -68862,6 +68875,7 @@ async function runExtendedCommand(options, { files, io, loadWasm, dependencies =
 				expectedSha256: source.sha256,
 				to: options.to,
 				lossPolicy: options.lossPolicy,
+				...options.hwpxColors && { hwpxColors: options.hwpxColors },
 				allowStaleLayout: options.allowStaleLayout
 			});
 		} catch (cause) {
@@ -68876,7 +68890,7 @@ async function runExtendedCommand(options, { files, io, loadWasm, dependencies =
 		}
 		if (!record$1(result)) throw new Error("InvalidDocumentConversionResult");
 		const { sourceSha256, lossPolicy, lossless, report } = result;
-		if (sourceSha256 !== source.sha256 || lossPolicy !== options.lossPolicy || lossless !== false || !record$1(report)) throw new Error("InvalidDocumentConversionResult");
+		if (sourceSha256 !== source.sha256 || lossPolicy !== options.lossPolicy || options.hwpxColors && (!record$1(report) || report.hwpxColors !== options.hwpxColors) || lossless !== false || !record$1(report)) throw new Error("InvalidDocumentConversionResult");
 		extra = line("lossPolicy", lossPolicy) + line("lossless", lossless) + observationLines(report, "conversion");
 	} else throw new Error("UnknownExtendedCommand");
 	const saved = savedResult(result, options.command === "apply" ? void 0 : options.command === "create" ? options.format : options.to);
@@ -69856,15 +69870,17 @@ function extendedDocumentTools({ invoke, wasm, ocrExecutable }) {
 						"report",
 						"text-only"
 					]).default("reject"),
+					hwpxColors: literal("xml-rgb").optional().describe("HWPX를 HWP로 변환할 때 구버전 색상 자동 보정을 끄고 XML의 RGB 값을 그대로 사용합니다. 본문만 변환할 때는 사용할 수 없습니다."),
 					allowStaleLayout: boolean$2().default(false)
 				}),
 				annotations: writeNew
 			},
-			invoke: ({ inputPath, outputPath, to, expectedSha256, lossPolicy = "reject", allowStaleLayout = false }) => invoke([
+			invoke: ({ inputPath, outputPath, to, expectedSha256, lossPolicy = "reject", hwpxColors, allowStaleLayout = false }) => invoke([
 				"convert",
 				`--to=${to}`,
 				`--output=${outputPath}`,
 				`--loss-policy=${lossPolicy}`,
+				...hwpxColors ? [`--hwpx-colors=${hwpxColors}`] : [],
 				...expectedSha256 === void 0 ? [] : [`--expect-sha256=${expectedSha256}`],
 				...allowStaleLayout ? ["--allow-stale-layout"] : [],
 				...wasm,
