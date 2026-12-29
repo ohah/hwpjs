@@ -568,8 +568,9 @@ test "live image H5 preserves a specified direct arc when inserting a picture be
     try insertBesideDerivedShape(.specified_arc, 81);
 }
 
-test "live image H5 refuses a noncanonical arc when inserting a picture beside it" {
-    try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.alternate_arc, 81));
+test "live image H5 preserves a 25-byte arc and refuses a truncated arc" {
+    try insertBesideDerivedShape(.alternate_arc, 81);
+    try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.truncated_arc, 81));
 }
 
 test "live image H5 preserves a specified polygon when inserting a picture beside it" {

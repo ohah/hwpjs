@@ -1,12 +1,12 @@
 //! Derive standalone drawing test fixtures from the two standalone lines in shapeline.hwp.
 const std = @import("std");
 
-pub const Shape = enum { ellipse, specified_arc, alternate_arc, polygon, curve, truncated_curve, observed_polygon, observed_curve, truncated_observed_curve };
+pub const Shape = enum { ellipse, specified_arc, alternate_arc, truncated_arc, polygon, curve, truncated_curve, observed_polygon, observed_curve, truncated_observed_curve };
 
 pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
     const identity, const tag = switch (shape) {
         .ellipse => .{ "lle$lle$", @import("../body/shape_ellipse.zig").tag },
-        .specified_arc, .alternate_arc => .{ "cra$cra$", @import("../body/shape_arc.zig").tag },
+        .specified_arc, .alternate_arc, .truncated_arc => .{ "cra$cra$", @import("../body/shape_arc.zig").tag },
         .polygon, .observed_polygon => .{ "lop$lop$", @import("../body/shape_polygon.zig").tag },
         .curve, .truncated_curve, .observed_curve, .truncated_observed_curve => .{ "ruc$ruc$", @import("../body/shape_curve.zig").tag },
     };
@@ -45,6 +45,7 @@ pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
                 .ellipse => &payload,
                 .specified_arc => payload[0..28],
                 .alternate_arc => payload[3..28],
+                .truncated_arc => payload[3..27],
                 .polygon => payload[0..26],
                 .curve => payload[0..28],
                 .truncated_curve => payload[0..27],
