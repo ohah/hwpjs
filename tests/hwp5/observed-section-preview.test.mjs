@@ -20,6 +20,12 @@ const short = {
 test('the observed short memo extension admits only the complete preview profile', () => {
   assert.equal(hwp5SectionExtensionSupported(short, 9), false);
   assert.equal(observedSectionWithMemoStyle(short, 9), true);
+  const empty = { ...short, fileVersion: 0x05000304, memo_list_count: 0 };
+  assert.equal(hwp5SectionExtensionSupported(empty, 0), false);
+  assert.equal(observedSectionWithMemoStyle(empty, 0), true);
+  assert.equal(observedSectionWithMemoStyle(empty, 1), false);
+  assert.equal(observedSectionWithMemoStyle({ ...empty, memo_shape_count: 0 }, 0), false);
+  assert.equal(observedSectionWithMemoStyle({ ...empty, fileVersion: 0x05000305 }, 0), false);
   assert.equal(observedSectionWithMemoStyle(short, 8), false);
   assert.equal(observedSectionWithMemoStyle({ ...short, memo_list_count: 0 }, 0), false);
   assert.equal(observedSectionWithMemoStyle({ ...short, fileVersion: 0x05000304 }, 9), false);

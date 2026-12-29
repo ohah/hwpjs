@@ -1,3 +1,4 @@
+import { isFootnoteColumnReservation } from './footnote-column-reservation.mjs';
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { paragraphKeepRows } from './paragraph-keep-rows.mjs';
@@ -555,7 +556,9 @@ function layoutPageBody(
       )) &&
     !floatingTableOwnsPictureGroups(content)
   )
-    return [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
+    return [rowY, minimumRowPage, paginateRows].some((value) => value !== undefined) ||
+      (columnBottom !== undefined &&
+        !(content.format === 'hwp5' && isFootnoteColumnReservation(columnBottom)))
       ? unavailable('UnsupportedFloatingGroupReservations')
       : layoutFloatingPictureGroupBody(content, measure, maxRows, layoutBody);
   if (content.drawings?.length) {

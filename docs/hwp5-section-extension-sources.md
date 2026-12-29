@@ -2,16 +2,17 @@
 
 명세 4.3.10.1 표 129의 대표 언어 뒤에 오는 추가 바이트는 문서 버전과 함께 보존합니다. `src/hwp5/body/section_extension.zig`에서 17바이트일 때만 관측한 필드를 따로 제공합니다. 짧은 확장의 값은 필드로 확정하지 않습니다. `web/preview/hwp5-section-extension-policy.mjs`는 레이아웃에 쓸 수 있는 조건을 정합니다.
 
-## 미리보기에서만 허용하는 두 경우
+## 미리보기에서만 허용하는 경우
 
-2026-12-29에 다음 두 가지를 추가했습니다. 모두 대표 언어 값이 0이고 메모 모양이 하나여야 합니다. [주석 패널](hwp5-memo-pane.md)에 분리한 메모 수와 원본 목록 수가 다르면 적용하지 않습니다.
+2026-12-29에 다음 세 가지를 확인했습니다. 모두 대표 언어 값이 0이고 메모 모양이 하나여야 합니다. [주석 패널](hwp5-memo-pane.md)에 분리한 메모 수와 원본 목록 수가 다르면 적용하지 않습니다.
 
 - 5.0.3.0의 8바이트 `00 00 00 00 01 00 00 00`이고 메모가 하나 이상 있어야 합니다. 63번과 68번에서 확인했습니다. 17바이트 필드 해석을 재사용하지 않습니다.
+- 5.0.3.4에서는 같은 8바이트이고 메모가 없을 때만 허용합니다. 71번의 두 번째 구역에 해당합니다. 5.0.3.0의 빈 목록이나 5.0.3.4의 비어 있지 않은 목록으로 이 조건을 확장하지 않습니다.
 - 5.1.0.1의 17바이트 중 첫째와 다섯째 바이트만 1이고 나머지가 0입니다. 관측 필드의 첫 정수와 메모 모양 참조는 각각 1이고 글 방향은 가로이며 줄 번호 등 나머지 값도 확인합니다. 56번처럼 바탕쪽을 본문에서 분리했을 때 원래의 구역에서 양쪽에 적용하는 바탕쪽 목록 하나의 소유자와 범위를 대조합니다. 첫 정수의 보편적인 의미를 가정하지 않습니다.
 
-세 문서는 `observedSectionPreview: false`에서 모두 `UnsupportedHwp5SectionExtension`을 반환했습니다. 기본 미리보기에서는 해당 구역을 `unverifiedSectionSources`에 남기고 `sourceCoverage`를 `incomplete`로 표시합니다. `print-raster-plan.mjs`는 이 배치를 PDF로 출력하지 않습니다. `tests/hwp5/observed-section-preview.test.mjs`에서 길이와 각 바이트, 버전, 목록 수, 바탕쪽 연결을 따로 바꿔 거절을 확인합니다.
+56·63·68·71번은 `observedSectionPreview: false`에서 모두 `UnsupportedHwp5SectionExtension`을 반환했습니다. 기본 미리보기에서는 해당 구역을 `unverifiedSectionSources`에 남기고 `sourceCoverage`를 `incomplete`로 표시합니다. `print-raster-plan.mjs`는 이 배치를 PDF로 출력하지 않습니다. `tests/hwp5/observed-section-preview.test.mjs`에서 길이와 각 바이트, 버전, 목록 수, 바탕쪽 연결을 따로 바꿔 거절을 확인합니다.
 
-[한컴 인쇄와 편집 검사](hancom-line-layout.md)에는 각 문서의 결과가 있습니다. 5.0.3.4인 71번의 8바이트도 같은 배열이지만 그 구역에 메모가 없습니다. 진단용 배치에서 이 조건을 풀고 차례 표식까지 구분해도 떠 있는 묶음 개체와 표의 줄 위치를 함께 정할 수 없어 `UnsupportedFloatingGroupReservations`가 발생했습니다. 한컴 뷰어에서는 303쪽이었습니다.
+[한컴 인쇄와 편집 검사](hancom-line-layout.md)에는 각 문서의 결과가 있습니다.
 
 ## 5.1.0.0의 0으로 채운 8바이트
 

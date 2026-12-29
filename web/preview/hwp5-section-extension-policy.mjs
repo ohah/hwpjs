@@ -88,8 +88,8 @@ export function observedSectionWithMemoStyle(source, retained, original) {
     return false;
   if (source.extra_bytes === 8)
     return (
-      source.fileVersion === 0x05000300 &&
-      retained > 0 &&
+      ((source.fileVersion === 0x05000300 && retained > 0) ||
+        (source.fileVersion === 0x05000304 && retained === 0)) &&
       source.observed_extension === null &&
       Array.isArray(source.extra_raw) &&
       source.extra_raw.length === 8 &&
