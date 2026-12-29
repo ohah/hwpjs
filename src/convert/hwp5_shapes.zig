@@ -193,8 +193,13 @@ pub fn ole(out: *B, n: *const N, level: u10, ordinal: u16) !void {
         const kind = n.index("objectType", &.{ "UNKNOWN", "EMBEDDED", "LINK", "STATIC", "EQUATION" }, 0);
         try b.long(1 | n.int(u32, "eqBaseLine", 0) << 9 | kind << 16);
     }
-    try b.long(object.offset(n.get("extent"), "x"));
-    try b.long(object.offset(n.get("extent"), "y"));
+    if (n.authored_chart) {
+        try b.long(n.get("orgSz").int(u32, "width", 0));
+        try b.long(n.get("orgSz").int(u32, "height", 0));
+    } else {
+        try b.long(object.offset(n.get("extent"), "x"));
+        try b.long(object.offset(n.get("extent"), "y"));
+    }
     try b.word(ordinal);
     try lineShape(&b, n.get("lineShape"));
     try out.record(84, level + 1, b.bytes());

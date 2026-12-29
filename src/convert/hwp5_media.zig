@@ -6,13 +6,14 @@ const B = src.Buffer;
 const S = src.Str;
 const cfb = @import("../cfb/writer.zig");
 const limits = @import("../hwp5/text_source.zig").cfb_limits;
-const Chart = struct { path: S, checked: ?S = null, ordinal: ?u16 = null };
+const Chart = struct { path: S, checked: ?S = null, ordinal: ?u16 = null, authored: bool = false };
 pub const PictureLink = struct { path: ?S, ordinal: ?u16 = null };
 const Entry = struct { extension: S, bytes: S, compressed: bool, link: ?S = null };
 pub const Media = struct {
     a: std.mem.Allocator,
     backing: std.mem.Allocator,
     parts: std.StringHashMapUnmanaged(usize) = .empty,
+    verified_charts: std.StringHashMapUnmanaged(void) = .empty,
     charts: std.StringHashMapUnmanaged(Chart) = .empty,
     doc: *const @import("../hwpx/package.zig").Document,
     entries: std.ArrayList(Entry) = .empty,
@@ -88,23 +89,27 @@ pub const Media = struct {
         const path = n.chart_path orelse return null;
         if (!localPart(path, "Chart/", ".xml") or n.value("href", "").len != 0 or
             !src.eq(n.value("hasMoniker", ""), "0") or !src.eq(n.value("drawAspect", ""), "CONTENT") or
-            !src.eq(n.value("objectType", ""), "UNKNOWN") or !src.eq(n.value("eqBaseLine", "0"), "0")) return null;
-        for ([_]S{ "x", "y" }) |key| if (n.get("extent").int(i32, key, 0) <= 0) return null;
+            !src.eq(n.value("objectType", ""), if (n.authored_chart) "EMBEDDED" else "UNKNOWN") or !src.eq(n.value("eqBaseLine", "0"), "0")) return null;
+        if (!n.authored_chart) {
+            for ([_]S{ "x", "y" }) |key| if (n.get("extent").int(i32, key, 0) <= 0) return null;
+        }
         const ref = m.charts.getPtr(n.value("binaryItemIDRef", "")) orelse return null;
-        if (ref.checked) |prior| return if (src.eq(prior, path)) ref.ordinal else null;
+        if (ref.checked) |prior| return if (ref.authored == n.authored_chart and src.eq(prior, path)) ref.ordinal else null;
         // Some producers mark the fallback external, yet include both exact
         // ZIP members. Only those package bytes are eligible for comparison.
         const xml = m.doc.archive.entries[m.parts.get(path) orelse return null];
         const ole = m.doc.archive.entries[m.parts.get(ref.path) orelse return null];
         ref.checked = xml.name;
+        ref.authored = n.authored_chart;
         if (ole.uncompressed_size > limits.max_stream_bytes or xml.uncompressed_size > 16 * 1024 * 1024 or
             ole.uncompressed_size + xml.uncompressed_size > m.remaining) return null;
         m.remaining -= ole.uncompressed_size + xml.uncompressed_size;
-        const verified = verifyChart(m, ole, xml) catch |err| {
+        const verified = verifyChart(m, ole, xml, n.authored_chart) catch |err| {
             if (err == error.OutOfMemory) return err;
             return null;
         };
         ref.ordinal = try m.append(verified);
+        try m.verified_charts.put(m.a, xml.name, {});
         return ref.ordinal;
     }
 
@@ -146,7 +151,7 @@ fn localPart(path: S, dir: S, suffix: S) bool {
     return std.ascii.eqlIgnoreCase(path[path.len - suffix.len ..], suffix);
 }
 const zip = @import("../zip/archive.zig");
-fn verifyChart(m: *Media, ole: zip.Entry, xml: zip.Entry) !Entry {
+fn verifyChart(m: *Media, ole: zip.Entry, xml: zip.Entry, authored: bool) !Entry {
     const a = m.backing;
     var archive = m.doc.archive;
     archive.allocator = a;
@@ -175,9 +180,9 @@ fn verifyChart(m: *Media, ole: zip.Entry, xml: zip.Entry) !Entry {
         else => return err,
     };
     defer file.deinit();
-    // Only the Hancom chart class with its two known presentation caches.
-    const clsid = "\x37\xa1\x3d\x4c\x90\xdc\xb9\x47\x9b\xed\x59\xda\xe3\x52\xa2\x80";
-    if (!src.eq(&file.entries[0].clsid, clsid)) return error.UnsupportedChart;
+    const clsid = @import("../hwp5/body/ole.zig").chart_clsid;
+    const expected: [16]u8 = if (authored) @splat(0) else clsid;
+    if (!src.eq(&file.entries[0].clsid, &expected)) return error.UnsupportedChart;
     var streams: usize = 0;
     var contents: ?S = null;
     for (file.entries[1..]) |entry| {
@@ -188,12 +193,23 @@ fn verifyChart(m: *Media, ole: zip.Entry, xml: zip.Entry) !Entry {
         } else if (!src.eq(entry.name, "Contents") and !src.eq(entry.name, "\x02OlePres000")) return error.UnsupportedChart;
         streams += 1;
     }
-    if (streams != 3) return error.UnsupportedChart;
+    if (authored and streams != 1) return error.UnsupportedChart;
     const bytes = try archive.decode(xml, 16 * 1024 * 1024);
     defer a.free(bytes);
     if (!src.eq(contents orelse return error.UnsupportedChart, bytes)) return error.ChartMismatch;
     var tree = try @import("../hwpx/chart_tree.zig").parse(a, bytes, 0, .{});
     defer tree.deinit(a);
+    if (streams == 1) {
+        // Re-emit only an exact canonical XML-only CFB. Never promote a
+        // foreign storage just because its stream has the expected name.
+        const writer = @import("../hwpx/chart_create_ole.zig");
+        const original = try writer.createWithClass(a, bytes, expected);
+        defer a.free(original);
+        if (!src.eq(original, data)) return error.UnsupportedChart;
+        if (authored) return .{ .extension = "", .bytes = try writer.createWithClass(m.a, bytes, clsid), .compressed = false };
+    } else if (streams == 2) {
+        try @import("../hwp5/edit/chart_object_geometry.zig").requirePresentation(a, data, .observed26);
+    } else if (streams != 3) return error.UnsupportedChart;
     if (src.eq(inner, file.bytes)) return .{ .extension = "", .bytes = ole.compressed, .compressed = ole.method == 8 };
     if (file.bytes.len != inner.len) return error.UnsupportedChart;
     const copy = try m.a.dupe(u8, data);

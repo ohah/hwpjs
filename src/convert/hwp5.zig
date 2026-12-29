@@ -41,7 +41,6 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool) !@import
     });
     try info.media.indexCharts();
     for (doc.manifest.items) |item| {
-        if (std.mem.startsWith(u8, item.href, "Chart/")) try losses.add(.chart);
         if (std.mem.startsWith(u8, item.href, "Contents/masterpage") and !@import("../hwpx/masterpage_parts.zig").isPartHref(item.href)) try losses.add(.formatting);
         const idx = item.entry_index orelse {
             if (std.mem.startsWith(u8, item.media_type, "image/")) {
@@ -85,6 +84,11 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool) !@import
     try nodes.appendSlice(a, bodies.items);
     losses.section = null;
     losses.paragraph = null;
+    // A manifest entry by itself is not evidence of a preserved chart.
+    for (doc.manifest.items) |item| {
+        if (std.mem.startsWith(u8, item.href, "Chart/") and !info.media.verified_charts.contains(item.href))
+            try losses.add(.chart);
+    }
     var pages = info.masters.entries.valueIterator();
     while (pages.next()) |entry| if (!entry.used) {
         try losses.add(.formatting);

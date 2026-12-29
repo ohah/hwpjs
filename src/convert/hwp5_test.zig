@@ -442,6 +442,48 @@ test "reverse HWPX checks the entire empty equation including local ID and rotat
     try expect(has(mismatched.losses, "missing_binary") and !has(mismatched.losses, "preservedEmptyEquation"));
 }
 
+test "reverse HWPX authored chart keeps its exact switch and storage paired through two conversions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const host = try @import("../hwpx/chart_create_host.zig").physicalXml(a, .{ .width = 20000, .height = 12000 }, 2, 4, 5, "Chart/test.xml", "storage");
+    const xml = try @import("../hwpx/chart_create_xml.zig").create(a, @import("../hwp5/chart/create_test_fixture.zig").data);
+    const ole = try @import("../hwpx/chart_create_ole.zig").create(a, xml);
+    const manifest = "<opf:item id=\"storage\" href=\"BinData/test.ole\" media-type=\"application/ole\" isEmbeded=\"1\"/>" ++
+        "<opf:item id=\"c\" href=\"Chart/test.xml\" media-type=\"application/xml\" isEmbeded=\"1\"/>";
+    const body = try std.mem.concat(a, u8, &.{ start, host, stop });
+    const parts = [_]store.Source{
+        .{ .name = "BinData/test.ole", .bytes = ole },
+        .{ .name = "Chart/test.xml", .bytes = xml },
+    };
+    const input = try build(a, body, manifest, &parts);
+    const hwp = try @import("hwp5.zig").convert(a, input);
+    try std.testing.expectEqualStrings("[]", hwp.losses);
+    var file = try @import("../cfb/reader.zig").File.open(a, hwp.bytes, .{ .strict = true });
+    const converted = try file.readStream(a, "/BinData/BIN0001");
+    try std.testing.expectEqualSlices(u8, try @import("../hwpx/chart_create_ole.zig").createWithClass(a, xml, @import("../hwp5/body/ole.zig").chart_clsid), converted);
+    var it = @import("../hwp5/record.zig").Iterator.init(try file.readStream(a, "/BodyText/Section0"), .{});
+    while (try it.next()) |record| {
+        if (record.tag != 84) continue;
+        const props = try @import("../hwp5/body/ole.zig").Properties.parseKnown(record.payload);
+        try expect(props.layout == .observed26 and props.bin_data_id == 1);
+        try expect(props.extent_x == 20000 and props.extent_y == 12000);
+        break;
+    } else return error.MissingChart;
+    const again = try @import("root.zig").hwpx(a, hwp.bytes);
+    const kept = try round(a, again.bytes);
+    try std.testing.expectEqualStrings("[]", kept.losses);
+    try std.testing.expectEqualStrings(xml, try kept.output.decode(kept.output.find("Chart/chart1.xml").?, 1 << 20));
+
+    const altered = try std.mem.replaceOwned(u8, a, body, "orgSz width=\"20000\"", "orgSz width=\"19999\"");
+    const bad = try round(a, try build(a, altered, manifest, &parts));
+    try expect(has(bad.losses, "chart") and bad.output.find("Chart/chart1.xml") == null);
+    var stale = parts;
+    stale[1].bytes = try std.mem.concat(a, u8, &.{ xml, " " });
+    const mismatch = try round(a, try build(a, body, manifest, &stale));
+    try expect(has(mismatch.losses, "chart") and mismatch.output.find("Chart/chart1.xml") == null);
+}
+
 test "reverse HWPX verifies a package-local chart and rejects mismatched XML or foreign streams" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

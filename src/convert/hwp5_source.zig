@@ -17,6 +17,7 @@ pub const Node = struct {
     text: Str = "",
     chart_path: ?Str = null,
     chart_case: bool = false,
+    authored_chart: bool = false,
     heading_case: bool = false,
     margin_case: bool = false,
     double_margins: bool = false,
@@ -79,6 +80,23 @@ pub const Node = struct {
     }
 };
 pub const empty = Node{};
+
+// Only the complete authored switch proves distinct physical IDs and
+// supplies matching dimensions for the fallback that omits hc:extent.
+fn authoredSwitch(a: std.mem.Allocator, tree: *const part.Tree, wrapper: *const Node, chart: *const Node, ole: *const Node) !bool {
+    if (!eq(ole.value("objectType", ""), "EMBEDDED")) return false;
+    const size = chart.get("sz");
+    const canonical = @import("../hwpx/chart_create_host.zig").physicalXml(a, .{
+        .width = size.int(u32, "width", 0),
+        .height = size.int(u32, "height", 0),
+    }, chart.int(u32, "id", 0), ole.int(u32, "id", 0), ole.int(u32, "instid", 0), chart.value("chartIDRef", ""), ole.value("binaryItemIDRef", "")) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        return false;
+    };
+    defer a.free(canonical);
+    const element = wrapper.element.?;
+    return eq(canonical, tree.source[element.start_tag.start..element.end]);
+}
 const Builder = struct {
     a: std.mem.Allocator,
     tree: *const part.Tree,
@@ -209,9 +227,12 @@ pub fn headerRoot(a: std.mem.Allocator, tree: *const part.Tree, colors: *const P
                         // Neither a missing ID nor a failed parse counts as zero.
                         const instance = ole.value("id", "");
                         if (ole.is("ole") and ole.next == null and chart.is("chart") and alt.child == chart and chart.next == null and
-                            (ole.int(u32, "id", 0) != 0 or eq(instance, "0")) and eq(instance, chart.value("id", "")) and
                             alt.chart_case)
-                            ole.chart_path = chart.value("chartIDRef", "");
+                        {
+                            ole.authored_chart = try authoredSwitch(a, tree, c, chart, ole);
+                            if (ole.authored_chart or ((ole.int(u32, "id", 0) != 0 or eq(instance, "0")) and eq(instance, chart.value("id", ""))))
+                                ole.chart_path = chart.value("chartIDRef", "");
+                        }
                     }
                 }
                 if (branch.tail) |last| {
