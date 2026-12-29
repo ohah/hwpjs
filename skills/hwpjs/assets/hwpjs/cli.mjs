@@ -31423,7 +31423,11 @@ function decodeImageSource(source, uint) {
 		"absent",
 		"empty",
 		"unsupported"
-	].includes(source.effects_state) || !["absent", "unsupported"].includes(source.border_state)) return {
+	].includes(source.effects_state) || ![
+		"absent",
+		"unsupported",
+		"hairline"
+	].includes(source.border_state) || (source.border_state === "hairline" ? !uint(source.hairline_rgb) || source.hairline_rgb > 16777215 || source.effects_state === "unsupported" : source.hairline_rgb != null)) return {
 		state: "unsupported",
 		reason: "InvalidPictureImageSource"
 	};
@@ -31437,7 +31441,8 @@ function decodeImageSource(source, uint) {
 		alphaRaw: source.alpha_raw,
 		unknownAttributes: source.unknown_attributes,
 		effectsState: source.effects_state,
-		borderState: source.border_state
+		borderState: source.border_state,
+		...source.border_state === "hairline" && { hairlineRgb: source.hairline_rgb }
 	};
 }
 var init_hwpx_picture_owners = __esmMin((() => {}));
