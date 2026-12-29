@@ -1,6 +1,6 @@
 // 버전별 선택 배치와 그 배치의 alpha 부재 계약만 소유합니다.
 export function hwp5PictureTailLayout(version) {
-  return version === 0x05010001 || version === 0x05010100
+  return version === 0x05010000 || version === 0x05010001 || version === 0x05010100
     ? 'with_alpha9'
     : version === 0x05000500 ||
         version === 0x05000400 ||

@@ -189,6 +189,7 @@ for (const [version, layout] of [
   [0x05000304, 'dimensions8'],
   [0x05000400, 'dimensions8'],
   [0x05000500, 'dimensions8'],
+  [0x05010000, 'with_alpha9'],
   [0x05010001, 'with_alpha9'],
   [0x05010100, 'with_alpha9'],
 ])

@@ -65,8 +65,11 @@ export function attachHwp5PictureTails(editor, content) {
       const layout = hwp5PictureTailLayout(version);
       if (layout === null) throw new Error('UnselectedHwp5PictureTailVersion');
       const tails = validateHwp5PictureTailSources(editor.pictureTailSources(section, layout));
-      // The 5.0.3.2 sample has the two dimensions and no subsequent field.
-      if (version === 0x05000302 && tails.some((row) => row.extra_bytes !== 0))
+      // The observed 5.0.3.2 and 5.1.0.0 layouts end at the dimensions and alpha respectively.
+      if (
+        (version === 0x05000302 || version === 0x05010000) &&
+        tails.some((row) => row.extra_bytes !== 0)
+      )
         throw new Error('Hwp5PictureTailLayoutMismatch');
       if (
         tails.some((row) =>
