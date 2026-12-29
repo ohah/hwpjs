@@ -1656,7 +1656,34 @@ export function createCanvasSurface({
         busy: () => nonTextHistoryPending !== undefined || bridge!.busy(),
         request: (message: RuntimeMessage) =>
           nonTextHistoryPending === undefined && bridge!.request(message),
-        extendTable: async () => (await extendTable?.()) === true,
+        extendTable: async () => {
+          // Tab can follow the last IME splice before the editor receives its selection.
+          const publication = selectionPublication;
+          const owner = lease;
+          const view = displayed;
+          const cell = direct.tableCellPlace();
+          await publication;
+          if (
+            closed ||
+            !cell ||
+            lease !== owner ||
+            !owner?.isActive() ||
+            view !== displayed ||
+            publication !== selectionPublication
+          )
+            return false;
+          const current = direct.tableCellPlace();
+          if (
+            !current ||
+            current.section !== cell.section ||
+            current.table !== cell.table ||
+            current.identity !== cell.identity ||
+            current.row !== cell.row ||
+            current.column !== cell.column
+          )
+            return false;
+          return (await extendTable?.()) === true;
+        },
         indentParagraphs: async (outdent: boolean) => (await indentParagraphs?.(outdent)) === true,
         hangParagraph: async (offset: number, firstLine: boolean) =>
           (await hangParagraph?.(offset, firstLine)) === true,

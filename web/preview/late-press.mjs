@@ -29,7 +29,7 @@ export function createLatePress({ ready, seen, place, lost, wait, now = () => Da
       hover = { clientX: event.clientX, clientY: event.clientY, what };
     },
     /** False for a press that has to be made again. */
-    press(event) {
+    press(event, selection = null) {
       held = null;
       if (
         event.isPrimary === false ||
@@ -46,12 +46,17 @@ export function createLatePress({ ready, seen, place, lost, wait, now = () => Da
         pointerId: event.pointerId,
         pointerType: event.pointerType,
         trusted: event.isTrusted === true,
-        seen: hover && near(hover, event) ? hover.what : null,
+        selection,
+        seen: !selection && hover && near(hover, event) ? hover.what : null,
         since: now(),
       };
       held = own;
       wait(() => attempt(own), 0);
       return true;
+    },
+    // Only a press on current text may turn into a drag. A blocked press stays a click.
+    selection(pointerId) {
+      return held?.pointerId === pointerId ? held?.selection : null;
     },
     /** Something else has been done meanwhile. */
     cancel() {

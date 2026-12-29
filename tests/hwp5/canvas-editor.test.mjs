@@ -1272,6 +1272,35 @@ test('Tab preserves a selection even when the host cannot change paragraph margi
     });
   }
 });
+test('rapid Tab and Shift Tab run in order only for the original selection', async (t) => {
+  for (const changed of [false, true]) {
+    await t.test(changed ? 'new caret' : 'same selection', async (t) => {
+      const calls = [];
+      const first = Promise.withResolvers();
+      const h = await harness(t, 'parashape', (p) => p.paragraph === 5, '', {
+        indentParagraphs: async (outdent) => {
+          calls.push(outdent);
+          return calls.length === 1 ? first.promise : true;
+        },
+      });
+      h.input.setSelectionRange(1, 3, 'backward');
+      dispatch(h.input, 'select');
+      for (const shiftKey of [false, false, true]) {
+        assert.equal(dispatch(h.input, 'keydown', { key: 'Tab', shiftKey }).defaultPrevented, true);
+      }
+      assert.deepEqual(calls, [false]);
+      if (changed) {
+        h.input.setSelectionRange(0, 1);
+        dispatch(h.input, 'select');
+      }
+      first.resolve(true);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(calls, changed ? [false] : [false, false, true]);
+      assert.equal(h.input.value, '문단 6');
+      assert.deepEqual(h.requests, []);
+    });
+  }
+});
 test('Tab sends one paragraph command across a dragged paragraph boundary', async (t) => {
   const calls = [];
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5, '', {
@@ -1297,6 +1326,67 @@ test('Tab sends one paragraph command across a dragged paragraph boundary', asyn
   assert.deepEqual(h.requests, []);
   assert.equal(h.input.readOnly, true);
 });
+for (const reverse of [false, true]) {
+  test(`a drag ${reverse ? 'from' : 'into'} a composing paragraph keeps its range for Tab`, async (t) => {
+    const calls = [];
+    const h = await harness(t, 'parashape', (p) => p.paragraph === 6, '', {
+      indentParagraphs: async (outdent) => {
+        calls.push(outdent);
+        return true;
+      },
+    });
+    ownedRows(h, [5, 6]);
+    h.viewport.clientHeight = 2400;
+    dispatch(h.input, 'compositionstart');
+    h.input.value = '한' + h.input.value;
+    h.input.setSelectionRange(1, 1);
+    dispatch(h.input, 'input', { isComposing: true });
+    h.input.addEventListener('blur', () => dispatch(h.input, 'compositionend'), { once: true });
+    const point = (paragraph) => {
+      const { x, y } = caretGeometry(h.renderer.layout(), { section: 0, paragraph, unit: 2 });
+      return { pointerId: 2, buttons: 1, clientX: x, clientY: y };
+    };
+    let captured = null;
+    h.canvas.setPointerCapture = (id) => (captured = id);
+    h.canvas.hasPointerCapture = (id) => captured === id;
+    h.canvas.releasePointerCapture = () => (captured = null);
+    const start = point(reverse ? 6 : 5);
+    const end = point(reverse ? 5 : 6);
+    dispatch(h.canvas, 'pointermove', { ...start, buttons: 0 });
+    dispatch(h.canvas, 'pointerdown', { ...start, button: 0 });
+    await Promise.resolve();
+    assert.deepEqual(
+      h.requests.map((r) => r.text),
+      ['한'],
+    );
+    if (reverse) {
+      dispatch(h.canvas, 'pointermove', end);
+      dispatch(h.canvas, 'pointerup', { ...end, buttons: 0 });
+      dispatch(h.canvas, 'lostpointercapture', { pointerId: 2 });
+    } else {
+      h.renderer.isPaintedFrameCurrent = () => false;
+      const blocked = dispatch(h.canvas, 'pointermove', { ...end, clientX: 1 });
+      assert.equal(blocked.defaultPrevented, true);
+      assert.equal(captured, 2);
+      h.renderer.isPaintedFrameCurrent = () => true;
+    }
+    h.ack();
+    ownedRows(h, [5, 6]);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    if (!reverse) {
+      dispatch(h.canvas, 'pointermove', end);
+      dispatch(h.canvas, 'pointerup', { ...end, buttons: 0 });
+    }
+    assert.equal(h.input.readOnly, true);
+    assert.equal(dispatch(h.input, 'keydown', { key: 'Tab' }).defaultPrevented, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, [false]);
+    assert.deepEqual(
+      h.requests.map((r) => r.text),
+      ['한'],
+    );
+  });
+}
 test('Shift Tab types nothing and Escape gives the next Tab back to the page', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
   assert.equal(dispatch(h.input, 'keydown', { key: 'Tab', shiftKey: true }).defaultPrevented, true);

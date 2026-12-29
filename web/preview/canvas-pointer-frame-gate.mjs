@@ -5,6 +5,7 @@ export function installCanvasPointerFrameGate({
   renderer,
   signal,
   cancelDrag = () => {},
+  waitingForText = () => false,
   onBlocked = () => {},
 }) {
   const blockedPointers = new Set();
@@ -29,6 +30,9 @@ export function installCanvasPointerFrameGate({
     event.stopImmediatePropagation();
     canvas.style.cursor = 'default';
     const captured = pointer && canvas.hasPointerCapture?.(id);
+    // Discard this move, but keep a text press made on a current frame while its IME
+    // commit paints. A later move still needs a current frame and a verified anchor.
+    if (!fresh && captured && event.type === 'pointermove' && waitingForText(id)) return;
     if (event.type === 'pointerdown' || event.type === 'pointerup' || captured || event.buttons) {
       if (pointer) blockedPointers.add(id);
       suppressClick = true;

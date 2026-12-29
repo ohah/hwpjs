@@ -464,6 +464,13 @@ export function createCanvasEditor({
   let splitQueryAvailable = false;
   let paragraphBreakAvailable = false;
   const multipleParagraphs = () => Boolean(anchor && focus && !sameParagraph(anchor, focus));
+  let indentRange = null;
+  const sameIndentRange = (range) =>
+    range &&
+    sameParagraph(range.anchor, anchor) &&
+    sameParagraph(range.focus, focus) &&
+    range.anchor.unit === anchor.unit &&
+    range.focus.unit === focus.unit;
   const hasTabSelection = () =>
     multipleParagraphs() ||
     (anchor && focus && anchor.unit !== focus.unit) ||
@@ -1133,7 +1140,9 @@ export function createCanvasEditor({
       next = nearestText(caretLayout(), x, y, reachableRow(true));
     }
     next ??= point(event, target);
-    if (!next) return false;
+    return next ? dragTextTo(next) : false;
+  };
+  const dragTextTo = (next) => {
     const [from, to] = evenSelection(...(dragUnit ? dragUnitRange(next) : [anchor, next]));
     resetTypingForUserSelection(from, to);
     return setSelection(from, to);
@@ -1540,6 +1549,7 @@ export function createCanvasEditor({
     canvas,
     renderer,
     signal: events.signal,
+    waitingForText: (id) => latePress.selection(id)?.down === true,
     cancelDrag(pointerId) {
       if (drag !== pointerId) return;
       drag = null;
@@ -1547,6 +1557,7 @@ export function createCanvasEditor({
       if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     },
     onBlocked(event) {
+      if (event.type === 'pointerup') finishLateDrag(event);
       if (event.type === 'pointerdown' && !latePress.press(event))
         report('화면 갱신 중입니다. 갱신된 화면에서 다시 선택하세요.');
     },
@@ -1572,7 +1583,45 @@ export function createCanvasEditor({
     if (object || !hit) return object ? 'object' : 'blank';
     return `${renderer.paragraph(hit)?.text}\n${hit.unit}`;
   }
+  // The paragraph being composed still has its old text in the renderer until the ACK.
+  const dragHit = (hit) =>
+    hit && bodyRow(hit)
+      ? { hit, text: sameParagraph(hit, target) ? input.value : renderer.paragraph(hit)?.text }
+      : null;
+  const confirmDragHit = ({ hit, text }, event) => {
+    const current = point(event);
+    return sameParagraph(hit, current) &&
+      hit.unit === current.unit &&
+      bodyRow(current) &&
+      renderer.paragraph(current)?.text === text
+      ? current
+      : null;
+  };
+  const finishLateDrag = (event) => {
+    const selection = latePress.selection(event.pointerId);
+    if (!selection?.down) return;
+    if (event.type === 'pointercancel' || event.type === 'lostpointercapture') latePress.cancel();
+    else selection.down = false;
+  };
   function placeLatePress(event) {
+    const selection = event.selection;
+    if (selection) {
+      const { start, end, scale, down } = selection;
+      const from = confirmDragHit(start, event);
+      const to = end && confirmDragHit(end, end);
+      if (!from || (end && !to) || scale !== viewScale()) {
+        report('화면이 바뀌어 누른 자리가 달라졌습니다. 다시 누르세요.');
+        return;
+      }
+      if (!selectTextRangeInternal({ ...from, startUnit: from.unit, endUnit: from.unit })) return;
+      dragUnit = press = null;
+      if (to && (sameParagraph(from, to) || renderer.selectionRanges?.(from, to))) dragTextTo(to);
+      if (down) {
+        drag = event.pointerId;
+        dragScale = scale;
+      }
+      return;
+    }
     if (controls.pressObject?.(event) === true) return;
     const location = coordinates(event);
     const picture = renderer.pictureAtLogicalPoint?.(location.x, location.y);
@@ -1614,6 +1663,14 @@ export function createCanvasEditor({
     const { x, y } = coordinates(event);
     const over = point(event);
     if (drag === null) latePress.hover(event, underPointer(event, over));
+    const selection = latePress.selection(event.pointerId);
+    if (selection?.down) {
+      if (!(event.buttons & 1)) finishLateDrag(event);
+      else {
+        const end = dragHit(over);
+        selection.end = end && { ...end, clientX: event.clientX, clientY: event.clientY };
+      }
+    }
     canvas.style.cursor =
       (drag === null ? renderer.objectCursorAtLogicalPoint?.(x, y) : null) ??
       (over || memoCardRows(renderer.layout(), x, y) ? 'text' : 'default');
@@ -1758,7 +1815,8 @@ export function createCanvasEditor({
       selectPaintedPicture(picture);
       return;
     }
-    const next = point(event) ?? blankPoint(location);
+    const hit = point(event);
+    const next = hit ?? blankPoint(location);
     if (!next) {
       renderer.selectPicture?.(null);
       input.blur();
@@ -1766,7 +1824,17 @@ export function createCanvasEditor({
     }
     event.preventDefault();
     // A press elsewhere ends a composition with the text it shows.
+    const start = composing && !historyPending && !orderedInputPending() && dragHit(hit);
     if (composing) controller.commitComposition();
+    if (
+      start &&
+      !composing &&
+      (pending || input.value !== committed) &&
+      latePress.press(event, { start, scale: viewScale(), down: true, end: null })
+    ) {
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     if (
       historyPending ||
       composing ||
@@ -1813,6 +1881,7 @@ export function createCanvasEditor({
     }
   });
   const release = (event) => {
+    finishLateDrag(event);
     // A cancelled press is not the first click of a double click.
     if (event.type === 'pointercancel') press = null;
     if (drag === event.pointerId) {
@@ -3624,7 +3693,10 @@ export function createCanvasEditor({
     }
     if (key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey && hasTabSelection()) {
       event.preventDefault();
-      if (inputWaits() || pending || historyPending || !controls.ready() || controls.busy()) {
+      if (
+        !sameIndentRange(indentRange) &&
+        (inputWaits() || pending || historyPending || !controls.ready() || controls.busy())
+      ) {
         report('입력 반영이 끝난 뒤 문단 여백을 바꾸세요.');
         return;
       }
@@ -3639,9 +3711,19 @@ export function createCanvasEditor({
         return;
       }
       const outdent = event.shiftKey === true;
-      historyIntents.command(async () => {
-        if (!(await controls.indentParagraphs(outdent))) unavailable();
+      // Each repeat reads the margins left by the previous command. Never carry a
+      // queued Tab over to a different selection or turn it into a text insertion.
+      const range = { anchor, focus };
+      const accepted = historyIntents.command(async () => {
+        if (!sameIndentRange(range)) return;
+        indentRange = range;
+        try {
+          if (!(await controls.indentParagraphs(outdent))) unavailable();
+        } finally {
+          if (indentRange === range) indentRange = null;
+        }
       });
+      if (!accepted) unavailable();
       return;
     }
     // Shift+Tab, or the key that also works in a table, where Shift+Tab moves to another cell.
@@ -5970,6 +6052,8 @@ export function createCanvasEditor({
       preserveHistoryIntents = false,
       selectionOrigin: origin = 'canvas',
     } = {}) {
+      latePress.cancel();
+      indentRange = null;
       ackProjectionSequence++;
       deferredTypingCheck = null;
       historyPresentationReport = null;

@@ -183,6 +183,68 @@ for (const format of ['hwp5', 'hwpx']) {
     }
   });
 }
+test('Tab at the last cell waits for the published caret and never follows it to a new cell', async (t) => {
+  for (const moved of [false, true]) {
+    await t.test(moved ? 'moved before publication' : 'same cell', async () => {
+      const f = formattingFixture();
+      const paragraphs = f.state().content.paragraphs.map((p, i) => ({
+        ...p,
+        selectionOwner: null,
+        tableCell: { tableNode: 10, listNode: 20 + i },
+      }));
+      f.install({ content: { ...f.state().content, paragraphs } });
+      f.renderer.tableCellPlace = (point) => ({
+        section: 0,
+        table: 0,
+        row: 0,
+        column: point.paragraph,
+      });
+      f.renderer.adjacentCell = () => null;
+      const publication = Promise.withResolvers();
+      const acquire = f.editor.acquireInputSurface;
+      let published = false;
+      f.editor.acquireInputSurface = (...args) => {
+        const lease = acquire(...args);
+        return {
+          ...lease,
+          async publishSelection(selection) {
+            if (selection?.paragraph === 2) {
+              published = true;
+              await publication.promise;
+            }
+            return lease.publishSelection(selection);
+          },
+        };
+      };
+      const s = createCanvasSurface({ root: f.root, editor: f.editor });
+      const extensions = [];
+      s.setTableExtension(async () => {
+        extensions.push(f.state().selection?.paragraph);
+        return true;
+      });
+      try {
+        f.pointer('pointerdown', 2, 1);
+        f.pointer('pointerup', 2, 1);
+        assert.equal(published, true);
+        const tab = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Tab' });
+        f.input().dispatchEvent(tab);
+        assert.equal(tab.defaultPrevented, true);
+        await tick();
+        assert.deepEqual(extensions, []);
+        if (moved) {
+          f.pointer('pointerdown', 1, 1);
+          f.pointer('pointerup', 1, 1);
+        }
+        publication.resolve();
+        await tick();
+        assert.deepEqual(extensions, moved ? [] : [2]);
+      } finally {
+        publication.resolve();
+        await s.dispose();
+      }
+    });
+  }
+});
 test('source context and existing toolbox share the grid commands and final-axis availability', () => {
   const h = sourceGridFixture('hwpx', 1, 1),
     port = createTableGridPort(h.editor, h.core, () => h.host);
