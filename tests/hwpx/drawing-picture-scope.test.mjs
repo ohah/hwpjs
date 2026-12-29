@@ -45,7 +45,11 @@ test('drawing-local inline pictures are measured in their owner, not the filtere
   );
   assert.deepEqual([...scope.localIds], ['0:12']);
   const measure = pictureTextMeasure(scope.inlineIndex, [], () => ({ width: 8, height: 20 }));
-  assert.deepEqual(measure('\ufffc', content.paragraphs[1], 0, 'text'), { width: 20, height: 30 });
+  assert.deepEqual(measure('\ufffc', content.paragraphs[1], 0, 'text'), {
+    width: 20,
+    height: 30,
+    spacingBasisHeight: 20,
+  });
   assert.deepEqual(measure('\ufffc', content.paragraphs[0], 0, 'text'), { width: 8, height: 20 });
   assert.deepEqual(content, before);
 });

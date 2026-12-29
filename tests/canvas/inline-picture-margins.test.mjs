@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inlinePictureIndex } from '../../web/preview/picture-inline.mjs';
+import { placePageNumberGlyph } from '../../web/preview/page-number-glyphs.mjs';
 import { pictureTextMeasure } from '../../web/preview/picture-text-measurement.mjs';
 import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
 import { measureInlinePictureParagraph } from '../../web/preview/inline-picture-paragraph-measurement.mjs';
@@ -64,4 +65,25 @@ test('the picture is drawn inside its outer margins', () => {
   const placed = inlinePictureRowPlacement(item, row, 0);
   assert.equal(placed.state, 'placed');
   assert.deepEqual(placed.rectangle, { x: 110, y: 54, width: 40, height: 30 });
+});
+
+test('a formatted page number keeps its letters at the offsets of body objects', () => {
+  const wrapped = pictureTextMeasure(
+    indexed(margins),
+    [{ section: 0, paragraph: 0, anchorUnit: 3 }],
+    measure,
+  );
+  const owner = { ...paragraph, text: '- II -' };
+  const page = { ordinal: 0, number: 2, footer: { x: 0, y: 200, width: 160, height: 40 } };
+  const { state, glyph } = placePageNumberGlyph(page, 6, owner.text, owner, 0, wrapped);
+  assert.equal(state, 'placed');
+  assert.equal(glyph.width, 48);
+  assert.equal(glyph.x, 112);
+  assert.deepEqual(
+    glyph.characters.map(({ x }) => x),
+    [0, 8, 16, 24, 32, 40],
+  );
+  assert.equal(wrapped('\ufffc', paragraph, 0, 'text').width, 70);
+  assert.equal(wrapped('◇', paragraph, 0, 'text').width, 70);
+  assert.equal(wrapped('\ufffc', { ...paragraph, text: 'abc\ufffc' }, 3, 'text').width, 0);
 });
