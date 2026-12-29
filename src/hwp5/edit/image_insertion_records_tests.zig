@@ -14,6 +14,8 @@ test "image insertion H5 인라인 생성 payload를 기존 Native parser로 읽
     try t.expect(@import("../body/object_common.zig").hasAbsoluteDimensions(common.flags));
     const component = try @import("../body/shape_component.zig").Component.parse(&value.component, .double_id);
     try t.expectEqual(@as(u32, 0x24706963), component.id);
+    try t.expectEqual(@as(u16, 1), component.local_version);
+    try t.expectEqualSlices(u8, &.{ 0, 0, 1, 0 }, value.component[16..20]);
     try t.expectEqual(@as(?u32, 0x24706963), component.second_id);
     try t.expectEqual(@as(usize, 1), component.rendering.pairs.count());
     try t.expectEqual(@as(u32, 2835), component.current_width);

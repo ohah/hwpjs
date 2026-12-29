@@ -22,10 +22,12 @@ assert.equal(sha256(wasm), process.env.HWPJS_TEST_WASM_EXPECTED_SHA256);
 const module = await runtime.createWasmModuleLoader({ fetch: async () => new Response(wasm) })();
 
 // Whole-file hashes independently checked against the CFB and ZIP/XML
-// structures after insertion from these public blank fixtures.
+// structures after insertion from these public blank fixtures. For HWP5
+// the sole change from the original insertion results is local version
+// 1 at byte 18 of the picture component, independent of the image type.
 const savedFiles = [
-  ['hwp5', 'png', '6b2010227e9d6cd41c242e0a29281eddb58f8f618c5df137c4ca3d518665dda2'],
-  ['hwp5', 'jpg', 'b90fa62b8dbd41c1cbee11322dc7bf96f16050a5ca3bfb7c1ca92ec7c13d6e32'],
+  ['hwp5', 'png', 'fa3ba2a5d211f38ff6ad80d43e7c3b71430167ca80373958e163c05da04f092c'],
+  ['hwp5', 'jpg', 'ffc4794758e8a75928b6fe02293150d06a18a14af548b7bcba6542d20731d67f'],
   ['hwpx', 'png', '3beb9964f3a194f9d54ecac8ccc11949d1289fa141487028f6d070fd2b4ef255'],
   ['hwpx', 'jpg', '2917e05616ab6d2b149554a06ecbce53492f812f0c00931c687dc2ebe35814c7'],
 ];

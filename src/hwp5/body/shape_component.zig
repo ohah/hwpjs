@@ -1,6 +1,8 @@
 const Reader = @import("../../binary/reader.zig").Reader;
 const Rendering = @import("rendering.zig").Rendering;
 pub const tag: u10 = 76;
+/// Table 83. The component version is independent of the document version.
+pub const authored_local_version: u16 = 1;
 pub fn identity(bytes: []const u8) !u32 {
     var r: Reader = .{ .bytes = bytes };
     return r.readInt(u32);

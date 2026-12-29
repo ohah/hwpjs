@@ -52,7 +52,7 @@ pub fn collect(a: std.mem.Allocator, tree: Tree, version: Version) ![]Owner {
         const start = link.start_unit * 2;
         if (!std.mem.eql(u8, raw_text[start..][0..16], &canonical.text_control) or
             !std.mem.eql(u8, control.record.framing.payload, &canonical.control) or
-            !std.mem.eql(u8, component.record.framing.payload, &canonical.component) or
+            !matchesComponent(component.record.framing.payload, &canonical.component) or
             !std.mem.eql(u8, leaf.record.framing.payload, canonical.picture[0..canonical.picture_len]))
             return error.UnsupportedStrictPicture;
         try owners.append(a, .{
@@ -62,4 +62,29 @@ pub fn collect(a: std.mem.Allocator, tree: Tree, version: Version) ![]Owner {
         });
     }
     return owners.toOwnedSlice(a);
+}
+
+/// The previous insertion writer left the two-byte component version at
+/// zero. Accept those exact records for measurement without rewriting them.
+fn matchesComponent(raw: []const u8, current: *const [196]u8) bool {
+    if (raw.len != current.len) return false;
+    return std.mem.eql(u8, raw, current) or
+        (std.mem.readInt(u16, raw[18..20], .little) == 0 and
+            std.mem.eql(u8, raw[0..18], current[0..18]) and
+            std.mem.eql(u8, raw[20..], current[20..]));
+}
+
+test "strict inline picture keeps only the previous zero version exception" {
+    const current = try writer.create(.{ .raw = 0x05000300 }, .{ .width = 7200, .height = 3600 }, .{ .width = 64, .height = 32 }, 1, 1);
+    const expected = &current.component;
+    try std.testing.expect(matchesComponent(expected, expected));
+    var original = current.component;
+    original[18] = 0;
+    try std.testing.expect(matchesComponent(&original, expected));
+    for (0..original.len) |i| {
+        var changed = original;
+        changed[i] ^= 2;
+        try std.testing.expect(!matchesComponent(&changed, expected));
+    }
+    try std.testing.expect(!matchesComponent(original[0..195], expected));
 }

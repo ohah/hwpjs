@@ -58,6 +58,7 @@ pub fn withCrop(version: @import("../version.zig").Version, size: Size, source: 
     put32(&result.control, 36, instance_id);
     put32(&result.component, 0, rules.id("$pic"));
     put32(&result.component, 4, rules.id("$pic"));
+    std.mem.writeInt(u16, result.component[18..20], @import("../body/shape_component.zig").authored_local_version, .little);
     put32(&result.component, 20, size.width);
     put32(&result.component, 24, size.height);
     put32(&result.component, 28, size.width);
