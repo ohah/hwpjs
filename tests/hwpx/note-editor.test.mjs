@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from '../../tools/oracle-process.mjs';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { createHwpxReader } from '../../js/hwpx.mjs';
+import { expectedTextReflow } from './expected-text-reflow.mjs';
 
 test('public HWPX four note bodies edit with independent complete XML and ZIP comparison', async () => {
   const wasm = readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm');
@@ -12,6 +13,7 @@ test('public HWPX four note bodies edit with independent complete XML and ZIP co
     reader = await createHwpxReader(wasm);
   const inserted = '검증😀<&';
   const oracle = `import io,json,sys,base64,zipfile,xml.etree.ElementTree as E
+${expectedTextReflow}
 d=json.load(sys.stdin)
 a=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['before'])))
 b=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['after'])))
@@ -20,13 +22,15 @@ for name in a.namelist():
  if name!='Contents/section0.xml' and a.read(name)!=b.read(name): raise ValueError(name)
 p='{http://www.hancom.co.kr/hwpml/2011/paragraph}'
 x=E.fromstring(a.read('Contents/section0.xml')); y=E.fromstring(b.read('Contents/section0.xml'))
-changed=0
+changed=[]
 for note in x.iter():
  if note.tag not in (p+'footNote',p+'endNote'): continue
  for paragraph in note.find(p+'subList').findall(p+'p'):
-  text=next(paragraph.iter(p+'t')); text.text=d['inserted']+(text.text or ''); changed+=1
+  changed.append(paragraph)
+  text=next(paragraph.iter(p+'t')); text.text=d['inserted']+(text.text or '')
+reflow(x,changed)
 def signature(e): return (e.tag,sorted(e.attrib.items()),e.text,e.tail,[signature(c) for c in e])
-if changed!=4 or signature(x)!=signature(y): raise ValueError('complete XML mismatch')
+if len(changed)!=4 or signature(x)!=signature(y): raise ValueError('complete XML mismatch')
 print('four bodies and all remaining XML unchanged')`;
   try {
     editor.open(input);
@@ -129,6 +133,7 @@ test('public HWPX note body delete all reopen and reinput keeps numbering', asyn
       const saved = editor.save();
       assert.equal(contents(saved), '재입력😀');
       const oracle = `import io,json,sys,base64,zipfile,xml.etree.ElementTree as E
+${expectedTextReflow}
 d=json.load(sys.stdin); p='{http://www.hancom.co.kr/hwpml/2011/paragraph}'
 def numbers(key):
  root=E.fromstring(zipfile.ZipFile(io.BytesIO(base64.b64decode(d[key]))).read('Contents/section0.xml'))

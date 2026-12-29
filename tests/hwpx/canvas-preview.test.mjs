@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createHwpxReader } from '../../js/hwpx.mjs';
 import { displayHwpxContent } from '../../web/preview/hwpx-content.mjs';
@@ -45,15 +46,23 @@ test('HWPX Canvas consumed and AltGraph keys retain selection source and redo', 
       assert.deepEqual(h.controller.selectedRange(), point, `${state}/${key}`);
       assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), source);
     }
-  assert.equal((await h.send({ kind: 'redo' })).changed, true);
+  const redo = await h.send({ kind: 'redo' });
+  assert.equal(redo.changed, true);
   assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), edited);
   assert.equal(h.controller.selectTextRange(point), true);
   assert.equal(
     dispatchCanvasEvent(h.input, 'keydown', { key: 'a', ctrlKey: true }).defaultPrevented,
     true,
   );
-  assert.equal(h.input.selectionStart, 0);
-  assert.equal(h.input.selectionEnd, h.input.value.length);
+  // The input owns a single paragraph. Select-all spans the document.
+  const body = redo.content.paragraphs;
+  assert.equal(h.controller.hasMultiParagraphSelection(), true);
+  assert.deepEqual(h.controller.currentFormattingSelection(), {
+    anchor: { section: 0, paragraph: 0, unit: 0 },
+    focus: { section: 0, paragraph: body.at(-1).paragraph, unit: body.at(-1).text.length },
+  });
+  assert.equal(h.controller.selectedText(), body.map((p) => p.text).join('\n'));
+  assert.equal(h.requests.length, 0);
   assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), edited);
   assert.deepEqual(
     readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/parashape.hwpx'),
@@ -125,21 +134,30 @@ test('HWPX display clips a contiguous prefix without split surrogate or later ch
     });
 });
 
+// The same fixture may be published in the demo and distributed with a test suite.
+let corpus;
+function fixtures() {
+  if (corpus) return corpus;
+  const byDigest = new Map();
+  const paths = execFileSync('git', ['ls-files', '-z', '*.hwpx']).toString().split('\0');
+  for (const path of paths.filter((path) => path.includes('/fixtures/'))) {
+    const original = readFileSync(path);
+    const digest = createHash('sha256').update(original).digest('hex');
+    if (!byDigest.has(digest)) byDigest.set(digest, { path, original, paths: [] });
+    byDigest.get(digest).paths.push(path);
+  }
+  corpus = [...byDigest.values()];
+  assert(corpus.length);
+  return corpus;
+}
 test('every tracked readable HWPX has a bounded read-only Canvas projection', async () => {
   const reader = await createHwpxReader(
     readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
   );
   try {
-    const files = execFileSync('git', ['ls-files', '-z'])
-      .toString()
-      .split('\0')
-      .filter(
-        (p) =>
-          p.includes('/fixtures/') && p.endsWith('.hwpx') && !p.endsWith('/password-12345.hwpx'),
-      );
-    assert(files.length);
-    for (const path of files) {
-      const events = reader.readTextEvents(readFileSync(path)),
+    for (const { path, original, paths } of fixtures()) {
+      if (paths.some((p) => p.endsWith('/password-12345.hwpx'))) continue;
+      const events = reader.readTextEvents(original),
         content = displayHwpxContent(events);
       assert.equal(content.totalParagraphs, events.paragraphCount, path);
       assert.equal(content.paragraphs.length, events.paragraphCount, path);
@@ -154,7 +172,7 @@ test('every tracked readable HWPX has a bounded read-only Canvas projection', as
   }
 });
 
-test('actual HWPX Worker edits native plain text and refuses unsupported controls', async (t) => {
+test('HWPX Worker edits text and replaces selected controls with undoable object edits', async (t) => {
   const originalSelf = globalThis.self,
     originalFetch = globalThis.fetch,
     replies = [];
@@ -189,7 +207,16 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   assert.equal(loaded.content.paragraphs[1].editable, true);
   assert.equal(loaded.content.readOnly, false);
   assert.equal((await send({ kind: 'undo' })).error, 'HistoryNotEnabled');
-  assert.equal((await send({ kind: 'enable' })).error, undefined);
+  const enabled = await send({ kind: 'enable' });
+  assert.equal(enabled.error, undefined);
+  assert.deepEqual(enabled.content.paragraphs, loaded.content.paragraphs);
+  const assertRestored = (actual, expected) => {
+    // An undo or redo has a fresh picture revision. Compare all the content it names.
+    const { pictureStamp: stamp, ...content } = actual;
+    const { pictureStamp: previous, ...original } = expected;
+    assert(Number.isSafeInteger(stamp) && stamp > previous);
+    assert.deepEqual(content, original);
+  };
   assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
   assert.equal((await send({ kind: 'undo' })).changed, false);
   const edited = await send({
@@ -208,7 +235,7 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   assert.equal(saved.layoutRequiresReflow, true);
   const undone = await send({ kind: 'undo' });
   assert.equal(undone.changed, true);
-  assert.deepEqual(undone.content, loaded.content);
+  assertRestored(undone.content, enabled.content);
   assert.deepEqual(
     Buffer.from((await send({ kind: 'save' })).bytes),
     readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/charshape.hwpx'),
@@ -216,7 +243,7 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   assert.equal((await send({ kind: 'format' })).error, 'InvalidTextPosition');
   const redone = await send({ kind: 'redo' });
   assert.equal(redone.changed, true);
-  assert.deepEqual(redone.content, edited.content);
+  assertRestored(redone.content, edited.content);
   assert.deepEqual((await send({ kind: 'save' })).bytes, saved.bytes);
   const savedReader = await createHwpxReader(
     readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
@@ -257,7 +284,8 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   assert.equal(notes.content.paragraphs[0].editable, true);
   assert.equal(notes.content.paragraphs[0].anchorEditable, true);
   assert.equal(notes.content.paragraphs[0].text, '각주참조\ufffc\ufffc');
-  const refused = await send({
+  assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
+  const noteDeletion = await send({
     kind: 'splice',
     section: 0,
     paragraph: 0,
@@ -265,8 +293,21 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
     endUnit: 5,
     text: '',
   });
-  assert.equal(refused.error, 'ProtectedInlineControl');
-  assert.equal(refused.applied, false);
+  // A text-only splice refuses these markers. The Worker can delete a complete selected object.
+  assert.equal(noteDeletion.error, undefined);
+  assert.equal(noteDeletion.content.paragraphs[0].text, '각주참조\ufffc');
+  assert.deepEqual(
+    noteDeletion.content.paragraphs.slice(1).map((p) => p.text),
+    notes.content.paragraphs.slice(2).map((p) => p.text),
+  );
+  const undoObjectDeletion = async (name) => {
+    assert.equal((await send({ kind: 'undo' })).changed, true);
+    assert.deepEqual(
+      Buffer.from((await send({ kind: 'save' })).bytes),
+      readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/' + name + '.hwpx'),
+    );
+  };
+  await undoObjectDeletion('footnote-endnote');
   const noteEdited = await send({
     kind: 'splice',
     section: 0,
@@ -286,6 +327,7 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   const caption = captions.content.paragraphs.find((p) => p.text === '표 \ufffc 위 캡션');
   assert(caption?.anchorEditable);
   assert.equal(caption.editable, true);
+  assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
   const numberDeletion = await send({
     kind: 'splice',
     section: caption.section,
@@ -294,8 +336,12 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
     endUnit: 3,
     text: '',
   });
-  assert.equal(numberDeletion.error, 'ProtectedInlineControl');
-  assert.equal(numberDeletion.applied, false);
+  assert.equal(numberDeletion.error, undefined);
+  assert.deepEqual(
+    numberDeletion.content.paragraphs.map((p) => p.text),
+    captions.content.paragraphs.map((p) => (p === caption ? '표  위 캡션' : p.text)),
+  );
+  await undoObjectDeletion('table-caption');
   const captionEdited = await send({
     kind: 'splice',
     section: caption.section,
@@ -324,6 +370,7 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
     const target = pageSettings.content.paragraphs[ordinal - 1];
     assert.equal(target.editable, true, name);
     assert.equal(target.text.includes('\ufffc'), false, name);
+    assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
     const changed = await send({
       kind: 'splice',
       section: target.section,
@@ -356,7 +403,8 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   assert.equal(labelParagraph.editable, true);
   assert.equal(labelParagraph.plainEditable, false);
   const target = labelParagraph.fieldLabels[0];
-  assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
+  const linkEnabled = await send({ kind: 'enable' });
+  assert.equal(linkEnabled.historyAvailable, true);
   const labelEdited = await send({
     kind: 'splice',
     section: labelParagraph.section,
@@ -376,14 +424,14 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   assert.equal(current.fieldLabels[0].end, target.end + 4);
   const labelUndo = await send({ kind: 'undo' });
   assert.equal(labelUndo.changed, true);
-  assert.deepEqual(labelUndo.content, hyperlink.content);
+  assertRestored(labelUndo.content, linkEnabled.content);
   assert.deepEqual(
     Buffer.from((await send({ kind: 'save' })).bytes),
     readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/hyperlink.hwpx'),
   );
   const labelRedo = await send({ kind: 'redo' });
   assert.equal(labelRedo.changed, true);
-  assert.deepEqual(labelRedo.content, labelEdited.content);
+  assertRestored(labelRedo.content, labelEdited.content);
   const labelSaved = (await send({ kind: 'save' })).bytes;
   const outside = await send({
     kind: 'splice',
@@ -448,7 +496,8 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
     assert.equal(formula.manualFormulaResults[0].start, 0);
     assert.equal(formula.manualFormulaResults[0].end, formula.text.length);
   } else assert.deepEqual(formula.manualFormulaResults, []);
-  assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
+  const chartEnabled = await send({ kind: 'enable' });
+  assert.equal(chartEnabled.historyAvailable, true);
   const calculated = await send({
     kind: 'splice',
     section: numeric.section,
@@ -464,14 +513,14 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
   );
   const calculationUndo = await send({ kind: 'undo' });
   assert.equal(calculationUndo.changed, true);
-  assert.deepEqual(calculationUndo.content, chart.content);
+  assertRestored(calculationUndo.content, chartEnabled.content);
   assert.deepEqual(
     Buffer.from((await send({ kind: 'save' })).bytes),
     readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/chart.hwpx'),
   );
   const calculationRedo = await send({ kind: 'redo' });
   assert.equal(calculationRedo.changed, true);
-  assert.deepEqual(calculationRedo.content, calculated.content);
+  assertRestored(calculationRedo.content, calculated.content);
   const invalidNumber = await send({
     kind: 'splice',
     section: numeric.section,
@@ -480,8 +529,18 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
     endUnit: 3,
     text: 'bad',
   });
-  assert.equal(invalidNumber.error, 'InvalidFormulaNumber');
-  assert.equal(invalidNumber.applied, false);
+  assert.equal(invalidNumber.error, undefined);
+  assert.equal(
+    invalidNumber.content.paragraphs.find((p) => p.paragraph === numeric.paragraph).text,
+    'bad',
+  );
+  assert.equal(
+    invalidNumber.content.paragraphs.find((p) => p.paragraph === formula.paragraph).text,
+    '56.3',
+  );
+  const undoNumber = await send({ kind: 'undo' });
+  assert.equal(undoNumber.changed, true);
+  assertRestored(undoNumber.content, calculationRedo.content);
   const numericRestored = await send({
     kind: 'splice',
     section: numeric.section,
@@ -495,29 +554,41 @@ test('actual HWPX Worker edits native plain text and refuses unsupported control
     numericRestored.content.paragraphs.find((p) => p.paragraph === formula.paragraph).text,
     '67.5',
   );
-  const corpus = execFileSync('git', ['ls-files', '-z'])
-    .toString()
-    .split('\0')
-    .filter((path) => path.includes('/fixtures/') && path.endsWith('.hwpx'));
+  // Parser-specific samples have only part of the metadata of an editable document.
+  const parts = new Map([
+    ['src/testing/fixtures/portable-five/background.hwpx', 'MissingStyleAttribute'],
+    ['src/testing/fixtures/portable-five/chart.hwpx', 'MissingReferenceList'],
+    ['src/testing/fixtures/portable-five/runless.hwpx', 'MissingParagraphShapeReference'],
+  ]);
   let readable = 0,
     encrypted = 0,
     fieldCount = 0;
-  for (const path of corpus) {
-    const original = readFileSync(path);
+  for (const { path, original, paths } of fixtures()) {
+    const legacy = paths.filter((p) =>
+      p.startsWith('legacy/rust/crates/hwp-core/tests/fixtures/'),
+    ).length;
     const result = await send({ kind: 'load', format: 'hwpx', bytes: original });
-    if (path.endsWith('/password-12345.hwpx')) {
+    if (paths.some((p) => p.endsWith('/password-12345.hwpx'))) {
       assert.equal(result.error, 'EncryptedDocument');
-      encrypted++;
+      encrypted += legacy;
       assert.equal((await send({ kind: 'save' })).error, 'EditorNotOpen');
+    } else if (parts.has(path)) {
+      assert.equal(result.error, parts.get(path), path);
+      assert.equal(result.content, undefined);
+      assert.deepEqual(Buffer.from((await send({ kind: 'save' })).bytes), original, path);
+      parts.delete(path);
     } else {
       assert.equal(result.error, undefined, path);
-      readable++;
+      readable += legacy;
       const saved = await send({ kind: 'save' });
       assert.equal(saved.error, undefined, path);
       assert.deepEqual(Buffer.from(saved.bytes), original, path);
-      fieldCount += result.content.paragraphs.reduce((sum, p) => sum + p.fieldLabels.length, 0);
+      fieldCount +=
+        legacy * result.content.paragraphs.reduce((sum, p) => sum + p.fieldLabels.length, 0);
     }
   }
+  // Preserve the counts of the original 45 fixture paths while testing every unique file.
+  assert.equal(parts.size, 0);
   assert.equal(readable, 44);
   assert.equal(encrypted, 1);
   assert.equal(fieldCount, 7);

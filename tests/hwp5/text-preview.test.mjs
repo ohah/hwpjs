@@ -8,7 +8,9 @@ import { decodeHwp5Text } from '../../js/hwp5-text-wire.mjs';
 import { rawParagraphTexts } from '../../tools/hwp5-preview-record-oracle.mjs';
 import { decodeDistributionSection } from '../../tools/hwp5-distribution-oracle.mjs';
 
-const wasm = readFileSync(new URL('../../zig-out/bin/hwpjs.wasm', import.meta.url));
+const wasm = readFileSync(
+  process.env.HWPJS_TEST_WASM ?? new URL('../../zig-out/bin/hwpjs.wasm', import.meta.url),
+);
 const fixture = (name) =>
   readFileSync(
     new URL(`../../legacy/rust/crates/hwp-core/tests/fixtures/${name}`, import.meta.url),

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
+import { expectedTextReflow } from './expected-text-reflow.mjs';
 
 test('public HWPX page number settings preserve zero-width text offsets and all XML', async () => {
   const editor = await createHwpxEditor(
@@ -22,6 +23,7 @@ test('public HWPX page number settings preserve zero-width text offsets and all 
       assert.equal(editor.anchorText(0, paragraph), '검증😀' + original, name);
       const output = editor.save();
       const oracle = `import io,json,sys,base64,zipfile,xml.etree.ElementTree as E
+${expectedTextReflow}
 d=json.loads(sys.stdin.readline()); a=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['before']))); b=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['after'])))
 if a.namelist()!=b.namelist() or a.comment!=b.comment: raise ValueError('ZIP inventory')
 p='{http://www.hancom.co.kr/hwpml/2011/paragraph}'
@@ -30,6 +32,7 @@ for name in a.namelist():
   if a.read(name)!=b.read(name): raise ValueError(name)
   continue
  x=E.fromstring(a.read(name)); y=E.fromstring(b.read(name)); target=list(x.iter(p+'p'))[d['paragraph']-1]
+ reflow(x,[target])
  t=next(t for run in target.findall(p+'run') for t in run.findall(p+'t')); t.text='검증😀'+(t.text or '')
  def signature(e): return (e.tag,sorted(e.attrib.items()),e.text,e.tail,[signature(c) for c in e])
  if signature(x)!=signature(y): raise ValueError('complete XML mismatch')`;
@@ -76,6 +79,7 @@ test('public HWPX automatic table numbers protect anchors and preserve complete 
     }
     const output = editor.save();
     const oracle = `import io,json,sys,base64,zipfile,xml.etree.ElementTree as E
+${expectedTextReflow}
 d=json.loads(sys.stdin.readline()); a=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['before']))); b=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['after'])))
 if a.namelist()!=b.namelist() or a.comment!=b.comment: raise ValueError('ZIP inventory')
 p='{http://www.hancom.co.kr/hwpml/2011/paragraph}'
@@ -83,14 +87,16 @@ for name in a.namelist():
  if name!='Contents/section0.xml':
   if a.read(name)!=b.read(name): raise ValueError(name)
   continue
- x=E.fromstring(a.read(name)); y=E.fromstring(b.read(name)); changed=0
+ x=E.fromstring(a.read(name)); y=E.fromstring(b.read(name)); changed=[]
  for paragraph in x.iter(p+'p'):
   runs=paragraph.findall(p+'run')
   if not any(run.find(p+'ctrl/'+p+'autoNum') is not None for run in runs): continue
+  changed.append(paragraph)
   texts=[t for run in runs for t in run.findall(p+'t')]
-  texts[0].text='앞😀'+(texts[0].text or ''); texts[-1].text=(texts[-1].text or '')+'뒤😀'; changed+=1
+  texts[0].text='앞😀'+(texts[0].text or ''); texts[-1].text=(texts[-1].text or '')+'뒤😀'
+ reflow(x,changed)
  def signature(e): return (e.tag,sorted(e.attrib.items()),e.text,e.tail,[signature(c) for c in e])
- if changed!=8 or signature(x)!=signature(y): raise ValueError('complete XML mismatch')`;
+ if len(changed)!=8 or signature(x)!=signature(y): raise ValueError('complete XML mismatch')`;
     for (const flags of [[], ['-O']])
       execFileSync('python3', [...flags, '-c', oracle], {
         input:
@@ -149,11 +155,21 @@ sys.stdout.buffer.write(target.getvalue())`,
       'python3',
       [
         '-c',
-        `import io,json,sys,base64,zipfile
+        `import io,json,sys,base64,zipfile,xml.etree.ElementTree as E
+${expectedTextReflow}
 d=json.loads(sys.stdin.readline()); a=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['before']))); b=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['after'])))
 if a.namelist()!=b.namelist() or a.comment!=b.comment: raise ValueError('ZIP inventory')
 for name in a.namelist():
- if a.read(name)!=b.read(name): raise ValueError('restored payload '+name)`,
+ if name!='Contents/section0.xml':
+  if a.read(name)!=b.read(name): raise ValueError('restored payload '+name)
+  continue
+ p='{http://www.hancom.co.kr/hwpml/2011/paragraph}'
+ x=E.fromstring(a.read(name))
+ # The reopened input has already discarded the obsolete lines of the captions and their tables.
+ targets=[t for t in x.iter(p+'p') if t.find(p+'run/'+p+'ctrl/'+p+'autoNum') is not None]
+ if len(targets)!=8: raise ValueError('expected eight caption numbers')
+ reflow(x,targets)
+ if E.tostring(x)!=E.tostring(E.fromstring(b.read(name))): raise ValueError('restored XML')`,
       ],
       {
         input:
@@ -198,11 +214,13 @@ test('public HWPX anchored note references edit both sides preserve all XML and 
     }
     const output = editor.save();
     const oracle = `import io,json,sys,base64,zipfile,xml.etree.ElementTree as E
+${expectedTextReflow}
 d=json.loads(sys.stdin.readline()); a=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['before']))); b=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['after'])))
 if a.namelist()!=b.namelist() or a.comment!=b.comment: raise ValueError('ZIP inventory')
 for name in a.namelist():
  if name!='Contents/section0.xml' and a.read(name)!=b.read(name): raise ValueError(name)
 p='{http://www.hancom.co.kr/hwpml/2011/paragraph}'; x=E.fromstring(a.read('Contents/section0.xml')); y=E.fromstring(b.read('Contents/section0.xml'))
+reflow(x,x.findall(p+'p'))
 for paragraph in x.findall(p+'p'):
  texts=[t for run in paragraph.findall(p+'run') for t in run.findall(p+'t')]
  texts[0].text='앞😀'+(texts[0].text or ''); texts[-1].text=(texts[-1].text or '')+'뒤😀'
