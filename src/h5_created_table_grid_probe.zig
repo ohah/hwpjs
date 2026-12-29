@@ -110,7 +110,7 @@ fn nooriCase(input: []const u8, command: grid.Command, v2: bool) !void {
             found += 1;
             const text = try reopened.copyText(a, 0, pi);
             defer a.free(text);
-            const expected = try std.mem.concat(a, u8, &.{ cell.text, "\r" });
+            const expected = try std.mem.concat(a, u8, &.{ cell.text, if (cell.text.len == 0) "" else "\r" });
             defer a.free(expected);
             const utf16 = try std.unicode.utf8ToUtf16LeAlloc(a, expected);
             defer a.free(utf16);

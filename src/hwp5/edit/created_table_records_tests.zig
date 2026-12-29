@@ -37,11 +37,18 @@ test "HWP5 new table records preserve common signed fields and all cell ownershi
     try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(description[0..description.len]), common.description_utf16.?);
     try std.testing.expectEqual(@as(u10, 77), (try iterator.next()).?.tag);
     var cell_count: usize = 0;
+    var text_count: usize = 0;
     while (try iterator.next()) |record| {
         if (record.tag == 72) cell_count += 1;
+        if (record.tag == 67) {
+            text_count += 1;
+            try std.testing.expectEqual(@as(usize, 6), cell_count);
+            try std.testing.expectEqualSlices(u8, &.{ 13, 0 }, record.payload[record.payload.len - 2 ..]);
+        }
         try std.testing.expect(record.level == 2 or record.level == 3);
     }
     try std.testing.expectEqual(@as(usize, 6), cell_count);
+    try std.testing.expectEqual(@as(usize, 1), text_count);
     // A synthetic host establishes real control/list/paragraph parent relations.
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(a);

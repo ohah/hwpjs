@@ -112,8 +112,10 @@ test "HWP5 new cell records materialize an empty cell without inventing line seg
     try std.testing.expectEqual(@as(u32, 1), header.characterUnits());
     try std.testing.expectEqual(@as(u32, 0), header.control_mask);
     try std.testing.expectEqual(@as(u16, 0), header.line_segment_count);
-    try std.testing.expectEqualSlices(u8, &.{ 13, 0 }, (try records.next()).?.payload);
-    try std.testing.expectEqual(@as(u10, 68), (try records.next()).?.tag);
+    const run = (try records.next()).?;
+    try std.testing.expectEqual(@as(u10, 68), run.tag);
+    try std.testing.expectEqual(@as(u10, 2), run.level);
+    try std.testing.expectEqualSlices(u8, &.{ 0, 0, 0, 0, 7, 0, 0, 0 }, run.payload);
     try std.testing.expect((try records.next()) == null);
 }
 

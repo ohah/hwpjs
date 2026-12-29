@@ -104,7 +104,9 @@ pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: *const Table
     defer draft.deinit(a);
     try framing.append(a, &draft, 72, level, cell_list[0 .. list_len + 26], remaining);
     try framing.append(a, &draft, 66, level, header[0..header_len], remaining);
-    try framing.append(a, &draft, 67, level + 1, text, remaining);
+    // An empty cell counts the implicit paragraph break in its header.
+    // Hancom rejects a text record containing only that break.
+    if (content_units != 0) try framing.append(a, &draft, 67, level + 1, text, remaining);
     try framing.append(a, &draft, 68, level + 1, runs, remaining);
     try out.appendSlice(a, draft.items);
 }

@@ -93,6 +93,24 @@ test "HWP5 generated table section joins actual host text records and owns every
     const undone = try session.save(a, .{});
     defer a.free(undone.bytes);
     try std.testing.expectEqualSlices(u8, saved, undone.bytes);
+
+    // Erasing a saved cell must return to an implicit terminator. Re-enter
+    // and erase text once more from that representation.
+    try std.testing.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = 2, .start_unit = 0, .end_unit = 5, .utf8 = "" } }));
+    const erased = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(erased.bytes);
+    const reopened = try @import("style_preservation.zig").Session.open(a, erased.bytes);
+    defer reopened.close();
+    const empty = try reopened.copyText(a, 0, 2);
+    defer a.free(empty);
+    try std.testing.expectEqual(@as(usize, 0), empty.len);
+    var again = try @import("editor_history.zig").History.init(a, reopened, 4, 4_000_000);
+    defer again.deinit();
+    try std.testing.expect(try again.apply(reopened, .{ .splice_text = .{ .section = 0, .paragraph = 2, .start_unit = 0, .end_unit = 0, .utf8 = "셀" } }));
+    try std.testing.expect(try again.apply(reopened, .{ .splice_text = .{ .section = 0, .paragraph = 2, .start_unit = 0, .end_unit = 1, .utf8 = "" } }));
+    const redone = try reopened.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try std.testing.expectEqualSlices(u8, erased.bytes, redone.bytes);
 }
 
 test "HWP5 generated table section preserves actual nested end boundaries and same point ordering" {
@@ -202,7 +220,8 @@ test "HWP5 generated table section preserves actual nested end boundaries and sa
         for (ids[0..3]) |id| if (id == node.record.value.header.instance_id) {
             const cell = try session.copyText(a, 0, ordinal);
             defer a.free(cell);
-            try std.testing.expectEqualSlices(u8, &.{ 13, 0 }, cell);
+            try std.testing.expectEqual(@as(u32, 1), node.record.value.header.characterUnits());
+            try std.testing.expectEqual(@as(usize, 0), cell.len);
             cells_seen += 1;
         };
         ordinal += 1;

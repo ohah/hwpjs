@@ -10,7 +10,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const @im
 pub fn verify(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, id: u32, ordinal: u16, request: Request, _: @import("../../model/document.zig").Section, _: usize, check_anchor: bool) !void {
     try @import("image_create_section.zig").verifyDrawing(a, raw, version, id, ordinal, request, if (check_anchor) request.target.anchor.unit else null);
 }
-pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ordinal: u16, entry: @import("../chart/created_resources.zig").Entry, before: @import("../../model/document.zig").Section, prepared: *const Prepared, exact: bool) !void {
+pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ordinal: u16, entry: @import("../chart/created_resources.zig").Entry, original: *const @import("../text_source.zig").Source, before: @import("../../model/document.zig").Section, prepared: *const Prepared, exact: bool) !void {
     var source = try @import("../text_source.zig").Source.open(a, bytes);
     defer source.deinit();
     var resources = try @import("binary_resource_index.zig").Index.init(a, &source);
@@ -28,7 +28,12 @@ pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ord
     const target = try @import("created_table_anchor.zig").resolve(a, &before, request.target.anchor);
     if (exact and before.paragraphs[target].parent_node != null) {
         const basis = prepared.section.rebased_source orelse return error.SourceBindingMismatch;
-        if (!std.mem.eql(u8, raw, basis.bytes)) return error.PictureInsertionVerificationFailed;
+        // The live basis keeps every node. The file omits new empty cell
+        // breaks, including those beside this picture after a cell split.
+        var arena = std.heap.ArenaAllocator.init(a);
+        defer arena.deinit();
+        const expected = try @import("empty_cell_save.zig").prepare(arena.allocator(), original, request.target.section, basis.bytes);
+        if (!std.mem.eql(u8, raw, expected)) return error.PictureInsertionVerificationFailed;
     }
     const sites = try @import("picture_sources.zig").read(a, raw, source.header.version(), .base73);
     defer a.free(sites);

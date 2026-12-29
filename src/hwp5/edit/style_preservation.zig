@@ -4356,13 +4356,13 @@ pub const Session = opaque {
                 const entry = assets.values.entries[assets.values.entries.len - 1];
                 const before = basis.document.sections[request.target.section];
                 const alone = prepared.tables.entries.len == 0;
-                try verify(state.allocator, saved.bytes, request, assets.ordinal, entry, before, &prepared, alone);
+                try verify(state.allocator, saved.bytes, request, assets.ordinal, entry, &state.source, before, &prepared, alone);
                 if (!alone) {
                     var bare = try draft.withoutCreatedTables(state.allocator, request.target.section);
                     defer state.allocator.free(bare.created_tables);
                     const plain = try @as(*const Session, @ptrCast(&bare)).save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                     defer state.allocator.free(plain.bytes);
-                    try verify(state.allocator, plain.bytes, request, assets.ordinal, entry, before, &prepared, true);
+                    try verify(state.allocator, plain.bytes, request, assets.ordinal, entry, &state.source, before, &prepared, true);
                 }
                 // All validation and allocation precede the single publication.
                 std.mem.swap(model.Section, &state.document.sections[request.target.section], &prepared.section);
@@ -5558,7 +5558,7 @@ pub const Session = opaque {
             const laid_out = if (options.strict_layout) |request|
                 try @import("strict_plain_layout.zig").apply(scratch, request, decoded, state.source.header.version(), max_stream)
             else
-                decoded;
+                try @import("empty_cell_save.zig").prepare(scratch, &state.source, index, decoded);
             const distribution = state.source.header.has(.distribution);
             const path = try std.fmt.allocPrint(scratch, "/{s}/Section{d}", .{ if (distribution) "ViewText" else "BodyText", index });
             const encoded = if (distribution)
