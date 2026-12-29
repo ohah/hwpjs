@@ -17,6 +17,7 @@ import { projectHwp5RootContent } from './hwp5-root-content-projection.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import {
   hwp5SectionExtensionSupported,
+  observedSectionWithMemoStyle,
   hwp5SectionExtensionUnverified,
 } from './hwp5-section-extension-policy.mjs';
 import { hwp5FirstPageHiding, hwp5SectionDisplayFlags } from './hwp5-section-display-flags.mjs';
@@ -70,6 +71,7 @@ export function layoutHwp5PageContent(
     if (content.pageControlSources?.length && options.pageNumbers !== undefined)
       return { state: 'unavailable', error: 'UnsupportedHwp5ControlledPageOverride' };
     content = equationCaptionsInFlow(content);
+    const masterSource = content;
     const masterProjection = hwp5MasterPageProjection(content);
     content = masterProjection.content;
     let unrenderedObjects = [];
@@ -145,10 +147,11 @@ export function layoutHwp5PageContent(
           verticalGrid: source.vertical_grid,
           horizontalGrid: source.horizontal_grid,
         };
-      // Explicit observed zero-tail profile, not universal extension trimming.
-      if (!hwp5SectionExtensionSupported(source, memoPane.counts.get(source.section) ?? 0))
+      const retained = memoPane.counts.get(source.section) ?? 0;
+      const supported = hwp5SectionExtensionSupported(source, retained);
+      if (!supported && !observedSectionWithMemoStyle(source, retained, masterSource))
         throw new Error('UnsupportedHwp5SectionExtension');
-      if (hwp5SectionExtensionUnverified(source)) {
+      if (!supported || hwp5SectionExtensionUnverified(source)) {
         if (options.observedSectionPreview === false)
           throw new Error('UnsupportedHwp5SectionExtension');
         unverifiedSections.push({
