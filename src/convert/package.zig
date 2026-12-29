@@ -32,6 +32,7 @@ pub const Info = struct {
     keywords: []const u8 = &.{},
     comments: []const u8 = &.{},
     last_author: []const u8 = &.{},
+    date_text: []const u8 = &.{},
     created: ?i64 = null,
     modified: ?i64 = null,
 };
@@ -71,6 +72,11 @@ pub fn content(out: *Out, info: Info, binaries: []const Binary, masters: usize, 
         const time = date(filetime) orelse continue;
         try out.print("<opf:meta name=\"{s}\" content=\"text\">{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z</opf:meta>", .{ name, time[0], time[1], time[2], time[3], time[4], time[5] });
     };
+    if (info.date_text.len != 0) {
+        try out.raw("<opf:meta name=\"date\" content=\"text\">");
+        try out.text(info.date_text);
+        try out.raw("</opf:meta>");
+    }
     try out.raw("</opf:metadata><opf:manifest><opf:item id=\"header\" href=\"Contents/header.xml\" media-type=\"application/xml\"/>");
     for (binaries) |row| {
         if (row.link_utf16) |path| {

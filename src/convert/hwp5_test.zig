@@ -18,7 +18,7 @@ fn build(a: A, body: S, manifest: S, extra: []const store.Source) !S {
 fn buildWithColors(a: A, body: S, manifest: S, extra: []const store.Source, version: ?S) !S {
     return buildWithXml(a, body, manifest, extra, .{ .version = version });
 }
-const XmlParts = struct { version: ?S = null, refs: ?S = null, after_refs: ?S = null, settings: ?S = null };
+const XmlParts = struct { metadata: ?S = null, version: ?S = null, refs: ?S = null, after_refs: ?S = null, settings: ?S = null };
 fn buildWithXml(a: A, body: S, manifest: S, extra: []const store.Source, xml: XmlParts) !S {
     const version = xml.version;
     const input = try @import("../new_document/root.zig").hwpx(a);
@@ -57,6 +57,10 @@ fn buildWithXml(a: A, body: S, manifest: S, extra: []const store.Source, xml: Xm
         } else if (eq(part.name, section_name)) {
             data = try std.mem.concat(a, u8, &.{ "<hs:sec" ++ @import("package.zig").name_spaces ++ ">", body, "</hs:sec>" });
         } else if (eq(part.name, "Contents/content.hpf")) {
+            if (xml.metadata) |meta| {
+                const mi = std.mem.indexOf(u8, data, "</opf:metadata>") orelse return error.MissingMetadata;
+                data = try std.mem.concat(a, u8, &.{ data[0..mi], meta, data[mi..] });
+            }
             const i = std.mem.indexOf(u8, data, "</opf:manifest>") orelse return error.MissingManifest;
             data = try std.mem.concat(a, u8, &.{ data[0..i], manifest, data[i..] });
         }
@@ -2248,4 +2252,91 @@ test "reverse HWPX keeps drawing outline and shadow transparency separate on wir
     const stop_line = std.mem.indexOfPos(u8, got.section, line, "/>") orelse return error.MissingLine;
     try expect(has(got.section[line..stop_line], "alpha=\"53\""));
     try expect(has(got.section, "alpha=\"23\"") and has(got.section, "offsetY=\"640\" alpha=\"181\""));
+}
+
+test "reverse HWPX carries document properties and preview text through the native summary" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const meta =
+        \\<dc:title>제목 &amp; &#x1f680;</dc:title><opf:meta name="subject">주제</opf:meta>
+        \\<opf:meta name="creator">가</opf:meta><opf:meta name="lastsaveby">나</opf:meta><opf:meta name="keyword">한글</opf:meta>
+        \\<opf:meta name="description">하나&#10;둘</opf:meta><opf:meta name="CreatedDate">2020-02-29T01:02:03Z</opf:meta>
+        \\<opf:meta name="ModifiedDate">2026-12-30T01:02:03Z</opf:meta>
+    ;
+    const text = "첫 줄\r\n다음 \u{1f680}";
+    const input = try buildWithXml(a, "<hp:p><hp:run><hp:t>본문</hp:t></hp:run></hp:p>", "", &.{.{ .name = "Preview/PrvText.txt", .bytes = text }}, .{ .metadata = meta });
+    const result = try round(a, input);
+    const data = try result.output.decode(result.output.find("Contents/content.hpf").?, 1 << 20);
+    for ([_]S{ "제목 &amp; \u{1f680}", ">가<", ">나<", ">주제<", ">한글<", "하나", "둘", "2020-02-29T01:02:03Z", "2026-12-30T01:02:03Z" }) |field| try expect(has(data, field));
+    try expect(eq(text, try result.output.decode(result.output.find("Preview/PrvText.txt").?, 1024)));
+    try expect(has(result.section, "본문"));
+}
+
+test "reverse HWPX keeps literal dates, normalizes physical line endings and checks preview CRC" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const meta =
+        "<dc:title> A\r\nB\rC&#13;D </dc:title><opf:meta name=\"date\">한글 날짜</opf:meta>" ++
+        "<opf:meta name=\"CreatedDate\">2023-02-29T12:00:00Z</opf:meta>" ++
+        "<opf:meta name=\"ModifiedDate\">2024-01-01T12:00:00+09:00</opf:meta>";
+    const png = "\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0c\x49\x44\x41\x54\x78\x9c\x63\x60\xf8\xcf\x00\x00\x02\x02\x01\x00\x7b\x09\x81\x78\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+    const key = "Preview/PrvImage.png";
+    for ([_]bool{ false, true }) |corrupt| {
+        const bytes = try a.dupe(u8, png);
+        if (corrupt) bytes[bytes.len - 1] ^= 1;
+        const input = try buildWithXml(a, "<hp:p><hp:run><hp:t>본문</hp:t></hp:run></hp:p>", "", &.{
+            .{ .name = key, .bytes = bytes }, .{ .name = "Preview/PrvText.txt", .bytes = "\xff" },
+        }, .{ .metadata = meta });
+        const result = try round(a, input);
+        const data = try result.output.decode(result.output.find("Contents/content.hpf").?, 1 << 20);
+        try expect(has(data, "> A&#10;B&#10;C&#13;D <") and has(data, ">한글 날짜<"));
+        try expect(!has(data, "CreatedDate") and !has(data, "ModifiedDate"));
+        try expect(eq("", try result.output.decode(result.output.find("Preview/PrvText.txt").?, 1024)));
+        try expect((result.output.find(key) == null) == corrupt);
+        if (!corrupt) try expect(eq(png, try result.output.decode(result.output.find(key).?, 1024)));
+    }
+}
+
+test "reverse HWPX compensates verified inline shadow spacing once and ignores stale shape bindings" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const xml = start ++ "<hp:rect id='75' instid='7'><hp:orgSz width='16401' height='2313'/><hp:lineShape alpha='53' width='300' style='SOLID'/>" ++
+        "<hp:shadow type='PARELLEL_RIGHTBOTTOM' color='#136BD8' offsetX='630' offsetY='640' alpha='181'/>" ++
+        "<hp:sz width='16401' height='2313'/><hp:pos treatAsChar='1'/><hp:outMargin bottom='400'/></hp:rect>" ++ stop;
+    const input = try build(a, xml, "", &.{});
+    const h = try @import("hwp5.zig").convert(a, input);
+    const file = try @import("../cfb/reader.zig").File.open(a, h.bytes, .{ .strict = true });
+    const body = try file.readStream(a, "/BodyText/Section0");
+    const marker = std.mem.lastIndexOf(u8, body, " osg").?;
+    try expect(std.mem.readInt(i16, body[marker + 30 ..][0..2], .little) == 1230);
+    try expect(std.mem.readInt(i16, body[marker + 34 ..][0..2], .little) == 1640);
+    const got = try round(a, input);
+    try expect(has(got.section, "right=\"0\" top=\"0\" bottom=\"400\""));
+    try expect(has(got.section, "bottom=\"400\""));
+    const again = try @import("root.zig").hwpx(a, h.bytes);
+    const third = try @import("hwp5.zig").convert(a, again.bytes);
+    const again_file = try @import("../cfb/reader.zig").File.open(a, third.bytes, .{ .strict = true });
+    const again_body = try again_file.readStream(a, "/BodyText/Section0");
+    const next = std.mem.lastIndexOf(u8, again_body, " osg").?;
+    try expect(std.mem.readInt(i16, again_body[next + 34 ..][0..2], .little) == 1640);
+    const stale = try a.dupe(u8, body);
+    std.mem.writeInt(i16, stale[marker + 34 ..][0..2], 1840, .little);
+    const changed = try @import("../cfb/stream_replace.zig").rebuildExact(a, &file, "/BodyText/Section0", stale, .{});
+    const edited = try @import("root.zig").hwpx(a, changed);
+    const edited_zip = try zip.open(a, edited.bytes, .{});
+    const edited_body = try edited_zip.decode(edited_zip.find(section_name).?, 1 << 20);
+    try expect(has(edited_body, "bottom=\"1840\""));
+    for ([_]S{ "treatAsChar='0'", "treatAsChar='1'" }, 0..) |flag, i| {
+        var other = try std.mem.replaceOwned(u8, a, xml, "treatAsChar='1'", flag);
+        if (i == 1) other = try std.mem.replaceOwned(u8, a, other, "bottom='400'", "bottom='32760'");
+        const doc = try @import("hwp5.zig").convert(a, try build(a, other, "", &.{}));
+        const f = try @import("../cfb/reader.zig").File.open(a, doc.bytes, .{ .strict = true });
+        const stream = try f.readStream(a, "/BodyText/Section0");
+        const j = std.mem.lastIndexOf(u8, stream, " osg").?;
+        try expect(std.mem.readInt(i16, stream[j + 30 ..][0..2], .little) == 0);
+        try expect(std.mem.readInt(i16, stream[j + 34 ..][0..2], .little) == (if (i == 1) @as(i16, 32760) else 400));
+    }
 }

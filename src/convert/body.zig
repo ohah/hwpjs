@@ -15,6 +15,7 @@ const proof = @import("proofreading.zig");
 pub const parameter_options: @import("../hwp5/parameters/parser.zig").Options = .{ .header_layout = .observed6, .null_layout = .observed_empty };
 
 pub const Shared = struct {
+    inline_shadows: @import("inline_shadow.zig").Index = .{},
     /// 변환이 끝날 때까지 사는 메모리.
     a: std.mem.Allocator,
     table: *Table,

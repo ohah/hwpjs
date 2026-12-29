@@ -74,7 +74,13 @@ fn shape(writer: *Writer, control: ?usize, node: usize, value: common.Properties
         .group => try group(writer, node, data, depth),
         else => try drawing(writer, node, data, kind),
     }
-    if (control) |owner| try objects.placement(writer, owner, value);
+    if (control) |owner| {
+        const placement = if (kind == .rectangle or kind == .polygon)
+            writer.shared.inline_shadows.restore(value, writer.payload(owner), writer.payload(node), data.extra)
+        else
+            value;
+        try objects.placement(writer, owner, placement);
+    }
     if (kind != .ole) try @import("shape_parameters.zig").toXml(writer, control, node);
     try out.print("</hp:{s}>", .{name});
 }

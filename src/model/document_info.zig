@@ -24,6 +24,9 @@ pub const Values = struct {
         };
     }
 };
+/// Textual date (PID 20) is independent of the two UTC timestamps.
+pub const Summary = struct { fields: Observed, date_text: []const u8 = "" };
+
 pub const Observed = struct {
     title: []const u8 = "",
     subject: []const u8 = "",

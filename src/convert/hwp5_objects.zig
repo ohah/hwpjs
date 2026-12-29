@@ -92,6 +92,7 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
     try b.long(instance);
     try b.long(pos.flag("holdAnchorAndSO"));
     try text(&b, n.get("shapeComment"));
+    const stamp = info.inline_shadows.adjust(n, b.data.items);
     try out.record(71, level, b.bytes());
     if (@import("hwp5_shapes.zig").supported(n)) try @import("shape_parameters.zig").toHwp(out, info, n, level + 1, true);
     if (n.is("tbl")) try @import("control_parameters.zig").toHwp(out, info, n, level + 1, .table);
@@ -108,7 +109,7 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
         b.data.clearRetainingCapacity();
     }
     if (form) try @import("hwp5_forms.zig").write(out, info, n, level + 1) else if (n.is("tbl")) try table(out, info, n, level + 1) else if (@import("hwp5_shapes.zig").supported(n)) {
-        try @import("hwp5_shapes.zig").write(out, info, n, level + 1, 0);
+        try @import("hwp5_shapes.zig").write(out, info, n, level + 1, 0, stamp);
     } else if (storage) |ordinal| {
         const shapes = @import("hwp5_shapes.zig");
         const ext = if (ordinal == 0) "" else info.media.entries.items[ordinal - 1].extension;

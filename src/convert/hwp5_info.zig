@@ -32,6 +32,7 @@ const Resource = struct {
     }
 };
 pub const Info = struct {
+    inline_shadows: @import("inline_shadow.zig").Index = .{},
     embedded: @import("embedded_fonts.zig").Fonts = .{},
     faces: [7]Resource = @splat(.{}),
     groups: [7]Resource = @splat(.{}),

@@ -285,7 +285,7 @@ fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
     try b.put(u8, alpha);
     try out.record(85, level, b.bytes());
 }
-pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror!void {
+pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16, stamp: ?@import("inline_shadow.zig").Fingerprint) anyerror!void {
     if (depth > 16 or level > 34) return error.LimitExceeded;
     const kind = index(n) orelse return error.UnsupportedShape;
     if (n.is("connectLine") and (!n.has("startPt") or !n.has("endPt") or n.index("type", &names.connectors, 255) == 255)) try info.losses.add(.damaged_object);
@@ -303,7 +303,7 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
                     continue;
                 }
                 try members.long(ids[k]);
-                try write(&children, info, c, level + 1, depth + 1);
+                try write(&children, info, c, level + 1, depth + 1, null);
             } else if (c.is("ole") or c.is("video") or c.is("chart")) try info.losses.add(.unknown_object);
         }
         if (members.bytes().len > 65535 * 4) return error.LimitExceeded;
@@ -320,6 +320,7 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
         return picture(out, info, n, level + 1, instance);
     }
     try drawing(&b, info, n, instance);
+    if (stamp) |header| try info.inline_shadows.remember(info.media.a, header, b.bytes());
     try out.record(76, level, b.bytes());
     try @import("shape_parameters.zig").toHwp(out, info, n, level + 1, false);
     if (n.find("drawText")) |box| {

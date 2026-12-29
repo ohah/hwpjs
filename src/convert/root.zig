@@ -45,6 +45,12 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     table.tracking.checkCounts(table.mappings);
     if (table.tracking.invalid or table.tracking.hasHistory()) try losses.add(.tracked_change);
     var shared: body.Shared = .{ .a = scratch, .table = &table, .losses = &losses, .source = &source, .ole = try scratch.alloc(bool, table.binaries.items.len) };
+    if (try stream(scratch, &source, @import("inline_shadow.zig").path)) |bytes| {
+        shared.inline_shadows.load(scratch, bytes) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => try losses.add(.formatting),
+        };
+    }
     defer shared.memos.deinit(a);
     @memset(shared.ole, false);
 
@@ -226,8 +232,16 @@ fn preview(a: std.mem.Allocator, source: *const Source) ![]const u8 {
     var at: usize = 0;
     while (at + 1 < bytes.len) : (at += 2) {
         const unit = std.mem.readInt(u16, bytes[at..][0..2], .little);
+        var scalar: u21 = unit;
+        if (unit >= 0xd800 and unit < 0xdc00 and at + 3 < bytes.len) {
+            const low = std.mem.readInt(u16, bytes[at + 2 ..][0..2], .little);
+            if (low >= 0xdc00 and low < 0xe000) {
+                scalar = 0x10000 + (@as(u21, unit - 0xd800) << 10) + (low - 0xdc00);
+                at += 2;
+            }
+        }
         var buffer: [4]u8 = undefined;
-        const length = std.unicode.utf8Encode(unit, &buffer) catch continue;
+        const length = std.unicode.utf8Encode(scalar, &buffer) catch continue;
         try out.appendSlice(a, buffer[0..length]);
     }
     return out.items;
@@ -248,6 +262,7 @@ fn summary(a: std.mem.Allocator, source: *const Source) package.Info {
                 5 => info.keywords = text,
                 6 => info.comments = text,
                 8 => info.last_author = text,
+                20 => info.date_text = text,
                 else => {},
             }
         },

@@ -47,6 +47,7 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool, mode: Co
         .{ .name = "DocInfo", .parent = 0 },
         .{ .name = "BodyText", .parent = 0, .kind = 1 },
     });
+    try @import("hwp5_properties.zig").append(a, &doc, &nodes);
     try info.media.indexCharts();
     for (doc.manifest.items) |item| {
         if (std.mem.startsWith(u8, item.href, "Contents/masterpage") and !@import("../hwpx/masterpage_parts.zig").isPartHref(item.href)) try losses.add(.formatting);
@@ -93,6 +94,7 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool, mode: Co
     }
     var binary = B{ .a = a };
     try info.media.write(&nodes, &binary);
+    try info.inline_shadows.append(a, &nodes);
     try info.embedded.write(a, &nodes);
     losses.stored_font_links = info.embedded.links.count();
     try nodes.appendSlice(a, bodies.items);

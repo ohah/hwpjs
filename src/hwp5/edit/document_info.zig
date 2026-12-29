@@ -60,6 +60,26 @@ fn stringProperty(own: std.mem.Allocator, text: []const u8) ![]const u8 {
 
 /// The stream with these values. What it says besides stays as it is.
 pub fn write(a: std.mem.Allocator, stream: ?[]const u8, value: model.Values) ![]u8 {
+    return emit(a, stream, value, null);
+}
+
+/// Create a new HWP summary without granting editor updates to last-save fields.
+pub fn create(a: std.mem.Allocator, summary: model.Summary) !?[]u8 {
+    const fields = summary.fields;
+    var value: model.Values = .{ .created = fields.created };
+    var any = fields.modified != null or fields.created != null or fields.saved_by.len != 0 or summary.date_text.len != 0;
+    inline for (model.texts) |key| {
+        const text = @field(fields, @tagName(key));
+        if (text.len != 0) {
+            @field(value, @tagName(key)) = text;
+            any = true;
+        }
+    }
+    if (!any) return null;
+    return try emit(a, null, value, summary);
+}
+
+fn emit(a: std.mem.Allocator, stream: ?[]const u8, value: model.Values, imported: ?model.Summary) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const own = arena.allocator();
@@ -80,15 +100,21 @@ pub fn write(a: std.mem.Allocator, stream: ?[]const u8, value: model.Values) ![]
     }
     for (model.texts) |which| if (value.text(which)) |text| {
         // Lines of a file end the way of Windows.
-        const lines = try std.mem.replaceOwned(u8, own, text, "\n", "\r\n");
+        const lines = if (imported != null) text else try std.mem.replaceOwned(u8, own, text, "\n", "\r\n");
         try put(own, &properties, idOf(which), try stringProperty(own, lines));
     };
-    if (value.created) |created| {
+    if (imported) |data| {
+        if (data.fields.saved_by.len != 0) try put(own, &properties, saved_by_id, try stringProperty(own, data.fields.saved_by));
+        if (data.date_text.len != 0) try put(own, &properties, 20, try stringProperty(own, data.date_text));
+    }
+    const modified = if (imported) |data| data.fields.modified else null;
+    for ([_]?u64{ value.created, modified }, [_]u32{ created_id, modified_id }) |instant, id| if (instant) |time| {
+        if (time > model.max_time) return error.InvalidSummaryDate;
         const raw = try own.alloc(u8, 12);
         std.mem.writeInt(u32, raw[0..4], 64, .little);
-        std.mem.writeInt(u64, raw[4..12], model.fileTime(created), .little);
-        try put(own, &properties, created_id, raw);
-    }
+        std.mem.writeInt(u64, raw[4..12], model.fileTime(time), .little);
+        try put(own, &properties, id, raw);
+    };
     var size: usize = 8 + properties.items.len * 8;
     for (properties.items) |property| size = std.mem.alignForward(usize, size, 4) + property.raw.len;
     const total = head.len + std.mem.alignForward(usize, size, 4);

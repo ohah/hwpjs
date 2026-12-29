@@ -119,23 +119,53 @@ pub fn plain(own: std.mem.Allocator, raw: []const u8) ![]const u8 {
 /// Everything belongs to `own`, an arena.
 pub fn read(own: std.mem.Allocator, session: *const editor.Session) !model.Observed {
     const source = try load(own, session.source);
-    const found = try scan(own, source.bytes);
-    const text = struct {
-        fn of(allocator: std.mem.Allocator, items: *const Scan, slot: Slot) ![]const u8 {
-            const item = items.items.get(slot) orelse return "";
-            return plain(allocator, std.mem.trim(u8, items.source[item.content..item.end], " \t\r\n"));
+    return (try fields(own, source.bytes, .editing)).fields;
+}
+
+/// Reuse the selected container entry. The string properties of a conversion
+/// retain surrounding spaces, and a local clock without a zone is not UTC.
+pub fn summary(own: std.mem.Allocator, doc: *const @import("package.zig").Document) !model.Summary {
+    const item = doc.archive.find(doc.container.path) orelse return error.MissingContentManifest;
+    return fields(own, try doc.archive.decode(item, xml_limit), .conversion);
+}
+
+const Purpose = enum { editing, conversion };
+fn fields(own: std.mem.Allocator, bytes: []const u8, purpose: Purpose) !model.Summary {
+    const found = try scan(own, bytes);
+    var data: std.enums.EnumArray(Slot, []const u8) = .initFill("");
+    for (std.enums.values(Slot)) |slot| {
+        if (purpose == .editing and slot == .date) continue;
+        const item = found.items.get(slot) orelse continue;
+        const raw = bytes[item.content..item.end];
+        const trim = purpose == .editing or slot == .created or slot == .modified;
+        var content = if (trim) std.mem.trim(u8, raw, " \t\r\n") else raw;
+        if (purpose == .conversion and std.mem.indexOfScalar(u8, content, '\r') != null) {
+            // XML 1.0 normalizes physical line endings before entity expansion.
+            const lines = try std.mem.replaceOwned(u8, own, content, "\r\n", "\n");
+            std.mem.replaceScalar(u8, lines, '\r', '\n');
+            content = lines;
         }
-    }.of;
-    return .{
-        .title = try text(own, &found, .title),
-        .subject = try text(own, &found, .subject),
-        .author = try text(own, &found, .author),
-        .keywords = try text(own, &found, .keywords),
-        .description = try text(own, &found, .description),
-        .created = model.fromIsoTime(try text(own, &found, .created)),
-        .modified = model.fromIsoTime(try text(own, &found, .modified)),
-        .saved_by = try text(own, &found, .saved_by),
-    };
+        data.set(slot, try plain(own, content));
+    }
+    return .{ .fields = .{
+        .title = data.get(.title),
+        .subject = data.get(.subject),
+        .author = data.get(.author),
+        .keywords = data.get(.keywords),
+        .description = data.get(.description),
+        .created = timestamp(data.get(.created), purpose),
+        .modified = timestamp(data.get(.modified), purpose),
+        .saved_by = data.get(.saved_by),
+    }, .date_text = data.get(.date) };
+}
+
+fn timestamp(raw: []const u8, purpose: Purpose) ?u64 {
+    const value = model.fromIsoTime(raw) orelse return null;
+    if (purpose == .conversion) {
+        var canonical: [20]u8 = undefined;
+        if (value > model.max_time or !std.mem.eql(u8, model.isoTime(&canonical, value), raw)) return null;
+    }
+    return value;
 }
 
 /// `before` with other metadata.

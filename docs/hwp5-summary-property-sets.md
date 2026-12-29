@@ -6,6 +6,10 @@ HWP5의 정확한 루트 스트림 `\005HwpSummaryInformation`은 단일 HWP FMT
 
 PID 0 dictionary는 TypedPropertyValue가 아니므로 그 첫 4바이트를 타입·예약 필드로 재해석하지 않습니다. 알 수 없는 정상 타입은 여전히 원시 바이트로 보류합니다. `summary/parser.zig`가 소유한 property tail과 dictionary의 이름 의미, 문자열 문자 변환, 다중 일반 OLEPS 스트림 지원은 이 변경의 범위가 아닙니다. 단일 set 검증 성공을 문서 요약 전체 의미 해석이나 무손실 편집·저장으로 확대하지 않습니다.
 
+## 새 문서 요약의 기록
+
+`hwp5/edit/document_info.zig`의 `create`는 형식을 변환할 때 읽은 문서 요약으로 새 속성 집합을 만든다. 문자 속성 2·3·4·5·6·8·20은 VT_LPWSTR로, 날짜 속성 12·13은 VT_FILETIME으로 쓴다. 값이 없으면 속성 집합을 만들지 않는다. 마지막 저장자와 수정 시각은 변환 원본에서만 가져온다. 기존 편집 API의 수정 가능 항목은 그대로 유지한다. [변환 시 해석과 검증](hwpx-to-hwp.md#문서-속성을-옮기는-범위)을 함께 확인한다.
+
 ## 코드페이지가 빠진 HWP 관측형
 
 [OLEPS CodePage Property](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-oleps/b8910736-7f4a-469a-9644-aed68a71d7d1)는 모든 property set에 PID 1을 요구하지만, 아래 HWP corpus의 요약 스트림은 전부 PID 1이 없습니다. 이 경우 코드페이지를 1200으로 추정하지 않습니다. VT_LPWSTR은 타입 자체로 UTF-16LE 문자열을 읽을 수 있지만, 코드페이지가 필요한 값과 PID 0 이름 해독은 보류합니다.
