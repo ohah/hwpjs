@@ -25,4 +25,8 @@ export interface ConversionLoss {
   readonly count: number;
   readonly section?: number;
   readonly paragraph?: number;
+  /** Source-only warning. Verified by reading the exported HWP back. */
+  readonly preservedEmptyPicture?: true;
+  /** The equation frame was verified. No equation payload was present. */
+  readonly preservedEmptyEquation?: true;
 }

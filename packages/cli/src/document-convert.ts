@@ -1,4 +1,5 @@
-import { openDocument } from './engine.ts';
+import { documentSha256, openDocument } from './engine.ts';
+import { createExperimentalHwp5Editor } from '../../../js/hwp5-editor.mjs';
 import { readDocumentModel } from './document-model.ts';
 import { LIMITS } from './model/common.ts';
 import { createDocument, DOCUMENT_CREATE_LIMITS } from './document-create.ts';
@@ -45,6 +46,10 @@ export interface DocumentConversionReport {
   warningDetailsOmitted?: number;
   /** 대상 형식에 옮기지 못한 것의 종류, 개수, 처음 나온 자리. */
   losses?: readonly ConversionLoss[];
+  /** 원본부터 비어 있었고 HWP를 다시 읽어 보존을 확인한 그림·수식 틀. */
+  sourceWarnings?: readonly ConversionLoss[];
+  /** 변환 전 복사본에서 정리한 CFB 관리 정보만 기록한다. */
+  sourceNormalization?: Record<string, number | string>;
 }
 export interface ConvertedDocumentResult extends Omit<CreatedDocumentResult, 'paragraphCount'> {
   /** 본문 글만 옮겼을 때의 문단 수. */
@@ -164,7 +169,21 @@ async function wholeDocument(
       { cause: error },
     );
   }
-  const { losses } = converted;
+  let { losses } = converted;
+  if (
+    report.targetFormat === 'hwp5' &&
+    losses.length === 1 &&
+    losses[0].kind === 'missing_binary' &&
+    ((losses[0].preservedEmptyPicture === true && losses[0].preservedEmptyEquation === undefined) ||
+      (losses[0].preservedEmptyEquation === true && losses[0].preservedEmptyPicture === undefined))
+  ) {
+    report.sourceWarnings = losses;
+    report.warningCount = losses[0].count;
+    report.warningCodes = [
+      losses[0].preservedEmptyEquation ? 'PreservedEmptyEquation' : 'PreservedEmptyPicture',
+    ];
+    losses = [];
+  }
   // 문단을 세는 것은 본문 글만 옮길 때다.
   delete report.bodyParagraphs;
   delete report.emptyParagraphs;
@@ -188,7 +207,33 @@ async function wholeDocument(
   return converted.bytes;
 }
 
-// 표시용 본문 문자열만 새 공통 문서에 이관합니다. 편집 좌표나 전체 의미 변환기가 아닙니다.
+// 원본의 해시를 확인한 엄격 열기가 거부된 경우에만 사용한다. 편집 및
+// 본문 추출에는 적용하지 않고, 할당된 스트림을 복구하는 경우도 허용하지 않는다.
+async function normalizedCopy(wasm: Uint8Array<ArrayBuffer>, bytes: Uint8Array<ArrayBuffer>) {
+  const sdk = await createExperimentalHwp5Editor(wasm, bytes, { normalizeObservedCfb: true });
+  try {
+    const info = sdk.normalizationInfo();
+    const allowed = new Set([
+      'original_root_created',
+      'zero_fat_tail_slots',
+      'zero_mini_tail_slots',
+      'zero_unused_entries',
+    ]);
+    if (!info.normalized || !info.deviations) throw new Error('RepairedSourceUnsupported');
+    const deviations: Record<string, number | string> = {};
+    for (const [name, value] of Object.entries(info.deviations)) {
+      if (value === 0 || value === '0') continue;
+      if (!allowed.has(name) || (typeof value !== 'number' && typeof value !== 'string'))
+        throw new Error('RepairedSourceUnsupported');
+      deviations[name] = value;
+    }
+    if (!Object.keys(deviations).length) throw new Error('RepairedSourceUnsupported');
+    return { bytes: sdk.save().bytes, deviations };
+  } finally {
+    sdk.close();
+  }
+}
+
 export async function convertDocument(
   input: unknown = {},
   dependencies: DocumentConvertDependencies = {},
@@ -218,7 +263,25 @@ export async function convertDocument(
   const create = dependencies.createDocument ?? createDocument;
   const toHwpx = dependencies.toHwpx ?? convertHwp5ToHwpx;
   const sourceBytes = Uint8Array.from(bytes);
-  const document = await open({ bytes, wasm: binary, expectedSha256 });
+  let document: OpenedDocument;
+  let copy: Awaited<ReturnType<typeof normalizedCopy>> | undefined;
+  let originalSha256: string | undefined;
+  try {
+    document = await open({ bytes: sourceBytes, wasm: binary, expectedSha256 });
+  } catch (error) {
+    if (
+      dependencies.openDocument ||
+      to !== 'hwpx' ||
+      lossPolicy === 'text-only' ||
+      !(error instanceof Error) ||
+      error.message !== 'RepairedSourceUnsupported' ||
+      detectDocumentFormat(sourceBytes) !== 'hwp5'
+    )
+      throw error;
+    originalSha256 = await documentSha256(sourceBytes);
+    copy = await normalizedCopy(binary, sourceBytes);
+    document = await openDocument({ bytes: copy.bytes, wasm: binary });
+  }
   let source: { format: DocumentFormat; sourceSha256: string } | undefined;
   const report: DocumentConversionReport = {
     lossPolicy,
@@ -239,14 +302,28 @@ export async function convertDocument(
   let text: string | undefined, whole: Uint8Array | undefined;
   try {
     const { format: sourceFormat, sourceSha256, sectionCount, sdk } = document;
-    source = { format: sourceFormat, sourceSha256 };
+    source = { format: sourceFormat, sourceSha256: originalSha256 ?? sourceSha256 };
     report.sourceFormat = sourceFormat;
     if (!['hwp5', 'hwpx'].includes(sourceFormat))
       throw new DocumentConversionError('InvalidConversionSourceFormat', report);
     if (sourceFormat === to) throw new DocumentConversionError('SameDocumentFormat', report);
     if (lossPolicy !== 'text-only') {
       const convert = to === 'hwpx' ? toHwpx : (dependencies.toHwp5 ?? convertHwpxToHwp5);
-      whole = await wholeDocument(convert, binary, sourceBytes, report);
+      if (copy) {
+        report.sourceNormalization = copy.deviations;
+        report.warningCodes = ['NormalizedCfbCopy'];
+        report.warningCount = 1;
+      }
+      whole = await wholeDocument(convert, binary, copy?.bytes ?? sourceBytes, report);
+      if (copy) {
+        const checked = await openDocument({ bytes: whole, wasm: binary });
+        try {
+          if (checked.format !== to || checked.sectionCount !== sectionCount)
+            throw new DocumentConversionError('InvalidConvertedDocumentOutput', report);
+        } finally {
+          await checked.close();
+        }
+      }
     } else {
       const model = await collect({ format: sourceFormat, sourceSha256, sectionCount, sdk });
       if (model?.format !== sourceFormat || model.sourceSha256 !== sourceSha256)

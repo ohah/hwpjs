@@ -356,3 +356,77 @@ for (const from of ['hwp5', 'hwpx'])
       );
     },
   );
+
+test('빈 그림 경고는 역변환으로 보존을 검증한 단독 행만 원본 경고로 남긴다', async () => {
+  const row = {
+    kind: 'missing_binary',
+    count: 2,
+    section: 1,
+    paragraph: 4,
+    preservedEmptyPicture: true,
+  };
+  const run = (losses) =>
+    convertDocument(
+      { bytes: hx, wasm: hx, to: 'hwp5' },
+      {
+        openDocument: async () => ({
+          format: 'hwpx',
+          sectionCount: 2,
+          sourceSha256: hash,
+          close() {},
+        }),
+        toHwp5: async () => ({ bytes: h5, losses }),
+      },
+    );
+  const { report } = await run([row]);
+  assert.deepEqual(report.sourceWarnings, [row]);
+  assert.deepEqual(report.losses, []);
+  assert.deepEqual(report.notPreserved, []);
+  assert.equal(report.warningCount, 2);
+  const equation = { kind: 'missing_binary', count: 1, preservedEmptyEquation: true };
+  const saved = await run([equation]);
+  assert.deepEqual(saved.report.sourceWarnings, [equation]);
+  assert.deepEqual(saved.report.warningCodes, ['PreservedEmptyEquation']);
+  assert.deepEqual(saved.report.losses, []);
+  assert.equal(report.lossless, false);
+  for (const rows of [
+    [{ kind: 'missing_binary', count: 1 }],
+    [{ ...row, kind: 'linked_picture' }],
+    [{ ...row, preservedEmptyEquation: true }],
+    [row, { kind: 'formatting', count: 1 }],
+  ])
+    await assert.rejects(run(rows), /ConversionLossRejected/);
+});
+
+test(
+  '실제 Native HWP 변환만 CFB 복사본을 정리하고 원본 해시와 편집 차단을 유지한다',
+  { skip: process.env.HWPJS_CREATE_CONVERT_NATIVE !== '1' },
+  async () => {
+    const wasm = readFileSync(process.env.HWPJS_TEST_WASM);
+    const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+    assert.equal(sha(wasm), nativeArtifactExpectedSHA256());
+    const { bytes } = await createDocument({ format: 'hwp5', wasm });
+    const baseline = await convertDocument({ bytes, wasm, to: 'hwpx' });
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const root = (view.getUint32(48, true) + 1) * 2 ** view.getUint16(30, true);
+    view.setBigUint64(root + 100, 17n, true);
+    const expectedSha256 = sha(bytes);
+    const input = { bytes, wasm, to: 'hwpx', expectedSha256 };
+    await assert.rejects(openDocument(input), /RepairedSourceUnsupported/);
+    await assert.rejects(
+      convertDocument({ ...input, expectedSha256: hash }),
+      /SourceSha256Mismatch/,
+    );
+    await assert.rejects(
+      convertDocument({ ...input, lossPolicy: 'text-only' }),
+      /RepairedSourceUnsupported/,
+    );
+    const converted = await convertDocument(input);
+    assert.equal(converted.sourceSha256, expectedSha256);
+    assert.equal(sha(bytes), expectedSha256);
+    assert.equal(sha(converted.bytes), sha(baseline.bytes));
+    assert.deepEqual(converted.report.sourceNormalization, { original_root_created: '17' });
+    assert.deepEqual(converted.report.warningCodes, ['NormalizedCfbCopy']);
+    assert.deepEqual(converted.report.losses, []);
+  },
+);

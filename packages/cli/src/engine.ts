@@ -22,6 +22,11 @@ const MAX_OUTPUT_BYTES = 128 * 1024 * 1024;
 const wasmModules = createWasmModuleCache();
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+export async function documentSha256(input: Uint8Array<ArrayBuffer>): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error('WebCryptoUnavailable');
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', input);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 function byteInput(value: unknown, name: string): Uint8Array<ArrayBuffer> {
   if (!(value instanceof Uint8Array)) throw new TypeError(`Expected${name}Uint8Array`);
   if (!value.byteLength || value.byteLength > MAX_INPUT_BYTES)
@@ -76,11 +81,7 @@ export async function openDocument(options: unknown = {}): Promise<OpenedDocumen
   )
     throw new TypeError('InvalidExpectedSha256');
   const binary = byteInput(wasm, 'Wasm');
-  if (!globalThis.crypto?.subtle) throw new Error('WebCryptoUnavailable');
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', input);
-  const sourceSha256 = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
+  const sourceSha256 = await documentSha256(input);
   if (expectedSha256 !== undefined && sourceSha256 !== expectedSha256)
     throw new Error('SourceSha256Mismatch');
   const detected: unknown = detectDocumentFormat(input);

@@ -24,21 +24,34 @@ export const CONVERSION_LOSSES = Object.freeze([
 const known = new Set(CONVERSION_LOSSES);
 const place = (value) => value === undefined || (Number.isSafeInteger(value) && value >= 0);
 
-function lossesOf(text) {
+function lossesOf(text, entry) {
   const rows = JSON.parse(text);
   if (!Array.isArray(rows)) throw Error('InvalidConversionLosses');
   return Object.freeze(
-    rows.map(({ kind, count, section, paragraph }) => {
-      if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1)
-        throw Error('InvalidConversionLosses');
-      if (!place(section) || !place(paragraph)) throw Error('InvalidConversionLosses');
-      return Object.freeze({
-        kind,
-        count,
-        ...(section !== undefined && { section }),
-        ...(paragraph !== undefined && { paragraph }),
-      });
-    }),
+    rows.map(
+      ({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation }) => {
+        if (
+          (preservedEmptyPicture !== undefined || preservedEmptyEquation !== undefined) &&
+          (entry !== 'hwp5_convert' ||
+            kind !== 'missing_binary' ||
+            rows.length !== 1 ||
+            (preservedEmptyPicture !== undefined && preservedEmptyEquation !== undefined) ||
+            (preservedEmptyPicture ?? preservedEmptyEquation) !== true)
+        )
+          throw Error('InvalidConversionLosses');
+        if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1)
+          throw Error('InvalidConversionLosses');
+        if (!place(section) || !place(paragraph)) throw Error('InvalidConversionLosses');
+        return Object.freeze({
+          kind,
+          count,
+          ...(section !== undefined && { section }),
+          ...(paragraph !== undefined && { paragraph }),
+          ...(preservedEmptyPicture && { preservedEmptyPicture }),
+          ...(preservedEmptyEquation && { preservedEmptyEquation }),
+        });
+      },
+    ),
   );
 }
 
@@ -80,7 +93,7 @@ async function convert(source, bytes, entry) {
     const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
     if (!converted.length) throw Error('InvalidConversionOutput');
     const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
-    return { bytes: converted, losses: lossesOf(new TextDecoder().decode(text)) };
+    return { bytes: converted, losses: lossesOf(new TextDecoder().decode(text), entry) };
   } finally {
     wasm.hwpx_convert_free();
   }
