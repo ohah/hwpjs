@@ -1184,7 +1184,7 @@
       "label": "[기능 예제] HWP5 채움 방사형 차트",
       "path": "fixtures/hwp5-chart-create-radar.hwp",
       "bytes": 13824,
-      "sha256": "94a5e00e721944409d51e279f1ffd5052666a571dd74b056c79642ae511a62a9"
+      "sha256": "5289a8b03834ac796772b048fe59609a06dd3ca43e64eb6be9675e8704f9c600"
     },
     {
       "id": "hwp5-chart-create-3d-bar.hwp",

@@ -211,7 +211,7 @@ test('current170 source metadata covers every exact ID without rewriting histori
   const original = JSON.parse(await bytes('chart-title-fixture-policy.json'));
   assert.equal(
     sha(policyBytes),
-    '139b133a1dae40bb4201cd11ffd54680c205f09d34b1f7ba775e7862c749aa39',
+    'dd52b602ebcbaeec8099172a98ac9beb75f8b1db420bd5d187a9fe76d8d592a4',
   );
   assert.equal(policy.catalogSHA256, original.catalogSHA256);
   let replaced = 0;

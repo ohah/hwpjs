@@ -11575,7 +11575,7 @@ function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 		ctx.stroke();
 	}
 }
-function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
+function paintRadarLabels(ctx, axes, { cx, cy, radius, nameOffset }, plot, label) {
 	ctx.font = chartFont(label);
 	ctx.fillStyle = label.color;
 	ctx.textBaseline = "middle";
@@ -11602,7 +11602,7 @@ function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
 		const { x, y, text } = axes.directions[i];
 		if (!text) continue;
 		const px = cx + x * (radius + label.size * .45);
-		const py = cy + y * (radius + label.size * .8);
+		const py = cy + y * (radius + nameOffset);
 		const left = px - plot.x, right = plot.x + plot.width - px;
 		ctx.textAlign = x < -.1 ? "right" : x > .1 ? "left" : "center";
 		const available = ctx.textAlign === "right" ? left : ctx.textAlign === "left" ? right : 2 * Math.min(left, right);
@@ -11653,7 +11653,9 @@ function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label }) {
 	const radar = g.kind === "radarChart";
 	const axes = g.radial_axes;
 	const minimumDimension = Math.min(plot.width, plot.height);
-	const room = axes?.category_visible && axes.directions.some(({ text }) => text) ? Math.min(NAME_ROOM * label.size, minimumDimension * .2) : 0;
+	const names = axes?.category_visible && axes.directions.some(({ text }) => text);
+	const nameOffset = axes?.ticks.some(({ fraction }) => fraction === 1) ? 1.3 : .8;
+	const room = names ? Math.min((nameOffset + .6) * label.size, minimumDimension * .2) : 0;
 	const scale = radar ? (minimumDimension - 2 * room) / (2 * axes.radius) : minimumDimension;
 	const width = radar ? scale : plot.width;
 	const height = radar ? scale : plot.height;
@@ -11664,7 +11666,8 @@ function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label }) {
 	const radial = axes && {
 		cx: left + width / 2,
 		cy: top + height / 2,
-		radius: axes.radius * scale
+		radius: axes.radius * scale,
+		nameOffset: Math.max(0, room - .6 * label.size)
 	};
 	ctx.save();
 	try {
@@ -11738,7 +11741,7 @@ function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label }) {
 		ctx.restore();
 	}
 }
-var kinds$2, NAME_ROOM, colorIndex, unitPoint;
+var kinds$2, colorIndex, unitPoint;
 var init_chart_family_paint = __esmMin((() => {
 	init_chart_marker_paint();
 	init_chart_marker_policy();
@@ -11755,7 +11758,6 @@ var init_chart_family_paint = __esmMin((() => {
 		"surfaceChart",
 		"surface3DChart"
 	]);
-	NAME_ROOM = 1.4;
 	colorIndex = (i) => i === void 0 || Number.isInteger(i) && i >= 0 && i <= 16384;
 	unitPoint = (p) => finitePoint(p) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 }));
