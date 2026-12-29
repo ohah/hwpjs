@@ -19,6 +19,8 @@ Node의 type stripping은 **타입 검사가 아닙니다.** 실행 전에 타�
 
 ## 타입 검사와 관측 경계
 
+루트 `bun run typecheck`는 웹 패키지와 앱을 검사한 뒤 `bun run cli:typecheck`로 CLI와 문서 모듈 전체를 검사합니다. Node 쪽에서는 `.mjs` 구현의 타입 추론과 `ES2024.String`이 필요합니다. 브라우저 패키지는 번들러의 모듈 해석과 기존 타입 선언을 사용합니다. CLI에서 아직 가져오지 않은 `packages/document/src` 파일도 검사 대상입니다.
+
 `packages/cli/tsconfig.json`은 `strict: true`, `noEmit: true`, `skipLibCheck: false`, `allowImportingTsExtensions: true`, `erasableSyntaxOnly: true`를 사용합니다. Node 직접 실행에서 지울 수 없는 TypeScript 문법으로 런타임 변환이 필요해지지 않도록 제한합니다. 값과 타입 import를 구분하고 `import type`을 사용합니다.
 
 ```sh

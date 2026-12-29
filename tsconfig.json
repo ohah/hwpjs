@@ -7,17 +7,12 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
-    "lib": [
-      "ES2023",
-      "DOM",
-      "DOM.Iterable"
-    ],
-    "types": [
-      "bun"
-    ],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
+  "exclude": ["packages/cli/src", "packages/document/src"],
   "include": [
     "packages/*/src/**/*.ts",
     "packages/*/src/**/*.tsx",

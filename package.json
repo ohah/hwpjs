@@ -9,7 +9,7 @@
   "scripts": {
     "build": "bun tools/build-packages.mjs",
     "build:web": "bun tools/build-packages.mjs --web",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && bun run cli:typecheck",
     "test:core": "bun test ./packages/core/tests",
     "test:packages": "bun test ./packages/core/tests ./packages/vanilla/tests ./packages/react/tests ./packages/svelte/tests ./packages/react-native/src/__tests__",
     "build:demo": "bun x vite build --config apps/demo/vite.config.mjs apps/demo",
