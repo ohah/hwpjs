@@ -66,18 +66,31 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     // XML omitted both configurations. note() supplies their defaults.
     try note(out, level + 1, n.get("footNotePr"), true);
     try note(out, level + 1, n.get("endNotePr"), false);
+    // Binary page borders are positional. An omitted slot can make the
+    // entire file unreadable, including sections with no visible border.
+    var slots: [3]?[14]u8 = @splat(null);
     var cur = n.child;
-    const single_border = n.count("pageBorderFill") == 1;
     while (cur) |box| : (cur = box.next) if (box.is("pageBorderFill")) {
+        const index = box.index("type", &.{ "BOTH", "EVEN", "ODD" }, 3);
+        if (index == 3 and box.value("type", "").len != 0) try info.losses.add(.formatting);
+        const slot = if (index == 3) 0 else index;
         b.data.clearRetainingCapacity();
         try b.long(box.index("textBorder", &.{ "CONTENT", "PAPER" }, 0) | box.flag("headerInside") << 1 | box.flag("footerInside") << 2 | box.index("fillArea", &.{ "PAPER", "PAGE", "BORDER" }, 0) << 3);
         for ([_]S{ "left", "right", "top", "bottom" }) |k| try b.put(i16, box.get("offset").int(i16, k, 0));
         try b.word(try info.ref(.border, box, "borderFillIDRef"));
-        // The binary slots are positional (both/even/odd). A sole BOTH
-        // definition applies to both parities, including their offsets.
-        const repeat: usize = if (single_border and src.eq(box.value("type", ""), "BOTH")) 3 else 1;
-        for (0..repeat) |_| try out.record(75, level + 1, b.bytes());
+        const encoded = b.bytes()[0..14].*;
+        // Some producers repeat BOTH three times. Only a conflicting
+        // definition drops formatting when reduced to one slot.
+        if (slots[slot]) |previous| {
+            if (!src.eq(&previous, &encoded)) try info.losses.add(.formatting);
+        }
+        slots[slot] = encoded;
     };
+    const empty = try @import("../hwp5/body/section_child_writer.zig").pageBorder(@import("../new_document/section_defaults.zig").border);
+    for (slots) |selected| {
+        const border = selected orelse slots[0] orelse empty;
+        try out.record(75, level + 1, &border);
+    }
     try masters.write(out, info, level + 1);
 }
 // Table 134 leaves a gap between the contiguous formats and the two

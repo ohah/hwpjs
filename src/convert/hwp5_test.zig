@@ -1167,6 +1167,12 @@ test "reverse HWPX verifies only the intact terminal click paragraph and warns o
         "<hp:parameters cnt='1'><hp:stringParam name='Command'>Clickhere:set:43:Direction:wstring:1:a HelpState:wstring:0:  </hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl></hp:run>" ++
         "<hp:run charPrIDRef='1'><hp:t>visible</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos='0' vertpos='20' flags='393216'/></hp:linesegarray></hp:p>";
     const initial = try round(a, try buildWithXml(a, sample, "", &.{}, xml));
+    // Only the regenerated section refers to the additional empty border.
+    // Use that output's definitions when putting it back in a test package.
+    const header = try initial.output.decode(initial.output.find("Contents/header.xml").?, 1 << 20);
+    const border_start = std.mem.indexOf(u8, header, "<hh:borderFills ") orelse return error.MissingRefList;
+    const border_end = (std.mem.indexOf(u8, header, "</hh:borderFills>") orelse return error.MissingRefList) + "</hh:borderFills>".len;
+    const regenerated: XmlParts = .{ .refs = try std.mem.concat(a, u8, &.{ refs, header[border_start..border_end] }) };
     const mark = "\"preservedUnclosedClick\":true";
     try expect(!has(initial.losses, mark));
     const section = initial.section;
@@ -1174,7 +1180,7 @@ test "reverse HWPX verifies only the intact terminal click paragraph and warns o
     const minimal = try std.mem.replaceOwned(u8, a, try std.mem.replaceOwned(u8, a, full, " zorder=\"-1\"", ""), "<hp:t/>", "");
     try expect(minimal.len + 19 == full.len);
     for ([_]S{ full, minimal }) |body| {
-        const native = try @import("hwp5.zig").convert(a, try buildWithXml(a, body, "", &.{}, xml));
+        const native = try @import("hwp5.zig").convert(a, try buildWithXml(a, body, "", &.{}, regenerated));
         try expect(has(native.losses, mark) and has(native.losses, "unknown_field"));
         const back = try @import("root.zig").hwpx(a, native.bytes);
         try expect(has(back.losses, "unknown_field") and has(back.losses, mark));
@@ -1190,10 +1196,10 @@ test "reverse HWPX verifies only the intact terminal click paragraph and warns o
         try std.mem.replaceOwned(u8, a, full, "<hp:t/>", "<hp:t>extra</hp:t>"),
         try std.mem.concat(a, u8, &.{ full, full }),
     }) |body| {
-        const bad = try round(a, try buildWithXml(a, body, "", &.{}, xml));
+        const bad = try round(a, try buildWithXml(a, body, "", &.{}, regenerated));
         try expect(has(bad.losses, "unknown_field") and !has(bad.losses, mark));
     }
-    const extra = try round(a, try buildWithXml(a, full, "", &.{.{ .name = "BinData/unused.bin", .bytes = "lost" }}, xml));
+    const extra = try round(a, try buildWithXml(a, full, "", &.{.{ .name = "BinData/unused.bin", .bytes = "lost" }}, regenerated));
     try expect(!has(extra.losses, mark));
 }
 
@@ -1292,6 +1298,39 @@ test "reverse HWPX keeps soft hyphens in the viewer spelling" {
     const a = arena.allocator();
     const got = try round(a, try build(a, start ++ "<hp:t>a<hp:hyphen/>b<hp:hypen/>c</hp:t>" ++ stop, "", &.{}));
     try expect(std.mem.count(u8, got.section, "<hp:hypen/>") == 2 and !has(got.section, "<hp:hyphen"));
+}
+
+test "reverse HWPX emits all three page border slots for omitted and partial definitions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const blank = try round(a, try build(a, start ++ "<hp:secPr/><hp:t>x</hp:t>" ++ stop, "", &.{}));
+    try std.testing.expectEqualStrings("[]", blank.losses);
+    try expect(std.mem.count(u8, blank.section, "<hp:pageBorderFill ") == 3);
+    try expect(std.mem.count(u8, blank.section, "<hp:offset left=\"1417\"") == 3);
+    const body = start ++ "<hp:secPr><hp:pageBorderFill type='ODD' borderFillIDRef='2'><hp:offset left='435'/></hp:pageBorderFill>" ++
+        "<hp:pageBorderFill type='BOTH' borderFillIDRef='1'><hp:offset left='120'/></hp:pageBorderFill></hp:secPr><hp:t>x</hp:t>" ++ stop;
+    const refs = "<hh:borderFills itemCnt='2'><hh:borderFill id='1'/><hh:borderFill id='2'/></hh:borderFills>";
+    const partial = try round(a, try buildWithXml(a, body, "", &.{}, .{ .refs = refs }));
+    try std.testing.expectEqualStrings("[]", partial.losses);
+    try expect(has(partial.section, "type=\"EVEN\" borderFillIDRef=\"1\""));
+    try expect(has(partial.section, "type=\"ODD\" borderFillIDRef=\"2\""));
+    try expect(std.mem.count(u8, partial.section, "<hp:offset left=\"120\"") == 2);
+    try expect(std.mem.count(u8, partial.section, "<hp:offset left=\"435\"") == 1);
+}
+
+test "reverse HWPX repeated common page borders agree by value" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const box = "<hp:pageBorderFill type='BOTH' borderFillIDRef='0'><hp:offset left='7'/></hp:pageBorderFill>";
+    const head = start ++ "<hp:secPr>" ++ box ++ box;
+    const tail = "</hp:secPr><hp:t>x</hp:t>" ++ stop;
+    const same = try round(a, try build(a, head ++ box ++ tail, "", &.{}));
+    try std.testing.expectEqualStrings("[]", same.losses);
+    try expect(std.mem.count(u8, same.section, "<hp:offset left=\"7\"") == 3);
+    const conflict = try round(a, try build(a, head ++ "<hp:pageBorderFill type='BOTH'/>" ++ tail, "", &.{}));
+    try expect(has(conflict.losses, "formatting"));
 }
 
 test "reverse HWPX zero parity slots do not mask the common page fill" {
