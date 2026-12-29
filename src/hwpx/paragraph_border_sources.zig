@@ -130,7 +130,7 @@ test "HWPX paragraph border sources keep offsets flags and one style per referen
         "<h:paraPr id='8'><h:border borderFillIDRef='3' ignoreMargin='1'/></h:paraPr>" ++
         "<h:paraPr id='9'><h:border/></h:paraPr><h:paraPr id='10'/></h:paraProperties></h:refList></h:head>", .header, null, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, input: *const Tree) !void {
             var report = try collect(allocator, input, .paragraph);
             defer report.deinit(allocator);

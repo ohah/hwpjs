@@ -1,11 +1,22 @@
 # 현재 main 소스의 전체 native 실행
 
+## 2026-12-29 할당 실패 검사
+
+수정 전 `aeb92637`에서 HWPX 편집 10건과 HWP 표 생성 요청 1건을 ReleaseSafe로 따로 실행해 11건 모두 `NondeterministicMemoryUsage`를 재현했다. 할당한 공간이 제자리에서 늘어나는지에 따라 실패를 주입할 지점이 달라질 수 있다. 임시 값과 저장 결과를 콜백 안에서 해제하는 것을 확인한 뒤 기존 `allocation_failures.check`에 연결했다. 정상 크기 조절을 허용하는 성공 대조군과 새 버퍼로 복사해야 하는 경로의 모든 실패 지점, 오류 전파와 누수를 검사한다. 변경 후 동일한 11건과 진입점 2건이 모두 통과했다.
+
+표를 추가하고 수식 결과를 수동으로 바꾸는 검사는 매번 실패 후 다시 저장해 이전 ZIP과 비교한다. 큰 문서의 매 할당에서 전체 문서 저장을 반복하던 비용을 줄였다. 기본 검사에서는 표를 넣을 본문, 자원 네 종류, 합계 수식과 기존 결과가 있는 작은 문서로 모든 실패 지점을 검사한다. 실제 `chart.hwpx`는 별도로 열어 정상 경로와 복사 경로의 성공, 처음·중간·마지막 할당 실패를 검사한다. [실행 방법](development-commands.md)에 실제 문서에서도 전체 실패 지점을 순회하는 옵션을 남겼다.
+
+### r90 실행 결과
+
+- 2026-12-29 09:52 KST에 원본 484건을 지정한 Debug 검사가 끝났다. 전체 191단계가 성공했고 Zig가 집계한 6,135건 중 6,125건이 통과하고 10건은 건너뛰었다. 실행 시간은 4,157초다. 캐시를 재사용한 단계가 있으므로 집계 수를 모든 빌드의 고정 검사 수로 쓰지 않는다.
+- 같은 코어 실행 파일(목록 5,783건, SHA-256 `cf2f5fe0a86d295a5e8a5fe124d5e81357c6affca0e1bc31560e5ab5e582a24d`)로 추가 검사를 했다. 회사명 필드 5766~5773번은 선택 자료를 켜서, 4976번은 문자 속성 할당 실패 범위를 0 이상 1 미만으로 정해 실행했다. 1618번은 [구역 수 표본](../src/hwp5/testdata/section-count-fixtures.json) 3건의 해시를 확인해 격리한 폴더에서 실행했다. 기존 검사의 HWP 입력 파일만 사용했다. 세 실행의 합계는 통과 10건, 실패·건너뜀·누수·오류 로그 0건이다. 문자 속성의 모든 할당 실패 지점을 확인한 결과로 해석하지 않는다.
+- 일반 차트와 정규화가 필요한 차트의 편집 이력 검사는 성공 경로를 포함해 각각 16,089번과 18,719번 호출됐다. 두 경로 모두 전체 실패 지점 검사를 유지했다.
+
 ## 수정 바이너리 전수 실행 종료
 
 4c18의 `full.jsonl`은4,137개 전체 index를 중복 없이 완료했습니다.4,136pass·0fail·1skip·logErrors/leaks0이며 skip은3464번 명시적 범위가 필요한 문자 속성 할당 실패 shard입니다. 검사기가 skip도 비성공으로 판정하므로 complete.success=false·guardian/wrapper exit1입니다. 이 결과를 단일 전체 gate 통과로 표시하지 않습니다. guardian은 guardStopped=false,관측 최고 physical1,684,686,456bytes/한도4GiB이며 샘플링 관측이지 OS 강제 cap은 아닙니다. 마지막 identity 행에서7,097입력·바이너리 해시 일치를 확인했습니다. JSONL SHA256은 `6ce032a1ef1070d3909a73166a4f3f3c3cda1b1767306e53b9dacf28b3c35ce7`입니다.
 
 같은 바이너리/소스로 START=0·END=1을 명시한 `post-full-character-point0.jsonl/.stderr`는3464..3465의1/1·fail/skip/log/leak0·range-complete·exit0으로 끝났습니다. JSONL SHA256은 `5cf0a316767d377ab260298e4e538343139fbdff10f9c7f02c2af337c26f78f0`입니다. 이후7,097입력 해시를 다시 대조했고 이름으로 기존 skip과 같은 검사의 성공임을 확인했습니다. stderr는실패0번 주입 rollback/이력 보존1지점이며 success endpoint는 없다는 정상 진단입니다. 빠른 실행에서 guardian 관측 최고0은 샘플 부재이지 실제 메모리 사용0이 아닙니다. 두 실행을 연결한 명명된 검사 coverage와 단일 무skip 전수 gate를 구분하며, 모든 문자 속성 할당 실패 지점·long-lived 단일 runner·fuzz campaign·전체 문서 편집/조판 완료로 확대하지 않습니다.
-
 
 ## 쪽 영역 회귀 추가 집계와 수정 바이너리 대조
 
@@ -19,16 +30,13 @@
 
 검사 도중 여유 공간375MiB를 확인해, 매번 fresh lsof/실행 프로세스를 확인한 비활성 `/tmp/hwpjs-flow-publish.3IvUJZ/.zig-cache`346MiB, `/tmp/hwpjs-task1749-ranges.9Y1P1R/.zig-cache`159MiB, `/tmp/hwpjs-published-hwpx-gate.7WPrL4/.zig-cache`189MiB만 정리했습니다. 모두 재빌드 가능한 캐시이고 원본·소스·로그·설치 산출물·실행 중carry cache는 보존했습니다. 직후 여유는약1.1GiB입니다. 공유 global cache는 변경하지 않았습니다.
 
-
 ## 수정 후 전체 native 재실행 준비 — 아직 시작 전
 
 `/tmp/hwpjs-owner-native-proof.MXzTXm/run-owner-native.mjs`의prepare가7,097개 비Markdown 추적 입력·추가 구현/검사 도구·참조 문서·guardian 코드의 해시를 고정했습니다. `source-manifest.json` SHA256은 `9a9a511ade4bc7cfd104b078cb86aaf4eac73edcde23565822bb222a84d2ffc8`이며 대상은4c18 바이너리입니다. 첫 준비의 EISDIR은 Gitlink `legacy/hwpers`를 파일로 읽으려던 증거 수집 오류였고 native 검사를 실행한 결과가 아닙니다. 해당 Gitlink는 사용자 제외 범위로 명시하고 mode160000/기록 OID를 별도 대조합니다. `/tmp`와`/private/tmp` 경로 표기의 첫 closure lookup 실패도 manifest.root 기준으로 정규화해, 최종2,565개 native 상대 literal-import 파일 해시가 모두 manifest에 일치함을 확인했습니다. 동적/외부 toolchain 전체 입력의 컴파일 증명으로 확대하지 않습니다.
 
 이 import 목록에 `src/wasm/hwp5_edit.zig`가 없어 그 파일의 후속0.17 형식 변환은 native 소스 범위를 바꾸지 않습니다. 준비 후run은 시작/끝의 목록·source hash·고정 바이너리를 대조하고4,096MiB 관찰 guardian·batch1·범위 환경변수 제거로 실행하도록 구성했습니다. 아직 실행 완료는 물론 실행 시작으로도 계수하지 않습니다. 기존 carry 전체 감사는 그대로 계속합니다.
 
-
 최신4c18 전체 바이너리에서도 선택형 mixed-run 문자 속성 shard의 실제 index는3464임을 metadata로 확인했습니다. `HWPJS_CHARACTER_FAILURE_START=0/HWPJS_CHARACTER_FAILURE_END=1`과 범위3464..3465를 명시한 `publish-owner-character-point0.jsonl/.stderr`는1/1·skip/log/leak0·range-complete·exit0입니다(JSONL SHA256 `e065080023859b44685f0c3191c619ade11901c55f228fa57e0d2a2c6b51bffa`). stderr의 `failures 1, no success endpoint in this shard`는0번 OOM을 실제 주입해 rollback을 확인했다는 진단입니다. 성공 endpoint나 모든 할당 실패 지점의 sweep은 아니며, 환경 없는 전체 실행의 skip을 소급 통과로 바꾸지 않습니다.
-
 
 후속 게시 분리 소스의 `owner-native-safe` 전체 root 빌드는exit0·stderr0, SHA256 `4c18b79568062a45b5c66b3d99582bbe41d9ec369c3000ad3bc986dccfee2b89`이며 실제 inventory는4,137개입니다. 이 바이너리의 새 owner 회귀864..865와 기존 실패2478..2480은 각각1/1·2/2·skip/log/leak0·range-complete·exit0입니다. 전체4,137개 실행은 아니며 기존 carry4,136개 전체 실행의 실패를 소급 통과로 변경하지 않습니다. 로그와 독립 owner XML 검사 기록은 [나누기 주제](paragraph-flow-break-edit.md)가 소유합니다.
 
@@ -225,7 +233,6 @@ native-remaining-after-joined-guard.jsonl/.stderr는94/94·fail/skip/logErrors/l
 중단된 필드 검사는 이력 복원 후 폐기된 캐시를 테스트가 직접 unwrap한 것입니다. 현재 Lease로 검사하도록 수정한 결과와 수명 계약은 [필드 마커](hwpx-field-markers.md)의 이력 복원 후 분석 수명을 따릅니다. 그림의 실패 주입 수정은 [공통 할당 실패 검증](allocation-failure-validation.md)을 따릅니다. 이 두 테스트 수정은 제품 편집 동작의 수정과 구분합니다.
 
 이력 메모리 한도 단언은 아직 실패합니다. 서로 다른 체크포인트 11,668/35,800/35,996바이트, entry당 360바이트와 메타데이터 4,544바이트를 합하면 89,088바이트로 설정 한도 88,662바이트를 426바이트 초과합니다. 가장 오래된 12,028바이트가 퇴출되어 77,060바이트·undo 1개가 남는 것을 독립 계수와 대조했습니다. 이 관측에서 중복 계수는 확인하지 못했고, 역사상 어느 변경이 경계를 넘겼는지는 미확정입니다. 기존 한도와 undo 2개 기대값은 그대로 유지하며 테스트를 통과시키려고 한도를 올리지 않았습니다. 근거는 `task-next-native-review/diagnostic.log`와 `history-original-still-red.log`입니다.
-
 
 ## 2026-11-10 자원 예약·가로 재시도 후속 수정
 

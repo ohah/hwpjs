@@ -51,7 +51,7 @@ test "HWPX formula splice allocation failures preserve current input and cached 
     defer base.deinit(a);
     const locations = try @import("text_site_locations.zig").build(a, &tree, &base, options);
     defer a.free(locations);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, input: []const @import("xml_part_tree.zig").Tree, positions: []const @import("section_text.zig").Location, opts: @import("text_sites.zig").Options) !void {
             var sites = try @import("text_sites.zig").collect(allocator, &input[0], opts);
             defer sites.deinit(allocator);

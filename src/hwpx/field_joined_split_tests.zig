@@ -113,7 +113,7 @@ test "field joined split draft covers every Unicode boundary and marker affinity
     try std.testing.expectError(error.LimitExceeded, @import("field_joined_split_draft.zig").prepare(a, &trees, 0, &merged.paragraphs[0], 4, 4, 1));
     try std.testing.expectError(error.InvalidParagraphId, @import("field_joined_split_values.zig").prepare(a, &trees, 0, &merged, 0, 4, 4, 0, 100000));
     try std.testing.expectError(error.InvalidParagraphIndex, @import("field_joined_split_values.zig").prepare(a, &trees, 0, &merged, 1, 4, 4, 99, 100000));
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, inputs: []const @import("xml_part_tree.zig").Tree, values: *const @import("paragraph_structure_values.zig").Values) !void {
             var result = try @import("field_joined_split_values.zig").prepare(allocator, inputs, 0, values, 0, 4, 4, 99, 100000);
             defer result.deinit(allocator);

@@ -14,7 +14,7 @@ test "HWPX aligned joined continuation fold is bounded and allocation atomic" {
         const values = session.sections[0].structure_values.?;
         const left = values.paragraphs[0].joined().?;
         const right = values.paragraphs[1].joined().?;
-        try std.testing.checkAllAllocationFailures(a, struct {
+        try @import("../testing/allocation_failures.zig").check(struct {
             fn run(allocator: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, one: *const @import("paragraph_joined_values.zig").Joined, two: *const @import("paragraph_joined_values.zig").Joined) !void {
                 var merged = try @import("paragraph_joined_merge.zig").prepare(allocator, tree, one, two, 10000);
                 defer merged.deinit(allocator);

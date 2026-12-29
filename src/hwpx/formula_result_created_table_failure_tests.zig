@@ -31,18 +31,58 @@ fn attempt(a: std.mem.Allocator, base: *const editor.Session, begin: usize, expe
 
 test "pending created table manual result transaction every allocation failure preserves saved authority" {
     const a = std.testing.allocator;
+    const fixture = @import("test_formula_fixture.zig");
+    const header = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' secCnt='1'><h:refList>" ++
+        "<h:paraProperties itemCnt='1'><h:paraPr id='0'/></h:paraProperties><h:charProperties itemCnt='1'><h:charPr id='0'/></h:charProperties>" ++
+        "<h:styles itemCnt='1'><h:style id='0'/></h:styles><h:borderFills itemCnt='1'><h:borderFill id='1'/></h:borderFills></h:refList></h:head>";
+    const boundary = comptime std.mem.indexOf(u8, fixture.section, "<p:tbl").?;
+    const xml = fixture.section[0..boundary] ++ "<p:p id='10' paraPrIDRef='0' styleIDRef='0'><p:run charPrIDRef='0'><p:t>본문</p:t></p:run></p:p>" ++ fixture.section[boundary..];
+    const input = try fixture.zipWithSectionHeader(a, xml, header);
+    defer a.free(input);
+    try verify(input, 3, true);
+}
+
+test "pending created table manual result transaction retains real chart on allocation failure" {
+    const a = std.testing.allocator;
     const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/chart.hwpx", a, .limited(4000000));
     defer a.free(input);
+    const opt = std.testing.environ.getAlloc(a, "HWPJS_FULL_CHART_FORMULA_OOM") catch |err| switch (err) {
+        error.EnvironmentVariableMissing => null,
+        else => return err,
+    };
+    defer if (opt) |value| a.free(value);
+    try verify(input, 24, opt != null and std.mem.eql(u8, opt.?, "1"));
+}
+
+fn verify(input: []const u8, paragraph: usize, exhaustive: bool) !void {
+    const a = std.testing.allocator;
     var session = try editor.open(a, input, .{});
     defer session.deinit();
     var table = try @import("created_table_prepare.zig").prepare(&session, 0, 1, 0, 1, 1, 100, 17, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 1 });
     defer table.deinit(a);
     try std.testing.expect(try @import("created_table_session.zig").stage(&session, 0, 1, 0, &table));
-    const target = (try @import("formula_result_targets.zig").select(&session, 0, 24, 0, 0)).?;
+    const target = (try @import("formula_result_targets.zig").select(&session, 0, paragraph, 0, 0)).?;
     try std.testing.expect(try session.setManualFormulaResult(0, target.begin_element, "기존😀"));
     const before = try session.save();
     defer a.free(before);
-    try @import("../testing/allocation_failures.zig").check(attempt, .{ &session, target.begin_element, before });
+    if (exhaustive) {
+        try @import("../testing/allocation_failures.zig").check(attempt, .{ &session, target.begin_element, before });
+    } else {
+        // A real package save runs after each failed edit. Cover the beginning,
+        // middle and final allocation here, and every index on the small input.
+        try attempt(a, &session, target.begin_element, before);
+        var stable = @import("../testing/no_resize_allocator.zig").NoResize{ .backing = a };
+        var count = std.testing.FailingAllocator.init(stable.allocator(), .{});
+        try attempt(count.allocator(), &session, target.begin_element, before);
+        try std.testing.expect(count.alloc_index >= 3);
+        try std.testing.expectEqual(count.allocated_bytes, count.freed_bytes);
+        for ([_]usize{ 0, count.alloc_index / 2, count.alloc_index - 1 }) |index| {
+            var fail = std.testing.FailingAllocator.init(stable.allocator(), .{ .fail_index = index });
+            try std.testing.expectError(error.OutOfMemory, attempt(fail.allocator(), &session, target.begin_element, before));
+            try std.testing.expect(fail.has_induced_failure);
+            try std.testing.expectEqual(fail.allocated_bytes, fail.freed_bytes);
+        }
+    }
     const after = try session.save();
     defer a.free(after);
     try std.testing.expectEqualSlices(u8, before, after);

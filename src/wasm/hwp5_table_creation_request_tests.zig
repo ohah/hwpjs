@@ -44,7 +44,7 @@ test "table creation wire prepares and commits an actual HWP table without borro
     defer session.close();
     const bytes = try std.json.Stringify.valueAlloc(a, value, .{ .emit_null_optional_fields = false });
     defer a.free(bytes);
-    try std.testing.checkAllAllocationFailures(a, prepareOwned, .{ session, bytes });
+    try @import("../testing/allocation_failures.zig").check(prepareOwned, .{ session, bytes });
     try std.testing.expectEqual(@as(usize, 0), try session.pendingTableCount(0));
     const unchanged = try session.save(a, .{});
     defer a.free(unchanged.bytes);

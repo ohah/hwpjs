@@ -54,9 +54,8 @@ test "HWPX editor session formula save derives current numeric edit and preserve
 }
 
 test "HWPX editor session field command allocation failures preserve text and dirty state" {
-    const a = std.testing.allocator;
     const source = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:ctrl><p:fieldBegin id='1' type='CLICK_HERE' dirty='0'/></p:ctrl><p:t>A😀</p:t><p:ctrl><p:fieldEnd beginIDRef='1'/></p:ctrl></p:run></p:p></s:sec>";
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, xml: []const u8) !void {
             var tree = try @import("xml_part_tree.zig").parse(allocator, xml, .section, 0, 0, .{});
             var tree_transferred = false;

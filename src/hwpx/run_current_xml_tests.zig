@@ -126,7 +126,7 @@ test "HWPX current run XML retains style namespaces and authoritative text" {
     try std.testing.expectEqualStrings("현재😀<&", reopened.items[0].text);
     try std.testing.expectEqualStrings("A", sites.items[0].text);
     try std.testing.expectEqualStrings("B", current.paragraphs[0].sites.items[1].text);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const @import("xml_part_tree.zig").Tree, paragraph: *const @import("paragraph_structure_values.zig").Paragraph) !void {
             const serialized = try @import("run_current_xml.zig").write(allocator, source, paragraph, 2, .{}, 10000);
             defer allocator.free(serialized);

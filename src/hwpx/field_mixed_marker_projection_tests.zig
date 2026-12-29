@@ -171,7 +171,7 @@ test "mixed marker projection duplicate inherited site ownership refuses" {
 test "mixed marker projection allocation failures retain current sites and dirty" {
     var s = try split();
     defer s.deinit();
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const Editor.Session) !void {
             try std.testing.expectEqual(@as(usize, 1), try choose(allocator, source));
         }

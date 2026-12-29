@@ -48,7 +48,7 @@ test "paragraph break booleans preserve absent false true namespace and duplicat
     try std.testing.expectEqual(@as(?WordBreak, .KEEP_WORD), value.break_latin_word);
     try std.testing.expectEqual(@as(?WordBreak, .BREAK_WORD), value.break_non_latin_word);
     try std.testing.expectEqual(@as(?LineWrap, .SQUEEZE), value.line_wrap);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, input: *const Tree) !void {
             const actual = (try read(allocator, input, 2)).?;
             try std.testing.expectEqual(@as(?bool, true), actual.widow_orphan);

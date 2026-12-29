@@ -67,7 +67,7 @@ test "HWPX anchor split plan preserves exact source identity and rejects protect
     defer a.free(removed);
     try std.testing.expectEqual(@as(usize, 0), removed[0].unit);
     try std.testing.expectEqual(@as(usize, 2), removed[1].unit);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, borrowed: *const Tree, current: *const Sites, bound: []const Location) !void {
             const result = try build(allocator, borrowed, current, bound, 1, 4, 4);
             defer allocator.free(result);

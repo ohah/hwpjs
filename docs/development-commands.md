@@ -549,6 +549,8 @@ HWPX 일반 prefix 감사는 `node tools/hwpx-edit-corpus-audit.mjs --wasm=/abso
 
 Native 전체 검사는 `zig build test -Dhwpx-package-corpus-root=/absolute/path/to/corpus -j10`으로 실행합니다. 기본값은 core 목록 10분할입니다. `-j`로 동시 작업 수를 제한하고 단일 프로세스의 순서와 상태를 재현할 때는 `-Dnative-test-shards=1`을 붙입니다. 분할 수는 1~64입니다. 이전 무추적 실행과 비교할 때는 같은 `-Dnative-stack-traces=false` 설정을 사용합니다. `zig build test-native-core`는 별도 문서·확장 검사를 제외한 core 전용입니다. 분할 계산의 경계와 누락·중복은 `zig test tools/native-test-shard.zig`로 확인합니다.
 
+[표를 추가한 문서의 수식 결과 저장 검사](native-current-main-gate.md#2026-12-29-할당-실패-검사)는 `zig test src/root.zig -fllvm --test-filter 'pending created table manual result transaction'`으로 실행합니다. 작은 문서는 모든 할당 실패를, 실제 `chart.hwpx`는 처음·중간·끝 할당 실패를 확인합니다. 실제 문서의 모든 실패 지점까지 다시 확인하려면 같은 명령에 `HWPJS_FULL_CHART_FORMULA_OOM=1`을 환경 변수로 지정합니다.
+
 [Native 범위 재개](native-test-range-audit.md)는 `node tools/zig-native-batch-audit.mjs --binary=/absolute/tests --batch-size=1 --start-index=2532 --expected-sha256=<original-lowercase-sha256>`처럼 실행합니다. 선택적인 `--end-index`는 배타적 끝이며 부분 성공은 전체 gate가 아닙니다. `node --test tests/hwp5/native-test-range.test.mjs`로 인자·inventory 경계를 검사합니다.
 
 [차트 혼합 현재값](hwpx-chart-mixed-current-values.md)은 `HWPJS_TEST_WASM=/absolute/candidate.wasm node --test tests/hwpx/chart-mixed-current-values.test.mjs`로 검사합니다. 계열 이름 API가 있는 후보와 RHWP issue6037 원본·기존 Python oracle이 필요하며 전체 native/브라우저 검사는 아닙니다.
@@ -2270,7 +2272,6 @@ node --test packages/core/tests/commands/original-cell-alignment-block.test.mjs 
 ```
 
 Native는 병합 셀과 여러 문단의 소유권, 보호·미지원 값의 거부, 기존 편집 보존과 실행 취소·다시 실행을 확인한다. Node는 현재 선택을 넘긴 뒤 SDK 응답과 이력이 일치하는 경우에만 적용하는 계약을 검사한다. 브라우저 조작과 실제 저장본 검사는 [여러 셀 세로 정렬 계약](original-cell-block-vertical-alignment.md)의 범위에서 별도로 수행한다.
-
 
 ## HWP5 수식 스크립트 Native와 optional lease
 
