@@ -112,9 +112,14 @@ export function paginatePictureRows(
   let previousReservations;
   const anchorPages = new Map();
   for (let iteration = 0; iteration < maxIterations; iteration++) {
+    // 쪽을 옮긴 그림도 있으므로 현재 반복의 예약만 쪽별로 모읍니다.
+    const byPage = new Map();
     for (let index = 0; index < pictures.length; index++) {
       const picture = pictures[index],
         reservation = reserved.reservations[index];
+      const pageOrdinal = reservation.pageOrdinal;
+      if (!byPage.has(pageOrdinal)) byPage.set(pageOrdinal, []);
+      byPage.get(pageOrdinal).push(index);
       const key = `${picture.section}:${picture.paragraph}`;
       anchorPages.set(
         key,
@@ -138,16 +143,21 @@ export function paginatePictureRows(
         let y = clear(context.y);
         // A line of nothing but anchors has no height, so no picture stands in its way.
         if (!Number.isFinite(y) || row.height === 0) return y;
-        const around = reserved.reservations.filter(
-          (item, index) =>
-            !sharesOwnLine(row, item) &&
-            !(
-              follows[index] &&
-              item.section === row.section &&
-              row.paragraph < pictures[index].paragraph
-            ),
-        );
-        for (let attempt = 0; attempt <= reserved.reservations.length; attempt++) {
+        const local = byPage.get(context.pageOrdinal);
+        if (!local) return y;
+        const around = [];
+        for (const index of local) {
+          const item = reserved.reservations[index];
+          if (sharesOwnLine(row, item)) continue;
+          if (
+            follows[index] &&
+            item.section === row.section &&
+            row.paragraph < pictures[index].paragraph
+          )
+            continue;
+          around.push(item);
+        }
+        for (let attempt = 0; attempt <= around.length; attempt++) {
           const region = picturePageLineRegions(
             { x: context.column.x, y, width: context.column.width, height: row.height },
             context.pageOrdinal,

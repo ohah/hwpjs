@@ -27,3 +27,9 @@
 ```sh
 node --test tests/hwpx/page-overflow-objects.test.mjs
 ```
+
+## 떠 있는 묶음과 각주가 있을 때
+
+HWP5 본문에서 `createFootnoteColumnReservation`으로 만든 `columnBottom`은 떠 있는 묶음을 다시 배치할 때에도 유지합니다. `layoutBody`가 이미 전달하는 예약을 그대로 사용합니다. 같은 모양의 임의 함수나 별도의 행 이동·쪽 지정·외부 쪽 나누기와 결합하는 경우에는 기존 거절을 유지합니다.
+
+`paginatePictureRows`는 매번 현재 그림 예약을 쪽별로 모읍니다. 줄의 쪽에 놓인 그림만 원래 순서로 조회하고, 줄이 이동해 다시 배치할 때 쪽별 목록을 새로 만듭니다. 다른 표를 계산할 때 얻은 쪽 번호를 재사용하지 않습니다.
