@@ -79,19 +79,18 @@ fn shape(writer: *Writer, control: ?usize, node: usize, value: common.Properties
 }
 
 /// 처음 크기, 지금 크기, 뒤집기, 돌림, 변환 행렬.
-fn frame(out: *Out, data: component.Component) !void {
-    return frameWithRotation(out, data, false);
-}
-fn frameWithRotation(out: *Out, data: component.Component, keep_flag: bool) !void {
+const FrameKind = enum { ordinary, equation, picture };
+
+fn frame(out: *Out, data: component.Component, kind: FrameKind) !void {
     try out.print("<hp:offset x=\"{d}\" y=\"{d}\"/><hp:orgSz width=\"{d}\" height=\"{d}\"/><hp:curSz width=\"{d}\" height=\"{d}\"/><hp:flip horizontal=\"{d}\" vertical=\"{d}\"/>", .{
         @as(u32, @bitCast(data.offset_x)), @as(u32, @bitCast(data.offset_y)), data.original_width, data.original_height, resized(data.current_width, data.original_width), resized(data.current_height, data.original_height), @intFromBool(data.horizontalFlip()), @intFromBool(data.verticalFlip()),
     });
-    try out.print("<hp:rotationInfo angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"{d}\"/><hp:renderingInfo>", .{ data.rotation_angle, data.rotation_x, data.rotation_y, if (!keep_flag and data.rotation_angle == 0) 1 else data.attributes >> 19 & 1 });
-    try matrix(out, "transMatrix", data.rendering.translation);
+    try out.print("<hp:rotationInfo angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"{d}\"/><hp:renderingInfo>", .{ data.rotation_angle, data.rotation_x, data.rotation_y, if (kind != .equation and data.rotation_angle == 0) 1 else data.attributes >> 19 & 1 });
+    try matrix(out, "transMatrix", data.rendering.translation, false);
     for (0..data.rendering.pairs.count()) |index| {
         const pair = data.rendering.pairs.get(index).?;
-        try matrix(out, "scaMatrix", pair.scale);
-        try matrix(out, "rotMatrix", pair.rotation);
+        try matrix(out, "scaMatrix", pair.scale, kind == .picture);
+        try matrix(out, "rotMatrix", pair.rotation, false);
     }
     try out.raw("</hp:renderingInfo>");
 }
@@ -99,14 +98,48 @@ fn frameWithRotation(out: *Out, data: component.Component, keep_flag: bool) !voi
 fn resized(current: u32, original: u32) u32 {
     return if (current == original) 0 else current;
 }
-fn matrix(out: *Out, name: []const u8, value: @import("../hwp5/body/rendering.zig").Matrix) !void {
+fn matrix(out: *Out, name: []const u8, value: @import("../hwp5/body/rendering.zig").Matrix, picture_scale: bool) !void {
     try out.print("<hc:{s}", .{name});
     for (0..6) |index| {
         try out.print(" e{d}=\"", .{index + 1});
-        try out.number(value.value(index).?);
+        const entry = value.value(index).?;
+        if (picture_scale and (index == 0 or index == 4))
+            try pictureScale(out, entry)
+        else
+            try out.number(entry);
         try out.raw("\"");
     }
     try out.raw("/>");
+}
+
+// Rounding a scale factor before multiplying by the image dimensions
+// shifts sample positions. Keep the shortest round-trippable decimal
+// within the same numeric and 64-byte bounds as the matrix reader.
+fn pictureScale(out: *Out, value: f64) !void {
+    if (value == 0 or !std.math.isFinite(value) or @abs(value) > 1e15) return out.number(value);
+    var buffer: [384]u8 = undefined;
+    const text = try std.fmt.bufPrint(&buffer, "{d}", .{value});
+    if (text.len > 64) return out.number(value);
+    try out.raw(text);
+}
+
+test "picture scale round trips without rounding positions or widening other matrix fields" {
+    var out: Out = .{ .a = std.testing.allocator };
+    defer out.deinit();
+    const sx: f64 = 21845.0 / 72000.0;
+    const sy: f64 = 12452.0 / 46080.0;
+    const Matrix = @import("../hwp5/body/rendering.zig").Matrix;
+    const m: Matrix = .{ .bits = @bitCast([6]f64{ sx, 0, sx, 0, sy, -0.0 }) };
+    try matrix(&out, "scaMatrix", m, true);
+    try std.testing.expectEqualStrings("<hc:scaMatrix e1=\"0.3034027777777778\" e2=\"0\" e3=\"0.303403\" e4=\"0\" e5=\"0.27022569444444444\" e6=\"0\"/>", out.list.items);
+    out.list.clearRetainingCapacity();
+    try matrix(&out, "scaMatrix", m, false);
+    try std.testing.expect(std.mem.indexOf(u8, out.list.items, " e1=\"0.303403\"") != null);
+    for ([_]f64{ -0.0, 1e-100, 1e16, std.math.inf(f64), std.math.nan(f64) }) |edge| {
+        out.list.clearRetainingCapacity();
+        try pictureScale(&out, edge);
+        try std.testing.expectEqualStrings("0", out.list.items);
+    }
 }
 
 const Line = struct { color: u32, width: i32, attributes: @import("../hwp5/body/line_attributes.zig").Attributes, outline: u8 = 0, alpha: u8 = 0 };
@@ -139,7 +172,7 @@ fn drawing(writer: *Writer, node: usize, data: component.Component, kind: Kind) 
     const own = bytes orelse return error.MissingShapeGeometry;
     try attributes(out, kind, own, data);
     try out.raw(">");
-    try frame(out, data);
+    try frame(out, data, .ordinary);
     if (parsed) |value| {
         const border = value.border;
         try lineShape(out, .{ .color = border.color, .width = border.width, .attributes = border.attributes, .outline = border.outline });
@@ -265,7 +298,7 @@ fn group(writer: *Writer, node: usize, data: component.Component, depth: usize) 
     const info = @import("../hwp5/body/group_info.zig").Info;
     const members = info.parse(data.extra, .with_instance) catch null;
     try out.print(" instid=\"{d}\">", .{if (members) |value| value.instance_id orelse 0 else 0});
-    try frame(out, data);
+    try frame(out, data, .ordinary);
     var at = node + 1;
     while (at < writer.tree.nodes[node].subtree_end) : (at = writer.tree.nodes[at].subtree_end) {
         if (writer.tree.nodes[at].record.framing.tag == component.tag) try shape(writer, null, at, inside, depth + 1);
@@ -284,7 +317,7 @@ fn picture(writer: *Writer, node: usize, data: component.Component) anyerror!voi
     // For $pic, bit 24 belongs to the image, independently of flips
     // and the color effect stored on the picture record.
     try out.print(" instid=\"{d}\" reverse=\"{d}\">", .{ value.instance_id orelse 0, data.attributes >> 24 & 1 });
-    try frame(out, data);
+    try frame(out, data, .picture);
     // A zero-width solid border prints as a hairline. Only NONE disables it.
     if (value.borderAttributes().lineType() != 0) try lineShape(out, .{ .color = value.border_color, .width = value.border_width, .attributes = value.borderAttributes() });
     const rows = writer.shared.table.binaries.items;
@@ -333,7 +366,7 @@ fn ole(writer: *Writer, node: usize, data: component.Component, object_id: u32) 
     try out.print("\" hasMoniker=\"{d}\" drawAspect=\"{s}\" eqBaseLine=\"{d}\">", .{
         @intFromBool(value.hasMoniker()), names.at(&aspects, value.drawingAspect()), value.baselineRaw(),
     });
-    try frameWithRotation(out, data, equation);
+    try frame(out, data, if (equation) .equation else .ordinary);
     try out.print("<hc:extent x=\"{d}\" y=\"{d}\"/>", .{ value.extent_x, value.extent_y });
     try lineShape(out, .{ .color = value.border_color, .width = value.border_thickness, .attributes = value.borderAttributes() });
 }
