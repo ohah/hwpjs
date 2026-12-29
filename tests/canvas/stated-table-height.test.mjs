@@ -95,3 +95,39 @@ test('표의 기록 높이에 맞추려고 숫자만 있는 문단의 글자 폭
   assert.equal(settleStatedHeight(table, flows, total(), total, original, read), false);
   assert.equal(total(), 120);
 });
+
+test('본문에 제한되지 않는 한 칸짜리 표의 빈 조각으로 다음 쪽을 만들지 않는다', async () => {
+  const { blockTable } = await import('../../web/preview/block-table-source.mjs');
+  const { tableGrid } = await import('../../web/preview/table-grid.mjs');
+  const table = {
+    rows: 1,
+    columns: 1,
+    cells: [{ row: 0, column: 0, rowSpan: 1, columnSpan: 1, width: 47907, height: 69812 }],
+    pagination: { page_break: 'cell' },
+    stated: { height: 69017 * UNIT, number: () => 1 },
+    sourceGeometry: {
+      geometry: { treat_as_character: false, vertical_offset: 0, height: 69017 },
+      vertical_relative: 2,
+      vertical_alignment: 0,
+      text_wrap: 1,
+      flow_with_text: false,
+    },
+  };
+  const original = structuredClone({ ...table, stated: null });
+  const size = (source, height) =>
+    Math.round(
+      tableGrid(blockTable(source), { contentSize: () => ({ width: 0, height: height * UNIT }) })
+        .height / UNIT,
+    );
+  assert.equal(size(table, 68770), 69017);
+  assert.equal(size(table, 70500), 70500);
+  assert.equal(
+    size({ ...table, stated: { height: 69017 * UNIT, number: () => null } }, 68770),
+    69812,
+  );
+  assert.equal(
+    size({ ...table, sourceGeometry: { ...table.sourceGeometry, flow_with_text: true } }, 68770),
+    69812,
+  );
+  assert.deepEqual({ ...table, stated: null }, original);
+});
