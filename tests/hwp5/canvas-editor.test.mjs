@@ -1546,7 +1546,9 @@ test('Canvas single paragraph multiline paste preserves empty lines suffix and o
         rows = expected.get(0);
       expected.set(0, [
         ...rows.slice(0, 5),
-        ...['문첫😀', '', '둘6'].map((text) => Buffer.from(text + '\r', 'utf16le')),
+        Buffer.from('문첫😀\r', 'utf16le'),
+        null, // The paragraph remains, with no physical PARA_TEXT for its implicit break.
+        Buffer.from('둘6\r', 'utf16le'),
         ...rows.slice(6),
       ]);
       verifySaved(streams, inspect(saved).streams, expected);

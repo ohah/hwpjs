@@ -14,6 +14,9 @@ const source = await readFile(
   ),
 );
 
+// In this fixture the two extra page borders now precede the table.
+const tableNode = 12;
+
 test('HWP5 live table deletion persists through save, undo, redo and original reopen', async () => {
   const editor = await createExperimentalHwp5Editor(module, source);
   const save = () => Buffer.from(editor.save({ allowStaleLayout: true }).bytes);
@@ -21,7 +24,7 @@ test('HWP5 live table deletion persists through save, undo, redo and original re
     assert.equal(editor.supportsHwp5TableDeletionAbi(), true);
     editor.enableHistoryV2();
     const [cell] = editor.tableBindings(0);
-    assert.equal(cell.tableNode, 10);
+    assert.equal(cell.tableNode, tableNode);
     const before = save();
     const revision = editor.historyRevision();
     assert.throws(() => editor.deleteHwp5Table(0, cell.tableNode + 1));
@@ -64,7 +67,7 @@ test('HWP5 live table deletion rejects a lease after reopen', async () => {
   };
   try {
     open();
-    assert.equal(wasm.hwp5_edit_table_delete_capture(0, 10), 1);
+    assert.equal(wasm.hwp5_edit_table_delete_capture(0, tableNode), 1);
     const lease = memory.copy(wasm.hwp5_edit_output_ptr(), wasm.hwp5_edit_output_len());
     wasm.hwp5_edit_output_free();
     wasm.hwp5_edit_close();
@@ -90,7 +93,7 @@ test('HWP5 Reader opens before history initialization and then deletes the selec
     await editor.load(source, { format: 'hwp5', editable: true });
     const ready = editor.getEditorState();
     assert.equal(ready.content.hwp5TableDeletionAvailable, true);
-    const cell = ready.content.paragraphs.find((row) => row.tableCell?.tableNode === 10);
+    const cell = ready.content.paragraphs.find((row) => row.tableCell?.tableNode === tableNode);
     assert.ok(cell);
     const { section, paragraph } = cell;
     await editor.setSelection(
@@ -103,7 +106,7 @@ test('HWP5 Reader opens before history initialization and then deletes the selec
     try {
       const active = editor.getEditorState();
       const selection = surface.captureOriginalCellProperties(
-        { section, paragraph, tableNode: 10, listNode: cell.tableCell.listNode },
+        { section, paragraph, tableNode, listNode: cell.tableCell.listNode },
         () => editor.getEditorState() === active,
       );
       assert.ok(selection);
@@ -111,7 +114,7 @@ test('HWP5 Reader opens before history initialization and then deletes the selec
       assert.equal(result.status, 'committed-with-snapshot', result.error);
       const current = editor.getEditorState();
       assert.equal(current.nativeHistoryRevision, active.nativeHistoryRevision + 1);
-      assert.ok(current.content.tables.every((table) => table.tableNode !== 10));
+      assert.ok(current.content.tables.every((table) => table.tableNode !== tableNode));
     } finally {
       surface.release();
     }
