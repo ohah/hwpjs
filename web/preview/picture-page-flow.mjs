@@ -2,6 +2,29 @@ import { paginateBodyRows } from './page-row-flow.mjs';
 import { sharesOwnLine } from './object-own-line.mjs';
 import { picturePageReservations, picturePageLineRegions } from './picture-page-reservations.mjs';
 
+// A top-and-bottom picture on an empty line follows the preceding
+// paragraphs. Its old rectangle must not push those paragraphs down while
+// the rows above it are still moving. Only the picture crosses the page.
+function flowsAfterText(picture, paragraph) {
+  const { geometry, position, flow } = picture;
+  const [vertical, horizontal, align] = position?.relations ?? [];
+  return (
+    paragraph?.text === '\ufffc' &&
+    vertical === 2 &&
+    horizontal === 2 &&
+    align === 0 &&
+    position.flags?.[1] === true &&
+    position.flags[2] === false &&
+    geometry?.verticalOffset === 0 &&
+    geometry.widthRelative === 4 &&
+    geometry.heightRelative === 2 &&
+    picture.caption == null &&
+    Array.isArray(flow.outsideMargins) &&
+    flow.outsideMargins.length === 4 &&
+    flow.outsideMargins.every((value) => value === 0)
+  );
+}
+
 // 매 반복은 원본 측정 행에서 시작합니다. 이전 출력 행을 누적 이동하지 않습니다.
 export function paginatePictureRows(
   rows,
@@ -33,6 +56,47 @@ export function paginatePictureRows(
   };
   let reserved = picturePageReservations(pictures, paragraphs, page.rows, placementOptions);
   if (reserved.state !== 'reserved') return reserved;
+  const owners = new Map();
+  if (!placementOptions.columnScoped && pictures.length)
+    for (const p of paragraphs) owners.set(`${p.section}:${p.paragraph}`, p);
+  const follows = pictures.map((picture) =>
+    flowsAfterText(picture, owners.get(`${picture.section}:${picture.paragraph}`)),
+  );
+  function deferOverflow(result) {
+    for (const [index, reservation] of result.reservations.entries()) {
+      if (!follows[index]) continue;
+      const { pageOrdinal, rectangle } = reservation;
+      const current = page.pages[pageOrdinal]?.page;
+      const next = page.pages[pageOrdinal + 1]?.page;
+      if (
+        !current ||
+        !next ||
+        rectangle.y + rectangle.height <= current.y + current.height + 1e-8 ||
+        rectangle.height > next.height ||
+        current.width !== next.width
+      )
+        continue;
+      const x = rectangle.x + (next.x - current.x);
+      if (!Number.isFinite(x)) continue;
+      const target = { ...rectangle, x, y: next.y };
+      if (
+        result.reservations.some(
+          (other) =>
+            other.pageOrdinal === pageOrdinal + 1 &&
+            other.rectangle.y < target.y + target.height &&
+            target.y < other.rectangle.y + other.rectangle.height,
+        )
+      )
+        continue;
+      result.reservations[index] = {
+        ...reservation,
+        rectangle: target,
+        pageOrdinal: pageOrdinal + 1,
+        deferredFromPreviousPage: true,
+      };
+    }
+  }
+  deferOverflow(reserved);
   const signature = (value) =>
     JSON.stringify(
       value.reservations.map((item) => [
@@ -41,6 +105,7 @@ export function paginatePictureRows(
         item.pageOrdinal,
         item.rectangle,
         item.columnBox,
+        item.deferredFromPreviousPage,
       ]),
     );
   let previousReservations;
@@ -50,7 +115,13 @@ export function paginatePictureRows(
       const picture = pictures[index],
         reservation = reserved.reservations[index];
       const key = `${picture.section}:${picture.paragraph}`;
-      anchorPages.set(key, Math.max(anchorPages.get(key) ?? 0, reservation.pageOrdinal));
+      anchorPages.set(
+        key,
+        Math.max(
+          anchorPages.get(key) ?? 0,
+          reservation.pageOrdinal - (reservation.deferredFromPreviousPage ? 1 : 0),
+        ),
+      );
     }
     let failure;
     // 그림이 밀어낸 호스트를 이전 페이지로 되돌려 예약을 진동시키지 않습니다.
@@ -66,7 +137,15 @@ export function paginatePictureRows(
         let y = clear(context.y);
         // A line of nothing but anchors has no height, so no picture stands in its way.
         if (!Number.isFinite(y) || row.height === 0) return y;
-        const around = reserved.reservations.filter((item) => !sharesOwnLine(row, item));
+        const around = reserved.reservations.filter(
+          (item, index) =>
+            !sharesOwnLine(row, item) &&
+            !(
+              follows[index] &&
+              item.section === row.section &&
+              row.paragraph < pictures[index].paragraph
+            ),
+        );
         for (let attempt = 0; attempt <= reserved.reservations.length; attempt++) {
           const region = picturePageLineRegions(
             { x: context.column.x, y, width: context.column.width, height: row.height },
@@ -93,6 +172,7 @@ export function paginatePictureRows(
     if (page.state !== 'paginated' || page.limited) return page;
     const next = picturePageReservations(pictures, paragraphs, page.rows, placementOptions);
     if (next.state !== 'reserved') return next;
+    deferOverflow(next);
     if (signature(next) === signature(reserved))
       return {
         ...page,

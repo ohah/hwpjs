@@ -100,6 +100,10 @@ export function previewPictureLayers(content, layout, columnWidth) {
         paragraph.text?.[picture.anchorUnit] !== '\ufffc'
       )
         continue;
+      // The source mark stays with its paragraph when the picture alone
+      // goes to the following page. Keep validating the original mark.
+      const anchorPage =
+        flowed?.deferredFromPreviousPage === true ? flowed.pageOrdinal - 1 : flowed?.pageOrdinal;
       const rows = layout.rows
         .map((row, index) => ({ row, index }))
         .filter(
@@ -107,7 +111,7 @@ export function previewPictureLayers(content, layout, columnWidth) {
             row.kind === 'text' &&
             row.section === picture.section &&
             row.paragraph === picture.paragraph &&
-            (flowed?.pageOrdinal === undefined || row.pageOrdinal === flowed.pageOrdinal) &&
+            (anchorPage === undefined || row.pageOrdinal === anchorPage) &&
             (flowed?.columnOrdinal === undefined || row.columnOrdinal === flowed.columnOrdinal),
         );
       if (!rows.length) continue;
