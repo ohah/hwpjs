@@ -85,7 +85,10 @@ test "native paragraph merge nested original cells keeps generated templates and
             defer a.free(expected);
             const actual = try reopened.copyText(a, 0, p);
             defer a.free(actual);
-            try std.testing.expectEqualSlices(u8, expected, actual);
+            // The merge keeps its left side and the continuation from the second split.
+            const changed = p == case.paragraph or p == case.paragraph + 1;
+            const implicit = changed and std.mem.eql(u8, expected, &.{ 13, 0 });
+            try std.testing.expectEqualSlices(u8, if (implicit) "" else expected, actual);
         }
         try std.testing.expect(try history.undo(session));
         try expectSaved(session, split.bytes);
@@ -225,7 +228,9 @@ test "native structural split saves actual root nested and empty cells and histo
             defer a.free(expected);
             const actual = try reopened.copyText(a, 0, paragraph);
             defer a.free(actual);
-            try std.testing.expectEqualSlices(u8, expected, actual);
+            const split_side = paragraph == case.paragraph or paragraph == case.paragraph + 1;
+            const implicit = split_side and std.mem.eql(u8, expected, &.{ 13, 0 });
+            try std.testing.expectEqualSlices(u8, if (implicit) "" else expected, actual);
         }
         try std.testing.expect(try history.undo(session));
         try std.testing.expectEqual(count, try session.paragraphCount(0));

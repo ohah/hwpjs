@@ -32,7 +32,7 @@ pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ord
         // breaks, including those beside this picture after a cell split.
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
-        const expected = try @import("empty_cell_save.zig").prepare(arena.allocator(), original, request.target.section, basis.bytes);
+        const expected = try @import("empty_paragraph_save.zig").prepare(arena.allocator(), original, request.target.section, basis.bytes);
         if (!std.mem.eql(u8, raw, expected)) return error.PictureInsertionVerificationFailed;
     }
     const sites = try @import("picture_sources.zig").read(a, raw, source.header.version(), .base73);

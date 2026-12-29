@@ -5569,7 +5569,7 @@ pub const Session = opaque {
             const laid_out = if (options.strict_layout) |request|
                 try @import("strict_plain_layout.zig").apply(scratch, request, decoded, state.source.header.version(), max_stream)
             else
-                try @import("empty_cell_save.zig").prepare(scratch, &state.source, index, decoded);
+                try @import("empty_paragraph_save.zig").prepare(scratch, &state.source, index, decoded);
             const distribution = state.source.header.has(.distribution);
             const path = try std.fmt.allocPrint(scratch, "/{s}/Section{d}", .{ if (distribution) "ViewText" else "BodyText", index });
             const encoded = if (distribution)
