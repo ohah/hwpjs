@@ -53,7 +53,7 @@ import { hasPictureSourceErrors, hasFinitePictureCrop } from './picture-source-v
 import { checkTablePictureReservations } from './table-picture-reservation-check.mjs';
 import { paginateReservedPictureRows } from './reserved-picture-page-flow.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
-import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
+import { hasParagraphRowOffset, paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { reserveCellFloatingDrawings } from './cell-floating-drawing-flow.mjs';
 import { inlineObjectAnchorIndex } from './inline-object-anchor-index.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
@@ -400,7 +400,9 @@ export function layoutTableBodyContent(
         table.pagination.page_break === 'none' ||
         (captionReservation && !supportsSplitTableCaption(table)) ||
         inline ||
-        (geometry.vertical_offset !== 0 && paragraphCellOffset(table) === null) ||
+        (geometry.vertical_offset !== 0 &&
+          paragraphCellOffset(table) === null &&
+          !hasParagraphRowOffset(table)) ||
         [0, 1].includes(source.vertical_relative)
           ? 'whole'
           : 'row-bands',

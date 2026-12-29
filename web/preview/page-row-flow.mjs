@@ -551,7 +551,12 @@ export function paginateBodyRows(
         reservation = reserveTableVerticalFlow(row.tableVerticalSource, {
           anchorY,
           occupiedBottom: cursor,
-          height: row.height,
+          // A shifted header must still fit together with its first body row.
+          height:
+            row.height +
+            (row.bandOrdinal === 0 && row.tableVerticalSource.vertical_relative === 2
+              ? keepNextHeight
+              : 0),
           pageTop: column.y,
           pageBottom: column.y + column.height,
           paperTop: current.paper.y,

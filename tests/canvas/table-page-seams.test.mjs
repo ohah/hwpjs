@@ -491,3 +491,96 @@ test('merged cell lines move below a page seam without mutating the source or lo
     null,
   );
 });
+
+test('문단 기준으로 내려간 TABLE 표는 첫 조각에만 거리를 더하고 행 사이에서 나눈다', async () => {
+  const { layoutTableBodyContent } =
+    await import('../../web/preview/table-body-content-layout.mjs');
+  const content = tableBody(),
+    table = content.tables[0];
+  table.sourceGeometry.geometry.vertical_offset = 750;
+  table.sourceGeometry.geometry.height = 7500;
+  table.pagination.page_break = 'table';
+  table.rows = 2;
+  table.cells.push({ ...table.cells[0], listNode: 6, paragraphs: [4], row: 1 });
+  content.paragraphs.push({
+    ...content.paragraphs[1],
+    paragraph: 4,
+    text: '둘',
+    tableCell: { tableNode: 9, listNode: 6 },
+  });
+  content.paragraphFlows.push({ ...content.paragraphFlows[1], paragraph: 4 });
+  const before = structuredClone(content);
+  const result = layoutTableBodyContent(
+    content,
+    (text) => ({ width: text.length * 10, height: 20 }),
+    100,
+  );
+  assert.equal(result.state, 'paginated', result.error);
+  const rows = result.rows.filter((row) => ['칸', '둘'].includes(row.text));
+  assert.deepEqual(
+    rows.map((row) => [row.text, row.pageOrdinal]),
+    [
+      ['칸', 0],
+      ['둘', 1],
+    ],
+  );
+  const [one, two] = rows;
+  near(one.y - result.pages[0].page.y - (two.y - result.pages[1].page.y), 10);
+  assert.deepEqual(content, before);
+  for (const overrides of [
+    { vertical_relative: 1 },
+    { allow_overlap: true },
+    { flow_with_text: false },
+  ]) {
+    const unsafe = { ...table, sourceGeometry: { ...table.sourceGeometry, ...overrides } };
+    assert.equal(
+      prepareTablePageBands(unsafe, [50, 50], 'row-bands').error,
+      'UnsupportedSplitTableVerticalFlow',
+    );
+  }
+});
+
+test('제목 행의 문단 간격을 고려해 첫 본문 행까지 함께 넘기고 다음 쪽에는 제목 행만 반복한다', async () => {
+  const { planMultipleTablePages } = await import('../../web/preview/multiple-table-page-plan.mjs');
+  const {
+    tables: [table],
+    pageSettings: [setting],
+    paragraphFlows,
+  } = tableBody();
+  table.sourceGeometry.geometry.vertical_offset = 750;
+  table.pagination.page_break = 'table';
+  table.pagination.repeat_header = true;
+  table.rows = 3;
+  table.hostParagraph = 2;
+  table.cells = [0, 1, 2].map((row) => ({
+    ...table.cells[0],
+    row,
+    listNode: 5 + row,
+    paragraphs: [row + 3],
+    sourceMargin: { ...table.cells[0].sourceMargin, header: row === 0 },
+  }));
+  const result = planMultipleTablePages(
+    [{ table, rowHeights: [35, 35, 35], splitMode: 'row-bands' }],
+    [{ section: 0, paragraph: 0, kind: 'gap', height: 25 }, { tableIndex: 0 }],
+    setting,
+    paragraphFlows.filter((flow) => flow.top_level && flow.paragraph <= 2),
+  );
+  assert.equal(result.state, 'planned', result.error);
+  const { repeatedHeaderFragments } = result.plans[0];
+  assert.equal(repeatedHeaderFragments.length, 1);
+  const [header] = repeatedHeaderFragments;
+  assert.deepEqual([header.pageOrdinal, header.startRow, header.endRow], [2, 0, 1]);
+  near(header.y, result.pages[2].page.y);
+  assert.deepEqual(
+    result.plans[0].fragments.map(({ pageOrdinal, startRow, y }) => [
+      pageOrdinal,
+      startRow,
+      Math.round(y - result.pages[pageOrdinal].page.y),
+    ]),
+    [
+      [1, 0, 10],
+      [1, 1, 45],
+      [2, 2, 35],
+    ],
+  );
+});

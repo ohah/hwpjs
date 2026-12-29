@@ -1,7 +1,7 @@
 import { tableRowBands } from './table-row-bands.mjs';
 import { tableInsets } from './table-insets.mjs';
 import { selectRepeatedTableHeader } from './table-repeated-header.mjs';
-import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
+import { hasParagraphRowOffset, paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { inlineTablePageFitHeight } from './inline-table-page-fit.mjs';
 
 // Shared explicit band selection and outer-space reservation.
@@ -80,9 +80,10 @@ export function prepareTablePageBands(table, rowHeights, splitMode, outerInsets 
     (table.sourceGeometry.geometry.vertical_offset !== 0 ||
       [0, 1].includes(table.sourceGeometry.vertical_relative))
   ) {
-    if (splitMode !== 'whole' && paragraphCellOffset(table) === null)
+    if (splitMode === 'whole' || hasParagraphRowOffset(table))
+      rows[0].tableVerticalSource = table.sourceGeometry;
+    else if (paragraphCellOffset(table) === null)
       return { state: 'unavailable', error: 'UnsupportedSplitTableVerticalFlow' };
-    if (splitMode === 'whole') rows[0].tableVerticalSource = table.sourceGeometry;
   }
   return {
     state: 'prepared',
