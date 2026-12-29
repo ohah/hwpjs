@@ -43,6 +43,7 @@ for (const cleared of [undefined, null])
     await tick();
     const c = find(f.root, 'selectionAuthority');
     const input = find(f.root, 'hwpjsDocumentInput');
+    assert.match(input.style.cssText, /background:\s*transparent/);
     for (const kind of ['pointerdown', 'pointerup']) {
       const e = new Event(kind, { cancelable: true });
       Object.assign(e, { button: 0, pointerId: 1, clientX: 28, clientY: 34 });

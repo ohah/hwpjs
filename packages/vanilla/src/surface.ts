@@ -409,8 +409,9 @@ export function createCanvasSurface({
     'position:sticky;top:0;left:0;display:block;touch-action:pan-x pan-y;' +
     'user-select:none;-webkit-user-select:none;-webkit-touch-callout:none';
   spacer.style.cssText = 'pointer-events:none';
+  // Keep the IME target in place without tinting the paper or table borders.
   input.style.cssText =
-    'position:absolute;opacity:0.01;width:2px;resize:none;overflow:hidden;padding:0;border:0';
+    'position:absolute;opacity:0.01;background:transparent;width:2px;resize:none;overflow:hidden;padding:0;border:0';
   input.setAttribute('aria-label', '문서 본문 입력');
   input.dataset.hwpjsDocumentInput = '';
   input.spellcheck = false;

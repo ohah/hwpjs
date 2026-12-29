@@ -91,6 +91,7 @@ canvas {
   resize: none;
   overflow: hidden;
   opacity: 0.01;
+  background: transparent;
   pointer-events: none;
   font:
     16px system-ui,
