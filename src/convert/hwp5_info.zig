@@ -151,7 +151,10 @@ pub const Info = struct {
             const g: Group = @fromBackingInt(@intCast(k));
             try r.collect(a, refs.get(lists[k]), items[k], @intFromBool(g == .border or g == .numbering or g == .bullet), g != .numbering and g != .bullet);
         }
-        for (i.faces) |r| for (r.nodes.items) |n| {
+        // With only a Korean font group the viewer uses its sans-serif
+        // default for Latin. Never replace a declared face, including ID 0.
+        const korean_only = refs.get("fontfaces").count("fontface") == 1 and i.faces[0].nodes.items[0] != &src.empty;
+        for (i.faces, names.languages) |r, lang| for (r.nodes.items) |n| {
             buf.data.clearRetainingCapacity();
             const substitute = n.find("substFont");
             const details = n.find("typeInfo");
@@ -159,7 +162,8 @@ pub const Info = struct {
             if (substitute != null) flags |= 0x80;
             if (details != null) flags |= 0x40;
             try buf.put(u8, flags);
-            try buf.string(n.value("face", "함초롬바탕"));
+            const latin_default = korean_only and n == &src.empty and src.eq(lang, "LATIN");
+            try buf.string(n.value("face", if (latin_default) "함초롬돋움" else "함초롬바탕"));
             if (n.flag("isEmbedded") != 0) try i.losses.add(.formatting);
             if (substitute) |other| {
                 try buf.put(u8, faceType(other));
@@ -354,7 +358,11 @@ pub const Info = struct {
             br.flag("widowOrphan") << 16 | br.flag("keepWithNext") << 17 | br.flag("keepLines") << 18 | br.flag("pageBreakBefore") << 19 |
             alignment.index("vertical", &names.vertical_aligns, 0) << 20 | n.flag("fontLineHeight") << 22 | heading << 23 |
             (h.int(u32, "level", 0) & 7) << 25 | box.flag("connect") << 28 | box.flag("ignoreMargin") << 29);
-        for ([_]S{ "left", "right", "intent", "prev", "next" }) |k| try b.put(i32, n.get("margin").get(k).int(i32, "value", 0));
+        const margin = n.get("margin");
+        for ([_]S{ "left", "right", "intent", "prev", "next" }) |k| {
+            const v = margin.get(k).int(i32, "value", 0);
+            try b.put(i32, if (margin.double_margins) try std.math.mul(i32, v, 2) else v);
+        }
         try b.put(i32, amount);
         try b.word(try i.ref(.tab, n, "tabPrIDRef"));
         try b.word(if (heading == 0) 0 else try i.ref(if (heading == 3) .bullet else .numbering, h, "idRef"));
@@ -368,6 +376,25 @@ pub const Info = struct {
         // The three legacy bits alone flatten lists in Hangul Viewer.
         try b.long(h.int(u32, "level", 0));
     }
+    // An active picture bullet uses a full 16-bit BinData ID after
+    // the image indicator. Do not use the compact empty-image layout.
+    fn bulletImage(i: *Info, b: *B, n: *const N) !void {
+        const img = n.get("img");
+        const alpha = std.fmt.parseInt(u8, img.value("alpha", "0"), 10) catch return i.losses.add(.picture_effect);
+        if (n.count("img") != 1 or img.child != null or
+            alpha != 0 or img.index("effect", &names.picture_effects, 255) == 255 or
+            n.value("checkedChar", "").len != 0) return i.losses.add(.picture_effect);
+        const ref_id = img.value("binaryItemIDRef", "");
+        const ordinal = i.images.get(ref_id) orelse
+            return i.losses.add(if (i.links.contains(ref_id)) .linked_picture else .missing_binary);
+        for ([_]S{ "contrast", "bright" }) |key| {
+            const adjustment = std.fmt.parseInt(i8, img.value(key, "0"), 10) catch return i.losses.add(.picture_effect);
+            if (adjustment < -100 or adjustment > 100) return i.losses.add(.picture_effect);
+        }
+        try b.long(1);
+        try writePicture(b, img, ordinal);
+    }
+
     fn numbering(i: *Info, b: *B, n: *const N) !void {
         const bullet = n.is("bullet");
         var starts: [10]u32 = @splat(1);
@@ -389,7 +416,7 @@ pub const Info = struct {
             if (bullet) {
                 const s = try std.unicode.utf8ToUtf16LeAlloc(b.a, n.value("char", "•"));
                 try b.word(if (s.len == 1) s[0] else '•');
-                if (n.flag("useImage") != 0) try i.losses.add(.picture_effect);
+                if (n.flag("useImage") != 0) try i.bulletImage(b, n);
                 return;
             }
             try b.string(if (h.child) |c| c.text else "");

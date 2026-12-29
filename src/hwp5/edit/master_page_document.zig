@@ -33,6 +33,7 @@ pub const Report = struct {
     end_node: usize,
     pages: []Page,
     last_page: ?master.Range = null,
+    numbered_page: ?master.Range = null,
 };
 
 const Lists = struct {
@@ -40,13 +41,13 @@ const Lists = struct {
     settings: struct { first: usize, end: usize },
     /// The first record of each list, and the end of the last one.
     bounds: []usize,
-    last_page: ?master.Range,
+    extended: ?master.Range,
 
     fn page(self: Lists, index: usize) ![]const wire.Record {
         const count = self.bounds.len - 1;
         if (index < count) return self.rows[self.bounds[index]..self.bounds[index + 1]];
         if (index == count) {
-            if (self.last_page) |last| return self.rows[last.first_node..last.end_node];
+            if (self.extended) |last| return self.rows[last.first_node..last.end_node];
         }
         return error.InvalidMasterPage;
     }
@@ -66,7 +67,9 @@ const Lists = struct {
         if (bounds.items.len == 0) return null;
         for (rows[bounds.items[0]..end]) |record| if (record.level == 2 and record.tag != tag.list and record.tag != tag.header) return error.UnsupportedMasterPageList;
         try bounds.append(own, end);
-        return .{ .rows = rows, .settings = .{ .first = first, .end = end }, .bounds = bounds.items, .last_page = master.trailing(rows) };
+        const payload = rows[first].payload;
+        const declared = if (payload.len == 47) std.mem.readInt(u32, payload[30..34], .little) else 0;
+        return .{ .rows = rows, .settings = .{ .first = first, .end = end }, .bounds = bounds.items, .extended = master.trailing(rows, declared) };
     }
     fn flags(self: Lists) u32 {
         return std.mem.readInt(u32, self.rows[self.settings.first].payload[4..8], .little);
@@ -92,7 +95,7 @@ pub fn read(own: std.mem.Allocator, raw: []const u8) !?Report {
         sides[known] = side;
         known += 1;
     };
-    const pages = try own.alloc(Page, lists.bounds.len - 1 + @as(usize, @intFromBool(lists.last_page != null)));
+    const pages = try own.alloc(Page, lists.bounds.len - 1 + @as(usize, @intFromBool(lists.extended != null)));
     for (pages, 0..) |*page, index| {
         var numbers: std.ArrayList(Number) = .empty;
         var empty = true;
@@ -104,7 +107,7 @@ pub fn read(own: std.mem.Allocator, raw: []const u8) !?Report {
         }
         page.* = .{ .side = if (index < known and index < lists.bounds.len - 1) sides[index] else .other, .empty = empty, .objects = objects, .numbers = numbers.items };
     }
-    return .{ .flags = flags, .first_node = lists.bounds[0], .end_node = lists.settings.end, .pages = pages, .last_page = lists.last_page };
+    return .{ .flags = flags, .first_node = lists.bounds[0], .end_node = lists.settings.end, .pages = pages, .last_page = if (lists.extended != null and lists.extended.?.page_number == 0) lists.extended else null, .numbered_page = if (lists.extended != null and lists.extended.?.page_number != 0) lists.extended else null };
 }
 
 const Place = struct { at: u32, by: i64 };
@@ -265,7 +268,10 @@ const Writer = struct {
     fn define(self: *Writer) !void {
         for (self.lists.rows[self.lists.settings.first..self.lists.bounds[0]], 0..) |record, index| {
             const payload = try self.own.dupe(u8, record.payload);
-            if (index == 0) std.mem.writeInt(u32, payload[4..8], self.lists.flags() & ((1 << side_shift) - 1), .little);
+            if (index == 0) {
+                std.mem.writeInt(u32, payload[4..8], self.lists.flags() & ((1 << side_shift) - 1), .little);
+                if (payload.len == 47 and self.lists.extended != null) @memset(payload[30..34], 0);
+            }
             try append(&self.out, self.a, record.tag, record.level, payload);
         }
         var columns: [16]u8 = @splat(0);

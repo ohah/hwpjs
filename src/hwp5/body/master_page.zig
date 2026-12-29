@@ -2,11 +2,17 @@
 const std = @import("std");
 const Reader = @import("../../binary/reader.zig").Reader;
 
-/// Observed 16-byte suffix on the section's trailing, level-one
-/// LIST_HEADER. Do not apply it to an arbitrary numbered page.
-pub const last_page_tail = [_]u8{4} ++ @as([15]u8, @splat(0));
+/// Observed on counted level-one masters. Zero denotes the last page,
+/// positive numbers count pages within this section, starting at one.
+const last_code: u32 = 3;
+pub const max_page_number = std.math.maxInt(u32) - last_code;
+pub const Range = struct { first_node: usize, end_node: usize, page_number: u32 };
 
-pub const Range = struct { first_node: usize, end_node: usize };
+pub fn tail(page_number: u32) ![16]u8 {
+    var bytes: [16]u8 = @splat(0);
+    std.mem.writeInt(u32, bytes[0..4], std.math.add(u32, last_code, page_number) catch return error.InvalidMasterPage, .little);
+    return bytes;
+}
 
 fn framing(row: anytype) @import("../record.zig").Record {
     return if (@hasField(@TypeOf(row), "record")) row.record.framing else row;
@@ -14,7 +20,8 @@ fn framing(row: anytype) @import("../record.zig").Record {
 
 /// Both the editor's wire records and the converter's document tree must
 /// agree on the *separate* range. Never include intervening body paragraphs.
-pub fn trailing(rows: anytype) ?Range {
+pub fn trailing(rows: anytype, declared: u32) ?Range {
+    if (declared > 1) return null;
     var last = rows.len;
     while (last != 0) {
         last -= 1;
@@ -26,7 +33,10 @@ pub fn trailing(rows: anytype) ?Range {
         if (rec.level != 1) continue;
         if (rec.tag == 93) return null; // memo list
         if (rec.tag != 72) continue;
-        if (rec.payload.len != 34 or !std.mem.eql(u8, rec.payload[18..], &last_page_tail)) return null;
+        if (rec.payload.len != 34 or !std.mem.allEqual(u8, rec.payload[22..], 0)) return null;
+        const code = std.mem.readInt(u32, rec.payload[18..22], .little);
+        // Older HWPJS files used an uncounted 4 for the last page.
+        const number = if (declared == 1) std.math.sub(u32, code, last_code) catch return null else if (code == 4) 0 else return null;
         const count = std.mem.readInt(u16, rec.payload[0..2], .little);
         if (count == 0) return null;
         var next = at + 1;
@@ -36,7 +46,7 @@ pub fn trailing(rows: anytype) ?Range {
             while (next < rows.len and framing(rows[next]).level > 1) next += 1;
         }
         if (next < rows.len and (framing(rows[next]).level != 1 or framing(rows[next]).tag != 93)) return null;
-        return .{ .first_node = at, .end_node = next };
+        return .{ .first_node = at, .end_node = next, .page_number = number };
     }
     return null;
 }

@@ -8,6 +8,7 @@ pub const Str = []const u8;
 pub fn eq(a: Str, b: Str) bool {
     return std.mem.eql(u8, a, b);
 }
+const epub_uri = "http://www.idpf.org/2007/ops";
 const Profile = @import("../hwpx/source_color_profile.zig").Profile;
 const Field = struct { name: @import("../xml/text.zig").View, value: Str };
 pub const Node = struct {
@@ -17,6 +18,8 @@ pub const Node = struct {
     chart_path: ?Str = null,
     chart_case: bool = false,
     heading_case: bool = false,
+    margin_case: bool = false,
+    double_margins: bool = false,
     colors: ?*const Profile = null,
     child: ?*Node = null,
     tail: ?*Node = null,
@@ -24,7 +27,10 @@ pub const Node = struct {
 
     pub fn is(n: *const Node, name: Str) bool {
         const e = n.element orelse return false;
-        return e.name.local.equals(name, false) and (eq(e.name.uri, xml.head_uri) or eq(e.name.uri, xml.paragraph_uri) or eq(e.name.uri, xml.core_uri) or eq(e.name.uri, xml.section_uri));
+        if (!e.name.local.equals(name, false)) return false;
+        // Legacy headers use EPUB wrappers, but their payload must still be OWPML.
+        if (eq(e.name.uri, epub_uri)) return eq(name, "switch") or eq(name, "case") or eq(name, "default");
+        return eq(e.name.uri, xml.head_uri) or eq(e.name.uri, xml.paragraph_uri) or eq(e.name.uri, xml.core_uri) or eq(e.name.uri, xml.section_uri);
     }
     pub fn config(n: *const Node, name: Str) bool {
         const e = n.element orelse return false;
@@ -107,6 +113,49 @@ const Builder = struct {
 /// Select the legacy-unit alternative, including its paragraph margins. Do not
 /// combine different alternatives of the same switch.
 pub fn root(a: std.mem.Allocator, tree: *const part.Tree, colors: *const Profile) !*const Node {
+    return headerRoot(a, tree, colors, "");
+}
+
+const distance_keys = [_]Str{ "left", "right", "intent", "prev", "next" };
+
+fn distances(margin: *const Node) ?[distance_keys.len]i32 {
+    var values: [distance_keys.len]i32 = undefined;
+    for (distance_keys, 0..) |key, i| {
+        if (margin.count(key) != 1) return null;
+        const field = margin.get(key);
+        if (!eq(field.element.?.name.uri, xml.core_uri) or !eq(field.value("unit", ""), "HWPUNIT")) return null;
+        values[i] = std.fmt.parseInt(i32, field.value("value", ""), 10) catch return null;
+    }
+    return values;
+}
+
+fn doubled(margin: *const Node) ?[distance_keys.len]i32 {
+    var values = distances(margin) orelse return null;
+    for (&values) |*v| v.* = std.math.mul(i32, v.*, 2) catch return null;
+    return values;
+}
+
+// XML 1.2 consumes a verified pair as stored values. In XML 1.5 the
+// HwpUnitChar distances win even if the fallback is stale. They must
+// be converted from HWPUNIT to the half-unit used by the HWP record.
+// Only accept the observed pair of margins with matching percent spacing.
+// Never halve a standalone value, a character ratio or a foreign switch.
+fn pairedMargins(modern: *const Node, fallback: *const Node, double: bool) bool {
+    const x = modern.get("margin");
+    const y = fallback.get("margin");
+    for ([_]*const Node{ modern, fallback }) |branch| {
+        const spacing = branch.get("lineSpacing");
+        if (branch.child != branch.find("margin") or branch.get("margin").next != spacing or
+            spacing.next != null or !eq(spacing.value("type", ""), "PERCENT")) return false;
+    }
+    if (!eq(modern.get("lineSpacing").value("value", ""), fallback.get("lineSpacing").value("value", ""))) return false;
+    const scaled = doubled(x) orelse return false;
+    const legacy = distances(y) orelse return false;
+    return double or std.mem.eql(i32, &scaled, &legacy);
+}
+
+pub fn headerRoot(a: std.mem.Allocator, tree: *const part.Tree, colors: *const Profile, version: Str) !*const Node {
+    const double = eq(version, "1.5");
     if (tree.elements.len == 0 or tree.elements.len > 600000) return error.LimitExceeded;
     var builder: Builder = .{ .a = a, .tree = tree, .colors = colors, .nodes = try a.alloc(Node, tree.elements.len) };
     try tree.visitOrdered(a, .{ .context = &builder, .on_event = Builder.on });
@@ -118,12 +167,24 @@ pub fn root(a: std.mem.Allocator, tree: *const part.Tree, colors: *const Profile
             if (try tree.attributeValue(a, i, xml.paragraph_uri, "required-namespace")) |value|
                 n.chart_case = eq(value.borrowedNormalizedUtf8() orelse "", "http://www.hancom.co.kr/hwpml/2016/ooxmlchart");
         }
-        if (n.is("case") and n.has("heading")) {
+        if ((double or eq(version, "1.2")) and n.is("case") and n.has("margin")) {
             if (try tree.attributeValue(a, i, xml.paragraph_uri, "required-namespace")) |value|
+                n.margin_case = eq(value.borrowedNormalizedUtf8() orelse "", "http://www.hancom.co.kr/hwpml/2016/HwpUnitChar");
+        }
+        if (n.is("case") and n.has("heading")) {
+            const uri = if (eq(n.element.?.name.uri, epub_uri)) epub_uri else xml.paragraph_uri;
+            if (try tree.attributeValue(a, i, uri, "required-namespace")) |value|
                 n.heading_case = eq(value.borrowedNormalizedUtf8() orelse "", "http://www.hancom.co.kr/hwpml/2016/paragraph");
         }
+        // XML 1.4 also uses plain HWPUNIT distances when no switch is
+        // present. Check before splicing branches so a fallback is never
+        // mistaken for an unpaired margin.
+        const direct = eq(version, "1.4") and n.is("paraPr") and !n.has("switch") and
+            n.count("margin") == 1 and n.count("lineSpacing") == 1 and
+            eq(n.get("lineSpacing").value("type", ""), "PERCENT");
         var link = &n.child;
         while (link.*) |c| {
+            if (direct and c.is("margin") and doubled(c) != null) c.double_margins = true;
             if (c.is("switch")) {
                 var branch = c.find("default") orelse c.get("case");
                 // Later numbering levels have no equivalent in the fallback.
@@ -131,6 +192,13 @@ pub fn root(a: std.mem.Allocator, tree: *const part.Tree, colors: *const Profile
                 const modern = c.get("case");
                 if (n.is("paraPr") and c.count("case") == 1 and modern.heading_case and
                     modern.child == modern.find("heading") and modern.get("heading").next == null) branch = modern;
+                if (modern.margin_case and n.is("paraPr") and c.count("case") == 1 and c.count("default") == 1 and
+                    pairedMargins(modern, branch, double))
+                {
+                    branch = modern;
+                    // Attach the unit only to this branch's own margin.
+                    modern.child.?.double_margins = double;
+                }
                 // Pair only the identified chart fallback. The default still
                 // owns all geometry, placement and caption paragraphs.
                 if (branch.is("default") and c.count("case") == 1 and c.count("default") == 1) {

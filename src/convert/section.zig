@@ -16,9 +16,10 @@ pub fn write(writer: *Writer, node: usize, properties: []const u8) !void {
         try masters.append(writer.shared.a, at);
         list = writer.nextList(node, writer.tree.nodes[at].subtree_end);
     }
-    const trailing = if (writer.tree.nodes[node].parent == 0) writer.last_master else null;
-    if (trailing != null) writer.last_master = null;
     const more = value.observed_extension;
+    const declared = if (more) |extension| extension.leading_count_raw else 0;
+    const trailing = if (writer.tree.nodes[node].parent == 0) @import("../hwp5/body/master_page.zig").trailing(writer.tree.nodes, declared) else null;
+    if (declared != 0 and trailing == null) try writer.shared.losses.add(.formatting);
     const direction: []const u8 = if (more) |extension| if (extension.text_direction) |known| @tagName(known) else "HORIZONTAL" else "HORIZONTAL";
     try out.print("<hp:secPr id=\"\" textDirection=\"{s}\" spaceColumns=\"{d}\" tabStop=\"{d}\" tabStopVal=\"{d}\" tabStopUnit=\"HWPUNIT\" outlineShapeIDRef=\"{d}\" memoShapeIDRef=\"{d}\" textVerticalWidthHead=\"{d}\" masterPageCnt=\"{d}\">", .{
         direction, value.column_gap, value.tab_spacing, value.tab_spacing / 2, value.numbering_id, if (more) |extension| extension.memo_shape_id_ref else 0, @intFromBool(if (more) |extension| extension.text_vertical_width_head else false), masters.items.len + @as(usize, @intFromBool(trailing != null)),
@@ -33,7 +34,9 @@ pub fn write(writer: *Writer, node: usize, properties: []const u8) !void {
         try out.print("<hp:lineNumberShape restartType=\"{d}\" countBy=\"{d}\" distance=\"{d}\" startNumber=\"{d}\"/>", .{ extension.line_number_restart_raw, extension.line_number_count_by, extension.line_number_distance_raw, extension.line_number_start });
     } else try out.raw("<hp:lineNumberShape restartType=\"0\" countBy=\"0\" distance=\"0\" startNumber=\"0\"/>");
     var notes: usize = 0;
-    var borders: usize = 0;
+    const pages = [_][]const u8{ "BOTH", "EVEN", "ODD" };
+    var borders: [pages.len]body.PageBorder = undefined;
+    var count: usize = 0;
     var at = node + 1;
     while (at < writer.tree.nodes[node].subtree_end) : (at = writer.tree.nodes[at].subtree_end) switch (writer.tree.nodes[at].record.value) {
         .page_definition => |page| {
@@ -47,22 +50,29 @@ pub fn write(writer: *Writer, node: usize, properties: []const u8) !void {
             notes += 1;
         },
         .page_border => |border| {
-            const pages = [_][]const u8{ "BOTH", "EVEN", "ODD" };
-            const areas = [_][]const u8{ "PAPER", "PAGE", "BORDER" };
-            if (borders < pages.len) try out.print("<hp:pageBorderFill type=\"{s}\" borderFillIDRef=\"{d}\" textBorder=\"{s}\" headerInside=\"{d}\" footerInside=\"{d}\" fillArea=\"{s}\"><hp:offset left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/></hp:pageBorderFill>", .{
-                pages[borders], writer.shared.table.border(border.border_fill_id), if (border.flags & 1 != 0) @as([]const u8, "PAPER") else @as([]const u8, "CONTENT"), border.flags >> 1 & 1, border.flags >> 2 & 1, names.at(&areas, border.flags >> 3 & 3), border.left, border.right, border.top, border.bottom,
-            });
-            borders += 1;
+            if (count < borders.len) borders[count] = border;
+            count += 1;
         },
         else => {},
     };
+    // Zero parity references leave the common border active. Mapping both
+    // zeros to a synthetic blank fill in XML would hide it on every page.
+    const common_only = count == borders.len and borders[0].border_fill_id != 0 and
+        borders[1].border_fill_id == 0 and borders[2].border_fill_id == 0;
+    for (borders[0..if (common_only) 1 else @min(count, borders.len)], 0..) |border, index| {
+        const areas = [_][]const u8{ "PAPER", "PAGE", "BORDER" };
+        try out.print("<hp:pageBorderFill type=\"{s}\" borderFillIDRef=\"{d}\" textBorder=\"{s}\" headerInside=\"{d}\" footerInside=\"{d}\" fillArea=\"{s}\"><hp:offset left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/></hp:pageBorderFill>", .{
+            pages[index], writer.shared.table.border(border.border_fill_id), if (border.flags & 1 != 0) @as([]const u8, "PAPER") else @as([]const u8, "CONTENT"), border.flags >> 1 & 1, border.flags >> 2 & 1, names.at(&areas, border.flags >> 3 & 3), border.left, border.right, border.top, border.bottom,
+        });
+    }
     for (masters.items, 0..) |at_list, index| {
         try out.print("<hp:masterPage idRef=\"masterpage{d}\"/>", .{writer.shared.masters.items.len});
-        try master(writer, node, at_list, side(bits, index));
+        try master(writer, node, at_list, side(bits, index), 0);
     }
-    if (trailing) |at_list| {
+    if (trailing) |range| {
+        const at_list = range.first_node;
         try out.print("<hp:masterPage idRef=\"masterpage{d}\"/>", .{writer.shared.masters.items.len});
-        try master(writer, writer.tree.nodes[at_list].parent.?, at_list, "LAST_PAGE");
+        try master(writer, writer.tree.nodes[at_list].parent.?, at_list, if (range.page_number == 0) "LAST_PAGE" else "OPTIONAL_PAGE", range.page_number);
     }
     try out.raw("</hp:secPr>");
 }
@@ -81,13 +91,13 @@ fn side(flags: u32, index: usize) []const u8 {
     return if (known == 0) names.at(&sides, index) else if (index == known) "LAST_PAGE" else "OPTIONAL_PAGE";
 }
 
-fn master(writer: *Writer, node: usize, list: usize, kind: []const u8) anyerror!void {
+fn master(writer: *Writer, node: usize, list: usize, kind: []const u8, number: u32) anyerror!void {
     const shared = writer.shared;
     const index = shared.masters.items.len;
     try shared.masters.append(shared.a, .{ .a = shared.a });
     var out: Out = .{ .a = shared.a };
     try out.raw(@import("package.zig").declaration ++ "<masterPage" ++ @import("package.zig").name_spaces);
-    try out.print(" id=\"masterpage{d}\" type=\"{s}\" pageNumber=\"0\" pageDuplicate=\"0\" pageFront=\"0\">", .{ index, kind });
+    try out.print(" id=\"masterpage{d}\" type=\"{s}\" pageNumber=\"{d}\" pageDuplicate=\"0\" pageFront=\"0\">", .{ index, kind, number });
     var inner: Writer = .{ .shared = shared, .out = &out, .tree = writer.tree, .in_memo = writer.in_memo };
     const view = try writer.tree.nodes[list].record.value.list_header.view(.observed8);
     const area = @import("../hwp5/body/master_page.zig").Area.parse(view.extra) catch null;

@@ -278,7 +278,9 @@ fn picture(writer: *Writer, node: usize, data: component.Component) anyerror!voi
         layout.Picture.parse(bytes, .interleaved, .with_opacity74) catch
         try layout.Picture.parse(bytes, .interleaved, .base73);
     try usePicture(writer, value.image.bin_data_id);
-    try out.print(" instid=\"{d}\" reverse=\"0\">", .{value.instance_id orelse 0});
+    // For $pic, bit 24 belongs to the image, independently of flips
+    // and the color effect stored on the picture record.
+    try out.print(" instid=\"{d}\" reverse=\"{d}\">", .{ value.instance_id orelse 0, data.attributes >> 24 & 1 });
     try frame(out, data);
     // A zero-width solid border prints as a hairline. Only NONE disables it.
     if (value.borderAttributes().lineType() != 0) try lineShape(out, .{ .color = value.border_color, .width = value.border_width, .attributes = value.borderAttributes() });

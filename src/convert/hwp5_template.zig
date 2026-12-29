@@ -8,6 +8,8 @@ const S = src.Str;
 const names = [_]S{ "Scripts/headerScripts.js", "Scripts/sourceScripts.js" };
 const base = "var Documents = XHwpDocuments;\r\nvar Document = Documents.Active_XHwpDocument;\r\n";
 const header = utf16(base);
+const compact_header = utf16("var Documents = XHwpDocuments;var Document = Documents.Active_XHwpDocument;");
+const compact_empty = utf16("function OnDocument_New(){\r\n\t//todo :\r\n}");
 const forms_header = blk: {
     @setEvalBranchQuota(20000);
     break :blk utf16(base ++
@@ -167,6 +169,15 @@ fn match(a: std.mem.Allocator, doc: *const Document, controls: Controls) !?Pair 
     const h = doc.archive.entries[parts[0] orelse return null];
     const raw_header = try doc.archive.decode(h, forms_header.len);
     defer doc.archive.allocator.free(raw_header);
+    // The compact spelling is a closed pair. Reject mixed spellings
+    // and any additional statement, handler or trailing byte.
+    if (src.eq(raw_header, compact_header)) {
+        const body = doc.archive.entries[parts[1] orelse return null];
+        const bytes = try doc.archive.decode(body, compact_empty.len);
+        defer doc.archive.allocator.free(bytes);
+        if (!src.eq(bytes, compact_empty)) return null;
+        return .{ .declaration = compact_header, .source = compact_empty };
+    }
     const form = src.eq(raw_header, forms_header);
     if (form) {
         if (controls.invalid or controls.mask != 0x1f) return null;

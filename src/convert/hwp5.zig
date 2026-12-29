@@ -49,7 +49,8 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     const producer = try @import("../hwpx/source_version_metadata.zig").readDocument(a, &doc, .{ .max_xml_bytes = 1024 * 1024, .max_attribute_bytes = 4096 });
     const colors = @import("../hwpx/source_color_profile.zig").classify(if (producer.sourceVersion) |*v| v else null);
     try info.masters.read(a, &doc, &colors);
-    const head = try source.root(a, &trees.header, &colors);
+    const xml_version = if (producer.sourceVersion) |v| v.xml_version orelse "" else "";
+    const head = try source.headerRoot(a, &trees.header, &colors, xml_version);
     var resources = B{ .a = a };
     try info.resources(&resources, head);
     var bodies: std.ArrayList(cfb.Node) = .empty;

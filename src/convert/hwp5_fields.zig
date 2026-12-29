@@ -53,6 +53,7 @@ const types = [_]Descriptor{
     .{ .name = "CLICK_HERE", .kind = click.id, .prop = 9 },
     .{ .name = "MEMO", .kind = memo_id, .prop = 0 },
     .{ .name = "HYPERLINK", .kind = id("%hlk"), .prop = 0 },
+    .{ .name = "USER_INFO", .kind = id("%usr"), .prop = 8 },
     .{ .name = "FORMULA", .kind = id("%fmu"), .prop = 8 },
     .{ .name = "CROSSREF", .kind = id("%xrf"), .prop = 0 },
     .{ .name = "BOOKMARK", .kind = id("%bmk"), .prop = 2 },
@@ -129,6 +130,7 @@ fn matches(a: std.mem.Allocator, begin: *const N, count: usize, desc: Descriptor
 const Pair = struct {
     prop: u8,
     extra_metadata: bool = false,
+    unclosed: bool = false,
     extra: extras.Extra = .none,
     kind: u32,
     command: S,
@@ -158,6 +160,10 @@ const Pair = struct {
         const raw_command = parameter(begin, "Command", "stringParam");
         const command = raw_command orelse "";
         if (command.len > 65535) return null;
+        // Only the observed company field has a verified command and
+        // property byte. A mismatched field must stay visible as a loss.
+        if (kind == id("%usr") and (prop == null or !src.eq(command, "$Company") or
+            start_id != kind or end.int(u32, "fieldid", 0) != kind)) return null;
         if (proof.supported(kind)) {
             if (begin.child != params or params.next != null or params.int(u32, "cnt", 0) != 2 or
                 params.value("name", "").len != 0 or params.child == null or params.child.?.next == null or
@@ -286,7 +292,17 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
     while (entries.next()) |row| {
         if (row.invalid) continue;
         const begin = row.begin orelse continue;
-        const end = row.end orelse continue;
+        const end = row.end orelse {
+            // A single unclosed click field in a sublist still owns its
+            // leading control. Do not invent an end or infer a range.
+            if (!parent.is("subList") or pairs.count() != 1 or stack.items.len != 1 or
+                !src.eq(begin.value("type", ""), "CLICK_HERE")) continue;
+            var unclosed = try Pair.inspect(a, begin, &src.empty) orelse continue;
+            if (!std.mem.startsWith(u8, unclosed.command, "Clickhere:set:") or unclosed.extra_metadata) continue;
+            unclosed.unclosed = true;
+            try result.put(a, begin, unclosed);
+            continue;
+        };
         const pair = try Pair.inspect(a, begin, end) orelse continue;
         if (proof.supported(pair.kind) and row.adjacent_end != end) continue;
         if (pair.kind == memo_id and (section.in_memo or (try section.numbers.getOrPut(a, pair.number)).found_existing)) continue;
@@ -306,6 +322,7 @@ pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level
         try text.word(4);
         return;
     }
+    if (pair.unclosed) try info.losses.add(.unknown_field);
     if (pair.extra_metadata) try info.losses.add(.formatting);
     try text.long(pair.kind);
     try text.put(u64, 0);

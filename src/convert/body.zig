@@ -37,11 +37,9 @@ pub const Writer = struct {
     out: *Out,
     tree: *const Tree,
     in_memo: bool = false,
-    last_master: ?usize = null,
 
     pub fn section(shared: *Shared, out: *Out, tree: *const Tree) !void {
         var self: Writer = .{ .shared = shared, .out = out, .tree = tree };
-        if (@import("../hwp5/body/master_page.zig").trailing(tree.nodes)) |range| self.last_master = range.first_node;
         shared.open.clearRetainingCapacity();
         try out.raw(@import("package.zig").declaration ++ "<hs:sec" ++ @import("package.zig").name_spaces ++ ">");
         var node: usize = 0;
@@ -196,7 +194,8 @@ pub const Writer = struct {
             },
             24 => {
                 try runs.inside(unit);
-                try out.raw("<hp:hyphen/>");
+                // Hancom uses the model spelling for control 24.
+                try out.raw("<hp:hypen/>");
             },
             30 => {
                 try runs.inside(unit);

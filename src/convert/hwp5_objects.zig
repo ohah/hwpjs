@@ -13,6 +13,20 @@ const sides = [_]S{ "left", "right", "top", "bottom" };
 pub fn margins(b: *B, n: *const N) !void {
     for (sides) |k| try b.put(i16, n.int(i16, k, 0));
 }
+// A negative cell margin may be written as the unsigned decimal spelling
+// of its sign-extended 32-bit value. Never truncate a positive overflow.
+fn cellMargins(b: *B, info: *Info, n: *const N) !void {
+    for (sides) |key| {
+        const raw = n.value(key, "0");
+        const value = std.fmt.parseInt(i32, raw, 10) catch @as(i32, @bitCast(try info.number(u32, n, key)));
+        const margin = std.math.cast(i16, value) orelse blk: {
+            try info.losses.add(.formatting);
+            break :blk 0;
+        };
+        try b.put(i16, margin);
+    }
+}
+
 pub fn offset(n: *const N, key: S) u32 {
     return n.int(u32, key, @bitCast(n.int(i32, key, 0)));
 }
@@ -162,7 +176,7 @@ fn table(out: *B, info: *Info, n: *const N, level: u10) !void {
             try b.word(h);
             try b.long(c.get("cellSz").int(u32, "width", 0));
             try b.long(c.get("cellSz").int(u32, "height", 0));
-            try margins(&b, c.get("cellMargin"));
+            try cellMargins(&b, info, c.get("cellMargin"));
             try b.word(try info.ref(.border, c, "borderFillIDRef"));
             const name = c.value("name", "");
             if (name.len > 65535) {

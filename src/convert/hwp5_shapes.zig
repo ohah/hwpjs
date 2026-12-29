@@ -86,9 +86,10 @@ fn frame(b: *B, n: *const N, depth: u16, kind: u32) !void {
     try b.long(if (cur.int(u32, "height", 0) == 0) height else cur.int(u32, "height", 0));
     const rot = n.get("rotationInfo");
     // A drawing with a text list declares it on the owning component.
-    // The list must agree with bit 24 even inside a group.
+    // On a picture the same bit selects color inversion instead.
     const text_list = !n.is("pic") and !n.is("container") and !n.is("ole") and n.has("drawText");
-    try b.long(n.get("flip").flag("horizontal") | n.get("flip").flag("vertical") << 1 | rot.flag("rotateimage") << 19 | @as(u32, @intFromBool(text_list)) << 24);
+    const bit24: u32 = if (n.is("pic")) n.flag("reverse") else @intFromBool(text_list);
+    try b.long(n.get("flip").flag("horizontal") | n.get("flip").flag("vertical") << 1 | rot.flag("rotateimage") << 19 | bit24 << 24);
     try b.put(i16, rot.int(i16, "angle", 0));
     try b.long(object.offset(rot, "centerX"));
     try b.long(object.offset(rot, "centerY"));
@@ -185,7 +186,9 @@ pub fn ole(out: *B, n: *const N, level: u10, ordinal: u16) !void {
     try out.record(76, level, b.bytes());
     b.data.clearRetainingCapacity();
     if (n.chart_path != null) {
-        try b.word(1);
+        // The viewer resolves the chart storage at offset 12 in the
+        // observed26 layout. The spec24 form leaves an empty frame.
+        try b.long(1);
     } else {
         const kind = n.index("objectType", &.{ "UNKNOWN", "EMBEDDED", "LINK", "STATIC", "EQUATION" }, 0);
         try b.long(1 | n.int(u32, "eqBaseLine", 0) << 9 | kind << 16);

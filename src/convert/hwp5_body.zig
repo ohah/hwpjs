@@ -335,7 +335,7 @@ const Paragraph = struct {
             try q.token(if (auto) 18 else 21, kind);
             try b.long(kind);
             const f = n.get("autoNumFormat");
-            try b.long(n.index("numType", &names.auto_numbers, 0) | f.index("type", &names.numbers, 0) << 4 | f.flag("supscript") << 12);
+            try b.long(n.index("numType", &names.auto_numbers, 0) | section.numberType(f) << 4 | f.flag("supscript") << 12);
             try b.word(n.int(u16, "num", 0));
             if (auto) try section.format(&b, f);
             try q.controls.record(71, q.level, b.bytes());

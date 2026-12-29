@@ -45,8 +45,8 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     const width_head = n.flag("textVerticalWidthHead");
     if ((count != 0) != (v.flag("showLineNumber") != 0)) try info.losses.add(.formatting);
     // Emit the complete 17-byte section extension or leave it absent.
-    if (memo != 0 or vertical != 0 or width_head != 0 or count != 0 or restart != 0 or distance != 0 or number != 0) {
-        try b.long(0);
+    if (masters.extended != null or memo != 0 or vertical != 0 or width_head != 0 or count != 0 or restart != 0 or distance != 0 or number != 0) {
+        try b.long(@intFromBool(masters.extended != null));
         try b.word(memo);
         try b.word(@intCast((vertical << 1) | (width_head << 4)));
         try b.put(u8, restart);
@@ -80,6 +80,15 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
     };
     try masters.write(out, info, level + 1);
 }
+// Table 134 leaves a gap between the contiguous formats and the two
+// symbol formats. Mirror names.number for both section and inline marks.
+pub fn numberType(f: *const N) u32 {
+    const name = f.value("type", "");
+    if (src.eq(name, "SYMBOL")) return 0x80;
+    if (src.eq(name, "USER_CHAR")) return 0x81;
+    return f.index("type", &names.numbers, 0);
+}
+
 pub fn format(b: *B, f: *const N) !void {
     for ([_]S{ "userChar", "prefixChar", "suffixChar" }) |k| {
         const s = try @import("std").unicode.utf8ToUtf16LeAlloc(b.a, f.value(k, ""));
@@ -93,7 +102,7 @@ fn note(out: *B, level: u10, n: *const N, foot: bool) !void {
     const line = n.get("noteLine");
     const num = n.get("numbering");
     const place = if (foot) p.index("place", &.{ "EACH_COLUMN", "MERGED_COLUMN", "RIGHT_MOST_COLUMN" }, 0) else p.index("place", &.{ "END_OF_DOCUMENT", "END_OF_SECTION" }, 0);
-    try b.long(f.index("type", &names.numbers, 0) | place << 8 | num.index("type", &.{ "CONTINUOUS", "ON_SECTION", "ON_PAGE" }, 0) << 10 | f.flag("supscript") << 12 | p.flag("beneathText") << 13);
+    try b.long(numberType(f) | place << 8 | num.index("type", &.{ "CONTINUOUS", "ON_SECTION", "ON_PAGE" }, 0) << 10 | f.flag("supscript") << 12 | p.flag("beneathText") << 13);
     try format(&b, f);
     try b.word(num.int(u16, "newNum", 1));
     try b.put(i32, line.int(i32, "length", -1));
