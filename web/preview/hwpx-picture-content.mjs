@@ -6,6 +6,8 @@ import { pictureToneOf } from './table-image-tone.mjs';
 /** A picture without a clip shows the whole image. */
 function wholePictureCrop(crop) {
   const [width, height] = crop?.imageDimensions ?? [];
+  // Preserve both stored zeros. The screen can verify the clip only after decoding.
+  if (width === 0 && height === 0) return { ...crop, hwpxZeroDimensions: true };
   return width > 0 && height > 0 && crop.clip?.every((side) => side === null)
     ? { ...crop, clip: [0, width, 0, height] }
     : crop;

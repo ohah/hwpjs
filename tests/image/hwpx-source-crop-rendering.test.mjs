@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { attachHwpxPictures } from '../../web/preview/hwpx-picture-content.mjs';
 import assert from 'node:assert/strict';
 import { pictureCropRect } from '../../web/preview/picture-crop-geometry.mjs';
 import { pictureCropSourceOptions } from '../../web/preview/picture-crop-source.mjs';
@@ -42,4 +43,49 @@ for (const [width, height] of [
 test('existing explicit independent imgDim keeps its own reference and partial crop', () => {
   const result = draw([3200, 9600, 1600, 4800], 96, 48, [12800, 6400]);
   assert.deepEqual(result.args, [16, 8, 32, 16, 10, 20, 96, 48]);
+});
+
+test('HWPX zero imgDim needs an origin-aligned clip matching both decoded raster axes', () => {
+  const raw = { imageDimensions: [0, 0], clip: [0, 23880, 0, 11940] };
+  const before = structuredClone(raw);
+  const editor = {
+    pictureSites: () => [{ state: 'located', paragraph: 1, pictureNode: 3, anchorUnit: 0 }],
+    pictureCrop: () => raw,
+  };
+  const content = { paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }] };
+  attachHwpxPictures(editor, content);
+  const { crop } = content.pictures[0],
+    bitmap = { width: 318, height: 159 };
+  const args = [];
+  assert.equal(
+    paintInlinePicture(
+      {
+        drawImage(...a) {
+          args.push(a);
+        },
+      },
+      bitmap,
+      { picture: { crop }, width: 210, height: 105 },
+      1,
+      2,
+    ),
+    true,
+  );
+  assert.deepEqual(args, [[bitmap, 0, 0, 318.4, 159.2, 1, 2, 210, 105]]);
+  assert.deepEqual(raw, before);
+  assert.deepEqual(crop.imageDimensions, [0, 0]);
+  for (const [source, b] of [
+    [raw, bitmap],
+    [crop, null],
+    [crop, { width: 319, height: 158 }],
+    [{ ...crop, clip: [1, 23880, 0, 11940] }, bitmap],
+    [{ ...crop, clip: [0, 23775, 0, 11940] }, bitmap],
+    [{ ...crop, imageDimensions: [0, 11940] }, bitmap],
+    [{ ...crop, clip: [0, 23880, 0, null] }, bitmap],
+  ]) {
+    assert.throws(
+      () => pictureCropRect(source.clip, 318, 159, pictureCropSourceOptions(source, b)),
+      /InvalidPictureCrop/,
+    );
+  }
 });
