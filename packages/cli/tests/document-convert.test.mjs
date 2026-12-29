@@ -357,7 +357,7 @@ for (const from of ['hwp5', 'hwpx'])
     },
   );
 
-test('빈 그림 경고는 역변환으로 보존을 검증한 단독 행만 원본 경고로 남긴다', async () => {
+test('빈 틀과 외부 그림은 역변환으로 보존을 검증한 단독 행만 원본 경고로 남긴다', async () => {
   const row = {
     kind: 'missing_binary',
     count: 2,
@@ -389,7 +389,21 @@ test('빈 그림 경고는 역변환으로 보존을 검증한 단독 행만 원
   assert.deepEqual(saved.report.warningCodes, ['PreservedEmptyEquation']);
   assert.deepEqual(saved.report.losses, []);
   assert.equal(report.lossless, false);
+  const link = { kind: 'linked_picture', count: 3, preservedPictureLink: true };
+  const linked = await run([link]);
+  assert.deepEqual(linked.report.sourceWarnings, [link]);
+  assert.deepEqual(linked.report.warningCodes, ['PreservedPictureLink']);
+  assert.equal(linked.report.warningCount, 3);
+  assert.equal(linked.report.lossless, false);
+  assert.match(linked.report.preserved, /원본 그림 파일/);
+  assert.deepEqual(linked.report.losses, []);
   for (const rows of [
+    [{ ...link, kind: 'missing_binary' }],
+    [{ ...link, preservedEmptyEquation: true }],
+    [{ ...link, count: 0 }],
+    [{ ...link, preservedPictureLink: false }],
+    [{ kind: 'linked_picture', count: 1 }],
+    [link, { kind: 'formatting', count: 1 }],
     [{ kind: 'missing_binary', count: 1 }],
     [{ ...row, kind: 'linked_picture' }],
     [{ ...row, preservedEmptyEquation: true }],

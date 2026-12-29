@@ -1,4 +1,4 @@
-/** Features omitted during document conversion. */
+/** Warnings and omissions during document conversion. */
 export type ConversionLossKind =
   | 'linked_picture'
   | 'missing_binary'
@@ -29,4 +29,6 @@ export interface ConversionLoss {
   readonly preservedEmptyPicture?: true;
   /** The equation frame was verified. No equation payload was present. */
   readonly preservedEmptyEquation?: true;
+  /** Verified external path and picture frame. The image file is still external. */
+  readonly preservedPictureLink?: true;
 }

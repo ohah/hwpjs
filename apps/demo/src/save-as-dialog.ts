@@ -37,17 +37,20 @@ export function conversionLossText({
   paragraph,
   preservedEmptyPicture,
   preservedEmptyEquation,
+  preservedPictureLink,
 }: ConversionLoss): string {
   const place =
     section === undefined || paragraph === undefined
       ? ''
       : ` (${section > 0 ? `${section + 1}구역 ` : ''}${paragraph + 1}번째 문단${count > 1 ? '부터' : ''})`;
   const label =
-    preservedEmptyEquation && kind === 'missing_binary'
-      ? '원본의 빈 수식 틀'
-      : preservedEmptyPicture && kind === 'missing_binary'
-        ? '원본의 빈 그림 틀'
-        : (names[kind] ?? kind);
+    preservedPictureLink && kind === 'linked_picture'
+      ? '경로를 유지한 외부 그림'
+      : preservedEmptyEquation && kind === 'missing_binary'
+        ? '원본의 빈 수식 틀'
+        : preservedEmptyPicture && kind === 'missing_binary'
+          ? '원본의 빈 그림 틀'
+          : (names[kind] ?? kind);
   return `${label} ${count}개${place}`;
 }
 
@@ -159,14 +162,21 @@ export function askSaveAs(
           : slot?.preservedEmptyPicture
             ? '그림'
             : undefined;
-        message.textContent = frame
-          ? '원본에 ' +
-            frame +
-            ' 데이터가 비어 있습니다. 빈 ' +
-            frame +
-            ' 틀과 문서에 포함된 파일은 유지됩니다.'
-          : (format === 'hwpx' ? 'HWPX' : 'HWP') +
-            '로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
+        const linked =
+          format === 'hwp5' &&
+          result.losses.length === 1 &&
+          result.losses[0].kind === 'linked_picture' &&
+          result.losses[0].preservedPictureLink;
+        message.textContent = linked
+          ? '그림의 위치와 연결 경로는 유지됩니다. 그림을 보려면 원래 경로에 그림 파일이 있어야 합니다.'
+          : frame
+            ? '원본에 ' +
+              frame +
+              ' 데이터가 비어 있습니다. 빈 ' +
+              frame +
+              ' 틀과 문서에 포함된 파일은 유지됩니다.'
+            : (format === 'hwpx' ? 'HWPX' : 'HWP') +
+              '로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
         list.replaceChildren(
           ...result.losses.map((loss) => {
             const row = doc.createElement('li');
@@ -175,7 +185,11 @@ export function askSaveAs(
           }),
         );
         report.hidden = false;
-        accept.textContent = frame ? '빈 ' + frame + ' 틀 유지하고 저장' : '빼고 저장';
+        accept.textContent = linked
+          ? '외부 그림 연결 유지하고 저장'
+          : frame
+            ? '빈 ' + frame + ' 틀 유지하고 저장'
+            : '빼고 저장';
       } catch (error) {
         if (settled) return;
         close();

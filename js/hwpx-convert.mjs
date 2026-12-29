@@ -1,6 +1,6 @@
 import { createMemory } from './wasm-memory.mjs';
 
-/** Features omitted during conversion, in the order the engine meets it. */
+/** Conversion warnings and omissions in encounter order. */
 export const CONVERSION_LOSSES = Object.freeze([
   'linked_picture',
   'missing_binary',
@@ -29,7 +29,15 @@ function lossesOf(text, entry) {
   if (!Array.isArray(rows)) throw Error('InvalidConversionLosses');
   return Object.freeze(
     rows.map(
-      ({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation }) => {
+      ({
+        kind,
+        count,
+        section,
+        paragraph,
+        preservedEmptyPicture,
+        preservedEmptyEquation,
+        preservedPictureLink,
+      }) => {
         if (
           (preservedEmptyPicture !== undefined || preservedEmptyEquation !== undefined) &&
           (entry !== 'hwp5_convert' ||
@@ -37,6 +45,14 @@ function lossesOf(text, entry) {
             rows.length !== 1 ||
             (preservedEmptyPicture !== undefined && preservedEmptyEquation !== undefined) ||
             (preservedEmptyPicture ?? preservedEmptyEquation) !== true)
+        )
+          throw Error('InvalidConversionLosses');
+        if (
+          preservedPictureLink !== undefined &&
+          (entry !== 'hwp5_convert' ||
+            kind !== 'linked_picture' ||
+            rows.length !== 1 ||
+            preservedPictureLink !== true)
         )
           throw Error('InvalidConversionLosses');
         if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1)
@@ -49,6 +65,7 @@ function lossesOf(text, entry) {
           ...(paragraph !== undefined && { paragraph }),
           ...(preservedEmptyPicture && { preservedEmptyPicture }),
           ...(preservedEmptyEquation && { preservedEmptyEquation }),
+          ...(preservedPictureLink && { preservedPictureLink }),
         });
       },
     ),

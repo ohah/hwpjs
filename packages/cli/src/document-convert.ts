@@ -46,7 +46,7 @@ export interface DocumentConversionReport {
   warningDetailsOmitted?: number;
   /** 대상 형식에 옮기지 못한 것의 종류, 개수, 처음 나온 자리. */
   losses?: readonly ConversionLoss[];
-  /** 원본부터 비어 있었고 HWP를 다시 읽어 보존을 확인한 그림·수식 틀. */
+  /** HWP를 다시 읽어 보존을 확인한 빈 그림·수식 틀과 외부 그림 경로. */
   sourceWarnings?: readonly ConversionLoss[];
   /** 변환 전 복사본에서 정리한 CFB 관리 정보만 기록한다. */
   sourceNormalization?: Record<string, number | string>;
@@ -149,6 +149,26 @@ function bodyText(model: DocumentView, report: DocumentConversionReport): string
   return lines.join('\n');
 }
 
+function sourceWarningCode(row: ConversionLoss): string | undefined {
+  if (!Number.isSafeInteger(row.count) || row.count < 1) return;
+  const { kind, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink } = row;
+  if (preservedPictureLink !== undefined) {
+    if (
+      kind === 'linked_picture' &&
+      preservedPictureLink === true &&
+      preservedEmptyPicture === undefined &&
+      preservedEmptyEquation === undefined
+    )
+      return 'PreservedPictureLink';
+    return;
+  }
+  if (kind !== 'missing_binary') return;
+  if (preservedEmptyPicture === true && preservedEmptyEquation === undefined)
+    return 'PreservedEmptyPicture';
+  if (preservedEmptyEquation === true && preservedEmptyPicture === undefined)
+    return 'PreservedEmptyEquation';
+}
+
 /** 서식과 개체를 함께 옮기는 변환. 엔진에 없으면 지원하지 않는 변환으로 알린다. */
 async function wholeDocument(
   convert: NonNullable<DocumentConvertDependencies['toHwpx']>,
@@ -170,18 +190,14 @@ async function wholeDocument(
     );
   }
   let { losses } = converted;
-  if (
-    report.targetFormat === 'hwp5' &&
-    losses.length === 1 &&
-    losses[0].kind === 'missing_binary' &&
-    ((losses[0].preservedEmptyPicture === true && losses[0].preservedEmptyEquation === undefined) ||
-      (losses[0].preservedEmptyEquation === true && losses[0].preservedEmptyPicture === undefined))
-  ) {
+  const sourceCode =
+    report.targetFormat === 'hwp5' && losses.length === 1
+      ? sourceWarningCode(losses[0])
+      : undefined;
+  if (sourceCode) {
     report.sourceWarnings = losses;
     report.warningCount = losses[0].count;
-    report.warningCodes = [
-      losses[0].preservedEmptyEquation ? 'PreservedEmptyEquation' : 'PreservedEmptyPicture',
-    ];
+    report.warningCodes = [sourceCode];
     losses = [];
   }
   // 문단을 세는 것은 본문 글만 옮길 때다.
@@ -197,6 +213,9 @@ async function wholeDocument(
     lineBreakPolicy: '유효한 줄 배치 기록을 옮기고 필요하면 다시 조판',
     losses,
   });
+  if (sourceCode === 'PreservedPictureLink')
+    report.preserved +=
+      ' (외부 그림은 경로와 틀만 유지하며 같은 위치에 원본 그림 파일이 필요합니다)';
   if (losses.length && report.lossPolicy === 'reject')
     throw new DocumentConversionError('ConversionLossRejected', report);
   if (
