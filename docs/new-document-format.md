@@ -18,7 +18,6 @@ HWPX는 `mimetype`, `version.xml`, `META-INF/container.xml`, `Contents/content.h
 
 2026-11-06에는 기준 커밋의 `src`와 담당 변경 13개 파일만 격리하여 `zig test src/new_document_probe.zig -OReleaseSafe -j1 --test-filter 'new document'`를 실행했다. 포맷 정리 후 최종 소스에서 **14/14 pass, fail/skip 0, 종료 0**이었다. 12개 기능 계약과 2개 import 진입점이며 이전 성공 실행과 중복 합산하지 않는다. HWP5/HWPX의 빈 문서 읽기·한글/이모지 삽입·첫 빈 문단 Enter·저장/재열기·undo/redo, 독립 CFB/ZIP/XML 메타데이터·리소스 검사, 할당 실패, 구역/단 자식 바이트 보존 및 음성 검사가 실제 통과했다. wall 48.263초, 합산 최고 RSS 2,635,056KiB, guard 발동 없음, 소유 PGID 최종 잔류 0이었다. 첫 두 컴파일 오류와 수정 뒤의 성공 로그를 모두 보존한다. 이는 집중 Native 증거이며 전체 코어·최종 ABI/SDK·브라우저·두 데모 배포 검증을 대신하지 않는다.
 
-
 ## 현대 신규 HWP5 후속의 근거와 미실행 gate
 
 공식 한컴 revision1.3 PDF SHA256 `1d1da9e6fe22563ae2c5285bbbfc6762974fb7f002278084cbc11e5266bdc782`의 표15–18·33·43–46·58·129를 직접 대조했다. 표33의 전체 길이72 표기와 필드 폭 합 `68+2+4=74`는 원문 모순이다. 필드 자체를 추측해 보충하거나 삭제하지 않고 명시된 border2/strike4의 순서·버전 조건을 적용한다. 자체 strict reader의 border offset68/strike offset70/독립색 크기74는 별도로 대조한 제품 계약이며 공식 원문의 오기를 해결했다는 주장이 아니다. 참조 markdown의 구현 주석은 구현 근거가 아니다.
@@ -38,3 +37,9 @@ HWPX는 `mimetype`, `version.xml`, `META-INF/container.xml`, `Contents/content.h
 ## 2026-12-29 실제 새 문서와 한컴 인쇄 검증
 
 위의 미실행 표기는 당시 준비 단계에 해당합니다. Chrome에서 새 문서를 만들고 본문을 입력해 저장한 HWP와 HWPX를 다시 열었습니다. 한 문단과 세 문단을 각각 선택해 여백을 바꾼 네 파일 모두 Mac 한컴오피스 한글 Viewer 12.31.10에서 한 쪽으로 인쇄됐고 공백을 제외한 추출 본문도 입력과 일치했습니다. HWP의 열기 실패를 분리한 실험은 [새 구역의 하위 레코드](hwp5-new-section-children.md), HWPX의 실제 여백과 HWP의 비교는 [문단 단위](paragraph-measure-units.md), 편집 과정은 [선택과 Tab](canvas-editing-keys.md)에 기록했습니다. 이 실험에서 독립색 서식과 기존의 손상 문서 복구는 검증하지 않았습니다.
+
+## 2026-12-30 새 문서의 한글 줄 나눔
+
+기본 바탕글은 한글을 글자 단위로, 영문을 단어 단위로 나눈다. `defaults.korean_line_break`를 HWP 문단 모양의 비트 7과 HWPX `breakNonLatinWord`에 함께 반영한다. [한컴의 줄 나눔 규칙](hancom-line-layout.md#줄-나눔)에서 한글 글자 단위는 `KEEP_WORD`다. 이 정책은 새 문서만 만들 때 쓰며, 기존 문서에 기록된 단위는 그대로 읽고 변환한다.
+
+Chrome에서 같은 216자 문단을 새 HWP·HWPX에 입력하고 자동으로 나뉜 줄을 드래그해 왼쪽 여백을 10pt 늘렸다. Mac 한컴오피스 한글 Viewer 12.31.10의 인쇄 PDF를 144dpi로 대조했을 때 처음에는 29,452픽셀이 달랐다. 같은 파일을 새로 인쇄해도 차이가 재현됐다. HWP의 한글 단위 비트 또는 HWPX의 한글 단위 속성 한 쪽만 바꾸면 각각 상대 형식의 결과와 같아졌다. 줄 격자 설정만 바꿔서는 결과가 바뀌지 않았다. 두 방향으로 변환한 사본은 각 원본의 줄 나눔을 유지했다. 수정 후 편집기에서 새로 작성해 저장한 두 파일의 한 쪽은 픽셀과 줄별 추출 글자가 모두 일치했다.

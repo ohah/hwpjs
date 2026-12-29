@@ -16,3 +16,4 @@ pub const line_spacing: u32 = 160; // percent
 pub const tab_spacing: u32 = 4000; // 40pt
 pub const first_number: u16 = 1;
 pub const alignment: enum { left } = .left;
+pub const korean_line_break: enum { character } = .character;

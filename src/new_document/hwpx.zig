@@ -107,7 +107,10 @@ const header_suffix =
         .left => "LEFT",
     }) ++ "\" vertical=\"BASELINE\"/>" ++
     "<hh:heading type=\"NONE\" idRef=\"0\" level=\"0\"/>" ++
-    "<hh:breakSetting breakLatinWord=\"KEEP_WORD\" breakNonLatinWord=\"BREAK_WORD\" widowOrphan=\"0\" keepWithNext=\"0\" keepLines=\"0\" pageBreakBefore=\"0\" lineWrap=\"BREAK\"/>" ++
+    // For Korean, Hancom wraps KEEP_WORD at character boundaries.
+    "<hh:breakSetting breakLatinWord=\"KEEP_WORD\" breakNonLatinWord=\"" ++ (switch (defaults.korean_line_break) {
+        .character => "KEEP_WORD",
+    }) ++ "\" widowOrphan=\"0\" keepWithNext=\"0\" keepLines=\"0\" pageBreakBefore=\"0\" lineWrap=\"BREAK\"/>" ++
     "<hp:switch><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">" ++
     paragraph_distances ++ "</hp:case><hp:default>" ++ paragraph_distances ++ "</hp:default></hp:switch>" ++
     "<hh:border borderFillIDRef=\"1\" offsetLeft=\"0\" offsetRight=\"0\" offsetTop=\"0\" offsetBottom=\"0\" connect=\"0\" ignoreMargin=\"0\"/>" ++

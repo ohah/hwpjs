@@ -73,7 +73,9 @@ pub fn createWithProfile(a: std.mem.Allocator, profile: profiles.Profile) ![]u8 
     var paragraph: [profiles.maximum.paragraph_bytes]u8 = @splat(0);
     put(u32, &paragraph, 0, (switch (defaults.alignment) {
         .left => @as(u32, 1 << 2),
-    }) | (1 << 7));
+    }) | (switch (defaults.korean_line_break) {
+        .character => @as(u32, 1 << 7),
+    }));
     put(u32, &paragraph, 24, defaults.line_spacing);
     if (profile == .modern_5_0_3_0) {
         put(u32, &paragraph, Paragraph.modern_spacing_offset, 0); // percent

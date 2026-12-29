@@ -53,6 +53,10 @@ fn inspectHwp(bytes: []const u8) !void {
             try std.testing.expect(face.substitute == null and face.type_info == null and face.default_utf16 == null);
             faces += 1;
         }
+        if (record.tag == 25) {
+            // Latin words stay together. Korean lines can break at a character.
+            try std.testing.expectEqual(@as(u8, 0x80), record.payload[0] & 0xe0);
+        }
         if (record.tag == 26) {
             const style = try @import("../hwp5/docinfo/style.zig").Style.parse(record.payload);
             try std.testing.expectEqual(@as(i16, 1042), style.language_id);
@@ -191,6 +195,7 @@ fn inspectHwpx(bytes: []const u8) !void {
         const decoded = try archive.decode(entry, 1024 * 1024);
         defer a.free(decoded);
         if (std.mem.eql(u8, entry.name, "Contents/header.xml")) {
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, decoded, "breakLatinWord=\"KEEP_WORD\" breakNonLatinWord=\"KEEP_WORD\""));
             const begin = "<hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">";
             const start = (std.mem.indexOf(u8, decoded, begin) orelse return error.MissingDistanceCase) + begin.len;
             const middle = "</hp:case><hp:default>";
