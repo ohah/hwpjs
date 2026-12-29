@@ -9,8 +9,10 @@ export function hwp5DrawingGeometry(source) {
     !Array.isArray(source.outer_margins)
   )
     throw new Error('UnsupportedHwp5DrawingObjectExtension');
-  const flags = hwp5ObjectFlags(source.flags);
+  // A locked text box still occupies the same space. Keep the lock on the display source.
+  const flags = hwp5ObjectFlags(source.flags, { allowObservedLock: source.kind_id === 0x24726563 });
   return {
+    ...(flags.locked && { locked: true }),
     size_protected: flags.size_protected,
     geometry: {
       width: source.width,

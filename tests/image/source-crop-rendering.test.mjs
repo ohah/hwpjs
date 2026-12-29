@@ -185,6 +185,7 @@ test('proposed legacy full source crop maps all pixels into unchanged 96x48 dest
 });
 for (const [version, layout] of [
   [0x05000300, 'effects_only'],
+  [0x05000302, 'dimensions8'],
   [0x05000304, 'dimensions8'],
   [0x05000400, 'dimensions8'],
   [0x05000500, 'dimensions8'],

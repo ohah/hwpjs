@@ -207,7 +207,12 @@ export function layoutHwp5PageContent(
       throw new Error('MissingHwp5PageSources');
     content = withHwp5LineOverlayAnchors(content);
     content = withHwp5PageAreaDeclarations(content);
-    const pageContent = { ...content, pageSettings, paragraphFlows };
+    const pageContent = {
+      ...content,
+      pageSettings,
+      paragraphFlows,
+      ...(roots.olePlaceholders && { oles: roots.olePlaceholders }),
+    };
     let layout = withListDrawings(layoutPageContent)(pageContent, measure, maxRows, options);
     if (layout.state !== 'paginated' && !layout.error?.startsWith('Pending')) {
       // A picture on a line takes the room of its caption along.

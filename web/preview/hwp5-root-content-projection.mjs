@@ -1,4 +1,5 @@
 import { projectHwp5PolygonRoots } from './hwp5-polygon-content-projection.mjs';
+import { hwp5OlePlaceholders } from './hwp5-ole-placeholders.mjs';
 import { projectedHwp5ChartRootKeys } from './hwp5-chart-roots.mjs';
 import { projectHwp5RectangleContent } from './hwp5-rectangle-content-projection.mjs';
 import { projectHwp5GroupContent } from './hwp5-group-content-projection.mjs';
@@ -27,6 +28,23 @@ export function projectHwp5RootContent(content) {
           },
         }
       : projected;
+  }
+
+  // Keep the text-box paragraphs in mixed drawings when only an OLE preview is missing.
+  if (
+    content.hwp5ChartUnresolved?.length &&
+    content.currentParagraphFlows?.some((row) => row.host === 'drawing')
+  ) {
+    const olePlaceholders = hwp5OlePlaceholders(content);
+    if (olePlaceholders) {
+      const projected = projectHwp5RootContent({
+        ...content,
+        hwp5Drawings: roots.filter((row) => row.source.kind_id !== 0x246f6c65),
+      });
+      return projected.state === 'projected'
+        ? { ...projected, olePlaceholders, content: { ...projected.content, hwp5Drawings: roots } }
+        : projected;
+    }
   }
 
   const ellipseKeys = new Set(

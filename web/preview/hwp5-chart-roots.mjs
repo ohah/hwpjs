@@ -19,18 +19,18 @@ export function projectedHwp5ChartRootKeys(content) {
       root.anchorUnit !== target.anchorUnit
     )
       continue;
-    const expected = target.owner.geometry,
-      actual = root.source;
-    if (
-      Object.keys(expected).every((field) =>
-        Array.isArray(expected[field])
-          ? Array.isArray(actual[field]) &&
-            actual[field].length === expected[field].length &&
-            expected[field].every((v, i) => v === actual[field][i])
-          : expected[field] === actual[field],
-      )
-    )
+    if (matchesHwp5OwnerGeometry(target.owner.geometry, root.source))
       keys.add(key(root.section, root.controlNode));
   }
   return keys;
+}
+
+export function matchesHwp5OwnerGeometry(expected, actual) {
+  return Object.keys(expected).every((field) =>
+    Array.isArray(expected[field])
+      ? Array.isArray(actual[field]) &&
+        actual[field].length === expected[field].length &&
+        expected[field].every((v, i) => v === actual[field][i])
+      : expected[field] === actual[field],
+  );
 }

@@ -2,7 +2,10 @@
 export function hwp5PictureTailLayout(version) {
   return version === 0x05010001 || version === 0x05010100
     ? 'with_alpha9'
-    : version === 0x05000500 || version === 0x05000400 || version === 0x05000304
+    : version === 0x05000500 ||
+        version === 0x05000400 ||
+        version === 0x05000304 ||
+        version === 0x05000302
       ? 'dimensions8'
       : version === 0x05000300
         ? 'effects_only'
