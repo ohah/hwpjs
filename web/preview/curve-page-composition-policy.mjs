@@ -4,7 +4,12 @@ export function curvePageCompositionConnected(content, overrides = []) {
     content.pageSettings?.length !== 1 ||
     content.createdTables?.length ||
     content.oles?.length ||
-    content.hwp5PageNumberSource ||
+    (content.hwp5PageNumberSource &&
+      !(
+        content.format === 'hwp5' &&
+        content.curveTextSources?.length &&
+        content.curveTextSources.every((item) => item.source?.hwp5Curve && item.source.text)
+      )) ||
     overrides.some((value) => value !== undefined)
   )
     return false;
@@ -15,6 +20,7 @@ export function curvePageCompositionConnected(content, overrides = []) {
   )
     return false;
   if (
+    !content.hwp5PageNumberSource &&
     roots.every(
       (root) =>
         root.source.geometry?.treat_as_character === false &&
@@ -32,6 +38,7 @@ export function curvePageCompositionConnected(content, overrides = []) {
     return true;
   if (content.ellipses?.length) return false;
   if (
+    !content.hwp5PageNumberSource &&
     roots.every(
       (root) =>
         root.source.geometry?.treat_as_character === true &&

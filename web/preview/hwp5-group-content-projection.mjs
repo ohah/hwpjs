@@ -131,9 +131,33 @@ export function assembleHwp5GroupContent(content) {
     (polygon ? polygons : rectangles).push(current);
     if (bindings.length) drawings.push(current);
   }
+  const groupCurves = projectHwp5GroupCurves(
+    content,
+    captionedGroups.containers,
+    geometry.curveBindings,
+    text.bindings,
+  );
+  const curveTextSources = groupCurves.filter((curve) => curve.source.text);
+  const curveOwners = new Map(
+    curveTextSources.map((curve) => [
+      `${curve.section}:${curve.curveNode}`,
+      curve.source.text.list_node,
+    ]),
+  );
+  if (curveOwners.size !== curveTextSources.length) return fail('AmbiguousHwp5GroupText');
+  for (const paragraph of text.paragraphs) {
+    const link = paragraph.drawingText;
+    if (!link) continue;
+    const list = curveOwners.get(`${paragraph.section}:${link.drawingNode}`);
+    if (list !== undefined && list === link.listNode) link.textNode = list;
+  }
   if (
     text.bindings.some(
       (binding) =>
+        !(
+          binding.kind === 'body' &&
+          curveOwners.get(`${binding.section}:${binding.drawingNode}`) === binding.listNode
+        ) &&
         !drawings.some(
           (row) => row.section === binding.section && row.drawingNode === binding.drawingNode,
         ) &&
@@ -160,7 +184,8 @@ export function assembleHwp5GroupContent(content) {
       ...content,
       paragraphs: markGroupAnchors(text.paragraphs, captionedGroups.containers),
       containers: captionedGroups.containers,
-      groupCurves: projectHwp5GroupCurves(content, captionedGroups.containers),
+      groupCurves,
+      ...(curveTextSources.length ? { curveTextSources } : {}),
       rectangles,
       polygons,
       drawings,

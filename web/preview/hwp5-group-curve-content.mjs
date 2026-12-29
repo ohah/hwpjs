@@ -5,7 +5,7 @@ import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { strokeDashPattern } from './stroke-dash-pattern.mjs';
 
-export function projectHwp5GroupCurves(content, containers) {
+export function projectHwp5GroupCurves(content, containers, geometry = [], bindings = []) {
   const curves = [];
   for (const parent of containers) {
     const context = parent.source.group_context;
@@ -17,14 +17,14 @@ export function projectHwp5GroupCurves(content, containers) {
     };
     for (const child of parent.source.shape_children) {
       if (child.kind !== 'curve') continue;
-      const curve = projectCurve(content, parent, child.node, group);
+      const curve = projectCurve(content, parent, child.node, group, geometry, bindings);
       if (curve) curves.push(curve);
     }
   }
   return curves;
 }
 
-function projectCurve(content, parent, curveNode, group) {
+function projectCurve(content, parent, curveNode, group, geometry, bindings) {
   const { section, hostParagraph, anchorUnit, containerNode } = parent;
   const unique = (rows) => {
     const same = (rows ?? []).filter(
@@ -42,12 +42,47 @@ function projectCurve(content, parent, curveNode, group) {
     style?.owner_node !== containerNode ||
     raw.raw_points.length < 2 ||
     raw.raw_points.length > 65537 ||
-    raw.segments.length !== raw.raw_points.length - 1 ||
-    (content.hwp5DrawingBodies ?? []).some(
-      (body) => body.section === section && body.ownerNode === curveNode,
-    )
+    raw.segments.length !== raw.raw_points.length - 1
   )
     return null;
+
+  const bodies = (content.hwp5DrawingBodies ?? []).filter(
+    (body) => body.section === section && body.ownerNode === curveNode,
+  );
+  let text, frame;
+  if (bodies.length) {
+    const body = bodies[0];
+    const owners = geometry.filter((row) => row.section === section && row.curveNode === curveNode);
+    const members = bindings.filter(
+      (row) => row.section === section && row.drawingNode === curveNode,
+    );
+    const owner = owners[0],
+      member = members[0];
+    if (
+      bodies.length !== 1 ||
+      body.kind !== 'body' ||
+      owners.length !== 1 ||
+      members.length !== 1 ||
+      member.kind !== 'body' ||
+      member.listNode !== body.listNode ||
+      member.text?.list_node !== body.listNode ||
+      member.controlNode !== owner.controlNode ||
+      body.controlNode !== owner.controlNode ||
+      owner.parentContainer !== containerNode ||
+      owner.rootAnchor !== group.root_anchor ||
+      owner.hostParagraph !== hostParagraph ||
+      owner.anchorUnit !== anchorUnit ||
+      owner.rendering.angle !== 0 ||
+      owner.rendering.flip.some(Boolean) ||
+      !Number.isInteger(body.source.last_width) ||
+      body.source.last_width <= 0 ||
+      content.hwp5CurvePointErrors?.some((row) => row.section === section)
+    )
+      return null;
+    // HWP5 uses the body LIST_HEADER as both text owner and list identity.
+    text = { ...member.text, node: body.listNode, last_width: body.source.last_width };
+    frame = { rendering: owner.rendering, component_sizes: { original: owner.original } };
+  }
 
   const points = raw.raw_points;
   const first = points[0];
@@ -61,6 +96,23 @@ function projectCurve(content, parent, curveNode, group) {
     // The format identifies curved knot intervals. Use sampled cubic interpolation for
     // preview, without interpreting source knots as controls or asserting native parity.
     localCommands = catmullRomCommands(closed ? points.slice(0, -1) : points, { closed }).commands;
+  } else if (text && raw.segments.every((kind) => kind === 0 || kind === 1)) {
+    // A straight interval ends the spline. Its endpoints must not pull the
+    // adjacent arc outside the group's frame.
+    localCommands = [{ kind: 'moveTo', x: first[0], y: first[1] }];
+    for (let i = 0; i < raw.segments.length;) {
+      if (raw.segments[i] === 0) {
+        i++;
+        localCommands.push({ kind: 'lineTo', x: points[i][0], y: points[i][1] });
+        continue;
+      }
+      const start = i;
+      while (raw.segments[i] === 1) i++;
+      const run = catmullRomCommands(points.slice(start, i + 1));
+      if (!run.commands) return null;
+      for (let k = 1; k < run.commands.length; k++) localCommands.push(run.commands[k]);
+    }
+    if (closed) localCommands.push({ kind: 'closePath' });
   }
   const matrix = hwpRenderingMatrix(local.matrix);
   if (!matrix || !localCommands) return null;
@@ -96,6 +148,7 @@ function projectCurve(content, parent, curveNode, group) {
     section,
     curveNode,
     parentContainer: containerNode,
+    ...(text ? { hostParagraph, anchorUnit } : {}),
     owner: {
       anchor_node: group.root_anchor,
       paragraph: hostParagraph + 1,
@@ -104,7 +157,8 @@ function projectCurve(content, parent, curveNode, group) {
     source: {
       node: curveNode,
       sourceOnly: true,
-      common: { group_context: group, flow: { z_order: 0 } },
+      ...(text ? { text } : {}),
+      common: { group_context: group, flow: { z_order: 0 }, ...frame },
       hwp5Curve: { geometry: { state: 'resolved', commands, bounds }, paintPlan },
     },
   };

@@ -34,6 +34,7 @@ export function projectHwp5GroupGeometry(content) {
       polygons = [],
       pictureBindings = [],
       lineBindings = [],
+      curveBindings = [],
       ellipseBindings = [];
     for (const section of new Set(
       (content.hwp5DrawingComponents ?? []).map((row) => row.section),
@@ -126,6 +127,16 @@ export function projectHwp5GroupGeometry(content) {
             drawingNode: row.component_node,
             source: { ...polygon.source, group_context: context, rendering },
           });
+        } else if (kind === 'curve') {
+          curveBindings.push({
+            ...binding,
+            curveNode: row.component_node,
+            controlNode: anchor.controlNode,
+            parentContainer: row.owner_node,
+            rootAnchor: root.component_node,
+            original: { width: row.original_width, height: row.original_height },
+            rendering: { ...rendering, matrix_error: null },
+          });
         } else if (kind === 'line')
           lineBindings.push({
             ...binding,
@@ -166,6 +177,7 @@ export function projectHwp5GroupGeometry(content) {
       polygons,
       pictureBindings,
       lineBindings,
+      curveBindings,
       ellipseBindings,
     };
   } catch (error) {
