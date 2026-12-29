@@ -22,8 +22,8 @@ fn rawOracle(bytes: []const u8, modern: bool) !void {
     try std.testing.expectEqual(@as(u32, if (modern) 0x05000300 else 0x05000107), try int(u32, header, 32));
     try std.testing.expectEqual(@as(u32, 0), try int(u32, header, 36));
     const body = try file.readStream(a, "/BodyText/Section0");
-    const tags: []const u16 = if (modern) &.{ 66, 67, 68, 71, 73, 74, 74, 75, 71 } else &.{ 66, 67, 68, 71, 73, 71 };
-    const levels: []const u16 = if (modern) &.{ 0, 1, 1, 1, 2, 2, 2, 2, 1 } else &.{ 0, 1, 1, 1, 2, 1 };
+    const tags: []const u16 = if (modern) &.{ 66, 67, 68, 71, 73, 74, 74, 75, 75, 75, 71 } else &.{ 66, 67, 68, 71, 73, 71 };
+    const levels: []const u16 = if (modern) &.{ 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1 } else &.{ 0, 1, 1, 1, 2, 1 };
     var offset: usize = 0;
     var notes: usize = 0;
     for (tags, levels, 0..) |tag, level, index| {
@@ -87,7 +87,7 @@ fn typedOracle(bytes: []const u8, modern: bool) !void {
     try std.testing.expectEqual(@as(usize, 1), report.definitions);
     try std.testing.expectEqual(@as(usize, 1), report.pages);
     try std.testing.expectEqual(@as(usize, if (modern) 2 else 0), report.note_shapes);
-    try std.testing.expectEqual(@as(usize, if (modern) 1 else 0), report.borders);
+    try std.testing.expectEqual(@as(usize, if (modern) 3 else 0), report.borders);
     var notes: usize = 0;
     for (tree.nodes) |node| switch (node.record.value) {
         .note_shape => |shape| {

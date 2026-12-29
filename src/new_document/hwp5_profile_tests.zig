@@ -34,7 +34,7 @@ test "new document HWP5 profiles emit complete gated records and preserve prior 
         try std.testing.expectEqualSlices(u8, previous.payload, record.payload);
     }
     try std.testing.expect((try previous_body.next()) == null);
-    try std.testing.expectEqual(@as(usize, 3), additions);
+    try std.testing.expectEqual(@as(usize, 5), additions); // Two notes and three page borders.
     for ([_][]const u8{ legacy, modern }, [_]u32{ 0x05000107, 0x05000300 }) |bytes, expected_version| {
         var file = try cfb.File.open(a, bytes, .{ .strict = true });
         defer file.deinit();

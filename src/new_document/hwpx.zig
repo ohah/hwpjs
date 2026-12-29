@@ -61,8 +61,20 @@ const manifest = declaration ++
     "</opf:spine>" ++
     "</opf:package>";
 
+// The initial zero distances agree in both branches. On editing, the
+// HwpUnitChar case stores real distances and the fallback stores twice those.
+const paragraph_distances =
+    "<hh:margin>" ++
+    "<hc:intent value=\"0\" unit=\"HWPUNIT\"/>" ++
+    "<hc:left value=\"0\" unit=\"HWPUNIT\"/>" ++
+    "<hc:right value=\"0\" unit=\"HWPUNIT\"/>" ++
+    "<hc:prev value=\"0\" unit=\"HWPUNIT\"/>" ++
+    "<hc:next value=\"0\" unit=\"HWPUNIT\"/>" ++
+    "</hh:margin>" ++
+    "<hh:lineSpacing type=\"PERCENT\" value=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.line_spacing}) ++ "\" unit=\"HWPUNIT\"/>";
+
 const header_prefix = declaration ++
-    "<hh:head xmlns:hh=\"http://www.hancom.co.kr/hwpml/2011/head\" xmlns:hc=\"http://www.hancom.co.kr/hwpml/2011/core\" version=\"1.5\" secCnt=\"1\">" ++
+    "<hh:head xmlns:hp=\"http://www.hancom.co.kr/hwpml/2011/paragraph\" xmlns:hh=\"http://www.hancom.co.kr/hwpml/2011/head\" xmlns:hc=\"http://www.hancom.co.kr/hwpml/2011/core\" version=\"1.5\" secCnt=\"1\">" ++
     std.fmt.comptimePrint("<hh:beginNum page=\"{0d}\" footnote=\"{0d}\" endnote=\"{0d}\" pic=\"{0d}\" tbl=\"{0d}\" equation=\"{0d}\"/>", .{defaults.first_number}) ++
     "<hh:refList>" ++
     "<hh:fontfaces itemCnt=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_languages.len}) ++ "\">";
@@ -96,14 +108,8 @@ const header_suffix =
     }) ++ "\" vertical=\"BASELINE\"/>" ++
     "<hh:heading type=\"NONE\" idRef=\"0\" level=\"0\"/>" ++
     "<hh:breakSetting breakLatinWord=\"KEEP_WORD\" breakNonLatinWord=\"BREAK_WORD\" widowOrphan=\"0\" keepWithNext=\"0\" keepLines=\"0\" pageBreakBefore=\"0\" lineWrap=\"BREAK\"/>" ++
-    "<hh:margin>" ++
-    "<hc:intent value=\"0\" unit=\"HWPUNIT\"/>" ++
-    "<hc:left value=\"0\" unit=\"HWPUNIT\"/>" ++
-    "<hc:right value=\"0\" unit=\"HWPUNIT\"/>" ++
-    "<hc:prev value=\"0\" unit=\"HWPUNIT\"/>" ++
-    "<hc:next value=\"0\" unit=\"HWPUNIT\"/>" ++
-    "</hh:margin>" ++
-    "<hh:lineSpacing type=\"PERCENT\" value=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.line_spacing}) ++ "\" unit=\"HWPUNIT\"/>" ++
+    "<hp:switch><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">" ++
+    paragraph_distances ++ "</hp:case><hp:default>" ++ paragraph_distances ++ "</hp:default></hp:switch>" ++
     "<hh:border borderFillIDRef=\"1\" offsetLeft=\"0\" offsetRight=\"0\" offsetTop=\"0\" offsetBottom=\"0\" connect=\"0\" ignoreMargin=\"0\"/>" ++
     "<hh:autoSpacing eAsianEng=\"0\" eAsianNum=\"0\"/>" ++
     "</hh:paraPr>" ++

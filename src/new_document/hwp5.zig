@@ -138,7 +138,8 @@ pub fn createWithProfile(a: std.mem.Allocator, profile: profiles.Profile) ![]u8 
             try append(a, &body, 74, 2, encoded.bytes[0..encoded.len]);
         }
         const border = try section_writer.pageBorder(section_defaults.border);
-        try append(a, &body, 75, 2, &border);
+        // The viewer reads three positional slots even without a visible border.
+        for (0..3) |_| try append(a, &body, 75, 2, &border);
     }
 
     // Table 138: one equal-width column, no separator line.

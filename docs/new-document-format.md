@@ -34,3 +34,7 @@ HWPX는 `mimetype`, `version.xml`, `META-INF/container.xml`, `Contents/content.h
 별도 narrowemit3 후보에서 같은 현대 factory/구역 소스 후상을 사용하여 blank·text·빈2×2 table을 실제 생성·재열기·이력 검사하고 exclusive 저장했다. Main은 그 세 파일의 실제 CLI Markdown 읽기 성공을 확인했다고 전달했다. 이 증거는 정규 Web/Core 생성이나 실제 한글 수용의 증거가 아니다. 이전 본문의 소스 준비/실행0 표기는 해당 과거 준비 단계의 기록이다.
 
 새 scoped canonical 후속은 tree63268d1f873a5985d195233b1678665dc7993279에 현대 생성19경로를 전상 정확 대조 후 격리 통합하며, 기본 생성 진입점의 계약은 [새 문서 명령](new-document-command.md)이 소유한다. canonical 후보의 새 WASM·정상 SDK·브라우저 실행은 아직 하지 않았다. 명시 legacy·기존 문서 무업그레이드·공식 명세26/observed28와 쪽 테두리 표시12/필드14의 구분을 유지한다.
+
+## 2026-12-29 실제 새 문서와 한컴 인쇄 검증
+
+위의 미실행 표기는 당시 준비 단계에 해당합니다. Chrome에서 새 문서를 만들고 본문을 입력해 저장한 HWP와 HWPX를 다시 열었습니다. 한 문단과 세 문단을 각각 선택해 여백을 바꾼 네 파일 모두 Mac 한컴오피스 한글 Viewer 12.31.10에서 한 쪽으로 인쇄됐고 공백을 제외한 추출 본문도 입력과 일치했습니다. HWP의 열기 실패를 분리한 실험은 [새 구역의 하위 레코드](hwp5-new-section-children.md), HWPX의 실제 여백과 HWP의 비교는 [문단 단위](paragraph-measure-units.md), 편집 과정은 [선택과 Tab](canvas-editing-keys.md)에 기록했습니다. 이 실험에서 독립색 서식과 기존의 손상 문서 복구는 검증하지 않았습니다.

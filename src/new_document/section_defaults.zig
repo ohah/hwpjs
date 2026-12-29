@@ -34,8 +34,7 @@ pub fn note(layout: Note.Layout, kind: Note.attributes.Kind) Note.Shape {
 }
 
 /// Table136: 5 mm inside of the paper, header/footer excluded, paper fill region.
-/// ID0 is the existing optional-one-based 'no border resource' policy. One
-/// record is authored: table129 does not require three page-border records.
+/// ID0 selects no border resource for the common, even and odd page slots.
 pub const border: Border = .{
     .flags = 1,
     .left = 1417,

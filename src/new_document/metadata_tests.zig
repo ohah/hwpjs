@@ -190,6 +190,15 @@ fn inspectHwpx(bytes: []const u8) !void {
         try std.testing.expectEqual(entry.name.len, local_name_len);
         const decoded = try archive.decode(entry, 1024 * 1024);
         defer a.free(decoded);
+        if (std.mem.eql(u8, entry.name, "Contents/header.xml")) {
+            const begin = "<hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/HwpUnitChar\">";
+            const start = (std.mem.indexOf(u8, decoded, begin) orelse return error.MissingDistanceCase) + begin.len;
+            const middle = "</hp:case><hp:default>";
+            const split = std.mem.indexOfPos(u8, decoded, start, middle) orelse return error.MissingDistanceFallback;
+            const end = std.mem.indexOfPos(u8, decoded, split + middle.len, "</hp:default></hp:switch>") orelse return error.MissingDistanceEnd;
+            try std.testing.expectEqualStrings(decoded[start..split], decoded[split + middle.len .. end]);
+            try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, decoded[start..split], "value=\"0\" unit=\"HWPUNIT\""));
+        }
         if (std.mem.endsWith(u8, entry.name, ".xml") or std.mem.endsWith(u8, entry.name, ".hpf")) {
             _ = try xml.document.visit(a, decoded, .{ .validate_namespaces = true }, .{ .context = &metadata, .on_tag = XmlMetadata.onTag });
         }
