@@ -8,17 +8,26 @@ pub fn eligible(tree: Tree, template: usize, paragraph: model.Paragraph) bool {
     inline for (.{ "field_attributes", "formula_results", "range_tags" }) |field| {
         if (@field(paragraph, field)) |items| if (items.len != 0) return false;
     }
-    if (paragraph.tokens.len != 1) return false;
-    const token = paragraph.tokens[0];
-    if (token.kind != .control or token.encoding != .utf16le or token.start_unit != 0 or !std.mem.eql(u8, token.raw, &.{ 13, 0 })) return false;
+    const omitted = paragraph.tokens.len == 0;
+    if (omitted) {
+        if (paragraph.source_node == null or paragraph.declared_units != 1) return false;
+    } else {
+        if (paragraph.tokens.len != 1) return false;
+        const token = paragraph.tokens[0];
+        if (token.kind != .control or token.encoding != .utf16le or token.start_unit != 0 or !std.mem.eql(u8, token.raw, &.{ 13, 0 })) return false;
+    }
     const node = tree.nodes[template];
     if (node.parent != null or node.record.value != .header or node.subtree_end <= template or node.subtree_end > tree.nodes.len) return false;
     const header = node.record.value.header;
     if (header.extra.len != 0 or (header.merge_tracking orelse 0) != 0 or header.range_tag_count != 0) return false;
+    // Some original paragraphs count just the terminator but omit PARA_TEXT.
+    // A removed token from a real text record does not prove this case.
+    if (omitted and (header.characterUnits() != 1 or header.control_mask != 0)) return false;
     var child = template + 1;
     while (child < node.subtree_end) {
         const entry = tree.nodes[child];
         if (entry.parent != template or entry.subtree_end != child + 1) return false;
+        if (omitted and entry.record.framing.tag == 67) return false;
         // Character runs and stale line caches do not create visible content.
         if (entry.record.framing.tag != 67 and entry.record.framing.tag != 68 and entry.record.framing.tag != 69) return false;
         child = entry.subtree_end;

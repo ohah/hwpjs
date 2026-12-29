@@ -12,6 +12,9 @@ export function hwp5ParagraphBeforeGap(gap, row, paragraph) {
     row.kind !== 'text' ||
     row.startUnit !== 0 ||
     typeof row.text !== 'string' ||
+    // The paginator couples a blank line with this gap and can hide both
+    // when the section and the original paragraph permit it.
+    (row.text === '' && row.endUnit === 0) ||
     row.text.includes('\ufffc') ||
     row.paragraphShape?.spacingFormat !== 'hwp5' ||
     paragraph?.tableCell ||

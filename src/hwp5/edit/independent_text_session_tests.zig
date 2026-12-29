@@ -343,6 +343,9 @@ test "H5 independent session omitted empty paragraph noop keeps absence flags an
     const presence = try session.displayTextPresence(0, 1);
     try std.testing.expect(presence.observed_empty);
     try std.testing.expectEqual(@as(usize, 0), presence.token_count);
+    const flow = try session.paragraphFlow(a, 0);
+    defer a.free(flow);
+    try std.testing.expect(flow[1].empty_line_eligible);
     var history = try History.initV2(a, session, .{ .max_entries = 8 });
     defer history.deinit();
     try std.testing.expect(try history.apply(session, .{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = 16, .end_unit = 16, .utf8 = "x" } }));

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { hwp5ParagraphBeforeGap } from '../../web/preview/hwp5-paragraph-before-gap.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
 import {
@@ -96,6 +97,33 @@ test('empty lines hide at the end of a page whose last line has its space below 
     pages(rows, [flow(0), flow(1), flow(2, empty), flow(3, empty), flow(4)]).map((row) => row[2]),
     [0, 0, 0, 0, 1],
   );
+});
+
+test('only proven HWP5 empty lines can hide together with the space above them', () => {
+  const before = { ...gap(1, 15), paragraphBefore: true };
+  const layout = (text, eligible, hide) => {
+    const row = { ...line(1, 16, 10, text), paragraphShape: { spacingFormat: 'hwp5' } };
+    const space = hwp5ParagraphBeforeGap(before, row, { text });
+    const result = paginateBodyRows(
+      [line(0, 96), space, row, line(2, 14)],
+      { ...setting, hide_first_empty_line: hide },
+      [flow(0), flow(1, { empty_line_eligible: eligible }), flow(2)],
+    );
+    assert.equal(result.state, 'paginated');
+    return result.rows.map((r) => [r.pageOrdinal, r.height]);
+  };
+  assert.deepEqual(layout('', true, true), [
+    [0, 96],
+    [0, 0],
+    [1, 14],
+  ]);
+  for (const out of [layout('', true, false), layout('', false, true), layout('글', false, true)])
+    assert.deepEqual(out, [
+      [0, 96],
+      [1, 15],
+      [1, 16],
+      [1, 14],
+    ]);
 });
 
 const table = (offset, more = {}) => ({
