@@ -213,3 +213,56 @@ test('한컴 대체 글꼴의 숫자 폭은 원래 HFT 두 종류에서만 보�
   );
   assert.equal(measure('hwp5', 'HCI Poppy', { attributes: 65 })('3'), 4.97);
 });
+
+test('대체 지정이 없는 돋움체의 한글과 숫자 폭은 한컴 인쇄에 맞추고 명시된 글꼴은 유지한다', () => {
+  const width = (format, extra = {}, name = '돋움체') => {
+    const meta =
+      format === 'hwpx'
+        ? {
+            format,
+            font: { face: name, type: 'TTF', isEmbedded: '0', binaryItemIDRef: null },
+            typeInfo: { familyType: 'FCAT_GOTHIC', proportion: '9' },
+          }
+        : { attributes: 97, typeInfo: [2, 11, 6, 9, 0, 1, 1, 1, 1, 1], defaultName: 'DotumChe' };
+    const faces = ['hangul', 'latin', 'other', 'symbol'].map((language) => ({
+      language,
+      id: 1,
+      name,
+    }));
+    const measure = createMeasuredFontWidth({
+      format,
+      fontFaces: faces,
+      characterFontReferences: [{ id: 2, fontIds: Array(7).fill(1) }],
+      fontFaceMetadata: faces.map(({ name: _name, ...id }) => ({
+        ...id,
+        substitute: null,
+        ...meta,
+        ...extra,
+      })),
+    });
+    return (text) =>
+      measure({ id: 2, height: 1200, italic: false }, { text }, 0, 'text', text, '16px sans-serif');
+  };
+  for (const format of ['hwpx', 'hwp5']) {
+    const glyph = width(format);
+    assert.equal(glyph('한'), 16 * 0.97);
+    assert.equal(glyph('5'), 16 * 0.55);
+    assert.equal(glyph('('), 16 * 0.313);
+    assert.equal(glyph('.'), 16 * 0.27);
+    assert.equal(glyph('·'), 16 * 0.294);
+    assert.equal(glyph('a'), 8);
+    assert.equal(glyph(' '), 8);
+    assert.equal(width(format, { substitute: {} })('한'), 16);
+    assert.equal(width(format, { typeInfo: null })('한'), 16);
+    assert.equal(width(format, {}, '굴림체')('한'), 16);
+  }
+  for (const font of [
+    { type: 'HFT', isEmbedded: '0' },
+    { type: 'TTF', isEmbedded: '1' },
+    { type: 'TTF', isEmbedded: '0', binaryItemIDRef: 'font1' },
+    { type: 'TTF' },
+  ])
+    assert.equal(width('hwpx', { font: { face: '돋움체', ...font } })('한'), 16);
+  assert.equal(width('hwp5', { attributes: 98 })('한'), 16);
+  assert.equal(width('hwp5', { defaultName: 'Other' })('한'), 16);
+});

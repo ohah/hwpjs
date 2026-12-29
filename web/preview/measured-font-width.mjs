@@ -25,6 +25,38 @@ function plainHft(format, source) {
 
 const dotumPunctuation = { '(': 0.313, ')': 0.313, '*': 0.498, ',': 0.258, '.': 0.27, '/': 0.374 };
 
+// When DotumChe is missing, Viewer prints this monospaced TTF with
+// HCRDotum. Preserve other faces, substitutes and embedded font metrics.
+function dotumCheFallback(format, { metadata }, text) {
+  const info = metadata?.typeInfo;
+  if (!info || metadata.substitute !== null) return null;
+  if (format === 'hwpx') {
+    const font = metadata.font;
+    if (
+      metadata.format !== 'hwpx' ||
+      font?.type !== 'TTF' ||
+      font.face !== '돋움체' ||
+      !['0', 'false'].includes(font.isEmbedded) ||
+      font.binaryItemIDRef ||
+      info.familyType !== 'FCAT_GOTHIC' ||
+      info.proportion !== '9'
+    )
+      return null;
+  } else if (
+    ![65, 97].includes(metadata.attributes) ||
+    !Array.isArray(info) ||
+    info.length !== 10 ||
+    info[0] !== 2 ||
+    info[3] !== 9 ||
+    (metadata.defaultName && metadata.defaultName !== 'DotumChe')
+  )
+    return null;
+  if (/^[가-힣]$/.test(text)) return 0.97;
+  if (/^[0-9]$/.test(text)) return 0.55;
+  if (text === '·') return 0.294;
+  return dotumPunctuation[text] ?? null;
+}
+
 export function createMeasuredFontWidth(content) {
   const sourceAt = createCharacterFontSource(content);
   // The number of a note or of the page is shown in the place of its mark.
@@ -65,6 +97,10 @@ export function createMeasuredFontWidth(content) {
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
+    if (source?.name === '돋움체') {
+      const em = dotumCheFallback(content.format, source, text);
+      if (em !== null) return pixels() * em || null;
+    }
     // Italic letters stand as far apart as the upright ones, and bold ones in most fonts.
     const bold = shape.bold === true ? boldRoom(source, text) : 0,
       advance = documentCharacterAdvance(text, source);
