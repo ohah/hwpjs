@@ -55,6 +55,8 @@ test('Canvas crossing label edit rebases generated table and preserves exact dir
   assert.equal(h.controller.history('undo'), true);
   assert.equal((await h.flush()).error, undefined);
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, before);
+  h.paint();
+  await Promise.resolve();
   assert.equal(h.controller.history('redo'), true);
   assert.equal((await h.flush()).error, undefined);
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, after);
@@ -260,6 +262,8 @@ test('Canvas numeric formula input with generated body table preserves independe
   assert.equal(h.controller.history('undo'), true);
   assert.equal((await h.flush()).error, undefined);
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, before);
+  h.paint();
+  await Promise.resolve();
   assert.equal(h.controller.history('redo'), true);
   assert.equal((await h.flush()).error, undefined);
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, after);
@@ -312,9 +316,12 @@ test('Canvas anchored drawing host preserves original objects table position and
   assert.equal(
     (await h.send({ kind: 'splice', section: 0, paragraph: 0, startUnit: 0, endUnit: 1, text: '' }))
       .error,
-    'ProtectedInlineControl',
+    // Removing this drawing is a document transaction while the new table is pending.
+    'UnsupportedInsertPendingTable',
   );
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, before);
+  h.paint();
+  await Promise.resolve();
   assert.equal(h.controller.history('redo'), true);
   assert.equal((await h.flush()).error, undefined);
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, after);
@@ -390,6 +397,8 @@ test('Canvas source input with generated table rebases anchor and preserves full
     'InvalidXmlCharacter',
   );
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, before);
+  h.paint();
+  await Promise.resolve();
   assert.equal(h.controller.history('redo'), true);
   const redone = await h.flush();
   assert.equal(redone.error, undefined);
@@ -488,6 +497,7 @@ test('Canvas blank generated cell selection retains owner without issuing a sour
     options: { ...options, rows: 1, width: 14400, rowHeight: 1000 },
   });
   assert.equal(created.error, undefined);
+  h.paint();
   const box = h.renderer.layout().boxes.find((box) => box.createdCell?.column === 1);
   dispatchCanvasEvent(h.canvas, 'pointerdown', {
     pointerId: 1,
@@ -514,6 +524,7 @@ test('Canvas generated cell composition commits through native identity and roll
     unit: 0,
     options: { ...options, rows: 1, width: 14400, rowHeight: 1000 },
   });
+  h.paint();
   const box = h.renderer.layout().boxes.find((box) => box.createdCell?.column === 1);
   dispatchCanvasEvent(h.canvas, 'pointerdown', {
     pointerId: 1,
@@ -544,7 +555,9 @@ test('Canvas generated cell composition commits through native identity and roll
   dispatchCanvasEvent(h.input, 'compositionend');
   await Promise.resolve();
   assert.equal(h.requests.length, 1);
-  assert.equal(h.requests[0].kind, 'created-cell-text');
+  assert.equal(h.requests[0].kind, 'created-cell-splice');
+  const { row, column, startUnit, endUnit, text } = h.requests[0];
+  assert.deepEqual([row, column, startUnit, endUnit, text], [0, 1, 0, 0, '조합😀<&']);
   assert.equal(h.requests[0].identity, created.identity);
   assert.equal(h.requests[0].paragraph, undefined);
   const changed = await h.flush();
@@ -563,6 +576,8 @@ test('Canvas generated cell composition commits through native identity and roll
   const undone = await h.flush();
   assert.equal(undone.error, undefined);
   assert.equal(undone.content.createdTables[0].cells[1].text, '');
+  h.paint();
+  await Promise.resolve();
   assert.equal(h.controller.history('redo'), true);
   const redone = await h.flush();
   assert.equal(redone.error, undefined);

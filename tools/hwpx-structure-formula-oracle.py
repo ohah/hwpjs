@@ -91,6 +91,16 @@ def verify(data):
         texts[0].text = result
         for text in texts[1:]:
             text.text = None
+        # The input cell and its calculated result reflow their containing table.
+        # Derive the exact owners from the source, including the table's host.
+        parents = {child: parent for parent in expected.iter() for child in parent}
+        for changed in [numeric[0], field]:
+            node = parents.get(changed)
+            while node is not None:
+                if node.tag == P + 'p':
+                    for cache in node.findall(P + 'linesegarray'):
+                        node.remove(cache)
+                node = parents.get(node)
         if signature(expected) != signature(actual):
             raise ValueError('complete XML mismatch: ' + difference(expected, actual))
 
