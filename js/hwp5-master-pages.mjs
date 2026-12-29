@@ -4,17 +4,23 @@ const uint = (value, max = 0xffffffff) => Number.isInteger(value) && value >= 0 
 export function decodeHwp5MasterPages(bytes) {
   const report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   if (report === null) return null;
+  const trailing = report.last_page ?? report.numbered_page;
   if (
     !uint(report.flags) ||
     !uint(report.first_node) ||
     !uint(report.end_node) ||
     report.first_node >= report.end_node ||
     !Array.isArray(report.pages) ||
-    (report.last_page != null &&
-      (!uint(report.last_page.first_node) ||
-        !uint(report.last_page.end_node) ||
-        report.last_page.first_node < report.end_node ||
-        report.last_page.first_node >= report.last_page.end_node ||
+    (report.numbered_page != null &&
+      (report.last_page != null ||
+        !uint(report.numbered_page.page_number, 0xfffffffc) ||
+        report.numbered_page.page_number === 0)) ||
+    (report.last_page != null && (report.last_page.page_number ?? 0) !== 0) ||
+    (trailing != null &&
+      (!uint(trailing.first_node) ||
+        !uint(trailing.end_node) ||
+        trailing.first_node < report.end_node ||
+        trailing.first_node >= trailing.end_node ||
         report.pages.at(-1)?.side !== 'other')) ||
     report.pages.some(
       (page) =>

@@ -30,11 +30,12 @@ export function attachHwp5MasterPages(editor, content) {
           objects: report.pages.some((page) => page.objects),
         });
       // The body is between the two lists. Keep their ranges disjoint.
-      if (report?.last_page)
+      const trailing = report?.last_page ?? report?.numbered_page;
+      if (trailing)
         content.masterPageRanges.push({
           section,
-          first: report.last_page.first_node,
-          end: report.last_page.end_node,
+          first: trailing.first_node,
+          end: trailing.end_node,
           objects: true,
         });
     } catch (error) {

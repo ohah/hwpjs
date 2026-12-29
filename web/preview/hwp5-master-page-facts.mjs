@@ -5,7 +5,7 @@ const character = (unit) => (unit ? String.fromCharCode(unit) : '');
 
 /**
  * The master pages of an HWP file, in the form of `readMasterPages`. The engine names the side of
- * each one. Only the recognized trailing list has a known last-page placement.
+ * each one. A trailing list targets the last page or a page within the section.
  */
 export function readHwp5MasterPages(editor) {
   const masters = new Map(),
@@ -16,8 +16,9 @@ export function readHwp5MasterPages(editor) {
     const report = editor.masterPages(section);
     const extras = [];
     for (const [page, { side, empty, numbers }] of (report?.pages ?? []).entries()) {
-      const last = report.last_page != null && page === report.pages.length - 1;
-      if (side === 'other' && !last) continue;
+      const trailing =
+        page === report.pages.length - 1 && (report.last_page ?? report.numbered_page);
+      if (side === 'other' && !trailing) continue;
       const key = `${section}:${page}`;
       masters.set(key, {
         key,
@@ -33,8 +34,8 @@ export function readHwp5MasterPages(editor) {
           suffix: character(suffix),
         })),
       });
-      if (last) {
-        extras.push({ key, page: 'last', overlaps: false });
+      if (trailing) {
+        extras.push({ key, page: report.numbered_page?.page_number ?? 'last', overlaps: false });
         continue;
       }
       if (side !== 'even') odd = key;

@@ -189,8 +189,10 @@ test('HWP5 keeps body paragraphs between ordinary and last-page master ranges', 
       { ...page, side: 'other' },
     ],
   };
-  const decode = (last_page) =>
-    decodeHwp5MasterPages(new TextEncoder().encode(JSON.stringify({ ...wire, last_page })));
+  const decode = (last_page, numbered_page) =>
+    decodeHwp5MasterPages(
+      new TextEncoder().encode(JSON.stringify({ ...wire, last_page, numbered_page })),
+    );
   const report = decode({ first_node: 25, end_node: 42 });
   const editor = {
     sectionCount: () => 1,
@@ -235,6 +237,25 @@ test('HWP5 keeps body paragraphs between ordinary and last-page master ranges', 
   });
   assert.deepEqual(input.masterPageSourceErrors, []);
   assert.deepEqual(hwp5MasterPageProjection(input).content.paragraphs, [rows[1]]);
+  const range = { first_node: 25, end_node: 42, page_number: 2 };
+  const numbered = { ...editor, masterPages: () => decode(null, range) };
+  const chosen = readHwp5MasterPages(numbered);
+  const pages = [11, 12, 13].map((number) => ({ section: 0, number }));
+  assert.deepEqual(
+    placeMasterPages(
+      { ...chosen, masters: [...chosen.masters.values()] },
+      {},
+      { state: 'paginated', pages },
+    ).map((x) => x.keys),
+    [['0:0'], ['0:1'], ['0:0']],
+  );
+  assert.deepEqual(
+    attachHwp5MasterPages(numbered, { ...input }).masterPageRanges,
+    input.masterPageRanges,
+  );
+  assert.throws(() => decode(report.last_page, range), /InvalidHwp5MasterPages/);
+  for (const page_number of [0, -1, 1.5, 0xfffffffd, '1'])
+    assert.throws(() => decode(null, { ...range, page_number }), /InvalidHwp5MasterPages/);
   assert.throws(() => decode({ first_node: 7, end_node: 35 }), /InvalidHwp5MasterPages/);
   assert.throws(() => decode({ first_node: 25, end_node: 25 }), /InvalidHwp5MasterPages/);
   assert.equal(
