@@ -551,6 +551,7 @@ export function paginateBodyRows(
           anchorKey = `${current.ordinal}:${columnOrdinal}:${key}`;
         const anchorY = paragraphAnchors.get(anchorKey) ?? cursor;
         reservation = reserveTableVerticalFlow(row.tableVerticalSource, {
+          movedFirstBand: attempt === 1 && row.bandOrdinal === 0,
           anchorY,
           occupiedBottom: cursor,
           // A shifted header must still fit together with its first body row.

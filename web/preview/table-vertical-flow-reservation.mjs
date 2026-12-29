@@ -82,7 +82,18 @@ export function reserveTableVerticalFlow(source, bounds) {
         height,
       };
   }
-  if (source.flow_with_text && bottom > pageBottom)
+  if (source.flow_with_text && bottom > pageBottom) {
+    // 새 단으로 옮긴 뒤에도 위쪽 간격 때문에 넘치면 캡션을 포함한 첫 묶음을 단 위에 둡니다.
+    if (
+      bounds.movedFirstBand === true &&
+      source.has_caption === true &&
+      !source.allow_overlap &&
+      offset > 0 &&
+      anchorY === pageTop &&
+      occupiedBottom === pageTop
+    )
+      return { state: 'reserved', requestedY, y: pageTop, bottom: pageTop + height, gap: 0 };
     return { state: 'next-page', requestedY, height };
+  }
   return { state: 'reserved', requestedY, y, bottom, gap: y - occupiedBottom };
 }

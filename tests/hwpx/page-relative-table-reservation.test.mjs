@@ -56,3 +56,35 @@ test('page-relative alignment is fixed and cannot clamp to occupied flow', () =>
   );
   assert.deepEqual(source, original);
 });
+
+test('only a moved captioned first band can lose a positive gap on an empty column', () => {
+  const source = {
+    geometry: { treat_as_character: false, vertical_offset: 1500 },
+    vertical_relative: 2,
+    vertical_alignment: 0,
+    flow_with_text: true,
+    has_caption: true,
+    allow_overlap: false,
+  };
+  const bounds = { anchorY: 100, occupiedBottom: 100, height: 890, pageTop: 100, pageBottom: 1000 };
+  const retry = { ...bounds, movedFirstBand: true };
+  assert.equal(reserveTableVerticalFlow(source, bounds).state, 'next-page');
+  assert.deepEqual(reserveTableVerticalFlow(source, retry), {
+    state: 'reserved',
+    requestedY: 120,
+    y: 100,
+    bottom: 990,
+    gap: 0,
+  });
+  assert.equal(reserveTableVerticalFlow(source, { ...retry, height: 880 }).gap, 20);
+  assert.equal(
+    reserveTableVerticalFlow(source, { ...retry, height: 901 }).error,
+    'TableVerticalFlowHeightOverflow',
+  );
+  assert.equal(
+    reserveTableVerticalFlow(source, { ...retry, occupiedBottom: 105 }).state,
+    'next-page',
+  );
+  for (const change of [{ has_caption: false }, { allow_overlap: true }])
+    assert.equal(reserveTableVerticalFlow({ ...source, ...change }, retry).state, 'next-page');
+});
