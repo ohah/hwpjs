@@ -111,7 +111,18 @@ test "new document HWP5 empty paragraph newline save reopen undo redo" {
     try std.testing.expectEqualSlices(u8, left, reread);
     const reread_right = try reopened.copyText(a, 0, 1);
     defer a.free(reread_right);
-    try std.testing.expectEqualSlices(u8, right, reread_right);
+    // The live split has an explicit CR. Saving omits its text record, but
+    // the reopened paragraph must still accept text before the implicit CR.
+    try std.testing.expectEqual(@as(usize, 0), reread_right.len);
+    try reopened.apply(.{ .splice_text = .{ .section = 0, .paragraph = 1, .start_unit = 0, .end_unit = 0, .utf8 = "둘B" } });
+    const filled = try reopened.save(a, .{ .allow_stale_layout = true });
+    defer a.free(filled.bytes);
+    const edited = try edit.Session.open(a, filled.bytes);
+    defer edited.close();
+    try std.testing.expectEqual(@as(usize, 2), try edited.paragraphCount(0));
+    const second = try edited.copyText(a, 0, 1);
+    defer a.free(second);
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("둘B\r")), second);
     try std.testing.expect(try history.undo(session));
     const restored = try session.save(a, .{});
     defer a.free(restored.bytes);
