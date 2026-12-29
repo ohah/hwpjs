@@ -429,6 +429,12 @@ test('빈 틀과 외부 그림, 끝 표식이 없는 누름틀은 보존을 검�
   assert.deepEqual(exported.sourceWarnings, [click]);
   assert.deepEqual(exported.warningCodes, ['PreservedUnclosedClick']);
   assert.equal(exported.lossless, false);
+  await assert.rejects(forward([{ kind: 'tracked_change', count: 1 }]), (error) => {
+    assert.equal(error.message, 'ConversionLossRejected');
+    assert.match(error.report.preserved, /작성자 이름과 변경 기록이 파일에 남을 수/);
+    assert.deepEqual(error.report.notPreserved, ['tracked_change 1']);
+    return true;
+  });
   await assert.rejects(forward([link]), /ConversionLossRejected/);
   await assert.rejects(forward([{ ...click, unclosedClickStarts: 2 }]), /ConversionLossRejected/);
   for (const rows of [

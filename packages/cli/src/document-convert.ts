@@ -233,6 +233,9 @@ async function wholeDocument(
     lineBreakPolicy: '유효한 줄 배치 기록을 옮기고 필요하면 다시 조판',
     losses,
   });
+  if (report.targetFormat === 'hwpx' && losses.some(({ kind }) => kind === 'tracked_change'))
+    report.preserved +=
+      ' (HWPJS에서 원본 정보를 복원하기 위해 작성자 이름과 변경 기록이 파일에 남을 수 있습니다.)';
   if (sourceCode === 'PreservedUnclosedClick')
     report.preserved +=
       ' (누름틀 시작 표식과 해당 문단을 유지했습니다. 원본에 끝 표식이 없어 편집 범위를 확인할 수 없습니다.)';

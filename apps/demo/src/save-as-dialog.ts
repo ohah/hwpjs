@@ -185,28 +185,32 @@ export function askSaveAs(
         const click = field?.unclosedClickStarts && !field.blockedLinkCount;
         const blocked = field?.blockedLinkCount;
         const truncated = result.losses.length === 1 && result.losses[0].discardedLineStarts;
-        message.textContent = click
-          ? (field.preservedUnclosedClick
-              ? '누름틀 시작 표식과 해당 문단을 유지합니다. '
-              : '누름틀 시작 표식을 유지합니다. ') +
-            '원본에 끝 표식이 없어 편집 범위를 확인할 수 없습니다.'
-          : blocked
-            ? '실행 위험이 있는 링크는 빠집니다. 표시된 글은 남습니다.' +
-              (field?.unclosedClickStarts
-                ? ' 누름틀 시작 표식은 남지만 끝 표식이 없어 편집 범위를 확인할 수 없습니다.'
-                : '')
-            : truncated
-              ? '문단 길이를 넘는 줄 시작 위치는 빠집니다. 문단의 글은 유지되며 줄바꿈이 달라질 수 있습니다.'
-              : linked
-                ? '그림의 위치와 연결 경로는 유지됩니다. 그림을 보려면 원래 경로에 그림 파일이 있어야 합니다.'
-                : frame
-                  ? '원본에 ' +
-                    frame +
-                    ' 데이터가 비어 있습니다. 빈 ' +
-                    frame +
-                    ' 틀과 문서에 포함된 파일은 유지됩니다.'
-                  : (format === 'hwpx' ? 'HWPX' : 'HWP') +
-                    '로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
+        const tracking =
+          format === 'hwpx' && result.losses.some((loss) => loss.kind === 'tracked_change');
+        message.textContent = tracking
+          ? '아래 항목은 HWPX에서 일부 기능을 잃을 수 있습니다. HWPJS에서 원본 정보를 복원하기 위해 작성자 이름과 변경 기록이 파일에 남을 수 있습니다.'
+          : click
+            ? (field.preservedUnclosedClick
+                ? '누름틀 시작 표식과 해당 문단을 유지합니다. '
+                : '누름틀 시작 표식을 유지합니다. ') +
+              '원본에 끝 표식이 없어 편집 범위를 확인할 수 없습니다.'
+            : blocked
+              ? '실행 위험이 있는 링크는 빠집니다. 표시된 글은 남습니다.' +
+                (field?.unclosedClickStarts
+                  ? ' 누름틀 시작 표식은 남지만 끝 표식이 없어 편집 범위를 확인할 수 없습니다.'
+                  : '')
+              : truncated
+                ? '문단 길이를 넘는 줄 시작 위치는 빠집니다. 문단의 글은 유지되며 줄바꿈이 달라질 수 있습니다.'
+                : linked
+                  ? '그림의 위치와 연결 경로는 유지됩니다. 그림을 보려면 원래 경로에 그림 파일이 있어야 합니다.'
+                  : frame
+                    ? '원본에 ' +
+                      frame +
+                      ' 데이터가 비어 있습니다. 빈 ' +
+                      frame +
+                      ' 틀과 문서에 포함된 파일은 유지됩니다.'
+                    : (format === 'hwpx' ? 'HWPX' : 'HWP') +
+                      '로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
         list.replaceChildren(
           ...result.losses.map((loss) => {
             const row = doc.createElement('li');
@@ -215,13 +219,15 @@ export function askSaveAs(
           }),
         );
         report.hidden = false;
-        accept.textContent = click
-          ? '시작 표식 유지하고 저장'
-          : linked
-            ? '외부 그림 연결 유지하고 저장'
-            : frame
-              ? '빈 ' + frame + ' 틀 유지하고 저장'
-              : '빼고 저장';
+        accept.textContent = tracking
+          ? '확인하고 저장'
+          : click
+            ? '시작 표식 유지하고 저장'
+            : linked
+              ? '외부 그림 연결 유지하고 저장'
+              : frame
+                ? '빈 ' + frame + ' 틀 유지하고 저장'
+                : '빼고 저장';
       } catch (error) {
         if (settled) return;
         close();

@@ -68,6 +68,26 @@ test('what HWPX leaves out is listed before the file is given', async () => {
   assert.equal(saves, 2);
 });
 
+test('saving HWPX with review data warns about retained authors even alongside other losses', async () => {
+  const { role, choice } = open('hwp5', async (format) => ({
+    format,
+    bytes: new Uint8Array([1]),
+    losses: [
+      { kind: 'tracked_change', count: 1 },
+      { kind: 'video', count: 1 },
+    ],
+  }));
+  role('save-as-format').value = 'hwpx';
+  fire(role('accept-save-as'), 'click');
+  await settle();
+  const [message, list] = role('save-as-losses').children;
+  assert.match(message.textContent, /작성자 이름과 변경 기록이 파일에 남을 수/);
+  assert.equal(list.children.length, 2);
+  assert.equal(role('accept-save-as').textContent, '확인하고 저장');
+  fire(role('cancel-save-as'), 'click');
+  assert.equal(await choice, undefined);
+});
+
 test('an HWPX document can be saved as HWP, and cancelling saves nothing', async () => {
   const { role, choice } = open('hwpx', async () => assert.fail());
   const [hwp, hwpx] = role('save-as-format').children;
