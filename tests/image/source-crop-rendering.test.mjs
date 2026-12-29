@@ -132,6 +132,22 @@ test('width-zero solid borders paint the bitmap and a hairline at the displayed 
     ],
   );
   assert.deepEqual(picture, original);
+  const hwpx = {
+    crop: picture.crop,
+    imageSource: {
+      state: 'observed',
+      borderState: 'hairline',
+      effectsState: 'empty',
+      hairlineRgb: 0x123456,
+    },
+  };
+  marks.length = 0;
+  assert.equal(paintInlinePicture(ctx, bitmap, { picture: hwpx, ...dest }, 0, 0), true);
+  assert.deepEqual(marks, ['image', [0.16, 'round', '#123456', 0, 0, 96, 48]]);
+  marks.length = 0;
+  hwpx.imageSource.effectsState = 'unsupported';
+  assert.equal(paintInlinePicture(ctx, bitmap, { picture: hwpx, ...dest }, 0, 0), true);
+  assert.deepEqual(marks, ['image']);
   const plan = (source, tail = {}) =>
     hwp5PictureBorderPlan({
       source: { ...picture.source, ...source },

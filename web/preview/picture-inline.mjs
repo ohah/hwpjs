@@ -4,8 +4,7 @@ import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { pictureCropSourceOptions } from './picture-crop-source.mjs';
 import { hasFinitePictureCrop } from './picture-source-validation.mjs';
 import { inlinePictureMargins } from './inline-picture-box.mjs';
-import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
-import { paintPictureBorder } from './picture-border-paint.mjs';
+import { paintPictureBorder, pictureBorderPlan } from './picture-border-paint.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 import { paintPictureShadow } from './picture-shadow-paint.mjs';
 export const picturePositionKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
@@ -62,7 +61,7 @@ export function paintInlinePicture(
   item,
   x,
   y,
-  border = hwp5PictureBorderPlan(item.picture),
+  border = pictureBorderPlan(item.picture),
 ) {
   const shadow = hwp5PictureShadowPlan(item.picture);
   if (shadow.state === 'unavailable') return false;

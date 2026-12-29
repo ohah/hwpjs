@@ -1,5 +1,13 @@
 # 그림 소유 위치의 임시 일괄 조회
 
+## 가는 실선의 색 전달
+
+`picture_image_source.zig`는 그림의 바로 아래에 `hp:lineShape`가 한 개일 때만 해석한다. 두께 0, `SOLID`, `ROUND`, `NORMAL` 윤곽, 불투명, 화살표와 효과가 없는 조합을 명시한 경우에 한한다. 효과 요소는 없거나 비어 있어야 한다. 중복·다른 네임스페이스·추가 속성·본문·필수값 누락은 지원하지 않는다.
+
+`picture_owner_batch_report.zig`는 이 조합을 `border_state = hairline`과 24비트 정수 `hairline_rgb`로 전달한다. 빨강과 파랑 값이 다르면 첫 조회에서 문서의 색상 인코딩을 읽어 이 응답에서 재사용한다. 한컴 10.0.0.5060의 COLORREF는 RGB로 바꾼다. 해석에 실패하면 해당 선만 `unsupported`로 둔다. 두 채널이 같으면 순서를 바꿔도 같은 색이어서 별도 조회하지 않는다.
+
+`js/hwpx-picture-owners.mjs`는 `hairline`에만 유효한 색을 요구하며 기존 `absent`·`unsupported` 응답도 읽는다. 잘못된 조합은 이미지 부가 정보의 오류로만 처리한다. 원본 그림의 소유 문단·노드와 저장 XML은 수정하지 않는다. [그림 테두리 표시 및 검증](hwp5-picture-border-color.md)에 확인 범위를 기록했다.
+
 그림 내부 caption 문단의 소속은 [그림 캡션 코어](hwpx-picture-caption-core.md)에 분리합니다.
 
 ## main f8ff0b26 기반 분리 검증 (2026-10-16)

@@ -15,14 +15,17 @@ const Observed = struct {
     alpha_raw: ?[]const u8 = null,
     unknown_attributes: usize = 0,
     effects_state: enum { absent, empty, unsupported } = .absent,
-    border_state: enum { absent, unsupported } = .absent,
+    border_state: enum { absent, unsupported, hairline } = .absent,
+    // Source byte order. The batch report applies the document color profile.
+    hairline_rgb: ?u32 = null,
 };
 
 pub fn observe(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !Observed {
     var image_node: ?usize = null;
     var effects_node: ?usize = null;
     var unsupported_effects = false;
-    var has_border = false;
+    var line: ?usize = null;
+    var unsupported_line = false;
     var child = tree.elements[picture].first_child;
     while (child) |node| : (child = tree.elements[node].next_sibling) {
         const element = tree.elements[node];
@@ -38,13 +41,15 @@ pub fn observe(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !O
                 effects_node = node;
             }
         }
-        if (element.name.local.equals("lineShape", false)) has_border = true;
+        if (element.name.local.equals("lineShape", false)) {
+            if (line != null or !element.is(doc.paragraph_uri, "lineShape")) unsupported_line = true;
+            line = node;
+        }
     }
     const image = image_node orelse return error.MissingPictureImage;
     if (tree.elements[image].first_child != null or !gaps.empty(tree, image)) return error.UnsupportedPictureImageContent;
 
     var result: Observed = .{ .image_node = image };
-    if (has_border) result.border_state = .unsupported;
     var tag = try attrs.parseStartTag(a, tree, image);
     defer tag.deinit(a);
     for (tag.attributes) |attribute| {
@@ -75,7 +80,51 @@ pub fn observe(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !O
     } else if (effects_node) |node| {
         result.effects_state = if (try emptyEffects(a, tree, node)) .empty else .unsupported;
     }
+    if (line) |node| {
+        result.border_state = .unsupported;
+        if (!unsupported_line and result.effects_state != .unsupported) {
+            result.hairline_rgb = hairline(a, tree, node) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => null,
+            };
+            if (result.hairline_rgb != null) result.border_state = .hairline;
+        }
+    }
     return result;
+}
+
+// HWPX table 220. Only an explicit, undecorated, opaque, centered
+// width-zero solid can be drawn without changing the bitmap placement.
+fn hairline(a: std.mem.Allocator, tree: *const trees.Tree, node: usize) !?u32 {
+    if (tree.elements[node].first_child != null or !gaps.empty(tree, node)) return null;
+    const required = .{
+        .{ "width", "0" },            .{ "style", "SOLID" },         .{ "alpha", "0" },
+        .{ "endCap", "ROUND" },       .{ "outlineStyle", "NORMAL" }, .{ "headStyle", "NORMAL" },
+        .{ "tailStyle", "NORMAL" },   .{ "headfill", "0" },          .{ "tailfill", "0" },
+        .{ "headSz", "SMALL_SMALL" }, .{ "tailSz", "SMALL_SMALL" },
+    };
+    var tag = try attrs.parseStartTag(a, tree, node);
+    defer tag.deinit(a);
+    var matched: u16 = 0;
+    var color: ?u32 = null;
+    for (tag.attributes) |attribute| {
+        if (try xml.namespaces.isDeclaration(attribute.name)) continue;
+        const value = try attribute.value.toUtf8(a, 32);
+        defer a.free(value);
+        if (attribute.name.equals("color", false)) {
+            color = @import("../model/rgb_color.zig").xml(value) orelse return null;
+            continue;
+        }
+        var found = false;
+        inline for (required, 0..) |pair, i| {
+            if (attribute.name.equals(pair[0], false) and std.mem.eql(u8, value, pair[1])) {
+                matched |= 1 << i;
+                found = true;
+            }
+        }
+        if (!found) return null;
+    }
+    return if (matched == (1 << required.len) - 1) color else null;
 }
 
 fn emptyEffects(a: std.mem.Allocator, tree: *const trees.Tree, node: usize) !bool {
@@ -131,4 +180,30 @@ test "picture image source refuses missing or non-leaf image and flags occupied 
     const absent_result = try observe(a, &absent, 1);
     try std.testing.expectEqual(.absent, absent_result.effects_state);
     try std.testing.expectEqualStrings("", absent_result.effect_raw.?);
+}
+
+test "picture hairline requires one exact direct undecorated line and no unsupported effect" {
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const a = scratch.allocator();
+    const start = "<hs:sec xmlns:hs='http://www.hancom.co.kr/hwpml/2011/section' xmlns:hp='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:hc='http://www.hancom.co.kr/hwpml/2011/core'><hp:pic><hc:img/>";
+    const end = "</hp:pic></hs:sec>";
+    const attrs_text = " style='SOLID' width='0' endCap='ROUND' headStyle='NORMAL' tailStyle='NORMAL' headSz='SMALL_SMALL' tailSz='SMALL_SMALL' headfill='0' tailfill='0' outlineStyle='NORMAL'";
+    const mark = "<hp:lineShape" ++ attrs_text;
+    const valid = mark ++ " color='#01a2F3' alpha='0'/>";
+    const tree = try trees.parse(a, start ++ valid ++ "<hp:effects/>" ++ end, .section, 0, 0, .{});
+    const observed = try observe(a, &tree, 1);
+    try std.testing.expectEqual(.hairline, observed.border_state);
+    try std.testing.expectEqual(@as(?u32, 0x01a2f3), observed.hairline_rgb);
+    for ([_][]const u8{
+        valid ++ valid,                                                  valid ++ "<hc:lineShape/>",                            valid ++ "<hp:effects><hp:shadow/></hp:effects>",
+        "<hc:lineShape" ++ attrs_text ++ " color='#000000' alpha='0'/>", mark ++ " color='#000000' alpha='1'/>",                mark ++ " color='#abcdef'/>",
+        mark ++ " color='#000000' alpha='0' hc:extra='1'/>",             mark ++ " color='#000000' alpha='0'>x</hp:lineShape>", mark ++ " color='#xyzxyz' alpha='0'/>",
+        "<hp:lineShape color='#123456' style='SOLID' width='0'/>",
+    }) |bad| {
+        const other = try trees.parse(a, try std.mem.concat(a, u8, &.{ start, bad, end }), .section, 0, 0, .{});
+        const unsupported = try observe(a, &other, 1);
+        try std.testing.expectEqual(.unsupported, unsupported.border_state);
+        try std.testing.expectEqual(@as(?u32, null), unsupported.hairline_rgb);
+    }
 }

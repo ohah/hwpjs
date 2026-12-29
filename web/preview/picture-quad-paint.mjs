@@ -1,5 +1,4 @@
-import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
-import { paintPictureBorder } from './picture-border-paint.mjs';
+import { paintPictureBorder, pictureBorderPlan } from './picture-border-paint.mjs';
 import { pictureQuadTransform } from './picture-quad-transform.mjs';
 import { paintInlinePicture } from './picture-inline.mjs';
 
@@ -7,7 +6,7 @@ import { paintInlinePicture } from './picture-inline.mjs';
 export function paintPictureQuad(ctx, bitmap, picture, corners, origin) {
   const placement = pictureQuadTransform(corners, origin);
   if (placement.state !== 'mapped') return false;
-  const border = hwp5PictureBorderPlan(picture);
+  const border = pictureBorderPlan(picture);
   let painted;
   ctx.save();
   try {

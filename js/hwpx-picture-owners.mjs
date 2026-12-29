@@ -62,7 +62,12 @@ function decodeImageSource(source, uint) {
     !raw(source.alpha_raw) ||
     !uint(source.unknown_attributes) ||
     !['absent', 'empty', 'unsupported'].includes(source.effects_state) ||
-    !['absent', 'unsupported'].includes(source.border_state)
+    !['absent', 'unsupported', 'hairline'].includes(source.border_state) ||
+    (source.border_state === 'hairline'
+      ? !uint(source.hairline_rgb) ||
+        source.hairline_rgb > 0xffffff ||
+        source.effects_state === 'unsupported'
+      : source.hairline_rgb != null)
   )
     return { state: 'unsupported', reason: 'InvalidPictureImageSource' };
   return {
@@ -76,5 +81,6 @@ function decodeImageSource(source, uint) {
     unknownAttributes: source.unknown_attributes,
     effectsState: source.effects_state,
     borderState: source.border_state,
+    ...(source.border_state === 'hairline' && { hairlineRgb: source.hairline_rgb }),
   };
 }

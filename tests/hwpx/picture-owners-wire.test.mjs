@@ -95,3 +95,42 @@ test('picture owner keeps its legacy result when optional image source data is i
     reason: 'InvalidPictureImageSource',
   });
 });
+
+test('a picture hairline carries canonical RGB without changing legacy owner rows', () => {
+  const image = {
+    state: 'observed',
+    image_node: 6,
+    resource_id: 'image1',
+    bright_raw: null,
+    contrast_raw: null,
+    effect_raw: null,
+    alpha_raw: null,
+    unknown_attributes: 0,
+    effects_state: 'absent',
+    border_state: 'hairline',
+    hairline_rgb: 0x123456,
+  };
+  const decode = (patch) =>
+    decodePictureOwners(wire([{ ...row, image_source: { ...image, ...patch } }]), {
+      includeImageSource: true,
+    })[0];
+  const { imageSource, owner } = decode({});
+  assert.equal(imageSource.borderState, 'hairline');
+  assert.equal(imageSource.hairlineRgb, 0x123456);
+  assert.equal(decode({ hairline_rgb: 0 }).imageSource.hairlineRgb, 0);
+  for (const patch of [
+    { hairline_rgb: -1 },
+    { hairline_rgb: 0x1000000 },
+    { hairline_rgb: null },
+    { hairline_rgb: '0' },
+    { hairline_rgb: 1.2 },
+    { hairline_rgb: undefined },
+    { border_state: 'absent' },
+    { border_state: 'unsupported' },
+    { effects_state: 'unsupported' },
+  ]) {
+    const invalid = decode(patch);
+    assert.deepEqual(invalid.owner, owner);
+    assert.equal(invalid.imageSource.reason, 'InvalidPictureImageSource');
+  }
+});
