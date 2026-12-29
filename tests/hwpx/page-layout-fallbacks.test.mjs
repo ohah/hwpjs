@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectCellPageCuts } from '../../web/preview/table-cell-page-projection.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
+import { planCellPageCuts } from '../../web/preview/table-cell-page-cuts.mjs';
 import { planMeasuredCellCuts } from '../../web/preview/table-measured-cell-cuts.mjs';
 import { nestedItemPageSlice } from '../../web/preview/nested-item-page-slice.mjs';
 import { sourceTableRowHorizontals } from '../../web/preview/source-table-row-horizontals.mjs';
@@ -453,4 +454,86 @@ test('a line with an object may run past a page that lets tables do so', () => {
   assert.equal(runsPastPage({ ...row, text: '\ufffc' }, boxes), true);
   assert.equal(runsPastPage({ ...row, text: '글' }, boxes), false);
   assert.equal(runsPastPage({ ...row, text: '\ufffc' }, { ...boxes, paper: {} }), false);
+});
+
+test('a line ending at the accumulated height stays in its cell and real overflow is refused', () => {
+  const height = 255.59999999999997;
+  const band = Object.freeze({ start: 230.04, end: 255.6 });
+  const result = planCellPageCuts(height, [band], height);
+  assert.equal(result.state, 'planned', result.error);
+  assert.equal(result.fragments[0].end, height);
+  for (const bad of [
+    { start: height, end: 255.6 },
+    { ...band, end: height + 1 / 75 },
+  ])
+    assert.equal(planCellPageCuts(height, [bad], height).error, 'InvalidTableCellCuts');
+  const { table, measured } = staggered();
+  for (const [id, flow] of measured.flows) {
+    flow.rows = [line(id, id * 10, 230.04, 25.56)];
+    flow.height = 255.6;
+  }
+  measured.grid.height = height;
+  measured.grid.rows = [height];
+  for (const cell of measured.grid.cells) cell.height = height;
+  const projected = projectCellPageCuts(
+    table,
+    measured,
+    result,
+    [{ x: 0, y: 0, pageOrdinal: 0 }],
+    options,
+  );
+  assert.equal(projected.state, 'placed', projected.error);
+  assert.deepEqual(
+    projected.rows.map((row) => row.paragraph),
+    [20, 30],
+  );
+});
+
+test('a large table indexes overlapping fragments in source order within the inspection limit', () => {
+  const cells = Array.from({ length: 64 }, (_, id) => ({
+    row: (id * 13) % 64,
+    column: 0,
+    rowSpan: 1,
+    columnSpan: 1,
+    listNode: id + 1,
+    paragraphs: [],
+  }));
+  cells.push({ row: 0, column: 1, rowSpan: 64, columnSpan: 1, listNode: 65, paragraphs: [] });
+  const table = { section: 0, tableNode: 1, rows: 64, columns: 2, cells };
+  const measured = {
+    state: 'measured',
+    flows: new Map(cells.map((c) => [c.listNode, { height: 0, rows: [] }])),
+    grid: {
+      width: 100,
+      height: 640,
+      rows: Array(64).fill(10),
+      cells: cells.map((c) => ({
+        x: 50 * c.column,
+        y: 10 * c.row,
+        width: 50,
+        height: 10 * c.rowSpan,
+        listNode: c.listNode,
+      })),
+    },
+  };
+  const fragments = Array.from({ length: 64 }, (_, i) => ({
+    start: i * 10,
+    end: (i + 1) * 10,
+    height: 10,
+  }));
+  const placements = fragments.map((_, pageOrdinal) => ({
+    x: 0,
+    y: pageOrdinal * 20,
+    pageOrdinal,
+  }));
+  const project = (maxInspections) =>
+    projectCellPageCuts(table, measured, { state: 'planned', fragments }, placements, {
+      ...options,
+      maxInspections,
+    });
+  const scan = project(20000);
+  assert.equal(scan.state, 'placed', scan.error);
+  assert.equal(scan.boxes.length, 128);
+  assert.deepEqual(project(1200), scan);
+  assert.equal(project(20).error, 'CellPageProjectionLimit');
 });

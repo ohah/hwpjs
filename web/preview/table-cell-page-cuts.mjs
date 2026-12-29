@@ -73,19 +73,21 @@ export function planCellPageCuts(
       ![band.start, band.end].every(Number.isFinite) ||
       band.start < 0 ||
       band.end <= band.start ||
-      band.end > height
+      band.start >= height ||
+      band.end > height + TOUCH
     )
       return unavailable('InvalidTableCellCuts');
     // A table inside the cell that no page can hold is cut between its own lines.
-    if (band.divisible && band.end - band.start > maximum) continue;
-    if (band.end - band.start > maximum)
+    const end = Math.min(height, band.end);
+    if (band.divisible && end - band.start > maximum) continue;
+    if (end - band.start > maximum)
       return {
         ...unavailable('TableCellLineTooTall'),
         cellBandStart: band.start,
         cellBandEnd: band.end,
         cellCapacity: maximum,
       };
-    bands.push({ start: band.start, end: band.end });
+    bands.push({ start: band.start, end });
   }
   bands.sort((a, b) => a.start - b.start || a.end - b.end);
   // Overlapping lines in different cells form one indivisible interval.

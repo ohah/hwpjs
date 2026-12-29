@@ -96,6 +96,30 @@ export function projectCellPageCuts(
     projectedRows: rows.length,
     maxRows,
   });
+  // For long tables a full scan for every page would exhaust the budget
+  // on cells that are entirely on other pages. Visit cells in source order
+  // and append each one to just the fragments it crosses.
+  let byFragment;
+  if (table.cells.length * plan.fragments.length > maxInspections) {
+    byFragment = plan.fragments.map(() => []);
+    for (const entry of table.cells.entries()) {
+      const source = measured.grid.cells[entry[0]],
+        top = source.y - origin.y,
+        bottom = top + source.height;
+      let low = 0,
+        high = plan.fragments.length;
+      while (low < high) {
+        if (++inspections > maxInspections) return limit('cell-owner-index');
+        const mid = Math.floor((low + high) / 2);
+        if (plan.fragments[mid].end <= top) low = mid + 1;
+        else high = mid;
+      }
+      for (let j = low; j < plan.fragments.length && plan.fragments[j].start < bottom; j++) {
+        if (++inspections > maxInspections) return limit('cell-owner-index');
+        byFragment[j].push(entry);
+      }
+    }
+  }
   for (const [fragmentIndex, fragment] of plan.fragments.entries()) {
     const placement = placements[fragmentIndex];
     if (
@@ -106,7 +130,7 @@ export function projectCellPageCuts(
     )
       return unavailable('InvalidCellPageProjection');
     previousPage = placement.pageOrdinal;
-    for (const [index, cell] of table.cells.entries()) {
+    for (const [index, cell] of byFragment?.[fragmentIndex] ?? table.cells.entries()) {
       if (++inspections > maxInspections) return limit('cell-owners');
       const source = measured.grid.cells[index],
         insets = tableCellInsets(padding, cell);
@@ -376,10 +400,13 @@ export function projectCellPageCuts(
           point
             ? rowTop < fragment.start ||
               (rowTop >= fragment.end && !(fragment.end === bottom && rowTop === bottom))
-            : rowBottom <= fragment.start || rowTop >= fragment.end
+            : !edgeBefore(fragment.start, rowBottom) || !edgeBefore(rowTop, fragment.end)
         )
           continue;
-        if (row.kind === 'text' && (rowTop < fragment.start || rowBottom > fragment.end))
+        if (
+          row.kind === 'text' &&
+          (edgeBefore(rowTop, fragment.start) || edgeBefore(fragment.end, rowBottom))
+        )
           return unavailable('SplitTableTextRow');
         if (rows.length >= maxRows) return limit('cell-output-rows');
         const localX = row.x ?? 0;
