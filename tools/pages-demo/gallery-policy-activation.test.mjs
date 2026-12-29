@@ -464,12 +464,12 @@ test('historical137 adds exactly the two own existing PAGE examples to immutable
     assert.equal(parentBytes.length, addition.parentBytes);
     assert.equal(sha(parentBytes), addition.parentSHA256);
   }
-  // The recipe records the producer that made the example. The HWPX blank
-  // producer later stopped writing a white character shade and turned its
-  // sheet upright, so its current bytes are fixed here instead of rewriting
-  // that record.
+  // Keep the recipe and both archived PAGE documents at their original
+  // revisions. New HWP blanks now carry three page borders. HWPX blanks
+  // have since changed orientation, shade and the paragraph margin branches.
   const laterProducers = {
-    'src/new_document/hwpx.zig': 'b261d76f3ba3067146b9cd498cf3d9b198ac567c7d6bc2df0483ab6ab46b9ed5',
+    'src/new_document/hwp5.zig': 'b0e4e6ab6772f42f1f3e4075db852f349d601734c21323f06b52a068fd92045c',
+    'src/new_document/hwpx.zig': '7246e51ab542733fb82dd1f84c430cb2d2dc2f32f8b59be296d0032473de6a83',
   };
   for (const format of ['HWP5', 'HWPX']) {
     for (const key of format === 'HWP5'
