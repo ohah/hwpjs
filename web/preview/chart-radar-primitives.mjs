@@ -16,7 +16,7 @@ import {
   addFamilyPolygon,
 } from './chart-family-geometry.mjs';
 /** The most rings a radar chart gets between its ends. */
-const RINGS = 6;
+const RINGS = 7;
 
 export function chartRadarPrimitives(display, node) {
   if (display.plots.find((p) => p.node === node)?.kind !== 'radarChart')
@@ -43,7 +43,7 @@ export function chartRadarPrimitives(display, node) {
   const { scaling } = data.valueAxis;
   let scale = createChartValueScale(values, scaling);
   if (scale.state !== 'ready') return scale;
-  const nice =
+  let nice =
     scaling?.log_base == null &&
     niceChartAxis({
       minimum: scale.minimum,
@@ -53,6 +53,28 @@ export function chartRadarPrimitives(display, node) {
       length: RINGS,
       spacing: 1,
     });
+  // For a positive automatic scale leave at least a quarter of a major
+  // interval above the peak. A peak of 14 uses 0, 5, 10, 15, 20.
+  if (
+    nice &&
+    scale.minimum === 0 &&
+    scaling?.maximum == null &&
+    nice.maximum - scale.maximum < nice.unit / 4 &&
+    nice.ticks.length <= RINGS
+  ) {
+    const upper = nice.maximum + nice.unit;
+    if (Number.isFinite(upper))
+      nice =
+        niceChartAxis({
+          minimum: nice.minimum,
+          maximum: upper,
+          fixedMinimum: true,
+          fixedMaximum: true,
+          unit: nice.unit,
+          length: RINGS,
+          spacing: 1,
+        }) ?? nice;
+  }
   if (nice) {
     const at = (value) => ({ value: { kind: 'finite', value } });
     scale = createChartValueScale([], {
@@ -85,6 +107,8 @@ export function chartRadarPrimitives(display, node) {
     directions,
     ticks,
     category_visible: !data.axesHidden.category,
+    gridlines:
+      display.appearance?.axes.find((row) => row.node === data.valueAxis.node)?.gridlines ?? true,
     tick_marks_visible: data.valueAxis.major_tick_mark?.value !== 'none',
     radius: 0.42,
   };

@@ -132,6 +132,19 @@ const Reader = struct {
         const text = try self.attribute(node orelse return false, "val", &bytes) orelse return true;
         return std.mem.eql(u8, text, "1") or std.mem.eql(u8, text, "true");
     }
+    fn radarTitleEnabled(self: Reader, chart: usize) !bool {
+        var seen = false;
+        var next = self.tree.elements[chart].first_child;
+        while (next) |node| : (next = self.tree.elements[node].next_sibling) {
+            if (!self.tree.elements[node].is(uri, "autoTitleDeleted")) continue;
+            if (seen) return false;
+            seen = true;
+            var bytes: [16]u8 = undefined;
+            const value = try self.attribute(node, "val", &bytes) orelse return false;
+            if (!std.mem.eql(u8, value, "0") and !std.mem.eql(u8, value, "false")) return false;
+        }
+        return true;
+    }
     fn option(self: Reader, comptime T: type, node: ?usize) !?T {
         var bytes: [32]u8 = undefined;
         const text = try self.attribute(node orelse return null, "val", &bytes) orelse return null;
@@ -300,6 +313,11 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, axes: []const @import("../h
         result.title_text = try reader.textOf(title);
         if (reader.child(title, uri, "tx") == null and !try reader.flag(reader.child(chart, uri, "autoTitleDeleted")))
             result.auto_title = title;
+    } else if (plots.len == 1 and plots[0].kind == .radarChart and plots[0].series_nodes.len == 1 and
+        tree.elements[plots[0].area_node].parent == chart and try reader.radarTitleEnabled(chart))
+    {
+        // Hangul supplies the lone series name. No title run exists to edit.
+        result.auto_title = chart;
     }
     if (reader.child(chart, uri, "legend")) |legend| {
         result.legend = try reader.option(Side, reader.child(legend, uri, "legendPos")) orelse .r;

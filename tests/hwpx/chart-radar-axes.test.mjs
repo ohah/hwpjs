@@ -44,7 +44,7 @@ test('real HWP5 and HWPX radar observations paint numeric graduations, spokes an
       'hwp5',
       await hwp5(),
       Array.from({ length: 13 }, (_, i) => `항목 ${i + 1}`),
-      ['0', '5', '10', '15'],
+      ['0', '5', '10', '15', '20'],
     ],
     ['hwpx', await hwpx(), ['한<&', '😀', '_x0041_'], ['0', '5', '10', '15', '20', '25']],
   ]) {
@@ -68,21 +68,44 @@ test('real HWP5 and HWPX radar observations paint numeric graduations, spokes an
       const top = (value) => calls.find(([op, text]) => op === 'fillText' && text === value)[3];
       // The highest tick and first category both sit on the vertical spoke.
       assert.ok(top(ticks.at(-1)) - top(names[0]) >= primitives.look.label.size);
+      assert.equal(primitives.title.automatic, true);
+      assert.equal(primitives.title.owner_node, display.appearance.auto_title);
+      if (format === 'hwp5') assert.deepEqual(primitives.title.lines, ['측정값']);
+      assert.equal(axes.gridlines, false);
       const gridPaths = [];
       let path = [];
       for (const call of calls) {
         if (call[0] === 'beginPath') path = [];
         else if (call[0] === 'stroke') gridPaths.push(path);
         else path.push(call);
-        if (gridPaths.length === ticks.length) break;
+        if (
+          gridPaths.some(
+            (p) => p.filter(([op]) => op === 'moveTo').length === axes.directions.length,
+          )
+        )
+          break;
       }
-      // One ring for every number but the first, then the spokes.
-      assert.equal(gridPaths.length, ticks.length);
-      for (const ring of gridPaths.slice(0, -1)) {
-        assert.equal(ring.filter(([name]) => name === 'lineTo').length, axes.directions.length - 1);
-        assert.equal(ring.at(-1)[0], 'closePath');
-      }
+      // Neither fixture requests rings. A filled polygon must not hide the spokes.
+      const rings = (paths) => paths.filter((p) => p.at(-1)?.[0] === 'closePath');
+      assert.equal(rings(gridPaths).length, 0);
       const spokes = gridPaths.at(-1);
+      if (format === 'hwp5')
+        assert.ok(calls.indexOf(spokes[0]) > calls.findIndex(([name]) => name === 'fill'));
+      const requested = structuredClone(display);
+      const axis = display.axes.find(({ kind }) => kind === 'valAx');
+      requested.appearance.axes.find(({ node }) => node === axis.node).gridlines = true;
+      const withGrid = chartPreviewPrimitives(requested);
+      assert.equal(withGrid.family_geometry.radial_axes.gridlines, true);
+      const paths = [];
+      for (const call of paint(withGrid)) {
+        if (call[0] === 'beginPath') path = [];
+        else if (call[0] === 'stroke') paths.push(path);
+        else path.push(call);
+      }
+      assert.equal(rings(paths).length, ticks.length - 1);
+      for (const ring of rings(paths))
+        assert.equal(ring.filter(([name]) => name === 'lineTo').length, axes.directions.length - 1);
+
       const starts = spokes.filter(([name]) => name === 'moveTo');
       assert.equal(starts.length, axes.directions.length);
       assert.ok(starts.every(([, x, y]) => x === starts[0][1] && y === starts[0][2]));
@@ -96,6 +119,50 @@ test('real HWP5 and HWPX radar observations paint numeric graduations, spokes an
     } finally {
       document.close();
     }
+  }
+});
+
+test('positive radar graduations follow the Viewer print samples near a major unit', async () => {
+  const document = await openDocument({ bytes: await hwpx(), wasm: await wasm() });
+  try {
+    const { sdk } = document;
+    const display = sdk.chartDisplay(0, sdk.chartNodes(0)[0]);
+    const values = display.points.filter(({ kind }) => kind === 'numeric_literal');
+    assert.equal(values.length, 3);
+    values[0].value = '2';
+    values[1].value = '4';
+    for (const [peak, unit, end] of [
+      [6, 1, 7],
+      [9, 2, 10],
+      [10, 2, 12],
+      [12, 2, 14],
+      [13, 2, 14],
+      [14, 5, 20],
+      [15, 5, 20],
+      [16, 5, 20],
+      [18, 5, 20],
+      [19, 5, 25],
+      [20, 5, 25],
+      [22, 5, 25],
+      [23, 5, 25],
+      [24, 5, 30],
+      [25, 5, 30],
+    ]) {
+      values[2].value = String(peak);
+      const { ticks } = chartPreviewPrimitives(display).family_geometry.radial_axes;
+      assert.deepEqual(
+        ticks.map(({ text }) => text),
+        Array.from({ length: end / unit + 1 }, (_, i) => String(i * unit)),
+      );
+    }
+    // Fixed bounds win even when the last point lies just below a tick.
+    const axis = display.axes.find(({ kind }) => kind === 'valAx');
+    values[2].value = '14';
+    axis.scaling.maximum = { node: 10001, value: { kind: 'finite', value: 15 } };
+    const fixed = chartPreviewPrimitives(display);
+    assert.equal(fixed.family_geometry.radial_axes.ticks.at(-1).text, '15');
+  } finally {
+    document.close();
   }
 });
 
@@ -201,7 +268,7 @@ test('HWP5 creation and literal edit paint radar labels into real PNGs accepted 
     );
     assert.equal(created.application, 'applied', created.error);
     assert.ok(painted.includes('방사 범주'));
-    assert.ok(painted.includes('8'));
+    assert.ok(painted.includes('7'));
     assert.deepEqual(raster.subarray(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     const saved = fresh.save({ allowStaleLayout: true });
     const restored = await openDocument({ bytes: saved.bytes, wasm: binary });
@@ -233,7 +300,7 @@ test('HWP5 creation and literal edit paint radar labels into real PNGs accepted 
     assert.equal(outcome.application, 'applied', outcome.error);
     assert.equal(outcome.changed, true);
     assert.ok(painted.includes('방사축 새 범주'));
-    assert.ok(painted.includes('15'));
+    assert.ok(painted.includes('20'));
     assert.deepEqual(raster.subarray(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     result = document.save({ allowStaleLayout: true });
   } finally {

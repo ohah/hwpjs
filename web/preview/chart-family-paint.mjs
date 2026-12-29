@@ -1,6 +1,11 @@
 import { paintChartMarker } from './chart-marker-paint.mjs';
 import { validChartMarker } from './chart-marker-policy.mjs';
-import { validRadarAxes, paintRadarGrid, paintRadarLabels } from './chart-radar-axes-paint.mjs';
+import {
+  validRadarAxes,
+  paintRadarGrid,
+  paintRadarSpokes,
+  paintRadarLabels,
+} from './chart-radar-axes-paint.mjs';
 import { surfaceContourStrokesPerCell } from './chart-surface-contours.mjs';
 import { chartFamilyCellBudget, finitePoint } from './chart-family-geometry.mjs';
 const kinds = new Set([
@@ -132,6 +137,7 @@ export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label
       ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));
       ctx.stroke();
     }
+    if (radial) paintRadarSpokes(ctx, axes, radial);
     for (const row of g.markers ?? []) {
       const { marker } = style(row.series_node);
       ctx.fillStyle = marker;

@@ -9,12 +9,18 @@ const unsupported = error.UnsupportedChartTitle;
 /// No source means unsupported. A source with no owner proves title absence.
 /// A field or reference can have a title element but no collected text runs.
 /// A title element without c:tx is an owner whose text the chart supplies.
+/// A single-series radar chart can itself own a display-only title.
 pub const Source = struct { owner_node: ?usize };
 
 pub fn read(tree: *const Tree, values: *const @import("display_values.zig").Values) ?Source {
     const plots = values.plots.plots;
     if (plots.len != 1) return null;
-    return inspect(tree, plots[0].area_node, values.rich_text);
+    const source = inspect(tree, plots[0].area_node, values.rich_text) orelse return null;
+    if (source.owner_node == null and plots[0].kind == .radarChart and plots[0].series_nodes.len == 1) {
+        const chart = tree.elements[plots[0].area_node].parent orelse return null;
+        if (values.appearance.auto_title == chart) return .{ .owner_node = chart };
+    }
+    return source;
 }
 
 fn inspect(tree: *const Tree, area: usize, rich: model.Values) ?Source {
@@ -147,5 +153,24 @@ test "chart print title ownership follows the chart, independent of the single p
                 else => try std.testing.expect(source == null),
             }
         }
+    }
+}
+
+test "single series radar has a display title without creating an editable text run" {
+    const a = std.testing.allocator;
+    const display = @import("display_values.zig");
+    const prefix = "<c:chartSpace xmlns:c='http://schemas.openxmlformats.org/drawingml/2006/chart'><c:chart>";
+    const plot = "<c:plotArea><c:radarChart><c:ser><c:tx><c:v>speed</c:v></c:tx></c:ser></c:radarChart></c:plotArea>";
+    for ([_][]const u8{ "", "<c:autoTitleDeleted val='0'/>", "<c:autoTitleDeleted val='1'/>", "<c:autoTitleDeleted/>", "<c:autoTitleDeleted val='true'/>", "<c:autoTitleDeleted val='0'/><c:autoTitleDeleted val='1'/>" }, 0..) |flags, i| {
+        const xml = try std.fmt.allocPrint(a, prefix ++ "{s}" ++ plot ++ "</c:chart></c:chartSpace>", .{flags});
+        defer a.free(xml);
+        var tree = try @import("../hwpx/chart_tree.zig").parse(a, xml, 0, .{});
+        defer tree.deinit(a);
+        var values = try display.collectBody(a, &tree, try display.readHeaders(a, &tree), .{});
+        defer values.deinit(a);
+        const owner: ?usize = if (i < 2) 1 else null;
+        try std.testing.expectEqual(owner, values.appearance.auto_title);
+        try std.testing.expectEqual(owner, read(&tree, &values).?.owner_node);
+        try std.testing.expectError(error.UnsupportedChartTitle, site(&tree, values.rich_text));
     }
 }

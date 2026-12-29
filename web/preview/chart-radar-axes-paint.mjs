@@ -8,6 +8,7 @@ export function validRadarAxes(axes) {
   return (
     !!axes &&
     typeof axes.category_visible === 'boolean' &&
+    typeof axes.gridlines === 'boolean' &&
     typeof axes.tick_marks_visible === 'boolean' &&
     Number.isFinite(axes.radius) &&
     axes.radius > 0 &&
@@ -43,6 +44,7 @@ export function validRadarAxes(axes) {
 export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
   ctx.lineWidth = 1;
   ctx.strokeStyle = chartRuleColor;
+  if (!axes.gridlines) return;
   // Rings use the same fractions and vectors as the plotted values.
   for (const { fraction } of axes.ticks) {
     if (fraction === 0) continue;
@@ -58,7 +60,11 @@ export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
     }
     ctx.stroke();
   }
+}
+
+export function paintRadarSpokes(ctx, axes, { cx, cy, radius }) {
   if (axes.category_visible || axes.ticks.length) {
+    ctx.lineWidth = 1;
     ctx.strokeStyle = chartRuleColor;
     ctx.beginPath();
     const spokes = axes.category_visible ? axes.directions : axes.directions.slice(0, 1);
@@ -67,6 +73,17 @@ export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
       ctx.lineTo(cx + x * radius, cy + y * radius);
     }
     ctx.stroke();
+    if (axes.tick_marks_visible) {
+      ctx.beginPath();
+      for (const { x, y } of spokes) {
+        for (const { fraction } of axes.ticks) {
+          const r = radius * fraction;
+          ctx.moveTo(cx + x * r, cy + y * r);
+          ctx.lineTo(cx + x * r + y * 4, cy + y * r - x * 4);
+        }
+      }
+      ctx.stroke();
+    }
   }
 }
 
@@ -80,14 +97,8 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius, nameOffset }, plot
   let lastTickY = -Infinity;
   for (const { fraction, text } of [...axes.ticks].sort((a, b) => b.fraction - a.fraction)) {
     const y = cy - radius * fraction;
-    if (axes.tick_marks_visible) {
-      ctx.beginPath();
-      ctx.moveTo(cx - 3, y);
-      ctx.lineTo(cx + 3, y);
-      ctx.stroke();
-    }
     if (y - lastTickY < label.size) continue;
-    fillPageText(ctx, text, cx - 5, y, Math.max(1, cx - 5 - plot.x));
+    fillPageText(ctx, text, cx - label.size, y, Math.max(1, cx - label.size - plot.x));
     lastTickY = y;
   }
   if (!axes.category_visible) return;
