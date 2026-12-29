@@ -30,10 +30,22 @@ export function projectOpaqueHwp5Tables(content) {
     try {
       const unknown = hwp5TableFlags(source.table_flags).unknown_flags;
       const zeroTail = hasObservedZeroTableObjectTail(source);
-      if (!unknown && !zeroTail) return table;
+      // The native snapshot gives the length of this word, not its value.
+      // Keep the original source and mark the entire table unverified.
+      const tableWord =
+        source.table_extra_bytes === 2 &&
+        source.table_record_node === table.tableNode &&
+        source.zone_count === 0 &&
+        source.object_extra_bytes === 0 &&
+        unknown === 0 &&
+        content.sectionSources?.some(
+          (s) => s.section === table.section && s.fileVersion === 0x05010000,
+        );
+      if (!unknown && !zeroTail && !tableWord) return table;
       const sourceGeometry = hwp5TableGeometry(source, {
           allowOpaqueTableFlags: true,
           allowObservedZeroObjectTail: zeroTail,
+          allowOpaqueTableWord: tableWord,
         }),
         pagination = hwp5TablePagination(source, { allowOpaqueTableFlags: true });
       const evidence = {
@@ -50,6 +62,16 @@ export function projectOpaqueHwp5Tables(content) {
         error.unknownTableFlags !== unknown
       )
         return table;
+      if (tableWord) {
+        if (
+          error.rawObjectFlags !== source.object_flags ||
+          error.unsupportedObjectFlags !== 0 ||
+          error.objectExtraBytes !== 0 ||
+          error.tableExtraBytes !== 2
+        )
+          return table;
+        evidence.tableExtraBytes = 2;
+      }
       if (zeroTail) {
         if (
           error.rawObjectFlags !== source.object_flags ||

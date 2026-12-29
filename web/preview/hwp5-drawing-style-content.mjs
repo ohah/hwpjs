@@ -16,10 +16,32 @@ export function attachHwp5DrawingStyles(editor, content) {
       const owners = new Map(components.map((row) => [row.component_node, row.owner_node]));
       if (owners.size !== components.length) throw new Error('AmbiguousHwp5DrawingStyleOwner');
       const version = typeof editor.fileVersion === 'function' ? editor.fileVersion() : null;
-      const tail = version >= 0x05000300 ? 'alpha_shadow_metadata' : 'fill_only';
-      const rows = validateHwp5DrawingStyleSources(
-        editor.drawingStyleSources(section, { border: 'observed13', tail }),
-      );
+      const read = (tail) =>
+        validateHwp5DrawingStyleSources(
+          editor.drawingStyleSources(section, { border: 'observed13', tail }),
+        );
+      let tail = version >= 0x05000300 ? 'alpha_shadow_metadata' : 'fill_only';
+      let rows = read(tail);
+      // 5.0.2.4 also occurs with the complete later fields. Require the entire
+      // section to agree on the lengths and the second reading to consume them.
+      if (version === 0x05000204 && rows.length && rows.every(hasFullTailLength)) {
+        const full = read('alpha_shadow_metadata');
+        if (
+          full.length !== rows.length ||
+          full.some(
+            (item, i) =>
+              item.component_node !== rows[i].component_node ||
+              item.owner_node !== rows[i].owner_node ||
+              item.fill_flags !== rows[i].fill_flags ||
+              !item.fill_known ||
+              item.extra_bytes !== 0 ||
+              item.metadata?.reserved !== 0,
+          )
+        )
+          throw new Error('Hwp5DrawingStyleProfileMismatch');
+        rows = full;
+        tail = 'alpha_shadow_metadata';
+      }
       for (const row of rows) {
         if (!owners.has(row.component_node) || owners.get(row.component_node) !== row.owner_node)
           throw new Error('Hwp5DrawingStyleOwnerMismatch');
@@ -50,4 +72,16 @@ export function attachHwp5DrawingStyles(editor, content) {
     }
   }
   return content;
+}
+
+function hasFullTailLength(row) {
+  return (
+    row.fill_known &&
+    [0, 1, 4].includes(row.fill_flags) &&
+    row.additional_bytes === (row.fill_flags === 4 ? 1 : 0) &&
+    row.extra_bytes === (row.fill_flags === 0 ? 22 : 23) &&
+    row.alpha === null &&
+    row.shadow === null &&
+    row.metadata === null
+  );
 }

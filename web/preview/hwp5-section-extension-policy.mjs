@@ -2,7 +2,7 @@ import { hwp5MasterPageProfile } from './hwp5-master-page-policy.mjs';
 
 // 표시 전용 관측 프로필입니다. 미지 확장 바이트의 의미를 추정하지 않습니다.
 const observedZeroEightVersions = new Set([
-  0x05000204, 0x05000205, 0x05000302, 0x05000303, 0x05000304,
+  0x05000204, 0x05000205, 0x05000302, 0x05000303, 0x05000304, 0x05010000,
 ]);
 
 export function hwp5SectionExtensionUnverified(source) {

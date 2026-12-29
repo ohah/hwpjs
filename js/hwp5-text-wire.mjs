@@ -74,3 +74,15 @@ export function decodeHwp5Text(bytes, { allowGenerated = false } = {}) {
     sections,
   };
 }
+
+// An observed code 22 index mark. A bookmark uses the same code and another ID.
+// This is only a display hint. Native parsing owns the paired control and its data.
+const indexMark = [22, 0, 0x6d, 0x78, 0x64, 0x69, 0, 0, 0, 0, 0, 0, 0, 0, 22, 0];
+export function isHwp5IndexMark(token) {
+  return (
+    token?.type === 'control' &&
+    token.code === 22 &&
+    token.raw?.length === indexMark.length &&
+    indexMark.every((byte, i) => token.raw[i] === byte)
+  );
+}

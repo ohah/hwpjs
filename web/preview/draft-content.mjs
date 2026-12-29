@@ -50,6 +50,7 @@ const paragraphFields = [
   'dutmal',
   'compositions',
   'titleMarks',
+  'indexMarks',
   'structuralAnchors',
   'pageControls',
 ];

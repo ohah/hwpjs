@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { projectOpaqueHwp5Tables } from '../../web/preview/hwp5-opaque-table-preview.mjs';
 import { hwp5TableGeometry } from '../../web/preview/hwp5-table-geometry.mjs';
 
 const source = (object_flags) => ({
@@ -64,4 +65,45 @@ test('floating tables above and below text retain their signed order', () => {
       assert.equal(result.z_order, z_order);
     }
   assert.throws(() => hwp5TableGeometry({ ...source(2 << 21), z_order: 2147483648 }));
+});
+
+test('a 5.1.0.0 table with an extra word remains unverified and its source unchanged', () => {
+  const row = { ...source(0), table_extra_bytes: 2 };
+  const value = {
+    sectionSources: [{ section: 0, fileVersion: 0x05010000 }],
+    tables: [{ section: 0, tableNode: 1, layoutSource: row }],
+    tableGeometryErrors: [
+      {
+        section: 0,
+        tableNode: 1,
+        error: 'UnsupportedHwp5TableExtension',
+        rawTableFlags: 0,
+        unknownTableFlags: 0,
+        rawObjectFlags: 0,
+        unsupportedObjectFlags: 0,
+        objectExtraBytes: 0,
+        tableExtraBytes: 2,
+      },
+    ],
+  };
+  const before = structuredClone(value);
+  assert.throws(() => hwp5TableGeometry(row), /UnsupportedHwp5TableExtension/);
+  const result = projectOpaqueHwp5Tables(value);
+  assert.deepEqual(value, before);
+  assert.equal(result.unverified.length, 1);
+  assert.equal(result.unverified[0].tableExtraBytes, 2);
+  assert.equal(result.content.tables[0].layoutSource, row);
+  assert.equal(result.content.tables[0].sourceGeometry.geometry.width, 100);
+  for (const change of [
+    (c) => c.sectionSources[0].fileVersion++,
+    (c) => c.tables[0].layoutSource.table_extra_bytes++,
+    (c) => c.tables[0].layoutSource.table_record_node++,
+    (c) => c.tableGeometryErrors[0].rawObjectFlags++,
+    (c) => c.tableGeometryErrors[0].tableExtraBytes--,
+    (c) => c.tableGeometryErrors.push(c.tableGeometryErrors[0]),
+  ]) {
+    const bad = structuredClone(value);
+    change(bad);
+    assert.equal(projectOpaqueHwp5Tables(bad).unverified.length, 0);
+  }
 });

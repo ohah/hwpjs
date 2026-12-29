@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { retainedTextView } from '../../web/preview/text-offsets.mjs';
+import { displayRunText } from '../../web/preview/text-measurement.mjs';
+import { withDraftText } from '../../web/preview/draft-content.mjs';
 import assert from 'node:assert/strict';
 import {
   hwp5EffectivePageNumberSource,
@@ -327,5 +330,30 @@ test('a title mark keeps its own unit alongside an anchored form and page contro
       breakOne(trial);
       assert.throws(() => read(trial), /Anchor|UnsupportedHwp5PageNumberControls/);
     }
+  }
+});
+
+test('an exact index mark stays invisible and follows editing, unknown code 22 controls stay unclassified', () => {
+  const mark = new Uint8Array([22, 0, 109, 120, 100, 105, 0, 0, 0, 0, 0, 0, 0, 0, 22, 0]);
+  const view = (raw) =>
+    retainedTextView({
+      declaredUnits: 9,
+      tokens: [
+        { type: 'control', startUnit: 0, code: 22, raw },
+        { type: 'control', startUnit: 8, code: 13, raw: new Uint8Array([13, 0]) },
+      ],
+    });
+  const value = content();
+  Object.assign(value.paragraphs[0], view(mark));
+  assert.equal(hwp5EffectivePageNumberSource(value).start_page, 7);
+  const draft = withDraftText(value.paragraphs[0], '앞\ufffc');
+  assert.deepEqual(draft.indexMarks, [{ unit: 1 }]);
+  assert.equal(displayRunText('\ufffc', draft, 1, 'text'), '');
+  for (const i of mark.keys()) {
+    const changed = mark.slice();
+    changed[i] ^= 1;
+    const other = content();
+    Object.assign(other.paragraphs[0], view(changed));
+    assert.throws(() => hwp5EffectivePageNumberSource(other), /UnsupportedHwp5PageNumberControls/);
   }
 });

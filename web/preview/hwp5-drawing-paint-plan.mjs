@@ -18,11 +18,13 @@ export function hwp5DrawingPaintPlan(style) {
   const line = style.border.attributes.raw & 63;
   const cap = (style.border.attributes.raw >>> 6) & 15;
   const stroke = hwp5StrokeDisplay(style.border);
+  const endArrow = (style.border.attributes.raw >>> 16) & 63;
   if (
     !stroke ||
     (line === 0 ? cap > 1 : cap !== 1) ||
     ((style.border.attributes.raw >>> 10) & 63) !== 0 ||
-    ((style.border.attributes.raw >>> 16) & 63) !== 0 ||
+    // A border with no line can retain its end arrow setting. It paints neither.
+    (endArrow !== 0 && !(line === 0 && endArrow === 1)) ||
     style.border.outline !== 0
   )
     return fail('UnsupportedHwp5DrawingStroke');

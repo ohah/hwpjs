@@ -24,6 +24,7 @@ export const displayRunText = (
   if (text === '\ufffc' && kind === 'text') {
     if (
       paragraph?.titleMarks?.some((mark) => mark.unit === unit) ||
+      paragraph?.indexMarks?.some((mark) => mark.unit === unit) ||
       isStructuralAnchor(paragraph, unit) ||
       paragraph?.floatingPolygonUnits?.includes(unit) ||
       paragraph?.pageControls?.some(

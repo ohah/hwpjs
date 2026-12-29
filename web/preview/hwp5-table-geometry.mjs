@@ -8,11 +8,16 @@ export function hwp5TableUnsupportedObjectFlags(flags) {
 /** Explicit HWP5 flags -> shared geometry; preserve raw declarations separately. */
 export function hwp5TableGeometry(
   source,
-  { allowOpaqueTableFlags = false, allowObservedZeroObjectTail = false } = {},
+  {
+    allowOpaqueTableFlags = false,
+    allowObservedZeroObjectTail = false,
+    allowOpaqueTableWord = false,
+  } = {},
 ) {
   if (
     typeof allowOpaqueTableFlags !== 'boolean' ||
-    typeof allowObservedZeroObjectTail !== 'boolean'
+    typeof allowObservedZeroObjectTail !== 'boolean' ||
+    typeof allowOpaqueTableWord !== 'boolean'
   )
     throw new Error('InvalidOpaqueTablePolicy');
   validateHwp5TableLayoutSources([source]);
@@ -23,7 +28,13 @@ export function hwp5TableGeometry(
     (!allowOpaqueTableFlags && table.unknown_flags !== 0) ||
     (source.object_extra_bytes !== 0 &&
       !(allowObservedZeroObjectTail && hasObservedZeroTableObjectTail(source))) ||
-    source.table_extra_bytes !== 0
+    (source.table_extra_bytes !== 0 &&
+      !(
+        allowOpaqueTableWord &&
+        source.table_extra_bytes === 2 &&
+        source.zone_count === 0 &&
+        source.object_extra_bytes === 0
+      ))
   )
     throw new Error('UnsupportedHwp5TableExtension');
   let decoded;

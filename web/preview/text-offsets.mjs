@@ -1,3 +1,5 @@
+import { isHwp5IndexMark } from '../../js/hwp5-text-wire.mjs';
+
 // Derived display offsets only; never parse raw control payload or save it.
 export function retainedTextView(paragraph) {
   // Extended anchors get a visible protected position, not a fake rendered
@@ -13,6 +15,7 @@ export function retainedTextView(paragraph) {
     return null;
   const chunks = [],
     titleMarks = [],
+    indexMarks = [],
     offsets = [{ at: 0, source: 0 }];
   let source = 0,
     display = 0,
@@ -39,6 +42,7 @@ export function retainedTextView(paragraph) {
       chunks.push(t.code === 9 ? '\t' : t.code === 3 ? '«' : t.code === 4 ? '»' : '\ufffc');
       // Code 8 occupies eight source units but has no printed glyph.
       if (t.code === 8) titleMarks.push({ unit: display });
+      if (isHwp5IndexMark(t)) indexMarks.push({ unit: display });
       display++;
       offsets.push({ at: display, source: source + t.raw.length / 2 });
     } else if (t.code === 13 && t.raw.length === 2) ended = true;
@@ -46,7 +50,12 @@ export function retainedTextView(paragraph) {
     source += t.raw.length / 2;
   }
   if (!ended || source !== paragraph.declaredUnits) return null;
-  return { text: chunks.join(''), offsets, ...(titleMarks.length ? { titleMarks } : {}) };
+  return {
+    text: chunks.join(''),
+    offsets,
+    ...(titleMarks.length ? { titleMarks } : {}),
+    ...(indexMarks.length ? { indexMarks } : {}),
+  };
 }
 
 function sourceBoundary(unit, row) {
