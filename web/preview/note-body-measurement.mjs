@@ -10,11 +10,14 @@ import { measurePictureNoteBody } from './picture-note-body-measurement.mjs';
 
 // The space below the last line of a footnote is no part of the foot of the page: without it the text
 // above ends where Hancom Office ended it on 60 of 63 saved pages with footnotes, with it on 43.
-function textFlow(kind, paragraphs, width, measure, maxRows) {
+function textFlow(kind, paragraphs, width, measure, maxRows, context) {
   const flow = layoutContent({ paragraphs, limited: false }, width, measure, maxRows, {
     documentBody: true,
   });
-  return kind === 'footnote' ? compactTerminalTextFlow(flow) : flow;
+  // In columns the endnote planner adds the space between notes separately.
+  const spacedEndnote =
+    kind === 'endnote' && context?.columns?.length > 1 && context.spacing?.between > 0;
+  return kind === 'footnote' || spacedEndnote ? compactTerminalTextFlow(flow) : flow;
 }
 
 // 호출자가 지정한 폭으로 측정하며 페이지 위치와 주석 사이 간격은 결정하지 않습니다.
@@ -183,7 +186,7 @@ export function measureNoteBodies(
               measure,
               maxRows - rowCount,
             )
-          : textFlow(note.kind, selected, noteWidth, measure, maxRows - rowCount));
+          : textFlow(note.kind, selected, noteWidth, measure, maxRows - rowCount, context));
     if (flow.state === 'unavailable') return flow;
     if (flow.limited) return unavailable('NoteBodyMeasurementLimit');
     const coverageOwned = [...owned, ...(flow.extraParagraphs ?? [])];

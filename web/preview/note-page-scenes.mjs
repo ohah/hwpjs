@@ -1,4 +1,5 @@
 import { moveLayoutRow, moveLayoutPlacement } from './layout-world-offset.mjs';
+import { endnoteLineScenes } from './endnote-line-scenes.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { rowLeft } from './row-geometry.mjs';
 import { projectNoteFlowPictures } from './note-picture-projection.mjs';
@@ -10,7 +11,7 @@ export function notePageScenes(
   rectangleLayers,
   pictureLayers,
   width,
-  { nonPaintingBoxes = new Set() } = {},
+  { nonPaintingBoxes = new Set(), columnParagraphs } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
@@ -140,9 +141,10 @@ export function notePageScenes(
     if (scenePages.reduce((sum, p) => sum + p[key].length, 0) !== (layout[key]?.length ?? 0))
       return fail('AmbiguousGroupedNotePageOwner');
   }
+  const lines = columnParagraphs && endnoteLineScenes(scenePages, columnParagraphs);
   return {
     state: 'measured',
-    scenePages,
+    scenePages: lines || scenePages,
     height: scenePages.reduce((sum, p) => sum + p.height, 0),
     warnings: layout.warnings ?? [],
     ...Object.fromEntries(

@@ -163,6 +163,14 @@ export function measurePictureNoteBody(
     { front: [], behind: [] },
     layers,
     width,
+    {
+      columnParagraphs:
+        frame.localColumn &&
+        pictures.every((p) => p.geometry?.treatAsCharacter === true) &&
+        flows.every((f) => !f.column_break && !f.page_break)
+          ? ids
+          : undefined,
+    },
   );
   if (scenes.state !== 'measured') return scenes;
   return {

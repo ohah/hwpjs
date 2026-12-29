@@ -46,15 +46,16 @@ export function prepareEndnoteBodyFlow(
   )
     return { state: 'unavailable', error: 'InvalidEndnoteBodyFlow' };
   let virtualParagraph = sourceFlows.reduce((maximum, f) => Math.max(maximum, f.paragraph), 0);
+  const byParagraph = new Map();
+  for (const flow of sourceFlows)
+    if (flow.section === policy.section)
+      byParagraph.set(flow.paragraph, byParagraph.has(flow.paragraph) ? null : flow);
   for (const [index, note] of notes.entries()) {
     if (note.scenePages !== undefined) {
       if (!Array.isArray(note.scenePages) || !note.scenePages.length)
         return { state: 'unavailable', error: 'InvalidEndnoteBodyFlow' };
       for (const paragraph of note.paragraphs)
-        if (
-          sourceFlows.filter((f) => f.section === note.section && f.paragraph === paragraph)
-            .length !== 1
-        )
+        if (!byParagraph.get(paragraph))
           return { state: 'unavailable', error: 'MissingEndnoteBodyFlow' };
       for (const [sceneIndex, scene] of note.scenePages.entries()) {
         if (
@@ -74,7 +75,7 @@ export function prepareEndnoteBodyFlow(
           host: 'body',
           top_level: true,
           page_break: !sceneColumns && sceneIndex > 0,
-          column_break: sceneColumns && sceneIndex > 0,
+          column_break: sceneColumns && sceneIndex > 0 && !scene.endnoteLine,
         });
         const gap =
           index === 0
@@ -132,20 +133,22 @@ export function prepareEndnoteBodyFlow(
       });
     else rows.push(...note.rows);
     for (const paragraph of note.paragraphs) {
-      const sources = sourceFlows.filter(
-        (flow) => flow.section === note.section && flow.paragraph === paragraph,
-      );
-      if (sources.length !== 1) return { state: 'unavailable', error: 'MissingEndnoteBodyFlow' };
-      flows.push({ ...sources[0], host: 'body', top_level: true });
+      const source = byParagraph.get(paragraph);
+      if (!source) return { state: 'unavailable', error: 'MissingEndnoteBodyFlow' };
+      flows.push({ ...source, host: 'body', top_level: true });
     }
   }
   return { state: 'prepared', rows, flows };
 }
 
 export function projectEndnoteBodySlots(page, notes) {
+  const owners = new Map(notes.map((note) => [note.noteNode, note]));
+  if (owners.size !== notes.length)
+    return { state: 'unavailable', error: 'InvalidNoteSceneProjection' };
+  const pages = new Map(page.pages.map((physical) => [physical.ordinal, physical]));
   const sceneSlots = new Set();
   for (const slot of page.rows.filter((row) => row.createdNoteScene !== undefined)) {
-    const note = notes.find((n) => n.noteNode === slot.createdNoteNode),
+    const note = owners.get(slot.createdNoteNode),
       key = `${slot.createdNoteNode}:${slot.createdNoteScene}`;
     if (
       !Number.isSafeInteger(slot.createdNoteScene) ||
@@ -175,8 +178,8 @@ export function projectEndnoteBodySlots(page, notes) {
     referenceBoxes: { paper: physical.paper, page: physical.page, column },
   });
   for (const slot of page.rows.filter((row) => row.createdNoteNode !== undefined)) {
-    const owner = notes.find((note) => note.noteNode === slot.createdNoteNode),
-      physical = page.pages.find((p) => p.ordinal === slot.pageOrdinal);
+    const owner = owners.get(slot.createdNoteNode),
+      physical = pages.get(slot.pageOrdinal);
     const note =
       slot.createdNoteScene === undefined ? owner : owner?.scenePages?.[slot.createdNoteScene];
     if (!note || !physical) return { state: 'unavailable', error: 'MissingCreatedNotePageOwner' };
