@@ -23,6 +23,7 @@ export const displayRunText = (
   if (kind === 'text' && (text === '«' || text === '»') && isFieldMark(paragraph, unit)) return '';
   if (text === '\ufffc' && kind === 'text') {
     if (
+      paragraph?.titleMarks?.some((mark) => mark.unit === unit) ||
       isStructuralAnchor(paragraph, unit) ||
       paragraph?.floatingPolygonUnits?.includes(unit) ||
       paragraph?.pageControls?.some(

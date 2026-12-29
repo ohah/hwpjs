@@ -49,6 +49,7 @@ const paragraphFields = [
   'automaticNumbers',
   'dutmal',
   'compositions',
+  'titleMarks',
   'structuralAnchors',
   'pageControls',
 ];

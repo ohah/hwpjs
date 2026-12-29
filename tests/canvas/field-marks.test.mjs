@@ -154,3 +154,38 @@ test('a word is found in the text without its marks', () => {
   const typed = unmarkedText({ text: '가 «나»' });
   assert.deepEqual([typed.text, typed.at(3), typed.from(3), typed.to(4)], ['가 «나»', 3, 3, 4]);
 });
+
+test('HWP 제목 차례 표식은 원본 좌표만 남기고 글자와 폭을 만들지 않는다', async () => {
+  const { displayContent } = await import('../../web/preview/content.mjs');
+  const { withDraftText } = await import('../../web/preview/draft-content.mjs');
+  const { sourceTextChange } = await import('../../web/preview/text-offsets.mjs');
+  const p = {
+    text: '제목',
+    textPresent: true,
+    declaredUnits: 27,
+    parentNodeIndex: null,
+    tokens: [control(8, 0), control(8, 8), text('제목', 16), control(11, 18), control(13, 26)],
+  };
+  const source = { version: [5, 1, 1, 0], sections: [{ index: 0, paragraphs: [p] }] };
+  const [paragraph] = displayContent(source).paragraphs;
+  const shown = (p) =>
+    [...p.text].map((letter, i) => displayRunText(letter, p, i, 'text')).join('');
+  assert.equal(shown(paragraph), '제목◇');
+  assert.equal(paragraph.text, '\ufffc\ufffc제목\ufffc');
+  const { rows } = layoutContent({ paragraphs: [paragraph] }, 1000, (value) => ({
+    width: value.length * 10,
+    height: 16,
+  }));
+  const row = rows.find((row) => row.kind === 'text');
+  assert.deepEqual(
+    row.boundaries.slice(0, 4).map(({ x }) => x),
+    [0, 0, 0, 10],
+  );
+  assert.deepEqual(
+    sourceTextChange({ startUnit: 2, endUnit: 4, text: '차례' }, paragraph.sourceOffsets),
+    { startUnit: 16, endUnit: 18, text: '차례' },
+  );
+  assert.equal(shown(withDraftText(paragraph, '앞' + paragraph.text)), '앞제목◇');
+  assert.equal(shown(displayContent(source, { maxUnits: 3 }).paragraphs[0]), '제');
+  assert.equal(displayRunText('\ufffc', { text: '\ufffc' }, 0, 'text'), '◇');
+});

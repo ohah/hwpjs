@@ -89,6 +89,10 @@ export function displayContent(
       paragraphs.at(-1).selectionOwner =
         p.parentNodeIndex === null ? `section:${section.index}:body` : null;
       // Coordinate projection is display data, independent of edit permission.
+      if (retainedView?.titleMarks)
+        paragraphs.at(-1).titleMarks = retainedView.titleMarks.filter(
+          ({ unit }) => unit < text.length,
+        );
       if (retainedView && text.length === fullText.length)
         paragraphs.at(-1).sourceOffsets = retainedView.offsets;
     }
