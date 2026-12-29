@@ -5,6 +5,7 @@ import { appendBodyEndnotes } from '../../web/preview/append-body-endnotes.mjs';
 import { measureNoteBodies } from '../../web/preview/note-body-measurement.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { notePicturesBound } from '../../web/preview/picture-endnote-lines.mjs';
 import { endnoteLineScenes } from '../../web/preview/endnote-line-scenes.mjs';
 import {
   prepareEndnoteBodyFlow,
@@ -151,6 +152,132 @@ test('the inline group, label and anchor move together with the middle line acro
   assert.equal(hard.flows[1].column_break, true);
 });
 
+test('only direct, fully measured note pictures can be split across columns', () => {
+  const source = {
+    section: 0,
+    paragraph: 2,
+    anchorUnit: 3,
+    pictureNode: 1,
+    owner: { anchorNode: 1 },
+    geometry: { treatAsCharacter: false },
+  };
+  const inline = {
+    ...source,
+    pictureNode: 2,
+    owner: { anchorNode: 2 },
+    geometry: { treatAsCharacter: true },
+  };
+  const placed = { section: 0, paragraph: 2, anchorUnit: 3, pictureNode: 1 };
+  assert.equal(notePicturesBound([inline, source], [placed]), true);
+  assert.equal(notePicturesBound([source], []), false);
+  assert.equal(notePicturesBound([source], [placed, placed]), false);
+  assert.equal(notePicturesBound([source], [{ ...placed, anchorUnit: 2 }]), false);
+  assert.equal(notePicturesBound([{ ...source, owner: { anchorNode: 4 } }], [placed]), false);
+});
+
+function pictureScene() {
+  const scene = makeScene();
+  scene.rows.pop();
+  scene.placedContainers = [];
+  scene.placedDrawings = [];
+  delete scene.rows[1].inlineGroupPlacements;
+  scene.flowPictures = [
+    {
+      pictureNode: 5,
+      section: 0,
+      paragraph: 2,
+      anchorUnit: 0,
+      rectangle: { x: 55, y: 24, width: 60, height: 25 },
+      flow: { textWrap: 0, outsideMargins: [0, 0, 0, 0] },
+    },
+  ];
+  return scene;
+}
+
+test('a wrapping picture follows the marker and every line it covers across a column', () => {
+  const scene = pictureScene();
+  const before = structuredClone(scene);
+  const parts = endnoteLineScenes([scene], direct);
+  assert.deepEqual(
+    parts.map((p) => p.height),
+    [20, 40],
+  );
+  assert.deepEqual(
+    parts[1].rows.map((r) => r.y),
+    [0, 20],
+  );
+  assert.equal(parts[1].flowPictures[0].rectangle.y, 4);
+  const note = {
+    ...scene,
+    noteNode: 9,
+    section: 0,
+    kind: 'endnote',
+    paragraphs: [...direct],
+    scenePages: parts,
+  };
+  const columns = [10, 150].map((x) => ({ x, y: 200, width: 120, height: 100 }));
+  const page = {
+    pages: [{ ordinal: 1, columns }],
+    rows: parts.map((part, i) => ({
+      ...part,
+      createdNoteNode: 9,
+      createdNoteScene: i,
+      x: columns[i].x,
+      y: i ? 200 : 280,
+      pageOrdinal: 1,
+      columnOrdinal: i,
+    })),
+  };
+  const laid = projectEndnoteBodySlots(page, [note]);
+  assert.equal(laid.state, 'projected', laid.error);
+  assert.deepEqual(
+    laid.rows.map((r) => [r.columnOrdinal, r.y]),
+    [
+      [0, 280],
+      [1, 200],
+      [1, 220],
+    ],
+  );
+  assert.equal(laid.flowPictures.length, 1);
+  const [pic] = laid.flowPictures;
+  assert.deepEqual(
+    [pic.section, pic.pictureNode, pic.pageOrdinal, pic.columnOrdinal],
+    [0, 5, 1, 1],
+  );
+  assert.deepEqual(pic.rectangle, { x: 205, y: 204, width: 60, height: 25 });
+  assert.deepEqual(scene, before);
+  scene.flowPictures[0].flow.outsideMargins[2] = 375;
+  assert.equal(endnoteLineScenes([scene], direct).length, 1);
+});
+
+test('a picture above its source line keeps the measured space and ambiguous scenes stay whole', () => {
+  const scene = pictureScene();
+  scene.rows[1].y = 50;
+  scene.rows[2].y = 70;
+  scene.height = 90;
+  const parts = endnoteLineScenes([scene], direct);
+  assert.deepEqual(
+    parts.map((p) => p.height),
+    [20, 50, 20],
+  );
+  assert.equal(parts[1].rows[0].y, 30);
+  assert.equal(parts[1].flowPictures[0].rectangle.y, 4);
+  for (const change of [
+    (s) => (s.flowPictures[0].paragraph = 1),
+    (s) => (s.flowPictures[0].section = 2),
+    (s) => (s.flowPictures[0].anchorUnit = 1),
+    (s) => (s.flowPictures[0].rectangle.y = 75),
+    (s) => (s.flowPictures[0].captionRows = []),
+    (s) => s.rows.push({ ...s.rows[1], y: 90 }),
+    (s) => (s.rows[1].transform = [1, 0, 0, 1, 0, 0]),
+    (s) => s.flowPictures.push({ ...s.flowPictures[0] }),
+  ]) {
+    const invalid = structuredClone(scene);
+    change(invalid);
+    assert.equal(endnoteLineScenes([invalid], direct), null);
+  }
+});
+
 test('retain the whole note if measured rows are not contiguous or an object crosses the line', () => {
   for (const change of [
     (s) => s.rows[1].y++,
@@ -172,7 +299,7 @@ test('retain the whole note if measured rows are not contiguous or an object cro
   }
 });
 
-test('a column endnote with its own spacing retains internal line advances and trims only the final one', () => {
+test('a column endnote trims the last advance even when the gap is explicitly zero', () => {
   const content = {
     paragraphs: [
       { section: 0, paragraph: 0, text: '\ufffc' },
@@ -216,7 +343,7 @@ test('a column endnote with its own spacing retains internal line advances and t
   };
   const single = notes([{}], 5),
     multi = notes([{}, {}], 5);
-  assert.deepEqual(notes([{}, {}], 0), single);
+  assert.deepEqual(notes([{}, {}], 0), multi);
   assert.equal(multi.rows[0].height, single.rows[0].height);
   assert.equal(multi.rows[1].height, multi.rows[1].textHeight);
   assert.ok(multi.height < single.height);
@@ -331,6 +458,44 @@ test('a column with a final empty body line leaves room for a measured endnote e
     assert.equal(placed.state, 'paginated', placed.error);
     return placed;
   };
+  const notes = [1, 2].map((paragraph) => ({
+    kind: 'endnote',
+    section: 0,
+    noteNode: paragraph,
+    width: context.width,
+    height: 20,
+    paragraphs: [paragraph],
+    boxes: [],
+    numberPrefixes: [],
+    rows: [{ ...makeScene().rows[0], paragraph, height: 20 }],
+  }));
+  const pair = appendBodyEndnotes(
+    body,
+    notes,
+    policy,
+    separator,
+    setting,
+    [0, 1, 2].map((paragraph) => ({
+      section: 0,
+      paragraph,
+      column_break: false,
+      page_break: false,
+    })),
+    100,
+    undefined,
+    context,
+  );
+  assert.equal(pair.state, 'paginated', pair.error);
+  assert.deepEqual(
+    pair.rows
+      .filter((r) => r.kind === 'text' && r.paragraph !== 0)
+      .map((r) => [r.columnOrdinal, r.y - top]),
+    [
+      [0, 67],
+      [1, 0],
+    ],
+  );
+  assert.equal(pair.noteSeparators[0].y, top + 64);
   const fits = place(32);
   assert.deepEqual(
     fits.rows

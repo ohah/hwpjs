@@ -1,4 +1,5 @@
 import { layoutPictureBodyContent } from './picture-body-content-layout.mjs';
+import { notePicturesBound } from './picture-endnote-lines.mjs';
 import { notePageScenes } from './note-page-scenes.mjs';
 import { notePlanningFrame, columnNotePictureReference } from './note-planning-frame.mjs';
 import { previewPictureLayers } from './picture-layers.mjs';
@@ -166,7 +167,7 @@ export function measurePictureNoteBody(
     {
       columnParagraphs:
         frame.localColumn &&
-        pictures.every((p) => p.geometry?.treatAsCharacter === true) &&
+        notePicturesBound(pictures, layout.flowPictures) &&
         flows.every((f) => !f.column_break && !f.page_break)
           ? ids
           : undefined,

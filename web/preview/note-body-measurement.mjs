@@ -15,9 +15,9 @@ function textFlow(kind, paragraphs, width, measure, maxRows, context) {
     documentBody: true,
   });
   // In columns the endnote planner adds the space between notes separately.
-  const spacedEndnote =
-    kind === 'endnote' && context?.columns?.length > 1 && context.spacing?.between > 0;
-  return kind === 'footnote' || spacedEndnote ? compactTerminalTextFlow(flow) : flow;
+  const columnEndnote =
+    kind === 'endnote' && context?.columns?.length > 1 && context.spacing?.between >= 0;
+  return kind === 'footnote' || columnEndnote ? compactTerminalTextFlow(flow) : flow;
 }
 
 // 호출자가 지정한 폭으로 측정하며 페이지 위치와 주석 사이 간격은 결정하지 않습니다.

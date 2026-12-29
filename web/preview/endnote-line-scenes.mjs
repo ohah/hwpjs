@@ -1,5 +1,6 @@
 import { moveLayoutRow, moveLayoutPlacement } from './layout-world-offset.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
+import { pictureEndnoteLines } from './picture-endnote-lines.mjs';
 import { moveCurvePlacement } from './curve-world-offset.mjs';
 
 // A measured column is only a width reference. Let the remaining space in
@@ -7,7 +8,13 @@ import { moveCurvePlacement } from './curve-world-offset.mjs';
 export function endnoteLineScenes(scenes, paragraphs) {
   const result = [];
   for (const scene of scenes) {
-    if (scene.boxes.length || scene.numberPrefixes.length || scene.flowPictures.length) return null;
+    if (scene.boxes.length || scene.numberPrefixes.length) return null;
+    if (scene.flowPictures.length) {
+      const parts = pictureEndnoteLines(scene, paragraphs);
+      if (!parts) return null;
+      for (const part of parts) result.push(part);
+      continue;
+    }
     const lines = scene.rows.filter((row) => paragraphs.has(row.paragraph));
     const children = scene.rows.filter((row) => !paragraphs.has(row.paragraph));
     const groups = new Map();

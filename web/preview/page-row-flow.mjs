@@ -282,7 +282,7 @@ export function paginateBodyRows(
     ahead,
     limited = false,
     positioned = false;
-  while (true) {
+  sources: while (true) {
     const source = pending ?? (ahead ? ahead.value : input.next().value);
     if (!pending) ahead = undefined;
     pending = undefined;
@@ -403,6 +403,18 @@ export function paginateBodyRows(
       );
     };
     while (true) {
+      // This gap separates adjacent notes in the same column. A separator
+      // above the first note still belongs to the column where it is placed.
+      if (
+        row.kind === 'gap' &&
+        row.noteOwnerNode !== undefined &&
+        !row.noteSeparator &&
+        !flow.column_break &&
+        !flow.page_break &&
+        current.columns.length > 1 &&
+        cursor === current.columns[columnOrdinal].y
+      )
+        continue sources;
       flowAnchorY = cursor;
       if (source.cutMargins)
         row = belowCutMargin(source, unframed, cursor, current.columns[columnOrdinal]);

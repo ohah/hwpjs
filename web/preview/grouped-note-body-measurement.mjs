@@ -1,4 +1,5 @@
 import { layoutGroupPictureBody } from './group-picture-body-layout.mjs';
+import { notePicturesBound } from './picture-endnote-lines.mjs';
 import { notePageScenes } from './note-page-scenes.mjs';
 import { notePlanningFrame, columnNotePictureReference } from './note-planning-frame.mjs';
 import { previewPictureLayers } from './picture-layers.mjs';
@@ -184,8 +185,8 @@ export function measureGroupedNoteBody(
   const scenes = notePageScenes(layout, rectangleLayers, pictureLayers, width, {
     columnParagraphs:
       frame.localColumn &&
-      !pictures.length &&
       !tables.length &&
+      notePicturesBound(pictures, layout.flowPictures) &&
       flows.every((f) => !f.column_break && !f.page_break)
         ? direct
         : undefined,
