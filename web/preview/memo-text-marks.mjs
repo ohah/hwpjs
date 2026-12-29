@@ -10,6 +10,8 @@ export function memoTextRects(layout, group) {
   for (let paragraph = start.paragraph; paragraph <= end.paragraph; paragraph++)
     for (const row of rowsOfParagraph(layout.rows, section, paragraph)) {
       if (row.kind !== 'text' || !row.boundaries?.length) continue;
+      // An object on its own line has a selection box but no text to highlight.
+      if (row.text === '\ufffc') continue;
       const from = paragraph === start.paragraph ? start.unit : 0;
       const to = paragraph === end.paragraph ? end.unit : Infinity;
       const at = (unit) => ({ section, paragraph, unit });

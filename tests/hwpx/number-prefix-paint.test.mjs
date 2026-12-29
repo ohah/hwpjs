@@ -5,12 +5,16 @@ import { paintNumberPrefix } from '../../web/preview/number-prefix-paint.mjs';
 test('stored prefix paint shares native owner style and scrolling geometry', () => {
   const calls = [],
     owner = {};
-  const ctx = { fillText: (...args) => calls.push(args) };
+  const ctx = { fillStyle: '#172b3b', fillText: (...args) => calls.push([ctx.fillStyle, ...args]) };
   const fontAt = (paragraph, unit, kind) => {
     assert.equal(paragraph, owner);
     assert.equal(unit, 0);
     assert.equal(kind, 'number-prefix');
     return '12px serif';
+  };
+  fontAt.color = (paragraph, unit, kind) => {
+    assert.deepEqual([paragraph, unit, kind], [owner, 0, 'number-prefix']);
+    return '#003344';
   };
   fontAt.script = () => ({ offset: -2 });
   assert.equal(
@@ -25,7 +29,8 @@ test('stored prefix paint shares native owner style and scrolling geometry', () 
     true,
   );
   assert.equal(ctx.font, '12px serif');
-  assert.deepEqual(calls, [['7.', 30, 66]]);
+  assert.deepEqual(calls, [['#003344', '7.', 30, 66]]);
+  assert.equal(ctx.fillStyle, '#172b3b');
   assert.equal(paintNumberPrefix(ctx, {}, 0, owner, fontAt, 40), false);
   assert.equal(calls.length, 1);
 });

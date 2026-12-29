@@ -7,6 +7,7 @@ import { layoutMemoFallback } from '../../web/preview/memo-fallback-layout.mjs';
 import { selectMemoPane } from '../../web/preview/memo-pane-content.mjs';
 import { memoCardRows, memoTitle } from '../../web/preview/memo-pane-layout.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
+import { memoTextRects } from '../../web/preview/memo-text-marks.mjs';
 import { nearestText } from '../../web/preview/text-geometry.mjs';
 import { inlineTableHostFixture } from '../helpers/inline-table-host-source-fixture.mjs';
 
@@ -122,6 +123,32 @@ test('a card stands at the line of its text and a line leads there', () => {
   assert.deepEqual(from, [rect.x + rect.width, rect.y + rect.height]);
   assert.equal(edge[1], from[1]);
   assert.deepEqual(to, [box.x, box.y + 16]);
+});
+
+test('a memo ending after a table keeps its leader on the last text, clear of the object', () => {
+  const text = line(layoutPages(withMemos()), 4);
+  const object = {
+    ...text,
+    paragraph: 5,
+    text: '\ufffc',
+    startUnit: 0,
+    endUnit: 1,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 360 },
+    ],
+    height: 132,
+    y: text.y + 40,
+  };
+  const layout = { rows: [text, object] };
+  const mark = (paragraph, unit) =>
+    memoTextRects(layout, {
+      section: 0,
+      text: { start: { paragraph: 4, unit: 2 }, end: { paragraph, unit } },
+    });
+  const expected = mark(4, 4);
+  assert.equal(expected.length, 1);
+  assert.deepEqual(mark(5, 1), expected);
 });
 
 test('HWP5 memos follow the text, not the order of their lists', () => {

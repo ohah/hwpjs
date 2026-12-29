@@ -62,7 +62,13 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop,
     scrollTop +
     rowItemBox(row, 'prefix').top +
     (fontAt.script(paragraph, 0, 'number-prefix')?.offset ?? 0);
-  ctx.fillText(row.numberPrefix.text, rowLeft(row), top);
+  const previous = ctx.fillStyle;
+  ctx.fillStyle = fontAt.color?.(paragraph, 0, 'number-prefix') ?? previous;
+  try {
+    ctx.fillText(row.numberPrefix.text, rowLeft(row), top);
+  } finally {
+    ctx.fillStyle = previous;
+  }
   pageTextLayer(ctx)?.word(
     row.numberPrefix.text,
     rowLeft(row),
