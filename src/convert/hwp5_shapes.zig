@@ -251,7 +251,15 @@ fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
         info.losses.empty_picture_count += 1;
         break :blk 0;
     } else info.images.get(ref) orelse blk: {
-        try info.losses.add(if (info.links.contains(ref)) .linked_picture else .missing_binary);
+        if (info.links.getPtr(ref)) |link| {
+            try info.losses.add(.linked_picture);
+            if (n.count("img") == 1 and n.value("href", "").len == 0) {
+                if (try info.media.linked(link)) |link_id| {
+                    info.losses.picture_link_count += 1;
+                    break :blk link_id;
+                }
+            }
+        } else try info.losses.add(.missing_binary);
         break :blk try info.media.blank();
     };
     try @import("hwp5_info.zig").writePicture(&b, image, ordinal);

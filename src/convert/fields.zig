@@ -35,6 +35,10 @@ const List = struct {
         try self.open("boolean", name, false);
         try self.body.raw(if (value) "true</hp:booleanParam>" else "false</hp:booleanParam>");
     }
+    fn fixedReference(self: *List, value: bool) !void {
+        try self.open("boolean", "Fiexde", false);
+        try self.body.raw(if (value) "1</hp:booleanParam>" else "0</hp:booleanParam>");
+    }
     fn finish(self: *List) !void {
         try self.out.print("<hp:parameters cnt=\"{d}\" name=\"\">", .{self.count});
         try self.out.raw(self.body.list.items);
@@ -50,15 +54,14 @@ fn unitAt(utf16: []const u8, index: usize) u16 {
     return std.mem.readInt(u16, utf16[index * 2 ..][0..2], .little);
 }
 
-pub fn parameters(a: std.mem.Allocator, out: *Out, control: u32, field: Properties, fixed: ?bool) !void {
+pub fn parameters(a: std.mem.Allocator, out: *Out, control: u32, field: Properties, fixed: ?@import("field_extras.zig").Fixed) !void {
     var list: List = .{ .out = out, .body = .{ .a = a } };
     defer list.body.deinit();
+    if (fixed) |v| if (v.position == .first) try list.fixedReference(v.value);
     try list.number("Prop", field.other);
+    if (fixed) |v| if (v.position == .after_prop) try list.fixedReference(v.value);
     if (field.command.len != 0) try list.text("Command", field.command);
-    if (fixed) |v| {
-        try list.open("boolean", "Fiexde", false);
-        try list.body.raw(if (v) "1</hp:booleanParam>" else "0</hp:booleanParam>");
-    }
+    if (fixed) |v| if (v.position == .after_command) try list.fixedReference(v.value);
     try derived(a, &list, control, field);
     try list.finish();
 }

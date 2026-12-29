@@ -24,7 +24,7 @@ pub const container = declaration ++ "<ocf:container xmlns:ocf=\"urn:oasis:names
 pub const manifest = declaration ++ "<odf:manifest xmlns:odf=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"/>";
 
 /// 꾸러미에 든 그림이나 OLE 한 개.
-pub const Binary = struct { id: []const u8, path: []const u8, media: []const u8, bytes: []const u8 };
+pub const Binary = struct { id: []const u8, path: []const u8, media: []const u8, bytes: []const u8, link_utf16: ?[]const u8 = null };
 pub const Info = struct {
     title: []const u8 = &.{},
     subject: []const u8 = &.{},
@@ -69,7 +69,13 @@ pub fn content(out: *Out, info: Info, binaries: []const Binary, masters: usize, 
         try out.print("<opf:meta name=\"{s}\" content=\"text\">{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z</opf:meta>", .{ name, time[0], time[1], time[2], time[3], time[4], time[5] });
     };
     try out.raw("</opf:metadata><opf:manifest><opf:item id=\"header\" href=\"Contents/header.xml\" media-type=\"application/xml\"/>");
-    for (binaries) |row| try out.print("<opf:item id=\"{s}\" href=\"{s}\" media-type=\"{s}\" isEmbeded=\"1\"/>", .{ row.id, row.path, row.media });
+    for (binaries) |row| {
+        if (row.link_utf16) |path| {
+            try out.print("<opf:item id=\"{s}\" href=\"", .{row.id});
+            try out.text(path);
+            try out.print("\" media-type=\"{s}\" isEmbeded=\"0\"/>", .{row.media});
+        } else try out.print("<opf:item id=\"{s}\" href=\"{s}\" media-type=\"{s}\" isEmbeded=\"1\"/>", .{ row.id, row.path, row.media });
+    }
     for (0..masters) |index| try out.print("<opf:item id=\"masterpage{d}\" href=\"Contents/masterpage{d}.xml\" media-type=\"application/xml\"/>", .{ index, index });
     for (0..sections) |index| try out.print("<opf:item id=\"section{d}\" href=\"Contents/section{d}.xml\" media-type=\"application/xml\"/>", .{ index, index });
     if (scripts[0].len != 0) try out.raw("<opf:item id=\"headersc\" href=\"Scripts/headerScripts.js\" media-type=\"application/x-javascript ;charset=utf-16\"/>");

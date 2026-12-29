@@ -163,7 +163,12 @@ test "reverse HWPX transports click tag text without interpreting arbitrary cont
         const field = try std.mem.replaceOwned(u8, a, begin, "</hp:fieldBegin>", replacement);
         const got = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, field, "<hp:t>내용</hp:t>", end, stop }), "", &.{}));
         try expect(has(got.losses, "formatting") and has(got.section, "name=\"이름\""));
+        try expect(!has(got.section, " metaTag="));
         if (i == 0) try expect(has(got.section, tag)) else try expect(!has(got.section, "<hp:metaTag>"));
+        const marked = try std.mem.replaceOwned(u8, a, field, " dirty=", " metaTag='' dirty=");
+        const back = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, marked, end, stop }), "", &.{}));
+        try expect(has(back.losses, "formatting"));
+        try expect(has(back.section, " metaTag=\"\"") == (i == 0));
     }
 }
 
@@ -242,7 +247,10 @@ test "reverse HWPX round trips local field identifiers and cross-reference flags
     const reference = try round(a, try build(a, ref_head ++ "?문서;" ++ ref_tail, "", &.{}));
     try expect(has(reference.losses, "formatting") and !has(reference.losses, "unknown_field"));
     try expect(has(reference.section, "type=\"CROSSREF\"") and has(reference.section, "?문서;6;0;0;0;"));
-    try expect(has(reference.section, "name=\"Fiexde\">1</hp:booleanParam>"));
+    try expect(has(reference.section, "name=\"Prop\">0</hp:integerParam><hp:booleanParam name=\"Fiexde\">1</hp:booleanParam>"));
+    const early = try std.mem.replaceOwned(u8, a, ref_head ++ "?문서;" ++ ref_tail, "<hp:integerParam name='Prop'>0</hp:integerParam><hp:booleanParam name='Fiexde'>1</hp:booleanParam>", "<hp:booleanParam name='Fiexde'>0</hp:booleanParam><hp:integerParam name='Prop'>0</hp:integerParam>");
+    const reordered = try round(a, try build(a, early, "", &.{}));
+    try expect(has(reordered.losses, "formatting") and has(reordered.section, "name=\"Fiexde\">0</hp:booleanParam><hp:integerParam name=\"Prop\""));
     for ([_]S{ click_head ++ "<hp:ctrl><hp:fieldEnd beginIDRef='10' fieldid='800000003'/></hp:ctrl>" ++ stop, ref_head ++ "?다름;" ++ ref_tail }) |body| {
         const rejected = try round(a, try build(a, body, "", &.{}));
         try expect(has(rejected.losses, "unknown_field") and !has(rejected.section, "fieldBegin") and has(rejected.section, "본문"));
@@ -331,6 +339,73 @@ test "reverse HWPX keeps empty native slots separate from unresolved nonempty ID
     const bad = try round(a, try build(a, start ++ "<hp:pic id='3'>" ++ size ++ "<hc:img binaryItemIDRef='gone'/></hp:pic>" ++ stop, "", &.{}));
     try expect(has(bad.losses, "missing_binary") and has(bad.section, "binaryItemIDRef=\"image1\""));
     try expect(!has(bad.losses, "preservedEmptyPicture"));
+}
+
+test "reverse HWPX keeps the blank cell line without orphaning a nested section column" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cell = start ++ "<hp:tbl id='1' rowCnt='1' colCnt='1'>" ++ size ++ "<hp:tr><hp:tc><hp:subList>" ++ start;
+    const section_def = "<hp:secPr><hp:pagePr width='50000' height='76000'/></hp:secPr>";
+    const col = "<hp:ctrl><hp:colPr id='' type='NEWSPAPER' layout='LEFT' colCount='1' sameSz='1' sameGap='0'/></hp:ctrl>";
+    const run = "</hp:run><hp:run><hp:t/></hp:run>";
+    const line = "<hp:linesegarray><hp:lineseg textpos='0' vertpos='2160' vertsize='1000' textheight='1000' baseline='850' spacing='600' horzpos='0' horzsize='46600' flags='393216'/></hp:linesegarray>";
+    const tail = "</hp:p></hp:subList><hp:cellAddr colAddr='0' rowAddr='0'/><hp:cellSz width='7200' height='4200'/></hp:tc></hp:tr></hp:tbl><hp:t>after</hp:t>" ++ stop;
+    const body = cell ++ section_def ++ col ++ run ++ line ++ tail;
+    const got = try round(a, try build(a, body, "", &.{}));
+    try expect(has(got.losses, "unknown_object") and has(got.section, "vertpos=\"2160\"") and has(got.section, "after"));
+    try expect(std.mem.count(u8, got.section, "<hp:secPr ") == 1 and std.mem.count(u8, got.section, "<hp:colPr ") == 1);
+    for ([_]S{
+        cell ++ col ++ run ++ line ++ tail,
+        try std.mem.replaceOwned(u8, a, body, "colCount='1'", "colCount='2'"),
+        try std.mem.replaceOwned(u8, a, body, "<hp:t/>", "<hp:t>content</hp:t>"),
+        try std.mem.replaceOwned(u8, a, body, "textpos='0'", "textpos='8'"),
+        try std.mem.replaceOwned(u8, a, body, "sameGap='0'", "sameGap='300'"),
+    }, 0..) |other, index| {
+        const kept = try round(a, try build(a, other, "", &.{}));
+        try expect(std.mem.count(u8, kept.section, "<hp:colPr ") == 2);
+        if (index == 2) try expect(has(kept.section, "content"));
+    }
+}
+
+test "reverse HWPX keeps a verified drive link without inventing an embedded image" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const manifest = "<opf:item id='image1' href='D:\\한글 &amp; 그림\\photo.GIF' media-type='image/gif' isEmbeded='0'/>";
+    const raw = start ++ "<hp:pic id='1'>" ++ size ++ "<hc:img binaryItemIDRef='image1'/></hp:pic>" ++ stop;
+    const sample = try round(a, try build(a, raw, manifest, &.{}));
+    try expect(!has(sample.losses, "preservedPictureLink"));
+    const pic = sample.section[std.mem.indexOf(u8, sample.section, "<hp:pic ").? .. std.mem.indexOf(u8, sample.section, "</hp:pic>").? + "</hp:pic>".len];
+    const body = try std.mem.concat(a, u8, &.{ start, pic, stop });
+    const input = try build(a, body, manifest, &.{});
+    const native = try @import("hwp5.zig").convert(a, input);
+    try expect(has(native.losses, "linked_picture") and has(native.losses, "\"preservedPictureLink\":true"));
+    const again = try @import("root.zig").hwpx(a, native.bytes);
+    try expect(has(again.losses, "linked_picture") and !has(again.losses, "preservedPictureLink"));
+    const output = try zip.open(a, again.bytes, .{});
+    const hpf = try output.decode(output.find("Contents/content.hpf").?, 1 << 20);
+    try expect(has(hpf, "id=\"image1\" href=\"D:\\한글 &amp; 그림\\photo.GIF\" media-type=\"image/gif\" isEmbeded=\"0\""));
+    for (output.entries) |entry| try expect(!std.mem.startsWith(u8, entry.name, "BinData/"));
+    for ([_]S{
+        try std.mem.replaceOwned(u8, a, manifest, "image/gif", "image/jpeg"),
+        try std.mem.replaceOwned(u8, a, manifest, "photo.GIF", ""),
+        try std.mem.replaceOwned(u8, a, manifest, "D:", "\\\\host"),
+    }) |bad| {
+        const result = try round(a, try build(a, body, bad, &.{}));
+        try expect(has(result.losses, "linked_picture") and !has(result.losses, "preservedPictureLink"));
+        try expect(result.output.find("BinData/image1.png") != null);
+    }
+    for ([_]S{ "http://example.invalid/a.gif", "file:///C:/a.gif", "\\\\?\\C:\\a.gif", "C:\\..\\a.gif", "C:\\%TEMP%\\a.gif", "C:\\NUL.gif", "D:\\COM1.gif", "c:\\dir\\x:ads.gif", "C:\\a.gif ", "C:\\dir\\x.exe", "C:a.gif", "a.gif" }) |path|
+        try expect(@import("picture_links.zig").mediaType(path) == null);
+    const duplicate = try round(a, try build(a, try std.mem.concat(a, u8, &.{ start, pic, pic, stop }), manifest, &.{}));
+    try expect(has(duplicate.losses, "linked_picture") and !has(duplicate.losses, "preservedPictureLink"));
+    const unused = try round(a, try build(a, body, manifest, &.{.{ .name = "BinData/unused.bin", .bytes = "lost" }}));
+    try expect(!has(unused.losses, "preservedPictureLink"));
+    const embedded = "<opf:item id='local' href='BinData/local.png' media-type='image/png' isEmbeded='1'/>";
+    const mixed = try round(a, try build(a, body, manifest ++ embedded, &.{.{ .name = "BinData/local.png", .bytes = "png" }}));
+    try expect(!has(mixed.losses, "preservedPictureLink") and has(mixed.section, "binaryItemIDRef=\"image2\""));
+    try expect(mixed.output.find("BinData/image1.png") != null and mixed.output.find("BinData/image2.gif") == null);
 }
 
 test "reverse HWPX marks only preserved empty pictures with the same media inventory" {
@@ -1030,6 +1105,22 @@ test "reverse HWPX preserves one unclosed cell click without creating an end" {
     try expect(has(top.losses, "unknown_field") and has(top.section, "type=\"CLICK_HERE\"") and !has(top.section, "fieldEnd"));
     const got = try round(a, try build(a, first ++ entry ++ last, "", &.{}));
     try expect(has(got.losses, "unknown_field") and has(got.section, "type=\"CLICK_HERE\"") and !has(got.section, "fieldEnd"));
+    const one = try std.mem.replaceOwned(u8, a, entry, "id='7'", "id='7' name='item' editable='1'");
+    const two = try std.mem.replaceOwned(u8, a, one, "id='7'", "id='8'");
+    const pair = try round(a, try build(a, try std.mem.concat(a, u8, &.{ first, one, two, last }), "", &.{}));
+    try expect(has(pair.losses, "\"kind\":\"unknown_field\",\"count\":2") and !has(pair.section, "fieldEnd"));
+    try expect(has(pair.section, "fieldBegin id=\"7\"") and has(pair.section, "fieldBegin id=\"8\""));
+    try expect(std.mem.count(u8, pair.section, "name=\"item\"") == 2 and has(pair.section, "visible"));
+    for ([_]S{
+        one,
+        try std.mem.concat(a, u8, &.{ "<hp:t>between</hp:t>", two }),
+        try std.mem.replaceOwned(u8, a, two, "item", "other"),
+        try std.mem.replaceOwned(u8, a, two, "1:a ", "1:b "),
+        try std.mem.replaceOwned(u8, a, two, "editable=", "dirty='0' editable="),
+    }) |bad| {
+        const rejected = try round(a, try build(a, try std.mem.concat(a, u8, &.{ first, one, bad, last }), "", &.{}));
+        try expect(has(rejected.losses, "unknown_field") and !has(rejected.section, "fieldBegin") and has(rejected.section, "visible"));
+    }
     const repeated = try round(a, try build(a, first ++ entry ++ entry ++ last, "", &.{}));
     try expect(has(repeated.losses, "unknown_field") and !has(repeated.section, "fieldBegin") and has(repeated.section, "visible"));
 }

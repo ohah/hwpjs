@@ -50,7 +50,7 @@ pub const Info = struct {
     memos: Resource = .{},
     settings: @import("document_settings.zig").Settings = .{},
     images: std.StringHashMapUnmanaged(u16) = .empty,
-    links: std.StringHashMapUnmanaged(void) = .empty,
+    links: std.StringHashMapUnmanaged(@import("hwp5_media.zig").PictureLink) = .empty,
     losses: *Losses,
     media: @import("hwp5_media.zig").Media,
     form_serial: u32 = 0,

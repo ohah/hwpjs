@@ -423,12 +423,12 @@ pub const Writer = struct {
         try out.print("<hp:ctrl><hp:fieldBegin id=\"{d}\" type=\"{s}\" name=\"", .{ value.instance_id, name });
         if (try self.dataName(node)) |label| try out.text(label);
         const index: i64 = if (memo) |reference| reference.index orelse -1 else if (order) |n| n else -1;
-        try out.print("\" editable=\"{d}\" dirty=\"{d}\" zorder=\"{d}\" fieldid=\"{d}\">", .{ value.attributes & 1, @intFromBool(value.modified()), index, local orelse stored });
+        try out.print("\" editable=\"{d}\" dirty=\"{d}\" zorder=\"{d}\" fieldid=\"{d}\"{s}>", .{ value.attributes & 1, @intFromBool(value.modified()), index, local orelse stored, if (extra == .tag and extra.tag.empty_attribute) " metaTag=\"\"" else "" });
         if (memo == null) {
             try fields.parameters(self.shared.a, out, kind, value, if (extra == .fixed) extra.fixed else null);
             if (extra == .tag) {
                 try out.raw("<hp:metaTag>");
-                try out.text(extra.tag);
+                try out.text(extra.tag.text);
                 try out.raw("</hp:metaTag>");
             }
         } else {

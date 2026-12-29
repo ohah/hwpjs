@@ -287,17 +287,22 @@ fn picture(writer: *Writer, node: usize, data: component.Component) anyerror!voi
     try frame(out, data);
     // A zero-width solid border prints as a hairline. Only NONE disables it.
     if (value.borderAttributes().lineType() != 0) try lineShape(out, .{ .color = value.border_color, .width = value.border_width, .attributes = value.borderAttributes() });
+    const rows = writer.shared.table.binaries.items;
+    const ordinal = value.image.bin_data_id;
+    const linked = ordinal != 0 and ordinal <= rows.len and rows[ordinal - 1].data == .link;
+    var reader: Reader = .{ .bytes = value.extra };
+    const Tail = @import("../hwp5/body/picture_tail.zig").Tail;
+    const tail = Tail.read(&reader, .with_alpha9) catch Tail.read(&reader, .dimensions8) catch Tail.read(&reader, null) catch null;
+    const alpha = if (tail) |found| if (found.properties) |size| size.alphaByte() orelse 0 else 0 else 0;
+    if (linked) try fills.picture(out, value.image, alpha);
     try out.raw("<hp:imgRect>");
     for ([_][]const u8{ "pt0", "pt1", "pt2", "pt3" }, 0..) |name, index| try point(out, name, value.points.get(index).?);
     try out.print("</hp:imgRect><hp:imgClip left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/><hp:inMargin left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/>", .{
         value.crop[0], value.crop[2], value.crop[1], value.crop[3], value.margins[0], value.margins[1], value.margins[2], value.margins[3],
     });
-    var reader: Reader = .{ .bytes = value.extra };
-    const Tail = @import("../hwp5/body/picture_tail.zig").Tail;
-    const tail = Tail.read(&reader, .with_alpha9) catch Tail.read(&reader, .dimensions8) catch Tail.read(&reader, null) catch null;
     // 0은 크기를 적지 않은 것이다. 그대로 옮기면 그림이 크기를 잃는다.
-    if (tail) |found| if (found.properties) |size| if (size.width != 0 and size.height != 0) try out.print("<hp:imgDim dimwidth=\"{d}\" dimheight=\"{d}\"/>", .{ size.width, size.height });
-    try fills.picture(out, value.image, if (tail) |found| if (found.properties) |size| size.alphaByte() orelse 0 else 0 else 0);
+    if (tail) |found| if (found.properties) |size| if (linked or (size.width != 0 and size.height != 0)) try out.print("<hp:imgDim dimwidth=\"{d}\" dimheight=\"{d}\"/>", .{ size.width, size.height });
+    if (!linked) try fills.picture(out, value.image, alpha);
     if (tail) |found| return @import("effects.zig").write(out, found.effects);
     if (value.extra.len != 0) try writer.lose(.picture_effect);
     try out.raw("<hp:effects/>");

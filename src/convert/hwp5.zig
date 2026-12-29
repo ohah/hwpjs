@@ -36,7 +36,11 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
         if (std.mem.startsWith(u8, item.href, "Chart/")) try losses.add(.chart);
         if (std.mem.startsWith(u8, item.href, "Contents/masterpage") and !@import("../hwpx/masterpage_parts.zig").isPartHref(item.href)) try losses.add(.formatting);
         const idx = item.entry_index orelse {
-            if (std.mem.startsWith(u8, item.media_type, "image/")) try info.links.put(a, item.id, {});
+            if (std.mem.startsWith(u8, item.media_type, "image/")) {
+                const media = @import("picture_links.zig").mediaType(item.href);
+                const valid = media != null and std.mem.eql(u8, media.?, item.media_type);
+                try info.links.put(a, item.id, .{ .path = if (valid) item.href else null });
+            }
             continue;
         };
         if (!std.mem.startsWith(u8, item.href, "BinData/")) continue;
@@ -85,8 +89,14 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     const result = try cfb.write(backing, nodes.items, .{ .limits = limits });
     errdefer backing.free(result);
     const rows = losses.rows.items;
-    if (rows.len == 1 and rows[0].kind == .missing_binary and (rows[0].count == losses.empty_picture_count or rows[0].count == losses.empty_equation_count)) {
-        losses.verified_empty_frames = @import("empty_frames.zig").verify(backing, &doc, trees.sections, result, rows[0].count, losses.empty_equation_count != 0) catch |err| switch (err) {
+    const frames = @import("empty_frames.zig");
+    if (rows.len == 1 and rows[0].kind == .linked_picture and rows[0].count == losses.picture_link_count) {
+        losses.verified_picture_links = frames.verify(backing, &doc, trees.sections, result, rows[0].count, .link) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => false,
+        };
+    } else if (rows.len == 1 and rows[0].kind == .missing_binary and (rows[0].count == losses.empty_picture_count or rows[0].count == losses.empty_equation_count)) {
+        losses.verified_empty_frames = frames.verify(backing, &doc, trees.sections, result, rows[0].count, if (losses.empty_equation_count != 0) .equation else .picture) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => false,
         };

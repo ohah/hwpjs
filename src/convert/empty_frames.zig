@@ -8,26 +8,58 @@ const limits = @import("../hwp5/text_source.zig").cfb_limits;
 const A = std.mem.Allocator;
 const Digests = std.AutoHashMapUnmanaged([32]u8, usize);
 
-pub fn verify(backing: A, source: *const package.Document, sections: []const Tree, hwp: []const u8, count: usize, equation: bool) anyerror!bool {
+const Links = std.StringHashMapUnmanaged(bool);
+pub const Kind = enum { picture, equation, link };
+
+pub fn verify(backing: A, source: *const package.Document, sections: []const Tree, hwp: []const u8, count: usize, kind: Kind) anyerror!bool {
+    const equation = kind == .equation;
+    const linked = kind == .link;
     if (hwp.len > limits.max_input_bytes) return false;
     var arena = std.heap.ArenaAllocator.init(backing);
     defer arena.deinit();
     const a = arena.allocator();
-    var back = try @import("root.zig").exportHwpx(backing, hwp, count);
+    var back = try @import("root.zig").exportHwpx(backing, hwp, .{ .kind = if (linked) .linked_picture else .missing_binary, .count = count });
     defer back.deinit();
     const restored = try package.inspectDocument(a, back.bytes, .{});
     const trees = try restored.readXmlTrees(a, .{});
     if (trees.sections.len != sections.len) return false;
     const frame = if (equation) "ole" else "pic";
+    var links: Links = .empty;
+    if (linked) {
+        // Compare explicit manifest references, never resolve the paths.
+        var index: std.StringHashMapUnmanaged(usize) = .empty;
+        for (restored.manifest.items, 0..) |item, i| {
+            if (item.embedded == false) try index.putNoClobber(a, item.id, i);
+        }
+        if (index.count() != count) return false;
+        for (source.manifest.items) |item| {
+            if (item.embedded != false) continue;
+            const found = restored.manifest.items[index.get(item.id) orelse return false];
+            if (!std.mem.eql(u8, item.href, found.href) or !std.mem.eql(u8, item.media_type, found.media_type)) return false;
+            try links.putNoClobber(a, item.id, false);
+        }
+        if (links.count() != count) return false;
+    }
     var matched: usize = 0;
     for (sections, trees.sections) |*before, *after| {
         var i: usize = 0;
         var j: usize = 0;
         while (nextFrame(before, &i, frame)) |left| {
             const right = nextFrame(after, &j, frame) orelse return false;
-            const empty = try isEmpty(a, before, left, equation);
-            if (empty != try isEmpty(a, after, right, equation)) return false;
-            if (!empty) continue;
+            if (linked) {
+                const original_id = try pictureId(a, before, left) orelse return false;
+                const restored_id = try pictureId(a, after, right) orelse return false;
+                const seen = links.getPtr(original_id) orelse {
+                    if (links.contains(restored_id)) return false;
+                    continue;
+                };
+                if (seen.* or !std.mem.eql(u8, original_id, restored_id)) return false;
+                seen.* = true;
+            } else {
+                const empty = try isEmpty(a, before, left, equation);
+                if (empty != try isEmpty(a, after, right, equation)) return false;
+                if (!empty) continue;
+            }
             const original = before.sourceOf(left);
             const actual = after.sourceOf(right);
             if (!std.mem.eql(u8, original, actual)) {
@@ -62,13 +94,17 @@ fn isEmpty(a: A, tree: *const Tree, i: usize, equation: bool) !bool {
         const ref = try tree.attributeValue(a, i, "", "binaryItemIDRef") orelse return false;
         return (ref.borrowedNormalizedUtf8() orelse return false).len == 0;
     }
+    return (try pictureId(a, tree, i) orelse return false).len == 0;
+}
+
+fn pictureId(a: A, tree: *const Tree, i: usize) !?[]const u8 {
     var child = tree.elements[i].first_child;
     while (child) |id| : (child = tree.elements[id].next_sibling) {
         if (!tree.elements[id].is(xml.core_uri, "img")) continue;
-        const ref = try tree.attributeValue(a, id, "", "binaryItemIDRef") orelse return false;
-        return (ref.borrowedNormalizedUtf8() orelse return false).len == 0;
+        const ref = try tree.attributeValue(a, id, "", "binaryItemIDRef") orelse return null;
+        return ref.borrowedNormalizedUtf8();
     }
-    return false;
+    return null;
 }
 
 // File names are reallocated on export. Compare bytes with multiplicity,

@@ -183,7 +183,7 @@ const Pair = struct {
             var metadata = nonstandard or params.next != null;
             var extra: extras.Extra = if (nonstandard) .{ .local = start_id } else .none;
             if (kind == click.id and !nonstandard) {
-                if (params.next) |tag| extra = extras.readTag(tag);
+                if (params.next) |tag| extra = extras.readTag(tag, begin.value("metaTag", "?").len == 0);
             }
             var count: usize = 0;
             var child = params.child;
@@ -195,7 +195,10 @@ const Pair = struct {
                 // Preserve it separately, without guessing a native flag.
                 if (kind == id("%xrf") and src.eq(key, "Fiexde")) {
                     const flag = parameter(begin, "Fiexde", "booleanParam") orelse return null;
-                    extra = .{ .fixed = @import("../hwpx/xml_values.zig").boolean(flag) catch return null };
+                    extra = .{ .fixed = .{
+                        .value = @import("../hwpx/xml_values.zig").boolean(flag) catch return null,
+                        .position = if (param == params.child) .first else if (params.child.?.next == param and src.eq(params.child.?.value("name", ""), "Prop")) .after_prop else .after_command,
+                    } };
                     if (parameter(begin, "RefPath", "stringParam") == null) return null;
                     metadata = true;
                     continue;
@@ -241,7 +244,30 @@ const Pair = struct {
     }
 };
 pub const Plan = std.AutoHashMapUnmanaged(*const N, Pair);
-const Endpoints = struct { begin: ?*const N = null, adjacent_end: ?*const N = null, end: ?*const N = null, invalid: bool = false };
+const Endpoints = struct { begin: ?*const N = null, next_control: ?*const N = null, end: ?*const N = null, invalid: bool = false };
+
+// Some cells have two independent start controls but no ends. Only retain
+// both when adjacent, individually valid, and identical except for the ID.
+// Neither endpoint can establish a range. Both still report unknown_field.
+fn adjacentStarts(a: std.mem.Allocator, first: Endpoints, second: Endpoints, result: *Plan) !void {
+    if (first.invalid or second.invalid or first.end != null or second.end != null) return;
+    const left = first.begin orelse return;
+    const right = second.begin orelse return;
+    if (first.next_control != right or !src.eq(left.value("name", ""), right.value("name", ""))) return;
+    var checked: [2]Pair = undefined;
+    const starts = [_]*const N{ left, right };
+    for (starts, &checked) |node, *pair| {
+        if (!src.eq(node.value("type", ""), "CLICK_HERE") or node.value("name", "").len == 0 or
+            node.fields.len != 4 or !src.eq(node.value("editable", ""), "1")) return;
+        const params = node.get("parameters");
+        if (params.int(u32, "cnt", 0) != 1 or params.child == null or params.child.?.next != null or params.value("name", "").len != 0) return;
+        pair.* = try Pair.inspect(a, node, &src.empty) orelse return;
+        if (pair.extra_metadata or !std.mem.startsWith(u8, pair.command, "Clickhere:set:")) return;
+        pair.unclosed = true;
+    }
+    if (!src.eq(checked[0].command, checked[1].command)) return;
+    for (starts, checked) |node, pair| try result.put(a, node, pair);
+}
 
 pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
     var pairs: std.AutoHashMapUnmanaged(u32, Endpoints) = .empty;
@@ -271,7 +297,7 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
                         if (ctrl.child == item and item.next == null) {
                             if (ctrl.next) |sibling| {
                                 if (sibling.is("ctrl") and sibling.child != null and sibling.child.?.next == null)
-                                    pair.adjacent_end = sibling.child;
+                                    pair.next_control = sibling.child;
                             }
                         }
                         try stack.append(a, instance);
@@ -288,6 +314,10 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
         }
     }
     var result: Plan = .empty;
+    if (parent.is("subList") and pairs.count() == 2 and stack.items.len == 2 and stack.items[0] != stack.items[1]) {
+        try adjacentStarts(a, pairs.get(stack.items[0]).?, pairs.get(stack.items[1]).?, &result);
+        return result;
+    }
     var entries = pairs.valueIterator();
     while (entries.next()) |row| {
         if (row.invalid) continue;
@@ -304,7 +334,7 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
             continue;
         };
         const pair = try Pair.inspect(a, begin, end) orelse continue;
-        if (proof.supported(pair.kind) and row.adjacent_end != end) continue;
+        if (proof.supported(pair.kind) and row.next_control != end) continue;
         if (pair.kind == memo_id and (section.in_memo or (try section.numbers.getOrPut(a, pair.number)).found_existing)) continue;
         try result.put(a, begin, pair);
         try result.put(a, end, pair);

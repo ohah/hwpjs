@@ -190,7 +190,7 @@ fn table(out: *B, info: *Info, n: *const N, level: u10) !void {
                 try b.add(try @import("../hwp5/edit/click_field_records.zig").nameData(b.a, name));
             }
             try out.record(72, level, b.bytes());
-            try body.paragraphs(out, info, list, level);
+            try body.cellParagraphs(out, info, list, level);
         }
         row_index += 1;
     }

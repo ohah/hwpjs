@@ -66,16 +66,46 @@ pub fn write(out: *B, info: *Info, root: *const N, part: Part) !void {
     const next = part.last.next;
     part.last.next = null;
     defer part.last.next = next;
-    try paragraphsAt(out, info, &view, 0, part.offset);
+    try paragraphsAt(out, info, &view, 0, part.offset, false);
     try info.masters.finish(out, info);
     try fields.flush(out, info);
 }
 
 pub fn paragraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!void {
-    return paragraphsAt(out, info, parent, level, 0);
+    return paragraphsAt(out, info, parent, level, 0, false);
 }
 
-fn paragraphsAt(out: *B, info: *Info, parent: *const N, level: u10, offset: u32) anyerror!void {
+pub fn cellParagraphs(out: *B, info: *Info, parent: *const N, level: u10) anyerror!void {
+    return paragraphsAt(out, info, parent, level, 0, true);
+}
+
+// A section definition cannot own a section inside a table cell. Emitting
+// its single-column companion alone creates an independent column change
+// and moves the following lines. Keep the empty line, with its geometry.
+fn nestedColumn(p: *const N) ?*const N {
+    if (p.flag("pageBreak") != 0 or p.flag("columnBreak") != 0) return null;
+    const first = p.child orelse return null;
+    if (!first.is("run")) return null;
+    const sec = first.child orelse return null;
+    if (!sec.is("secPr")) return null;
+    const ctrl = sec.next orelse return null;
+    if (!ctrl.is("ctrl") or ctrl.next != null) return null;
+    const col = ctrl.child orelse return null;
+    if (!col.is("colPr") or col.next != null or col.child != null or col.value("id", "").len != 0 or
+        !src.eq(col.value("type", ""), "NEWSPAPER") or !src.eq(col.value("layout", ""), "LEFT") or
+        col.int(u16, "colCount", 0) != 1 or col.flag("sameSz") != 1 or !src.eq(col.value("sameGap", ""), "0")) return null;
+    const rest = first.next orelse return null;
+    if (!rest.is("run")) return null;
+    const t = rest.child orelse return null;
+    if (!t.is("t") or t.next != null or t.child != null or t.text.len != 0) return null;
+    const lines = rest.next orelse return null;
+    if (!lines.is("linesegarray") or lines.next != null) return null;
+    const line = lines.child orelse return null;
+    if (!line.is("lineseg") or line.next != null or !src.eq(line.value("textpos", ""), "0")) return null;
+    return col;
+}
+
+fn paragraphsAt(out: *B, info: *Info, parent: *const N, level: u10, offset: u32, in_cell: bool) anyerror!void {
     if (level > 32) return error.LimitExceeded;
     const count = parent.count("p");
     if (count == 0) return error.EmptyParagraphList;
@@ -88,6 +118,7 @@ fn paragraphsAt(out: *B, info: *Info, parent: *const N, level: u10, offset: u32)
         if (level == 0) info.losses.paragraph = offset + index;
         var q = Paragraph{ .text = .{ .a = out.a }, .runs = .{ .a = out.a }, .controls = .{ .a = out.a }, .info = info, .level = level + 1 };
         const first = p.get("run");
+        if (in_cell) q.first_column = nestedColumn(p);
         try q.style(try info.ref(.character, first, "charPrIDRef"));
         if (index == 0 and level == 0) {
             var run = p.child;
@@ -149,6 +180,8 @@ fn paragraphsAt(out: *B, info: *Info, parent: *const N, level: u10, offset: u32)
                     try q.pen(item);
                 } else if (item.is("secPr") and level == 0 and index == 0) {
                     continue;
+                } else if (in_cell and item.is("secPr") and q.first_column != null) {
+                    try info.losses.add(.unknown_object);
                 } else if (@import("hwp5_forms.zig").supports(item)) {
                     if (try objects.write(&q.controls, info, item, rules.form_id, q.level)) try q.token(11, rules.form_id) else q.reflow = true;
                 } else if (item.is("tbl") or item.is("ole") or @import("hwp5_shapes.zig").supported(item) or item.is("equation")) {

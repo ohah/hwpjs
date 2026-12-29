@@ -7,7 +7,8 @@ const S = src.Str;
 const cfb = @import("../cfb/writer.zig");
 const limits = @import("../hwp5/text_source.zig").cfb_limits;
 const Chart = struct { path: S, checked: ?S = null, ordinal: ?u16 = null };
-const Entry = struct { extension: S, bytes: S, compressed: bool };
+pub const PictureLink = struct { path: ?S, ordinal: ?u16 = null };
+const Entry = struct { extension: S, bytes: S, compressed: bool, link: ?S = null };
 pub const Media = struct {
     a: std.mem.Allocator,
     backing: std.mem.Allocator,
@@ -31,6 +32,12 @@ pub const Media = struct {
         m.remaining -= data.len;
         m.a.free(data);
         return m.append(.{ .extension = extension, .bytes = part.compressed, .compressed = part.method == 8 });
+    }
+    pub fn linked(m: *Media, row: *PictureLink) !?u16 {
+        const path = row.path orelse return null;
+        if (row.ordinal == null)
+            row.ordinal = try m.append(.{ .extension = "", .bytes = "", .compressed = false, .link = path });
+        return row.ordinal;
     }
     pub fn blank(m: *Media) !u16 {
         if (m.blank_id) |v| return v;
@@ -103,15 +110,27 @@ pub const Media = struct {
 
     pub fn write(m: *const Media, nodes: *std.ArrayList(cfb.Node), binary: *B) !void {
         if (m.entries.items.len == 0) return;
-        const parent = nodes.items.len;
-        try nodes.append(m.a, .{ .name = "BinData", .parent = 0, .kind = 1 });
+        var parent: ?u32 = null;
         var entry = B{ .a = m.a };
         for (m.entries.items, 1..) |part, n| {
+            entry.data.clearRetainingCapacity();
+            if (part.link) |path| {
+                // HWP5 tables 17-18. A link occupies its ordinal in DocInfo,
+                // but never has an embedded BIN stream.
+                try entry.word(0);
+                try entry.string(path);
+                try entry.word(0);
+                try binary.record(18, 1, entry.bytes());
+                continue;
+            }
+            if (parent == null) {
+                parent = @intCast(nodes.items.len);
+                try nodes.append(m.a, .{ .name = "BinData", .parent = 0, .kind = 1 });
+            }
             const ordinal: u16 = @intCast(n);
             const storage = part.extension.len == 0;
             const name = try std.fmt.allocPrint(m.a, "BIN{X:0>4}{s}{s}", .{ ordinal, if (storage) "" else ".", part.extension });
-            try nodes.append(m.a, .{ .name = name, .parent = @intCast(parent), .content = part.bytes });
-            entry.data.clearRetainingCapacity();
+            try nodes.append(m.a, .{ .name = name, .parent = parent.?, .content = part.bytes });
             try entry.word(@as(u16, if (part.compressed) 0x10 else 0x20) | @as(u16, if (storage) 2 else 1));
             try entry.word(ordinal);
             if (!storage) try entry.string(part.extension);

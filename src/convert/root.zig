@@ -26,7 +26,9 @@ pub fn hwpx(a: std.mem.Allocator, input: []const u8) !Converted {
     return exportHwpx(a, input, null);
 }
 
-pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected_empty: ?usize) !Converted {
+pub const ExpectedWarning = struct { kind: @import("losses.zig").Kind, count: usize };
+
+pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWarning) !Converted {
     var arena: std.heap.ArenaAllocator = .init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
@@ -92,9 +94,9 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected_empty: ?usiz
     try entries.append(scratch, .{ .name = "META-INF/manifest.xml", .bytes = package.manifest });
     const bytes = try @import("../zip/deflate_writer.zig").write(a, entries.items, max_output);
     errdefer a.free(bytes);
-    if (expected_empty) |count| {
+    if (expected) |warning| {
         const rows = losses.rows.items;
-        if (rows.len != 1 or rows[0].kind != .missing_binary or rows[0].count != count) return error.UnexpectedRoundTripLoss;
+        if (rows.len != 1 or rows[0].kind != warning.kind or rows[0].count != warning.count) return error.UnexpectedRoundTripLoss;
     }
     return .{ .a = a, .bytes = bytes, .losses = try losses.json() };
 }
@@ -137,6 +139,16 @@ fn collect(a: std.mem.Allocator, source: *const Source, table: *const Table, use
     for (table.binaries.items, used_as_ole, 1..) |item, ole, ordinal| {
         if (item.data == .link) {
             try losses.add(.linked_picture);
+            const links = @import("picture_links.zig");
+            if (!ole) {
+                if (try links.fromRecord(a, item)) |path| try rows.append(a, .{
+                    .id = try std.fmt.allocPrint(a, "image{d}", .{ordinal}),
+                    .path = "",
+                    .media = links.mediaType(path).?,
+                    .bytes = "",
+                    .link_utf16 = item.data.link.absolute_utf16,
+                });
+            }
             continue;
         }
         const target = (item.target(.observed_optional_extension) catch null) orelse {

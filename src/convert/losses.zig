@@ -27,6 +27,8 @@ pub const Row = struct { kind: Kind, count: usize, section: ?u32, paragraph: ?u3
 pub const Losses = struct {
     a: std.mem.Allocator,
     rows: std.ArrayList(Row) = .empty,
+    picture_link_count: usize = 0,
+    verified_picture_links: bool = false,
     empty_picture_count: usize = 0,
     empty_equation_count: usize = 0,
     verified_empty_frames: bool = false,
@@ -52,6 +54,8 @@ pub const Losses = struct {
             try out.print(self.a, "{{\"kind\":\"{s}\",\"count\":{d}", .{ @tagName(row.kind), row.count });
             if (row.section) |section| try out.print(self.a, ",\"section\":{d}", .{section});
             if (row.paragraph) |paragraph| try out.print(self.a, ",\"paragraph\":{d}", .{paragraph});
+            if (self.verified_picture_links and row.kind == .linked_picture)
+                try out.appendSlice(self.a, ",\"preservedPictureLink\":true");
             if (self.verified_empty_frames and row.kind == .missing_binary) {
                 if (self.empty_picture_count == row.count)
                     try out.appendSlice(self.a, ",\"preservedEmptyPicture\":true")
