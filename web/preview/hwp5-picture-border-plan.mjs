@@ -34,7 +34,8 @@ export function hwp5PictureBorderPlan(picture) {
     ((attributes >>> 22) & 15) > 8 ||
     ((attributes >>> 26) & 15) > 8 ||
     !Number.isInteger(source.border_width) ||
-    source.border_width <= 0 ||
+    source.border_width < 0 ||
+    (source.border_width === 0 && picture.tailSource?.effects_flags !== 0) ||
     !Number.isInteger(source.border_color) ||
     source.border_color < 0 ||
     source.border_color > 0xffffff ||
@@ -67,7 +68,9 @@ export function hwp5PictureBorderPlan(picture) {
   return {
     state: 'solid',
     color: colorrefCss(source.border_color),
-    width: source.border_width,
+    // A width-zero solid rectangle is a hairline. Viewer for Mac emits
+    // one 0.12 pt stroke independent of the bitmap's resize matrix.
+    ...(source.border_width === 0 ? { hairline: true, width: 12 } : { width: source.border_width }),
     rectangleWidth: right,
     rectangleHeight: bottom,
   };

@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hwp5PictureBorderPlan } from '../../web/preview/hwp5-picture-border-plan.mjs';
 import { pictureCropRect } from '../../web/preview/picture-crop-geometry.mjs';
 import { pictureCropSourceOptions } from '../../web/preview/picture-crop-source.mjs';
+import { paintPictureQuad } from '../../web/preview/picture-quad-paint.mjs';
 import { paintInlinePicture } from '../../web/preview/picture-inline.mjs';
 import { hwpUnitPixels } from '../../web/preview/hwp-units.mjs';
 import { hwp5PictureTailLayout } from '../../web/preview/hwp5-picture-tail-profile.mjs';
@@ -26,6 +28,128 @@ function draw(picture) {
   assert.equal(calls.length, 1);
   return calls[0];
 }
+test('width-zero solid borders paint the bitmap and a hairline at the displayed size', () => {
+  const picture = contractPicture([0, 7200, 0, 3600]);
+  picture.source = {
+    border_width: 0,
+    border_attributes: 1,
+    border_color: 0x332211,
+    points: [
+      [0, 0],
+      [14400, 0],
+      [14400, 4500],
+      [0, 4500],
+    ],
+  };
+  picture.tailSource.border_opacity = 0;
+  const original = structuredClone(picture);
+  const marks = [];
+  const ctx = {
+    drawImage() {
+      marks.push('image');
+    },
+    save() {},
+    restore() {},
+    translate() {},
+    setLineDash() {},
+    scale() {
+      assert.fail('bitmap scaling was applied to a hairline');
+    },
+    strokeRect(...args) {
+      marks.push([this.lineWidth, this.lineJoin, this.strokeStyle, ...args]);
+    },
+  };
+  for (const width of [96, 144]) {
+    marks.length = 0;
+    assert.equal(paintInlinePicture(ctx, bitmap, { picture, width, height: 48 }, 10, 20), true);
+    assert.deepEqual(marks, ['image', [0.16, 'round', '#112233', 0, 0, width, 48]]);
+  }
+  const quad = (points) => {
+    marks.length = 0;
+    let depth = 0;
+    const canvas = {
+      ...ctx,
+      save() {
+        depth++;
+      },
+      restore() {
+        depth--;
+      },
+      transform(...matrix) {
+        marks.push(matrix);
+      },
+      translate(x, y) {
+        assert.equal(depth, 1);
+        marks.push([x, y]);
+      },
+      beginPath() {
+        marks.push('path');
+      },
+      moveTo(x, y) {
+        marks.push([x, y]);
+      },
+      lineTo(x, y) {
+        marks.push([x, y]);
+      },
+      closePath() {
+        marks.push('closed');
+      },
+      stroke() {
+        marks.push(this.lineWidth);
+      },
+    };
+    assert.equal(paintPictureQuad(canvas, bitmap, picture, points, { x: 10, y: 20 }), true);
+    assert.equal(depth, 0);
+    return marks;
+  };
+  assert.deepEqual(
+    quad([
+      [0, 0],
+      [7200, 0],
+      [7200, 3600],
+      [0, 3600],
+    ]),
+    [[96, 0, 0, 48, 10, 20], 'image', [10, 20], [0.16, 'round', '#112233', 0, 0, 96, 48]],
+  );
+  assert.deepEqual(
+    quad([
+      [0, 0],
+      [0, 7200],
+      [-3600, 7200],
+      [-3600, 0],
+    ]),
+    [
+      [0, 96, -48, 0, 10, 20],
+      'image',
+      [10, 20],
+      'path',
+      [0, 0],
+      [0, 96],
+      [-48, 96],
+      [-48, 0],
+      'closed',
+      0.16,
+    ],
+  );
+  assert.deepEqual(picture, original);
+  const plan = (source, tail = {}) =>
+    hwp5PictureBorderPlan({
+      source: { ...picture.source, ...source },
+      tailSource: { ...picture.tailSource, ...tail },
+    });
+  assert.equal(plan({ border_attributes: 0 }).state, 'none');
+  assert.equal(plan({ border_width: 24 }).width, 24);
+  for (const bad of [
+    plan({ border_width: -1 }),
+    plan({ border_attributes: 2 }),
+    plan({ border_attributes: 1025 }),
+    plan({ points: [] }),
+    plan({}, { border_opacity: 1 }),
+    plan({}, { effects_flags: 1 }),
+  ])
+    assert.equal(bad.state, 'unavailable');
+});
+
 test('r4 observed crop contract reproduces 96x48 source over 64x32 bitmap', () => {
   const picture = contractPicture([0, 7200, 0, 3600]);
   const mapped = pictureCropRect(picture.crop.clip, 64, 32, pictureCropSourceOptions(picture.crop));

@@ -56,8 +56,14 @@ export function inlinePictureIndex(content) {
   }
   return index;
 }
-export function paintInlinePicture(ctx, bitmap, item, x, y) {
-  const border = hwp5PictureBorderPlan(item.picture);
+export function paintInlinePicture(
+  ctx,
+  bitmap,
+  item,
+  x,
+  y,
+  border = hwp5PictureBorderPlan(item.picture),
+) {
   const shadow = hwp5PictureShadowPlan(item.picture);
   if (shadow.state === 'unavailable') return false;
   if (item.picture.paintError != null || border.state === 'unavailable') return false;
