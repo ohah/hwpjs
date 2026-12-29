@@ -44186,8 +44186,11 @@ var init_common = __esmMin((() => {
 function lossesOf(text, entry) {
 	const rows = JSON.parse(text);
 	if (!Array.isArray(rows)) throw Error("InvalidConversionLosses");
-	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink, preservedUnclosedClick, unclosedClickStarts, blockedLinkCount, discardedLineStarts }) => {
+	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink, preservedUnclosedClick, unclosedClickStarts, blockedLinkCount, discardedLineStarts, embeddedFontLinks, storedFontLinks, fieldMetadataCount }) => {
 		if ((blockedLinkCount !== void 0 || unclosedClickStarts !== void 0) && (kind !== "unknown_field" || blockedLinkCount !== void 0 && (entry !== "hwp5_convert" || !place(blockedLinkCount) || blockedLinkCount < 1) || unclosedClickStarts !== void 0 && (!place(unclosedClickStarts) || unclosedClickStarts < 1) || (unclosedClickStarts ?? 0) + 2 * (blockedLinkCount ?? 0) !== count)) throw Error("InvalidConversionLosses");
+		if (embeddedFontLinks !== void 0 || storedFontLinks !== void 0 || fieldMetadataCount !== void 0) {
+			if (entry !== "hwp5_convert" || kind !== "formatting" || discardedLineStarts !== void 0 || embeddedFontLinks === void 0 !== (storedFontLinks === void 0) || !place(embeddedFontLinks) || !place(storedFontLinks) || !place(fieldMetadataCount) || embeddedFontLinks !== void 0 && (embeddedFontLinks < 1 || storedFontLinks > embeddedFontLinks) || fieldMetadataCount !== void 0 && fieldMetadataCount < 1 || (embeddedFontLinks ?? 0) + (fieldMetadataCount ?? 0) > count) throw Error("InvalidConversionLosses");
+		}
 		if (discardedLineStarts !== void 0 && (entry !== "hwp5_convert" || kind !== "formatting" || count !== 1 || !place(discardedLineStarts) || discardedLineStarts < 1)) throw Error("InvalidConversionLosses");
 		if (preservedUnclosedClick !== void 0 && (rows.length !== 1 || preservedUnclosedClick !== true || unclosedClickStarts !== 1 || section !== 0 || paragraph === void 0 || count !== 1)) throw Error("InvalidConversionLosses");
 		if ((preservedEmptyPicture !== void 0 || preservedEmptyEquation !== void 0) && (entry !== "hwp5_convert" || kind !== "missing_binary" || rows.length !== 1 || preservedEmptyPicture !== void 0 && preservedEmptyEquation !== void 0 || (preservedEmptyPicture ?? preservedEmptyEquation) !== true)) throw Error("InvalidConversionLosses");
@@ -44205,7 +44208,12 @@ function lossesOf(text, entry) {
 			...preservedUnclosedClick && { preservedUnclosedClick },
 			...unclosedClickStarts && { unclosedClickStarts },
 			...blockedLinkCount && { blockedLinkCount },
-			...discardedLineStarts && { discardedLineStarts }
+			...discardedLineStarts && { discardedLineStarts },
+			...embeddedFontLinks && {
+				embeddedFontLinks,
+				storedFontLinks
+			},
+			...fieldMetadataCount && { fieldMetadataCount }
 		});
 	}));
 }
@@ -44334,7 +44342,7 @@ function bodyText(model, report) {
 function sourceWarningCode(row) {
 	if (!Number.isSafeInteger(row.count) || row.count < 1) return;
 	const { kind, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink } = row;
-	if (row.blockedLinkCount !== void 0 || row.discardedLineStarts !== void 0) return;
+	if (row.blockedLinkCount !== void 0 || row.discardedLineStarts !== void 0 || row.embeddedFontLinks !== void 0 || row.storedFontLinks !== void 0 || row.fieldMetadataCount !== void 0) return;
 	if (row.preservedUnclosedClick !== void 0 || row.unclosedClickStarts !== void 0) {
 		if (row.preservedUnclosedClick === true && row.unclosedClickStarts === 1 && row.count === 1 && row.section === 0 && row.paragraph !== void 0 && Number.isSafeInteger(row.paragraph) && row.paragraph >= 0 && kind === "unknown_field" && preservedEmptyPicture === void 0 && preservedEmptyEquation === void 0 && preservedPictureLink === void 0) return "PreservedUnclosedClick";
 		return;
