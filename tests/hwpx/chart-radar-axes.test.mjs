@@ -65,6 +65,9 @@ test('real HWP5 and HWPX radar observations paint numeric graduations, spokes an
       );
       assert.equal(axes.directions[0].y, -1);
       const calls = paint(primitives);
+      const top = (value) => calls.find(([op, text]) => op === 'fillText' && text === value)[3];
+      // The highest tick and first category both sit on the vertical spoke.
+      assert.ok(top(ticks.at(-1)) - top(names[0]) >= primitives.look.label.size);
       const gridPaths = [];
       let path = [];
       for (const call of calls) {

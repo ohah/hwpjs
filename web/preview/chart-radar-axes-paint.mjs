@@ -70,7 +70,7 @@ export function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
   }
 }
 
-export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
+export function paintRadarLabels(ctx, axes, { cx, cy, radius, nameOffset }, plot, label) {
   ctx.font = chartFont(label);
   ctx.fillStyle = label.color;
   ctx.textBaseline = 'middle';
@@ -98,7 +98,7 @@ export function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot, label) {
     const { x, y, text } = axes.directions[i];
     if (!text) continue;
     const px = cx + x * (radius + label.size * 0.45);
-    const py = cy + y * (radius + label.size * 0.8);
+    const py = cy + y * (radius + nameOffset);
     const left = px - plot.x,
       right = plot.x + plot.width - px;
     ctx.textAlign = x < -0.1 ? 'right' : x > 0.1 ? 'left' : 'center';

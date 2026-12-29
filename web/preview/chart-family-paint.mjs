@@ -13,8 +13,6 @@ const kinds = new Set([
   'surfaceChart',
   'surface3DChart',
 ]);
-/** In ems of the label. */
-const NAME_ROOM = 1.4;
 const colorIndex = (i) => i === undefined || (Number.isInteger(i) && i >= 0 && i <= 16384);
 const unitPoint = (p) => finitePoint(p) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 function validFamilyPolygons(g) {
@@ -94,7 +92,10 @@ export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label
   const minimumDimension = Math.min(plot.width, plot.height);
   // The names around a radar chart stand outside its last ring.
   const names = axes?.category_visible && axes.directions.some(({ text }) => text);
-  const room = names ? Math.min(NAME_ROOM * label.size, minimumDimension * 0.2) : 0;
+  // Reserve one line and a gap above the outer value tick. Keep the
+  // category baseline inside the available space on compact charts.
+  const nameOffset = axes?.ticks.some(({ fraction }) => fraction === 1) ? 1.3 : 0.8;
+  const room = names ? Math.min((nameOffset + 0.6) * label.size, minimumDimension * 0.2) : 0;
   const scale = radar ? (minimumDimension - 2 * room) / (2 * axes.radius) : minimumDimension;
   const width = radar ? scale : plot.width;
   const height = radar ? scale : plot.height;
@@ -106,6 +107,7 @@ export function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label
     cx: left + width / 2,
     cy: top + height / 2,
     radius: axes.radius * scale,
+    nameOffset: Math.max(0, room - 0.6 * label.size),
   };
   ctx.save();
   try {
