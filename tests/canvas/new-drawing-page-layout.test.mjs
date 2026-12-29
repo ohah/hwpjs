@@ -190,3 +190,59 @@ test('the mark of a floating drawing opens no line of its own', () => {
   assert.equal(text.text, '뒤 글');
   assert(text.height > 0);
 });
+
+test('page hiding ahead of a block table keeps the editable units without an extra line', () => {
+  const anchor = { kind: 'section', paragraph: 0, unit: 0, control_node: 1 };
+  const hide = (unit) => ({
+    section: 0,
+    paragraph: 0,
+    unit,
+    kind: 'hide',
+    control_node: unit + 1,
+    source_unit: unit * 8,
+    current_unit: unit * 8,
+    attributes: 1,
+    extra_bytes: 0,
+    extra_nonzero: false,
+    number: null,
+    symbol: null,
+    prefix: null,
+    suffix: null,
+    dash: null,
+  });
+  const marks = [hide(1), hide(2)];
+  const layout = (s, pageControls = marks) =>
+    measureBlockTableHost(
+      {
+        section: 0,
+        paragraph: 0,
+        text: '\ufffc\ufffc\ufffc' + s + '\ufffc',
+        editable: true,
+        structuralAnchors: [anchor],
+        pageControls,
+      },
+      [
+        {
+          table: { section: 0, hostParagraph: 0, tableNode: 7, anchorUnit: 3 + s.length },
+          tableIndex: 0,
+        },
+      ],
+      500,
+      () => ({ width: 10, height: 16 }),
+      100,
+    );
+  const result = layout('');
+  assert.equal(result.state, 'measured');
+  const [row, table] = result.sequence;
+  assert.deepEqual(
+    [row.height, row.startUnit, row.endUnit, row.editable, table.tableIndex],
+    [0, 0, 3, true, 0],
+  );
+  assert.notEqual(row.selectable, false);
+  assert.deepEqual(
+    row.boundaries.map((p) => p.x),
+    [0, 0, 0, 0],
+  );
+  assert.ok(layout('글').sequence[0].height > 0);
+  assert.equal(layout('', [hide(1), hide(1)]).state, 'unavailable');
+});
