@@ -1,3 +1,4 @@
+import { checkHwp5FormAnchor } from './hwp5-form-content.mjs';
 import { hwp5NumberingNoteUnits } from './hwp5-numbering-note-units.mjs';
 
 // Known object markers are not page-number controls. Never exempt unknown markers.
@@ -31,6 +32,11 @@ export function hwp5NumberingObjectUnits(content, paragraph) {
     )
       fail();
     add('drawing', drawing.controlNode, drawing.anchorUnit);
+  }
+  for (const form of content.hwp5Forms ?? []) {
+    if (form.section !== paragraph.section || form.paragraph !== paragraph.paragraph) continue;
+    checkHwp5FormAnchor(form, paragraph);
+    add('form', form.controlNode, form.anchorUnit);
   }
   for (const table of content.tables ?? []) {
     if (table.section !== paragraph.section || table.hostParagraph !== paragraph.paragraph)

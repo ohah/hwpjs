@@ -50,3 +50,31 @@ export function attachHwp5Forms(editor, content) {
     }
   }
 }
+
+// Display and page numbering must agree on the current eight-unit form control.
+export function checkHwp5FormAnchor(form, p) {
+  const source = form.source;
+  validateHwp5FormSources([source]);
+  validateHwp5FormAnchors([form.anchor]);
+  if (
+    !Number.isInteger(form.section) ||
+    form.section < 0 ||
+    form.section > 0xffffffff ||
+    form.controlNode !== source.control_node ||
+    form.formNode !== source.object_node ||
+    form.anchor.control_node !== source.control_node ||
+    form.anchor.object_node !== source.object_node ||
+    form.anchor.source_unit !== source.source_unit ||
+    form.anchor.paragraph !== form.paragraph
+  )
+    throw Error('MismatchedFormDisplayAnchor');
+  if (!p || p.clipped || p.text[form.anchorUnit] !== '\ufffc')
+    throw Error('UnconfirmedFormDisplayAnchor');
+  if (
+    sourceDisplayPosition(form.anchor.current_unit, p.sourceOffsets, p.text.length) !==
+      form.anchorUnit ||
+    sourceDisplayPosition(form.anchor.current_unit + 8, p.sourceOffsets, p.text.length) !==
+      form.anchorUnit + 1
+  )
+    throw Error('MismatchedFormDisplayAnchor');
+}

@@ -126,6 +126,12 @@ function validateControlAnchors(content, controls) {
     );
     if (!paragraph || paragraph.clipped) throw new Error('IncompleteHwp5PageNumberControls');
     const declarations = structuralAnchorUnits(paragraph);
+    // Inline title marks (code 8) have no page-number control record.
+    for (const { unit } of paragraph.titleMarks ?? []) {
+      if (!Number.isInteger(unit) || paragraph.text[unit] !== '\ufffc' || declarations.has(unit))
+        throw new Error('AmbiguousHwp5TitleMarkAnchor');
+      declarations.add(unit);
+    }
     const objects = hwp5NumberingObjectUnits(content, paragraph);
     if ([...objects].some((unit) => declarations.has(unit)))
       throw new Error('AmbiguousHwp5NumberingObjectAnchor');

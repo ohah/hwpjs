@@ -1,13 +1,12 @@
 import { requestFormAutoSizeFrame } from './form-autosize-frame.mjs';
 import { paragraphCharacterRange } from './projection-measure-memo.mjs';
-import { validateHwp5FormSources, validateHwp5FormAnchors } from '../../js/hwp5-form-sources.mjs';
+import { checkHwp5FormAnchor } from './hwp5-form-content.mjs';
 import { validateHwp5FormProperties } from '../../js/hwp5-form-properties.mjs';
 import { hwp5ObjectFlags } from './hwp5-object-flags.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { createTextStyle } from './text-style.mjs';
 import { FONT } from './layout.mjs';
-import { sourceDisplayPosition } from './text-offsets.mjs';
 export const formPositionKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
 
 /** Source-sized static preview only. Native owns values; no event is executed. */
@@ -30,33 +29,11 @@ export function inlineHwp5FormIndex(
   }
   for (const form of content.hwp5Forms ?? []) {
     try {
-      validateHwp5FormSources([form.source]);
-      validateHwp5FormAnchors([form.anchor]);
+      const p = paragraphs.get(`${form.section}:${form.paragraph}`);
+      checkHwp5FormAnchor(form, p);
       validateHwp5FormProperties([form.properties]);
       const source = form.source,
-        flags = hwp5ObjectFlags(source.flags),
-        p = paragraphs.get(`${form.section}:${form.paragraph}`);
-      if (
-        !Number.isInteger(form.section) ||
-        form.section < 0 ||
-        form.section > 0xffffffff ||
-        form.controlNode !== source.control_node ||
-        form.formNode !== source.object_node ||
-        form.anchor.control_node !== source.control_node ||
-        form.anchor.object_node !== source.object_node ||
-        form.anchor.source_unit !== source.source_unit ||
-        form.anchor.paragraph !== form.paragraph
-      )
-        throw Error('MismatchedFormDisplayAnchor');
-      if (!p || p.clipped || p.text[form.anchorUnit] !== '\ufffc')
-        throw Error('UnconfirmedFormDisplayAnchor');
-      if (
-        sourceDisplayPosition(form.anchor.current_unit, p.sourceOffsets, p.text.length) !==
-          form.anchorUnit ||
-        sourceDisplayPosition(form.anchor.current_unit + 8, p.sourceOffsets, p.text.length) !==
-          form.anchorUnit + 1
-      )
-        throw Error('MismatchedFormDisplayAnchor');
+        flags = hwp5ObjectFlags(source.flags);
       if (
         !['edit', 'combo_box', 'push_button', 'check_box', 'radio_button'].includes(source.kind) ||
         !flags.treat_as_character ||

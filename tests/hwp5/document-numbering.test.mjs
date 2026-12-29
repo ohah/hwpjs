@@ -260,3 +260,72 @@ test('구역의 마지막 쪽 번호 위치는 숨김과 새 번호를 지나고
   position.unit = 2;
   assert.equal(plan().error, 'InvalidHwp5PageControlOwner');
 });
+
+test('a title mark keeps its own unit alongside an anchored form and page controls', () => {
+  const value = content();
+  value.paragraphs[0].text = '\ufffc \ufffc';
+  value.paragraphs[0].titleMarks = [{ unit: 0 }];
+  value.paragraphs[0].sourceOffsets = [
+    { at: 0, source: 0 },
+    { at: 1, source: 8 },
+    { at: 3, source: 17 },
+  ];
+  const anchor = { control_node: 4, object_node: 5, paragraph: 0, source_unit: 9, current_unit: 9 };
+  const source = {
+    control_node: 4,
+    object_node: 5,
+    paragraph_node: 0,
+    source_unit: 9,
+    kind: 'edit',
+    type_id: 1,
+    secondary_type_id: 1,
+    raw_length: 50,
+    flags: 0,
+    width: 30,
+    height: 20,
+    offset_x: 0,
+    offset_y: 0,
+    z_order: 0,
+    margins: [0, 0, 0, 0],
+    instance_id: 1,
+    prevent_page_break: 0,
+    description_bytes: null,
+    common_extra_bytes: 0,
+    envelope_extra_bytes: 0,
+    property_bytes: 0,
+    property_nodes: 0,
+    other_direct_children: 0,
+  };
+  value.hwp5Forms = [
+    { section: 0, paragraph: 0, controlNode: 4, formNode: 5, anchorUnit: 2, source, anchor },
+  ];
+  const before = structuredClone(value);
+  for (const read of [hwp5EffectivePageNumberSource, hwp5EffectiveSectionPageNumberSource]) {
+    assert.equal(read(value).start_page, 7);
+    assert.deepEqual(value, before);
+    for (const breakOne of [
+      (c) => {
+        c.hwp5Forms = [];
+      },
+      (c) => {
+        c.hwp5Forms[0].anchor.current_unit = 0;
+      },
+      (c) => {
+        c.hwp5Forms[0].formNode++;
+      },
+      (c) => c.hwp5Forms.push(c.hwp5Forms[0]),
+      (c) => {
+        c.paragraphs[0].titleMarks = [];
+      },
+      (c) => c.paragraphs[0].titleMarks.push({ unit: 0 }),
+      (c) => c.paragraphs[0].titleMarks.push({ unit: 2 }),
+      (c) => {
+        c.paragraphs[0].titleMarks[0].unit = 1;
+      },
+    ]) {
+      const trial = structuredClone(value);
+      breakOne(trial);
+      assert.throws(() => read(trial), /Anchor|UnsupportedHwp5PageNumberControls/);
+    }
+  }
+});
