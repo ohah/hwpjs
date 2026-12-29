@@ -205,8 +205,11 @@ pub fn headerRoot(a: std.mem.Allocator, tree: *const part.Tree, colors: *const P
                     const alt = c.get("case");
                     const chart = alt.get("chart");
                     if (branch.child) |ole| {
+                        // HWP charts can have an explicit instance ID of zero.
+                        // Neither a missing ID nor a failed parse counts as zero.
+                        const instance = ole.value("id", "");
                         if (ole.is("ole") and ole.next == null and chart.is("chart") and alt.child == chart and chart.next == null and
-                            ole.int(u32, "id", 0) != 0 and eq(ole.value("id", ""), chart.value("id", "")) and
+                            (ole.int(u32, "id", 0) != 0 or eq(instance, "0")) and eq(instance, chart.value("id", "")) and
                             alt.chart_case)
                             ole.chart_path = chart.value("chartIDRef", "");
                     }

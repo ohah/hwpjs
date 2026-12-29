@@ -326,9 +326,45 @@ test "reverse HWPX keeps empty native slots separate from unresolved nonempty ID
     try expect(has(got.losses, "missing_binary") and has(got.section, "<hc:img binaryItemIDRef=\"\""));
     try expect(has(got.section, "objectType=\"EQUATION\" binaryItemIDRef=\"\"") and has(got.section, "eqBaseLine=\"79\""));
     try expect(has(got.section, "<hc:extent x=\"50\" y=\"150\"") and got.output.find("BinData/image1.png") == null);
+    try expect(!has(got.losses, "preservedEmptyPicture"));
     try expect(!has(got.section, "image0") and !has(got.section, "ole0"));
     const bad = try round(a, try build(a, start ++ "<hp:pic id='3'>" ++ size ++ "<hc:img binaryItemIDRef='gone'/></hp:pic>" ++ stop, "", &.{}));
     try expect(has(bad.losses, "missing_binary") and has(bad.section, "binaryItemIDRef=\"image1\""));
+    try expect(!has(bad.losses, "preservedEmptyPicture"));
+}
+
+test "reverse HWPX marks only preserved empty pictures with the same media inventory" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sample = try round(a, try build(a, start ++ "<hp:pic id='1'>" ++ size ++ "<hc:img binaryItemIDRef=''/></hp:pic>" ++ stop, "", &.{}));
+    try expect(!has(sample.losses, "preservedEmptyPicture"));
+    const pic = sample.section[std.mem.indexOf(u8, sample.section, "<hp:pic ").? .. std.mem.indexOf(u8, sample.section, "</hp:pic>").? + "</hp:pic>".len];
+    const body = try std.mem.concat(a, u8, &.{ start, pic, stop });
+    const got = try round(a, try build(a, body, "", &.{}));
+    try expect(has(got.losses, "missing_binary") and has(got.losses, "\"preservedEmptyPicture\":true"));
+    const extra = try round(a, try build(a, body, "", &.{.{ .name = "BinData/unused.bin", .bytes = "lost" }}));
+    try expect(!has(extra.losses, "preservedEmptyPicture"));
+    const mixed = try std.mem.concat(a, u8, &.{ start, pic, "<hp:pic id='2'>" ++ size ++ "<hc:img binaryItemIDRef='gone'/></hp:pic>" ++ stop });
+    const missing = try round(a, try build(a, mixed, "", &.{}));
+    try expect(has(missing.losses, "missing_binary") and !has(missing.losses, "preservedEmptyPicture"));
+}
+
+test "reverse HWPX checks the entire empty equation including local ID and rotation" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = start ++ "<hp:ole id='1073741830' binaryItemIDRef='' objectType='EQUATION' hasMoniker='0' drawAspect='CONTENT' eqBaseLine='79'>" ++ size ++
+        "<hp:rotationInfo angle='0' rotateimage='0'/><hc:extent x='50' y='150'/></hp:ole>" ++ stop;
+    const first = try round(a, try build(a, source, "", &.{}));
+    try expect(has(first.section, "instid=\"7\"") and has(first.section, "rotateimage=\"0\""));
+    const ole = first.section[std.mem.indexOf(u8, first.section, "<hp:ole ").? .. std.mem.indexOf(u8, first.section, "</hp:ole>").? + "</hp:ole>".len];
+    const body = try std.mem.concat(a, u8, &.{ start, ole, stop });
+    const saved = try round(a, try build(a, body, "", &.{}));
+    try expect(has(saved.losses, "missing_binary") and has(saved.losses, "\"preservedEmptyEquation\":true") and !has(saved.losses, "preservedEmptyPicture"));
+    const altered = try std.mem.replaceOwned(u8, a, body, "instid=\"7\"", "instid=\"8\"");
+    const mismatched = try round(a, try build(a, altered, "", &.{}));
+    try expect(has(mismatched.losses, "missing_binary") and !has(mismatched.losses, "preservedEmptyEquation"));
 }
 
 test "reverse HWPX verifies a package-local chart and rejects mismatched XML or foreign streams" {
@@ -355,10 +391,25 @@ test "reverse HWPX verifies a package-local chart and rejects mismatched XML or 
         var length: [4]u8 = undefined;
         std.mem.writeInt(u32, &length, @intCast(cfb.len), .little);
         const data = try std.mem.concat(a, u8, &.{ &length, cfb });
-        const input = try build(a, body, manifest, &.{
+        const parts = [_]store.Source{
             .{ .name = "BinData/test.OLE", .bytes = data },
             .{ .name = "Chart/chart1.xml", .bytes = if (i == 2) chart_xml ++ " " else chart_xml },
-        });
+        };
+        const input = try build(a, body, manifest, &parts);
+        if (i == 0) {
+            const zero = try std.mem.replaceOwned(u8, a, body, "id=\"5\"", "id=\"0\"");
+            const saved = try round(a, try build(a, zero, manifest, &parts));
+            try std.testing.expectEqualStrings("[]", saved.losses);
+            try std.testing.expectEqualStrings(chart_xml, try saved.output.decode(saved.output.find("Chart/chart1.xml").?, 2048));
+            for ([_]S{ "", "id=\"invalid\"", "id=\"4294967296\"" }) |invalid| {
+                const both = try std.mem.replaceOwned(u8, a, body, "id=\"5\"", invalid);
+                const refused = try round(a, try build(a, both, manifest, &parts));
+                try expect(has(refused.losses, "unknown_object") and refused.output.find("Chart/chart1.xml") == null);
+            }
+            const unequal = try std.mem.replaceOwned(u8, a, zero, "ole id=\"0\"", "ole id=\"5\"");
+            const refused = try round(a, try build(a, unequal, manifest, &parts));
+            try expect(has(refused.losses, "unknown_object") and refused.output.find("Chart/chart1.xml") == null);
+        }
         const got = try round(a, input);
         if (i < 2) {
             try std.testing.expectEqualStrings("[]", got.losses);
@@ -975,6 +1026,8 @@ test "reverse HWPX preserves one unclosed cell click without creating an end" {
     const first = start ++ "<hp:tbl id='1' rowCnt='1' colCnt='1'>" ++ size ++ "<hp:tr><hp:tc><hp:subList>" ++ start;
     const last = "<hp:t>visible</hp:t>" ++ stop ++ "</hp:subList><hp:cellAddr colAddr='0' rowAddr='0'/><hp:cellSz width='7200' height='4200'/></hp:tc></hp:tr></hp:tbl>" ++ stop;
     const entry = "<hp:ctrl><hp:fieldBegin id='7' type='CLICK_HERE'><hp:parameters cnt='1'><hp:stringParam name='Command'>Clickhere:set:43:Direction:wstring:1:a HelpState:wstring:0:  </hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl>";
+    const top = try round(a, try build(a, start ++ entry ++ "<hp:t>text</hp:t>" ++ stop, "", &.{}));
+    try expect(has(top.losses, "unknown_field") and has(top.section, "type=\"CLICK_HERE\"") and !has(top.section, "fieldEnd"));
     const got = try round(a, try build(a, first ++ entry ++ last, "", &.{}));
     try expect(has(got.losses, "unknown_field") and has(got.section, "type=\"CLICK_HERE\"") and !has(got.section, "fieldEnd"));
     const repeated = try round(a, try build(a, first ++ entry ++ entry ++ last, "", &.{}));

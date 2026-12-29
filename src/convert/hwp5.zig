@@ -84,5 +84,12 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     nodes.items[2].content = meta.bytes();
     const result = try cfb.write(backing, nodes.items, .{ .limits = limits });
     errdefer backing.free(result);
+    const rows = losses.rows.items;
+    if (rows.len == 1 and rows[0].kind == .missing_binary and (rows[0].count == losses.empty_picture_count or rows[0].count == losses.empty_equation_count)) {
+        losses.verified_empty_frames = @import("empty_frames.zig").verify(backing, &doc, trees.sections, result, rows[0].count, losses.empty_equation_count != 0) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => false,
+        };
+    }
     return .{ .a = backing, .bytes = result, .losses = try losses.json() };
 }

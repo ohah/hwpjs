@@ -293,9 +293,9 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
         if (row.invalid) continue;
         const begin = row.begin orelse continue;
         const end = row.end orelse {
-            // A single unclosed click field in a sublist still owns its
+            // A single unclosed click field in a section or sublist still owns its
             // leading control. Do not invent an end or infer a range.
-            if (!parent.is("subList") or pairs.count() != 1 or stack.items.len != 1 or
+            if ((!parent.is("subList") and !parent.is("sec")) or pairs.count() != 1 or stack.items.len != 1 or
                 !src.eq(begin.value("type", ""), "CLICK_HERE")) continue;
             var unclosed = try Pair.inspect(a, begin, &src.empty) orelse continue;
             if (!std.mem.startsWith(u8, unclosed.command, "Clickhere:set:") or unclosed.extra_metadata) continue;

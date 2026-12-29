@@ -70,7 +70,7 @@ fn shape(writer: *Writer, control: ?usize, node: usize, value: common.Properties
     try out.print(" href=\"\" groupLevel=\"{d}\"", .{data.group_count});
     switch (kind) {
         .picture => try picture(writer, node, data),
-        .ole => try ole(writer, node, data),
+        .ole => try ole(writer, node, data, value.instance_id),
         .group => try group(writer, node, data, depth),
         else => try drawing(writer, node, data, kind),
     }
@@ -80,10 +80,13 @@ fn shape(writer: *Writer, control: ?usize, node: usize, value: common.Properties
 
 /// 처음 크기, 지금 크기, 뒤집기, 돌림, 변환 행렬.
 fn frame(out: *Out, data: component.Component) !void {
+    return frameWithRotation(out, data, false);
+}
+fn frameWithRotation(out: *Out, data: component.Component, keep_flag: bool) !void {
     try out.print("<hp:offset x=\"{d}\" y=\"{d}\"/><hp:orgSz width=\"{d}\" height=\"{d}\"/><hp:curSz width=\"{d}\" height=\"{d}\"/><hp:flip horizontal=\"{d}\" vertical=\"{d}\"/>", .{
         @as(u32, @bitCast(data.offset_x)), @as(u32, @bitCast(data.offset_y)), data.original_width, data.original_height, resized(data.current_width, data.original_width), resized(data.current_height, data.original_height), @intFromBool(data.horizontalFlip()), @intFromBool(data.verticalFlip()),
     });
-    try out.print("<hp:rotationInfo angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"{d}\"/><hp:renderingInfo>", .{ data.rotation_angle, data.rotation_x, data.rotation_y, if (data.rotation_angle == 0) 1 else data.attributes >> 19 & 1 });
+    try out.print("<hp:rotationInfo angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"{d}\"/><hp:renderingInfo>", .{ data.rotation_angle, data.rotation_x, data.rotation_y, if (!keep_flag and data.rotation_angle == 0) 1 else data.attributes >> 19 & 1 });
     try matrix(out, "transMatrix", data.rendering.translation);
     for (0..data.rendering.pairs.count()) |index| {
         const pair = data.rendering.pairs.get(index).?;
@@ -306,7 +309,7 @@ fn usePicture(writer: *Writer, ordinal: u16) !void {
     if (ordinal == 0 or ordinal > rows.len) return writer.lose(.missing_binary);
 }
 
-fn ole(writer: *Writer, node: usize, data: component.Component) anyerror!void {
+fn ole(writer: *Writer, node: usize, data: component.Component, object_id: u32) anyerror!void {
     const out = writer.out;
     const layout = @import("../hwp5/body/ole.zig");
     const at = writer.child(node, layout.tag) orelse return error.MissingOle;
@@ -316,12 +319,16 @@ fn ole(writer: *Writer, node: usize, data: component.Component) anyerror!void {
     } else try writer.lose(.missing_binary);
     const kinds = [_][]const u8{ "UNKNOWN", "EMBEDDED", "LINK", "STATIC", "EQUATION" };
     const aspects = [_][]const u8{ "CONTENT", "CONTENT", "THUMB_NAIL", "CONTENT", "ICON", "CONTENT", "CONTENT", "CONTENT", "DOC_PRINT" };
-    try out.print(" instid=\"0\" objectType=\"{s}\" binaryItemIDRef=\"", .{names.at(&kinds, value.objectKind() orelse 0)});
+    const equation = value.objectKind() == 4;
+    // Generate the local equation ID using the relation observed in Hancom
+    // drawings. A generated ID alone never certifies the source slot.
+    const instance = if (equation and object_id >= 0x40000000 and object_id < 0x80000000) object_id - 0x3fffffff else 0;
+    try out.print(" instid=\"{d}\" objectType=\"{s}\" binaryItemIDRef=\"", .{ instance, names.at(&kinds, value.objectKind() orelse 0) });
     if (value.bin_data_id != 0) try out.print("ole{d}", .{value.bin_data_id});
     try out.print("\" hasMoniker=\"{d}\" drawAspect=\"{s}\" eqBaseLine=\"{d}\">", .{
         @intFromBool(value.hasMoniker()), names.at(&aspects, value.drawingAspect()), value.baselineRaw(),
     });
-    try frame(out, data);
+    try frameWithRotation(out, data, equation);
     try out.print("<hc:extent x=\"{d}\" y=\"{d}\"/>", .{ value.extent_x, value.extent_y });
     try lineShape(out, .{ .color = value.border_color, .width = value.border_thickness, .attributes = value.borderAttributes() });
 }

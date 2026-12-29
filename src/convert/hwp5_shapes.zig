@@ -248,6 +248,7 @@ fn picture(out: *B, info: *Info, n: *const N, level: u10, instance: u32) !void {
         // Keep the source warning. A visible empty frame is not recovery
         // of the original graphic.
         try info.losses.add(.missing_binary);
+        info.losses.empty_picture_count += 1;
         break :blk 0;
     } else info.images.get(ref) orelse blk: {
         try info.losses.add(if (info.links.contains(ref)) .linked_picture else .missing_binary);

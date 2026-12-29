@@ -66,7 +66,10 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
                 if (n.value("binaryItemIDRef", "?").len == 0 and src.eq(n.value("drawAspect", ""), "CONTENT") and
                     n.int(u32, "eqBaseLine", 128) <= 101 and n.count("extent") == 1 and
                     n.get("extent").int(i32, "x", 0) > 0 and n.get("extent").int(i32, "y", 0) > 0)
+                {
+                    info.losses.empty_equation_count += 1;
                     break :blk @as(u16, 0);
+                }
                 break :blk try info.media.blank();
             }
             return false;

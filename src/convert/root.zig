@@ -23,6 +23,10 @@ pub const Converted = struct {
 pub const max_output = 512 * 1024 * 1024;
 
 pub fn hwpx(a: std.mem.Allocator, input: []const u8) !Converted {
+    return exportHwpx(a, input, null);
+}
+
+pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected_empty: ?usize) !Converted {
     var arena: std.heap.ArenaAllocator = .init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
@@ -88,6 +92,10 @@ pub fn hwpx(a: std.mem.Allocator, input: []const u8) !Converted {
     try entries.append(scratch, .{ .name = "META-INF/manifest.xml", .bytes = package.manifest });
     const bytes = try @import("../zip/deflate_writer.zig").write(a, entries.items, max_output);
     errdefer a.free(bytes);
+    if (expected_empty) |count| {
+        const rows = losses.rows.items;
+        if (rows.len != 1 or rows[0].kind != .missing_binary or rows[0].count != count) return error.UnexpectedRoundTripLoss;
+    }
     return .{ .a = a, .bytes = bytes, .losses = try losses.json() };
 }
 fn packedPicture(path: []const u8) bool {
