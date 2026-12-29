@@ -15,7 +15,7 @@ export function createFootnoteColumnReservation(
   notes,
   policy,
   separatorHeight,
-  { split = false } = {},
+  { split = false, firstEndnoteParagraph } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
@@ -134,7 +134,10 @@ export function createFootnoteColumnReservation(
       if (!rest.has(first)) rest.set(first, areaFor(rows, first - 1).rest);
     return rest.get(pageOrdinal);
   };
-  const columnBottom = (candidate, { column, pageOrdinal, columnOrdinal, placedRows }) => {
+  const columnBottom = (
+    candidate,
+    { column, pageOrdinal, columnOrdinal, placedRows, endnoteStart = firstEndnoteParagraph },
+  ) => {
     const named = notesOfLastPage(placedRows, pageOrdinal, columnOrdinal, candidate),
       before = carried(placedRows, pageOrdinal);
     // A line makes no room for the notes it names itself. They go on at the foot of the next page.
@@ -143,6 +146,10 @@ export function createFootnoteColumnReservation(
       ...(split ? named.filter((note) => !referencesText(candidate, note)) : named),
     ];
     if (!selected.length) return column.y + column.height;
+    // 각주가 남는 단에는 미주 구분선과 첫 줄이 들어가지 않습니다.
+    // 다음 단에서는 그 단의 참조만으로 다시 판정합니다.
+    if (named.length && endnoteStart !== undefined && candidate?.paragraph === endnoteStart)
+      return column.y;
     const placed = placeFootnoteArea(
       selected,
       { ...policy, beneathText: false },

@@ -21,7 +21,12 @@ import { sourceInlineTablePaperBounds } from './source-inline-table-paper-bounds
 import { prepareEndnoteBodyFlow, projectEndnoteBodySlots } from './endnote-body-flow.mjs';
 
 // 본문·각주·미주의 조립만 소유합니다. 원본 정책과 측정·예약은 공통 모듈을 사용합니다.
-export function layoutNoteBodyPages(content, measure, maxRows = 20000) {
+export function layoutNoteBodyPages(
+  content,
+  measure,
+  maxRows = 20000,
+  { collectEndnotes = false } = {},
+) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
     !Number.isSafeInteger(maxRows) ||
@@ -159,11 +164,13 @@ export function layoutNoteBodyPages(content, measure, maxRows = 20000) {
   if (bodyFlow.limited) return unavailable('NotePageLayoutLimit');
   const rows = [...bodyFlow.rows],
     pageFlows = flows.filter((flow) => flow.host === 'body');
+  let firstEndnoteParagraph;
   if (endnotes.length) {
     const policy = policies.get('endnote'),
       separator = separators.get('endnote');
     const endnoteFlow = prepareEndnoteBodyFlow(endnotes, policy, separator, flows);
     if (endnoteFlow.state !== 'prepared') return endnoteFlow;
+    if (!collectEndnotes) firstEndnoteParagraph = endnoteFlow.rows[0]?.paragraph;
     rows.push(...endnoteFlow.rows);
     pageFlows.push(...endnoteFlow.flows);
   }
@@ -197,6 +204,7 @@ export function layoutNoteBodyPages(content, measure, maxRows = 20000) {
           footnotes,
           policies.get('footnote'),
           separators.get('footnote').height,
+          { firstEndnoteParagraph },
         )
       : null);
   if (reservation && reservation.state !== 'ready') return reservation;

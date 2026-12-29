@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 
 const root = new URL('../../apps/docs/docs/public/editor/', import.meta.url);
 const wasmModule = await WebAssembly.compile(await readFile(new URL('hwpjs/hwpjs.wasm', root)));
-async function readNotes(name) {
+async function readNotes(name, format = 'hwp5') {
   const runtime = createReaderRuntime({ wasmModule });
   try {
-    const bytes = await readFile(new URL('fixtures/' + name + '.hwp', root));
-    const { content } = await runtime.request({ kind: 'load', format: 'hwp5', bytes });
+    const bytes = await readFile(
+      new URL('fixtures/' + name + (format === 'hwp5' ? '.hwp' : '.hwpx'), root),
+    );
+    const { content } = await runtime.request({ kind: 'load', format, bytes });
     return content;
   } finally {
     await runtime.dispose();
@@ -126,13 +129,40 @@ test('document-end flow refuses different widths, policy drift, ambiguous source
   assert.equal(layout(content, 15).state, 'unavailable');
 });
 
-test('single-section notes retain the original body and both separators', async () => {
-  const page = layout(await readNotes('footnote-endnote'));
-  assert.equal(page.state, 'paginated');
-  assert.equal(page.pages.length, 1);
-  assert.equal(page.noteSeparators.length, 2);
-  assert.deepEqual(
-    page.rows.filter((r) => r.kind === 'text').map((r) => r.paragraph),
-    [0, 3, 4, 5, 1, 2],
-  );
-});
+for (const format of ['hwp5', 'hwpx']) {
+  test(format + ' reserves the foot of the last body page before starting endnotes', async () => {
+    const content = await readNotes('footnote-endnote', format);
+    const current = () =>
+      format === 'hwp5' ? layout(content) : layoutPageContent(content, (t) => t.length * 7);
+    const assertPages = (body, foot, end) => {
+      const page = current();
+      assert.equal(page.state, 'paginated', page.error);
+      assert.equal(page.pages.length, 2);
+      assert.equal(page.limited, false);
+      const text = page.rows.filter((r) => r.kind === 'text');
+      for (const [kind, expected] of [
+        ['footnote', foot],
+        ['endnote', end],
+        [undefined, body],
+      ]) {
+        assert.deepEqual(
+          text.filter((r) => r.noteKind === kind).map((r) => r.pageOrdinal),
+          expected,
+        );
+      }
+      assert.deepEqual(page.noteSeparators.map((s) => s.pageOrdinal).sort(), [0, 1]);
+      assert.equal(new Set(text.map((r) => r.paragraph)).size, 6);
+      for (const row of text)
+        assert.deepEqual(row.referenceBoxes.paper, page.pages[row.pageOrdinal].paper);
+    };
+    assertPages([0, 0], [0, 0], [1, 1]);
+    // After the last body line moves, its page has no footnotes and can hold the endnotes.
+    const last = (content.currentParagraphFlows ?? content.paragraphFlows)
+      .filter((f) => f.host === 'body')
+      .at(-1);
+    last.page_break = true;
+    assertPages([0, 1], [0, 0], [1, 1]);
+    last.page_break = false;
+    assertPages([0, 0], [0, 0], [1, 1]);
+  });
+}

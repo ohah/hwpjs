@@ -133,6 +133,7 @@ export function appendBodyEndnotes(
                 ? context.column.y + context.column.height
                 : columnBottom(candidate, {
                     ...context,
+                    endnoteStart: multiple ? undefined : prepared.rows[0]?.paragraph,
                     placedRows: [...body.rows, ...context.placedRows],
                   }),
           }

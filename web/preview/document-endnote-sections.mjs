@@ -56,7 +56,10 @@ export function layoutDocumentEndnoteSections(content, measure, maxRows) {
     )
   )
     return unavailable();
-  const sections = layoutPageSections(content, measure, maxRows, layoutNoteBodyPages);
+  // 구역별로 잰 미주는 아래에서 마지막 구역으로 모읍니다.
+  const sections = layoutPageSections(content, measure, maxRows, (part, widthOf, limit) =>
+    layoutNoteBodyPages(part, widthOf, limit, { collectEndnotes: true }),
+  );
   if (sections.state !== 'paginated') return sections;
   if (
     sections.limited ||
