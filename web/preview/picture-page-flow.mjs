@@ -15,6 +15,7 @@ function flowsAfterText(picture, paragraph) {
     align === 0 &&
     position.flags?.[1] === true &&
     position.flags[2] === false &&
+    position.flags[3] !== true &&
     geometry?.verticalOffset === 0 &&
     geometry.widthRelative === 4 &&
     geometry.heightRelative === 2 &&

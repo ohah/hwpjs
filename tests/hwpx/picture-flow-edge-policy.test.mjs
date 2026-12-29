@@ -159,6 +159,9 @@ test('본문 아래로 나가는 문단 그림만 다음 쪽 위로 보내고 �
   picture.geometry.height = 3750;
   assert.equal(run().pictureReservations[0].pageOrdinal, 0);
   picture.geometry.height = 6000;
+  picture.position.flags[3] = true;
+  assert.equal(run().pictureReservations[0].pageOrdinal, 0);
+  picture.position.flags[3] = false;
   picture.position.flags[1] = false;
   assert.equal(run().pictureReservations[0].pageOrdinal, 0);
 });
