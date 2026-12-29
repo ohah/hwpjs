@@ -22,13 +22,32 @@ pub fn write(a: std.mem.Allocator, source: []const u8, version: Version, request
     const actual = try insertion.utf8FromUtf16(a, raw);
     defer a.free(actual);
     _ = try insertion.verifyText(actual, request);
-    try @import("control_boundaries.zig").validate(raw, request.target.unit, request.target.unit);
-    var text = try @import("../body/text.zig").Iterator.init(raw);
+    if (node >= tree.nodes.len) return error.SourceBindingMismatch;
+    const owner = tree.nodes[node];
+    if (owner.parent != null) return error.UnsupportedPictureInsertionHost;
+    const children = try @import("../body/paragraph_children.zig").collect(tree, node);
+    const implicit_break = children.text_node == null;
+    const header = try a.dupe(u8, owner.record.framing.payload);
+    defer a.free(header);
+    const Header = @import("../body/paragraph_header.zig").Header;
+    const parsed = try Header.parse(header, version);
+    if (parsed.range_tag_count != 0 or parsed.extra.len != 0 or (parsed.merge_tracking orelse 0) != 0) return error.UnsupportedPictureInsertionHost;
+    // verifyText above checks the exact stored text, including an absent record.
+    // Inserting at the start of an empty body paragraph materializes its final CR.
+    if (implicit_break and (raw.len != 0 or parsed.characterUnits() != 1 or
+        parsed.control_mask & ~@as(u32, 1 << 13) != 0 or parsed.char_shape_count != 1 or
+        paragraph.character_runs.len != 1 or paragraph.character_runs[0].start_unit != 0 or
+        parsed.line_segment_count != 0 or
+        owner.subtree_end != node + 2 or tree.nodes[node + 1].record.framing.tag != 68))
+        return error.UnsupportedEmptyPictureInsertionText;
+    const content: []const u8 = if (implicit_break) &.{ 13, 0 } else raw;
+    try @import("control_boundaries.zig").validate(content, request.target.unit, request.target.unit);
+    var text = try @import("../body/text.zig").Iterator.init(content);
     var prefix_end: usize = 0;
     while (try text.next()) |token| {
         if (token.value != .control) continue;
         const control = token.value.control;
-        if (control.code == 13 and token.start_unit + 1 == raw.len / 2) continue;
+        if (control.code == 13 and token.start_unit + 1 == content.len / 2) continue;
         if (control.code == 2 and token.start_unit == prefix_end) {
             const id = std.mem.readInt(u32, control.data[0..4], .little);
             const rules = @import("../body/control_rules.zig");
@@ -47,27 +66,18 @@ pub fn write(a: std.mem.Allocator, source: []const u8, version: Version, request
     if (runs.len > 65535) return error.LimitExceeded;
     const encoded_runs = try @import("character_run_payload.zig").encode(a, runs);
     defer a.free(encoded_runs);
-    if (node >= tree.nodes.len) return error.SourceBindingMismatch;
-    const owner = tree.nodes[node];
-    if (owner.parent != null) return error.UnsupportedPictureInsertionHost;
-    const children = try @import("../body/paragraph_children.zig").collect(tree, node);
-    const text_node = children.text_node orelse return error.UnsupportedEmptyPictureInsertionText;
     const payloads = try records.create(version, try insertion.size(request), pixels, ordinal, instance_id);
     const controls = try records.encode(a, &payloads, owner.record.framing.level, limit);
     defer a.free(controls);
-    const header = try a.dupe(u8, owner.record.framing.payload);
-    defer a.free(header);
-    const Header = @import("../body/paragraph_header.zig").Header;
-    const parsed = try Header.parse(header, version);
-    if (parsed.range_tag_count != 0 or parsed.extra.len != 0 or (parsed.merge_tracking orelse 0) != 0) return error.UnsupportedPictureInsertionHost;
-    Header.writeTextCounts(header, std.math.add(u32, @intCast(raw.len / 2), 8) catch return error.LimitExceeded, @intCast(runs.len), 0);
-    std.mem.writeInt(u32, header[4..8], parsed.control_mask | (1 << 11), .little);
-    const changed_text = try a.alloc(u8, raw.len + 16);
+    Header.writeTextCounts(header, std.math.add(u32, @intCast(content.len / 2), 8) catch return error.LimitExceeded, @intCast(runs.len), 0);
+    const break_mask: u32 = if (implicit_break) 1 << 13 else 0;
+    std.mem.writeInt(u32, header[4..8], parsed.control_mask | break_mask | (1 << 11), .little);
+    const changed_text = try a.alloc(u8, content.len + 16);
     defer a.free(changed_text);
     const at = @as(usize, request.target.unit) * 2;
-    @memcpy(changed_text[0..at], raw[0..at]);
+    @memcpy(changed_text[0..at], content[0..at]);
     @memcpy(changed_text[at..][0..16], &payloads.text_control);
-    @memcpy(changed_text[at + 16 ..], raw[at..]);
+    @memcpy(changed_text[at + 16 ..], content[at..]);
     var output: std.ArrayList(u8) = .empty;
     errdefer output.deinit(a);
     const writer = @import("../record_writer.zig");
@@ -81,10 +91,13 @@ pub fn write(a: std.mem.Allocator, source: []const u8, version: Version, request
             if (row.parent != node) return error.UnsupportedPictureInsertionHost;
             switch (row.record.framing.tag) {
                 67 => {
-                    if (index != text_node) return error.SourceBindingMismatch;
+                    if (index != children.text_node) return error.SourceBindingMismatch;
                     try writer.append(a, &output, 67, row.record.framing.level, changed_text, limit);
                 },
-                68 => try writer.append(a, &output, 68, row.record.framing.level, encoded_runs, limit),
+                68 => {
+                    if (implicit_break) try writer.append(a, &output, 67, row.record.framing.level, changed_text, limit);
+                    try writer.append(a, &output, 68, row.record.framing.level, encoded_runs, limit);
+                },
                 // 새 그림에 의해 기존 줄 배치가 달라지므로 대상의 오래된 줄 캐시만 제거합니다.
                 69 => {},
                 71 => {

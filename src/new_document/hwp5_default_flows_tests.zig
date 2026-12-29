@@ -109,17 +109,31 @@ test "new document modern default split body image insertion keeps profile and r
     defer a.free(png);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(split.bytes, &digest, .{});
-    var result = try @import("../hwp5/edit/image_insertion_file.zig").prepare(a, split.bytes, png, .{
+    const insert = @import("../hwp5/edit/image_insertion_file.zig").prepare;
+    var request: @import("../image/image_insertion.zig").Request = .{
         .expected_source_sha256 = digest,
         .target = .{ .section = 0, .paragraph = 1, .unit = 0 },
         .expected_text = "\r",
         .width = 7200,
         .height = 3600,
-    });
+    };
+    try std.testing.expectError(error.PictureInsertionTextMismatch, insert(a, split.bytes, png, request));
+    const blank = try edit.Session.open(a, split.bytes);
+    defer blank.close();
+    const expected = try blank.copyText(a, 0, 1);
+    defer a.free(expected);
+    try std.testing.expectEqual(@as(usize, 0), expected.len);
+    request.expected_text = "";
+    var result = try insert(a, split.bytes, png, request);
     defer result.deinit(a);
     const reopened = try edit.Session.open(a, result.bytes);
     defer reopened.close();
     try std.testing.expectEqual(@as(u32, 0x05000300), reopened.fileVersion());
+    const contents = try reopened.copyText(a, 0, 1);
+    defer a.free(contents);
+    try std.testing.expectEqual(@as(usize, 18), contents.len);
+    try std.testing.expectEqualSlices(u8, &.{ 11, 0 }, contents[0..2]);
+    try std.testing.expectEqualSlices(u8, &.{ 13, 0 }, contents[16..]);
     var raw = try @import("../hwp5/text_source.zig").Source.open(a, result.bytes);
     defer raw.deinit();
     const body = try raw.decodeSection(a, 0);
