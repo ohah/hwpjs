@@ -495,9 +495,10 @@ test('historical137 adds exactly the two own existing PAGE examples to immutable
   // Keep the recipe and both archived PAGE documents at their original
   // revisions. New HWP blanks now carry three page borders. HWPX blanks
   // have since changed orientation, shade and the paragraph margin branches.
+  // Both producers now use the same Korean character wrapping policy.
   const laterProducers = {
-    'src/new_document/hwp5.zig': 'b0e4e6ab6772f42f1f3e4075db852f349d601734c21323f06b52a068fd92045c',
-    'src/new_document/hwpx.zig': '7246e51ab542733fb82dd1f84c430cb2d2dc2f32f8b59be296d0032473de6a83',
+    'src/new_document/hwp5.zig': 'd021aa8999b75c7b3dd5a0f02fd279a6755b26ddd3e1c96bd75fcb1372872485',
+    'src/new_document/hwpx.zig': '00e4c775bc9e07f0ba1fa5bd62451dc82d83ebc67b3e783b457239fd267155b9',
   };
   for (const format of ['HWP5', 'HWPX']) {
     for (const key of format === 'HWP5'
