@@ -5,6 +5,7 @@ import {
   documentCharacterAdvance,
 } from '../../web/preview/document-character-advance.mjs';
 import { canvasGlyphGeometry, paintCanvasGlyph } from '../../web/preview/canvas-glyph-geometry.mjs';
+import { createMeasuredFontWidth } from '../../web/preview/measured-font-width.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 
@@ -174,4 +175,41 @@ test('only a bold syllable of a font of Hancom Office itself takes more room', (
     assert.equal(boldRoom(font('휴먼명조', 'HFT'), mark), 0);
   assert.equal(boldRoom(font('휴먼명조', 'TTF'), '가'), 0);
   assert.equal(boldRoom(null, '가'), 0);
+});
+
+test('한컴 대체 글꼴의 숫자 폭은 원래 HFT 두 종류에서만 보정한다', () => {
+  const measure = (format, name, extra) => {
+    const face = { language: 'latin', id: 0 };
+    const metadata =
+      format === 'hwpx'
+        ? { format, font: { face: name, type: 'HFT', isEmbedded: '0' } }
+        : { attributes: 66, typeInfo: Array(10).fill(0), substitute: null };
+    const width = createMeasuredFontWidth({
+      format,
+      characterFontReferences: [{ id: 1, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+      fontFaces: [{ ...face, name }],
+      fontFaceMetadata: [{ ...face, ...metadata, ...extra }],
+    });
+    return (text) =>
+      width({ id: 1, height: 1000, italic: false }, { text }, 0, 'text', text, '10px sans-serif');
+  };
+  for (const format of ['hwp5', 'hwpx']) {
+    const digit = measure(format, '한양중고딕');
+    const poppy = measure(format, 'HCI Poppy');
+    for (const text of '0123456789') {
+      assert.equal(digit(text), 5.5);
+      assert.equal(poppy(text), 5.5);
+    }
+    const units = Array.from('(0.01)', digit).reduce((a, b) => a + b) * 100 * 0.95 * 0.9;
+    assert.ok(units > 2096 && units - digit(')') * 100 * 0.95 * 0.9 < 2096);
+    assert.equal(measure(format, '한양중고딕', { substitute: {} })('1'), null);
+    assert.equal(measure(format, 'HCI Poppy', { substitute: {} })('1'), 4.97);
+  }
+  assert.equal(
+    measure('hwpx', '한양중고딕', { font: { face: '한양중고딕', type: 'HFT', isEmbedded: '1' } })(
+      '3',
+    ),
+    null,
+  );
+  assert.equal(measure('hwp5', 'HCI Poppy', { attributes: 65 })('3'), 4.97);
 });

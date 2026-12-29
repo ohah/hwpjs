@@ -4,6 +4,27 @@ import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 
+// When the HFT file is unavailable, the Mac viewer uses HCRDotum or
+// HCRBatang for Latin digits. Keep explicit substitutes and embedded faces.
+function plainHft(format, source) {
+  const metadata = source?.metadata;
+  return format === 'hwpx'
+    ? metadata?.format === 'hwpx' &&
+        metadata.font?.type === 'HFT' &&
+        metadata.font.face === source.name &&
+        ['0', 'false'].includes(metadata.font.isEmbedded) &&
+        metadata.substitute == null
+    : Number.isInteger(metadata?.attributes) &&
+        metadata.attributes >= 0 &&
+        metadata.attributes <= 255 &&
+        (metadata.attributes & 0x9f) === 2 &&
+        metadata.substitute === null &&
+        Array.isArray(metadata.typeInfo) &&
+        metadata.typeInfo.length === 10;
+}
+
+const dotumPunctuation = { '(': 0.313, ')': 0.313, '*': 0.498, ',': 0.258, '.': 0.27, '/': 0.374 };
+
 export function createMeasuredFontWidth(content) {
   const sourceAt = createCharacterFontSource(content);
   // The number of a note or of the page is shown in the place of its mark.
@@ -43,30 +64,22 @@ export function createMeasuredFontWidth(content) {
       return null;
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
-    const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit),
-      metadata = source?.metadata;
+    const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
     // Italic letters stand as far apart as the upright ones, and bold ones in most fonts.
     const bold = shape.bold === true ? boldRoom(source, text) : 0,
       advance = documentCharacterAdvance(text, source);
+    if (source?.name === 'HCI Poppy' && /^[0-9]$/.test(text) && plainHft(content.format, source))
+      return pixels() * 0.55 || null;
     if (advance !== null) return pixels() * (advance + bold) || null;
     if (shape.italic !== false) return null;
     const code = text.charCodeAt(0);
     if (code < 0x20 || code > 0x7e) return null;
-    const selected =
-      content.format === 'hwpx'
-        ? metadata?.format === 'hwpx' &&
-          metadata.font?.type === 'HFT' &&
-          metadata.font.face === source.name &&
-          ['0', 'false'].includes(metadata.font.isEmbedded) &&
-          metadata.substitute == null
-        : Number.isInteger(metadata?.attributes) &&
-          metadata.attributes >= 0 &&
-          metadata.attributes <= 255 &&
-          (metadata.attributes & 0x9f) === 2 &&
-          metadata.substitute === null &&
-          Array.isArray(metadata.typeInfo) &&
-          metadata.typeInfo.length === 10;
-    if (!selected || !Object.hasOwn(HFT_ASCII_METRICS, source.name)) return null;
+    if (!plainHft(content.format, source) || !Object.hasOwn(HFT_ASCII_METRICS, source.name))
+      return null;
+    if (source.name === '한양중고딕') {
+      const em = code >= 48 && code <= 57 ? 0.55 : dotumPunctuation[text];
+      if (em !== undefined) return pixels() * em || null;
+    }
     // 적용 대상이 아닌 글꼴에는 CSS 스타일을 다시 계산하지 않습니다.
     const table = HFT_ASCII_METRICS[source.name],
       size = pixels();
