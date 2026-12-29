@@ -263,7 +263,7 @@ export function createCanvasEditor({
     if (composing) compositionInvalidated = true;
     inputIntents.clear();
     // Ordered operations descend from this draft and cannot survive its rejection.
-    if (!preserveHistoryIntents) historyIntents.clear();
+    if (!preserveHistoryIntents) clearHistoryIntents();
     queuedInputCapture = compositionInputCapture = null;
   };
   const textPending = () =>
@@ -430,6 +430,7 @@ export function createCanvasEditor({
       );
     },
     release() {
+      if (indentRange?.awaitingPaint) indentRange = null;
       const completedFormatting = formattingPaint?.phase === 'paint' ? formattingPaint : null;
       const completedReport = completedFormatting?.report ?? historyPresentationReport;
       if (completedFormatting) formattingPaint = null;
@@ -465,6 +466,10 @@ export function createCanvasEditor({
   let paragraphBreakAvailable = false;
   const multipleParagraphs = () => Boolean(anchor && focus && !sameParagraph(anchor, focus));
   let indentRange = null;
+  const clearHistoryIntents = () => {
+    indentRange = null;
+    historyIntents.clear();
+  };
   const sameIndentRange = (range) =>
     range &&
     sameParagraph(range.anchor, anchor) &&
@@ -3345,7 +3350,7 @@ export function createCanvasEditor({
       if (placed) selectTextRangeInternal(...placed);
       else if (!historyIntents.running) applyHeldUpdate();
       if (!historyIntents.completeComposition(capture.token, data)) {
-        historyIntents.clear();
+        clearHistoryIntents();
         report('조합 입력의 대기 문서를 확인할 수 없습니다.');
       }
       historyIntents.wake();
@@ -3713,17 +3718,26 @@ export function createCanvasEditor({
       const outdent = event.shiftKey === true;
       // Each repeat reads the margins left by the previous command. Never carry a
       // queued Tab over to a different selection or turn it into a text insertion.
-      const range = { anchor, focus };
+      // The newest admitted Tab owns the range even while the queue is waiting
+      // for a frame or yielding. An earlier completion cannot retire a later key.
+      const previous = indentRange;
+      const range = { anchor, focus, awaitingPaint: false };
+      indentRange = range;
       const accepted = historyIntents.command(async () => {
-        if (!sameIndentRange(range)) return;
-        indentRange = range;
         try {
+          if (!sameIndentRange(range)) return;
           if (!(await controls.indentParagraphs(outdent))) unavailable();
         } finally {
-          if (indentRange === range) indentRange = null;
+          if (indentRange === range) {
+            if (historyPaintBarrier.pending) range.awaitingPaint = true;
+            else indentRange = null;
+          }
         }
       });
-      if (!accepted) unavailable();
+      if (!accepted) {
+        indentRange = previous;
+        unavailable();
+      }
       return;
     }
     // Shift+Tab, or the key that also works in a table, where Shift+Tab moves to another cell.
@@ -5979,7 +5993,7 @@ export function createCanvasEditor({
         replies = deferredReplies;
       deferredComposition = null;
       deferredReplies = [];
-      historyIntents.clear();
+      clearHistoryIntents();
       clearInputIntents();
       composing = false;
       multiComposition = null;
@@ -6067,7 +6081,7 @@ export function createCanvasEditor({
       blockSelection = cellBlock = null;
       historyPaintBarrier.reset();
       canvas.dataset.selectionAuthority = 'current';
-      if (!preserveHistoryIntents) historyIntents.clear();
+      if (!preserveHistoryIntents) clearHistoryIntents();
       heldUpdate = heldRange = null;
       deferredComposition = null;
       deferredReplies = [];
@@ -6171,7 +6185,7 @@ export function createCanvasEditor({
         !pendingHistoryReply &&
         !preserveRejectedFormattingInput
       )
-        historyIntents.clear();
+        clearHistoryIntents();
       historyIntents.wake();
       if (message.kind === 'set-edit-window') {
         if (!message.error) resetExternalSelection(this);

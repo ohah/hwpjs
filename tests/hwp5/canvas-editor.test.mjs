@@ -1301,6 +1301,33 @@ test('rapid Tab and Shift Tab run in order only for the original selection', asy
     });
   }
 });
+test('a repeat between a settled Tab and its queued successor keeps its place', async (t) => {
+  const calls = [];
+  const first = Promise.withResolvers();
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5, '', {
+    indentParagraphs: async (outdent) => {
+      calls.push(outdent);
+      return calls.length === 1 ? first.promise : true;
+    },
+  });
+  h.input.setSelectionRange(1, 3, 'backward');
+  dispatch(h.input, 'select');
+  const tab = (shiftKey) =>
+    assert.equal(dispatch(h.input, 'keydown', { key: 'Tab', shiftKey }).defaultPrevented, true);
+  tab(false);
+  tab(false);
+  h.setBusy(true);
+  first.resolve(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  tab(true);
+  assert.deepEqual(calls, [false]);
+  h.setBusy(false);
+  h.controller.message({ kind: 'save', origin: 'download', error: 'LayoutReflowRequired' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [false, false, true]);
+  assert.equal(h.input.value, '문단 6');
+  assert.deepEqual(h.requests, []);
+});
 test('Tab sends one paragraph command across a dragged paragraph boundary', async (t) => {
   const calls = [];
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5, '', {
