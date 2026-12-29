@@ -1242,6 +1242,61 @@ test('Tab and Shift Enter type a tab and a line break at the caret of a body par
       assert.deepEqual(h.native.save().bytes, original);
     });
 });
+test('Tab preserves a selection even when the host cannot change paragraph margins', async (t) => {
+  for (const support of ['applied', 'refused', 'absent']) {
+    await t.test(support, async (t) => {
+      const calls = [];
+      const indentParagraphs =
+        support === 'absent'
+          ? undefined
+          : async (outdent) => {
+              calls.push(outdent);
+              return support === 'applied';
+            };
+      const h = await harness(t, 'parashape', (p) => p.paragraph === 5, '', { indentParagraphs });
+      const before = h.native.save().bytes;
+      h.input.setSelectionRange(1, 3, 'backward');
+      dispatch(h.input, 'select');
+      for (const shiftKey of [false, true]) {
+        assert.equal(dispatch(h.input, 'keydown', { key: 'Tab', shiftKey }).defaultPrevented, true);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(h.input.value, '문단 6');
+        assert.deepEqual(
+          [h.input.selectionStart, h.input.selectionEnd, h.input.selectionDirection],
+          [1, 3, 'backward'],
+        );
+        assert.deepEqual(h.requests, []);
+      }
+      assert.deepEqual(calls, support === 'absent' ? [] : [false, true]);
+      assert.deepEqual(h.native.save().bytes, before);
+    });
+  }
+});
+test('Tab sends one paragraph command across a dragged paragraph boundary', async (t) => {
+  const calls = [];
+  const h = await harness(t, 'parashape', (p) => p.paragraph === 5, '', {
+    indentParagraphs: async (outdent) => {
+      calls.push(outdent);
+      return true;
+    },
+  });
+  const rows = ownedRows(h, [5, 6]);
+  h.renderer.selectionRanges = (a, f) => paragraphSelectionRanges(rows, a, f);
+  h.renderer.selectionText = (a, f) => paragraphSelectionText(rows, a, f);
+  const point = (paragraph) => {
+    const { x, y } = caretGeometry(h.renderer.layout(), { section: 0, paragraph, unit: 1 });
+    return { pointerId: 2, clientX: x, clientY: y };
+  };
+  dispatch(h.canvas, 'pointerdown', { button: 0, ...point(5) });
+  dispatch(h.canvas, 'pointermove', point(6));
+  dispatch(h.canvas, 'pointerup', { pointerId: 2 });
+  assert.equal(h.input.readOnly, true);
+  assert.equal(dispatch(h.input, 'keydown', { key: 'Tab' }).defaultPrevented, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [false]);
+  assert.deepEqual(h.requests, []);
+  assert.equal(h.input.readOnly, true);
+});
 test('Shift Tab types nothing and Escape gives the next Tab back to the page', async (t) => {
   const h = await harness(t, 'parashape', (p) => p.paragraph === 5);
   assert.equal(dispatch(h.input, 'keydown', { key: 'Tab', shiftKey: true }).defaultPrevented, true);
@@ -2697,7 +2752,7 @@ async function harness(
   name = 'charshape',
   choose = (p) => p.editable && !p.sourceOffsets && p.text.length > 0,
   platform = '',
-  { rangeRequests = null, splitRequests = null } = {},
+  { rangeRequests = null, splitRequests = null, indentParagraphs = undefined } = {},
 ) {
   const bytes = readFileSync(`legacy/rust/crates/hwp-core/tests/fixtures/${name}.hwp`);
   const native = await createExperimentalHwp5Editor(wasm, bytes),
@@ -2850,6 +2905,7 @@ async function harness(
   const controls = {
     ready: () => true,
     busy: () => busy,
+    indentParagraphs,
     request(message) {
       if (busy) return false;
       busy = true;

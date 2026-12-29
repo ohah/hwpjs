@@ -456,6 +456,7 @@ export function createCanvasSurface({
   let nonTextHistoryAdmissionReady = false;
   let nonTextHistoryPending: object | undefined;
   let extendTable: (() => Promise<boolean>) | undefined;
+  let indentParagraphs: ((outdent: boolean) => Promise<boolean>) | undefined;
   let hangParagraph: ((offset: number, firstLine: boolean) => Promise<boolean>) | undefined;
   let nonTextSelectionProjection: ReturnType<HeadlessEditor['getEditorState']> | undefined;
   type ObjectSceneState = ReturnType<HeadlessEditor['getEditorState']>;
@@ -1656,6 +1657,7 @@ export function createCanvasSurface({
         request: (message: RuntimeMessage) =>
           nonTextHistoryPending === undefined && bridge!.request(message),
         extendTable: async () => (await extendTable?.()) === true,
+        indentParagraphs: async (outdent: boolean) => (await indentParagraphs?.(outdent)) === true,
         hangParagraph: async (offset: number, firstLine: boolean) =>
           (await hangParagraph?.(offset, firstLine)) === true,
         cellBlock: () => cellBlockEditor.capture(),
@@ -4594,6 +4596,10 @@ export function createCanvasSurface({
     /** Adds a row when Tab leaves the last cell. It resolves to whether the caret is in that row. */
     setTableExtension(run: (() => Promise<boolean>) | undefined): void {
       extendTable = run;
+    },
+    /** Adjusts the left margin of selected paragraphs for Tab and Shift+Tab. */
+    setParagraphIndent(run: ((outdent: boolean) => Promise<boolean>) | undefined) {
+      indentParagraphs = run;
     },
     /** Indents the lines after the first for Shift+Tab. The offset runs from the start of the first
      * line to the caret, in HWPUNIT; `firstLine` tells whether the caret is on that line. */

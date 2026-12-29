@@ -333,6 +333,7 @@ export interface DemoHost
   canRequestCellBlock?(requireFocus?: boolean): boolean;
   requestCellBlock?(extend?: boolean, fromContext?: boolean): boolean;
   setTableExtension?(run: (() => Promise<boolean>) | undefined): void;
+  setParagraphIndent?(run: ((outdent: boolean) => Promise<boolean>) | undefined): void;
   setParagraphHanging?(
     run: ((offset: number, firstLine: boolean) => Promise<boolean>) | undefined,
   ): void;
@@ -2507,6 +2508,13 @@ export async function mountDemo(
         return false;
       return generatedTableGrid.execute('generated-table-insert-row', true);
     });
+    host?.setParagraphIndent?.(async (outdent) =>
+      closed
+        ? false
+        : paragraphShape
+            .stepMargins(outdent ? 'narrow-left-margin' : 'widen-left-margin')
+            .catch(() => false),
+    );
     host?.setParagraphHanging?.(async (offset, firstLine) =>
       closed ? false : paragraphShape.hang(offset, firstLine).catch(() => false),
     );

@@ -191,6 +191,7 @@ export function createCanvasEditor({
       hostControls.request(message),
     extendTable: hostControls.extendTable,
     hangParagraph: hostControls.hangParagraph,
+    indentParagraphs: hostControls.indentParagraphs,
     cellBlock: hostControls.cellBlock,
     pasteCells: hostControls.pasteCells,
     resizeCells: hostControls.resizeCells,
@@ -463,6 +464,10 @@ export function createCanvasEditor({
   let splitQueryAvailable = false;
   let paragraphBreakAvailable = false;
   const multipleParagraphs = () => Boolean(anchor && focus && !sameParagraph(anchor, focus));
+  const hasTabSelection = () =>
+    multipleParagraphs() ||
+    (anchor && focus && anchor.unit !== focus.unit) ||
+    input.selectionStart !== input.selectionEnd;
   const rangePermission = createSelectionEditPermission();
   const splitPermission = createSelectionEditPermission({ kind: 'query-split-range' });
   const intentChange = (intent) => ({
@@ -2022,11 +2027,13 @@ export function createCanvasEditor({
     }
     return false;
   };
-  // A tab or a line break inside the paragraph, typed over the selection.
-  const insertCharacter = (character) =>
-    character === '\n' && (multipleParagraphs() || target.createdCell)
+  const insertCharacter = (character) => {
+    // A queued Tab can arrive after a selection was extended.
+    if (character === '\t' && hasTabSelection()) return false;
+    return character === '\n' && (multipleParagraphs() || target.createdCell)
       ? replaceSelection('\n')
       : spliceSelection(character);
+  };
   const typeCharacter = (character) => {
     if (inputWaits()) queueOrderedInput('character', character);
     else if (!insertCharacter(character)) report('이 위치에는 입력할 수 없습니다.');
@@ -3615,6 +3622,28 @@ export function createCanvasEditor({
       selectAll();
       return;
     }
+    if (key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey && hasTabSelection()) {
+      event.preventDefault();
+      if (inputWaits() || pending || historyPending || !controls.ready() || controls.busy()) {
+        report('입력 반영이 끝난 뒤 문단 여백을 바꾸세요.');
+        return;
+      }
+      const unavailable = () => report('선택한 문단의 왼쪽 여백을 바꿀 수 없습니다.');
+      if (
+        !controls.indentParagraphs ||
+        !anchor ||
+        !focus ||
+        (!multipleParagraphs() && anchor.unit === focus.unit)
+      ) {
+        unavailable();
+        return;
+      }
+      const outdent = event.shiftKey === true;
+      historyIntents.command(async () => {
+        if (!(await controls.indentParagraphs(outdent))) unavailable();
+      });
+      return;
+    }
     // Shift+Tab, or the key that also works in a table, where Shift+Tab moves to another cell.
     const hangs =
       event.shiftKey &&
@@ -3628,8 +3657,7 @@ export function createCanvasEditor({
     }
     if (key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
-      if (event.shiftKey || multipleParagraphs())
-        report('들여쓰기와 내어쓰기는 문단 모양에서 바꿀 수 있습니다.');
+      if (event.shiftKey) report('들여쓰기와 내어쓰기는 문단 모양에서 바꿀 수 있습니다.');
       else typeCharacter('\t');
       return;
     }

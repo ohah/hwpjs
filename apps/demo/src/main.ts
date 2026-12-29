@@ -16,8 +16,9 @@ import './editor-layout.css';
 
 type TableSurface = Pick<
   ReturnType<typeof createCanvasSurface>,
-  'registerCellBlockMenu' | 'setTableExtension' | 'setParagraphHanging'
+  'registerCellBlockMenu' | 'setTableExtension' | 'setParagraphHanging' | 'setParagraphIndent'
 >;
+type ParagraphIndent = Parameters<TableSurface['setParagraphIndent']>[0];
 type ParagraphHanging = Parameters<TableSurface['setParagraphHanging']>[0];
 /** What the demo adds to editing, given again to each surface the framework creates. */
 function createSurfaceRelay() {
@@ -25,16 +26,22 @@ function createSurfaceRelay() {
   let surface: TableSurface | undefined;
   let extend: (() => Promise<boolean>) | undefined;
   let hang: ParagraphHanging;
+  let indent: ParagraphIndent;
   return {
     connect(next: TableSurface) {
       surface = next;
       for (const [menu, ownsInput] of menus) next.registerCellBlockMenu(menu, ownsInput);
       next.setTableExtension(extend);
       next.setParagraphHanging(hang);
+      next.setParagraphIndent(indent);
     },
     setExtension(run: (() => Promise<boolean>) | undefined) {
       extend = run;
       surface?.setTableExtension(run);
+    },
+    setIndent(run: ParagraphIndent) {
+      indent = run;
+      surface?.setParagraphIndent(run);
     },
     setHanging(run: ParagraphHanging) {
       hang = run;
@@ -48,6 +55,7 @@ function createSurfaceRelay() {
       surface = undefined;
       extend = undefined;
       hang = undefined;
+      indent = undefined;
       menus.clear();
     },
   };
@@ -178,6 +186,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.requestCellBlock(extend, fromContext) ?? false,
       setTableExtension: relay.setExtension,
       setParagraphHanging: relay.setHanging,
+      setParagraphIndent: relay.setIndent,
       captureTableCell: () => ref.current?.surface?.captureTableCell?.() ?? null,
       placeCaretInTableCell: (place) =>
         ref.current?.surface?.placeCaretInTableCell?.(place) ?? false,
@@ -359,6 +368,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         surface?.requestCellBlock(extend, fromContext) ?? false,
       setTableExtension: relay.setExtension,
       setParagraphHanging: relay.setHanging,
+      setParagraphIndent: relay.setIndent,
       captureTableCell: () => surface?.captureTableCell?.() ?? null,
       placeCaretInTableCell: (place) => surface?.placeCaretInTableCell?.(place) ?? false,
       hasCellBlock: () => surface?.hasCellBlock() ?? false,

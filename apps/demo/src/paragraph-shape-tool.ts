@@ -101,7 +101,10 @@ export function createParagraphShapeTool(options: Options) {
     /** 여백 단축키. 글자 크기에 비례하는 여백은 거리로 바꾸지 않고 그대로 둔다. */
     async stepMargins(command: MarginCommand) {
       const { fields, by, minimum } = marginSteps[command];
-      await adjustMargins(fields, (value) => Math.max(minimum, value + by * MARGIN_STEP));
+      const result = await adjustMargins(fields, (value) =>
+        Math.max(minimum, value + by * MARGIN_STEP),
+      );
+      return result?.error === undefined;
     },
     /** 눈금자에서 끌어 정한 여백(HWPUNIT). 문서에는 그 두 배로 적힌다. */
     async setMargins(margins: Readonly<Record<string, number>>) {
