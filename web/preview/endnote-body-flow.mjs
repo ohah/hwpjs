@@ -68,6 +68,9 @@ export function prepareEndnoteBodyFlow(
           ++virtualParagraph > 0xffffffff
         )
           return { state: 'unavailable', error: 'InvalidEndnoteBodyFlow' };
+        const fit = scene.endnoteLine ? (scene.pageFitHeight ?? scene.height) : scene.height;
+        if (!Number.isFinite(fit) || fit <= 0 || fit > scene.height)
+          return { state: 'unavailable', error: 'InvalidEndnoteBodyFlow' };
         const paragraph = virtualParagraph;
         flows.push({
           section: note.section,
@@ -89,7 +92,7 @@ export function prepareEndnoteBodyFlow(
             paragraph,
             height: gap,
             noteOwnerNode: note.noteNode,
-            keepNextHeight: scene.height,
+            keepNextHeight: fit,
             ...(index === 0 ? { noteSeparator: { ...separator, offset: policy.aboveLine } } : {}),
           });
         rows.push({
@@ -97,6 +100,7 @@ export function prepareEndnoteBodyFlow(
           section: note.section,
           paragraph,
           height: scene.height,
+          ...(fit < scene.height ? { pageFitHeight: fit } : {}),
           createdNoteNode: note.noteNode,
           createdNoteScene: sceneIndex,
         });
@@ -202,7 +206,12 @@ export function projectEndnoteBodySlots(page, notes) {
         section: owner.section,
         noteNode: owner.noteNode,
         pageOrdinal: physical.ordinal,
-        rectangle: { x: slot.x, y: slot.y, width: note.width, height: note.height },
+        rectangle: {
+          x: slot.x,
+          y: slot.y,
+          width: note.width,
+          height: slot.pageFitHeight ?? note.height,
+        },
       });
     try {
       rows.push(

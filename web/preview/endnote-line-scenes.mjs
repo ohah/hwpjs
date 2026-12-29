@@ -1,4 +1,5 @@
 import { moveLayoutRow, moveLayoutPlacement } from './layout-world-offset.mjs';
+import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { moveCurvePlacement } from './curve-world-offset.mjs';
 
 // A measured column is only a width reference. Let the remaining space in
@@ -23,9 +24,13 @@ export function endnoteLineScenes(scenes, paragraphs) {
       )
         return null;
       bottom = row.y + row.height;
+      // An equation may fit right at the edge even if its trailing spacing
+      // does not. Keep the whole advance for grouped child geometry.
+      const ink = row.inlineGroupPlacements?.length ? null : plainDocumentTextInkHeight(row);
       const part = {
         width: scene.width,
         height: row.height,
+        ...(ink !== null && ink < row.height ? { pageFitHeight: ink } : {}),
         rows: [moveLayoutRow(row, -row.y, 0)],
         boxes: [],
         numberPrefixes: [],

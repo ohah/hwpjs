@@ -71,10 +71,14 @@ export function endnoteColumnPrefix(body, context, setting, paragraph, maxRows =
     )
   )
     return fail('InvalidEndnoteColumnBodyGeometry');
+  // A blank paragraph at the left edge can have no horizontal extent.
+  // Its line still belongs to this column before the note separator.
+  const blankTail = last.kind === 'text' && last.text === '' && !last.transform;
   const rows = body.rows.filter(
     (r) =>
       r.pageOrdinal === page.ordinal &&
-      (r.kind !== 'text' ? r.columnOrdinal === last.columnOrdinal : intersects(bounds(r))),
+      ((blankTail && r === last) ||
+        (r.kind !== 'text' ? r.columnOrdinal === last.columnOrdinal : intersects(bounds(r)))),
   );
   const scoped = { rows };
   for (const key of ['boxes', 'placedDrawings', 'flowPictures', 'noteAreas']) {
@@ -110,15 +114,18 @@ export function endnoteColumnPrefix(body, context, setting, paragraph, maxRows =
   }
   const occupied = bodyPageOccupiedBottom(scoped, page);
   if (occupied.state !== 'measured') return occupied;
-  if (occupied.bottom > column.y + column.height + 1e-8)
-    return fail('UnsupportedEndnoteBodyOverflow');
+  const bottom =
+    blankTail && context.spacing?.first > 0 && occupied.bottom <= last.y + last.height + 1e-8
+      ? occupied.shown
+      : occupied.bottom;
+  if (bottom > column.y + column.height + 1e-8) return fail('UnsupportedEndnoteBodyOverflow');
   const prefix = [];
   for (const physical of body.pages)
     for (let ordinal = 0; ordinal < physical.columns.length; ordinal++) {
       if (physical.ordinal === page.ordinal && ordinal > last.columnOrdinal) break;
       const height =
         physical.ordinal === page.ordinal && ordinal === last.columnOrdinal
-          ? occupied.bottom - column.y
+          ? bottom - column.y
           : physical.columns[ordinal].height;
       if (height > 0) {
         if (prefix.length >= maxRows) return fail('NotePageLayoutLimit');
@@ -134,6 +141,6 @@ export function endnoteColumnPrefix(body, context, setting, paragraph, maxRows =
   return {
     state: 'prepared',
     rows: prefix,
-    tail: { pageOrdinal: page.ordinal, columnOrdinal: last.columnOrdinal, y: occupied.bottom },
+    tail: { pageOrdinal: page.ordinal, columnOrdinal: last.columnOrdinal, y: bottom },
   };
 }

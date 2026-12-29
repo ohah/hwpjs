@@ -233,7 +233,7 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
       content.paragraphFlows,
       maxRows,
       reservation.columnBottom,
-      endnoteContext,
+      measurementContext,
     );
     if (body.state !== 'paginated')
       return {
