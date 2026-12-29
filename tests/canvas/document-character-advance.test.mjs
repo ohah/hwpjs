@@ -11,6 +11,18 @@ import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure
 
 const font = (name, metadata) => ({ name, metadata });
 
+test('Haansoft Dotum uses a full em for Hangul without overriding other faces or scripts', () => {
+  const source = font('Haansoft Dotum');
+  assert.equal(documentCharacterAdvance('한', source), 1);
+  assert.equal(documentCharacterAdvance('글', font('HCR Dotum')), 0.93);
+  assert.equal(documentCharacterAdvance('a', source), null);
+  assert.equal(documentCharacterAdvance('글', font(source.name, { substitute: {} })), null);
+  assert.equal(
+    documentCharacterAdvance('글', font(source.name, { font: { isEmbedded: '1' } })),
+    null,
+  );
+});
+
 test('Hangul fills the square of its font and a space takes half of it', () => {
   for (const [name, expected] of [
     ['바탕', 1],

@@ -294,6 +294,16 @@ export function documentCharacterAdvance(character, source) {
   if (code < 0x7f)
     return code <= 0x20 ? null : typewriter.has(source.name) ? 0.5 : latinAdvance(code, source);
   if (wideMarks.test(character) && typewriter.has(source.name) && !ownFont(source)) return SQUARE;
+  // In Viewer prints, all 2,632 syllables in the 9 pt Haansoft Dotum
+  // runs occupy one em. Its Latin letters and HCR Dotum use other metrics.
+  if (
+    source.name === 'Haansoft Dotum' &&
+    between(code, syllables) &&
+    !source.metadata?.substitute &&
+    !source.metadata?.font?.binaryItemIDRef &&
+    !['1', 'true'].includes(source.metadata?.font?.isEmbedded)
+  )
+    return SQUARE;
   const square = squareOf(source) ?? (known.has(source.name) ? SQUARE : undefined);
   if (square === undefined) return null;
   if (between(code, syllables)) return square;
