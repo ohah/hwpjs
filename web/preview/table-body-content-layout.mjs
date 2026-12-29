@@ -8,6 +8,7 @@ import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 import { layoutContent } from './layout.mjs';
 import { isSingleInlineTableHost } from './single-inline-table-host.mjs';
 import { measureTableCells } from './table-cell-measurement.mjs';
+import { markEmptyFootFrames } from './empty-foot-frame.mjs';
 import { layoutMeasuredMultipleTables } from './multiple-table-page-layout.mjs';
 import { supportsSplitTableCaption } from './table-caption-fragment.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
@@ -437,6 +438,7 @@ export function layoutTableBodyContent(
       entries.at(-1).paperFlow = physical.outsideBody;
     }
   }
+  if (!columnZones) markEmptyFootFrames(entries, content);
   for (const siblings of hosts.values()) {
     const group = siblings.map((index) => entries[index]);
     // Tables that one paragraph sets on the paper make up a form. They keep their places on it.

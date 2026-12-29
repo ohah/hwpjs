@@ -58,6 +58,8 @@ export function inlineTableHostLeading(table, host, inkHeight, measure) {
 export function bandsWithHostLeading(bands, entry) {
   const leading = entry.inlineFlow ? 0 : (entry.inlineHostLeading ?? 0);
   if (!Number.isFinite(leading) || (leading !== 0 && entry.inline !== true)) return null;
+  if (entry.emptyFootFrame && bands.rows.length === 1 && bands.rows[0].tableVerticalSource)
+    bands.rows[0].emptyFootFrame = true;
   if (entry.heldAnchorAdvance && bands.rows[0]?.tableVerticalSource)
     bands.rows[0].heldAnchorAdvance = entry.heldAnchorAdvance;
   if (leading === 0) return bands;

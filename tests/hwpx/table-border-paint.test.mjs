@@ -1,3 +1,4 @@
+import { markEmptyFootFrames } from '../../web/preview/empty-foot-frame.mjs';
 import { hwp5TableBorderPaintPlan } from '../../web/preview/hwp5-table-border-plan.mjs';
 import { tableLineOrigins } from '../../web/preview/table-border-stroke.mjs';
 import test from 'node:test';
@@ -24,8 +25,8 @@ const source = () => ({
   diagonal: { style: 'SOLID' },
   edges: Array.from({ length: 4 }, () => ({ style: 'NONE', width: '0.12 mm', color: '#000000' })),
 });
-test('table solid fill retains exact header owner and paints before strokes', () => {
-  const style = {
+function solidStyle() {
+  return {
     ...source(),
     node: 4,
     fill_node: 8,
@@ -53,6 +54,9 @@ test('table solid fill retains exact header owner and paints before strokes', ()
       ],
     },
   };
+}
+test('table solid fill retains exact header owner and paints before strokes', () => {
+  const style = solidStyle();
   const before = structuredClone(style),
     plan = tableBorderPaintPlan(style);
   assert.deepEqual(plan, { state: 'none', fill: { state: 'solid', color: '#123456' } });
@@ -538,4 +542,111 @@ test('opaque TOTAL JPEG may cover a supported solid or linear cell base', () => 
     leaf.parent_node_index = 0;
     assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
   }
+});
+
+test('겹쳐 있는 하단 틀은 앞 표에 그릴 것이 없을 때만 글줄 자리를 공유한다', () => {
+  function frame(tableNode, hostParagraph, height) {
+    return {
+      inline: false,
+      splitMode: 'whole',
+      host: { text: ' \ufffc' },
+      table: {
+        section: 0,
+        tableNode,
+        hostParagraph,
+        rows: 1,
+        columns: 1,
+        anchorUnit: 1,
+        pagination: { page_break: 'none' },
+        cells: [{ listNode: tableNode + 1, paragraphs: [hostParagraph + 1] }],
+        sourceGeometry: {
+          geometry: {
+            width: 5000,
+            height,
+            width_relative: 4,
+            height_relative: 2,
+            treat_as_character: false,
+            horizontal_offset: 0,
+            vertical_offset: 0,
+          },
+          vertical_relative: 1,
+          vertical_alignment: 2,
+          horizontal_relative: 2,
+          horizontal_alignment: 1,
+          hold_anchor: true,
+          flow_with_text: true,
+          allow_overlap: false,
+          text_wrap: 1,
+          out_margin: [0, 0, 0, 0],
+        },
+      },
+    };
+  }
+  function shares(alter) {
+    const first = frame(10, 0, 2500),
+      last = frame(20, 3, 3600);
+    const report = {
+      section: 0,
+      sourceOnly: true,
+      cells: [{ table_node: 10, list_node: 11, style_index: 0 }],
+      styles: [source()],
+    };
+    const content = {
+      format: 'hwpx',
+      tableBorderSources: [report],
+      tables: [first.table, last.table],
+      paragraphFlows: [0, 1, 2, 3, 4].map((paragraph) => ({ section: 0, paragraph })),
+      paragraphs: [
+        { section: 0, paragraph: 1, text: '', fieldLabels: [{ start: 0, end: 0 }] },
+        { section: 0, paragraph: 4, text: '결재' },
+      ],
+    };
+    const list = [first, last];
+    alter?.(content, report, last.table.sourceGeometry, list);
+    const before = structuredClone(content);
+    markEmptyFootFrames(list, content);
+    assert.deepEqual(content, before);
+    assert.equal(last.emptyFootFrame, undefined);
+    return !!first.emptyFootFrame;
+  }
+  assert.equal(shares(), true);
+  for (const change of [
+    (c) => {
+      c.paragraphs[0].text = '새 글';
+    },
+    (c) => {
+      c.paragraphs[0].text = '\ufffc';
+    },
+    (c) => {
+      c.paragraphs[0].automaticNumbers = [{ unit: 0 }];
+    },
+    (c) => {
+      c.paragraphFlows[2].page_break = true;
+    },
+    (c) => {
+      c.tables[0].sourceCaption = {};
+    },
+    (c, r) => {
+      r.styles[0] = solidStyle();
+    },
+    (c, r) => {
+      r.styles[0].edges[0].style = 'SOLID';
+    },
+    (c, r) => {
+      r.zones = [{ table_node: 10 }];
+    },
+    (c, r) => {
+      r.cells = [];
+    },
+    (c, r, last) => {
+      last.geometry.horizontal_offset++;
+    },
+    (c, r, last) => {
+      last.geometry.height = 2400;
+    },
+    (c, r, last, entries) => {
+      entries.pop();
+    },
+  ])
+    assert.equal(shares(change), false);
 });

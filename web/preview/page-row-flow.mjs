@@ -617,7 +617,15 @@ export function paginateBodyRows(
       if (!defers)
         row = {
           ...row,
-          height: row.height + reservation.gap,
+          // 셀은 본래의 하단 위치에 투영하고, 앞서 놓은 기준 글줄만 본문에서 센다.
+          height:
+            row.emptyFootFrame &&
+            previous === key &&
+            current.columns.length === 1 &&
+            result.at(-1)?.pageOrdinal === current.ordinal &&
+            result.at(-1)?.kind === 'text'
+              ? 0
+              : row.height + reservation.gap,
           verticalReservationGap: reservation.gap,
         };
     }
