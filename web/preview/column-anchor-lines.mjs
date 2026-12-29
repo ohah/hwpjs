@@ -1,3 +1,6 @@
+import { objectCollisionBox } from './object-collision-box.mjs';
+import { rowLeft } from './row-geometry.mjs';
+
 // A right-aligned square object in running text leaves the preceding lines
 // at their full width. Split only a single unambiguous anchor in its paragraph.
 export const columnOwner = ({ section, paragraph }) => `${section}:${paragraph}`;
@@ -36,4 +39,34 @@ export function columnAnchorLines(paragraphs, objects) {
       lines.set(key, anchorUnit);
   }
   return lines;
+}
+
+// Split before the measured line if the text up to the anchor fits beside
+// the picture. Placement still uses the actual anchor, even after reflow.
+export function columnPictureBreaks(lines, rows, pictures, reservations) {
+  const breaks = new Map(lines);
+  const edges = new Map();
+  for (const [i, picture] of pictures.entries()) {
+    const key = columnOwner(picture);
+    if (!lines.has(key)) continue;
+    const reservation = reservations[i];
+    const box = objectCollisionBox(reservation.rectangle, reservation.flow.outsideMargins);
+    if (box && reservation.columnBox && !reservation.fillsColumn)
+      edges.set(key, { x: box.x, column: reservation.columnBox });
+  }
+  for (const row of rows) {
+    if (row.kind !== 'text') continue;
+    const key = columnOwner(row),
+      unit = lines.get(key);
+    if (!edges.has(key) || !(row.startUnit <= unit && unit < row.endUnit)) continue;
+    const { x, column } = edges.get(key);
+    // An already narrowed line can be split by a second object. Preserve
+    // the explicit anchor there until both free intervals are known.
+    if (Math.abs(rowLeft(row) - column.x) > 1e-8 || Math.abs(row.width - column.width) > 1e-8)
+      continue;
+    const boundary = row.boundaries?.find((b) => b.unit === unit);
+    if (boundary && Number.isFinite(boundary.x) && rowLeft(row) + boundary.x <= x)
+      breaks.set(key, row.startUnit);
+  }
+  return breaks;
 }

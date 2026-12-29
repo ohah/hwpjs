@@ -236,9 +236,9 @@ test('caption frame overflow advances its source anchor instead of publishing an
   assert.deepEqual(f.picture, before);
 });
 
-function besideColumn() {
+function besideColumn(prefix = 'abcdefghijklmnopqrstu', tail = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
   const f = fixture();
-  const text = 'abcdefghijklmnopqrstu' + '\ufffc' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const text = prefix + '\ufffc' + tail;
   const picture = f.picture;
   picture.anchorUnit = text.indexOf('\ufffc');
   picture.geometry.horizontalOffset = 0;
@@ -372,4 +372,38 @@ test('only a single supported anchor between visible runs starts a new line', ()
     bodyRowSources([row], [p], { splitUnit: () => 3 }).rows.map((x) => x.text),
     ['가\u{1f600}', '나'],
   );
+});
+
+test('a picture inside a word keeps the fitting prefix and uses its measured line', () => {
+  for (const [prefix, start] of [
+    ['처', 0],
+    ['가나다라마바사아자차카처', 11],
+    ['가나다라마바사아', 0],
+    ['가나다라마바사아자', 9],
+  ]) {
+    const { rows, flow, picture, paragraph, setting, measure } = besideColumn(
+      prefix,
+      '음에 문자 표시를 확인합니다.',
+    );
+    const before = structuredClone({ rows, picture, paragraph });
+    const result = paginateReservedPictureRows(
+      rows,
+      setting,
+      [flow],
+      [picture],
+      [paragraph],
+      measure,
+      { columnZones: true },
+    );
+    assert.equal(result.state, 'paginated', JSON.stringify(result).slice(0, 200));
+    const line = result.rows.find(
+      (r) => r.startUnit <= picture.anchorUnit && r.endUnit > picture.anchorUnit,
+    );
+    assert.equal(line.startUnit, start, prefix);
+    assert.equal(line.width, 65);
+    assert.equal(line.y, result.pictureReservations[0].rectangle.y);
+    if (prefix.endsWith('처')) assert.ok(line.text.startsWith('처\ufffc음에'));
+    assert.equal(result.rows.map((r) => r.text).join(''), paragraph.text);
+    assert.deepEqual({ rows, picture, paragraph }, before);
+  }
 });

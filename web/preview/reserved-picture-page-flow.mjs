@@ -1,4 +1,4 @@
-import { columnAnchorLines, columnOwner } from './column-anchor-lines.mjs';
+import { columnAnchorLines, columnOwner, columnPictureBreaks } from './column-anchor-lines.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { bodyRowSources } from './body-row-sources.mjs';
 import { createReservedBodyCallbacks } from './reserved-body-callbacks.mjs';
@@ -59,9 +59,8 @@ export function paginateReservedPictureRows(
     options.columnZones && Array.isArray(paragraphs)
       ? columnAnchorLines(paragraphs, pictures)
       : new Map();
-  const sources = bodyRowSources(rows, paragraphs, {
+  let sources = bodyRowSources(rows, paragraphs, {
     maxRows: options.maxRows,
-    splitUnit: lines.size ? (row) => lines.get(columnOwner(row)) : undefined,
   });
   if (sources.state !== 'prepared') return sources;
   let page = paginateBodyRows(rows, setting, flows, options);
@@ -76,6 +75,14 @@ export function paginateReservedPictureRows(
   };
   let reserved = picturePageReservations(pictures, paragraphs, page.rows, placement);
   if (reserved.state !== 'reserved') return reserved;
+  if (lines.size) {
+    const breaks = columnPictureBreaks(lines, page.rows, pictures, reserved.reservations);
+    sources = bodyRowSources(sources.rows, paragraphs, {
+      splitUnit: (row) => breaks.get(columnOwner(row)),
+      maxRows: options.maxRows,
+    });
+    if (sources.state !== 'prepared') return sources;
+  }
   const signature = (value) =>
     JSON.stringify(
       value.reservations.map((r) => [
