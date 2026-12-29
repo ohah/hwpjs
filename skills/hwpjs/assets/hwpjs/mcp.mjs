@@ -68251,7 +68251,10 @@ var init_common = __esmMin((() => {
 function lossesOf(text, entry) {
 	const rows = JSON.parse(text);
 	if (!Array.isArray(rows)) throw Error("InvalidConversionLosses");
-	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink }) => {
+	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink, preservedUnclosedClick, unclosedClickStarts, blockedLinkCount, discardedLineStarts }) => {
+		if ((blockedLinkCount !== void 0 || unclosedClickStarts !== void 0) && (kind !== "unknown_field" || blockedLinkCount !== void 0 && (entry !== "hwp5_convert" || !place(blockedLinkCount) || blockedLinkCount < 1) || unclosedClickStarts !== void 0 && (!place(unclosedClickStarts) || unclosedClickStarts < 1) || (unclosedClickStarts ?? 0) + 2 * (blockedLinkCount ?? 0) !== count)) throw Error("InvalidConversionLosses");
+		if (discardedLineStarts !== void 0 && (entry !== "hwp5_convert" || kind !== "formatting" || count !== 1 || !place(discardedLineStarts) || discardedLineStarts < 1)) throw Error("InvalidConversionLosses");
+		if (preservedUnclosedClick !== void 0 && (rows.length !== 1 || preservedUnclosedClick !== true || unclosedClickStarts !== 1 || section !== 0 || paragraph === void 0 || count !== 1)) throw Error("InvalidConversionLosses");
 		if ((preservedEmptyPicture !== void 0 || preservedEmptyEquation !== void 0) && (entry !== "hwp5_convert" || kind !== "missing_binary" || rows.length !== 1 || preservedEmptyPicture !== void 0 && preservedEmptyEquation !== void 0 || (preservedEmptyPicture ?? preservedEmptyEquation) !== true)) throw Error("InvalidConversionLosses");
 		if (preservedPictureLink !== void 0 && (entry !== "hwp5_convert" || kind !== "linked_picture" || rows.length !== 1 || preservedPictureLink !== true)) throw Error("InvalidConversionLosses");
 		if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1) throw Error("InvalidConversionLosses");
@@ -68263,7 +68266,11 @@ function lossesOf(text, entry) {
 			...paragraph !== void 0 && { paragraph },
 			...preservedEmptyPicture && { preservedEmptyPicture },
 			...preservedEmptyEquation && { preservedEmptyEquation },
-			...preservedPictureLink && { preservedPictureLink }
+			...preservedPictureLink && { preservedPictureLink },
+			...preservedUnclosedClick && { preservedUnclosedClick },
+			...unclosedClickStarts && { unclosedClickStarts },
+			...blockedLinkCount && { blockedLinkCount },
+			...discardedLineStarts && { discardedLineStarts }
 		});
 	}));
 }
@@ -68388,6 +68395,11 @@ function bodyText(model, report) {
 function sourceWarningCode(row) {
 	if (!Number.isSafeInteger(row.count) || row.count < 1) return;
 	const { kind, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink } = row;
+	if (row.blockedLinkCount !== void 0 || row.discardedLineStarts !== void 0) return;
+	if (row.preservedUnclosedClick !== void 0 || row.unclosedClickStarts !== void 0) {
+		if (row.preservedUnclosedClick === true && row.unclosedClickStarts === 1 && row.count === 1 && row.section === 0 && row.paragraph !== void 0 && Number.isSafeInteger(row.paragraph) && row.paragraph >= 0 && kind === "unknown_field" && preservedEmptyPicture === void 0 && preservedEmptyEquation === void 0 && preservedPictureLink === void 0) return "PreservedUnclosedClick";
+		return;
+	}
 	if (preservedPictureLink !== void 0) {
 		if (kind === "linked_picture" && preservedPictureLink === true && preservedEmptyPicture === void 0 && preservedEmptyEquation === void 0) return "PreservedPictureLink";
 		return;
@@ -68410,7 +68422,7 @@ async function wholeDocument(convert, wasm, bytes, report) {
 		throw new DocumentConversionError(known ? error.message : "UnsupportedDocumentConversion", report, { cause: error });
 	}
 	let { losses } = converted;
-	const sourceCode = report.targetFormat === "hwp5" && losses.length === 1 ? sourceWarningCode(losses[0]) : void 0;
+	const sourceCode = !report.sourceNormalization && losses.length === 1 && (report.targetFormat === "hwp5" || losses[0].preservedUnclosedClick === true) ? sourceWarningCode(losses[0]) : void 0;
 	if (sourceCode) {
 		report.sourceWarnings = losses;
 		report.warningCount = losses[0].count;
@@ -68426,6 +68438,7 @@ async function wholeDocument(convert, wasm, bytes, report) {
 		lineBreakPolicy: "유효한 줄 배치 기록을 옮기고 필요하면 다시 조판",
 		losses
 	});
+	if (sourceCode === "PreservedUnclosedClick") report.preserved += " (누름틀 시작 표식과 해당 문단을 유지했습니다. 원본에 끝 표식이 없어 편집 범위를 확인할 수 없습니다.)";
 	if (sourceCode === "PreservedPictureLink") report.preserved += " (외부 그림은 경로와 틀만 유지하며 같은 위치에 원본 그림 파일이 필요합니다)";
 	if (losses.length && report.lossPolicy === "reject") throw new DocumentConversionError("ConversionLossRejected", report);
 	if (!converted.bytes.byteLength || converted.bytes.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes) throw new DocumentConversionError("InvalidConvertedDocumentOutput", report);
