@@ -23,10 +23,13 @@ export interface DocumentConvertOptions {
   wasm: Uint8Array;
   to: DocumentFormat;
   lossPolicy?: ConversionLossPolicy;
+  /** Use the literal RGB values on HWPX to HWP export, including older Hangul versions. */
+  hwpxColors?: 'xml-rgb';
   allowStaleLayout?: boolean;
   expectedSha256?: string;
 }
 export interface DocumentConversionReport {
+  hwpxColors?: 'xml-rgb';
   lossPolicy: ConversionLossPolicy;
   lossless: false;
   sourceFormat: DocumentFormat | null;
@@ -64,7 +67,11 @@ export interface DocumentConvertDependencies {
   openDocument?: (options: DocumentOpenOptions) => Promise<OpenedDocument>;
   readDocumentModel?: (context: DocumentReadContext) => Promise<DocumentView>;
   createDocument?: (options: DocumentCreateOptions) => Promise<CreatedDocumentResult>;
-  toHwp5?: DocumentConvertDependencies['toHwpx'];
+  toHwp5?: (
+    wasm: Uint8Array,
+    bytes: Uint8Array,
+    hwpxColors?: 'xml-rgb',
+  ) => ReturnType<NonNullable<DocumentConvertDependencies['toHwpx']>>;
   toHwpx?: (
     wasm: Uint8Array,
     bytes: Uint8Array,
@@ -200,7 +207,12 @@ async function wholeDocument(
   } catch (error) {
     const known =
       error instanceof Error &&
-      ['DistributionDocument', 'UnsupportedEncryption', 'LimitExceeded'].includes(error.message);
+      [
+        'DistributionDocument',
+        'UnsupportedEncryption',
+        'LimitExceeded',
+        'HwpxXmlColorsUnsupported',
+      ].includes(error.message);
     throw new DocumentConversionError(
       known ? error.message : 'UnsupportedDocumentConversion',
       report,
@@ -289,12 +301,18 @@ export async function convertDocument(
     wasm,
     to,
     lossPolicy = 'reject',
+    hwpxColors,
     allowStaleLayout = false,
     expectedSha256,
   } = input as Record<string, unknown>;
   if (to !== 'hwp5' && to !== 'hwpx') throw new TypeError('InvalidDocumentFormat');
   if (lossPolicy !== 'reject' && lossPolicy !== 'report' && lossPolicy !== 'text-only')
     throw new TypeError('InvalidLossPolicy');
+  if (
+    hwpxColors !== undefined &&
+    (hwpxColors !== 'xml-rgb' || to !== 'hwp5' || lossPolicy === 'text-only')
+  )
+    throw new TypeError('InvalidHwpxColors');
   if (typeof allowStaleLayout !== 'boolean') throw new TypeError('InvalidAllowStaleLayout');
   if (!(wasm instanceof Uint8Array)) throw new TypeError('ExpectedWasmUint8Array');
   if (!wasm.byteLength || wasm.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes)
@@ -353,7 +371,14 @@ export async function convertDocument(
       throw new DocumentConversionError('InvalidConversionSourceFormat', report);
     if (sourceFormat === to) throw new DocumentConversionError('SameDocumentFormat', report);
     if (lossPolicy !== 'text-only') {
-      const convert = to === 'hwpx' ? toHwpx : (dependencies.toHwp5 ?? convertHwpxToHwp5);
+      const toHwp5 = dependencies.toHwp5 ?? convertHwpxToHwp5;
+      const convert =
+        to === 'hwpx'
+          ? toHwpx
+          : hwpxColors
+            ? (wasm: Uint8Array, bytes: Uint8Array) => toHwp5(wasm, bytes, hwpxColors)
+            : toHwp5;
+      if (hwpxColors) report.hwpxColors = hwpxColors;
       if (copy) {
         report.sourceNormalization = copy.deviations;
         report.warningCodes = ['NormalizedCfbCopy'];

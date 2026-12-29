@@ -293,3 +293,22 @@ test('publication followed by stream error reports the already committed file tr
   assert.match(f.stderr.join(''), /output: .*new.hwpx/);
   assert.deepEqual([...(await fs.readFile(join(f.directory, 'new.hwpx')))], [1, 2]);
 });
+
+test('XML RGB is an explicit option only on a full HWPX to HWP conversion', () => {
+  const argv = ['convert', '--output=copy.hwp', '--hwpx-colors=xml-rgb'];
+  assert.equal(parseArguments([...argv, '--to=hwp5', 'from.hwpx']).hwpxColors, 'xml-rgb');
+  for (const flags of [['--to=hwpx'], ['--to=hwp5', '--loss-policy=text-only']]) {
+    assert.throws(() => parseArguments([...argv, ...flags, 'from.hwpx']), /InvalidHwpxColors/);
+  }
+  assert.throws(
+    () =>
+      parseArguments([
+        'convert',
+        '--to=hwp5',
+        '--hwpx-colors=bogus',
+        '--output=copy.hwp',
+        'from.hwpx',
+      ]),
+    /InvalidHwpxColors/,
+  );
+});

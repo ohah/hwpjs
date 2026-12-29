@@ -11,7 +11,15 @@ import { parseTableMergeRange } from './table-merge-range.ts';
 export const EXTENDED_OPTIONS = Object.freeze({
   apply: ['patch', 'operations', 'expect-sha256', 'output', 'wasm', 'allow-stale-layout'],
   create: ['format', 'output', 'text-file', 'wasm', 'allow-stale-layout'],
-  convert: ['to', 'output', 'expect-sha256', 'loss-policy', 'wasm', 'allow-stale-layout'],
+  convert: [
+    'to',
+    'output',
+    'expect-sha256',
+    'loss-policy',
+    'hwpx-colors',
+    'wasm',
+    'allow-stale-layout',
+  ],
   ocr: ['ref', 'provider', 'languages', 'executable', 'format', 'expect-sha256', 'wasm'],
   paragraph: ['target', 'format', 'expect-sha256', 'wasm'],
   'replace-image': ['ref', 'image', 'output', 'wasm'],
@@ -45,7 +53,7 @@ export const EXTENDED_OPTIONS = Object.freeze({
 
 export const EXTENDED_USAGE = `  hwpjs apply INPUT (--patch FILE | --operations JSON) --expect-sha256 SHA256 --output OUTPUT [--allow-stale-layout] [--wasm PATH]
   hwpjs create --format hwp5|hwpx --output OUTPUT [--text-file FILE] [--allow-stale-layout] [--wasm PATH]
-  hwpjs convert INPUT --to hwp5|hwpx --output OUTPUT [--loss-policy reject|report|text-only] [--expect-sha256 SHA256] [--allow-stale-layout] [--wasm PATH]
+  hwpjs convert INPUT --to hwp5|hwpx --output OUTPUT [--loss-policy reject|report|text-only] [--hwpx-colors xml-rgb] [--expect-sha256 SHA256] [--allow-stale-layout] [--wasm PATH]
   hwpjs ocr INPUT [--ref IMAGE_REFERENCE] [--provider tesseract|vision] [--languages kor+eng] [--executable PATH] [--format text|markdown] [--wasm PATH]
   hwpjs paragraph INPUT --target s0:p3 [--expect-sha256 SHA256] [--format text|markdown] [--wasm PATH]
   hwpjs replace-image INPUT --ref IMAGE_REFERENCE --image IMAGE_FILE --output NEWFILE [--wasm PATH]
@@ -264,7 +272,21 @@ export function interpretExtendedArguments(
     const lossPolicy = options.get('loss-policy') ?? 'reject';
     if (lossPolicy !== 'reject' && lossPolicy !== 'report' && lossPolicy !== 'text-only')
       return fail('InvalidConversionLossPolicy');
-    return Object.freeze({ ...source, ...save(), command, to: format('to'), lossPolicy });
+    const to = format('to');
+    const hwpxColors = options.get('hwpx-colors');
+    if (
+      hwpxColors !== undefined &&
+      (hwpxColors !== 'xml-rgb' || to !== 'hwp5' || lossPolicy === 'text-only')
+    )
+      return fail('InvalidHwpxColors');
+    return Object.freeze({
+      ...source,
+      ...save(),
+      command,
+      to,
+      lossPolicy,
+      ...(hwpxColors && { hwpxColors }),
+    });
   }
   if (command === 'paragraph') {
     let target;

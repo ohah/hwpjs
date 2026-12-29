@@ -322,6 +322,7 @@ export async function runExtendedCommand(
         expectedSha256: source.sha256,
         to: options.to,
         lossPolicy: options.lossPolicy,
+        ...(options.hwpxColors && { hwpxColors: options.hwpxColors }),
         allowStaleLayout: options.allowStaleLayout,
       });
     } catch (cause) {
@@ -339,6 +340,7 @@ export async function runExtendedCommand(
     if (
       sourceSha256 !== source.sha256 ||
       lossPolicy !== options.lossPolicy ||
+      (options.hwpxColors && (!record(report) || report.hwpxColors !== options.hwpxColors)) ||
       lossless !== false ||
       !record(report)
     )

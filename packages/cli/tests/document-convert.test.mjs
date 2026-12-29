@@ -496,3 +496,22 @@ test(
     assert.deepEqual(converted.report.losses, []);
   },
 );
+
+test('원본 RGB 변환은 색상 선택과 손실 정책을 독립적으로 전달한다', async () => {
+  const options = { bytes: hx, wasm: hx, to: 'hwp5', hwpxColors: 'xml-rgb' };
+  const dependencies = {
+    openDocument: async () => ({ format: 'hwpx', sectionCount: 1, sourceSha256: hash, close() {} }),
+    toHwp5: async (wasm, bytes, mode) => {
+      assert.equal(mode, 'xml-rgb');
+      return { bytes: h5, losses: [{ kind: 'formatting', count: 1 }] };
+    },
+  };
+  await assert.rejects(convertDocument(options, dependencies), /ConversionLossRejected/);
+  const result = await convertDocument({ ...options, lossPolicy: 'report' }, dependencies);
+  assert.equal(result.report.hwpxColors, 'xml-rgb');
+  assert.equal(result.report.losses[0].kind, 'formatting');
+  await assert.rejects(
+    convertDocument({ ...options, to: 'hwpx' }, dependencies),
+    /InvalidHwpxColors/,
+  );
+});

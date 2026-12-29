@@ -84,6 +84,7 @@ export type ExtendedCommandOptions =
   | (InputOption &
       NewOutput & {
         readonly command: 'convert';
+        readonly hwpxColors?: 'xml-rgb';
         readonly to: DocumentFormat;
         readonly lossPolicy: 'reject' | 'report' | 'text-only';
       })

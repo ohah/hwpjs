@@ -753,6 +753,19 @@ test('추가 MCP 도구는 스키마 기본값과 리터럴을 같은 CLI 호스
       ['convert', '--to=hwpx', '--output=new.hwpx', '--loss-policy=reject', '--', 'a.hwp'],
     ],
     [
+      'convert_document',
+      { inputPath: 'a.hwpx', outputPath: 'new.hwp', to: 'hwp5', hwpxColors: 'xml-rgb' },
+      [
+        'convert',
+        '--to=hwp5',
+        '--output=new.hwp',
+        '--loss-policy=reject',
+        '--hwpx-colors=xml-rgb',
+        '--',
+        'a.hwpx',
+      ],
+    ],
+    [
       'ocr_document',
       { inputPath: 'a.hwp', provider: 'vision' },
       ['ocr', '--provider=vision', '--languages=kor+eng', '--format=text', '--', 'a.hwp'],

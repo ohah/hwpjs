@@ -601,6 +601,12 @@ export function extendedDocumentTools({
           to: z.enum(['hwp5', 'hwpx']),
           expectedSha256: sha().optional(),
           lossPolicy: z.enum(['reject', 'report', 'text-only']).default('reject'),
+          hwpxColors: z
+            .literal('xml-rgb')
+            .optional()
+            .describe(
+              'HWPX를 HWP로 변환할 때 구버전 색상 자동 보정을 끄고 XML의 RGB 값을 그대로 사용합니다. 본문만 변환할 때는 사용할 수 없습니다.',
+            ),
           allowStaleLayout: z.boolean().default(false),
         }),
         annotations: writeNew,
@@ -611,6 +617,7 @@ export function extendedDocumentTools({
         to,
         expectedSha256,
         lossPolicy = 'reject',
+        hwpxColors,
         allowStaleLayout = false,
       }) =>
         invoke([
@@ -618,6 +625,7 @@ export function extendedDocumentTools({
           `--to=${to}`,
           `--output=${outputPath}`,
           `--loss-policy=${lossPolicy}`,
+          ...(hwpxColors ? [`--hwpx-colors=${hwpxColors}`] : []),
           ...(expectedSha256 === undefined ? [] : [`--expect-sha256=${expectedSha256}`]),
           ...(allowStaleLayout ? ['--allow-stale-layout'] : []),
           ...wasm,
