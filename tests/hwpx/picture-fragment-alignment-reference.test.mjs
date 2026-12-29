@@ -37,15 +37,32 @@ test(
         height: style.fontHeight(p, unit, kind),
       }));
       assert.equal(layout.state, 'paginated', layout.error);
-      assert.equal(layout.pages.length, 5);
+      assert.equal(layout.pages.length, 4);
       const unsupported = layout.rows.filter((row) => row.alignmentUnavailable);
-      assert.equal(unsupported.length, 1);
-      assert.ok(unsupported.every((row) => /[\t\ufffc]/u.test(row.text)));
+      // The floating mark isn't a tab. It stays on the first line and
+      // contributes no letter to the space distribution.
+      assert.equal(unsupported.length, 0);
       const fragments = layout.rows.filter(
-        (row) => row.paragraph === 30 && row.kind === 'text' && !/[\t\ufffc]/u.test(row.text),
+        (row) => row.section === 0 && row.paragraph === 30 && row.kind === 'text',
       );
-      assert.ok(fragments.length > 1);
-      assert.ok(fragments.every((row) => !row.alignmentUnavailable));
+      const paragraph = content.paragraphs.find((p) => p.section === 0 && p.paragraph === 30);
+      assert.equal(fragments.map((r) => r.text).join(''), paragraph.text);
+      assert.deepEqual(
+        fragments.map((r) => [r.startUnit, r.endUnit]),
+        [
+          [0, 56],
+          [56, 111],
+          [111, 146],
+        ],
+      );
+      assert.equal(fragments[0].text[0], '\ufffc');
+      assert.ok(fragments.slice(1).every((row) => !/[\t\ufffc]/u.test(row.text)));
+      const middle = fragments[1];
+      assert.ok(Math.abs(middle.boundaries.at(-1).x - middle.width) < 1e-8);
+      assert.deepEqual(
+        layout.flowPictures.map((p) => [p.section, p.paragraph, p.pictureNode, p.pageOrdinal]),
+        [[0, 30, 350, fragments[0].pageOrdinal]],
+      );
       assert.equal(JSON.stringify(content), before);
       t.diagnostic(
         JSON.stringify({
