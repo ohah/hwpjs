@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { paragraphPictureFlow } from '../../web/preview/paragraph-picture-flow.mjs';
+import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, String(actual));
 
@@ -50,4 +51,135 @@ test('a picture in a cell starts above the space of its paragraph', () => {
   };
   near(place({ tableNode: 2, listNode: 3 }), 0);
   near(place(undefined), 4);
+});
+
+function cellPictures() {
+  const tableCell = { tableNode: 2, listNode: 3 };
+  const paragraph = {
+    section: 0,
+    paragraph: 1,
+    text: '\ufffc'.repeat(3),
+    tableCell,
+    paragraphShape: { spacingFormat: 'hwpx', alignment: 0 },
+  };
+  const pictures = [0, 1, 2].map((anchorUnit) => ({
+    section: 0,
+    paragraph: 1,
+    pictureNode: 5 + anchorUnit,
+    anchorUnit,
+    state: 'located',
+    geometry: {
+      width: 7500,
+      height: 7500 - 750 * anchorUnit,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: false,
+      horizontalOffset: 750 * anchorUnit,
+      verticalOffset: anchorUnit ? 0xfffffd12 : 0,
+    },
+    position: { flags: [false, true, false, false], relations: [2, 3, 0, 0] },
+    flow: { textWrap: 0, textFlow: 0, zOrder: 5 - anchorUnit, outsideMargins: [0, 0, 0, 0] },
+    crop: { clip: [0, 7500, 0, 7500], imageDimensions: [7500, 7500] },
+    transform: { flip: [false, false], angle: 0, identity: true },
+  }));
+  const content = { paragraphs: [paragraph], pictures };
+  const layout = () =>
+    paragraphPictureFlow(content, paragraph, 300, 25, () => ({ width: 0, height: 16 }), 10, [], {
+      cell: tableCell,
+      references: {},
+    });
+  return { content, paragraph, pictures, layout };
+}
+
+test('a cell with overlapping square frames and overlap disabled reserves all pictures in anchor order', () => {
+  const { content, layout } = cellPictures();
+  const before = structuredClone(content);
+  const flow = layout();
+  assert.deepEqual(
+    flow.pictures.map(({ pictureNode, rectangle: { x, y, width, height } }) => [
+      pictureNode,
+      x,
+      y,
+      width,
+      height,
+    ]),
+    [
+      [5, 0, 25, 100, 100],
+      [6, 10, 125, 100, 90],
+      [7, 20, 215, 100, 80],
+    ],
+  );
+  assert.equal(flow.height, 270);
+  assert.deepEqual(layout(), flow);
+  assert.deepEqual(content, before);
+});
+
+test('keep explicit cell placement when the pictures are not a single non-overlapping group', () => {
+  for (const change of [
+    ({ pictures }) => (pictures[2].position.flags[2] = true),
+    ({ pictures }) => (pictures[2].position.flags[1] = false),
+    ({ pictures }) => (pictures[2].geometry.horizontalOffset = 15000),
+    ({ pictures }) => (pictures[2].geometry.verticalOffset = 15000),
+    ({ pictures }) => (pictures[2].flow.textWrap = 1),
+    ({ pictures }) => (pictures[2].flow.outsideMargins[0] = 120),
+    ({ pictures }) => (pictures[2].pictureNode = 5),
+    ({ pictures }) => (pictures[2].anchorUnit = 1),
+    ({ paragraph }) => (paragraph.text += '가'),
+    ({ content }) => content.paragraphs.push({ text: '글' }),
+  ]) {
+    const sample = cellPictures();
+    change(sample);
+    assert.equal(sample.layout().pictures[1].rectangle.y, 15, String(change));
+  }
+});
+
+test('every continued picture paints on its own page using the original mark in the same cell', () => {
+  const { content, layout, paragraph } = cellPictures();
+  const flow = layout();
+  const { tableCell } = paragraph;
+  const split = {
+    rows: flow.rows.map((row) => ({
+      ...row,
+      kind: 'text',
+      section: 0,
+      paragraph: 1,
+      ...tableCell,
+      pageOrdinal: 2,
+      columnOrdinal: 0,
+    })),
+    flowPictures: flow.pictures.map((p, i) => ({ ...p, pageOrdinal: i + 2, columnOrdinal: 0 })),
+    boxes: flow.pictures.map(({ rectangle }, i) => ({
+      ...rectangle,
+      ...tableCell,
+      section: 0,
+      pageOrdinal: i + 2,
+      columnOrdinal: 0,
+      continuesBefore: i > 0,
+      continuesAfter: i < 2,
+    })),
+    height: 320,
+  };
+  const painted = (changes = {}) =>
+    previewPictureLayers(content, { ...split, ...changes }, 300)
+      .front.map((p) => [p.picture.pictureNode, p.pageOrdinal])
+      .sort();
+  assert.deepEqual(painted(), [
+    [5, 2],
+    [6, 3],
+    [7, 4],
+  ]);
+  assert.deepEqual(painted({ rows: [] }), []);
+  assert.deepEqual(painted({ rows: split.rows.map((r) => ({ ...r, endUnit: 2 })) }), [
+    [5, 2],
+    [6, 3],
+  ]);
+  assert.deepEqual(painted({ boxes: split.boxes.slice(0, 2) }), [
+    [5, 2],
+    [6, 3],
+  ]);
+  assert.deepEqual(painted({ boxes: split.boxes.map((b) => ({ ...b, listNode: 9 })) }), [[5, 2]]);
+  assert.deepEqual(
+    painted({ flowPictures: split.flowPictures.map((p) => ({ ...p, stackedInCell: false })) }),
+    [[5, 2]],
+  );
 });

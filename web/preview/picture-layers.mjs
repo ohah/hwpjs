@@ -1,3 +1,4 @@
+import { stackedCellAnchor } from './cell-square-pictures.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { rowLeft, rowTop, rowHeight, TEXT_TOP, TEXT_LEFT } from './row-geometry.mjs';
 import { signedInt32 } from './signed-int32.mjs';
@@ -102,8 +103,11 @@ export function previewPictureLayers(content, layout, columnWidth) {
         continue;
       // The source mark stays with its paragraph when the picture alone
       // goes to the following page. Keep validating the original mark.
+      const anchorCell = stackedCellAnchor(layout, paragraph, flowed);
       const anchorPage =
-        flowed?.deferredFromPreviousPage === true ? flowed.pageOrdinal - 1 : flowed?.pageOrdinal;
+        anchorCell?.pageOrdinal ??
+        (flowed?.deferredFromPreviousPage === true ? flowed.pageOrdinal - 1 : flowed?.pageOrdinal);
+      const anchorColumn = anchorCell ? anchorCell.columnOrdinal : flowed?.columnOrdinal;
       const rows = layout.rows
         .map((row, index) => ({ row, index }))
         .filter(
@@ -112,7 +116,9 @@ export function previewPictureLayers(content, layout, columnWidth) {
             row.section === picture.section &&
             row.paragraph === picture.paragraph &&
             (anchorPage === undefined || row.pageOrdinal === anchorPage) &&
-            (flowed?.columnOrdinal === undefined || row.columnOrdinal === flowed.columnOrdinal),
+            (anchorColumn === undefined || row.columnOrdinal === anchorColumn) &&
+            (!anchorCell ||
+              (row.tableNode === anchorCell.tableNode && row.listNode === anchorCell.listNode)),
         );
       if (!rows.length) continue;
       // 문단 일부만 레이아웃된 경우 앵커가 보이지 않는 그림을 표시하지 않습니다.

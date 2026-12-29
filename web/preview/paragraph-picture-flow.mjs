@@ -1,3 +1,4 @@
+import { stackCellSquarePictures } from './cell-square-pictures.mjs';
 import { measurePictureCaptionFrame } from './picture-caption-frame.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { pictureParagraphFlow } from './picture-paragraph-flow.mjs';
@@ -107,17 +108,25 @@ export function paragraphPictureFlow(
     }
   }
   if (!pictures.length) return null;
+  const anchors =
+    cell &&
+    content.paragraphs?.length === 1 &&
+    added.length > 1 &&
+    pictures.length === added.length &&
+    paragraph.text.length === added.length
+      ? stackCellSquarePictures(content.pictures, added, y)
+      : added;
   const anchorFlow = pictureAnchorOnlyFlow(
     paragraph,
     { x: originX, y, width },
-    added,
+    anchors,
     pictures.filter((p) => !added.includes(p)),
     (text, unit) => measure(text, paragraph, unit, 'text'),
     maxLines,
     { includeTerminalAfter, compactTerminal },
   );
   if (anchorFlow)
-    return anchorFlow.state === 'complete' ? { ...anchorFlow, pictures: added } : null;
+    return anchorFlow.state === 'complete' ? { ...anchorFlow, pictures: anchors } : null;
   const flow = pictureParagraphFlow(
     paragraph.text,
     { x: originX, y, width },
