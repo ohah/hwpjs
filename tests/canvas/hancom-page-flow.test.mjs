@@ -266,3 +266,16 @@ test('a table wider than its line goes below a control that stands before it', (
   assert.deepEqual(place(100, { afterControlUnit: 0 }), alone, 'a table that fits');
   assert.deepEqual(place(101, {}), alone, 'after the settings of the section alone');
 });
+
+test('the space already occupied by the body carries over before endnotes, unlike trailing paragraph space', () => {
+  const prefix = (h) => ({ ...gap(0, h), endnoteBodyPrefix: true });
+  assert.deepEqual(pages([prefix(100), prefix(26), line(1, 16)], [flow(0), flow(1)]), [
+    [0, 'gap', 0, 0],
+    [0, 'gap', 1, 0],
+    [1, 'text', 1, 26],
+  ]);
+  assert.deepEqual(pages([line(0, 100), gap(0, 26), line(1, 16)], [flow(0), flow(1)]), [
+    [0, 'text', 0, 0],
+    [1, 'text', 1, 0],
+  ]);
+});

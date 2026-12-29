@@ -48,6 +48,8 @@ function lineBelowGap(gap, row) {
  */
 const endsParagraph = (gap, previous, next) =>
   gap.kind === 'gap' &&
+  // Endnote prefixes reserve text and tables on previous pages and columns.
+  gap.endnoteBodyPrefix !== true &&
   gap.keepNextHeight === undefined &&
   gap.height > 0 &&
   tableFields.every((field) => gap[field] === undefined) &&
