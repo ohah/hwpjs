@@ -44,6 +44,8 @@ export function hwp5TableGeometry(
       vertical_offset: source.offset_y,
       horizontal_offset: source.offset_x,
     },
+    ...(!decoded.treat_as_character &&
+      [2, 3].includes(decoded.text_wrap) && { z_order: source.z_order }),
     text_wrap: decoded.text_wrap,
     text_flow: decoded.text_flow,
     has_caption: decoded.has_caption,

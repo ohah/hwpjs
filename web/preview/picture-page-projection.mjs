@@ -100,7 +100,18 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
           )))
     )
       return invalidBounds('paragraph-reference-box');
-    const x = originalBox?.x ?? Math.min(...pageMembers.map(rowLeft));
+    // A full-width line of object anchors has a caret offset for alignment.
+    // Its reference area still starts at the column edge.
+    const column = boxes.column;
+    const fullAnchorLine =
+      pageMembers.length === 1 &&
+      picture.position.relations[1] === 3 &&
+      column &&
+      host.x === column.x &&
+      host.width === column.width &&
+      anchorsOnly(0, owners[0].text.length);
+    const horizontal = originalBox ?? (fullAnchorLine ? column : undefined);
+    const x = horizontal?.x ?? Math.min(...pageMembers.map(rowLeft));
     const topAligned = picture.position.relations[2] === 0;
     if (
       topAligned &&
@@ -116,7 +127,7 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
       x,
       y,
       width:
-        originalBox?.width ?? Math.max(...pageMembers.map((row) => rowLeft(row) + row.width)) - x,
+        horizontal?.width ?? Math.max(...pageMembers.map((row) => rowLeft(row) + row.width)) - x,
       height: Math.max(...pageMembers.map((row, index) => rowTop(row, index) + rowHeight(row))) - y,
     };
   }

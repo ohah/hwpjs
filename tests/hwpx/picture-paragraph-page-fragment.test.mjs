@@ -73,3 +73,18 @@ test('split paragraph projection retains refusal for unproven alignments holes a
     assert.equal(projectFloatingPicturePage(f.picture, f.paragraphs, f.rows).state, 'unavailable');
   }
 });
+
+test('a column-wide line of anchors does not align a paragraph-relative object twice', () => {
+  const { picture, paragraphs, rows } = fixture();
+  paragraphs[0].text = '\ufffc\ufffc';
+  const row = { ...rows[0], paragraphX: 49.5, height: 0 };
+  picture.position.relations = [2, 3, 0, 1];
+  const centered = projectFloatingPicturePage(picture, paragraphs, [row]);
+  assert.equal(centered.state, 'placed', centered.error);
+  assert.equal(centered.rectangle.x, 65);
+  assert.equal(centered.referenceBoxes.paragraph.width, 100);
+  const boxed = projectFloatingPicturePage(picture, paragraphs, [
+    { ...row, flowParagraphBox: { x: 40, width: 50 } },
+  ]);
+  assert.equal(boxed.rectangle.x, 60);
+});

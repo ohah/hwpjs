@@ -54,3 +54,14 @@ test('unknown object bit and extension rejection remain fail closed', () => {
   const row = { ...source(1 << 20), object_extra_bytes: 1 };
   assert.throws(() => hwp5TableGeometry(row), /UnsupportedHwp5TableExtension/);
 });
+
+test('floating tables above and below text retain their signed order', () => {
+  for (const wrap of [2, 3])
+    for (const z_order of [-2147483648, -7, 0, 25, 2147483647]) {
+      const row = { ...source(wrap << 21), z_order };
+      const result = hwp5TableGeometry(row);
+      assert.equal(result.text_wrap, wrap);
+      assert.equal(result.z_order, z_order);
+    }
+  assert.throws(() => hwp5TableGeometry({ ...source(2 << 21), z_order: 2147483648 }));
+});
