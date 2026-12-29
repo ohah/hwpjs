@@ -199,22 +199,29 @@ function insertTable(editor, table, paragraph, around, resources) {
   }
   formatLines(editor, looks, around);
 
-  // A binding stands for each paragraph of a cell.
-  const ownCells = () => [
-    ...new Map(
-      editor
-        .tableBindings(0)
-        .filter((cell) => cell.tableNode === placed.tableNode)
-        .map((cell) => [cell.listNode, cell]),
-    ).values(),
-  ];
+  // A merge rewrites the section. Empty paragraphs before this table can
+  // lose a text record, so resolve its current node from the first cell.
+  // No operation here inserts or removes a paragraph before that cell.
+  const currentTable = () => {
+    const bindings = editor.tableBindings(0);
+    const first = bindings.find((cell) => cell.paragraph === placed.paragraph);
+    if (
+      !first ||
+      first.row !== 0 ||
+      first.column !== 0 ||
+      first.rows !== rows ||
+      first.columns !== columns
+    )
+      throw Error('InvalidSourceTableTarget');
+    return { bindings, tableNode: first.tableNode };
+  };
   for (const { row, column, rowSpan, columnSpan } of table.cells) {
     if (rowSpan * columnSpan === 1) continue;
     done(
       editor.mergeSourceTableCells({
         binding: editor.sourceTableCellMergeBinding(),
         section: 0,
-        tableNode: placed.tableNode,
+        tableNode: currentTable().tableNode,
         expectedRows: rows,
         expectedColumns: columns,
         top: row,
@@ -225,7 +232,15 @@ function insertTable(editor, table, paragraph, around, resources) {
     );
   }
   const own = new Map(table.cells.map((cell) => [`${cell.row}:${cell.column}`, cell]));
-  const cells = ownCells().map((cell) => ({ ...cell, own: own.get(`${cell.row}:${cell.column}`) }));
+  // A binding stands for each paragraph of a cell. Size and style each cell once.
+  const { bindings, tableNode } = currentTable();
+  const ownCells = new Map(
+    bindings.filter((cell) => cell.tableNode === tableNode).map((cell) => [cell.listNode, cell]),
+  );
+  const cells = [...ownCells.values()].map((cell) => ({
+    ...cell,
+    own: own.get(`${cell.row}:${cell.column}`),
+  }));
   const across = (list, from, count) =>
     list.slice(from, from + count).reduce((sum, value) => sum + value, 0);
   editor.setCellSizes(
@@ -236,7 +251,7 @@ function insertTable(editor, table, paragraph, around, resources) {
       height: across(heights, row, rowSpan),
     })),
   );
-  const at = ({ listNode }) => ({ section: 0, tableNode: placed.tableNode, listNode });
+  const at = ({ listNode }) => ({ section: 0, tableNode, listNode });
   const fills = cells
     .filter(({ own }) => Number.isInteger(own?.fill) && own.fill !== 0xffffff)
     .map((cell) => ({ ...at(cell), fill: { kind: 'solid', color: cell.own.fill } }));

@@ -256,8 +256,23 @@ for (const format of ['hwp5', 'hwpx']) {
       '\ufffc',
       ...cells,
     ]);
+    const after = document.texts();
+    const again = await open(format, await document.save());
+    assert.deepEqual(again.texts(), after);
+    assert.equal(again.content.tables.length, 2);
+    for (const table of again.content.tables) {
+      assert.deepEqual(
+        table.cells.slice(0, 2).map(({ rowSpan, columnSpan }) => [rowSpan, columnSpan]),
+        [
+          [2, 1],
+          [1, 2],
+        ],
+      );
+    }
     await document.send({ kind: 'undo' });
     assert.deepEqual(document.texts(), before);
+    await document.send({ kind: 'redo' });
+    assert.deepEqual(document.texts(), after);
   });
   test(`${format}: pictures go in alone and between text`, async () => {
     const document = await open(format, new Uint8Array(readFileSync(file)));
