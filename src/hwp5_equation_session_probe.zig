@@ -4,12 +4,15 @@ test "HWP5 equation session snapshot deletes only the selected public equation t
     const a = std.testing.allocator;
     const Session = @import("hwp5/edit/style_preservation.zig").Session;
     const History = @import("hwp5/edit/history_v2.zig").History;
-    const Cohort = struct { name: []const u8, control: usize, leaf: usize, paragraph: usize, unit: u32, count: usize };
+    const Cohort = struct { name: []const u8, control: usize, leaf: usize, paragraph: usize, unit: u32, count: usize, archived: bool = false };
     for ([_]Cohort{
-        .{ .name = "hwp5-equation-create", .control = 9, .leaf = 10, .paragraph = 0, .unit = 16, .count = 1 },
+        // The current example carries two additional page-border records.
+        .{ .name = "hwp5-equation-create", .control = 11, .leaf = 12, .paragraph = 0, .unit = 16, .count = 1 },
+        .{ .name = "hwp5-equation-create", .control = 9, .leaf = 10, .paragraph = 0, .unit = 16, .count = 1, .archived = true },
         .{ .name = "latex", .control = 33, .leaf = 34, .paragraph = 5, .unit = 4, .count = 20 },
     }) |cohort| {
-        const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/{s}.hwp", .{cohort.name});
+        const directory: []const u8 = if (cohort.archived) "tools/pages-demo/fixtures/legacy-170" else "apps/docs/docs/public/editor/fixtures";
+        const path = try std.fmt.allocPrint(a, "{s}/{s}.hwp", .{ directory, cohort.name });
         defer a.free(path);
         const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(4_000_000));
         defer a.free(input);

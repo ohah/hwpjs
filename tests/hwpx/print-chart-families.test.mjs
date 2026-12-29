@@ -198,7 +198,7 @@ test('ordinary reader replies retain their shape and only print requests carry t
     await readFile(process.env.HWPJS_TEST_WASM || new URL('hwpjs/hwpjs.wasm', root)),
   );
   for (const [name, node] of [
-    ['hwp5-chart-create-area.hwp', 9],
+    ['hwp5-chart-create-area.hwp', null],
     ['chart-create-doughnutChart.hwpx', 12],
     ['chart-data-edit.hwpx', 17],
   ]) {
@@ -208,11 +208,20 @@ test('ordinary reader replies retain their shape and only print requests carry t
       const bytes = await readFile(new URL('fixtures/' + name, root));
       const load = await reader.request({ kind: 'load', format: h5 ? 'hwp5' : 'hwpx', bytes });
       assert.equal(load.kind, 'load', load.error);
+      if (h5) {
+        assert.equal(load.content.hwp5ChartTargets.length, 1);
+        assert.equal(load.content.hwp5ChartTargets[0].section, 0);
+      }
       const target = h5
-        ? { kind: 'hwp5-chart-display', section: 0, controlNode: node }
+        ? {
+            kind: 'hwp5-chart-display',
+            section: 0,
+            controlNode: load.content.hwp5ChartTargets[0].controlNode,
+          }
         : { kind: 'chart-display', section: 0, wrapper: node };
       const read = async (extra) => {
-        const { chart } = await reader.request({ ...target, ...extra });
+        const { chart, error } = await reader.request({ ...target, ...extra });
+        assert.equal(error, undefined);
         return h5 ? chart.data : chart;
       };
       const original = await read({});

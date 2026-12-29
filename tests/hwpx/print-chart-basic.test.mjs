@@ -109,7 +109,7 @@ test('chart SDK retains its default data shape and exposes title evidence only o
     await readFile(process.env.HWPJS_TEST_WASM || new URL('hwpjs/hwpjs.wasm', root)),
   );
   for (const [name, node, hasTitle] of [
-    ['hwp5-chart-create.hwp', 9, false],
+    ['hwp5-chart-create.hwp', null, false],
     ['chart-create-barChart.hwpx', 12, false],
     ['chart-data-edit.hwpx', 17, true],
   ]) {
@@ -120,8 +120,15 @@ test('chart SDK retains its default data shape and exposes title evidence only o
       : await createHwpxEditor(wasmModule);
     try {
       if (!h5) editor.open(original);
+      const targets = h5 ? editor.hwp5ChartCandidates().candidates : null;
+      if (h5) {
+        assert.equal(targets.length, 1);
+        assert.equal(targets[0].section, 0);
+      }
       const read = (options) =>
-        h5 ? editor.hwp5ChartDisplay(0, node, options).data : editor.chartDisplay(0, node, options);
+        h5
+          ? editor.hwp5ChartDisplay(targets[0].section, targets[0].owner.control_node, options).data
+          : editor.chartDisplay(0, node, options);
       const base = read();
       assert.ok(!Object.hasOwn(base, 'print_title_source'));
       const data = read({ includePrintTitleSource: true });

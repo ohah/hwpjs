@@ -41,11 +41,20 @@ for (const [format, name, title] of [
         const load = await reader.request({ kind: 'load', format, bytes });
         assert.equal(load.kind, 'load', load.error);
         const h5 = format === 'hwp5';
-        const { chart } = await reader.request(
+        if (h5) {
+          assert.equal(load.content.hwp5ChartTargets.length, 1);
+          assert.equal(load.content.hwp5ChartTargets[0].section, 0);
+        }
+        const { chart, error } = await reader.request(
           h5
-            ? { kind: 'hwp5-chart-display', section: 0, controlNode: 9 }
+            ? {
+                kind: 'hwp5-chart-display',
+                section: 0,
+                controlNode: load.content.hwp5ChartTargets[0].controlNode,
+              }
             : { kind: 'chart-display', section: 0, wrapper: 12 },
         );
+        assert.equal(error, undefined);
         const source = h5 ? chart.data : chart;
         const primitives = chartPreviewPrimitives(source);
         assert.deepEqual(primitives.title.lines, [title]);
