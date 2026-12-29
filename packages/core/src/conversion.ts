@@ -23,12 +23,19 @@ export function toHwpx(
   return convertHwp5ToHwpx(options.wasm, bytes) as Promise<HwpxConversionResult>;
 }
 
-export type Hwp5ConversionOptions = HwpxConversionOptions;
+export interface Hwp5ConversionOptions extends HwpxConversionOptions {
+  /** Keep XML RGB values when an older Hangul build used reversed color channels. */
+  readonly hwpxColors?: 'xml-rgb';
+}
 export type Hwp5ConversionResult = HwpxConversionResult;
 /** Convert an HWPX package into an HWP 5.0 document with a loss report. */
 export function toHwp5(
   bytes: Uint8Array,
   options: Hwp5ConversionOptions,
 ): Promise<Hwp5ConversionResult> {
-  return convertHwpxToHwp5(options.wasm, bytes) as Promise<Hwp5ConversionResult>;
+  return convertHwpxToHwp5(
+    options.wasm,
+    bytes,
+    options.hwpxColors,
+  ) as Promise<Hwp5ConversionResult>;
 }

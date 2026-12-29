@@ -10,14 +10,22 @@ const B = source.Buffer;
 const S = source.Str;
 
 pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Converted {
-    return convertImpl(backing, input, false);
+    return convertImpl(backing, input, false, .automatic);
+}
+
+/// Keep the RGB values printed by the Viewer for older HWPX documents.
+/// This affects the exported copy only, including the header and master pages.
+pub fn convertWithXmlColors(backing: std.mem.Allocator, input: S) !@import("root.zig").Converted {
+    return convertImpl(backing, input, false, .xml_rgb);
 }
 
 pub fn checkUnclosedClick(backing: std.mem.Allocator, input: S) !@import("root.zig").Converted {
-    return convertImpl(backing, input, true);
+    return convertImpl(backing, input, true, .automatic);
 }
 
-fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool) !@import("root.zig").Converted {
+const ColorMode = enum { automatic, xml_rgb };
+
+fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool, mode: ColorMode) !@import("root.zig").Converted {
     var arena = std.heap.ArenaAllocator.init(backing);
     defer arena.deinit();
     const a = arena.allocator();
@@ -58,7 +66,11 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool) !@import
         try info.images.put(a, item.id, try info.media.image(idx, extension));
     }
     const producer = try @import("../hwpx/source_version_metadata.zig").readDocument(a, &doc, .{ .max_xml_bytes = 1024 * 1024, .max_attribute_bytes = 4096 });
-    const colors = @import("../hwpx/source_color_profile.zig").classify(if (producer.sourceVersion) |*v| v else null);
+    const policy = @import("../hwpx/source_color_profile.zig");
+    const colors: policy.Profile = switch (mode) {
+        .automatic => policy.classify(if (producer.sourceVersion) |*v| v else null),
+        .xml_rgb => .{},
+    };
     try info.masters.read(a, &doc, &colors);
     const xml_version = if (producer.sourceVersion) |v| v.xml_version orelse "" else "";
     const head = try source.headerRoot(a, &trees.header, &colors, xml_version);

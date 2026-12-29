@@ -781,6 +781,15 @@ test "reverse HWPX uses the source color profile in both directions" {
     const prefix = "<v:HCFVersion xmlns:v='http://www.hancom.co.kr/hwpml/2011/version' major='5' minor='1' micro='0' buildNumber='1' os='1' xmlVersion='1.2' tagetApplication='WORDPROCESSOR' application='Hancom Office Hangul' appVersion='";
     for ([_]S{ prefix ++ "10, 0, 0, 5060 WIN32LEWindows_8'/>", prefix ++ "12, 0, 0, 4426 WIN32LEWindows_10'/>" }, 0..) |version, index| {
         const input = try buildWithColors(a, start ++ "<hp:t>색</hp:t>" ++ stop, "", &.{}, version);
+        const saved = try a.dupe(u8, input);
+        const xml = try @import("hwp5.zig").convertWithXmlColors(a, input);
+        try expect(eq(saved, input) and eq(xml.losses, "[]"));
+        const back = try @import("root.zig").hwpx(a, xml.bytes);
+        const literal = try zip.open(a, back.bytes, .{});
+        const actual = try literal.decode(literal.find("Contents/header.xml").?, 1 << 20);
+        try expect(has(actual, "faceColor=\"#A5E7E7\"") and has(actual, "textColor=\"#0000FF\"") and has(actual, "<hc:color value=\"#A5E7E7\""));
+        const normal = try @import("hwp5.zig").convert(a, input);
+        try expect(eq(xml.bytes, normal.bytes) == (index != 0));
         const got = try round(a, input);
         const header = try got.output.decode(got.output.find("Contents/header.xml").?, 1 << 20);
         try expect(has(header, if (index == 0) "faceColor=\"#E7E7A5\"" else "faceColor=\"#A5E7E7\""));

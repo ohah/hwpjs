@@ -36,6 +36,10 @@ HWPX의 색은 `#RRGGBB`입니다. **한글 10.0.0.5060만 유채색을 HWP5의 
 
 밑줄·음영은 같은 문서의 HWP와 HWPX에서 글자 모양을 번호로 맞대어 확인했습니다. 유채색 밑줄 7개(`charshape`, `hyperlink`, `linespacing`, `issue144-fields-crossing-lineseg-boundary`)와 음영 1개(`selfintroduce`)가 모두 COLORREF 순서입니다. 취소선과 그림자는 예제에 유채색이 없습니다. 같은 글자 모양의 다른 색이 모두 COLORREF 순서라 같은 규칙을 적용합니다. [두 형식 비교 회귀](../tests/character-color-formats.test.mjs)가 이 값을 고정합니다.
 
+## HWP로 내보내는 사본의 색상 선택
+
+구형 문서의 자동 보정 대신 XML의 RGB 값을 그대로 내보내려면 [HWP 변환의 색상 설정](hwpx-to-hwp.md)을 사용합니다. 기존 `hwp5_convert`는 기본 정책을 유지합니다. `hwp5_convert_xml_rgb`는 같은 읽기·검증·손실 보고·출력 해제 절차에서 색상 프로필만 `rgb24`로 고정합니다. 편집기 요청과 응답에서 설정이 일치하는지 확인합니다. 원본의 프로필을 다시 쓰지 않습니다.
+
 ## 표시 DTO와 웹 소비
 
 [Native projection](../src/hwpx/source_color_projection.zig)이 정확한 node/field/RGB의 `semantic_fill_colors`를 한 번 만들고, 기존 `semantic_face_colors`는 그 배열의 face 호환 뷰로 파생합니다. raw report는 그대로 보존합니다. 글자색 조회는 기존 `{id,color}` 계약을 유지합니다. provenance는 독립 문서 조회이며 특정 개체 조회의 성공에 색 표시를 의존시키지 않습니다.

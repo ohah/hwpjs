@@ -125,11 +125,13 @@ export function convertHwp5ToHwpx(source, bytes) {
   return convert(source, bytes, 'hwpx_convert');
 }
 
-export function convertHwpxToHwp5(source, bytes) {
-  return convert(source, bytes, 'hwp5_convert');
+/** @param {'xml-rgb'} [hwpxColors] Keep XML RGB values for older Hangul files. */
+export function convertHwpxToHwp5(source, bytes, hwpxColors) {
+  if (hwpxColors !== undefined && hwpxColors !== 'xml-rgb') throw Error('InvalidHwpxColors');
+  return convert(source, bytes, 'hwp5_convert', hwpxColors);
 }
 
-async function convert(source, bytes, entry) {
+async function convert(source, bytes, entry, hwpxColors) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('ExpectedUint8Array');
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
   if (entry === 'hwpx_convert' && !supportsHwpxConversion(module))
@@ -140,10 +142,11 @@ async function convert(source, bytes, entry) {
   )
     throw Error('Hwp5ConversionUnsupported');
   const { exports: wasm } = await WebAssembly.instantiate(module, {});
+  const run = hwpxColors === 'xml-rgb' ? wasm.hwp5_convert_xml_rgb : wasm[entry];
+  if (typeof run !== 'function') throw Error('HwpxXmlColorsUnsupported');
   const memory = createMemory(wasm);
   try {
-    if (memory.withBytes(bytes, (ptr, length) => wasm[entry](ptr, length)) !== 1)
-      throw memory.error();
+    if (memory.withBytes(bytes, (ptr, length) => run(ptr, length)) !== 1) throw memory.error();
     const converted = memory.copy(wasm.hwpx_convert_ptr(), wasm.hwpx_convert_len());
     if (!converted.length) throw Error('InvalidConversionOutput');
     const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
