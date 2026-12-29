@@ -1,3 +1,4 @@
+import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inlinePictureIndex } from '../../web/preview/picture-inline.mjs';
@@ -86,4 +87,29 @@ test('a formatted page number keeps its letters at the offsets of body objects',
   assert.equal(wrapped('\ufffc', paragraph, 0, 'text').width, 70);
   assert.equal(wrapped('◇', paragraph, 0, 'text').width, 70);
   assert.equal(wrapped('\ufffc', { ...paragraph, text: 'abc\ufffc' }, 3, 'text').width, 0);
+});
+
+test('the canvas measures a footer over the same units as inline objects using only its letters', () => {
+  const fontAt = Object.assign(() => '14px sans-serif', {
+    horizontalScale: () => 1,
+    fontHeight: () => 14,
+  });
+  const context = { measureText: () => ({ width: 8 }) };
+  const page = { ordinal: 4, number: 5, footer: { x: 80, y: 200, width: 200, height: 40 } };
+  const anchor = { ...paragraph, text: 'abcd\ufffc' };
+  const owner = { ...paragraph, text: '- 5 -' };
+  for (const kind of ['pictures', 'charts', 'forms', 'checkBoxes']) {
+    const measure = createPreviewTextMeasure(context, fontAt, {
+      [kind]: new Map([['0:0:4', { width: 90, height: 58 }]]),
+    });
+    const { state, glyph } = placePageNumberGlyph(page, 5, owner.text, owner, 0, measure);
+    assert.equal(state, 'placed');
+    assert.deepEqual([glyph.x, glyph.y, glyph.width, glyph.height], [160, 226, 40, 14], kind);
+    assert.equal(measure('◇', anchor, 4, 'text').width, 90);
+    assert.equal(
+      measure('◇', { ...anchor, text: '\ufffc', textStartUnit: 4 }, 4, 'text').width,
+      90,
+    );
+    assert.equal(measure('', anchor, 4, 'text').height, 14);
+  }
 });

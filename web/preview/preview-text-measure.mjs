@@ -105,17 +105,15 @@ export function createPreviewTextMeasure(
       );
       if (plan) return { width: plan.width, height: plan.height };
     }
-    const key = paragraph ? picturePositionKey(paragraph.section, paragraph.paragraph, unit) : null;
-    const picture = atom ? pictures.get(key) : null;
-    if (picture) return objectSize(picture, picture.width, picture.height, paragraph, unit);
-    const chart = atom ? charts.get(key) : null;
-    if (chart) return objectSize(chart, chart.width, chart.height, paragraph, unit);
-    const position =
-      atom && paragraph
-        ? checkBoxPositionKey(paragraph.section, paragraph.paragraph, unit)
-        : undefined;
-    const control = checkBoxes.get(position) ?? forms.get(position);
-    if (control) return objectSize(control, control.width, control.height, paragraph, unit);
+    // Generated text (for example a footer) can share its paragraph and offsets
+    // with body anchors. The displayed anchor may be a diamond, so check the source.
+    if (atom && placed && paragraph?.text?.[unit - (paragraph.textStartUnit ?? 0)] === '\ufffc') {
+      const key = picturePositionKey(paragraph.section, paragraph.paragraph, unit);
+      const position = checkBoxPositionKey(paragraph.section, paragraph.paragraph, unit);
+      const item =
+        pictures.get(key) ?? charts.get(key) ?? checkBoxes.get(position) ?? forms.get(position);
+      if (item) return objectSize(item, item.width, item.height, paragraph, unit);
+    }
     const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText),
       { metrics, width } = geometry;
     const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
