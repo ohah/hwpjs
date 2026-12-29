@@ -2,7 +2,7 @@ import { hasOnlyHwp5TableLineOverlays } from './hwp5-line-overlay-anchors.mjs';
 import { hwp5InlineChartFlow } from './hwp5-inline-chart-flow.mjs';
 import { projectCellPictureCaptions } from './cell-picture-caption-projection.mjs';
 import { effectiveCellPictureAlignments } from './cell-picture-effective-alignment.mjs';
-import { inlineTableHostLeading } from './inline-table-host-leading.mjs';
+import { heldTableAnchorAdvance, inlineTableHostLeading } from './inline-table-host-leading.mjs';
 import { tableSourceFailure } from './table-source-failure.mjs';
 import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 import { layoutContent } from './layout.mjs';
@@ -386,6 +386,7 @@ export function layoutTableBodyContent(
     hosts.set(table.hostParagraph, siblings);
     tableIds.add(table.tableNode);
     entries.push({
+      heldAnchorAdvance: heldTableAnchorAdvance(table, host, measure),
       inlineHostLeading:
         inline && !mixedInline
           ? inlineTableHostLeading(table, host, measured.grid.height + top + bottom, measure)

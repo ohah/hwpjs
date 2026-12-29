@@ -10,7 +10,7 @@
 
 ## 표시 범위
 
-기본 이름 뒤에 substitute.type이 `TTF`이고 isEmbedded가 명시적으로 `0` 또는 `false`인 외부 글꼴만 CSS 후보로 추가합니다. HFT/REP/미지 종류, 내장 글꼴, 내장 여부 부재·미지 값은 자동 적용하지 않습니다. escaping과 중복 제거는 공통 표시 경로를 사용합니다. 내장 글꼴을 로드했다고 가장하거나 typeInfo로 대체 우선순위를 만들지 않습니다. 글꼴 설치·실제 글리프 선택·폭·baseline·페이지 동치는 이 API의 보장이 아닙니다. [HWP5 계약](hwp5-font-face-metadata.md)과 원시 형식을 구분합니다.
+문서의 대체 글꼴 중에서는 substitute.type이 `TTF`이고 isEmbedded가 명시적으로 `0` 또는 `false`인 외부 글꼴만 기본 이름 뒤에 추가합니다. 그 뒤에는 HWP와 HWPX의 공통 [명조 계열 표시 규칙](hancom-line-layout.md#명조-표시와-글자-폭)을 적용합니다. HFT/REP/미지 종류, 내장 글꼴, 내장 여부 부재·미지 값은 자동 적용하지 않습니다. escaping과 중복 제거는 공통 표시 경로를 사용합니다. 내장 글꼴을 로드했다고 가장하거나 typeInfo로 대체 우선순위를 만들지 않습니다. 글꼴 설치·실제 글리프 선택·폭·baseline·페이지 동치는 이 API의 보장이 아닙니다. [HWP5 계약](hwp5-font-face-metadata.md)과 원시 형식을 구분합니다.
 
 ## 검증 기록
 

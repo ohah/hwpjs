@@ -224,6 +224,18 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   if (!stated) return false;
   const missing = stated.height - before;
   if (Math.abs(missing) <= SAME) return false;
+  // An inline table following another item in a body paragraph may have
+  // to move to the next page as a unit. Shrinking even one newly wrapped
+  // line here can pull it back onto the page of the preceding item.
+  if (
+    missing < 0 &&
+    table.parentTableNode == null &&
+    Number.isSafeInteger(table.anchorUnit) &&
+    table.anchorUnit > 0 &&
+    table.sourceGeometry?.geometry?.treat_as_character === true &&
+    table.pagination?.page_break === 'cell'
+  )
+    return false;
   if (goesOnOverPages(table) && -missing > before * MOST_NARROWED) return false;
   let lines = 0;
   for (const flow of flows.values()) lines += flow.rows.length;

@@ -43,7 +43,15 @@ export function reserveTableVerticalFlow(source, bounds) {
       return { state: 'unavailable', error: 'UnsupportedPaperTableFlowOutsideBody' };
     if (![requestedY, bottom].every(Number.isFinite) || requestedY < pageTop || bottom > pageBottom)
       return { state: 'unavailable', error: 'TablePageAnchorOverflow' };
-    if (requestedY < occupiedBottom) return { state: 'next-page', requestedY, height };
+    // 새 단에 도착한 표는 기준 줄 때문에 다시 다음 단으로 보내지 않는다.
+    const advance = bounds.anchorAdvance ?? 0;
+    if (!Number.isFinite(advance) || advance < 0)
+      return { state: 'unavailable', error: 'InvalidTableVerticalFlow' };
+    if (
+      requestedY < occupiedBottom ||
+      (advance > 0 && anchorY > pageTop && requestedY < anchorY + advance)
+    )
+      return { state: 'next-page', requestedY, height };
     return {
       state: 'reserved',
       requestedY,

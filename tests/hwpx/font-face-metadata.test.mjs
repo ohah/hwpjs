@@ -59,3 +59,50 @@ test('HWPX explicit external TTF fallback is format-separated and embedded candi
     assert.equal(resolve({ ...sub, type }), '"원래"');
   assert.equal(resolve({ ...sub, face: '' }), '"원래"');
 });
+
+test('Korean Myeongjo fallback respects declared substitutes, language and source identity', () => {
+  const fallback = '"함초롬바탕", "HCR Batang", "AppleMyungjo", "Batang", "Noto Serif CJK KR"';
+  for (const format of ['hwp5', 'hwpx']) {
+    const content = {
+      format,
+      fontFaces: [
+        { language: 'hangul', id: 1, name: '휴먼명조' },
+        { language: 'hangul', id: 2, name: '휴먼고딕' },
+        { language: 'latin', id: 3, name: 'HCI Poppy' },
+        { language: 'other', id: 1, name: '한양신명조' },
+      ],
+      fontFaceMetadata: [
+        {
+          language: 'hangul',
+          id: 1,
+          format,
+          substitute:
+            format === 'hwp5'
+              ? { kind: 1, name: '문서 글꼴' }
+              : { type: 'TTF', isEmbedded: 'false', face: '문서 글꼴' },
+        },
+      ],
+      characterFontReferences: [
+        { id: 4, fontIds: [1, 3, 0, 0, 1, 0, 0] },
+        { id: 5, fontIds: [2, 3, 0, 0, 1, 0, 0] },
+      ],
+    };
+    const snapshot = structuredClone(content);
+    const face = createCharacterFontDisplay(content);
+    assert.equal(face(4, '누리', 0), '"휴먼명조", "문서 글꼴", ' + fallback);
+    assert.equal(face(4, '2018', 0), '"HCI Poppy", ' + fallback);
+    assert.equal(face(5, '2018', 0), '"HCI Poppy"');
+    assert.equal(face(5, '누리', 0), '"휴먼고딕"');
+    assert.equal(face(4, '\u{f0001}', 0), '"한양신명조"');
+    assert.deepEqual(content, snapshot);
+    content.fontFaces[0].name = 'HY신명조';
+    const sub = content.fontFaceMetadata[0].substitute;
+    if (format === 'hwp5') sub.name = 'Batang';
+    else sub.face = 'Batang';
+    const css = createCharacterFontDisplay(content)(4, '글', 0);
+    assert.ok(css.startsWith('"HY신명조", "Batang", "함초롬바탕"'));
+    assert.equal(css.match(/"Batang"/g).length, 1);
+    content.fontFaces[0].name = '휴먼명조, Arial';
+    assert.equal(createCharacterFontDisplay(content)(4, '글', 0), '"휴먼명조, Arial", "Batang"');
+  }
+});

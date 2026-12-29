@@ -416,7 +416,7 @@ export function layoutFloatingTableBody(
         content,
         placements,
         groupReservations,
-        { pageOrdinal: current.ordinal, anchorY: cursor, maxRows: maxRows - rows.length },
+        { measure, pageOrdinal: current.ordinal, anchorY: cursor, maxRows: maxRows - rows.length },
       );
       if (planned.state !== 'planned') return planned;
       const placement = planned.placement;

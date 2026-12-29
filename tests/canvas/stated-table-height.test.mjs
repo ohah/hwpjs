@@ -131,3 +131,23 @@ test('본문에 제한되지 않는 한 칸짜리 표의 빈 조각으로 다음
   );
   assert.deepEqual({ ...table, stated: null }, original);
 });
+
+test('앞에 글이나 개체가 있는 본문 인라인 표의 셀 줄을 기록 높이에 맞춰 줄이지 않는다', () => {
+  // At 101 letters, removing a single line changes the height by less than a tenth.
+  const text = '가'.repeat(101);
+  const height = 200 / UNIT;
+  function laidOut(anchorUnit, pageBreak = 'cell', inline = true, parent = null) {
+    const content = contentOf(text, height);
+    const table = content.tables[0];
+    table.sourceGeometry.geometry.treat_as_character = inline;
+    table.pagination = { page_break: pageBreak };
+    table.anchorUnit = anchorUnit;
+    table.parentTableNode = parent;
+    return settle(withOpenedTables({}, content), text);
+  }
+  assert.deepEqual(laidOut(0), [true, 200]);
+  assert.deepEqual(laidOut(1), [false, 220]);
+  assert.deepEqual(laidOut(1, 'none'), [true, 200]);
+  assert.deepEqual(laidOut(1, 'cell', false), [true, 200]);
+  assert.deepEqual(laidOut(1, 'cell', true, 0), [true, 200]);
+});

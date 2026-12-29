@@ -16,7 +16,7 @@ export function placeWholeFloatingTablePage(
   measured,
   reference,
   paragraph,
-  { anchorY, occupiedBottom, pageOrdinal = 0, maxRows = 20000 } = {},
+  { anchorY, occupiedBottom, anchorAdvance, pageOrdinal = 0, maxRows = 20000 } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   const source = table?.sourceGeometry,
@@ -56,6 +56,7 @@ export function placeWholeFloatingTablePage(
   const reservation = reserveTableVerticalFlow(source, {
     anchorY,
     occupiedBottom,
+    anchorAdvance,
     height: measured.grid.height + top + bottom,
     pageTop: page.y,
     pageBottom: page.y + page.height,

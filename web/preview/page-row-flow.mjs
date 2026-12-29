@@ -392,6 +392,33 @@ export function paginateBodyRows(
       unframed = row,
       defers = false,
       endsPage = false;
+    // 하단에 고정된 표 바로 뒤에서 문서가 빈 줄로 끝나면 그 줄은 표보다
+    // 앞에 있는 기준 줄을 따라간다. 다음 글이나 다른 개체의 자리는 바꾸지 않는다.
+    const band = result.at(-1);
+    if (
+      band?.heldAnchorAdvance > 0 &&
+      band.pageOrdinal === current.ordinal &&
+      band.columnOrdinal === columnOrdinal &&
+      band.section === row.section &&
+      band.paragraph !== row.paragraph &&
+      band.heldAnchorAdvance + row.height <= band.verticalReservationGap &&
+      row.kind === 'text' &&
+      row.text === '' &&
+      row.startUnit === 0 &&
+      row.endUnit === 0 &&
+      !row.numberPrefix &&
+      !row.sourceObjectAnchor &&
+      !row.positionedFragments &&
+      !row.paragraphSource?.text &&
+      !flow.page_break &&
+      !flow.column_break &&
+      !changedZone &&
+      !keepNextHeight &&
+      current.columns.length === 1
+    ) {
+      ahead ??= { value: input.next().value };
+      if (ahead.value === undefined) cursor = band.y + band.heldAnchorAdvance;
+    }
     const spaceBelow = endsParagraph(source, previous, ahead?.value);
     const deferrable = () => {
       const column = current.columns[columnOrdinal];
@@ -566,6 +593,7 @@ export function paginateBodyRows(
           movedFirstBand: attempt === 1 && row.bandOrdinal === 0,
           anchorY,
           occupiedBottom: cursor,
+          anchorAdvance: row.heldAnchorAdvance,
           // A shifted header must still fit together with its first body row.
           height:
             row.height +

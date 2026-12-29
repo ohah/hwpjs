@@ -4,6 +4,7 @@ import { layoutFloatingCellPages } from './floating-cell-page-layout.mjs';
 import { inspectFloatingTablePlacement } from './floating-table-placement-conflicts.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { tableHostProfile } from './table-host-profile.mjs';
+import { heldTableAnchorAdvance } from './inline-table-host-leading.mjs';
 
 // Replan from measured source content, never move already projected fragments.
 export function planFloatingTablePlacement(
@@ -15,7 +16,7 @@ export function planFloatingTablePlacement(
   content,
   placements,
   groups,
-  { pageOrdinal, anchorY, maxRows, maxAttempts = 2000 } = {},
+  { pageOrdinal, anchorY, maxRows, maxAttempts = 2000, measure } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 2000)
@@ -40,7 +41,13 @@ export function planFloatingTablePlacement(
       measured,
       { ...reference.boxes, column: page },
       host,
-      { anchorY, occupiedBottom: anchorY, pageOrdinal, maxRows },
+      {
+        anchorY,
+        occupiedBottom: anchorY,
+        anchorAdvance: heldTableAnchorAdvance(table, host, measure),
+        pageOrdinal,
+        maxRows,
+      },
     );
     if (placement.state === 'next-page') {
       pageOrdinal++;

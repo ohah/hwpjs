@@ -1,5 +1,5 @@
 import { boldRoom, documentCharacterAdvance } from './document-character-advance.mjs';
-import { createCharacterFontSource } from './character-font-display.mjs';
+import { createCharacterFontLookup } from './character-font-display.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
@@ -22,6 +22,33 @@ function plainHft(format, source) {
         metadata.substitute === null &&
         Array.isArray(metadata.typeInfo) &&
         metadata.typeInfo.length === 10;
+}
+
+// Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
+// The HFT with the same name has different wrap points.
+function humanBatang(format, { metadata }, text) {
+  if (!/^[가-힣.,()]$/.test(text) || !metadata || metadata.substitute != null) return false;
+  const info = metadata.typeInfo;
+  if (format === 'hwpx') {
+    const font = metadata.font;
+    return (
+      metadata.format === 'hwpx' &&
+      font?.type === 'TTF' &&
+      font.face === '휴먼명조' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.proportion === '4'
+    );
+  }
+  return (
+    metadata.attributes === 65 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[3] === 4 &&
+    !metadata.defaultName
+  );
 }
 
 const dotumPunctuation = { '(': 0.313, ')': 0.313, '*': 0.498, ',': 0.258, '.': 0.27, '/': 0.374 };
@@ -62,7 +89,7 @@ export function createMeasuredFontWidth(
   content,
   metrics = createCharacterFontMetricDisplay(content),
 ) {
-  const sourceAt = createCharacterFontSource(content);
+  const { sourceAt, usesBatang } = createCharacterFontLookup(content);
   // The number of a note or of the page is shown in the place of its mark.
   const numberWidth = (shape, text, cssFont) => {
     let em = 0;
@@ -101,6 +128,36 @@ export function createMeasuredFontWidth(
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
+    // 한컴돋움 외부 TTF의 별표는 인쇄 PDF에서 583/1000 em이다.
+    if (
+      text === '*' &&
+      content.format === 'hwpx' &&
+      source?.language === 'latin' &&
+      source.name === '한컴돋움' &&
+      source.metadata?.format === 'hwpx' &&
+      source.metadata.font?.type === 'TTF' &&
+      source.metadata.font.face === source.name &&
+      ['0', 'false'].includes(source.metadata.font.isEmbedded) &&
+      !source.metadata.font.binaryItemIDRef &&
+      source.metadata.substitute == null &&
+      source.metadata.typeInfo?.familyType === 'FCAT_GOTHIC' &&
+      source.metadata.typeInfo.proportion === '0'
+    )
+      return pixels() * 0.583 || null;
+    if (
+      source?.language === 'hangul' &&
+      source.name === '휴먼명조' &&
+      humanBatang(content.format, source, text)
+    )
+      return pixels() * (/^[가-힣]$/.test(text) ? 0.97 : 0.32) || null;
+    if (
+      source?.name === 'HCI Poppy' &&
+      /^[.,()]$/.test(text) &&
+      usesBatang(shape.id, source) &&
+      plainHft(content.format, source) &&
+      !source.metadata.font?.binaryItemIDRef
+    )
+      return pixels() * 0.32 || null;
     if (source?.name === '돋움체') {
       const em = dotumCheFallback(content.format, source, text);
       if (em !== null) return pixels() * em || null;

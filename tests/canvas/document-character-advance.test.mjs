@@ -314,3 +314,96 @@ test('compressed Sinmyeong medium HFT syllables take whole steps before characte
     assert.ok(Math.abs(measure(95, extra) - unscaled) < 1e-8);
   assert.ok(Math.abs(measure(95, {}, '글', true) - unscaled * 1.044) < 1e-8);
 });
+
+test('휴먼명조의 한글 폭 보정은 한컴에서 대체한 외부 TTF의 분류와 비율을 확인한다', () => {
+  const face = { language: 'hangul', id: 0, name: '휴먼명조' };
+  const font = { face: face.name, type: 'TTF', isEmbedded: '0' };
+  const info = { familyType: 'FCAT_GOTHIC', proportion: '4' };
+  const words = [2, 0, 5, 4, 0, 1, 1, 1, 1, 1];
+  const width = (format, extra = {}, text = '한', bold = false) => {
+    const metadata =
+      format === 'hwpx'
+        ? { format, font, typeInfo: info }
+        : { attributes: 65, typeInfo: words, substitute: null };
+    const measure = createMeasuredFontWidth({
+      format,
+      characterFontReferences: [{ id: 1, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+      fontFaces: [face],
+      fontFaceMetadata: [{ ...face, ...metadata, ...extra }],
+    });
+    return measure({ id: 1, height: 1500, bold }, { text }, 0, 'text', text, '20px serif');
+  };
+  for (const format of ['hwpx', 'hwp5']) {
+    assert.equal(width(format), 19.4);
+    assert.equal(width(format, {}, '끝', true), 19.4);
+    assert.equal(width(format, { substitute: {} }), 20);
+    assert.equal(width(format, { typeInfo: null }), 20);
+    assert.equal(width(format, {}, ' '), 10);
+  }
+  for (const change of [
+    { font: { ...font, isEmbedded: '1' } },
+    { font: { ...font, type: 'HFT' } },
+    { font: { ...font, binaryItemIDRef: 'embedded' } },
+    { font: { ...font, face: '다른 이름' } },
+    { typeInfo: { ...info, proportion: '9' } },
+    { typeInfo: { ...info, familyType: 'FCAT_MYUNGJO' } },
+  ])
+    assert.equal(width('hwpx', change), 20);
+  assert.equal(width('hwp5', { attributes: 66 }), 20);
+  assert.equal(width('hwp5', { defaultName: '원래 이름', attributes: 97 }), 20);
+  assert.equal(width('hwp5', { typeInfo: words.slice(0, 9) }), 20);
+  assert.equal(width('hwp5', { typeInfo: [1, ...words.slice(1)] }), 20);
+});
+
+test('대체 글꼴 HCR Batang의 문장부호 폭은 명조와 짝을 이룬 외부 HCI Poppy에만 적용한다', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    const latin = { language: 'latin', id: 0, name: 'HCI Poppy' };
+    const font = { face: latin.name, type: 'HFT', isEmbedded: '0' };
+    const metadata =
+      format === 'hwpx'
+        ? { format, font }
+        : { attributes: 66, typeInfo: Array(10).fill(0), substitute: null };
+    const measure = (syllables, extra = {}) => {
+      const width = createMeasuredFontWidth({
+        format,
+        fontFaces: [{ language: 'hangul', id: 1, name: syllables }, latin],
+        fontFaceMetadata: [{ ...latin, ...metadata, ...extra }],
+        characterFontReferences: [{ id: 7, fontIds: [1, 0, 0, 0, 0, 0, 0] }],
+      });
+      return (mark) =>
+        width({ id: 7, height: 1500 }, { text: '1' + mark }, 1, 'text', mark, '20px serif');
+    };
+    const plain = measure('휴먼명조');
+    for (const mark of '.,()') assert.equal(plain(mark), 6.4);
+    assert.equal(measure('휴먼고딕')('.'), 0.28 * 20);
+    assert.equal(measure('휴먼명조', { substitute: {} })('.'), 0.28 * 20);
+    if (format === 'hwpx')
+      assert.equal(measure('휴먼명조', { font: { ...font, isEmbedded: '1' } })('.'), 0.28 * 20);
+  }
+});
+
+test('외부 한컴돋움의 별표 폭은 같은 이름의 내장 글꼴이나 대체 글꼴에 옮기지 않는다', () => {
+  const face = { language: 'latin', id: 0, name: '한컴돋움' };
+  const font = { type: 'TTF', face: face.name, isEmbedded: '0' };
+  const typeInfo = { familyType: 'FCAT_GOTHIC', proportion: '0' };
+  const width = (extra = {}, text = '*') => {
+    const measure = createMeasuredFontWidth({
+      format: 'hwpx',
+      characterFontReferences: [{ id: 1, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+      fontFaces: [face],
+      fontFaceMetadata: [{ ...face, format: 'hwpx', font, typeInfo, ...extra }],
+    });
+    return measure({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
+  };
+  assert.equal(width(), 16 * 0.583);
+  assert.equal(width({}, ' '), 8);
+  for (const extra of [
+    { font: { ...font, type: 'HFT' } },
+    { font: { ...font, isEmbedded: '1' } },
+    { font: { ...font, binaryItemIDRef: 'font1' } },
+    { substitute: {} },
+    { typeInfo: null },
+    { typeInfo: { ...typeInfo, proportion: '4' } },
+  ])
+    assert.notEqual(width(extra), 16 * 0.583);
+});

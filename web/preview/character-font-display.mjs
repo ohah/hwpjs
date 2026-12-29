@@ -7,7 +7,7 @@ export function quoteCssFontFamily(name) {
   return `"${name.replace(/["\\\x00-\x1f\x7f]/g, (character) => `\\${character.codePointAt(0).toString(16)} `)}"`;
 }
 
-export function createCharacterFontSource(content) {
+export function createCharacterFontLookup(content) {
   const languageAt = createFontLanguageResolver();
   const names = new Map(
     (content.fontFaces ?? []).map((row) => [`${row.language}:${row.id}`, row.name]),
@@ -18,7 +18,7 @@ export function createCharacterFontSource(content) {
   const metadata = new Map(
     (content.fontFaceMetadata ?? []).map((row) => [`${row.language}:${row.id}`, row]),
   );
-  return (id, text, unit) => {
+  const sourceAt = (id, text, unit) => {
     if (typeof text !== 'string' || !Number.isInteger(unit) || unit < 0 || unit >= text.length)
       return null;
     const language = languageAt(text, unit);
@@ -29,10 +29,30 @@ export function createCharacterFontSource(content) {
     const resource = metadata.get(`${FONT_LANGUAGES[language]}:${fontId}`);
     return { name, id: fontId, language: FONT_LANGUAGES[language], metadata: resource };
   };
+  return {
+    sourceAt,
+    usesBatang(id, source) {
+      if (source.language === 'hangul') return myeongjo.has(source.name);
+      if (source.language !== 'latin' || source.name !== 'HCI Poppy') return false;
+      return myeongjo.has(names.get(`hangul:${references.get(id)?.[0]}`));
+    },
+  };
 }
 
+export function createCharacterFontSource(content) {
+  return createCharacterFontLookup(content).sourceAt;
+}
+
+// Missing HFT faces otherwise inherit the editor's sans-serif UI font.
+// Preserve the document's first and substitute choices, including for digits
+// whose Latin face is shared by both serif and sans-serif character styles.
+const myeongjo = new Set(['휴먼명조', '한양신명조', 'HY신명조']);
+const batang = ['함초롬바탕', 'HCR Batang', 'AppleMyungjo', 'Batang', 'Noto Serif CJK KR'];
+
+const batangList = batang.map(quoteCssFontFamily).join(', ');
+
 export function createCharacterFontDisplay(content) {
-  const sourceAt = createCharacterFontSource(content);
+  const { sourceAt, usesBatang } = createCharacterFontLookup(content);
   return (id, text, unit) => {
     const source = sourceAt(id, text, unit);
     if (!source) return null;
@@ -51,6 +71,13 @@ export function createCharacterFontDisplay(content) {
           : null;
     if (typeof substitute === 'string' && substitute.length && substitute !== name)
       candidates.push(substitute);
-    return candidates.map(quoteCssFontFamily).join(', ');
+    const declared = candidates.map(quoteCssFontFamily).join(', ');
+    if (usesBatang(id, source)) {
+      if (!batang.includes(substitute)) return declared + ', ' + batangList;
+      return [...candidates, ...batang.filter((family) => family !== substitute)]
+        .map(quoteCssFontFamily)
+        .join(', ');
+    }
+    return declared;
   };
 }
