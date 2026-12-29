@@ -1,3 +1,4 @@
+import { columnAnchorLines, columnOwner } from './column-anchor-lines.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { bodyRowSources } from './body-row-sources.mjs';
 import { createReservedBodyCallbacks } from './reserved-body-callbacks.mjs';
@@ -24,7 +25,13 @@ export function paginateReservedPictureRows(
   pictures,
   paragraphs,
   measure,
-  { maxIterations = 32, captionParagraphs = paragraphs, captionMeasure = measure, ...options } = {},
+  {
+    maxIterations = 32,
+    captionParagraphs = paragraphs,
+    captionMeasure = measure,
+    reservedBody,
+    ...options
+  } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
@@ -32,7 +39,13 @@ export function paginateReservedPictureRows(
     !Number.isSafeInteger(maxIterations) ||
     maxIterations < 1 ||
     maxIterations > 1000 ||
-    options.measurePositionedRow !== undefined ||
+    (reservedBody
+      ? !options.columnZones ||
+        !Array.isArray(reservedBody.reservations) ||
+        typeof options.measurePositionedRow !== 'function' ||
+        reservedBody.callbacks?.measurePositionedRow !== options.measurePositionedRow ||
+        reservedBody.callbacks.rowY !== options.rowY
+      : options.measurePositionedRow !== undefined) ||
     (options.rowY !== undefined && typeof options.rowY !== 'function') ||
     (options.minimumRowPage !== undefined && typeof options.minimumRowPage !== 'function')
   )
@@ -42,12 +55,20 @@ export function paginateReservedPictureRows(
     pictures.some((p) => ![0, 1].includes(p?.flow?.textWrap) || p.position?.relations?.[2] !== 0)
   )
     return fail('UnsupportedReservedPicturePolicy');
-  const sources = bodyRowSources(rows, paragraphs, { maxRows: options.maxRows });
+  const lines =
+    options.columnZones && Array.isArray(paragraphs)
+      ? columnAnchorLines(paragraphs, pictures)
+      : new Map();
+  const sources = bodyRowSources(rows, paragraphs, {
+    maxRows: options.maxRows,
+    splitUnit: lines.size ? (row) => lines.get(columnOwner(row)) : undefined,
+  });
   if (sources.state !== 'prepared') return sources;
   let page = paginateBodyRows(rows, setting, flows, options);
   if (page.state !== 'paginated' || page.limited) return page;
   const placement = {
     columnScoped: options.columnZones === true,
+    columnAnchorLines: lines,
     edgePolicy: options.edgePolicy,
     captionMeasure,
     captionParagraphs,
@@ -108,8 +129,11 @@ export function paginateReservedPictureRows(
     applied = reserved.reservations.map((item) =>
       JSON.stringify([item.pageOrdinal, item.rectangle, item.flowRectangle]),
     );
-    const callbacks = createReservedBodyCallbacks(reserved.reservations, measure, {
-      rowY: options.rowY,
+    const regions = reservedBody
+      ? [...reservedBody.reservations, ...reserved.reservations]
+      : reserved.reservations;
+    const callbacks = createReservedBodyCallbacks(regions, measure, {
+      rowY: reservedBody ? reservedBody.rowY : options.rowY,
       maxIterations,
       free,
     });

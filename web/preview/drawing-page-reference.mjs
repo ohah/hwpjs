@@ -58,7 +58,15 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
         error: 'MissingDrawingParagraphReference',
         referenceError: reference.error,
       };
-    boxes = { ...boxes, paragraph: reference.rectangle };
+    let paragraph = reference.rectangle;
+    if (drawing.source?.columnAnchorLine && relations[2] === 0) {
+      const y = host.flowAnchorY ?? host.y;
+      const height = paragraph.y + paragraph.height - y;
+      if (!Number.isFinite(y + height) || height <= 0)
+        return { state: 'unavailable', error: 'InvalidDrawingParagraphBounds' };
+      paragraph = { ...paragraph, y, height };
+    }
+    boxes = { ...boxes, paragraph };
   }
   return { state: 'selected', host, boxes };
 }

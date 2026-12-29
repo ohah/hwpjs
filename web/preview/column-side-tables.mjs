@@ -1,3 +1,4 @@
+import { columnAnchorLines, columnOwner } from './column-anchor-lines.mjs';
 import { layoutAroundObjects } from './object-reservations.mjs';
 import { layoutOverlayTableBody } from './overlay-table-body-layout.mjs';
 
@@ -24,6 +25,36 @@ export function columnSideTables(content) {
  */
 export function layoutColumnSideTables(content, side, measure, maxRows, layoutBody) {
   const beside = new Set(side);
+  const lines = columnAnchorLines(
+    content.paragraphs,
+    side.map((table) => {
+      const s = table.sourceGeometry,
+        g = s.geometry;
+      return {
+        section: table.section,
+        paragraph: table.hostParagraph,
+        anchorUnit: table.anchorUnit,
+        caption: table.sourceCaption,
+        geometry: {
+          treatAsCharacter: g.treat_as_character,
+          verticalOffset: g.vertical_offset,
+          horizontalOffset: g.horizontal_offset,
+        },
+        flow: { textWrap: s.text_wrap, textFlow: s.text_flow },
+        position: {
+          relations: [
+            s.vertical_relative,
+            s.horizontal_relative,
+            s.vertical_alignment,
+            s.horizontal_alignment,
+          ],
+          flags: [s.affect_line_spacing, s.flow_with_text],
+        },
+      };
+    }),
+  );
+  const atLine = (table) =>
+    lines.has(columnOwner({ section: table.section, paragraph: table.hostParagraph }));
   const objects = side.map((table) => {
     const source = table.sourceGeometry;
     return {
@@ -33,6 +64,7 @@ export function layoutColumnSideTables(content, side, measure, maxRows, layoutBo
       paragraph: table.hostParagraph,
       anchorUnit: table.anchorUnit,
       source: {
+        columnAnchorLine: atLine(table),
         geometry: source.geometry,
         position: {
           relations: [
@@ -61,7 +93,16 @@ export function layoutColumnSideTables(content, side, measure, maxRows, layoutBo
     ...content,
     tables: content.tables.map((table) =>
       beside.has(table)
-        ? { ...table, sourceGeometry: { ...table.sourceGeometry, text_wrap: 3 } }
+        ? {
+            ...table,
+            columnAnchorLine: atLine(table),
+            // The side selection above already determined the free area.
+            sourceGeometry: {
+              ...table.sourceGeometry,
+              text_wrap: 3,
+              ...(table.sourceGeometry.text_flow === 3 && { text_flow: 0 }),
+            },
+          }
         : table,
     ),
   };

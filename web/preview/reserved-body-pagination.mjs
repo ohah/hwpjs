@@ -58,6 +58,10 @@ export function paginateReservedBodyRows(
         return source.paragraphSource && row ? { ...source, height: row.height } : row;
       },
     }),
+    // Include the outer regions in a single pass around a table and its pictures.
+    ...(options.columnZones && {
+      reservedBody: { reservations, rowY: options.rowY, callbacks },
+    }),
     rowY: callbacks.rowY,
     measurePositionedRow: callbacks.measurePositionedRow,
   });

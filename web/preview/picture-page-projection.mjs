@@ -1,3 +1,4 @@
+import { columnOwner } from './column-anchor-lines.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { rowLeft, rowTop, rowHeight } from './row-geometry.mjs';
 import { pictureParagraphPageFragment } from './picture-paragraph-page-fragment.mjs';
@@ -118,11 +119,17 @@ export function projectFloatingPicturePage(picture, paragraphs, rows, options) {
       members.some((row) => row.flowAnchorY !== undefined && !Number.isFinite(row.flowAnchorY))
     )
       return invalidBounds('anchor-origin');
-    const y = Math.min(
-      ...pageMembers.map((row, index) =>
-        topAligned ? (row.flowAnchorY ?? rowTop(row, index)) : rowTop(row, index),
-      ),
-    );
+    const atAnchor =
+      topAligned &&
+      (picture.columnAnchorLine === true ||
+        options?.columnAnchorLines?.get(columnOwner(picture)) === picture.anchorUnit);
+    const y = atAnchor
+      ? (host.flowAnchorY ?? rowTop(host, pageMembers.indexOf(host)))
+      : Math.min(
+          ...pageMembers.map((row, index) =>
+            topAligned ? (row.flowAnchorY ?? rowTop(row, index)) : rowTop(row, index),
+          ),
+        );
     boxes.paragraph = {
       x,
       y,

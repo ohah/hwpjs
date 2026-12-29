@@ -20,6 +20,11 @@ export function layoutDrawingWrapBody(
   if (!Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 1000)
     return unavailable('InvalidDrawingWrapBudget');
   const wrapped = drawings.filter(drawingHasOwnWrap);
+  const lineAnchors = new Map(
+    wrapped
+      .filter((d) => d.source.columnAnchorLine)
+      .map((d) => [`${d.section}:${d.hostParagraph}`, d.anchorUnit]),
+  );
   const square = wrapped.some((drawing) => drawing.source.flow.text_wrap === 0);
   if (
     (square && typeof measure !== 'function') ||
@@ -162,9 +167,13 @@ export function layoutDrawingWrapBody(
                 measure,
                 {
                   ...options,
-                  splitUnit: suffixPages.size
-                    ? (row) => suffixPages.get(`${row.section}:${row.paragraph}`)?.unit
-                    : undefined,
+                  splitUnit:
+                    suffixPages.size || lineAnchors.size
+                      ? (row) => {
+                          const key = `${row.section}:${row.paragraph}`;
+                          return suffixPages.get(key)?.unit ?? lineAnchors.get(key);
+                        }
+                      : undefined,
                 },
                 paginate,
               ),

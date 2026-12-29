@@ -139,6 +139,9 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } 
       continue;
     }
     const key = `${row.section}:${row.paragraph}`;
+    // Column carriers can already own a paragraph on entry.
+    if (!bounds.has(key) && owners.get(key) === row.paragraphSource)
+      bounds.set(key, graphemeBounds(row.paragraphSource.text));
     if (!bounds.get(key)?.has(unit)) return fail('InvalidBodyRowSourceRange');
     const text = row.paragraphSource.text;
     split.push(

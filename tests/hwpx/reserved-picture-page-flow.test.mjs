@@ -1,3 +1,6 @@
+import { paginateReservedBodyRows } from '../../web/preview/reserved-body-pagination.mjs';
+import { columnAnchorLines } from '../../web/preview/column-anchor-lines.mjs';
+import { bodyRowSources } from '../../web/preview/body-row-sources.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { paginateReservedPictureRows } from '../../web/preview/reserved-picture-page-flow.mjs';
@@ -231,4 +234,142 @@ test('caption frame overflow advances its source anchor instead of publishing an
   assert.equal(placed.pageOrdinal, 1);
   assert.ok(placed.flowRectangle.y + placed.flowRectangle.height <= paper.y + paper.height + 1e-8);
   assert.deepEqual(f.picture, before);
+});
+
+function besideColumn() {
+  const f = fixture();
+  const text = 'abcdefghijklmnopqrstu' + '\ufffc' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const picture = f.picture;
+  picture.anchorUnit = text.indexOf('\ufffc');
+  picture.geometry.horizontalOffset = 0;
+  picture.position.relations = [2, 3, 0, 2];
+  picture.flow.textFlow = 3;
+  const paragraph = { ...f.paragraphs[1], text };
+  const measure = pictureTextMeasure(new Map(), [picture], (s) => ({
+    width: s.length * 8,
+    height: 20,
+  }));
+  const declaration = {
+    count: 2,
+    same_size: true,
+    gap: 750,
+    direction: 'left',
+    kind: 'newspaper',
+    ambiguous: false,
+    sizes: [],
+  };
+  const flow = {
+    ...f.flows[1],
+    single_column: false,
+    column_declaration: declaration,
+    column_start_declaration: declaration,
+    column_changes: [],
+  };
+  const rows = layoutContent({ paragraphs: [paragraph], limited: false }, 95, measure, 100, {
+    documentBody: true,
+  }).rows;
+  return { rows, flow, picture, paragraph, setting: f.setting, measure };
+}
+
+test('a right-hand column picture begins with its own line after full-width text', () => {
+  const { rows, flow, picture, paragraph, setting, measure } = besideColumn();
+  const saved = structuredClone({ rows, paragraph, picture });
+  const result = paginateReservedPictureRows(
+    rows,
+    setting,
+    [flow],
+    [picture],
+    [paragraph],
+    measure,
+    { columnZones: true },
+  );
+  assert.equal(result.state, 'paginated', JSON.stringify(result).slice(0, 220));
+  const index = result.rows.findIndex((r) => r.startUnit === picture.anchorUnit);
+  assert.ok(index >= 2);
+  assert.equal(
+    result.rows
+      .slice(0, index)
+      .map((r) => r.text)
+      .join(''),
+    paragraph.text.slice(0, picture.anchorUnit),
+  );
+  const first = result.rows[index];
+  assert.equal(first.y, result.pictureReservations[0].rectangle.y);
+  assert.equal(first.width, 65);
+  assert.ok(result.rows.slice(0, index).every((r) => r.width === 95));
+  assert.equal(result.rows.map((r) => r.text).join(''), paragraph.text);
+  assert.deepEqual({ rows, paragraph, picture }, saved);
+});
+
+test('a side table and a picture share one measure pass without losing either margin', () => {
+  const { rows, flow, picture, paragraph, setting, measure } = besideColumn();
+  const table = {
+    section: 0,
+    drawingNode: 42,
+    hostParagraph: 0,
+    pageOrdinal: 0,
+    rectangle: { x: 0, y: 0, width: 15, height: 160 },
+    columnBox: { x: 0, width: 95 },
+    flow: { textWrap: 0, textFlow: 0, zOrder: 1, outsideMargins: [0, 0, 0, 0] },
+  };
+  const result = paginateReservedBodyRows(
+    rows,
+    setting,
+    [flow],
+    [paragraph],
+    [table],
+    measure,
+    { columnZones: true, x: 0, y: 0 },
+    (source, setting, flows, options) =>
+      paginateReservedPictureRows(source, setting, flows, [picture], [paragraph], measure, options),
+  );
+  assert.equal(result.state, 'paginated', JSON.stringify(result).slice(0, 240));
+  const first = result.rows.find((r) => r.startUnit === picture.anchorUnit);
+  assert.equal(first.y, result.pictureReservations[0].rectangle.y);
+  assert.equal(rowLeft(first), 15);
+  assert.equal(first.width, 50);
+  assert.equal(result.rows.map((r) => r.text).join(''), paragraph.text);
+  assert.equal(result.pictureReservations.length, 1);
+});
+
+test('only a single supported anchor between visible runs starts a new line', () => {
+  const { paragraph, picture } = besideColumn();
+  const lines = (objects, p = paragraph) => columnAnchorLines([p], objects).size;
+  assert.equal(lines([picture]), 1);
+  assert.equal(lines([picture, picture]), 0);
+  for (const item of [
+    { ...picture, flow: { ...picture.flow, textFlow: 0 } },
+    { ...picture, geometry: { ...picture.geometry, verticalOffset: 100 } },
+    { ...picture, position: { ...picture.position, relations: [2, 3, 0, 0] } },
+    { ...picture, caption: {} },
+    { ...picture, anchorUnit: 0 },
+  ])
+    assert.equal(lines([item]), 0);
+  assert.equal(
+    lines([picture], { ...paragraph, text: paragraph.text.slice(0, picture.anchorUnit + 1) }),
+    0,
+  );
+  const p = { ...paragraph, text: '가\u{1f600}나' };
+  const row = {
+    kind: 'text',
+    section: 0,
+    paragraph: 1,
+    text: p.text,
+    paragraphSource: p,
+    startUnit: 0,
+    endUnit: 4,
+    height: 10,
+  };
+  assert.equal(
+    bodyRowSources([row], [p], { splitUnit: () => 2 }).error,
+    'InvalidBodyRowSourceRange',
+  );
+  assert.equal(
+    bodyRowSources([row], [p], { splitUnit: () => 3, maxRows: 1 }).error,
+    'BodyRowSourceLimit',
+  );
+  assert.deepEqual(
+    bodyRowSources([row], [p], { splitUnit: () => 3 }).rows.map((x) => x.text),
+    ['가\u{1f600}', '나'],
+  );
 });

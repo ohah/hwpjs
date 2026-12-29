@@ -122,6 +122,7 @@ export function layoutOverlayTableBody(
         paragraph: table.hostParagraph,
         pictureNode: table.tableNode,
         anchorUnit: table.anchorUnit,
+        columnAnchorLine: table.columnAnchorLine,
         geometry: {
           width: g.width,
           height: g.height,
