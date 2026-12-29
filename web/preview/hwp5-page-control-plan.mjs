@@ -108,7 +108,8 @@ export function planHwp5PageControls(controls, paragraphs, rows, pages, startPag
       });
       counter++;
     }
-    return { state: 'planned', pages: planned };
+    // A hidden page can still declare the position for subsequent sections.
+    return { state: 'planned', pages: planned, lastPosition: positions.at(-1)?.control ?? null };
   } catch (error) {
     return fail(error.message);
   }

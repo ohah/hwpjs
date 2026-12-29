@@ -196,3 +196,67 @@ test('note and object restarts do not restart or suppress page numbering', () =>
   assert.equal(plan({ attributes: 0x13 }).error, 'UnsupportedHwp5PageRestart');
   assert.equal(plan({ number: 0 }).error, 'UnsupportedHwp5PageRestart');
 });
+
+test('구역의 마지막 쪽 번호 위치는 숨김과 새 번호를 지나고 다음 위치 설정에서 바뀐다', async () => {
+  const { planHwp5SectionPageControls } =
+    await import('../../web/preview/hwp5-section-page-control-plan.mjs');
+  const pages = [0, 1, 1, 2, 2, 3].map((section, ordinal) => ({ section, ordinal }));
+  const starts = [0, 1, 2, 3].map((section) => ({ section, start: 0 }));
+  const make = (page, unit, kind, attributes) => ({
+    section: pages[page].section,
+    paragraph: page,
+    unit,
+    kind,
+    attributes,
+    source_unit: 8 * unit,
+    current_unit: 8 * unit,
+    control_node: 10 * page + unit,
+    extra_bytes: 0,
+    extra_nonzero: false,
+    number: kind === 'restart' ? 7 : null,
+    symbol: null,
+    prefix: null,
+    suffix: null,
+    dash: null,
+    ...(kind === 'position' ? { symbol: 0, prefix: 0, suffix: 0, dash: 45 } : {}),
+  });
+  const position = make(0, 0, 'position', 5 << 8);
+  const off = make(4, 0, 'position', 0);
+  const controls = [
+    position,
+    make(0, 1, 'hide', 32),
+    make(1, 0, 'restart', 0),
+    make(3, 0, 'hide', 32),
+    off,
+  ];
+  const paragraphs = pages.map(({ section, ordinal }) => ({
+    section,
+    paragraph: ordinal,
+    text: ordinal === 0 ? '\ufffc\ufffc' : '\ufffc',
+  }));
+  const rows = paragraphs.map((p) => ({
+    ...p,
+    kind: 'text',
+    pageOrdinal: p.paragraph,
+    startUnit: 0,
+    endUnit: p.text.length,
+  }));
+  const plan = () => planHwp5SectionPageControls(controls, paragraphs, rows, pages, starts, 1);
+  const result = plan();
+  assert.equal(result.state, 'planned', result.error);
+  assert.deepEqual(
+    result.pages.map((p) => p.number),
+    [1, 7, 8, 9, 10, 11],
+  );
+  assert.deepEqual(
+    result.pages.map((p) => p.pageNumberPosition),
+    [null, position, position, null, off, off],
+  );
+  controls.pop();
+  assert.deepEqual(
+    plan().pages.map((p) => p.pageNumberPosition),
+    [null, position, position, null, position, position],
+  );
+  position.unit = 2;
+  assert.equal(plan().error, 'InvalidHwp5PageControlOwner');
+});

@@ -22,6 +22,7 @@ export function planHwp5SectionPageControls(
     )
       throw new Error('InvalidSectionPageNumbering');
     const planned = [];
+    let inherited = null;
     for (const source of starts) {
       const selected = baseline.filter((p) => p.section === source.section);
       const ordinalMap = new Map(selected.map((page, index) => [page.ordinal, index]));
@@ -41,8 +42,15 @@ export function planHwp5SectionPageControls(
       );
       if (result.state !== 'planned') return result;
       planned.push(
-        ...result.pages.map((page, index) => ({ ...page, ordinal: selected[index].ordinal })),
+        ...result.pages.map((page, index) => ({
+          ...page,
+          ordinal: selected[index].ordinal,
+          pageNumberPosition: page.hidePageNumber ? null : (page.pageNumberPosition ?? inherited),
+        })),
       );
+      // Keep the validated declaration and its style owner. Position zero
+      // explicitly suppresses numbering until another declaration.
+      inherited = result.lastPosition ?? inherited;
     }
     return { state: 'planned', pages: planned };
   } catch (error) {

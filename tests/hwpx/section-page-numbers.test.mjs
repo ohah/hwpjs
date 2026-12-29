@@ -221,3 +221,54 @@ test('an empty page-number owner keeps its terminal font for measuring and paint
   source.hwpxPageNumberSource.charShapeId = 7;
   assert.equal(render()[0].styleOwner.characterRanges[0].charShapeId, 7);
 });
+
+test('HWP 파일 버전만 달라져도 바닥 가운데 쪽 번호의 높이는 같다', async () => {
+  const { layoutHwp5ControlledPages } =
+    await import('../../web/preview/hwp5-controlled-page-layout.mjs');
+  const paragraph = { section: 0, paragraph: 0, text: '\ufffc' };
+  const position = {
+    section: 0,
+    paragraph: 0,
+    kind: 'position',
+    attributes: 5 << 8,
+    unit: 0,
+    control_node: 9,
+    current_unit: 0,
+    source_unit: 0,
+    extra_bytes: 0,
+    extra_nonzero: false,
+    number: null,
+    symbol: 0,
+    prefix: 0,
+    suffix: 0,
+    dash: 45,
+  };
+  const body = () => ({
+    state: 'paginated',
+    height: 200,
+    pages: [
+      {
+        ordinal: 0,
+        section: 0,
+        paper: { x: 0, y: 0, width: 120, height: 200 },
+        page: { x: 10, y: 20, width: 100, height: 140 },
+      },
+    ],
+    rows: [
+      { ...paragraph, kind: 'text', pageOrdinal: 0, startUnit: 0, endUnit: 1, y: 20, height: 10 },
+    ],
+  });
+  for (const version of ['5.1.0.1', '5.1.1.0']) {
+    const content = {
+      format: 'hwp5',
+      version,
+      paragraphs: [paragraph],
+      pageSettings: [{ section_ordinal: 0, margin: { top: 0, footer: 1500, header: 0 } }],
+      hwp5PageNumberSource: { start_page: 1, page_controls: [position] },
+    };
+    const layout = layoutHwp5ControlledPages(content, () => ({ width: 5, height: 10 }), 100, body);
+    assert.equal(layout.state, 'paginated', layout.error);
+    assert.equal(layout.pageNumberGlyphs[0].text, '- 1 -');
+    assert.equal(layout.pageNumberGlyphs[0].y, 170);
+  }
+});
