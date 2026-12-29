@@ -37052,10 +37052,16 @@ var init_document_model = __esmMin((() => {
 }));
 // src/engine.ts
 var engine_exports = /* @__PURE__ */ __exportAll({
+	documentSha256: () => documentSha256,
 	edit: () => edit,
 	openDocument: () => openDocument,
 	read: () => read
 });
+async function documentSha256(input) {
+	if (!globalThis.crypto?.subtle) throw new Error("WebCryptoUnavailable");
+	const digest = await globalThis.crypto.subtle.digest("SHA-256", input);
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 function byteInput(value, name) {
 	if (!(value instanceof Uint8Array)) throw new TypeError(`Expected${name}Uint8Array`);
 	if (!value.byteLength || value.byteLength > MAX_INPUT_BYTES$1) throw new RangeError(`${name}LimitExceeded`);
@@ -37091,9 +37097,7 @@ async function openDocument(options = {}) {
 	const input = byteInput(bytes, "Document");
 	if (expectedSha256 !== void 0 && (typeof expectedSha256 !== "string" || !/^[a-f0-9]{64}$/.test(expectedSha256))) throw new TypeError("InvalidExpectedSha256");
 	const binary = byteInput(wasm, "Wasm");
-	if (!globalThis.crypto?.subtle) throw new Error("WebCryptoUnavailable");
-	const digest = await globalThis.crypto.subtle.digest("SHA-256", input);
-	const sourceSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	const sourceSha256 = await documentSha256(input);
 	if (expectedSha256 !== void 0 && sourceSha256 !== expectedSha256) throw new Error("SourceSha256Mismatch");
 	const detected = detectDocumentFormat(input);
 	if (detected !== "hwp5" && detected !== "hwpx") throw new TypeError("InvalidDocumentFormat");
@@ -44146,17 +44150,20 @@ var init_common = __esmMin((() => {
 	init_common$2();
 }));
 // ../../js/hwpx-convert.mjs
-function lossesOf(text) {
+function lossesOf(text, entry) {
 	const rows = JSON.parse(text);
 	if (!Array.isArray(rows)) throw Error("InvalidConversionLosses");
-	return Object.freeze(rows.map(({ kind, count, section, paragraph }) => {
+	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation }) => {
+		if ((preservedEmptyPicture !== void 0 || preservedEmptyEquation !== void 0) && (entry !== "hwp5_convert" || kind !== "missing_binary" || rows.length !== 1 || preservedEmptyPicture !== void 0 && preservedEmptyEquation !== void 0 || (preservedEmptyPicture ?? preservedEmptyEquation) !== true)) throw Error("InvalidConversionLosses");
 		if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1) throw Error("InvalidConversionLosses");
 		if (!place(section) || !place(paragraph)) throw Error("InvalidConversionLosses");
 		return Object.freeze({
 			kind,
 			count,
 			...section !== void 0 && { section },
-			...paragraph !== void 0 && { paragraph }
+			...paragraph !== void 0 && { paragraph },
+			...preservedEmptyPicture && { preservedEmptyPicture },
+			...preservedEmptyEquation && { preservedEmptyEquation }
 		});
 	}));
 }
@@ -44193,7 +44200,7 @@ async function convert(source, bytes, entry) {
 		const text = memory.copy(wasm.hwpx_convert_losses_ptr(), wasm.hwpx_convert_losses_len());
 		return {
 			bytes: converted,
-			losses: lossesOf(new TextDecoder().decode(text))
+			losses: lossesOf(new TextDecoder().decode(text), entry)
 		};
 	} finally {
 		wasm.hwpx_convert_free();
@@ -44291,7 +44298,13 @@ async function wholeDocument(convert, wasm, bytes, report) {
 		].includes(error.message);
 		throw new DocumentConversionError(known ? error.message : "UnsupportedDocumentConversion", report, { cause: error });
 	}
-	const { losses } = converted;
+	let { losses } = converted;
+	if (report.targetFormat === "hwp5" && losses.length === 1 && losses[0].kind === "missing_binary" && (losses[0].preservedEmptyPicture === true && losses[0].preservedEmptyEquation === void 0 || losses[0].preservedEmptyEquation === true && losses[0].preservedEmptyPicture === void 0)) {
+		report.sourceWarnings = losses;
+		report.warningCount = losses[0].count;
+		report.warningCodes = [losses[0].preservedEmptyEquation ? "PreservedEmptyEquation" : "PreservedEmptyPicture"];
+		losses = [];
+	}
 	delete report.bodyParagraphs;
 	delete report.emptyParagraphs;
 	Object.assign(report, {
@@ -44304,6 +44317,32 @@ async function wholeDocument(convert, wasm, bytes, report) {
 	if (losses.length && report.lossPolicy === "reject") throw new DocumentConversionError("ConversionLossRejected", report);
 	if (!converted.bytes.byteLength || converted.bytes.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes) throw new DocumentConversionError("InvalidConvertedDocumentOutput", report);
 	return converted.bytes;
+}
+async function normalizedCopy(wasm, bytes) {
+	const sdk = await createExperimentalHwp5Editor(wasm, bytes, { normalizeObservedCfb: true });
+	try {
+		const info = sdk.normalizationInfo();
+		const allowed = /* @__PURE__ */ new Set([
+			"original_root_created",
+			"zero_fat_tail_slots",
+			"zero_mini_tail_slots",
+			"zero_unused_entries"
+		]);
+		if (!info.normalized || !info.deviations) throw new Error("RepairedSourceUnsupported");
+		const deviations = {};
+		for (const [name, value] of Object.entries(info.deviations)) {
+			if (value === 0 || value === "0") continue;
+			if (!allowed.has(name) || typeof value !== "number" && typeof value !== "string") throw new Error("RepairedSourceUnsupported");
+			deviations[name] = value;
+		}
+		if (!Object.keys(deviations).length) throw new Error("RepairedSourceUnsupported");
+		return {
+			bytes: sdk.save().bytes,
+			deviations
+		};
+	} finally {
+		sdk.close();
+	}
 }
 async function convertDocument(input = {}, dependencies = {}) {
 	if (!input || typeof input !== "object") throw new TypeError("InvalidConversionInput");
@@ -44321,11 +44360,24 @@ async function convertDocument(input = {}, dependencies = {}) {
 	const create = dependencies.createDocument ?? createDocument;
 	const toHwpx = dependencies.toHwpx ?? convertHwp5ToHwpx;
 	const sourceBytes = Uint8Array.from(bytes);
-	const document = await open({
-		bytes,
-		wasm: binary,
-		expectedSha256
-	});
+	let document;
+	let copy;
+	let originalSha256;
+	try {
+		document = await open({
+			bytes: sourceBytes,
+			wasm: binary,
+			expectedSha256
+		});
+	} catch (error) {
+		if (dependencies.openDocument || to !== "hwpx" || lossPolicy === "text-only" || !(error instanceof Error) || error.message !== "RepairedSourceUnsupported" || detectDocumentFormat(sourceBytes) !== "hwp5") throw error;
+		originalSha256 = await documentSha256(sourceBytes);
+		copy = await normalizedCopy(binary, sourceBytes);
+		document = await openDocument({
+			bytes: copy.bytes,
+			wasm: binary
+		});
+	}
 	let source;
 	const report = {
 		lossPolicy,
@@ -44347,13 +44399,31 @@ async function convertDocument(input = {}, dependencies = {}) {
 		const { format: sourceFormat, sourceSha256, sectionCount, sdk } = document;
 		source = {
 			format: sourceFormat,
-			sourceSha256
+			sourceSha256: originalSha256 ?? sourceSha256
 		};
 		report.sourceFormat = sourceFormat;
 		if (!["hwp5", "hwpx"].includes(sourceFormat)) throw new DocumentConversionError("InvalidConversionSourceFormat", report);
 		if (sourceFormat === to) throw new DocumentConversionError("SameDocumentFormat", report);
-		if (lossPolicy !== "text-only") whole = await wholeDocument(to === "hwpx" ? toHwpx : dependencies.toHwp5 ?? convertHwpxToHwp5, binary, sourceBytes, report);
-		else {
+		if (lossPolicy !== "text-only") {
+			const convert = to === "hwpx" ? toHwpx : dependencies.toHwp5 ?? convertHwpxToHwp5;
+			if (copy) {
+				report.sourceNormalization = copy.deviations;
+				report.warningCodes = ["NormalizedCfbCopy"];
+				report.warningCount = 1;
+			}
+			whole = await wholeDocument(convert, binary, copy?.bytes ?? sourceBytes, report);
+			if (copy) {
+				const checked = await openDocument({
+					bytes: whole,
+					wasm: binary
+				});
+				try {
+					if (checked.format !== to || checked.sectionCount !== sectionCount) throw new DocumentConversionError("InvalidConvertedDocumentOutput", report);
+				} finally {
+					await checked.close();
+				}
+			}
+		} else {
 			const model = await collect({
 				format: sourceFormat,
 				sourceSha256,
@@ -44415,6 +44485,7 @@ async function convertDocument(input = {}, dependencies = {}) {
 var OMITTED, DocumentConversionError;
 var init_document_convert = __esmMin((() => {
 	init_engine();
+	init_hwp5_editor();
 	init_document_model();
 	init_common();
 	init_document_create();
