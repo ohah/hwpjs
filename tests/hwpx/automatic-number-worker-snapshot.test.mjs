@@ -28,8 +28,22 @@ test('Worker queries automatic number sites once per refresh and never across hi
   const load = await h.send({ kind: 'load', format: 'hwpx', bytes: input });
   assert.equal(load.error, undefined);
   assert.equal(calls, 1);
-  assert.equal((await h.send({ kind: 'enable' })).error, undefined);
-  assert.equal(calls, 2);
+  const enabled = await h.send({ kind: 'enable' });
+  assert.equal(enabled.error, undefined);
+  // Enabling history keeps the loaded numbers until the first edit.
+  const numbers = (content) => content.paragraphs.flatMap((p) => p.automaticNumberPrefixes ?? []);
+  assert.equal(numbers(load.content).length, 4);
+  assert.deepEqual(numbers(enabled.content), numbers(load.content));
+  for (const key of [
+    'createdCellPropertiesAvailable',
+    'createdCellVerticalAlignmentAvailable',
+    'createdCellDiagonalAvailable',
+  ]) {
+    assert.equal(load.content[key], false, key);
+    assert.equal(enabled[key], true, key);
+    assert.equal(enabled.content[key], enabled[key], key);
+  }
+  assert.equal(calls, 1);
   const paragraph = load.content.paragraphs.find(
     (row) => row.plainEditable && row.automaticNumberPrefixes?.length,
   );
@@ -47,12 +61,12 @@ test('Worker queries automatic number sites once per refresh and never across hi
     ).error,
     undefined,
   );
-  assert.equal(calls, 3);
+  assert.equal(calls, 2);
   const saved = Buffer.from((await h.send({ kind: 'save' })).bytes);
   assert.equal((await h.send({ kind: 'undo' })).error, undefined);
-  assert.equal(calls, 4);
+  assert.equal(calls, 3);
   assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), input);
   assert.equal((await h.send({ kind: 'redo' })).error, undefined);
-  assert.equal(calls, 5);
+  assert.equal(calls, 4);
   assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), saved);
 });

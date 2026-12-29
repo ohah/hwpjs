@@ -156,7 +156,7 @@ import { attachHwp5Forms } from './hwp5-form-content.mjs';
 import { attachHwp5FormProperties } from './hwp5-form-property-content.mjs';
 import { attachHwpxTables } from './hwpx-table-content.mjs';
 import { attachHwpxTableBorders } from './hwpx-table-border-content.mjs';
-import { attachCreatedTables } from './created-table-content.mjs';
+import { attachCreatedTableAbilities, attachCreatedTables } from './created-table-content.mjs';
 import { attachDrawingTextBindings } from './drawing-text-content.mjs';
 import { withOpenedTables } from './stated-table-height.mjs';
 import { withOpenedTextBoxes } from './text-box-growth.mjs';
@@ -5827,7 +5827,14 @@ export function createReaderRuntime({
               reusableLoad.protectionRemoved === protectionRemoved &&
               reusableLoad.createdTablesPending === hwpxCreatedTablesPending &&
               Object.keys(message).every((key) => ['kind', 'origin', 'requestId'].includes(key))
-                ? stampPictures(reusableLoad.content)
+                ? stampPictures(
+                    // The load snapshot predates history. Only refresh editing capabilities.
+                    attachCreatedTableAbilities(
+                      editor,
+                      reusableLoad.content,
+                      reusableLoad.content.tableCreationAvailable,
+                    ),
+                  )
                 : hwpxDisplay(),
           });
           return;
