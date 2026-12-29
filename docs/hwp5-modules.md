@@ -526,7 +526,7 @@
 
 [HWPX 셀 배경 이미지 바이트](table-background-source-bytes.md)는 source 셀/헤더/OPF/ZIP 소유권과 공개/Worker 조회 수명을 다룹니다. Canvas 표시와 HWP5 배경은 별도입니다.
 
-[HWPX 표 이미지 배경 Canvas](table-image-backgrounds.md)은 그림과 배경의 bitmap 예산/요청 수명, 16모드 표시와 실제 빈 셀 입력/저장 검증을 소유합니다. HWP5 이미지 배경은 별도 미완료입니다.
+[HWPX 표 이미지 배경 Canvas](table-image-backgrounds.md)은 그림과 배경의 bitmap 예산/요청 수명, 16모드 표시와 실제 빈 셀 입력/저장 검증을 소유합니다. HWP5의 셀에 직접 연결된 이미지 배경은 [셀 배경과 테두리](hwp5-table-border-paint.md)를 따릅니다.
 
 - [HWP5 텍스트 페이지 적합 높이](hwp5-text-page-fit.md) — 가시 높이와 advance 분리·배포/noori 실측.
 

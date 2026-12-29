@@ -142,3 +142,58 @@ test('opaque HWP5 image fills require direct cell ownership and a paint-free zon
   picture.effect = 2;
   assert.equal(plan().error, 'UnsupportedHwp5TableFill');
 });
+
+test('원본에 내장된 15번 배경 그림은 셀에서만 비율을 유지하고 현재 셀의 자원을 다시 읽는다', async () => {
+  const { readHwp5TableBackgroundBytes } =
+    await import('../../web/preview/hwp5-table-border-plan.mjs');
+  const image = {
+    ...style(),
+    fill_flags: 2,
+    pattern: null,
+    alpha: { pattern: null, gradient: null, image: 0 },
+    image: { mode: 15, picture: { brightness: 0, contrast: 0, effect: 0, bin_data_id: 14 } },
+  };
+  const layoutSource = { table_record_node: 2, table_extra_bytes: 0, zone_count: 0 };
+  const cell = {
+    listNode: 3,
+    layoutSource: { table_record_node: 2, list_node: 3, border_fill_id: 1 },
+  };
+  const content = {
+    hwp5BorderFillSources: [image],
+    tables: [{ section: 2, tableNode: 2, layoutSource, cells: [cell] }],
+  };
+  const plan = () => hwp5TableBorderPaintIndex(content).cells.get('2:2:3');
+  const editor = {
+    cellLayoutSources: () => [cell.layoutSource],
+    tableLayoutSources: () => [layoutSource],
+    borderFillSources: () => [image],
+    binaryResource: (id, { maxBytes }) => [id, maxBytes],
+  };
+  const read = () => readHwp5TableBackgroundBytes(editor, 2, 3);
+  assert.equal(hwp5TableBorderPaintPlan(image).error, 'UnsupportedHwp5TableFill');
+  assert.deepEqual(plan().fill, {
+    state: 'image',
+    mode: 'ZOOM',
+    resourceId: '14',
+    rasterParity: 'unverified',
+  });
+  assert.deepEqual(read(), [14, 32 * 1024 * 1024]);
+  image.image.picture.bin_data_id = 15;
+  assert.equal(plan().fill.resourceId, '15');
+  assert.equal(read()[0], 15);
+  for (const patch of [
+    { image: { ...image.image, mode: 16 } },
+    { alpha: { ...image.alpha, image: 1 } },
+    { fill_flags: 3, pattern: style().pattern },
+    { image: { ...image.image, picture: { ...image.image.picture, bin_data_id: 0 } } },
+  ]) {
+    const original = { ...image };
+    Object.assign(image, patch);
+    assert.equal(plan().error, 'UnsupportedHwp5TableFill');
+    assert.throws(read, /MissingHwp5TableImageFill/);
+    Object.assign(image, original);
+  }
+  layoutSource.table_extra_bytes = 1;
+  assert.equal(plan().error, 'UnsupportedHwp5TableImageOwner');
+  assert.throws(read, /UnsupportedHwp5TableImageOwner/);
+});

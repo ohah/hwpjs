@@ -20,7 +20,7 @@ const borderStroke = (border, edge) =>
     widthMm: widths[border?.width],
     color: colorrefCss(border?.color),
   });
-export function hwp5TableBorderPaintPlan(style) {
+export function hwp5TableBorderPaintPlan(style, { cellImage = false } = {}) {
   let fill, diagonal;
   const fail = (error) => ({
     state: 'unavailable',
@@ -32,8 +32,13 @@ export function hwp5TableBorderPaintPlan(style) {
     return fail('UnsupportedHwp5TableFill');
   const hasImage = [2, 3, 6].includes(style.fill_flags);
   const picture = style.image?.picture;
-  // The last name belongs to HWPX alone.
-  const mode = TABLE_IMAGE_MODES.slice(0, -1)[style.image?.mode];
+  // Table 31 labels 15 as NONE. Viewer prints embedded, image-only
+  // cell fills with that value at their original aspect ratio.
+  const code = style.image?.mode;
+  const mode =
+    Number.isInteger(code) && (code < 15 || (code === 15 && cellImage))
+      ? TABLE_IMAGE_MODES[code]
+      : undefined;
   // A fill under the picture is not painted, so the picture has to cover it.
   const alone = style.fill_flags === 2;
   const tone =
@@ -221,7 +226,7 @@ export function hwp5TableBorderPaintIndex(content) {
             ? { state: 'none' }
             : !bound || !style
               ? { state: 'unavailable', error: 'MissingHwp5TableBorderSource' }
-              : hwp5TableBorderPaintPlan(style);
+              : hwp5TableBorderPaintPlan(style, { cellImage: true });
       index.cells.set(
         key,
         plan.fill?.state === 'image' &&
@@ -254,7 +259,7 @@ export function readHwp5TableBackgroundBytes(editor, section, listNode) {
   const styles = new Map(rows.map((style) => [style.id, style]));
   if (tables.length !== 1 || styles.size !== rows.length || !permitsCellImage(tables[0], styles))
     throw new Error('UnsupportedHwp5TableImageOwner');
-  const plan = hwp5TableBorderPaintPlan(styles.get(cell.border_fill_id));
+  const plan = hwp5TableBorderPaintPlan(styles.get(cell.border_fill_id), { cellImage: true });
   if (plan?.fill?.state !== 'image') throw new Error('MissingHwp5TableImageFill');
   return editor.binaryResource(Number(plan.fill.resourceId), { maxBytes: 32 * 1024 * 1024 });
 }
