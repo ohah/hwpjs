@@ -4,6 +4,12 @@
 
 `normalizationInfo()`는 `{normalized,historyBaseline,deviations}`를 반환합니다. strict 입력은 false/original/null, 보정 입력은 true/normalized/보정 내역입니다. root creation 값은 JS 정밀도를 잃지 않는 문자열로 제공합니다. 원본 입력은 변경하지 않으며, 저장·undo 기준은 보정본입니다. 원본 컨테이너의 byte-exact 저장이나 원본 조판 동치를 약속하지 않습니다. 새 레코드 의미를 합성하거나 부족한 구역을 생성하지 않습니다.
 
+## CLI와 MCP의 HWPX 변환
+
+`convert --to hwpx`와 `convert_document`에서 전체 문서를 변환할 때만 보정한 복사본을 사용할 수 있습니다. 원본의 SHA-256을 확인한 뒤 편집 열기가 `RepairedSourceUnsupported`로 거부된 경우에 한합니다. 루트 생성 시각, FAT·MiniFAT 끝의 0 슬롯, 0으로 채워진 미사용 디렉터리 항목만 허용합니다. 그 밖의 편차가 하나라도 있으면 거부합니다.
+
+보정한 HWP를 엄격 모드로 다시 열고, 변환한 HWPX도 열어 형식과 구역 수를 확인합니다. `sourceSha256`은 원본 해시입니다. 보고서의 `warningCodes`에 `NormalizedCfbCopy`, `sourceNormalization`에 값이 있는 보정 내역이 남습니다. 원본을 수정하지 않으며 일반 편집 열기, `text-only`, 암호화·배포용 문서의 처리 조건은 유지합니다.
+
 ## 책임과 실패 경계
 
 `normalized_open.zig`는 기존 `cfb/observed_repairs.zig`와 `Session.open/openDistribution`을 조합합니다. `text_source.cfb_limits`를 공유하므로 읽기·보정 열기의 입력/스트림 한도 값은 한 곳에서 관리합니다. 원래 strict로 유효한 입력은 재작성하지 않습니다. 관측 보정 대상 밖 오류·손상·한도·OOM은 그대로 거부합니다.
