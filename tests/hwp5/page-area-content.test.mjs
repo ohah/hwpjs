@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachHwp5PageAreas, hwp5PageArea } from '../../web/preview/hwp5-page-area-content.mjs';
+import { projectHwp5ColumnFlow } from '../../web/preview/hwp5-column-flow.mjs';
+
 const source = {
   kind: 'header',
   owner_node: 1,
@@ -45,7 +47,8 @@ test('page area mapping preserves source flags and refuses unknown semantics', (
     }
   for (const patch of [
     { control_attributes: 3 },
-    { control_attributes: 4 },
+    { control_attributes: 7 },
+    { control_attributes: 0x100000000 },
     { list_attributes: 96 },
     { list_unknown: null },
     { text_references: 1 },
@@ -85,4 +88,87 @@ test('zero page-area height remains explicit in HWP5 projection', () => {
     before = structuredClone(input);
   assert.equal(hwp5PageArea(input).height, 0);
   assert.deepEqual(input, before);
+});
+
+test('header and footer application uses only table 141 page bits and retains raw flags', () => {
+  for (const kind of ['header', 'footer']) {
+    for (const high of [4, 0x3a0074, 0xfffffffc]) {
+      for (const [low, apply] of ['both', 'even', 'odd'].entries()) {
+        const row = Object.freeze({ ...source, kind, control_attributes: high + low });
+        const area = hwp5PageArea(row);
+        assert.equal(area.apply, apply);
+        assert.equal(area.uninterpreted_control_bits, high);
+        assert.equal(row.control_attributes, high + low);
+      }
+      assert.throws(() => hwp5PageArea({ ...source, kind, control_attributes: high + 3 }));
+    }
+  }
+});
+
+test('a plain page-area column begins in its own list, never the body', () => {
+  const column = {
+    section: 0,
+    current_paragraph: 1,
+    current_unit: 0,
+    display_unit: 0,
+    display_end: 1,
+    flags: 0x1004,
+    count: 1,
+    kind: 0,
+    direction: 0,
+    same_width: true,
+    spacing: 0,
+    columns: [],
+    line_type: 0,
+    line_width: 0,
+    color: 0,
+    extra_bytes: 0,
+  };
+  const project = (host, declaration = column, flags = 2, text = '\ufffc가') =>
+    projectHwp5ColumnFlow(
+      {
+        paragraphs: [{ section: 0, paragraph: 1, text }],
+        currentParagraphFlows: [
+          {
+            section: 0,
+            paragraph: 1,
+            host,
+            parent_node: 1,
+            list_node: 2,
+            break_flags: flags,
+          },
+        ],
+        columnDisplaySources: declaration ? [declaration] : [],
+        pageAreaSources: [{ ...source, section: 0, kind: host }],
+      },
+      { pageAreas: true },
+    );
+  for (const host of ['header', 'footer']) {
+    const [row] = project(host);
+    assert.equal(row.page_area.list_node, 2);
+    assert.equal(row.single_column, true);
+    assert.equal(row.column_declaration, null);
+    assert.deepEqual(row.column_changes, []);
+    assert.equal(row.break_flags, 2);
+    assert.throws(() => project(host, null));
+    assert.throws(() => project(host, column, 0));
+    assert.throws(() => project(host, column, 6));
+    assert.throws(() => project(host, column, 2, '가'));
+    for (const patch of [
+      { count: 2 },
+      { direction: 1 },
+      { kind: 1 },
+      { same_width: false },
+      { spacing: 2 },
+      { flags: 0x1008 },
+      { columns: [{}] },
+      { display_unit: 1 },
+      { current_unit: 1 },
+      { display_end: 2 },
+      { line_type: 1 },
+      { line_width: 1 },
+      { extra_bytes: 1 },
+    ])
+      assert.throws(() => project(host, { ...column, ...patch }), /UnsupportedHwp5PageAreaFlow/);
+  }
 });

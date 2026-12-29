@@ -160,7 +160,7 @@ test('stored body numbers participate in anchor coverage independently of page c
   });
 });
 
-test('figure restarts do not restart or suppress page numbering', () => {
+test('note and object restarts do not restart or suppress page numbering', () => {
   const paragraph = { section: 0, paragraph: 0, text: '\ufffc' };
   const row = { ...paragraph, kind: 'text', pageOrdinal: 0, startUnit: 0, endUnit: 1 };
   const control = {
@@ -182,11 +182,16 @@ test('figure restarts do not restart or suppress page numbering', () => {
   };
   const plan = (patch) =>
     planHwp5PageControls([{ ...control, ...patch }], [paragraph], [row], [{ ordinal: 0 }], 7);
-  const figure = plan({});
-  assert.equal(figure.state, 'planned');
-  assert.equal(figure.pages[0].number, 7);
-  assert.equal(figure.pages[0].pageNumberRestarted, false);
-  assert.equal(figure.pages[0].hidePageNumber, false);
+  for (const attributes of [1, 2, 3, 4, 5]) {
+    const result = plan({ attributes });
+    assert.equal(result.state, 'planned');
+    assert.equal(result.pages[0].number, 7);
+    assert.equal(result.pages[0].pageNumberRestarted, false);
+    assert.equal(result.pages[0].hidePageNumber, false);
+    assert.equal(plan({ attributes, number: 0 }).error, 'UnsupportedHwp5PageRestart');
+    assert.equal(plan({ attributes, unit: 1 }).error, 'InvalidHwp5PageControlOwner');
+  }
+  assert.equal(plan({ attributes: 6 }).error, 'UnsupportedHwp5PageRestart');
   assert.equal(plan({ attributes: 0 }).pages[0].number, 42);
   assert.equal(plan({ attributes: 0x13 }).error, 'UnsupportedHwp5PageRestart');
   assert.equal(plan({ number: 0 }).error, 'UnsupportedHwp5PageRestart');

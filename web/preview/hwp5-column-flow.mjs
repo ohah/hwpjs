@@ -1,3 +1,4 @@
+import { tableCellOwnerLookup } from './table-cell-owner-index.mjs';
 import { hwp5TablePagination } from './hwp5-table-geometry.mjs';
 import { hwp5PageArea } from './hwp5-page-area-content.mjs';
 import { validateHwp5OwnedColumnBreak } from './hwp5-owned-column-break.mjs';
@@ -24,6 +25,28 @@ export function hwp5ColumnContext(source) {
     sizes: source.columns.map((row) => ({ ...row })),
   };
 }
+// A leading one-column declaration belongs to this page-area list. It
+// occupies one display unit and does not change the body's column context.
+function plainPageAreaColumn(source, declaration, paragraph) {
+  return (
+    source.break_flags === 2 &&
+    declaration?.current_unit === 0 &&
+    declaration.display_unit === 0 &&
+    declaration.display_end === 1 &&
+    paragraph.text?.[0] === '\ufffc' &&
+    declaration.flags === 0x1004 &&
+    declaration.kind === 0 &&
+    declaration.direction === 0 &&
+    declaration.count === 1 &&
+    declaration.same_width === true &&
+    declaration.spacing === 0 &&
+    Array.isArray(declaration.columns) &&
+    declaration.columns.length === 0 &&
+    declaration.line_type === 0 &&
+    declaration.line_width === 0 &&
+    declaration.extra_bytes === 0
+  );
+}
 const bodyFlow = (source, start, end, changes) => ({
   ...source,
   host: 'body',
@@ -47,6 +70,7 @@ export function projectHwp5ColumnFlow(
     if (declarations.has(key)) throw new Error('AmbiguousHwp5ColumnFlow');
     declarations.set(key, source);
   }
+  const cellOwner = tableCellOwnerLookup({ firstListOnly: true });
   const effective = new Map(),
     rows = [];
   for (const source of content.currentParagraphFlows ?? []) {
@@ -143,7 +167,11 @@ export function projectHwp5ColumnFlow(
             row.owner_node === source.parent_node,
         );
         if (!area) throw new Error('MissingHwp5PageAreaSource');
-        if (declaration || source.break_flags !== 0) throw new Error('UnsupportedHwp5PageAreaFlow');
+        if (
+          (declaration || source.break_flags !== 0) &&
+          !plainPageAreaColumn(source, declaration, paragraph)
+        )
+          throw new Error('UnsupportedHwp5PageAreaFlow');
         rows.push({
           ...source,
           page_area: hwp5PageArea(area),
@@ -162,9 +190,8 @@ export function projectHwp5ColumnFlow(
       const table = content.tables?.find(
         (row) => row.section === source.section && row.tableNode === paragraph.tableCell.tableNode,
       );
-      const cell = table?.cells.find((row) => row.listNode === source.list_node);
-      if (!cell || !cell.paragraphs.includes(source.paragraph) || !cell.layoutSource)
-        throw new Error('MissingHwp5CellFlowSource');
+      const cell = cellOwner(table, source.list_node, source.paragraph);
+      if (!cell?.layoutSource) throw new Error('MissingHwp5CellFlowSource');
       const scope = `${source.section}:cell:${source.list_node}`;
       let column = effective.get(scope) ?? null;
       if (declaration) {

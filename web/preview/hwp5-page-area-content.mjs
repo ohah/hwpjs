@@ -50,7 +50,6 @@ export function hwp5PageArea(source) {
   if (
     !source ||
     !['header', 'footer'].includes(source.kind) ||
-    (source.control_attributes & ~3) !== 0 ||
     (source.control_attributes & 3) === 3 ||
     (source.list_attributes & ~0x60) !== 0 ||
     ((source.list_attributes >> 5) & 3) === 3 ||
@@ -74,7 +73,11 @@ export function hwp5PageArea(source) {
     ![0, 16].includes(source.list_extra_bytes)
   )
     throw new Error('UnsupportedHwp5PageAreaExtension');
+  // Table 141 assigns only the low two bits to page selection. Keep the
+  // other bits visible to diagnostics, without modifying the source record.
+  const other = (source.control_attributes & ~3) >>> 0;
   return {
+    ...(other && { uninterpreted_control_bits: other }),
     owner_node: source.owner_node,
     list_node: source.list_node,
     apply: ['both', 'even', 'odd'][source.control_attributes & 3],

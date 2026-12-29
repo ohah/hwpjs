@@ -59,10 +59,9 @@ export function planHwp5PageControls(controls, paragraphs, rows, pages, startPag
         return fail('MissingHwp5PageControlPage');
       if (control.kind === 'parity') return fail('UnsupportedHwp5PageParityControl');
       if (control.kind === 'restart') {
-        if (control.number < 1 || (control.attributes !== 0 && control.attributes !== 3))
-          return fail('UnsupportedHwp5PageRestart');
-        // Figure labels render their stored values. A figure restart has no page-counter effect.
-        if (control.attributes === 3) continue;
+        if (control.number < 1 || control.attributes > 5) return fail('UnsupportedHwp5PageRestart');
+        // Tables 143–144. Notes, figures, tables and equations have independent counters.
+        if (control.attributes !== 0) continue;
       }
       if (control.kind === 'hide' && (control.attributes & ~63) !== 0)
         return fail('UnsupportedHwp5PageHide');

@@ -1,3 +1,4 @@
+import { tableCellOwnerLookup } from './table-cell-owner-index.mjs';
 import { validGroupContext } from '../../js/hwpx-group-context.mjs';
 const key = (section, node) => `${section}:${node}`;
 
@@ -74,6 +75,7 @@ export function partitionPageAreaOwnership(content) {
       groups.set(groupId, group);
       roots.set(id, group);
     }
+    const cellOwner = tableCellOwnerLookup();
     const memo = new Map(),
       visiting = new Set();
     const owner = (id) => {
@@ -121,13 +123,7 @@ export function partitionPageAreaOwnership(content) {
           }
           throw error;
         }
-        if (
-          paragraph.tableCell &&
-          object.cells?.filter(
-            (cell) =>
-              cell.listNode === link.listNode && cell.paragraphs?.includes(paragraph.paragraph),
-          ).length !== 1
-        )
+        if (paragraph.tableCell && !cellOwner(object, link.listNode, paragraph.paragraph))
           throw new Error('InvalidPageAreaCellOwnership');
         if (paragraph.drawingText && object.source?.text?.list_node !== link.listNode)
           throw new Error('InvalidPageAreaDrawingOwnership');
