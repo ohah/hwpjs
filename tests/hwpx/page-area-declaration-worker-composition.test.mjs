@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from '../../tools/oracle-process.mjs';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
@@ -115,29 +116,73 @@ sys.stdout.buffer.write(output.getvalue())
       const saved = (await send({ kind: 'save' })).bytes;
       inspect((await send({ kind: 'load', format: 'hwpx', bytes: saved })).content);
       assert.deepEqual(input, original);
+      // The portable inputs are minimal contracts for individual parsers.
+      // Verify their exact bytes and diagnostics separately from full documents.
+      const fragments = new Map([
+        ['background.hwpx', 'MissingStyleAttribute'],
+        ['chart.hwpx', 'MissingReferenceList'],
+        ['runless.hwpx', 'MissingParagraphShapeReference'],
+      ]);
+      const pinned = JSON.parse(
+        readFileSync('tools/testing/portable_five/expected-sha256.json', 'utf8'),
+      ).generatedFiles;
+      const prefix = 'src/testing/fixtures/portable-five/';
       let loaded = 0,
-        refused = 0;
+        refused = 0,
+        partial = 0,
+        chartDocuments = 0;
       for (const path of trackedHwpxFiles()) {
-        await self.onmessage({ data: { kind: 'load', format: 'hwpx', bytes: readFileSync(path) } });
+        const bytes = readFileSync(path);
+        const name = path.startsWith(prefix) ? path.slice(prefix.length) : null;
+        if (fragments.has(name))
+          assert.equal(
+            createHash('sha256').update(bytes).digest('hex'),
+            pinned.find((row) => row.path === name)?.sha256,
+            path,
+          );
+        await self.onmessage({ data: { kind: 'load', format: 'hwpx', bytes } });
         assert.equal(replies.length, 1);
         const reply = replies.shift();
+        if (fragments.has(name)) {
+          assert.equal(reply.error, fragments.get(name), path);
+          partial++;
+          continue;
+        }
         if (reply.error) {
+          assert.equal(path, 'legacy/rust/crates/hwp-core/tests/fixtures/password-12345.hwpx');
           assert.equal(reply.error, 'EncryptedDocument', path);
           refused++;
           continue;
         }
+        const resources = new Map();
+        for (const { section, wrapper } of reply.content.chartTargets ?? []) {
+          const resource = await send({ kind: 'chart-display', section, wrapper });
+          assert.equal(resource.chart?.kind, 'chart_display', path);
+          resources.set(`${section}:${wrapper}`, { value: resource.chart });
+        }
+        if (resources.size) chartDocuments++;
         const style = createTextStyle(reply.content, '16px sans-serif');
-        const layout = layoutPageContent(reply.content, (text, p, u, k) => ({
-          width: text.length * 8,
-          height: style.fontHeight(p, u, k),
-        }));
+        const layout = layoutPageContent(
+          reply.content,
+          (text, p, u, k) => ({
+            width: text.length * 8,
+            height: style.fontHeight(p, u, k),
+          }),
+          20000,
+          { chartDisplay: (section, wrapper) => resources.get(`${section}:${wrapper}`) },
+        );
         assert.equal(layout.state, 'paginated', path + ':' + layout.error);
         loaded++;
       }
+      assert.equal(partial, fragments.size);
+      assert.equal(refused, 1);
+      assert.ok(chartDocuments > 0);
       t.diagnostic(
         JSON.stringify({
           loaded,
+          chartDocuments,
           refused,
+          partial,
           scope: 'tracked fixed-metric page availability, not all editing or Hancom equality',
         }),
       );

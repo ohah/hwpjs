@@ -91,8 +91,21 @@ test('actual header/footer document retains repeated source owners through body 
       '새본문😀<&',
     );
     const saved = (await send({ kind: 'save' })).bytes;
-    assert.deepEqual((await send({ kind: 'undo' })).content, split.content);
-    assert.deepEqual((await send({ kind: 'redo' })).content, changed);
+    // A full history read issues a fresh image-cache stamp. Check its
+    // progression separately and compare all of the document, including pictures.
+    let stamp = changed.pictureStamp;
+    for (const [kind, expected] of [
+      ['undo', split.content],
+      ['redo', changed],
+    ]) {
+      const reply = await send({ kind });
+      assert.equal(reply.changed, true);
+      const current = reply.content;
+      assert.ok(Number.isSafeInteger(current.pictureStamp) && current.pictureStamp > stamp);
+      stamp = current.pictureStamp;
+      assert.deepEqual(current, { ...expected, pictureStamp: stamp });
+      inspect(current);
+    }
     await send({ kind: 'load', format: 'hwpx', bytes: saved });
     const restored = (await send({ kind: 'enable' })).content;
     inspect(restored);
