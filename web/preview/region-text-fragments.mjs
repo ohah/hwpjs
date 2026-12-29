@@ -75,7 +75,7 @@ export function regionTextFragments(
       next = first;
       const boundaries = [{ unit, x: prefix?.width ?? 0 }],
         lineWidth = createTextLineWidth(boundaries, prefix?.width ?? 0),
-        breaker = createLineBreaker({ paragraphShape }, text),
+        breaker = createLineBreaker({ paragraphShape }, text, 0, prefix),
         tabs = createTabRowState();
       const fragment = () => ({
         x: region.x,

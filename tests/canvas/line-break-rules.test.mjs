@@ -106,6 +106,39 @@ test('spaces give way before a line breaks, each of them by the same share', () 
   assert.deepEqual(lines('가 나 다 라 마 바 사아', 10.5, tight), ['가 나 다 라 마 바 ', '사아']);
 });
 
+test('the space after a retained note number gives way as it does after an in-text number', () => {
+  const tight = { ...letters, condense: 20 };
+  const p = paragraph(' 가나다', tight);
+  const source = {
+    values: { num: 1, type_known: true },
+    format: { raw: ['DIGIT', '', '', ''], type_known: true, supscript: false },
+  };
+  p.automaticNumberPrefixes = [{ source }];
+  const width = 39;
+  const [whole] = layoutContent({ format: 'hwpx', paragraphs: [p] }, width, measure, 100, {
+    documentBody: true,
+  }).rows;
+  const first = nextTextRow(p, 0, width, measure, { minimumTextHeight: 0 });
+  const mark = nextTextRow(paragraph('\ufffc 가나다', tight), 0, width, measure, {
+    minimumTextHeight: 0,
+  });
+  assert.equal(mark.text, '\ufffc 가나');
+  for (const row of [whole, first]) {
+    assert.equal(row.text, mark.text.slice(1));
+    assert.deepEqual(
+      row.boundaries.map((b) => b.x),
+      mark.boundaries.slice(1).map((b) => b.x),
+    );
+    assert.equal(row.startUnit, 0);
+  }
+  const line = regionTextFragments(p.text, 0, [{ x: 0, width }], measure, {
+    numberPrefix: whole.numberPrefix,
+    paragraphShape: p.paragraphShape,
+  });
+  assert.equal(line.endUnit, 3);
+  assert.equal(nextTextRow(paragraph(' 가나다', tight), 0, 29, measure).text, ' 가');
+});
+
 test('a paragraph set to one line keeps every letter on it and moves them closer', () => {
   const single = { ...letters, singleLine: true };
   const text = '우리나라 최초로 발사체를';

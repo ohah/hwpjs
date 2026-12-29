@@ -202,7 +202,7 @@ export function layoutContent(
         boundaries = [{ unit: startUnit, x: prefix?.width ?? 0 }];
         lineWidth = createTextLineWidth(boundaries, prefix?.width ?? 0);
         tabs = createTabRowState();
-        breaker = createLineBreaker(p, p.text, sourceStart);
+        breaker = createLineBreaker(p, p.text, sourceStart, prefix);
       };
       beginLine(numberPrefix);
       const geometry = () =>

@@ -28,10 +28,27 @@ import { characterBorderPlans } from './character-borders.mjs';
 const bodyKinds = new Set(['text', 'paragraph-marker']);
 
 /** 언어별 글꼴·크기·장평을 고를 때 볼 글자. 머리표는 본문이 아니라 머리표 자신의 글자다. */
-const glyphSource = (paragraph, unit, kind) =>
-  kind === 'paragraph-marker'
-    ? { text: paragraphMarkerStyle(paragraph)?.text, unit: 0 }
-    : { text: paragraph?.text, unit };
+// In HWP the retained note mark precedes the first space. Mirror that
+// font context alone in HWPX, without adding an editable unit.
+const noteContexts = new WeakMap();
+function glyphSource(paragraph, unit, kind) {
+  if (kind === 'paragraph-marker') return { text: paragraphMarkerStyle(paragraph)?.text, unit: 0 };
+  const text = paragraph?.text;
+  if (
+    paragraph?.automaticNumberPrefixes?.length === 1 &&
+    typeof text === 'string' &&
+    (kind === 'text' || kind === 'number-prefix') &&
+    automaticNumberSource(paragraph, 0, 'number-prefix')
+  ) {
+    let context = noteContexts.get(paragraph);
+    if (context?.original !== text) {
+      context = { original: text, display: '\ufffc' + text };
+      noteContexts.set(paragraph, context);
+    }
+    return { text: context.display, unit: kind === 'number-prefix' ? 0 : unit + 1 };
+  }
+  return { text, unit };
+}
 
 export function createTextStyle(content, baseFont, { projectionMemo = false } = {}) {
   const fontCache = projectionMemo ? createProjectionFontCache() : null;
@@ -112,7 +129,8 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   resolve.letterKey = (paragraph, unit) => {
     const shape = shapeAt(paragraph, unit, 'text');
     if (!Number.isSafeInteger(shape?.id) || !Number.isSafeInteger(shape.height)) return null;
-    const language = languageAt(paragraph.text, unit);
+    const glyph = glyphSource(paragraph, unit, 'text');
+    const language = languageAt(glyph.text, glyph.unit);
     if (language === null) return null;
     const place = paragraph.drawingText || paragraph.tableCell ? 1 : 0;
     return ((shape.id * 8 + language) * 2 + place) * 1e6 + shape.height;
@@ -120,8 +138,14 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
   resolve.measuredWidth = (paragraph, unit, kind, text) =>
-    measuredWidth(shapeAt(paragraph, unit, kind), paragraph, unit, kind, text, () =>
-      resolve(paragraph, unit, kind),
+    measuredWidth(
+      shapeAt(paragraph, unit, kind),
+      paragraph,
+      unit,
+      kind,
+      text,
+      () => resolve(paragraph, unit, kind),
+      paragraph?.automaticNumberPrefixes?.length ? glyphSource(paragraph, unit, kind) : undefined,
     );
   resolve.horizontalScale = (paragraph, unit, kind = 'text') => {
     if (!bodyKinds.has(kind)) return 1;
@@ -139,18 +163,25 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       metrics.horizontalScale(shape.id, glyph.text, glyph.unit)
     );
   };
-  resolve.characterAdvance = (paragraph, unit, kind, width) =>
-    kind !== 'text'
-      ? width
-      : metrics.characterAdvance(shapeAt(paragraph, unit, kind)?.id, paragraph?.text, unit, width);
+  resolve.characterAdvance = (paragraph, unit, kind, width) => {
+    if (kind !== 'text') return width;
+    const glyph = glyphSource(paragraph, unit, kind);
+    return metrics.characterAdvance(
+      shapeAt(paragraph, unit, kind)?.id,
+      glyph.text,
+      glyph.unit,
+      width,
+    );
+  };
   resolve.script = script;
   /** The way down from the line to the letter. Lines under the text keep their place. */
   resolve.letterShift = (paragraph, unit) => {
     const shape = shapeAt(paragraph, unit, 'text'),
       size = points(shape);
+    const glyph = glyphSource(paragraph, unit, 'text');
     return size === null
       ? 0
-      : metrics.position(shape.id, paragraph?.text, unit) * size * (96 / 72) || 0;
+      : metrics.position(shape.id, glyph.text, glyph.unit) * size * (96 / 72) || 0;
   };
   resolve.emphasis = (paragraph, unit) =>
     emphasisMarks.size ? (emphasisMarks.get(shapeAt(paragraph, unit, 'text')?.id) ?? null) : null;

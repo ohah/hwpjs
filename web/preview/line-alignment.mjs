@@ -1,3 +1,4 @@
+import { retainedPrefixWidth } from './line-break-rules.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { paragraphAlignmentKey } from './paragraph-alignments.mjs';
 import { lineVisibleEndUnit } from './line-visible-end.mjs';
@@ -22,7 +23,7 @@ function narrowSpaces(row) {
   const visibleEnd = lineVisibleEndUnit(row.text, row.startUnit);
   const spaces = new Map();
   let total = 0,
-    right = 0;
+    right = retainedPrefixWidth(row.numberPrefix);
   for (let index = 1; index < points.length && points[index].unit <= visibleEnd; index++) {
     const before = points[index - 1];
     const text = row.text.slice(before.unit - row.startUnit, points[index].unit - row.startUnit);

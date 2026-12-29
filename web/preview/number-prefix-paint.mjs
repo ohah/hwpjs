@@ -1,4 +1,5 @@
 import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
+import { canvasGlyphGeometry, paintCanvasGlyph } from './canvas-glyph-geometry.mjs';
 import { pageTextLayer } from './page-text-layer.mjs';
 
 const targets = new WeakMap();
@@ -65,7 +66,12 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop,
   const previous = ctx.fillStyle;
   ctx.fillStyle = fontAt.color?.(paragraph, 0, 'number-prefix') ?? previous;
   try {
-    ctx.fillText(row.numberPrefix.text, rowLeft(row), top);
+    if (paragraph?.automaticNumberPrefixes?.length === 1 && fontAt.measuredWidth) {
+      const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, 0, 'number-prefix', marker.text);
+      paintCanvasGlyph(ctx, geometry, rowLeft(row), top, (x, y, text) =>
+        ctx.fillText(text ?? marker.text, x, y),
+      );
+    } else ctx.fillText(marker.text, rowLeft(row), top);
   } finally {
     ctx.fillStyle = previous;
   }

@@ -22,15 +22,21 @@ export function mayBreakBetween(before, after, { latinWord, hangulWord }) {
   return true;
 }
 
+// A retained automatic number starts the text just like its inline mark.
+// A paragraph marker has its own indent and does not start a word.
+export function retainedPrefixWidth(prefix) {
+  return prefix?.width > 0 && prefix.kind !== 'paragraph-marker' && prefix.text ? prefix.width : 0;
+}
+
 /**
  * Decides for one line which character is the first that no longer fits, and where the line ends
  * then. `text` is the paragraph and `offset` the unit of its first character.
  */
-export function createLineBreaker(paragraph, text, offset = 0) {
+export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
   const settings = paragraph?.paragraphShape?.lineBreak ?? NEW_PARAGRAPH;
   let given = 0,
-    inWord = false,
-    started = false,
+    inWord = retainedPrefixWidth(prefix) > 0,
+    started = inWord,
     full = false;
   // A paragraph set to one line ends it only where the text asks for a new one: 51 of 51 saved.
   const overflows = (lineWidth, measured, width) =>

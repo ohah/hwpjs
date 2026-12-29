@@ -1,6 +1,7 @@
 import { boldRoom, documentCharacterAdvance } from './document-character-advance.mjs';
 import { createCharacterFontSource } from './character-font-display.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
+import { automaticNumberSource } from './automatic-number-text.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 
 export function createMeasuredFontWidth(content) {
@@ -17,16 +18,16 @@ export function createMeasuredFontWidth(content) {
     const css = typeof cssFont === 'function' ? cssFont() : cssFont;
     return canvasFontSize(css)?.pixels * em || null;
   };
-  return (shape, paragraph, unit, kind, text, cssFont) => {
+  return (shape, paragraph, unit, kind, text, cssFont, glyph) => {
     // The boxed and circled numbers that Hancom Office keeps in a plane of its own fill a square.
     if (/^[\u{f0000}-\u{ffffd}]$/u.test(text) && paragraph?.text?.startsWith(text, unit))
       return numberWidth(shape, '①', cssFont);
     if (
       ['hwp5', 'hwpx'].includes(content.format) &&
-      kind === 'text' &&
+      ((kind === 'text' && paragraph?.text?.[unit] === '\ufffc') ||
+        (kind === 'number-prefix' && automaticNumberSource(paragraph, unit, kind))) &&
       typeof text === 'string' &&
       /^[0-9a-zA-Z*)(.]+$/.test(text) &&
-      paragraph?.text?.[unit] === '\ufffc' &&
       shape?.height > 0
     )
       return numberWidth(shape, text, cssFont);
@@ -42,7 +43,7 @@ export function createMeasuredFontWidth(content) {
       return null;
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
-    const source = sourceAt(shape.id, paragraph.text, unit),
+    const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit),
       metadata = source?.metadata;
     // Italic letters stand as far apart as the upright ones, and bold ones in most fonts.
     const bold = shape.bold === true ? boldRoom(source, text) : 0,
