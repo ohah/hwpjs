@@ -72,7 +72,10 @@ def main():
     result = {}
     for item in provenance["inputs"]:
         row = next(row for row in policy["files"] if row["id"] == item["parentId"])
-        parent = (ROOT / "apps/docs/docs/public/editor" / row["path"]).read_bytes()
+        parent_path = ROOT / "apps/docs/docs/public/editor" / row["path"]
+        if row["id"] == "image-insert-blank.hwp":
+            parent_path = directory / "fixtures/legacy-170" / row["id"]
+        parent = parent_path.read_bytes()
         fixture = (directory / "fixtures" / item["id"]).read_bytes()
         digest = lambda value: hashlib.sha256(value).hexdigest()
         require(len(parent) == row["bytes"] == item["parentBytes"] and digest(parent) == row["sha256"] == item["parentSHA256"], "existing approved policy parent bytes exact")

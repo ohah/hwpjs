@@ -23,11 +23,11 @@ const module = await runtime.createWasmModuleLoader({ fetch: async () => new Res
 
 // Whole-file hashes independently checked against the CFB and ZIP/XML
 // structures after insertion from these public blank fixtures. For HWP5
-// the sole change from the original insertion results is local version
-// 1 at byte 18 of the picture component, independent of the image type.
+// the blank fixture now has common, odd and even page borders (tag 75).
+// Old and new insertion results have identical picture and image data.
 const savedFiles = [
-  ['hwp5', 'png', 'fa3ba2a5d211f38ff6ad80d43e7c3b71430167ca80373958e163c05da04f092c'],
-  ['hwp5', 'jpg', 'ffc4794758e8a75928b6fe02293150d06a18a14af548b7bcba6542d20731d67f'],
+  ['hwp5', 'png', 'c0f1425cf581306f1534f5b446e5238b215cb4553c698f35813d2e03ad4d4612'],
+  ['hwp5', 'jpg', 'e8f73bd4dda220b52d8e6772b807f66dcfc2677b5d39b6be4871f726fe1b8ce2'],
   ['hwpx', 'png', '3beb9964f3a194f9d54ecac8ccc11949d1289fa141487028f6d070fd2b4ef255'],
   ['hwpx', 'jpg', '2917e05616ab6d2b149554a06ecbce53492f812f0c00931c687dc2ebe35814c7'],
 ];
@@ -1218,8 +1218,8 @@ test('public HWP5 keeps the first picture when adding a second to another cell',
         paragraphs[p.paragraph].tableCell.listNode,
       ]),
       [
-        [16, 11],
-        [23, 18],
+        [18, 13],
+        [25, 20],
       ],
     );
     assert.deepEqual(
@@ -1342,7 +1342,7 @@ for (const [format, file] of [
             );
             for (const field of ['source_unit', 'current_unit']) {
               const drawings = content.hwp5Drawings.map((d) =>
-                d.componentNode === 19 ? { ...d, anchor: { ...d.anchor, [field]: 4 } } : d,
+                d.componentNode === 21 ? { ...d, anchor: { ...d.anchor, [field]: 4 } } : d,
               );
               assert.throws(
                 () => printHwp5PictureSources({ ...content, hwp5Drawings: drawings }),

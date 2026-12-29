@@ -12,7 +12,7 @@ const cases = [_]Case{
     .{ .name = "nonuniform", .patch = .{ .width = 25000, .height = 18000 }, .size = .{ 25000, 18000 }, .section_sha = "88e87fe7f6e57cfd10ae45cfa09307352effb037b9815df6116dfbcec102143d" },
 };
 fn input() ![]u8 {
-    return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-chart-create.hwp", a, .limited(1_000_000));
+    return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/legacy-170/hwp5-chart-create.hwp", a, .limited(1_000_000));
 }
 fn read(s: *const edit.Session, revision: u32) !t.Observation {
     const rows = try s.hwp5ChartCandidates(a);

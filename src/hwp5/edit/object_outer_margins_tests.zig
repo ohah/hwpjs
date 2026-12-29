@@ -7,7 +7,8 @@ const History = @import("editor_history.zig").History;
 const Source = @import("../text_source.zig").Source;
 fn input(kind: margins.Kind) ![]u8 {
     const name = if (kind == .picture) "picture-resize.hwp" else "textbox.hwp";
-    const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/{s}", .{name});
+    const dir = if (std.mem.eql(u8, name, "picture-resize.hwp")) "tools/pages-demo/fixtures/legacy-170/" else "apps/docs/docs/public/editor/fixtures/";
+    const path = try std.mem.concat(a, u8, &.{ dir, name });
     defer a.free(path);
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8_000_000));
     errdefer a.free(bytes);

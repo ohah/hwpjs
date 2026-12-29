@@ -6,7 +6,7 @@ const t = @import("../../model/object_geometry.zig");
 const adapter = @import("chart_object_geometry.zig");
 const a = std.testing.allocator;
 fn input() ![]u8 {
-    return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-chart-create.hwp", a, .limited(1_000_000));
+    return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/legacy-170/hwp5-chart-create.hwp", a, .limited(1_000_000));
 }
 fn read(s: *const edit.Session, revision: u32) !t.Observation {
     const rows = try s.hwp5ChartCandidates(a);

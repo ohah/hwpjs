@@ -8,7 +8,7 @@ const Source = @import("../text_source.zig").Source;
 const anchors = [_]anchored.Anchor{ .top_left, .top_center, .top_right, .center_left, .center_right, .bottom_left, .bottom_center, .bottom_right };
 const fixed = [_][2]i64{ .{ 0, 0 }, .{ 1, 0 }, .{ 2, 0 }, .{ 0, 1 }, .{ 2, 1 }, .{ 0, 2 }, .{ 1, 2 }, .{ 2, 2 } };
 fn fixture() ![]u8 {
-    const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/picture-resize.hwp", a, .limited(8_000_000));
+    const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/legacy-170/picture-resize.hwp", a, .limited(8_000_000));
     defer a.free(original);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(original, &digest, .{});

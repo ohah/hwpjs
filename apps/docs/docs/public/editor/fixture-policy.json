@@ -8,7 +8,7 @@
       "label": "[기능 예제] 빈 HWP5 · 그림 삽입 준비",
       "path": "fixtures/image-insert-blank.hwp",
       "bytes": 3584,
-      "sha256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689"
+      "sha256": "3bcbc77f7573eb56e786deaf86ebb1f17c0de125cd893d73cafa22c58a9a24c4"
     },
     {
       "id": "image-insert-blank.hwpx",
@@ -23,8 +23,8 @@
       "name": "picture-resize.hwp",
       "label": "[기능 예제] HWP5 그림 크기 조절",
       "path": "fixtures/picture-resize.hwp",
-      "bytes": 4096,
-      "sha256": "6b2010227e9d6cd41c242e0a29281eddb58f8f618c5df137c4ca3d518665dda2"
+      "bytes": 4608,
+      "sha256": "c0f1425cf581306f1534f5b446e5238b215cb4553c698f35813d2e03ad4d4612"
     },
     {
       "id": "picture-resize.hwpx",
@@ -56,7 +56,7 @@
       "label": "[기능 예제] HWP5 차트 생성과 미리보기",
       "path": "fixtures/hwp5-chart-create.hwp",
       "bytes": 13824,
-      "sha256": "cd0252dabb83e7d0f7410ade8d091ccbb3511c444ccaa2f2078d606b5ed9272e"
+      "sha256": "3ae75c1e9635a206fe0baf23fc9c1460ddc21dcdac123ee8dd6c50c55798f047"
     },
     {
       "id": "hwp5-chart-data-edit.hwp",
@@ -64,7 +64,7 @@
       "label": "[기능 예제] HWP5 차트 데이터 편집",
       "path": "fixtures/hwp5-chart-data-edit.hwp",
       "bytes": 25600,
-      "sha256": "18452e6f76a8c2eac726d836f11011295f58e2c3280a4e51022f3713c8708a24"
+      "sha256": "c2fa4db247d8258cfeb81e4d712237c3c0e6c86f50fac0a08cb69b56b70356e2"
     },
     {
       "id": "hwp5-equation-create.hwp",
@@ -72,7 +72,7 @@
       "label": "[기능 예제] HWP5 수식 생성과 표시",
       "path": "fixtures/hwp5-equation-create.hwp",
       "bytes": 4096,
-      "sha256": "ad090cb478e4e160e15d8d97e8c14b07e0d993fa533a993f48ea5b55158f58ef"
+      "sha256": "1c396ee145ad764c4ecb97ee4f66e591feefbadb1aa021b4e5e5f5d505faf5c8"
     },
     {
       "id": "noori.hwp",
@@ -1016,7 +1016,7 @@
       "label": "[기능 예제] HWP5 그림 바깥 여백",
       "path": "fixtures/hwp5-picture-outer-margins.hwp",
       "bytes": 5120,
-      "sha256": "f1d809c2f6ff56bf09ae3eb1578cf57261051308eb9e101d6ef51af08884ba76"
+      "sha256": "e343660b485b5c77b08f1ff26acfe4b6ca9ae384775ae7243450b309cb3513a9"
     },
     {
       "id": "hwp5-textbox-outer-margins.hwp",
@@ -1032,7 +1032,7 @@
       "label": "[기능 예제] HWP5 꺾은선 차트",
       "path": "fixtures/hwp5-chart-create-line.hwp",
       "bytes": 15360,
-      "sha256": "c4bcb277b5eca63878a984aef3592675dd132330ef8b9a05da779a9f357e2d63"
+      "sha256": "1f7b843476d70baa7267d1196a90163ff7e5184c2f4f78488a2f0903ee84f6a0"
     },
     {
       "id": "hwp5-picture-vertical-margins.hwp",
@@ -1040,7 +1040,7 @@
       "label": "[기능 예제] HWP5 그림 위아래 여백",
       "path": "fixtures/hwp5-picture-vertical-margins.hwp",
       "bytes": 5120,
-      "sha256": "3052312cbf0d379b32af378a12cbc3b8b913d23770043744a2a1c56d214d308f"
+      "sha256": "40da7eec1ab2f675468c97cd645ad80723c6d5c651348042b8934de686717d47"
     },
     {
       "id": "hwp5-textbox-vertical-margins.hwp",
@@ -1056,7 +1056,7 @@
       "label": "[기능 예제] HWP5 그림 고정점 크기 조절",
       "path": "fixtures/anchored-picture.hwp",
       "bytes": 5120,
-      "sha256": "06f558d278cb6886866ab743ee2230f45d54f4042a70579f8795bd3ed6057036"
+      "sha256": "e03058cba34821da34207c1137410dde78ed8e169623d3743e71837025dadf7b"
     },
     {
       "id": "anchored-picture.hwpx",
@@ -1072,7 +1072,7 @@
       "label": "[기능 예제] HWP5 가로 묶은 막대 차트",
       "path": "fixtures/hwp5-chart-create-horizontal-bar.hwp",
       "bytes": 13312,
-      "sha256": "3f3b2c8585f92eba10d94feae1fd0968b7615444e777a50f97b31c05c11571fb"
+      "sha256": "6b6eb85f2f434d2cd45dcff36b8f1b00fa26a97e136035c46fafa7fef569cb19"
     },
     {
       "id": "hwp5-chart-create-pie.hwp",
@@ -1080,7 +1080,7 @@
       "label": "[기능 예제] HWP5 원형 차트",
       "path": "fixtures/hwp5-chart-create-pie.hwp",
       "bytes": 11776,
-      "sha256": "f0419e00552b521c72188064820ddf5a0b268a37e5cc24a18c8dfd510f4619fd"
+      "sha256": "c09c388aa1b36bf842b870fba75cf694af1f8fc1b557d00b8b42eebf50dab347"
     },
     {
       "id": "hwp5-page-restart.hwp",
@@ -1088,7 +1088,7 @@
       "label": "[기능 예제] HWP5 기존 쪽 번호 재시작",
       "path": "fixtures/hwp5-page-restart.hwp",
       "bytes": 4096,
-      "sha256": "566f34a377b2d06f2e5fe56a29ee60b4981612558f312ca93e0c32f9c2be0dd2"
+      "sha256": "7664b7fb5ffde791a936c1a0edba914c0d24bc61607276ee750880fef6708572"
     },
     {
       "id": "hwpx-page-restart.hwpx",
@@ -1104,7 +1104,7 @@
       "label": "[기능 예제] HWP5 표 셀 연속 병합",
       "path": "fixtures/hwp5-table-merge.hwp",
       "bytes": 4608,
-      "sha256": "449f99d14e85c510a9800ae288b4a4d2bca73475a7f57bd2478a680d023cad52"
+      "sha256": "544031edcd3bca93d885215be7d655983e95e71aaf04cdcce4fb08e389c8e058"
     },
     {
       "id": "hwpx-table-merge.hwpx",
@@ -1120,7 +1120,7 @@
       "label": "[기능 예제] HWP5 떠 있는 차트 위치 편집",
       "path": "fixtures/hwp5-floating-chart-offset.hwp",
       "bytes": 11776,
-      "sha256": "baff074c1f520c76b95f1e8895bf67774b81c480acce73b77e251cd92af7bff6"
+      "sha256": "925e999df43baf7e3aa18cd957407e43cc48fd4fbef65186df43c3ac85848c44"
     },
     {
       "id": "hwp5-chart-create-doughnut.hwp",
@@ -1128,7 +1128,7 @@
       "label": "[기능 예제] HWP5 도넛 차트",
       "path": "fixtures/hwp5-chart-create-doughnut.hwp",
       "bytes": 11776,
-      "sha256": "c42a13b13ccbd2151cb0369d1a0021bc45a2eb5b2047ddb1253195b9267ef5a1"
+      "sha256": "29ca3a7ebffa276e5f9f4346bd89efb5c4d540800a0935d89a197bd2f49eb36a"
     },
     {
       "id": "hwp5-chart-create-area.hwp",
@@ -1136,7 +1136,7 @@
       "label": "[기능 예제] HWP5 영역 차트",
       "path": "fixtures/hwp5-chart-create-area.hwp",
       "bytes": 16384,
-      "sha256": "9a4ccaa2049e19df8deaed30a4aafd12b48a7254257d6d65f4eaec4560f19581"
+      "sha256": "507c427febc6b6072dba6008de898b9324633eea44074c8d626c4c31ef56a88a"
     },
     {
       "id": "hwp5-chart-create-scatter.hwp",
@@ -1144,7 +1144,7 @@
       "label": "[기능 예제] HWP5 분산형 차트",
       "path": "fixtures/hwp5-chart-create-scatter.hwp",
       "bytes": 16384,
-      "sha256": "aea66880d34c97d47004f97c2024396aac5985ee4955eda1ca86a8243d6c2cb4"
+      "sha256": "e4693697691ef93d85df03551ba86a12440d0634f722ac9c10b2b81685b45d46"
     },
     {
       "id": "hwp5-chart-create-bubble.hwp",
@@ -1152,7 +1152,7 @@
       "label": "[기능 예제] HWP5 거품형 차트",
       "path": "fixtures/hwp5-chart-create-bubble.hwp",
       "bytes": 13824,
-      "sha256": "b56c425a25060d62d97f87834b160c85d9fd235a37d25952c7e85e2bd3cd327c"
+      "sha256": "ca7be06696ff89787eca00d8e19b29b39687f53fd06c2d2a2be7fc8ac6a6225f"
     },
     {
       "id": "hwp5-chart-create-stock-hlc.hwp",
@@ -1160,7 +1160,7 @@
       "label": "[기능 예제] HWP5 주식형 (고가·저가·종가)",
       "path": "fixtures/hwp5-chart-create-stock-hlc.hwp",
       "bytes": 19968,
-      "sha256": "56bf4c4520543d27bebed57a5f95c495eff7191b5d31e292228371e77ab45d6c"
+      "sha256": "0661af2017d80f28e7bb6a9e278735b4310ecae2148f1722d4b69b6b3c209365"
     },
     {
       "id": "hwp5-chart-create-stock-ohlc.hwp",
@@ -1168,7 +1168,7 @@
       "label": "[기능 예제] HWP5 주식형 (시가·고가·저가·종가)",
       "path": "fixtures/hwp5-chart-create-stock-ohlc.hwp",
       "bytes": 23040,
-      "sha256": "09552aea6c65a00acd4afdc45b58e33f769adbcdd0df54c82fd7f5e0f3cb24df"
+      "sha256": "d888c1b2a12070c4dadba2d7149c199558057f79f9b1f2b2110f5410f84f7cca"
     },
     {
       "id": "hwp5-chart-create-scatter-curve.hwp",
@@ -1176,7 +1176,7 @@
       "label": "[기능 예제] HWP5 곡선 분산형 차트",
       "path": "fixtures/hwp5-chart-create-scatter-curve.hwp",
       "bytes": 18432,
-      "sha256": "6d1e0311192b2ba4272b2be414179cde44197ae12f0b1482eb7f23e5f297de11"
+      "sha256": "6eb3c0c449b4c65214cca0221d2339995a2a20146b09b8b44645e611d09020ec"
     },
     {
       "id": "hwp5-chart-create-radar.hwp",
@@ -1184,7 +1184,7 @@
       "label": "[기능 예제] HWP5 채움 방사형 차트",
       "path": "fixtures/hwp5-chart-create-radar.hwp",
       "bytes": 13824,
-      "sha256": "bfc5c5a896570a6c052ca49ec2d38d3fd685a0b431006963d36e6c8b5704e791"
+      "sha256": "94a5e00e721944409d51e279f1ffd5052666a571dd74b056c79642ae511a62a9"
     },
     {
       "id": "hwp5-chart-create-3d-bar.hwp",
@@ -1192,7 +1192,7 @@
       "label": "[기능 예제] HWP5 3D 가로 막대 차트",
       "path": "fixtures/hwp5-chart-create-3d-bar.hwp",
       "bytes": 11776,
-      "sha256": "271e14503df8a193d4fa292df5077ed940eb6b6a027e60728de8e99cd4258eab"
+      "sha256": "93fc2bbb7b48b10f93e1468bcbdd3eeb4d2292409011a8977c4e5d43ad921ca4"
     },
     {
       "id": "hwp5-chart-create-pie-3d.hwp",
@@ -1200,7 +1200,7 @@
       "label": "[기능 예제] HWP5 3D 원형 차트",
       "path": "fixtures/hwp5-chart-create-pie-3d.hwp",
       "bytes": 13312,
-      "sha256": "783bddb8f0b2c18bc999659833c763608e335513a3e76ba4f68239c52e312c2a"
+      "sha256": "bf2d43ab4d473163a573ebde730059dcfb78d6bdba82c59c284181eac83a99db"
     },
     {
       "id": "hwp5-chart-create-bar-of-pie.hwp",
@@ -1208,7 +1208,7 @@
       "label": "[기능 예제] HWP5 보조 막대가 있는 분할 원형 차트",
       "path": "fixtures/hwp5-chart-create-bar-of-pie.hwp",
       "bytes": 13312,
-      "sha256": "cfcd68663633ac377e92b1a3964fec44dc02abe3639b60108eb37c1f7a49b1fc"
+      "sha256": "36c9509b56173879c286a0a0e70677c08bbe549456c0de9ffa9af81d07fb1866"
     },
     {
       "id": "hwp5-chart-create-area-3d.hwp",
@@ -1216,7 +1216,7 @@
       "label": "[기능 예제] HWP5 3D 영역 차트",
       "path": "fixtures/hwp5-chart-create-area-3d.hwp",
       "bytes": 12288,
-      "sha256": "d65c5d2a5166eb2d2d80653968a045a4e15275aff24dd44996ddfb316c18b58e"
+      "sha256": "71e30a2650bcf0d943505cfdc48dc16e65c20aaadcd45b7e754abd2309af81a1"
     },
     {
       "id": "hwp5-chart-create-surface-3d.hwp",
@@ -1224,7 +1224,7 @@
       "label": "[기능 예제] HWP5 3D 표면형 차트",
       "path": "fixtures/hwp5-chart-create-surface-3d.hwp",
       "bytes": 15360,
-      "sha256": "df1ae03c5b50c552796f45692f6cd097f453f7b87163ee6a50ceda2b4dae4b7e"
+      "sha256": "1d651de62fd55f51d8b6c1318e9214436944b755d2547cebd374472f6e269694"
     },
     {
       "id": "hwp5-chart-create-surface-wireframe.hwp",
@@ -1232,7 +1232,7 @@
       "label": "[기능 예제] HWP5 평면 와이어프레임 차트",
       "path": "fixtures/hwp5-chart-create-surface-wireframe.hwp",
       "bytes": 19968,
-      "sha256": "0aa13824d2d88140db5b612cdce88462f20cd6da300506cd981754cbbe566ea6"
+      "sha256": "8d1b2ab71a5e6491a1edc9b4fd068f3155e0bd59c70fc8436f78ee4a23a415e8"
     },
     {
       "id": "hwp5-chart-create-stacked-column.hwp",
@@ -1240,7 +1240,7 @@
       "label": "[기능 예제] HWP5 세로 누적 막대 차트",
       "path": "fixtures/hwp5-chart-create-stacked-column.hwp",
       "bytes": 15360,
-      "sha256": "b35fb1b27f89d6e5538b246faffa6939a2e86be599f0b8b13921b82508a43f85"
+      "sha256": "84034db08ab9f230724b2eaa61295551793ddac5d455c583b4a26be570f1ac78"
     },
     {
       "id": "hwp5-chart-create-stacked-bar.hwp",
@@ -1248,7 +1248,7 @@
       "label": "[기능 예제] HWP5 가로 누적 막대 차트",
       "path": "fixtures/hwp5-chart-create-stacked-bar.hwp",
       "bytes": 16384,
-      "sha256": "41753c70db7aa6b22f29e4361a4fde7f32d1159b30e1e64d8b1be976e58e54d0"
+      "sha256": "c5534af82f38809de9b0218e2edb0c4d924d4551f1bcb8048627e4a1efb48e35"
     },
     {
       "id": "hwp5-chart-create-percent-stacked-column.hwp",
@@ -1256,7 +1256,7 @@
       "label": "[기능 예제] HWP5 세로 100% 누적 막대 차트",
       "path": "fixtures/hwp5-chart-create-percent-stacked-column.hwp",
       "bytes": 16384,
-      "sha256": "22e517dcc6fadfcfe4005ab5ea58d81a84ee2d52bc7b8a1b961f31944936c52d"
+      "sha256": "873ecaa644cb64250d8805ab50c28deed23eeae9897957ffe744275447ca664c"
     },
     {
       "id": "hwp5-chart-create-percent-stacked-bar.hwp",
@@ -1264,7 +1264,7 @@
       "label": "[기능 예제] HWP5 가로 100% 누적 막대 차트",
       "path": "fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
       "bytes": 17920,
-      "sha256": "36a09a9a79fa663dc67d15f2bc2257494b80db0a17e9805469b32c58b0ef2d55"
+      "sha256": "f68fd87cd0aaeba960452029bc25678bb5960b67a7b7829e8de1cddd873b4366"
     },
     {
       "id": "hwp5-continued-note-numbering.hwp",
@@ -1296,7 +1296,7 @@
       "label": "[기능 예제] HWP5 표 만들기와 기본 테두리",
       "path": "fixtures/hwp5-table-insert-default-border.hwp",
       "bytes": 27648,
-      "sha256": "3e0d0f88136a445dbc570b27f8a40fc112a17c3f7c0cf426848fd45fc513aa1f"
+      "sha256": "eca669cc416436a7c1e3c8b42541e89ebe65d65e0dda5b36b8c4152b71714eb5"
     },
     {
       "id": "hwpx-table-insert-default-border.hwpx",
@@ -1336,7 +1336,7 @@
       "label": "[기능 예제] HWP5 공유 값 축 조합 차트 데이터 편집",
       "path": "fixtures/hwp5-editable-shared-axis-combo.hwp",
       "bytes": 18944,
-      "sha256": "c90b35586f88cab843c69dd46f2df124a87c6f479ac531ed4d656fe2bc8e3888"
+      "sha256": "2bef8920a9b75a6723697d7d2dd702d2a69a8f43dd806f56debeacebc45265cb"
     },
     {
       "id": "hwp5-editable-dual-axis-combo.hwp",
@@ -1344,15 +1344,15 @@
       "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 데이터 편집",
       "path": "fixtures/hwp5-editable-dual-axis-combo.hwp",
       "bytes": 18432,
-      "sha256": "90a13dd86efb205ae9c8422e45592db67bd44b09aa9977668450be86589abd56"
+      "sha256": "c91a2133e0b940f01a3e71a250dde70d4616fa35f44e2463b0cc81069dbc6214"
     },
     {
       "id": "hwp5-editable-chart-title.hwp",
       "name": "hwp5-editable-chart-title.hwp",
       "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 제목 편집",
       "path": "fixtures/hwp5-editable-chart-title.hwp",
-      "bytes": 22016,
-      "sha256": "473c4b8b3d94e1a6bcc37b272f22a6a9063df0b27d5599d09558b5a02f07f5b0"
+      "bytes": 22528,
+      "sha256": "9bdc9df1f0cab812f0e6234b0947d2b5b3a87b47b29181b1c46b2bf6b8a17b0a"
     },
     {
       "id": "hwpx-editable-chart-title.hwpx",

@@ -8,12 +8,16 @@ const History = @import("hwp5/edit/history_v2.zig").History;
 const Request = @import("hwp5/edit/equation_create_request.zig").Request;
 
 fn fixture() ![]u8 {
-    return std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    return std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
 }
 
 fn request(session: *Session, index: usize, unit: u32) !Request {
+    return requestForParent(session, index, unit, 9);
+}
+
+fn requestForParent(session: *Session, index: usize, unit: u32, parent: u32) !Request {
     const p = try session.paragraph(0, index);
-    try t.expect(p.parent_node == 9);
+    try t.expectEqual(@as(?u32, parent), p.parent_node);
     return .{
         .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, index)).source.host, .unit = unit } },
         .script = "x over y",
@@ -27,11 +31,15 @@ fn request(session: *Session, index: usize, unit: u32) !Request {
 }
 
 fn inspect(session: *Session, index: usize, unit: u32) !void {
+    return inspectForParent(session, index, unit, 9);
+}
+
+fn inspectForParent(session: *Session, index: usize, unit: u32, parent: u32) !void {
     const sites = try session.equationSites(a, 0);
     defer a.free(sites);
     try t.expect(sites.len == 1 and sites[0].paragraph == index and sites[0].current_unit == unit);
     const p = try session.paragraph(0, index);
-    try t.expect(p.parent_node == 9 and sites[0].equation_node == p.source_node.? + 4);
+    try t.expect(p.parent_node == parent and sites[0].equation_node == p.source_node.? + 4);
 }
 
 test "HWP5 cell equation insert in an original empty cell and at a text boundary round trips" {
@@ -292,7 +300,8 @@ test "HWP5 cell equation on a pending table is one edit with the same bytes as s
         try t.expectEqualSlices(u8, pending.bytes, untouched.bytes);
 
         try t.expect(try history.applyBatch(session, &.{.{ .insert_created_cell_equation = req }}));
-        try inspect(session, 2, unit);
+        // Fresh documents write two more page borders than the archived table.
+        try inspectForParent(session, 2, unit, 11);
         const owners = try session.equationCellSources(a, 0);
         defer a.free(owners);
         try t.expectEqual(@as(usize, 1), owners.len);
@@ -303,7 +312,7 @@ test "HWP5 cell equation on a pending table is one edit with the same bytes as s
         control.enableHistoryDelta();
         const other = try History.create(a, control, .{});
         defer other.deinit();
-        try t.expect(try other.applyBatch(control, &.{.{ .insert_equation = try request(control, 2, unit) }}));
+        try t.expect(try other.applyBatch(control, &.{.{ .insert_equation = try requestForParent(control, 2, unit, 11) }}));
         const expected = try control.save(a, .{ .allow_stale_layout = true });
         defer a.free(expected.bytes);
         try t.expectEqualSlices(u8, expected.bytes, saved.bytes);

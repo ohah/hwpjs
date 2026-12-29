@@ -16,7 +16,7 @@ fn saved(s: *edit.Session) ![]u8 {
 test "H5 picture deletion preserves standalone public fixture resources, UTF16 anchor and History" {
     const paths = [_][]const u8{
         "tools/pages-demo/fixtures/anchored-picture.hwp",
-        "apps/docs/docs/public/editor/fixtures/picture-resize.hwp",
+        "tools/pages-demo/fixtures/legacy-170/picture-resize.hwp",
         "apps/docs/docs/public/editor/fixtures/shapepict-scaled.hwp",
     };
     for (paths, [_]usize{ 11, 11, 14 }, [_]u32{ 351, 16, 16 }) |path, picture, unit| {
@@ -161,7 +161,7 @@ fn resizePicture(h: *History, s: *edit.Session, node: u32, width: u32, height: u
 
 test "H5 picture deletion drops only the pending size of the removed picture" {
     for ([_][]const u8{
-        "apps/docs/docs/public/editor/fixtures/picture-resize.hwp",
+        "tools/pages-demo/fixtures/legacy-170/picture-resize.hwp",
         "tools/pages-demo/fixtures/anchored-picture.hwp",
     }) |path| {
         const bytes = try input(path);
@@ -223,7 +223,7 @@ test "H5 picture deletion drops only the pending size of the removed picture" {
 }
 
 test "H5 picture deletion restores the pending size after every failed allocation" {
-    const bytes = try input("apps/docs/docs/public/editor/fixtures/picture-resize.hwp");
+    const bytes = try input("tools/pages-demo/fixtures/legacy-170/picture-resize.hwp");
     defer a.free(bytes);
     var failing = std.testing.FailingAllocator.init(a, .{});
     const s = try edit.Session.open(failing.allocator(), bytes);

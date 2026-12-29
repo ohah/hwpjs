@@ -63,8 +63,8 @@ async function open(source) {
 }
 
 for (const [name, hash, count] of [
-  ['anchored-picture', '06f558d278cb6886866ab743ee2230f45d54f4042a70579f8795bd3ed6057036', 1],
-  ['picture-resize', '6b2010227e9d6cd41c242e0a29281eddb58f8f618c5df137c4ca3d518665dda2', 1],
+  ['anchored-picture', 'e03058cba34821da34207c1137410dde78ed8e169623d3743e71837025dadf7b', 1],
+  ['picture-resize', 'c0f1425cf581306f1534f5b446e5238b215cb4553c698f35813d2e03ad4d4612', 1],
   ['shapepict-scaled', '51420635f5d02f2a79e8f301081e8c2c245a881922ce8a90a4d5ee80c61b06bf', 2],
 ]) {
   test(`HWP5 picture deletion preserves BinData and exact history for ${name}`, async () => {

@@ -185,7 +185,7 @@ test "H5 existing crop noop and stale precede exhausted revision epoch counters"
 }
 
 test "H5 existing crop approved picture resize paired fixture strict raw history roundtrip" {
-    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/picture-resize.hwp", a, .limited(8 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/legacy-170/picture-resize.hwp", a, .limited(8 * 1024 * 1024));
     defer a.free(input);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(input, &digest, .{});

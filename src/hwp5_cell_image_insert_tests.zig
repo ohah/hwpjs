@@ -13,7 +13,7 @@ const original = "\xab\xcc\x20\x00\x89\xd5\r\x00"; // 첫 행 + PARA_BREAK
 const inserted = "\xab\xcc\x20\x00\x89\xd5\x0b\x00\x20osg\x00\x00\x00\x00\x00\x00\x00\x00\x0b\x00\r\x00";
 
 fn fixture() ![]u8 {
-    return std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    return std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
 }
 
 fn capture(session: *Session, image: []const u8) !Request {
@@ -550,7 +550,7 @@ test "live image H5 repeated splits bind every paragraph including a blank conti
                 try t.expectEqual(text.len + 16, got.len);
                 try t.expectEqualSlices(u8, text[0 .. text.len - 2], got[0 .. text.len - 2]);
                 try t.expectEqualSlices(u8, inserted[6..], got[text.len - 2 ..]);
-            } else try t.expectEqualSlices(u8, text, got);
+            } else try t.expectEqualSlices(u8, if (i == 2) "" else text, got);
         }
         try t.expect(try history.undo(session));
         const undone = try session.save(a, .{ .allow_stale_layout = true });

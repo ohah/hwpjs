@@ -8,7 +8,8 @@ const Source = @import("../text_source.zig").Source;
 
 fn approved(name: []const u8) ![]u8 {
     const expected = if (std.mem.eql(u8, name, "picture-resize.hwp")) "6b2010227e9d6cd41c242e0a29281eddb58f8f618c5df137c4ca3d518665dda2" else if (std.mem.eql(u8, name, "textbox.hwp")) "905eeea44ec0a0bb59f1fc47d514cbc6c55207f588ec80813056d3a09e3219e7" else if (std.mem.eql(u8, name, "noori.hwp")) "b18be0217a5d9f81e587705edc0c514cdd11e6314bbe434f17d256aa21b75a7f" else return error.UnapprovedFixture;
-    const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/{s}", .{name});
+    const dir = if (std.mem.eql(u8, name, "picture-resize.hwp")) "tools/pages-demo/fixtures/legacy-170/" else "apps/docs/docs/public/editor/fixtures/";
+    const path = try std.mem.concat(a, u8, &.{ dir, name });
     defer a.free(path);
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8_000_000));
     errdefer a.free(bytes);

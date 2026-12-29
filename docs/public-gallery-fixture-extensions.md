@@ -205,3 +205,11 @@ Chart XML과 OLE의 `OOXMLChartContents`를 같은 바이트로 구성했습니�
 HWP5 예제는 오른쪽 값 축을 쓰며, 실제 제목 편집 시험의 입력과 바이트가 같습니다. HWPX 예제는 값 축을 공유하며, 저장한 Chart XML과 OLE의 제목 일치 및 브라우저 표시를 확인했습니다. 각 출처 JSON에 생성 조건과 검증 자료 해시를 기록했습니다.
 
 공식 producer에는 `--fixture-extension tools/pages-demo/chart-title-fixture-receipt.json`을 전달합니다. 이 영수증은 `367bf48e9`의 168개 공개 목록과 manifest에 결속됩니다. `tools/pages-demo/chart-title-fixture-policy.json`으로 170개 출력을 대조합니다.
+
+## 2026-12-30 기존 HWP 예제 36개 교체
+
+공개 170개 중 [한컴 뷰어가 손상 경고를 표시한 HWP 36개](hwp5-new-section-children.md)를 고쳤습니다. 파일명, 순서, 이름표와 내려받는 주소는 유지했습니다. 나머지 134개는 바이트가 같습니다. 활성 정책과 배포 묶음 내부 정책의 SHA-256은 `139b133a1dae40bb4201cd11ffd54680c205f09d34b1f7ba775e7862c749aa39`입니다.
+
+- 이전 170개 정책은 `chart-title-fixture-policy.json`입니다. 이전 HWP 31개는 기존 확장 입력에, 원래 공개 디렉터리에만 있던 5개는 `tools/pages-demo/fixtures/legacy-170/`에 보존했습니다. 과거 레코드 번호나 저장 바이트를 검증하는 시험은 이 파일을 사용합니다. PAGE의 부모 증명도 당시의 빈 문서를 사용합니다.
+- 활성 경로의 그림 삽입과 삭제, 표 셀의 수식 삽입 검사는 새 파일로 실행합니다. 쪽 테두리 레코드가 두 개 늘어난 만큼 첫 셀 목록의 위치는 11에서 13이 됐습니다. 빈 문서에 같은 PNG와 JPEG를 각각 넣고 이전 결과와 대조했을 때 본문의 다른 레코드는 일치했습니다.
+- 로컬 공개 묶음에서 Chrome의 예제 메뉴로 36개를 하나씩 열었습니다. 각 요청 파일과 크기를 확인하고 PDF 36개, 총 37쪽을 저장했습니다. 같은 빌드에서 수정 사본을 직접 연 경우와 PDF 해시가 모두 같았습니다. 별도로 한컴 뷰어 12.31.10에서 36개 모두 열리고 [차트가 든 28개](hwp5-chart-creation-foundation.md)에 데이터가 나타났습니다. 방사형 차트의 축 이름 겹침은 남아 있습니다.

@@ -159,7 +159,7 @@ test "H5 chart integrated Native detached single resource exact retained cap plu
 }
 
 test "H5 chart integrated physical cell caret, history and saved OLE remain in the same LIST" {
-    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     for ([_]usize{ 2, 1, 6 }, [_]u32{ 0, 3, 1 }) |index, unit| {
         const session = try edit.Session.open(a, input);
@@ -426,7 +426,7 @@ fn editCellFixture(profile: @import("create_profile.zig").Profile, chart_data: @
 }
 
 fn withCellFixture(profile: @import("create_profile.zig").Profile, chart_data: @TypeOf(data), args: anytype, comptime check: anytype) !void {
-    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const session = try edit.Session.open(a, input);
     defer session.close();
@@ -686,7 +686,7 @@ fn checkCellSize(session: *edit.Session, history: *History, control: usize, _: v
 }
 
 test "H5 chart integrated merged cell uses one LIST for the entire chart lifecycle" {
-    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const session = try edit.Session.open(a, input);
     defer session.close();
@@ -755,7 +755,7 @@ fn insertPeerChart(input: []u8, session: *edit.Session, history: *History, index
 
 test "H5 chart integrated mixed table cells bind both chart resources and the equation across renumbering" {
     const t = std.testing;
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const session = try edit.Session.open(a, input);
     defer session.close();
@@ -904,7 +904,7 @@ fn applySettledAction(input: []u8, session: *edit.Session, history: *History, ac
 
 test "H5 chart integrated settled cell objects equal save and reopen while other text is unsaved" {
     const t = std.testing;
-    const plain = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const plain = try std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(plain);
     const input = base: {
         const session = try edit.Session.open(a, plain);
@@ -983,7 +983,7 @@ fn verifyMissingCellChart(saved: []const u8, site: @import("ole_sites.zig").Site
 
 test "H5 chart integrated picture before and after a chart retains the actual raster and the other cells" {
     const t = std.testing;
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     for ([_]bool{ false, true }) |picture_first| {
         const session = try edit.Session.open(a, input);
@@ -1051,7 +1051,7 @@ test "H5 chart integrated picture before and after a chart retains the actual ra
 
 test "H5 chart integrated same cell orders GSO and EQEDITs, bounds the line and removes each by physical node" {
     const t = std.testing;
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const s = try edit.Session.open(a, input);
     defer s.close();

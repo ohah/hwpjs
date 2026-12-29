@@ -175,7 +175,7 @@ fn prepare(o: Open, action: Action) !edit.Command {
 /// The public table with border resource 1 and one cell without a text record,
 /// followed by one empty body paragraph.
 fn plain() ![]u8 {
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     var source = try Source.open(a, input);
     defer source.deinit();

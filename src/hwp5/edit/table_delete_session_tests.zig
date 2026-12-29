@@ -14,7 +14,7 @@ fn section(input: []const u8) ![]u8 {
 }
 
 test "live HWP5 table deletion uses selected public table and restores exact history" {
-    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-insert-default-border.hwp", a, .limited(2_000_000));
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tools/pages-demo/fixtures/hwp5-table-insert-default-border.hwp", a, .limited(2_000_000));
     defer a.free(input);
     const session = try Session.open(a, input);
     defer session.close();

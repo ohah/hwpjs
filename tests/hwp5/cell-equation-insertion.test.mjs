@@ -335,7 +335,7 @@ test('HWP5 split cell equations bind to each paragraph before and after saving',
       const peers = state().content.paragraphs.slice(1, 3);
       assert.deepEqual(
         peers.map((p) => p.cellPrintEquations[0].listNode),
-        [11, 11],
+        [13, 13],
       );
       assert.equal(
         peers[1].cellPrintEquations[0].paragraphNode,

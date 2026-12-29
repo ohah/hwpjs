@@ -207,7 +207,16 @@ test('current170 source metadata covers every exact ID without rewriting histori
   assert.equal(Object.keys(current.sourcePaths).length, 170);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
-  for (const row of policy.files) {
+  // The title receipt binds the last version before the HWP viewer fixes.
+  const original = JSON.parse(await bytes('chart-title-fixture-policy.json'));
+  assert.equal(
+    sha(policyBytes),
+    '139b133a1dae40bb4201cd11ffd54680c205f09d34b1f7ba775e7862c749aa39',
+  );
+  assert.equal(policy.catalogSHA256, original.catalogSHA256);
+  let replaced = 0;
+  for (const [index, row] of policy.files.entries()) {
+    const previous = original.files[index];
     const addition = [
       ...receipt.additions,
       ...JSON.parse(lineReceiptBytes).additions,
@@ -243,12 +252,28 @@ test('current170 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(hwp5EditableComboReceiptBytes).additions,
       ...JSON.parse(chartTitleReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
+    const published = 'apps/docs/docs/public/editor/' + row.path;
+    const changed = previous.sha256 !== row.sha256;
+    assert.deepEqual(row, { ...previous, bytes: row.bytes, sha256: row.sha256 });
+    if (changed) {
+      assert.match(row.id, /\.hwp$/);
+      const old = addition
+        ? await readFile(resolve(root, addition.sourcePath))
+        : await bytes('fixtures/legacy-170/' + row.id);
+      assert.equal(old.length, previous.bytes);
+      assert.equal(sha(old), previous.sha256);
+      const saved = await readFile(resolve(root, published));
+      assert.equal(saved.length, row.bytes);
+      assert.equal(sha(saved), row.sha256);
+      replaced++;
+    } else assert.deepEqual(row, previous);
     assert.equal(
       current.sourcePaths[row.id],
-      addition ? addition.sourcePath : 'apps/docs/docs/public/editor/' + row.path,
+      changed || !addition ? published : addition.sourcePath,
     );
     assert.doesNotMatch(current.sourcePaths[row.id], /(?:^\/|\.\.|hwpers|title-column)/i);
   }
+  assert.equal(replaced, 36);
 });
 test('workflow defaults stay bound to the active generic policy; public modules expose both chart title IDs without source paths', async () => {
   const [docs, quality, producer] = await Promise.all(
@@ -460,7 +485,10 @@ test('historical137 adds exactly the two own existing PAGE examples to immutable
     const parent = JSON.parse(baseline).files.find((r) => r.id === addition.parentId);
     assert.equal(parent.bytes, addition.parentBytes);
     assert.equal(parent.sha256, addition.parentSHA256);
-    const parentBytes = await readFile(resolve(root, 'apps/docs/docs/public/editor', parent.path));
+    const parentBytes =
+      parent.id === 'image-insert-blank.hwp'
+        ? await bytes('fixtures/legacy-170/image-insert-blank.hwp')
+        : await readFile(resolve(root, 'apps/docs/docs/public/editor', parent.path));
     assert.equal(parentBytes.length, addition.parentBytes);
     assert.equal(sha(parentBytes), addition.parentSHA256);
   }
@@ -1093,10 +1121,9 @@ test('HWP5 editable combo receipt appends two reproducible own fixtures to the 1
 test('chart title receipt appends exactly two own examples to the archived 168-file policy', async () => {
   const name = 'chart-title-fixture-receipt.json';
   const receiptPath = resolve(root, 'tools/pages-demo', name);
-  const [baseBytes, receiptBytes, active] = await Promise.all([
+  const [baseBytes, receiptBytes] = await Promise.all([
     loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile }),
     bytes(name),
-    bytes('public-gallery-fixtures.json'),
   ]);
   const base = JSON.parse(baseBytes);
   const receipt = JSON.parse(receiptBytes);
@@ -1106,7 +1133,7 @@ test('chart title receipt appends exactly two own examples to the archived 168-f
   assert.equal(receipt.targetCount, 170);
   assert.equal(sha(baseBytes), receipt.basePolicySHA256);
   assert.equal(sha(targetBytes), receipt.targetPolicySHA256);
-  assert.deepEqual(active, targetBytes);
+  assert.equal(receipt.targetPolicyPath, 'tools/pages-demo/chart-title-fixture-policy.json');
   assert.deepEqual(target.files, [...base.files, ...receipt.additions.map(({ row }) => row)]);
   const catalog = target.files.map(({ id, name, label }) => ({ id, name, label, available: true }));
   assert.equal(sha(JSON.stringify(catalog, null, 2) + '\n'), receipt.targetCatalogSHA256);
