@@ -192,14 +192,26 @@ export function statedFirstPart(table, measured, above = 0) {
   return end > SAME && end < total - SAME && stated.number?.() != null ? end : null;
 }
 
-const scaled = (measure, factor) => (text, paragraph, unit, kind) => {
-  const size = measure(text, paragraph, unit, kind);
-  if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
-  if (typeof size === 'number') return size * factor;
-  return {
-    ...size,
-    width: size.width * factor,
-    ...(size.advance !== undefined && { advance: size.advance * factor }),
+const scaled = (measure, factor) => {
+  // A four-digit value can be just wider than its column. Scaling it to
+  // match an older table height would undo a measured line break.
+  let lastText, digits;
+  return (text, paragraph, unit, kind) => {
+    const size = measure(text, paragraph, unit, kind);
+    if (factor < 1 && paragraph?.text && kind === 'text') {
+      if (lastText !== paragraph.text) {
+        lastText = paragraph.text;
+        digits = /^[0-9]+$/.test(lastText);
+      }
+      if (digits) return size;
+    }
+    if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
+    if (typeof size === 'number') return size * factor;
+    return {
+      ...size,
+      width: size.width * factor,
+      ...(size.advance !== undefined && { advance: size.advance * factor }),
+    };
   };
 };
 

@@ -77,3 +77,21 @@ test('셀 단위로 나눌 수 있는 인라인 표는 큰 높이 차이를 글�
   table.pagination.page_break = 'none';
   assert.deepEqual(settle(withOpenedTables({}, content), text), [true, 80]);
 });
+
+test('표의 기록 높이에 맞추려고 숫자만 있는 문단의 글자 폭을 줄이지 않는다', () => {
+  const text = '1859';
+  const read = (_, use) => {
+    const width = [...text].reduce(
+      (sum, digit, i) => sum + use(digit, { text }, i, 'text').width,
+      0,
+    );
+    const lines = width > 1730 ? 2 : 1;
+    return { height: lines * 10, rows: Array.from({ length: lines }, () => ({})) };
+  };
+  const original = () => ({ width: 440 }),
+    flows = new Map([[7, read(7, original)]]);
+  const total = () => 100 + flows.get(7).height;
+  const [table] = withStatedTables(withOpenedTables({}, contentOf(text, 110 / UNIT))).tables;
+  assert.equal(settleStatedHeight(table, flows, total(), total, original, read), false);
+  assert.equal(total(), 120);
+});
