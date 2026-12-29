@@ -13,6 +13,12 @@ import { alignCellFragmentFlow } from './cell-fragment-alignment.mjs';
 import { pictureAnchorRow } from './picture-anchor-row-index.mjs';
 import { nestedItemPageSlice } from './nested-item-page-slice.mjs';
 
+// Track sums and a cell's offset plus its height can reach the same edge one
+// floating-point step apart. Such a seam owns neither a border nor cut margins.
+function edgeBefore(a, b) {
+  return b - a > Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
+}
+
 // Project explicit cuts and page placements; source pagination stays upstream.
 export function projectCellPageCuts(
   table,
@@ -109,7 +115,8 @@ export function projectCellPageCuts(
         bottom = top + source.height;
       const start = Math.max(top, fragment.start),
         finish = Math.min(bottom, fragment.end);
-      if (finish <= start) continue;
+      if (finish <= start || !edgeBefore(top, fragment.end) || !edgeBefore(fragment.start, bottom))
+        continue;
       try {
         flow = alignCellFragmentFlow(flow, top, start, finish, insets);
       } catch (error) {
@@ -135,8 +142,10 @@ export function projectCellPageCuts(
       )
         return unavailable('InvalidCellPageProjection');
       // The inner margins of a cell are there again on both sides of a cut.
-      const insetTop = start > top ? (placement.cutInsets?.top ?? 0) : 0,
-        insetBottom = finish < bottom ? (placement.cutInsets?.bottom ?? 0) : 0;
+      const continuesBefore = edgeBefore(top, start),
+        continuesAfter = edgeBefore(finish, bottom),
+        insetTop = continuesBefore ? (placement.cutInsets?.top ?? 0) : 0,
+        insetBottom = continuesAfter ? (placement.cutInsets?.bottom ?? 0) : 0;
       boxes.push({
         ...source,
         x,
@@ -148,8 +157,8 @@ export function projectCellPageCuts(
         ...(placement.columnOrdinal === undefined
           ? {}
           : { columnOrdinal: placement.columnOrdinal }),
-        continuesBefore: start > top,
-        continuesAfter: finish < bottom,
+        continuesBefore,
+        continuesAfter,
         referenceBoxes: placement.referenceBoxes,
       });
       if (flow.floatingTables !== undefined) {

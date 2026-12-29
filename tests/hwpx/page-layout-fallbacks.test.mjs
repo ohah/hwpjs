@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { projectCellPageCuts } from '../../web/preview/table-cell-page-projection.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
 import { planMeasuredCellCuts } from '../../web/preview/table-measured-cell-cuts.mjs';
 import { nestedItemPageSlice } from '../../web/preview/nested-item-page-slice.mjs';
@@ -92,6 +93,56 @@ test('a table that ordinary cuts divide keeps its measurement', () => {
   const plan = planPageableCellCuts(table, measured, 100, options);
   assert.equal(plan.state, 'planned');
   assert.equal(plan.measured, undefined);
+});
+
+test('a shared row edge does not paint another cell on either side of a page cut', () => {
+  const project = (delta) => {
+    const { table, measured } = staggered();
+    const cut = 0.3;
+    table.rows = 2;
+    table.columns = 1;
+    measured.grid.height = 1;
+    measured.grid.rows = [cut, 1 - cut];
+    for (const [i, cell] of table.cells.entries()) {
+      Object.assign(cell, { column: 0, row: i });
+      measured.flows.set(cell.listNode, { height: 0, rows: [] });
+      const y = i ? cut - delta : 0;
+      Object.assign(measured.grid.cells[i], { x: 0, y, height: i ? 1 - y : cut + delta });
+    }
+    const fragments = [
+      { start: 0, end: cut, height: cut },
+      { start: cut, end: 1, height: 1 - cut },
+    ];
+    const placements = [0, 1].map((pageOrdinal) => ({
+      x: 0,
+      y: 0,
+      pageOrdinal,
+      cutInsets: { top: 2, bottom: 3 },
+    }));
+    const result = projectCellPageCuts(
+      table,
+      measured,
+      { state: 'planned', fragments },
+      placements,
+      options,
+    );
+    assert.equal(result.state, 'placed', result.error);
+    return result.boxes.map(
+      ({ listNode, pageOrdinal, continuesBefore, continuesAfter, height }) => [
+        listNode,
+        pageOrdinal,
+        continuesBefore,
+        continuesAfter,
+        height,
+      ],
+    );
+  };
+  const step = 0.1 + 0.2 - 0.3;
+  assert.deepEqual(project(step), project(0));
+  const split = project(1 / 75);
+  assert.equal(split.length, 4);
+  assert.deepEqual(split[1].slice(0, 4), [3, 0, false, true]);
+  assert.deepEqual(split[2].slice(0, 4), [2, 1, true, false]);
 });
 
 test('a page shows its part of a nested box and a line appears once', () => {
