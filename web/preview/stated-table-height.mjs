@@ -11,13 +11,18 @@ const MOST_LINES = 3000;
  * twelfth, and the one that went on over pages by a sixth.
  */
 const MOST_NARROWED = 0.1;
-const goesOnOverPages = ({ pagination, sourceGeometry }) =>
-  ['cell', 'table'].includes(pagination?.page_break) &&
-  sourceGeometry?.geometry?.treat_as_character === false;
+// For an inline table with cell breaks the new lines can instead
+// belong to narrow numeric cells. Do not shrink them back onto one line.
+const goesOnOverPages = ({ pagination, sourceGeometry }) => {
+  const inline = sourceGeometry?.geometry?.treat_as_character;
+  if (inline === true) return pagination?.page_break === 'cell';
+  return inline === false && ['cell', 'table'].includes(pagination?.page_break);
+};
 
 const openings = new WeakMap(),
   known = new WeakMap(),
   held = new WeakMap(),
+  pending = new WeakMap(),
   answers = new Map();
 
 function hash(text) {
@@ -57,8 +62,13 @@ function describer(content) {
     nested.set(place, [...(nested.get(place) ?? []), table]);
   }
   const describe = (table, depth = 0) => {
-    const { geometry, inner_margin } = table.sourceGeometry ?? {};
-    const text = [JSON.stringify([geometry?.width, geometry?.height, inner_margin])];
+    // HWP5 extensions may acquire geometry later in the preview. Use
+    // their source dimensions only to recognize an unchanged table.
+    const raw = table.layoutSource;
+    const geometry = table.sourceGeometry?.geometry ?? raw;
+    const margin =
+      table.sourceGeometry?.in_margin ?? table.sourceGeometry?.inner_margin ?? raw?.inner_margins;
+    const text = [JSON.stringify([geometry?.width, geometry?.height, margin])];
     for (const cell of table.cells ?? []) {
       const { row, column, rowSpan, columnSpan, width, height, sourceMargin } = cell;
       text.push([row, column, rowSpan, columnSpan, width, height, sourceMargin?.margin].join());
@@ -131,19 +141,39 @@ export function withStatedTables(content) {
   return {
     ...content,
     tables: tables.map((table) => {
+      if (table.generated) return table;
       const height = table.sourceGeometry?.geometry?.height;
-      if (!(height > 0) || table.generated) return table;
+      const unchanged = (current) => {
+        const value = number(current);
+        return numbers.has(value) ? value : null;
+      };
+      if (!(height > 0)) {
+        if (!table.layoutSource || table.sourceGeometry) return table;
+        // Wait for the preview to verify the extension. Never put a
+        // callback on the raw table or on the Worker message.
+        const copy = { ...table };
+        pending.set(copy, unchanged);
+        return copy;
+      }
       let own = held.get(table);
       if (!own) {
         const stated = { height: height * UNIT, number: null };
         held.set(table, (own = { ...table, stated }));
       }
-      own.stated.number = () => {
-        const value = number(table);
-        return numbers.has(value) ? value : null;
-      };
+      own.stated.number = () => unchanged(table);
       return own;
     }),
+  };
+}
+
+/** Only a renderer copy awaiting projection has a stored height to apply. */
+export function withProjectedHeight(source, projected) {
+  const unchanged = pending.get(source);
+  const height = projected.sourceGeometry?.geometry?.height;
+  if (!unchanged || !(height > 0) || projected.generated) return projected;
+  return {
+    ...projected,
+    stated: { height: height * UNIT, number: () => unchanged(projected) },
   };
 }
 

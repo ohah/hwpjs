@@ -6,6 +6,11 @@ import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 import { projectOpaqueHwp5Tables } from '../../web/preview/hwp5-opaque-table-preview.mjs';
+import {
+  withOpenedTables,
+  withStatedTables,
+  statedHeight,
+} from '../../web/preview/stated-table-height.mjs';
 import { matchesMixedInlineGrids as matches } from '../../web/preview/hwp5-mixed-grid-output.mjs';
 
 const root = new URL('../../apps/docs/docs/public/editor/', import.meta.url);
@@ -217,4 +222,34 @@ test('reject misplaced, clipped, duplicated or omitted hosts, children, cells an
         if (r.paragraph === 477 || r.tableNode === 2073) r.y += 1;
     },
   );
+});
+
+test('HWP 표의 저장 높이는 미리보기에서 확장 속성을 확인한 뒤에만 사용한다', () => {
+  const snapshot = structuredClone(original);
+  const opened = withStatedTables(withOpenedTables({}, snapshot));
+  const result = projectOpaqueHwp5Tables(opened);
+  assert.deepEqual(result.unverified, unverified);
+  const item = result.unverified[0];
+  const findTable = (data) =>
+    data.tables.find((t) => t.section === item.section && t.tableNode === item.tableNode);
+  const raw = findTable(opened);
+  assert.equal(raw.sourceGeometry, undefined);
+  assert.equal(statedHeight(raw), null);
+  const height = raw.layoutSource.height * (96 / 7200);
+  assert.ok(height > 0);
+  assert.equal(statedHeight(findTable(result.content)), height);
+  const missing = projectOpaqueHwp5Tables({ ...opened, tableGeometryErrors: [] });
+  assert.equal(statedHeight(findTable(missing.content)), null);
+  const edited = {
+    ...opened,
+    tables: opened.tables.map((t) =>
+      t === raw
+        ? { ...t, layoutSource: { ...t.layoutSource, width: t.layoutSource.width + 100 } }
+        : t,
+    ),
+  };
+  const changed = projectOpaqueHwp5Tables(withStatedTables(edited));
+  assert.deepEqual(changed.unverified, unverified);
+  assert.equal(statedHeight(findTable(changed.content)), null);
+  assert.equal(raw.sourceGeometry, undefined);
 });

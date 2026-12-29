@@ -1,3 +1,4 @@
+import { withProjectedHeight } from './stated-table-height.mjs';
 import { hwp5TableGeometry, hwp5TablePagination } from './hwp5-table-geometry.mjs';
 import { hwp5TableFlags } from './hwp5-table-flags.mjs';
 import { hasObservedZeroTableObjectTail } from './hwp5-table-object-tail.mjs';
@@ -62,7 +63,7 @@ export function projectOpaqueHwp5Tables(content) {
       }
       unverified.push(evidence);
       accepted.set(`${table.section}:${table.tableNode}`, error);
-      return { ...table, sourceGeometry, pagination };
+      return withProjectedHeight(table, { ...table, sourceGeometry, pagination });
     } catch {
       return table;
     }

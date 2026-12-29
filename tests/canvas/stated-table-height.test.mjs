@@ -65,3 +65,15 @@ test('창으로 읽은 문서와 표가 없는 문서에는 기억을 두지 않
   assert.equal(withOpenedTables({}, { ...contentOf(), window: {} }).openedTables, undefined);
   assert.equal(withOpenedTables({}, { paragraphs: [], tables: [] }).openedTables, undefined);
 });
+
+test('셀 단위로 나눌 수 있는 인라인 표는 큰 높이 차이를 글자 폭으로 메우지 않는다', () => {
+  // Five lines would have to lose one to reach the recorded height.
+  const text = '가'.repeat(41);
+  const content = contentOf(text, 80 / UNIT);
+  const table = content.tables[0];
+  table.sourceGeometry.geometry.treat_as_character = true;
+  table.pagination = { page_break: 'cell' };
+  assert.deepEqual(settle(withOpenedTables({}, content), text), [false, 100]);
+  table.pagination.page_break = 'none';
+  assert.deepEqual(settle(withOpenedTables({}, content), text), [true, 80]);
+});
