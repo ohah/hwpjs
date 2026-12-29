@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { layoutGroupedDrawingText } from '../web/preview/grouped-drawing-text-layout.mjs';
 import { paintVerticalGlyph } from '../web/preview/drawing-vertical-text.mjs';
 import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
 import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-layout.mjs';
@@ -68,4 +69,91 @@ test('letters stand in a vertical line as its direction says', () => {
     [1, 1, 0, 1],
   );
   assert.equal(turns(undefined, '가'), 0);
+});
+
+test('grouped vertical labels reserve their bounds on the owning sheet', () => {
+  const drawing = {
+    section: 4,
+    hostParagraph: 1,
+    anchorUnit: 0,
+    drawingNode: 8,
+    source: {
+      group_context: { root_anchor: 6 },
+      rendering_corners: [
+        [750, 1500],
+        [3000, 1500],
+        [3000, 9000],
+        [750, 9000],
+      ],
+      text: {
+        list_node: 9,
+        text_direction: 1,
+        line_wrap: 0,
+        vertical_alignment: 1,
+        margin_present: true,
+        margins: [75, 150, 225, 300],
+      },
+    },
+  };
+  const root = {
+    container_node: 6,
+    group_context: null,
+    geometry: {
+      width: 12000,
+      height: 12000,
+      width_relative: 4,
+      height_relative: 2,
+      treat_as_character: false,
+      horizontal_offset: 7500,
+      vertical_offset: 3000,
+    },
+    position: { relations: [0, 0, 0, 0] },
+  };
+  const host = { section: 4, paragraph: 1, text: '\ufffc' };
+  const label = {
+    section: 4,
+    paragraph: 2,
+    drawingText: { drawingNode: 8, listNode: 9 },
+    text: '인구',
+  };
+  const columns = {
+    count: 1,
+    same_size: true,
+    gap: 0,
+    direction: 'left',
+    kind: 'newspaper',
+    ambiguous: false,
+  };
+  const pageRow = {
+    ...host,
+    kind: 'text',
+    startUnit: 0,
+    endUnit: 1,
+    x: 115,
+    y: 2530,
+    width: 20,
+    height: 18,
+    pageOrdinal: 2,
+    referenceBoxes: { paper: { x: 20, y: 2300, width: 800, height: 1100 } },
+  };
+  const place = (overflow) =>
+    layoutGroupedDrawingText(drawing, root, [host, label], columns, [pageRow], measure, {
+      overflow,
+    });
+  const result = place('extend-last-column');
+  assert.equal(result.state, 'placed', result.error);
+  assert.deepEqual(result.rectangle, { x: 130, y: 2360, width: 30, height: 100 });
+  assert.deepEqual(result.textBounds, { x: 131, y: 2363, width: 27, height: 93 });
+  assert.equal(result.rows[0].pageOrdinal, 2);
+  assert.equal(result.rows[0].vertical, 'upright');
+  assert.deepEqual(result.rows[0].transform, [0, 1, -1, 0, 160, 2360]);
+  assert.equal(place('reject').textBounds, undefined);
+  label.text = '가'.repeat(34);
+  const over = place('extend-last-column');
+  assert.equal(over.overflowed, true);
+  assert.ok(over.textBounds.x < result.rectangle.x);
+  assert.equal(over.textBounds.x + over.textBounds.width, 158);
+  assert.equal(place('reject').error, 'DrawingTextOverflow');
+  drawing.source.text.text_direction = 3;
+  assert.equal(place('extend-last-column').error, 'UnsupportedDrawingTextLayout');
 });
