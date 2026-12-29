@@ -35084,8 +35084,17 @@ var init_font_faces = __esmMin((() => {
 function quoteCssFontFamily(name) {
 	return `"${name.replace(/["\\\x00-\x1f\x7f]/g, (character) => `\\${character.codePointAt(0).toString(16)} `)}"`;
 }
+var batang;
 var init_character_font_display = __esmMin((() => {
 	init_font_faces();
+	batang = [
+		"함초롬바탕",
+		"HCR Batang",
+		"AppleMyungjo",
+		"Batang",
+		"Noto Serif CJK KR"
+	];
+	batang.map(quoteCssFontFamily).join(", ");
 }));
 // ../../web/preview/chart-look.mjs
 function textLook(row, points, base) {
