@@ -7,11 +7,14 @@ const Losses = @import("losses.zig").Losses;
 const S = src.Str;
 const Out = @import("xml_out.zig").Out;
 
+const tracking = @import("tracking_records.zig");
+
 pub const Settings = struct {
+    tracking: tracking.Records = .{},
     caret: [3]u32 = @splat(0),
     print: ?Print = null,
 
-    pub fn read(a: std.mem.Allocator, doc: *const @import("../hwpx/package.zig").Document, losses: *Losses) !Settings {
+    pub fn read(a: std.mem.Allocator, doc: *const @import("../hwpx/package.zig").Document, losses: *Losses, track: @import("tracking_options.zig").Options, trees: *const @import("../hwpx/package.zig").XmlTrees) !Settings {
         var result = Settings{};
         var report = xml.inspect(a, doc.archive, doc.manifest.items, .{}) catch |err| {
             if (err == error.OutOfMemory) return err;
@@ -26,10 +29,31 @@ pub const Settings = struct {
             // stored numbers, without relocating them by rendered position.
             result.caret = .{ try unsigned(c.list_id_ref orelse "0"), try unsigned(c.para_id_ref orelse "0"), try unsigned(c.pos orelse "0") };
         } else if (report.carets.len > 1) try losses.add(.formatting);
-        if (report.sets.len != 0 or report.items.len != 0 or report.other_elements != 0) {
-            result.print = Print.fromXml(report);
-            if (result.print == null) try losses.add(.formatting);
+        var copies: usize = 0;
+        var prints: usize = 0;
+        for (report.sets) |set| {
+            const name = set.name orelse "";
+            if (src.eq(name, tracking.set_name)) {
+                copies += 1;
+            } else if (src.eq(name, "PrintInfo")) prints += 1;
         }
+        if (copies + prints != report.sets.len or prints > 1 or report.other_elements != 0) try losses.add(.formatting);
+        for (report.sets) |set| {
+            const name = set.name orelse "";
+            const items = report.items[set.first_item..][0..set.item_count];
+            if (src.eq(name, tracking.set_name)) {
+                if (copies == 1 and track.allow_copy and report.other_elements == 0) {
+                    result.tracking = try tracking.Records.read(a, items, track.flags.?, trees) orelse {
+                        try losses.add(.tracked_change);
+                        continue;
+                    };
+                } else if (copies == 1) try losses.add(.tracked_change);
+            } else if (src.eq(name, "PrintInfo") and prints == 1 and report.other_elements == 0) {
+                result.print = Print.fromXml(items);
+                if (result.print == null) try losses.add(.formatting);
+            }
+        }
+        if (copies > 1) try losses.add(.tracked_change);
         return result;
     }
 };
@@ -75,13 +99,11 @@ pub const Print = struct {
         return true;
     }
 
-    fn fromXml(report: xml.Report) ?Print {
-        if (report.sets.len != 1 or report.other_elements != 0 or report.unsupported_types != 0 or
-            !src.eq(report.sets[0].name orelse return null, "PrintInfo") or report.sets[0].item_count != report.items.len or
-            (report.items.len != 7 and report.items.len != 8)) return null;
+    fn fromXml(items: []const xml.ConfigItem) ?Print {
+        if (items.len != 7 and items.len != 8) return null;
         var result = Print{};
         var seen: u8 = 0;
-        for (report.items) |item| {
+        for (items) |item| {
             const name = item.name orelse return null;
             const index = for (options, 0..) |opt, i| {
                 if (src.eq(name, opt.name)) break i;
@@ -95,7 +117,7 @@ pub const Print = struct {
                 std.fmt.parseInt(u32, value, 10) catch return null;
             if (!result.accept(&seen, index, n)) return null;
         }
-        if (report.items.len != result.count()) return null;
+        if (items.len != result.count()) return null;
         return result;
     }
 

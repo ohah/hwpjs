@@ -41,6 +41,9 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     const version = source.header.version();
     const info = try source.decodeDocInfo(scratch, 64 * 1024 * 1024);
     var table = try Table.read(scratch, info, version, &losses);
+    table.tracking.enabled = source.header.has(.track_changes);
+    table.tracking.checkCounts(table.mappings);
+    if (table.tracking.invalid or table.tracking.hasHistory()) try losses.add(.tracked_change);
     var shared: body.Shared = .{ .a = scratch, .table = &table, .losses = &losses, .source = &source, .ole = try scratch.alloc(bool, table.binaries.items.len) };
     defer shared.memos.deinit(a);
     @memset(shared.ole, false);
@@ -71,7 +74,11 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     try package.content(&content, summary(scratch, &source), binaries, shared.masters.items.len, source.section_count, if (script) |pair| pair else .{ "", "" });
     var settings: Out = .{ .a = scratch };
     const caret: [3]u32 = if (table.properties) |value| .{ value.caret_list, value.caret_paragraph, value.caret_character } else .{ 0, 0, 0 };
-    try package.settings(&settings, caret, table.print_settings);
+    var binding = @import("tracking_records.zig").Binding{};
+    if (table.tracking.needed() and table.tracking.hasHistory()) {
+        for (parts.items[0 .. 1 + source.section_count]) |part| binding.part(part.out.list.items);
+    }
+    try package.settings(&settings, caret, table.print_settings, &table.tracking, binding);
     var rdf: Out = .{ .a = scratch };
     try package.rdf(&rdf, source.section_count);
 

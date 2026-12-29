@@ -23,6 +23,7 @@ pub const Table = struct {
     layout: ?reader.LayoutCompatibility = null,
     forbidden: ?@import("../hwp5/docinfo/forbidden_chars.zig").Lists = null,
     track_configuration: ?u32 = null,
+    tracking: @import("tracking_records.zig").Records = .{},
     /// HWPX의 테두리 번호는 1부터다. 0을 쓰는 곳이 있으면 빈 테두리를 끝에 더한다.
     empty_border: bool = false,
     // The same BorderFill bits have a different role on the table itself.
@@ -87,12 +88,14 @@ pub const Table = struct {
                     if (self.forbidden != null or lists.extra.len != 0) try losses.add(.formatting);
                     self.forbidden = lists;
                 },
-                @backingInt(reader.Tag.track_change) => try losses.add(.tracked_change),
-                @backingInt(reader.Tag.track_change_info) => {
-                    // The iterator has checked the core length. Only flags have
-                    // an XML representation. Never synthesize an absent record.
-                    if (self.track_configuration != null) try losses.add(.tracked_change);
-                    self.track_configuration = std.mem.readInt(u32, record.framing.payload[0..4], .little);
+                @backingInt(reader.Tag.track_change), @backingInt(reader.Tag.track_change_author), @backingInt(reader.Tag.track_change_info) => {
+                    const tag: reader.Tag = @fromBackingInt(record.framing.tag);
+                    if (tag == .track_change_info) {
+                        // The iterator validated the full 1,032 byte core.
+                        if (self.track_configuration == null)
+                            self.track_configuration = std.mem.readInt(u32, record.framing.payload[0..4], .little);
+                    }
+                    try self.tracking.collect(a, tag, record.framing.payload);
                 },
                 else => {},
             },

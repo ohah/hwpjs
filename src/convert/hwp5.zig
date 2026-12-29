@@ -64,7 +64,8 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool) !@import
     const xml_version = if (producer.sourceVersion) |v| v.xml_version orelse "" else "";
     const head = try source.headerRoot(a, &trees.header, &colors, xml_version);
     var resources = B{ .a = a };
-    try info.resources(&resources, head);
+    try info.resources(&resources, head, &trees);
+    if (info.settings.tracking.enabled) header[37] |= 0x40;
     var bodies: std.ArrayList(cfb.Node) = .empty;
     for (trees.sections, 0..) |*tree, k| {
         losses.section = @intCast(k);

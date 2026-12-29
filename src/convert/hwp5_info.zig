@@ -31,19 +31,6 @@ const Resource = struct {
         }
     }
 };
-// The descriptor alone has no password value to transfer. Carry the
-// layout flags only, and retain the warning for the unsupported descriptor.
-fn algorithmOnly(n: *const src.Node) bool {
-    const group = n.child orelse return false;
-    if (!group.config("config-item-set") or group.next != null or group.fields.len != 1 or
-        !src.eq(group.value("name", ""), "TrackChangePasswordInfo")) return false;
-    const item = group.child orelse return false;
-    if (!item.config("config-item") or item.next != null or item.fields.len != 2 or
-        !src.eq(item.value("name", ""), "algorithm-name") or !src.eq(item.value("type", ""), "string")) return false;
-    const text = item.child orelse return false;
-    return text.element == null and text.next == null and src.eq(text.text, "SHA1");
-}
-
 pub const Info = struct {
     faces: [7]Resource = @splat(.{}),
     groups: [7]Resource = @splat(.{}),
@@ -132,15 +119,16 @@ pub const Info = struct {
         // 5.0.3.2 and later include three trailing counts: memo shapes,
         // tracked changes and authors. Configuration flags are separate.
         try buf.long(@intCast(i.memos.nodes.items.len));
-        try buf.long(0);
-        try buf.long(0);
+        try buf.long(@intCast(i.settings.tracking.changes.items.len));
+        try buf.long(@intCast(i.settings.tracking.authors.items.len));
         try out.record(17, 0, buf.bytes());
     }
 
-    pub fn resources(i: *Info, out: *B, header: *const N) !void {
+    pub fn resources(i: *Info, out: *B, header: *const N, trees: *const @import("../hwpx/package.zig").XmlTrees) !void {
         const a = out.a;
         const refs = header.get("refList");
-        i.settings = try @import("document_settings.zig").Settings.read(a, i.media.doc, i.losses);
+        const options = try @import("tracking_options.zig").read(header, i.losses);
+        i.settings = try @import("document_settings.zig").Settings.read(a, i.media.doc, i.losses, options, trees);
         var buf = B{ .a = a };
         for (&i.faces, names.languages) |*r, lang| {
             var f = refs.get("fontfaces").child;
@@ -218,21 +206,17 @@ pub const Info = struct {
             try buf.long(if (memo_type == 255) 0 else memo_type);
             try out.record(92, 1, buf.bytes());
         }
+        try i.settings.tracking.history(out);
         if (i.settings.print) |settings| try settings.writeHwp(out);
         try @import("hwp5_compatibility.zig").write(out, header, i.losses);
-        // Record presence changes line breaking in Hangul Viewer. Only create
-        // a fresh configuration when the XML explicitly supplies its flags.
-        // This is not a change history, author record or a protection payload.
-        const config = header.find("trackchageConfig") orelse return;
-        if (header.count("trackchageConfig") != 1) return i.losses.add(.tracked_change);
-        const flags = std.fmt.parseInt(u32, config.value("flags", ""), 10) catch return i.losses.add(.tracked_change);
-        if (config.child != null) {
-            try i.losses.add(.tracked_change);
-            if (flags != 56 or !algorithmOnly(config)) return;
+        // Configuration presence affects line breaking even with zero flags.
+        if (i.settings.tracking.configuration) |data| {
+            try out.record(32, 1, data);
+        } else if (options.flags) |flags| {
+            var core: [@import("../hwp5/docinfo/track_change_info.zig").specified_size]u8 = @splat(0);
+            std.mem.writeInt(u32, core[0..4], flags, .little);
+            try out.record(32, 1, &core);
         }
-        var core: [1032]u8 = @splat(0);
-        std.mem.writeInt(u32, core[0..4], flags, .little);
-        try out.record(32, 1, &core);
     }
 
     fn character(i: *Info, b: *B, n: *const N) !void {

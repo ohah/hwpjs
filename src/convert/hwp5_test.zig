@@ -903,6 +903,48 @@ test "reverse HWPX retains combined gradient and image fill on a shape" {
     try expect(!has(rejected.section, "imgBrush") and !has(rejected.section, "gradation"));
 }
 
+test "reverse HWPX reads all observed and standard tracking flags, and rejects ambiguous history" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const flags = "<hh:trackChangeConfig flags='60'/>";
+    const cases = [_]struct { xml: S, saved: ?S = null }{
+        .{ .xml = flags, .saved = "60" },
+        .{ .xml = "<opt:trackChangeConfig xmlns:opt='http://www.hancom.co.kr/hwpml/2011/head' flags='60'/>", .saved = "60" },
+        .{ .xml = "<hh:trackChangeConfig flags='0' extra='1'/>" },
+        .{ .xml = "<hh:trackchangeConfig flags='0'/>", .saved = "0" },
+        .{ .xml = "<hh:trackchageConfig flags='56'/>", .saved = "56" },
+        .{ .xml = "<hh:trackChangeConfig flags='6_0'/>" },
+        .{ .xml = "<hh:trackChangeConfig flags='4294967296'/>" },
+        .{ .xml = "<hh:trackChangeConfig/>" },
+        .{ .xml = "<hc:trackChangeConfig flags='56'/>" },
+        .{ .xml = flags ++ "<hh:trackchageConfig flags='60'/>" },
+        .{ .xml = flags ++ "<hh:trackchangeConfig flags='0'/>" },
+    };
+    for (cases) |c| {
+        const got = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .after_refs = c.xml }));
+        try expect(has(got.losses, "tracked_change") == (c.saved == null));
+        const h = try got.output.decode(got.output.find("Contents/header.xml").?, 1 << 20);
+        if (c.saved) |saved| {
+            const literal = try std.fmt.allocPrint(a, "<hh:trackchageConfig flags=\"{s}\"/>", .{saved});
+            try expect(has(h, literal));
+        } else try expect(!has(h, "trackchageConfig"));
+    }
+    for ([_]S{
+        "<hh:trackChanges itemCnt='0'/>",
+        "<hh:trackChanges itemCnt='1'/>",
+        "<hh:trackChangeAuthors itemCnt='1'><hh:trackChangeAuthor name='Reviewer' mark='1' id='1'/></hh:trackChangeAuthors>",
+        "<hh:trackChanges itemCnt='0'><hh:trackChange id='1'/></hh:trackChanges>",
+    }, 0..) |refs, k| {
+        const got = try round(a, try buildWithXml(a, start ++ stop, "", &.{}, .{ .refs = refs, .after_refs = flags }));
+        try expect(has(got.losses, "tracked_change") == (k != 0));
+    }
+}
+
+test {
+    _ = @import("tracking_roundtrip_test.zig");
+}
+
 test "reverse HWPX keeps absent change options distinct from zero and reports unsupported content" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
