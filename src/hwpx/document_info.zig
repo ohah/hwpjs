@@ -156,7 +156,7 @@ fn fields(own: std.mem.Allocator, bytes: []const u8, purpose: Purpose) !model.Su
         .created = timestamp(data.get(.created), purpose),
         .modified = timestamp(data.get(.modified), purpose),
         .saved_by = data.get(.saved_by),
-    }, .date_text = data.get(.date) };
+    }, .date_text = data.get(.date), .local_times = if (purpose == .conversion) .{ model.localClock(data.get(.created)), model.localClock(data.get(.modified)) } else .{ "", "" } };
 }
 
 fn timestamp(raw: []const u8, purpose: Purpose) ?u64 {

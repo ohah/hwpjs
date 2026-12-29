@@ -35,6 +35,7 @@ pub const Info = struct {
     date_text: []const u8 = &.{},
     created: ?i64 = null,
     modified: ?i64 = null,
+    local_times: @import("../model/document_info.zig").LocalTimes = .{ "", "" },
 };
 
 const tracking = @import("tracking_records.zig");
@@ -68,9 +69,13 @@ pub fn content(out: *Out, info: Info, binaries: []const Binary, masters: usize, 
         try out.text(value);
         try out.raw("</opf:meta>");
     }
-    for ([_][]const u8{ "CreatedDate", "ModifiedDate" }, [_]?i64{ info.created, info.modified }) |name, value| if (value) |filetime| {
+    for ([_][]const u8{ "CreatedDate", "ModifiedDate" }, [_]?i64{ info.created, info.modified }, info.local_times) |name, value, raw_time| if (value) |filetime| {
         const time = date(filetime) orelse continue;
         try out.print("<opf:meta name=\"{s}\" content=\"text\">{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z</opf:meta>", .{ name, time[0], time[1], time[2], time[3], time[4], time[5] });
+    } else if (raw_time.len != 0) {
+        // Only validated numeric local clocks can reach the metadata writer.
+        const valid = @import("../model/document_info.zig").localClock(raw_time);
+        if (valid.len != 0) try out.print("<opf:meta name=\"{s}\" content=\"text\">{s}</opf:meta>", .{ name, valid });
     };
     if (info.date_text.len != 0) {
         try out.raw("<opf:meta name=\"date\" content=\"text\">");

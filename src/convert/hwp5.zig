@@ -47,7 +47,8 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool, mode: Co
         .{ .name = "DocInfo", .parent = 0 },
         .{ .name = "BodyText", .parent = 0, .kind = 1 },
     });
-    try @import("hwp5_properties.zig").append(a, &doc, &nodes);
+    const producer = try @import("../hwpx/source_version_metadata.zig").readDocument(a, &doc, .{ .max_xml_bytes = 1024 * 1024, .max_attribute_bytes = 4096 });
+    try @import("hwp5_properties.zig").append(a, &doc, &nodes, producer.sourceVersion, trees.sections);
     try info.media.indexCharts();
     for (doc.manifest.items) |item| {
         if (std.mem.startsWith(u8, item.href, "Contents/masterpage") and !@import("../hwpx/masterpage_parts.zig").isPartHref(item.href)) try losses.add(.formatting);
@@ -66,7 +67,6 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool, mode: Co
         } else continue;
         try info.images.put(a, item.id, try info.media.image(idx, extension));
     }
-    const producer = try @import("../hwpx/source_version_metadata.zig").readDocument(a, &doc, .{ .max_xml_bytes = 1024 * 1024, .max_attribute_bytes = 4096 });
     const policy = @import("../hwpx/source_color_profile.zig");
     const colors: policy.Profile = switch (mode) {
         .automatic => policy.classify(if (producer.sourceVersion) |*v| v else null),

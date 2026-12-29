@@ -25,7 +25,28 @@ pub const Values = struct {
     }
 };
 /// Textual date (PID 20) is independent of the two UTC timestamps.
-pub const Summary = struct { fields: Observed, date_text: []const u8 = "" };
+pub const LocalTimes = [2][]const u8;
+pub const Summary = struct {
+    fields: Observed,
+    date_text: []const u8 = "",
+    local_times: LocalTimes = .{ "", "" },
+};
+
+/// Check calendar fields without assigning a time zone to the original text.
+pub fn localClock(text: []const u8) []const u8 {
+    if (text.len == 19) {
+        if (text[10] != ' ' and text[10] != 'T') return "";
+    } else if (text.len != 20 or !std.mem.eql(u8, text[10..12], "\u{a0}")) return "";
+    var iso: [20]u8 = undefined;
+    @memcpy(iso[0..10], text[0..10]);
+    iso[10] = 'T';
+    @memcpy(iso[11..19], text[text.len - 8 ..]);
+    iso[19] = 'Z';
+    const time = fromIsoTime(&iso) orelse return "";
+    var canonical: [20]u8 = undefined;
+    if (time > max_time or !std.mem.eql(u8, isoTime(&canonical, time), &iso)) return "";
+    return text;
+}
 
 pub const Observed = struct {
     title: []const u8 = "",

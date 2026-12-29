@@ -87,7 +87,7 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     const binaries = try collect(scratch, &source, &table, shared.ole, &losses);
 
     var content: Out = .{ .a = scratch };
-    try package.content(&content, summary(scratch, &source), binaries, shared.masters.items.len, source.section_count, if (script) |pair| pair else .{ "", "" });
+    try package.content(&content, try summary(scratch, &source), binaries, shared.masters.items.len, source.section_count, if (script) |pair| pair else .{ "", "" });
     var settings: Out = .{ .a = scratch };
     const caret: [3]u32 = if (table.properties) |value| .{ value.caret_list, value.caret_paragraph, value.caret_character } else .{ 0, 0, 0 };
     var binding = @import("tracking_records.zig").Binding{};
@@ -248,10 +248,18 @@ fn preview(a: std.mem.Allocator, source: *const Source) ![]const u8 {
 }
 
 /// 문서 정보를 읽지 못해도 문서는 바꾼다.
-fn summary(a: std.mem.Allocator, source: *const Source) package.Info {
+fn summary(a: std.mem.Allocator, source: *const Source) !package.Info {
     var info: package.Info = .{};
-    const bytes = (stream(a, source, "/\x05HwpSummaryInformation") catch null) orelse return info;
-    const document = @import("../hwp5/summary/parser.zig").Document.parse(a, bytes, 1024) catch return info;
+    const local = @import("local_times.zig");
+    const stream_bytes = try stream(a, source, "/\x05HwpSummaryInformation");
+    if (try stream(a, source, local.path)) |raw| {
+        if (local.read(stream_bytes orelse "", raw)) |times| info.local_times = times;
+    }
+    const bytes = stream_bytes orelse return info;
+    const document = @import("../hwp5/summary/parser.zig").Document.parse(a, bytes, 1024) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return .{},
+    };
     for (document.properties) |row| switch (row.value) {
         .utf16 => |raw| {
             const text = trimmed(raw);

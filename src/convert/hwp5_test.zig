@@ -2340,3 +2340,137 @@ test "reverse HWPX compensates verified inline shadow spacing once and ignores s
         try expect(std.mem.readInt(i16, stream[j + 34 ..][0..2], .little) == (if (i == 1) @as(i16, 32760) else 400));
     }
 }
+
+const preview_version = "<v:HCFVersion xmlns:v='http://www.hancom.co.kr/hwpml/2011/version' major='5' minor='0' patch='0' revision='0' os='1' xmlVersion='1.1' tagetApplication='WORDPROCESSOR' application='Hancom Office Hangul' appVersion='";
+const old_preview_version = preview_version ++ "9, 1, 0, 2172 WIN32LE'/>";
+const empty_preview_version = preview_version ++ "11, 0, 0, 3524 WIN32LE'/>";
+const preview_image_path = "Preview/PrvImage.png";
+const preview_text_path = "Preview/PrvText.txt";
+
+test "reverse HWPX preview validates legacy Unicode against the selected document" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const body = start ++ "<hp:t>여러&#160;줄을 </hp:t><hp:t>조합하는 중에도 문장을 보존합니다</hp:t>" ++ stop;
+    const text = "여러 줄을 조합하는\n중에도 문장을 보존합니다";
+    const good = comptime std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral(text));
+    const stale = std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("다른 문서의 미리보기는 가져오지 않습니다"));
+    for ([_]struct { data: S, version: ?S = old_preview_version, want: S = "" }{
+        .{ .data = good, .want = text },
+        .{ .data = good, .version = null },
+        .{ .data = stale },
+        .{ .data = good[0 .. good.len - 1] },
+        .{ .data = good ++ "\x00\xd8" },
+        .{ .data = good ++ "\x01\x00" },
+        .{ .data = "\xff\xfe" ++ good, .version = null, .want = text },
+        .{ .data = "독립된 UTF-8 미리보기", .want = "독립된 UTF-8 미리보기" },
+    }) |item| {
+        const input = try buildWithColors(a, body, "", &.{.{ .name = preview_text_path, .bytes = item.data }}, item.version);
+        const result = try round(a, input);
+        try std.testing.expectEqualStrings(item.want, try result.output.decode(result.output.find(preview_text_path).?, 1024));
+    }
+}
+
+test "reverse HWPX preview recovers only an empty grayscale alpha placeholder with two bad checksums" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const broken = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x04\x00\x00\x00\xb5\x1c\x0c\x02\x00\x00\x00\x0bIDAT\x78\x9c\x63\x64\x60\x00\x00\x00\x05\x00\x01\x6f\x68\x67\xbc\x00\x00\x00\x00IEND\xae\x42\x60\x82";
+    const corrected = try a.dupe(u8, broken);
+    std.mem.writeInt(u32, corrected[48..52], std.hash.Adler32.hash("\x01\x00\x00"), .big);
+    std.mem.writeInt(u32, corrected[52..56], std.hash.Crc32.hash(corrected[37..52]), .big);
+    const badEnd = try a.dupe(u8, broken);
+    badEnd[67] ^= 1;
+    const visible = try a.dupe(u8, broken);
+    visible[45] = 0x60;
+    visible[46] = 0x04;
+    const one = try a.dupe(u8, broken);
+    @memcpy(one[48..52], corrected[48..52]);
+    for ([_]struct { data: S, version: ?S = empty_preview_version, ok: bool = false }{ .{ .data = broken, .ok = true }, .{ .data = broken, .version = null }, .{ .data = badEnd }, .{ .data = visible }, .{ .data = one }, .{ .data = broken[0..67] }, .{ .data = corrected, .ok = true } }) |item| {
+        const result = try round(a, try buildWithColors(a, start ++ stop, "", &.{.{ .name = preview_image_path, .bytes = item.data }}, item.version));
+        const entry = result.output.find(preview_image_path);
+        try expect((entry != null) == item.ok);
+        if (entry) |v| try expect(eq(corrected, try result.output.decode(v, 1024)));
+    }
+}
+
+test "reverse HWPX preview transcodes a complete JFIF but rejects truncated or ambiguous colour" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const q = [_]u8{ 255, 219, 0, 67, 0 } ++ @as([64]u8, @splat(8));
+    const h = [_]u8{ 255, 196, 0, 38, 0, 1 } ++ @as([15]u8, @splat(0)) ++ .{ 1, 16, 1 } ++ @as([15]u8, @splat(0)) ++ .{0};
+    const sof = [_]u8{ 255, 192, 0, 11, 8, 0, 1, 0, 1, 1, 1, 17, 0 };
+    const scan = [_]u8{ 255, 218, 0, 8, 1, 1, 0, 0, 63, 0, 0x5f };
+    const jfif = [_]u8{ 255, 216, 255, 224, 0, 16 } ++ "JFIF\x00".* ++ .{ 1, 2, 0, 0, 1, 0, 1, 0, 0 };
+    const tail = q ++ h ++ sof ++ scan ++ .{ 255, 217 };
+    const data = jfif ++ tail;
+    const app = jfif ++ .{ 255, 225, 0, 8 } ++ "Exif\x00\x00".* ++ tail;
+    for ([_]S{ &data, data[0 .. data.len - 1], &app, &(data ++ .{0}) }, 0..) |bytes, i| {
+        const result = try round(a, try build(a, start ++ stop, "", &.{.{ .name = preview_image_path, .bytes = bytes }}));
+        const entry = result.output.find(preview_image_path);
+        try expect((entry != null) == (i == 0));
+        if (entry) |v| {
+            const png = try result.output.decode(v, 1024);
+            const got = try @import("../image/png/pixels.zig").inspect(a, png, .{});
+            try expect(got.reconstructed_crc32 == std.hash.Crc32.hash("\x81\x81\x81"));
+        }
+    }
+}
+
+test "reverse HWPX unzoned clocks survive without inventing UTC and ignore a stale or corrupt copy" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const local = "2008-09-16 09:00:00";
+    const nbsp = "2016-02-29\u{a0}17:20:19";
+    const utc = "2025-12-28T04:29:55Z";
+    for ([_]struct { created: S, modified: S, copy: bool = true }{
+        .{ .created = local, .modified = nbsp },
+        .{ .created = utc, .modified = local },
+        .{ .created = local, .modified = utc },
+        .{ .created = "2023-02-29 06:01:00", .modified = "2024-01-01T12:00:00+09:00", .copy = false },
+    }) |pair| {
+        const meta = try std.fmt.allocPrint(a, "<dc:title>자료</dc:title><opf:meta name='CreatedDate'>{s}</opf:meta><opf:meta name='ModifiedDate'>{s}</opf:meta>", .{ pair.created, pair.modified });
+        const input = try buildWithXml(a, start ++ stop, "", &.{}, .{ .metadata = meta });
+        const hwp = try @import("hwp5.zig").convert(a, input);
+        const file = try @import("../cfb/reader.zig").File.open(a, hwp.bytes, .{ .strict = true });
+        const summary_bytes = try file.readStream(a, "/\x05HwpSummaryInformation");
+        const doc = try @import("../hwp5/summary/parser.zig").Document.parse(a, summary_bytes, 1024);
+        var clocks = [_]bool{ false, false };
+        for (doc.properties) |row| if (row.id == 12 or row.id == 13) {
+            clocks[row.id - 12] = true;
+        };
+        try expect(clocks[0] == eq(utc, pair.created) and clocks[1] == eq(utc, pair.modified));
+        const got = try round(a, input);
+        const output = try got.output.decode(got.output.find("Contents/content.hpf").?, 1 << 20);
+        try expect(has(output, pair.created) == pair.copy and has(output, pair.modified) == pair.copy);
+        const index = try file.findExact("/HWPJS.LocalTimes.v1");
+        try expect((index != null) == pair.copy);
+        if (index) |id| {
+            const raw = file.entries[id].content;
+            for ([_]bool{ true, false }) |damage| {
+                const nodes = try file.toNodes(a);
+                for (nodes) |*node| {
+                    if (damage and eq(node.name, "HWPJS.LocalTimes.v1")) {
+                        const corrupted = try a.dupe(u8, raw);
+                        corrupted[corrupted.len - 1] ^= 1;
+                        node.content = corrupted;
+                    }
+                    if (!damage and eq(node.name, "\x05HwpSummaryInformation")) {
+                        const changed = try a.dupe(u8, summary_bytes);
+                        const off = std.mem.indexOf(u8, changed, std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("자료"))).?;
+                        changed[off] ^= 1;
+                        node.content = changed;
+                    }
+                }
+                const updated = try writer.write(a, nodes, .{});
+                const back = try @import("root.zig").hwpx(a, updated);
+                const archive = try zip.open(a, back.bytes, .{});
+                const content = try archive.decode(archive.find("Contents/content.hpf").?, 1 << 20);
+                try expect(!has(content, local) and !has(content, nbsp));
+                try expect(has(content, utc) == (clocks[0] or clocks[1]));
+            }
+        }
+    }
+}
