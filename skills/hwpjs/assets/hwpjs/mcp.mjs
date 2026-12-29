@@ -33687,7 +33687,7 @@ function chartRadarPrimitives(display, node) {
 	const { scaling } = data.valueAxis;
 	let scale = createChartValueScale(values, scaling);
 	if (scale.state !== "ready") return scale;
-	const nice = scaling?.log_base == null && niceChartAxis({
+	let nice = scaling?.log_base == null && niceChartAxis({
 		minimum: scale.minimum,
 		maximum: scale.maximum,
 		fixedMinimum: scaling?.minimum != null,
@@ -33695,6 +33695,18 @@ function chartRadarPrimitives(display, node) {
 		length: RINGS,
 		spacing: 1
 	});
+	if (nice && scale.minimum === 0 && scaling?.maximum == null && nice.maximum - scale.maximum < nice.unit / 4 && nice.ticks.length <= RINGS) {
+		const upper = nice.maximum + nice.unit;
+		if (Number.isFinite(upper)) nice = niceChartAxis({
+			minimum: nice.minimum,
+			maximum: upper,
+			fixedMinimum: true,
+			fixedMaximum: true,
+			unit: nice.unit,
+			length: RINGS,
+			spacing: 1
+		}) ?? nice;
+	}
 	if (nice) {
 		const at = (value) => ({ value: {
 			kind: "finite",
@@ -33726,6 +33738,7 @@ function chartRadarPrimitives(display, node) {
 		directions,
 		ticks,
 		category_visible: !data.axesHidden.category,
+		gridlines: display.appearance?.axes.find((row) => row.node === data.valueAxis.node)?.gridlines ?? true,
 		tick_marks_visible: data.valueAxis.major_tick_mark?.value !== "none",
 		radius: .42
 	};
@@ -33813,7 +33826,7 @@ var init_chart_radar_primitives = __esmMin((() => {
 	init_chart_marker_policy();
 	init_chart_family_settings();
 	init_chart_family_geometry();
-	RINGS = 6;
+	RINGS = 7;
 }));
 // ../../web/preview/chart-bubble-primitives.mjs
 function bubbleFrame(circles, key, autoStart, autoEnd) {
@@ -35645,11 +35658,12 @@ var init_page_text_layer = __esmMin((() => {
 }));
 // ../../web/preview/chart-radar-axes-paint.mjs
 function validRadarAxes(axes) {
-	return !!axes && typeof axes.category_visible === "boolean" && typeof axes.tick_marks_visible === "boolean" && Number.isFinite(axes.radius) && axes.radius > 0 && axes.radius <= .5 && Array.isArray(axes.directions) && axes.directions.length > 0 && axes.directions.length <= 16384 && axes.directions.every((direction) => direction && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x, direction.y) - 1) < 1e-9 && (direction.text === null || typeof direction.text === "string" && direction.text.length <= 258 && direction.text.isWellFormed())) && Array.isArray(axes.ticks) && axes.ticks.length <= MAX_TICKS && axes.ticks.every((tick) => tick && Number.isFinite(tick.fraction) && tick.fraction >= 0 && tick.fraction <= 1 && typeof tick.text === "string" && tick.text.length <= 32);
+	return !!axes && typeof axes.category_visible === "boolean" && typeof axes.gridlines === "boolean" && typeof axes.tick_marks_visible === "boolean" && Number.isFinite(axes.radius) && axes.radius > 0 && axes.radius <= .5 && Array.isArray(axes.directions) && axes.directions.length > 0 && axes.directions.length <= 16384 && axes.directions.every((direction) => direction && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x, direction.y) - 1) < 1e-9 && (direction.text === null || typeof direction.text === "string" && direction.text.length <= 258 && direction.text.isWellFormed())) && Array.isArray(axes.ticks) && axes.ticks.length <= MAX_TICKS && axes.ticks.every((tick) => tick && Number.isFinite(tick.fraction) && tick.fraction >= 0 && tick.fraction <= 1 && typeof tick.text === "string" && tick.text.length <= 32);
 }
 function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 	ctx.lineWidth = 1;
 	ctx.strokeStyle = chartRuleColor;
+	if (!axes.gridlines) return;
 	for (const { fraction } of axes.ticks) {
 		if (fraction === 0) continue;
 		const r = radius * fraction;
@@ -35662,7 +35676,10 @@ function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 		}
 		ctx.stroke();
 	}
+}
+function paintRadarSpokes(ctx, axes, { cx, cy, radius }) {
 	if (axes.category_visible || axes.ticks.length) {
+		ctx.lineWidth = 1;
 		ctx.strokeStyle = chartRuleColor;
 		ctx.beginPath();
 		const spokes = axes.category_visible ? axes.directions : axes.directions.slice(0, 1);
@@ -35671,6 +35688,15 @@ function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
 			ctx.lineTo(cx + x * radius, cy + y * radius);
 		}
 		ctx.stroke();
+		if (axes.tick_marks_visible) {
+			ctx.beginPath();
+			for (const { x, y } of spokes) for (const { fraction } of axes.ticks) {
+				const r = radius * fraction;
+				ctx.moveTo(cx + x * r, cy + y * r);
+				ctx.lineTo(cx + x * r + y * 4, cy + y * r - x * 4);
+			}
+			ctx.stroke();
+		}
 	}
 }
 function paintRadarLabels(ctx, axes, { cx, cy, radius, nameOffset }, plot, label) {
@@ -35683,14 +35709,8 @@ function paintRadarLabels(ctx, axes, { cx, cy, radius, nameOffset }, plot, label
 	let lastTickY = -Infinity;
 	for (const { fraction, text } of [...axes.ticks].sort((a, b) => b.fraction - a.fraction)) {
 		const y = cy - radius * fraction;
-		if (axes.tick_marks_visible) {
-			ctx.beginPath();
-			ctx.moveTo(cx - 3, y);
-			ctx.lineTo(cx + 3, y);
-			ctx.stroke();
-		}
 		if (y - lastTickY < label.size) continue;
-		fillPageText(ctx, text, cx - 5, y, Math.max(1, cx - 5 - plot.x));
+		fillPageText(ctx, text, cx - label.size, y, Math.max(1, cx - label.size - plot.x));
 		lastTickY = y;
 	}
 	if (!axes.category_visible) return;
@@ -35789,6 +35809,7 @@ function paintChartFamily(ctx, g, plot, x, y, { fill, slice, style, label }) {
 			ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));
 			ctx.stroke();
 		}
+		if (radial) paintRadarSpokes(ctx, axes, radial);
 		for (const row of g.markers ?? []) {
 			const { marker } = style(row.series_node);
 			ctx.fillStyle = marker;
