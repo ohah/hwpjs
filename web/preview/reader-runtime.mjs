@@ -3863,6 +3863,7 @@ export function createReaderRuntime({
           format,
           message.format,
           message.allowStaleLayout === undefined ? false : message.allowStaleLayout,
+          message.hwpxColors,
         );
         reply({
           kind: 'save',

@@ -717,6 +717,8 @@ export interface SaveOptions {
   readonly format?: 'hwp5' | 'hwpx';
   readonly recovery?: boolean;
   readonly allowStaleLayout?: boolean;
+  /** Only for HWPX to HWP export. Keep literal RGB values instead of correcting legacy colors. */
+  readonly hwpxColors?: 'xml-rgb';
   readonly allowUnprotectedOutput?: boolean;
 }
 export interface SelectionOptions {
@@ -4122,12 +4124,18 @@ export function createEditor(options: CreateEditorOptions) {
       if (source !== 'hwp5' && source !== 'hwpx') throw Error('UnknownDocumentFormat');
       const format = owned.format ?? source;
       if (format !== 'hwp5' && format !== 'hwpx') throw Error('UnsupportedSaveFormat');
+      if (
+        owned.hwpxColors !== undefined &&
+        (owned.hwpxColors !== 'xml-rgb' || source !== 'hwpx' || format !== 'hwp5')
+      )
+        throw Error('InvalidHwpxColors');
       try {
         const reply = await active.request(
           {
             kind: 'save',
             ...(format !== source && { format }),
             allowStaleLayout: owned.allowStaleLayout ?? false,
+            ...(owned.hwpxColors && { hwpxColors: owned.hwpxColors }),
             allowUnprotectedOutput: owned.allowUnprotectedOutput ?? false,
           },
           ctx,
@@ -4137,6 +4145,8 @@ export function createEditor(options: CreateEditorOptions) {
         if (!(reply.bytes instanceof Uint8Array)) throw Error('SaveBytesMissing');
         // A runtime of before the conversion answers in the format of the document.
         if (format !== source && reply.format !== format) throw Error('UnsupportedSaveFormat');
+        if ((reply as { hwpxColors?: unknown }).hwpxColors !== owned.hwpxColors)
+          throw Error('HwpxXmlColorsUnsupported');
         const bytes = reply.bytes.slice();
         const losses = (reply as { losses?: readonly ConversionLoss[] }).losses;
         assertLive();

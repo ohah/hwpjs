@@ -2242,10 +2242,10 @@ export async function mountDemo(
         name: filename,
         format,
         // 창이 떠 있는 동안 다른 문서로 바뀌었으면 그 문서를 저장하지 않는다.
-        save: (target) =>
+        save: (target, hwpxColors) =>
           closed || editor.getEditorState().documentId !== documentId
             ? Promise.resolve(null)
-            : saveBytes(target === format ? undefined : target),
+            : saveBytes(target === format ? undefined : target, hwpxColors),
       }).catch((error) => {
         throw saveAsFailure(error);
       });
@@ -2260,9 +2260,13 @@ export async function mountDemo(
     else download(result, documentDownloadName(filename, result.format));
   }
   /** Null when the person keeps the document unsaved. */
-  async function saveBytes(format?: 'hwpx' | 'hwp5') {
+  async function saveBytes(format?: 'hwpx' | 'hwp5', hwpxColors?: 'xml-rgb') {
     const saveDocumentId = editor.getEditorState().documentId;
-    const options = () => ({ ...savePolicy.options(), ...(format && { format }) });
+    const options = () => ({
+      ...savePolicy.options(),
+      ...(format && { format }),
+      ...(hwpxColors && { hwpxColors }),
+    });
     try {
       return await editor.save(options());
     } catch (error) {

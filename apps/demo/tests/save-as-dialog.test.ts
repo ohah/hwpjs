@@ -4,7 +4,10 @@ import { askSaveAs, conversionLossText, saveAsFailure } from '../src/save-as-dia
 // @ts-ignore Shared minimal DOM fixture has no declaration file.
 import { Document, all, fire } from './fake-dom.mjs';
 
-function open(format: 'hwp5' | 'hwpx', save: (format: string) => Promise<unknown>) {
+function open(
+  format: 'hwp5' | 'hwpx',
+  save: (format: string, colors?: 'xml-rgb') => Promise<unknown>,
+) {
   const doc = new Document(),
     create = doc.createElement.bind(doc);
   doc.createElement = (name: string) =>
@@ -178,4 +181,32 @@ test('the warning counts blocked links once and names the discarded line positio
     conversionLossText({ kind: 'formatting', count: 1, discardedLineStarts: 4 }),
     '문단 길이를 넘는 줄 시작 위치 4개',
   );
+});
+
+test('changing the XML color choice discards the earlier loss confirmation and resets on format changes', async () => {
+  const seen: unknown[] = [];
+  const { role, choice } = open('hwpx', async (format, colors) => {
+    seen.push(colors);
+    return { format, bytes: new Uint8Array([seen.length]), losses: [{ kind: 'video', count: 1 }] };
+  });
+  const box = role('save-as-xml-rgb');
+  const select = role('save-as-format');
+  assert.equal(box.parentElement.hidden, true);
+  select.value = 'hwp5';
+  fire(select, 'change');
+  assert.equal(box.parentElement.hidden, false);
+  fire(role('accept-save-as'), 'click');
+  await settle();
+  box.checked = true;
+  fire(box, 'change');
+  assert.equal(role('save-as-losses').hidden, true);
+  fire(role('accept-save-as'), 'click');
+  await settle();
+  assert.deepEqual(seen, [undefined, 'xml-rgb']);
+  select.value = 'hwpx';
+  fire(select, 'change');
+  assert.equal(box.checked, false);
+  assert.equal(box.parentElement.hidden, true);
+  fire(role('cancel-save-as'), 'click');
+  assert.equal(await choice, undefined);
 });

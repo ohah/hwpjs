@@ -79,7 +79,7 @@ export function askSaveAs(
   options: {
     readonly name: string;
     readonly format: Format;
-    save(format: Format): Promise<SaveResult | null>;
+    save(format: Format, hwpxColors?: 'xml-rgb'): Promise<SaveResult | null>;
   },
 ): Promise<SaveAsChoice | undefined> {
   if (signal.aborted) return Promise.resolve(undefined);
@@ -126,7 +126,15 @@ export function askSaveAs(
   cancel.dataset.role = 'cancel-save-as';
   accept.textContent = '저장';
   cancel.textContent = '취소';
-  layer.body.append(field('파일 이름', input), field('파일 형식', select), report);
+  const colors = doc.createElement('input');
+  colors.type = 'checkbox';
+  colors.checked = false;
+  colors.dataset.role = 'save-as-xml-rgb';
+  const colorChoice = field('구형 한글 문서의 색상 자동 보정 끄기', colors);
+  colorChoice.hidden = true;
+  colorChoice.title =
+    '구형 HWPX가 한컴 뷰어에 표시되는 색상을 유지하도록 XML의 RGB 값을 그대로 사용합니다.';
+  layer.body.append(field('파일 이름', input), field('파일 형식', select), colorChoice, report);
   layer.footer.append(accept, cancel);
   layer.setDefaultButton(accept);
   let ready: SaveResult | null = null,
@@ -154,9 +162,11 @@ export function askSaveAs(
       const format: Format = select.value === 'hwpx' ? 'hwpx' : 'hwp5';
       const name = documentDownloadName(input.value.trim() || 'document', format);
       if (ready?.format === format) return finish({ name, result: ready });
-      working = accept.disabled = select.disabled = true;
+      working = accept.disabled = select.disabled = colors.disabled = true;
       try {
-        const result = await options.save(format);
+        const result = await (options.format === 'hwpx' && format === 'hwp5' && colors.checked
+          ? options.save(format, 'xml-rgb')
+          : options.save(format));
         if (settled) return;
         if (!result) return finish();
         if (result.format !== format) throw Error('UnsupportedSaveFormat');
@@ -233,13 +243,18 @@ export function askSaveAs(
         close();
         reject(error);
       } finally {
-        working = accept.disabled = select.disabled = false;
+        working = accept.disabled = select.disabled = colors.disabled = false;
       }
     };
     signal.addEventListener('abort', aborted, { once: true });
     accept.addEventListener('click', () => void run());
     cancel.addEventListener('click', () => finish());
-    select.addEventListener('change', forget);
+    colors.addEventListener('change', forget);
+    select.addEventListener('change', () => {
+      colors.checked = false;
+      colorChoice.hidden = options.format !== 'hwpx' || select.value !== 'hwp5';
+      forget();
+    });
     layer.element.addEventListener('close', () => finish());
     layer.show(input);
     input.select?.();
@@ -249,6 +264,7 @@ export function askSaveAs(
 const failures: Readonly<Record<string, string>> = {
   DistributionDocument: '배포용 문서는 HWPX로 바꿔 저장할 수 없습니다.',
   UnsupportedEncryption: '암호가 걸린 문서는 다른 형식으로 저장할 수 없습니다.',
+  HwpxXmlColorsUnsupported: '현재 엔진은 구형 문서의 색상 자동 보정을 끌 수 없습니다.',
   Hwp5ConversionUnsupported: '지금 엔진에는 HWP로 바꾸는 기능이 없습니다.',
   HwpxConversionUnsupported: '지금 엔진에는 HWPX로 바꾸는 기능이 없습니다.',
   UnsupportedSaveFormat: '이 문서는 그 형식으로 저장할 수 없습니다.',

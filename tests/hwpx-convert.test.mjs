@@ -184,6 +184,30 @@ test('an HWP copy leaves the HWPX document open in its original format', async (
   assert.equal((await runtime.request({ kind: 'save', format: 'hwpx' })).format, 'hwpx');
 });
 
+test('saving a copy with XML RGB never changes the open HWPX color policy', async () => {
+  const input = fixture('noori.hwpx');
+  const { runtime } = await open('hwpx', input);
+  await runtime.request({ kind: 'enable' });
+  const request = { kind: 'save', format: 'hwp5' };
+  const first = await runtime.request(request);
+  const chosen = await runtime.request({ ...request, hwpxColors: 'xml-rgb' });
+  assert.equal(chosen.error, undefined);
+  assert.equal(chosen.hwpxColors, 'xml-rgb');
+  assert.deepEqual(chosen.losses, []);
+  const literal = await convertHwpxToHwp5(wasm, input, 'xml-rgb');
+  assert.ok(Buffer.from(chosen.bytes).equals(literal.bytes));
+  assert.ok(!Buffer.from(first.bytes).equals(literal.bytes));
+  const again = await runtime.request(request);
+  assert.ok(Buffer.from(first.bytes).equals(again.bytes));
+  const original = await runtime.request({ kind: 'save' });
+  assert.ok(Buffer.from(original.bytes).equals(input));
+  await open('hwp5', chosen.bytes);
+  assert.equal(
+    (await runtime.request({ ...request, hwpxColors: 'invalid' })).error,
+    'InvalidHwpxColors',
+  );
+});
+
 test('converting HWPX keeps character properties and their UTF-16 ranges', async () => {
   const bytes = fixture('charshape.hwpx');
   const source = bytes.slice();

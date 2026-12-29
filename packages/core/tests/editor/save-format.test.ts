@@ -50,3 +50,14 @@ test('an old runtime returning the source format is rejected in both directions'
   const old = await open('hwp5');
   await assert.rejects(old.editor.save({ format: 'hwpx' }), /UnsupportedSaveFormat/);
 });
+
+test('HWPX XML colors require conversion to HWP and acknowledgement from the runtime', async () => {
+  const opts = { format: 'hwp5', hwpxColors: 'xml-rgb' } as const;
+  const old = await open('hwpx', { format: 'hwp5' });
+  await assert.rejects(old.editor.save(opts), /HwpxXmlColorsUnsupported/);
+  const { editor, saves } = await open('hwpx', opts);
+  await assert.rejects(editor.save({ hwpxColors: 'xml-rgb' }), /InvalidHwpxColors/);
+  assert.equal(saves.length, 0);
+  assert.equal((await editor.save(opts)).format, 'hwp5');
+  assert.equal(saves[0]!.hwpxColors, 'xml-rgb');
+});
