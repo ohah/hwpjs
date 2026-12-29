@@ -20,9 +20,9 @@ const unverified = await WebAssembly.compile(wasm);
 const cases = [
   [
     'picture',
-    11,
-    '3052312cbf0d379b32af378a12cbc3b8b913d23770043744a2a1c56d214d308f',
-    '5792f7ec3ba1f6833588be856bd09bef46bc95b7a4a72130a0cb5388d1c67d7f',
+    13,
+    '40da7eec1ab2f675468c97cd645ad80723c6d5c651348042b8934de686717d47',
+    '0fa6bd33006941a3dd7647bb949bcee352f4bb848afd942db94881d7a5643d6f',
   ],
   [
     'textbox',
