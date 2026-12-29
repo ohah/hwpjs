@@ -278,3 +278,39 @@ test('대체 지정이 없는 돋움체의 한글과 숫자 폭은 한컴 인쇄
   assert.equal(width('hwp5', { attributes: 98 })('한'), 16);
   assert.equal(width('hwp5', { defaultName: 'Other' })('한'), 16);
 });
+
+test('compressed Sinmyeong medium HFT syllables take whole steps before character spacing', () => {
+  const name = '신명 중명조';
+  const measure = (ratio, extra = {}, text = '글', bold = false) => {
+    const face = { language: 'hangul', id: 0 };
+    const width = createMeasuredFontWidth({
+      format: 'hwpx',
+      characterFontReferences: [{ id: 1, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+      characterFontMetrics: [{ id: 1, values: { ratio: [ratio, 100, 100, 100, 100, 100, 100] } }],
+      fontFaces: [{ ...face, name }],
+      fontFaceMetadata: [
+        { ...face, format: 'hwpx', font: { face: name, type: 'HFT', isEmbedded: '0' }, ...extra },
+      ],
+    });
+    return width(
+      { id: 1, height: 1150, italic: false, bold },
+      { text },
+      0,
+      'text',
+      text,
+      '11.5pt serif',
+    );
+  };
+  const unscaled = 1150 / 75;
+  assert.ok(Math.abs(measure(95) * 0.95 * 75 - 1088) < 1e-8);
+  assert.ok(Math.abs(measure(80) * 0.8 * 75 - 916) < 1e-8);
+  for (const value of [100, 105, 0, undefined])
+    assert.ok(Math.abs(measure(value) - unscaled) < 1e-8);
+  for (const extra of [
+    { substitute: {} },
+    { font: { face: name, type: 'HFT', isEmbedded: '1' } },
+    { font: { face: name, type: 'HFT', isEmbedded: '0', binaryItemIDRef: 'a' } },
+  ])
+    assert.ok(Math.abs(measure(95, extra) - unscaled) < 1e-8);
+  assert.ok(Math.abs(measure(95, {}, '글', true) - unscaled * 1.044) < 1e-8);
+});

@@ -55,7 +55,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const rangeAt = projectionMemo ? createProjectionRangeIndex() : paragraphCharacterRange;
   const documentFont = createCharacterFontDisplay(content);
   const metrics = createCharacterFontMetricDisplay(content);
-  const measuredWidth = createMeasuredFontWidth(content);
+  const measuredWidth = createMeasuredFontWidth(content, metrics);
   const fontLine = createFontLineHeight(content);
   const hancomLineSymbol = createHancomLineSymbol(content);
   const shapes = new Map((content.characterShapes ?? []).map((shape) => [shape.id, shape]));

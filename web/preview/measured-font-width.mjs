@@ -2,6 +2,7 @@ import { boldRoom, documentCharacterAdvance } from './document-character-advance
 import { createCharacterFontSource } from './character-font-display.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
+import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 
 // When the HFT file is unavailable, the Mac viewer uses HCRDotum or
@@ -57,7 +58,10 @@ function dotumCheFallback(format, { metadata }, text) {
   return dotumPunctuation[text] ?? null;
 }
 
-export function createMeasuredFontWidth(content) {
+export function createMeasuredFontWidth(
+  content,
+  metrics = createCharacterFontMetricDisplay(content),
+) {
   const sourceAt = createCharacterFontSource(content);
   // The number of a note or of the page is shown in the place of its mark.
   const numberWidth = (shape, text, cssFont) => {
@@ -106,6 +110,28 @@ export function createMeasuredFontWidth(content) {
       advance = documentCharacterAdvance(text, source);
     if (source?.name === 'HCI Poppy' && /^[0-9]$/.test(text) && plainHft(content.format, source))
       return pixels() * 0.55 || null;
+    if (
+      content.format === 'hwpx' &&
+      source?.name === '신명 중명조' &&
+      plainHft(content.format, source) &&
+      !source.metadata.font.binaryItemIDRef &&
+      /^[가-힣]$/.test(text) &&
+      advance === 1 &&
+      !bold
+    ) {
+      const ratio = metrics.horizontalScale(
+        shape.id,
+        glyph?.text ?? paragraph.text,
+        glyph?.unit ?? unit,
+      );
+      if (ratio < 1) {
+        // Compressed HFT syllables use whole 4-HWPUNIT steps both before
+        // and after scaling. Canvas still applies the horizontal scale once.
+        const steps = Math.floor((pixels() * 75) / 4 + 1e-8);
+        const compressed = Math.floor(steps * ratio + 1e-8);
+        if (compressed > 0) return (compressed * 4) / 75 / ratio;
+      }
+    }
     if (advance !== null) return pixels() * (advance + bold) || null;
     if (shape.italic !== false) return null;
     const code = text.charCodeAt(0);

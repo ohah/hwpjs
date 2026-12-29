@@ -1,7 +1,11 @@
 import { pictureLineRegions } from './picture-line-regions.mjs';
 
 // 각 그림의 어울림 정책을 원래 줄 영역에서 평가한 뒤 교집합을 구합니다.
-export function intersectPictureLineRegions(line, pictures, { includeNextEvent = false } = {}) {
+export function intersectPictureLineRegions(
+  line,
+  pictures,
+  { includeNextEvent = false, wholeLine = false } = {},
+) {
   const initial = pictureLineRegions(line, line, { textWrap: 2 });
   if (initial.state !== 'available') return initial;
   let regions = initial.regions;
@@ -27,6 +31,15 @@ export function intersectPictureLineRegions(line, pictures, { includeNextEvent =
       }
     regions = next;
   }
+  // A table band or a paragraph gap needs its entire column. Converting
+  // square wrap to top/bottom before clipping would block adjacent columns.
+  if (
+    wholeLine &&
+    (regions.length !== 1 ||
+      Math.abs(regions[0].x - line.x) > 1e-8 ||
+      Math.abs(regions[0].width - line.width) > 1e-8)
+  )
+    regions = [];
   return {
     state: 'available',
     regions,

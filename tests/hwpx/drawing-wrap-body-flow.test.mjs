@@ -188,3 +188,42 @@ test('drawing wrap validates widthless paragraph gaps against the full placed co
   }));
   assert.equal(missing.error, 'IncompleteDrawingWrapFlow');
 });
+
+test('a full-width table band clears a square only in the column it touches', () => {
+  const f = fixture();
+  f.drawings[0].source.flow.text_wrap = 0;
+  const run = (x, right = 0, textWrap = 0) => {
+    const row = { kind: 'gap', section: 0, paragraph: 1, pageOrdinal: 0, height: 120 };
+    const column = { x: 200, width: 100, y: 0, height: 250 };
+    const item = {
+      section: 0,
+      pageOrdinal: 0,
+      drawingNode: 8,
+      hostParagraph: 0,
+      flow: { textWrap, textFlow: 0, outsideMargins: [0, right, 0, 375] },
+      rectangle: { x, y: 70, width: 20, height: 40 },
+    };
+    const before = structuredClone(item);
+    const result = layoutDrawingWrapBody(
+      f.drawings,
+      f.paragraphs,
+      ({ rowY }) => {
+        const y = rowY?.(row, { y: 30, column, pageOrdinal: 0, columnOrdinal: 1 }) ?? 30;
+        return { state: 'paginated', rows: [{ ...row, y, referenceBoxes: { column } }] };
+      },
+      {
+        measure: () => 10,
+        resolveReservations: () => ({ state: 'reserved', reservations: [item] }),
+      },
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    assert.deepEqual(item, before);
+    return result.rows[0].y;
+  };
+  assert.equal(run(40), 30);
+  assert.equal(run(180), 30);
+  assert.equal(run(180, 1), 115);
+  assert.equal(run(220), 115);
+  assert.equal(run(300), 30);
+  assert.equal(run(40, 0, 1), 115);
+});

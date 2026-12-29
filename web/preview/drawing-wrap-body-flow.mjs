@@ -189,22 +189,17 @@ export function layoutDrawingWrapBody(
         let y = context.y;
         // A line of nothing but anchors has no height, so no object stands in its way.
         if (shownRowHeight(row) === 0) return y;
-        const local = reserved.reservations
-          .filter(
-            (item) =>
-              item.section === row.section &&
-              item.pageOrdinal === context.pageOrdinal &&
-              !sharesOwnLine(row, item),
-          )
-          .map((item) =>
-            row.kind === 'gap' && item.flow?.textWrap === 0
-              ? { ...item, flow: { ...item.flow, textWrap: 1 } }
-              : item,
-          );
+        const local = reserved.reservations.filter(
+          (item) =>
+            item.section === row.section &&
+            item.pageOrdinal === context.pageOrdinal &&
+            !sharesOwnLine(row, item),
+        );
         for (let attempt = 0; attempt <= local.length; attempt++) {
           const region = intersectPictureLineRegions(
             { x: context.column.x, y, width: context.column.width, height: shownRowHeight(row) },
             local,
+            { wholeLine: row.kind === 'gap' },
           );
           if (region.state !== 'available') {
             failure = region.state;
