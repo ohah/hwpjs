@@ -22,6 +22,10 @@ function occupied(body, track) {
     scoped[list] = (body[list] ?? []).filter(
       (item) => here(item) && within(list === 'boxes' ? item : item.rectangle),
     );
+  for (const item of body.placeholderReservations ?? []) {
+    const box = item.collisionFootprint ?? item.rectangle;
+    if (here(item) && within(box)) scoped.boxes.push({ ...box, pageOrdinal: item.pageOrdinal });
+  }
   const bottom = bodyPageOccupiedBottom(scoped, { ...page, page: { ...page.page, y: track.y } });
   return bottom.state === 'measured'
     ? { shown: Math.max(track.y, bottom.shown), bottom: Math.max(track.y, bottom.bottom) }

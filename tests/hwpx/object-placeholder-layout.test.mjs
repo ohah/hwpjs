@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { rowLeft } from '../../web/preview/row-geometry.mjs';
 import assert from 'node:assert/strict';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
@@ -441,3 +442,94 @@ test('placeholders are painted only for objects nothing else draws, and never pr
   assert.equal(undrawnObjectPlaceholders(result, new Set(['0:0:0'])).length, 0);
   assert.throws(() => planPrintRaster(result, 1, 0), /IncompletePrintLayout/);
 });
+
+const columnNote = (direction) => {
+  const content = document(
+    ['\ufffc' + '가나다'.repeat(25), '각주 표시\ufffc', '\ufffc', '본문'.repeat(54), '각주'],
+    {
+      oles: [
+        ole(placement(0, { width: 6000, height: 3600 })),
+        ole(placement(1, { width: 10500, height: 6750, vertical_offset: 7650 }), {
+          paragraph: 2,
+          oleNode: 31,
+        }),
+      ],
+      pageSettings: [
+        {
+          ...setting,
+          width: 30000,
+          height: 18000,
+          margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+        },
+      ],
+    },
+  );
+  const columns = {
+    count: 2,
+    kind: 'newspaper',
+    ambiguous: false,
+    direction,
+    same_size: true,
+    gap: 1500,
+  };
+  content.paragraphFlows.forEach((flow) =>
+    Object.assign(flow, { column_declaration: columns, single_column: false }),
+  );
+  Object.assign(content.paragraphFlows[4], {
+    top_level: false,
+    host: 'footnote',
+    column_declaration: null,
+    note_context: { kind: 'footnote', note_node: 37, list_node: 38 },
+  });
+  content.paragraphs[1].automaticNumbers = [
+    {
+      kind: 'note-reference',
+      noteNode: 37,
+      numberNode: 39,
+      unit: 5,
+      source: { values: { raw: [null, 'FOOTNOTE'] } },
+    },
+  ];
+  return content;
+};
+for (const direction of ['left', 'right'])
+  test(
+    'a footnote and a floating object share the first column, the next object follows reading order from the ' +
+      direction,
+    () => {
+      const c = columnNote(direction);
+      const run = createPlaceholderPageLayout();
+      for (const edit of ['', '수정']) {
+        c.paragraphs[3].text += edit;
+        const result = run(c, measure, 200, options);
+        assert.equal(result.state, 'paginated', result.error);
+        assert.equal(result.pages.length, 1);
+        const [first, second] = result.pages[0].columns;
+        const [side, moved] = result.objectPlaceholders.map((p) => p.rectangle);
+        assert.equal(first.x < second.x, direction === 'left');
+        assert.equal(side.x, first.x);
+        assert.equal(moved.x, second.x);
+        assert.equal(moved.y, second.y);
+        const lines = result.rows.filter((r) => r.paragraph === 0);
+        assert.equal(lines[0].y, first.y);
+        for (const r of lines.filter((r) => r.y < side.y + side.height)) {
+          assert.ok(rowLeft(r) >= side.x + side.width);
+          assert.ok(rowLeft(r) + r.width <= first.x + first.width);
+        }
+        assert.equal(rowLeft(lines.at(-1)), first.x);
+        const after = textRow(result, 3);
+        assert.equal(rowLeft(after), second.x);
+        assert.equal(after.y, moved.y + moved.height);
+        const foot = textRow(result, 4);
+        assert.equal(foot.referenceBoxes.column.x, first.x);
+        assert.ok(foot.y >= result.noteSeparators[0].y);
+        for (const p of c.paragraphs) {
+          const text = result.rows
+            .filter((r) => r.paragraph === p.paragraph)
+            .map((r) => r.text)
+            .join('');
+          assert.equal(text, p.text);
+        }
+      }
+    },
+  );

@@ -6,12 +6,28 @@ import { fillsColumn } from './object-own-line.mjs';
 const pushedDown = (kind, above, below) =>
   kind === 'placeholder' && below.section === above.section && below.paragraph > above.paragraph;
 
+const fitsColumn = (box, column) =>
+  box.x >= column.x - 1e-6 && box.x + box.width <= column.x + column.width + 1e-6;
+
+// The array follows reading order, including columns that run from right to left.
+function columnPosition(component, placed, body) {
+  const current = placed.referenceBoxes.column;
+  const columns = body.pages?.find((item) => item.ordinal === placed.pageOrdinal)?.columns;
+  const index =
+    component.source.position.relations?.[1] === 2 && current && columns?.length > 1
+      ? columns.findIndex(
+          (box) => box.x === current.x && box.y === current.y && box.width === current.width,
+        )
+      : -1;
+  return { columns, index };
+}
+
 /**
  * An object that keeps text above and below it, and keeps to the body itself, is not pulled up when
- * the page ends before it does. It begins the next page alone, whatever its distance from the
- * paragraph, and the text goes on where it stood.
+ * the page ends before it does. For a column-relative object the following column of
+ * the same width comes before another page. The paragraph itself stays behind.
  */
-function onNextPage({ component, placed, footprint }, occupied, body) {
+function inNextColumnOrPage({ component, placed, footprint }, occupied, body) {
   const { flow, position } = component.source,
     { page } = placed.referenceBoxes;
   if (flow.text_wrap !== 1 || !restrictsToBody(position)) return null;
@@ -27,9 +43,19 @@ function onNextPage({ component, placed, footprint }, occupied, body) {
   const here = place(footprint, placed.pageOrdinal, page);
   if (here.state !== 'placed' || here.rectangle.y + footprint.height <= page.y + page.height)
     return null;
-  const next = body.pages?.find((item) => item.ordinal === placed.pageOrdinal + 1);
+  const { columns, index } = columnPosition(component, placed, body);
+  const following = index >= 0 && columns[index + 1];
+  const current = placed.referenceBoxes.column;
+  const across =
+    following &&
+    fitsColumn(placed.rectangle, current) &&
+    following.width === current.width &&
+    following.y === current.y;
+  const next = across
+    ? { ordinal: placed.pageOrdinal, page: following }
+    : body.pages?.find((item) => item.ordinal === placed.pageOrdinal + 1);
   if (!next || footprint.height > next.page.height) return null;
-  const x = next.page.x - page.x;
+  const x = next.page.x - (across ? current.x : page.x);
   const there = place(
     { ...footprint, x: footprint.x + x, y: next.page.y },
     next.ordinal,
@@ -45,6 +71,7 @@ function onNextPage({ component, placed, footprint }, occupied, body) {
     placed: {
       ...placed,
       pageOrdinal: next.ordinal,
+      ...(across && { wrapColumn: following }),
       rectangle: {
         ...placed.rectangle,
         x: placed.rectangle.x + x,
@@ -131,12 +158,20 @@ export function resolveComponentWrapReservations(
         })),
     ];
     if (kind === 'placeholder') {
-      const moved = onNextPage(item, occupied, body);
+      const moved = inNextColumnOrPage(item, occupied, body);
       if (moved) {
         Object.assign(item, moved, { deferred: true });
         continue;
       }
     }
+    if (
+      kind === 'placeholder' &&
+      item.component.source.flow.text_wrap === 1 &&
+      restrictsToBody(item.component.source.position) &&
+      columnPosition(item.component, item.placed, body).index >= 0 &&
+      fitsColumn(item.placed.rectangle, item.placed.referenceBoxes.column)
+    )
+      item.placed = { ...item.placed, wrapColumn: item.placed.referenceBoxes.column };
     const flags = item.component.source.position.flags;
     const restricted = restrictDrawingPlacement(
       item.footprint,
@@ -179,6 +214,7 @@ export function resolveComponentWrapReservations(
       paintable: false,
       flow: {
         textWrap: component.source.flow.text_wrap,
+        ...(placed.wrapColumn && { column: placed.wrapColumn }),
         textFlow: component.source.flow.text_flow,
         outsideMargins: component.source.flow.outside_margins,
       },

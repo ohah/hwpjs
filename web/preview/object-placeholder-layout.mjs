@@ -1,3 +1,4 @@
+import { columnWrapSelection, layoutColumnNoteObjects } from './column-note-objects.mjs';
 import { withListDrawings } from './list-drawings.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
 import { layoutPageSections } from './page-section-layout.mjs';
@@ -142,6 +143,16 @@ export function layoutPlaceholderPart(source, sourceMeasure, options, { way, sel
   return finish(frames && paginated(layout) ? frames.complete(layout) : layout);
 }
 
+function keepsColumnText(layout, previous) {
+  return (
+    layout.columnObjectsWrapped &&
+    !layout.limited &&
+    layout.objectPlaceholders?.every(
+      (object) => previous.has(`${object.section}:${object.node}`) || object.textPlaced,
+    )
+  );
+}
+
 function createPlaceholderBodyLayout() {
   let known,
     selected = new Set();
@@ -168,7 +179,11 @@ function createPlaceholderBodyLayout() {
     if (known?.signature === signature) {
       const layout = attempt(known.selected);
       selected = known.selected;
-      if (paginated(layout) || !known.paginated) return layout;
+      if (
+        !known.paginated ||
+        (paginated(layout) && (!known.previous || keepsColumnText(layout, known.previous)))
+      )
+        return layout;
     }
     const bare = objects.filter((object) => !object.texts),
       budget = attemptBudget(content);
@@ -178,6 +193,19 @@ function createPlaceholderBodyLayout() {
     if (!bare.length) result.paginated = paginated(result.layout);
     if (!result.paginated && !result.pending && bare.length < objects.length)
       result = searchLayout(objects, attempt, budget, result);
+    if (result.canWrap && result.layout.pageLayoutMode === 'notes-apart') {
+      const together = columnWrapSelection(content, objects, result.selected);
+      if (together) {
+        const combined = attempt(together);
+        if (paginated(combined) && keepsColumnText(combined, result.selected))
+          result = {
+            layout: combined,
+            selected: together,
+            paginated: true,
+            previous: result.selected,
+          };
+      }
+    }
     known = result.pending ? undefined : { signature, ...result, layout: undefined };
     selected = result.selected;
     return result.layout;
@@ -239,7 +267,8 @@ function searchLayout(objects, layoutWithout, budget, previous) {
     attempts.set([...initial].join(), previous.layout);
   const first = attempt(initial);
   const failed = { layout: first, selected: initial, paginated: paginated(first) };
-  if (failed.paginated || initial.size === objects.length) return failed;
+  if (failed.paginated) return { ...failed, canWrap: affordable() };
+  if (initial.size === objects.length) return failed;
   if (first.error?.startsWith('Pending')) return { ...failed, pending: true };
   const selected = new Set(initial);
   for (let layout = first; affordable();) {
@@ -249,11 +278,11 @@ function searchLayout(objects, layoutWithout, budget, previous) {
     if (next === undefined) break;
     selected.add(next);
     layout = attempt(selected);
-    if (paginated(layout)) return { layout, selected, paginated: true };
+    if (paginated(layout)) return { layout, selected, paginated: true, canWrap: affordable() };
   }
   // 시도 횟수를 다 쓰면 그때까지 성공한 것 중 개체를 가장 적게 뺀 배치를 씁니다.
   if (!best) attempt(new Set(objects.map((object) => object.id)));
-  return best ?? failed;
+  return best ? { ...best, canWrap: affordable() } : failed;
 }
 
 function reportedObject(objects, selected, failure) {
@@ -364,6 +393,15 @@ function layoutAround(content, selected, measure, maxRows, options) {
         const layout = own.length ? layoutAroundObjects(part, own, partMeasure, layoutPart) : null;
         return layout && paginated(layout) ? layout : layoutPart({});
       });
+    if (reserved.length) {
+      const columns = layoutColumnNoteObjects(source, reserved, bodyMeasure, maxRows, options);
+      if (
+        columns &&
+        paginated(columns) &&
+        columns.placeholderReservations?.length === reserved.length
+      )
+        return { ...columns, columnObjectsWrapped: true };
+    }
     const layout = reserved.length
       ? layoutAroundObjects(source, reserved, bodyMeasure, (flow) => layoutBody(flow, source))
       : layoutBody({}, source);

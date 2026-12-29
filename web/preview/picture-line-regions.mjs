@@ -32,6 +32,13 @@ export function pictureLineRegions(line, rectangle, flow) {
   if (![x0, x1, y0, y1].every(Number.isFinite) || x1 < x0 || y1 <= y0)
     return { state: 'invalid_margins' };
   if (edgeBefore(y1, line.y) || edgeBefore(line.y + line.height, y0)) return full();
+  // A column-relative top/bottom object leaves the other columns free.
+  const column = flow.column;
+  if (
+    column &&
+    (edgeBefore(column.x + column.width, line.x) || edgeBefore(line.x + line.width, column.x))
+  )
+    return full();
   if (flow.textWrap === 1) return { state: 'available', regions: [], nextY: y1 };
   if (![0, 1, 2, 3].includes(flow.textFlow)) return { state: 'unsupported_flow' };
   if (edgeBefore(x1, line.x) || edgeBefore(line.x + line.width, x0)) return full();
