@@ -44153,8 +44153,9 @@ var init_common = __esmMin((() => {
 function lossesOf(text, entry) {
 	const rows = JSON.parse(text);
 	if (!Array.isArray(rows)) throw Error("InvalidConversionLosses");
-	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation }) => {
+	return Object.freeze(rows.map(({ kind, count, section, paragraph, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink }) => {
 		if ((preservedEmptyPicture !== void 0 || preservedEmptyEquation !== void 0) && (entry !== "hwp5_convert" || kind !== "missing_binary" || rows.length !== 1 || preservedEmptyPicture !== void 0 && preservedEmptyEquation !== void 0 || (preservedEmptyPicture ?? preservedEmptyEquation) !== true)) throw Error("InvalidConversionLosses");
+		if (preservedPictureLink !== void 0 && (entry !== "hwp5_convert" || kind !== "linked_picture" || rows.length !== 1 || preservedPictureLink !== true)) throw Error("InvalidConversionLosses");
 		if (!known.has(kind) || !Number.isSafeInteger(count) || count < 1) throw Error("InvalidConversionLosses");
 		if (!place(section) || !place(paragraph)) throw Error("InvalidConversionLosses");
 		return Object.freeze({
@@ -44163,7 +44164,8 @@ function lossesOf(text, entry) {
 			...section !== void 0 && { section },
 			...paragraph !== void 0 && { paragraph },
 			...preservedEmptyPicture && { preservedEmptyPicture },
-			...preservedEmptyEquation && { preservedEmptyEquation }
+			...preservedEmptyEquation && { preservedEmptyEquation },
+			...preservedPictureLink && { preservedPictureLink }
 		});
 	}));
 }
@@ -44285,6 +44287,17 @@ function bodyText(model, report) {
 	report.bodyParagraphs = lines.length;
 	return lines.join("\n");
 }
+function sourceWarningCode(row) {
+	if (!Number.isSafeInteger(row.count) || row.count < 1) return;
+	const { kind, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink } = row;
+	if (preservedPictureLink !== void 0) {
+		if (kind === "linked_picture" && preservedPictureLink === true && preservedEmptyPicture === void 0 && preservedEmptyEquation === void 0) return "PreservedPictureLink";
+		return;
+	}
+	if (kind !== "missing_binary") return;
+	if (preservedEmptyPicture === true && preservedEmptyEquation === void 0) return "PreservedEmptyPicture";
+	if (preservedEmptyEquation === true && preservedEmptyPicture === void 0) return "PreservedEmptyEquation";
+}
 /** 서식과 개체를 함께 옮기는 변환. 엔진에 없으면 지원하지 않는 변환으로 알린다. */
 async function wholeDocument(convert, wasm, bytes, report) {
 	let converted;
@@ -44299,10 +44312,11 @@ async function wholeDocument(convert, wasm, bytes, report) {
 		throw new DocumentConversionError(known ? error.message : "UnsupportedDocumentConversion", report, { cause: error });
 	}
 	let { losses } = converted;
-	if (report.targetFormat === "hwp5" && losses.length === 1 && losses[0].kind === "missing_binary" && (losses[0].preservedEmptyPicture === true && losses[0].preservedEmptyEquation === void 0 || losses[0].preservedEmptyEquation === true && losses[0].preservedEmptyPicture === void 0)) {
+	const sourceCode = report.targetFormat === "hwp5" && losses.length === 1 ? sourceWarningCode(losses[0]) : void 0;
+	if (sourceCode) {
 		report.sourceWarnings = losses;
 		report.warningCount = losses[0].count;
-		report.warningCodes = [losses[0].preservedEmptyEquation ? "PreservedEmptyEquation" : "PreservedEmptyPicture"];
+		report.warningCodes = [sourceCode];
 		losses = [];
 	}
 	delete report.bodyParagraphs;
@@ -44314,6 +44328,7 @@ async function wholeDocument(convert, wasm, bytes, report) {
 		lineBreakPolicy: "유효한 줄 배치 기록을 옮기고 필요하면 다시 조판",
 		losses
 	});
+	if (sourceCode === "PreservedPictureLink") report.preserved += " (외부 그림은 경로와 틀만 유지하며 같은 위치에 원본 그림 파일이 필요합니다)";
 	if (losses.length && report.lossPolicy === "reject") throw new DocumentConversionError("ConversionLossRejected", report);
 	if (!converted.bytes.byteLength || converted.bytes.byteLength > DOCUMENT_CREATE_LIMITS.maxBinaryBytes) throw new DocumentConversionError("InvalidConvertedDocumentOutput", report);
 	return converted.bytes;
