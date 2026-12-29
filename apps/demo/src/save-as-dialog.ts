@@ -41,6 +41,9 @@ export function conversionLossText({
   unclosedClickStarts,
   blockedLinkCount,
   discardedLineStarts,
+  embeddedFontLinks = 0,
+  storedFontLinks = 0,
+  fieldMetadataCount = 0,
 }: ConversionLoss): string {
   const place =
     section === undefined || paragraph === undefined
@@ -50,6 +53,17 @@ export function conversionLossText({
     const details = [];
     if (blockedLinkCount) details.push(`차단된 링크 ${blockedLinkCount}개`);
     if (unclosedClickStarts) details.push(`끝 표식이 없는 누름틀 ${unclosedClickStarts}개`);
+    return details.join(', ') + place;
+  }
+  if (kind === 'formatting' && (embeddedFontLinks || fieldMetadataCount)) {
+    const details = [];
+    if (storedFontLinks)
+      details.push(`HWPJS에서 복원할 수 있는 내장 글꼴 연결 ${storedFontLinks}개`);
+    const missing = embeddedFontLinks - storedFontLinks;
+    if (missing > 0) details.push(`저장할 수 없는 내장 글꼴 연결 ${missing}개`);
+    if (fieldMetadataCount) details.push(`필드 부가 정보 ${fieldMetadataCount}개`);
+    const rest = count - embeddedFontLinks - fieldMetadataCount;
+    if (rest > 0) details.push(`기타 서식이나 배치 설정 ${rest}개`);
     return details.join(', ') + place;
   }
   if (kind === 'formatting' && discardedLineStarts)
@@ -221,6 +235,23 @@ export function askSaveAs(
                       ' 틀과 문서에 포함된 파일은 유지됩니다.'
                     : (format === 'hwpx' ? 'HWPX' : 'HWP') +
                       '로 바꾸면 다음은 빠집니다. 지금 문서는 그대로 남습니다.';
+        const fonts = result.losses.some((loss) => loss.embeddedFontLinks);
+        const metadata = result.losses.some((loss) => loss.fieldMetadataCount);
+        if (fonts || metadata) {
+          const details = [];
+          if (fonts)
+            details.push('한컴에서 HWP 파일을 열면 내장 글꼴 대신 다른 글꼴이 보일 수 있습니다.');
+          if (metadata) details.push('한컴에서 필드의 추가 속성을 사용하지 못할 수 있습니다.');
+          if (
+            result.losses.length > 1 ||
+            result.losses.some(
+              (loss) => loss.count > (loss.embeddedFontLinks ?? 0) + (loss.fieldMetadataCount ?? 0),
+            )
+          )
+            details.push('목록의 다른 항목은 빠지거나 달라질 수 있습니다.');
+          details.push('원본 HWPX는 그대로 남습니다.');
+          message.textContent = details.join(' ');
+        }
         list.replaceChildren(
           ...result.losses.map((loss) => {
             const row = doc.createElement('li');
@@ -229,15 +260,16 @@ export function askSaveAs(
           }),
         );
         report.hidden = false;
-        accept.textContent = tracking
-          ? '확인하고 저장'
-          : click
-            ? '시작 표식 유지하고 저장'
-            : linked
-              ? '외부 그림 연결 유지하고 저장'
-              : frame
-                ? '빈 ' + frame + ' 틀 유지하고 저장'
-                : '빼고 저장';
+        accept.textContent =
+          tracking || fonts || metadata
+            ? '확인하고 저장'
+            : click
+              ? '시작 표식 유지하고 저장'
+              : linked
+                ? '외부 그림 연결 유지하고 저장'
+                : frame
+                  ? '빈 ' + frame + ' 틀 유지하고 저장'
+                  : '빼고 저장';
       } catch (error) {
         if (settled) return;
         close();

@@ -63,11 +63,13 @@ fn faces(out: *Out, table: *const Table) !void {
         for (table.faces.items[next..][0..count], 0..) |face, id| {
             try out.print("<hh:font id=\"{d}\" face=\"", .{id});
             try out.text(face.name_utf16);
-            try out.print("\" type=\"{s}\" isEmbedded=\"0\">", .{faceType(face.attributes & 3)});
+            try out.print("\" type=\"{s}\"", .{faceType(face.attributes & 3)});
+            try embedding(out, table.embedded.reference(index, id, false), false);
             if (face.substitute) |other| {
                 try out.raw("<hh:substFont face=\"");
                 try out.text(other.name_utf16);
-                try out.print("\" type=\"{s}\" isEmbedded=\"0\" binaryItemIDRef=\"\"/>", .{faceType(other.kind)});
+                try out.print("\" type=\"{s}\"", .{faceType(other.kind)});
+                try embedding(out, table.embedded.reference(index, id, true), true);
             }
             if (face.type_info) |info| try out.print("<hh:typeInfo familyType=\"{s}\" weight=\"{d}\" proportion=\"{d}\" contrast=\"{d}\" strokeVariation=\"{d}\" armStyle=\"{d}\" letterform=\"{d}\" midline=\"{d}\" xHeight=\"{d}\"/>", .{ names.at(&names.font_families, info[0]), info[2], info[3], info[4], info[5], info[6], info[7], info[8], info[9] });
             try out.raw("</hh:font>");
@@ -77,6 +79,16 @@ fn faces(out: *Out, table: *const Table) !void {
     }
     try out.raw("</hh:fontfaces>");
 }
+fn embedding(out: *Out, id: ?[]const u8, substitute: bool) !void {
+    if (id) |ref| {
+        try out.print(" isEmbedded=\"1\" binaryItemIDRef=\"{s}\"", .{ref});
+    } else {
+        try out.raw(" isEmbedded=\"0\"");
+        if (substitute) try out.raw(" binaryItemIDRef=\"\"");
+    }
+    try out.raw(if (substitute) "/>" else ">");
+}
+
 fn faceType(kind: u8) []const u8 {
     return if (kind == 2) "HFT" else "TTF";
 }

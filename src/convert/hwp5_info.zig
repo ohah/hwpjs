@@ -32,6 +32,7 @@ const Resource = struct {
     }
 };
 pub const Info = struct {
+    embedded: @import("embedded_fonts.zig").Fonts = .{},
     faces: [7]Resource = @splat(.{}),
     groups: [7]Resource = @splat(.{}),
     memos: Resource = .{},
@@ -142,21 +143,21 @@ pub const Info = struct {
         // With only a Korean font group the viewer uses its sans-serif
         // default for Latin. Never replace a declared face, including ID 0.
         const korean_only = refs.get("fontfaces").count("fontface") == 1 and i.faces[0].nodes.items[0] != &src.empty;
-        for (i.faces, names.languages) |r, lang| for (r.nodes.items) |n| {
+        for (i.faces, names.languages, 0..) |r, lang, language| for (r.nodes.items, 0..) |n, index| {
             buf.data.clearRetainingCapacity();
             const substitute = n.find("substFont");
             const details = n.find("typeInfo");
-            var flags: u8 = faceType(n);
+            // Generated Hamchorom faces are TrueType, just as on HWPX
+            // export. Leave the type of every supplied font untouched.
+            var flags: u8 = if (n == &src.empty) 1 else faceType(n);
             if (substitute != null) flags |= 0x80;
             if (details != null) flags |= 0x40;
             try buf.put(u8, flags);
             const latin_default = korean_only and n == &src.empty and src.eq(lang, "LATIN");
             try buf.string(n.value("face", if (latin_default) "함초롬돋움" else "함초롬바탕"));
-            if (n.flag("isEmbedded") != 0) try i.losses.add(.formatting);
             if (substitute) |other| {
                 try buf.put(u8, faceType(other));
                 try buf.string(other.value("face", ""));
-                if (other.flag("isEmbedded") != 0) try i.losses.add(.formatting);
             }
             if (details) |v| {
                 try buf.put(u8, @intCast(v.index("familyType", &names.font_families, 0)));
@@ -164,6 +165,13 @@ pub const Info = struct {
                 for ([_]S{ "weight", "proportion", "contrast", "strokeVariation", "armStyle", "letterform", "midline", "xHeight" }) |key| {
                     try buf.put(u8, v.int(u8, key, 0));
                 }
+            }
+            for ([_]?*const N{ n, substitute }, 0..) |item, slot| {
+                const font = item orelse continue;
+                if (font.flag("isEmbedded") == 0) continue;
+                try i.losses.add(.formatting);
+                i.losses.embedded_font_links += 1;
+                try i.embedded.capture(&i.media, font, language, index, slot == 1, buf.bytes());
             }
             try out.record(19, 1, buf.bytes());
         };
@@ -180,7 +188,11 @@ pub const Info = struct {
                     try buf.string(n.value("engName", "Normal"));
                     try buf.put(u8, @intFromBool(src.eq(n.value("type", ""), "CHAR")));
                     try buf.put(u8, @intCast(try i.paragraphOption(n, .style, "nextStyleIDRef")));
-                    try buf.word(n.int(u16, "langID", 1042));
+                    // HWP table 47 stores INT16. Some HWPX writers print
+                    // the unsigned decimal representation of those same bits.
+                    const language = n.int(i32, "langID", 1042);
+                    if (language < -32768 or language > 65535) try i.losses.add(.formatting);
+                    try buf.word(if (language >= -32768 and language <= 65535) @truncate(@as(u32, @bitCast(language))) else 1042);
                     try buf.word(try i.paragraphOption(n, .paragraph, "paraPrIDRef"));
                     try buf.word(try i.ref(.character, n, "charPrIDRef"));
                 },

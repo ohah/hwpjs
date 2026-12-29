@@ -210,3 +210,35 @@ test('changing the XML color choice discards the earlier loss confirmation and r
   fire(role('cancel-save-as'), 'click');
   assert.equal(await choice, undefined);
 });
+
+test('distinguishes stored HWPJS font links from lost ones and requires confirmation', async () => {
+  const losses = [
+    {
+      kind: 'formatting',
+      count: 4,
+      embeddedFontLinks: 2,
+      storedFontLinks: 1,
+      fieldMetadataCount: 1,
+    },
+  ];
+  const { role, choice } = open('hwpx', async (format) => ({
+    format,
+    bytes: new Uint8Array([1]),
+    losses,
+  }));
+  role('save-as-format').value = 'hwp5';
+  fire(role('save-as-format'), 'change');
+  fire(role('accept-save-as'), 'click');
+  await settle();
+  const [message, list] = role('save-as-losses').children;
+  assert.match(message.textContent, /다른 글꼴/);
+  assert.match(message.textContent, /필드의 추가 속성/);
+  assert.match(message.textContent, /다른 항목/);
+  assert.equal(
+    list.children[0].textContent,
+    'HWPJS에서 복원할 수 있는 내장 글꼴 연결 1개, 저장할 수 없는 내장 글꼴 연결 1개, 필드 부가 정보 1개, 기타 서식이나 배치 설정 1개',
+  );
+  assert.equal(role('accept-save-as').textContent, '확인하고 저장');
+  fire(role('cancel-save-as'), 'click');
+  assert.equal(await choice, undefined);
+});

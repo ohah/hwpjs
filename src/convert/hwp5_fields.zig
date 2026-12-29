@@ -90,11 +90,14 @@ const Check = struct {
             },
         };
         defer self.a.free(value);
-        const normalized = try std.mem.replaceOwned(u8, self.a, value, "\r\n", "\n");
-        defer self.a.free(normalized);
-        self.match(key, "stringParam", normalized);
+        try self.word(key, value);
     }
     pub fn word(self: *Check, key: S, value: S) !void {
+        // Character references retain CR and LF separately. Compare those
+        // literally before trying XML's normalization of physical newlines.
+        if (parameter(self.begin, key, "stringParam")) |actual| {
+            if (src.eq(value, actual)) return self.match(key, "stringParam", value);
+        }
         const normalized = try std.mem.replaceOwned(u8, self.a, value, "\r\n", "\n");
         defer self.a.free(normalized);
         self.match(key, "stringParam", normalized);
@@ -211,6 +214,9 @@ const Pair = struct {
                 // XML normalizes CRLF but legacy wstring lengths count both
                 // units. Restore CRLF only when all derived values then agree.
                 if (kind != click.id or std.mem.indexOfScalar(u8, command, '\n') == null) return null;
+                // A referenced CR is already present. Inserting a second
+                // one can make an invalid length consume a different value.
+                if (std.mem.indexOf(u8, command, "\r\n") != null) return null;
                 stored = try std.mem.replaceOwned(u8, a, command, "\n", "\r\n");
                 if (stored.len > 65535 or !try matches(a, begin, count, desc, stored)) return null;
             }
@@ -254,13 +260,27 @@ fn adjacentStarts(a: std.mem.Allocator, first: Endpoints, second: Endpoints, res
     const left = first.begin orelse return;
     const right = second.begin orelse return;
     if (first.next_control != right or !src.eq(left.value("name", ""), right.value("name", ""))) return;
+    if (left.fields.len != right.fields.len) return;
     var checked: [2]Pair = undefined;
     const starts = [_]*const N{ left, right };
     for (starts, &checked) |node, *pair| {
         if (!src.eq(node.value("type", ""), "CLICK_HERE") or node.value("name", "").len == 0 or
-            node.fields.len != 4 or !src.eq(node.value("editable", ""), "1")) return;
+            !src.eq(node.value("editable", ""), "1")) return;
         const params = node.get("parameters");
-        if (params.int(u32, "cnt", 0) != 1 or params.child == null or params.child.?.next != null or params.value("name", "").len != 0) return;
+        if (params.child == null or params.value("name", "").len != 0) return;
+        const count = params.int(u32, "cnt", 0);
+        switch (node.fields.len) {
+            4 => if (count != 1 or params.child.?.next != null) return,
+            7 => {
+                // The normal HWP export writes the full click header and
+                // derives Direction and HelpState from the stored command.
+                if (!src.eq(node.value("dirty", ""), "0") or !src.eq(node.value("zorder", ""), "-1") or
+                    node.int(u32, "fieldid", 0) != click.id or count < 2 or count > 4 or
+                    count != params.count("integerParam") + params.count("stringParam") or
+                    !src.eq(parameter(node, "Prop", "integerParam") orelse return, "9")) return;
+            },
+            else => return,
+        }
         pair.* = try Pair.inspect(a, node, &src.empty) orelse return;
         if (pair.extra_metadata or !std.mem.startsWith(u8, pair.command, "Clickhere:set:")) return;
         pair.unclosed = true;
@@ -363,7 +383,10 @@ pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level
         if (pair.kind == click.id) info.losses.unclosed_click_count += 1;
         try info.losses.add(.unknown_field);
     }
-    if (pair.extra_metadata) try info.losses.add(.formatting);
+    if (pair.extra_metadata) {
+        try info.losses.add(.formatting);
+        info.losses.field_metadata += 1;
+    }
     try text.long(pair.kind);
     try text.put(u64, 0);
     try text.word(3);

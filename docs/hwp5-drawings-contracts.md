@@ -21,7 +21,7 @@
 
 - `drawing_style.Style.parseWithTail`은 fill_only/alpha_shadow 배치를 호출자가 명시적으로 선택합니다. fill_only의 꼬리는 raw slice이며 alpha/그림자를 0으로 만들지 않습니다. 기존 parse는 alpha_shadow를 유지하고 짧은 입력에 자동 fallback하지 않습니다. 실제 5.0.0.6/5.0.1.7의 fill_only 표본은 검증했으나 전환 버전이나 문서 자동 선택 규칙은 아직 확정하지 않았습니다.
 
-- `drawing_metadata.zig`는 관측 instance_id(u32)/reserved(u8)/shadow_alpha(u8)의 6바이트를 원자적으로 읽습니다. 명시적 alpha_shadow_metadata 배치에서만 해석하고 기존 alpha_shadow에서는 metadata=null과 전체 extra를 유지합니다. reserved의 비영 값도 보존하며 instance ID의 전역 유일성이나 alpha의 시각적 의미를 추정하지 않습니다.
+- `drawing_metadata.zig`는 관측 instance_id(u32)/reserved(u8)/shadow_alpha(u8)의 6바이트를 원자적으로 읽습니다. 명시적 alpha_shadow_metadata 배치에서만 해석하고 기존 alpha_shadow에서는 metadata=null과 전체 extra를 유지합니다. 기존 필드명 `reserved`와 원시 값은 유지합니다. 이 배치에서만 `lineAlpha()`로 해당 바이트를 읽어 선의 투명도를 내보냅니다. 채우기 투명도는 그림자 정보 앞에 있고 선과 그림자의 투명도는 instance ID 뒤에 차례로 옵니다. [Mac 뷰어에서 개별 효과를 바꾼 대조 결과](hwpx-to-hwp.md#2026-12-30-양방향-변환과-한컴-인쇄-검증)를 근거로 하며 다른 배치와 instance ID의 전역 유일성으로 확대하지 않습니다.
 
 - `shape_line.zig`는 일반 선의 태그 78 payload(표 92)를 소유합니다. 네 signed 좌표와 u16 속성 원값을 보존하며, 후반부를 속성에 합치거나 bool로 축소하지 않습니다. `line_validation`은 태그 78의 $lin/$col 소유권 분기를 한곳에서 처리하고 owned_record.find로 직접 자식 한 개와 고아/누락/중복을 검사하며 문서/CFB에 연결됩니다. payload 길이로 종류를 추정하지 않습니다. 비boolean 일반 선 속성은 오류가 아닌 원값 진단입니다.
 

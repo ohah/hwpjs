@@ -10,6 +10,7 @@ pub const Table = struct {
     print_settings: ?@import("document_settings.zig").Print = null,
     mappings: ?reader.IdMappings = null,
     binaries: std.ArrayList(reader.BinData) = .empty,
+    embedded: @import("embedded_fonts.zig").Fonts = .{},
     faces: std.ArrayList(reader.FaceName) = .empty,
     border_fills: std.ArrayList(reader.BorderFill) = .empty,
     char_shapes: std.ArrayList(reader.CharShape) = .empty,

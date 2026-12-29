@@ -39,4 +39,10 @@ export interface ConversionLoss {
   readonly blockedLinkCount?: number;
   /** Out-of-range line positions removed after the valid prefix of one paragraph. */
   readonly discardedLineStarts?: number;
+  /** HWPX primary and substitute font references requesting an embedded file. */
+  readonly embeddedFontLinks?: number;
+  /** Subset saved for HWPJS round trips. Native HWP font use is unverified. */
+  readonly storedFontLinks?: number;
+  /** Field attributes or parameters without a known native HWP mapping. */
+  readonly fieldMetadataCount?: number;
 }

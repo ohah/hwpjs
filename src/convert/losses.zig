@@ -35,6 +35,9 @@ pub const Losses = struct {
     unclosed_click_count: usize = 0,
     blocked_link_count: usize = 0,
     discarded_line_starts: usize = 0,
+    embedded_font_links: usize = 0,
+    stored_font_links: usize = 0,
+    field_metadata: usize = 0,
     verified_unclosed_click: bool = false,
     section: ?u32 = null,
     paragraph: ?u32 = null,
@@ -66,6 +69,12 @@ pub const Losses = struct {
             if (row.paragraph) |paragraph| try out.print(self.a, ",\"paragraph\":{d}", .{paragraph});
             if (row.kind == .formatting and row.count == 1 and self.discarded_line_starts != 0)
                 try out.print(self.a, ",\"discardedLineStarts\":{d}", .{self.discarded_line_starts});
+            if (row.kind == .formatting) {
+                if (self.embedded_font_links != 0)
+                    try out.print(self.a, ",\"embeddedFontLinks\":{d},\"storedFontLinks\":{d}", .{ self.embedded_font_links, self.stored_font_links });
+                if (self.field_metadata != 0)
+                    try out.print(self.a, ",\"fieldMetadataCount\":{d}", .{self.field_metadata});
+            }
             if (row.kind == .unknown_field and row.count == 2 * self.blocked_link_count + self.unclosed_click_count) {
                 if (self.blocked_link_count != 0)
                     try out.print(self.a, ",\"blockedLinkCount\":{d}", .{self.blocked_link_count});

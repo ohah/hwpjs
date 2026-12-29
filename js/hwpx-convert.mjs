@@ -41,6 +41,9 @@ function lossesOf(text, entry) {
         unclosedClickStarts,
         blockedLinkCount,
         discardedLineStarts,
+        embeddedFontLinks,
+        storedFontLinks,
+        fieldMetadataCount,
       }) => {
         if (
           (blockedLinkCount !== undefined || unclosedClickStarts !== undefined) &&
@@ -52,6 +55,26 @@ function lossesOf(text, entry) {
             (unclosedClickStarts ?? 0) + 2 * (blockedLinkCount ?? 0) !== count)
         )
           throw Error('InvalidConversionLosses');
+        if (
+          embeddedFontLinks !== undefined ||
+          storedFontLinks !== undefined ||
+          fieldMetadataCount !== undefined
+        ) {
+          if (
+            entry !== 'hwp5_convert' ||
+            kind !== 'formatting' ||
+            discardedLineStarts !== undefined ||
+            (embeddedFontLinks === undefined) !== (storedFontLinks === undefined) ||
+            !place(embeddedFontLinks) ||
+            !place(storedFontLinks) ||
+            !place(fieldMetadataCount) ||
+            (embeddedFontLinks !== undefined &&
+              (embeddedFontLinks < 1 || storedFontLinks > embeddedFontLinks)) ||
+            (fieldMetadataCount !== undefined && fieldMetadataCount < 1) ||
+            (embeddedFontLinks ?? 0) + (fieldMetadataCount ?? 0) > count
+          )
+            throw Error('InvalidConversionLosses');
+        }
         if (
           discardedLineStarts !== undefined &&
           (entry !== 'hwp5_convert' ||
@@ -103,6 +126,8 @@ function lossesOf(text, entry) {
           ...(unclosedClickStarts && { unclosedClickStarts }),
           ...(blockedLinkCount && { blockedLinkCount }),
           ...(discardedLineStarts && { discardedLineStarts }),
+          ...(embeddedFontLinks && { embeddedFontLinks, storedFontLinks }),
+          ...(fieldMetadataCount && { fieldMetadataCount }),
         });
       },
     ),

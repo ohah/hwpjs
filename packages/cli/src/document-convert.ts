@@ -159,7 +159,14 @@ function bodyText(model: DocumentView, report: DocumentConversionReport): string
 function sourceWarningCode(row: ConversionLoss): string | undefined {
   if (!Number.isSafeInteger(row.count) || row.count < 1) return;
   const { kind, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink } = row;
-  if (row.blockedLinkCount !== undefined || row.discardedLineStarts !== undefined) return;
+  if (
+    row.blockedLinkCount !== undefined ||
+    row.discardedLineStarts !== undefined ||
+    row.embeddedFontLinks !== undefined ||
+    row.storedFontLinks !== undefined ||
+    row.fieldMetadataCount !== undefined
+  )
+    return;
   if (row.preservedUnclosedClick !== undefined || row.unclosedClickStarts !== undefined) {
     if (
       row.preservedUnclosedClick === true &&

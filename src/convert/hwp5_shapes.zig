@@ -123,8 +123,10 @@ fn drawing(b: *B, info: *Info, n: *const N, instance: u32) !void {
     try b.long(object.offset(shadow, "offsetX"));
     try b.long(object.offset(shadow, "offsetY"));
     try b.long(instance);
-    try b.put(u8, shadow.int(u8, "alpha", 0));
+    // The two bytes after the instance ID independently suppress the
+    // stroke and the shadow in Hancom Viewer. Fill alpha precedes both.
     try b.put(u8, line.int(u8, "alpha", 0));
+    try b.put(u8, shadow.int(u8, "alpha", 0));
 }
 fn point(b: *B, p: *const N) !void {
     try b.long(object.offset(p, "x"));

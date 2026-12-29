@@ -80,13 +80,13 @@ fn shape(writer: *Writer, control: ?usize, node: usize, value: common.Properties
 }
 
 /// 처음 크기, 지금 크기, 뒤집기, 돌림, 변환 행렬.
-const FrameKind = enum { ordinary, equation, picture };
+const FrameKind = enum { ordinary, picture };
 
 fn frame(out: *Out, data: component.Component, kind: FrameKind) !void {
     try out.print("<hp:offset x=\"{d}\" y=\"{d}\"/><hp:orgSz width=\"{d}\" height=\"{d}\"/><hp:curSz width=\"{d}\" height=\"{d}\"/><hp:flip horizontal=\"{d}\" vertical=\"{d}\"/>", .{
         @as(u32, @bitCast(data.offset_x)), @as(u32, @bitCast(data.offset_y)), data.original_width, data.original_height, resized(data.current_width, data.original_width), resized(data.current_height, data.original_height), @intFromBool(data.horizontalFlip()), @intFromBool(data.verticalFlip()),
     });
-    try out.print("<hp:rotationInfo angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"{d}\"/><hp:renderingInfo>", .{ data.rotation_angle, data.rotation_x, data.rotation_y, if (kind != .equation and data.rotation_angle == 0) 1 else data.attributes >> 19 & 1 });
+    try out.print("<hp:rotationInfo angle=\"{d}\" centerX=\"{d}\" centerY=\"{d}\" rotateimage=\"{d}\"/><hp:renderingInfo>", .{ data.rotation_angle, data.rotation_x, data.rotation_y, data.attributes >> 19 & 1 });
     try matrix(out, "transMatrix", data.rendering.translation, false);
     for (0..data.rendering.pairs.count()) |index| {
         const pair = data.rendering.pairs.get(index).?;
@@ -176,7 +176,13 @@ fn drawing(writer: *Writer, node: usize, data: component.Component, kind: Kind) 
     try frame(out, data, .ordinary);
     if (parsed) |value| {
         const border = value.border;
-        try lineShape(out, .{ .color = border.color, .width = border.width, .attributes = border.attributes, .outline = border.outline });
+        try lineShape(out, .{
+            .color = border.color,
+            .width = border.width,
+            .attributes = border.attributes,
+            .outline = border.outline,
+            .alpha = if (metadata) |more| more.lineAlpha() else 0,
+        });
         try fills.write(out, value.fill, if (known) |tail| tail.alpha else null, writer.shared.losses);
         if (known) |tail| {
             try out.print("<hp:shadow type=\"{s}\" color=\"", .{names.at(&names.shape_shadows, tail.shadow.kind)});
@@ -367,7 +373,7 @@ fn ole(writer: *Writer, node: usize, data: component.Component, object_id: u32) 
     try out.print("\" hasMoniker=\"{d}\" drawAspect=\"{s}\" eqBaseLine=\"{d}\">", .{
         @intFromBool(value.hasMoniker()), names.at(&aspects, value.drawingAspect()), value.baselineRaw(),
     });
-    try frame(out, data, if (equation) .equation else .ordinary);
+    try frame(out, data, .ordinary);
     try out.print("<hc:extent x=\"{d}\" y=\"{d}\"/>", .{ value.extent_x, value.extent_y });
     try lineShape(out, .{ .color = value.border_color, .width = value.border_thickness, .attributes = value.borderAttributes() });
 }

@@ -62,6 +62,16 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
         try body.Writer.section(&shared, &parts.items[parts.items.len - 1].out, &tree);
     }
     losses.section = null;
+    const fonts = @import("embedded_fonts.zig");
+    if (try source.file.findExact("/" ++ fonts.stream_name)) |entry| {
+        table.embedded = fonts.Fonts.read(scratch, source.file.entries[entry].content, &table) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => blk: {
+                try losses.add(.formatting);
+                break :blk .{};
+            },
+        };
+    }
     try @import("header.zig").write(&parts.items[0].out, &table, source.section_count, &losses);
     for (shared.masters.items, 0..) |master, index| try parts.append(scratch, .{ .name = try std.fmt.allocPrint(scratch, "Contents/masterpage{d}.xml", .{index}), .out = .{ .a = a, .list = try copy(a, master.list.items) } });
 
@@ -188,6 +198,7 @@ fn collect(a: std.mem.Allocator, source: *const Source, table: *const Table, use
             .bytes = bytes,
         });
     }
+    try rows.appendSlice(a, table.embedded.files.items);
     return rows.items;
 }
 /// 차트의 OLE에는 HWPX가 따로 두는 차트 XML이 함께 들어 있다.
