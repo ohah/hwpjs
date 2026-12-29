@@ -4,6 +4,7 @@ import {
   hwpxPageNumberPositions,
   hwpxSectionPageNumbers,
 } from '../../web/preview/hwpx-page-controls.mjs';
+import { attachHwpxPageNumbers } from '../../web/preview/hwpx-page-number-layout.mjs';
 import { layeredPolygonAnchors } from '../../web/preview/floating-polygon-anchor-units.mjs';
 import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
 
@@ -180,4 +181,43 @@ test('each number position of a section holds from its own page on', () => {
   // A paragraph without a line acts with the number before it, or from the start of the section.
   assert.deepEqual(of(second, hidden), [[2, hidden]]);
   assert.deepEqual(of(hidden), [[null, hidden]]);
+});
+
+test('an empty page-number owner keeps its terminal font for measuring and painting', () => {
+  const position = { sourceNode: 10, position: 'BOTTOM_CENTER', format: 'DIGIT', sideChar: '-' };
+  const source = content(0, [section(0, { position })], {
+    margin: { top: 0, bottom: 0, header: 1500, footer: 1500 },
+  });
+  const owner = source.paragraphs[0];
+  const insertion = { start: 0, end: 0, charShapeId: 158, insertion: true };
+  Object.assign(owner, { text: '', characterRanges: [insertion] });
+  const original = structuredClone(source);
+  const layout = { ...body(0), state: 'paginated' };
+  for (const page of layout.pages) {
+    page.page = { x: 10, width: 100 };
+    page.paper = { y: 0, height: 200 };
+  }
+  const render = () =>
+    attachHwpxPageNumbers(source, layout, (_, paragraph, unit) => ({
+      width: paragraph.text === '\ufffc' && unit === 0 ? 6 : 4,
+      height: 10,
+    })).pageNumberGlyphs;
+  const glyphs = render();
+  assert.equal(glyphs.length, 3);
+  assert.equal(glyphs[1].text, '- 2 -');
+  assert.equal(glyphs[1].width, 30);
+  assert.equal(glyphs[1].x, 45);
+  assert.deepEqual(glyphs[1].styleOwner.characterRanges, [{ start: 0, end: 1, charShapeId: 158 }]);
+  assert.deepEqual(source, original);
+  source.hwpxPageNumberSource.sections[0].laterPositions = [{ ...position }];
+  owner.characterRanges = [
+    { start: 0, end: 0, charShapeId: 0 },
+    { start: 0, end: 0, charShapeId: 171 },
+  ];
+  assert.equal(render()[0].styleOwner.characterRanges[0].charShapeId, 171);
+  owner.characterRanges = [{ ...insertion, charShapeId: -1 }];
+  assert.equal(render()[0].styleOwner, owner);
+  owner.characterRanges = [insertion];
+  source.hwpxPageNumberSource.charShapeId = 7;
+  assert.equal(render()[0].styleOwner.characterRanges[0].charShapeId, 7);
 });

@@ -1,3 +1,4 @@
+import { paragraphCharacterRange } from './projection-measure-memo.mjs';
 import { formatNumber } from './number-format.mjs';
 import { placePageNumberGlyph, spacesPageNumbers } from './page-number-glyphs.mjs';
 import {
@@ -21,6 +22,29 @@ const positions = [
   'INSIDE_TOP',
   'INSIDE_BOTTOM',
 ];
+
+// An empty HWPX paragraph may retain several zero-length control runs.
+// Use the same terminal style as text lookup, with one control unit for
+// language selection. The editable paragraph must stay empty.
+function pageNumberControlStyle(owner) {
+  if (owner.text !== '' || !Array.isArray(owner.characterRanges)) return owner;
+  const range = paragraphCharacterRange(owner, 0);
+  if (
+    !range ||
+    range.start !== 0 ||
+    range.end !== 0 ||
+    !Number.isInteger(range.charShapeId) ||
+    range.charShapeId < 0 ||
+    range.charShapeId > 0xffffffff
+  )
+    return owner;
+  return {
+    section: owner.section,
+    paragraph: owner.paragraph,
+    text: '\ufffc',
+    characterRanges: [{ start: 0, end: 1, charShapeId: range.charShapeId }],
+  };
+}
 
 /** Bind source declarations to the completed physical scene, including otherwise empty pages. */
 export function attachHwpxPageNumbers(content, layout, measure) {
@@ -78,6 +102,7 @@ export function attachHwpxPageNumbers(content, layout, measure) {
       position = positions.indexOf(active.position);
       activeOwner = ownerFor(section, active);
       if (position < 0 || !activeOwner) return fail('UnsupportedHwpxPageNumberPosition');
+      if (source.charShapeId === null) activeOwner = pageNumberControlStyle(activeOwner);
     }
     const { restart, hide, hideHeader, hideFooter } = controlsByPage.get(ordinal) ?? {};
     if (restart !== undefined) counter = restart;
