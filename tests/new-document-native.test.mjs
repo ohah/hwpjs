@@ -126,6 +126,10 @@ for (const format of ['hwp5', 'hwpx']) {
         e = createEditor({ runtimeFactory: factory });
       try {
         const state = await e.createDocument({ format, history });
+        if (format === 'hwp5') {
+          assert.equal(state.content.sourceTableCellSplitAvailable, false);
+          assert.equal(state.content.sourceTableCellSplitProfile, undefined);
+        }
         assert.equal(state.status, 'ready');
         assert.deepEqual(texts(e), ['']);
         assert.equal(state.nativeHistoryRevisions.length, 1);
@@ -407,15 +411,12 @@ test(
         } finally {
           lease.release();
         }
-        if (initialDisplay === 0) {
-          assert.equal(enter.status, 'rejected-unapplied');
-          assert.equal(enter.error, 'UnsupportedSectionAnchorRelocation');
-          assert.deepEqual(await saved(e), firstKey);
-        } else {
-          assert.equal(enter.status, 'committed-with-snapshot', enter.error);
-          assert.deepEqual(texts(e), ['첫A', '']);
-          verifyNewDocument({ format: 'hwp5', bytes: await saved(e), expectedTexts: ['첫A', ''] });
-        }
+        assert.equal(enter.status, 'committed-with-snapshot', enter.error);
+        assert.deepEqual(texts(e), ['첫A', '']);
+        const split = await saved(e);
+        verifyNewDocument({ format: 'hwp5', bytes: split, expectedTexts: ['첫A', ''] });
+        assert.deepEqual(binary(split).controls, after.controls);
+        artifact(`hwp5-display-${initialDisplay}-split.hwp`, split);
         const observation = {
           label: 'diagnostic only; not product initialization',
           initialDisplay,

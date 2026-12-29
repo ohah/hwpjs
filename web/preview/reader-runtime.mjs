@@ -509,6 +509,10 @@ export function createReaderRuntime({
       hwp5PreviewDirty = false;
     }
   }
+  // HWP5 asks the current V2 history for a binding even to read the split profile.
+  const sourceCellSplitAvailable = () =>
+    editor?.supportsSourceTableCellSplit?.() === true &&
+    (format !== 'hwp5' || (historyEnabled && editor.historyStats?.()?.protocolVersion === 2));
   const hwp5ChartStructureWritable = () =>
     format === 'hwp5' &&
     historyEnabled &&
@@ -981,10 +985,9 @@ export function createReaderRuntime({
     content.sourceTableCellMergeAvailable = editor?.supportsSourceTableCellMerge?.() === true;
     content.sourceTableCellMergeWithSpansAvailable =
       editor?.supportsSourceTableCellMergeWithSpans?.() === true;
-    content.sourceTableCellSplitAvailable = editor?.supportsSourceTableCellSplit?.() === true;
-    if (content.sourceTableCellSplitAvailable && historyEnabled)
-      content.sourceTableCellSplitProfile =
-        format === 'hwp5' ? hwp5CellSplitProfile(editor) : editor.sourceTableCellSplitProfile();
+    content.sourceTableCellSplitAvailable = sourceCellSplitAvailable();
+    if (content.sourceTableCellSplitAvailable)
+      content.sourceTableCellSplitProfile = hwp5CellSplitProfile(editor);
     const observedDocInfoAvailable = [
       'hwp5_edit_open_observed_docinfo',
       'hwp5_edit_observed_docinfo_diagnostics',
@@ -3149,7 +3152,7 @@ export function createReaderRuntime({
         return;
       }
       if (message.kind === 'source-table-cell-split-capabilities') {
-        if (!historyEnabled || editor?.supportsSourceTableCellSplit?.() !== true)
+        if (!historyEnabled || !sourceCellSplitAvailable())
           throw Error('SourceTableCellSplitUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
         reply({
@@ -3162,11 +3165,7 @@ export function createReaderRuntime({
         return;
       }
       if (message.kind === 'source-table-cell-split') {
-        if (
-          !['hwp5', 'hwpx'].includes(format) ||
-          !historyEnabled ||
-          editor?.supportsSourceTableCellSplit?.() !== true
-        )
+        if (!['hwp5', 'hwpx'].includes(format) || !historyEnabled || !sourceCellSplitAvailable())
           throw Error('SourceTableCellSplitUnavailable');
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
         if (!typingHistories.has(editor)) typingHistories.set(editor, createTypingHistory());
