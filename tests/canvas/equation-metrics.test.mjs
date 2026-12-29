@@ -89,6 +89,56 @@ test('an equation fills the box of the file, and everything in it keeps its plac
   );
 });
 
+test('a tall integral fits a taller source frame only when the widths also agree', () => {
+  const integral = {
+    ...layout,
+    curves: [
+      {
+        thickness: 2,
+        points: [
+          { x: 70, y: -79 },
+          { x: 40, y: 19 },
+        ],
+      },
+    ],
+  };
+  const frame = { width: 105, height: 138, ascent: 86 };
+  const fitted = fitEquationFrame(integral, frame);
+  assert.deepEqual(fitted.box, { width: 105, ascent: 86, descent: 52 });
+  const [top, bottom] = fitted.curves[0].points;
+  assert.ok(top.y < -84 && top.y >= -85 && bottom.y > 50 && bottom.y <= 51);
+  assert.equal(fitEquationFrame(layout, frame), layout);
+  assert.equal(fitEquationFrame(integral, { ...frame, height: 141 }), integral);
+  assert.equal(fitEquationFrame(integral, { ...frame, width: 140 }), integral);
+  assert.equal(fitEquationFrame(integral, { ...frame, height: 74 }), integral);
+  assert.equal(integral.box.ascent, 80);
+});
+
+test('a fitted delimiter touching the bottom stays paintable after rounding', () => {
+  const source = {
+    box: { width: 76, ascent: 24, descent: 12 },
+    glyphs: [],
+    rules: [],
+    rectangles: [{ x: 12, y: -22.75, width: 0.6, height: 34.75 }],
+  };
+  const height = 2787 / 75;
+  const fitted = fitEquationFrame(source, { width: 76, height, ascent: (height * 68) / 100 });
+  const rect = fitted.rectangles[0];
+  const calls = [];
+  const context = { save() {}, restore() {}, fillRect: (...args) => calls.push(args) };
+  const plan = { ready: true, blockers: [], requests: [] };
+  const draw = (value) => paintEquation(context, plan, value, 'HYhwpEQ', 0, 0);
+  draw(fitted);
+  assert.equal(calls.length, 1);
+  assert.ok(rect.y + rect.height <= fitted.box.descent);
+  assert.ok(fitted.box.descent - (rect.y + rect.height) < 1e-12);
+  assert.throws(
+    () => draw({ ...fitted, rectangles: [{ ...rect, height: rect.height + 0.001 }] }),
+    /InvalidEquationPaintPlan/,
+  );
+  assert.equal(calls.length, 1);
+});
+
 test('the box of another script is not used', () => {
   assert.equal(fitEquationFrame(layout, { width: 210, ascent: 60, height: 80 }), layout);
   assert.equal(fitEquationFrame(layout, { width: 100, ascent: 60, height: 200 }), layout);

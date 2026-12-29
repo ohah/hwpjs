@@ -40,7 +40,12 @@ export function fitEquationFrame(layout, frame) {
       },
       hidden: true,
     };
-  if (!close(frame.width / width, WIDEST) || !close(down)) return layout;
+  // A scripted integral can be taller than its measured curve by up to 40%.
+  // Only allow that extra height when the width fits without relying on the
+  // wider, centred fallback. A frame from a previous script can still be stale.
+  const widthRatio = frame.width / width;
+  const heightLimit = layout.curves?.length && close(widthRatio) ? 1.4 : LIMIT;
+  if (!close(widthRatio, WIDEST) || !close(down, heightLimit)) return layout;
   const inset = (frame.width - width * across) / 2;
   const box = {
     ...layout.box,
@@ -51,6 +56,12 @@ export function fitEquationFrame(layout, frame) {
   const moveX = (x) => x * across + (inset > 1e-9 ? inset : 0),
     moveY = (y) => (y + ascent) * down - frame.ascent;
   const within = (value, low, high) => Math.max(low, Math.min(high, value));
+  // Canvas validates the sum. Subtracting the start and adding it back can
+  // round past the edge, particularly for rules crossing the baseline.
+  const fittedSpan = (start, size, limit) => {
+    const span = Math.min(size, limit - start);
+    return start + span > limit ? span * (1 - Number.EPSILON) : span;
+  };
   const stroke = (item) => {
     const half = item.thickness / 2;
     return {
@@ -77,7 +88,7 @@ export function fitEquationFrame(layout, frame) {
       ...rule,
       x: moveX(rule.x),
       y: moveY(rule.y),
-      width: Math.min(rule.width * across, box.width - moveX(rule.x)),
+      width: fittedSpan(moveX(rule.x), rule.width * across, box.width),
     })),
     ...(layout.paths ? { paths: layout.paths.map(stroke) } : {}),
     ...(layout.curves ? { curves: layout.curves.map(stroke) } : {}),
@@ -90,8 +101,8 @@ export function fitEquationFrame(layout, frame) {
               ...rectangle,
               x,
               y,
-              width: Math.min(rectangle.width * across, box.width - x),
-              height: Math.min(moveY(rectangle.y + rectangle.height), box.descent) - y,
+              width: fittedSpan(x, rectangle.width * across, box.width),
+              height: fittedSpan(y, moveY(rectangle.y + rectangle.height) - y, box.descent),
             };
           }),
         }
