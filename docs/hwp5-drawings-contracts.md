@@ -56,3 +56,9 @@
 ## 현재 계약 재검증 (2026-09-28)
 
 [한컴 HWP5 revision 1.3](https://cdn.hancom.com/link/docs/%ED%95%9C%EA%B8%80%EB%AC%B8%EC%84%9C%ED%8C%8C%EC%9D%BC%ED%98%95%EC%8B%9D_5.0_revision1.3.pdf)의 개체 공통/테두리/묶음 표와 현재 `document/types.zig`의 명시적 배치·기본 미선택 정책, `ole_validation.zig`·`picture_validation.zig`·`drawing_style_validation.zig`의 진단/참조 책임을 재대조했습니다. ReleaseSafe `--test-filter 'style diagnostics'`는 2/2개(root 포함·직접 1) 통과했습니다. 이 집중 테스트는 나열한 모든 그리기 payload·실파일·종류별 스타일을 전수 검증하지 않으며 과거 세 모드 전체 audit와 변이도 이번에 재실행하지 않았습니다. 특히 OLE 순번 범위 확인과 BinData 내부 CFB 검사 성공을 렌더링·실행 또는 임의 HWP의 무손실 저장으로 확대하지 않습니다.
+
+## 5.0.2.4 도형과 선이 없는 테두리의 미리보기
+
+2026-12-29에 74번 문서의 도형 스타일 21건을 대조했습니다. `web/preview/hwp5-drawing-style-content.mjs`에서 이 버전의 한 구역 전체가 알려진 채우기 0, 1, 4이고 추가 채우기 길이까지 맞으면 `fill_only`의 잔여 길이를 검사합니다. 채우기 없음은 22바이트, 단색과 그라데이션은 23바이트입니다. 모두 일치할 때만 `alpha_shadow_metadata`를 명시해 다시 읽습니다. 순서, 소유자, 구성 요소와 채우기 플래그가 동일하고 예약 값과 남은 길이가 모두 0이어야 합니다. 네이티브 파서의 기본 선택과 구형 원문은 유지합니다.
+
+51번에서 선 종류가 0인데 끝 화살표 값이 1인 테두리 10곳을 확인했습니다. `0xc0010040`은 선과 끝 화살표를 그리지 않습니다. 선이 있는 같은 화살표, 다른 화살표 값과 시작 화살표는 계속 거절합니다. `tests/hwp5/preview-drawing-styles.test.mjs`에서 두 번의 읽기 결과가 다른 경우, 길이와 버전 경계, 선 표시 조건을 검사합니다.

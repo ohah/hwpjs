@@ -12,3 +12,7 @@
 세 문서는 `observedSectionPreview: false`에서 모두 `UnsupportedHwp5SectionExtension`을 반환했습니다. 기본 미리보기에서는 해당 구역을 `unverifiedSectionSources`에 남기고 `sourceCoverage`를 `incomplete`로 표시합니다. `print-raster-plan.mjs`는 이 배치를 PDF로 출력하지 않습니다. `tests/hwp5/observed-section-preview.test.mjs`에서 길이와 각 바이트, 버전, 목록 수, 바탕쪽 연결을 따로 바꿔 거절을 확인합니다.
 
 [한컴 인쇄와 편집 검사](hancom-line-layout.md)에는 각 문서의 결과가 있습니다. 5.0.3.4인 71번의 8바이트도 같은 배열이지만 그 구역에 메모가 없습니다. 진단용 배치에서 이 조건을 풀고 차례 표식까지 구분해도 떠 있는 묶음 개체와 표의 줄 위치를 함께 정할 수 없어 `UnsupportedFloatingGroupReservations`가 발생했습니다. 한컴 뷰어에서는 303쪽이었습니다.
+
+## 5.1.0.0의 0으로 채운 8바이트
+
+59번 문서의 CFB 보정본에서 이 조합을 확인했습니다. 구역의 추가 바이트에 0 이외의 값이 없고 원문 배열이 제공되면 길이와 모든 값이 일치해야 합니다. `hwp5SectionExtensionUnverified`가 참인 표시 전용 경로입니다. 이 문서에는 [표 끝에 남는 2바이트](hwp5-table-page-layout.md)도 있습니다.
