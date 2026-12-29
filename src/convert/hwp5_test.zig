@@ -1926,3 +1926,99 @@ test "reverse HWPX uses the HWP wire numbers for both diagonal hatch fills" {
     const down = std.mem.indexOf(u8, xml, "hatchStyle=\"SLASH\"") orelse return error.MissingHatch;
     try expect(up < down);
 }
+
+test "reverse HWPX retains a classic section gradient and rejects unrepresented effects" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const p = "<hp:presentation effect=\"none\" soundIDRef=\"\" invertText=\"1\" autoshow=\"0\" showtime=\"0\" applyto=\"WholeDoc\">" ++
+        "<hc:fillBrush><hc:gradation type=\"LINEAR\" angle=\"15\" centerX=\"50\" centerY=\"5\" step=\"100\" colorNum=\"2\" stepCenter=\"17\" alpha=\"0\">" ++
+        "<hc:color value=\"#127ABC\"/><hc:color value=\"#DE3456\"/></hc:gradation></hc:fillBrush></hp:presentation>";
+    const before = start ++ "<hp:secPr>";
+    const after = "</hp:secPr><hp:t>구역</hp:t>" ++ stop;
+    const got = try round(a, try build(a, before ++ p ++ after, "", &.{}));
+    try std.testing.expectEqualStrings("[]", got.losses);
+    try expect(has(got.section, p));
+    // Exercise the XML writer outside the package fixture arena.
+    const native = try @import("hwp5.zig").convert(a, try build(a, before ++ p ++ after, "", &.{}));
+    var exported = try @import("root.zig").hwpx(std.testing.allocator, native.bytes);
+    defer exported.deinit();
+    try std.testing.expectEqualStrings("[]", exported.losses);
+    for ([_]S{ "soundIDRef=\"\"", "alpha=\"0\"", "colorNum=\"2\"", "centerX=\"50\"", "#127ABC", "hc:gradation" }, [_]S{ "soundIDRef=\"sound1\"", "alpha=\"1\"", "colorNum=\"1\"", "centerX=\"120\"", "none", "hp:gradation" }) |old, new| {
+        const bad = try std.mem.replaceOwned(u8, a, before ++ p ++ after, old, new);
+        const result = try round(a, try build(a, bad, "", &.{}));
+        try expect(has(result.losses, "formatting") and !has(result.section, "<hp:presentation") and has(result.section, "구역"));
+    }
+    const prefix = "<ha:HWPApplicationSetting xmlns:ha='http://www.hancom.co.kr/hwpml/2011/app' xmlns:c='urn:oasis:names:tc:opendocument:xmlns:config:1.0'>";
+    const left = "<c:config-item-set name='HWPJS.PresentationLayout.v1'><c:config-item name='ExpandedSections' type='string'>";
+    const right = "</c:config-item></c:config-item-set>";
+    const suffix = "</ha:HWPApplicationSetting>";
+    const expanded = prefix ++ left ++ "0" ++ right ++ suffix;
+    const edited = try std.mem.replaceOwned(u8, a, before ++ p ++ after, "#127ABC", "#A02F03");
+    const layout = try round(a, try buildWithXml(a, edited, "", &.{}, .{ .settings = expanded }));
+    try std.testing.expectEqualStrings("[]", layout.losses);
+    try expect(has(layout.section, "#A02F03") and !has(layout.section, "#127ABC"));
+    try expect(has(try layout.output.decode(layout.output.find("settings.xml").?, 8192), "ExpandedSections\" type=\"string\">0<"));
+    for ([_]S{ "0,0", "1", "00", "-1", "1_0", "" }) |bad| {
+        const setting = try std.mem.concat(a, u8, &.{ prefix, left, bad, right, suffix });
+        const fallback = try round(a, try buildWithXml(a, before ++ p ++ after, "", &.{}, .{ .settings = setting }));
+        try expect(has(fallback.losses, "formatting") and has(fallback.section, p));
+        try expect(!has(try fallback.output.decode(fallback.output.find("settings.xml").?, 8192), "ExpandedSections"));
+    }
+    const duplicate = try round(a, try build(a, before ++ p ++ p ++ after, "", &.{}));
+    try expect(has(duplicate.losses, "formatting") and !has(duplicate.section, "<hp:presentation"));
+}
+
+test "reverse HWPX table ParameterSet keeps names and typed numeric lists on the owning table only" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const before = start ++ "<hp:tbl id=\"1\" rowCnt=\"1\" colCnt=\"1\">" ++ size;
+    const after = "<hp:tr><hp:tc><hp:subList>" ++ start ++ "<hp:t>내용</hp:t>" ++ stop ++ "</hp:subList><hp:cellAddr colAddr=\"0\" rowAddr=\"0\"/><hp:cellSz width=\"7200\" height=\"4200\"/></hp:tc></hp:tr></hp:tbl>" ++ stop;
+    const set = "<hp:parameterset cnt=\"1\" name=\"539\">";
+    const name = set ++ "<hp:stringParam name=\"16384\">표 &amp; 1</hp:stringParam></hp:parameterset>";
+    const named = try round(a, try build(a, before ++ name ++ after, "", &.{}));
+    try std.testing.expectEqualStrings("[]", named.losses);
+    try expect(has(named.section, name));
+    for ([_]usize{ 11, 13 }) |count| {
+        var list = @import("xml_out.zig").Out{ .a = a };
+        try list.print(set ++ "<hp:listParam cnt=\"{d}\" name=\"578\">", .{count});
+        for (0..count) |i| {
+            const id = 0x4000 + count - i - 1;
+            try list.print("<hp:integerParam name=\"{d}\">{d}</hp:integerParam>", .{ id, if (id == 0x4008) @as(i32, -1) else @as(i32, @intCast(i * 98)) });
+        }
+        try list.raw("</hp:listParam></hp:parameterset>");
+        const input = try std.mem.concat(a, u8, &.{ before, list.list.items, after });
+        const got = try round(a, try build(a, input, "", &.{}));
+        try std.testing.expectEqualStrings("[]", got.losses);
+        try expect(has(got.section, list.list.items));
+        for ([_]S{ "16384", "578", ">-1<" }, [_]S{ "16385", "579", ">2147483648<" }) |old, new| {
+            const bad = try std.mem.replaceOwned(u8, a, input, old, new);
+            const result = try round(a, try build(a, bad, "", &.{}));
+            try expect(has(result.losses, "formatting") and !has(result.section, "<hp:parameterset") and has(result.section, "내용"));
+        }
+    }
+}
+
+test "reverse HWPX keeps parameters on their group and member and rejects unsafe or conflicting links" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const open = "<hp:parameterset cnt=\"1\" name=\"539\">";
+    const close = "</hp:listParam></hp:parameterset>";
+    const group = open ++ "<hp:listParam cnt=\"0\" name=\"623\"/></hp:parameterset>";
+    const metadata = open ++ "<hp:listParam cnt=\"1\" name=\"12291\"><hp:unsignedintegerParam name=\"28673\">123</hp:unsignedintegerParam>" ++ close;
+    const local = open ++ "<hp:listParam cnt=\"2\" name=\"623\"><hp:stringParam name=\"613\">?바로 가기;0;0;0;</hp:stringParam><hp:stringParam name=\"24677\">?바로 가기;0;0;0;</hp:stringParam>" ++ close;
+    const remote = open ++ "<hp:listParam cnt=\"1\" name=\"623\"><hp:stringParam name=\"613\">https\\://example.org/abc;1;0;0;</hp:stringParam>" ++ close;
+    const input = start ++ "<hp:container id='1'>" ++ size ++ "<hp:rect id='2'>" ++ local ++ "</hp:rect>" ++ group ++ "</hp:container><hp:rect id='3'>" ++ size ++ metadata ++ "</hp:rect><hp:rect id='4'>" ++ size ++ remote ++ "</hp:rect>" ++ stop;
+    const result = try round(a, try build(a, input, "", &.{}));
+    try std.testing.expectEqualStrings("[]", result.losses);
+    try expect(has(result.section, local ++ "</hp:rect>") and has(result.section, group ++ "</hp:container>"));
+    try expect(has(result.section, metadata ++ "</hp:rect>") and has(result.section, remote ++ "</hp:rect>"));
+    for ([_]S{ "https\\://example.org/abc", "https\\://example.org/abc", "https\\://example.org/abc", "24677\">?바로", "24677\">?바로", "<hp:listParam cnt=\"0\" name=\"623\"/>" }, [_]S{ "javascript\\:alert(1)", "file\\://remote", "http\\://unknown;0", "24677\">?다른", "613\">?바로", "<hp:listParam cnt=\"1\" name=\"623\"/>" }) |old, new| {
+        const bad = try std.mem.replaceOwned(u8, a, input, old, new);
+        const rejected = try round(a, try build(a, bad, "", &.{}));
+        try expect(has(rejected.losses, "formatting") and has(rejected.section, metadata) and !has(rejected.section, "javascript"));
+        try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, rejected.section, "<hp:parameterset "));
+    }
+}

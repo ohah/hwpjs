@@ -17,12 +17,12 @@ CLI와 MCP의 기본 정책 `reject`는 손실이 감지되면 파일을 만들�
 
 한글 10.0.0.5060에서 만든 HWPX는 빨강과 파랑 순서가 뒤바뀐 색을 담기도 한다. 기본 변환은 [작성 프로그램에 따른 색상 보정](source-color-policy.md)을 유지한다. 예를 들어 누리의 첫 셀은 기본 변환에서 연노랑(`#E7E7A5`)이고, Mac용 한컴 뷰어에서 연 원본은 청록색(`#A5E7E7`)이다. 뷰어에 보이는 원본과 색을 맞추려면 HWP로 내보내는 사본에 한해 다음과 같이 자동 보정을 끌 수 있다.
 
-| 경로 | 설정 |
-| --- | --- |
-| 편집기 | **파일 → 다른 이름으로 저장 → HWP 5.0 → 구형 한글 문서의 색상 자동 보정 끄기** |
-| SDK | `toHwp5(bytes, { wasm, hwpxColors: 'xml-rgb' })` 또는 `editor.save({ format: 'hwp5', hwpxColors: 'xml-rgb' })` |
-| CLI | `hwpjs convert document.hwpx --to hwp5 --hwpx-colors xml-rgb --output copy.hwp` |
-| MCP | `convert_document`의 `to`에 `hwp5`, `hwpxColors`에 `xml-rgb` 지정 |
+| 경로   | 설정                                                                                                           |
+| ------ | -------------------------------------------------------------------------------------------------------------- |
+| 편집기 | **파일 → 다른 이름으로 저장 → HWP 5.0 → 구형 한글 문서의 색상 자동 보정 끄기**                                 |
+| SDK    | `toHwp5(bytes, { wasm, hwpxColors: 'xml-rgb' })` 또는 `editor.save({ format: 'hwp5', hwpxColors: 'xml-rgb' })` |
+| CLI    | `hwpjs convert document.hwpx --to hwp5 --hwpx-colors xml-rgb --output copy.hwp`                                |
+| MCP    | `convert_document`의 `to`에 `hwp5`, `hwpxColors`에 `xml-rgb` 지정                                              |
 
 이 옵션은 문서 정보, 본문과 바탕쪽의 색상에 적용된다. 원본의 작성 버전과 XML은 바꾸지 않는다. 현재 열어 둔 문서의 표시에도 영향을 주지 않는다. 형식을 바꾸지 않는 저장, HWP에서 HWPX로의 변환, 본문만 옮기는 `text-only`에는 사용할 수 없다. 손실 정책과 별개다. 색상 설정을 바꾸면 앞서 만든 사본과 손실 확인 결과를 버리고 다시 변환한다. 옵션을 지원하지 않는 엔진은 `HwpxXmlColorsUnsupported`를 반환한다.
 
@@ -43,6 +43,8 @@ Mac용 한컴오피스 한글 Viewer 12.31.10에서 색상 순서가 다른 HWPX
 CLI와 MCP는 검증된 행을 `sourceWarnings`로 옮겨 `PreservedPictureLink`를 알리고 `lossless: false`를 유지한다. 데모는 원래 위치의 그림 파일이 필요하다고 안내하고 확인 후 저장한다. HWP를 다시 HWPX로 바꾸는 방향은 [별도 경고 정책](hwp-to-hwpx.md#외부-그림과-필드-부가-정보)을 따른다.
 
 ## 기록 순서와 제한
+
+표·도형 매개변수와 구역 발표 배경의 양방향 변환은 [제어 부가 정보 검증](hwp-to-hwpx.md#표와-도형의-부가-정보-및-발표용-배경)을 따른다.
 
 - `src/convert/hwp5_source.zig`는 프로젝트의 HWPX 트리에서 글과 인라인 요소의 순서를 유지한다. 호환성 분기는 기존 단위로 저장한 기본 분기를 고른다.
 - `hwp5_info.zig`는 XML ID를 DocInfo의 실제 순번으로 연결한다. 언어별 글꼴, 글자 크기·색·장평·자간·강조, 문단 정렬·여백·간격, 탭, 번호와 글머리표, 스타일, 기본 테두리와 단색 배경을 기록한다. 스타일 참조가 1바이트 범위를 넘으면 거부한다. 색은 [편집기의 원본 색상 정책](source-color-policy.md)으로 RGB를 얻은 뒤 HWP5의 COLORREF로 기록한다.

@@ -55,6 +55,7 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10) !void {
         try b.word(number);
     }
     try out.record(71, level, b.bytes());
+    try @import("control_parameters.zig").toHwp(out, info, n, level + 1, .section);
     b.data.clearRetainingCapacity();
     const page = n.get("pagePr");
     try b.long(page.int(u32, "width", 59528));

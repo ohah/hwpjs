@@ -37,10 +37,11 @@ pub const Info = struct {
 };
 
 const tracking = @import("tracking_records.zig");
-pub fn settings(out: *Out, caret: [3]u32, print: ?@import("document_settings.zig").Print, records: *const tracking.Records, binding: tracking.Binding) !void {
+pub fn settings(out: *Out, caret: [3]u32, print: ?@import("document_settings.zig").Print, records: *const tracking.Records, binding: tracking.Binding, presentation: *const @import("document_settings.zig").PresentationLayouts) !void {
     try out.print(declaration ++ "<ha:HWPApplicationSetting xmlns:ha=\"http://www.hancom.co.kr/hwpml/2011/app\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"><ha:CaretPosition listIDRef=\"{d}\" paraIDRef=\"{d}\" pos=\"{d}\"/>", .{ caret[0], caret[1], caret[2] });
     if (print) |value| try value.writeXml(out);
     try records.write(out, binding);
+    try presentation.write(out);
     try out.raw("</ha:HWPApplicationSetting>");
 }
 

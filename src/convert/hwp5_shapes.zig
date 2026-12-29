@@ -309,14 +309,17 @@ pub fn write(out: *B, info: *Info, n: *const N, level: u10, depth: u16) anyerror
         try b.add(members.bytes());
         try b.long(instance);
         try out.record(76, level, b.bytes());
+        try @import("shape_parameters.zig").toHwp(out, info, n, level + 1, false);
         return out.add(children.bytes());
     }
     if (n.is("pic")) {
         try out.record(76, level, b.bytes());
+        try @import("shape_parameters.zig").toHwp(out, info, n, level + 1, false);
         return picture(out, info, n, level + 1, instance);
     }
     try drawing(&b, info, n, instance);
     try out.record(76, level, b.bytes());
+    try @import("shape_parameters.zig").toHwp(out, info, n, level + 1, false);
     if (n.find("drawText")) |box| {
         b.data.clearRetainingCapacity();
         const list = box.get("subList");

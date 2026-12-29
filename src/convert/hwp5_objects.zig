@@ -93,6 +93,8 @@ pub fn write(out: *B, info: *Info, n: *const N, kind: u32, level: u10) anyerror!
     try b.long(pos.flag("holdAnchorAndSO"));
     try text(&b, n.get("shapeComment"));
     try out.record(71, level, b.bytes());
+    if (@import("hwp5_shapes.zig").supported(n)) try @import("shape_parameters.zig").toHwp(out, info, n, level + 1, true);
+    if (n.is("tbl")) try @import("control_parameters.zig").toHwp(out, info, n, level + 1, .table);
     b.data.clearRetainingCapacity();
     if (n.find("caption")) |cap| {
         const list = cap.get("subList");

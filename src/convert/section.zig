@@ -74,6 +74,7 @@ pub fn write(writer: *Writer, node: usize, properties: []const u8) !void {
         try out.print("<hp:masterPage idRef=\"masterpage{d}\"/>", .{writer.shared.masters.items.len});
         try master(writer, writer.tree.nodes[at_list].parent.?, at_list, if (range.page_number == 0) "LAST_PAGE" else "OPTIONAL_PAGE", range.page_number);
     }
+    try @import("control_parameters.zig").toXml(writer, node, .section);
     try out.raw("</hp:secPr>");
 }
 fn shown(hidden: u32, only: u32) []const u8 {

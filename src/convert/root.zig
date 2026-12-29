@@ -78,7 +78,7 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     if (table.tracking.needed() and table.tracking.hasHistory()) {
         for (parts.items[0 .. 1 + source.section_count]) |part| binding.part(part.out.list.items);
     }
-    try package.settings(&settings, caret, table.print_settings, &table.tracking, binding);
+    try package.settings(&settings, caret, table.print_settings, &table.tracking, binding, &shared.presentation);
     var rdf: Out = .{ .a = scratch };
     try package.rdf(&rdf, source.section_count);
 

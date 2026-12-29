@@ -75,6 +75,7 @@ fn shape(writer: *Writer, control: ?usize, node: usize, value: common.Properties
         else => try drawing(writer, node, data, kind),
     }
     if (control) |owner| try objects.placement(writer, owner, value);
+    if (kind != .ole) try @import("shape_parameters.zig").toXml(writer, control, node);
     try out.print("</hp:{s}>", .{name});
 }
 

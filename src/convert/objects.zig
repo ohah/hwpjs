@@ -80,6 +80,7 @@ fn table(writer: *Writer, node: usize, value: common.Properties) anyerror!void {
         names.at(&names.table_breaks, grid.flags & 3), grid.flags >> 2 & 1, grid.row_count, grid.column_count, grid.cell_spacing, try writer.shared.table.tableBorder(writer.shared.a, grid.border_fill_id), grid.flags >> 3 & 1,
     });
     try placement(writer, node, value);
+    try @import("control_parameters.zig").toXml(writer, node, .table);
     try out.print("<hp:inMargin left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/>", .{ grid.margins[0], grid.margins[1], grid.margins[2], grid.margins[3] });
     if (grid.zones) |zones| if (zones.count() != 0) {
         try out.raw("<hp:cellzoneList>");

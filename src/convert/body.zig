@@ -23,6 +23,7 @@ pub const Shared = struct {
     /// 짝이 되는 끝을 기다리는 필드.
     open: std.ArrayList(Field) = .empty,
     note_number: u32 = 0,
+    presentation: @import("document_settings.zig").PresentationLayouts = .{},
     memos: @import("memo_lists.zig").Index = .{},
     /// DocInfo의 바이너리 순번마다 꾸러미의 이름. 쓰인 OLE는 여기서 표시한다.
     ole: []bool,

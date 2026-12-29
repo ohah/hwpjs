@@ -9,7 +9,44 @@ const Out = @import("xml_out.zig").Out;
 
 const tracking = @import("tracking_records.zig");
 
+/// Both HWP layouts map to the same native presentation XML. The only
+/// additional information necessary is which sections use the newer wire
+/// layout. Never retain or restore previous fill values from settings.
+pub const PresentationLayouts = struct {
+    const name = "HWPJS.PresentationLayout.v1";
+    expanded: std.StaticBitSet(1024) = .empty,
+
+    pub fn write(self: *const PresentationLayouts, out: *Out) !void {
+        if (self.expanded.count() == 0) return;
+        try out.raw("<config:config-item-set name=\"" ++ name ++ "\"><config:config-item name=\"ExpandedSections\" type=\"string\">");
+        var first = true;
+        var it = self.expanded.iterator(.{});
+        while (it.next()) |k| {
+            if (!first) try out.raw(",");
+            try out.print("{d}", .{k});
+            first = false;
+        }
+        try out.raw("</config:config-item></config:config-item-set>");
+    }
+    fn read(items: []const xml.ConfigItem, sections: usize) ?PresentationLayouts {
+        if (items.len != 1 or !src.eq(items[0].name orelse return null, "ExpandedSections") or !src.eq(items[0].type_name orelse return null, "string")) return null;
+        const value = items[0].value.items;
+        if (value.len == 0 or value.len > 5120 or sections > 1024) return null;
+        var layouts = PresentationLayouts{};
+        var it = std.mem.splitScalar(u8, value, ',');
+        while (it.next()) |part| {
+            if (part.len == 0 or part.len > 4 or (part.len > 1 and part[0] == '0')) return null;
+            for (part) |c| if (!std.ascii.isDigit(c)) return null;
+            const k = std.fmt.parseInt(usize, part, 10) catch return null;
+            if (k >= sections or layouts.expanded.isSet(k)) return null;
+            layouts.expanded.set(k);
+        }
+        return layouts;
+    }
+};
+
 pub const Settings = struct {
+    presentation: PresentationLayouts = .{},
     tracking: tracking.Records = .{},
     caret: [3]u32 = @splat(0),
     print: ?Print = null,
@@ -31,13 +68,16 @@ pub const Settings = struct {
         } else if (report.carets.len > 1) try losses.add(.formatting);
         var copies: usize = 0;
         var prints: usize = 0;
+        var layouts: usize = 0;
         for (report.sets) |set| {
             const name = set.name orelse "";
             if (src.eq(name, tracking.set_name)) {
                 copies += 1;
+            } else if (src.eq(name, PresentationLayouts.name)) {
+                layouts += 1;
             } else if (src.eq(name, "PrintInfo")) prints += 1;
         }
-        if (copies + prints != report.sets.len or prints > 1 or report.other_elements != 0) try losses.add(.formatting);
+        if (copies + prints + layouts != report.sets.len or layouts > 1 or prints > 1 or report.other_elements != 0) try losses.add(.formatting);
         for (report.sets) |set| {
             const name = set.name orelse "";
             const items = report.items[set.first_item..][0..set.item_count];
@@ -48,6 +88,11 @@ pub const Settings = struct {
                         continue;
                     };
                 } else if (copies == 1) try losses.add(.tracked_change);
+            } else if (src.eq(name, PresentationLayouts.name) and layouts == 1 and report.other_elements == 0) {
+                result.presentation = PresentationLayouts.read(items, trees.sections.len) orelse {
+                    try losses.add(.formatting);
+                    continue;
+                };
             } else if (src.eq(name, "PrintInfo") and prints == 1 and report.other_elements == 0) {
                 result.print = Print.fromXml(items);
                 if (result.print == null) try losses.add(.formatting);
