@@ -37,7 +37,40 @@ function lossesOf(text, entry) {
         preservedEmptyPicture,
         preservedEmptyEquation,
         preservedPictureLink,
+        preservedUnclosedClick,
+        unclosedClickStarts,
+        blockedLinkCount,
+        discardedLineStarts,
       }) => {
+        if (
+          (blockedLinkCount !== undefined || unclosedClickStarts !== undefined) &&
+          (kind !== 'unknown_field' ||
+            (blockedLinkCount !== undefined &&
+              (entry !== 'hwp5_convert' || !place(blockedLinkCount) || blockedLinkCount < 1)) ||
+            (unclosedClickStarts !== undefined &&
+              (!place(unclosedClickStarts) || unclosedClickStarts < 1)) ||
+            (unclosedClickStarts ?? 0) + 2 * (blockedLinkCount ?? 0) !== count)
+        )
+          throw Error('InvalidConversionLosses');
+        if (
+          discardedLineStarts !== undefined &&
+          (entry !== 'hwp5_convert' ||
+            kind !== 'formatting' ||
+            count !== 1 ||
+            !place(discardedLineStarts) ||
+            discardedLineStarts < 1)
+        )
+          throw Error('InvalidConversionLosses');
+        if (
+          preservedUnclosedClick !== undefined &&
+          (rows.length !== 1 ||
+            preservedUnclosedClick !== true ||
+            unclosedClickStarts !== 1 ||
+            section !== 0 ||
+            paragraph === undefined ||
+            count !== 1)
+        )
+          throw Error('InvalidConversionLosses');
         if (
           (preservedEmptyPicture !== undefined || preservedEmptyEquation !== undefined) &&
           (entry !== 'hwp5_convert' ||
@@ -66,6 +99,10 @@ function lossesOf(text, entry) {
           ...(preservedEmptyPicture && { preservedEmptyPicture }),
           ...(preservedEmptyEquation && { preservedEmptyEquation }),
           ...(preservedPictureLink && { preservedPictureLink }),
+          ...(preservedUnclosedClick && { preservedUnclosedClick }),
+          ...(unclosedClickStarts && { unclosedClickStarts }),
+          ...(blockedLinkCount && { blockedLinkCount }),
+          ...(discardedLineStarts && { discardedLineStarts }),
         });
       },
     ),

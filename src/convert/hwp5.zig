@@ -10,6 +10,14 @@ const B = source.Buffer;
 const S = source.Str;
 
 pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Converted {
+    return convertImpl(backing, input, false);
+}
+
+pub fn checkUnclosedClick(backing: std.mem.Allocator, input: S) !@import("root.zig").Converted {
+    return convertImpl(backing, input, true);
+}
+
+fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool) !@import("root.zig").Converted {
     var arena = std.heap.ArenaAllocator.init(backing);
     defer arena.deinit();
     const a = arena.allocator();
@@ -90,7 +98,14 @@ pub fn convert(backing: std.mem.Allocator, input: S) !@import("root.zig").Conver
     errdefer backing.free(result);
     const rows = losses.rows.items;
     const frames = @import("empty_frames.zig");
-    if (rows.len == 1 and rows[0].kind == .linked_picture and rows[0].count == losses.picture_link_count) {
+    if (check_click) {
+        if (!losses.singleUnclosedClick()) return error.UnexpectedRoundTripLoss;
+    } else if (losses.singleUnclosedClick()) {
+        losses.verified_unclosed_click = @import("unclosed_click.zig").verify(backing, &doc, trees.sections, result) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => false,
+        };
+    } else if (rows.len == 1 and rows[0].kind == .linked_picture and rows[0].count == losses.picture_link_count) {
         losses.verified_picture_links = frames.verify(backing, &doc, trees.sections, result, rows[0].count, .link) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => false,

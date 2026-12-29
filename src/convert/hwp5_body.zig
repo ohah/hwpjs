@@ -109,7 +109,7 @@ fn paragraphsAt(out: *B, info: *Info, parent: *const N, level: u10, offset: u32,
     if (level > 32) return error.LimitExceeded;
     const count = parent.count("p");
     if (count == 0) return error.EmptyParagraphList;
-    var planned = try fields.plan(out.a, parent, &info.fields);
+    var planned = try fields.plan(out.a, parent, info);
     defer planned.deinit(out.a);
     var index: u32 = 0;
     var cur = parent.child;
@@ -430,12 +430,15 @@ const Paragraph = struct {
             if (std.mem.readInt(u32, lines[at + 32 ..][0..4], .little) != 0x60000) return false;
             prev = pos;
         }
+        var dropped: usize = 0;
         var cur: ?*const N = first;
         while (cur) |line| : (cur = line.next) {
+            dropped += 1;
             const pos = line.int(u32, "textpos", 0);
             if (!line.is("lineseg") or line.int(u32, "flags", 0) != 0x60000 or pos <= prev or pos < q.units()) return false;
             prev = pos;
         }
+        q.info.losses.discarded_line_starts += dropped;
         return true;
     }
 

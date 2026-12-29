@@ -30,13 +30,14 @@ pub const Shared = struct {
     /// OLE 안에 있던 차트의 XML. 이름은 순서대로 chart1.xml부터다.
     charts: std.ArrayList([]const u8) = .empty,
 };
-const Field = struct { id: u32, instance: u32, local: ?u32 = null };
+const Field = struct { id: u32, instance: u32, local: ?u32 = null, paragraph: ?u32 = null };
 
 pub const Writer = struct {
     shared: *Shared,
     out: *Out,
     tree: *const Tree,
     in_memo: bool = false,
+    field_base: usize = 0,
 
     pub fn section(shared: *Shared, out: *Out, tree: *const Tree) !void {
         var self: Writer = .{ .shared = shared, .out = out, .tree = tree };
@@ -50,8 +51,23 @@ pub const Writer = struct {
             try self.paragraphAt(node);
             paragraph += 1;
         }
+        try self.finishFields();
         shared.losses.paragraph = null;
         try out.raw("</hs:sec>");
+    }
+
+    fn finishFields(self: *Writer) !void {
+        // Keep a start without inventing a range. In particular, the last
+        // field in a table cell cannot be closed by a mark in the body.
+        for (self.shared.open.items[self.field_base..]) |field| {
+            if (field.id == id("%clk")) {
+                const saved = self.shared.losses.paragraph;
+                defer self.shared.losses.paragraph = saved;
+                self.shared.losses.paragraph = field.paragraph;
+                self.shared.losses.unclosed_click_count += 1;
+                try self.lose(.unknown_field);
+            }
+        }
     }
 
     pub fn lose(self: *Writer, kind: @import("losses.zig").Kind) !void {
@@ -66,7 +82,12 @@ pub const Writer = struct {
         try self.out.print("<hp:subList id=\"\" textDirection=\"{s}\" lineWrap=\"{s}\" vertAlign=\"{s}\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"{d}\" textHeight=\"{d}\" hasTextRef=\"{d}\" hasNumRef=\"{d}\">", .{
             lists.at(&names.directions, bits & 7), lists.at(&names.line_wraps, bits >> 3 & 3), lists.at(&names.list_aligns, bits >> 5 & 3), element.width, element.height, @intFromBool(element.text_reference), @intFromBool(element.number_reference),
         });
-        const depth = self.shared.open.items.len;
+        const outer = self.field_base;
+        self.field_base = self.shared.open.items.len;
+        defer {
+            self.shared.open.shrinkRetainingCapacity(self.field_base);
+            self.field_base = outer;
+        }
         var node = self.tree.nodes[header].subtree_end;
         var count: usize = 0;
         while (node < self.tree.nodes[parent].subtree_end) : (node = self.tree.nodes[node].subtree_end) switch (self.tree.nodes[node].record.value) {
@@ -77,8 +98,7 @@ pub const Writer = struct {
             .list_header, .memo_list, .table => break,
             else => if (count != 0) break,
         };
-        // 안쪽 글에서 닫히지 않은 필드는 바깥 글의 끝과 짝이 아니다.
-        if (self.shared.open.items.len > depth) self.shared.open.shrinkRetainingCapacity(depth);
+        try self.finishFields();
         try self.out.raw("</hp:subList>");
     }
     pub const List = struct { width: u32 = 0, height: u32 = 0, text_reference: bool = false, number_reference: bool = false };
@@ -213,14 +233,15 @@ pub const Writer = struct {
         const kind = std.mem.readInt(u32, data[0..4], .little);
         const open = &self.shared.open;
         var index = open.items.len;
-        while (index > 0) {
+        while (index > self.field_base) {
             index -= 1;
             const same = open.items[index].id == kind;
-            if (!same and index > 0) continue;
+            if (!same and index > self.field_base) continue;
             const field = if (same) open.orderedRemove(index) else open.pop().?;
             try runs.bare();
             return self.out.print("<hp:ctrl><hp:fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></hp:ctrl>", .{ field.instance, field.local orelse field.id });
         }
+        try self.lose(.unknown_field);
     }
 
     fn extended(self: *Writer, runs: *Runs, unit: u32, code: u16, node: usize, alias: ?proof.Mark) anyerror!void {
@@ -419,7 +440,7 @@ pub const Writer = struct {
             break :blk try extras.read(self.shared.a, doc, kind, value.instance_id);
         };
         const local = if (extra == .local) extra.local else null;
-        try self.shared.open.append(self.shared.a, .{ .id = stored, .instance = value.instance_id, .local = local });
+        try self.shared.open.append(self.shared.a, .{ .id = stored, .instance = value.instance_id, .local = local, .paragraph = self.shared.losses.paragraph });
         try out.print("<hp:ctrl><hp:fieldBegin id=\"{d}\" type=\"{s}\" name=\"", .{ value.instance_id, name });
         if (try self.dataName(node)) |label| try out.text(label);
         const index: i64 = if (memo) |reference| reference.index orelse -1 else if (order) |n| n else -1;

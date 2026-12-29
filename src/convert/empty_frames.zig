@@ -72,9 +72,13 @@ pub fn verify(backing: A, source: *const package.Document, sections: []const Tre
         if (nextFrame(after, &j, frame) != null) return false;
     }
     if (matched != count) return false;
+    return sameMedia(backing, a, source, &restored);
+}
+
+pub fn sameMedia(backing: A, a: A, source: *const package.Document, restored: *const package.Document) !bool {
     var digests: Digests = .empty;
     try compareMedia(backing, a, source, &digests, false);
-    try compareMedia(backing, a, &restored, &digests, true);
+    try compareMedia(backing, a, restored, &digests, true);
     return digests.count() == 0;
 }
 

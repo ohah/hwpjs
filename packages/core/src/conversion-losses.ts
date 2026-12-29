@@ -31,4 +31,12 @@ export interface ConversionLoss {
   readonly preservedEmptyEquation?: true;
   /** Verified external path and picture frame. The image file is still external. */
   readonly preservedPictureLink?: true;
+  /** A click field start and its paragraph round-tripped. Its range remains unknown. */
+  readonly preservedUnclosedClick?: true;
+  /** Start controls retained without a corresponding end in the source. */
+  readonly unclosedClickStarts?: number;
+  /** Links whose commands were excluded. Each contributes two field markers to count. */
+  readonly blockedLinkCount?: number;
+  /** Out-of-range line positions removed after the valid prefix of one paragraph. */
+  readonly discardedLineStarts?: number;
 }

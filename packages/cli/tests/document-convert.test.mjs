@@ -357,7 +357,7 @@ for (const from of ['hwp5', 'hwpx'])
     },
   );
 
-test('빈 틀과 외부 그림은 역변환으로 보존을 검증한 단독 행만 원본 경고로 남긴다', async () => {
+test('빈 틀과 외부 그림, 끝 표식이 없는 누름틀은 보존을 검증한 단독 행만 원본 경고로 남긴다', async () => {
   const row = {
     kind: 'missing_binary',
     count: 2,
@@ -397,7 +397,53 @@ test('빈 틀과 외부 그림은 역변환으로 보존을 검증한 단독 행
   assert.equal(linked.report.lossless, false);
   assert.match(linked.report.preserved, /원본 그림 파일/);
   assert.deepEqual(linked.report.losses, []);
+  const click = {
+    kind: 'unknown_field',
+    count: 1,
+    section: 0,
+    paragraph: 7,
+    unclosedClickStarts: 1,
+    preservedUnclosedClick: true,
+  };
+  const { report: checked } = await run([click]);
+  assert.deepEqual(checked.sourceWarnings, [click]);
+  assert.deepEqual(checked.warningCodes, ['PreservedUnclosedClick']);
+  assert.equal(checked.warningCount, 1);
+  assert.deepEqual(checked.losses, []);
+  assert.equal(checked.lossless, false);
+  assert.match(checked.preserved, /끝 표식/);
+  const forward = (losses) =>
+    convertDocument(
+      { bytes: h5, wasm: hx, to: 'hwpx' },
+      {
+        openDocument: async () => ({
+          format: 'hwp5',
+          sectionCount: 1,
+          sourceSha256: hash,
+          close() {},
+        }),
+        toHwpx: async () => ({ bytes: hx, losses }),
+      },
+    );
+  const { report: exported } = await forward([click]);
+  assert.deepEqual(exported.sourceWarnings, [click]);
+  assert.deepEqual(exported.warningCodes, ['PreservedUnclosedClick']);
+  assert.equal(exported.lossless, false);
+  await assert.rejects(forward([link]), /ConversionLossRejected/);
+  await assert.rejects(forward([{ ...click, unclosedClickStarts: 2 }]), /ConversionLossRejected/);
   for (const rows of [
+    [{ ...click, kind: 'formatting' }],
+    [{ ...click, unclosedClickStarts: undefined }],
+    [{ ...click, count: 2 }],
+    [{ ...click, section: 1 }],
+    [{ ...click, paragraph: -1 }],
+    [{ ...click, preservedUnclosedClick: false }],
+    [{ ...click, preservedPictureLink: true }],
+    [{ ...click, blockedLinkCount: 1 }],
+    [{ ...click, discardedLineStarts: 2 }],
+    [{ ...click, preservedEmptyEquation: true }],
+    [click, { kind: 'formatting', count: 1 }],
+    [{ kind: 'unknown_field', count: 1, unclosedClickStarts: 1 }],
     [{ ...link, kind: 'missing_binary' }],
     [{ ...link, preservedEmptyEquation: true }],
     [{ ...link, count: 0 }],

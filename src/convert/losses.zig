@@ -32,8 +32,18 @@ pub const Losses = struct {
     empty_picture_count: usize = 0,
     empty_equation_count: usize = 0,
     verified_empty_frames: bool = false,
+    unclosed_click_count: usize = 0,
+    blocked_link_count: usize = 0,
+    discarded_line_starts: usize = 0,
+    verified_unclosed_click: bool = false,
     section: ?u32 = null,
     paragraph: ?u32 = null,
+
+    pub fn singleUnclosedClick(self: *const Losses) bool {
+        const rows = self.rows.items;
+        return rows.len == 1 and rows[0].kind == .unknown_field and rows[0].count == 1 and
+            rows[0].section == 0 and rows[0].paragraph != null and self.unclosed_click_count == 1;
+    }
 
     pub fn deinit(self: *Losses) void {
         self.rows.deinit(self.a);
@@ -54,6 +64,16 @@ pub const Losses = struct {
             try out.print(self.a, "{{\"kind\":\"{s}\",\"count\":{d}", .{ @tagName(row.kind), row.count });
             if (row.section) |section| try out.print(self.a, ",\"section\":{d}", .{section});
             if (row.paragraph) |paragraph| try out.print(self.a, ",\"paragraph\":{d}", .{paragraph});
+            if (row.kind == .formatting and row.count == 1 and self.discarded_line_starts != 0)
+                try out.print(self.a, ",\"discardedLineStarts\":{d}", .{self.discarded_line_starts});
+            if (row.kind == .unknown_field and row.count == 2 * self.blocked_link_count + self.unclosed_click_count) {
+                if (self.blocked_link_count != 0)
+                    try out.print(self.a, ",\"blockedLinkCount\":{d}", .{self.blocked_link_count});
+                if (self.unclosed_click_count != 0)
+                    try out.print(self.a, ",\"unclosedClickStarts\":{d}", .{self.unclosed_click_count});
+            }
+            if (self.verified_unclosed_click and row.kind == .unknown_field)
+                try out.appendSlice(self.a, ",\"preservedUnclosedClick\":true");
             if (self.verified_picture_links and row.kind == .linked_picture)
                 try out.appendSlice(self.a, ",\"preservedPictureLink\":true");
             if (self.verified_empty_frames and row.kind == .missing_binary) {

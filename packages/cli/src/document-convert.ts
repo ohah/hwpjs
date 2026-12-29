@@ -152,6 +152,24 @@ function bodyText(model: DocumentView, report: DocumentConversionReport): string
 function sourceWarningCode(row: ConversionLoss): string | undefined {
   if (!Number.isSafeInteger(row.count) || row.count < 1) return;
   const { kind, preservedEmptyPicture, preservedEmptyEquation, preservedPictureLink } = row;
+  if (row.blockedLinkCount !== undefined || row.discardedLineStarts !== undefined) return;
+  if (row.preservedUnclosedClick !== undefined || row.unclosedClickStarts !== undefined) {
+    if (
+      row.preservedUnclosedClick === true &&
+      row.unclosedClickStarts === 1 &&
+      row.count === 1 &&
+      row.section === 0 &&
+      row.paragraph !== undefined &&
+      Number.isSafeInteger(row.paragraph) &&
+      row.paragraph >= 0 &&
+      kind === 'unknown_field' &&
+      preservedEmptyPicture === undefined &&
+      preservedEmptyEquation === undefined &&
+      preservedPictureLink === undefined
+    )
+      return 'PreservedUnclosedClick';
+    return;
+  }
   if (preservedPictureLink !== undefined) {
     if (
       kind === 'linked_picture' &&
@@ -191,7 +209,9 @@ async function wholeDocument(
   }
   let { losses } = converted;
   const sourceCode =
-    report.targetFormat === 'hwp5' && losses.length === 1
+    !report.sourceNormalization &&
+    losses.length === 1 &&
+    (report.targetFormat === 'hwp5' || losses[0].preservedUnclosedClick === true)
       ? sourceWarningCode(losses[0])
       : undefined;
   if (sourceCode) {
@@ -213,6 +233,9 @@ async function wholeDocument(
     lineBreakPolicy: '유효한 줄 배치 기록을 옮기고 필요하면 다시 조판',
     losses,
   });
+  if (sourceCode === 'PreservedUnclosedClick')
+    report.preserved +=
+      ' (누름틀 시작 표식과 해당 문단을 유지했습니다. 원본에 끝 표식이 없어 편집 범위를 확인할 수 없습니다.)';
   if (sourceCode === 'PreservedPictureLink')
     report.preserved +=
       ' (외부 그림은 경로와 틀만 유지하며 같은 위치에 원본 그림 파일이 필요합니다)';

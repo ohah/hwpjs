@@ -97,6 +97,12 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     if (expected) |warning| {
         const rows = losses.rows.items;
         if (rows.len != 1 or rows[0].kind != warning.kind or rows[0].count != warning.count) return error.UnexpectedRoundTripLoss;
+        if (warning.kind == .unknown_field and !losses.singleUnclosedClick()) return error.UnexpectedRoundTripLoss;
+    } else if (losses.singleUnclosedClick()) {
+        losses.verified_unclosed_click = @import("unclosed_click.zig").verifyExport(a, bytes) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => false,
+        };
     }
     return .{ .a = a, .bytes = bytes, .losses = try losses.json() };
 }

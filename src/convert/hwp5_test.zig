@@ -30,7 +30,7 @@ fn buildWithXml(a: A, body: S, manifest: S, extra: []const store.Source, xml: Xm
             data = xml.settings.?;
         } else if ((xml.refs != null or xml.after_refs != null) and eq(part.name, "Contents/header.xml")) {
             if (xml.refs) |refs| {
-                inline for (.{ "styles", "borderFills", "paraProperties", "fontfaces" }) |tag| {
+                inline for (.{ "styles", "borderFills", "paraProperties", "charProperties", "fontfaces" }) |tag| {
                     const open = "<hh:" ++ tag ++ " ";
                     const close = "</hh:" ++ tag ++ ">";
                     if (has(refs, open)) {
@@ -950,6 +950,8 @@ test "reverse HWPX reconstructs hyperlink options, rejects contradictory links a
     for ([_]S{ head ++ address ++ "https://other.org/" ++ tail, head ++ "javascript\\:\\;;1;0;0;" ++ tail }) |body| {
         const bad = try round(a, try build(a, body, "", &.{}));
         try expect(has(bad.losses, "unknown_field") and has(bad.section, "visible") and !has(bad.section, "fieldBegin"));
+        try expect(has(bad.losses, "\"blockedLinkCount\":1") == has(body, "javascript"));
+        try expect(!has(bad.section, "javascript"));
     }
 }
 test "reverse HWPX nests paired fields, counts normalized line breaks and retains formula caches" {
@@ -1094,6 +1096,65 @@ test "reverse HWPX selects verified paragraph margin units by XML version" {
     }
 }
 
+test "reverse HWPX a stray cell end cannot close the surrounding field on re-export" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const body = start ++ begin ++ "<hp:tbl id='1' rowCnt='1' colCnt='1'>" ++ size ++ "<hp:tr><hp:tc><hp:subList>" ++ start ++
+        "<hp:t>celltext</hp:t>" ++ stop ++ "</hp:subList><hp:cellAddr colAddr='0' rowAddr='0'/><hp:cellSz width='7200' height='4200'/></hp:tc></hp:tr></hp:tbl><hp:t>outside</hp:t>" ++ end ++ stop;
+    const native = try @import("hwp5.zig").convert(a, try build(a, body, "", &.{}));
+    const text = std.mem.sliceAsBytes(std.unicode.utf8ToUtf16LeStringLiteral("celltext"));
+    const mark = [_]u8{ 4, 0, 'k', 'l', 'c', 9, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
+    const offset = std.mem.indexOf(u8, native.bytes, text) orelse return error.MissingText;
+    @memcpy(native.bytes[offset..][0..16], &mark);
+    const back = try @import("root.zig").hwpx(a, native.bytes);
+    try expect(has(back.losses, "unknown_field") and !has(back.losses, "unclosedClickStarts"));
+    const archive = try zip.open(a, back.bytes, .{});
+    const section = try archive.decode(archive.find(section_name).?, 1 << 20);
+    try expect(std.mem.count(u8, section, "<hp:fieldEnd ") == 1);
+    try expect(std.mem.indexOf(u8, section, "outside").? < std.mem.indexOf(u8, section, "<hp:fieldEnd ").?);
+}
+
+test "reverse HWPX verifies only the intact terminal click paragraph and warns on export" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const refs = "<hh:charProperties itemCnt='2'><hh:charPr id='0' height='1000'/><hh:charPr id='1' height='1100'/></hh:charProperties>";
+    const xml: XmlParts = .{ .refs = refs };
+    const sample = start ++ "<hp:t>first</hp:t>" ++ stop ++ "<hp:p id='8'><hp:run charPrIDRef='0'><hp:ctrl><hp:fieldBegin id='7' name='body' type='CLICK_HERE' editable='1' dirty='1'>" ++
+        "<hp:parameters cnt='1'><hp:stringParam name='Command'>Clickhere:set:43:Direction:wstring:1:a HelpState:wstring:0:  </hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl></hp:run>" ++
+        "<hp:run charPrIDRef='1'><hp:t>visible</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos='0' vertpos='20' flags='393216'/></hp:linesegarray></hp:p>";
+    const initial = try round(a, try buildWithXml(a, sample, "", &.{}, xml));
+    const mark = "\"preservedUnclosedClick\":true";
+    try expect(!has(initial.losses, mark));
+    const section = initial.section;
+    const full = section[std.mem.indexOf(u8, section, "<hp:p ").?..std.mem.indexOf(u8, section, "</hs:sec>").?];
+    const minimal = try std.mem.replaceOwned(u8, a, try std.mem.replaceOwned(u8, a, full, " zorder=\"-1\"", ""), "<hp:t/>", "");
+    try expect(minimal.len + 19 == full.len);
+    for ([_]S{ full, minimal }) |body| {
+        const native = try @import("hwp5.zig").convert(a, try buildWithXml(a, body, "", &.{}, xml));
+        try expect(has(native.losses, mark) and has(native.losses, "unknown_field"));
+        const back = try @import("root.zig").hwpx(a, native.bytes);
+        try expect(has(back.losses, "unknown_field") and has(back.losses, mark));
+        const archive = try zip.open(a, back.bytes, .{});
+        try expect(eq(section, try archive.decode(archive.find(section_name).?, 1 << 20)));
+    }
+    for ([_]S{
+        try std.mem.concat(a, u8, &.{ full, start, "<hp:t>next</hp:t>", stop }),
+        try std.mem.replaceOwned(u8, a, full, "visible", ""),
+        try std.mem.replaceOwned(u8, a, full, " zorder=\"-1\"", " zorder=\"2\""),
+        try std.mem.replaceOwned(u8, a, full, " name=\"body\"", " name=\"body\" custom=\"1\""),
+        try std.mem.replaceOwned(u8, a, full, "merged=\"0\"", "merged=\"1\""),
+        try std.mem.replaceOwned(u8, a, full, "<hp:t/>", "<hp:t>extra</hp:t>"),
+        try std.mem.concat(a, u8, &.{ full, full }),
+    }) |body| {
+        const bad = try round(a, try buildWithXml(a, body, "", &.{}, xml));
+        try expect(has(bad.losses, "unknown_field") and !has(bad.losses, mark));
+    }
+    const extra = try round(a, try buildWithXml(a, full, "", &.{.{ .name = "BinData/unused.bin", .bytes = "lost" }}, xml));
+    try expect(!has(extra.losses, mark));
+}
+
 test "reverse HWPX preserves one unclosed cell click without creating an end" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -1105,6 +1166,10 @@ test "reverse HWPX preserves one unclosed cell click without creating an end" {
     try expect(has(top.losses, "unknown_field") and has(top.section, "type=\"CLICK_HERE\"") and !has(top.section, "fieldEnd"));
     const got = try round(a, try build(a, first ++ entry ++ last, "", &.{}));
     try expect(has(got.losses, "unknown_field") and has(got.section, "type=\"CLICK_HERE\"") and !has(got.section, "fieldEnd"));
+    const cell = try @import("hwp5.zig").convert(a, try build(a, first ++ entry ++ last, "", &.{}));
+    try expect(!has(cell.losses, "preservedUnclosedClick"));
+    const again = try @import("root.zig").hwpx(a, cell.bytes);
+    try expect(has(again.losses, "\"preservedUnclosedClick\":true"));
     const one = try std.mem.replaceOwned(u8, a, entry, "id='7'", "id='7' name='item' editable='1'");
     const two = try std.mem.replaceOwned(u8, a, one, "id='7'", "id='8'");
     const pair = try round(a, try build(a, try std.mem.concat(a, u8, &.{ first, one, two, last }), "", &.{}));
@@ -1355,6 +1420,7 @@ test "reverse HWPX discards stale trailing positions without losing a valid page
         const got = try round(a, try build(a, body, "", &.{}));
         try expect(has(got.losses, "formatting") and !has(got.section, "textpos=\"5\""));
         try expect(has(got.section, "textpos=\"2\" vertpos=\"0\"") == (i == 0));
+        try expect(has(got.losses, "\"discardedLineStarts\":1") == (i == 0));
     }
 }
 

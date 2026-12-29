@@ -114,3 +114,48 @@ test('a runtime that saved HWPX instead of HWP cannot download it under a .hwp n
   fire(role('accept-save-as'), 'click');
   await assert.rejects(choice, /UnsupportedSaveFormat/);
 });
+
+test('a verified click start needs consent and does not claim the range is editable', async () => {
+  const losses = [
+    {
+      kind: 'unknown_field',
+      section: 0,
+      paragraph: 7,
+      count: 1,
+      unclosedClickStarts: 1,
+      preservedUnclosedClick: true,
+    },
+  ];
+  let saves = 0;
+  const { role, choice } = open('hwpx', async (format) => {
+    saves++;
+    return { bytes: new Uint8Array([1]), format, losses };
+  });
+  role('save-as-format').value = 'hwp5';
+  const accept = role('accept-save-as');
+  fire(accept, 'click');
+  await settle();
+  const [message, list] = role('save-as-losses').children;
+  assert.match(message.textContent, /해당 문단을 유지합니다.*편집 범위를 확인할 수 없습니다/);
+  assert.equal(list.children[0].textContent, '끝 표식이 없는 누름틀 1개 (8번째 문단)');
+  assert.equal(accept.textContent, '시작 표식 유지하고 저장');
+  fire(accept, 'click');
+  assert.equal((await choice)?.result.losses, losses as never);
+  assert.equal(saves, 1);
+});
+
+test('the warning counts blocked links once and names the discarded line positions', () => {
+  assert.equal(
+    conversionLossText({
+      kind: 'unknown_field',
+      count: 234,
+      unclosedClickStarts: 4,
+      blockedLinkCount: 115,
+    }),
+    '차단된 링크 115개, 끝 표식이 없는 누름틀 4개',
+  );
+  assert.equal(
+    conversionLossText({ kind: 'formatting', count: 1, discardedLineStarts: 4 }),
+    '문단 길이를 넘는 줄 시작 위치 4개',
+  );
+});

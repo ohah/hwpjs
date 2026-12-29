@@ -269,7 +269,8 @@ fn adjacentStarts(a: std.mem.Allocator, first: Endpoints, second: Endpoints, res
     for (starts, checked) |node, pair| try result.put(a, node, pair);
 }
 
-pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
+pub fn plan(a: std.mem.Allocator, parent: *const N, info: *Info) !Plan {
+    const section = &info.fields;
     var pairs: std.AutoHashMapUnmanaged(u32, Endpoints) = .empty;
     defer pairs.deinit(a);
     var stack: std.ArrayList(u32) = .empty;
@@ -333,6 +334,12 @@ pub fn plan(a: std.mem.Allocator, parent: *const N, section: *Section) !Plan {
             try result.put(a, begin, unclosed);
             continue;
         };
+        // Count only matched pairs. Their two markers still go through
+        // the normal rejection path, with no command in the output.
+        if (src.eq(begin.value("type", ""), "HYPERLINK") and !safeLink(parameter(begin, "Command", "stringParam") orelse "")) {
+            info.losses.blocked_link_count += 1;
+            continue;
+        }
         const pair = try Pair.inspect(a, begin, end) orelse continue;
         if (proof.supported(pair.kind) and row.next_control != end) continue;
         if (pair.kind == memo_id and (section.in_memo or (try section.numbers.getOrPut(a, pair.number)).found_existing)) continue;
@@ -352,7 +359,10 @@ pub fn write(controls: *B, text: *B, info: *Info, n: *const N, pair: Pair, level
         try text.word(4);
         return;
     }
-    if (pair.unclosed) try info.losses.add(.unknown_field);
+    if (pair.unclosed) {
+        if (pair.kind == click.id) info.losses.unclosed_click_count += 1;
+        try info.losses.add(.unknown_field);
+    }
     if (pair.extra_metadata) try info.losses.add(.formatting);
     try text.long(pair.kind);
     try text.put(u64, 0);
