@@ -4110,7 +4110,7 @@ pub const Session = opaque {
                 // Unsaved tables stay out of this proof and come back at the end.
                 var bare = try self.withoutCreatedTables(a, section);
                 defer a.free(bare.created_tables);
-                const before = try @as(*const Session, @ptrCast(&bare)).save(a, .{ .allow_stale_layout = true });
+                const before = try @as(*const Session, @ptrCast(&bare)).saveInternal(a, .{ .allow_stale_layout = true }, .table_deletion_proof);
                 defer a.free(before.bytes);
                 var saved_source = try Source.open(a, before.bytes);
                 defer saved_source.deinit();
@@ -4139,7 +4139,7 @@ pub const Session = opaque {
                 defer a.free(prospective.style_offsets);
                 prospective.refreshSourceViews();
                 const draft: *const Session = @ptrCast(&prospective);
-                const after = try draft.save(a, .{ .allow_stale_layout = true });
+                const after = try draft.saveInternal(a, .{ .allow_stale_layout = true }, .table_deletion_proof);
                 defer a.free(after.bytes);
                 @import("../chart/delete_verify.zig").verify(a, before.bytes, after.bytes, section) catch |err| switch (err) {
                     error.ChartDeletionVerificationFailed => return error.TableDeletionVerificationFailed,
@@ -5497,6 +5497,12 @@ pub const Session = opaque {
         if (snapshot.lease.closed or self.stateConst().strict_layout_lease != snapshot.lease or snapshot.owner != @intFromPtr(self) or snapshot.serial != self.stateConst().strict_layout_serial or !std.meta.eql(snapshot.ticket, try self.historyTicket())) return error.LayoutSourceChanged;
     }
     pub fn save(self: *const Session, a: std.mem.Allocator, options: SaveOptions) !Saved {
+        return self.saveInternal(a, options, .file);
+    }
+
+    // Deletion compares both prospective sections against live record addresses.
+    // Only the exported file may drop the text record of a newly emptied paragraph.
+    fn saveInternal(self: *const Session, a: std.mem.Allocator, options: SaveOptions, purpose: enum { file, table_deletion_proof }) !Saved {
         try self.materializeLiveText();
         if (options.strict_layout) |request| {
             if (options.allow_stale_layout) return error.InvalidSavePolicy;
@@ -5568,6 +5574,8 @@ pub const Session = opaque {
             }
             const laid_out = if (options.strict_layout) |request|
                 try @import("strict_plain_layout.zig").apply(scratch, request, decoded, state.source.header.version(), max_stream)
+            else if (purpose == .table_deletion_proof)
+                decoded
             else
                 try @import("empty_paragraph_save.zig").prepare(scratch, &state.source, index, decoded);
             const distribution = state.source.header.has(.distribution);
