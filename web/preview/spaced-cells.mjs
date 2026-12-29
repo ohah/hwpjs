@@ -1,3 +1,4 @@
+import { sourceTableCellInsetUnits } from './table-source-insets.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 const isSpaced = (table) => table.pagination?.cell_spacing > 0;
@@ -21,7 +22,15 @@ function touchingTable(table) {
       width: cell.width + spacing,
       height: cell.height + spacing,
       ...(cell.sourceMargin && {
-        sourceMargin: { ...cell.sourceMargin, margin: wider(cell.sourceMargin.margin, half) },
+        sourceMargin: {
+          ...cell.sourceMargin,
+          margin: wider(
+            cell.sourceMargin.has_margin === true
+              ? sourceTableCellInsetUnits(table, cell)
+              : cell.sourceMargin.margin,
+            half,
+          ),
+        },
       }),
     })),
     sourceGeometry: {

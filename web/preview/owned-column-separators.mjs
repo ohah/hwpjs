@@ -1,3 +1,4 @@
+import { sourceTableCellInsetUnits } from './table-source-insets.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { drawingTextTransform } from './drawing-text-transform.mjs';
 import { hwpUnitPixels as px } from './hwp-units.mjs';
@@ -120,7 +121,7 @@ function frameFor(content, layout, p) {
     return null;
   const box = boxes[0];
   const margins = cell.sourceMargin?.has_margin
-    ? cell.sourceMargin.margin
+    ? sourceTableCellInsetUnits(table, cell)
     : table.sourceGeometry?.in_margin;
   return { box, width: box.width, height: box.height, margins, page: box.pageOrdinal };
 }

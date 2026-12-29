@@ -111,6 +111,15 @@ test('an equation of a cell is no wider than the cell', () => {
   };
   assert.equal(equationRoom(content, 0, 5), 3000);
   assert.equal(equationRoom(content, 0, 6), null);
+  const table = content.tables[0];
+  table.sourceGeometry = { in_margin: [45, 55, 0, 0] };
+  const cell = table.cells[0];
+  cell.sourceMargin = { has_margin: true, margin: [-1, 0xffffffff, 0, 0] };
+  assert.equal(equationRoom(content, 0, 5), 4000);
+  cell.sourceMargin.has_margin = false;
+  assert.equal(equationRoom(content, 0, 5), 3900);
+  cell.sourceMargin = { has_margin: true, margin: [-2, 0, 0, 0] };
+  assert.equal(equationRoom(content, 0, 5), null);
   const box = { width: 3500, height: 1000, baseLine: 85 };
   assert.deepEqual(equationBoxWithin(box, 3000), { ...box, width: 3000 });
   assert.equal(equationBoxWithin(box, null), box);

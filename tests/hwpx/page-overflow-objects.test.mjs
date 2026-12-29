@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { withTouchingCells } from '../../web/preview/spaced-cells.mjs';
 import { sourceTableCellInsetUnits } from '../../web/preview/table-source-insets.mjs';
 import { inlineTableHostFixture } from '../helpers/inline-table-host-source-fixture.mjs';
 
@@ -123,7 +124,35 @@ test('a side of a cell without a margin of its own counts as none', () => {
   const unset = 0xffffffff;
   assert.deepEqual(units(true, [unset, 85, unset, unset]), [0, 85, 0, 0]);
   assert.deepEqual(units(false, [unset, unset, unset, unset]), [28, 56, 141, 141]);
-  assert.equal(units(true, [-1, 0, 0, 0]), null);
+  assert.deepEqual(units(true, [-1, 85, -1, unset]), [0, 85, 0, 0]);
+  assert.equal(units(true, [-2, 0, 0, 0]), null);
+  assert.equal(units(true, [null, 0, 0, 0]), null);
+  assert.equal(units(null, [-1, 0, 0, 0]), null);
+  table.sourceGeometry.in_margin = [-1, 0, 0, 0];
+  assert.equal(units(false, [1, 1, 1, 1]), null);
+});
+
+test('signed cell margins keep page layout and resolve before splitting cell spacing', () => {
+  const content = fixture();
+  const table = content.tables[0];
+  const cell = table.cells[0];
+  const unset = [283, 283, -1, -1];
+  const assigned = (margin) => {
+    cell.sourceMargin = { ...cell.sourceMargin, has_margin: true, margin };
+    return run(content);
+  };
+  const zero = assigned([283, 283, 0, 0]);
+  assert.equal(zero.state, 'paginated');
+  assert.deepEqual(assigned(unset), zero);
+  assert.deepEqual(cell.sourceMargin.margin, unset);
+  table.pagination.cell_spacing = 20;
+  const project = () => withTouchingCells(content).content.tables[0].cells[0].sourceMargin.margin;
+  assert.deepEqual(project(), [293, 293, 10, 10]);
+  assert.deepEqual(cell.sourceMargin.margin, unset);
+  cell.sourceMargin.margin = [0xffffffff, -1, 0, 15];
+  assert.deepEqual(project(), [10, 10, 10, 25]);
+  cell.sourceMargin.margin = [0, -2, 0, 0];
+  assert.equal(project(), null);
 });
 
 const flowOf = (content, paragraph) =>

@@ -13,12 +13,15 @@ export function sourceTableCellInsetUnits(table, cell) {
   if (
     !Array.isArray(values) ||
     values.length !== 4 ||
-    !values.every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 0xffffffff)
+    !values.every(
+      (v) =>
+        Number.isSafeInteger(v) && ((v >= 0 && v <= 0xffffffff) || (flag === true && v === -1)),
+    )
   )
     return null;
-  // A side that was never set is stored as -1 in 32 bits. The stored lines of such cells run up to
-  // that edge, so it is no margin and not the one of the table.
-  return values.map((v) => (v > 0x7fffffff ? 0 : v));
+  // HWP5 exposes signed cell margins. HWPX can also carry the unsigned
+  // spelling of the unset side. Keep the original units for editing.
+  return values.map((v) => (v === -1 || v > 0x7fffffff ? 0 : v));
 }
 
 export function sourceTableCellInsets(table, cell) {
