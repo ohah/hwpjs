@@ -32,7 +32,15 @@ export function inspectNewHwp5Profile({ header, info, body }, profile = 'modern_
   const notes = body.filter((row) => row.tag === 74);
   const borders = body.filter((row) => row.tag === 75);
   assert.equal(notes.length, modern ? 2 : 0);
-  assert.equal(borders.length, modern ? 1 : 0);
+  assert.equal(borders.length, modern ? 3 : 0);
+  if (modern) {
+    // The three positional slots follow the footnote and endnote under secd.
+    const first = body.indexOf(notes[0]);
+    assert.deepEqual(
+      body.slice(first, first + 5).map((r) => r.tag),
+      [74, 74, 75, 75, 75],
+    );
+  }
   for (const child of [...notes, ...borders]) {
     assert.equal(child.level, 2);
     const index = body.indexOf(child);
@@ -50,7 +58,11 @@ export function inspectNewHwp5Profile({ header, info, body }, profile = 'modern_
     if (child.tag === 74) {
       assert.equal(child.payload.readUInt32LE(0), 0);
       assert.equal(child.payload.readUInt16LE(10), 1);
-    } else assert.equal(child.payload.readUInt16LE(12), 0);
+    } else {
+      assert.equal(child.payload.readUInt32LE(0), 1);
+      for (const offset of [4, 6, 8, 10]) assert.equal(child.payload.readInt16LE(offset), 1417);
+      assert.equal(child.payload.readUInt16LE(12), 0);
+    }
   }
   return {
     profile,

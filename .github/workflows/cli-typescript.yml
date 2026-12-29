@@ -10,6 +10,8 @@ on:
       - 'tools/build-public-package.mjs'
       - 'tools/public-package-notices.mjs'
       - 'tools/tests/forms-known-profile.test.mjs'
+      - 'tools/tests/new-hwp5-profile-oracle*.mjs'
+      - 'tools/tests/table-appearance-save-oracle.mjs'
       - 'packages/cli/e2e/installed.test.mjs'
       - 'apps/docs/docs/public/editor/manifest.json'
       - 'apps/docs/docs/public/editor/hwpjs/hwpjs.wasm'
@@ -29,6 +31,8 @@ on:
       - 'tools/build-public-package.mjs'
       - 'tools/public-package-notices.mjs'
       - 'tools/tests/forms-known-profile.test.mjs'
+      - 'tools/tests/new-hwp5-profile-oracle*.mjs'
+      - 'tools/tests/table-appearance-save-oracle.mjs'
       - 'packages/cli/e2e/installed.test.mjs'
       - 'apps/docs/docs/public/editor/manifest.json'
       - 'apps/docs/docs/public/editor/hwpjs/hwpjs.wasm'
@@ -139,6 +143,7 @@ jobs:
           set -euo pipefail
           tests=(
             packages/cli/tests/*.test.mjs
+            tools/tests/new-hwp5-profile-oracle.test.mjs
             tools/tests/picture-replacement-sdk.test.mjs
             tools/tests/picture-replacement-service.test.mjs
             tools/tests/table-deletion-sdk.test.mjs

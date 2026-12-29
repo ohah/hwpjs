@@ -17,6 +17,11 @@ function authored(modern = true) {
     payload.writeUInt16LE(1, 10);
     return { tag: 74, level: 2, payload };
   };
+  const border = () => ({
+    tag: 75,
+    level: 2,
+    payload: Buffer.from('0100000089058905890589050000', 'hex'),
+  });
   return {
     header,
     info: [
@@ -26,7 +31,7 @@ function authored(modern = true) {
     ],
     body: [
       { tag: 71, level: 1, payload: secd },
-      ...(modern ? [note(), note(), { tag: 75, level: 2, payload: Buffer.alloc(14) }] : []),
+      ...(modern ? [note(), note(), border(), border(), border()] : []),
     ],
   };
 }
@@ -66,11 +71,28 @@ test('new profile oracle rejects wrong physical owner and missing note', () => {
   missing.body.splice(1, 1);
   assert.throws(() => inspectNewHwp5Profile(missing));
 });
-test('new profile oracle rejects printed border12 and duplicate border', () => {
+test('new profile oracle rejects printed border12 and a fourth border', () => {
   const short = authored();
   short.body[3].payload = Buffer.alloc(12);
   assert.throws(() => inspectNewHwp5Profile(short));
   const duplicate = authored();
   duplicate.body.push({ ...duplicate.body[3] });
   assert.throws(() => inspectNewHwp5Profile(duplicate));
+});
+test('new profile oracle rejects missing, displaced and altered page border slots', () => {
+  for (const count of [0, 1, 2]) {
+    const missing = authored();
+    missing.body.splice(3 + count);
+    assert.throws(() => inspectNewHwp5Profile(missing));
+  }
+  const displaced = authored();
+  displaced.body.splice(2, 0, displaced.body.pop());
+  assert.throws(() => inspectNewHwp5Profile(displaced));
+  for (const slot of [3, 4, 5]) {
+    for (const field of [0, 4, 6, 8, 10, 12]) {
+      const changed = authored();
+      changed.body[slot].payload[field] ^= 1;
+      assert.throws(() => inspectNewHwp5Profile(changed));
+    }
+  }
 });
