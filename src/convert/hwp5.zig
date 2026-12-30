@@ -96,6 +96,10 @@ fn convertImpl(backing: std.mem.Allocator, input: S, check_click: bool, mode: Co
     try info.media.write(&nodes, &binary);
     try info.inline_shadows.append(a, &nodes);
     try info.embedded.write(a, &nodes);
+    if (info.track_descriptor) {
+        const tracking = @import("tracking_options.zig");
+        try nodes.append(a, .{ .name = tracking.descriptor_name, .parent = 0, .content = tracking.descriptor_bytes });
+    }
     losses.stored_font_links = info.embedded.links.count();
     try nodes.appendSlice(a, bodies.items);
     losses.section = null;

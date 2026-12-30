@@ -50,7 +50,9 @@ pub fn write(out: *Out, table: *Table, section_count: usize, losses: *Losses) !v
     }
     try out.print("<hh:compatibleDocument targetProgram=\"{s}\"><hh:layoutCompatibility/></hh:compatibleDocument>", .{target});
     try out.raw("<hh:docOption><hh:linkinfo path=\"\" pageInherit=\"0\" footnoteInherit=\"0\"/></hh:docOption>");
-    if (table.track_configuration) |flags| try out.print("<hh:trackchageConfig flags=\"{d}\"/>", .{flags});
+    if (table.track_descriptor) {
+        try out.raw(@import("tracking_options.zig").descriptor_xml);
+    } else if (table.track_configuration) |flags| try out.print("<hh:trackchageConfig flags=\"{d}\"/>", .{flags});
     try out.raw("</hh:head>");
 }
 

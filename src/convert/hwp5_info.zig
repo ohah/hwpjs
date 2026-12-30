@@ -32,6 +32,7 @@ const Resource = struct {
     }
 };
 pub const Info = struct {
+    track_descriptor: bool = false,
     inline_shadows: @import("inline_shadow.zig").Index = .{},
     embedded: @import("embedded_fonts.zig").Fonts = .{},
     faces: [7]Resource = @splat(.{}),
@@ -130,6 +131,7 @@ pub const Info = struct {
         const a = out.a;
         const refs = header.get("refList");
         const options = try @import("tracking_options.zig").read(header, i.losses);
+        i.track_descriptor = options.descriptor;
         i.settings = try @import("document_settings.zig").Settings.read(a, i.media.doc, i.losses, options, trees);
         var buf = B{ .a = a };
         for (&i.faces, names.languages) |*r, lang| {

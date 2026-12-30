@@ -1033,6 +1033,7 @@ test "reverse HWPX keeps layout flags alongside a descriptor alone and reports i
         try expect(has(got.losses, "tracked_change"));
         const h = try got.output.decode(got.output.find("Contents/header.xml").?, 1 << 20);
         try expect(has(h, "trackchageConfig flags=\"56\"") == (i == 0));
+        try expect(has(h, "<config:config-item-set name=\"TrackChangePasswordInfo\"><config:config-item name=\"algorithm-name\" type=\"string\">SHA1</config:config-item></config:config-item-set>") == (i == 0));
     }
 }
 
@@ -2473,4 +2474,26 @@ test "reverse HWPX unzoned clocks survive without inventing UTC and ignore a sta
             }
         }
     }
+}
+
+test "reverse HWPX tracking descriptor is bound to an unchanged history-free configuration" {
+    const opts = @import("tracking_options.zig");
+    const Records = @import("tracking_records.zig").Records;
+    var data: [1032]u8 = @splat(0);
+    data[0] = 56;
+    var records = Records{ .configuration = &data };
+    try expect(opts.matchesDescriptor(opts.descriptor_bytes, &records));
+    try expect(!opts.matchesDescriptor(opts.descriptor_bytes ++ "x", &records));
+    try expect(!opts.matchesDescriptor(opts.descriptor_bytes, &.{}));
+    records.enabled = true;
+    try expect(!opts.matchesDescriptor(opts.descriptor_bytes, &records));
+    records.enabled = false;
+    records.invalid = true;
+    try expect(!opts.matchesDescriptor(opts.descriptor_bytes, &records));
+    records.invalid = false;
+    data[0] = 60;
+    try expect(!opts.matchesDescriptor(opts.descriptor_bytes, &records));
+    data[0] = 56;
+    data[1031] = 1;
+    try expect(!opts.matchesDescriptor(opts.descriptor_bytes, &records));
 }

@@ -24,6 +24,7 @@ pub const Table = struct {
     layout: ?reader.LayoutCompatibility = null,
     forbidden: ?@import("../hwp5/docinfo/forbidden_chars.zig").Lists = null,
     track_configuration: ?u32 = null,
+    track_descriptor: bool = false,
     tracking: @import("tracking_records.zig").Records = .{},
     /// HWPX의 테두리 번호는 1부터다. 0을 쓰는 곳이 있으면 빈 테두리를 끝에 더한다.
     empty_border: bool = false,

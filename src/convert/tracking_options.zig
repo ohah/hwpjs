@@ -28,6 +28,7 @@ pub const Options = struct {
     flags: ?u32 = null,
     // A private copy cannot override OWPML history or protection settings.
     allow_copy: bool = false,
+    descriptor: bool = false,
 };
 
 // XML namespace declarations are not data fields.
@@ -61,13 +62,26 @@ pub fn read(header: *const N, losses: *Losses) !Options {
     if (n.child != null or fieldCount(n) != 1) {
         try losses.add(.tracked_change);
         if (fieldCount(n) != 1 or flags != 56 or !algorithmOnly(n)) return .{};
-        return .{ .flags = flags };
+        return .{ .flags = flags, .descriptor = !history };
     }
     return .{ .flags = flags, .allow_copy = !history };
 }
 
-// The descriptor alone has no password value to transfer. Carry the
-// layout flags only, and retain the warning for the unsupported descriptor.
+// Preserve only this enumerated descriptor for HWPJS round trips. Never read
+// or emit a password, and never store an unrecognized configuration subtree.
+// HWP5 has no verified equivalent, so the forward conversion still warns.
+pub const descriptor_name = "HWPJS.TrackDescriptor.v1";
+pub const descriptor_bytes = "56\x00TrackChangePasswordInfo\x00algorithm-name\x00string\x00SHA1";
+pub const descriptor_xml = "<hh:trackchageConfig flags=\"56\"><config:config-item-set name=\"TrackChangePasswordInfo\"><config:config-item name=\"algorithm-name\" type=\"string\">SHA1</config:config-item></config:config-item-set></hh:trackchageConfig>";
+
+pub fn matchesDescriptor(bytes: []const u8, records: *const @import("tracking_records.zig").Records) bool {
+    const data = records.configuration orelse return false;
+    const std = @import("std");
+    return !records.invalid and !records.hasHistory() and eq(bytes, descriptor_bytes) and
+        data.len == @import("../hwp5/docinfo/track_change_info.zig").specified_size and
+        std.mem.readInt(u32, data[0..4], .little) == 56 and std.mem.allEqual(u8, data[4..], 0);
+}
+
 fn algorithmOnly(n: *const source.Node) bool {
     const group = n.child orelse return false;
     if (!group.config("config-item-set") or group.next != null or fieldCount(group) != 1 or

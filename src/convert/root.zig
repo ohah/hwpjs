@@ -43,7 +43,14 @@ pub fn exportHwpx(a: std.mem.Allocator, input: []const u8, expected: ?ExpectedWa
     var table = try Table.read(scratch, info, version, &losses);
     table.tracking.enabled = source.header.has(.track_changes);
     table.tracking.checkCounts(table.mappings);
-    if (table.tracking.invalid or table.tracking.hasHistory()) try losses.add(.tracked_change);
+    const options = @import("tracking_options.zig");
+    var stale_descriptor = false;
+    if (try source.file.findExact("/" ++ options.descriptor_name)) |index| {
+        const item = source.file.entries[index];
+        table.track_descriptor = item.kind == 2 and options.matchesDescriptor(item.content, &table.tracking);
+        stale_descriptor = !table.track_descriptor;
+    }
+    if (stale_descriptor or table.tracking.invalid or table.tracking.hasHistory()) try losses.add(.tracked_change);
     var shared: body.Shared = .{ .a = scratch, .table = &table, .losses = &losses, .source = &source, .ole = try scratch.alloc(bool, table.binaries.items.len) };
     if (try stream(scratch, &source, @import("inline_shadow.zig").path)) |bytes| {
         shared.inline_shadows.load(scratch, bytes) catch |err| switch (err) {
