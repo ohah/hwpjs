@@ -48,13 +48,13 @@ export function hwp5EffectivePageNumberSource(content) {
   if (start < 1) throw new Error('MissingEffectivePageNumber');
   const controls = validateHwp5PageControlSources(content.pageControlSources ?? []);
   if (content.pageControlSourceErrors?.length) throw new Error('IncompleteHwp5PageNumberControls');
-  validateControlAnchors(content, controls);
+  const body = bodyPageControls(content, controls);
   return {
     supported: true,
     start_page: start,
     hide_first_header: Boolean(section.flags & 1),
     hide_first_footer: Boolean(section.flags & 2),
-    ...(controls.length ? { page_controls: controls } : {}),
+    ...(body.length ? { page_controls: body } : {}),
   };
 }
 
@@ -98,12 +98,11 @@ export function hwp5EffectiveSectionPageNumberSource(content) {
   });
   const start = starts[0].start || document.page_start;
   if (start < 1) throw new Error('MissingEffectivePageNumber');
-  validateControlAnchors(content, controls);
   return {
     supported: true,
     start_page: start,
     section_starts: starts,
-    page_controls: controls,
+    page_controls: bodyPageControls(content, controls),
     hide_first_header: false,
     hide_first_footer: false,
   };
@@ -177,4 +176,64 @@ function validateControlAnchors(content, controls) {
       )
         throw new Error('UnsupportedHwp5PageNumberControls');
   }
+}
+
+/** A position marker alongside an inline PAGE belongs to the repeated
+ * footer. It has no body page of its own at which to start a second number. */
+function bodyPageControls(content, controls) {
+  validateControlAnchors(content, controls);
+  return controls.filter((control) => {
+    if (control.kind !== 'position') return true;
+    const owns = (row) => row.section === control.section && row.paragraph === control.paragraph;
+    const flows = (content.currentParagraphFlows ?? []).filter(owns);
+    if (!flows.some((row) => row.host === 'footer')) return true;
+    const flow = flows[0],
+      owners = content.paragraphs.filter(owns),
+      paragraph = owners[0],
+      numbers = paragraph?.automaticNumbers,
+      number = numbers?.[0],
+      source = number?.hwp5Source,
+      areas = (content.pageAreaSources ?? []).filter(
+        (area) =>
+          area.section === control.section &&
+          area.kind === 'footer' &&
+          area.owner_node === flow.parent_node &&
+          area.list_node === flow.list_node,
+      );
+    if (
+      flows.length !== 1 ||
+      flow.generated ||
+      !Number.isInteger(flow.parent_node) ||
+      !Number.isInteger(flow.list_node) ||
+      areas.length !== 1 ||
+      areas[0].paragraph_count !== 1 ||
+      areas[0].control_attributes !== 0 ||
+      owners.length !== 1 ||
+      paragraph.clipped ||
+      paragraph.text !== '\ufffc\ufffc' ||
+      paragraph.pageControls?.length !== 1 ||
+      paragraph.pageControls[0].control_node !== control.control_node ||
+      controls.filter(owns).length !== 1 ||
+      numbers?.length !== 1 ||
+      number.unit !== 0 ||
+      !number.source?.hwp5PageNumber ||
+      source?.kind !== 0 ||
+      source.attributes !== 0 ||
+      source.paragraph !== control.paragraph ||
+      source.current_unit !== 0 ||
+      source.control_node !== number.numberNode ||
+      source.control_node === control.control_node ||
+      source.extra_bytes !== 0 ||
+      control.unit !== 1 ||
+      control.current_unit !== 8 ||
+      control.attributes !== 0x0500 ||
+      control.dash !== 45 ||
+      control.extra_bytes !== 0 ||
+      control.symbol !== 0 ||
+      control.prefix !== 0 ||
+      control.suffix !== 0
+    )
+      throw new Error('UnsupportedHwp5FooterPagePosition');
+    return false;
+  });
 }

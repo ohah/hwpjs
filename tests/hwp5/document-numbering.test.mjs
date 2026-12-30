@@ -366,3 +366,91 @@ test('an exact index mark stays invisible and follows editing, unknown code 22 c
     assert.throws(() => hwp5EffectivePageNumberSource(other), /UnsupportedHwp5PageNumberControls/);
   }
 });
+
+test('a footer position paired with PAGE never starts another body number', () => {
+  const value = content();
+  const position = {
+    section: 0,
+    paragraph: 1,
+    control_node: 17,
+    unit: 1,
+    current_unit: 8,
+    source_unit: 8,
+    kind: 'position',
+    attributes: 0x0500,
+    number: null,
+    symbol: 0,
+    prefix: 0,
+    suffix: 0,
+    dash: 45,
+    extra_bytes: 0,
+    extra_nonzero: false,
+  };
+  const area = {
+    section: 0,
+    kind: 'footer',
+    owner_node: 11,
+    list_node: 12,
+    paragraph_count: 1,
+    control_attributes: 0,
+  };
+  const flow = { section: 0, paragraph: 1, host: 'footer', parent_node: 11, list_node: 12 };
+  const page = {
+    unit: 0,
+    numberNode: 16,
+    source: { hwp5PageNumber: true },
+    hwp5Source: {
+      kind: 0,
+      attributes: 0,
+      current_unit: 0,
+      paragraph: 1,
+      control_node: 16,
+      extra_bytes: 0,
+    },
+  };
+  const paragraph = {
+    section: 0,
+    paragraph: 1,
+    text: '\ufffc\ufffc',
+    pageControls: [position],
+    automaticNumbers: [page],
+  };
+  value.pageControlSources = [position];
+  value.pageAreaSources = [area];
+  value.currentParagraphFlows.push(flow);
+  value.paragraphs.push(paragraph);
+  const initial = structuredClone(value);
+  assert.equal(hwp5EffectivePageNumberSource(value).page_controls, undefined);
+  assert.deepEqual(hwp5EffectiveSectionPageNumberSource(value).page_controls, []);
+  assert.deepEqual(value, initial);
+  for (const [target, patch] of [
+    [position, { attributes: 0x0400 }],
+    [position, { extra_bytes: 1 }],
+    [position, { unit: 0 }],
+    [flow, { parent_node: 10 }],
+    [area, { list_node: 10 }],
+    [paragraph, { automaticNumbers: [] }],
+    [page, { unit: 1 }],
+    [page, { source: {} }],
+    [page.hwp5Source, { kind: 1 }],
+    [value, { pageAreaSources: [area, area] }],
+    [value, { currentParagraphFlows: [flow, { ...flow, host: 'body' }] }],
+  ]) {
+    const old = { ...target };
+    Object.assign(target, patch);
+    assert.throws(() => hwp5EffectivePageNumberSource(value), /Hwp5/);
+    Object.assign(target, old);
+  }
+  const body = {
+    ...position,
+    paragraph: 0,
+    control_node: 20,
+    unit: 0,
+    current_unit: 0,
+    source_unit: 0,
+  };
+  value.paragraphs[0].text = '\ufffc';
+  value.pageControlSources.push(body);
+  assert.deepEqual(hwp5EffectiveSectionPageNumberSource(value).page_controls, [body]);
+  assert.deepEqual(hwp5EffectivePageNumberSource(value).page_controls, [body]);
+});
