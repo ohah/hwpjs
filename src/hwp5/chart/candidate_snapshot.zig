@@ -19,6 +19,7 @@ pub const Batch = struct {
     index: *const @import("../edit/binary_resource_index.zig").Index,
     resources: std.AutoHashMapUnmanaged(u16, Resource) = .empty,
     total: usize = 0,
+    normalized: bool = false,
     pub fn deinit(self: *Batch, a: std.mem.Allocator) void {
         self.resources.deinit(a);
         self.* = undefined;
@@ -27,13 +28,17 @@ pub const Batch = struct {
         if (observations.len > max_sites -| rows.items.len) return error.LimitExceeded;
         for (observations) |owner| {
             const entry = try self.resources.getOrPut(a, owner.ordinal);
-            if (!entry.found_existing) entry.value_ptr.* = try inspect(a, self.index, owner.ordinal, &self.total);
+            if (!entry.found_existing) entry.value_ptr.* = try inspectForDisplay(a, self.index, owner.ordinal, &self.total, self.normalized);
             try rows.append(a, .{ .section = section, .owner = owner, .resource = entry.value_ptr.* });
         }
     }
 };
 
 pub fn inspect(a: std.mem.Allocator, index: *const @import("../edit/binary_resource_index.zig").Index, ordinal: u16, total: *usize) !Resource {
+    return inspectForDisplay(a, index, ordinal, total, false);
+}
+
+fn inspectForDisplay(a: std.mem.Allocator, index: *const @import("../edit/binary_resource_index.zig").Index, ordinal: u16, total: *usize, normalized: bool) !Resource {
     if (ordinal == 0) return .{ .state = .unavailable, .error_name = "InvalidOleBinaryReference" };
     if (total.* >= max_total_resource_bytes) return .{ .state = .unavailable, .error_name = "LimitExceeded" };
     const bytes = index.read(a, ordinal, @min(@as(usize, 32 * 1024 * 1024), max_total_resource_bytes - total.*)) catch |err| {
@@ -43,7 +48,7 @@ pub fn inspect(a: std.mem.Allocator, index: *const @import("../edit/binary_resou
     defer a.free(bytes);
     total.* += bytes.len;
     const physical = index.physicalId(ordinal) catch |err| return .{ .state = .unavailable, .error_name = @errorName(err) };
-    var resource = @import("ooxml_resource.zig").read(a, bytes, .observed_size_prefix) catch |err| {
+    var resource = @import("ooxml_resource.zig").readForDisplay(a, bytes, .observed_size_prefix, normalized) catch |err| {
         if (err == error.OutOfMemory) return err;
         return .{ .state = if (err == error.ChartOOXMLUnavailable) .unresolved_ole else .unavailable, .error_name = @errorName(err) };
     };

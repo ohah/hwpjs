@@ -2467,7 +2467,7 @@ export fn hwp5_edit_chart_candidates() u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);
     const epoch = view_epoch.current() catch |err| return fail(err);
-    const rows = s.hwp5ChartCandidates(a) catch |err| return fail(err);
+    const rows = s.hwp5ChartCandidatesForPreview(a, normalization != null) catch |err| return fail(err);
     defer a.free(rows);
     const revision: ?u32 = if (history) |*h| h.revision() else null;
     output = @import("../hwp5/chart/display_wire.zig").candidates(a, epoch, revision, rows, 16 * 1024 * 1024) catch |err| return fail(err);
@@ -2477,7 +2477,7 @@ export fn hwp5_edit_chart_display(section: u32, control: u32) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);
     const epoch = view_epoch.current() catch |err| return fail(err);
-    var snapshot = s.hwp5ChartDisplay(a, section, control) catch |err| return fail(err);
+    var snapshot = s.hwp5ChartDisplayForPreview(a, section, control, normalization != null) catch |err| return fail(err);
     defer snapshot.deinit(a);
     const revision: ?u32 = if (history) |*h| h.revision() else null;
     output = @import("../hwp5/chart/display_wire.zig").display(a, epoch, revision, &snapshot, 16 * 1024 * 1024) catch |err| return fail(err);

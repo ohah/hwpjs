@@ -80,3 +80,35 @@ test "H5 OOXML presentation observations use direct root ownership across displa
         try std.testing.expectEqualSlices(u8, copy, bytes);
     }
 }
+
+test "H5 OOXML display accepts only a normalized chart copy and keeps the original resource identity" {
+    const h = @import("../../cfb/header.zig");
+    const clsid = @import("../body/ole.zig").chart_clsid;
+    for ([_][16]u8{ clsid, @splat(0) }, 0..) |id, i| {
+        const bytes = try @import("../../cfb/writer.zig").write(a, &.{
+            .{ .name = "Root Entry", .kind = 5, .clsid = id },
+            .{ .name = "OOXMLChartContents", .parent = 0, .content = xml },
+            .{ .name = "Contents", .parent = 0, .content = "opaque backup" },
+            .{ .name = "\x02OlePres000", .parent = 0, .content = "opaque preview" },
+        }, .{});
+        defer a.free(bytes);
+        const header = try h.Header.parse(bytes);
+        const fat = try h.int(u32, bytes, 76);
+        const offset = (@as(usize, fat) + 1) * header.sector_size + (bytes.len / header.sector_size - 1) * 4;
+        std.mem.writeInt(u32, bytes[offset..][0..4], 0, .little);
+        const copy = try a.dupe(u8, bytes);
+        defer a.free(copy);
+        try std.testing.expectError(error.InvalidFat, api.read(a, bytes, .raw_cfb));
+        if (i == 0) {
+            var snapshot = try api.readForDisplay(a, bytes, .raw_cfb, true);
+            defer snapshot.deinit(a);
+            try std.testing.expectEqualStrings(xml, snapshot.tree.source);
+            var expected: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(copy, &expected, .{});
+            try std.testing.expectEqual(expected, snapshot.resource_sha256);
+        } else {
+            try std.testing.expectError(error.UnsupportedChart, api.readForDisplay(a, bytes, .raw_cfb, true));
+        }
+        try std.testing.expectEqualSlices(u8, copy, bytes);
+    }
+}

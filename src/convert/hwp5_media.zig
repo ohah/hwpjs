@@ -165,20 +165,7 @@ fn verifyChart(m: *Media, ole: zip.Entry, xml: zip.Entry, authored: bool) !Entry
         .max_stream_bytes = 16 * 1024 * 1024,
         .max_total_stream_bytes = limits.max_stream_bytes,
     };
-    var file = reader.File.open(a, inner, bounds) catch |err| switch (err) {
-        // Certain chart producers leave a creation date on the root and
-        // zero fill unused FAT tails. Require a strict re-open of the copy.
-        error.InvalidFat, error.InvalidRoot => blk: {
-            var repaired = try @import("../cfb/observed_repairs.zig").open(a, inner, bounds);
-            errdefer repaired.deinit();
-            const d = repaired.deviations;
-            if (d.off_by_one_fat_markers != 0 or d.zero_unclaimed_fat_slots != 0 or d.orphan_end_fat_slots != 0 or
-                d.zero_unclaimed_mini_slots != 0 or d.zero_unused_entries != 0 or d.stale_unused_entries != 0)
-                return error.UnsupportedChart;
-            break :blk repaired.file;
-        },
-        else => return err,
-    };
+    var file = try @import("../ole/container.zig").openObservedChartCopy(a, inner, bounds);
     defer file.deinit();
     const clsid = @import("../hwp5/body/ole.zig").chart_clsid;
     const expected: [16]u8 = if (authored) @splat(0) else clsid;

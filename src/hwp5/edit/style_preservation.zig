@@ -2313,19 +2313,22 @@ pub const Session = opaque {
     }
     /// Owned, per-object observations. One DocInfo/name/resource index for all sections.
     pub fn hwp5ChartCandidates(self: *const Session, a: std.mem.Allocator) ![]@import("../chart/candidate_snapshot.zig").Candidate {
-        return self.hwp5ChartCandidatesSelected(a, .structural);
+        return self.hwp5ChartCandidatesSelected(a, .structural, false);
+    }
+    pub fn hwp5ChartCandidatesForPreview(self: *const Session, a: std.mem.Allocator, normalized: bool) ![]@import("../chart/candidate_snapshot.zig").Candidate {
+        return self.hwp5ChartCandidatesSelected(a, .structural, normalized);
     }
     pub fn hwp5ChartCandidatesWithLayout(self: *const Session, a: std.mem.Allocator, layout: @import("../body/ole.zig").Layout) ![]@import("../chart/candidate_snapshot.zig").Candidate {
-        return self.hwp5ChartCandidatesSelected(a, .{ .explicit = layout });
+        return self.hwp5ChartCandidatesSelected(a, .{ .explicit = layout }, false);
     }
-    fn hwp5ChartCandidatesSelected(self: *const Session, a: std.mem.Allocator, selection: @import("../body/ole.zig").Selection) ![]@import("../chart/candidate_snapshot.zig").Candidate {
+    fn hwp5ChartCandidatesSelected(self: *const Session, a: std.mem.Allocator, selection: @import("../body/ole.zig").Selection, normalized: bool) ![]@import("../chart/candidate_snapshot.zig").Candidate {
         try self.materializeLiveText();
         const state = self.stateConst();
         var resource_source = try @import("../chart/created_resource_read.zig").prepare(a, self, !state.chart_resources.empty());
         defer resource_source.deinit(a);
         var index = try @import("binary_resource_index.zig").Index.init(a, resource_source.get(&state.source));
         defer index.deinit(a);
-        var batch: @import("../chart/candidate_snapshot.zig").Batch = .{ .index = &index };
+        var batch: @import("../chart/candidate_snapshot.zig").Batch = .{ .index = &index, .normalized = normalized };
         defer batch.deinit(a);
         var rows: std.ArrayList(@import("../chart/candidate_snapshot.zig").Candidate) = .empty;
         errdefer rows.deinit(a);
@@ -2339,7 +2342,10 @@ pub const Session = opaque {
         return rows.toOwnedSlice(a);
     }
     pub fn hwp5ChartDisplay(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/display_snapshot.zig").Snapshot {
-        return self.hwp5ChartDisplaySelected(a, section, control, .structural);
+        return self.hwp5ChartDisplaySelected(a, section, control, .structural, false);
+    }
+    pub fn hwp5ChartDisplayForPreview(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, normalized: bool) !@import("../chart/display_snapshot.zig").Snapshot {
+        return self.hwp5ChartDisplaySelected(a, section, control, .structural, normalized);
     }
     pub fn hwp5ChartDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         if (self.historyTransactionActive()) return error.MutationInProgress;
@@ -2838,9 +2844,9 @@ pub const Session = opaque {
     }
 
     pub fn hwp5ChartDisplayWithLayout(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, layout: @import("../body/ole.zig").Layout) !@import("../chart/display_snapshot.zig").Snapshot {
-        return self.hwp5ChartDisplaySelected(a, section, control, .{ .explicit = layout });
+        return self.hwp5ChartDisplaySelected(a, section, control, .{ .explicit = layout }, false);
     }
-    fn hwp5ChartDisplaySelected(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, selection: @import("../body/ole.zig").Selection) !@import("../chart/display_snapshot.zig").Snapshot {
+    fn hwp5ChartDisplaySelected(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, selection: @import("../body/ole.zig").Selection, normalized: bool) !@import("../chart/display_snapshot.zig").Snapshot {
         try self.materializeLiveText();
         const state = self.stateConst();
         if (section >= state.document.sections.len) return error.InvalidSection;
@@ -2855,7 +2861,7 @@ pub const Session = opaque {
         defer index.deinit(a);
         const bytes = try index.read(a, sites[0].ordinal, 32 * 1024 * 1024);
         defer a.free(bytes);
-        var snapshot = try @import("../chart/display_snapshot.zig").read(a, @intCast(section), sites[0], bytes, .observed_size_prefix);
+        var snapshot = try @import("../chart/display_snapshot.zig").readForDisplay(a, @intCast(section), sites[0], bytes, .observed_size_prefix, normalized);
         errdefer snapshot.deinit(a);
         snapshot.physical_id = try index.physicalId(sites[0].ordinal);
         return snapshot;

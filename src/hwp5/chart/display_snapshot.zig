@@ -23,7 +23,11 @@ pub const Snapshot = struct {
 /// Callers obtain owner and resource bytes from the same current HWP5 session.
 /// Backups are read-only evidence; this does not authorize a synchronized edit.
 pub fn read(a: std.mem.Allocator, section: u32, owner: @import("ole_sites.zig").Site, decoded: []const u8, layout: @import("../../ole/envelope.zig").Layout) !Snapshot {
-    var resource = try @import("ooxml_resource.zig").read(a, decoded, layout);
+    return readForDisplay(a, section, owner, decoded, layout, false);
+}
+
+pub fn readForDisplay(a: std.mem.Allocator, section: u32, owner: @import("ole_sites.zig").Site, decoded: []const u8, layout: @import("../../ole/envelope.zig").Layout, normalized: bool) !Snapshot {
+    var resource = try @import("ooxml_resource.zig").readForDisplay(a, decoded, layout, normalized);
     defer resource.deinit(a);
     const headers = try common.readHeaders(a, &resource.tree);
     var values = try common.collectBody(a, &resource.tree, headers, .{});
