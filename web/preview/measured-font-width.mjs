@@ -38,6 +38,39 @@ function humanBatang(format, { metadata }, text) {
   );
 }
 
+// The Mac Viewer prints these six external KoPub faces at 11.64 pt
+// per 12 pt syllable when the document specifies 한컴바탕 as fallback.
+function koPubFallback(format, { name, metadata }) {
+  if (!/^KoPub(?:바탕|돋움)체 (?:Light|Medium|Bold)$/.test(name)) return false;
+  const info = metadata?.typeInfo;
+  const substitute = metadata?.substitute;
+  if (!substitute || metadata.defaultName) return false;
+  if (format === 'hwpx') {
+    const font = metadata.font;
+    return (
+      metadata.format === 'hwpx' &&
+      font?.face === name &&
+      substitute.face === '한컴바탕' &&
+      [font, substitute].every(
+        (face) =>
+          face.type === 'TTF' && ['0', 'false'].includes(face.isEmbedded) && !face.binaryItemIDRef,
+      ) &&
+      (info == null ||
+        (info.familyType === 'FCAT_UNKNOWN' && info.proportion === '0') ||
+        (info.familyType === 'FCAT_GOTHIC' && info.proportion === '3'))
+    );
+  }
+  if (format !== 'hwp5' || substitute.kind !== 1 || substitute.name !== '한컴바탕') return false;
+  // 0x80 identifies the substitute, 0x40 adds the optional ten type bytes.
+  if (metadata.attributes === 0x81) return info == null;
+  return (
+    metadata.attributes === 0xc1 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    ((info[0] === 2 && info[3] === 3) || (info[0] === 0 && info[3] === 0))
+  );
+}
+
 const dotumPunctuation = {
   '(': 0.313,
   ')': 0.313,
@@ -144,6 +177,12 @@ export function createMeasuredFontWidth(
       humanBatang(content.format, source, text)
     )
       return pixels() * (/^[가-힣]$/.test(text) ? 0.97 : 0.32) || null;
+    if (
+      source?.language === 'hangul' &&
+      /^[가-힣]$/.test(text) &&
+      koPubFallback(content.format, source)
+    )
+      return pixels() * 0.97 || null;
     // A dot operator in this HFT combination prints in the same square as
     // a syllable. Other middle dots and explicit substitutes have their own metrics.
     const dot =

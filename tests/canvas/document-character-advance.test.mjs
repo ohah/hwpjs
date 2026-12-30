@@ -315,6 +315,72 @@ test('compressed Sinmyeong medium HFT syllables take whole steps before characte
   assert.ok(Math.abs(measure(95, {}, '글', true) - unscaled * 1.044) < 1e-8);
 });
 
+test('KoPub 바탕체와 돋움체의 한컴바탕 대체 폭은 외부 TTF의 한글에만 적용한다', () => {
+  const info = { familyType: 'FCAT_GOTHIC', proportion: '3' };
+  const words = [2, 0, 6, 3, 2, 1, 1, 2, 1, 1];
+  const width = (format, name, extra = {}, text = '한') => {
+    const face = { language: 'hangul', id: 0, name };
+    const metadata =
+      format === 'hwpx'
+        ? {
+            format,
+            font: { face: name, type: 'TTF', isEmbedded: '0' },
+            substitute: { face: '한컴바탕', type: 'TTF', isEmbedded: '0' },
+            typeInfo: info,
+          }
+        : { attributes: 193, typeInfo: words, substitute: { kind: 1, name: '한컴바탕' } };
+    const measure = createMeasuredFontWidth({
+      format,
+      characterFontReferences: [{ id: 1, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+      fontFaces: [face],
+      fontFaceMetadata: [{ ...face, ...metadata, ...extra }],
+    });
+    return measure({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
+  };
+  for (const format of ['hwpx', 'hwp5']) {
+    for (const family of ['KoPub돋움체', 'KoPub바탕체']) {
+      for (const weight of ['Light', 'Medium', 'Bold']) {
+        const name = family + ' ' + weight;
+        assert.equal(width(format, name), 15.52);
+        assert.equal(width(format, name, {}, ' '), 8);
+        const missing =
+          format === 'hwpx' ? { typeInfo: null } : { attributes: 129, typeInfo: null };
+        const unknown =
+          format === 'hwpx' ? { familyType: 'FCAT_UNKNOWN', proportion: '0' } : Array(10).fill(0);
+        assert.equal(width(format, name, missing), 15.52);
+        assert.equal(width(format, name, { typeInfo: unknown }), 15.52);
+        assert.equal(
+          width(format, name, { substitute: null }),
+          family === 'KoPub돋움체' ? 13.92 : 14.88,
+        );
+      }
+    }
+    assert.equal(width(format, 'KoPubWorld돋움체 Light'), 13.92);
+  }
+  const face = 'KoPub돋움체 Light';
+  const plain = { face, type: 'TTF', isEmbedded: '0' };
+  for (const change of [
+    { font: { ...plain, isEmbedded: '1' } },
+    { font: { ...plain, binaryItemIDRef: 'img' } },
+    { font: { ...plain, face: 'KoPub바탕체 Light' } },
+    { substitute: { ...plain, face: '한컴돋움' } },
+    { substitute: { ...plain, face: '한컴바탕', binaryItemIDRef: 'embedded' } },
+    { substitute: { ...plain, face: '한컴바탕', type: 'HFT' } },
+    { typeInfo: { ...info, proportion: '4' } },
+  ])
+    assert.equal(width('hwpx', face, change), 13.92);
+  for (const change of [
+    { attributes: 65 },
+    { attributes: 129 },
+    { typeInfo: null },
+    { typeInfo: words.slice(0, 9) },
+    { defaultName: '다른 이름' },
+    { substitute: { kind: 2, name: '한컴바탕' } },
+    { substitute: { kind: 1, name: '한컴돋움' } },
+  ])
+    assert.equal(width('hwp5', face, change), 13.92);
+});
+
 test('휴먼명조의 한글 폭 보정은 한컴에서 대체한 외부 TTF의 분류와 비율을 확인한다', () => {
   const face = { language: 'hangul', id: 0, name: '휴먼명조' };
   const font = { face: face.name, type: 'TTF', isEmbedded: '0' };
