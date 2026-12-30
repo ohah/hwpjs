@@ -43440,6 +43440,15 @@ function decodeParagraphFlow(bytes) {
 	if (!Array.isArray(rows)) throw new Error("InvalidParagraphFlow");
 	for (const row of rows) {
 		if (!row) throw new Error("InvalidParagraphFlow");
+		if (row.stored_single_line == null) delete row.stored_single_line;
+		else {
+			const { height, spacing, width } = row.stored_single_line;
+			if (![
+				height,
+				spacing,
+				width
+			].every((n) => Number.isInteger(n) && n >= 0 && n <= 2147483647) || !height || !width || row.top_level !== true || row.host !== "body" || row.single_column !== true) throw new Error("InvalidParagraphFlow");
+		}
 		if (row.empty_line_eligible !== void 0 && typeof row.empty_line_eligible !== "boolean") throw new Error("InvalidParagraphFlow");
 		if (row.note_context !== void 0 && row.note_context !== null) {
 			const note = row.note_context;
