@@ -1,5 +1,28 @@
 import { connectorReferencePath } from './connector-reference-path.mjs';
 import { decoratedLinePlan } from './decorated-line-plan.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+
+// Coordinates already include the local transform. Only the last leg fixes the arrow direction.
+export function connectorPaintPlan(node, points, stroke) {
+  const fail = { state: 'unavailable', error: 'UnsupportedConnectorControlPath' };
+  if (points.length === 2) return decoratedLinePlan({ node, endpoints: points }, stroke);
+  if (
+    points.length !== 4 ||
+    stroke.attributes?.style !== 'SOLID' ||
+    stroke.attributes.headStyle !== 'NORMAL' ||
+    stroke.attributes.tailStyle !== 'ARROW' ||
+    !points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+  )
+    return fail;
+  const plan = decoratedLinePlan({ node, endpoints: points.slice(-2) }, stroke);
+  if (plan.state !== 'planned') return plan;
+  return {
+    ...plan,
+    endpoints: [points[0].map(hwpUnitPixels), plan.endpoints[1]],
+    bends: points.slice(1, 3).map((p) => p.map(hwpUnitPixels)),
+  };
+}
+
 export function connectorReferenceContent(editor, section, node, source, stroke, owner) {
   try {
     for (const point of [source.geometry.start, source.geometry.end]) {
@@ -11,7 +34,8 @@ export function connectorReferenceContent(editor, section, node, source, stroke,
     const type = source.geometry.raw_type;
     if (
       (type === 'STRAIGHT_NOARROW' && (head !== 'NORMAL' || tail !== 'NORMAL')) ||
-      (type === 'STRAIGHT_ONEWAY' && (head !== 'NORMAL' || tail !== 'ARROW')) ||
+      (['STRAIGHT_ONEWAY', 'STROKE_ONEWAY'].includes(type) &&
+        (head !== 'NORMAL' || tail !== 'ARROW')) ||
       (type === 'STRAIGHT_BOTH' && (head !== 'ARROW' || tail !== 'ARROW'))
     )
       throw new Error('ConnectorArrowTypeMismatch');
@@ -21,7 +45,7 @@ export function connectorReferenceContent(editor, section, node, source, stroke,
       throw new Error('HwpxConnectorPlacementSourceAbiUnavailable');
     const path = connectorReferencePath(source, editor.connectorRenderingSource(section, node));
     if (path.state !== 'planned') throw new Error(path.error);
-    const plan = decoratedLinePlan({ node, endpoints: path.endpoints }, stroke);
+    const plan = connectorPaintPlan(node, path.route ?? path.endpoints, stroke);
     if (plan.state !== 'planned') throw new Error(plan.error);
     const placement = editor.connectorPlacementSource(section, node);
     return {

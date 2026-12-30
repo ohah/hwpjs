@@ -53,6 +53,7 @@ export function attachHwp5Ellipses(editor, content) {
       : [];
   if (!standalone.length && !groups?.length) return content;
   content.ellipses = [];
+  content.hwp5EllipseLabels = [];
   for (const section of new Set([...standalone, ...(groups ?? [])].map((row) => row.section))) {
     let points;
     try {
@@ -72,6 +73,8 @@ export function attachHwp5Ellipses(editor, content) {
       );
       if (matches.length !== 1) continue;
       const [root] = matches;
+      const label = inlineLabel(content, root, group, points);
+      if (label) content.hwp5EllipseLabels.push(label);
       const source = projectHwp5Ellipse(content, root, points, group);
       if (source) content.ellipses.push({ section, source });
     }
@@ -215,4 +218,133 @@ function ellipsePaintPlan(style) {
         lineWidth,
         dash,
       };
+}
+
+// In a cell, one inline group can consist of a visible ring and one
+// transparent ellipse containing the letter. Only the ring supplies axes.
+function inlineLabel(content, root, binding, points) {
+  const { section, componentNode: group, controlNode, hostParagraph, anchorUnit } = root;
+  if (
+    binding.depth !== 1 ||
+    binding.parentContainer !== group ||
+    root.source.flags !== 0x042a4311 ||
+    root.source.kind_id !== 0x24636f6e ||
+    root.source.rotation_angle !== 0 ||
+    binding.hostParagraph !== hostParagraph ||
+    binding.anchorUnit !== anchorUnit ||
+    !content.paragraphs.some(
+      (p) =>
+        p.section === section &&
+        p.paragraph === hostParagraph &&
+        p.tableCell &&
+        !p.clipped &&
+        p.text[anchorUnit] === '\ufffc',
+    )
+  )
+    return null;
+  const children = content.hwp5DrawingComponents.filter(
+    (c) => c.section === section && c.owner_node === group,
+  );
+  if (
+    children.length !== 2 ||
+    children.some(
+      (c) =>
+        c.kind_id !== ellipseKind ||
+        c.second_id !== null ||
+        c.group_count !== 1 ||
+        c.rotation_angle !== 0 ||
+        c.matrix_pairs !== 2,
+    )
+  )
+    return null;
+  const [ring, label] = children;
+  if (
+    ring.component_node !== binding.ellipseNode ||
+    ring.attributes !== 0x80000 ||
+    label.attributes !== 0x1080000 ||
+    label.original_width !== ring.original_width ||
+    label.original_height !== ring.original_height
+  )
+    return null;
+  const bodies = (content.hwp5DrawingBodies ?? []).filter(
+    (b) => b.section === section && b.controlNode === controlNode,
+  );
+  if (
+    bodies.length !== 1 ||
+    bodies[0].kind !== 'body' ||
+    bodies[0].ownerNode !== label.component_node ||
+    bodies[0].paragraphs.length !== 1
+  )
+    return null;
+  const body = bodies[0],
+    paragraph = body.paragraphs[0];
+  if (
+    !content.paragraphs.some(
+      (p) =>
+        p.section === section &&
+        p.paragraph === paragraph &&
+        !p.clipped &&
+        /^[\p{L}\p{N}]$/u.test(p.text),
+    )
+  )
+    return null;
+  const selected = (items, node) =>
+    items.filter(
+      (r) => r.section === section && r.owner_node === group && r.component_node === node,
+    );
+  const line = selected(content.hwp5DrawingStyles, ring.component_node),
+    hidden = selected(content.hwp5DrawingStyles, label.component_node),
+    local = selected(content.hwp5DrawingLocalTransforms, label.component_node);
+  if (
+    line.length !== 1 ||
+    hidden.length !== 1 ||
+    local.length !== 1 ||
+    [line[0], hidden[0]].some(
+      (s) =>
+        s.fileVersion !== 0x05010001 ||
+        s.fill_flags !== 0 ||
+        s.shadow?.kind !== 0 ||
+        s.metadata?.reserved !== 0 ||
+        hwp5DrawingPaintTail(s).state !== 'selected',
+    ) ||
+    line[0].border.attributes.raw !== 0xd1000041 ||
+    hidden[0].border.attributes.raw !== 0xd1000040
+  )
+    return null;
+  const paintPlan = ellipsePaintPlan(line[0]);
+  const axes = points.filter(
+    (p) => p.component_node === ring.component_node && p.owner_node === group,
+  );
+  if (axes.length !== 1 || !paintPlan?.strokeEnabled) return null;
+  const [a, b, c, d, e, f] = local[0].matrix;
+  const [center, u, v] = axes[0].points;
+  if (
+    !(a > 0 && e > 0) ||
+    b !== 0 ||
+    d !== 0 ||
+    Math.abs(center[0] - (c + (a * label.original_width) / 2)) > Math.abs(u[0] - center[0]) / 2 ||
+    Math.abs(center[1] - (f + (e * label.original_height) / 2)) > Math.abs(v[1] - center[1]) / 2
+  )
+    return null;
+  const common = hwp5DrawingGeometry(root.source);
+  return {
+    section,
+    paragraph,
+    group,
+    drawingNode: label.component_node,
+    listNode: body.listNode,
+    ring: {
+      section,
+      source: {
+        node: ring.component_node,
+        sourceOnly: true,
+        owner: { paragraph: hostParagraph + 1, anchor_node: group, anchor_unit: anchorUnit },
+        common: {
+          ...common,
+          group_context: { parent_container: group, root_anchor: group, depth: 1 },
+        },
+        hwp5: { points: axes[0].points, paintPlan },
+      },
+    },
+  };
 }

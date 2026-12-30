@@ -148,7 +148,8 @@ function projectCurve(content, parent, curveNode, group, geometry, bindings) {
     section,
     curveNode,
     parentContainer: containerNode,
-    ...(text ? { hostParagraph, anchorUnit } : {}),
+    hostParagraph,
+    anchorUnit,
     owner: {
       anchor_node: group.root_anchor,
       paragraph: hostParagraph + 1,

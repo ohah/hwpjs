@@ -32,7 +32,10 @@ export function withHwp5LineOverlayAnchors(content) {
       hosts.add(`${picture.section}:${picture.paragraph}`);
   }
   for (const line of content.hwp5Drawings ?? []) {
-    if (line.source?.kind_id !== 0x246c696e || !hosts.has(`${line.section}:${line.hostParagraph}`))
+    if (
+      ![0x246c696e, 0x24636f6c].includes(line.source?.kind_id) ||
+      !hosts.has(`${line.section}:${line.hostParagraph}`)
+    )
       continue;
     const source = hwp5DrawingGeometry(line.source);
     // A line treated as a character takes its place in the text itself.

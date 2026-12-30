@@ -9,6 +9,22 @@ export function connectorReferencePath(source, rendering) {
   )
     return fail('ConnectorPathBindingMismatch');
   const raw = source.geometry;
+  if (
+    raw?.raw_type === 'STROKE_ONEWAY' &&
+    raw.controls_present &&
+    raw.controls?.length === 4 &&
+    rendering.controls?.length === 4 &&
+    ['3', '2', '2', '26'].every(
+      (type, i) =>
+        raw.controls[i]?.control_type === type &&
+        Array.isArray(rendering.controls[i]) &&
+        rendering.controls[i].length === 2 &&
+        rendering.controls[i].every(Number.isFinite),
+    )
+  ) {
+    const route = rendering.controls.map((p) => p.slice());
+    return { state: 'planned', policy: 'rhwp_reference', endpoints: [route[0], route[3]], route };
+  }
   if (!raw || !['STRAIGHT_NOARROW', 'STRAIGHT_ONEWAY', 'STRAIGHT_BOTH'].includes(raw.raw_type))
     return fail('UnsupportedConnectorPathType');
   let points;

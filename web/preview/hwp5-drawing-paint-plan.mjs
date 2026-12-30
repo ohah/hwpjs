@@ -45,10 +45,15 @@ export function hwp5DrawingPaintPlan(style, { ellipse = false, rectangle } = {})
   // A rectangle has no open endpoints. Preserve the stored settings, including those on
   // a grouped rectangle, without applying them to the border or accepting unknown enums.
   const inactiveArrows = style.closedRectangle === true && headArrow <= 8 && endArrow <= 8;
+  const polygonArrow =
+    (style.concaveEnd === 'last' && style.border.attributes.raw === 0xc1030041) ||
+    (style.concaveEnd === 'first' && style.border.attributes.raw === 0xd0000c41);
   if (
     !stroke ||
     (line === 0 || closedSolid ? cap > 1 : cap !== 1) ||
-    (!inactiveArrows && (headArrow !== 0 || (endArrow !== 0 && !(line === 0 && endArrow === 1)))) ||
+    (!inactiveArrows &&
+      !polygonArrow &&
+      (headArrow !== 0 || (endArrow !== 0 && !(line === 0 && endArrow === 1)))) ||
     style.border.outline !== 0
   )
     return fail('UnsupportedHwp5DrawingStroke');

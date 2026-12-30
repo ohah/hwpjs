@@ -14,6 +14,18 @@ export function decoratedLineBounds(plan) {
   )
     return null;
   const points = [...plan.endpoints];
+  if (plan.bends !== undefined) {
+    if (
+      plan.parts ||
+      !Array.isArray(plan.bends) ||
+      plan.bends.length !== 2 ||
+      !Array.from(plan.bends).every(
+        (p) => Array.isArray(p) && p.length === 2 && Array.from(p).every(Number.isFinite),
+      )
+    )
+      return null;
+    points.push(...plan.bends);
+  }
   let strokedHead = false;
   for (const arrow of plan.arrows) {
     if (!arrow || typeof arrow.fill !== 'boolean') return null;

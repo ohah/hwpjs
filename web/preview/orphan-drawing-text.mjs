@@ -17,7 +17,33 @@ const SHAPES = [
  */
 export function withoutOrphanText(content) {
   const texts = content.paragraphs.filter((row) => row.drawingText || row.drawingCaption);
-  if (!texts.length || content.format === 'hwp5') return { content, orphans: [] };
+  if (!texts.length) return { content, orphans: [] };
+  if (content.format === 'hwp5') {
+    const labels = content.hwp5EllipseLabels;
+    if (!labels?.length) return { content, orphans: [] };
+    const separate = new Set(
+      texts
+        .filter((p) =>
+          labels.some(
+            (l) =>
+              l.section === p.section &&
+              l.paragraph === p.paragraph &&
+              p.drawingText?.drawingNode === l.drawingNode &&
+              p.drawingText.listNode === l.listNode,
+          ),
+        )
+        .map((p) => key(p.section, p.paragraph)),
+    );
+    const keep = (p) => !separate.has(key(p.section, p.paragraph));
+    return {
+      content: {
+        ...content,
+        paragraphs: content.paragraphs.filter(keep),
+        paragraphFlows: content.paragraphFlows?.filter(keep),
+      },
+      orphans: [],
+    };
+  }
   const known = new Set();
   for (const [kind, node] of SHAPES)
     for (const item of content[kind] ?? []) known.add(key(item.section, node(item)));

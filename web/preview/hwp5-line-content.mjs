@@ -8,11 +8,12 @@ import { drawingStrokeParts, strokeStyleName } from './stroke-dash-pattern.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
 import { decoratedLinePlan } from './decorated-line-plan.mjs';
 
+import { attachHwp5Connectors } from './hwp5-connector-content.mjs';
 const arrowStyles = ['NORMAL', 'ARROW', 'SPEAR'];
 const arrowLevels = ['SMALL', 'MEDIUM', 'LARGE'];
 
 /** Arrow heads as the bits of the line name them. Null without any, or for a line with another look. */
-function arrowPlan(endpoint, attributes, stroke, squares) {
+function arrowPlan(endpoint, attributes, stroke, squares, converted) {
   const heads = [
     ['head', attributes >>> 10, attributes >>> 22, attributes >>> 30],
     ['tail', attributes >>> 16, attributes >>> 26, attributes >>> 31],
@@ -32,7 +33,11 @@ function arrowPlan(endpoint, attributes, stroke, squares) {
   };
   for (const [side, style, size, fill] of heads)
     Object.assign(source.attributes, {
-      [`${side}Style`]: squares ? 'EMPTY_BOX' : (arrowStyles[style & 63] ?? null),
+      [`${side}Style`]: squares
+        ? 'EMPTY_BOX'
+        : converted && (style & 63) === 3
+          ? 'CONCAVE_ARROW'
+          : (arrowStyles[style & 63] ?? null),
       [`${side}Sz`]: `${arrowLevels[Math.trunc((size & 15) / 3)]}_${arrowLevels[(size & 15) % 3]}`,
       [`${side}fill`]: String(fill & 1),
     });
@@ -45,6 +50,18 @@ function arrowPlan(endpoint, attributes, stroke, squares) {
 function groupedLineTransform(group, root, style, endpoint) {
   const c = group.component;
   if (c.attributes === 0 && c.rotation_angle === 0) return true;
+  if (
+    style.fileVersion === 0x05010001 &&
+    c.rotation_angle === 0 &&
+    c.matrix_pairs === c.group_count + 1 &&
+    c.extra_bytes === 43 &&
+    (c.attributes === 0x80000 ||
+      (c.attributes === 1 &&
+        root.source.flags === 0x044a4000 &&
+        endpoint.attributes === 1 &&
+        endpoint.points[0][1] === endpoint.points[1][1]))
+  )
+    return true;
   return (
     style.fileVersion === 0x05010001 &&
     [0x042a2211, 0x042a2011].includes(root.source.flags) &&
@@ -149,16 +166,27 @@ export function attachHwp5Lines(editor, content) {
           attributes = style.border.attributes.raw,
           squares = !group && pairedSquareLine(root.source, style, endpoint),
           stroke = hwp5StrokeDisplay(style.border, squares),
-          referencePlan = stroke && arrowPlan(endpoint, attributes, stroke, squares);
+          converted =
+            style.fileVersion === 0x05010001 &&
+            style.tailLayout === 'alpha_shadow_metadata' &&
+            style.shadow?.kind === 0 &&
+            style.fill_flags === 0 &&
+            (group
+              ? group.component.attributes === 0x80000
+              : root.source.flags === 0x046a4000 && root.source.component_attributes === 0),
+          referencePlan = stroke && arrowPlan(endpoint, attributes, stroke, squares, converted);
         // Table 92's direction correction only reverses the endpoints.
         // An undecorated horizontal or vertical stroke looks the same either way.
         const axisReversal =
-          !group &&
           style.fileVersion === 0x05010001 &&
           endpoint.attributes === 1 &&
-          referencePlan === undefined &&
           root.source.rotation_angle === 0 &&
-          endpoint.points[0].some((v, i) => v === endpoint.points[1][i]);
+          ((referencePlan === undefined &&
+            endpoint.points[0].some((v, i) => v === endpoint.points[1][i])) ||
+            (group &&
+              converted &&
+              referencePlan?.arrows.length === 1 &&
+              referencePlan.arrows[0].style === 'CONCAVE_ARROW'));
         // The source of these cell lines has rotateimage set without any rotation.
         // Native already applied its scale and the two cancelling translations.
         const cellLine =
@@ -187,6 +215,19 @@ export function attachHwp5Lines(editor, content) {
           endpoint.points[0].every((v) => v === 0) &&
           Math.abs(endpoint.points[1][0] - root.source.width) < 0.01 &&
           endpoint.points[1][1] === 0;
+        const paperRule =
+          !group &&
+          root.source.flags === 0x046a4000 &&
+          style.fileVersion === 0x05010001 &&
+          root.source.component_attributes === 0x80000 &&
+          root.source.rotation_angle === 0 &&
+          root.source.matrix_pairs === 1 &&
+          root.source.component_extra_bytes === 43 &&
+          attributes === 0xc0000041 &&
+          root.source.height === 1 &&
+          endpoint.points[0].every((v) => v === 0) &&
+          endpoint.points[1][1] === 0 &&
+          Math.abs(endpoint.points[1][0] - root.source.width) < 0.01;
         if (
           (endpoint.attributes !== 0 && !axisReversal) ||
           endpoint.extra_nonzero ||
@@ -196,6 +237,7 @@ export function attachHwp5Lines(editor, content) {
             : (root.source.component_attributes & ~3) !== 0 &&
               !cellLine &&
               !separator &&
+              !paperRule &&
               !squares &&
               !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
           style.borderLayout !== 'observed13' ||
@@ -270,5 +312,5 @@ export function attachHwp5Lines(editor, content) {
       content.lineErrors.push({ section, error: error.message });
     }
   }
-  return content;
+  return attachHwp5Connectors(editor, content);
 }

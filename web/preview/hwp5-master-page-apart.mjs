@@ -4,6 +4,7 @@ const NODES = [
   'tableNode',
   'pictureNode',
   'drawingNode',
+  'component_node',
   'lineNode',
   'containerNode',
   'equationNode',

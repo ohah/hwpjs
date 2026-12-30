@@ -48,11 +48,23 @@ export function paintDecoratedLine(ctx, plan, origin, scrollTop = 0) {
   try {
     ctx.strokeStyle = `#${plan.color.toString(16).padStart(6, '0')}`;
     ctx.lineWidth = plan.strokeWidth;
-    paintStrokeParts(
-      ctx,
-      endpoints,
-      plan.parts ?? [{ width: plan.strokeWidth, dash: [], offset: 0 }],
-    );
+    if (plan.bends) {
+      const bends = plan.bends.map(translate);
+      if (!bends.flat().every(Number.isFinite)) return false;
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(...endpoints[0]);
+      for (const point of bends) ctx.lineTo(...point);
+      ctx.lineTo(...endpoints[1]);
+      ctx.stroke();
+    } else
+      paintStrokeParts(
+        ctx,
+        endpoints,
+        plan.parts ?? [{ width: plan.strokeWidth, dash: [], offset: 0 }],
+      );
     // The heads themselves have no dashes.
     ctx.lineWidth = plan.strokeWidth;
     ctx.lineCap = 'butt';

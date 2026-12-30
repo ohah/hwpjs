@@ -220,6 +220,10 @@ export function withoutObjects(content, objects) {
         result[kind] = result[kind].filter(
           (item) => !paragraphs.has(key(item?.section, item?.hostParagraph ?? item?.paragraph)),
         );
+  if (paragraphs.size && Array.isArray(content.hwp5Drawings))
+    result.hwp5Drawings = content.hwp5Drawings.filter(
+      (root) => !paragraphs.has(key(root.section, root.hostParagraph)),
+    );
   if (paragraphs.size && Array.isArray(content.paragraphFlows))
     result.paragraphFlows = content.paragraphFlows.filter(
       (flow) => !paragraphs.has(key(flow.section, flow.paragraph)),

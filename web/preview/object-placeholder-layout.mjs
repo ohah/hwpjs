@@ -1,3 +1,4 @@
+import { layoutHwp5ControlledPages } from './hwp5-controlled-page-layout.mjs';
 import { inlineEllipseLabels } from './inline-ellipse-labels.mjs';
 import { drawingMayPrecedeTable } from './inline-table-host-anchors.mjs';
 import { columnWrapSelection, layoutColumnNoteObjects } from './column-note-objects.mjs';
@@ -362,7 +363,21 @@ function layoutAround(content, selected, measure, maxRows, options) {
   const body = {
     ...withoutObjects(content, objects),
     // 뺀 개체의 자리 글자도 주인이 있어야 표가 든 문단을 배치할 수 있습니다.
-    floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...floating.map(anchorOf)],
+    floatingDrawingAnchors: [
+      ...(content.floatingDrawingAnchors ?? []),
+      ...floating
+        .map(anchorOf)
+        .filter(
+          (b) =>
+            !content.floatingDrawingAnchors?.some(
+              (a) =>
+                a.section === b.section &&
+                a.paragraph === b.paragraph &&
+                a.anchorUnit === b.anchorUnit &&
+                a.node === b.node,
+            ),
+        ),
+    ],
     inlineObjectAnchors: [
       ...(content.inlineObjectAnchors ?? []),
       // These places are filled in below, once the pages are known.
@@ -389,7 +404,11 @@ function layoutAround(content, selected, measure, maxRows, options) {
       reserved.length &&
       source.pageSettings?.length > 1 &&
       !source.paragraphFlows?.some((flow) => flow.host === 'endnote')
-    )
+    ) {
+      // Keep headers, footers and restarts at document scope. Only the body with
+      // its number source removed can be paginated independently by section.
+      if (source.hwp5PageNumberSource?.section_starts?.length && options.pageNumbers === undefined)
+        return layoutHwp5ControlledPages(source, bodyMeasure, maxRows, (part) => layoutAll(part));
       return layoutPageSections(source, bodyMeasure, maxRows, (part, partMeasure, rows) => {
         const section = part.pageSettings[0].section_ordinal,
           own = reserved.filter((object) => object.section === section);
@@ -398,6 +417,7 @@ function layoutAround(content, selected, measure, maxRows, options) {
         const layout = own.length ? layoutAroundObjects(part, own, partMeasure, layoutPart) : null;
         return layout && paginated(layout) ? layout : layoutPart({});
       });
+    }
     if (reserved.length) {
       const columns = layoutColumnNoteObjects(source, reserved, bodyMeasure, maxRows, options);
       if (

@@ -73,8 +73,9 @@ export function projectHwp5RootContent(content) {
     return content.currentParagraphFlows?.some((row) => row.host === 'drawing')
       ? { state: 'unavailable', error: 'IncompleteHwp5RootSources' }
       : { state: 'projected', content };
-  const lines = roots.filter((row) => row.source?.kind_id === 0x246c696e);
-  const nonLines = roots.filter((row) => row.source?.kind_id !== 0x246c696e);
+  const isLine = (row) => [0x246c696e, 0x24636f6c].includes(row.source?.kind_id);
+  const lines = roots.filter(isLine);
+  const nonLines = roots.filter((row) => !isLine(row));
   if (
     lines.length &&
     nonLines.length &&

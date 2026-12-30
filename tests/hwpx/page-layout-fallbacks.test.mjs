@@ -644,6 +644,27 @@ test('a cell ring and its single-letter ellipse retain a visible label and a pla
   };
   const before = structuredClone({ content, layout });
   const measure = () => ({ width: 10, height: 12 });
+  const hwp5 = {
+    ...content,
+    format: 'hwp5',
+    hwp5EllipseLabels: [
+      { section: 0, paragraph: 1, group: 10, ring: ellipse(20, 1), drawingNode: 30, listNode: 32 },
+    ],
+  };
+  const h5result = inlineEllipseLabels(hwp5, layout, measure);
+  assert.deepEqual(
+    h5result.rows.map((r) => r.text),
+    ['\ufffc', '가'],
+  );
+  assert.equal(h5result.placedEllipses[0].node, 20);
+  assert.equal(h5result.rows.at(-1).approximateEllipseLabel, true);
+  assert.deepEqual(inlineEllipseLabels(hwp5, h5result, measure), h5result);
+  assert.deepEqual(inlineEllipseLabels(hwp5, layout, measure, 1).rows, layout.rows);
+  const repeated = {
+    ...layout,
+    objectPlaceholders: layout.objectPlaceholders.concat(layout.objectPlaceholders),
+  };
+  assert.deepEqual(inlineEllipseLabels(hwp5, repeated, measure).rows, layout.rows);
   const result = inlineEllipseLabels(content, layout, measure);
   assert.equal(result.placedEllipses?.[0]?.node, 20);
   const row = result.rows.at(-1);

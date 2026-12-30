@@ -93,6 +93,15 @@ export function assembleHwp5GroupContent(content) {
     const style = structuredClone(styles[0]);
     if (shape.source.rendering_polygon?.length === 2 && shape.source.polygon_closed === false)
       style.openSegment = true;
+    if (
+      shape.source.polygon_closed === false &&
+      [3, 4].includes(shape.source.rendering_polygon?.length) &&
+      style.fileVersion === 0x05010001 &&
+      style.fill_flags === 0 &&
+      style.shadow?.kind === 0 &&
+      [0xc1030041, 0xd0000c41].includes(style.border.attributes.raw)
+    )
+      style.concaveEnd = style.border.attributes.raw === 0xc1030041 ? 'last' : 'first';
     const paint = hwp5DrawingPaintPlan(style);
     if (paint.state !== 'planned') return paint;
     const bindings = text.bindings.filter(
@@ -105,6 +114,7 @@ export function assembleHwp5GroupContent(content) {
       return fail('UnsupportedHwp5PolylineFill');
     const source = {
       ...shape.source,
+      ...(style.concaveEnd && { concaveEnd: style.concaveEnd }),
       text: bindings[0]?.text ?? null,
       caption: null,
       stroke: paint.stroke,
@@ -160,6 +170,15 @@ export function assembleHwp5GroupContent(content) {
         !(
           binding.kind === 'body' &&
           curveOwners.get(`${binding.section}:${binding.drawingNode}`) === binding.listNode
+        ) &&
+        !(
+          binding.kind === 'body' &&
+          content.hwp5EllipseLabels?.some(
+            (label) =>
+              label.section === binding.section &&
+              label.drawingNode === binding.drawingNode &&
+              label.listNode === binding.listNode,
+          )
         ) &&
         !drawings.some(
           (row) => row.section === binding.section && row.drawingNode === binding.drawingNode,

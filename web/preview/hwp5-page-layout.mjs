@@ -81,7 +81,7 @@ export function layoutHwp5PageContent(
     if (roots.state === 'projected') {
       content = withHwp5ChartCaptionFlow(roots);
       unrenderedObjects = (content.hwp5Drawings ?? [])
-        .filter((row) => row.source.kind_id === 0x246c696e)
+        .filter((row) => [0x246c696e, 0x24636f6c].includes(row.source.kind_id))
         .map((row) => ({
           section: row.section,
           componentNode: row.componentNode,
@@ -285,7 +285,7 @@ export function layoutHwp5PageContent(
       const painted = [...layers.behind, ...layers.front].map((row) => row.line);
       unrenderedObjects = unrenderedObjects.filter(
         (object) =>
-          object.kindId !== 0x246c696e ||
+          ![0x246c696e, 0x24636f6c].includes(object.kindId) ||
           painted.filter(
             (line) => line.section === object.section && line.anchorNode === object.componentNode,
           ).length !== 1,

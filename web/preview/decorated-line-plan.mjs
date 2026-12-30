@@ -58,7 +58,8 @@ export function decoratedLinePlan(geometry, source) {
   ]) {
     const style = attr[`${side}Style`];
     if (style === 'NORMAL') continue;
-    if (!['ARROW', 'SPEAR', 'EMPTY_BOX'].includes(style)) return fail('UnsupportedArrowStyle');
+    if (!['ARROW', 'SPEAR', 'CONCAVE_ARROW', 'EMPTY_BOX'].includes(style))
+      return fail('UnsupportedArrowStyle');
     const rawFill = attr[`${side}fill`];
     if (!['0', '1', 'false', 'true'].includes(rawFill)) return fail('UnsupportedArrowFill');
     const dimensions = pairedBoxes

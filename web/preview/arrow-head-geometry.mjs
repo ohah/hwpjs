@@ -14,13 +14,21 @@ export function arrowHeadGeometry({ tip, direction, length, width, style }) {
   )
     return null;
   const norm = Math.hypot(...direction);
-  if (!Number.isFinite(norm) || norm === 0 || !['ARROW', 'SPEAR', 'EMPTY_BOX'].includes(style))
+  if (
+    !Number.isFinite(norm) ||
+    norm === 0 ||
+    !['ARROW', 'SPEAR', 'CONCAVE_ARROW', 'EMPTY_BOX'].includes(style)
+  )
     return null;
   const [dx, dy] = direction.map((value) => value / norm);
   const base = [tip[0] - length * dx, tip[1] - length * dy];
   const a = [base[0] - (dy * width) / 2, base[1] + (dx * width) / 2];
   const b = [base[0] + (dy * width) / 2, base[1] - (dx * width) / 2];
   if (![...a, ...b].every(Number.isFinite)) return null;
+  if (style === 'CONCAVE_ARROW') {
+    const notch = [tip[0] - 0.7 * length * dx, tip[1] - 0.7 * length * dy];
+    return { points: [tip.slice(), a, notch, b], closed: true };
+  }
   if (style === 'EMPTY_BOX') {
     const [c, d] = [a, b].map(([x, y]) => [x + length * dx, y + length * dy]);
     return { points: [a, c, d, b], closed: true };

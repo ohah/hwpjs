@@ -7,6 +7,8 @@ import { nextTextRow } from './next-text-row.mjs';
 // ellipse. In the displayed-page fallback a ring and its invisible label
 // can still show their one source letter. Keep this approximation explicit.
 export function inlineEllipseLabels(content, layout, measure, maxRows = 20000) {
+  if (content.format === 'hwp5' && content.hwp5EllipseLabels?.length)
+    return hwp5Labels(content, layout, measure, maxRows);
   if (
     content.format !== 'hwpx' ||
     !content.ellipses?.length ||
@@ -144,4 +146,71 @@ export function inlineEllipseLabels(content, layout, measure, maxRows = 20000) {
         placedEllipses: [...(layout.placedEllipses ?? []), ...rings],
       }
     : layout;
+}
+
+function hwp5Labels(content, layout, measure, maxRows) {
+  const rows = [...layout.rows],
+    rings = [...(layout.placedEllipses ?? [])];
+  for (const label of content.hwp5EllipseLabels) {
+    const { section, paragraph, group, ring, drawingNode, listNode } = label;
+    const matches = (layout.objectPlaceholders ?? []).filter(
+      (o) =>
+        o.section === section &&
+        o.node === group &&
+        o.kind === 'containers' &&
+        o.inCell &&
+        o.rectangle,
+    );
+    const roots = content.containers?.filter(
+      (r) => r.section === section && r.containerNode === group,
+    );
+    const p = content.paragraphs.find(
+      (r) =>
+        r.section === section &&
+        r.paragraph === paragraph &&
+        r.drawingText?.drawingNode === drawingNode &&
+        r.drawingText.listNode === listNode,
+    );
+    if (
+      rows.length >= maxRows ||
+      !p ||
+      matches.length !== 1 ||
+      roots?.length !== 1 ||
+      rows.some((r) => r.section === section && r.paragraph === paragraph)
+    )
+      continue;
+    const shape = projectGroupedEllipse(
+      section,
+      ring.source,
+      roots[0].source,
+      content.paragraphs,
+      layout.rows,
+    );
+    if (shape.state !== 'placed' || shape.pageOrdinal !== matches[0].pageOrdinal) continue;
+    const placed = withPaint(content, ring, shape);
+    if (placed.paintPlan?.state !== 'planned') continue;
+    const { width, height } = placed.bounds;
+    const row = nextTextRow(p, 0, width, measure, { minimumTextHeight: 0 });
+    const advance = row.boundaries.at(-1).x;
+    if (
+      row.text !== p.text ||
+      row.numberPrefix ||
+      !(advance > 0 && advance <= width && row.textHeight > 0 && row.textHeight <= height)
+    )
+      continue;
+    rows.push({
+      ...row,
+      x: placed.center[0] - advance / 2,
+      y: placed.center[1] - row.textHeight / 2,
+      width: advance,
+      height: row.textHeight,
+      drawingNode,
+      listNode,
+      pageOrdinal: placed.pageOrdinal,
+      columnOrdinal: 0,
+      approximateEllipseLabel: true,
+    });
+    rings.push(placed);
+  }
+  return { ...layout, rows, placedEllipses: rings };
 }

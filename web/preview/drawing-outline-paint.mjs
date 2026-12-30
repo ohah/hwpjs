@@ -1,3 +1,4 @@
+import { paintArrowHead } from './arrow-head-paint.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { pixelWidth } from './device-lines.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
@@ -98,6 +99,24 @@ export function paintDrawingOutline(ctx, source, origin, scrollTop = 0) {
       if (ratio) traceRoundedRectangle(ctx, path, ratio);
       else traceDrawingPath(ctx, path, closed);
       ctx.stroke();
+    }
+    if (source.concaveEnd && !closed && [3, 4].includes(points.length)) {
+      const [a, b] = source.concaveEnd === 'first' ? [points[1], points[0]] : points.slice(-2);
+      const direction = [b[0] - a[0], b[1] - a[1]];
+      const size = Math.min(
+        Math.hypot(...direction) / 3,
+        Math.max(3, hwpUnitPixels(source.stroke.width) * 3),
+      );
+      paintArrowHead(ctx, {
+        style: 'CONCAVE_ARROW',
+        color: source.stroke.color,
+        strokeWidth: width,
+        fill: true,
+        tip: b,
+        direction,
+        length: size,
+        width: size,
+      });
     }
   } finally {
     ctx.restore();

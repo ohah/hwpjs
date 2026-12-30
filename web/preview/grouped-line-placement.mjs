@@ -23,7 +23,7 @@ export function placeGroupedLine(line, containers, boxes, host) {
     if (
       groupedDescendants(root, containers).filter(
         (row) =>
-          row.kind === 'line' &&
+          row.kind === (line.connectorNode !== undefined ? 'connector' : 'line') &&
           row.node === (group ? line.anchorNode : line.lineNode) &&
           (!group || row.parent === group.parentContainer),
       ).length !== 1
