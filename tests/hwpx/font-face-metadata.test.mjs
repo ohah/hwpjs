@@ -106,3 +106,38 @@ test('Korean Myeongjo fallback respects declared substitutes, language and sourc
     assert.equal(createCharacterFontDisplay(content)(4, '글', 0), '"휴먼명조, Arial", "Batang"');
   }
 });
+
+test('the unembedded medium Sinmyeong HFT falls back to a serif face only for Hangul', () => {
+  const name = '신명 중명조';
+  for (const format of ['hwpx', 'hwp5']) {
+    const hangul = { language: 'hangul', id: 0 };
+    const metadata =
+      format === 'hwpx'
+        ? { format, font: { type: 'HFT', face: name, isEmbedded: '0' } }
+        : {
+            attributes: 66,
+            substitute: null,
+            defaultName: null,
+            typeInfo: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          };
+    const face = (patch = {}) =>
+      createCharacterFontDisplay({
+        format,
+        fontFaces: [
+          { ...hangul, name },
+          { language: 'latin', id: 0, name: 'HCI Poppy' },
+        ],
+        fontFaceMetadata: [{ ...hangul, ...metadata, ...patch }],
+        characterFontReferences: [{ id: 5, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+      });
+    assert.match(
+      face()(5, '국어', 0),
+      /^"신명 중명조", "함초롬바탕", "HCR Batang", "AppleMyungjo"/,
+    );
+    assert.equal(face()(5, '123', 0), '"HCI Poppy"');
+    assert.equal(face({ substitute: {} })(5, '국어', 0), '"신명 중명조"');
+    const override =
+      format === 'hwpx' ? { font: { ...metadata.font, isEmbedded: '1' } } : { attributes: 65 };
+    assert.equal(face(override)(5, '국어', 0), '"신명 중명조"');
+  }
+});

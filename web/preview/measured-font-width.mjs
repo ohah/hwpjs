@@ -221,10 +221,8 @@ export function createMeasuredFontWidth(
     if (source?.name === 'HCI Poppy' && /^[0-9]$/.test(text) && plainHft(content.format, source))
       return pixels() * 0.55 || null;
     if (
-      content.format === 'hwpx' &&
       source?.name === '신명 중명조' &&
-      plainHft(content.format, source) &&
-      !source.metadata.font.binaryItemIDRef &&
+      externalHft(content.format, source) &&
       /^[가-힣]$/.test(text) &&
       advance === 1 &&
       !bold

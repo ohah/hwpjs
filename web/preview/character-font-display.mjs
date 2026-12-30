@@ -32,7 +32,11 @@ export function createCharacterFontLookup(content) {
   return {
     sourceAt,
     usesBatang(id, source) {
-      if (source.language === 'hangul') return myeongjo.has(source.name);
+      if (source.language === 'hangul')
+        return (
+          myeongjo.has(source.name) ||
+          (source.name === '신명 중명조' && externalHft(content.format, source))
+        );
       if (source.language !== 'latin' || source.name !== 'HCI Poppy') return false;
       return myeongjo.has(names.get(`hangul:${references.get(id)?.[0]}`));
     },
