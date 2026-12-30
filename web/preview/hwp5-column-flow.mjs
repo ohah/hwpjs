@@ -219,7 +219,17 @@ export function projectHwp5ColumnFlow(
         pagination = prefix;
       }
       validateHwp5OwnedColumnBreak(source.break_flags, declaration, 'table_cell', {
-        allowCellPageBreak: pagination?.page_break === 'cell',
+        // A cell paragraph can retain a page break even when its parent
+        // table cannot split. Only the 'cell' policy consumes it as a cut.
+        allowCellPageBreak:
+          pagination?.page_break === 'cell' ||
+          (pagination?.page_break === 'none' &&
+            source.break_flags === 4 &&
+            source.page_break === true &&
+            table.layoutSource?.table_node === source.parent_node &&
+            table.layoutSource?.table_record_node === table.tableNode &&
+            cell.layoutSource.table_record_node === table.tableNode &&
+            cell.layoutSource.list_node === source.list_node),
       });
       rows.push({
         ...source,

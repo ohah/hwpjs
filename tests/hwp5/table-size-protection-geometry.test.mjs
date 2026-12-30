@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { projectHwp5ColumnFlow } from '../../web/preview/hwp5-column-flow.mjs';
 import { projectOpaqueHwp5Tables } from '../../web/preview/hwp5-opaque-table-preview.mjs';
 import { hwp5TableGeometry } from '../../web/preview/hwp5-table-geometry.mjs';
 
@@ -106,4 +107,62 @@ test('a 5.1.0.0 table with an extra word remains unverified and its source uncha
     change(bad);
     assert.equal(projectOpaqueHwp5Tables(bad).unverified.length, 0);
   }
+});
+
+test('a page break stored in an unsplit table belongs to its cell paragraph', () => {
+  const model = {
+    paragraphs: [
+      { section: 0, paragraph: 3, text: '구 분', tableCell: { tableNode: 1, listNode: 2 } },
+    ],
+    tables: [
+      {
+        section: 0,
+        tableNode: 1,
+        layoutSource: { ...source(0), table_flags: 12 },
+        pagination: { page_break: 'none' },
+        cells: [
+          { listNode: 2, paragraphs: [3], layoutSource: { table_record_node: 1, list_node: 2 } },
+        ],
+      },
+    ],
+    currentParagraphFlows: [
+      {
+        section: 0,
+        paragraph: 3,
+        host: 'table_cell',
+        parent_node: 0,
+        list_node: 2,
+        break_flags: 4,
+        page_break: true,
+      },
+    ],
+  };
+  const run = (c) => projectHwp5ColumnFlow(c, { tableCells: true });
+  const original = structuredClone(model);
+  const [flow] = run(model);
+  assert.equal(flow.page_break, true);
+  assert.equal(flow.break_flags, 4);
+  assert.equal(flow.host, 'table_cell');
+  assert.deepEqual(model, original);
+  for (const update of [
+    (row) => row.parent_node++,
+    (row) => (row.page_break = false),
+    (row) => (row.break_flags = 8),
+    (row, t) => t.cells[0].layoutSource.list_node++,
+    (row, t) => t.cells[0].layoutSource.table_record_node++,
+    (row, t) => {
+      t.layoutSource.table_flags = 1;
+      t.pagination.page_break = 'table';
+    },
+    (row, t) => delete t.layoutSource,
+  ]) {
+    const c = structuredClone(model);
+    update(c.currentParagraphFlows[0], c.tables[0]);
+    assert.throws(() => run(c), /UnsupportedHwp5CellBreak/);
+  }
+  const other = structuredClone(model);
+  other.tables[0].pagination.page_break = 'cell';
+  assert.throws(() => run(other), /ConflictingHwp5TablePaginationSource/);
+  other.tables[0].layoutSource.table_flags = 6;
+  assert.equal(run(other)[0].page_break, true);
 });
