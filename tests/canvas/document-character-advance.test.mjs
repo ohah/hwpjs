@@ -775,7 +775,7 @@ test('문서에 내장되지 않은 바탕 일반체와 굵은 본문의 한글 
   }
 });
 
-test('unclassified Hanyang TTF table text uses measured fallback widths only for external upright faces', () => {
+test('unclassified Hanyang TTF fallback widths distinguish body Gothic from table text', () => {
   const measure = (format, name, extra = {}) => {
     const face = { face: name, type: 'TTF', isEmbedded: '0' };
     const meta = format === 'hwpx' ? { format, font: face } : { attributes: 1 };
@@ -792,10 +792,10 @@ test('unclassified Hanyang TTF table text uses measured fallback widths only for
       })),
       characterFontReferences: [{ id: 2, fontIds: Array(7).fill(1) }],
     });
-    return (text, tableCell = true, bold = false) =>
+    return (text, tableCell = true, bold = false, options = {}) =>
       width(
         { id: 2, height: 1200, bold, italic: false },
-        { text, tableCell },
+        { text, tableCell, ...options },
         0,
         'text',
         text,
@@ -808,7 +808,14 @@ test('unclassified Hanyang TTF table text uses measured fallback widths only for
       assert.equal(width('문'), 16 * 0.97);
       assert.equal(width('3'), 16 * 0.55);
       assert.equal(width('.'), 16 * 0.27);
-      assert.equal(width('문', false), 16);
+      if (name === '한양중고딕') {
+        assert.equal(width('문', false), 16 * 0.97);
+        assert.equal(width('·', false), 16 * 0.294);
+        assert.equal(width(':', false), 16 * 0.312);
+        assert.equal(width('*', false), 16 * 0.498);
+        assert.equal(width('문', false, false, { drawingText: true }), 16);
+        assert.notEqual(width('문', false, true), 16 * 0.97);
+      } else assert.equal(width('문', false), 16);
       assert.notEqual(width('문', true, true), 16 * 0.97);
       for (const extra of [
         { substitute: { face: '바탕' } },
@@ -820,7 +827,10 @@ test('unclassified Hanyang TTF table text uses measured fallback widths only for
               { font: { face: name, type: 'TTF', isEmbedded: '0', binaryItemIDRef: 'bin1' } },
             ]
           : [{ attributes: 2 }]),
-      ])
-        assert.notEqual(measure(format, name, extra)('문'), 16 * 0.97);
+      ]) {
+        const excluded = measure(format, name, extra);
+        assert.notEqual(excluded('문'), 16 * 0.97);
+        assert.notEqual(excluded('문', false), 16 * 0.97);
+      }
     }
 });

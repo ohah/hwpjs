@@ -292,14 +292,16 @@ export function createMeasuredFontWidth(
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
     if (
-      paragraph.tableCell &&
+      (paragraph.tableCell || (!paragraph.drawingText && source?.name === '한양중고딕')) &&
       shape.bold === false &&
       shape.italic === false &&
       plainHanyangTtf(content.format, source)
     ) {
       if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
-      if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
-      if (/^[.,()]$/.test(text)) return pixels() * dotumPunctuation[text] || null;
+      if (paragraph.tableCell) {
+        if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
+        if (/^[.,()]$/.test(text)) return pixels() * dotumPunctuation[text] || null;
+      } else if (/^[·:*]$/.test(text)) return pixels() * hcrDotumMarks[text] || null;
     }
     if (
       !paragraph.tableCell &&
