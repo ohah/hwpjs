@@ -209,6 +209,7 @@ import { createTypingHistory } from './typing-history.mjs';
 import { composeTableDocument } from './table-document.mjs';
 import { convertObjectDocument } from './object-conversion.mjs';
 import { createMasterPageRuntime, masterPagesOf } from './master-page-runtime.mjs';
+import { readHwp5OlePreview } from './hwp5-ole-placeholders.mjs';
 import { olePresentation } from './ole-presentation.mjs';
 import { objectRangesAvailable, replaceStyledRanges } from './object-range-edit.mjs';
 import { applyObjectEdits } from './object-edits.mjs';
@@ -3733,14 +3734,17 @@ export function createReaderRuntime({
           bytes: backgroundBytes,
         });
       } else if (message.kind === 'ole-preview') {
-        if (!editor || format !== 'hwpx') throw Error('OlePreviewUnavailable');
+        if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('OlePreviewUnavailable');
         const { section, oleNode } = message;
         reply({
           kind: message.kind,
-          bytes: olePresentation(
-            editor.oleBytes(section, oleNode, { allowExternalPackagedCopy: true }).bytes,
-            editor.oleSource(section, oleNode).draw_aspect,
-          ),
+          bytes:
+            format === 'hwp5'
+              ? readHwp5OlePreview(editor, section, oleNode)
+              : olePresentation(
+                  editor.oleBytes(section, oleNode, { allowExternalPackagedCopy: true }).bytes,
+                  editor.oleSource(section, oleNode).draw_aspect,
+                ),
         });
       } else if (message.kind === 'copy-object') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('ObjectPasteUnavailable');

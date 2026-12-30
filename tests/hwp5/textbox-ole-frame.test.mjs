@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hwp5OlePlaceholders } from '../../web/preview/hwp5-ole-placeholders.mjs';
+import {
+  hwp5OlePlaceholders,
+  readHwp5OlePreview,
+} from '../../web/preview/hwp5-ole-placeholders.mjs';
 import { hwp5DrawingGeometry } from '../../web/preview/hwp5-drawing-geometry.mjs';
 import { attachHwp5PictureTails } from '../../web/preview/hwp5-picture-tail-content.mjs';
 
@@ -143,4 +146,78 @@ test('5.0.3.2 accepts only a fully consumed picture tail without alpha', () => {
   attachHwp5PictureTails(editor, content);
   assert.deepEqual(content.hwp5PictureTails, []);
   assert.equal(content.hwp5PictureTailErrors[0].error, 'Hwp5PictureTailLayoutMismatch');
+});
+
+function inlineOle(equation = false) {
+  const c = example();
+  const candidate = c.hwp5ChartUnresolved[0],
+    owner = candidate.owner;
+  const source = c.hwp5Drawings[0].source;
+  source.flags = equation ? 0x0c2a2211 : 0x042a2211;
+  owner.geometry.flags = source.flags;
+  owner.attributes = equation ? 0x49e01 : 0x30001;
+  if (equation) {
+    owner.ordinal = 0;
+    candidate.resource = { state: 'unavailable', error_name: 'InvalidOleBinaryReference' };
+  }
+  return c;
+}
+test('inline static presentation uses the native owner, never a caller-supplied binary ID', () => {
+  const c = inlineOle();
+  const [item] = hwp5OlePlaceholders(c);
+  assert.equal(item.source.geometry.treat_as_character, true);
+  assert.equal(item.source.binary_item_id, 'hwp5-ole:2');
+  const calls = [];
+  const editor = {
+    hwp5ChartCandidates: () => ({ candidates: c.hwp5ChartUnresolved }),
+    binaryResource: (n, options) => {
+      calls.push([n, options]);
+      return new Uint8Array(8);
+    },
+  };
+  for (const [section, node] of [
+    [0, 9],
+    [1, 8],
+    [0, 2],
+  ])
+    assert.throws(() => readHwp5OlePreview(editor, section, node), /OlePreviewUnavailable/);
+  assert.deepEqual(calls, []);
+  assert.throws(() => readHwp5OlePreview(editor, 0, 8), /InvalidOleObject/);
+  assert.deepEqual(calls, [[2, { maxBytes: 32 * 1024 * 1024 }]]);
+  c.hwp5ChartUnresolved.push(c.hwp5ChartUnresolved[0]);
+  assert.throws(() => readHwp5OlePreview(editor, 0, 8), /OlePreviewUnavailable/);
+  assert.equal(calls.length, 1);
+});
+
+test('missing equation keeps its inline space without inventing a presentation', () => {
+  const c = inlineOle(true);
+  const [item] = hwp5OlePlaceholders(c);
+  assert.equal(item.source.geometry.treat_as_character, true);
+  assert.equal(item.source.binary_item_id, undefined);
+  assert.throws(
+    () =>
+      readHwp5OlePreview(
+        {
+          hwp5ChartCandidates: () => ({ candidates: c.hwp5ChartUnresolved }),
+        },
+        0,
+        8,
+      ),
+    /OlePreviewUnavailable/,
+  );
+  for (const [eq, change] of [
+    [true, (c) => (c.owner.attributes |= 0x100)],
+    [true, (c) => (c.owner.attributes = 0x40001 + (102 << 9))],
+    [true, (c) => (c.owner.ordinal = 1)],
+    [true, (c) => (c.resource.error_name = 'AmbiguousBinaryReference')],
+    [false, (c) => (c.owner.attributes = 0x20001)],
+    [false, (c) => (c.owner.ordinal = 0)],
+    [false, (c) => (c.owner.ordinal = 65536)],
+    [false, (c) => (c.owner.ole_layout = 'spec24')],
+    [false, (c) => (c.resource.state = 'modern_chart')],
+  ]) {
+    const other = inlineOle(eq);
+    change(other.hwp5ChartUnresolved[0]);
+    assert.equal(hwp5OlePlaceholders(other), null, String(change));
+  }
 });

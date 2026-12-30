@@ -1249,7 +1249,10 @@ export function createRenderer(
         failed(error?.message || 'ChartPreviewPaintFailed');
       }
     };
-    const placeholders = placeholderLayers(objectPlaceholders, pictureDisplay.oles);
+    const placeholders = placeholderLayers(
+      objectPlaceholders,
+      layout.hwp5OleFrames ?? pictureDisplay.oles,
+    );
     const previewOf = ({ item, source }) => olePreviews.bitmap(resourceDocument, item, source);
     const paintPlaceholder = (placeholder) =>
       paintObjectPlaceholders(ctx, [placeholder.item], viewport.scrollTop, height, () =>

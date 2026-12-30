@@ -229,6 +229,8 @@ export function layoutHwp5PageContent(
         if (boxed.state === 'paginated') layout = boxed;
       }
     }
+    if (layout.state === 'paginated' && roots.olePlaceholders?.some((o) => o.source.binary_item_id))
+      layout.hwp5OleFrames = roots.olePlaceholders;
     if (layout.state === 'paginated' && masterProjection.groups.length) {
       for (const group of masterProjection.groups) {
         const sectionPages = layout.pages.filter(
