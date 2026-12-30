@@ -18,7 +18,38 @@ const Observed = struct {
     border_state: enum { absent, unsupported, hairline } = .absent,
     // Source byte order. The batch report applies the document color profile.
     hairline_rgb: ?u32 = null,
+    quarter_turn: ?QuarterTurn = null,
 };
+
+// 그림 원본에 기록된 사분 회전의 기준을 별도로 전달합니다.
+// 이 값은 현재 화면의 위치나 회전 행렬을 대신하지 않습니다.
+const QuarterTurn = struct {
+    angle: u32,
+    rotate_image: bool,
+    current: [2]u32,
+    center: [2]u32,
+};
+
+fn quarterTurn(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !?QuarterTurn {
+    const fields = @import("table_xml_fields.zig");
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    const rotation = fields.uniqueChild(tree, picture, "rotationInfo", &missing, &duplicate) orelse return null;
+    if (duplicate != 0) return null;
+    const angle = try fields.optionalUnsigned(a, tree, rotation, "angle", 4096) orelse return null;
+    if (angle != 90 and angle != 270) return null;
+    const flag = try tree.attributeValue(a, rotation, "", "rotateimage") orelse return null;
+    const current = fields.uniqueChild(tree, picture, "curSz", &missing, &duplicate) orelse return null;
+    if (duplicate != 0) return null;
+    const size = try fields.optionalUnsignedPair(a, tree, current, .{ "width", "height" }, 4096);
+    const center = try fields.optionalUnsignedPair(a, tree, rotation, .{ "centerX", "centerY" }, 4096);
+    return .{
+        .angle = angle,
+        .rotate_image = try fields.boolean(a, flag, 4096),
+        .current = .{ size[0] orelse return null, size[1] orelse return null },
+        .center = .{ center[0] orelse return null, center[1] orelse return null },
+    };
+}
 
 pub fn observe(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !Observed {
     var image_node: ?usize = null;
@@ -50,6 +81,10 @@ pub fn observe(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !O
     if (tree.elements[image].first_child != null or !gaps.empty(tree, image)) return error.UnsupportedPictureImageContent;
 
     var result: Observed = .{ .image_node = image };
+    result.quarter_turn = quarterTurn(a, tree, picture) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => null,
+    };
     var tag = try attrs.parseStartTag(a, tree, image);
     defer tag.deinit(a);
     for (tag.attributes) |attribute| {
@@ -206,4 +241,24 @@ test "picture hairline requires one exact direct undecorated line and no unsuppo
         try std.testing.expectEqual(.unsupported, unsupported.border_state);
         try std.testing.expectEqual(@as(?u32, null), unsupported.hairline_rgb);
     }
+}
+
+test "picture quarter turn keeps the switch, dimensions and center on their own picture" {
+    const a = std.testing.allocator;
+    const source =
+        \\<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core">
+        \\<hp:pic><hp:curSz width="400" height="600"/><hp:rotationInfo angle="90" centerX="300" centerY="200" rotateimage="1"/><hc:img/></hp:pic>
+        \\<hp:pic><hp:curSz width="500" height="700"/><hp:rotationInfo angle="270" centerX="350" centerY="250" rotateimage="0"/><hc:img/></hp:pic>
+        \\<hp:pic><hp:curSz width="400" height="600"/><hp:rotationInfo angle="90" centerX="300" centerY="200"/><hc:img/></hp:pic>
+        \\<hp:pic><hp:curSz width="400" height="600"/><hp:rotationInfo angle="90" centerX="300" centerY="200" rotateimage="1"/><hp:rotationInfo/><hc:img/></hp:pic>
+        \\</hs:sec>
+    ;
+    var tree = try trees.parse(a, source, .section, 0, 0, .{});
+    defer tree.deinit(a);
+    const first = (try observe(a, &tree, 1)).quarter_turn.?;
+    try std.testing.expectEqualDeep(QuarterTurn{ .angle = 90, .rotate_image = true, .current = .{ 400, 600 }, .center = .{ 300, 200 } }, first);
+    const second = (try observe(a, &tree, 5)).quarter_turn.?;
+    try std.testing.expectEqualDeep(QuarterTurn{ .angle = 270, .rotate_image = false, .current = .{ 500, 700 }, .center = .{ 350, 250 } }, second);
+    try std.testing.expect((try observe(a, &tree, 9)).quarter_turn == null);
+    try std.testing.expect((try observe(a, &tree, 13)).quarter_turn == null);
 }

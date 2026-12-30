@@ -134,3 +134,47 @@ test('a picture hairline carries canonical RGB without changing legacy owner row
     assert.equal(invalid.imageSource.reason, 'InvalidPictureImageSource');
   }
 });
+
+test('그림의 회전 설정이 빠지거나 잘못된 경우에도 소속과 기존 그림 속성을 유지한다', () => {
+  const turn = { angle: 90, rotate_image: true, current: [400, 600], center: [300, 200] };
+  const decode = (quarter_turn) =>
+    decodePictureOwners(
+      wire([
+        {
+          ...row,
+          image_source: {
+            state: 'observed',
+            image_node: 8,
+            resource_id: 'image1',
+            bright_raw: null,
+            contrast_raw: null,
+            effect_raw: null,
+            alpha_raw: null,
+            unknown_attributes: 0,
+            effects_state: 'empty',
+            border_state: 'absent',
+            quarter_turn,
+          },
+        },
+      ]),
+      { includeImageSource: true },
+    )[0];
+  const before = decode(undefined);
+  assert.equal(before.imageSource.state, 'observed');
+  assert.deepEqual(decode(turn).imageSource.quarterTurn, {
+    angle: 90,
+    rotateImage: true,
+    current: [400, 600],
+    center: [300, 200],
+  });
+  assert.equal(decode({ ...turn, rotate_image: false }).imageSource.quarterTurn.rotateImage, false);
+  for (const patch of [
+    { angle: 180 },
+    { rotate_image: 1 },
+    { current: [5, -1] },
+    { center: [4, 0x100000000] },
+    { center: [100] },
+    { current: null },
+  ])
+    assert.deepEqual(decode({ ...turn, ...patch }), before);
+});

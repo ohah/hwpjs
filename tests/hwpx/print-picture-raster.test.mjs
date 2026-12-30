@@ -109,3 +109,92 @@ test('크기를 0보다 작게 줄인 그림은 뒤집지 않고 그 크기로 �
   assert.deepEqual(plan.corners[2], [3508, 1393]);
   assert.ok(Math.abs(plan.height - 1393 / 75) < 1e-9);
 });
+
+function uprightFrame(angle) {
+  const unit = [1, 0, 0, 0, 1, 0];
+  return {
+    pictureNode: 11,
+    paragraph: 2,
+    anchorUnit: 3,
+    owner: { paragraph: 2, anchorNode: 11, anchorUnit: 3 },
+    geometry: {
+      width: 600,
+      height: 400,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: false,
+    },
+    imageSource: {
+      state: 'observed',
+      borderState: 'absent',
+      effectsState: 'empty',
+      unknownAttributes: 0,
+      quarterTurn: { angle, rotateImage: true, current: [400, 600], center: [300, 200] },
+    },
+    crop: { clip: [0, 800, 0, 200], imageDimensions: [800, 200] },
+    transform: {
+      identity: false,
+      angle,
+      flip: [false, false],
+      reverse: false,
+      unknownMatrixNodes: 0,
+      matrices: [
+        { kind: 'translation', values: [...unit] },
+        { kind: 'scale', values: [0.5, 0, 0, 0, 0.5, 0] },
+        { kind: 'rotation', values: [...unit] },
+      ],
+    },
+    renderingCorners: [
+      [0, 0],
+      [400, 0],
+      [400, 100],
+      [0, 100],
+    ],
+  };
+}
+
+test('회전 행렬이 항등이고 현재 크기가 뒤바뀐 독립 그림은 바깥 틀에 바로 그린다', () => {
+  for (const angle of [90, 270]) {
+    const p = uprightFrame(angle);
+    const before = structuredClone(p);
+    assert.deepEqual(picturePaintPlan(p), { state: 'plain' });
+    assert.deepEqual(p, before);
+  }
+  const rotated = uprightFrame(90);
+  rotated.transform.matrices[2].values = [0, -1, 600, 1, 0, 0];
+  rotated.renderingCorners = [
+    [600, 0],
+    [600, 400],
+    [0, 400],
+    [0, 0],
+  ];
+  const plan = picturePaintPlan(rotated);
+  assert.equal(plan.state, 'quad');
+  assert.deepEqual(plan.corners, rotated.renderingCorners);
+});
+
+test('회전 여부와 틀을 확인할 수 없는 그림에는 회전각을 무시하지 않는다', () => {
+  for (const alter of [
+    (p) => delete p.imageSource.quarterTurn,
+    (p) => (p.imageSource.quarterTurn.rotateImage = false),
+    (p) => (p.imageSource.quarterTurn.angle = 270),
+    (p) => p.imageSource.quarterTurn.center[1]++,
+    (p) => p.imageSource.quarterTurn.current.reverse(),
+    (p) => (p.imageSource.effectsState = 'unsupported'),
+    (p) => (p.geometry.treatAsCharacter = true),
+    (p) => (p.geometry.widthRelative = 2),
+    (p) => p.owner.anchorNode++,
+    (p) => p.owner.anchorUnit++,
+    (p) => p.crop.clip[2]++,
+    (p) => (p.transform.flip[0] = true),
+    (p) => (p.transform.matrices[0].values[2] = 0.1),
+    (p) => (p.transform.matrices[1].values[4] = -1),
+    (p) => (p.transform.matrices[2].values[1] = 0.01),
+    (p) => (p.renderingCorners[1][1] = 1),
+    (p) => (p.renderingCornersError = 'MissingPictureTransform'),
+  ]) {
+    const p = uprightFrame(90);
+    alter(p);
+    assert.equal(picturePaintPlan(p).state, 'unsupported_transform', String(alter));
+  }
+});

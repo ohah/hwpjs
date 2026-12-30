@@ -3,6 +3,7 @@ import { pictureQuadTransform } from './picture-quad-transform.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 import { rotatedPicturePlan } from './rotated-picture-plan.mjs';
+import { hasPictureSourceErrors } from './picture-source-validation.mjs';
 
 function uprightPicture(corners) {
   const [width, height] = [0, 1].map((axis) => {
@@ -47,6 +48,8 @@ export function picturePaintPlan(picture) {
     transform.unknownMatrixNodes !== 0
   )
     return { state: 'unsupported_transform' };
+  if (border.state === 'none' && shadow.state === 'none' && uprightQuarterTurn(picture))
+    return { state: 'plain' };
   if (transform.angle !== 0)
     return border.state === 'none' && shadow.state === 'none'
       ? (rotatedPicturePlan(picture) ?? { state: 'unsupported_transform' })
@@ -64,4 +67,64 @@ export function picturePaintPlan(picture) {
       ? (rotatedPicturePlan(picture) ?? { state: 'unsupported_transform' })
       : { state: 'unsupported_transform' };
   return { state: 'quad', corners: picture.renderingCorners, width: a, height: d };
+}
+
+// 회전각이 남아 있어도 원본의 회전 행렬이 항등이면 그림은 똑바로 서 있습니다.
+// 한컴에서 확인한 독립 그림에 한해, 현재 크기와 중심이 바깥 틀을 가리킬 때만 적용합니다.
+function uprightQuarterTurn(picture) {
+  const { imageSource, geometry: g, transform, owner, crop } = picture;
+  const turn = imageSource?.quarterTurn;
+  if (
+    turn?.rotateImage !== true ||
+    turn.angle !== transform.angle ||
+    ![90, 270].includes(turn.angle) ||
+    imageSource.state !== 'observed' ||
+    imageSource.borderState !== 'absent' ||
+    !['absent', 'empty'].includes(imageSource.effectsState) ||
+    imageSource.unknownAttributes !== 0 ||
+    hasPictureSourceErrors(picture) ||
+    !owner ||
+    owner.anchorNode !== picture.pictureNode ||
+    owner.paragraph !== picture.paragraph ||
+    owner.anchorUnit !== picture.anchorUnit ||
+    g?.treatAsCharacter !== false ||
+    g.widthRelative !== 4 ||
+    g.heightRelative !== 2 ||
+    ![g.width, g.height].every((n) => Number.isInteger(n) && n > 0 && n <= 0xffffffff) ||
+    turn.current?.[0] !== g.height ||
+    turn.current[1] !== g.width ||
+    turn.center?.[0] * 2 !== g.width ||
+    turn.center[1] * 2 !== g.height
+  )
+    return false;
+  const same = (ary, expected) =>
+    Array.isArray(ary) && ary.length === expected.length && expected.every((v, i) => v === ary[i]);
+  const size = crop?.imageDimensions;
+  if (
+    !Array.isArray(size) ||
+    size.length !== 2 ||
+    !Array.from(size).every((n) => Number.isInteger(n) && n > 0) ||
+    !same(crop.clip, [0, size[0], 0, size[1]])
+  )
+    return false;
+  const matrices = transform.matrices;
+  if (!Array.isArray(matrices) || matrices.length !== 3) return false;
+  const [move, scale, rotate] = matrices;
+  const unit = [1, 0, 0, 0, 1, 0];
+  const x = scale?.values?.[0],
+    y = scale?.values?.[4];
+  if (
+    move?.kind !== 'translation' ||
+    !same(move.values, unit) ||
+    rotate?.kind !== 'rotation' ||
+    !same(rotate.values, unit) ||
+    scale?.kind !== 'scale' ||
+    !same(scale.values, [x, 0, 0, 0, y, 0]) ||
+    ![x, y].every((v) => Number.isFinite(v) && v > 0)
+  )
+    return false;
+  const quad = pictureQuadTransform(picture.renderingCorners);
+  if (quad.state !== 'mapped') return false;
+  const [a, b, c, d, e, f] = quad.matrix;
+  return a > 0 && d > 0 && b === 0 && c === 0 && e === 0 && f === 0;
 }
