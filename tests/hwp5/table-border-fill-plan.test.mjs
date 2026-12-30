@@ -197,3 +197,36 @@ test('원본에 내장된 15번 배경 그림은 셀에서만 비율을 유지�
   assert.equal(plan().error, 'UnsupportedHwp5TableImageOwner');
   assert.throws(read, /UnsupportedHwp5TableImageOwner/);
 });
+
+test('the table cone keeps color order, location and steps', () => {
+  const s = {
+    ...style(),
+    fill_flags: 4,
+    pattern: null,
+    additional_bytes: 1,
+    alpha: { pattern: null, gradient: 0, image: null },
+    gradient: {
+      kind: 3,
+      angle: 90,
+      center_x: 0,
+      center_y: 0,
+      blur: 50,
+      blur_center: 50,
+      colors: [0xffffcc, 0xffffff],
+      positions: [],
+    },
+  };
+  const original = structuredClone(s);
+  const plan = hwp5TableBorderPaintPlan(s);
+  assert.equal(plan.fill?.state, 'conical_gradient');
+  assert.equal(plan.fill.stops.length, 200);
+  assert.equal(plan.fill.stops[0].color, '#ccffff');
+  assert.equal(plan.fill.stops[99].color, '#ffffff');
+  assert.equal(plan.fill.stops.at(-1).color, '#ccffff');
+  for (const patch of [{ angle: 0 }, { center_x: 1 }, { center_y: 35 }, { positions: [1] }])
+    assert.equal(
+      hwp5TableBorderPaintPlan({ ...s, gradient: { ...s.gradient, ...patch } }).state,
+      'unavailable',
+    );
+  assert.deepEqual(s, original);
+});

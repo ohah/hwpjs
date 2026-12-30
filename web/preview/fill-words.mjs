@@ -10,6 +10,7 @@ const states = {
   linear_gradient: 'LINEAR',
   center_gradient: 'RADIAL',
   square_gradient: 'SQUARE',
+  conical_gradient: 'CONICAL',
 };
 const plain = (color) => /^#[0-9a-f]{6}$/i.test(color ?? '');
 const rgb = (color) => Number.parseInt(color.slice(1), 16);

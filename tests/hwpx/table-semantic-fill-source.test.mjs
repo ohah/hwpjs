@@ -466,3 +466,25 @@ test('a gradation beside a plain color is what is drawn, and the color stands in
   gradation.raw[4] = 'CONICAL';
   assert.deepEqual(selectedFillPlan(selected), { state: 'solid', color: '#112233' });
 });
+
+test('a top left 90 degree cone uses both halves of the projected palette', () => {
+  const s = genericGradient();
+  Object.assign(s.fill_report.nodes[0].raw, { 4: 'CONICAL', 5: '90' });
+  const sel = selected(s),
+    projection = tableSemanticFillProjection(s, sel);
+  const fill = selectedFillPlan(sel, projection.project);
+  assert.equal(fill.state, 'conical_gradient');
+  assert.deepEqual(fill.center, [0, 0]);
+  assert.deepEqual(
+    fill.stops.map((v) => v.offset),
+    [0, 0.125, 0.125, 0.375, 0.375, 0.5, 0.5, 0.625, 0.625, 0.875, 0.875, 1],
+  );
+  assert.equal(fill.stops[0].color, '#123456');
+  assert.equal(fill.stops[5].color, '#c08020');
+  assert.deepEqual(
+    fill.stops.map((v) => v.color),
+    fill.stops.map((v) => v.color).reverse(),
+  );
+  s.fill_report.nodes[0].raw[6] = '10';
+  assert.equal(selectedFillPlan(selected(s)).state, 'unavailable');
+});

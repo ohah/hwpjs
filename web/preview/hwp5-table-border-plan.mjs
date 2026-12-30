@@ -2,7 +2,7 @@ import { hwp5RadialCellFill } from './table-radial-fill.mjs';
 import { hwp5DiagonalDirections } from '../../js/table-diagonal-directions.mjs';
 import { tableDiagonalPaintPlan } from './table-diagonal-paint.mjs';
 import { colorrefCss } from './colorref-css.mjs';
-import { gradientStepStops } from './gradient-step-stops.mjs';
+import { gradientStepStops, supportsCone, topLeftCone } from './gradient-step-stops.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
 import { bulletPictureId } from '../../js/bullet-picture.mjs';
@@ -99,7 +99,10 @@ export function hwp5TableBorderPaintPlan(style, { cellImage = false } = {}) {
       style.pattern !== null ||
       (!hasImage && style.image !== null) ||
       style.additional_bytes !== 1 ||
-      ![1, 2, 4].includes(g.kind) ||
+      !(
+        [1, 2, 4].includes(g.kind) ||
+        (g.kind === 3 && supportsCone(g.angle, g.center_x, g.center_y))
+      ) ||
       !Array.isArray(g.positions) ||
       g.positions.length !== 0 ||
       !Array.isArray(g.colors) ||
@@ -119,15 +122,17 @@ export function hwp5TableBorderPaintPlan(style, { cellImage = false } = {}) {
       const stops = gradientStepStops(g.colors.map(colorrefCss), g.blur, g.blur_center);
       if (stops.length)
         fill =
-          g.kind !== 1
-            ? {
-                state: g.kind === 4 ? 'square_gradient' : 'center_gradient',
-                ...(g.kind === 4 && { angle: g.angle }),
-                center: [g.center_x / 100, g.center_y / 100],
-                stops,
-                rasterParity: 'unverified',
-              }
-            : { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
+          g.kind === 3
+            ? topLeftCone(stops)
+            : g.kind !== 1
+              ? {
+                  state: g.kind === 4 ? 'square_gradient' : 'center_gradient',
+                  ...(g.kind === 4 && { angle: g.angle }),
+                  center: [g.center_x / 100, g.center_y / 100],
+                  stops,
+                  rasterParity: 'unverified',
+                }
+              : { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
     } catch {
       return fail('UnsupportedHwp5TableFill');
     }

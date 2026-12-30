@@ -92,9 +92,13 @@ export function withoutTextlessShapes(content) {
     const box = inlineShapeBox(source);
     const inner = Boolean(host.drawingText || host.drawingCaption);
     if (inner && !box) continue;
-    // The painter finds no page boxes for a floating line in a table cell.
+    // A cell line needs the validated attachment used by the page painter.
     const layered =
-      !(shape.line && host.tableCell) &&
+      (!(shape.line && host.tableCell) ||
+        (content.format === 'hwp5' &&
+          content.floatingDrawingAnchors?.some(
+            (a) => a.cellLine && a.node === node && place(a) === place(shape),
+          ))) &&
       source.geometry.treat_as_character === false &&
       [2, 3].includes(source.flow?.text_wrap);
     if (!box && !layered) continue;

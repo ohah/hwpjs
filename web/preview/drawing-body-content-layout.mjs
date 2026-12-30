@@ -1,4 +1,5 @@
 import { measureWithoutAnchors } from './anchor-unit-lookup.mjs';
+import { cellGroupOwner, cellGroupWithinPage } from './hwp5-cell-overlays.mjs';
 import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { drawingColumnContext } from './drawing-column-context.mjs';
 import { drawingRootSource, projectDrawingTextPage } from './drawing-text-page-projection.mjs';
@@ -74,7 +75,8 @@ function layoutDrawingBodyAttempt(
     return unavailable('UnsupportedDrawingPageObjects');
   if (content.drawingTextBindingErrors?.length || content.drawingTextSnapshotErrors?.length)
     return unavailable('AmbiguousDrawingPageContent');
-  const roots = new Map();
+  const roots = new Map(),
+    cellGroups = [];
   for (const drawing of content.drawings) {
     const root = drawingRootSource(drawing, content.containers);
     if (root.state !== 'selected') return root;
@@ -105,6 +107,13 @@ function layoutDrawingBodyAttempt(
       true,
       content.format === 'hwpx',
     );
+    if (policyReason === 'UnsupportedDrawingFlowWithText' && root.grouped) {
+      const host = cellGroupOwner(content, drawing, placementSource);
+      if (host) {
+        cellGroups.push({ host, placementSource });
+        continue;
+      }
+    }
     if (policyReason)
       return {
         ...unavailable('UnsupportedDrawingPagePolicy'),
@@ -254,6 +263,9 @@ function layoutDrawingBodyAttempt(
   );
   if (body.state !== 'paginated') return { ...body, layoutStage: 'drawing-body' };
   if (body.limited) return unavailable('DrawingPageLayoutLimit');
+  for (const { host, placementSource } of cellGroups)
+    if (!cellGroupWithinPage(host, placementSource, body.rows))
+      return unavailable('UnsupportedDrawingPagePolicy');
   for (const drawing of bodyContent.cellFloatingDrawingSources)
     if (
       body.cellFloatingDrawingReservations?.filter(

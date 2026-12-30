@@ -1,3 +1,4 @@
+import { cellOverlayPosition } from './hwp5-cell-overlays.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { sourceDisplayPosition } from './text-offsets.mjs';
 
@@ -41,10 +42,24 @@ export function withHwp5LineOverlayAnchors(content) {
     const owners = content.paragraphs.filter(
       (p) => p.section === line.section && p.paragraph === line.hostParagraph,
     );
+    const cellLine =
+      owners[0]?.tableCell &&
+      cellOverlayPosition(source) &&
+      !content.lineErrors?.length &&
+      content.lines?.filter(
+        (l) =>
+          l.section === line.section &&
+          l.anchorNode === line.componentNode &&
+          l.paragraph === line.hostParagraph &&
+          l.anchorUnit === line.anchorUnit &&
+          !l.groupContext &&
+          l.state === 'located' &&
+          !l.placementError,
+      ).length === 1;
     if (
       owners.length !== 1 ||
       owners[0].clipped ||
-      owners[0].tableCell ||
+      (owners[0].tableCell && !cellLine) ||
       owners[0].drawingText ||
       owners[0].text?.[line.anchorUnit] !== '\ufffc' ||
       !Number.isSafeInteger(line.anchorUnit) ||
@@ -75,6 +90,7 @@ export function withHwp5LineOverlayAnchors(content) {
       paragraph: line.hostParagraph,
       anchorUnit: line.anchorUnit,
       node: line.componentNode,
+      ...(cellLine && { cellLine: true }),
     });
   }
   if (!anchors.length) return content;

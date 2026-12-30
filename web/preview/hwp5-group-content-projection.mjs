@@ -90,7 +90,10 @@ export function assembleHwp5GroupContent(content) {
         row.owner_node === shape.source.component.owner_node,
     );
     if (styles.length !== 1) return fail('MissingHwp5GroupPaintSource');
-    const paint = hwp5DrawingPaintPlan(styles[0]);
+    const style = structuredClone(styles[0]);
+    if (shape.source.rendering_polygon?.length === 2 && shape.source.polygon_closed === false)
+      style.openSegment = true;
+    const paint = hwp5DrawingPaintPlan(style);
     if (paint.state !== 'planned') return paint;
     const bindings = text.bindings.filter(
       (row) => row.section === shape.section && row.drawingNode === shape.drawingNode,
@@ -121,7 +124,7 @@ export function assembleHwp5GroupContent(content) {
     const current = {
       ...shape,
       source,
-      hwp5Style: structuredClone(styles[0]),
+      hwp5Style: style,
       fillPlan: paint.fill,
       ...(groupedTextboxInsetsSource ? { groupedTextboxInsetsSource: true } : {}),
       ...(groupedTextboxInsetsSource && source.text.margins.every((margin) => margin === 0)

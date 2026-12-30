@@ -7,6 +7,7 @@ import { drawingRotatedGeometry, knownTurn } from './drawing-rotated-geometry.mj
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingPathPoints } from './drawing-path-points.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { groupedPaintLayer, reservesGroup } from './grouped-paint-layer.mjs';
@@ -153,13 +154,34 @@ export function previewRectangleLayers(content, layout, unreserved) {
       reject('MissingRectanglePaintOrder');
       continue;
     }
+    // An open two-point polygon can have zero height or width after its
+    // transform. Its endpoints are relative to the group, not a child quad.
+    const segment =
+      grouped &&
+      source.rendering_polygon?.length === 2 &&
+      source.polygon_closed === false &&
+      source.stroke?.style === 1 &&
+      source.stroke.width > 0 &&
+      (source.hwpxPolygon === true || source.hwp5Polygon === true);
+    const reference = segment
+      ? drawingPageReference({ ...drawing, source: root }, content.paragraphs, view.rows)
+      : selected;
+    if (reference.state !== 'selected') {
+      reject(reference.error);
+      continue;
+    }
     const placement = grouped
-      ? source.hwpxPolygon === true
-        ? placeGroupedRoot(root, selected.host.referenceBoxes, selected.host, {
-            section: drawing.section,
-            paragraph: drawing.hostParagraph,
-            unit: drawing.anchorUnit,
-          })
+      ? source.hwpxPolygon === true || segment
+        ? placeGroupedRoot(
+            root,
+            segment ? reference.boxes : selected.host.referenceBoxes,
+            selected.host,
+            {
+              section: drawing.section,
+              paragraph: drawing.hostParagraph,
+              unit: drawing.anchorUnit,
+            },
+          )
         : projectGroupedRectangle(drawing, root, content.paragraphs, view.rows)
       : inline
         ? placeInlineShape(drawing, inline, view.rows)
@@ -204,7 +226,7 @@ export function previewRectangleLayers(content, layout, unreserved) {
     const original = placement.origin ?? placement.rectangle;
     const origin = shiftY === 0 ? original : { ...original, y: original.y + shiftY };
     let rectangle = placement.rectangle;
-    if (source.hwpxPolygon === true) {
+    if (source.hwpxPolygon === true || segment) {
       const points = drawingPathPoints(source, origin);
       if (!points) {
         reject('InvalidPolygonPath');
@@ -215,6 +237,12 @@ export function previewRectangleLayers(content, layout, unreserved) {
       const x = Math.min(...xs),
         y = Math.min(...ys);
       rectangle = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+      if (segment && (rectangle.width === 0 || rectangle.height === 0) && fill.state === 'none') {
+        // A flat cap stops at the endpoint. Only the perpendicular axis grows.
+        const width = hwpUnitPixels(source.stroke.width);
+        if (rectangle.width === 0) rectangle = { ...rectangle, x: x - width / 2, width };
+        else rectangle = { ...rectangle, y: y - width / 2, height: width };
+      }
       if (rectangle.width <= 0 || rectangle.height <= 0) {
         reject('DegeneratePolygonBounds');
         continue;

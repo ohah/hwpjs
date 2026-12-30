@@ -24,6 +24,17 @@ function projectedPolygon(paragraph, value) {
       !(wrap === 0 ? [0, 1, 2, 3].includes(source.flow.text_flow) : source.flow.text_flow === 0))
   )
     return null;
+  const segment =
+    group?.depth === 1 &&
+    group.root_anchor === group.parent_container &&
+    value.points.length === 2 &&
+    value.end_cap === 'FLAT' &&
+    value.curved === false &&
+    source.stroke_style === 1 &&
+    source.stroke?.style === 1 &&
+    source.stroke.width > 0 &&
+    source.stroke_error === null &&
+    source.paint?.shadow_type === 0;
   if (
     value.has_owned_content ||
     paragraph.clipped ||
@@ -37,7 +48,8 @@ function projectedPolygon(paragraph, value) {
     rendering.matrix_error !== null ||
     !knownTurn(rendering) ||
     // Two points make a line, which has nothing to fill.
-    value.points.length < (group === null && !inline && source.paint?.fill_node === null ? 2 : 3) ||
+    value.points.length <
+      (segment || (group === null && !inline && source.paint?.fill_node === null) ? 2 : 3) ||
     value.points.some(({ x, y }) => x === null || y === null)
   )
     return null;
@@ -57,6 +69,8 @@ function projectedPolygon(paragraph, value) {
   const first = value.points[0],
     last = value.points.at(-1);
   const closed = first.x === last.x && first.y === last.y;
+  if (segment && (closed || (points[0][0] === points[1][0] && points[0][1] === points[1][1])))
+    return null;
   if (group && closed && points.length < 4) return null;
   const cap = value.end_cap === 'ROUND' ? 'round' : value.end_cap === 'SQUARE' ? 'square' : 'butt';
   return {

@@ -1,7 +1,7 @@
 import { opaqueAlpha, selectedSolidFill } from './drawing-solid-fill.mjs';
 import { selectedGradientSource } from './drawing-gradient-source.mjs';
 import { selectedPatternFill } from './drawing-pattern-fill.mjs';
-import { gradientStepStops } from './gradient-step-stops.mjs';
+import { gradientStepStops, supportsCone, topLeftCone } from './gradient-step-stops.mjs';
 
 /**
  * Files converted from HWP 3 keep a plain color beside a gradation. The gradation is what the shape
@@ -32,7 +32,7 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   let source = selectedGradientSource(selected);
   if (source.state !== 'gradient_source') return source;
   if (
-    !['LINEAR', 'RADIAL', 'SQUARE'].includes(source.type) ||
+    !['LINEAR', 'RADIAL', 'SQUARE', 'CONICAL'].includes(source.type) ||
     !opaqueAlpha(source.alpha) ||
     !/^-?\d+$/.test(source.angle ?? '') ||
     !/^\d+$/.test(source.step ?? '') ||
@@ -43,6 +43,7 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   const center = source.center.map((value) => (/^\d+$/.test(value ?? '') ? Number(value) : NaN));
   if (
     !Number.isSafeInteger(angle) ||
+    (source.type === 'CONICAL' && !supportsCone(angle, ...center)) ||
     (source.type !== 'LINEAR' && !center.every((value) => value <= 100))
   )
     return { state: 'unavailable', error: 'UnsupportedDrawingGradientPlan' };
@@ -51,6 +52,7 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   try {
     const stops = gradientStepStops(source.colors, Number(source.step), Number(source.stepCenter));
     if (!stops.length) return { state: 'none' };
+    if (source.type === 'CONICAL') return topLeftCone(stops);
     return source.type !== 'LINEAR'
       ? {
           state: source.type === 'SQUARE' ? 'square_gradient' : 'center_gradient',

@@ -9,6 +9,18 @@ export function drawingFillPlan(content, drawing) {
     return plan.state === 'planned' ? plan.fill : plan;
   }
   const fill = selectedFillPlan(selectDrawingBrush(content, drawing));
+  const source = drawing.source;
+  if (
+    source?.hwpxPolygon === true &&
+    source.group_context &&
+    source.rendering_polygon?.length === 2 &&
+    source.polygon_closed === false &&
+    source.stroke?.style === 1 &&
+    source.stroke.width > 0 &&
+    source.paint?.shadow_type === 0 &&
+    fill.state === 'conical_gradient'
+  )
+    return { state: 'none' };
   const shadow = parallelShadow(drawing.source?.paint);
   return shadow && !['none', 'unavailable'].includes(fill.state) ? { ...fill, shadow } : fill;
 }

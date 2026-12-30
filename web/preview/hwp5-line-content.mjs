@@ -114,13 +114,36 @@ export function attachHwp5Lines(editor, content) {
           attributes = style.border.attributes.raw,
           stroke = hwp5StrokeDisplay(style.border),
           referencePlan = stroke && arrowPlan(endpoint, attributes, stroke);
+        // Table 92's direction correction only reverses the endpoints.
+        // An undecorated horizontal or vertical stroke looks the same either way.
+        const axisReversal =
+          !group &&
+          style.fileVersion === 0x05010001 &&
+          endpoint.attributes === 1 &&
+          referencePlan === undefined &&
+          root.source.rotation_angle === 0 &&
+          endpoint.points[0].some((v, i) => v === endpoint.points[1][i]);
+        // The source of these cell lines has rotateimage set without any rotation.
+        // Native already applied its scale and the two cancelling translations.
+        const cellLine =
+          !group &&
+          style.fileVersion === 0x05010001 &&
+          root.source.flags === 0x046a6310 &&
+          root.source.component_attributes === 0x80000 &&
+          root.source.rotation_angle === 0 &&
+          root.source.matrix_pairs === 1 &&
+          root.source.component_extra_bytes === 43 &&
+          content.paragraphs.some(
+            (p) => p.section === section && p.paragraph === root.hostParagraph && p.tableCell,
+          );
         if (
-          endpoint.attributes !== 0 ||
+          (endpoint.attributes !== 0 && !axisReversal) ||
           endpoint.extra_nonzero ||
           ![0, 2].includes(endpoint.extra_bytes) ||
           (group
             ? group.component.attributes !== 0 || group.component.rotation_angle !== 0
             : (root.source.component_attributes & ~3) !== 0 &&
+              !cellLine &&
               !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
           style.borderLayout !== 'observed13' ||
           tail.state !== 'selected' ||

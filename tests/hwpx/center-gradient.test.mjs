@@ -1,7 +1,7 @@
 // Radial fills of shapes: the first color at the center, the last one at the farthest corner.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { paintDrawingFill } from '../../web/preview/drawing-fill-paint.mjs';
+import { paintDrawingFill, drawingFillStyle } from '../../web/preview/drawing-fill-paint.mjs';
 import { validDrawingFill } from '../../web/preview/drawing-fill-validation.mjs';
 import { paintEllipse } from '../../web/preview/ellipse-paint.mjs';
 
@@ -74,4 +74,37 @@ test('a gradient needs a center inside the shape and ordered colors', () => {
     { stops: fill.stops.slice(1) },
   ])
     assert.equal(validDrawingFill({ ...fill, ...change }), false, JSON.stringify(change));
+});
+
+test('a cone starts on the upward ray at the box origin, with no linear fallback', () => {
+  const cone = { ...fill, state: 'conical_gradient', angle: 90, center: [0, 0] };
+  const box = { x: 21, y: 43, width: 91, height: 57 },
+    calls = [];
+  const paint = {
+    addColorStop(...stop) {
+      calls.push(stop);
+    },
+  };
+  assert.equal(
+    drawingFillStyle(
+      {
+        createConicGradient(...args) {
+          calls.push(args);
+          return paint;
+        },
+      },
+      cone,
+      box,
+    ),
+    paint,
+  );
+  assert.deepEqual(calls, [
+    [-Math.PI / 2, 21, 43],
+    [0, '#ffffff'],
+    [1, '#008000'],
+  ]);
+  assert.equal(drawingFillStyle({}, cone, box), null);
+  assert.equal(validDrawingFill(cone), true);
+  assert.equal(validDrawingFill({ ...cone, angle: 270 }), false);
+  assert.equal(validDrawingFill({ ...cone, center: [1, 0] }), false);
 });

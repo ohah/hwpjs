@@ -10,9 +10,11 @@ export function drawingFillStyle(ctx, fill, box, createPatternCanvas) {
   if (fill.state === 'solid') return fill.color;
   if (fill.state === 'pattern') return createDrawingPattern(ctx, fill, createPatternCanvas) || null;
   const gradient =
-    fill.state === 'center_gradient'
-      ? centerGradient(ctx, fill, box)
-      : linearGradient(ctx, fill, box);
+    fill.state === 'conical_gradient'
+      ? ctx.createConicGradient?.(-Math.PI / 2, box.x, box.y)
+      : fill.state === 'center_gradient'
+        ? centerGradient(ctx, fill, box)
+        : linearGradient(ctx, fill, box);
   if (!gradient) return null;
   for (const stop of fill.stops) gradient.addColorStop(stop.offset, stop.color);
   return gradient;

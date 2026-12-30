@@ -1,6 +1,6 @@
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
-import { gradientStepStops } from './gradient-step-stops.mjs';
+import { gradientStepStops, supportsCone, topLeftCone } from './gradient-step-stops.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { parallelShadow } from './drawing-shadow-policy.mjs';
@@ -76,7 +76,10 @@ export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
     const center = [g?.center_x, g?.center_y];
     if (
       !g ||
-      ![1, 2, 4].includes(g.kind) ||
+      !(
+        [1, 2, 4].includes(g.kind) ||
+        (g.kind === 3 && supportsCone(g.angle, g.center_x, g.center_y))
+      ) ||
       (g.kind !== 1 && !center.every((v) => Number.isInteger(v) && v >= 0 && v <= 100)) ||
       g.positions.length !== 0 ||
       g.blur_center === null
@@ -86,19 +89,30 @@ export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
       const stops = gradientStepStops(g.colors.map(color), g.blur, g.blur_center);
       fill = !stops.length
         ? { state: 'none' }
-        : g.kind !== 1
-          ? {
-              state: g.kind === 4 ? 'square_gradient' : 'center_gradient',
-              ...(g.kind === 4 && { angle: g.angle }),
-              center: center.map((v) => v / 100),
-              stops,
-              rasterParity: 'unverified',
-            }
-          : { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
+        : g.kind === 3
+          ? topLeftCone(stops)
+          : g.kind !== 1
+            ? {
+                state: g.kind === 4 ? 'square_gradient' : 'center_gradient',
+                ...(g.kind === 4 && { angle: g.angle }),
+                center: center.map((v) => v / 100),
+                stops,
+                rasterParity: 'unverified',
+              }
+            : { state: 'linear_gradient', angle: g.angle, stops, rasterParity: 'unverified' };
     } catch (error) {
       return fail(error.message);
     }
   } else return fail('UnsupportedHwp5DrawingFill');
+  // The writer retains the brush of a two-point open polygon along with
+  // the brush of the enclosing rectangle. Only the stroke has an area.
+  if (
+    style.openSegment === true &&
+    fill.state === 'conical_gradient' &&
+    line === 1 &&
+    stroke.width > 0
+  )
+    fill = { state: 'none' };
   const paint = {
     shadow_type: tail.shadowType,
     ...(tail.shadow && { shadow: tail.shadow, hollow: fill.state === 'none' }),

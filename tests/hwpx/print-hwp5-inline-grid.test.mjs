@@ -9,6 +9,7 @@ import {
   withHwp5LineOverlayAnchors,
   hasOnlyHwp5TableLineOverlays,
 } from '../../web/preview/hwp5-line-overlay-anchors.mjs';
+import { cellGroupOwner, cellGroupWithinPage } from '../../web/preview/hwp5-cell-overlays.mjs';
 import { attachHwp5Lines } from '../../web/preview/hwp5-line-content.mjs';
 import { previewLineLayers } from '../../web/preview/line-layers.mjs';
 import { linePaintPoints } from '../../web/preview/line-paint.mjs';
@@ -166,4 +167,61 @@ test('a label in plain Malgun Gothic takes the squares that Hancom Office gives 
   const span = (a, b) => widths.slice(a, b).reduce((sum, w) => sum + w, 0) / em;
   assert.ok(Math.abs(span(1, 10) - 7.5) < 1e-9);
   assert.ok(Math.abs(span(10, 16) - 4) < 1e-9);
+});
+
+test('a paragraph relative group in a table cell must fit the current page', () => {
+  const host = { section: 0, paragraph: 89, text: '\ufffc', tableCell: { tableNode: 393 } };
+  const root = {
+    section: 0,
+    componentNode: 404,
+    hostParagraph: 89,
+    anchorUnit: 0,
+    source: { kind_id: 0x24636f6e, flags: 0x046a6310 },
+  };
+  const drawing = {
+    section: 0,
+    hostParagraph: 89,
+    anchorUnit: 0,
+    source: { group_context: { root_anchor: 404, parent_container: 404, depth: 1 } },
+  };
+  const content = { format: 'hwp5', paragraphs: [host], hwp5Drawings: [root] };
+  const placement = {
+    position: { relations: [2, 3, 0, 0], flags: [false, true, true, null] },
+    geometry: {
+      treat_as_character: false,
+      width: 7500,
+      height: 3000,
+      horizontal_offset: 750,
+      vertical_offset: 0,
+    },
+    flow: { text_wrap: 3 },
+  };
+  const row = {
+    kind: 'text',
+    section: 0,
+    paragraph: 89,
+    tableNode: 393,
+    x: 20,
+    y: 40,
+    referenceBoxes: { page: { x: 10, y: 10, width: 120, height: 100 } },
+  };
+  assert.equal(cellGroupOwner(content, drawing, placement), host);
+  assert.equal(cellGroupWithinPage(host, placement, [row]), true);
+  for (const rows of [
+    [],
+    [row, row],
+    [{ ...row, x: 21 }],
+    [{ ...row, y: 71 }],
+    [{ ...row, tableNode: 392 }],
+    [{ ...row, referenceBoxes: {} }],
+  ])
+    assert.equal(cellGroupWithinPage(host, placement, rows), false);
+  for (const patch of [
+    { format: 'hwpx' },
+    { paragraphs: [host, host] },
+    { hwp5Drawings: [{ ...root, anchorUnit: 1 }] },
+    { paragraphs: [{ ...host, tableCell: null }] },
+  ])
+    assert.equal(cellGroupOwner({ ...content, ...patch }, drawing, placement), null);
+  assert.equal(cellGroupOwner(content, drawing, { ...placement, flow: { text_wrap: 0 } }), null);
 });

@@ -1,3 +1,4 @@
+import { supportsCone } from './gradient-step-stops.mjs';
 import { DRAWING_PATTERN_KINDS } from './drawing-pattern-fill.mjs';
 const color = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 export function validDrawingFill(fill) {
@@ -5,11 +6,15 @@ export function validDrawingFill(fill) {
   if (fill?.state === 'pattern')
     return DRAWING_PATTERN_KINDS.includes(fill.kind) && color(fill.background) && color(fill.color);
   const placed =
-    fill?.state === 'center_gradient' || fill?.state === 'square_gradient'
-      ? fill.center?.length === 2 &&
-        fill.center.every((value) => value >= 0 && value <= 1) &&
-        (fill.state === 'center_gradient' || Number.isFinite(fill.angle))
-      : fill?.state === 'linear_gradient' && Number.isFinite(fill.angle);
+    fill?.state === 'conical_gradient'
+      ? Array.isArray(fill.center) &&
+        fill.center.length === 2 &&
+        supportsCone(fill.angle, ...fill.center)
+      : fill?.state === 'center_gradient' || fill?.state === 'square_gradient'
+        ? fill.center?.length === 2 &&
+          fill.center.every((value) => value >= 0 && value <= 1) &&
+          (fill.state === 'center_gradient' || Number.isFinite(fill.angle))
+        : fill?.state === 'linear_gradient' && Number.isFinite(fill.angle);
   if (!placed || !Array.isArray(fill.stops) || fill.stops.length < 2) return false;
   let previous = -Infinity;
   for (const stop of fill.stops) {

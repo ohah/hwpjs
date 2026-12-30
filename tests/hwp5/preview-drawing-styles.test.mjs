@@ -164,7 +164,7 @@ test('only closed polygons can draw a zero-width solid line with a round cap', (
   assert.deepEqual(style, before);
 });
 
-function radialEllipse(style) {
+function ellipsePlan(style) {
   const kind = 0x24656c6c;
   const root = {
     section: 0,
@@ -274,13 +274,13 @@ test('a radial ellipse keeps the gradient when a plain base color accompanies it
     alpha: { ...plain.alpha, pattern: 0 },
   };
   const original = structuredClone(both);
-  const paint = radialEllipse(both);
+  const paint = ellipsePlan(both);
   assert.equal(paint?.fill.state, 'center_gradient');
   assert.deepEqual(paint.fill.center, [0.38, 0.3]);
   assert.equal(paint.fill.stops[0].color, '#ffffff');
   assert.equal(paint.fill.stops.at(-1).color, '#00ff80');
   assert.equal(paint.strokeEnabled, false);
-  assert.deepEqual(paint, radialEllipse(plain));
+  assert.deepEqual(paint, ellipsePlan(plain));
   assert.deepEqual(both, original);
   assert.equal(hwp5DrawingPaintPlan(both).error, 'UnsupportedHwp5DrawingFill');
   for (const patch of [
@@ -294,5 +294,68 @@ test('a radial ellipse keeps the gradient when a plain base color accompanies it
     { gradient: { ...gradient, colors: [0xffffff, 0xffffffff] } },
     { additional_bytes: 0 },
   ])
-    assert.equal(radialEllipse({ ...both, ...patch }), undefined, JSON.stringify(patch));
+    assert.equal(ellipsePlan({ ...both, ...patch }), undefined, JSON.stringify(patch));
+});
+
+test('a converted 5.1.0.1 solid ellipse of zero stored width keeps its hairline', () => {
+  const style = {
+    ...source,
+    border: { ...source.border, width: 0, color: 0xff, attributes: { raw: 0xc0000041 } },
+    borderLayout: 'observed13',
+    tailLayout: 'alpha_shadow_metadata',
+    fileVersion: 0x05010001,
+  };
+  const snapshot = structuredClone(style);
+  const expected = {
+    state: 'planned',
+    fill: { state: 'none' },
+    strokeEnabled: true,
+    strokeColor: '#ff0000',
+    lineWidth: 0.16,
+    dash: [],
+  };
+  assert.deepEqual(ellipsePlan(style), expected);
+  assert.deepEqual(ellipsePlan({ ...style, fileVersion: 0x05000400 }), expected);
+  for (const patch of [
+    { fileVersion: 0x05010000 },
+    { tailLayout: 'fill_only' },
+    { extra_bytes: 1 },
+    { shadow: { ...source.shadow, kind: 1 } },
+    { metadata: { ...source.metadata, shadow_alpha: 1 } },
+    { border: { ...style.border, attributes: { raw: 0xc0000042 } } },
+    { border: { ...style.border, color: 0xffffffff } },
+  ])
+    assert.equal(ellipsePlan({ ...style, ...patch }), undefined);
+  assert.deepEqual(style, snapshot);
+});
+
+test('an open group segment retains its brush without filling an area', () => {
+  const style = {
+    ...source,
+    fill_flags: 4,
+    gradient_colors: 2,
+    additional_bytes: 1,
+    alpha: { ...source.alpha, gradient: 0 },
+    gradient: {
+      kind: 3,
+      angle: 90,
+      center_x: 0,
+      center_y: 0,
+      blur: 50,
+      blur_center: 50,
+      colors: [0xffffcc, 0xffffff],
+      positions: [],
+    },
+  };
+  const before = structuredClone(style);
+  const rect = hwp5DrawingPaintPlan(style),
+    line = hwp5DrawingPaintPlan({ ...style, openSegment: true });
+  assert.equal(rect.fill.state, 'conical_gradient');
+  assert.deepEqual(line.fill, { state: 'none' });
+  assert.deepEqual(line.stroke, rect.stroke);
+  assert.equal(
+    hwp5DrawingPaintPlan({ ...style, gradient: { ...style.gradient, angle: 30 } }).state,
+    'unavailable',
+  );
+  assert.deepEqual(style, before);
 });
