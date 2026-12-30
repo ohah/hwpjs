@@ -29,7 +29,7 @@ export function projectOverlayTablePage(
     geometry.width_relative !== 4 ||
     geometry.height_relative !== 2 ||
     source.text_flow !== 0 ||
-    // What lies over or under the text is in one piece, whatever is stored for a table in it.
+    // The body compositor checks this intact placement before considering a page split.
     !['none', 'table', 'cell'].includes(table.pagination?.page_break) ||
     typeof source.allow_overlap !== 'boolean' ||
     table.sourceCaption ||

@@ -1,3 +1,4 @@
+import { blockTable } from './block-table-source.mjs';
 import { layoutInlineGroupTableCells } from './inline-group-table-cell-layout.mjs';
 import { sourceInlineTableCollisionFootprints } from './source-inline-table-collision-footprints.mjs';
 import { outsideMarginPixels } from './picture-placement.mjs';
@@ -13,6 +14,66 @@ export const isOverlayTable = (table) =>
   table?.parentTableNode == null &&
   table.sourceGeometry?.geometry?.treat_as_character === false &&
   [2, 3].includes(table.sourceGeometry.text_wrap);
+
+// A front table can continue before a hard page break without displacing
+// body text. Use the normal cell paginator only after the intact placement
+// proves that the table runs off the page. Keep the source and its paint order.
+function continueFrontTable(content, table, placed, reference, paginate) {
+  const source = table.sourceGeometry;
+  const page = reference.referenceBoxes.page;
+  if (
+    source.text_wrap !== 3 ||
+    source.flow_with_text !== true ||
+    source.allow_overlap !== false ||
+    source.hold_anchor === true ||
+    source.vertical_relative !== 2 ||
+    source.vertical_alignment !== 0 ||
+    source.horizontal_relative !== 3 ||
+    source.horizontal_alignment !== 0 ||
+    source.geometry.vertical_offset !== 0 ||
+    source.geometry.horizontal_offset !== 0 ||
+    table.pagination.page_break !== 'cell' ||
+    table.rows < 2 ||
+    placed.rectangle.y + placed.rectangle.height <= page.y + page.height
+  )
+    return;
+  const body = content.paragraphFlows?.filter(
+    (flow) => flow.section === table.section && flow.top_level === true && flow.host === 'body',
+  );
+  if (!body) return;
+  const index = body.findIndex((flow) => flow.paragraph === table.hostParagraph);
+  if (index < 0 || body[index].single_column !== true) return;
+  const next = body[index + 1];
+  if (
+    next?.page_break !== true ||
+    next.single_column !== true ||
+    next.column_break !== false ||
+    !content.paragraphs.some(
+      (p) =>
+        p.section === table.section && p.paragraph === table.hostParagraph && p.text === '\ufffc',
+    )
+  )
+    return;
+
+  const split = paginate({
+    ...content,
+    tables: content.tables.map((t) => (t === table ? blockTable(t) : t)),
+  });
+  if (split?.state !== 'paginated' || split.limited) return;
+  const owns = (item) => item.section === table.section && item.tableNode === table.tableNode;
+  const boxes = split.boxes?.filter(owns);
+  if (!boxes?.length || !boxes.some((box) => box.pageOrdinal > reference.pageOrdinal)) return;
+  const tag = (item) =>
+    owns(item)
+      ? {
+          ...item,
+          tablePaintLayer: placed.tablePaintLayer,
+          tablePaintZOrder: placed.tablePaintZOrder,
+          positionOwnerTableNode: table.tableNode,
+        }
+      : item;
+  return { ...split, rows: split.rows.map(tag), boxes: split.boxes.map(tag) };
+}
 
 /** Paginate normal body first; overlay cells never become cursor reservations. */
 export function layoutOverlayTableBody(
@@ -201,6 +262,16 @@ export function layoutOverlayTableBody(
       maxRows: remaining,
     });
     if (placed.state !== 'placed') return { ...placed, tableNode: table.tableNode };
+    if (
+      removed.size === 1 &&
+      !measureCellFlow &&
+      !content.pictures?.some((p) => local.has(`${p.section}:${p.paragraph}`))
+    ) {
+      const split = continueFrontTable(content, table, placed, reference, (body) =>
+        layoutBody(body, measure, maxRows),
+      );
+      if (split) return split;
+    }
     const [left, right, top, bottom] = outsideMarginPixels(source.out_margin);
     overlayBounds.set(`${table.section}:${table.tableNode}`, {
       table,

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { layoutTableBodyContent } from '../../web/preview/table-body-content-layout.mjs';
 import { readFileSync } from 'node:fs';
 import { workerCanvasHarness } from '../canvas/worker-harness.mjs';
@@ -87,6 +88,86 @@ function fixture() {
     ],
   };
 }
+
+function frontTableFixture() {
+  const content = fixture();
+  content.pageSettings[0].height = 15000;
+  const [table] = content.tables;
+  content.tables = [table];
+  Object.assign(table.sourceGeometry, {
+    text_wrap: 3,
+    z_order: 4,
+    horizontal_relative: 3,
+    affect_line_spacing: false,
+    hold_anchor: false,
+  });
+  table.rows = 3;
+  table.sourceGeometry.geometry.height = 18000;
+  table.pagination.page_break = 'cell';
+  table.cells = [0, 1, 2].map((row) => ({
+    ...table.cells[0],
+    listNode: 11 + row,
+    row,
+    paragraphs: [row + 1],
+  }));
+  content.paragraphs = [
+    content.paragraphs[0],
+    ...table.cells.map((cell, i) => ({
+      section: 0,
+      paragraph: i + 1,
+      text: 'line' + i,
+      tableCell: { tableNode: 1, listNode: cell.listNode },
+    })),
+    { section: 0, paragraph: 4, text: 'next' },
+  ];
+  content.paragraphFlows = content.paragraphs.map((p) => ({
+    ...content.paragraphFlows[p.tableCell ? 1 : 0],
+    paragraph: p.paragraph,
+    page_break: p.paragraph === 4,
+  }));
+  return content;
+}
+
+test('a front table continues on paper before the next forced page, retaining its layer', () => {
+  const content = frontTableFixture();
+  const before = structuredClone(content);
+  const layout = () =>
+    layoutPageContent(content, (text) => ({ width: text.length * 4, height: 12 }), 100);
+  const result = layout();
+  assert.equal(result.state, 'paginated', result.error);
+  assert.equal(result.pages.length, 3);
+  const rows = result.rows.filter((row) => row.tableNode === 1);
+  assert.deepEqual(
+    rows.map((row) => [row.pageOrdinal, row.text]),
+    [
+      [0, 'line0'],
+      [0, 'line1'],
+      [1, 'line2'],
+    ],
+  );
+  assert.deepEqual(
+    result.boxes.map((box) => box.pageOrdinal),
+    [0, 0, 1],
+  );
+  for (const item of [...rows, ...result.boxes]) {
+    const paper = result.pages[item.pageOrdinal].paper;
+    assert(item.y + item.height <= paper.y + paper.height);
+    assert.equal(item.tablePaintLayer, 'front');
+    assert.equal(item.tablePaintZOrder, 4);
+    assert.equal(item.positionOwnerTableNode, 1);
+  }
+  assert.equal(result.rows.find((row) => row.text === 'next').pageOrdinal, 2);
+  assert.equal(result.tableAnchors.length, 1);
+  assert.deepEqual(content, before);
+  content.paragraphFlows.at(-1).page_break = false;
+  assert.equal(layout().rows.find((row) => row.text === 'next').pageOrdinal, 0);
+  content.paragraphFlows.at(-1).page_break = true;
+  content.tables[0].pagination.page_break = 'none';
+  assert.equal(layout().pages.length, 2);
+  content.tables[0].pagination.page_break = 'cell';
+  content.tables[0].sourceGeometry.flow_with_text = false;
+  assert.equal(layout().pages.length, 2);
+});
 
 test('nested inline child is measured inside its parent and projected exactly once', () => {
   const content = fixture(),
