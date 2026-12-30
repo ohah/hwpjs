@@ -12,7 +12,7 @@ function child(mode: 'race' | 'unknown') {
     (async () => {
       const { createHash } = await import('node:crypto');
       const { readFileSync } = await import('node:fs');
-      const { createWasmModuleLoader, readKnownNativeModule } = await import(${JSON.stringify(moduleURL)});
+      const load = () => import(${JSON.stringify(moduleURL)});
       const hash = value => createHash('sha256').update(value).digest('hex');
       const marker = Buffer.from('NoExclusiveTextDelta');
       const name = Buffer.from('ownership');
@@ -20,6 +20,7 @@ function child(mode: 'race' | 'unknown') {
       const fallback = Buffer.concat([Buffer.from([0,97,115,109,1,0,0,0]),Buffer.from([0,payload.length]),payload]);
       const mode = ${JSON.stringify(mode)};
       if (mode === 'unknown') {
+        const { createWasmModuleLoader, readKnownNativeModule } = await load();
         const unknown = new Uint8Array([0,97,115,109,1,0,0,0]);
         const module = await createWasmModuleLoader({fetch:async()=>new Response(unknown)})();
         const report = {mode,sha:hash(unknown),known:readKnownNativeModule(module)??null,nativeModule:module instanceof WebAssembly.Module};
@@ -48,6 +49,8 @@ function child(mode: 'race' | 'unknown') {
         },
       });
       try {
+        // The qualified module path binds WebAssembly.compile at import time.
+        const { createWasmModuleLoader, readKnownNativeModule } = await load();
         compiled = await createWasmModuleLoader({fetch:async()=>({ok:true,arrayBuffer:async()=>external.buffer})})();
         report.nativeModule = compiled instanceof WebAssembly.Module;
         report.known = readKnownNativeModule(compiled)??null;
