@@ -594,6 +594,26 @@ test('Hancom dotted line units share half-em measurement and seven-dot paint', a
   assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
 });
 
+test('converted HFT dotted lines and seals keep their width without a default face name', () => {
+  for (const [code, key] of [
+    [0xf081c, 'dots'],
+    [0xf012b, 'seal'],
+  ]) {
+    const { c, p } = hancomSymbolFixture(code);
+    const display = () => createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text);
+    const reference = display();
+    assert(reference[key]);
+    const meta = c.fontFaceMetadata[0];
+    Object.assign(meta, { attributes: 0x42, defaultName: null });
+    assert.deepEqual(display(), reference);
+    meta.defaultName = 'unexpected';
+    assert.equal(display(), null);
+    meta.defaultName = null;
+    meta.attributes = 0x41;
+    assert.equal(display(), null);
+  }
+});
+
 test('Hancom seal has its source one-em advance and a circle with a visible 인', async () => {
   const { canvasGlyphGeometry, paintCanvasGlyph } =
     await import('../../web/preview/canvas-glyph-geometry.mjs');

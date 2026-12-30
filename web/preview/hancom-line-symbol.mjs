@@ -128,7 +128,9 @@ function hancomSymbolFont(format, source) {
     source.language === 'other' &&
     metadata?.substitute === null &&
     (format === 'hwp5'
-      ? metadata.attributes === 0x62
+      ? // Table 20: conversion can omit the default font name (bit 0x20).
+        metadata.attributes === 0x62 ||
+        (metadata.attributes === 0x42 && metadata.defaultName === null)
       : metadata.format === 'hwpx' &&
         metadata.font?.face === source.name &&
         metadata.font.type === 'HFT' &&

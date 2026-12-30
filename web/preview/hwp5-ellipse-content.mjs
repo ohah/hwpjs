@@ -7,11 +7,11 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceDisplayPosition } from './text-offsets.mjs';
 
 const ellipseKind = 0x24656c6c;
-const observedHairlineVersion = 0x05000400;
 
 function isObservedHairlineBase(style) {
   return (
-    style?.fileVersion === observedHairlineVersion &&
+    (style?.fileVersion === 0x05000400 ||
+      (style?.fileVersion === 0x05010001 && style.shadow?.kind === 0)) &&
     style.borderLayout === 'observed13' &&
     style.tailLayout === 'alpha_shadow_metadata' &&
     style.fill_known &&
@@ -37,7 +37,7 @@ function observedHairlinePaint(style) {
     fill: { state: 'none' },
     strokeEnabled: true,
     strokeColor,
-    // The paired 5.0.4.0 export uses a solid 0.12 pt stroke for this source profile.
+    // Each paired 5.0.4.0 and 5.1.0.1 export uses a solid 0.12 pt stroke for this source profile.
     lineWidth: 0.16,
     dash: [],
   };
