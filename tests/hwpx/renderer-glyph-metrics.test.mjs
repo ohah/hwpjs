@@ -694,3 +694,63 @@ test('a 10pt HFT Myeongjo rule keeps its source advance and a thin continuous li
   c.fontFaceMetadata[0].substitute = '대체';
   assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
 });
+
+test('HWPX 자동 크기 선택 단추는 현재 글꼴로 측정한 칸에 문구와 클릭 영역을 함께 그린다', (t) => {
+  const h = rendererFixture(t),
+    labels = [],
+    measure = h.raw.measureText.bind(h.raw);
+  h.raw.fillText = (text) => labels.push(text);
+  h.raw.measureText = (text) => ({
+    ...measure(text),
+    fontBoundingBoxAscent: 9,
+    fontBoundingBoxDescent: 7,
+  });
+  const sourceLayout = {
+    geometry: {
+      width: 4678,
+      height: 1300,
+      width_relative: 4,
+      height_relative: 2,
+      treat_as_character: true,
+      horizontal_offset: 0,
+      vertical_offset: 0,
+    },
+    position: { flags: [false, true, true, false], relations: [2, 2, 0, 0] },
+    flow: { text_wrap: null, text_flow: null, z_order: null, outside_margins: [0, 0, 0, 0] },
+    character: { id: 7, follow_context: false, auto_size: true, word_wrap: false },
+  };
+  for (const [kind, state, caption] of [
+    ['radio_button', 'CHECKED', '수신동의'],
+    ['check_button', 'UNCHECKED', '동의'],
+  ]) {
+    const row = {
+      section: 0,
+      paragraph: 0,
+      formNode: 1,
+      anchorUnit: 0,
+      siteState: 'located',
+      state,
+      kind,
+      caption,
+      sourceLayout,
+      foreColor: '#000000',
+      backColor: '#FFFFFF',
+      backStyle: 'OPAQUE',
+    };
+    const content = simple();
+    content.paragraphs[0].text = '\ufffc';
+    content.characterShapes = [{ id: 7, height: 850 }];
+    content.checkBoxes = [row];
+    content.checkBoxStateAvailable = true;
+    labels.length = 0;
+    h.renderer.show(content);
+    while (h.frames.length) h.frames.shift()();
+    const [box] = h.renderer.checkBoxProxies();
+    assert.ok(labels.includes(caption));
+    assert.equal(box.checkBox, row);
+    const line = h.renderer.layout().rows.find((item) => item.kind === 'text');
+    assert.equal(box.width, line.boundaries[1].x);
+    assert.equal(box.height, line.textHeight);
+    assert.equal(sourceLayout.geometry.width, 4678);
+  }
+});

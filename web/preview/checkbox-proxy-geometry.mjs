@@ -2,10 +2,11 @@
 import { selectionRects } from './text-geometry.mjs';
 import { inlineCheckBoxIndex, checkBoxPositionKey } from './checkbox-inline-layout.mjs';
 const states = new Set(['CHECKED', 'UNCHECKED', 'INDETERMINATE']);
-export function checkBoxProxyBoxes(content, layout) {
+export function checkBoxProxyBoxes(content, layout, measuredBoxes) {
   if (content.checkBoxStateAvailable !== true) return [];
   const result = [];
-  const sourceBoxes = inlineCheckBoxIndex(content);
+  // Rebuilding without the current renderer’s AutoSize measurements loses choice captions.
+  const sourceBoxes = measuredBoxes ?? inlineCheckBoxIndex(content);
   for (const checkBox of content.checkBoxes ?? []) {
     if (checkBox.siteState !== 'located' || !states.has(checkBox.state)) continue;
     const paragraph = content.paragraphs.find(
@@ -30,6 +31,7 @@ export function checkBoxProxyBoxes(content, layout) {
     const source = sourceBoxes.get(
       checkBoxPositionKey(checkBox.section, checkBox.paragraph, checkBox.anchorUnit),
     );
+    if (source && source.checkBox !== checkBox) continue;
     if (source) {
       result.push({
         ...rect,

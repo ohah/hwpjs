@@ -153,7 +153,9 @@ export function createCheckBoxCanvasControls({ canvas, viewport, renderer, note,
         const name = message.kind === 'radio-select' ? '라디오 선택' : '체크박스 상태';
         note.textContent = message.error
           ? `${name} 변경 실패: ${message.error}`
-          : `${name}를 적용했습니다.`;
+          : message.kind === 'radio-select'
+            ? '라디오 버튼 선택을 변경했습니다.'
+            : '체크박스 상태를 적용했습니다.';
       }
     },
     close() {

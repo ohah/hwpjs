@@ -23,3 +23,9 @@ r11 격리 공개 SDK의 정상 loader·기존 Native879·실제 provider·contr
 소스 회귀는 측정 실패 중 입력/submit, owner 거부, selection/composition 유지와 epoch 복귀를 검사하며, NEW8은 flags·권한·text·source frame·history·입력 대비 save 불변을 검사합니다.
 같은 production gallery의 Vanilla·React·Svelte × HWP5/HWPX 6경로에서 실제 입력·선택·focus·undo/redo·저장·재열기가 통과했습니다. readonly 6경로와 Vanilla의 좁은 상자 fallback 2경로도 확인했습니다. 두 URL prefix의 gallery·프레임워크·API 12개 진입점을 검사했으며 예제 목록은 각각 101개입니다.
 실제 OS IME, 정확한 font face와 한글 조판 동치는 미검증입니다. 브라우저 검사는 이 production bundle 범위이며 모든 예제·기능 지원을 뜻하지 않습니다.
+
+## 자동 크기 선택 단추와 고정 크기 콤보 상자
+
+2026년 12월 31일 67번 HWP를 변환한 HWPX에서 라디오 버튼 13개의 캡션 38자가 인쇄에서 빠졌다. Canvas가 줄 폭을 잰 다음 그리기 단계에서 AutoSize 측정값 없이 인덱스를 다시 만들면서 표시용 원만 남았다. 현재 문단 배치가 사용한 인덱스와 같은 객체를 그리기와 클릭 영역 계산에 사용한다. 다른 소유자의 측정값을 가져오지 않는다. 일반 체크 상자와 라디오 버튼의 글꼴 측정, 클릭 폭과 높이를 `tests/hwpx/renderer-glyph-metrics.test.mjs`에서 함께 확인한다.
+
+Chrome 인쇄에서 67번의 원본과 변환본은 공백 제외 436자가 순서까지 같다. ‘수신거부’ 문구를 눌러 선택을 바꾸고 실행 취소와 다시 실행 후 저장했다. 다시 열었을 때 선택한 두 값이 유지되고 다른 11개 값과 전체 캡션은 그대로였다. 66번 달력의 고정 크기 콤보는 [정적 표시 범위](host-print.md)에 따라 표시한다. 두 문서는 한컴 뷰어 인쇄 비교 대상에서 제외돼 있다.

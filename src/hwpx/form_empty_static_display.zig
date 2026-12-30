@@ -111,15 +111,25 @@ fn payload(a: std.mem.Allocator, tree: *const Tree, node: usize, profile: Profil
     if (child != null) return null;
     const layout = try @import("form_source_layout.zig").read(a, tree, node);
     const geometry = layout.geometry;
-    const supported = geometry.treat_as_character == true and
+    // HWP stores the visible combo text in the only list item on conversion.
+    // A fixed inline box can be relative to the column or the paragraph.
+    const column = std.meta.eql(layout.position.relations, [4]?u32{ 2, 2, 0, 0 });
+    const paragraph = std.meta.eql(layout.position.relations, [4]?u32{ 2, 3, 0, 0 });
+    const frame = switch (profile) {
+        .empty => column and layout.character.auto_size == false,
+        .first_item => if (layout.character.auto_size) |auto|
+            column or (!auto and paragraph)
+        else
+            false,
+    };
+    const supported = frame and geometry.treat_as_character == true and
         geometry.width_relative == 4 and geometry.height_relative == 2 and
         (geometry.width orelse 0) > 0 and (geometry.height orelse 0) > 0 and
         geometry.horizontal_offset == 0 and geometry.vertical_offset == 0 and
-        std.meta.eql(layout.position.relations, [4]?u32{ 2, 2, 0, 0 }) and
         std.meta.eql(layout.position.flags, [4]?bool{ false, true, true, false }) and
         std.meta.eql(layout.flow.outside_margins, [4]?i64{ 0, 0, 0, 0 }) and
         layout.character.id != null and layout.character.follow_context == false and
-        layout.character.auto_size == (profile == .first_item) and layout.character.word_wrap == false and
+        layout.character.word_wrap == false and
         layout.sizeProtected == false;
     return if (supported) item_value else null;
 }
@@ -167,7 +177,7 @@ test "HWPX exact fixed empty combo display leaves legacy text read unavailable" 
     }
 }
 
-test "HWPX empty combo proof refuses competing display sources and layout" {
+test "HWPX static combo proof refuses competing display sources and layout" {
     const a = std.testing.allocator;
     const prefix =
         "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:x='urn:foreign'>" ++
@@ -206,12 +216,18 @@ test "HWPX empty combo proof refuses competing display sources and layout" {
         defer a.free(auto_bytes);
         var auto_tree = try @import("xml_part_tree.zig").parse(a, auto_bytes, .section, 0, 0, .{});
         defer auto_tree.deinit(a);
-        const result = if (try payload(a, &auto_tree, 3, .first_item)) |value| try decodeDefault(a, value) else null;
-        defer if (result) |text| a.free(text);
-        if (i == 3) {
-            try std.testing.expectEqualStrings("season", result.?);
-        } else {
-            try std.testing.expect(result == null);
+        const fixed_bytes = try std.mem.replaceOwned(u8, a, bytes, "horzRelTo='COLUMN'", "horzRelTo='PARA'");
+        defer a.free(fixed_bytes);
+        var fixed_tree = try @import("xml_part_tree.zig").parse(a, fixed_bytes, .section, 0, 0, .{});
+        defer fixed_tree.deinit(a);
+        for ([_]*const Tree{ &auto_tree, &tree, &fixed_tree }) |candidate| {
+            const result = if (try payload(a, candidate, 3, .first_item)) |value| try decodeDefault(a, value) else null;
+            defer if (result) |text| a.free(text);
+            if (i == 3) {
+                try std.testing.expectEqualStrings("season", result orelse return error.MissingComboDefault);
+            } else {
+                try std.testing.expect(result == null);
+            }
         }
     }
 }

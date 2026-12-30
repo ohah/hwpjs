@@ -2522,7 +2522,7 @@ export function createRenderer(
         );
       }
     }
-    for (const box of output ? [] : checkBoxProxyBoxes(pictureDisplay, layout)) {
+    for (const box of output ? [] : checkBoxProxyBoxes(pictureDisplay, layout, inlineCheckBoxes)) {
       if (
         paintRowTransform(ctx, box, viewport.scrollTop, () =>
           box.sourceSized
