@@ -72,6 +72,9 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
         // Marks without width at the start of the line do not make one by themselves.
         if (boundaries[index].x <= boundaries[0].x) break;
         const unit = boundaries[index].unit;
+        // A leading minus is part of the number. A hyphen between two
+        // ranges of digits still provides a break opportunity.
+        if (unit === 1 && offset === 0 && text[0] === '-' && /[0-9]/.test(text[1])) continue;
         if (
           unit <= limit &&
           mayBreakBetween(text[unit - offset - 1], text[unit - offset] ?? '', settings)

@@ -39,6 +39,34 @@ export function createCharacterFontLookup(content) {
   };
 }
 
+// When the HFT file is unavailable, the Mac viewer uses HCRDotum or
+// HCRBatang for Latin digits. Keep explicit substitutes and embedded faces.
+export function plainHft(format, source) {
+  const metadata = source?.metadata;
+  return format === 'hwpx'
+    ? metadata?.format === 'hwpx' &&
+        metadata.font?.type === 'HFT' &&
+        metadata.font.face === source.name &&
+        ['0', 'false'].includes(metadata.font.isEmbedded) &&
+        metadata.substitute == null
+    : Number.isInteger(metadata?.attributes) &&
+        metadata.attributes >= 0 &&
+        metadata.attributes <= 255 &&
+        (metadata.attributes & 0x9f) === 2 &&
+        metadata.substitute === null &&
+        Array.isArray(metadata.typeInfo) &&
+        metadata.typeInfo.length === 10;
+}
+
+export function externalHftDotum(format, source) {
+  return (
+    source?.name === '한양중고딕' &&
+    plainHft(format, source) &&
+    !source.metadata.font?.binaryItemIDRef &&
+    !source.metadata.defaultName
+  );
+}
+
 export function createCharacterFontSource(content) {
   return createCharacterFontLookup(content).sourceAt;
 }

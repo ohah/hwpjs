@@ -54,6 +54,12 @@ test('a line ends at any syllable, or only between words, as the paragraph says'
   assert.deepEqual(lines('가나다라마바사 아', 4, words), ['가나다라', '마바사 ', '아']);
 });
 
+test('a minus sign starts a number while a hyphen can separate two numbers', () => {
+  assert.deepEqual(lines('-123,753', 7, letters), ['-123,75', '3']);
+  assert.deepEqual(lines('123-4567', 7, letters), ['123-', '4567']);
+  assert.deepEqual(lines('-123', 1, letters), ['-', '1', '2', '3']);
+});
+
 test('a space never begins a line and takes no room at its end', () => {
   assert.deepEqual(lines('가나다라 마바', 4, letters), ['가나다라 ', '마바']);
   assert.deepEqual(lines('가나다라  마바', 4, letters), ['가나다라  ', '마바']);

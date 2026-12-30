@@ -116,11 +116,17 @@ export function createPreviewTextMeasure(
     }
     const tiny = atom && fontAt.zeroHeightLetter?.(paragraph, unit, text);
     if (tiny) return { width: 0, height: tiny };
-    const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText),
-      { metrics, width } = geometry;
+    const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText);
+    const { metrics } = geometry;
+    const cell =
+      atom && paragraph?.tableCell && geometry.measured
+        ? fontAt.cellSpacing?.(paragraph, unit, text, geometry.width)
+        : null;
+    const width = cell?.width ?? geometry.width;
     const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-    let advance =
-      atom && fontAt.characterAdvance
+    let advance = cell
+      ? cell.advance
+      : atom && fontAt.characterAdvance
         ? fontAt.characterAdvance(paragraph, unit, kind, width)
         : width;
     // A glyph's ink can extend beyond its advance. Reserve that space before
@@ -142,6 +148,7 @@ export function createPreviewTextMeasure(
     }
     return {
       width,
+      ...(cell && advance < width ? { fitGlyph: true } : {}),
       ...(advance !== width ? { advance } : {}),
       ...(kind === 'paragraph-marker' ? { em: fontAt.markerEm?.(paragraph, unit) } : {}),
       // A document sets its lines by the size of the letters, whatever the font draws.

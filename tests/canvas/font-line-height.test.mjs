@@ -6,12 +6,14 @@ import { hwpxParagraphGeometry } from '../../web/preview/hwpx-paragraph-geometry
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import { attachRowBaselines, lineItemDescriber } from '../../web/preview/row-baseline.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
+import { layoutContent } from '../../web/preview/layout.mjs';
+import { nextTextRow } from '../../web/preview/next-text-row.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, String(actual));
 const context = {
   measureText: () => ({ width: 7, actualBoundingBoxAscent: 30, actualBoundingBoxDescent: 9 }),
 };
-const style = (name) =>
+const style = (name, extra = {}) =>
   createTextStyle(
     {
       format: 'hwpx',
@@ -23,6 +25,7 @@ const style = (name) =>
           { language: language.toLowerCase(), id: 0, name },
         ],
       ),
+      ...extra,
     },
     '16px serif',
   );
@@ -42,6 +45,93 @@ test('the font makes the line higher only where the paragraph asks for it', () =
   near(height('맑은 고딕', '', { fontLineHeight: true }), 26.62);
   near(height('맑은 고딕', '가', {}), 20);
   near(height('한양중고딕', '가', { fontLineHeight: true }), 20);
+});
+
+test('external HFT Latin and Hangul runs use different lines in the same table cell', () => {
+  const name = '한양중고딕';
+  const font = { type: 'HFT', face: name, isEmbedded: '0', binaryItemIDRef: null };
+  const xml = { format: 'hwpx', font, substitute: null };
+  const binary = { attributes: 66, typeInfo: [2, ...Array(9).fill(0)], substitute: null };
+  const configured = (metadata) =>
+    style(name, {
+      format: metadata.format ?? 'hwp5',
+      fontFaceMetadata: ['hangul', 'latin'].map((language) => ({ language, id: 0, ...metadata })),
+    });
+  const cell = { ...paragraph('가1A나', { fontLineHeight: true }), tableCell: true };
+  for (const metadata of [xml, binary]) {
+    const fontAt = configured(metadata);
+    const measure = createPreviewTextMeasure(context, fontAt, { projectionMemo: true });
+    const off = { ...cell, paragraphShape: {} };
+    near(measure('1', off, 1, 'text').height, 20);
+    near(measure('가', cell, 0, 'text').height, 20);
+    near(measure('1', cell, 1, 'text').height, 26);
+    near(measure('A', cell, 2, 'text').height, 26);
+    near(fontAt.fontLine(cell, 1).ascent, 21.4);
+    near(measure('나', cell, 3, 'text').height, 20);
+    for (const ch of [' ', '.', ',', '·', '\u2007', '\u00a0']) {
+      const mixed = paragraph('가' + ch + '나', cell.paragraphShape);
+      near(measure(ch, mixed, 1, 'text').height, ['\u2007', '\u00a0'].includes(ch) ? 20 : 26);
+    }
+    near(measure('', paragraph('', cell.paragraphShape), 0, 'text').height, 20);
+    near(measure('1', off, 1, 'text').height, 20);
+  }
+  for (const metadata of [
+    { ...xml, font: { ...font, isEmbedded: '1' } },
+    { ...xml, font: { ...font, binaryItemIDRef: 'font1' } },
+    { ...xml, font: { ...font, type: 'TTF' } },
+    { ...xml, substitute: { type: 'TTF', face: '다른 글꼴', isEmbedded: '0' } },
+    { ...binary, attributes: 65 },
+    { ...binary, substitute: { kind: 1, name: '다른 글꼴' } },
+    { ...binary, typeInfo: [] },
+  ]) {
+    assert.equal(configured(metadata).fontLine(cell, 1), null);
+  }
+  assert.equal(style(name).fontLine(cell, 1), null);
+});
+
+test('a narrow cell must contain the full last glyph even with negative character spacing', () => {
+  const name = '한양중고딕';
+  const xml = { format: 'hwpx', font: { face: name, type: 'HFT', isEmbedded: '0' } };
+  const binary = { attributes: 66, typeInfo: [2, ...Array(9).fill(0)], substitute: null };
+  for (const source of [xml, binary]) {
+    const format = source.format ?? 'hwp5';
+    for (const percent of [-11, 0]) {
+      const fontAt = style(name, {
+        format,
+        characterShapes: [{ id: 0, height: 1100, bold: false, italic: false }],
+        characterFontMetrics: [{ id: 0, values: { spacing: Array(7).fill(percent) } }],
+        fontFaceMetadata: ['hangul', 'latin'].map((language) => ({ language, id: 0, ...source })),
+      });
+      const measure = createPreviewTextMeasure(context, fontAt, { projectionMemo: true });
+      // One 4-HWPUNIT step on either side of a Viewer line boundary.
+      for (const [text, room] of percent === 0
+        ? [
+            ['-123,753', 4420],
+            ['123,753', 3908],
+            ['-123.753', 4432],
+            ['1234567', 4228],
+          ]
+        : [
+            ['120만\u2007원', 3932],
+            ['120만 원', 4176],
+            ['120만원', 3688],
+            ['가나다라', 4040],
+            ['1234567', 3820],
+          ]) {
+        const cell = { ...paragraph(text, { spacingFormat: format }), tableCell: true };
+        for (const available of [room - 4, room]) {
+          const width = available / 75;
+          const rows = layoutContent({ format, paragraphs: [cell] }, width, measure, 10, {
+            documentBody: true,
+          }).rows;
+          assert.equal(rows.length, available === room ? 1 : 2, format + text + available);
+          assert.equal(rows.map((r) => r.text).join(''), text);
+          assert.equal(nextTextRow(cell, 0, width, measure).endUnit, rows[0].endUnit);
+          if (available === room) near(rows[0].boundaries.at(-1).x, width);
+        }
+      }
+    }
+  }
 });
 
 test('the letters of such a line stand on the baseline of the font', () => {

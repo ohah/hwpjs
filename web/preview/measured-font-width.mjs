@@ -1,28 +1,14 @@
 import { boldRoom, documentCharacterAdvance } from './document-character-advance.mjs';
-import { createCharacterFontLookup } from './character-font-display.mjs';
+import {
+  createCharacterFontLookup,
+  externalHftDotum,
+  plainHft,
+} from './character-font-display.mjs';
+import { dotumNumericMarks } from './hft-cell-spacing.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
-
-// When the HFT file is unavailable, the Mac viewer uses HCRDotum or
-// HCRBatang for Latin digits. Keep explicit substitutes and embedded faces.
-function plainHft(format, source) {
-  const metadata = source?.metadata;
-  return format === 'hwpx'
-    ? metadata?.format === 'hwpx' &&
-        metadata.font?.type === 'HFT' &&
-        metadata.font.face === source.name &&
-        ['0', 'false'].includes(metadata.font.isEmbedded) &&
-        metadata.substitute == null
-    : Number.isInteger(metadata?.attributes) &&
-        metadata.attributes >= 0 &&
-        metadata.attributes <= 255 &&
-        (metadata.attributes & 0x9f) === 2 &&
-        metadata.substitute === null &&
-        Array.isArray(metadata.typeInfo) &&
-        metadata.typeInfo.length === 10;
-}
 
 // Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
 // The HFT with the same name has different wrap points.
@@ -51,7 +37,14 @@ function humanBatang(format, { metadata }, text) {
   );
 }
 
-const dotumPunctuation = { '(': 0.313, ')': 0.313, '*': 0.498, ',': 0.258, '.': 0.27, '/': 0.374 };
+const dotumPunctuation = {
+  '(': 0.313,
+  ')': 0.313,
+  '*': 0.498,
+  ',': dotumNumericMarks[','],
+  '.': dotumNumericMarks['.'],
+  '/': 0.374,
+};
 
 // When DotumChe is missing, Viewer prints this monospaced TTF with
 // HCRDotum. Preserve other faces, substitutes and embedded font metrics.
@@ -196,6 +189,13 @@ export function createMeasuredFontWidth(
     if (!plainHft(content.format, source) || !Object.hasOwn(HFT_ASCII_METRICS, source.name))
       return null;
     if (source.name === '한양중고딕') {
+      if (
+        text === '-' &&
+        paragraph.tableCell &&
+        shape.bold === false &&
+        externalHftDotum(content.format, source)
+      )
+        return pixels() * dotumNumericMarks[text] || null;
       const em = code >= 48 && code <= 57 ? 0.55 : dotumPunctuation[text];
       if (em !== undefined) return pixels() * em || null;
     }

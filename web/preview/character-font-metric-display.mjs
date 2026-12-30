@@ -18,6 +18,9 @@ export function createCharacterFontMetricDisplay(content) {
     return values.get(id)?.[field]?.[languageAt(text, unit)];
   };
   return {
+    spacingPercent(id, text, unit) {
+      return value('spacing', id, text, unit);
+    },
     relativeHeight(id, text, unit, height) {
       const relative = value('relativeSize', id, text, unit);
       if (!Number.isInteger(relative) || relative < 10 || relative > 250 || relative === 100)

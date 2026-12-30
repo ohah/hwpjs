@@ -6,7 +6,11 @@ import {
 /** Native size/emphasis with system fonts; not original font or page shaping. */
 import { underlineStyle } from './underline-style.mjs';
 import { strikeStyle } from './strike-style.mjs';
-import { createCharacterFontDisplay } from './character-font-display.mjs';
+import {
+  createCharacterFontDisplay,
+  createCharacterFontSource,
+} from './character-font-display.mjs';
+import { hftCellSpacing } from './hft-cell-spacing.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { characterScriptStyle } from './character-script-style.mjs';
@@ -56,7 +60,8 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const documentFont = createCharacterFontDisplay(content);
   const metrics = createCharacterFontMetricDisplay(content);
   const measuredWidth = createMeasuredFontWidth(content, metrics);
-  const fontLine = createFontLineHeight(content);
+  const sourceAt = createCharacterFontSource(content);
+  const fontLine = createFontLineHeight(content, sourceAt);
   const hancomLineSymbol = createHancomLineSymbol(content);
   const shapes = new Map((content.characterShapes ?? []).map((shape) => [shape.id, shape]));
   const colors = new Map((content.characterTextColors ?? []).map((row) => [row.id, row.color]));
@@ -142,8 +147,8 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const glyph = glyphSource(paragraph, unit, 'text');
     const language = languageAt(glyph.text, glyph.unit);
     if (language === null) return null;
-    const place = paragraph.drawingText || paragraph.tableCell ? 1 : 0;
-    return ((shape.id * 8 + language) * 2 + place) * 1e6 + shape.height;
+    const place = paragraph.tableCell ? 2 : paragraph.drawingText ? 1 : 0;
+    return ((shape.id * 8 + language) * 3 + place) * 1e6 + shape.height;
   };
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
@@ -172,6 +177,12 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       (96 / 72) *
       metrics.horizontalScale(shape.id, glyph.text, glyph.unit)
     );
+  };
+  resolve.cellSpacing = (paragraph, unit, text, width) => {
+    const shape = shapeAt(paragraph, unit, 'text');
+    if (!shape || text !== paragraph.text?.[unit]) return null;
+    const glyph = glyphSource(paragraph, unit, 'text');
+    return hftCellSpacing(content.format, sourceAt, metrics, shape, glyph, width);
   };
   resolve.characterAdvance = (paragraph, unit, kind, width) => {
     if (kind !== 'text') return width;

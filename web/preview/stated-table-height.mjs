@@ -193,17 +193,17 @@ export function statedFirstPart(table, measured, above = 0) {
 }
 
 const scaled = (measure, factor) => {
-  // A four-digit value can be just wider than its column. Scaling it to
-  // match an older table height would undo a measured line break.
-  let lastText, digits;
+  // A printed number can be just wider than its column. A sign, decimal
+  // point or thousands separator does not make it safe to squeeze.
+  let lastText, numeric;
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {
         lastText = paragraph.text;
-        digits = /^[0-9]+$/.test(lastText);
+        numeric = /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$/.test(lastText);
       }
-      if (digits) return size;
+      if (numeric) return size;
     }
     if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
     if (typeof size === 'number') return size * factor;

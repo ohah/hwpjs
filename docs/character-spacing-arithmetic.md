@@ -1,6 +1,6 @@
 # 글자 자간 산술 경계
 
-화면의 자간은 이 함수를 쓰지 않습니다. 저장된 줄에서 자간이 그 글자 폭의 백분율로 확인되어 `character-font-metric-display.mjs`가 폭으로 계산합니다. [근거](hancom-line-layout.md#글자-폭과-자간)
+일반 글자의 자간은 `character-font-metric-display.mjs`가 그 글자 폭의 백분율로 계산합니다. [한양중고딕 표 셀](hancom-line-layout.md#한양중고딕-표-셀의-인쇄-폭)은 확인된 글자에 한해 `hft-cell-spacing.mjs`가 4 HWPUNIT 단위로 이 정수 산술을 적용합니다.
 
 `character-spacing-arithmetic.mjs`는 조판 단위의 정수 glyph advance와 signed %에서 간격 delta만 계산합니다. 명목 font height나 CSS em을 advance 대신 사용하지 않습니다. 1000/-5는 -50, 500/-5는 -25이고 10/-5의 -0.5는 -1입니다.
 
@@ -8,7 +8,7 @@
 
 [상대 글자 크기](relative-font-size.md)도 같은 정수 산술을 소비합니다. 행간·자간 delta·상대 크기가 반올림을 서로 다른 사본으로 관리하지 않습니다. 기존 행간 음성 대조는 모듈 분리 뒤에도 실제 공통 의존성을 absolute URL로 연결해 세 변이의 오답을 계속 검사합니다.
 
-이 함수는 아직 renderer 측정에 연결하지 않습니다. 마지막 glyph 뒤 간격 제거·줄바꿈·그룹 경계·제어 문자·결합 문자·언어 선택·실제 글꼴 advance 획득은 별도 계약이 필요합니다. CSS 측정 폭에 임의로 75를 곱해 원래 advance를 얻었다고 주장하지 않습니다. [원값 조회](character-font-metrics.md)·[장평](horizontal-font-scale.md)·[명목 높이](font-layout-metrics.md)의 완료 범위와 구분합니다.
+이 함수는 글자 폭을 정하거나 줄바꿈 위치를 선택하지 않습니다. 셀 측정은 원본 글자 크기와 글꼴 근거로 계산한 폭이 실제 측정값과 일치할 때만 정수 자간을 적용합니다. [원값 조회](character-font-metrics.md)·[장평](horizontal-font-scale.md)·[명목 높이](font-layout-metrics.md)의 완료 범위와 구분합니다.
 
 테스트는 부호·절반값·advance 기준 차이·원값 범위·overflow 거부와 기존 행간 export의 함수 동일성, 0~1000 advance와 9개 percent 조합을 검사합니다. 이는 자간 표시·원본 조판 완료 검사가 아닙니다.
 
