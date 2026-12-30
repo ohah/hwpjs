@@ -22,13 +22,15 @@ export function humanBatang(format, { metadata }, text) {
       info.proportion === '4'
     );
   }
+  // HWP5 can repeat the face as its default (bit 0x20). This adds
+  // no substitute, and HWPX omits that repeated name.
   return (
-    metadata.attributes === 65 &&
+    ((metadata.attributes === 0x41 && !metadata.defaultName) ||
+      (metadata.attributes === 0x61 && metadata.defaultName === '휴먼명조')) &&
     Array.isArray(info) &&
     info.length === 10 &&
     info[0] === 2 &&
-    info[3] === 4 &&
-    !metadata.defaultName
+    info[3] === 4
   );
 }
 

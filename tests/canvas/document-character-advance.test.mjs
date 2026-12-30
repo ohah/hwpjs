@@ -436,7 +436,19 @@ test('휴먼명조의 한글 폭 보정은 한컴에서 대체한 외부 TTF의 
   ])
     assert.equal(width('hwpx', change), 20);
   assert.equal(width('hwp5', { attributes: 66 }), 20);
-  assert.equal(width('hwp5', { defaultName: '원래 이름', attributes: 97 }), 20);
+  const repeated = { attributes: 0x61, defaultName: face.name };
+  assert.equal(width('hwp5', repeated), width('hwpx'));
+  assert.equal(width('hwp5', repeated, '끝', true), width('hwpx', {}, '끝', true));
+  for (const change of [
+    { defaultName: '원래 이름' },
+    { defaultName: '' },
+    { defaultName: null },
+    { attributes: 0x41 },
+    { attributes: 0x62 },
+    { typeInfo: [2, 1, 5, 9, 0, 1, 1, 1, 1, 1] },
+    { substitute: { kind: 1, name: face.name } },
+  ])
+    assert.equal(width('hwp5', { ...repeated, ...change }), 20);
   assert.equal(width('hwp5', { typeInfo: words.slice(0, 9) }), 20);
   assert.equal(width('hwp5', { typeInfo: [1, ...words.slice(1)] }), 20);
 });
