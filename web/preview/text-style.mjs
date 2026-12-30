@@ -10,6 +10,7 @@ import {
   createCharacterFontDisplay,
   createCharacterFontSource,
 } from './character-font-display.mjs';
+import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
 import { hftCellSpacing } from './hft-cell-spacing.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
@@ -26,6 +27,7 @@ import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import {
   createMeasuredFontWidth,
+  externalBatang,
   malgunListGlyph,
   usesKoPubDotum,
 } from './measured-font-width.mjs';
@@ -209,12 +211,26 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   resolve.characterAdvance = (paragraph, unit, kind, width) => {
     if (kind !== 'text') return width;
     const glyph = glyphSource(paragraph, unit, kind);
-    return metrics.characterAdvance(
-      shapeAt(paragraph, unit, kind)?.id,
-      glyph.text,
-      glyph.unit,
-      width,
-    );
+    const shape = shapeAt(paragraph, unit, kind);
+    const ch = glyph.text?.[glyph.unit];
+    // Mac Viewer rounds the printed width before computing the gap.
+    // Keep the measured ink width separate from this cursor movement.
+    if (
+      !paragraph.tableCell &&
+      !paragraph.drawingText &&
+      shape?.italic === false &&
+      /^[가-힣0-9.,() ]$/.test(ch)
+    ) {
+      const source = sourceAt(shape.id, glyph.text, glyph.unit);
+      if (source?.name === '바탕' && externalBatang(content.format, source, 0)) {
+        const percent = metrics.spacingPercent(shape.id, glyph.text, glyph.unit);
+        const units = (width * 75) / 4;
+        const steps = Math.round(units + units * Number.EPSILON * 2);
+        const delta = characterSpacingDelta(steps, percent);
+        if (delta !== null && percent >= -50 && percent <= 50) return ((steps + delta) * 4) / 75;
+      }
+    }
+    return metrics.characterAdvance(shape?.id, glyph.text, glyph.unit, width);
   };
   resolve.script = script;
   /** The way down from the line to the letter. Lines under the text keep their place. */

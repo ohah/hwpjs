@@ -162,7 +162,7 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
 
 // Mac Viewer prints external Batang (proportional) with HCRBatang and
 // BatangChe (fixed pitch) with HCRDotum. Keep the two faces distinct.
-function externalBatang(format, { name, metadata }, proportion) {
+export function externalBatang(format, { name, metadata }, proportion) {
   if (metadata?.substitute !== null || metadata.defaultName) return false;
   const { font, typeInfo: info, attributes } = metadata;
   if (format === 'hwpx')

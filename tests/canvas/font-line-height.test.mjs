@@ -330,3 +330,47 @@ test('HFT 표 셀은 영문과 한글 뒤 괄호의 자간을 적용하고 맨 �
     }
   }
 });
+
+test('바탕 본문의 글자 폭과 자간을 각각 4단위로 반올림한다', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    const faces = ['hangul', 'latin'].map((language) => ({ language, name: '바탕', id: 0 }));
+    const meta = faces.map((f) => ({
+      ...f,
+      substitute: null,
+      ...(format === 'hwpx'
+        ? {
+            format,
+            font: { type: 'TTF', face: '바탕', isEmbedded: '0' },
+            typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+          }
+        : { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] }),
+    }));
+    const run = (spacing, bold = false, cell = false) => {
+      const font = style('', {
+        format,
+        fontFaces: faces,
+        fontFaceMetadata: meta,
+        characterShapes: [{ id: 0, height: 1400, bold, italic: false }],
+        characterFontMetrics: [
+          { id: 0, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(spacing) } },
+        ],
+      });
+      const read = createPreviewTextMeasure(context, font);
+      const row = { ...paragraph('가0.', {}), tableCell: cell };
+      return Array.from(row.text, (ch, i) => {
+        const size = read(ch, row, i, 'text');
+        return 75 * (size.advance ?? size.width);
+      });
+    };
+    for (const [percent, expected] of [
+      [0, [1360, 772, 448]],
+      [-9, [1236, 704, 408]],
+      [-11, [1212, 688, 400]],
+      [7, [1456, 828, 480]],
+    ])
+      run(percent, percent === -11).forEach((actual, i) => near(actual, expected[i]));
+    near(run(0, false, true)[0], 1400);
+    meta[0].substitute = { name: '대체' };
+    near(run(0)[0], 1400);
+  }
+});
