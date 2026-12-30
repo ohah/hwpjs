@@ -1,6 +1,16 @@
 import { DRAWING_PATTERN_KINDS } from './drawing-pattern-fill.mjs';
+import { validTableImageFill } from './table-image-fill.mjs';
 const color = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 export function validDrawingFill(fill) {
+  if (fill?.state === 'image')
+    return (
+      fill.mode === 'TOTAL' &&
+      color(fill.baseColor) &&
+      fill.tone === undefined &&
+      fill.decodeProfile === undefined &&
+      !fill.shadow &&
+      validTableImageFill(fill)
+    );
   if (fill?.state === 'solid') return color(fill.color);
   if (fill?.state === 'pattern')
     return DRAWING_PATTERN_KINDS.includes(fill.kind) && color(fill.background) && color(fill.color);

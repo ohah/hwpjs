@@ -5,6 +5,7 @@ import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
+import { hwp5RectangleImage, rectangleImageGeometry } from './rectangle-image.mjs';
 // A flat brush may accompany a gradient. Only the opaque, unhatched
 // pair has the same precedence as the two HWPX children in selectedFillPlan.
 function gradientWithBase(style, ellipse) {
@@ -25,7 +26,7 @@ function gradientWithBase(style, ellipse) {
   );
 }
 
-export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
+export function hwp5DrawingPaintPlan(style, { ellipse = false, rectangle } = {}) {
   const fail = (error) => ({ state: 'unavailable', error });
   try {
     validateHwp5DrawingStyleSources([style]);
@@ -107,6 +108,9 @@ export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
     } catch (error) {
       return fail(error.message);
     }
+  } else if (!ellipse && style.fill_flags === 3 && rectangleImageGeometry(rectangle)) {
+    fill = hwp5RectangleImage(style);
+    if (!fill) return fail('UnsupportedHwp5DrawingFill');
   } else return fail('UnsupportedHwp5DrawingFill');
   // The writer retains the brush of a two-point open polygon along with
   // the brush of the enclosing rectangle. Only the stroke has an area.

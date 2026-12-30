@@ -1,3 +1,4 @@
+import { paintTableImageFill } from './table-image-fill.mjs';
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingPattern } from './drawing-pattern-fill.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
@@ -49,7 +50,7 @@ function turnedOrigin(source, box) {
   return { x: box.x - hwpUnitPixels(x), y: box.y - hwpUnitPixels(y) };
 }
 
-export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
+export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas, bitmap) {
   if (!validDrawingFill(drawing.fill)) return false;
   const r = drawing.rectangle;
   if (
@@ -111,6 +112,13 @@ export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
         ratio,
       );
       ctx.clip();
+    }
+    if (drawing.fill.state === 'image') {
+      if (!bitmap || ![bitmap.width, bitmap.height].every((n) => Number.isSafeInteger(n) && n > 0))
+        return false;
+      ctx.fillStyle = drawing.fill.baseColor;
+      ctx.fillRect(box.x, box.y, box.width, box.height);
+      return paintTableImageFill(ctx, bitmap, r, drawing.fill, scrollTop);
     }
     if (drawing.fill.state === 'square_gradient') {
       paintSquareGradient(ctx, drawing.fill, box);

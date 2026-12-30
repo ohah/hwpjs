@@ -27,7 +27,7 @@ export function assembleHwp5RectangleContent(content, geometry, text) {
         row.owner_node === drawing.controlNode,
     );
     if (styles.length !== 1) return fail('MissingHwp5DrawingPaintSource');
-    const paint = hwp5DrawingPaintPlan(styles[0]);
+    const paint = hwp5DrawingPaintPlan(styles[0], { rectangle: drawing.source });
     if (paint.state !== 'planned') return paint;
     const bindings = text.bindings.filter(
       (row) => row.section === drawing.section && row.drawingNode === drawing.drawingNode,

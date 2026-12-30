@@ -252,6 +252,12 @@ import {
 } from './chart-preview-resource-reader.mjs';
 import { paintRowTransform } from './row-transform-paint.mjs';
 import { paintTabLeader } from './tab-leader-paint.mjs';
+import {
+  rectangleImages,
+  rectangleImageId,
+  rectangleImageTarget,
+  visibleRectangleImages,
+} from './rectangle-image.mjs';
 import { paintDrawingFill } from './drawing-fill-paint.mjs';
 import { drawingFillOccluder } from './drawing-fill-occluder.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
@@ -481,6 +487,7 @@ export function createRenderer(
   let picturePaintOrder = [];
   let lineLayers = { behind: [], front: [], unavailable: [] };
   let objectPlaceholders = [];
+  let imageRectangles = [];
   let paragraphFrameOwners = new Map();
   const pageLayoutSession = createPageLayoutSession();
   let columnSeparators = new Map();
@@ -536,7 +543,8 @@ export function createRenderer(
         return pictureTones.get(`${source.section}:${source.node}`) ?? null;
       if (source.node === PAGE_BACKGROUND_NODE)
         return pageBackgroundTone(pageBorders, source.section);
-      if (bulletPictureId(source.node) !== null) return null;
+      if (bulletPictureId(source.node) !== null || rectangleImageId(source.node) !== null)
+        return null;
       const fill = tableBackgroundFillForSource(tableBorders, source.section, source.node);
       return [fill.decodeProfile, fill.tone].filter(Boolean).join(' ') || null;
     },
@@ -714,7 +722,9 @@ export function createRenderer(
       width: metrics.logicalWidth,
       height: metrics.logicalHeight,
     });
+    const rectangleTargets = visibleRectangleImages(imageRectangles, metrics);
     const wantedBackgrounds = [
+      ...rectangleTargets,
       ...backgrounds.visible,
       ...pageBackgroundSections(pageBorders, metrics.logicalScrollTop, metrics.logicalHeight).map(
         (section) => ({ section, listNode: PAGE_BACKGROUND_NODE }),
@@ -727,6 +737,9 @@ export function createRenderer(
       pendingPictures.push(
         pictureResources.backgrounds.load(target.section, target.listNode).catch(() => {}),
       );
+    layout.missingRectangleImages = rectangleTargets.filter(
+      ({ section, listNode }) => !pictureResources.backgrounds.get(section, listNode)?.bitmap,
+    );
     layout.tableBackgroundCoverage = tableBackgroundCoverage(backgrounds, {
       status: (section, node) => pictureStatus(section, node, 'table-background'),
     });
@@ -1015,9 +1028,15 @@ export function createRenderer(
     const printedCheckBoxes = output ? new Set() : null;
     const paintedOverhangs = new Set();
     const createPrintPatternCanvas = output ? () => new OffscreenCanvas(1, 1) : undefined;
+    const paintFill = (item) => {
+      const target = rectangleImageTarget(item);
+      const bitmap =
+        target && pictureResources.backgrounds.get(target.section, target.listNode)?.bitmap;
+      return paintDrawingFill(ctx, item, viewport.scrollTop, createPrintPatternCanvas, bitmap);
+    };
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
-        const filled = paintDrawingFill(ctx, item, viewport.scrollTop, createPrintPatternCanvas);
+        const filled = paintFill(item);
         if (filled) recordFill(item);
         const outlined = paintDrawingOutline(
           ctx,
@@ -1122,7 +1141,7 @@ export function createRenderer(
     // Objects of every kind behind the text cover each other by their order in the document.
     const behindObjects = createObjectPaintQueue();
     const paintPlacedFill = (drawing) => {
-      const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop, createPrintPatternCanvas);
+      const filled = paintFill(drawing);
       if (filled && printedDrawingParts)
         printedDrawingParts.push(`${printDrawingKey(drawing)}:fill`);
       else if (filled && display.format === 'hwp5') {
@@ -2230,7 +2249,7 @@ export function createRenderer(
     };
     const textboxPainter = {
       fill(item) {
-        if (paintDrawingFill(ctx, item, viewport.scrollTop)) recordFill(item);
+        if (paintFill(item)) recordFill(item);
       },
       outline(item) {
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
@@ -2447,7 +2466,7 @@ export function createRenderer(
           if (row.section === command.section && row.drawingNode === command.node)
             paintTextRow(row, i);
       } else {
-        if (paintDrawingFill(ctx, command.item, viewport.scrollTop)) recordFill(command.item);
+        if (paintFill(command.item)) recordFill(command.item);
         for (const [i, row] of layout.rows.entries())
           if (row.section === command.section && row.drawingNode === command.node)
             paintTextRow(row, i);
@@ -3099,6 +3118,7 @@ export function createRenderer(
     const shapes = layout.objectPlaceholders?.length
       ? previewRectangleLayers(pictureDisplay, layout, unreserved)
       : null;
+    imageRectangles = rectangleImages(pictureDisplay, layout, shapes, previewRectangleLayers);
     objectPlaceholders = undrawnObjectPlaceholders(
       layout,
       paintedObjectKeys(layout, {

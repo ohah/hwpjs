@@ -61,6 +61,7 @@ export async function captureShownPages(
     const pages = selectPrintRange(layout.pages, shownRange);
     const used = fitPrintScale(pages, scale),
       plan = printRasterPages({ pages }, used, singleSection);
+    const missingImages = new Set();
     ratio = used;
     for (const page of plan.pages) {
       check();
@@ -73,11 +74,13 @@ export async function captureShownPages(
       await settle();
       if (canvas.width !== page.pixelWidth || canvas.height !== page.pixelHeight)
         throw Error('PrintCanvasContextUnavailable');
+      for (const { section, listNode } of renderer.layout().missingRectangleImages ?? [])
+        missingImages.add(`${section}:${listNode}`);
       await keepPage(page, canvas, letters.runs());
     }
     return {
       scale: used,
-      undrawnObjects: renderer.layout().undrawnObjectCount ?? 0,
+      undrawnObjects: (renderer.layout().undrawnObjectCount ?? 0) + missingImages.size,
       approximateOutlines: renderer.layout().approximateOutlineCount ?? 0,
       estimatedGroups: renderer.layout().estimatedGroupSizes?.size ?? 0,
       approximateLabels:
