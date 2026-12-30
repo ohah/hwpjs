@@ -665,3 +665,32 @@ test('the squared digits of Hancom fonts take one em and need none of its fonts'
     assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
   }
 });
+
+test('a 10pt HFT Myeongjo rule keeps its source advance and a thin continuous line', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  const { c, p } = hancomSymbolFixture(0xf080f);
+  c.fontFaces[0].name = '명조';
+  Object.assign(c.fontFaceMetadata[0], { attributes: 0x42, defaultName: null });
+  c.currentParagraphFlows[0].top_level = false;
+  const ctx = context(),
+    calls = [];
+  ctx.fillRect = (...args) => calls.push(args);
+  const glyph = () =>
+    canvasGlyphGeometry(ctx, createTextStyle(c, '10pt serif'), p, 0, 'text', p.text);
+  const g = glyph();
+  assert(Math.abs(g.width * 85 * 0.75 - 411.4) < 1e-8);
+  assert.equal(g.metrics.actualBoundingBoxRight, g.width);
+  assert(paintCanvasGlyph(ctx, g, 0, 0, () => assert.fail()));
+  assert(paintCanvasGlyph(ctx, g, g.width, 0, () => assert.fail()));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][2], calls[1][0]);
+  assert(Math.abs(calls[0][3] - 0.56) < 1e-8);
+  assert.equal(p.text, String.fromCodePoint(0xf080f));
+  c.fontFaces[0].name = '한양신명조';
+  assert.deepEqual(glyph().dots, g.dots);
+  c.characterFontMetrics[0].values.ratio.fill(110);
+  assert(Math.abs(glyph().width - g.width * 1.1) < 1e-8);
+  c.fontFaceMetadata[0].substitute = '대체';
+  assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
+});

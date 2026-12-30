@@ -85,8 +85,8 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
     throw new RangeError('InvalidMeasuredFontWidth');
   return paintHorizontalGlyph(ctx, geometry.horizontalScale, x, y, (px, py) => {
     if (geometry.dots) {
-      const { count, left, top, size, step } = geometry.dots;
-      for (let i = 0; i < count; i++) ctx.fillRect(px + left + i * step, py + top, size, size);
+      const { count, left, top, size, step, span = size } = geometry.dots;
+      for (let i = 0; i < count; i++) ctx.fillRect(px + left + i * step, py + top, span, size);
       return true;
     }
     if (geometry.seal) return paintSeal(ctx, px, py, geometry.seal);
@@ -105,11 +105,11 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
   });
 }
 
-function dottedInkMetrics({ width, dots: { count, left, top, size, step } }) {
+function dottedInkMetrics({ width, dots: { count, left, top, size, step, span = size } }) {
   return {
     width,
     actualBoundingBoxLeft: -left,
-    actualBoundingBoxRight: left + (count - 1) * step + size,
+    actualBoundingBoxRight: left + (count - 1) * step + span,
     actualBoundingBoxAscent: -top,
     actualBoundingBoxDescent: top + size,
   };

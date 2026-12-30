@@ -85,13 +85,17 @@ export function createHancomLineSymbol(content) {
       return null;
     const source = sourceAt(shape.id, paragraph.text, unit),
       metadata = source?.metadata;
-    if (seal || code === 0xf081c) {
+    const rule = code === 0xf080f && ['명조', '한양신명조'].includes(source?.name);
+    if (seal || rule || code === 0xf081c) {
       const simpleCell = paragraph.tableCell?.rowSpan === 1 && paragraph.tableCell.columnSpan === 1;
       if (
-        (!inBody(`${paragraph.section}:${paragraph.paragraph}`) && !(seal && simpleCell)) ||
-        !hancomSymbolFont(content.format, source) ||
+        (!rule &&
+          !inBody(`${paragraph.section}:${paragraph.paragraph}`) &&
+          !(seal && simpleCell)) ||
+        !hancomSymbolFont(content.format, source, rule ? source.name : '한양신명조') ||
+        (rule && !!paragraph.tableCell) ||
         shape.height !== 1000 ||
-        !neutralMetrics(metrics.get(shape.id)) ||
+        !neutralMetrics(metrics.get(shape.id), rule) ||
         resolveFont.relief?.(paragraph, unit, kind) ||
         resolveFont.outlineStyle?.(paragraph, unit, kind)
       )
@@ -100,6 +104,22 @@ export function createHancomLineSymbol(content) {
       if (script && script.state !== 'none') return null;
       const size = canvasFontSize(resolveFont(paragraph, unit, kind));
       if (!size) return null;
+      if (rule) {
+        // In the two Hancom PDFs a run of 85 rules spans 411.35 pt at 10 pt.
+        // Paint the adjoining marks continuously, without changing model units.
+        const width = 0.484 * size.pixels;
+        return {
+          width,
+          dots: {
+            count: 1,
+            left: 0,
+            step: 0,
+            top: 0.46 * size.pixels,
+            size: 0.042 * size.pixels,
+            span: width,
+          },
+        };
+      }
       return seal ? { width: size.pixels, seal: size.pixels } : dottedLineProjection(size.pixels);
     }
     if (!['한컴바탕', 'Haansoft Batang'].includes(source?.name) || metadata?.substitute !== null)
@@ -121,10 +141,10 @@ export function createHancomLineSymbol(content) {
   };
 }
 
-function hancomSymbolFont(format, source) {
+function hancomSymbolFont(format, source, face) {
   const metadata = source?.metadata;
   return (
-    source?.name === '한양신명조' &&
+    source?.name === face &&
     source.language === 'other' &&
     metadata?.substitute === null &&
     (format === 'hwp5'
@@ -139,9 +159,10 @@ function hancomSymbolFont(format, source) {
   );
 }
 
-function neutralMetrics(metrics) {
+function neutralMetrics(metrics, rule = false) {
   if (!metrics) return false;
-  return Object.entries({ ratio: 100, spacing: 0, relativeSize: 100, offset: 0 }).every(
+  const ratio = rule && metrics.ratio?.[0] === 110 ? 110 : 100;
+  return Object.entries({ ratio, spacing: 0, relativeSize: 100, offset: 0 }).every(
     ([key, value]) =>
       Array.isArray(metrics[key]) &&
       metrics[key].length === 7 &&
