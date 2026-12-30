@@ -128,6 +128,65 @@ function frontTableFixture() {
   return content;
 }
 
+test('a front CELL table keeps its offset on the first page and continues over blank lines', () => {
+  const content = frontTableFixture();
+  content.tables[0].sourceGeometry.geometry.vertical_offset = 3750;
+  content.paragraphFlows.at(-1).page_break = false;
+  content.paragraphs.at(-1).text = '';
+  for (let i = 5; i < 32; i++) {
+    content.paragraphs.push({ section: 0, paragraph: i, text: '' });
+    content.paragraphFlows.push({ ...content.paragraphFlows.at(-1), paragraph: i });
+  }
+  const before = structuredClone(content);
+  const layout = () =>
+    layoutPageContent(content, (text) => ({ width: text.length * 4, height: 12 }), 140);
+  const result = layout();
+  assert.equal(result.state, 'paginated', result.error);
+  const rows = result.rows.filter((row) => row.tableNode === 1);
+  assert.deepEqual(
+    rows.map((row) => row.text),
+    ['line0', 'line1', 'line2'],
+  );
+  assert.equal(rows.at(-1).pageOrdinal, 1);
+  assert.equal(result.tableAnchors.length, 1);
+  assert.equal(result.boxes[0].y, result.pages[0].page.y + 50);
+  for (const item of [...result.boxes, ...rows]) {
+    assert.equal(item.tablePaintLayer, 'front');
+    assert.equal(item.tablePaintZOrder, 4);
+    assert.equal(item.positionOwnerTableNode, 1);
+    const box = result.pages[item.pageOrdinal].page;
+    assert(item.y >= box.y - 1e-8 && item.y + item.height <= box.y + box.height + 1e-8);
+  }
+  assert.deepEqual(content, before);
+  content.paragraphs[0].text = '\ufffc ';
+  assert.equal(layout().rows.find((row) => row.text === 'line2').pageOrdinal, 1);
+  content.tables[0].pagination.repeat_header = true;
+  content.tables[0].cells[0].sourceMargin = { has_margin: false, header: true };
+  const repeated = layout();
+  assert.deepEqual(
+    repeated.repeatedTableHeaderRows?.map((row) => row.text),
+    ['line0'],
+  );
+  assert.equal(repeated.rows.filter((row) => row.text === 'line0').length, 1);
+  for (const item of [...repeated.repeatedTableHeaderRows, ...repeated.repeatedTableHeaderBoxes]) {
+    assert.equal(item.pageOrdinal, 1);
+    assert.equal(item.tablePaintLayer, 'front');
+  }
+  content.tables[0].pagination.repeat_header = false;
+  content.paragraphs[0].text = '\ufffc next';
+  assert.equal(layout().rows.find((row) => row.text === 'line2').pageOrdinal, 0);
+  content.paragraphs[0].text = '\ufffc';
+  content.tables[0].sourceGeometry.hold_anchor = true;
+  const held = layout();
+  assert.equal(held.rows.find((row) => row.text === 'line2').pageOrdinal, 0);
+  const body = (layout) => layout.rows.filter((row) => row.tableNode == null);
+  assert.deepEqual(body(result), body(held));
+  assert.deepEqual(result.pages, held.pages);
+  content.tables[0].sourceGeometry.hold_anchor = false;
+  content.tables[0].sourceGeometry.text_wrap = 2;
+  assert.equal(layout().rows.find((row) => row.text === 'line2').pageOrdinal, 0);
+});
+
 test('a front table continues on paper before the next forced page, retaining its layer', () => {
   const content = frontTableFixture();
   const before = structuredClone(content);

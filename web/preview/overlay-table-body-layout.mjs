@@ -1,3 +1,4 @@
+import { continueOverlayCells } from './overlay-table-continuation.mjs';
 import { blockTable } from './block-table-source.mjs';
 import { layoutInlineGroupTableCells } from './inline-group-table-cell-layout.mjs';
 import { sourceInlineTableCollisionFootprints } from './source-inline-table-collision-footprints.mjs';
@@ -240,7 +241,7 @@ export function layoutOverlayTableBody(
       base.rows,
     );
     if (reference.state !== 'placed') return { ...reference, tableNode: table.tableNode };
-    const remaining = maxRows - result.rows.length;
+    const remaining = maxRows - result.rows.length - (result.repeatedTableHeaderRows?.length ?? 0);
     if (remaining < 1) return fail('OverlayTableLayoutLimit');
     const measured = measureNestedTable(content, table, measure, {
       maxRows: remaining,
@@ -256,7 +257,7 @@ export function layoutOverlayTableBody(
         row.startUnit <= table.anchorUnit &&
         row.endUnit > table.anchorUnit,
     );
-    const placed = projectOverlayTablePage(table, measured, reference.referenceBoxes, {
+    let placed = projectOverlayTablePage(table, measured, reference.referenceBoxes, {
       pageOrdinal: reference.pageOrdinal,
       columnOrdinal: host?.columnOrdinal ?? 0,
       maxRows: remaining,
@@ -272,6 +273,15 @@ export function layoutOverlayTableBody(
       );
       if (split) return split;
     }
+    placed = continueOverlayCells(
+      content,
+      table,
+      measured,
+      reference,
+      placed,
+      base.pages,
+      remaining,
+    );
     const [left, right, top, bottom] = outsideMarginPixels(source.out_margin);
     overlayBounds.set(`${table.section}:${table.tableNode}`, {
       table,
@@ -280,6 +290,10 @@ export function layoutOverlayTableBody(
     result.rows.push(...placed.rows);
     result.boxes.push(...placed.boxes);
     result.flowPictures.push(...(placed.flowPictures ?? []));
+    if (placed.repeatedTableHeaderRows?.length) {
+      for (const key of ['repeatedTableHeaderRows', 'repeatedTableHeaderBoxes'])
+        result[key] = [...(result[key] ?? []), ...placed[key]];
+    }
     result.tableAnchors.push({
       section: table.section,
       tableNode: table.tableNode,

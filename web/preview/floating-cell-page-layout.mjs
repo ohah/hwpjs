@@ -17,7 +17,7 @@ export function layoutFloatingCellPages(
   measured,
   setting,
   host,
-  { pageOrdinal = 0, anchorY, maxRows = 20000, maxPages = 2000 } = {},
+  { pageOrdinal = 0, anchorY, maxRows = 20000, maxPages = 2000, front = false } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   const source = table?.sourceGeometry,
@@ -28,7 +28,7 @@ export function layoutFloatingCellPages(
     table.sourceCaption ||
     table.pagination.cell_spacing !== 0 ||
     source?.geometry?.treat_as_character !== false ||
-    ![0, 1, 4].includes(source.text_wrap) ||
+    (front ? source.text_wrap !== 3 : ![0, 1, 4].includes(source.text_wrap)) ||
     ![0, 1, 2, 3].includes(source.text_flow) ||
     source.vertical_relative !== 2 ||
     source.vertical_alignment !== 0 ||
