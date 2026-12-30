@@ -305,6 +305,7 @@ const artifacts = new Map([
   ['ba3e0b5f835b818032a253468323e0a3a5e2462ec7dff8723cd444f98c912ea8', 8654637],
   ['ea1632f2f28a25674ac10ff343a3bebbb76f1770fc57a88db23e7b0328c3511d', 8654912],
   ['89bcb174c90d4ed22fccb8d53032f688de64d72a4082534134d7ac066541ca35', 8655711],
+  ['d3b769b015258d00b50172dcf8dc45d33807c25280f8fe386534f0a1ac6a0a9a', 8655844],
 ]);
 const allowedLengths = new Set(artifacts.values());
 const qualifiedBackendModules = new WeakMap();
