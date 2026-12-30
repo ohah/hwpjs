@@ -65,6 +65,8 @@ export async function captureShownPages(
     return {
       scale: used,
       undrawnObjects: renderer.layout().undrawnObjectCount ?? 0,
+      approximateLabels:
+        renderer.layout().rows?.filter((row) => row.approximateEllipseLabel).length ?? 0,
       totalPixels: plan.totalPixels,
       maxPagePixels: plan.maxPagePixels,
     };

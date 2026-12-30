@@ -8,12 +8,14 @@ export function updatePageLayoutStatus(node, layout) {
   node.title = '';
   if (!populated) return;
   if (layout.state === 'paginated' && Array.isArray(layout.pages) && layout.pages.length > 0) {
-    node.textContent = `측정 배치 ${layout.pages.length}페이지${layout.limited ? ' · 일부만 표시' : ''}${layout.objectCoverage === 'incomplete' ? ` · 미지원 개체 ${layout.unrenderedObjects?.length ?? 0}개 미표시` : ''} · 원본 한글 페이지와 동일함을 보장하지 않습니다.`;
+    node.textContent = `측정 배치 ${layout.pages.length}페이지${layout.limited ? ' · 일부만 표시' : ''}${layout.objectCoverage === 'incomplete' ? ` · 기본 배치 미지원 개체 ${layout.unrenderedObjects?.length ?? 0}개` : ''} · 원본 한글 페이지와 동일함을 보장하지 않습니다.`;
   } else {
     const explanation = pageLayoutExplanation(layout.pageLayoutError);
     node.textContent = `논리 미리보기 · 페이지 배치 미지원${layout.pageLayoutError ? `: ${layout.pageLayoutError}` : ''}${layout.limited ? ' · 일부만 표시' : ''}${explanation ? ` · ${explanation}` : ''}`;
     node.title = explanation ?? '';
   }
+  const approximate = layout.rows.filter((row) => row?.approximateEllipseLabel).length;
+  if (approximate) node.textContent += ` · 타원 글자 ${approximate}개를 가운데에 근사 배치`;
   const unsupported = layout.rows.filter(
     (row) =>
       row?.kind === 'text' &&

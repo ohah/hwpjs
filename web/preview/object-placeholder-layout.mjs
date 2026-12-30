@@ -1,3 +1,4 @@
+import { inlineEllipseLabels } from './inline-ellipse-labels.mjs';
 import { columnWrapSelection, layoutColumnNoteObjects } from './column-note-objects.mjs';
 import { withListDrawings } from './list-drawings.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
@@ -45,7 +46,7 @@ const inlineItem = (object) => {
 };
 
 /** The document in the terms of the layout, and what makes the pages of the document from its own. */
-const flowContent = (source, measure) => {
+const flowContent = (source, measure, maxRows) => {
   const { content, orphans } = withoutOrphanText(source),
     spaced = withTouchingCells(withOutlineWraps(content));
   return {
@@ -55,7 +56,7 @@ const flowContent = (source, measure) => {
     ),
     finish(layout) {
       if (!paginated(layout)) return layout;
-      const pages = spaced.separate(layout);
+      const pages = inlineEllipseLabels(source, spaced.separate(layout), measure, maxRows);
       return orphans.length
         ? {
             ...pages,
@@ -116,7 +117,7 @@ export function createPlaceholderPageLayout() {
   };
   const layoutPages = (source, sourceMeasure, maxRows, options) => {
     choice = null;
-    const { content, measure, finish } = flowContent(source, sourceMeasure);
+    const { content, measure, finish } = flowContent(source, sourceMeasure, maxRows);
     const memos = selectMemoPane(content);
     if (memos.state !== 'selected' || !memos.groups.length)
       return finish(layoutBody(content, measure, maxRows, options));

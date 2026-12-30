@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { inlineEllipseLabels } from '../../web/preview/inline-ellipse-labels.mjs';
+import { updatePageLayoutStatus } from '../../web/preview/page-layout-status.mjs';
 import { projectCellPageCuts } from '../../web/preview/table-cell-page-projection.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
 import { planCellPageCuts } from '../../web/preview/table-cell-page-cuts.mjs';
@@ -536,4 +538,141 @@ test('a large table indexes overlapping fragments in source order within the ins
   assert.equal(scan.boxes.length, 128);
   assert.deepEqual(project(1200), scan);
   assert.equal(project(20).error, 'CellPageProjectionLimit');
+});
+
+test('a cell ring and its single-letter ellipse retain a visible label and a placement warning', () => {
+  const rectangle = { x: 20, y: 30, width: 20, height: 20 };
+  const paragraph = {
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc',
+    tableCell: { tableNode: 1, listNode: 2 },
+  };
+  const label = {
+    section: 0,
+    paragraph: 1,
+    text: '가',
+    drawingText: { drawingNode: 30, textNode: 31, listNode: 32 },
+    paragraphShape: { spacingFormat: 'hwpx', alignment: 0 },
+  };
+  const root = {
+    section: 0,
+    containerNode: 10,
+    source: {
+      container_node: 10,
+      group_context: null,
+      geometry: {
+        width: 1500,
+        height: 1500,
+        width_relative: 4,
+        height_relative: 2,
+        treat_as_character: true,
+      },
+      flow: { text_wrap: 1, z_order: 1 },
+    },
+  };
+  const ellipse = (node, style) => ({
+    section: 0,
+    source: {
+      node,
+      sourceOnly: true,
+      owner: { paragraph: 1, anchor_node: 10, anchor_unit: 0 },
+      common: {
+        group_context: { depth: 1, parent_container: 10, root_anchor: 10 },
+        flow: { z_order: 0 },
+        rendering: {
+          matrix: [1, 0, 0, 0, 1, 0],
+          angle: 0,
+          flip: [false, false],
+          reverse: null,
+          matrix_error: null,
+        },
+        paint: { fill_node: null, shadow_type: 0, shadow: null },
+        stroke: { style, width: 40, color: 0 },
+        stroke_style: style,
+        stroke_error: null,
+      },
+      geometry: {
+        has_arc_properties: '0',
+        arc_type: 'NORMAL',
+        points: [
+          { x: 750, y: 750 },
+          { x: 1500, y: 750 },
+          { x: 750, y: 0 },
+        ],
+      },
+    },
+  });
+  const content = {
+    format: 'hwpx',
+    paragraphs: [paragraph, label],
+    containers: [root],
+    ellipses: [ellipse(20, 1), ellipse(30, 0)],
+    drawingTextSnapshotErrors: [
+      { section: 0, drawingNode: 30, error: 'UnsupportedDrawingTextAnchor' },
+    ],
+  };
+  const layout = {
+    state: 'paginated',
+    pages: [{}],
+    rows: [
+      {
+        ...paragraph,
+        ...rectangle,
+        kind: 'text',
+        startUnit: 0,
+        endUnit: 1,
+        pageOrdinal: 0,
+        inlineGroupPlacements: [
+          { section: 0, paragraph: 0, objectNode: 10, unit: 0, pageOrdinal: 0, rectangle },
+        ],
+      },
+    ],
+    objectPlaceholders: [
+      {
+        section: 0,
+        paragraph: 0,
+        node: 10,
+        nodes: [10, 20, 30],
+        kind: 'containers',
+        inCell: true,
+        pageOrdinal: 0,
+        anchorUnit: 0,
+        rectangle,
+      },
+    ],
+  };
+  const before = structuredClone({ content, layout });
+  const measure = () => ({ width: 10, height: 12 });
+  const result = inlineEllipseLabels(content, layout, measure);
+  assert.equal(result.placedEllipses?.[0]?.node, 20);
+  const row = result.rows.at(-1);
+  assert.deepEqual(
+    [row.text, row.drawingNode, row.x, row.y, row.pageOrdinal, row.approximateEllipseLabel],
+    ['가', 30, 25, 34, 0, true],
+  );
+  const notice = {};
+  updatePageLayoutStatus(notice, result);
+  assert.match(notice.textContent, /타원 글자 1개/);
+  assert.deepEqual({ content, layout }, before);
+  assert.equal(inlineEllipseLabels(content, result, measure), result);
+  assert.equal(inlineEllipseLabels(content, layout, measure, 1), layout);
+  assert.equal(
+    inlineEllipseLabels(content, layout, () => ({ width: 40, height: 12 })),
+    layout,
+  );
+  for (const change of [
+    (c) => (c.paragraphs[1].text += '나'),
+    (c) => (c.paragraphs[1].clipped = true),
+    (c) => (c.drawingTextSnapshotErrors[0].error = 'MissingSource'),
+    (c) => (c.ellipses[0].source.owner.anchor_unit = 1),
+    (c) => (c.ellipses[0].source.common.rendering.matrix[2] = 600),
+    (c) => c.paragraphs.push({ ...label, paragraph: 2 }),
+    (c) => c.ellipses.pop(),
+    (c) => c.containers.push(root),
+  ]) {
+    const sample = structuredClone(content);
+    change(sample);
+    assert.equal(inlineEllipseLabels(sample, layout, measure), layout, String(change));
+  }
 });

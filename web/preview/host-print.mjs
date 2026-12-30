@@ -368,8 +368,12 @@ export async function capturePrintPages(
           await keep(page, await wait(pageCanvas.convertToBlob({ type, quality: 0.96 })), letters);
         },
       });
-      const { scale: used, undrawnObjects, ...statistics } = shown;
-      return finish(used, statistics, { asShown: true, undrawnObjects });
+      const { scale: used, undrawnObjects, approximateLabels, ...statistics } = shown;
+      return finish(used, statistics, {
+        asShown: true,
+        undrawnObjects,
+        ...(approximateLabels ? { approximateLabels } : {}),
+      });
     };
     try {
       // The checked form of a page has no border around it.

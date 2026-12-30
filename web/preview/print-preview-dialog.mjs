@@ -89,6 +89,8 @@ export function openPrintPreview(
     status.textContent = `${ordinal + 1} / ${job.pages.length}쪽${
       job.undrawnObjects ? ` · 표시하지 못한 개체 ${job.undrawnObjects}개` : ''
     }`;
+    if (job.approximateLabels)
+      status.textContent += ` · 타원 글자 ${job.approximateLabels}개를 가운데에 근사 배치`;
     previous.disabled = ordinal === 0;
     next.disabled = ordinal === job.pages.length - 1;
   };
