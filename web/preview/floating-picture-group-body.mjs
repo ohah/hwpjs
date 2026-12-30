@@ -4,6 +4,7 @@ import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { lineCollisionFootprint } from './line-collision-footprint.mjs';
 import { previewLineLayers } from './line-layers.mjs';
 import { sameGroupedCurveTextOwner } from './grouped-curve-text-owner.mjs';
+import { estimateTextboxGroup } from './estimated-textbox-group.mjs';
 import { groupedDescendants } from './grouped-descendants.mjs';
 import { groupCaptionParagraphKeys } from './inline-group-caption-projection.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
@@ -50,8 +51,9 @@ export function layoutFloatingPictureGroupBody(
     maxRows < 1
   )
     return fail('InvalidFloatingPictureGroupBudget');
-  const containers = content.containers ?? [],
-    roots = containers.filter((c) => c.source?.group_context === null),
+  let containers = content.containers ?? [],
+    roots = containers.filter((c) => c.source?.group_context === null);
+  const estimatedGroupSizes = new Map(),
     key = (section, node) => `${section}:${node}`;
   if (
     !roots.length ||
@@ -254,6 +256,14 @@ export function layoutFloatingPictureGroupBody(
       childIds.add(childId);
     }
     if (!leaves) return fail('UnsupportedFloatingPictureGroupChildren');
+    const estimate = estimateTextboxGroup(
+      content.format,
+      root.source,
+      children,
+      rectangles,
+      (rect) => textDrawings.get(key(rect.section, rect.drawingNode)),
+    );
+    if (estimate) estimatedGroupSizes.set(root.source, estimate);
     rectanglesByRoot.set(id, rectangles);
     ellipsesByRoot.set(id, ellipses);
     curvesByRoot.set(id, curves);
@@ -278,6 +288,13 @@ export function layoutFloatingPictureGroupBody(
     )
   )
     return fail('IncompleteFloatingPictureGroupChildren');
+  if (estimatedGroupSizes.size) {
+    containers = containers.map((item) => {
+      const source = estimatedGroupSizes.get(item.source);
+      return source ? { ...item, source } : item;
+    });
+    roots = containers.filter((c) => c.source?.group_context === null);
+  }
   const paragraphs = content.paragraphs.filter(
     (p) =>
       !captionKeys.has(key(p.section, p.paragraph)) &&
@@ -639,6 +656,20 @@ export function layoutFloatingPictureGroupBody(
     placedCurves: [...(body.placedCurves ?? []), ...placed.placedCurves],
     placedDrawings: [...(body.placedDrawings ?? []), ...placed.placedDrawings],
     ...curveLayoutDiagnostics(body, placed.curveWarnings),
+    ...(estimatedGroupSizes.size && {
+      estimatedGroupSizes,
+      sourceCoverage: 'incomplete',
+      unverifiedDrawingSources: [
+        ...(body.unverifiedDrawingSources ?? []),
+        ...content.containers
+          .filter((c) => estimatedGroupSizes.has(c.source))
+          .map((c) => ({
+            section: c.section,
+            containerNode: c.containerNode,
+            reason: 'MissingGroupSizeRelations',
+          })),
+      ],
+    }),
     pageLayoutMode: 'floating-picture-groups',
   };
 }

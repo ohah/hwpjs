@@ -14,6 +14,8 @@ export function updatePageLayoutStatus(node, layout) {
     node.textContent = `논리 미리보기 · 페이지 배치 미지원${layout.pageLayoutError ? `: ${layout.pageLayoutError}` : ''}${layout.limited ? ' · 일부만 표시' : ''}${explanation ? ` · ${explanation}` : ''}`;
     node.title = explanation ?? '';
   }
+  if (layout.estimatedGroupSizes?.size)
+    node.textContent += ` · 글상자 묶음 ${layout.estimatedGroupSizes.size}개의 크기 기준을 좌표로 추정`;
   const approximate = layout.rows.filter((row) => row?.approximateEllipseLabel).length;
   if (approximate) node.textContent += ` · 타원 글자 ${approximate}개를 가운데에 근사 배치`;
   const unsupported = layout.rows.filter(

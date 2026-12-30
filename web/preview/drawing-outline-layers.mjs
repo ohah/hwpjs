@@ -91,7 +91,7 @@ export function previewDrawingOutlineLayers(content, layout) {
       }
       const placement = projectGroupedRectangle(
         drawing,
-        root.source,
+        layout.estimatedGroupSizes?.get(root.source) ?? root.source,
         content.paragraphs,
         layout.rows,
       );

@@ -369,11 +369,18 @@ export async function capturePrintPages(
           await keep(page, await wait(pageCanvas.convertToBlob({ type, quality: 0.96 })), letters);
         },
       });
-      const { scale: used, undrawnObjects, approximateLabels, ...statistics } = shown;
+      const {
+        scale: used,
+        undrawnObjects,
+        approximateLabels,
+        estimatedGroups,
+        ...statistics
+      } = shown;
       return finish(used, statistics, {
         asShown: true,
         ...(shownRange ? { shownRange } : {}),
         undrawnObjects,
+        ...(estimatedGroups ? { estimatedGroups } : {}),
         ...(approximateLabels ? { approximateLabels } : {}),
       });
     };

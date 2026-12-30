@@ -96,6 +96,8 @@ export function openPrintPreview(
     }`;
     if (range)
       status.textContent += ` · 전체 ${range.total}쪽 중 ${range.start}~${range.end}쪽 · 화면 기준`;
+    if (job.estimatedGroups)
+      status.textContent += ` · 글상자 묶음 ${job.estimatedGroups}개의 크기 기준을 좌표로 추정`;
     if (job.approximateLabels)
       status.textContent += ` · 타원 글자 ${job.approximateLabels}개를 가운데에 근사 배치`;
     previous.disabled = ordinal === 0;
