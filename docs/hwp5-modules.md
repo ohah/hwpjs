@@ -412,7 +412,7 @@
 - [명시적 셀 목록 계산](hwp5-formula-explicit-cells.md)
 - [기존 빈 문단 텍스트 편집](hwp5-empty-text-edit.md)
 - [제어 포함 텍스트 편집 확장 작업](hwp5-control-text-edit.md)
-- [묶음·고정폭 빈칸 제어 보존](hwp5-retained-space-controls.md)
+- [묶음·고정폭 빈칸 제어 보존](hwp5-retained-character-controls.md)
 - [제목 차례 표식 원문 보존](hwp5-title-mark-retention.md)
 - [실제 제어 레코드 편집 제한 조사](hwp5-control-edit-blockers.md)
 - [책갈피 필드 내용 편집](hwp5-bookmark-field-edit.md)

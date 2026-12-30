@@ -499,8 +499,16 @@ test('실제 측정 생성 경계의 최종 출력은 기록된 물질화 기준
   const result = layoutNoteBodyPages(content, (text) => Array.from(text).length * 8);
   assert.equal(result.state, 'paginated');
   assert.deepEqual(content, before);
+  assert.deepEqual(
+    result.pages.map((page) => page.section),
+    [0, 0, 0],
+  );
+  // The original materialization predates page section IDs. Verify every other field byte for byte.
+  const pages = result.pages.map(({ section: _section, ...page }) => page);
   assert.equal(
-    createHash('sha256').update(JSON.stringify(result)).digest('hex'),
+    createHash('sha256')
+      .update(JSON.stringify({ ...result, pages }))
+      .digest('hex'),
     '47eb6f172078e1031f0f22bf3a997d8af20d12c97ac3f0eaded72d5efa8b99e5',
   );
 });

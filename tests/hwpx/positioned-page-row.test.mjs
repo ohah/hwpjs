@@ -193,3 +193,45 @@ test('positioned fragments reject source loss, split surrogates, stale placement
     'UnsupportedPageRow',
   );
 });
+
+test('a fixed-width trailing space can hang without losing its caret or concealing ink', () => {
+  function expanded(text, width) {
+    const carrier = { ...source, paragraphSource: { ...paragraph, text } };
+    const part = { ...fragment(0, 4, 0), text, width };
+    return positionedRowFragments(carrier, { ...carrier, positionedFragments: [part] }, 1);
+  }
+  const valid = expanded('a😀\u2007', 16);
+  assert.equal(valid.state, 'expanded');
+  assert.deepEqual(valid.rows[0].boundaries.at(-1), { unit: 4, x: 24 });
+  assert.equal(valid.rows[0].text, 'a😀\u2007');
+  for (const [text, width] of [
+    ['a😀\u2007', 15],
+    ['a😀b', 16],
+    ['a😀\u00a0', 16],
+  ]) {
+    assert.equal(expanded(text, width).error, 'InvalidPositionedRowFragments');
+  }
+});
+
+test('the row paginator keeps the section on every page used by drawing collisions', () => {
+  const section = 3;
+  const rows = [0, 1].map((paragraph) => ({
+    ...fragment(0, 1, 0),
+    section,
+    paragraph,
+    height: 70,
+  }));
+  const result = paginateBodyRows(
+    rows,
+    { ...setting, section_ordinal: section },
+    rows.map(({ paragraph }) => ({ ...flow, section, paragraph })),
+  );
+  assert.equal(result.state, 'paginated', result.error);
+  assert.deepEqual(
+    result.pages.map((p) => [p.ordinal, p.section]),
+    [
+      [0, 3],
+      [1, 3],
+    ],
+  );
+});

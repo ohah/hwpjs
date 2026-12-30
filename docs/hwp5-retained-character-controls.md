@@ -11,3 +11,9 @@
 집중 native 진입점은 `zig test src/control_retention_test.zig -O ReleaseSafe`입니다. 기존 HEAD에 경계 모듈·title_mark·이 진입점만 추가한 별도 Git tree에서도11/11과 ReleaseSafe 빌드를 통과했습니다. 이는 호출 계층 전체나 전수 native 검사 완료가 아닙니다.
 
 로컬 실파일 회귀 `tests/hwp5/hyphen-retention.test.mjs`는 독립 전체 Section/CFB metadata·stream·재열기·이력 및 하이픈 삭제 실패 뒤 redo 보존을 검사했습니다. 이 테스트는 나머지 호출 계층이 연결된 위 후보를 요구하며, 통합 커밋 대상에 남아 있습니다. 경계 모듈 게시만으로 제품 전체 편집 경로가 갱신되지는 않습니다.
+
+## 그림 옆 줄 끝의 고정폭 빈칸
+
+명세 표의 코드 31은 화면에서 U+2007 한 단위로 유지합니다. 그림 옆 줄을 자른 뒤 마지막 글자 바깥에 남는 고정폭 빈칸은 잉크 너비를 넘긴 글자로 보지 않습니다. 커서 좌표와 원본 단위는 유지합니다. 일반 글자나 묶음 빈칸까지 허용하지 않습니다.
+
+63번과 107번 변환본의 구역 3 문단 24에서 보이는 마지막 글자의 끝은 487.57px였고 고정폭 빈칸 뒤의 커서는 490.74px였습니다. 이 차이로 생긴 `InvalidPositionedRowFragments` 때문에 표와 그림을 함께 배치할 수 없었습니다. `tests/hwpx/positioned-page-row.test.mjs`가 마지막 빈칸, 그 앞 글자의 실제 넘침, 묶음 빈칸을 구별합니다.

@@ -261,7 +261,12 @@ export function paginateBodyRows(
     if (placed.state !== 'placed') return false;
     const columns = columnsFor(placed.boxes.page);
     if (columns.state !== 'placed') return false;
-    current = { ordinal: pages.length, ...placed.boxes, columns: columns.boxes };
+    current = {
+      ordinal: pages.length,
+      ...(setting.section_ordinal !== undefined && { section: setting.section_ordinal }),
+      ...placed.boxes,
+      columns: columns.boxes,
+    };
     pages.push(current);
     columnOrdinal = 0;
     cursor = current.columns[0].y;

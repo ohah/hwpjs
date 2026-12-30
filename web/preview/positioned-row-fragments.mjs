@@ -108,8 +108,9 @@ export function positionedRowFragments(source, row, remaining) {
       return fail('InvalidPositionedRowFragments');
     let previousUnit = unit - 1,
       previousX = -Infinity;
-    // Spaces of either width hang past the end of the line.
-    const visibleEnd = fragment.startUnit + fragment.text.replace(/[ \u3000\r\n]+$/u, '').length;
+    // Trailing ordinary, fixed-width (HWP control 31), and full-width spaces have no ink.
+    const visibleEnd =
+      fragment.startUnit + fragment.text.replace(/[ \u2007\u3000\r\n]+$/u, '').length;
     for (const [index, boundary] of fragment.boundaries.entries()) {
       // The space after the last letter is not a part of the line.
       const before = fragment.boundaries[index - 1];
