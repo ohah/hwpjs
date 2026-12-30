@@ -300,6 +300,11 @@ test('한컴 12 이후 아래 가운데 쪽 번호의 간격은 편집 화면에
   position.position = 'BOTTOM_RIGHT';
   assert.deepEqual(ys(12, true), ys(12, false));
   position.position = 'BOTTOM_CENTER';
+  // A table cell can retain a second page definition for this same section.
+  source.pageSettings.push({ section_ordinal: 0, margin: { ...margin, bottom: 1500 } });
+  assert.deepEqual(ys(12, true), [180, 180, 180]);
+  assert.deepEqual(ys(12, false), [174, 174, 174]);
+  source.pageSettings.pop();
   margin.footer = 0;
   assert.deepEqual(ys(12, true), ys(12, false));
 });

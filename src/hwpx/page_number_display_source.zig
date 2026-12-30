@@ -176,6 +176,18 @@ fn pageHidingAt(a: std.mem.Allocator, tree: *const Tree, node: usize) !PageHidin
     };
 }
 
+// A table pasted into a section may retain its own section metadata.
+// Its start number and visibility apply to neither the body nor later pages.
+fn inBodyTableCell(tree: *const Tree, node: usize) bool {
+    var current = node;
+    for ([_][]const u8{ "run", "p", "subList", "tc", "tr", "tbl", "run", "p" }) |name| {
+        const parent = tree.elements[current].parent orelse return false;
+        if (parent >= current or !tree.elements[parent].is(xml.paragraph_uri, name)) return false;
+        current = parent;
+    }
+    return tree.elements[current].parent == 0;
+}
+
 fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *const editor.Section, ordinal: usize, remaining: *usize) !Section {
     const tree = &source.tree;
     if (tree.part_kind != .section or tree.section_ordinal != ordinal or tree.elements.len == 0)
@@ -189,6 +201,7 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
     var owners: ?Owners = null;
     for (tree.elements, 0..) |element, node| {
         if (element.is(xml.paragraph_uri, "secPr")) {
+            if (found_sec_pr != null and inBodyTableCell(tree, node)) continue;
             _ = try bodyOwner(tree, node, false);
             if (found_sec_pr != null) return error.UnsupportedHwpxPageSectionProperties;
             found_sec_pr = node;
@@ -378,4 +391,39 @@ test "page hiding display packet preserves owner and additive area flags" {
     const json = try std.json.Stringify.valueAlloc(a, restart, .{});
     defer a.free(json);
     try std.testing.expectEqualStrings("{\"sourceNode\":1,\"paragraph\":null,\"kind\":\"restart\",\"value\":9}", json);
+}
+
+test "cell section properties leave the body page number and first page flags intact" {
+    const a = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run>";
+    const body = "<p:secPr><p:startNum page='7'/><p:visibility hideFirstPageNum='0'/></p:secPr><p:ctrl><p:pageNum pos='BOTTOM_CENTER' formatType='DIGIT' sideChar='-'/></p:ctrl>";
+    const cell = "<p:tbl><p:tr><p:tc><p:subList><p:p><p:run><p:secPr><p:startNum page='30'/><p:visibility hideFirstPageNum='1'/></p:secPr></p:run></p:p></p:subList></p:tc></p:tr></p:tbl>";
+    const suffix = "</p:run></p:p></s:sec>";
+    const cases = [_]struct { data: []const u8, rejection: ?anyerror = null }{
+        .{ .data = body ++ cell ++ cell },
+        .{ .data = body ++ cell ++ body, .rejection = error.UnsupportedHwpxPageSectionProperties },
+        .{ .data = body ++ "<p:subList><p:p><p:run><p:secPr/></p:run></p:p></p:subList>", .rejection = error.UnsupportedHwpxPageControlOwner },
+        .{ .data = cell, .rejection = error.UnsupportedHwpxPageControlOwner },
+    };
+    for (cases) |case| {
+        const input = try std.mem.concat(a, u8, &.{ prefix, case.data, suffix });
+        defer a.free(input);
+        var tree = try @import("xml_part_tree.zig").parse(a, input, .section, 0, 0, .{});
+        defer tree.deinit(a);
+        const source: editor.Section = .{ .tree = tree, .sites = .{ .items = &.{} }, .locations = &.{}, .entry_index = 0, .first_paragraph = 1, .last_paragraph = 1 };
+        var remaining: usize = 2;
+        const packet = sectionPacket(arena.allocator(), a, &source, 0, &remaining);
+        if (case.rejection) |err| {
+            try std.testing.expectError(err, packet);
+            continue;
+        }
+        const result = try packet;
+        try std.testing.expectEqual(@as(u32, 7), result.startPage);
+        try std.testing.expect(!result.hideFirst);
+        try std.testing.expectEqualStrings("BOTTOM_CENTER", result.position.?.position);
+        try std.testing.expectEqual(@as(usize, 1), result.position.?.sourceNode);
+        try std.testing.expectEqual(@as(usize, 1), remaining);
+    }
 }

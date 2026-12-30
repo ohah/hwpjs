@@ -68,7 +68,12 @@ export function attachHwpxPageNumbers(content, layout, measure, { documentOutput
   if (content.window || content.limited || layout.state !== 'paginated' || layout.limited)
     return fail('IncompleteHwpxPageNumberScene');
   const sections = new Map(source.sections.map((row) => [row.section, row]));
-  const settings = new Map(content.pageSettings.map((row) => [row.section_ordinal, row]));
+  // Match the first paper used by sectionPageSettings. A later copy in a
+  // table cell must not replace the header and footer margins of the body.
+  const settings = new Map();
+  for (const row of content.pageSettings) {
+    if (!settings.has(row.section_ordinal)) settings.set(row.section_ordinal, row);
+  }
   const ownerFor = hwpxPageControlOwners(content);
   const controlsByPage = bindHwpxPageControls(source.sections, ownerFor, layout);
   if (!controlsByPage) return fail('AmbiguousHwpxPageControlPage');
