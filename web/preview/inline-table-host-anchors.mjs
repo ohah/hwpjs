@@ -2,6 +2,25 @@ import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { validateHwp5PageControlSources } from '../../js/hwp5-page-control-sources.mjs';
 import { equationTextAnchors } from './equation-text-anchors.mjs';
 
+// A free text box at the top of its paragraph may stay on the preceding
+// sheet when the next object in the paragraph is an inline table.
+export function drawingMayPrecedeTable({ anchorUnit, source }) {
+  const { geometry, position, flow } = source ?? {};
+  return (
+    anchorUnit === 0 &&
+    source?.group_context === null &&
+    source.caption == null &&
+    Number.isSafeInteger(source.text?.list_node) &&
+    source.text.list_node >= 0 &&
+    geometry?.treat_as_character === false &&
+    geometry.vertical_offset === 0 &&
+    position?.flags?.[1] === false &&
+    position.flags[2] === true &&
+    [2, 3, 0, 0].every((value, index) => position.relations?.[index] === value) &&
+    flow?.text_wrap === 1
+  );
+}
+
 // 모든 placeholder를 표로 세지 않고 확인된 소유자별로 나눕니다.
 export function inlineTableHostAnchors(paragraph, tables, overlays = [], textAnchors = []) {
   const fail = () => ({ state: 'unavailable', error: 'InvalidInlineTableHostAnchors' });

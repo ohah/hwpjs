@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { inlineTableHostAnchors } from '../../web/preview/inline-table-host-anchors.mjs';
+import {
+  drawingMayPrecedeTable,
+  inlineTableHostAnchors,
+} from '../../web/preview/inline-table-host-anchors.mjs';
 import { measureInlineTableParagraph } from '../../web/preview/inline-table-paragraph-measurement.mjs';
 import { layoutTableBodyContent } from '../../web/preview/table-body-content-layout.mjs';
 
@@ -22,6 +25,70 @@ async function workerReplies(t) {
   await import(`../../web/preview/reader-worker.mjs?inline-host=${Date.now()}-${Math.random()}`);
   return replies;
 }
+
+test('only a free paragraph-top drawing can precede the table independently', () => {
+  const geometry = { treat_as_character: false, vertical_offset: 0 };
+  const position = { flags: [false, false, true, false], relations: [2, 3, 0, 0] };
+  const source = {
+    geometry,
+    position,
+    group_context: null,
+    caption: null,
+    flow: { text_wrap: 1 },
+    text: { list_node: 7 },
+  };
+  const mark = { anchorUnit: 0, source };
+  assert.equal(drawingMayPrecedeTable(mark), true);
+  assert.equal(drawingMayPrecedeTable({ ...mark, anchorUnit: 1 }), false);
+  for (const patch of [
+    { geometry: { ...geometry, vertical_offset: 1 } },
+    { geometry: { ...geometry, treat_as_character: true } },
+    { position: { ...position, flags: [false, true, true] } },
+    { position: { ...position, flags: [false, false, false] } },
+    { position: { ...position, relations: [1, 3, 0, 0] } },
+    { group_context: {} },
+    { caption: {} },
+    { flow: { text_wrap: 0 } },
+    { text: null },
+  ])
+    assert.equal(drawingMayPrecedeTable({ ...mark, source: { ...source, ...patch } }), false);
+});
+
+test('a floating first mark can stay behind when the following inline table moves', () => {
+  const paragraph = { section: 0, paragraph: 42, text: '\ufffc\ufffc' };
+  const measure = (leadingDrawing, maxRows = 2) =>
+    measureInlineTableParagraph(
+      paragraph,
+      [{ tableNode: 10, unit: 1, width: 180, height: 32, pageFitHeight: 30 }],
+      200,
+      () => ({ width: 8, height: 10 }),
+      { zeroWidthUnits: [0], leadingDrawing, maxRows },
+    );
+  const whole = measure(false),
+    separate = measure(true);
+  assert.equal(whole.rows.length, 1);
+  assert.equal(separate.rows.length, 2);
+  assert.equal(separate.height, whole.height);
+  assert.deepEqual(separate.anchors, [{ ...whole.anchors[0], rowIndex: 1 }]);
+  assert.deepEqual(
+    separate.rows.map((row) => [row.startUnit, row.endUnit, row.height]),
+    [
+      [0, 1, 0],
+      [1, 2, whole.rows[0].height],
+    ],
+  );
+  assert.equal(separate.rows.map((row) => row.text).join(''), paragraph.text);
+  assert.equal(separate.rows[0].pageFitHeight, undefined);
+  assert.equal(separate.rows[1].pageFitHeight, whole.rows[0].pageFitHeight);
+  assert.deepEqual(
+    separate.rows.map((row) => row.boundaries.map((b) => b.unit)),
+    [
+      [0, 1],
+      [1, 2],
+    ],
+  );
+  assert.equal(measure(true, 1).rows.length, 1);
+});
 
 test('inline table and floating drawing anchors retain separate source units', () => {
   const paragraph = { section: 0, paragraph: 42, text: '\ufffc\ufffc\ufffc' };

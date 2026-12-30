@@ -576,6 +576,7 @@ export function layoutTableBodyContent(
             allowLineOverflow: true,
             zeroWidthUnits: anchors.zeroWidthUnits,
             textAnchorUnits: anchors.textAnchorUnits,
+            leadingDrawing: hostOverlays.length === 1 && hostOverlays[0].independent === true,
           });
     if (inlineFlow.state !== 'measured') return inlineFlow;
     if (

@@ -19,6 +19,7 @@ import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
 import { drawingCellHeightRequest } from './drawing-cell-height-request.mjs';
 import { layoutWithCellHeightRetries } from './cell-height-layout-retry.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
+import { drawingMayPrecedeTable } from './inline-table-host-anchors.mjs';
 import { drawingPictureScope } from './drawing-picture-scope.mjs';
 import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
@@ -199,6 +200,7 @@ function layoutDrawingBodyAttempt(
       paragraph: drawing.hostParagraph,
       anchorUnit: drawing.anchorUnit,
       node,
+      ...(!root?.grouped && drawingMayPrecedeTable(drawing) ? { independent: true } : {}),
     });
   }
   const cellDrawings = drawings.filter((d) =>

@@ -1,4 +1,5 @@
 import { inlineEllipseLabels } from './inline-ellipse-labels.mjs';
+import { drawingMayPrecedeTable } from './inline-table-host-anchors.mjs';
 import { columnWrapSelection, layoutColumnNoteObjects } from './column-note-objects.mjs';
 import { withListDrawings } from './list-drawings.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
@@ -321,11 +322,14 @@ function searchObject(objects, selected, attempt, affordable) {
   return broken - kept > 1 ? undefined : order[kept].id;
 }
 
-const anchorOf = ({ section, paragraph, anchorUnit, node }) => ({
-  section,
-  paragraph,
-  anchorUnit,
-  node,
+const anchorOf = (object) => ({
+  section: object.section,
+  paragraph: object.paragraph,
+  anchorUnit: object.anchorUnit,
+  node: object.node,
+  ...(object.kind === 'drawings' && !object.inCell && drawingMayPrecedeTable(object)
+    ? { independent: true }
+    : {}),
 });
 
 /** The column of an object in a table cell is the cell, which its paragraph fills. */
