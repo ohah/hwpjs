@@ -1,3 +1,4 @@
+import { selectPrintRange } from './print-range.mjs';
 import { createSheetRenderer } from './renderer.mjs';
 import { printRasterPages } from './print-raster-plan.mjs';
 import { fitPrintScale } from './print-limits.mjs';
@@ -13,7 +14,7 @@ const POLL_MS = 15;
  */
 export async function captureShownPages(
   content,
-  { canvas, realm, scale, singleSection, connect, check, wait, page: keepPage },
+  { canvas, realm, scale, singleSection, shownRange, connect, check, wait, page: keepPage },
 ) {
   const frames = [];
   let ratio = 1;
@@ -46,8 +47,9 @@ export async function captureShownPages(
     const layout = renderer.layout();
     if (layout.state !== 'paginated' || layout.limited || layout.pageLayoutError)
       throw Error(`IncompletePrintLayout:${layout.pageLayoutError ?? 'Unknown'}`);
-    const used = fitPrintScale(layout.pages, scale),
-      plan = printRasterPages(layout, used, singleSection);
+    const pages = selectPrintRange(layout.pages, shownRange);
+    const used = fitPrintScale(pages, scale),
+      plan = printRasterPages({ pages }, used, singleSection);
     ratio = used;
     for (const page of plan.pages) {
       check();

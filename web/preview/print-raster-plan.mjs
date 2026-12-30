@@ -7,7 +7,8 @@ const MAX_EDGE = 8192;
 export function printRasterPages(layout, scale, singleSection) {
   if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 1 || scale > 3)
     throw Error('InvalidPrintScale');
-  if (layout.pages.length > MAX_PRINT_PAGES) throw Error('PrintPageCountBudgetExceeded');
+  if (layout.pages.length > MAX_PRINT_PAGES)
+    throw Object.assign(Error('PrintPageCountBudgetExceeded'), { pageCount: layout.pages.length });
   let bottom = 0;
   let totalPixels = 0;
   let maxPagePixels = 0;

@@ -1,3 +1,5 @@
+import { printRangeControls } from './print-range.mjs';
+import { MAX_PRINT_PAGES } from './print-limits.mjs';
 import { openBrowserPrintTarget } from './browser-print-target.mjs';
 import { createPrintPdf } from './print-pdf.mjs';
 
@@ -48,6 +50,8 @@ export function openPrintPreview(
     pageUrl,
     pdfUrl,
     printTarget,
+    ranges,
+    originalToken,
     ordinal = 0,
     ended = false;
 
@@ -83,12 +87,15 @@ export function openPrintPreview(
     const page = job.pages[ordinal];
     pageUrl = realm.URL.createObjectURL(page.jpeg);
     image.src = pageUrl;
-    image.alt = `${ordinal + 1}쪽 미리보기`;
+    const range = job.shownRange;
+    image.alt = `${ordinal + (range?.start ?? 1)}쪽 미리보기`;
     image.hidden = false;
     image.style.display = 'block';
     status.textContent = `${ordinal + 1} / ${job.pages.length}쪽${
       job.undrawnObjects ? ` · 표시하지 못한 개체 ${job.undrawnObjects}개` : ''
     }`;
+    if (range)
+      status.textContent += ` · 전체 ${range.total}쪽 중 ${range.start}~${range.end}쪽 · 화면 기준`;
     if (job.approximateLabels)
       status.textContent += ` · 타원 글자 ${job.approximateLabels}개를 가운데에 근사 배치`;
     previous.disabled = ordinal === 0;
@@ -127,6 +134,7 @@ export function openPrintPreview(
       return;
     }
     print.disabled = true;
+    ranges?.busy(true);
     status.textContent = '브라우저 인쇄를 준비하는 중입니다.';
     let target;
     try {
@@ -136,6 +144,7 @@ export function openPrintPreview(
         isCurrent,
         onClose(reason) {
           printTarget = null;
+          ranges?.busy(false);
           if (ended) return;
           if (reason === 'afterprint' || reason === 'target-closed') update();
           print.disabled = !job || !isCurrent(job.token);
@@ -148,6 +157,7 @@ export function openPrintPreview(
       target.print();
     } catch (error) {
       if (printTarget === target) printTarget = null;
+      ranges?.busy(false);
       if (ended) return;
       if (error.message === 'StalePrintDocument') {
         status.textContent = '문서가 변경됐습니다. 미리보기를 다시 열어 주세요.';
@@ -184,10 +194,39 @@ export function openPrintPreview(
   active.set(document, dialog);
   signal?.addEventListener('abort', cleanup, { once: true });
   if (signal?.aborted) cleanup();
-  const ready = (async () => {
+  const prepare = async (shownRange) => {
     try {
       cancel.signal.throwIfAborted();
-      const result = await capture({ signal: cancel.signal, encoding: 'jpeg', scale: 2 });
+      if (shownRange) {
+        if (printTarget) return false;
+        ranges.busy(true);
+        download.hidden = true;
+        print.disabled = previous.disabled = next.disabled = true;
+        image.hidden = true;
+        image.style.display = 'none';
+        image.removeAttribute('src');
+        download.removeAttribute('href');
+        job = null;
+        ordinal = 0;
+        if (pageUrl) realm.URL.revokeObjectURL(pageUrl);
+        if (pdfUrl) realm.URL.revokeObjectURL(pdfUrl);
+        pdfUrl = pageUrl = undefined;
+        if (!isCurrent(originalToken)) throw Error('StalePrintDocument');
+        status.textContent = `${shownRange.start}~${shownRange.end}쪽을 준비하는 중입니다.`;
+      }
+      const result = await capture({
+        signal: cancel.signal,
+        encoding: 'jpeg',
+        scale: 2,
+        ...(shownRange ? { shownRange } : {}),
+      });
+      if (
+        shownRange &&
+        (!isCurrent(originalToken) ||
+          result.shownRange !== shownRange ||
+          result.pages.length !== shownRange.end - shownRange.start + 1)
+      )
+        throw Error('StalePrintDocument');
       const encoded = await createPrintPdf(result, { signal: cancel.signal });
       cancel.signal.throwIfAborted();
       if (!isCurrent(result.token)) throw Error('StalePrintDocument');
@@ -195,16 +234,39 @@ export function openPrintPreview(
       pdfUrl = realm.URL.createObjectURL(encoded);
       download.href = pdfUrl;
       download.download = /\.pdf$/i.test(name) ? name : `${name || '문서'}.pdf`;
+      if (shownRange) {
+        download.download = download.download.replace(
+          /\.pdf$/i,
+          `-${shownRange.start}-${shownRange.end}.pdf`,
+        );
+        download.textContent = `PDF 다운로드 (${shownRange.start}~${shownRange.end}쪽)`;
+        ranges.show(shownRange);
+      }
       download.hidden = false;
       print.disabled = false;
       update();
       return true;
     } catch (error) {
       if (!ended) {
-        status.textContent = `출력을 준비하지 못했습니다. ${refusal(error.message)}`;
+        if (
+          !ranges &&
+          error.message === 'PrintPageCountBudgetExceeded' &&
+          Number.isSafeInteger(error.pageCount) &&
+          error.pageCount > MAX_PRINT_PAGES &&
+          error.token &&
+          isCurrent(error.token)
+        ) {
+          originalToken = error.token;
+          ranges = printRangeControls(document, error.pageCount, prepare);
+          dialog.insertBefore(ranges.element, toolbar);
+          status.textContent = `전체 ${error.pageCount}쪽입니다. 화면에 보이는 문서를 한 번에 최대 ${MAX_PRINT_PAGES}쪽씩 나누어 출력할 수 있습니다.`;
+        } else status.textContent = `출력을 준비하지 못했습니다. ${refusal(error.message)}`;
       }
       return false;
+    } finally {
+      if (!ended) ranges?.busy(false);
     }
-  })();
+  };
+  const ready = prepare();
   return Object.freeze({ close: cleanup, ready, closed });
 }

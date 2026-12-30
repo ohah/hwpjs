@@ -100,7 +100,7 @@ function assertTableCoverage(borders) {
 export async function capturePrintPages(
   editor,
   document,
-  { signal, scale = 1, encoding = 'png' } = {},
+  { signal, scale = 1, encoding = 'png', shownRange } = {},
   environment = {},
   referenceCanvas = null,
 ) {
@@ -212,7 +212,7 @@ export async function capturePrintPages(
         scale: used,
         encoding,
         ...extra,
-        ...(encoding === 'jpeg' && { headings: printHeadings(content) }),
+        ...(encoding === 'jpeg' && !shownRange && { headings: printHeadings(content) }),
         pages: Object.freeze(pages),
         statistics: Object.freeze(statistics),
       });
@@ -347,6 +347,7 @@ export async function capturePrintPages(
         canvas: measurementCanvas(),
         realm,
         scale,
+        shownRange,
         singleSection,
         check,
         wait,
@@ -371,10 +372,16 @@ export async function capturePrintPages(
       const { scale: used, undrawnObjects, approximateLabels, ...statistics } = shown;
       return finish(used, statistics, {
         asShown: true,
+        ...(shownRange ? { shownRange } : {}),
         undrawnObjects,
         ...(approximateLabels ? { approximateLabels } : {}),
       });
     };
+    const withCount = (error) =>
+      error.message === 'PrintPageCountBudgetExceeded' && Number.isSafeInteger(error.pageCount)
+        ? Object.assign(Error(error.message), { pageCount: error.pageCount, token })
+        : error;
+    if (shownRange !== undefined) return await shownPages();
     try {
       // The checked form of a page has no border around it.
       if (hasPageBorder(content)) throw Error('UnsupportedPrintPageBorder');
@@ -384,11 +391,12 @@ export async function capturePrintPages(
     } catch (error) {
       current = snapshotCurrent;
       check();
-      if (FINAL_ERRORS.has(error.message)) throw error;
+      if (FINAL_ERRORS.has(error.message)) throw withCount(error);
       try {
         return await shownPages();
       } catch (shownError) {
         check();
+        if (shownError.message === 'PrintPageCountBudgetExceeded') throw withCount(shownError);
         throw error.message.startsWith('IncompletePrintLayout') ? error : shownError;
       }
     }

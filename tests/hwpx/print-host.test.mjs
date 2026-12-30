@@ -23,6 +23,7 @@ import {
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
+import { selectPrintRange } from '../../web/preview/print-range.mjs';
 import { fitPrintScale } from '../../web/preview/print-limits.mjs';
 import { indexPrintLines, indexPrintPageScene } from '../../web/preview/print-page-scene.mjs';
 import { createPrintPdf } from '../../web/preview/print-pdf.mjs';
@@ -874,4 +875,39 @@ test('PDF rejects invalid order, JPEG geometry, media size and cancellation', as
     createPrintPdf(job(sheet(0, 800, 1200)), { signal: AbortSignal.abort(Error('cancelled')) }),
     /cancelled/,
   );
+});
+
+test('a partial PDF numbers its pages locally but paints the original sheets in order', () => {
+  const source = pages(774);
+  const range = { start: 501, end: 774, total: 774 };
+  const selected = selectPrintRange(source, range);
+  assert.equal(selected.length, 274);
+  assert.equal(selected[0].ordinal, 0);
+  assert.equal(selected.at(-1).ordinal, 273);
+  assert.equal(selected[0].paper, source[500].paper);
+  assert.equal(selected.at(-1).paper, source[773].paper);
+  assert.equal(source[500].ordinal, 500);
+  const scale = fitPrintScale(selected, 2);
+  const plan = planPrintRaster({ state: 'paginated', pages: selected }, scale);
+  assert.equal(plan.pages.length, 274);
+  assert.equal(plan.pages[0].y, source[500].paper.y);
+  assert.equal(selectPrintRange(source), source);
+  assert.equal(selectPrintRange(source, { ...range, start: 275 }).length, 500);
+  assert.throws(
+    () => selectPrintRange(source, { ...range, start: 274 }),
+    /PrintPageCountBudgetExceeded/,
+  );
+  assert.throws(() => selectPrintRange(source, { ...range, total: 775 }), /StalePrintDocument/);
+  for (const bad of [
+    null,
+    { start: 0 },
+    { end: 500 },
+    { start: 1.2 },
+    { end: 775 },
+    { start: NaN },
+    { start: '30' },
+  ])
+    assert.throws(() => selectPrintRange(source, bad && { ...range, ...bad }), /InvalidPrintRange/);
+  source[500].ordinal = 0;
+  assert.throws(() => selectPrintRange(source, range), /InvalidPrintPageOrderOrGeometry/);
 });
