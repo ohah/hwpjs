@@ -143,6 +143,7 @@ if table.tag!=p+"tbl": raise ValueError("source target mismatch")
 pos=table.find(p+"pos"); sz=table.find(p+"sz"); margin=table.find(p+"outMargin")
 print(json.dumps(dict(node=1497,width=int(sz.get("width")),offset=int(pos.get("horzOffset")),
  relative=pos.get("horzRelTo"),margins=[int(margin.get(k)) for k in ("left","right","top","bottom")],
+ firstRowCells=len(table.find(p+"tr").findall(p+"tc")),
  cellWidths=[int(tc.find(p+"cellSz").get("width")) for tr in table.findall(p+"tr") for tc in tr.findall(p+"tc")])))
 `,
         path,
@@ -153,6 +154,8 @@ print(json.dumps(dict(node=1497,width=int(sz.get("width")),offset=int(pos.get("h
   assert.equal(expected.relative, 'PARA');
   assert.equal(expected.width, 46027);
   assert.equal(expected.offset, 2421);
+  assert.deepEqual(expected.margins, [141, 141, 141, 141]);
+  assert.equal(expected.firstRowCells, 7);
   const previousSelf = globalThis.self,
     previousFetch = globalThis.fetch,
     replies = [];
@@ -219,7 +222,16 @@ print(json.dumps(dict(node=1497,width=int(sz.get("width")),offset=int(pos.get("h
   assert.equal(placed.state, 'placed', placed.error);
   const x = Math.min(...placed.boxes.map((box) => box.x)),
     end = Math.max(...placed.boxes.map((box) => box.x + box.width));
-  assert.ok(Math.abs(x - (reference.boxes.page.x + expected.offset / 75)) < 1e-8);
+  // The stored offset locates the outside of the left margin. The first
+  // cell and each subsequent vertical rule begin inside it.
+  const firstCell = reference.boxes.page.x + (expected.offset + expected.margins[0]) / 75;
+  assert.ok(Math.abs(x - firstCell) < 1e-8);
+  let sourceWidth = 0;
+  for (const [index, width] of expected.cellWidths.slice(0, expected.firstRowCells).entries()) {
+    assert.ok(Math.abs(placed.boxes[index].x - (firstCell + sourceWidth / 75)) < 1e-8);
+    sourceWidth += width;
+  }
+  assert.equal(sourceWidth, expected.width);
   assert.ok(end + right > reference.boxes.page.x + reference.boxes.page.width);
   assert.ok(
     x - left >= reference.boxes.paper.x &&
