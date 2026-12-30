@@ -1,3 +1,4 @@
+import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { rowsOfParagraph } from './paragraph-row-index.mjs';
 import { objectCollisionBox } from './object-collision-box.mjs';
 import { previewLineLayers } from './line-layers.mjs';
@@ -32,7 +33,7 @@ export function drawingCollisionInventory(content, layout) {
     (content.hwp5Drawings ?? []).some(
       (r) =>
         !groups.covered.has(key(r.section, r.componentNode)) &&
-        ![0x24726563, 0x24706963, 0x246c696e].includes(r.source?.kind_id),
+        ![0x24726563, 0x24706963, 0x246c696e, 0x24706f6c].includes(r.source?.kind_id),
     )
   )
     return fail('UnsupportedDrawingCollisionObjects');
@@ -119,6 +120,42 @@ export function drawingCollisionInventory(content, layout) {
           throw new Error('IncompleteLineCollisionInventory');
         expected.add(key(footprint.section, node));
         footprints.push(footprint);
+      }
+    }
+    // A floating polygon in front of or behind the text has no text box in
+    // placedDrawings. Use the same physical page and frame as the paint layer.
+    const polygonsByNode = new Map();
+    for (const root of content.hwp5Drawings ?? []) {
+      const id = key(root.section, root.componentNode);
+      if (root.source?.kind_id !== 0x24706f6c || groups.covered.has(id)) continue;
+      if (polygonsByNode.has(id)) throw new Error('AmbiguousDrawingCollisionIdentity');
+      polygonsByNode.set(id, root);
+    }
+    if (polygonsByNode.size) {
+      const polygons = (content.polygons ?? []).filter(
+        ({ source }) =>
+          source?.hwp5Polygon === true &&
+          source.group_context === null &&
+          source.geometry?.treat_as_character === false &&
+          [2, 3].includes(source.flow?.text_wrap),
+      );
+      if (polygons.length !== polygonsByNode.size)
+        throw new Error('UnsupportedDrawingCollisionObjects');
+      const layers = previewRectangleLayers({ ...content, rectangles: [], polygons }, layout);
+      const placed = [...layers.behind, ...layers.front];
+      if (layers.unavailable.length || placed.length !== polygons.length)
+        throw new Error('IncompleteDrawingCollisionGeometry');
+      for (const item of placed) {
+        const d = item.drawing;
+        const root = polygonsByNode.get(key(d.section, d.drawingNode));
+        if (
+          !root ||
+          root.controlNode !== d.controlNode ||
+          root.hostParagraph !== d.hostParagraph ||
+          root.anchorUnit !== d.anchorUnit
+        )
+          throw new Error('IncompleteDrawingCollisionGeometry');
+        add(d.section, d.drawingNode, item, d.source.flow.outside_margins, 'drawing');
       }
     }
     for (const drawing of content.drawings ?? []) {

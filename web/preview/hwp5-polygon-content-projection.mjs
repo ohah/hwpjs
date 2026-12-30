@@ -82,7 +82,16 @@ export function projectHwp5PolygonRoots(content, roots) {
           rows[0].points.some(([x, y]) => x < -1 || y < -1 || x > width + 1 || y > height + 1))
       )
         return fail('UnsupportedHwp5GroupedPolygonFlow');
-      const paint = hwp5DrawingPaintPlan(styles[0]);
+      // Closed polygons have no exposed line caps. Keep a stored width of zero
+      // so Canvas gives the outline the same minimum width as its HWPX source.
+      const style = structuredClone(styles[0]);
+      const points = path.source.rendering_polygon;
+      style.closedPolygon =
+        root.source.kind_id === 0x24706f6c &&
+        path.source.polygon_closed &&
+        points.length >= 4 &&
+        points[0].every((value, i) => value === points.at(-1)[i]);
+      const paint = hwp5DrawingPaintPlan(style);
       if (paint.state !== 'planned') return paint;
       if (path.source.rendering_polygon.length === 2 && paint.fill.state !== 'none')
         return fail('UnsupportedHwp5PolylineFill');
@@ -127,7 +136,7 @@ export function projectHwp5PolygonRoots(content, roots) {
         anchorUnit: root.anchorUnit,
         anchorNode: root.componentNode,
         source,
-        hwp5Style: structuredClone(styles[0]),
+        hwp5Style: style,
       });
     }
     const paragraphs = content.paragraphs.map((paragraph) => {

@@ -129,3 +129,36 @@ test('an absent outline leaves the fill intact when its own alpha is 255', () =>
   for (const bad of [draw(0xd1000041), draw(0xd1000040, 1), draw(0xd1000040, 255, 0x05000300)])
     assert.equal(bad.error, 'UnsupportedHwp5DrawingPaintTail');
 });
+
+test('only closed polygons can draw a zero-width solid line with a round cap', () => {
+  const style = {
+    ...source,
+    closedPolygon: true,
+    border: { ...source.border, width: 0, attributes: { raw: 0xc0000001 } },
+  };
+  const before = structuredClone(style);
+  for (const raw of [1, 0xc0000001, 65]) {
+    const plan = hwp5DrawingPaintPlan({
+      ...style,
+      border: { ...style.border, attributes: { raw } },
+    });
+    assert.equal(plan.state, 'planned');
+    assert.deepEqual(plan.stroke, { style: 1, width: 0, color: 0 });
+  }
+  for (const patch of [
+    { closedPolygon: false },
+    { closedPolygon: undefined, closedRectangle: true },
+    ...[
+      { width: -1 },
+      { color: 0xffffffff },
+      { outline: 1 },
+      ...[0x81, 2, 0x401, 0x10001].map((raw) => ({ attributes: { raw } })),
+    ].map((x) => ({ border: { ...style.border, ...x } })),
+  ]) {
+    assert.equal(
+      hwp5DrawingPaintPlan({ ...style, ...patch }).error,
+      'UnsupportedHwp5DrawingStroke',
+    );
+  }
+  assert.deepEqual(style, before);
+});

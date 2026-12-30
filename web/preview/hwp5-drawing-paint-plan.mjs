@@ -17,7 +17,8 @@ export function hwp5DrawingPaintPlan(style) {
   const color = colorrefCss;
   const line = style.border.attributes.raw & 63;
   const cap = (style.border.attributes.raw >>> 6) & 15;
-  const stroke = hwp5StrokeDisplay(style.border);
+  const closedSolid = style.closedPolygon === true && line === 1;
+  const stroke = hwp5StrokeDisplay(style.border, closedSolid);
   const headArrow = (style.border.attributes.raw >>> 10) & 63;
   const endArrow = (style.border.attributes.raw >>> 16) & 63;
   // A rectangle has no open endpoints. Preserve the stored settings, including those on
@@ -25,7 +26,7 @@ export function hwp5DrawingPaintPlan(style) {
   const inactiveArrows = style.closedRectangle === true && headArrow <= 8 && endArrow <= 8;
   if (
     !stroke ||
-    (line === 0 ? cap > 1 : cap !== 1) ||
+    (line === 0 || closedSolid ? cap > 1 : cap !== 1) ||
     (!inactiveArrows && (headArrow !== 0 || (endArrow !== 0 && !(line === 0 && endArrow === 1)))) ||
     style.border.outline !== 0
   )

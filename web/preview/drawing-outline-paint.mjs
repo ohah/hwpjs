@@ -38,7 +38,14 @@ export function drawingOutlinePoints(source, origin, scrollTop = 0) {
     color < 0 ||
     color > 0xffffff ||
     !Number.isInteger(width) ||
-    width < (source.hwpxPolygon === true ? 0 : 1) ||
+    width <
+      (source.hwpxPolygon === true ||
+      (source.hwp5Polygon === true &&
+        source.polygon_closed === true &&
+        style === 1 &&
+        source.rendering_polygon?.length >= 4)
+        ? 0
+        : 1) ||
     width > 0xffffffff
   )
     return null;
