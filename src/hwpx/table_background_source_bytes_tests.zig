@@ -115,3 +115,31 @@ test "table background source actual GIF matches independent ZIP hash after sess
     const hex = std.fmt.bytesToHex(digest, .lower);
     try t.expectEqualStrings("3751876a9b1a524dc2a564927c2db32bf8fd4bf3c229634b7bb03935a1b99f9b", &hex);
 }
+
+test "rectangle image source follows only its selected embedded brush" {
+    const a = t.allocator;
+    const bytes = try @import("test_package_fixture.zig").storedZip(a, &.{.{ .name = "BinData/img.png", .data = "raw-image-source" }});
+    defer a.free(bytes);
+    var archive = try zip.open(a, bytes, .{});
+    defer archive.deinit();
+    const brush = "<c:imgBrush><c:img binaryItemIDRef='image&#49;'/></c:imgBrush>";
+    const xml = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'>" ++
+        "<p:rect/><p:rect><c:fillBrush><c:winBrush/>" ++ brush ++ "</c:fillBrush></p:rect>" ++
+        "<p:rect><c:fillBrush>" ++ brush ++ brush ++ "</c:fillBrush></p:rect></s:sec>";
+    var section = try @import("section_tree.zig").parse(a, xml, 0, 1, .{});
+    defer section.deinit(a);
+    const view = items(0, "BinData/img.png");
+    try t.checkAllAllocationFailures(a, struct {
+        fn run(allocator: std.mem.Allocator, ar: zip.Archive, tree: *const Tree) !void {
+            const output = try source.readRectangle(allocator, ar, items(0, "BinData/img.png"), tree, 2, 16);
+            defer allocator.free(output);
+            try t.expectEqualStrings("raw-image-source", output);
+        }
+    }.run, .{ archive, &section });
+    try t.expectError(error.MissingRectangleImage, source.readRectangle(a, archive, view, &section, 1, 16));
+    try t.expectError(error.LimitExceeded, source.readRectangle(a, archive, view, &section, 2, 15));
+    try t.expectError(error.InvalidRectangleOwner, source.readRectangle(a, archive, view, &section, 4, 16));
+    try t.expectError(error.InvalidRectangleOwner, source.readRectangle(a, archive, view, &section, 100, 16));
+    try t.expectError(error.DuplicateParagraphDisplayChild, source.readRectangle(a, archive, view, &section, 7, 16));
+    try t.expectError(error.ExternalRectangleImage, source.readRectangle(a, archive, items(null, "https://example.invalid/image.png"), &section, 2, 16));
+}

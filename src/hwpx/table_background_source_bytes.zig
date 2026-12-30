@@ -7,6 +7,9 @@ const manifest = @import("content_manifest.zig");
 const borders = @import("table_border_sources.zig");
 const links = @import("fill_brush_image_links.zig");
 
+/// A rectangle's section element, kept distinct from cell, bullet and page keys.
+pub const first_rectangle: usize = 0xe0000000;
+
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize, list_node: usize, max_bytes: usize) ![]u8 {
     // No element has this number. It asks for the picture behind the pages.
     if (list_node == std.math.maxInt(u32)) return @import("page_border.zig").imageBytes(a, session, section, max_bytes);
@@ -16,6 +19,8 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
     // There is no background-image edit intent. The preserved header remains authoritative.
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer document.deinit(a);
+    if (list_node >= first_rectangle)
+        return readRectangle(a, document.archive, document.manifest, &session.sections[section].tree, list_node - first_rectangle, max_bytes);
     var header = try document.readHeaderTree(a, .{});
     defer header.deinit(a);
     return readTrees(a, document.archive, document.manifest, &session.sections[section].tree, &header, list_node, max_bytes);
@@ -54,6 +59,27 @@ pub fn readTrees(a: std.mem.Allocator, archive: zip.Archive, items: manifest.Man
         .absent, .empty, .missing => return error.MissingTableBackgroundImage,
     }
     return @import("embedded_image_source_bytes.zig").read(archive, items, image.target.item_index orelse return error.InvalidImageLinkReport, max_bytes);
+}
+
+pub fn readRectangle(a: std.mem.Allocator, archive: zip.Archive, items: manifest.Manifest, section: *const Tree, node: usize, max_bytes: usize) ![]u8 {
+    const xml = @import("document_xml.zig");
+    const child = @import("paragraph_display_children.zig").child;
+    const binary = @import("binary_reference_links.zig");
+    if (node >= section.elements.len or !section.elements[node].is(xml.paragraph_uri, "rect"))
+        return error.InvalidRectangleOwner;
+    var current = node;
+    for ([_][]const u8{ "fillBrush", "imgBrush", "img" }) |name| {
+        current = (try child(a, section, current, xml.core_uri, name)) orelse return error.MissingRectangleImage;
+    }
+    const reference = (try section.attributeValue(a, current, "", "binaryItemIDRef")) orelse return error.MissingRectangleImage;
+    const name = try reference.toUtf8(a, 4096);
+    defer a.free(name);
+    var index = try binary.Index.init(a, items);
+    defer index.deinit(a);
+    const target = binary.resolve(&index, items, name);
+    if (target.state == .external) return error.ExternalRectangleImage;
+    if (target.state != .embedded) return error.MissingRectangleImage;
+    return @import("embedded_image_source_bytes.zig").read(archive, items, target.item_index orelse return error.InvalidImageLinkReport, max_bytes);
 }
 
 test {
