@@ -2,6 +2,7 @@ import { planMeasuredCellCuts } from './table-measured-cell-cuts.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { tableCellInsets } from './table-insets.mjs';
 import {
+  tableCellFlowExtent,
   tableCellRowExtent,
   tableCellRowInk,
   isZeroAdvanceCellAnchor,
@@ -135,7 +136,13 @@ function raiseText(table, measured, end, options) {
       flow = measured.flows.get(cell.listNode),
       insets = tableCellInsets(padding, cell),
       top = box.y - options.origin.y;
-    if (!(top < end && end < top + box.height) || flow.boxes?.length || anchored(flow)) continue;
+    // A stated row boundary and the sum of the measured rows can differ by one ULP.
+    if (
+      !(top + EPSILON < end && end + EPSILON < top + box.height) ||
+      flow.boxes?.length ||
+      anchored(flow)
+    )
+      continue;
     const first = Math.min(...flow.rows.map((row) => row.y)),
       last = Math.max(...flow.rows.map((row) => row.y + tableCellRowInk(row))),
       over = top + insets.top + last - (end - insets.bottom);
@@ -198,6 +205,64 @@ function statedRowHeights(table) {
   return heights;
 }
 
+// A continued CELL table can reach the bottom rule with all its text
+// above it. Do not carry a line to another page for empty row height.
+function fitLastRow(table, measured, padding, origin, fragment, bottom) {
+  const { grid, flows } = measured;
+  const last = table.rows - 1;
+  const limit = fragment.limit;
+  const excess = grid.height - bottom - limit;
+  if (
+    table.pagination?.page_break !== 'cell' ||
+    table.pagination.no_adjust !== false ||
+    table.sourceCaption ||
+    last < 1 ||
+    !Number.isFinite(excess) ||
+    excess <= EPSILON ||
+    excess >= grid.rows[last] ||
+    fragment.open === undefined ||
+    !Number.isFinite(fragment.limit) ||
+    !(fragment.end > fragment.start)
+  )
+    return null;
+  let multiline = false;
+  for (const [index, cell] of table.cells.entries()) {
+    if (cell.row + cell.rowSpan <= last) continue;
+    // withMergedText checks and reinstates the deferred lines after planning.
+    const box = grid.cells[index],
+      flow = flows.get(cell.listNode);
+    if (
+      (cell.rowSpan > 1 && (!measured.rowsApart || flow?.rows?.length !== 0)) ||
+      box.y - origin < fragment.start ||
+      Math.abs(box.y - origin + box.height - (grid.height - bottom)) > EPSILON ||
+      !flow ||
+      anchored(flow) ||
+      flow.boxes?.length ||
+      (cell.rowSpan === 1 && !flow.rows?.length) ||
+      flow.rows.some((row) => row.kind !== 'text')
+    )
+      return null;
+    const { top, bottom: inset } = tableCellInsets(padding, cell);
+    if (!(tableCellFlowExtent(flow) + top + inset <= box.height - excess)) return null;
+    // Larger empty stretches can be intentional. Only absorb less than a final line.
+    multiline ||= flow.rows.length > 1 && excess < tableCellRowInk(flow.rows.at(-1));
+  }
+  if (!multiline) return null;
+  return {
+    ...measured,
+    grid: {
+      ...grid,
+      height: grid.height - excess,
+      rows: grid.rows.map((height, i) => (i === last ? height - excess : height)),
+      cells: grid.cells.map((box, index) =>
+        table.cells[index].row + table.cells[index].rowSpan === table.rows
+          ? { ...box, height: box.height - excess }
+          : box,
+      ),
+    },
+  };
+}
+
 function settleSplitRows(table, measured, plan, capacity, options) {
   const padding = resolveTablePadding(table, options.padding);
   if (!padding) return plan;
@@ -214,6 +279,28 @@ function settleSplitRows(table, measured, plan, capacity, options) {
     return options.heights[row] - within * insets[row];
   };
   for (let index = 0, count = 0; index < cuts.fragments.length - 1 && count < MAX_PUSHES;) {
+    if (index > 0 && index === cuts.fragments.length - 2 && !options.fragmentCapacity) {
+      const fit = fitLastRow(
+        table,
+        current,
+        padding,
+        options.origin.y,
+        cuts.fragments[index],
+        bottom,
+      );
+      if (fit) {
+        const next = planMeasuredCellCuts(table, fit, capacity, options);
+        if (
+          next.state === 'planned' &&
+          next.fragments.length === index + 1 &&
+          next.firstPageSkipped === cuts.firstPageSkipped &&
+          next.fragments.every(
+            (part, j) => Math.abs(part.start - cuts.fragments[j].start) < EPSILON,
+          )
+        )
+          return { ...next, measured: fit };
+      }
+    }
     const { open } = cuts.fragments[index];
     const settled =
       open === undefined

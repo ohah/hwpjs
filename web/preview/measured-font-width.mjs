@@ -218,6 +218,30 @@ function dotumCheFallback(format, { metadata }, text) {
   return dotumPunctuation[text] ?? null;
 }
 
+// On macOS these two unspecified, external TTF faces print with
+// HCR metrics. The HFT namesakes use a different set of widths.
+function plainHanyangTtf(format, source) {
+  const meta = source?.metadata;
+  if (
+    !meta ||
+    (source.name !== '한양신명조' && source.name !== '한양중고딕') ||
+    meta.substitute != null ||
+    meta.defaultName ||
+    meta.typeInfo != null
+  )
+    return false;
+  if (format === 'hwp5') return meta.attributes === 1;
+  const face = meta.font;
+  return (
+    format === 'hwpx' &&
+    meta.format === format &&
+    face?.face === source.name &&
+    face.type === 'TTF' &&
+    ['0', 'false'].includes(face.isEmbedded) &&
+    !face.binaryItemIDRef
+  );
+}
+
 export function createMeasuredFontWidth(
   content,
   metrics = createCharacterFontMetricDisplay(content),
@@ -261,6 +285,16 @@ export function createMeasuredFontWidth(
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
+    if (
+      paragraph.tableCell &&
+      shape.bold === false &&
+      shape.italic === false &&
+      plainHanyangTtf(content.format, source)
+    ) {
+      if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
+      if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
+      if (/^[.,()]$/.test(text)) return pixels() * dotumPunctuation[text] || null;
+    }
     if (
       !paragraph.tableCell &&
       !paragraph.drawingText &&

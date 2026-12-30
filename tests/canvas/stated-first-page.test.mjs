@@ -74,3 +74,70 @@ test('a high cell goes on without text, and its text stays on the first page', (
   const [row] = cuts.measured.flows.get(1).rows;
   assert.ok(2 + 3 + row.y + 10 <= first.end - 3 + 1e-6);
 });
+
+test('rounding the first table edge does not lift centered text out of the following row', () => {
+  // The XML measurement and the stated height differ by one floating point step.
+  const top = 1.88,
+    height = 44.133333333333326;
+  const table = {
+    section: 0,
+    tableNode: 9,
+    rows: 2,
+    columns: 1,
+    pagination: { page_break: 'cell', no_adjust: false },
+    cells: [0, 1].map((row) => ({
+      listNode: row + 1,
+      row,
+      column: 0,
+      rowSpan: 1,
+      columnSpan: 1,
+      paragraphs: [row + 1],
+    })),
+    stated: { height: 3310 / 75, number: () => 1 },
+  };
+  assert.ok(height < table.stated.height);
+  const measured = {
+    state: 'measured',
+    flows: new Map(
+      [1, 2].map((listNode) => [
+        listNode,
+        {
+          height: 27.733333333333327,
+          rows: [
+            {
+              kind: 'text',
+              section: 0,
+              paragraph: listNode,
+              text: '2025',
+              y: 10.4,
+              height: 17.333333333333332,
+              textHeight: 17.333333333333332,
+              textTop: 0,
+            },
+          ],
+        },
+      ]),
+    ),
+    grid: {
+      height: 2 * (height + top),
+      rows: [height, height],
+      cells: [0, 1].map((row) => ({
+        listNode: row + 1,
+        x: 0,
+        y: top + row * height,
+        width: 60,
+        height,
+      })),
+    },
+  };
+  const result = planPageableCellCuts(table, measured, 100, {
+    firstCapacity: 48,
+    origin: { x: 0, y: 0 },
+    padding: 3,
+    frameInsets: { top, bottom: top },
+    repeatedMargins: { top, bottom: top },
+  });
+  assert.equal(result.state, 'planned');
+  assert.equal(result.fragments.length, 2);
+  assert.equal((result.measured ?? measured).flows.get(2).rows[0].y, 10.4);
+});

@@ -762,3 +762,53 @@ test('문서에 내장되지 않은 바탕 일반체와 굵은 본문의 한글 
       assert.equal(width('다', { font: { ...meta.font, isEmbedded: '1' } }), 16);
   }
 });
+
+test('unclassified Hanyang TTF table text uses measured fallback widths only for external upright faces', () => {
+  const measure = (format, name, extra = {}) => {
+    const face = { face: name, type: 'TTF', isEmbedded: '0' };
+    const meta = format === 'hwpx' ? { format, font: face } : { attributes: 1 };
+    const fonts = ['hangul', 'latin', 'symbol', 'other'].map((language) => ({ language, id: 1 }));
+    const width = createMeasuredFontWidth({
+      format,
+      fontFaces: fonts.map((id) => ({ ...id, name })),
+      fontFaceMetadata: fonts.map((id) => ({
+        ...id,
+        ...meta,
+        substitute: null,
+        typeInfo: null,
+        ...extra,
+      })),
+      characterFontReferences: [{ id: 2, fontIds: Array(7).fill(1) }],
+    });
+    return (text, tableCell = true, bold = false) =>
+      width(
+        { id: 2, height: 1200, bold, italic: false },
+        { text, tableCell },
+        0,
+        'text',
+        text,
+        '16px serif',
+      );
+  };
+  for (const format of ['hwp5', 'hwpx'])
+    for (const name of ['한양신명조', '한양중고딕']) {
+      const width = measure(format, name);
+      assert.equal(width('문'), 16 * 0.97);
+      assert.equal(width('3'), 16 * 0.55);
+      assert.equal(width('.'), 16 * 0.27);
+      assert.equal(width('문', false), 16);
+      assert.notEqual(width('문', true, true), 16 * 0.97);
+      for (const extra of [
+        { substitute: { face: '바탕' } },
+        { typeInfo: {} },
+        { defaultName: 'Other' },
+        ...(format === 'hwpx'
+          ? [
+              { font: { face: name, type: 'TTF', isEmbedded: '1' } },
+              { font: { face: name, type: 'TTF', isEmbedded: '0', binaryItemIDRef: 'bin1' } },
+            ]
+          : [{ attributes: 2 }]),
+      ])
+        assert.notEqual(measure(format, name, extra)('문'), 16 * 0.97);
+    }
+});

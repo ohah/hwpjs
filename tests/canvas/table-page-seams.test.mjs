@@ -804,3 +804,55 @@ test('쪽 번호 위치와 단 설정이 떠 있는 표 앞에 있어도 줄을 
   assert.ok(place({ text: '한' }).rows.some((r) => r.paragraph === 0 && r.height > 0));
   assert.equal(place({ duplicate: true }).state, 'unavailable');
 });
+
+test('continued CELL tables keep the last lines together when only unused row height crosses the rule', () => {
+  function source(fixed = false) {
+    const { table, measured } = oneRow([2]);
+    table.pagination = { page_break: 'cell', no_adjust: fixed };
+    table.rows = 3;
+    const heights = [94, 48, 52];
+    const cell = table.cells[0],
+      box = measured.grid.cells[0],
+      flow = measured.flows.get(1);
+    table.cells = heights.map((height, row) => ({
+      ...cell,
+      row,
+      listNode: row + 1,
+      paragraphs: [row + 1],
+      height: height * 75,
+    }));
+    measured.grid = {
+      rows: heights,
+      height: 198,
+      cells: heights.map((height, row) => ({
+        ...box,
+        listNode: row + 1,
+        height,
+        y: [2, 96, 144][row],
+      })),
+    };
+    for (const cell of table.cells)
+      measured.flows.set(cell.listNode, {
+        ...flow,
+        rows: flow.rows.map((line) => ({ ...line, paragraph: cell.listNode })),
+      });
+    return { table, measured };
+  }
+  const original = source();
+  const plan = cuts(original, 97);
+  assert.equal(plan.state, 'planned');
+  assert.equal(plan.fragments.length, 2);
+  const firstEnd = 97 - 2 - ROOM;
+  near(plan.fragments[0].end, firstEnd);
+  near(plan.measured.grid.height, firstEnd + 97 - 2 - ROOM);
+  near(plan.measured.grid.cells[2].height, plan.measured.grid.rows[2]);
+  assert.deepEqual(plan.measured.flows.get(3), original.measured.flows.get(3));
+  assert.equal(original.measured.grid.height, 198);
+  assert.equal(original.measured.grid.cells[2].height, 52);
+  assert.equal(cuts(source(true), 97).fragments.length, 3);
+  const tight = source();
+  const flow = tight.measured.flows.get(3);
+  flow.rows[1].y = 36;
+  flow.height = 46;
+  assert.equal(cuts(tight, 97).fragments.length, 3);
+});
