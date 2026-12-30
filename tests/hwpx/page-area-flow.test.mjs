@@ -255,3 +255,43 @@ test('inherited areas publish no partial scene on incompatible paper, uncertain 
   assert.equal(limited.pageAreaInheritanceError, 'InvalidPageAreaBounds');
   assert.deepEqual(limited.rows, []);
 });
+
+test('이미 타원 안에 그린 글자는 다른 구역의 머리말과 꼬리말 상속을 막지 않는다', () => {
+  const { content: source, layout } = inheritedScene();
+  source.format = 'hwpx';
+  const label = { section: 0, paragraph: 7, drawingNode: 25, listNode: 27 };
+  source.paragraphs.push({
+    section: 0,
+    paragraph: 7,
+    text: '가',
+    drawingText: { drawingNode: 25, listNode: 27 },
+  });
+  source.paragraphFlows.push({ section: 0, paragraph: 7, host: 'drawing' });
+  source.drawingTextSnapshotErrors = [
+    { section: 0, drawingNode: 25, error: 'UnsupportedDrawingTextAnchor' },
+  ];
+  const run = () => projectInheritedPageAreas(source, layout, () => 5);
+  const row = {
+    ...label,
+    text: '가',
+    pageOrdinal: 0,
+    approximateEllipseLabel: true,
+    y: 180,
+    height: 12,
+  };
+  layout.rows.push(row);
+  const placed = run();
+  assert.equal(placed.pageAreaInheritanceError, undefined);
+  assert.ok(placed.inheritedFooterPages.length);
+  assert.equal(placed.rows.filter((r) => r.approximateEllipseLabel).length, 1);
+  assert.equal(source.paragraphs.length, 3);
+  for (const change of [
+    { listNode: 28 },
+    { section: 1 },
+    { drawingNode: 26 },
+    { approximateEllipseLabel: false },
+  ]) {
+    layout.rows = [{ ...row, ...change }];
+    assert.equal(run().pageAreaInheritanceError, 'MissingPageAreaObjectOwner');
+  }
+});

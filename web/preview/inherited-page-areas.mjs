@@ -4,6 +4,31 @@ import { createPageAreaDeclarationSelection } from './page-area-declaration-sele
 import { layoutPageAreaInstances } from './page-area-instance-layout.mjs';
 import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
 
+// A label already placed inside a body ellipse has no rectangle text owner.
+// Exclude exactly its paragraph and flow from the repeated-area lookup only.
+function areaOwners(content, layout) {
+  if (content.format !== 'hwpx' || !content.drawingTextSnapshotErrors?.length) return content;
+  const labels = new Set();
+  for (const r of layout.rows) {
+    if (r.approximateEllipseLabel === true && layout.pages[r.pageOrdinal]?.section === r.section)
+      labels.add(`${r.section}:${r.paragraph}:${r.drawingNode}:${r.listNode}`);
+  }
+  if (!labels.size) return content;
+  const skip = new Set();
+  const paragraphs = content.paragraphs.filter((p) => {
+    const link = p.drawingText;
+    if (!link || !labels.has(`${p.section}:${p.paragraph}:${link.drawingNode}:${link.listNode}`))
+      return true;
+    skip.add(`${p.section}:${p.paragraph}`);
+    return false;
+  });
+  return {
+    ...content,
+    paragraphs,
+    paragraphFlows: content.paragraphFlows?.filter((p) => !skip.has(`${p.section}:${p.paragraph}`)),
+  };
+}
+
 function sameAreaDimensions(source, target, host) {
   const close = (a, b) => Number.isFinite(a) && Math.abs(a - b) <= 1e-8;
   return (
@@ -50,7 +75,7 @@ export function projectInheritedPageAreas(
   )
     return layout;
   const fail = (reason) => ({ ...layout, pageAreaInheritanceError: reason });
-  const partition = ownership ?? partitionPageAreaOwnership(content);
+  const partition = ownership ?? partitionPageAreaOwnership(areaOwners(content, layout));
   if (partition.state !== 'partitioned') return fail(partition.error);
   const selection = createPageAreaDeclarationSelection(partition.areas, {
     state: 'bound',
