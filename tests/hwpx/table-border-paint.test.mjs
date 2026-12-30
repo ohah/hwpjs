@@ -706,6 +706,61 @@ test('표지의 빈 마지막 행은 커서까지 용지에 들어갈 때만 표
   assert.equal(fitted.grid.cells[1].height, 30);
   assert.equal(fitted.flows.get(12).rows[0].y, 3);
   assert.deepEqual({ measured, content }, before);
+  const binary = structuredClone(before);
+  delete binary.content.tableBorderSources;
+  binary.content.format = 'hwp5';
+  const binaryTable = binary.content.tables[0];
+  binaryTable.layoutSource = {
+    table_record_node: 10,
+    zone_count: 0,
+    zones: [],
+    table_extra_bytes: 0,
+    border_fill_id: 2,
+  };
+  binaryTable.cells[1].layoutSource = {
+    table_record_node: 10,
+    list_node: 12,
+    border_fill_id: 2,
+    header: false,
+    protected: false,
+  };
+  binary.content.hwp5BorderFillSources = [
+    {
+      id: 2,
+      fill_known: true,
+      unknown_fill_bytes: null,
+      extra_bytes: 0,
+      fill_flags: 0,
+      additional_bytes: 0,
+      pattern: null,
+      gradient: null,
+      image: null,
+      attributes: 0,
+      borders: Array.from({ length: 5 }, () => ({ kind: 0, width: 0, color: 0 })),
+    },
+  ];
+  const copy = structuredClone(binary);
+  const binaryFit = fitEmptyTableTail(binary.content, binaryTable, binary.measured, 930);
+  assert.deepEqual(binaryFit.grid.rows, [900, 30]);
+  assert.deepEqual(binaryFit.flows.get(12), fitted.flows.get(12));
+  assert.deepEqual(binary, copy);
+  for (const change of [
+    (c, t) => t.layoutSource.zone_count++,
+    (c, t) => t.layoutSource.zones.push([1, 0, 1, 0, 2]),
+    (c, t) => t.layoutSource.table_extra_bytes++,
+    (c, t) => (t.cells[1].layoutSource.header = true),
+    (c, t) => (t.cells[1].layoutSource.protected = true),
+    (c, t) => t.cells[1].layoutSource.list_node++,
+    (c) => (c.hwp5BorderFillSources[0].borders[2].kind = 1),
+    (c) => (c.hwp5BorderFillSources = []),
+    (c) => (c.hwp5BorderFillSourceError = 'Incomplete'),
+    (c) => (c.paragraphs[0].text = '서명'),
+  ]) {
+    const { content: c, measured: m } = structuredClone(binary);
+    const t = c.tables[0];
+    change(c, t);
+    assert.equal(fitEmptyTableTail(c, t, m, 930), m);
+  }
   for (const spare of [23, 0, 100, 110])
     assert.equal(fitEmptyTableTail(content, table, measured, 900 + spare), measured);
   for (const change of [

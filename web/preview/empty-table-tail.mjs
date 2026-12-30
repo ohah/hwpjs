@@ -9,7 +9,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 export function fitEmptyTableTail(content, table, measured, available) {
   const { grid, flows } = measured;
   if (
-    content.format !== 'hwpx' ||
+    !['hwpx', 'hwp5'].includes(content.format) ||
     content.limited ||
     content.window ||
     !(available > 0 && grid.height > available) ||
@@ -23,8 +23,7 @@ export function fitEmptyTableTail(content, table, measured, available) {
     table.sourceGeometry?.geometry?.treat_as_character !== true ||
     table.cells.length !== table.rows ||
     grid.rows.length !== table.rows ||
-    measured.mandatoryCuts?.length ||
-    !content.tableBorderSources?.length
+    measured.mandatoryCuts?.length
   )
     return measured;
   const cell = table.cells.at(-1),
@@ -87,7 +86,21 @@ export function fitEmptyTableTail(content, table, measured, available) {
   const insets = sourceTableCellInsets(table, cell);
   if (!insets || !(row.height > 0 && row.height + insets.top + insets.bottom <= height))
     return measured;
-  if (
+  if (content.format === 'hwp5') {
+    const source = table.layoutSource;
+    if (
+      !Array.isArray(content.hwp5BorderFillSources) ||
+      content.hwp5BorderFillSourceError ||
+      source?.table_record_node !== table.tableNode ||
+      source.table_extra_bytes !== 0 ||
+      source.zone_count !== 0 ||
+      source.zones?.length ||
+      cell.layoutSource?.header !== false ||
+      cell.layoutSource.protected !== false
+    )
+      return measured;
+  } else if (
+    !content.tableBorderSources?.length ||
     content.tableBorderSources.some(
       (report) =>
         report.section === table.section &&
@@ -100,7 +113,8 @@ export function fitEmptyTableTail(content, table, measured, available) {
     tableNode: table.tableNode,
     listNode: cell.listNode,
   });
-  if (paint.state !== 'none' || paint.fill || paint.diagonals?.length) return measured;
+  if (paint.state !== 'none' || paint.fill || paint.diagonals?.length || paint.diagonalDiagnostic)
+    return measured;
   const aligned = alignTableCellFlow(
     { ...flow, rows: [{ ...row, y: 0 }], height: row.height },
     height,
