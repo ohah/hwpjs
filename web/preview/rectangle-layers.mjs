@@ -84,7 +84,7 @@ function reflectedOutline(source) {
   return true;
 }
 
-export function previewRectangleLayers(content, layout) {
+export function previewRectangleLayers(content, layout, unreserved) {
   const result = { behind: [], front: [], unavailable: [] };
   const textNodes = new Set((content.drawings ?? []).map((d) => `${d.section}:${d.drawingNode}`));
   const shapes = [...(content.rectangles ?? []), ...(content.polygons ?? [])];
@@ -190,6 +190,8 @@ export function previewRectangleLayers(content, layout) {
             !(Math.abs(v - [reserved.x, reserved.y, reserved.width, reserved.height][i]) <= 1e-8),
         )
       ) {
+        if (reservations.length === 0 && content.format === 'hwpx')
+          unreserved?.push({ drawing, placement, pageOrdinal: selected.host.pageOrdinal });
         reject('UnverifiedPolygonWrapReservation');
         continue;
       }

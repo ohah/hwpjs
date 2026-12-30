@@ -372,6 +372,7 @@ export async function capturePrintPages(
       const {
         scale: used,
         undrawnObjects,
+        approximateOutlines,
         approximateLabels,
         estimatedGroups,
         ...statistics
@@ -381,6 +382,7 @@ export async function capturePrintPages(
         ...(shownRange ? { shownRange } : {}),
         undrawnObjects,
         ...(estimatedGroups ? { estimatedGroups } : {}),
+        ...(approximateOutlines ? { approximateOutlines } : {}),
         ...(approximateLabels ? { approximateLabels } : {}),
       });
     };

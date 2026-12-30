@@ -1255,7 +1255,7 @@ export function createRenderer(
       );
     layout.undrawnObjectCount = Object.values(placeholders)
       .flat()
-      .filter((placeholder) => !previewOf(placeholder)).length;
+      .filter((placeholder) => !placeholder.item.outline && !previewOf(placeholder)).length;
     if (olePreviews.pending()) canvas.dataset.olePending = 'true';
     else delete canvas.dataset.olePending;
     for (const placeholder of placeholders.behind)
@@ -3089,8 +3089,9 @@ export function createRenderer(
         picturePositionKey(line.section, line.paragraph, line.anchorUnit),
       ),
     );
+    const unreserved = [];
     const shapes = layout.objectPlaceholders?.length
-      ? previewRectangleLayers(pictureDisplay, layout)
+      ? previewRectangleLayers(pictureDisplay, layout, unreserved)
       : null;
     objectPlaceholders = undrawnObjectPlaceholders(
       layout,
@@ -3100,8 +3101,10 @@ export function createRenderer(
         shapes: [drawingOutlineLayers, shapes],
         inlinePictures: pictures,
       }),
+      unreserved,
     );
-    layout.undrawnObjectCount = objectPlaceholders.length;
+    layout.approximateOutlineCount = objectPlaceholders.filter((item) => item.outline).length;
+    layout.undrawnObjectCount = objectPlaceholders.length - layout.approximateOutlineCount;
     paragraphFrameOwners = paragraphFrames(pictureDisplay, layout);
     layout.lineCoverage = {
       placed: lineLayers.behind.length + lineLayers.front.length,

@@ -6,6 +6,8 @@ import { createPlaceholderPageLayout } from '../../web/preview/object-placeholde
 import { unplacedObjectCandidates, withoutObjects } from '../../web/preview/unplaced-objects.mjs';
 import {
   paintedObjectKeys,
+  paintObjectPlaceholders,
+  placeholderLayers,
   undrawnObjectPlaceholders,
 } from '../../web/preview/object-placeholder-paint.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
@@ -533,3 +535,96 @@ for (const direction of ['left', 'right'])
       }
     },
   );
+
+test('본문의 자리를 비웠다는 증거가 없어도 용지상의 두 위치가 일치하면 투명 도형의 윤곽을 그린다', () => {
+  const box = { x: 20, y: 90, width: 40, height: 20 };
+  const placeholder = {
+    kind: 'drawings',
+    node: 18,
+    section: 1,
+    paragraph: 4,
+    anchorUnit: 2,
+    pageOrdinal: 0,
+    rectangle: box,
+  };
+  const layout = { objectPlaceholders: [placeholder] };
+  const source = {
+    hwpxPolygon: true,
+    group_context: null,
+    polygon_closed: true,
+    polygon_line_cap: 'butt',
+    rendering_polygon: [
+      [0, 750],
+      [1500, 0],
+      [3000, 750],
+      [1500, 1500],
+    ],
+    stroke: { color: 0, width: 75, style: 2 },
+    stroke_error: null,
+    paint: { fill_node: null, shadow_type: 0 },
+    flow: { text_wrap: 1, z_order: 4 },
+    geometry: { treat_as_character: false },
+    position: { relations: [0, 0, 0, 0] },
+  };
+  const entry = {
+    drawing: {
+      section: 1,
+      drawingNode: 18,
+      anchorNode: 18,
+      hostParagraph: 4,
+      anchorUnit: 2,
+      source,
+    },
+    placement: { rectangle: { ...box } },
+    pageOrdinal: 0,
+  };
+  const paintable = (candidates) => undrawnObjectPlaceholders(layout, new Set(), candidates);
+  const items = paintable([entry]);
+  assert.equal(items[0].outline.source, source);
+  const layers = placeholderLayers(items);
+  assert.equal(layers.page.length, 0);
+  assert.equal(layers.front[0].order, 4);
+  assert.equal(layers.front[0].item, items[0]);
+  const calls = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    setLineDash() {},
+    beginPath() {},
+    closePath() {},
+    moveTo(...p) {
+      calls.push(p);
+    },
+    lineTo(...p) {
+      calls.push(p);
+    },
+    stroke() {
+      calls.push('stroke');
+    },
+  };
+  paintObjectPlaceholders(ctx, items, 70, 100);
+  assert.deepEqual(calls, [[20, 30], [40, 20], [60, 30], [40, 40], 'stroke']);
+  assert.deepEqual(undrawnObjectPlaceholders(layout, new Set(['1:4:2']), [entry]), []);
+  assert.deepEqual(paintable([]), [placeholder]);
+  assert.deepEqual(paintable([entry, entry]), [placeholder]);
+  assert.equal(placeholder.outline, undefined);
+  assert.equal(layout.drawingWrapReservations, undefined);
+  for (const change of [
+    (v) => v.pageOrdinal++,
+    (v) => v.drawing.section++,
+    (v) => v.drawing.anchorUnit++,
+    (v) => v.drawing.anchorNode++,
+    (v) => v.placement.rectangle.y++,
+    (v) => v.drawing.source.position.relations[1]++,
+    (v) => v.drawing.source.rendering_polygon[2][0]++,
+    (v) => (v.drawing.source.paint.fill_node = 5),
+    (v) => (v.drawing.source.paint.shadow_type = 1),
+    (v) => (v.drawing.source.flow.text_wrap = 0),
+    (v) => (v.drawing.source.geometry.treat_as_character = true),
+    (v) => (v.drawing.source.stroke.width = -1),
+  ]) {
+    const row = structuredClone(entry);
+    change(row);
+    assert.deepEqual(paintable([row]), [placeholder], String(change));
+  }
+});
