@@ -810,7 +810,18 @@ export function layoutTableBodyContent(
         : {};
   const ordered = columnZones
     ? { sequence, entries }
-    : fitFollowingInlineTable(withLinesAboveTables(sequence, entries, flows), entries, flows);
+    : fitFollowingInlineTable(
+        withLinesAboveTables(
+          sequence,
+          entries,
+          flows,
+          content.format === 'hwpx' ? measure : undefined,
+        ),
+        entries,
+        flows,
+      );
+  if (ordered.sequence.length - sequence.length > remaining)
+    return unavailable('TablePagePlanLimit');
   const flowing = withoutSpaceBelowTables(ordered.sequence, ordered.entries, flows);
   let result = layoutMeasuredMultipleTables(ordered.entries, flowing, setting, flows, {
     // A part of a document parts its tables as the whole document does.

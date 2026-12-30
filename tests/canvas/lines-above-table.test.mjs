@@ -169,3 +169,37 @@ test('a following inline table can share the room above a lower floating table w
     noChange(source);
   }
 });
+
+test('a CELL table with its own HWPX marker leaves a line before the next paragraph above it', () => {
+  const entry = { table: table(5000), host: paragraph('\ufffc'), inline: false };
+  entry.table.sourceGeometry.hold_anchor = false;
+  const first = { ...row(1, 1600), startUnit: 0 };
+  const last = { ...row(1, 1600), startUnit: 1, lastLine: true };
+  const band = { tableIndex: 0 };
+  const lines = [band, first, last, row(2, 1600)];
+  const arrange = (rows = lines, flows = [], item = entry) =>
+    withLinesAboveTables(rows, [item], flows, measure);
+  const result = arrange();
+  assert.deepEqual(order(result), ['0', '1', '1', 'table', '2']);
+  assert.equal(result[0].kind, 'gap');
+  assert.equal(Math.round(result[0].height * 75), 1600);
+  assert.deepEqual(result.slice(1), [first, last, band, lines[3]]);
+  assert.deepEqual(order(lines), ['table', '1', '1', '2']);
+  for (const key of ['column_break', 'page_break'])
+    assert.deepEqual(arrange(lines, [{ paragraph: 1, [key]: true }]), lines);
+  for (const change of [{ text: '\ufffc' }, { sourceObjectAnchor: {} }, { lastLine: false }]) {
+    const blocked = [band, first, { ...last, ...change }];
+    assert.deepEqual(arrange(blocked), blocked);
+  }
+  const source = entry.table.sourceGeometry;
+  for (const change of [{ hold_anchor: true }, { allow_overlap: true }, { flow_with_text: false }])
+    assert.deepEqual(
+      arrange(lines, [], {
+        ...entry,
+        table: { ...entry.table, sourceGeometry: { ...source, ...change } },
+      }),
+      lines,
+    );
+  source.geometry.vertical_offset = 4199;
+  assert.deepEqual(arrange(), lines);
+});

@@ -1,12 +1,14 @@
 import { keepsTextBelow, tableTop } from './below-host-floating-table-flow.mjs';
+import { paragraphLineAdvance, paragraphSpacePixels } from './paragraph-geometry.mjs';
+import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
+import { textMeasurement } from './text-measurement.mjs';
 import { shownRowHeight } from './page-row-extents.mjs';
 
 /**
  * The paragraphs behind a table that floats lower than the text of its own paragraph fill the room
- * above it, as long as their letters end before it begins: 7 of 7 saved places. An own line that
- * shows nothing leaves no such room.
+ * above it, as long as their letters end before it begins: 7 of 7 saved places. A marker-only CELL table needs a separate anchor line.
  */
-export function withLinesAboveTables(sequence, entries, flows) {
+export function withLinesAboveTables(sequence, entries, flows, measure) {
   const turned = new Set(
     flows
       .filter((flow) => flow.page_break === true || flow.column_break === true)
@@ -21,6 +23,11 @@ export function withLinesAboveTables(sequence, entries, flows) {
     if (!(top > 0)) continue;
     let first = at;
     while (first > 0 && plain(result[first - 1]) && result[first - 1].paragraph === host) first--;
+    if (first === at && measure) {
+      const count = placeAboveCellTable(result, at, entry, turned, measure);
+      at += count;
+      continue;
+    }
     const own = result.slice(first, at);
     if (!own.some((row) => row.kind === 'text' && row.height > 0)) continue;
     let used = own.reduce((sum, row) => sum + row.height, 0);
@@ -49,6 +56,68 @@ const plain = (row) =>
   row.tableIndex === undefined &&
   row.inlineTableIndices === undefined &&
   !row.sourceObjectAnchor;
+
+// A positive paragraph offset includes the line containing the table mark.
+// Keep that paragraph as the origin for the CELL planner. Only move a complete
+// plain paragraph that fits above the table without crossing a forced break.
+function placeAboveCellTable(rows, at, entry, turned, measure) {
+  const { table, host } = entry;
+  const top = paragraphCellOffset(table);
+  const shape = host?.paragraphShape;
+  const next = rows[at + 1];
+  if (
+    !(top > 0) ||
+    table.sourceGeometry.hold_anchor !== false ||
+    table.sourceCaption ||
+    table.anchorUnit !== 0 ||
+    host?.text !== '\ufffc' ||
+    host.paragraph !== table.hostParagraph ||
+    host.section !== table.section ||
+    shape?.spacingFormat !== 'hwpx' ||
+    turned.has(table.hostParagraph) ||
+    !plain(next) ||
+    next.startUnit !== 0 ||
+    next.paragraph <= table.hostParagraph ||
+    turned.has(next.paragraph)
+  )
+    return 0;
+  const { height, spacingBasisHeight } = textMeasurement(measure('', host, 0, 'text'));
+  const advance =
+    paragraphSpacePixels(shape.before) +
+    paragraphLineAdvance(shape, height, height, { spacingBasisHeight }) +
+    paragraphSpacePixels(shape.after);
+  if (!(advance > 0 && advance < top)) return 0;
+  let room = top - advance;
+  for (let i = at + 1; i < rows.length; i++) {
+    const line = rows[i];
+    if (
+      !plain(line) ||
+      line.kind !== 'text' ||
+      line.section !== table.section ||
+      line.paragraph !== next.paragraph ||
+      line.positionedFragments ||
+      line.numberPrefix ||
+      !line.text ||
+      line.text.includes('\ufffc') ||
+      !(line.height > 0 && shownRowHeight(line) <= room)
+    )
+      return 0;
+    if (line.lastLine) {
+      if (line.height > room) rows[i] = { ...line, height: room };
+      const band = rows[at];
+      rows[at] = {
+        kind: 'gap',
+        section: table.section,
+        paragraph: table.hostParagraph,
+        height: advance,
+      };
+      rows.splice(i + 1, 0, band);
+      return i + 1 - at;
+    }
+    room -= line.height;
+  }
+  return 0;
+}
 
 function singleInlineLine(entry) {
   const flow = entry?.inlineFlow;
