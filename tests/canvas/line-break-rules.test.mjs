@@ -218,3 +218,21 @@ test('both formats say the same, although HWPX names the Hangul setting the othe
   });
   assert.equal(hwpx(null, null, null), undefined);
 });
+
+test('줄 맨 앞의 폭 없는 제어 뒤에도 인라인 개체는 단의 전체 폭을 쓴다', () => {
+  const width = 48263 / 75;
+  const place = (prefix, size = width) =>
+    regionTextFragments('\ufffc\ufffc\ufffc', 0, [{ x: 0, width }], (_, unit) =>
+      unit === 2
+        ? { width: size, height: 30, spacingBasisHeight: 16 }
+        : { width: prefix, height: 16 },
+    );
+  const line = place(0);
+  assert.equal(line.endUnit, 3);
+  assert.deepEqual(
+    line.fragments[0].boundaries.map((p) => p.x),
+    [0, 0, 0, width],
+  );
+  assert.equal(place(0, width + 1 / 75).endUnit, 2);
+  assert.equal(place(1, width - 2).endUnit, 2);
+});

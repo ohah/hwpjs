@@ -116,7 +116,12 @@ export function regionTextFragments(
           measured?.spacingBasisHeight === undefined ? height : measured.spacingBasisHeight;
         if (!Number.isFinite(basis) || basis <= 0) throw new RangeError('InvalidTextMeasurement');
         // An object as wide as the column is alone on its line and fits there.
-        const room = value ? stepped : region.width;
+        // Zero-width control units keep the first object's full line width.
+        const firstObject =
+          measured?.spacingBasisHeight !== undefined &&
+          lineWidth.width() === 0 &&
+          lineWidth.nextX() === 0;
+        const room = value && !firstObject ? stepped : region.width;
         const hangs = breaker.hangs(segment, lineWidth, measured, room);
         if (!hangs && breaker.overflows(lineWidth, measured, room)) {
           const end = value ? breaker.end(boundaries, unit) : unit;
