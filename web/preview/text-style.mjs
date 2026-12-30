@@ -27,7 +27,7 @@ import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import {
   createMeasuredFontWidth,
-  externalBatang,
+  externalGothicTtf,
   malgunListGlyph,
   usesKoPubDotum,
 } from './measured-font-width.mjs';
@@ -138,7 +138,10 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     script(paragraph, unit, kind)?.font ?? baseResolve(paragraph, unit, kind);
   // The Mac viewer places zero-height body letters on top of one another.
   // Keep their original units and a 0.12 pt text layer even though they have no advance.
-  if (content.format === 'hwpx' && [...shapes.values()].some((shape) => shape.height === 0))
+  if (
+    usesDocumentFontMetrics(content.format) &&
+    [...shapes.values()].some((shape) => shape.height === 0)
+  )
     resolve.zeroHeightLetter = (paragraph, unit, text) => {
       if (!text || paragraph?.tableCell || paragraph?.drawingText || /[\t\r\n\ufffc]/u.test(text))
         return null;
@@ -222,7 +225,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       /^[가-힣0-9.,() ]$/.test(ch)
     ) {
       const source = sourceAt(shape.id, glyph.text, glyph.unit);
-      if (source?.name === '바탕' && externalBatang(content.format, source, 0)) {
+      if (source?.name === '바탕' && externalGothicTtf(content.format, source, 0)) {
         const percent = metrics.spacingPercent(shape.id, glyph.text, glyph.unit);
         const units = (width * 75) / 4;
         const steps = Math.round(units + units * Number.EPSILON * 2);

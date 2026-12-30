@@ -160,9 +160,8 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
   );
 }
 
-// Mac Viewer prints external Batang (proportional) with HCRBatang and
-// BatangChe (fixed pitch) with HCRDotum. Keep the two faces distinct.
-export function externalBatang(format, { name, metadata }, proportion) {
+// 바탕과 바탕체, 한컴돋움은 글꼴 이름과 외부 TTF의 분류·비율을 함께 확인한다.
+export function externalGothicTtf(format, { name, metadata }, proportion) {
   if (metadata?.substitute !== null || metadata.defaultName) return false;
   const { font, typeInfo: info, attributes } = metadata;
   if (format === 'hwpx')
@@ -267,7 +266,7 @@ export function createMeasuredFontWidth(
       !paragraph.drawingText &&
       source?.name === '바탕' &&
       shape.italic === false &&
-      externalBatang(content.format, source, 0)
+      externalGothicTtf(content.format, source, 0)
     ) {
       if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
@@ -278,7 +277,7 @@ export function createMeasuredFontWidth(
         source?.name === '바탕체' &&
         shape.bold === false &&
         shape.italic === false &&
-        externalBatang(content.format, source, 9)
+        externalGothicTtf(content.format, source, 9)
       ) {
         const em = text === '･' ? 0.485 : hcrDotumWidth(text);
         if (em !== null) return pixels() * em || null;
@@ -291,17 +290,18 @@ export function createMeasuredFontWidth(
     // 한컴돋움 외부 TTF의 별표는 인쇄 PDF에서 583/1000 em이다.
     if (
       text === '*' &&
-      content.format === 'hwpx' &&
       source?.language === 'latin' &&
       source.name === '한컴돋움' &&
-      source.metadata?.format === 'hwpx' &&
-      source.metadata.font?.type === 'TTF' &&
-      source.metadata.font.face === source.name &&
-      ['0', 'false'].includes(source.metadata.font.isEmbedded) &&
-      !source.metadata.font.binaryItemIDRef &&
-      source.metadata.substitute == null &&
-      source.metadata.typeInfo?.familyType === 'FCAT_GOTHIC' &&
-      source.metadata.typeInfo.proportion === '0'
+      ((content.format === 'hwp5' && externalGothicTtf(content.format, source, 0)) ||
+        (content.format === 'hwpx' &&
+          source.metadata?.format === 'hwpx' &&
+          source.metadata.font?.type === 'TTF' &&
+          source.metadata.font.face === source.name &&
+          ['0', 'false'].includes(source.metadata.font.isEmbedded) &&
+          !source.metadata.font.binaryItemIDRef &&
+          source.metadata.substitute == null &&
+          source.metadata.typeInfo?.familyType === 'FCAT_GOTHIC' &&
+          source.metadata.typeInfo.proportion === '0'))
     )
       return pixels() * 0.583 || null;
     if (

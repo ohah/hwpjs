@@ -481,6 +481,31 @@ test('외부 한컴돋움의 별표 폭은 같은 이름의 내장 글꼴이나 
     });
     return measure({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
   };
+  const binary = (extra = {}) =>
+    createMeasuredFontWidth({
+      format: 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaces: [face],
+      fontFaceMetadata: [
+        {
+          ...face,
+          attributes: 0x41,
+          substitute: null,
+          defaultName: null,
+          typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1],
+          ...extra,
+        },
+      ],
+    })({ id: 1, height: 1200 }, { text: '*' }, 0, 'text', '*', '16px serif');
+  assert.equal(binary(), 16 * 0.583);
+  for (const extra of [
+    { attributes: 0x61 },
+    { defaultName: '다른 이름' },
+    { substitute: { kind: 1, name: '한컴돋움' } },
+    { typeInfo: [2, 0, 6, 9, 0, 1, 1, 1, 1, 1] },
+    { typeInfo: null },
+  ])
+    assert.notEqual(binary(extra), 16 * 0.583);
   assert.equal(width(), 16 * 0.583);
   assert.equal(width({}, ' '), 8);
   for (const extra of [
