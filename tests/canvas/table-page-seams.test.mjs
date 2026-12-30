@@ -747,3 +747,60 @@ test('나눌 수 없는 표가 문단 첫 줄 아래에 다 들어가지 않으�
     ['글', 0],
   ]);
 });
+
+test('쪽 번호 위치와 단 설정이 떠 있는 표 앞에 있어도 줄을 하나 더 차지하지 않는다', () => {
+  const position = (unit) => ({
+    section: 0,
+    paragraph: 0,
+    kind: 'position',
+    control_node: 20 + unit,
+    source_unit: unit * 8,
+    current_unit: unit * 8,
+    unit,
+    attributes: 1280,
+    number: null,
+    symbol: 0,
+    prefix: 0,
+    suffix: 0,
+    dash: 45,
+    extra_bytes: 0,
+    extra_nonzero: false,
+  });
+  function place({ duplicate = false, text = '' } = {}) {
+    const content = tableBody();
+    content.format = 'hwp5';
+    const host = content.paragraphs[0];
+    host.paragraphShape.spacingFormat = 'hwp5';
+    host.text = '\ufffc'.repeat(5) + text;
+    host.editable = true;
+    host.structuralAnchors = ['section', 'column'].map((kind, unit) => ({
+      kind,
+      unit,
+      paragraph: 0,
+      control_node: 30 + unit,
+    }));
+    host.pageControls = [position(2), position(duplicate ? 2 : 3)];
+    const table = content.tables[0];
+    table.sourceGeometry.text_wrap = 0;
+    table.sourceGeometry.geometry.width = table.cells[0].width = 37500;
+    table.anchorUnit = 4;
+    return layoutFloatingTableBody(
+      content,
+      (value) => ({ width: value.length * 10, height: 20 }),
+      100,
+    );
+  }
+  const layout = place();
+  assert.equal(layout.state, 'paginated', layout.error);
+  const row = layout.rows.find((row) => row.paragraph === 0);
+  assert.equal(row.height, 0);
+  assert.equal(row.editable, true);
+  assert.equal(row.pageOrdinal, 0);
+  assert.deepEqual(
+    row.boundaries.map((b) => b.unit),
+    [0, 1, 2, 3, 4, 5],
+  );
+  near(layout.rows.find((r) => r.text === '글').y - layout.pages[0].page.y, 50);
+  assert.ok(place({ text: '한' }).rows.some((r) => r.paragraph === 0 && r.height > 0));
+  assert.equal(place({ duplicate: true }).state, 'unavailable');
+});

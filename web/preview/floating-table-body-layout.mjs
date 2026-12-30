@@ -428,7 +428,17 @@ export function layoutFloatingTableBody(
       cursor = planned.anchorY;
       const registered = registerPlacement(owner, placement);
       if (registered.state !== 'registered') return registered;
-      if (tableHostProfile(paragraph, table)?.tableOnly !== true) cursor += above;
+      // inlineTableHostAnchors has validated the node and unit of every
+      // control. A page-number position needs the host's page and caret
+      // boundaries, but no line of its own below a full-width table.
+      const positionsOnly =
+        group.length === 1 &&
+        paragraph.pageControls?.length > 0 &&
+        paragraph.pageControls.every((control) => control.kind === 'position') &&
+        table.anchorUnit === paragraph.text.length - 1 &&
+        table.anchorUnit ===
+          (paragraph.structuralAnchors?.length ?? 0) + paragraph.pageControls.length;
+      if (!positionsOnly && tableHostProfile(paragraph, table)?.tableOnly !== true) cursor += above;
       else {
         if (rows.length + flowAnchors.length >= maxRows)
           return unavailable('TablePageProjectionLimit');
@@ -444,6 +454,33 @@ export function layoutFloatingTableBody(
           x: current.page.x,
           y: cursor,
         });
+        if (positionsOnly) {
+          if (rows.length + flowAnchors.length >= maxRows)
+            return unavailable('TablePageProjectionLimit');
+          rows.push({
+            kind: 'text',
+            section: paragraph.section,
+            paragraph: paragraph.paragraph,
+            text: paragraph.text,
+            startUnit: 0,
+            endUnit: paragraph.text.length,
+            editable: paragraph.editable,
+            selectable: paragraph.editable || paragraph.selectable,
+            paragraphShape: paragraph.paragraphShape,
+            x: current.page.x,
+            y: cursor,
+            pageOrdinal: current.ordinal,
+            columnOrdinal: 0,
+            width: current.page.width,
+            height: 0,
+            textTop: 0,
+            textHeight: 0,
+            boundaries: Array.from({ length: paragraph.text.length + 1 }, (_, unit) => ({
+              unit,
+              x: 0,
+            })),
+          });
+        }
         const below = ownLineBelowTable(paragraph, table, measure);
         if (below) {
           if (!advanceTableAnchor()) return unavailable('FloatingTableCursorLimit');
