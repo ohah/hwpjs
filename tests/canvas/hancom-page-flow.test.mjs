@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hwp5ParagraphBeforeGap } from '../../web/preview/hwp5-paragraph-before-gap.mjs';
+import { withPageBreakMargins } from '../../web/preview/hwpx-page-break-margins.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
 import {
@@ -330,4 +331,76 @@ test('the space already occupied by the body carries over before endnotes, unlik
     [0, 'text', 0, 0],
     [1, 'text', 1, 0],
   ]);
+});
+
+test('merged HWPX margins take effect on the owning page break and persist on overflow', () => {
+  const starts = [1, 20].map((node, i) => {
+    const declaration = {
+      owner_node: node,
+      declaration_node: node + 6,
+      count: 1,
+      same_size: true,
+      gap: 0,
+      direction: 'left',
+      kind: 'newspaper',
+      ambiguous: false,
+      sizes: [],
+    };
+    return flow(i, {
+      source_node: node,
+      host: 'body',
+      page_break: true,
+      column_start_declaration: declaration,
+      column_declaration: declaration,
+      column_changes: [{ unit: 0, declaration }],
+    });
+  });
+  const first = { ...setting, section_ordinal: 0, element_index: 3 };
+  const second = { ...first, element_index: 23, margin: { ...first.margin, left: 1500, top: 750 } };
+  const content = { format: 'hwpx', pageSettings: [first, second], paragraphFlows: starts };
+  const before = structuredClone(content);
+  const result = withPageBreakMargins(content, [first]);
+  const pages = paginateBodyRows(
+    [line(0, 20), line(1, 60, 60), line(1, 60, 60)],
+    first,
+    result.paragraphFlows,
+    {
+      columnZones: true,
+      measureRow: (row, width) => ({ ...row, measuredWidth: width }),
+    },
+  );
+  assert.equal(pages.state, 'paginated', pages.error);
+  assert.deepEqual(
+    pages.pages.map(({ paper, page }) => [
+      page.x - paper.x,
+      page.y - paper.y,
+      page.width,
+      page.height,
+    ]),
+    [
+      [0, 0, 500, 100],
+      [20, 10, 480, 90],
+      [20, 10, 480, 90],
+    ],
+  );
+  assert.deepEqual(
+    pages.rows.map((r) => r.measuredWidth),
+    [500, 480, 480],
+  );
+  assert.deepEqual(content, before);
+  for (const change of [
+    (c) => (c.format = 'hwp5'),
+    (c) => c.pageSettings[1].height++,
+    (c) => (c.pageSettings[1].margin.top = -1),
+    (c) => (c.pageSettings[1].element_index = 30),
+    (c) => (c.pageSettings[1].element_index = 4),
+    (c) => (c.paragraphFlows[1].page_break = false),
+    (c) => (c.paragraphFlows[1].column_changes[0].declaration.owner_node = 1),
+    (c) => (c.paragraphFlows[1].column_changes[0].unit = 1),
+    (c) => (c.paragraphFlows[1].host = 'header'),
+  ]) {
+    const input = structuredClone(content);
+    change(input);
+    assert.equal(withPageBreakMargins(input, [input.pageSettings[0]]), input, String(change));
+  }
 });

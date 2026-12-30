@@ -212,3 +212,15 @@ test "table border linear unscoped reads do not inspect an unused stateless allo
     try t.expectEqual(@as(usize, 1), report.styles.len);
     try t.expectEqualStrings("#123456", report.styles[0].edges[0].?.color.?);
 }
+
+test "table border linear recognizes only inactive isCrooked on a diagonal direction" {
+    inline for (.{ .{ "isCrooked='0'", 0 }, .{ "isCrooked='&#48;'", 0 }, .{ "isCrooked='1'", 1 }, .{ "x:isCrooked='0'", 1 }, .{ "isCrooked='0' Crooked='1'", 1 }, .{ "isCrooked='0' mystery='0'", 1 } }) |item| {
+        var tree = try header(a, "<h:borderFill id='9'><h:slash isCounter='0' " ++ item[0] ++ "/><h:backSlash isCrooked='0' isCounter='0'/><h:topBorder type='SOLID' color='#808080' width='0.12 mm'/></h:borderFill>");
+        defer tree.deinit(a);
+        var value = try borders.read(a, &tree, 9);
+        defer value.deinit();
+        try t.expectEqual(@as(usize, item[1]), value.unknown_attributes);
+        try t.expectEqualStrings("#808080", value.edges[2].?.color.?);
+        try t.expectEqual(@as(?[]const u8, null), value.back_slash_crooked);
+    }
+}

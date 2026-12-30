@@ -80,6 +80,26 @@ fn unknownAttributes(tag: *const lexical.tags.Tag, names: []const []const u8) !u
     }
     return count;
 }
+// A form can specify an inactive bend with isCrooked. This is not the
+// multi-bit Crooked field. Preserve its absence and reject conflicting values.
+fn zeroAttribute(attr: lexical.tags.Attribute) !bool {
+    var it = try attr.value.iterator();
+    const first = (try it.next()) orelse return false;
+    return first.scalar() == '0' and (try it.next()) == null;
+}
+fn unknownDirectionAttributes(tag: *const lexical.tags.Tag) !usize {
+    const count = try unknownAttributes(tag, &.{ "type", "Crooked", "isCounter" });
+    if (count == 0) return 0;
+    var inactive = false;
+    for (tag.attributes) |attr| {
+        if (try lexical.namespaces.isDeclaration(attr.name)) continue;
+        const name = try lexical.qname.parse(attr.name);
+        if (name.prefix != null) continue;
+        if (name.local.equals("isCrooked", false)) inactive = try zeroAttribute(attr);
+        if (name.local.equals("Crooked", false) and !try zeroAttribute(attr)) return count;
+    }
+    return count - @as(usize, @intFromBool(inactive));
+}
 fn selectContainer(tree: *const Tree) !usize {
     if (tree.elements.len == 0 or !tree.elements[0].is(xml.head_uri, "head")) return error.InvalidBorderFillHeader;
     var container: ?usize = null;
@@ -217,7 +237,7 @@ fn decodeSelected(a: std.mem.Allocator, tree: *const Tree, id: u32, node: usize)
         var tag = try @import("xml_part_attributes.zig").parseStartTag(owned, tree, child);
         defer tag.deinit(owned);
         if (index < 5) result.unknown_attributes += try unknownAttributes(&tag, &.{ "type", "width", "color" });
-        if (index == 5 or index == 6) result.unknown_attributes += try unknownAttributes(&tag, &.{ "type", "Crooked", "isCounter" });
+        if (index == 5 or index == 6) result.unknown_attributes += try unknownDirectionAttributes(&tag);
         if (index < 4) result.edges[index] = try edge(owned, &tag) else switch (index) {
             4 => result.diagonal = try edge(owned, &tag),
             5 => {

@@ -6,6 +6,7 @@ import { paragraphKeepRows } from './paragraph-keep-rows.mjs';
 import { paragraphStylePageBreaks } from './paragraph-style-page-break.mjs';
 import { layoutContent } from './layout.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
+import { withPageBreakMargins } from './hwpx-page-break-margins.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { composePageAreaBody } from './page-area-body-composition.mjs';
 import { measureColumnContent } from './column-content-layout.mjs';
@@ -59,7 +60,7 @@ function layoutMixedDrawings(content, measure, maxRows, options) {
 }
 
 /** Physical-page flow for the currently supported single-section body path. */
-// A section can carry the page settings of others that were merged into it. Its first ones count.
+// Keep the first paper size, including when a merged section has more than one declaration.
 function sectionPageSettings(content) {
   const settings = content.pageSettings;
   if (!Array.isArray(settings) || settings.length < 2) return content;
@@ -69,7 +70,8 @@ function sectionPageSettings(content) {
     sections.add(setting?.section_ordinal);
     return !known;
   });
-  return first.length === settings.length ? content : { ...content, pageSettings: first };
+  if (first.length === settings.length) return content;
+  return { ...withPageBreakMargins(content, first), pageSettings: first };
 }
 
 export function layoutPageContent(

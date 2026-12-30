@@ -103,7 +103,7 @@ export function paginateBodyRows(
     maxPages < 1
   )
     return unavailable('InvalidPageFlowBounds');
-  const initial = pageReferenceBoxes(setting, { x, y });
+  let initial = pageReferenceBoxes(setting, { x, y });
   if (initial.state !== 'placed') return unavailable(initial.state);
   // Binding parity moves the physical origin; all three retain body width.
   const horizontalFitInvariant = ['left_only', 'left_right', 'top_bottom'].includes(
@@ -328,6 +328,12 @@ export function paginateBodyRows(
     const flow = flows.get(key);
     if (!flow || !['text', 'gap', 'anchor'].includes(row.kind))
       return invalidRow(row, 'flow-owner');
+    // Only a remeasured column layout can safely change line widths here.
+    if (columnZones && measureRow && key !== previous && flow.page_break && flow.pageBreakMargin) {
+      setting = { ...setting, margin: flow.pageBreakMargin };
+      initial = pageReferenceBoxes(setting, { x, y });
+      if (initial.state !== 'placed') return unavailable(initial.state);
+    }
     const rowDeclaration = source.columnDeclaration ?? flow.column_declaration;
     const changedZone =
       columnZones && JSON.stringify(rowDeclaration) !== JSON.stringify(columnDeclaration);

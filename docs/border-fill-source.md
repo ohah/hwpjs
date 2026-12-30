@@ -57,3 +57,7 @@ ReleaseSafe border_fill_probe 집중6/6·exit0(진입점1+주제5)입니다. roo
 ## 대각선 관련 원값의 추가 관측
 
 후속 Native 후보는 기존에 알려진 속성으로 분류하면서 조회 결과에는 빠뜨리던 `Crooked`·`isCounter`와 `breakCellSeparateLine` 값을 함께 전달합니다. `slash_crooked`, `slash_is_counter`, `back_slash_crooked`, `back_slash_is_counter`, `break_cell_separate_line`은 arena가 소유하는 해석된 원문 문자열 또는 null이며 숫자·boolean·대각선 방향을 추정하지 않습니다. JS 경계는 구 Native의 필드 부재를 그대로 허용하고, 새 필드가 있으면 null 또는 길이4096 이하 문자열만 받습니다. 부재·null·빈 문자열·문자열0은 서로 다릅니다. Native 집중8개와 JS 경계12개가 통과했으며 후속 `c14f11aa…e6de02` WASM의 실제 SDK 검사1개도 독립 ZIP/XML과 일치했습니다. 원본 Noori의 header19개 중 실제 구역에서 도달 가능한 것은14개이며, 나머지는 명시한 header ID 순열 파생본으로 구분했습니다. 별도 원값 주입본의 null·빈 문자열·문자열0·비영 값·XML entity도 검사하고 비대상 ZIP 엔트리의 원문 바이트를 보존했습니다. 실제 원본19개 모두가 선택됐다고 확대하지 않습니다. 이 원값 추가는 대각선 편집·그리기 지원을 뜻하지 않습니다.
+
+## 대각선이 꺾이지 않는 양식
+
+2026-12-30 조사에서 `issue2019_floating_form.hwpx`의 표 테두리 17종은 `slash`와 `backSlash`에 `isCrooked="0"`을 저장합니다. 이를 알 수 없는 속성 두 개로 세면서 같은 자원의 표 선과 배경까지 빠졌습니다. `border_fill_source.zig`는 두 방향 요소에서 접두어 없이 값이 0인 경우만 비활성으로 인식합니다. 다중 비트인 `Crooked`가 없으면 원값은 계속 null입니다. 0이 아닌 값, 다른 네임스페이스, 충돌하는 꺾임 값과 무관한 미지원 속성은 계속 미확인으로 셉니다. 저장할 XML을 바꾸지 않습니다. Native의 `table border linear` 검사에서 변경 전 0과 2의 차이를 재현했고 변경 후 10건이 통과했습니다.
