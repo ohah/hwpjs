@@ -31,13 +31,13 @@ fn matches(a: std.mem.Allocator, t: *const Tree, node: usize, attr: []const u8, 
     return std.mem.eql(u8, bytes, want);
 }
 
-fn read(a: std.mem.Allocator, t: *const Tree, node: usize) !?Distances {
+fn read(a: std.mem.Allocator, t: *const Tree, node: usize, namespace: []const u8) !?Distances {
     var values: Distances = undefined;
     var found: [5]bool = @splat(false);
     var child = t.elements[node].first_child;
     while (child) |item| : (child = t.elements[item].next_sibling) {
         for (names, 0..) |name, index| {
-            if (!t.elements[item].is(xml.core_uri, name)) continue;
+            if (!t.elements[item].is(namespace, name)) continue;
             if (found[index] or !try matches(a, t, item, "unit", "HWPUNIT")) return null;
             const raw = (try t.attributeValue(a, item, "", "value")) orelse return null;
             values[index] = std.math.cast(i32, try fields.margin(a, raw, 4096)) orelse return null;
@@ -53,7 +53,10 @@ fn distances(a: std.mem.Allocator, t: *const Tree, p: usize, v: Version) !?Dista
     if (v == .raw) return null;
     const margins = try targets.find(a, t, p, "margin");
     const lines = try targets.find(a, t, p, "lineSpacing");
-    const direct = v == .xml14;
+    // Some XML 1.2 headers store all five distances directly in the head
+    // namespace. Those values are already in the binary paragraph's units.
+    const direct_head = v == .xml12 and margins.len == 1;
+    const direct = v == .xml14 or direct_head;
     if (margins.len != (if (direct) @as(usize, 1) else 2) or margins.len != lines.len) return null;
     if (direct) {
         var child = t.elements[p].first_child;
@@ -73,8 +76,9 @@ fn distances(a: std.mem.Allocator, t: *const Tree, p: usize, v: Version) !?Dista
         if (spacing != null and spacing.? != amount) return null;
         spacing = amount;
     }
-    const fallback = (try read(a, t, margins.nodes[0])) orelse return null;
-    const modern = if (direct) fallback else (try read(a, t, margins.nodes[1])) orelse return null;
+    if (direct_head) return read(a, t, margins.nodes[0], xml.head_uri);
+    const fallback = (try read(a, t, margins.nodes[0], xml.core_uri)) orelse return null;
+    const modern = if (direct) fallback else (try read(a, t, margins.nodes[1], xml.core_uri)) orelse return null;
     var result: Distances = undefined;
     for (modern, fallback, 0..) |value, stored, i| {
         const doubled = std.math.mul(i32, value, 2) catch return null;
@@ -89,6 +93,16 @@ pub fn apply(a: std.mem.Allocator, t: *const Tree, p: usize, v: Version, shape: 
         error.OutOfMemory => return err,
         else => return,
     }) orelse return;
+    if (v == .xml12 and shape.margins[0] == null) {
+        for (shape.margins) |m| if (m != null) return;
+        var projected: Shape = .{ .id = shape.id };
+        errdefer projected.deinit(a);
+        for (&projected.margins, values) |*margin, value| {
+            margin.* = .{ .value = value, .unit = try a.dupe(u8, "HWPUNIT") };
+        }
+        shape.margins = projected.margins;
+        return;
+    }
     for (shape.margins) |m| if (m == null) return;
     for (&shape.margins, values) |*margin, value| margin.*.?.value = value;
 }
@@ -142,4 +156,36 @@ test "HWPX layout distances leave ambiguous, relative and overflowing margins al
     try check(sample("1073741824", "HWPUNIT", "160"), .xml14, null);
     try check(sample("-1073741825", "HWPUNIT", "160"), .xml14, null);
     try check(sample("10", "CHAR", "160"), .xml14, null);
+}
+
+test "HWPX layout distances accept only complete direct XML 1.2 head measures for display" {
+    const a = std.testing.allocator;
+    const first = "<h:intent unit='HWPUNIT' value='-7682'/>";
+    const others = "<h:left unit='HWPUNIT' value='240'/><h:right unit='HWPUNIT' value='0'/>" ++
+        "<h:prev unit='HWPUNIT' value='80'/><h:next unit='HWPUNIT' value='160'/>";
+    const valid = first ++ others;
+    for ([_][]const u8{
+        valid,                                                                                   others,                                                    first ++ valid,
+        "<h:intent unit='CHAR' value='-7682'/>" ++ others,                                       "<h:intent unit='HWPUNIT' value='2147483648'/>" ++ others, valid ++ "<c:other/>",
+        "<h:intent unit='HWPUNIT' value='-7682'/><c:left unit='HWPUNIT' value='10'/>" ++ others,
+    }, 0..) |parts, index| {
+        const bytes = try std.fmt.allocPrint(a, "<h:head xmlns:h='" ++ xml.head_uri ++ "' xmlns:c='" ++ xml.core_uri ++
+            "'><h:paraPr id='0'><h:margin>{s}</h:margin><h:lineSpacing type='PERCENT' value='180'/></h:paraPr></h:head>", .{parts});
+        defer a.free(bytes);
+        var tree = try @import("xml_part_tree.zig").parse(a, bytes, .header, null, 0, .{});
+        defer tree.deinit(a);
+        const display = @import("paragraph_display_shape.zig");
+        for ([_]Version{ .raw, .xml12, .xml14, .xml15 }) |v| {
+            var shape = try @import("paragraph_display_owned.zig").clone(a, try display.read(a, &tree, 1));
+            defer shape.deinit(a);
+            try apply(a, &tree, 1, v, &shape);
+            if (v == .xml12 and index == 0) {
+                for (shape.margins, [_]i64{ -7682, 240, 0, 80, 160 }) |m, expected| {
+                    try std.testing.expectEqual(expected, m.?.value.?);
+                    try std.testing.expectEqualStrings("HWPUNIT", m.?.unit.?);
+                }
+            } else try std.testing.expect(shape.margins[0] == null);
+        }
+        try std.testing.expect((try display.read(a, &tree, 1)).margins[0] == null);
+    }
 }
