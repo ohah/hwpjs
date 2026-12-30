@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { tableVerticalReference } from '../../web/preview/table-vertical-reference.mjs';
 import {
   tablePageAnchorSupported,
   tablePageAnchorError,
@@ -27,8 +28,8 @@ test('inline anchors ignore floating declarations without weakening floating gua
     ['text_wrap', 0],
     ['text_flow', 1],
     ['flow_with_text', false],
-    ['allow_overlap', true],
-    ['vertical_relative', 0],
+    ['allow_overlap', 1],
+    ['vertical_relative', 3],
     ['horizontal_alignment', 4],
   ]) {
     const changed = structuredClone(source);
@@ -47,7 +48,7 @@ test('inline anchors ignore floating declarations without weakening floating gua
   assert.equal(tablePageAnchorSupported(null), false);
 });
 
-test('table anchor diagnostics apply explicit page and paragraph policies without type coercion', () => {
+test('table anchor diagnostics apply explicit paper, page and paragraph policies without type coercion', () => {
   const base = {
     geometry: {
       width_relative: 4,
@@ -76,8 +77,8 @@ test('table anchor diagnostics apply explicit page and paragraph policies withou
       source.text_wrap === 1 &&
       source.text_flow === 0 &&
       source.flow_with_text === true &&
-      source.allow_overlap === false &&
-      [1, 2].includes(source.vertical_relative) &&
+      [false, true].includes(source.allow_overlap) &&
+      [0, 1, 2].includes(source.vertical_relative) &&
       [0, 1, 2, 3].includes(source.horizontal_relative) &&
       (source.vertical_relative === 2
         ? source.vertical_alignment === 0
@@ -114,7 +115,20 @@ test('table anchor diagnostics apply explicit page and paragraph policies withou
       }
     }
   }
-  assert.equal(tablePageAnchorError({ ...base, vertical_relative: 1 }), null);
+  const bounds = { paperTop: 0, paperBottom: 120, pageTop: 10, pageBottom: 100, height: 20 };
+  for (const allow_overlap of [true, false]) {
+    for (const [vertical_relative, y] of [
+      [0, 100],
+      [1, 80],
+    ]) {
+      const source = { ...base, vertical_relative, vertical_alignment: 2, allow_overlap };
+      assert.equal(tablePageAnchorError(source), null);
+      const placed = tableVerticalReference(source, bounds);
+      assert.equal(placed.state, 'resolved');
+      assert.equal(placed.y, y);
+      assert.equal(placed.outsideBody, vertical_relative === 0);
+    }
+  }
   assert.equal(
     tablePageAnchorError({ ...base, vertical_alignment: 2 }),
     'UnsupportedTableVerticalAlignment',
