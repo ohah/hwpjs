@@ -23244,7 +23244,7 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 	};
 	if (!["hwp5", "hwpx"].includes(format) || !(bytes instanceof Uint8Array) || bytes.length < 8) return fail();
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), count = view.getUint32(4, true);
-	const magic = view.getUint32(0, true), hasAnchor = format === "hwpx" && magic === 844125256, stride = hasAnchor ? 28 : 20;
+	const magic = view.getUint32(0, true), hasStyle = format === "hwpx" && magic === 860902472, hasAnchor = hasStyle || format === "hwpx" && magic === 844125256, stride = hasStyle ? 32 : hasAnchor ? 28 : 20;
 	if (!hasAnchor && magic !== (format === "hwp5" ? 894456904 : 827348040) || count > 1e5 || bytes.length !== 8 + count * stride) return fail();
 	const seen = /* @__PURE__ */ new Set();
 	const rows = Array.from({ length: count }, (_, index) => {
@@ -23253,14 +23253,18 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 		if (format === "hwpx" && !paragraph || flags > 1 || seen.has(tableNode) || !flags && (parentTable || parentList) || flags && parentTable === tableNode) return fail();
 		seen.add(tableNode);
 		const anchorUnit = hasAnchor ? view.getUint32(at + 20, true) : 0, anchorFlags = hasAnchor ? view.getUint32(at + 24, true) : 0, anchorPresent = (anchorFlags & 1) === 1;
-		if (anchorFlags > 3 || anchorFlags === 2 || !anchorPresent && anchorUnit !== 0) return fail();
+		const leadingId = hasStyle ? view.getUint32(at + 28, true) : 0;
+		if (anchorFlags === 7) {
+			if (!hasStyle || anchorUnit !== 0) return fail();
+		} else if (leadingId !== 0 || anchorFlags > 3 || anchorFlags === 2 || !anchorPresent && anchorUnit !== 0) return fail();
 		return {
 			tableNode,
 			paragraph,
 			parentTableNode: flags ? parentTable : null,
 			parentListNode: flags ? parentList : null,
 			...hasAnchor ? { anchorUnit: anchorPresent ? anchorUnit : null } : {},
-			...anchorFlags & 2 ? { afterControl: true } : {}
+			...anchorFlags & 2 ? { afterControl: true } : {},
+			...anchorFlags & 4 ? { leadingCharShapeId: leadingId } : {}
 		};
 	});
 	const byNode = new Map(rows.map((row) => [row.tableNode, row])), checked = /* @__PURE__ */ new Set();
