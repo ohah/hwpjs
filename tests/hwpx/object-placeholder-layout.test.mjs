@@ -261,6 +261,16 @@ test('a group is left out together with its members', () => {
     pictures: [
       { section: 0, pictureNode: 61, paragraph: 0, anchorUnit: 0, owner: { anchorNode: 60 } },
     ],
+    lines: [
+      {
+        section: 0,
+        paragraph: 0,
+        anchorUnit: 0,
+        anchorNode: 63,
+        lineNode: 64,
+        groupContext: { rootAnchor: 60, parentContainer: 60 },
+      },
+    ],
     groupRectangles: [
       { section: 0, rectangleNode: 62, source: { group_context: { root_anchor: 60 } } },
     ],
@@ -268,10 +278,14 @@ test('a group is left out together with its members', () => {
   const candidates = unplacedObjectCandidates(content);
   assert.deepEqual(
     candidates.map(({ node, nodes, kind }) => ({ node, nodes, kind })),
-    [{ node: 60, nodes: [61, 60, 62], kind: 'containers' }],
+    [{ node: 60, nodes: [61, 60, 64, 62], kind: 'containers' }],
   );
   const without = withoutObjects(content, candidates);
-  assert.deepEqual([without.containers, without.pictures, without.groupRectangles], [[], [], []]);
+  assert.deepEqual(
+    [without.containers, without.pictures, without.lines, without.groupRectangles],
+    [[], [], [], []],
+  );
+  assert.equal(content.lines[0].anchorNode, 63);
 });
 
 test('typing repeats the last choice of objects without searching again', () => {

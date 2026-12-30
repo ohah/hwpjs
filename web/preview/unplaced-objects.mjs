@@ -11,7 +11,8 @@ const rootNode = {
   containers: (item) => item.source?.group_context?.root_anchor ?? item.containerNode,
   rectangles: (item) => item.anchorNode,
   polygons: (item) => item.anchorNode,
-  lines: (item) => item.anchorNode,
+  // A grouped line has its own component for paint, but shares one host marker with its root.
+  lines: (item) => item.groupContext?.rootAnchor ?? item.anchorNode,
   connectors: (item) => item.anchorNode,
   ellipses: (item) => item.source?.owner?.anchor_node,
   curveTextSources: (item) => item.owner?.anchor_node,

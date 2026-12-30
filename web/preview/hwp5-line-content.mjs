@@ -40,6 +40,40 @@ function arrowPlan(endpoint, attributes, stroke, squares) {
   return plan.state === 'planned' ? plan : null;
 }
 
+// The two endpoints already include the complete native rendering matrix.
+// In the observed inline group, a half turn accompanies a horizontal flip.
+function groupedLineTransform(group, root, style, endpoint) {
+  const c = group.component;
+  if (c.attributes === 0 && c.rotation_angle === 0) return true;
+  return (
+    style.fileVersion === 0x05010001 &&
+    [0x042a2211, 0x042a2011].includes(root.source.flags) &&
+    style.fill_flags === 0 &&
+    style.shadow?.kind === 0 &&
+    c.matrix_pairs > 0 &&
+    ((c.attributes === 2 && c.rotation_angle === 0) ||
+      ([1, 3].includes(c.attributes) && c.rotation_angle === 180)) &&
+    endpoint.points[0].some((v, i) => v !== endpoint.points[1][i])
+  );
+}
+
+// A flat brush matching the outline on an open arrow has no enclosed area.
+function solidArrowBrush(source, style, plan) {
+  return (
+    !!plan &&
+    source.flags === 0x046a2000 &&
+    style.fileVersion === 0x05010001 &&
+    style.tailLayout === 'alpha_shadow_metadata' &&
+    style.fill_flags === 1 &&
+    style.additional_bytes === 0 &&
+    style.pattern?.kind === -1 &&
+    style.pattern.background === style.border.color &&
+    style.pattern.foreground === style.border.color &&
+    style.alpha?.pattern === 0 &&
+    style.shadow?.kind === 0
+  );
+}
+
 // 원본 좌표 해석은 native에 유지하고 현재 표시 앵커와 공통 선 모델만 조립합니다.
 export function attachHwp5Lines(editor, content) {
   content.lines = [];
@@ -158,7 +192,7 @@ export function attachHwp5Lines(editor, content) {
           endpoint.extra_nonzero ||
           ![0, 2].includes(endpoint.extra_bytes) ||
           (group
-            ? group.component.attributes !== 0 || group.component.rotation_angle !== 0
+            ? !groupedLineTransform(group, root, style, endpoint)
             : (root.source.component_attributes & ~3) !== 0 &&
               !cellLine &&
               !separator &&
@@ -166,7 +200,9 @@ export function attachHwp5Lines(editor, content) {
               !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
           style.borderLayout !== 'observed13' ||
           tail.state !== 'selected' ||
-          (!squares && (style.fill_flags !== 0 || style.additional_bytes !== 0)) ||
+          (!squares &&
+            (style.fill_flags !== 0 || style.additional_bytes !== 0) &&
+            !solidArrowBrush(root.source, style, referencePlan)) ||
           style.metadata?.shadow_alpha ||
           !stroke ||
           !drawingStrokeParts(stroke.style) ||

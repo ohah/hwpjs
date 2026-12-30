@@ -238,3 +238,95 @@ test('a paragraph relative group in a table cell must fit the current page', () 
     assert.equal(cellGroupOwner({ ...content, ...patch }, drawing, placement), null);
   assert.equal(cellGroupOwner(content, drawing, { ...placement, flow: { text_wrap: 0 } }), null);
 });
+
+function observedLine({ grouped = false, brush = false } = {}, change = () => {}) {
+  const c = structuredClone(content);
+  const root = c.hwp5Drawings[0],
+    style = c.hwp5DrawingStyles[0];
+  const endpoint = c.lines[0].rawSource;
+  c.hwp5Drawings = [root];
+  c.hwp5DrawingStyles = [style];
+  root.source.flags = grouped ? 0x042a2211 : 0x046a2000;
+  root.source.component_attributes = 0;
+  style.fileVersion = 0x05010001;
+  style.border.attributes.raw = 0xc0010041;
+  if (brush) {
+    style.fill_flags = 1;
+    style.pattern = { background: 0, foreground: 0, kind: -1 };
+    style.alpha.pattern = 0;
+  }
+  if (grouped) {
+    root.source.kind_id = 0x24636f6e;
+    endpoint.owner_node = style.owner_node = root.componentNode;
+    endpoint.component_node = style.component_node = root.componentNode + 1;
+    endpoint.line_node = root.componentNode + 2;
+    endpoint.points = [
+      [22332, 1872],
+      [15284, 3488],
+    ];
+    endpoint.raw_points = [
+      [0, 0],
+      [7048, 1616],
+    ];
+    const component = {
+      component_node: endpoint.component_node,
+      owner_node: root.componentNode,
+      kind_id: 0x246c696e,
+      second_id: null,
+      attributes: 1,
+      rotation_angle: 180,
+      matrix_pairs: 2,
+    };
+    c.hwp5GroupGeometry = {
+      state: 'projected',
+      lineBindings: [
+        {
+          section: root.section,
+          hostParagraph: root.hostParagraph,
+          anchorUnit: root.anchorUnit,
+          rootAnchor: root.componentNode,
+          parentContainer: root.componentNode,
+          lineNode: endpoint.component_node,
+          component,
+        },
+      ],
+    };
+  }
+  change(style, endpoint, c.hwp5GroupGeometry?.lineBindings[0]?.component);
+  attachHwp5Lines({ drawingLineEndpoints: () => [endpoint] }, c);
+  return c;
+}
+
+test('a mirrored group uses the native transformed endpoints exactly once', () => {
+  const c = observedLine({ grouped: true });
+  assert.deepEqual(c.lineErrors, []);
+  assert.deepEqual(c.lines[0].endpoints, [
+    [22332, 1872],
+    [15284, 3488],
+  ]);
+  assert.deepEqual(c.lines[0].groupContext, {
+    rootAnchor: c.hwp5Drawings[0].componentNode,
+    parentContainer: c.hwp5Drawings[0].componentNode,
+  });
+  for (const patch of [{ rotation_angle: 90 }, { matrix_pairs: 0 }, { attributes: 4 }]) {
+    const rejected = observedLine({ grouped: true }, (_s, _e, component) =>
+      Object.assign(component, patch),
+    );
+    assert.equal(rejected.lineErrors[0]?.error, 'UnsupportedHwp5LinePaint');
+  }
+});
+
+test('an opaque open arrow carries a brush only when its color matches the stroke', () => {
+  const c = observedLine({ brush: true });
+  assert.deepEqual(c.lineErrors, []);
+  assert.equal(c.lines[0].state, 'reference_located');
+  for (const change of [
+    (s) => s.pattern.background++,
+    (s) => s.alpha.pattern++,
+    (s) => (s.pattern.kind = 0),
+    (s) => (s.border.attributes.raw = 0xc0000041),
+  ]) {
+    const bad = observedLine({ brush: true }, change);
+    assert.equal(bad.lineErrors[0]?.error, 'UnsupportedHwp5LinePaint');
+  }
+});
