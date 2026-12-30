@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { attachHwp5AutomaticNumbers } from '../../web/preview/hwp5-automatic-number-content.mjs';
+import { automaticNumberText } from '../../web/preview/automatic-number-text.mjs';
 import assert from 'node:assert/strict';
 import { attachHwp5PageAreas, hwp5PageArea } from '../../web/preview/hwp5-page-area-content.mjs';
 import { projectHwp5ColumnFlow } from '../../web/preview/hwp5-column-flow.mjs';
@@ -192,4 +194,99 @@ test('a plain page-area column begins in its own list, never the body', () => {
     ])
       assert.throws(() => project(host, { ...column, ...patch }), /UnsupportedHwp5PageAreaFlow/);
   }
+});
+
+test('a PAGE field in a repeated table cell uses its own page, not the saved number', () => {
+  const number = {
+    control_node: 108,
+    paragraph: 14,
+    source_unit: 0,
+    current_unit: 0,
+    attributes: 0,
+    kind: 0,
+    shape: 0,
+    superscript: false,
+    number: 1,
+    symbol: 0,
+    prefix: 0,
+    suffix: 0,
+    extra_bytes: 0,
+    extra_nonzero: false,
+  };
+  function field(host, { nested = false, change = () => {}, patch = {} } = {}) {
+    const editor = {
+      sectionCount: () => 1,
+      automaticNumberSources: () => [{ ...number, ...patch }],
+    };
+    const content = {
+      paragraphs: [
+        {
+          section: 0,
+          paragraph: 14,
+          text: '\ufffc',
+          sourceOffsets: [
+            { at: 0, source: 0 },
+            { at: 1, source: 8 },
+          ],
+          tableCell: { tableNode: 102, listNode: 103 },
+        },
+      ],
+      tables: [
+        {
+          section: 0,
+          tableNode: 102,
+          hostParagraph: 13,
+          cells: [{ listNode: 103, paragraphs: [14] }],
+        },
+      ],
+      currentParagraphFlows: [
+        { section: 0, paragraph: 14, host: 'table_cell', list_node: 103 },
+        { section: 0, paragraph: 13, host },
+      ],
+    };
+    if (nested) {
+      content.paragraphs.push({
+        section: 0,
+        paragraph: 13,
+        tableCell: { tableNode: 60, listNode: 61 },
+      });
+      Object.assign(content.currentParagraphFlows[1], { host: 'table_cell', list_node: 61 });
+      content.currentParagraphFlows.push({ section: 0, paragraph: 10, host });
+      content.tables.push({
+        section: 0,
+        tableNode: 60,
+        hostParagraph: 10,
+        cells: [{ listNode: 61, paragraphs: [13] }],
+      });
+    }
+    content.paragraphs.push({ section: 0, paragraph: nested ? 10 : 13 });
+    change(content);
+    attachHwp5AutomaticNumbers(editor, content);
+    assert.deepEqual(content.automaticNumberErrors, []);
+    return content.paragraphs[0];
+  }
+  for (const host of ['header', 'footer']) {
+    for (const nested of [false, true]) {
+      const p = field(host, { nested });
+      assert.equal(automaticNumberText(p, 0, 12), '12');
+      assert.equal(automaticNumberText(p, 0), '1');
+      assert.equal(automaticNumberText(p, 0, 9), '9');
+      assert.equal(p.automaticNumbers[0].hwp5Source.number, 1);
+    }
+  }
+  for (const host of ['body', 'master_page', 'footnote'])
+    assert.equal(automaticNumberText(field(host), 0, 12), '1');
+  for (const change of [
+    (c) => c.tables[0].section++,
+    (c) => (c.tables[0].cells[0].paragraphs = []),
+    (c) => c.tables.push(c.tables[0]),
+    (c) => (c.tables[0].hostParagraph = 14),
+    (c) => c.currentParagraphFlows[0].list_node++,
+    (c) => c.currentParagraphFlows.push(c.currentParagraphFlows[1]),
+  ])
+    assert.equal(automaticNumberText(field('footer', { change }), 0, 12), '1');
+  assert.equal(
+    automaticNumberText(field('header', { patch: { kind: 3, attributes: 3 } }), 0, 12),
+    '1',
+  );
 });

@@ -58,7 +58,7 @@ import {
 } from './print-equations.mjs';
 import { indexPrintCharts, printChartResourceSupported } from './print-charts.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
-import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
+import { projectInheritedPageAreas } from './inherited-page-areas.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
 import { richTypingOwnerAllowed } from './caret-formatting-intent.mjs';
 import {
@@ -3038,7 +3038,7 @@ export function createRenderer(
     if (!draft && cellHeights) cellHeightMeasurement = cellHeights();
     if (pictureDisplay.format === 'hwpx') {
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
-      layout = projectHwpxInheritedHeaders(pictureDisplay, layout, measure);
+      layout = projectInheritedPageAreas(pictureDisplay, layout, measure);
     }
     if (layout.placedDrawings?.length)
       layout.placedDrawings = withRoundedSources(layout.placedDrawings, pictureDisplay.drawings);

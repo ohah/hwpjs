@@ -64,6 +64,23 @@ export function attachHwpxPageSettings(editor, content) {
       content.hwpxPageNumberSource = { error: error.message };
     }
   }
+  // The paragraph snapshot omits numbering in sections without local page areas.
+  if (
+    content.pageSettings.length > 1 &&
+    content.paragraphFlows.some((row) => row.page_area) &&
+    typeof editor.sectionProperties === 'function'
+  ) {
+    content.pageAreaFirstPageHiding = [];
+    for (const { section_ordinal: section } of content.pageSettings) {
+      try {
+        const properties = editor.sectionProperties(section);
+        if (properties?.section === section && properties.hideFirst)
+          content.pageAreaFirstPageHiding.push({ section, hideFirst: properties.hideFirst });
+      } catch (error) {
+        content.pageAreaFirstPageHiding.push({ section, error: error.message });
+      }
+    }
+  }
   const sourceTables = content.tables?.length ? selectNoteSourceTables(content) : null;
   const notes = bindSourceNoteBodies(
     content,

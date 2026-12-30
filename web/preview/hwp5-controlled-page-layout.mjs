@@ -1,3 +1,4 @@
+import { projectInheritedPageAreas } from './inherited-page-areas.mjs';
 import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
 import { planHwp5PageControls } from './hwp5-page-control-plan.mjs';
 import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
@@ -114,7 +115,7 @@ export function layoutHwp5ControlledPages(content, measure, maxRows, layoutBody)
   const numbers = layoutPageNumberGlyphs(pages, content.paragraphs, measure);
   if (numbers.state !== 'placed') return numbers;
   const rows = [...body.rows, ...repeated.rows].toSorted((a, b) => a.y - b.y);
-  return {
+  const layout = {
     ...body,
     pages,
     rows,
@@ -139,4 +140,5 @@ export function layoutHwp5ControlledPages(content, measure, maxRows, layoutBody)
     spatialRows: true,
     height: Math.max(body.height, ...rows.map((row) => row.y + row.height)),
   };
+  return projectInheritedPageAreas(content, layout, measure, maxRows, partition);
 }

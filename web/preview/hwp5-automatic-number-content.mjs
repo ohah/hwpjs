@@ -1,4 +1,5 @@
 import { validateHwp5AutomaticNumberSources } from '../../js/hwp5-automatic-number-sources.mjs';
+import { tableCellOwnerLookup } from './table-cell-owner-index.mjs';
 import { sourceDisplayPosition } from './text-offsets.mjs';
 import { hwp5NumberFormat } from './number-format.mjs';
 import { attachHwp5NoteReferenceDisplay } from './hwp5-note-reference-display.mjs';
@@ -31,7 +32,36 @@ export function hwp5AutomaticNumberDisplay(row, host) {
     hwp5PageNumber: known && row.kind === 0 && ['header', 'footer'].includes(host),
   };
 }
+// A cell's own flow is table_cell. Only follow unique, section-local list
+// membership back to the paragraph that repeats the table.
+function tableNumberHost(content, paragraph, cellOwner) {
+  const section = paragraph.section;
+  const seen = new Set();
+  let current = paragraph;
+  while (current && !seen.has(current.paragraph)) {
+    const id = current.paragraph;
+    seen.add(id);
+    const flows = content.currentParagraphFlows.filter(
+      (row) => row.section === section && row.paragraph === id,
+    );
+    if (flows.length !== 1) return;
+    const flow = flows[0];
+    if (flow.host !== 'table_cell') return flow.host;
+    const cell = current.tableCell;
+    if (!cell || flow.list_node !== cell.listNode) return;
+    const tables = content.tables?.filter(
+      (t) => t.section === section && t.tableNode === cell.tableNode,
+    );
+    if (tables?.length !== 1 || !cellOwner(tables[0], cell.listNode, id)) return;
+    const owner = tables[0].hostParagraph;
+    const rows = content.paragraphs.filter((p) => p.section === section && p.paragraph === owner);
+    if (rows.length !== 1) return;
+    current = rows[0];
+  }
+}
+
 export function attachHwp5AutomaticNumbers(editor, content) {
+  const cellOwner = tableCellOwnerLookup();
   content.automaticNumberErrors = [];
   for (const paragraph of content.paragraphs) {
     paragraph.automaticNumbers = [];
@@ -68,7 +98,12 @@ export function attachHwp5AutomaticNumbers(editor, content) {
             unit,
             numberNode: row.control_node,
             hwp5Source: row,
-            source: hwp5AutomaticNumberDisplay(row, host),
+            source: hwp5AutomaticNumberDisplay(
+              row,
+              row.kind === 0 && host === 'table_cell'
+                ? tableNumberHost(content, paragraph, cellOwner)
+                : host,
+            ),
           },
         });
       }

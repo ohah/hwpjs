@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { projectInheritedPageAreas } from '../../web/preview/inherited-page-areas.mjs';
 import assert from 'node:assert/strict';
 import { layoutPageAreas } from '../../web/preview/page-area-flow.mjs';
 import { hitText, caretGeometry, selectionRects } from '../../web/preview/text-geometry.mjs';
@@ -155,4 +156,102 @@ test('zero declared height does not discard text or invent CENTER BOTTOM slack',
     assert.equal(overflow.rows.map((r) => r.text).join(''), 'header');
     assert.equal(overflow.overflow.length, 1);
   }
+});
+
+function inheritedScene() {
+  const paper = pages.map((page) => ({ ...page, section: 0 }));
+  for (let ordinal = 2; ordinal < 7; ordinal++)
+    paper.push({ ordinal, number: ordinal - 1, section: ordinal < 4 ? 1 : 2 });
+  for (const p of paper) {
+    p.paper = { x: 0, y: p.ordinal * 1000, width: 136, height: 960 };
+    p.page = { x: 20, y: p.paper.y + 116, width: 96, height: 684 };
+  }
+  return {
+    content: {
+      ...structuredClone(content),
+      pageSettings: [0, 1, 2].map((section_ordinal) => ({
+        section_ordinal,
+        margin: { top: 1500, header: 7200, footer: 7200 },
+      })),
+    },
+    layout: {
+      state: 'paginated',
+      height: 7000,
+      rows: [],
+      pages: paper,
+      pageAreaDeclarationPages: [0, 1].map((sourceElement) => ({
+        section: 0,
+        paragraph: 0,
+        sourceElement,
+        pageOrdinal: 0,
+        unit: sourceElement,
+      })),
+    },
+  };
+}
+
+test('a new section reuses each declared area with its original owner and the new physical page', () => {
+  const { content: source, layout } = inheritedScene();
+  source.pageAreaFirstPageHiding = [{ section: 1, hideFirst: { header: true, footer: true } }];
+  layout.pages[6].hideFooter = true;
+  const original = structuredClone({ source, layout });
+  const placed = projectInheritedPageAreas(source, layout, () => 5);
+  assert.equal(placed.pageAreaInheritanceError, undefined);
+  assert.deepEqual(
+    placed.inheritedHeaderPages.map((p) => p.pageOrdinal),
+    [3, 4, 5, 6],
+  );
+  assert.deepEqual(placed.inheritedFooterPages, [
+    { sourceSection: 0, ownerNode: 1, listNode: 5, sheetSection: 2, pageOrdinal: 4 },
+  ]);
+  const row = placed.rows.find((r) => r.pageArea === 'footer');
+  assert.deepEqual(
+    [row.section, row.sheetSection, row.paragraph, row.pageNumber, row.pageOrdinal, row.y],
+    [0, 2, 2, 3, 4, 4868],
+  );
+  assert.equal(placed.pages[4].header.y, 4020);
+  assert.equal(placed.pages[4].footer.y, 4800);
+  assert.deepEqual({ source, layout }, original);
+});
+
+test('a local footer replaces the previous footer and leaves the inherited header intact', () => {
+  const { content: source, layout } = inheritedScene();
+  source.paragraphs.push({ ...source.paragraphs[1], section: 1, text: 'next' });
+  source.paragraphFlows.push({ ...source.paragraphFlows[1], section: 1 });
+  layout.pageAreaDeclarationPages.push({
+    ...layout.pageAreaDeclarationPages[1],
+    section: 1,
+    pageOrdinal: 3,
+  });
+  layout.pages[2].footer = { ...pages[0].footer, y: 2800 };
+  layout.pages[3].footer = { ...pages[0].footer, y: 3800 };
+  layout.pages[4].hideFirstFooter = true;
+  const placed = projectInheritedPageAreas(source, layout, () => 5);
+  assert.equal(placed.pageAreaInheritanceError, undefined);
+  assert.deepEqual(
+    placed.inheritedHeaderPages.map((p) => p.pageOrdinal),
+    [2, 3, 4, 5, 6],
+  );
+  assert.deepEqual(
+    placed.inheritedFooterPages.map((p) => [p.sourceSection, p.pageOrdinal]),
+    [[1, 6]],
+  );
+  assert.equal(placed.rows.find((r) => r.pageArea === 'footer').text, 'next');
+  layout.pageAreaDeclarationPages.pop();
+  assert.equal(projectInheritedPageAreas(source, layout, () => 5).inheritedFooterPages, undefined);
+});
+
+test('inherited areas publish no partial scene on incompatible paper, uncertain visibility or row overflow', () => {
+  const { content: source, layout } = inheritedScene();
+  const run = () => projectInheritedPageAreas(source, layout, () => 5);
+  layout.pages[4].page.height++;
+  assert.equal(run().pageAreaInheritanceError, 'UnsupportedInheritedFooterLayout');
+  assert.deepEqual(run().rows, []);
+  layout.pages[4].page.height--;
+  source.pageAreaFirstPageHiding = [{ section: 2, error: 'InvalidSectionSettings' }];
+  assert.equal(run().pageAreaInheritanceError, 'InvalidSectionSettings');
+  delete source.pageAreaFirstPageHiding;
+  const limited = projectInheritedPageAreas(source, layout, () => 5, 1);
+  assert.equal(limited.pageAreaInheritanceError, 'InvalidPageAreaBounds');
+  assert.deepEqual(limited.rows, []);
 });
