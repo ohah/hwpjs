@@ -554,3 +554,68 @@ test('표 안에서 한글과 영문에 함께 지정한 한양신명조 HFT의 
   ])
     assert.notEqual(measure(meta)('가')[0], 1164);
 });
+
+test('같은 이름의 휴먼명조 HFT를 대체 지정한 TTF 본문의 줄 경계', () => {
+  const faces = [
+    { language: 'hangul', id: 0, name: '휴먼명조' },
+    { language: 'latin', id: 0, name: 'HCI Poppy' },
+  ];
+  const text = '관광형';
+  const body = paragraph(text, {});
+  for (const format of ['hwpx', 'hwp5']) {
+    const measure = (change, bold = false, italic = false) => {
+      const metadata = faces.map(({ language, id, name }, index) => ({
+        language,
+        id,
+        ...(format === 'hwpx'
+          ? {
+              format,
+              font: { face: name, type: index ? 'HFT' : 'TTF', isEmbedded: '0' },
+              substitute: index ? null : { face: name, type: 'HFT', isEmbedded: '0' },
+              typeInfo: index ? null : { familyType: 'FCAT_GOTHIC', proportion: '4' },
+            }
+          : {
+              attributes: index ? 0x42 : 0xc1,
+              typeInfo: index ? Array(10).fill(0) : [2, 0, 5, 4, 0, 1, 1, 1, 1, 1],
+              substitute: index ? null : { kind: 2, name },
+            }),
+      }));
+      change?.(...metadata);
+      const fontAt = style('휴먼명조', {
+        format,
+        fontFaces: faces,
+        fontFaceMetadata: metadata,
+        characterShapes: [{ id: 0, height: 1500, bold, italic }],
+      });
+      return createPreviewTextMeasure(context, fontAt);
+    };
+    for (const bold of [false, true]) {
+      const m = measure(null, bold);
+      near(m('관', body, 0, 'text').width, 19.4);
+      assert.equal(nextTextRow(body, 0, 58.3, m).endUnit, 3);
+      assert.equal(nextTextRow(body, 0, 58.1, m).endUnit, 2);
+    }
+    for (const extra of [{ tableCell: true }, { drawingText: true }])
+      near(measure()('관', { ...body, ...extra }, 0, 'text').width, 20);
+    near(measure(null, false, true)('관', body, 0, 'text').width, 20);
+    const changes =
+      format === 'hwpx'
+        ? [
+            (a) => (a.font.isEmbedded = '1'),
+            (a) => (a.substitute.face = '바탕'),
+            (a) => (a.substitute.type = 'TTF'),
+            (a) => (a.substitute.isEmbedded = '1'),
+            (a) => (a.substitute.binaryItemIDRef = 'Bin1'),
+            (a) => (a.typeInfo.proportion = '0'),
+            (_, b) => (b.font.type = 'TTF'),
+          ]
+        : [
+            (a) => (a.attributes = 0xe1),
+            (a) => (a.substitute.kind = 1),
+            (a) => (a.substitute.name = '바탕'),
+            (a) => (a.typeInfo[3] = 0),
+            (_, b) => (b.attributes = 0x41),
+          ];
+    for (const change of changes) near(measure(change)('관', body, 0, 'text').width, 20);
+  }
+});

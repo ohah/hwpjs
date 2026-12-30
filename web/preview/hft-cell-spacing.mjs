@@ -131,8 +131,53 @@ const lower = [
 
 // Mac Viewer uses the HCR Batang widths below when the Latin face is
 // external Poppy and the Hangul face is the TrueType Human Myeongjo.
+// In body text the Mac Viewer prints this external TTF with a same-name HFT
+// substitute in HCRBatang for both weights. Other substitutes keep their own metrics.
+function humanHftSubstitute(format, source) {
+  if (source?.name !== '휴먼명조' || source.language !== 'hangul') return false;
+  const meta = source.metadata;
+  const sub = meta?.substitute;
+  if (!sub || meta.defaultName) return false;
+  const info = meta.typeInfo;
+  if (format === 'hwpx') {
+    const font = meta.font;
+    return (
+      meta.format === format &&
+      font?.face === source.name &&
+      font.type === 'TTF' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      sub.face === source.name &&
+      sub.type === 'HFT' &&
+      ['0', 'false'].includes(sub.isEmbedded) &&
+      !sub.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.proportion === '4'
+    );
+  }
+  return (
+    format === 'hwp5' &&
+    meta.attributes === 0xc1 &&
+    sub.name === source.name &&
+    sub.kind === 2 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[3] === 4
+  );
+}
+
 // A slash between two Hangul letters inherits their language.
 export function batangBodyWidth(format, sourceAt, source, shape, ch) {
+  if (
+    shape.italic === false &&
+    typeof shape.bold === 'boolean' &&
+    /^[가-힣]$/.test(ch) &&
+    humanHftSubstitute(format, source)
+  ) {
+    const latin = sourceAt(shape.id, 'A', 0);
+    return latin?.name === 'HCI Poppy' && externalHft(format, latin) ? 0.97 : null;
+  }
   if (
     shape.italic !== false ||
     !source ||
