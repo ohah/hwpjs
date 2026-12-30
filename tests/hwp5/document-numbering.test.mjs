@@ -68,7 +68,7 @@ test('document numbering preserves explicit document start and section restart w
   assert.equal(hwp5EffectivePageNumberSource(control).start_page, 7);
 });
 test('section flags cannot be ignored or borrowed from a master page profile for numbering', () => {
-  for (const flags of [1 << 10, 1 << 16, 1 << 20, 1 << 21, 0x20000000]) {
+  for (const flags of [1 << 10, 1 << 16, 1 << 20, 3 << 20, 0x20000000]) {
     const value = content();
     value.sectionSources[0].flags = flags;
     assert.throws(() => hwp5EffectivePageNumberSource(value), {
@@ -76,6 +76,15 @@ test('section flags cannot be ignored or borrowed from a master page profile for
     });
     assert.equal(value.sectionSources[0].flags, flags);
   }
+});
+test('a single first section requesting an odd page keeps the continuing document number', () => {
+  const value = content();
+  const section = value.sectionSources[0];
+  section.flags = 1 << 21;
+  assert.equal(hwp5EffectivePageNumberSource(value).start_page, 7);
+  section.page_start = 2;
+  assert.throws(() => hwp5EffectivePageNumberSource(value), /UnsupportedHwp5SectionNumbering/);
+  assert.equal(section.flags, 1 << 21);
 });
 test('the first page of a section hides what its definition says', () => {
   const value = content();

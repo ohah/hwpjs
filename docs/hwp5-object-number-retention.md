@@ -39,3 +39,7 @@ command 유형과 targetSpace는 [기존 command semantics 구현](../src/hwp5/b
 별도 `zig build test -Doptimize=ReleaseSafe -j1 --summary all`은 native 자식 RSS가12,759,712KiB까지 증가해 소유 자식과 build 프로세스를 SIGTERM으로 중단했습니다. 단언 실패나 전체 통과로 해석하지 않으며 `object-native-full-build-test.log`의 정상 결과가 없는 실행입니다. 같은 native binary SHA256 `3e781bafcb0668d5111122ccf47ae55e8ce8c06e3d7e5a3d00de8ecd66950d74`를 테스트별 별도 프로세스·물리 footprint4096MiB 감시로 실행한 `object-native-guarded-full.jsonl`은 별도 진단이며 진행 중입니다. 감시는 샘플링 방식이지 OS hard limit가 아닙니다. 이전 동결4077개 native 실행 역시 별개 후보의 자원 감시 중단/범위 재개이므로 전체 완료로 합산하지 않습니다.
 
 개발 명령은 [개발·검증 명령](development-commands.md)을 따릅니다. 신규 핵심 묶음은 `object-number-text`, `object-number-canvas`, `unselected-cross-reference-gate`이며, 전체35개 실행과 이9개 집중 실행은 별도 범위입니다.
+
+## 2026-12-30 회귀 검사 정정
+
+`tests/hwp5/object-number-text.test.mjs`는 로컬 참조가 있는 문서에서 편집 가능한 범위를 구분한다. 쪽·내용·상대 위치·주석 번호의 참조 구간 밖을 편집한 뒤 저장, 다시 열기, 이력과 원시 레코드 보존을 확인한다. 필드 안과 외부 참조의 거부 검사를 유지한다. 이전 검사에서 참조 종류만으로 편집을 전부 거부하던 기대값은 현재 편집 정책과 맞지 않았다.

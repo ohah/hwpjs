@@ -91,19 +91,43 @@ test('actual mixed table and picture number references retain every section duri
   }
 });
 
-test('actual page references do not inherit object-number retention', async () => {
+const references = (bytes) => independentFieldSpans(bytes).filter((s) => s.field_id === 0x25787266);
+function verifyProtected(editor, section, span) {
+  for (const { paragraph, unit } of [span.begin, span.end]) {
+    assert.throws(
+      () => editor.splice({ section, paragraph, startUnit: unit, endUnit: unit, text: '거부' }),
+      /ReadOnlyCrossReferenceResult/,
+    );
+  }
+}
+
+test('actual page references protect displayed results while permitting surrounding text edits', async () => {
   const input = readFileSync('reference/rhwp/samples/pic-in-head-01.hwp'),
     editor = await createExperimentalHwp5Editor(wasm, input);
   try {
     editor.enableHistory();
-    assert.throws(() => editor.validateTextSourcePolicy(0), /UnsupportedSectionControl/);
-    assert.throws(
-      () => editor.splice({ section: 0, paragraph: 0, startUnit: 0, endUnit: 0, text: '거부' }),
-      /UnsupportedSectionControl/,
-    );
+    editor.validateTextSourcePolicy(0);
+    const spans = references(inspect(input).sections[0].bytes);
+    assert.equal(spans.length, 13);
+    for (const span of spans) verifyProtected(editor, 0, span);
+    assert.equal(editor.undo(), false);
+    assert.deepEqual(Buffer.from(editor.save().bytes), input);
+    const text = '확인😀';
+    editor.splice({ section: 0, paragraph: 0, startUnit: 0, endUnit: 0, text });
+    const saved = editor.save({ allowStaleLayout: true }).bytes;
+    verifyRaw(input, saved, 0, 0, 0, 0, text, { fieldIds: [0x25787266] });
+    const reopened = await createExperimentalHwp5Editor(wasm, saved);
+    try {
+      assert.equal(reopened.text(0, 0), editor.text(0, 0));
+      assert.deepEqual(reopened.save().bytes, saved);
+    } finally {
+      reopened.close();
+    }
+    assert.equal(editor.undo(), true);
     assert.deepEqual(Buffer.from(editor.save().bytes), input);
     assert.equal(editor.undo(), false);
-    assert.equal(editor.redo(), false);
+    assert.equal(editor.redo(), true);
+    assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);
   } finally {
     editor.close();
   }
@@ -186,14 +210,14 @@ function slot(text, index, value) {
   parts[index] = String(value);
   return parts.join(';');
 }
-for (const [name, change] of [
-  ['external document', (text) => 'not-opened.hwp' + text],
+for (const [name, change, external = false] of [
+  ['external document', (text) => 'not-opened.hwp' + text, true],
   ['page', (text) => slot(text, 2, 0)],
   ['text', (text) => slot(text, 2, 2)],
   ['relative position', (text) => slot(text, 2, 3)],
   ['note index', (text) => slot(text, 1, 3)],
 ])
-  test(`picture-number ${name} counter-control preserves bytes and prior redo`, async () => {
+  test(`cross-reference ${name} protects the result and preserves prior redo`, async () => {
     const original = readFileSync(
       'reference/rhwp/samples/issue5941/1490000-201600081_roadmap_research.hwp',
     );
@@ -208,15 +232,37 @@ for (const [name, change] of [
       const formatted = editor.save({ allowStaleLayout: true }).bytes;
       assert.equal(editor.undo(), true);
       for (const section of [0, 1, 5, 6]) {
-        assert.throws(() => editor.validateTextSourcePolicy(section), /UnsupportedSectionControl/);
-        assert.throws(
-          () => editor.splice({ section, paragraph: 0, startUnit: 0, endUnit: 0, text: '거부' }),
-          /UnsupportedSectionControl/,
-        );
+        if (external) {
+          assert.throws(
+            () => editor.validateTextSourcePolicy(section),
+            /UnsupportedSectionControl/,
+          );
+          assert.throws(
+            () => editor.splice({ section, paragraph: 0, startUnit: 0, endUnit: 0, text: '거부' }),
+            /UnsupportedSectionControl/,
+          );
+        } else {
+          editor.validateTextSourcePolicy(section);
+          if (section === 0) {
+            const spans = references(inspect(input).sections[0].bytes);
+            assert.ok(spans.length);
+            verifyProtected(editor, section, spans[0]);
+          }
+        }
         assert.deepEqual(Buffer.from(editor.save().bytes), input);
       }
       assert.equal(editor.redo(), true);
       assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, formatted);
+      if (!external) {
+        assert.equal(editor.undo(), true);
+        const text = '검증';
+        editor.splice({ section: 0, paragraph: 0, startUnit: 0, endUnit: 0, text });
+        verifyRaw(input, editor.save({ allowStaleLayout: true }).bytes, 0, 0, 0, 0, text, {
+          fieldIds: [0x25787266],
+        });
+        assert.equal(editor.undo(), true);
+        assert.deepEqual(Buffer.from(editor.save().bytes), input);
+      }
     } finally {
       editor.close();
     }
