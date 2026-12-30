@@ -88,5 +88,12 @@ export function measureDisplayRun(text, paragraph, unit, kind, measure, context)
       ...(!canPaintTabLeader(tab.leader) ? { tabUnavailable: 'UnsupportedTabLeaderPaint' } : {}),
     };
   }
+  // An overwide inline object can already fill the line before its field ends.
+  // Keep the closing control's caret unit without opening another line.
+  if (kind === 'text' && text === '»' && display === '' && isFieldMark(paragraph, unit)) {
+    const source = paragraph.wholeText ?? paragraph.text;
+    if (unit === source.length - 1 && source[unit - 1] === '\ufffc')
+      return { ...measured, width: 0, advance: 0, closesObjectField: true };
+  }
   return text === '\ufffc' && display === '' ? { ...measured, width: 0 } : measured;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { measureDisplayRun } from '../../web/preview/text-measurement.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { nextTextRow } from '../../web/preview/next-text-row.mjs';
 import { regionTextFragments } from '../../web/preview/region-text-fragments.mjs';
@@ -235,4 +236,43 @@ test('줄 맨 앞의 폭 없는 제어 뒤에도 인라인 개체는 단의 전�
   );
   assert.equal(place(0, width + 1 / 75).endUnit, 2);
   assert.equal(place(1, width - 2).endUnit, 2);
+});
+
+test('큰 인라인 개체 뒤에 붙은 필드 끝 표식은 새 줄을 만들지 않고 편집 단위를 유지한다', () => {
+  const check = (length, expected) => {
+    const p = paragraph('\ufffc»', letters);
+    p.paragraphShape.spacingFormat = 'hwp5';
+    p.sourceOffsets = [
+      { at: 0, source: 0 },
+      { at: 1, source: 8 },
+      { at: 2, source: 8 + length },
+    ];
+    const glyph = (text) => ({ width: text === '◇' ? 100 : 10 * text.length, height: 20 });
+    const whole = layoutContent({ paragraphs: [p] }, 90, glyph, 10, { documentBody: true });
+    const step = nextTextRow(p, 0, 90, glyph, { minimumTextHeight: 0 });
+    const region = regionTextFragments(
+      p.text,
+      0,
+      [{ x: 0, width: 90 }],
+      (s, u) => measureDisplayRun(s, p, u, 'text', glyph),
+      { paragraphShape: p.paragraphShape, allowFirstOverflow: true },
+    );
+    assert.equal(whole.rows[0].endUnit, expected);
+    assert.equal(step.endUnit, expected);
+    assert.equal(region.endUnit, expected);
+    if (expected === 2) {
+      assert.equal(whole.rows.length, 1);
+      assert.equal(whole.rows[0].text, p.text);
+      assert.deepEqual(
+        whole.rows[0].boundaries.map((b) => [b.unit, b.x]),
+        [
+          [0, 0],
+          [1, 100],
+          [2, 100],
+        ],
+      );
+    } else assert.equal(whole.rows[1].text, '»');
+  };
+  check(8, 2);
+  check(1, 1);
 });

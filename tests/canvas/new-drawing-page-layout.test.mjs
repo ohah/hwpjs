@@ -265,11 +265,11 @@ test('블록 표 앞의 쪽 번호 위치와 새 번호는 편집 경계만 남�
     suffix: i ? null : 0,
     dash: i ? null : 45,
   }));
-  const place = (s = '', pageControls = controls) => {
+  const place = (s = '', pageControls = controls, suffix = '') => {
     const paragraph = {
       section: 0,
       paragraph: 0,
-      text: '\ufffc'.repeat(4) + s + '\ufffc',
+      text: '\ufffc'.repeat(2 + pageControls.length) + s + '\ufffc' + suffix,
       editable: true,
       pageControls,
       structuralAnchors: ['section', 'column'].map((kind, unit) => ({
@@ -283,7 +283,7 @@ test('블록 표 앞의 쪽 번호 위치와 새 번호는 편집 경계만 남�
       section: 0,
       hostParagraph: 0,
       tableNode: 7,
-      anchorUnit: paragraph.text.length - 1,
+      anchorUnit: paragraph.text.length - 1 - suffix.length,
       sourceGeometry: { geometry: { treat_as_character: false } },
     };
     return measureBlockTableHost(
@@ -311,6 +311,16 @@ test('블록 표 앞의 쪽 번호 위치와 새 번호는 편집 경계만 남�
     ],
   );
   assert.ok(place('글').sequence[0].height > 0);
+  const [position, first, after] = place('', [controls[0]], '글').sequence;
+  assert.deepEqual(
+    [position.startUnit, position.endUnit, position.height, position.editable],
+    [0, 3, 0, true],
+  );
+  assert.equal(first.tableIndex, 0);
+  assert.equal(after.text, '글');
+  assert.ok(after.height > 0);
+  assert.ok(place('글', [controls[0]]).sequence[0].height > 0);
+  assert.ok(place('', [{ ...controls[1], unit: 2 }]).sequence[0].height > 0);
   assert.ok(
     place('', [controls[0], { ...controls[1], kind: 'parity', number: null }]).sequence[0].height >
       0,

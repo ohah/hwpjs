@@ -56,6 +56,13 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
      * was already full at the word before.
      */
     hangs(segment, lineWidth, measured, width) {
+      if (
+        segment === '»' &&
+        measured?.closesObjectField === true &&
+        measured.width === 0 &&
+        measured.advance === 0
+      )
+        return true;
       if (!isSpace(segment)) return false;
       if (objectTail) return true;
       full ||= inWord && settings.condense > 0 && lineWidth.width() > width + 1e-6;

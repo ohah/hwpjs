@@ -69,6 +69,15 @@ export function measureBlockTableHost(
   ) {
     for (const control of controls) pageMarks.add(control.unit);
   }
+  // A position directly before the first block table can share its line.
+  // The text pass below still measures a prefix containing actual letters.
+  if (
+    controls.length === 1 &&
+    controls[0].kind === 'position' &&
+    entries[0].table.sourceGeometry?.geometry?.treat_as_character === false &&
+    controls[0].unit + 1 === anchors[0].unit
+  )
+    pageMarks.add(controls[0].unit);
   const fieldEnd = entries.length === 1 && fieldEndAtHeldTable(paragraph, entries[0].table);
   if (fieldEnd) pageMarks.add(0);
   anchors.sort((a, b) => a.unit - b.unit);
