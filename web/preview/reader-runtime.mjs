@@ -1740,7 +1740,11 @@ export function createReaderRuntime({
       try {
         withOpenedTextBoxes(editor, value.content);
         withOpenedTables(editor, value.content);
+        const flowsBefore = value.content?.paragraphFlows;
         withOpeningLines(editor, value.content, message.kind === 'load');
+        // A saved-line change is not part of the paragraph splice sent by follow().
+        // Let the worker diff the corrected content, including those flows.
+        if (followed && flowsBefore !== value.content?.paragraphFlows) followed = null;
         forgetStoredLines(value.content);
         let historyRevision, historyRevisions, historyStats;
         if (

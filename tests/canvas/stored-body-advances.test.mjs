@@ -110,3 +110,44 @@ test('complete HWPX lines fit by ink, advance by saved height and retain only un
   assert.equal(layout(noCache).pages.length, 1);
   assert.deepEqual(rowInfo(layout(ordinary)), rowInfo(layout(noCache)));
 });
+
+test('worker patches and a full read agree on original line ownership through a split and undo', async (t) => {
+  const { createWorkerReaderDataRuntime } =
+    await import('../../packages/core/src/internal/worker-reader-data-runtime.ts');
+  const { applyContentPatch } = await import('../../packages/core/src/internal/content-sharing.ts');
+  const wasmModule = await WebAssembly.compile(
+    await readFile(
+      process.env.HWPJS_TEST_WASM ??
+        new URL('../../apps/docs/docs/public/editor/hwpjs/hwpjs.wasm', import.meta.url),
+    ),
+  );
+  const runtime = createWorkerReaderDataRuntime({ wasmModule });
+  t.after(() => runtime.dispose());
+  const send = async (message) => {
+    const reply = await runtime.request(message);
+    assert.equal(reply.error, undefined);
+    return reply;
+  };
+  await send({ kind: 'load', format: 'hwpx', bytes: sample() });
+  let current = (await send({ kind: 'enable' })).content;
+  for (const [message, count] of [
+    [{ kind: 'splice', section: 0, paragraph: 1, startUnit: 1, endUnit: 2, text: 'X' }, 34],
+    [{ kind: 'split', section: 0, paragraph: 5, atUnit: 1, endUnit: 1 }, 0],
+    [{ kind: 'undo' }, 34],
+    [{ kind: 'undo' }, 35],
+    [{ kind: 'redo' }, 34],
+    [{ kind: 'redo' }, 0],
+  ]) {
+    const reply = await send(message);
+    const shared = runtime.sharedContent(reply);
+    const patch = structuredClone(shared.patch);
+    const applied = patch ? applyContentPatch(current, patch) : current;
+    current = (await send({ kind: 'refresh' })).content;
+    assert.equal(current.paragraphFlows.filter((f) => f.stored_single_line).length, count);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(applied.paragraphFlows)),
+      JSON.parse(JSON.stringify(current.paragraphFlows)),
+    );
+    assert.deepEqual(reply.content.paragraphFlows, current.paragraphFlows);
+  }
+});
