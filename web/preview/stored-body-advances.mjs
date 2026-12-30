@@ -3,6 +3,14 @@ import { LINE_ASCENT } from './row-baseline.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { paragraphSpacing, lineRoom } from './paragraph-geometry.mjs';
 
+// A HWP-to-HWPX conversion may repeat the style's percentage in every saved line.
+// Such a line must neither replace current metrics nor invalidate unrelated paragraphs.
+export function hasStoredAdvance(line, shape) {
+  if (!line || shape?.spacingFormat !== 'hwpx') return false;
+  const { kind, value } = paragraphSpacing(shape);
+  return kind === 0 && hwp5LineSpacing(kind, value, line.height)?.extra !== line.spacing;
+}
+
 // A plain line can have an original advance different from that of its style.
 // The body is measured first. If a line wraps or its owner/width no longer matches,
 // keep the entire measured flow. Never reuse a saved page coordinate.
@@ -55,12 +63,7 @@ export function storedBodyAdvances(content, rows, flows, page) {
         line.spacing < 0)
     )
       return rows;
-    // HWP conversions can carry the same percentage in the style and the saved line.
-    // A redundant advance must not replace the current font measurement with an old one.
-    if (
-      !line ||
-      hwp5LineSpacing(spacing.kind, spacing.value, line.height)?.extra === line.spacing
-    ) {
+    if (!hasStoredAdvance(line, row.paragraphShape)) {
       result.push({ ...row, y });
       y += row.height;
       continue;

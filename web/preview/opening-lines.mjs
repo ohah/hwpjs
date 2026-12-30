@@ -1,3 +1,5 @@
+import { hasStoredAdvance } from './stored-body-advances.mjs';
+
 // Only plain paragraphs in a complete single-column body can borrow their line again.
 // Keep the opening measurements separate from the editable document and its history.
 const opening = new WeakMap();
@@ -26,13 +28,15 @@ export function withOpeningLines(editor, content, fresh) {
     return;
   const prior = opening.get(editor);
   if (!prior) {
-    if (!flows.some((flow) => flow.stored_single_line)) return;
+    const retained = (flow, i) =>
+      hasStoredAdvance(flow.stored_single_line, paragraphs[i].paragraphShape);
+    if (!flows.some(retained)) return;
     opening.set(editor, {
       characters: JSON.stringify(content.characterShapes),
       pages: JSON.stringify(content.pageSettings),
       rows: flows.map(
         (flow, i) =>
-          flow.stored_single_line && {
+          retained(flow, i) && {
             source: flow.source_node,
             text: paragraphs[i].text,
             shape: describe(paragraphs[i]),
