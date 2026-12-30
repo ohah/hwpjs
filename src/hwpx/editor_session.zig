@@ -1205,7 +1205,7 @@ pub const Session = struct {
             } else try @import("formula_section_save.zig").writeWithOverridesMode(a, trees, index, &section.sites, siteOptions(self.options), dirty, &section.formula_definitions, &section.formula_result_overrides, self.options.max_xml_bytes -| xml_bytes, true);
             const laid = if (std.mem.eql(u8, base, section.tree.source)) base else block: {
                 defer a.free(base);
-                break :block try @import("changed_text_line_cache_save.zig").write(a, &section.tree, base, self.options.max_xml_bytes -| xml_bytes);
+                break :block try @import("changed_text_line_cache_save.zig").writeMode(a, &section.tree, base, self.options.max_xml_bytes -| xml_bytes, section.structure_values == null);
             };
             const sized = if (section.cell_sizes.items.len == 0) laid else block: {
                 defer a.free(laid);

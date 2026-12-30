@@ -5,6 +5,7 @@ import json
 import sys
 import zipfile
 import xml.etree.ElementTree as E
+from hwpx_stale_lines import drop_stale_lines
 
 P = '{http://www.hancom.co.kr/hwpml/2011/paragraph}'
 
@@ -41,6 +42,7 @@ def verify(data):
             paragraphs = list(expected.iter(P + 'p'))
             require(data['paragraph'] <= len(paragraphs), 'paragraph index')
             paragraph = paragraphs[data['paragraph'] - 1]
+            initial = signature(paragraph)
             stack, seen, edited = [], set(), False
             for element in paragraph.iter():
                 if element.tag == P + 'fieldBegin':
@@ -60,6 +62,8 @@ def verify(data):
                         begin.set('dirty', '1')
                     edited = True
             require(not stack and edited, 'missing target or end')
+            if signature(paragraph) != initial:
+                drop_stale_lines(expected, [paragraph])
             require(signature(expected) == signature(actual), 'complete XML mismatch')
 
 

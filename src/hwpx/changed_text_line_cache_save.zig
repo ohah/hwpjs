@@ -12,7 +12,7 @@ fn cacheOf(tree: *const Tree, paragraph: usize) ?usize {
 }
 
 /// One child of the section: where it stands in the written section and in what is saved of it.
-const Block = struct { start: usize, end: usize, out_start: usize, out_end: usize };
+const Block = struct { start: usize, end: usize, out_start: usize, out_end: usize, source_child: ?usize };
 const Lines = std.StringHashMapUnmanaged(void);
 
 /// The last section written with its result. Edits change a few paragraphs of it; the others
@@ -38,8 +38,18 @@ pub const Memory = struct {
 fn keptLines(a: std.mem.Allocator, source: *const Tree) !Lines {
     var kept: Lines = .empty;
     errdefer kept.deinit(a);
-    for (source.elements, 0..) |_, index| if (fields.childIs(source, index, "p") and cacheOf(source, index) != null)
+    for (source.elements, 0..) |_, index| {
+        if (fields.childIs(source, index, "linesegarray")) break;
+    } else return kept;
+
+    // An unchanged paragraph in a list can have no lines of its own. Its
+    // neighbours still need it as evidence that the list has not moved.
+    for (source.elements, 0..) |element, index| {
+        if (!fields.childIs(source, index, "p")) continue;
+        const list = element.parent orelse continue;
+        if (source.elements[list].parent == null and cacheOf(source, index) == null) continue;
         try kept.put(a, source.sourceOf(index), {});
+    }
     return kept;
 }
 
@@ -47,21 +57,31 @@ fn keptLines(a: std.mem.Allocator, source: *const Tree) !Lines {
 /// keeps its lines. What stands in a paragraph belongs to it, so a longer cell also
 /// takes the line of its table along. In a list the paragraphs behind a changed one
 /// move with it. The caller owns the result.
-pub fn write(a: std.mem.Allocator, source: *const Tree, xml: []const u8, limit: usize) ![]u8 {
+fn write(a: std.mem.Allocator, source: *const Tree, xml: []const u8, limit: usize) ![]u8 {
+    return writeMode(a, source, xml, limit, true);
+}
+
+/// Text-only edits preserve the paragraph order, even when the text of one
+/// cell becomes identical to that of another. Structural edits can insert
+/// or remove paragraphs, so only those use the section-wide lookup.
+pub fn writeMode(a: std.mem.Allocator, source: *const Tree, xml: []const u8, limit: usize, ordered: bool) ![]u8 {
+    const first = if (ordered) source.elements[0].first_child else null;
     if (xml.len > limit) return error.LimitExceeded;
     const memo = @import("tree_source_reads.zig").Memo.of(source) orelse {
         var kept = try keptLines(a, source);
         defer kept.deinit(a);
         if (kept.count() == 0) return a.dupe(u8, xml);
-        return drop(a, &kept, source, xml, limit, null);
+        return drop(a, &kept, source, xml, limit, first, null);
     };
     const memory = &memo.lines;
     if (memory.kept == null) memory.kept = try keptLines(memo.allocator, source);
     if (memory.kept.?.count() == 0) return a.dupe(u8, xml);
-    if (try refresh(a, memo.allocator, memory, source, xml, limit)) |out| return out;
+    if (memory.blocks.items.len != 0 and memory.blocks.items[0].source_child == first) {
+        if (try refresh(a, memo.allocator, memory, source, xml, limit)) |out| return out;
+    }
     memory.forget(memo.allocator);
     errdefer memory.forget(memo.allocator);
-    const out = try drop(a, &memory.kept.?, source, xml, limit, .{ .a = memo.allocator, .blocks = &memory.blocks });
+    const out = try drop(a, &memory.kept.?, source, xml, limit, first, .{ .a = memo.allocator, .blocks = &memory.blocks });
     errdefer a.free(out);
     try memory.xml.appendSlice(memo.allocator, xml);
     try memory.out.appendSlice(memo.allocator, out);
@@ -81,6 +101,7 @@ fn refresh(a: std.mem.Allocator, owner: std.mem.Allocator, memory: *Memory, sour
     if (before < opening or behind < closing.len) return null;
     var first: usize = 0;
     while (first < blocks.len and blocks[first].end <= before) first += 1;
+    if (first == blocks.len) return null;
     var next = blocks.len;
     while (next > first and blocks[next - 1].start >= last.len - behind) next -= 1;
     const from = if (first == 0) opening else blocks[first - 1].end;
@@ -94,7 +115,7 @@ fn refresh(a: std.mem.Allocator, owner: std.mem.Allocator, memory: *Memory, sour
     defer a.free(alone);
     var found: std.ArrayList(Block) = .empty;
     defer found.deinit(a);
-    const written = drop(a, &memory.kept.?, source, alone, limit, .{ .a = a, .blocks = &found }) catch |err| switch (err) {
+    const written = drop(a, &memory.kept.?, source, alone, limit, blocks[first].source_child, .{ .a = a, .blocks = &found }) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return null,
     };
@@ -129,18 +150,25 @@ fn sameEnd(one: []const u8, other: []const u8, most: usize) usize {
 
 const Found = struct { a: std.mem.Allocator, blocks: *std.ArrayList(Block) };
 
-fn drop(a: std.mem.Allocator, kept: *const Lines, source: *const Tree, xml: []const u8, limit: usize, found: ?Found) ![]u8 {
+fn drop(a: std.mem.Allocator, kept: *const Lines, source: *const Tree, xml: []const u8, limit: usize, first: ?usize, found: ?Found) ![]u8 {
     var current = try @import("section_tree.zig").parse(a, xml, source.section_ordinal orelse return error.InvalidPartOrdinal, source.item_index, .{});
     defer current.deinit(a);
     var moved: std.AutoHashMapUnmanaged(usize, void) = .empty;
     defer moved.deinit(a);
     var changes: std.ArrayList(writer.Change) = .empty;
     defer changes.deinit(a);
+    var original = first orelse 0;
     for (current.elements, 0..) |element, index| {
         if (!fields.childIs(&current, index, "p")) continue;
         const list = element.parent orelse continue;
         const cache = cacheOf(&current, index);
-        const same = cache != null and kept.contains(current.sourceOf(index));
+        const same = if (first != null) match: {
+            while (original < source.elements.len and !fields.childIs(source, original, "p")) original += 1;
+            if (original == source.elements.len) break :match false;
+            const prior = original;
+            original += 1;
+            break :match std.mem.eql(u8, source.sourceOf(prior), current.sourceOf(index));
+        } else kept.contains(current.sourceOf(index));
         // The pages of the body are set again by the reader.
         if (!same and current.elements[list].parent != null) try moved.put(a, list, {});
         const node = cache orelse continue;
@@ -157,13 +185,15 @@ fn drop(a: std.mem.Allocator, kept: *const Lines, source: *const Tree, xml: []co
     if (found) |to| {
         var removed: usize = 0;
         var change: usize = 0;
+        var source_child = first;
         var child = current.elements[0].first_child;
         while (child) |index| : (child = current.elements[index].next_sibling) {
             const start = current.elements[index].start_tag.start;
             const end = current.elements[index].end;
             const out_start = start - removed;
             while (change < changes.items.len and changes.items[change].end <= end) : (change += 1) removed += changes.items[change].end - changes.items[change].start;
-            try to.blocks.append(to.a, .{ .start = start, .end = end, .out_start = out_start, .out_end = end - removed });
+            try to.blocks.append(to.a, .{ .start = start, .end = end, .out_start = out_start, .out_end = end - removed, .source_child = source_child });
+            if (source_child) |prior| source_child = source.elements[prior].next_sibling;
         }
     }
     return writer.write(a, xml, changes.items, limit);
@@ -195,4 +225,51 @@ test "HWPX saves no stored lines for a changed paragraph, what follows it in a l
     const cell = try write(a, &tree, comptime Text.of("body", "longer", all), 1 << 20);
     defer a.free(cell);
     try std.testing.expectEqualStrings(comptime Text.of("body", "longer", .{ line, line, "", "", "" }), cell);
+
+    // An existing gap in a cell's line cache does not mean that the gap
+    // was made by this edit. A real edit there still moves the next lines.
+    const gap: [5][]const u8 = .{ line, line, "", line, line };
+    var sparse = try @import("section_tree.zig").parse(a, comptime Text.of("body", "cell", gap), 0, 0, .{});
+    defer sparse.deinit(a);
+    const separate = try write(a, &sparse, comptime Text.of("new", "cell", gap), 1 << 20);
+    defer a.free(separate);
+    try std.testing.expectEqualStrings(comptime Text.of("new", "cell", .{ "", line, "", line, line }), separate);
+    const edited = try write(a, &sparse, comptime Text.of("body", "longer", gap), 1 << 20);
+    defer a.free(edited);
+    try std.testing.expectEqualStrings(comptime Text.of("body", "longer", .{ line, line, "", "", "" }), edited);
+
+    // Editing a paragraph into an exact copy of another does not give it
+    // the right to reuse its own old line positions.
+    const duplicate = try write(a, &tree, comptime Text.of("body", "first", all), 1 << 20);
+    defer a.free(duplicate);
+    try std.testing.expectEqualStrings(comptime Text.of("body", "first", .{ line, line, "", "", "" }), duplicate);
+}
+
+test "HWPX saves no stored lines when a partial save duplicates a later paragraph" {
+    const a = std.testing.allocator;
+    const head = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>";
+    const line = "<p:linesegarray><p:lineseg/></p:linesegarray>";
+    const Row = struct {
+        fn of(comptime word: []const u8, comptime layout: []const u8) []const u8 {
+            return "<p:p><p:run><p:t>" ++ word ++ "</p:t></p:run>" ++ layout ++ "</p:p>";
+        }
+    };
+    const end = comptime Row.of("a", line) ++ Row.of("c", line) ++ "</s:sec>";
+    const start = comptime head ++ Row.of("a", line) ++ Row.of("b", line);
+    var tree = try @import("section_tree.zig").parse(a, comptime start ++ Row.of("ab", line) ++ end, 0, 0, .{});
+    defer tree.deinit(a);
+    var memo: @import("tree_source_reads.zig").Memo = .{ .allocator = a, .source = tree.source, .elements = @intFromPtr(tree.elements.ptr) };
+    tree.memo = &memo;
+    defer {
+        tree.memo = null;
+        memo.lines.deinit(a);
+    }
+    const prior = try write(a, &tree, tree.source, 1 << 20);
+    defer a.free(prior);
+    const edited = try write(a, &tree, comptime start ++ Row.of("a", line) ++ end, 1 << 20);
+    defer a.free(edited);
+    try std.testing.expectEqualStrings(comptime start ++ Row.of("a", "") ++ end, edited);
+    const restored = try write(a, &tree, tree.source, 1 << 20);
+    defer a.free(restored);
+    try std.testing.expectEqualStrings(tree.source, restored);
 }

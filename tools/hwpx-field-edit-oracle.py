@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from hwpx_field_prefix_site import is_prefix_object, leading_object_site
 from hwpx_field_dirty_owners import mark_dirty_owners
+from hwpx_stale_lines import drop_stale_lines
 
 P = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 
@@ -69,6 +70,10 @@ def compare(before, after, prefix, begin_id=None, paragraph=None, at_unit=0, del
             begin, _, text = choices[0]
             if is_prefix_object(text) and (at_unit != 0 or deleted_units != 0):
                 raise ValueError("Object-only field oracle supports prefix insertion only")
+            # Both the edited text and the owner whose dirty flag changes can
+            # invalidate a cached line. Derive the affected paragraphs only
+            # from the original XML and the requested transaction.
+            paragraphs = [(p, ET.tostring(p)) for p in expected.iter(P + "p")]
             mark_dirty_owners(expected, begin)
             if at_unit == 0 and deleted_units == 0:
                 text = leading_object_site(expected, begin, text)
@@ -80,6 +85,8 @@ def compare(before, after, prefix, begin_id=None, paragraph=None, at_unit=0, del
             if (at_unit + deleted_units) * 2 > len(encoded):
                 raise ValueError("Insertion exceeds selected source text site")
             text.text = encoded[:at_unit * 2].decode("utf-16-le") + prefix + encoded[(at_unit + deleted_units) * 2:].decode("utf-16-le")
+            changed = [p for p, old_xml in paragraphs if ET.tostring(p) != old_xml]
+            drop_stale_lines(expected, changed)
             if ET.tostring(expected) != ET.tostring(actual):
                 raise ValueError("Unexpected XML change outside the chosen field prefix")
             edited = True
@@ -98,6 +105,20 @@ def self_test():
     valid = xml.replace(b"dirty='0'", b"dirty='1'").replace(b">A<", b">X&lt;&amp;A<")
     original = archive(xml)
     compare(original, archive(valid), "X<&")
+    cache = b"<p:linesegarray><p:lineseg textpos='0'/></p:linesegarray>"
+    def cached(document, first, last):
+        return document.replace(b"<p:fieldBegin", b"<p:p><p:fieldBegin").replace(
+            b"</r>", first + b"</p:p><p:p><p:run><p:t>unchanged</p:t></p:run>" + last + b"</p:p></r>")
+    stored = archive(cached(xml, cache, cache))
+    compare(stored, archive(cached(valid, b"", cache)), "X<&")
+    for changed in (cached(valid, cache, cache), cached(valid, b"", b"")):
+        try:
+            compare(stored, archive(changed), "X<&")
+        except ValueError as error:
+            if str(error) != "Unexpected XML change outside the chosen field prefix":
+                raise
+        else:
+            raise ValueError("Oracle accepted stale or unrelated line layout changes")
     altered = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(archive(valid))) as source, zipfile.ZipFile(altered, "w") as target:
         for entry in source.infolist():
