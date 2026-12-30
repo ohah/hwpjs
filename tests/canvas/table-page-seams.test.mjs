@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { alignCellFragmentFlow } from '../../web/preview/cell-fragment-alignment.mjs';
 import { layoutTableBodyContent } from '../../web/preview/table-body-content-layout.mjs';
 import { layoutFloatingTableBody } from '../../web/preview/floating-table-body-layout.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
@@ -855,4 +856,22 @@ test('continued CELL tables keep the last lines together when only unused row he
   flow.rows[1].y = 36;
   flow.height = 46;
   assert.equal(cuts(tight, 97).fragments.length, 3);
+});
+
+test('one floating point step at the top of a merged cell keeps vertical centering', () => {
+  const flow = {
+    height: 38,
+    rows: [
+      { y: 0, height: 14 },
+      { y: 23, height: 15 },
+    ],
+    fragmentVerticalAlignment: 1,
+  };
+  const aligned = (start) =>
+    alignCellFragmentFlow(flow, 898.52, start, 1030.92, { top: 3, bottom: 3 });
+  const exact = aligned(898.52);
+  near(exact.rows[0].y, 44.2);
+  assert.deepEqual(aligned(898.5200000000001), exact);
+  assert.equal(aligned(898.520001), flow, 'an actual continuation remains top aligned');
+  assert.equal(flow.rows[0].y, 0);
 });

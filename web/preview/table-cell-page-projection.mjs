@@ -9,15 +9,9 @@ import { nestedFloatingCellCutScenes } from './nested-floating-cell-cut-scenes.m
 import { projectNestedFloatingCellContent } from './nested-floating-cell-content.mjs';
 import { tableCellBand, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 import { cellFloatingDrawingBands } from './cell-floating-drawing-bands.mjs';
-import { alignCellFragmentFlow } from './cell-fragment-alignment.mjs';
+import { alignCellFragmentFlow, edgeBefore } from './cell-fragment-alignment.mjs';
 import { pictureAnchorRow } from './picture-anchor-row-index.mjs';
 import { nestedItemPageSlice } from './nested-item-page-slice.mjs';
-
-// Track sums and a cell's offset plus its height can reach the same edge one
-// floating-point step apart. Such a seam owns neither a border nor cut margins.
-function edgeBefore(a, b) {
-  return b - a > Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
-}
 
 // Project explicit cuts and page placements; source pagination stays upstream.
 export function projectCellPageCuts(

@@ -1,5 +1,11 @@
 import { alignTableCellFlow } from './table-cell-vertical-alignment.mjs';
 
+// Track sums and a cell's offset plus its height can reach the same edge one
+// floating-point step apart. Such a seam owns neither a border nor cut margins.
+export function edgeBefore(a, b) {
+  return b - a > Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
+}
+
 // Sorted mandatory cuts are in the same grid coordinate system as the cell.
 export function cellCrossesMandatoryCut(top, bottom, cuts) {
   let low = 0,
@@ -27,6 +33,7 @@ export function alignCellFragmentFlow(flow, top, start, finish, insets) {
     insets.bottom < 0
   )
     throw Error('InvalidCellVerticalAlignment');
-  if (start !== top || flow.height + insets.top + insets.bottom > finish - start) return flow;
-  return alignTableCellFlow(flow, finish - start, insets, flow.fragmentVerticalAlignment);
+  if (edgeBefore(top, start) || flow.height + insets.top + insets.bottom > finish - top)
+    return flow;
+  return alignTableCellFlow(flow, finish - top, insets, flow.fragmentVerticalAlignment);
 }
