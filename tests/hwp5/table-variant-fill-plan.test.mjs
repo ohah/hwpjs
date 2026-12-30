@@ -205,9 +205,16 @@ for (const [name, change] of invalid)
   });
 for (const [name, change] of [
   [
-    'conical',
+    'unknown gradient kind',
+    (s) => {
+      s.gradient.kind = 5;
+    },
+  ],
+  [
+    'conical with fractional center',
     (s) => {
       s.gradient.kind = 3;
+      s.gradient.center_y = 50.5;
     },
   ],
   [
@@ -265,7 +272,7 @@ for (const [name, change] of [
     },
   ],
 ])
-  test('unsupported linear ' + name + ' stays unavailable', () => {
+  test('unsupported gradient ' + name + ' stays unavailable', () => {
     const source = linear();
     change(source);
     const plan = hwp5TableBorderPaintPlan(source);
