@@ -9,13 +9,16 @@ const describe = (paragraph) =>
 
 const pageSource = (content) =>
   content.format === 'hwp5' ? content.pageSources : content.pageSettings;
+const layoutSource = (content) => JSON.stringify([pageSource(content), content.columnSources]);
 function eligible(content, flows, paragraphs) {
   const binary = content.format === 'hwp5';
   return (
     !content.window &&
     !content.limited &&
     pageSource(content)?.length === 1 &&
-    (!binary || (content.columnSources?.length === 1 && content.columnSources[0].count === 1)) &&
+    (!binary ||
+      (content.columnSources?.length > 0 &&
+        content.columnSources.every((source) => source.count === 1))) &&
     paragraphs?.length === flows.length &&
     flows.every(
       (flow, i) =>
@@ -52,7 +55,7 @@ export function withOpeningLines(editor, content, fresh) {
     if (rows.some(Boolean)) {
       prior = {
         characters: JSON.stringify(content.characterShapes),
-        pages: JSON.stringify(pageSource(content)),
+        pages: layoutSource(content),
         rows,
       };
       opening.set(editor, prior);
@@ -62,7 +65,7 @@ export function withOpeningLines(editor, content, fresh) {
     plain &&
     prior &&
     prior.rows.length === flows.length &&
-    prior.pages === JSON.stringify(pageSource(content)) &&
+    prior.pages === layoutSource(content) &&
     prior.characters === JSON.stringify(content.characterShapes);
   let next;
   for (const [i, flow] of flows.entries()) {

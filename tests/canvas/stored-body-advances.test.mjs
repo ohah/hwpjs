@@ -10,7 +10,7 @@ import { decodeParagraphFlow } from '../../js/hwpx-page-settings.mjs';
 const fixture = fileURLToPath(
   new URL('../../apps/docs/docs/public/editor/fixtures/chart-data-edit.hwpx', import.meta.url),
 );
-const sample = () =>
+const sample = (repeatColumn = false) =>
   execFileSync('python3', [
     '-I',
     '-c',
@@ -28,13 +28,15 @@ with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(out, 'w') as target
             settings = re.sub('<hp:margin [^>]+/>', '<hp:margin header="2834" footer="2834" gutter="0" left="5669" right="5669" top="4251" bottom="4251"/>', settings)
             parts = []
             for i in range(35):
+                column = '<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"><hp:colSz width="48188" gap="0"/></hp:colPr></hp:ctrl>' if i==28 and sys.argv[2]=='1' else ''
                 lead = 3000 if i==28 else 1200
-                parts.append(f'<hp:p id="{i+1}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0">{settings if i==0 else ""}<hp:t>문단{i:02}</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="{i*1200}" vertsize="1200" textheight="1200" baseline="1020" spacing="{lead}" horzpos="0" horzsize="48188" flags="393216"/></hp:linesegarray></hp:p>')
+                parts.append(f'<hp:p id="{i+1}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0">{settings if i==0 else column}<hp:t>문단{i:02}</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="{i*1200}" vertsize="1200" textheight="1200" baseline="1020" spacing="{lead}" horzpos="0" horzsize="48188" flags="393216"/></hp:linesegarray></hp:p>')
             data = (first + ''.join(parts) + '</hs:sec>').encode()
         target.writestr(part,data)
 sys.stdout.buffer.write(out.getvalue())
 `,
     fixture,
+    repeatColumn ? '1' : '0',
   ]);
 
 const layout = (content) =>
@@ -222,4 +224,68 @@ test('HWP5 reads one-line metrics from unchanged records, retaining the section 
   const geometry = (value) =>
     project(value).rows.map((row) => [row.text, row.height, row.pageOrdinal]);
   assert.deepEqual(geometry(opened.content), geometry(changed));
+});
+
+test('HWP5 keeps single-line advances across another one-column declaration at the paragraph start', async (t) => {
+  const wasmModule = await WebAssembly.compile(
+    await readFile(
+      process.env.HWPJS_TEST_WASM ??
+        new URL('../../apps/docs/docs/public/editor/hwpjs/hwpjs.wasm', import.meta.url),
+    ),
+  );
+  const { convertHwpxToHwp5 } = await import('../../js/hwpx-convert.mjs');
+  const { layoutHwp5PageContent } = await import('../../web/preview/hwp5-page-layout.mjs');
+  const converted = await convertHwpxToHwp5(wasmModule, sample(true));
+  const runtime = createReaderRuntime({ wasmModule });
+  t.after(() => runtime.dispose());
+  const send = async (message) => {
+    const result = await runtime.request(message);
+    assert.equal(result.error, undefined);
+    return result.content;
+  };
+  const content = await send({ kind: 'load', format: 'hwp5', bytes: converted.bytes });
+  const project = (value) =>
+    layoutHwp5PageContent(value, (text) => ({ width: text.length * 7, height: 1000 / 75 }));
+  assert.deepEqual(
+    content.columnSources.map((c) => [c.current_paragraph, c.count]),
+    [
+      [0, 1],
+      [28, 1],
+    ],
+  );
+  const initial = project(content);
+  assert.equal(initial.rows[28].height, 56);
+  assert.equal(initial.rows[29].pageOrdinal, 1);
+  assert.equal(initial.rows[28].text, '\ufffc문단28');
+  for (const change of [{ control_node: 1 }, { kind: 'section' }, { current_unit: 8 }]) {
+    const copy = structuredClone(content);
+    Object.assign(copy.paragraphs[28].structuralAnchors[0], change);
+    assert.equal(project(copy).rows[28].height, 1600 / 75);
+  }
+  await send({ kind: 'enable' });
+  const edit = await send({
+    kind: 'splice',
+    section: 0,
+    paragraph: 28,
+    // The column mark is one display unit and eight native UTF-16 units.
+    startUnit: 8,
+    endUnit: 9,
+    text: 'X',
+  });
+  assert.equal(edit.currentParagraphFlows[28].stored_single_line, undefined);
+  const changed = project(edit);
+  assert.equal(changed.rows[28].text, '\ufffcX단28');
+  assert.equal(changed.rows[28].height, 1600 / 75);
+  assert.equal(changed.rows[27].height, 32);
+  assert.equal(project(await send({ kind: 'undo' })).rows[28].height, 56);
+  assert.equal(project(await send({ kind: 'redo' })).rows[28].height, 1600 / 75);
+  const saved = await runtime.request({ kind: 'save', allowStaleLayout: true });
+  assert.equal(saved.error, undefined);
+  const other = createReaderRuntime({ wasmModule });
+  t.after(() => other.dispose());
+  const opened = await other.request({ kind: 'load', format: 'hwp5', bytes: saved.bytes });
+  assert.equal(opened.error, undefined);
+  const reopened = project(opened.content);
+  const summary = (doc) => doc.rows.map((r) => [r.text, r.height, r.pageOrdinal]);
+  assert.deepEqual(summary(reopened), summary(changed));
 });

@@ -15,13 +15,37 @@ export function hasStoredAdvance(line, shape) {
 
 // HWP5 keeps the section and column marks in the first line's display units.
 // The text after that prefix must still be a single, ordinary body line.
-function plainBodyText(paragraph, format, index) {
+function plainBodyText(paragraph, format, index, flow, columns) {
   const text = paragraph.text;
   if (!text.length || /[\n\r\t]/u.test(text)) return false;
   if (!text.includes('\ufffc')) return true;
-  if (format !== 'hwp5' || index !== 0) return false;
+  if (format !== 'hwp5') return false;
   const anchors = paragraph.structuralAnchors;
-  if (
+  // A later column declaration need not change the column count. Require the
+  // native owner, current unit and display anchor to describe the same mark.
+  if (index > 0) {
+    const anchor = anchors?.[0];
+    const source = columns?.get(flow.source_node);
+    if (
+      !source ||
+      source.count !== 1 ||
+      source.section !== flow.section ||
+      source.current_paragraph !== flow.paragraph ||
+      source.current_unit !== 0 ||
+      source.display_unit !== 0 ||
+      source.display_end !== 1 ||
+      flow.column_changes?.length !== 1 ||
+      flow.column_changes[0].unit !== 0 ||
+      anchors?.length !== 1 ||
+      anchor?.kind !== 'column' ||
+      anchor.unit !== 0 ||
+      anchor.current_unit !== 0 ||
+      anchor.control_node !== source.source_node ||
+      text.length <= 1 ||
+      text.includes('\ufffc', 1)
+    )
+      return false;
+  } else if (
     anchors?.length !== 2 ||
     anchors[0]?.kind !== 'section' ||
     anchors[1]?.kind !== 'column' ||
@@ -32,7 +56,7 @@ function plainBodyText(paragraph, format, index) {
   )
     return false;
   try {
-    return structuralAnchorUnits(paragraph).size === 2;
+    return structuralAnchorUnits(paragraph).size === (index === 0 ? 2 : 1);
   } catch {
     return false;
   }
@@ -51,6 +75,10 @@ export function storedBodyAdvances(content, rows, flows, page) {
     rows.length !== content.paragraphs.length
   )
     return rows;
+  const columns =
+    content.format === 'hwp5' && content.columnDisplaySources?.length > 1
+      ? new Map(content.columnDisplaySources.map((source) => [source.paragraph_node, source]))
+      : undefined;
   const result = [];
   let y = 0;
   for (const [i, row] of rows.entries()) {
@@ -71,7 +99,7 @@ export function storedBodyAdvances(content, rows, flows, page) {
       row.startUnit !== 0 ||
       row.endUnit !== paragraph.text.length ||
       row.text !== paragraph.text ||
-      !plainBodyText(paragraph, content.format, i) ||
+      !plainBodyText(paragraph, content.format, i, flow, columns) ||
       row.numberPrefix ||
       row.textTop !== 0 ||
       row.paragraphShape?.spacingFormat !== content.format ||

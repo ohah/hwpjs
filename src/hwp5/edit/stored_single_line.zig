@@ -21,16 +21,22 @@ fn measurement(raw: []const u8) ?Line {
     return .{ .height = line.height, .spacing = line.spacing, .width = line.width };
 }
 
-fn sameText(p: model.Paragraph, raw: []const u8) bool {
+fn singleColumn(properties: []const u8) bool {
+    const column = body.column_def.Definition.parse(properties) catch return false;
+    return column.count() == 1 and column.kind() == 0 and column.direction() == 0 and column.extra.len == 0;
+}
+
+fn sameText(p: model.Paragraph, raw: []const u8, initial: bool) bool {
     if (raw.len < 4 or raw.len % 2 != 0 or raw.len / 2 != p.declared_units or !std.mem.endsWith(u8, raw, &.{ 13, 0 })) return false;
     var cursor: usize = 0;
     for (p.tokens) |token| {
         if (token.encoding != .utf16le or token.start_unit != cursor / 2 or token.raw.len == 0 or token.raw.len % 2 != 0) return false;
         if (!std.mem.startsWith(u8, raw[cursor..], token.raw)) return false;
         if (token.kind == .control and cursor + token.raw.len != raw.len) {
-            // The first paragraph may start with the section and column settings.
+            // A later declaration must be the only prefix, at unit zero.
             if (token.raw.len != 16 or (cursor != 0 and cursor != 16)) return false;
             const id = std.mem.readInt(u32, token.raw[2..6], .little);
+            if (!initial and (cursor != 0 or id != body.column_def.control_id)) return false;
             if (id != body.section_def.control_id and id != body.column_def.control_id) return false;
         }
         cursor += token.raw.len;
@@ -59,6 +65,7 @@ pub fn read(tree: Tree, p: model.Paragraph) ?Line {
     var child: usize = @as(usize, index) + 1;
     var text = false;
     var runs = false;
+    var later_column = false;
     var line: ?Line = null;
     while (child < node.subtree_end) {
         const entry = tree.nodes[child];
@@ -67,7 +74,7 @@ pub fn read(tree: Tree, p: model.Paragraph) ?Line {
         if (record.tag != 71 and entry.subtree_end != child + 1) return null;
         switch (record.tag) {
             67 => {
-                if (text or !sameText(p, record.payload)) return null;
+                if (text or !sameText(p, record.payload, index == 0)) return null;
                 text = true;
             },
             68 => {
@@ -80,11 +87,20 @@ pub fn read(tree: Tree, p: model.Paragraph) ?Line {
             },
             71 => {
                 const control = body.ControlHeader.parse(record.payload) catch return null;
-                if (index != 0 or (control.id != body.section_def.control_id and control.id != body.column_def.control_id)) return null;
+                if (index == 0) {
+                    if (control.id != body.section_def.control_id and control.id != body.column_def.control_id) return null;
+                } else {
+                    if (later_column or control.id != body.column_def.control_id or entry.subtree_end != child + 1 or !singleColumn(control.properties)) return null;
+                    later_column = true;
+                }
             },
             else => return null,
         }
         child = entry.subtree_end;
+    }
+    if (index != 0) {
+        const prefixed = p.tokens.len > 0 and p.tokens[0].kind == .control and p.tokens[0].raw.len == 16;
+        if (later_column != prefixed) return null;
     }
     return if (text and runs) line else null;
 }
@@ -99,5 +115,18 @@ test "HWP5 single body line accepts only complete positive text measurements" {
         var invalid = bytes;
         std.mem.writeInt(i32, invalid[4 * pair[0] ..][0..4], pair[1], .little);
         try std.testing.expect(measurement(&invalid) == null);
+    }
+}
+
+test "single body line checks subsequent column count and complete properties" {
+    var properties: [13]u8 = @splat(0);
+    properties[0] = 4;
+    properties[1] = 16;
+    try std.testing.expect(singleColumn(properties[0..12]));
+    try std.testing.expect(!singleColumn(properties[0..11]));
+    try std.testing.expect(!singleColumn(&properties));
+    for ([_]u8{ 0, 5, 6, 8 }) |flags| {
+        properties[0] = flags;
+        try std.testing.expect(!singleColumn(properties[0..12]));
     }
 }
