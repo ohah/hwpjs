@@ -8,8 +8,12 @@ function placeShapes(content, layout, known) {
   for (const { object, rectangle, pageOrdinal } of known) {
     const { section, node } = object;
     const own = (item, itemNode) => item.section === section && itemNode === node;
-    if (content.lines?.some((item) => own(item, item.lineNode)))
-      lines.push({ section, node, rectangle, pageOrdinal });
+    const line = content.lines?.find((item) =>
+      content.format === 'hwp5'
+        ? !item.groupContext && own(item, item.anchorNode)
+        : own(item, item.lineNode),
+    );
+    if (line) lines.push({ section, node: line.lineNode, rectangle, pageOrdinal });
     const ellipse = content.ellipses?.find((item) => own(item, item.source?.node));
     if (!ellipse) continue;
     const kept = { rectangle, pageOrdinal };

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { placePlaceholderPaint } from '../../web/preview/placeholder-paint-places.mjs';
 import { rowLeft } from '../../web/preview/row-geometry.mjs';
 import assert from 'node:assert/strict';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
@@ -627,4 +628,89 @@ test('본문의 자리를 비웠다는 증거가 없어도 용지상의 두 위�
     change(row);
     assert.deepEqual(paintable([row]), [placeholder], String(change));
   }
+});
+
+test('two small filled boxes on a zero width line are centered on the saved points', () => {
+  const attributes = {
+    color: '#000000',
+    width: '0',
+    style: 'SOLID',
+    endCap: 'FLAT',
+    outlineStyle: 'NORMAL',
+    alpha: '0',
+    headStyle: 'EMPTY_BOX',
+    headfill: '1',
+    headSz: 'SMALL_SMALL',
+    tailStyle: 'EMPTY_BOX',
+    tailfill: '1',
+    tailSz: 'SMALL_SMALL',
+  };
+  const project = (end, patch = {}) =>
+    decoratedLinePlan(
+      { node: 7, endpoints: [[0, 0], end] },
+      { node: 7, sourceOnly: true, attributes: { ...attributes, ...patch } },
+    );
+  for (const end of [
+    [10264, 0],
+    [0, 4024],
+    [0, -4024],
+    [-10264, 0],
+  ]) {
+    const plan = project(end);
+    assert.equal(plan.strokeWidth, 0.16);
+    assert.equal(plan.arrows.length, 2);
+    for (const [index, arrow] of plan.arrows.entries()) {
+      const { points } = arrowHeadGeometry(arrow);
+      assert.equal(arrow.fill, true);
+      for (const axis of [0, 1]) {
+        const values = points.map((p) => p[axis]);
+        assert(
+          Math.abs((Math.min(...values) + Math.max(...values)) / 2 - plan.endpoints[index][axis]) <
+            1e-10,
+        );
+        assert(Math.abs(Math.max(...values) - Math.min(...values) - 7.84) < 1e-10);
+      }
+    }
+  }
+  for (const patch of [{ tailfill: '0' }, { headSz: 'MEDIUM_MEDIUM' }, { endCap: 'ROUND' }])
+    assert.equal(project([10264, 0], patch).strokeWidth, 0.5);
+  for (const end of [
+    [450, 0],
+    [10264, 75],
+  ])
+    assert.equal(project(end).strokeWidth, 0.5);
+});
+
+test('an HWP5 paper line reserves its component and paints the child record only', () => {
+  const line = {
+    section: 0,
+    paragraph: 1,
+    anchorUnit: 0,
+    anchorNode: 27,
+    lineNode: 28,
+    state: 'located',
+    placement: {
+      geometry: { width: 900, height: 0, treatAsCharacter: false },
+      flow: { textWrap: 1 },
+      position: { relations: [0, 0, 0, 0] },
+    },
+  };
+  const c = {
+    format: 'hwp5',
+    paragraphs: [{ section: 0, paragraph: 1, text: '\ufffc' }],
+    lines: [line],
+  };
+  const [object] = unplacedObjectCandidates(c);
+  assert.equal(object.node, 27);
+  assert.equal(object.source.geometry.height, 1);
+  const rectangle = { x: 1, y: 2, width: 12, height: 1 / 75 };
+  const places = [{ object, rectangle, pageOrdinal: 1 }];
+  const paint = () => placePlaceholderPaint(c, {}, places).placedLines;
+  assert.deepEqual(paint(), [{ section: 0, node: 28, rectangle, pageOrdinal: 1 }]);
+  line.groupContext = { rootAnchor: 25, parentContainer: 25 };
+  assert.equal(paint(), undefined);
+  assert.equal(unplacedObjectCandidates(c)[0].source, null);
+  delete line.groupContext;
+  line.anchorNode = 26;
+  assert.equal(paint(), undefined);
 });

@@ -1,3 +1,4 @@
+import { pairedSquareLine } from './hwp5-square-line.mjs';
 import { isHwp5PaperDiagonal } from './hwp5-paper-line.mjs';
 import { validateHwp5DrawingLineEndpoints } from '../../js/hwp5-drawing-line-endpoints.mjs';
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
@@ -11,7 +12,7 @@ const arrowStyles = ['NORMAL', 'ARROW', 'SPEAR'];
 const arrowLevels = ['SMALL', 'MEDIUM', 'LARGE'];
 
 /** Arrow heads as the bits of the line name them. Null without any, or for a line with another look. */
-function arrowPlan(endpoint, attributes, stroke) {
+function arrowPlan(endpoint, attributes, stroke, squares) {
   const heads = [
     ['head', attributes >>> 10, attributes >>> 22, attributes >>> 30],
     ['tail', attributes >>> 16, attributes >>> 26, attributes >>> 31],
@@ -31,7 +32,7 @@ function arrowPlan(endpoint, attributes, stroke) {
   };
   for (const [side, style, size, fill] of heads)
     Object.assign(source.attributes, {
-      [`${side}Style`]: arrowStyles[style & 63] ?? null,
+      [`${side}Style`]: squares ? 'EMPTY_BOX' : (arrowStyles[style & 63] ?? null),
       [`${side}Sz`]: `${arrowLevels[Math.trunc((size & 15) / 3)]}_${arrowLevels[(size & 15) % 3]}`,
       [`${side}fill`]: String(fill & 1),
     });
@@ -112,8 +113,9 @@ export function attachHwp5Lines(editor, content) {
         validateHwp5DrawingStyleSources([style]);
         const tail = hwp5DrawingPaintTail(style),
           attributes = style.border.attributes.raw,
-          stroke = hwp5StrokeDisplay(style.border),
-          referencePlan = stroke && arrowPlan(endpoint, attributes, stroke);
+          squares = !group && pairedSquareLine(root.source, style, endpoint),
+          stroke = hwp5StrokeDisplay(style.border, squares),
+          referencePlan = stroke && arrowPlan(endpoint, attributes, stroke, squares);
         // Table 92's direction correction only reverses the endpoints.
         // An undecorated horizontal or vertical stroke looks the same either way.
         const axisReversal =
@@ -136,6 +138,21 @@ export function attachHwp5Lines(editor, content) {
           content.paragraphs.some(
             (p) => p.section === section && p.paragraph === root.hostParagraph && p.tableCell,
           );
+        // Paper-relative separators keep the reserved line of the root.
+        const separator =
+          !group &&
+          style.fileVersion === 0x05010001 &&
+          root.source.flags === 0x043a2000 &&
+          root.source.rotation_angle === 0 &&
+          root.source.component_attributes === 0x80000 &&
+          root.source.matrix_pairs === 1 &&
+          root.source.component_extra_bytes === 43 &&
+          root.source.width > 0 &&
+          root.source.height === 0 &&
+          attributes === 0xc0000042 &&
+          endpoint.points[0].every((v) => v === 0) &&
+          Math.abs(endpoint.points[1][0] - root.source.width) < 0.01 &&
+          endpoint.points[1][1] === 0;
         if (
           (endpoint.attributes !== 0 && !axisReversal) ||
           endpoint.extra_nonzero ||
@@ -144,11 +161,12 @@ export function attachHwp5Lines(editor, content) {
             ? group.component.attributes !== 0 || group.component.rotation_angle !== 0
             : (root.source.component_attributes & ~3) !== 0 &&
               !cellLine &&
+              !separator &&
+              !squares &&
               !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
           style.borderLayout !== 'observed13' ||
           tail.state !== 'selected' ||
-          style.fill_flags !== 0 ||
-          style.additional_bytes !== 0 ||
+          (!squares && (style.fill_flags !== 0 || style.additional_bytes !== 0)) ||
           style.metadata?.shadow_alpha ||
           !stroke ||
           !drawingStrokeParts(stroke.style) ||

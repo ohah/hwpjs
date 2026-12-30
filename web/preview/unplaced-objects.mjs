@@ -108,7 +108,17 @@ export function unplacedObjectCandidates(content) {
     const paragraph = item.hostParagraph ?? item.paragraph ?? (own && own.paragraph - 1),
       anchorUnit = item.anchorUnit ?? item.owner?.anchorUnit ?? own?.anchor_unit;
     if (isNode(paragraph) && isNode(anchorUnit)) Object.assign(root, { paragraph, anchorUnit });
-    if (ownNodes(item).includes(node)) {
+    // HWP5 anchors a line at its component. Only the child record carries
+    // endpoints. Grouped lines still inherit the parent container's place.
+    if (
+      ownNodes(item).includes(node) ||
+      (kind === 'lines' &&
+        content.format === 'hwp5' &&
+        !item.groupContext &&
+        item.state === 'located' &&
+        item.placement?.flow?.textWrap === 1 &&
+        isNode(item.lineNode))
+    ) {
       root.source ??= placementSource(item);
       root.caption ??= item.caption ?? item.source?.caption;
     }

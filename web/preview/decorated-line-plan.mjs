@@ -33,7 +33,22 @@ export function decoratedLinePlan(geometry, source) {
   const length = Math.hypot(endpoints[1][0] - endpoints[0][0], endpoints[1][1] - endpoints[0][1]);
   if (!Number.isFinite(length) || length <= 0) return fail('DegenerateDecoratedLine');
   // A line without a width is still drawn, as thin as the outline of a shape without one.
-  const width = rawWidth === 0 ? 0.5 : hwpUnitPixels(rawWidth),
+  // In paired Hancom PDFs these filled squares straddle the two endpoints.
+  // At 1440 dpi their side measured 117 to 118 pixels on both axes.
+  const squareSide = hwpUnitPixels(588);
+  const pairedBoxes =
+    rawWidth === 0 &&
+    attr.style === 'SOLID' &&
+    attr.endCap === 'FLAT' &&
+    ['head', 'tail'].every(
+      (side) =>
+        attr[side + 'Style'] === 'EMPTY_BOX' &&
+        attr[side + 'Sz'] === 'SMALL_SMALL' &&
+        ['1', 'true'].includes(attr[side + 'fill']),
+    ) &&
+    length > squareSide &&
+    endpoints[0].some((v, i) => v === endpoints[1][i]);
+  const width = pairedBoxes ? hwpUnitPixels(12) : rawWidth === 0 ? 0.5 : hwpUnitPixels(rawWidth),
     arrows = [];
   const parts = lineStrokeParts(attr.style, width);
   if (!parts) return fail('UnsupportedDecoratedLineStyle');
@@ -46,11 +61,17 @@ export function decoratedLinePlan(geometry, source) {
     if (!['ARROW', 'SPEAR', 'EMPTY_BOX'].includes(style)) return fail('UnsupportedArrowStyle');
     const rawFill = attr[`${side}fill`];
     if (!['0', '1', 'false', 'true'].includes(rawFill)) return fail('UnsupportedArrowFill');
-    const dimensions = arrowReferenceDimensions(width, length, attr[`${side}Sz`]);
+    const dimensions = pairedBoxes
+      ? { length: squareSide, width: squareSide }
+      : arrowReferenceDimensions(width, length, attr[`${side}Sz`]);
     if (!dimensions) return fail('UnsupportedArrowSize');
     arrows.push({
       style,
-      tip: endpoints[index],
+      tip: pairedBoxes
+        ? endpoints[index].map(
+            (v, i) => v + (Math.sign(v - endpoints[1 - index][i]) * squareSide) / 2,
+          )
+        : endpoints[index],
       direction: [
         endpoints[index][0] - endpoints[1 - index][0],
         endpoints[index][1] - endpoints[1 - index][1],

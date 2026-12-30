@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { pairedSquareLine } from '../../web/preview/hwp5-square-line.mjs';
 import { attachHwp5Ellipses } from '../../web/preview/hwp5-ellipse-content.mjs';
 import { attachHwp5DrawingStyles } from '../../web/preview/hwp5-drawing-style-content.mjs';
 import { hwp5DrawingPaintPlan } from '../../web/preview/hwp5-drawing-paint-plan.mjs';
@@ -283,6 +284,31 @@ test('a radial ellipse keeps the gradient when a plain base color accompanies it
   assert.deepEqual(paint, ellipsePlan(plain));
   assert.deepEqual(both, original);
   assert.equal(hwp5DrawingPaintPlan(both).error, 'UnsupportedHwp5DrawingFill');
+  const converted = {
+    ...both,
+    fileVersion: 0x05010001,
+    borderLayout: 'observed13',
+    tailLayout: 'alpha_shadow_metadata',
+  };
+  for (const [kind, state] of [
+    [1, 'linear_gradient'],
+    [2, 'center_gradient'],
+    [3, 'conical_gradient'],
+    [4, 'square_gradient'],
+  ]) {
+    const v = {
+      ...converted,
+      gradient: { ...gradient, kind, angle: 10, center_x: 10, center_y: 10 },
+    };
+    assert.equal(hwp5DrawingPaintPlan(v).fill.state, state);
+    if (kind === 4) assert.equal(ellipsePlan(v).fill.state, state);
+    for (const patch of [
+      { alpha: { ...v.alpha, pattern: 1 } },
+      { pattern: { ...v.pattern, kind: 2 } },
+      { additional_bytes: 0 },
+    ])
+      assert.equal(hwp5DrawingPaintPlan({ ...v, ...patch }).state, 'unavailable');
+  }
   for (const patch of [
     { alpha: { ...both.alpha, gradient: 1 } },
     { alpha: { ...both.alpha, pattern: 1 } },
@@ -354,8 +380,65 @@ test('an open group segment retains its brush without filling an area', () => {
   assert.deepEqual(line.fill, { state: 'none' });
   assert.deepEqual(line.stroke, rect.stroke);
   assert.equal(
-    hwp5DrawingPaintPlan({ ...style, gradient: { ...style.gradient, angle: 30 } }).state,
+    hwp5DrawingPaintPlan({ ...style, gradient: { ...style.gradient, angle: 1.5 } }).state,
     'unavailable',
   );
   assert.deepEqual(style, before);
+});
+
+test('only the paired writer encoding permits the inactive brushes on a square-ended line', () => {
+  const raw = {
+    flags: 0x046a2000,
+    component_attributes: 0x80000,
+    rotation_angle: 0,
+    matrix_pairs: 1,
+    component_extra_bytes: 87,
+    width: 0,
+    height: 4024,
+  };
+  const style = {
+    ...source,
+    fileVersion: 0x05010001,
+    borderLayout: 'observed13',
+    tailLayout: 'alpha_shadow_metadata',
+    border: { ...source.border, width: 0, attributes: { raw: 0xc0061841 } },
+    fill_flags: 5,
+    additional_bytes: 1,
+    pattern: { kind: -1, background: 0xffffff, foreground: 0 },
+    alpha: { pattern: 0, gradient: 0, image: null },
+    gradient: {
+      kind: 2,
+      center_x: 50,
+      center_y: 50,
+      angle: 0,
+      blur: 50,
+      blur_center: 50,
+      positions: [],
+      colors: [0xffffff, 0],
+    },
+  };
+  const endpoint = {
+    attributes: 0,
+    points: [
+      [0, 0],
+      [0, 4024.0002],
+    ],
+  };
+  assert(pairedSquareLine(raw, style, endpoint));
+  for (const patch of [
+    { height: 4013 },
+    { width: 2 },
+    { rotation_angle: 90 },
+    { component_extra_bytes: 0 },
+  ])
+    assert(!pairedSquareLine({ ...raw, ...patch }, style, endpoint));
+  for (const patch of [
+    { fileVersion: 0x05000400 },
+    { shadow: { kind: 1 } },
+    { border: { ...style.border, attributes: { raw: 0xc0051441 } } },
+    { gradient: { ...style.gradient, positions: [5] } },
+    { alpha: { pattern: 1, gradient: 0 } },
+  ])
+    assert(!pairedSquareLine(raw, { ...style, ...patch }, endpoint));
+  assert(!pairedSquareLine(raw, style, { ...endpoint, attributes: 1 }));
 });
