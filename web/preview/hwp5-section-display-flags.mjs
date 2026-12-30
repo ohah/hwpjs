@@ -14,11 +14,18 @@ export function hwp5FirstPageHiding(source) {
 // current native flow proof; a legacy WASM without that field stays strict.
 export function hwp5SectionDisplayFlags(source, content, hasMasterPage = false) {
   const flags = source?.flags;
+  // An odd start needs no inserted page at the start of a single section (table 130).
+  const oddFirstOnly =
+    source?.section === 0 &&
+    source.page_start === 0 &&
+    content.sectionSources?.length === 1 &&
+    content.sectionSources[0] === source;
+  const allowed = oddFirstOnly ? known | (2 << 20) : known;
   if (
     !Number.isInteger(flags) ||
     flags < 0 ||
     flags > 0xffffffff ||
-    (!hasMasterPage && (flags & ~known) !== 0)
+    (!hasMasterPage && (flags & ~allowed) !== 0)
   )
     return { supported: false };
   if (!(flags & hideEmptyLines)) return { supported: true, hideFirstEmptyLine: false };

@@ -59,12 +59,14 @@ export function projectHwp5PolygonRoots(content, roots) {
       if (path.state !== 'planned') return path;
       const matrix = locals[0].matrix;
       if (
-        (root.source.component_attributes & ~3) !== 0 ||
+        // The writer stores rotateimage in bit 19. The projected points already include
+        // the local transform, so this flag alone supplies neither a flip nor a rotation.
+        (root.source.component_attributes & ~(3 | (1 << 19))) !== 0 ||
         !Array.isArray(matrix) ||
         matrix.length !== 6 ||
         !Array.from(matrix).every(Number.isFinite) ||
         (root.source.rotation_angle === 0 &&
-          root.source.component_attributes === 0 &&
+          (root.source.component_attributes & 3) === 0 &&
           (matrix[0] <= 0 || matrix[4] <= 0 || matrix[1] !== 0 || matrix[3] !== 0))
       )
         return fail('UnsupportedHwp5GroupedPolygonTransform');

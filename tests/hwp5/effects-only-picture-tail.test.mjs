@@ -84,6 +84,26 @@ test('effects-only Worker preserves absence and eliminates unselected-tail paint
     'projected',
   );
   const [polygon] = polygons.content.polygons;
+  const withFlags = (attributes) =>
+    projectHwp5RootContent({
+      ...isolated,
+      hwp5Drawings: polygonRoots.map((row) => ({
+        ...row,
+        source: { ...row.source, component_attributes: attributes },
+      })),
+    });
+  const flags = polygonRoots[0].source.component_attributes;
+  const rotated = withFlags(flags | (1 << 19));
+  assert.equal(rotated.state, 'projected', rotated.error);
+  assert.deepEqual(
+    rotated.content.polygons[0].source.rendering_polygon,
+    polygon.source.rendering_polygon,
+  );
+  assert.deepEqual(
+    rotated.content.polygons[0].source.rendering.flip,
+    polygon.source.rendering.flip,
+  );
+  assert.equal(withFlags(flags | (1 << 18)).error, 'UnsupportedHwp5GroupedPolygonTransform');
   const host = polygons.content.paragraphs.find(
     (row) => row.section === polygon.section && row.paragraph === polygon.hostParagraph,
   );

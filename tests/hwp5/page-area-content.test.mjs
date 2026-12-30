@@ -124,7 +124,7 @@ test('a plain page-area column begins in its own list, never the body', () => {
     color: 0,
     extra_bytes: 0,
   };
-  const project = (host, declaration = column, flags = 2, text = '\ufffc가') =>
+  const project = (host, declaration = column, flags = 2, text = '\ufffc가', native = {}) =>
     projectHwp5ColumnFlow(
       {
         paragraphs: [{ section: 0, paragraph: 1, text }],
@@ -136,6 +136,7 @@ test('a plain page-area column begins in its own list, never the body', () => {
             parent_node: 1,
             list_node: 2,
             break_flags: flags,
+            ...native,
           },
         ],
         columnDisplaySources: declaration ? [declaration] : [],
@@ -152,6 +153,26 @@ test('a plain page-area column begins in its own list, never the body', () => {
     assert.equal(row.break_flags, 2);
     assert.throws(() => project(host, null));
     assert.throws(() => project(host, column, 0));
+    const native = { source_node: 3, generated: false, top_level: false };
+    const linked = { ...column, paragraph_node: 3, source_node: 7 };
+    const [exported] = project(host, linked, 0, undefined, native);
+    assert.equal(exported.break_flags, 0);
+    assert.equal(exported.column_declaration, null);
+    for (const mismatch of [
+      { paragraph_node: 4 },
+      { source_node: 3 },
+      { spacing: 3 },
+      { count: 2 },
+      { display_unit: 1 },
+    ])
+      assert.throws(
+        () => project(host, { ...linked, ...mismatch }, 0, undefined, native),
+        /UnsupportedHwp5PageAreaFlow/,
+      );
+    assert.throws(
+      () => project(host, linked, 0, undefined, { ...native, generated: true }),
+      /UnsupportedHwp5PageAreaFlow/,
+    );
     assert.throws(() => project(host, column, 6));
     assert.throws(() => project(host, column, 2, '가'));
     for (const patch of [

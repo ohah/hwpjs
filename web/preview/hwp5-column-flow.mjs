@@ -29,7 +29,19 @@ export function hwp5ColumnContext(source) {
 // occupies one display unit and does not change the body's column context.
 function plainPageAreaColumn(source, declaration, paragraph) {
   return (
-    source.break_flags === 2 &&
+    (source.break_flags === 2 ||
+      // An exported header or footer can declare the column without starting a new one.
+      // Require the native paragraph, its list and the following control in that case.
+      (source.break_flags === 0 &&
+        source.generated === false &&
+        source.top_level === false &&
+        [source.parent_node, source.list_node, source.source_node, declaration?.source_node].every(
+          (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff,
+        ) &&
+        source.parent_node < source.list_node &&
+        source.list_node < source.source_node &&
+        source.source_node === declaration.paragraph_node &&
+        source.source_node < declaration.source_node)) &&
     declaration?.current_unit === 0 &&
     declaration.display_unit === 0 &&
     declaration.display_end === 1 &&

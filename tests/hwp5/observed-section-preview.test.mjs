@@ -1,3 +1,4 @@
+import { hwp5SectionDisplayFlags } from '../../web/preview/hwp5-section-display-flags.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -114,4 +115,21 @@ test('a master page declared alongside a memo style needs its verified owner and
     bad.extra_raw[index]++;
     assert.equal(observedSectionWithMemoStyle(bad, 0, original), false);
   }
+});
+
+test('an odd start at the first physical page cannot require an inserted page', () => {
+  const odd = { section: 0, page_start: 0, flags: 2 << 20 };
+  const supports = (first, rest = []) =>
+    hwp5SectionDisplayFlags(first, { sectionSources: [first, ...rest] }).supported;
+  assert.equal(supports(Object.freeze(odd)), true);
+  assert.equal(supports({ ...odd, flags: odd.flags | 1 }), true);
+  for (const extra of [
+    { section: 1 },
+    { page_start: 2 },
+    { flags: 1 << 20 },
+    { flags: 3 << 20 },
+    { flags: 1 << 22 },
+  ])
+    assert.equal(supports({ ...odd, ...extra }), false);
+  assert.equal(supports(odd, [{ section: 1 }]), false);
 });

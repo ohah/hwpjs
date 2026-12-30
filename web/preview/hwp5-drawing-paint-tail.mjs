@@ -25,7 +25,17 @@ export function hwp5DrawingPaintTail(style) {
   const shadow = kind !== 0 && css ? { color: Number.parseInt(css.slice(1), 16), x, y } : null;
   if (
     style.extra_bytes !== 0 ||
-    style.metadata.reserved !== 0 ||
+    // In the writer's 5.1.0.1 layout this is the opacity of the outline. It cannot
+    // affect the fill of a shape with no outline. Keep unknown tails and visible strokes strict.
+    (style.metadata.reserved !== 0 &&
+      !(
+        style.fileVersion === 0x05010001 &&
+        style.tailLayout === 'alpha_shadow_metadata' &&
+        style.borderLayout === 'observed13' &&
+        style.metadata.reserved === 255 &&
+        style.border?.attributes?.raw !== undefined &&
+        (style.border.attributes.raw & 63) === 0
+      )) ||
     !drawingShadowSupported({ shadow_type: kind, shadow })
   )
     return { state: 'unavailable', error: 'UnsupportedHwp5DrawingPaintTail' };

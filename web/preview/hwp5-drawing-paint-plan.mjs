@@ -18,13 +18,15 @@ export function hwp5DrawingPaintPlan(style) {
   const line = style.border.attributes.raw & 63;
   const cap = (style.border.attributes.raw >>> 6) & 15;
   const stroke = hwp5StrokeDisplay(style.border);
+  const headArrow = (style.border.attributes.raw >>> 10) & 63;
   const endArrow = (style.border.attributes.raw >>> 16) & 63;
+  // A rectangle has no open endpoints. Preserve the stored settings, including those on
+  // a grouped rectangle, without applying them to the border or accepting unknown enums.
+  const inactiveArrows = style.closedRectangle === true && headArrow <= 8 && endArrow <= 8;
   if (
     !stroke ||
     (line === 0 ? cap > 1 : cap !== 1) ||
-    ((style.border.attributes.raw >>> 10) & 63) !== 0 ||
-    // A border with no line can retain its end arrow setting. It paints neither.
-    (endArrow !== 0 && !(line === 0 && endArrow === 1)) ||
+    (!inactiveArrows && (headArrow !== 0 || (endArrow !== 0 && !(line === 0 && endArrow === 1)))) ||
     style.border.outline !== 0
   )
     return fail('UnsupportedHwp5DrawingStroke');
@@ -34,7 +36,9 @@ export function hwp5DrawingPaintPlan(style) {
     const pattern = style.pattern,
       background = color(pattern.background),
       foreground = color(pattern.foreground);
-    if (!background || !foreground) return fail('UnsupportedHwp5DrawingFillColor');
+    // A solid brush never uses its hatch color. The unused field can be COLORREF_NONE.
+    if (!background || (!foreground && !(pattern.kind === -1 && pattern.foreground === 0xffffffff)))
+      return fail('UnsupportedHwp5DrawingFillColor');
     if (pattern.kind === -1) fill = { state: 'solid', color: background };
     // A shape and a cell keep their fill in the same way.
     else if (hwp5HatchStyle(pattern.kind))

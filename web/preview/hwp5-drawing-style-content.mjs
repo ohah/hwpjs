@@ -52,9 +52,21 @@ export function attachHwp5DrawingStyles(editor, content) {
         )
           throw new Error('Hwp5DrawingStyleProfileMismatch');
       }
+      // Only the rectangle component and its matching corner record prove a closed border.
+      const rectOwners = new Map();
+      for (const row of content.hwp5DrawingComponents ?? []) {
+        if (row.section !== section) continue;
+        const node = row.component_node;
+        rectOwners.set(
+          node,
+          !rectOwners.has(node) && row.kind_id === 0x24726563 ? row.owner_node : null,
+        );
+      }
+      const closed = new Set();
       for (const corner of (content.hwp5DrawingCorners ?? []).filter(
         (row) => row.section === section,
       )) {
+        if (rectOwners.has(corner.component_node)) closed.add(corner.component_node);
         if (!rows.some((row) => row.component_node === corner.component_node))
           throw new Error('MissingHwp5RectangleStyle');
       }
@@ -62,6 +74,8 @@ export function attachHwp5DrawingStyles(editor, content) {
         ...rows.map((row) => ({
           ...row,
           section,
+          ...(closed.has(row.component_node) &&
+            rectOwners.get(row.component_node) === row.owner_node && { closedRectangle: true }),
           fileVersion: version,
           borderLayout: 'observed13',
           tailLayout: tail,
