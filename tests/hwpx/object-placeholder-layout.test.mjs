@@ -165,7 +165,7 @@ test('an inline object keeps its width and height in the line', () => {
   assert.ok(row.height >= 100);
 });
 
-test('an object left out still owns its place beside a block table', () => {
+function besideBlockTable() {
   const content = document(['\ufffc\ufffc', '끝'], {
     oles: [ole(placement(3))],
     tables: [
@@ -236,6 +236,11 @@ test('an object left out still owns its place beside a block table', () => {
     top_level: false,
     column_declaration: null,
   });
+  return content;
+}
+
+test('an object left out still owns its place beside a block table', () => {
+  const content = besideBlockTable();
   const result = layout(content);
   assert.equal(result.error, undefined);
   assert.equal(result.state, 'paginated');
@@ -390,7 +395,7 @@ test('typing repeats the last choice of objects without searching again', () => 
   assert.equal(view(cleared, measure, 200, options).objectPlaceholders, undefined);
 });
 
-test('a picture that the strict layout refuses keeps its image, its caption and its room', () => {
+function captionedPicture() {
   const caption = {
     caption_node: 41,
     list_node: 42,
@@ -403,7 +408,7 @@ test('a picture that the strict layout refuses keeps its image, its caption and 
     line_wrap: 0,
     vertical_alignment: 0,
   };
-  const picture = {
+  return {
     section: 0,
     pictureNode: 40,
     paragraph: 0,
@@ -425,6 +430,10 @@ test('a picture that the strict layout refuses keeps its image, its caption and 
     flow: { textWrap: 1, textFlow: 0, zOrder: 0, outsideMargins: [0, 0, 0, 0] },
     crop: { clip: [0, 15000, 0, 7500] },
   };
+}
+
+test('a picture that the strict layout refuses keeps its image, its caption and its room', () => {
+  const picture = captionedPicture();
   const content = document(['\ufffc', '그림 설명', '다음 문단'], { pictures: [picture] });
   content.paragraphs[1].drawingCaption = { drawingNode: 40, captionNode: 41, listNode: 42 };
   content.paragraphFlows[1].top_level = false;
@@ -893,4 +902,71 @@ test('a slow search in another section keeps the space below a floating picture'
     layoutPageContent(fixed, measure, 200, options),
   );
   assert.equal(view.choice().selected.size, 0);
+});
+
+test('a square picture carries its bottom caption beyond the footnotes without moving its anchor', () => {
+  const c = besideBlockTable();
+  const note = columnNote('left');
+  const picture = captionedPicture();
+  delete c.oles;
+  c.pictures = [picture];
+  picture.flow.textWrap = 0;
+  picture.geometry.verticalOffset = 9700;
+  picture.position.flags[0] = false;
+  c.paragraphs[0].text = '\ufffc';
+  c.tables[0].hostParagraph = 6;
+  c.tables[0].anchorUnit = 0;
+  c.pageSettings = note.pageSettings;
+  const child = (kind, index, ...values) => {
+    const raw = Array(16).fill(null);
+    raw.splice(index, values.length, ...values);
+    return { kind, note_index: 0, direct_children: 0, raw };
+  };
+  c.noteShapes = {
+    notes: [{ section_ordinal: 0, kind: 'foot', element_index: 1 }],
+    children: [
+      child('note_spacing', 9, '75', '150', '150'),
+      child('placement', 14, 'EACH_COLUMN', '0'),
+      child('note_line', 5, '3000', 'SOLID', '0.12 mm', '#000000'),
+    ],
+  };
+  c.paragraphs[1] = { ...note.paragraphs[1] };
+  c.paragraphs.push(
+    {
+      section: 0,
+      paragraph: 3,
+      text: '그림 설명',
+      drawingCaption: { drawingNode: 40, captionNode: 41, listNode: 42 },
+    },
+    note.paragraphs[4],
+    { section: 0, paragraph: 5, text: '본문'.repeat(800) },
+  );
+  c.paragraphFlows.push(
+    { ...c.paragraphFlows[0], paragraph: 3, top_level: false },
+    { ...note.paragraphFlows[4], single_column: true },
+    { ...c.paragraphFlows[0], paragraph: 5 },
+  );
+  c.paragraphs.push({ section: 0, paragraph: 6, text: '\ufffc' });
+  c.paragraphFlows.push({ ...c.paragraphFlows[0], paragraph: 6 });
+  const result = layout(c);
+  assert.equal(result.state, 'paginated', result.error);
+  const [p] = result.objectPlaceholders;
+  assert.equal(textRow(result, 0).pageOrdinal, 0);
+  assert.equal(p.pageOrdinal, 1);
+  assert.equal(p.rectangle.y, result.pages[1].page.y);
+  assert.equal(textRow(result, 3).y, p.rectangle.y + 110);
+  assert.equal(textRow(result, 3).pageOrdinal, 1);
+  assert.equal(textRow(result, 4).pageOrdinal, 0);
+  assert.ok(textRow(result, 4).y >= result.noteSeparators[0].y);
+  assert.equal(
+    result.rows
+      .filter((r) => r.paragraph === 5)
+      .map((r) => r.text)
+      .join(''),
+    c.paragraphs[5].text,
+  );
+  picture.geometry.verticalOffset = 0;
+  const first = layout(c);
+  assert.equal(first.objectPlaceholders[0].pageOrdinal, 0);
+  assert.equal(textRow(first, 3).pageOrdinal, 0);
 });

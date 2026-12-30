@@ -133,6 +133,7 @@ function layoutPageBody(
     minimumRowPage,
     columnBottom,
     paginateRows,
+    footnotePictureWrap = false,
     chartDisplay,
   } = {},
 ) {
@@ -334,6 +335,15 @@ function layoutPageBody(
       oleNode: content.oles[0].oleNode,
     };
   }
+  // Only the object note path below forwards the square wrap to the body
+  // together with its own reservation for the foot of each column.
+  const wrapsAboveNotes =
+    footnotePictureWrap === true &&
+    columnBottom === undefined &&
+    paginateRows !== undefined &&
+    content.tables?.length &&
+    content.floatingDrawingAnchors?.length &&
+    !content.paragraphFlows?.some(({ host }) => ['header', 'footer', 'endnote'].includes(host));
   // A reservation must never silently disappear in an unconnected paginator.
   if (
     (columnBottom !== undefined || paginateRows !== undefined) &&
@@ -341,7 +351,8 @@ function layoutPageBody(
       content.pageSettings.length > 1 ||
       content.hwp5PageNumberSource?.page_controls?.length ||
       content.hwp5PageNumberSource?.section_starts?.length ||
-      content.paragraphFlows?.some((flow) => ['footnote', 'endnote'].includes(flow.host)))
+      (!wrapsAboveNotes &&
+        content.paragraphFlows?.some((flow) => ['footnote', 'endnote'].includes(flow.host))))
   )
     return unavailable('UnsupportedPageColumnReservation');
   if (content.createdTables?.length) {

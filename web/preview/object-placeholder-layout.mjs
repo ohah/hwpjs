@@ -3,6 +3,7 @@ import { inlineEllipseLabels } from './inline-ellipse-labels.mjs';
 import { drawingMayPrecedeTable } from './inline-table-host-anchors.mjs';
 import { columnWrapSelection, layoutColumnNoteObjects } from './column-note-objects.mjs';
 import { withListDrawings } from './list-drawings.mjs';
+import { wrapOverflowingCaptions } from './overflowing-picture-captions.mjs';
 import { layoutPageContent } from './page-content-layout.mjs';
 import { layoutPageSections } from './page-section-layout.mjs';
 import { captionTablesInFlow } from './caption-table-flow.mjs';
@@ -470,11 +471,17 @@ function layoutAround(content, selected, measure, maxRows, options) {
       )
         return { ...columns, columnObjectsWrapped: true };
     }
-    const layout = reserved.length
-      ? layoutAroundObjects(source, reserved, bodyMeasure, (flow) => layoutBody(flow, source))
-      : layoutBody({}, source);
+    const plain = layoutBody({}, source);
+    if (!reserved.length || !paginated(plain) || plain.limited) return plain;
+    const layout = layoutAroundObjects(source, reserved, bodyMeasure, (flow) =>
+      Object.keys(flow).length ? layoutBody(flow, source) : plain,
+    );
+    if (paginated(layout)) return layout;
     // 다른 개체의 배치와 겹쳐 자리를 비울 수 없으면 본문 위에 놓습니다.
-    return reserved.length && !paginated(layout) ? layoutBody({}, source) : layout;
+    return (
+      wrapOverflowingCaptions(source, reserved, plain, bodyMeasure, maxRows, options, layoutBody) ??
+      plain
+    );
   };
   let layout = layoutAll(body);
   if (!paginated(layout) || layout.limited) return layout;

@@ -30,7 +30,9 @@ function columnPosition(component, placed, body) {
 function inNextColumnOrPage({ component, placed, footprint }, occupied, body) {
   const { flow, position } = component.source,
     { page } = placed.referenceBoxes;
-  if (flow.text_wrap !== 1 || !restrictsToBody(position)) return null;
+  // A square picture with a caption outside the paper still wraps at its sides on the next page.
+  const carryCaption = flow.text_wrap === 0 && component.deferCaption === true;
+  if ((!carryCaption && flow.text_wrap !== 1) || !restrictsToBody(position)) return null;
   const [vertical, , alignment] = position.relations ?? [];
   if (vertical !== 2 || alignment !== 0) return null;
   const place = (rectangle, pageOrdinal, boxes) =>
