@@ -104,10 +104,11 @@ function placedSource(content, section, path, parts) {
 
 export function attachHwp5Connectors(editor, content) {
   const rows = content.hwp5DrawingComponents ?? [];
+  const sections = new Set(rows.filter((c) => c.kind_id === connector).map((c) => c.section));
+  // Plain text snapshots keep their existing shape for incremental edits.
+  if (!sections.size) return content;
   content.connectorErrors = [];
-  for (const section of new Set(
-    rows.filter((c) => c.kind_id === connector).map((c) => c.section),
-  )) {
+  for (const section of sections) {
     try {
       if (typeof editor.drawingConnectorPaths !== 'function')
         throw Error('Hwp5DrawingConnectorPathsAbiUnavailable');
